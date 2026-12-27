@@ -393,6 +393,7 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
       "--export=party_return",
       "--export=party_field_ready",
       "--export=battle_prompt",
+      "--export=battle_open",
       "--export=battle_submit",
       "--export=party_ready",
       "--export=party_join",

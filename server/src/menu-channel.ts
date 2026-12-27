@@ -1,10 +1,12 @@
 import { isTrade, type MenuRequest, type MenuState, type MenuUpdate } from "@dqix/wire/menu";
+import type { BattlePrompt, BattleRequest, BattleUpdate } from "@dqix/wire/battle";
 import type { ActionReply } from "@dqix/wire/messages";
+import { battleInput, battlePrompt } from "./battle.ts";
 import type { Input } from "./console.ts";
 import type { Game } from "./game.ts";
 import { closeMenu, menuRevision, openMenu, readMenu, submitMenu } from "./menu.ts";
 
-type Send = (message: MenuUpdate | ActionReply) => void;
+type Send = (message: MenuUpdate | ActionReply | BattleUpdate) => void;
 
 // Each attachment gets its own revisions. A tab that lost ownership can
 // replay a receipt, but cannot spend a choice on a different game or Visit.
@@ -12,7 +14,9 @@ export class MenuChannel {
   #state: MenuState | null = null;
   #hash: bigint | null = null;
   #room: string | undefined;
-  #request: MenuRequest | undefined;
+  #request: MenuRequest | BattleRequest | undefined;
+  #offer: BattlePrompt | undefined;
+  #revision = "";
   #started = false;
   #answer: ActionReply | undefined;
   constructor(
@@ -30,7 +34,7 @@ export class MenuChannel {
     )
       return this.#state;
   }
-  receive(request: MenuRequest) {
+  receive(request: MenuRequest | BattleRequest) {
     const previous = this.game.receipts.find(request.id);
     if (previous) {
       this.send({ ...previous, state: this.#state });
@@ -71,6 +75,26 @@ export class MenuChannel {
   input(keys: Input, room?: string): Input {
     const request = this.#request;
     if (!request || this.#answer) return keys;
+    if (request.type !== "menu") {
+      const current = battlePrompt(this.game.console);
+      const result =
+        current && current === this.#offer && request.revision === this.#revision && room === this.#room
+          ? battleInput(this.game.console, { ...request, revision: current.revision })
+          : { reason: "stale" as const };
+      return {
+        ...("input" in result ? result.input : { buttons: 0 }),
+        commit: () => {
+          const answer: ActionReply = {
+            type: "actionReply",
+            id: request.id,
+            ...("reason" in result && { reason: result.reason }),
+          };
+          this.game.receipts.write(answer);
+          this.#answer = answer;
+          this.#revision = "";
+        },
+      };
+    }
     const { id, action, revision } = request;
     const c = this.game.console;
     const opening = action.kind === "openMenu";
@@ -129,6 +153,12 @@ export class MenuChannel {
       this.#answer = undefined;
       this.#request = undefined;
       this.#started = false;
+    }
+    const offer = battlePrompt(this.game.console);
+    if (offer !== this.#offer || (offer && (!this.#revision || room !== this.#room))) {
+      this.#offer = offer;
+      this.#revision = crypto.randomUUID();
+      this.send({ type: "battlePrompt", prompt: offer ? { ...offer, revision: this.#revision } : null });
     }
     if (this.#started || !this.changed(room)) return;
     const before = this.#state;

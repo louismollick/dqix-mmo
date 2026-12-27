@@ -1,22 +1,9 @@
 import { latin1 } from "@dqix/rom/rom";
+import type { BattlePrompt, BattleRequest, Command, Turn } from "@dqix/wire/battle";
 import type { Console } from "./console.ts";
 import { heroSlot, readVitals } from "./vitals.ts";
 
-// A command names a member and an action, never a cursor position. Held
-// items can be identical. Their slot includes the gap before equipped gear.
-export type Command = { member: number; target?: number } & (
-  | { kind: "attack" | "defend" | "coup" }
-  | { kind: "spell" | "ability"; id: number }
-  | { kind: "item"; slot: number; id: number }
-);
-export type Turn = {
-  revision: string;
-  commands: readonly Command[];
-  /** A solo party of four charged members can agree in advance. Id zero
-   * keeps the individual coups. A Visit waits for actual partner votes. */
-  coOp?: { id: number; target?: number };
-};
-
+export type { BattlePrompt, Command, Turn } from "@dqix/wire/battle";
 // The journal keeps the accepted native rows, independent of the attachment's
 // revision. High bits select an offered row, low byte its target or 255.
 export type BattleInput = {
@@ -42,7 +29,7 @@ const gear = [
   "accessory",
 ] as const;
 const state = 0x020f33d8;
-const enemySize = 268;
+const enemySize = 276;
 
 function scope(range: number, window: number) {
   if (window === 14) return (range & 15) === 4 ? "group" : "enemy";
@@ -83,6 +70,8 @@ function read(c: Console, offer: number) {
       monster: word(at + 8),
       name: text(at + 12),
       plural: text(at + 140),
+      x: v.getInt32(at + 268, true),
+      y: v.getInt32(at + 272, true),
     };
   });
   const commands: (typeof openers)[number][] = [];
@@ -140,6 +129,7 @@ function read(c: Console, offer: number) {
     }
     return {
       ...member,
+      colour: half(0x02109dcc + 32 * byte(data + 0x56a) + 30),
       control: control(),
       status,
       tactic,
@@ -155,9 +145,11 @@ function read(c: Console, offer: number) {
   });
   const prompt = {
     revision: crypto.randomUUID(),
+    language: word(c.game.gInput.value + 28),
     owner: byte(word(scene + 0x2a0) + 0x2a),
     round: word(battle + 0x8e20),
     surprise: byte(battle + 0x8e49),
+    partyRow: byte(ui + 0x1d69),
     commands,
     // These lead to the game's other windows. A boss can still accept
     // the Flee command even though the game will deny the escape.
@@ -172,11 +164,11 @@ function read(c: Console, offer: number) {
     members,
     enemies,
     order: [...own].filter((id) => members.some((m) => m.id === id && m.control === "manual")),
-  };
+  } satisfies BattlePrompt;
   return { generation: word(offer), prompt, rows };
 }
 type Offer = NonNullable<ReturnType<typeof read>>;
-export type BattlePrompt = Offer["prompt"];
+
 const offers = new WeakMap<Console, Offer>();
 
 export function forgetBattle(c: Console) {
@@ -265,4 +257,17 @@ export function submitTurn(c: Console, turn: Turn): Answer {
 
 export function flee(c: Console, revision: string): Answer {
   return prepare(c, revision);
+}
+
+export function battleInput(c: Console, request: BattleRequest) {
+  const { revision } = request;
+  if (request.type === "submitTurn") {
+    const { type, id, ...turn } = request;
+    return submitTurn(c, turn);
+  }
+  if (request.type === "flee") return flee(c, revision);
+  const offer = offers.get(c);
+  if (!offer || battlePrompt(c)?.revision !== revision || !offer.prompt.commands.includes(request.page))
+    return { reason: "stale" } as const;
+  return { input: { buttons: 0, battleMenu: { generation: offer.generation, page: request.page } } } as const;
 }

@@ -17,6 +17,8 @@ extern "C" {
     Byte* func_02053c6c(GameObject*);
     void* CopyPartyCommandMenuOrder_ov000_02174da4(int, void*);
     Byte* GetEnemyByIndex_0200fea4(GameState*, int);
+    int _ZNK8Object3D9GetHeightEv(Byte*);
+    int func_0202ec84(void*, int*, int*, int*);
     void ExpandInflectionTags_020e4864(const char*, char*, int, int, int, int);
     void FinishPartyCommands(void*);
     void ChoosePartyCommand(void*, int, int, int);
@@ -55,8 +57,9 @@ static_assert(sizeof(Row) == 12);
 struct Enemy {
     int id, group, monster;
     char name[128], plural[128];
+    int x, y;
 };
-static_assert(sizeof(Enemy) == 268);
+static_assert(sizeof(Enemy) == 276);
 struct Offer {
     unsigned generation;
     Byte* ui;
@@ -165,6 +168,10 @@ void OfferBattleCommands(void* menu, int panels, int enemies) {
             return;
         }
         enemy.monster = half(data, 8);
+        // Same camera and head position as DrawEnemyTargetCursors. The
+        // small bob and spacing between party arrows are presentation.
+        int head[] = {word(actor, 0x44), word(actor, 0x48) + _ZNK8Object3D9GetHeightEv(actor), word(actor, 0x4c)};
+        func_0202ec84(nullptr, head, &enemy.x, &enemy.y);
         ExpandInflectionTags_020e4864((char*)actor + 0x14c, enemy.name, 1, 0, 0, 0);
         auto* plural = (char*)pointer(data, 0x14);
         ExpandInflectionTags_020e4864(plural ? plural : enemy.name, enemy.plural, 1, 0, 0, 0);
@@ -294,6 +301,19 @@ static void choose(const Row& row, int target) {
     if (row.window == 14) p[0x1d] = target;
     else if (row.mask) p[0x2e] = target;
     if (row.mask) p[0x10 + ++p[0x18]] = 100;
+}
+
+// Hand the selected branch to the same party window as a button press.
+// The original drives its submenus until it offers a new party window.
+extern "C" bool battle_open(unsigned generation, int command) {
+    if (!battle_prompt() || generation != offer.generation || (command != 1 && command != 2)) return false;
+    for (int i = 0; i < 4; ++i) {
+        if (offer.order[i] != command) continue;
+        ChoosePartyCommand(offer.ui, offer.panels, offer.enemies, i);
+        offer.ui = nullptr;
+        return true;
+    }
+    return false;
 }
 
 // All checks precede Fight, including the last member's target. The next

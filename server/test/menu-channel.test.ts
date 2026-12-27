@@ -39,7 +39,9 @@ function request(state: MenuState, action: MenuRequest["action"]): MenuRequest {
 }
 function connect(game: Game) {
   const events: (ActionReply | MenuUpdate)[] = [];
-  const channel = new MenuChannel(game, (m) => events.push(m));
+  const channel = new MenuChannel(game, (m) => {
+    if (m.type !== "battlePrompt") events.push(m);
+  });
   channel.publish();
   function state() {
     const value = events.at(-1)?.state;

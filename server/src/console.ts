@@ -115,6 +115,7 @@ type Exports = {
   inn_receive(): number;
   inn_credit(): void;
   battle_prompt(): number;
+  battle_open(generation: number, command: number): number;
   battle_submit(
     generation: number,
     flee: number,
@@ -190,6 +191,7 @@ export type Input = {
   /** Runs inside Game.record. JSON omits functions from the replay journal. */
   commit?: () => boolean | undefined;
   turn?: BattleInput;
+  battleMenu?: { generation: number; page: "misc" | "examine" };
   week?: number;
   touch?: { x: number; y: number } | undefined;
 };
@@ -762,6 +764,11 @@ export class Console {
     this.view.setInt32(list + 36, input.pick?.index ?? 0, true);
     this.sound.frame();
     this.view.setUint32(at + 24, this.sound.playing, true);
+    if (
+      input.battleMenu &&
+      !this.game.battle_open(input.battleMenu.generation, input.battleMenu.page === "misc" ? 1 : 2)
+    )
+      throw Error("Stale battle window");
     if (input.turn) {
       const { generation, flee, picks, joint } = input.turn;
       if (!this.game.battle_submit(generation, Number(flee), ...picks, joint))

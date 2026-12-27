@@ -366,7 +366,12 @@ export function start(
             }
           };
           if (!data.drawingLook) void showLooks(data);
-        } else if (message.type === "menu") {
+        } else if (
+          message.type === "menu" ||
+          message.type === "submitTurn" ||
+          message.type === "flee" ||
+          message.type === "battleMenu"
+        ) {
           if (!data.menus || data.creating || data.skipping) {
             socket.send(
               JSON.stringify({
