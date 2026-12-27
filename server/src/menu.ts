@@ -10,8 +10,10 @@ import type {
   Source,
   Use,
 } from "@dqix/wire/menu";
+import { isTrade } from "@dqix/wire/menu";
 import { discoveries } from "./item-sources.ts";
 import { attributes } from "./menu-attributes.ts";
+import { merchant, trade } from "./merchant.ts";
 
 export type { Menu, MenuAction, MenuRefusal, Slot } from "@dqix/wire/menu";
 
@@ -109,6 +111,7 @@ export function readMenu(c: Console): Menu | null {
 }
 
 function menuAccess(c: Console) {
+  if (!c.receiveParty && !c.fieldMenu && c.game.shop_root()) return 32;
   const access = c.game.field_menu();
   return (c.fieldMenu ? access & 16 && !c.fieldMenu.closing : access & 1) ? access : 0;
 }
@@ -116,7 +119,7 @@ function menuAccess(c: Console) {
 function snapshot(c: Console): Menu | null {
   const access = menuAccess(c);
   if (!access) return null;
-  const vitals = readVitals(c);
+  const vitals = readVitals(c, access === 32);
   if (!vitals || vitals.battle) return null;
   const { view, memory } = c;
   const word = (at: number) => view.getUint32(at, true);
@@ -234,7 +237,7 @@ function snapshot(c: Console): Menu | null {
       keepWhenOrganising: !!(flags & (1 << 20)),
     };
   }
-  return {
+  const menu: Menu = {
     bank: word(party + 0xf68),
     medals: word(party + 0xf74),
     minutes: half(state + 0x7540) * 60 + view.getUint8(state + 0x7542),
@@ -282,6 +285,12 @@ function snapshot(c: Console): Menu | null {
     skills: !!(access & 4),
     callToArms: !!(access & 8),
   };
+  if (access === 32) {
+    const shop = merchant(c, menu, categories, preview);
+    if (!shop) return null;
+    menu.shop = shop;
+  }
+  return menu;
 }
 
 // These branches of UseFieldAction resolve without starting a second task.
@@ -381,7 +390,7 @@ function route(menu: Menu, action: NativeChoice): Step[] | undefined {
 
 function apply(c: Console, action: MenuAction): MenuRefusal | null | undefined {
   const menu = snapshot(c);
-  if (!menu || !c.fieldMenu || c.game.field_root() <= 0) return "closed";
+  if (!menu || !c.fieldMenu || c.game.field_root() <= 0 || isTrade(action)) return "closed";
   if (
     action.kind === "nativeColour" ||
     action.kind === "nativePage" ||
@@ -629,6 +638,14 @@ export function advanceMenu(c: Console, command?: MenuCommand, id?: string) {
     if (key) c.menuResults.push({ id: key, reason });
     c.menuResult = reason;
   }
+  if (typeof command === "object" && isTrade(command)) {
+    const action = command;
+    answer(
+      id,
+      onMenuStack(c, () => trade(c, snapshot(c), action)),
+    );
+    return 0;
+  }
   if (!c.fieldMenu) {
     if (command !== "open" || !mayOpen(c)) {
       answer(id, "closed");
@@ -724,5 +741,10 @@ export function menuRevision(c: Console) {
   let value = hash(state + 0x474, 4 * 0x964, BigInt((access & 14) | (c.receiveParty ? 32 : 0)));
   value = hash(party, 0xf80, value);
   value = hash(state + 0x5718, 5, value);
+  if (access === 32) {
+    const shop = c.game.shop_root();
+    value = hash(shop + 0x835, 0x3c, value);
+    value = hash(shop + 0x101c, 0x1a, value);
+  }
   return hash(0x020f8af5, 5, value);
 }

@@ -29,5 +29,6 @@ export type Dialogue = {
   position: number;
   limit: number;
   waiting: boolean;
+  shopGreeting?: boolean;
   prompt?: Prompt;
 };

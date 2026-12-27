@@ -265,6 +265,10 @@ function read(c: Console, frame: number, revision: (page: number) => string): Di
         position: pos - first,
         limit: Math.min(limit, glyphs.length),
         waiting: state !== 5,
+        ...(state !== 5 &&
+          page.end === "script" &&
+          !c.receiveParty &&
+          c.game.shop_greeting() && { shopGreeting: true }),
         ahead: stop === "next" ? following(c, w, revision, speaker) : [],
         ...(prompt && { prompt }),
       };
@@ -307,6 +311,11 @@ function same(a: MenuAnswer, b: MenuAnswer) {
   );
 }
 
+// A native list behind the browser must neither offer nor accept picks.
+function browserMenu(c: Console) {
+  return c.fieldMenu || (!c.receiveParty && c.game.shop_greeting());
+}
+
 /** The socket owns a single unacknowledged answer. Recheck it before
  * every input and acknowledge only after the solo or group transaction. */
 export class Conversation {
@@ -334,9 +343,7 @@ export class Conversation {
       this.visiting = !!c.receiveParty;
     }
     const previous = this.active;
-    // X can be running behind the browser. Its controls are private
-    // until the game hands a visible native page back to the player.
-    this.active = speech?.prompt || c.fieldMenu ? undefined : readList(c, this.scope);
+    this.active = speech?.prompt || browserMenu(c) ? undefined : readList(c, this.scope);
     if (previous && !this.active) this.scope = crypto.randomUUID();
     return speech;
   }
@@ -395,7 +402,7 @@ export class Conversation {
     if (a.type === "pick") {
       const list = this.list;
       if (
-        !c.fieldMenu &&
+        !browserMenu(c) &&
         c === this.listConsole &&
         this.visiting === !!c.receiveParty &&
         list?.revision === a.revision &&

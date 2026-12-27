@@ -41,6 +41,7 @@ function grown<T extends Int32Array | Uint32Array | Uint8Array | Int16Array | Ui
 export class Polygons {
   /** Each entry is either an immediate polygon or one complete mesh. */
   readonly meshes: (MeshDraw | undefined)[] = [];
+  readonly dialogue = new Set<number>();
   vertexCount = 0;
   /** x, y, z, w of each immediate vertex, before the division by w. */
   positions = new Int32Array(4 * 256);
@@ -66,6 +67,7 @@ export class Polygons {
 
   clear() {
     this.version++;
+    this.dialogue.clear();
     this.vertexCount = this.count = 0;
     this.viewports = [];
     this.meshes.length = 0;
@@ -195,6 +197,7 @@ export class Geometry {
     const a = arg(1),
       b = arg(2),
       c = arg(3);
+    const first = this.polygons.count;
     switch (header) {
       case MODEL_CONFIG: {
         this.projection.set(raw.subarray(at + 1, at + 17));
@@ -323,6 +326,8 @@ export class Geometry {
         else if (header === 0x15) this.projection.set(IDENTITY);
         else if (header === 0x1016) this.projection.set(raw.subarray(at + 1, at + 17));
     }
+    if (header === WINDOW || header === MESSAGE || header === GLYPH)
+      for (let i = first; i < this.polygons.count; i++) this.polygons.dialogue.add(i);
   }
 
   private setViewport(word: number) {

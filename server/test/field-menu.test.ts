@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ArtReader } from "@dqix/wire/art";
-import type { MenuRequest, MenuUpdate } from "@dqix/wire/menu";
+import type { MenuRefusal, MenuRequest, MenuUpdate } from "@dqix/wire/menu";
 import type { ActionReply } from "@dqix/wire/messages";
 import { Decoder, Encoder } from "@dqix/wire/stream";
 import { BrowserMenu } from "../../client/src/game/field-menu.ts";
@@ -1022,4 +1022,203 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
     }
   },
   30000,
+);
+
+const cartridge = process.env.DQIX_CARTRIDGE;
+test.skipIf(!cartridge || !DQIX_ROM)(
+  "merchant purchases, equipment, sales and refusals match the original through the next field save",
+  () => {
+    const dir = join(cartridge ?? "", "field", "shop");
+    const start = new Console(loadProgram(DQIX_ROM, ""), {
+      bootTime: 1230768000,
+      save: readFileSync(join(dir, "input.sav")),
+    });
+    for (let i = 0; i < 2400 && !start.game.party_ready(0); i++) start.frame({ buttons: i % 24 < 4 ? a : 0 });
+    // Swap only the facility tag, before the game loads the shop record.
+    // This exercises all stock lists with the same party, including mixed
+    // vendors and the two special-price merchants that keep native controls.
+    const tag = 0x02108d20;
+    const keys = readFileSync(join(dir, "controls"), "utf8")
+      .split("\n")
+      .map((line) => Number.parseInt(line, 10) || 0);
+    for (const buttons of keys) {
+      start.frame({ buttons });
+      if (start.view.getInt32(tag - 4, true) > 0 && start.view.getInt16(tag, true) === 32) break;
+    }
+    const records = Buffer.from(start.models.program.rom.file("data/bin/menu/shopdata1.bin"));
+    const enter = (c: Console) => {
+      for (let i = 0; i < 130; i++) c.frame(idle);
+    };
+    for (let i = 0; i < records.readUInt32LE(36); i++) {
+      const offset = 52 + 100 * i;
+      const c = start.copy();
+      const id = records.readInt32LE(offset);
+      c.view.setInt16(tag, id, true);
+      enter(c);
+      if (records.readInt32LE(offset + 80) !== 100) {
+        expect(c.game.shop_root()).toBe(0);
+        expect(c.game.shop_greeting()).toBe(0);
+        continue;
+      }
+      const merchant = menu(c).shop;
+      expect(merchant?.id).toBe(id);
+      const stock = Array.from({ length: 18 }, (_, j) => records.readInt32LE(offset + 8 + 4 * j)).filter(
+        (item) => item > 0,
+      );
+      expect(merchant?.stock.map((r) => r.item)).toEqual(stock);
+    }
+    // In a separate fixture, make the story follower an ordinary companion
+    // before the game builds its member list. The original fixture excludes it.
+    const two = start.copy();
+    const companion = two.view.getUint32(state + 8 + 3 * 4, true);
+    two.view.setUint32(companion + 0x1c4, 0, true);
+    two.view.setUint8(two.view.getUint32(companion + 0x150, true) + 0x56b, 0);
+    enter(two);
+    enter(start);
+    expect(menu(two).members.map((m) => m.id)).toEqual([0, 3]);
+    const shop = menu(start).shop;
+    const herb = shop?.stock[0],
+      weapon = shop?.stock[4],
+      owner = menu(start).members[0],
+      held = owner?.held[0],
+      bag = menu(start).bag[1];
+    if (!shop || !herb || !weapon || !owner || !held || !bag) throw Error("Missing test merchant");
+    const weaponBefore = owner.equipment.find((e) => e.slot === weapon.slot)?.item;
+    if (!weaponBefore) throw Error("Missing weapon");
+    const buy: MenuAction = { kind: "buy", item: herb.item, count: 1, recipient: "bag", equip: [] };
+    const equip = { ...buy, item: weapon.item, equip: [owner.id] };
+    const run = (steps: [MenuAction, string, MenuRefusal?][], gold = 2000, initial = start) => {
+      const actual = initial.copy(),
+        native = initial.copy();
+      for (const c of [actual, native]) c.view.setUint32(party + 0xf6c, gold, true);
+      for (const [action, path, reason] of [
+        ...steps,
+        [{ kind: "leaveShop" }, "bb"] as [MenuAction, string],
+      ]) {
+        let first = true;
+        for (const [place, key] of [...path].entries()) {
+          const buttons =
+            key === "a" ? a : key === "b" ? b : key === "d" ? down : key === "l" ? BUTTONS.left : up;
+          for (let i = 0; i < (buttons === a || buttons === b ? 122 : 24); i++) {
+            native.frame({ buttons: i < 3 ? buttons : 0 });
+            actual.frame(
+              first
+                ? submitMenu(action)
+                : action.kind === "leaveShop" && place > 0
+                  ? { buttons: i < 3 ? buttons : 0 }
+                  : idle,
+            );
+            if (first) expect(actual.menuResult, path).toBe(reason ?? null);
+            first = false;
+          }
+        }
+        expect(actual.view.getUint32(party + 0xf6c, true), path).toBe(
+          native.view.getUint32(party + 0xf6c, true),
+        );
+      }
+      sameProgress(actual, native);
+    };
+    run([[{ ...equip, count: 2, equip: [3, 0] }, "aaddddauaaadaaaaaab"]], 2000, two);
+    run([[{ ...equip, count: 3, equip: [0, 0, 0] }, `aaddddauu${"aaa".repeat(4)}b`]], 2000, two);
+    run([
+      [equip, "aaddddaaaaabb"],
+      [{ kind: "sell", from: { member: "wardrobe", item: weaponBefore }, count: 1 }, "dadaaaaabbb"],
+    ]);
+    run([
+      [
+        { kind: "sell", from: { member: owner.id, item: held.item, index: held.index }, count: 1 },
+        "daaaaaabbb",
+      ],
+    ]);
+    // Put a protected item and a last-copy warning in the same hand.
+    const actor = start.view.getUint32(state + 8 + owner.id * 4, true);
+    const handSlot = start.view.getUint32(actor + 0x150, true) + 0x454 + held.index * 2;
+    const sellHeld = (item: number): MenuAction => ({
+      kind: "sell",
+      from: { member: owner.id, item, index: held.index },
+      count: 1,
+    });
+    start.view.setInt16(handSlot, 22034, true);
+    run([[sellHeld(22034), "daaaaaaabbb", "protected"]]);
+    start.view.setInt16(handSlot, 22035, true);
+    expect(menu(start).shop?.sales[22035]?.warning).toBeTrue();
+    run([[sellHeld(22035), "daaaaaaaabbb"]]);
+    start.view.setInt16(handSlot, held.item, true);
+    run([[{ kind: "sell", from: { member: "bag", item: bag.item }, count: 2 }, "daaadadauaabbb"]]);
+    run([[equip, "aaddddaa", "gold"]], 0);
+    run(
+      [
+        [
+          { kind: "sell", from: { member: owner.id, item: held.item, index: held.index }, count: 1 },
+          "daaaaaaa",
+          "limit",
+        ],
+      ],
+      9999999,
+    );
+    run([
+      [{ ...buy, count: herb.capacity, equip: [] }, "aaalaadaab"],
+      [{ ...buy, equip: [] }, "aaab", "full"],
+    ]);
+    run([[{ ...buy, count: 9, recipient: owner.id, equip: [] }, "aaauuuuuuuuaaaabbb"]]);
+    let seed = 5;
+    for (let i = 0; i < 6; i++) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      const count = 1 + (seed % 5);
+      const hand = !!(seed & 8);
+      run([
+        [
+          { ...buy, count, recipient: hand ? owner.id : "bag", equip: [] },
+          `aaa${"u".repeat(count - 1)}aa${hand ? "" : "d"}aabb`,
+        ],
+        [
+          { kind: "sell", from: { member: "bag", item: bag.item }, count: 1 + ((seed >>> 8) % 3) },
+          `daaadada${"u".repeat((seed >>> 8) % 3)}aabbb`,
+        ],
+        [{ ...buy, count: 1, recipient: "bag", equip: [] }, "uaaaaadaabb"],
+      ]);
+    }
+    const { rom } = start.models.program;
+    const glyphs = readGlyphs(rom.file("data/pack_lv5/fi_s7.bin"), rom.file("data/pack_lv5/fd_s7.bin"));
+    for (const language of [1, 2, 3, 4, 5]) {
+      const sent: MenuRequest[] = [];
+      const ui = new BrowserMenu(
+        rom,
+        { family: "Test", weight: 600, glyphs },
+        (m) => sent.push(m),
+        () => {},
+      );
+      const show = () =>
+        ui.receive({
+          type: "menuState",
+          state: { menu: menu(start), language, open: true, revision: crypto.randomUUID() },
+        });
+      const press = (keys: number[]) => {
+        for (const key of keys) {
+          input(ui, key);
+          input(ui, 0);
+        }
+      };
+      show();
+      press([a, a, a, up, a]);
+      expect(sent).toHaveLength(0);
+      show(); // A revised quote cancels the draft.
+      press([a, a, a, up, a, a, down, a]);
+      expect(sent.map((m) => m.action)).toEqual([{ ...buy, count: 2 }]);
+    }
+    const before = start.state();
+    for (const action of [
+      { ...equip, count: 100 },
+      { ...equip, equip: [3] },
+      { ...equip, item: 0 },
+      { ...equip, equip: [0, 0] },
+    ]) {
+      const copy = start.copy();
+      copy.frame(submitMenu(action));
+      expect(copy.menuResult).toBeTruthy();
+      expect(menu(copy)).toEqual(menu(start));
+    }
+    expect(Buffer.compare(before, start.state())).toBe(0);
+  },
+  120000,
 );

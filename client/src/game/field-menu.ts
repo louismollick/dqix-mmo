@@ -23,8 +23,10 @@ import { type MenuData, menuData } from "./menu-data.ts";
 import { attributes, description, pageCount, slots, vitals } from "./menu-details.ts";
 import { Equipment } from "./menu-equipment.ts";
 import { MenuLooks } from "./menu-look.ts";
+import { Shop } from "./merchant.ts";
 
 export type Page =
+  | "merchant"
   | "root"
   | "items"
   | "holders"
@@ -57,6 +59,7 @@ type Choice = MenuRequest["action"];
 
 const back = 2,
   xButton = 1024,
+  accept = 1,
   direction = 240;
 const entries = (length: number, fn: (i: number) => string) => Array.from({ length }, (_, i) => fn(i));
 const dim = 0x292929;
@@ -75,15 +78,17 @@ export class BrowserMenu {
   #equipment = new Equipment();
   readonly buttons = new HeldButtons();
   #category = 0;
+  #shop: Shop | undefined;
+  get hideMessage() {
+    return !!this.#shop && !this.#shop.greeting;
+  }
   #repeat = 0;
   #message = "";
   #native = false;
   #closingUntil = 0;
-  #deferredX = false;
-  #press = (buttons: number, point?: Point) => {
-    void buttons;
-    void point;
-  };
+  #greeting = "";
+  #deferred = 0;
+  #press: (buttons: number, point?: Point, repeat?: boolean) => void = () => {};
   readonly looks: MenuLooks;
   actor: DisplayGhost | undefined;
   picture: FlatPicture | undefined;
@@ -97,6 +102,7 @@ export class BrowserMenu {
     private send: (m: MenuRequest) => void,
     private sound: (offset: number) => void,
     sendLook: (look: MenuLook) => void = () => {},
+    private speech: GameFont = font,
   ) {
     this.looks = new MenuLooks(sendLook);
     this.#main = new Panel(rom, font);
@@ -130,8 +136,8 @@ export class BrowserMenu {
     if (!this.active) this.#submit({ kind: "closeMenu" });
   }
   close() {
-    this.#deferredX = false;
-    if (!this.active) return;
+    this.#deferred = this.#closingUntil = 0;
+    if (!this.active || this.#shop) return;
     this.#message = "";
     this.#stack = [];
     this.#submit({ kind: "closeMenu" });
@@ -159,7 +165,8 @@ export class BrowserMenu {
       if (this.#pending?.id !== event.id) return;
       const { action } = this.#pending;
       this.#pending = undefined;
-      if (event.reason) {
+      if (this.#shop) this.#shop.result(event.reason);
+      else if (event.reason) {
         this.#queue = [];
         if (this.active) this.#message = this.#data?.text(event.reason === "mp" ? 9007 : 9003) ?? "";
         else if (state?.open) this.#queue.push({ kind: "closeMenu" });
@@ -189,6 +196,29 @@ export class BrowserMenu {
     }
     this.#state = state;
     if (state && old?.language !== state.language) this.#data = menuData(this.rom, state.language);
+    if (state?.menu.shop && this.#data) {
+      if (
+        !this.#shop ||
+        (event.type === "menuState" && !this.#shop.readingReceipt) ||
+        old?.menu.shop?.id !== state.menu.shop.id ||
+        old.language !== state.language
+      ) {
+        this.buttons.beginMenu();
+        this.#shop = new Shop(
+          this.rom,
+          state.language,
+          state.menu.shop.script,
+          this.#data,
+          this.speech,
+          this.sound,
+          (action) => this.#submit(action),
+        );
+        this.#stack = ["merchant"];
+      }
+    } else if (this.#shop) {
+      this.#shop = undefined;
+      this.#stack = [];
+    }
     if (this.#native) return;
     if (
       !state ||
@@ -200,19 +230,29 @@ export class BrowserMenu {
       this.#message = "";
       if (!state) this.#queue = [];
     }
-    if (state && this.#deferredX) {
-      this.#deferredX = false;
-      if (!state.open && performance.now() < this.#closingUntil) this.#open();
-    }
+    const key = state && performance.now() < this.#closingUntil ? this.#deferred : 0;
+    if (state) this.#deferred = this.#closingUntil = 0;
+    if (key === xButton && !state?.open && !this.#greeting) this.#open();
     this.#flush();
     this.#render();
+    if (key && this.#shop && this.#greeting) {
+      this.#shop.press(key);
+      this.#render();
+    }
   }
-  // An answered page can disappear before the server offers field controls.
-  closingDialogue(now: number) {
+  // Bridge the last line to the next menu. Repeated frames of one
+  // merchant greeting must never extend the wait if no shop follows.
+  closingDialogue(now: number, greeting = "") {
+    if (greeting && (greeting === this.#greeting || this.#shop)) return;
+    if (greeting !== this.#greeting || now >= this.#closingUntil) this.#deferred = 0;
+    this.#greeting = greeting;
     this.#closingUntil = now + 400;
   }
+  get #waitingForShop() {
+    return !!this.#greeting && !this.#state && performance.now() < this.#closingUntil;
+  }
   get ownsInput() {
-    return !this.#native && (this.active || !!this.#pending);
+    return !this.#native && (this.active || !!this.#pending || this.#waitingForShop);
   }
   #open() {
     this.buttons.beginMenu();
@@ -237,10 +277,10 @@ export class BrowserMenu {
     const page = this.page;
     if (!page) return;
     const before = this.#index(page);
-    this.#press(key);
+    this.#press(key, undefined, true);
     const after = this.#index(page);
     // Initial presses wrap. Repeats stop at either end of a list.
-    if (key & 192 && (key & 128 ? after < before : after > before)) {
+    if (!this.#shop && key & 192 && (key & 128 ? after < before : after > before)) {
       this.#rows[page] = before;
       return;
     }
@@ -255,22 +295,26 @@ export class BrowserMenu {
     )
       return true;
     if (!this.active) {
+      if (this.#waitingForShop) {
+        this.#deferred ||= pressed & (accept | back | xButton);
+        return true;
+      }
       if (!this.#state && pressed & xButton && performance.now() < this.#closingUntil) {
-        this.#deferredX = true;
+        this.#deferred = xButton;
         this.buttons.beginMenu();
         return true;
       }
-      if (pressed & back) this.#deferredX = false;
+      if (pressed & back) this.#deferred = 0;
       if (!this.#state || !(pressed & xButton || (tapped && tapped.x >= 210 && tapped.y <= 42)))
         return !!this.#pending;
       this.#open();
     } else if (this.#native || (!pressed && !tapped)) return true;
     else if (this.#message) this.#message = "";
-    else if (pressed & back) {
+    else if (pressed & back && !this.#shop) {
       if (this.page === "grid") this.sound(624);
       this.#pop();
     } else this.#press(pressed, tapped);
-    this.#repeat = performance.now() + 330;
+    this.#repeat = performance.now() + (this.#shop ? 22000 / 60 : 330);
     this.#render();
     return true;
   }
@@ -283,6 +327,13 @@ export class BrowserMenu {
     const state = this.#state,
       d = this.#data;
     if (!this.active || !state || !d) return;
+    if (this.#shop && state.menu.shop) {
+      this.#main.clear();
+      this.info = this.#shop.draw(state.menu, state.menu.shop, this.#main, this.#other);
+      this.picture = this.#main.finish();
+      this.#press = this.#shop.press;
+      return;
+    }
     const pending = [...(this.#pending ? [this.#pending.action] : []), ...this.#queue].filter(
       (a): a is MenuAction => a.kind !== "openMenu" && a.kind !== "closeMenu",
     );

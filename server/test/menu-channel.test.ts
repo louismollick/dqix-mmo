@@ -71,6 +71,9 @@ test("menu requests accept only typed selections", () => {
     { kind: "moveGear", slot: "head", item: 1, cell: 7, to: null },
     { kind: "sortGear", slot: "weapon", member: 2, by: "equippable" },
     { kind: "openMenu" },
+    { kind: "buy", item: 1, count: 2, recipient: "bag", equip: [0, 1] },
+    { kind: "sell", from: { member: "wardrobe", item: 3 }, count: 1 },
+    { kind: "leaveShop" },
     { kind: "equip", member: 0, slot: "arms", item: 1 },
     { kind: "cast", member: 1, action: 2, target: "party" },
   ])
@@ -80,6 +83,11 @@ test("menu requests accept only typed selections", () => {
     { kind: "sortGear", slot: "shield", member: 2, by: "rarity" },
     { kind: "sortBag", by: "equippable" },
     { kind: "unknown", member: 0 },
+    { kind: "buy", item: 1, count: 1, recipient: "bag", equip: [0, 0] },
+    { kind: "buy", item: 1, count: 2, recipient: "bag", equip: [], price: 1 },
+    { kind: "sell", from, count: -1 },
+    { kind: "sell", from: { member: "wardrobe", item: 3, index: 0 }, count: 1 },
+    { kind: "leaveShop", count: 1 },
     { kind: "healAll", buttons: 4 },
     { kind: "transfer", from, to: { member: 3, index: 8, item: null } },
     { kind: "discard", from: { ...from, index: 1 } },
@@ -331,3 +339,101 @@ test("a save retains the latest hundred receipts and busy retries do not consume
     db.close();
   }
 });
+
+const shopFixture = process.env.DQIX_CARTRIDGE;
+test.skipIf(!shopFixture || !DQIX_ROM)(
+  "a merchant rechecks stock and gold, then recovers a purchase and its receipt together",
+  async () => {
+    const accounts = new Accounts(openDatabase(":memory:"));
+    const { db } = accounts;
+    try {
+      const dir = join(shopFixture ?? "", "field", "shop");
+      const program = loadProgram(DQIX_ROM, "");
+      const account = accounts.provision(readFileSync(join(dir, "input.sav")));
+      const hero = accounts.list(account.id)[0]?.id;
+      if (!hero) throw Error("Missing hero");
+      const open = () => Game.open(db, program, hero, accounts.hero(account.id, hero)?.save ?? null);
+      const game = await open();
+      for (let i = 0; i < 2400 && !game.console.game.party_ready(0); i++)
+        game.advance({ buttons: i % 24 < 4 ? BUTTONS.a : 0 });
+      const conversation = new Conversation(hero);
+      let greeting = false;
+      for (const line of readFileSync(join(dir, "controls"), "utf8").split("\n")) {
+        game.advance({ buttons: Number.parseInt(line, 10) || 0 });
+        if (game.console.game.shop_root()) break;
+        const speech = conversation.show(game.console, game.frame);
+        if (speech?.waiting && speech.page.end === "script" && speech.shopGreeting) greeting = true;
+      }
+      expect(greeting).toBeTrue();
+      for (let i = 0; i < 18; i++) game.advance(idle);
+      const tab = connect(game);
+      expectHiddenList(game);
+      const { gold, shop, bag } = tab.state().menu;
+      const row = shop?.stock[0];
+      if (!row) throw Error("Missing stock");
+      const action: MenuRequest["action"] = {
+        kind: "buy",
+        item: row.item,
+        count: 2,
+        recipient: "bag",
+        equip: [],
+      };
+      const c = game.console,
+        s = c.game.shop_root();
+      const cash = 0x20f33d8 + 0x2a04 + 0xf6c;
+      const stale = request(tab.state(), action);
+      c.view.setUint32(cash, gold - 1, true);
+      expect(tab.act(stale).reason).toBe("stale");
+      expect(tab.state().menu.gold).toBe(gold - 1);
+      const quote = request(tab.state(), action);
+      c.view.setUint16(s + 0x848, c.view.getUint16(s + 0x84a, true), true);
+      expect(tab.act(quote).reason).toBe("stale");
+      c.view.setUint16(s + 0x848, row.item, true);
+      c.view.setUint32(cash, gold, true);
+      tab.tick();
+      game.checkpoint();
+      const buy = request(tab.state(), action);
+      db.exec("CREATE TRIGGER crash AFTER INSERT ON receipts BEGIN SELECT RAISE(ABORT,'crash');END;");
+      expect(() => tab.act(buy)).toThrow("crash");
+      db.exec("DROP TRIGGER crash");
+      const recovered = await open();
+      const fresh = connect(recovered);
+      expect(fresh.state().menu.gold).toBe(gold);
+      expect(recovered.receipts.find(buy.id)).toBeUndefined();
+      expect(fresh.act(buy).reason).toBe("stale");
+      const next = request(fresh.state(), action);
+      fresh.channel.receive(next);
+      recovered.advance(fresh.channel.input(idle));
+      const resumed = await open();
+      const other = connect(resumed);
+      const result = other.act(next);
+      expect(result.reason).toBeUndefined();
+      expect(result.state?.menu.gold).toBe(gold - row.price * 2);
+      const before = bag.find((stack) => stack.item === row.item)?.count ?? 0;
+      expect(result.state?.menu.bag.find((stack) => stack.item === row.item)?.count).toBe(before + 2);
+      expect(other.act(next)).toEqual(result);
+      // An upgrade before leaving the shop rolls both sides back to the portable save.
+      db.exec("SAVEPOINT in_shop");
+      resetIncompatibleGames(db, "another build");
+      expect(resumed.receipts.find(next.id)).toBeUndefined();
+      expect(accounts.hero(account.id, hero)?.save).toEqual(readFileSync(join(dir, "input.sav")));
+      db.exec("ROLLBACK TO in_shop; RELEASE in_shop");
+      expect(other.act(request(other.state(), { kind: "leaveShop" })).reason).toBeUndefined();
+      for (let i = 0; i < 360 && !mayOpen(resumed.console); i++)
+        resumed.advance({ buttons: i % 60 < 3 ? BUTTONS.b : 0 });
+      expect(mayOpen(resumed.console)).toBeTrue();
+      for (let i = 0; i < 360 && resumed.receipts.dirty(); i++) resumed.advance(idle);
+      expect(resumed.receipts.dirty()).toBeFalse();
+      resetIncompatibleGames(db, "another build");
+      const upgraded = await open();
+      for (let i = 0; i < 2400 && !upgraded.console.game.party_ready(0); i++)
+        upgraded.advance({ buttons: i % 24 < 4 ? BUTTONS.a : 0 });
+      for (let i = 0; i < 60; i++) upgraded.advance(idle);
+      expect(upgraded.console.view.getUint32(cash, true)).toBe(gold - row.price * 2);
+      expect(upgraded.receipts.find(next.id)).toEqual({ type: "actionReply", id: next.id });
+    } finally {
+      db.close();
+    }
+  },
+  30000,
+);

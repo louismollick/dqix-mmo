@@ -95,6 +95,27 @@ static inline void inline_ov003_02178910(unsigned char* arg0, signed char arg1) 
 
 static inline int inline_ov003_02178910_2(struct ItemData_0201099c_9* arg0) { return arg0->category_8_0_ <= 7; }
 
+void RecordShopPurchase(unsigned char* shop) {
+    short shopId = *(short*)(shop + (0x1034 - Enum_ov003_02178910_0));
+    short itemId = *(short*)(shop + (0x103a - Enum_ov003_02178910_0));
+    if (shopId == 0x20 && itemId == 0x55f0) {
+        void* flagManager = func_0205ec34();
+        SetFlag_0206df6c(flagManager, (unsigned char*)flagManager + 0x8c, 0x1139, 1);
+    }
+}
+
+void DeliverShopItem(unsigned char* shop) {
+    unsigned char itemContext[0x38];
+    ((SafeAllocator*)itemContext)->ResetAllocatorPointer();
+    InitItemTable_020de824(itemContext + 0x14);
+    ResetItemContext_0207cbe8((char*)itemContext);
+    ResetItemContext_0207cbe8((char*)itemContext);
+    *(void**)(itemContext + 0x2c) = shop + (0x874 - Enum_ov003_02178910_0);
+    AddItemToPartyMember_0207ccf0(itemContext, *(short*)(shop + (0x1000 + 0x3a - Enum_ov003_02178910_0)), *(unsigned char*)(shop + (0x1000 + 0x3c - Enum_ov003_02178910_0)),
+        *(signed char*)(shop + (0x1000 + 0x43 - Enum_ov003_02178910_0)), 1, 1, 0);
+    *(unsigned char*)(shop + (0x1000 + 0x4f - Enum_ov003_02178910_0)) = 0;
+}
+
 // USA: UpdateShopBuy_ov003_02178910
 extern "C" ARM void UpdateShopBuy_ov003_02178910(unsigned char* shop) {
     struct Struct_0203d028_2* gameState = (Struct_0203d028_2*)GameState::GetInstance();
@@ -346,12 +367,7 @@ extern "C" ARM void UpdateShopBuy_ov003_02178910(unsigned char* shop) {
 
             *(short*)(shop + (0x1000 + 0x36 - Enum_ov003_02178910_0)) = 0x15;
             *(unsigned char*)(shop + (0x1000 + 0x3f - Enum_ov003_02178910_0)) = 0xb;
-            short shopId = *(short*)(shop + (0x1000 + 0x34 - Enum_ov003_02178910_0));
-        short itemId = *(short*)(shop + (0x1000 + 0x3a - Enum_ov003_02178910_0));
-        if (shopId == 0x20 && itemId == 0x55f0) {
-                void* flagManager = func_0205ec34();
-                SetFlag_0206df6c(flagManager, (unsigned char*)flagManager + 0x8c, 0x1139, 1);
-            }
+            RecordShopPurchase(shop);
             return;
         }
 
@@ -607,15 +623,7 @@ extern "C" ARM void UpdateShopBuy_ov003_02178910(unsigned char* shop) {
                     }
                 }
 
-                unsigned char itemContext[0x38];
-                ((SafeAllocator*)itemContext)->ResetAllocatorPointer();
-                InitItemTable_020de824(itemContext + 0x14);
-                ResetItemContext_0207cbe8((char*)itemContext);
-                ResetItemContext_0207cbe8((char*)itemContext);
-                *(void**)(itemContext + 0x2c) = shop + (0x874 - Enum_ov003_02178910_0);
-                AddItemToPartyMember_0207ccf0(itemContext, *(short*)(shop + (0x1000 + 0x3a - Enum_ov003_02178910_0)), *(unsigned char*)(shop + (0x1000 + 0x3c - Enum_ov003_02178910_0)),
-                    *(signed char*)(shop + (0x1000 + 0x43 - Enum_ov003_02178910_0)), 1, 1, 0);
-                *(unsigned char*)(shop + (0x1000 + 0x4f - Enum_ov003_02178910_0)) = 0;
+                DeliverShopItem(shop);
                 return;
             }
 

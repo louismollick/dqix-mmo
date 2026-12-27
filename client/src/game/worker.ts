@@ -190,15 +190,19 @@ class Game {
       rom,
       font,
       (action) => this.send(action),
-      (offset) =>
+      (offset) => {
+        // A Yes/No window can open on the same press as the confirm.
+        const player = offset === 355 ? 8 : 9;
         this.#play([
-          { type: "prepare", player: 9, archive: "se_norm", sequence: 0, offset, bank: 279 },
-          { type: "trackChannels", player: 9, tracks: 65535, channels: 15 },
-          { type: "player", player: 9, parameter: "priority", value: 96 },
-          { type: "player", player: 9, parameter: "fade", value: -99 },
-          { type: "startPrepared", player: 9 },
-        ]),
+          { type: "prepare", player, archive: "se_norm", sequence: 0, offset, bank: 279 },
+          { type: "trackChannels", player, tracks: 65535, channels: 15 },
+          { type: "player", player, parameter: "priority", value: 96 },
+          { type: "player", player, parameter: "fade", value: -99 },
+          { type: "startPrepared", player },
+        ]);
+      },
       (look) => this.send(look),
+      fonts[1],
     );
     this.#list = new ListCursor(this.#menu.buttons);
     this.#walk = new FieldWalk(rom, this.#menu.buttons);
@@ -400,6 +404,10 @@ class Game {
   }
 
   #present() {
+    if (this.#renderer.classic) {
+      this.#renderer.draw();
+      return;
+    }
     this.#renderer.draw(
       true,
       this.#menu.picture,
@@ -407,6 +415,7 @@ class Game {
       this.#menu.actor,
       this.#menu.memberDetails,
       this.#menu.looks.angle,
+      this.#menu.hideMessage,
     );
   }
 
@@ -429,6 +438,8 @@ class Game {
       memory.now++;
       for (const { address, data, paint } of update.memory) memory.write(address, data, paint);
       this.#dialogue.show(update.scene.dialogue, update.frame, now);
+      if (!this.#renderer.classic && update.scene.dialogue?.shopGreeting)
+        this.#menu.closingDialogue(now, update.scene.dialogue.page.revision);
       this.#dialogue.tick(now);
       this.#renderer.speech = this.#dialogue.speech;
       this.#list.show(this.#menu.ownsInput ? undefined : update.scene.list, update.input, update.frame);
@@ -452,11 +463,13 @@ class Game {
     }
     if (!latest && this.#dialogue.tick(now)) {
       this.#renderer.speech = this.#dialogue.speech;
-      this.#renderer.draw();
+      this.#present();
       this.#read();
     }
     // A close request releases server controls. Resume physical directions only after its reply.
-    const resume = this.#menu.buttons.capture(this.#dialogue.ownsInput || this.#menu.ownsInput);
+    const resume = this.#menu.buttons.capture(
+      this.#dialogue.ownsInput || (!this.#renderer.classic && this.#menu.ownsInput),
+    );
     if (resume !== undefined && (resume || this.#menu.buttons.pressed)) this.#submit(resume);
     if (!this.#renderer.classic) this.#menu.frame(now, this.#renderer.fieldMenu);
     const menu = this.#menu.picture;

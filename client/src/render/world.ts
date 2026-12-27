@@ -226,6 +226,7 @@ const NEAREST = 0.05;
 export type WorldView = {
   /** Omit the field button beneath a locally opened menu. */
   hiddenButton?: number | undefined;
+  hideMessage?: boolean;
   menuButton?: number | undefined;
   /** Pixels for each of the DS's. */
   scale: number;
@@ -568,6 +569,8 @@ export class World {
       }
       const attribute = attributes[i] ?? 0;
       const image = textures[i] ?? 0;
+      // The merchant waits on the original greeting under the local pages.
+      if (view.hideMessage && bank === this.textures && polygons.dialogue.has(i)) continue;
       const isTextured = hasTextures && formatOf(image) !== 0;
       const alpha = (attribute >> 16) & 31;
       const how = (attribute >> 4) & 3;

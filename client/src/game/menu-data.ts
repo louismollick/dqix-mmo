@@ -3,7 +3,7 @@ import { unfold } from "@dqix/rom/unfold";
 
 // Each localized archive has its own member order, independent of
 // firmware order. Resolve names in the worker from the player's ROM.
-function member(rom: Rom, file: string, order: number[], language: number) {
+export function member(rom: Rom, file: string, order: number[], language: number) {
   const part = unfold(rom.file(file))[order[language - 1] ?? 0]?.()[0];
   if (!part) throw Error("Missing menu resource");
   return part;
@@ -11,7 +11,7 @@ function member(rom: Rom, file: string, order: number[], language: number) {
 function string(bytes: Uint8Array, start: number) {
   return latin1(bytes.subarray(start, bytes.indexOf(0, start))).replaceAll("[-]", "");
 }
-function strings(bytes: Uint8Array) {
+export function strings(bytes: Uint8Array) {
   const v = view(bytes),
     n = v.getUint32(0, true) & 4095;
   const entries = new Map<number, number>();
@@ -55,19 +55,55 @@ export function menuData(rom: Rom, language: number) {
   const nounCount = grammar.getUint16(0, true) & 4095;
   const nounIndex = new Map<number, number>();
   for (let i = 0; i < nounCount; i++) nounIndex.set(grammar.getUint16(16 + i * 16, true), 4 + i * 16);
-  function prompt(template: string, id: number) {
+  function shopNoun(id: number, plural: boolean, article: "def" | "indef" | undefined, form: string) {
     const at = nounIndex.get(id);
-    if (!at) return template;
+    if (!at) return { word: item(id), gender: 0, plural: false };
     const flags = grammar.getUint32(at + 8, true);
-    const plural = !!(flags & (1 << 26));
-    const gender = (flags >>> 24) & 3;
-    const noun = string(nouns, 4 + 16 * nounCount + grammar.getUint32(at, true)).replace(/\[[a-z]+\]/g, "");
-    // Discard takes the accusative. German stores the case as a tag on the article.
-    const article = articles((flags >>> 12) & 63)
-      .replace(/\[def(m|f|n)\]/g, (_, g) => (g === "m" ? "den " : g === "f" ? "die " : "das "))
-      .replace(/\[[a-z]+\]/g, "")
-      .trim();
-    const name = article + (!article || article.endsWith("<1>") ? "" : " ") + noun;
+    const offset = grammar.getUint32(at + (plural ? 4 : 0), true);
+    const noun = string(nouns, 4 + 16 * nounCount + offset).replace(/\[[a-z]+\]/g, "");
+    const shift = (article === "def" ? 12 : 0) + (plural ? 6 : 0);
+    const articleId = (article === "def" ? 0 : 100) + (plural ? 200 : 0) + ((flags >>> shift) & 63);
+    const prefix = article
+      ? articles(articleId)
+          .replace(/\[(indef|def)(m|f|n|plr)\]/g, (_, kind, g) => {
+            const dat = form === "DAT";
+            if (kind === "def")
+              return dat
+                ? g === "f"
+                  ? "der "
+                  : g === "plr"
+                    ? "den "
+                    : "dem "
+                : g === "m"
+                  ? form === "ACC"
+                    ? "den "
+                    : "der "
+                  : g === "n"
+                    ? "das "
+                    : "die ";
+            return dat
+              ? g === "f"
+                ? "einer "
+                : "einem "
+              : g === "f"
+                ? "eine "
+                : g === "m" && form === "ACC"
+                  ? "einen "
+                  : "ein ";
+          })
+          .replace(/\[[a-z]+\]/g, "")
+          .trim()
+      : "";
+    return {
+      word: prefix + (!prefix || prefix.endsWith("<1>") ? "" : " ") + noun,
+      gender: (flags >>> 24) & 3,
+      plural: !!(flags & (1 << 26)),
+    };
+  }
+  function prompt(template: string, id: number) {
+    if (!nounIndex.has(id)) return template;
+    const { word: name, plural, gender } = shopNoun(id, false, "def", "ACC");
+    const { word: noun } = shopNoun(id, false, undefined, "");
     return template
       .replace(/<IF_I_NAME_PLRNOUN>(.*?)<ELSE_NOT_PLRNOUN>(.*?)<ENDIF_PLRNOUN>/g, plural ? "$1" : "$2")
       .replace(
@@ -127,10 +163,16 @@ export function menuData(rom: Rom, language: number) {
       // Each weapon type has its own icon. Armour variants share one per slot.
       const slot = flags & 15;
       const icon = slot === 0 ? (flags >>> 4) & 31 : 11 + Math.min(8, slot);
-      return { stars: (flags >>> 9) & 7, tile: 64 + 4 * icon };
+      return {
+        comparison: (v.getUint16((items.get(id) ?? 0) + 12, true) >>> 7) & 15,
+        stars: (flags >>> 9) & 7,
+        tile: 64 + 4 * icon,
+      };
     },
+    shopNoun,
     summary,
     prompt,
+    shopSprites: [1, 2, 4, 0, 3][language - 1] ?? 1,
     infoSprites: [2, 3, 1, 4, 0][language - 1] ?? 2,
     equippedMark: language === 2 ? 36 : language === 3 ? 37 : 35,
     equipmentBackground: [4, 3, 0, 2, 1][language - 1] ?? 0,
@@ -143,12 +185,14 @@ export function menuData(rom: Rom, language: number) {
       const at = 12 + (count + v.getUint32(offset, true)) * 32;
       return (at + 4 <= bytes.length && (v.getUint32(at, true) >>> 7) & 15) || 14;
     },
-    highlights(id: number, index: number) {
+    bonus(id: number, index: number) {
       const offset = items.get(id);
-      if (!offset) return false;
+      if (!offset) return 0;
       const at = 12 + (count + v.getUint32(offset, true)) * 32 + 8;
-      if (at + 16 > bytes.length) return false;
-      return !!((v.getUint32(at + 4 * Math.floor(index / 3), true) >>> ((index % 3) * 10)) & 1023);
+      if (at + 16 > bytes.length) return 0;
+      const value = (v.getUint32(at + 4 * Math.floor(index / 3), true) >>> ((index % 3) * 10)) & 1023;
+      const signed = value >= 512 ? value - 1024 : value;
+      return index >= 2 && index <= 5 ? signed / 10 : signed;
     },
     attribute,
     prices,

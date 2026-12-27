@@ -115,13 +115,15 @@ export class Panel {
   constructor(
     private rom: Rom,
     private font: GameFont,
+    private face = 0,
   ) {
     this.#borders = rom.file(WINDOW_TILES).subarray(16);
+    // Later punctuation variants include padding. Use them only for their explicit codes.
     font.glyphs.forEach((g, i) => {
-      if (g.text) this.#glyphs.set(g.text, i);
+      if (g.text && !this.#glyphs.has(g.text)) this.#glyphs.set(g.text, i);
       this.#glyphs.set(g.code, i);
     });
-    const metrics = view(rom.file("data/pack_lv5/fi_s7.bin"));
+    const metrics = view(rom.file(this.face ? "data/pack_lv5/fi_me.bin" : "data/pack_lv5/fi_s7.bin"));
     for (let i = 0; i < metrics.getUint32(8, true); i++) {
       const at = metrics.getUint32(12, true) + 4 * i;
       this.#kern.set(metrics.getUint16(at, true), metrics.getInt8(at + 2));
@@ -214,7 +216,7 @@ export class Panel {
       previous = 255;
     for (const code of text.match(/<[^>]+>|./g) ?? []) {
       if (code === " ") {
-        x += 3;
+        x += this.face ? 4 : 3;
         previous = 255;
         continue;
       }
@@ -235,7 +237,7 @@ export class Panel {
     const scale = Math.min(1, max / Math.max(1, this.width(text)));
     this.layout(text, (glyph, left) => {
       this.picture.letters.push({
-        font: 0,
+        font: this.face,
         glyph,
         x: x + Math.round(scale * left),
         y,
@@ -246,6 +248,14 @@ export class Panel {
         isSprite: false,
       });
     });
+  }
+  speech(lines: string[], y = 123) {
+    this.picture.letters = [];
+    for (const line of lines) {
+      this.text(14, y, line, 228);
+      y += 20;
+    }
+    return this.picture.letters;
   }
   number(right: number, y: number, n: number | string, shown = WHITE) {
     this.text(right - this.width(String(n)), y, String(n), undefined, shown);
@@ -287,7 +297,8 @@ export class Panel {
       }
   }
   dimText() {
-    for (const letter of this.picture.letters) letter.shown = 0x292929;
+    // Each channel holds a doubled 5-bit value. Keep the hue of stat changes.
+    for (const letter of this.picture.letters) letter.shown = ((letter.shown * 3) >>> 2) & 0x3e3e3e;
   }
   cursor(x: number, y: number, inactive = false) {
     for (const d of this.#arrow) this.dot(x + d.x, y + d.y - 3, inactive ? 0x222222 : d.colour);

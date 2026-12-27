@@ -42,38 +42,34 @@ struct Struct_ov003_02175df4_2 {
     signed char unknown_103c_;
 };
 
+// Negative owner denotes the party bag. Equipment has its own inventory.
+int RemoveShopSale(int category, int item, int count, int owner, int index) {
+    auto* state = GameState::GetInstance();
+    auto* party = (char*)GetParty_02010828(state);
+    if (category < 8) {
+        return RemoveEquipmentFromBag_0207c484((EquipmentBag_0207c484*)(party + 0x1d4), item, count, category);
+    } else if (owner < 0) {
+        RemoveItemFromBag_020a0a08((ItemBag_02061c04_23*)party, item, count);
+    } else {
+        auto* member = state->GetPartyMemberByIndex(owner);
+        if (!member) return 0;
+        RemoveHeldItemByIndex_0208386c(func_02053c6c((unsigned char*)member), index);
+    }
+    return 1;
+}
+
 // USA: func_ov003_02175df4
 extern "C" ARM int func_ov003_02175df4(Struct_ov003_02175df4_2* arg0) {
-    GameState* var0 = GameState::GetInstance();
-    char* var1 = (char*)GetParty_02010828(var0);
-    if (arg0->unknown_100c_ == 0x77) {
-        return RemoveEquipmentFromBag_0207c484((struct EquipmentBag_0207c484*)(var1 + 0x1d4), arg0->unknown_103a_, arg0->unknown_103c_, arg0->unknown_8_->unknown_8_0_);
-    }
-    int var2;
-    switch (arg0->unknown_1030_) {
-    case 1:
-        var2 = 0x11;
-        break;
-    case 2:
-        var2 = 0x12;
-        break;
-    case 3:
-        var2 = 0x13;
-        break;
-    case 4:
-        var2 = 0x14;
-        break;
-    }
-    short var3 = arg0->unknown_1010_ - GetMenuLayoutWindowFirstSelectableTextId_02080468(arg0->unknown_89c_, var2);
-    if (arg0->unknown_1030_ > var3) {
-        GameObject* var4 = var0->GetPartyMemberByIndex(arg0->unknown_101c_[var3]);
-        if (var4 == NULL) {
-            return 0;
+    int owner = -1;
+    int index = 0;
+    int category = arg0->unknown_100c_ == 0x77 ? arg0->unknown_8_->unknown_8_0_ : 8;
+    if (arg0->unknown_100c_ != 0x77) {
+        int window = 0x10 + arg0->unknown_1030_;
+        short row = arg0->unknown_1010_ - GetMenuLayoutWindowFirstSelectableTextId_02080468(arg0->unknown_89c_, window);
+        if (row < arg0->unknown_1030_) {
+            owner = arg0->unknown_101c_[row];
+            index = arg0->unknown_100e_ - GetMenuLayoutWindowFirstSelectableTextId_02080468(arg0->unknown_89c_, 0x15);
         }
-        short var5 = arg0->unknown_100e_ - GetMenuLayoutWindowFirstSelectableTextId_02080468(arg0->unknown_89c_, 0x15);
-        RemoveHeldItemByIndex_0208386c(func_02053c6c((unsigned char*)var4), (signed char)var5);
-        return 1;
     }
-    RemoveItemFromBag_020a0a08((struct ItemBag_02061c04_23*)var1, arg0->unknown_103a_, arg0->unknown_103c_);
-    return 1;
+    return RemoveShopSale(category, arg0->unknown_103a_, arg0->unknown_103c_, owner, index);
 }
