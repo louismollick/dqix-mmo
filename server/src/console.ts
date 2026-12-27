@@ -153,7 +153,7 @@ type Exports = {
   field_item_flags(item: number): number;
   field_transfer(from: number, index: number, item: number, to: number, target: number): number;
   field_restrictions(member: number, item: number): number;
-  field_preview(member: number, item: number): number;
+  field_preview(member: number, item: number, includeShieldSkill: number): number;
   field_equip(member: number, slot: number, category: number, item: number): number;
   field_tactics(member: number, tactic: number): void;
   party_progress(): number;

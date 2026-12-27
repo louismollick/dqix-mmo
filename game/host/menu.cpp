@@ -151,7 +151,7 @@ extern "C" int field_restrictions(int member, int id)
     return GetEquipRestrictions_020dd4c4(member, item) | (item && (item[10] & 4) ? 0x400 : 0);
 }
 
-extern "C" Preview* field_preview(int member, int id)
+extern "C" Preview* field_preview(int member, int id, unsigned char includeShieldSkill)
 {
     auto* actor = GameState::GetInstance()->GetPartyMemberByIndex(member);
     auto* item = id == -1 ? nullptr : itemData(id);
@@ -164,7 +164,7 @@ extern "C" Preview* field_preview(int member, int id)
         short *deftness, *agility, *might, *mending, *hp, *mp;
         unsigned char includeShieldSkill;
     } out = { item, &p.attack, &p.defense, &p.absorption, &p.block, &p.evasion, &p.critical,
-              &p.deftness, &p.agility, &p.might, &p.mending, &p.hp, &p.mp, 0 };
+              &p.deftness, &p.agility, &p.might, &p.mending, &p.hp, &p.mp, includeShieldSkill };
     CalculatePartyMemberStats_02083e28(func_02053c6c(actor), &out);
     return &p;
 }

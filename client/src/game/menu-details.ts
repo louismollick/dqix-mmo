@@ -155,7 +155,7 @@ export function attributes(
       t.magicalMending,
       t.magicalMight,
       t.hp,
-      t.mp,
+      job.stats?.mp ?? m.mpMax,
       job.stats?.strength ?? m.total.attack,
       job.stats?.resilience ?? m.total.defence,
       job.stats?.charm ?? m.style,
@@ -282,11 +282,15 @@ export function description(
       const shield = key === "block" && item !== null && d.kind(item).tile === 112 && current;
       if (y > 150 || item === null || (!shield && !d.bonus(item, i) && current === next)) return;
       p.text(22, y, d.label(12 + i), 105);
-      if (!choice) p.text(113, y, d.label(34));
-      p.number(!choice ? 149 : 128, y, Math.round(current * 10) / 10);
-      if (next !== current) {
+      const format = (n: number) => (i >= 2 && i <= 5 ? n.toFixed(1) + d.label(26) : String(n));
+      if (!choice?.preview) {
+        p.text(113, y, d.label(34));
+        p.number(167, y, format(current));
+      } else {
+        p.number(128, y, format(current));
         p.text(131, y, d.label(32));
-        p.text(144, y, String(Math.round(next * 10) / 10), 27, next > current ? 0x123e20 : 0x15153e);
+        const ink = next > current ? 0x003800 : next < current ? 0x00003e : undefined;
+        p.text(144, y, format(next), 28, ink);
       }
       y += 13;
     });
