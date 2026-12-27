@@ -64,6 +64,8 @@ extern "C" ARM void OpenPartyCommandMenu_ov000_02177184(struct Struct_ov000_0217
             commandCount++;
         }
     }
+    extern void ResetBattleOffer();
+    ResetBattleOffer();
     battleUI->partyCommandRow_1d69_ = 0;
     CloseTextWindows_0205d6a0((struct TextWindowManager_0205d6a0*)windowManager, 1);
     EnableKeyMenuCursor_0205cf04(windowManager);

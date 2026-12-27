@@ -17,16 +17,23 @@ import type { HeldButtons } from "./dialogue.ts";
 import { delta, fieldPicture, position } from "./field.ts";
 
 type Edge = { number: number; buttons: number; at: number; tick: number };
-type Anchor = {
-  update: Update;
+type Field = { update: Update; feet: Point; camera: Point };
+type Anchor = Field & {
   at: number;
   walk: Walk;
   tick: number;
   hero: number;
-  feet: Point;
-  camera: Point;
   ground: Terrain;
 };
+function fieldView(update: Update, feet: Point, previous?: Field): Field {
+  const camera = previous
+    ? update.drawing === previous.update.drawing
+      ? previous.camera
+      : previous.feet
+    : feet;
+  return { update, feet, camera };
+}
+
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const blend = (a: Point, b: Point, t: number) => ({
   x: mix(a.x, b.x, t),
@@ -57,7 +64,7 @@ export class FieldWalk {
   #latency = 6;
   #start = 0;
   #settleBy = 0;
-  #menuStop: { point: Point; field: Update } | undefined;
+  #menuStop: { point: Point; field: Field } | undefined;
   #pressedAt = -Infinity;
   #brake: { at: number; start: Point; rate: number; end?: Point } | undefined;
   #reversedAt = -Infinity;
@@ -164,30 +171,31 @@ export class FieldWalk {
       this.#pieces = undefined;
     }
     const hero = scene.hero?.[0];
-    // Hold the displayed stride through the field pictures still in flight
-    // and the empty deltas behind the native menu. Resume from those feet.
+    // The first update after X may already be an empty menu delta.
+    // Keep the last field sample, including the camera behind its drawing.
+    const field = this.#menuStop?.field ?? this.#anchor;
     if (
       hero !== undefined &&
       !scene.skip &&
       !update.movie &&
       this.#last &&
-      (menu || (!walk && this.#menuStop?.field.drawing === drawing))
+      field &&
+      (walk ? menu : (menu || this.#menuStop) && field.update.drawing === drawing)
     ) {
-      if (walk || this.#menuStop?.field.drawing !== drawing) {
-        this.#menuStop = { point: this.#last.easing ?? this.#last.point, field: update };
+      this.#menuStop ??= { point: this.#last.easing ?? this.#last.point, field };
+      if (walk) {
+        this.#menuStop.field = fieldView(update, position(drawing, hero + 48), field);
         return;
       }
-      // Once the field freezes, the last movement sample knows the stop
-      // even if the drawing trails by a stride. Settle under the menu
-      // only if the player let go, keeping held travel uninterrupted.
-      const { field, point } = this.#menuStop;
-      if (!menu || this.controls.directionHeld || !field.walk) return;
-      const end = poseOf(field.walk);
+      // Settle under the menu only if the player let go.
+      if (!menu || this.controls.directionHeld || !field.update.walk) return;
+      const { point } = this.#menuStop;
+      const end = poseOf(field.update.walk);
       const distance = Math.hypot(end.x - point.x, end.y - point.y, end.z - point.z);
       if (!distance || distance >= 8192) return;
       const shown = distance < 2 ? end : blend(point, end, 0.25);
       this.#menuStop.point = shown;
-      return fieldPicture(field, undefined, hero, position(drawing, hero + 48), shown, end.yaw, []);
+      return fieldPicture(field.update, undefined, hero, field.camera, shown, end.yaw, []);
     }
     const resume = this.#menuStop?.point;
     if (resume) this.reset();
@@ -298,13 +306,13 @@ export class FieldWalk {
         this.#blendAt = now;
       }
     } else this.#previous = undefined;
-    const camera = this.#anchor && old ? (drawing === old.update.drawing ? old.camera : old.feet) : feet;
-    this.#anchor = { update, at: now, walk, tick, hero, feet, camera, ground: this.#ground };
+    const view = fieldView(update, feet, this.#anchor);
+    this.#anchor = { ...view, at: now, walk, tick, hero, ground: this.#ground };
     if (
       !moving &&
       !speed &&
-      feet.x === camera.x &&
-      feet.z === camera.z &&
+      feet.x === view.camera.x &&
+      feet.z === view.camera.z &&
       !this.#pending.length &&
       !this.#accepted &&
       this.#last &&

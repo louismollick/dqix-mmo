@@ -38,6 +38,7 @@ export function menuData(rom: Rom, language: number) {
   const read = (name: string, order: number[]) => member(rom, `data/${name}.gp2`, order, language);
   const attribute = labels(read("bin/menu/str_sta", [0, 1, 4, 2, 3]));
   const learned = labels(read("bin/menu/sta_skl", [2, 4, 1, 5, 0]));
+  const battle = strings(read("bin/menu/str_btl", [2, 1, 3, 0, 4]));
   const standard = strings(read("bin/strstd", [4, 3, 0, 2, 1]));
   const messages = strings(read("bin/menu/str_tm", [3, 2, 0, 4, 1]));
   const text = (id: number) => messages(id).replace(/<ST=<val_\d+>,\d+>/g, "");
@@ -170,6 +171,7 @@ export function menuData(rom: Rom, language: number) {
       };
     },
     shopNoun,
+    battle,
     summary,
     prompt,
     shopSprites: [1, 2, 4, 0, 3][language - 1] ?? 1,

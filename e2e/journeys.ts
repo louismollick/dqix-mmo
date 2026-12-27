@@ -47,7 +47,7 @@ test("the homepage paints with its fonts on first load and refresh", async () =>
   }
 });
 
-test("select a local ROM, sign in and create a named Hero", async () => {
+test("create a named Hero and win the first battle with a story companion", async () => {
   const account = server.account();
   const p = await Player.open(browser, "create");
   const { page } = p;
@@ -76,6 +76,27 @@ test("select a local ROM, sign in and create a named Hero", async () => {
   await page.getByRole("button", { name: "Heroes", exact: true }).click();
   await page.getByRole("button", { name: /rune.*Lv 1\b/ }).waitFor();
   expect(server.accounts.list(account.id)).toHaveLength(1);
+  let submitted = false;
+  page.on("websocket", (socket) =>
+    socket.on("framesent", ({ payload }) => {
+      if (typeof payload === "string" && JSON.parse(payload).type === "submitTurn") submitted = true;
+    }),
+  );
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  const skip = page.getByRole("button", { name: "Skip", exact: true });
+  async function skipScene() {
+    await skip.click();
+    await page.getByRole("dialog").getByRole("button", { name: "Skip" }).click();
+    await skip.waitFor({ state: "hidden" });
+  }
+  await skipScene();
+  await p.until("first battle", () => p.inBattle(), 30);
+  if (E2E_BROWSER === "chromium") await p.confirmUntil(async () => submitted, 30);
+  await p.shot("first-battle");
+  await p.confirmUntil(() => skip.isVisible(), 90);
+  await skipScene();
+  await p.until("field after victory", () => p.inField(), 30);
+  await p.shot("first-field");
   expect(p.errors).toEqual([]);
 });
 
@@ -419,15 +440,13 @@ test("use phone controls and rotate with a menu open", async () => {
   const { page } = p;
   await p.signIn(server.url, server.account("f0").code);
   await page.getByRole("button", { name: "Play", exact: true }).tap();
-  const tap = (key: string) => page.locator(`[data-button=${key}]`).tap();
+  const tap = (key: string) => page.locator(`[data-button=${key}]`).tap({ timeout: 5000 });
   await p.until(
     "field",
     () => p.inField(),
-    45,
-    async () => {
-      await tap("a");
-      await page.waitForTimeout(400);
-    },
+    20,
+    () => tap("a"),
+    400,
   );
   await page.waitForTimeout(1200);
   const start = await p.place();

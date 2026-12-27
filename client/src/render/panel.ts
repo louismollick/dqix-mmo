@@ -260,13 +260,13 @@ export class Panel {
   number(right: number, y: number, n: number | string, shown = WHITE) {
     this.text(right - this.width(String(n)), y, String(n), undefined, shown);
   }
-  wrap(x: number, y: number, width: number, rows: number, text: string, ink = WHITE) {
+  wrap(x: number, y: number, width: number, rows: number, text: string, ink = WHITE, step = 12) {
     let line = "";
     for (const word of text.split(/\s+/)) {
       const next = line ? `${line} ${word}` : word;
       if (line && this.width(next) > width) {
         this.text(x, y, line, width, ink);
-        y += 12;
+        y += step;
         if (--rows === 0) return;
         line = word;
       } else line = next;
@@ -295,6 +295,12 @@ export class Panel {
         this.dot(left + i, y + j, WHITE);
         this.dot(right - i, y + j, WHITE);
       }
+  }
+  dimWindow() {
+    const { front, order, letters } = this.picture;
+    const dim = (c: number) => ((c >>> 1) & 0x1f1f1f) + ((c >>> 2) & 0x0f0f0f);
+    for (let i = 0; i < front.length; i++) if (order[i] !== 191) front[i] = dim(front[i] ?? 0);
+    for (const letter of letters) letter.shown = dim(letter.shown);
   }
   dimText() {
     // Each channel holds a doubled 5-bit value. Keep the hue of stat changes.
@@ -354,7 +360,12 @@ export class Panel {
     const key = path + (part ?? "");
     let dots = this.#sprites.get(key);
     if (!dots) {
-      const file = part === undefined ? this.rom.file(path) : this.blocks(path, 0)[part];
+      const file =
+        part === undefined
+          ? this.rom.file(path)
+          : path.endsWith(".nsarc")
+            ? unfold(this.rom.file(path))[part]?.()[0]
+            : this.blocks(path, 0)[part];
       if (!file) return;
       dots = sprite(file);
       this.#sprites.set(key, dots);

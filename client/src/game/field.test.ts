@@ -63,3 +63,23 @@ test("overlapping party members each move once, in either drawing order", () => 
   const { drawing } = fieldPicture(u, undefined, 51, point, { ...point, x: 300 }, 0, []);
   expect([0, 51, 102, 153].map((at) => (drawing[at + 48] ?? 0) | 0)).toEqual([-500, 300, -100, -900]);
 });
+
+test("the minimap catches up one tick after the Hero crosses a pixel boundary", () => {
+  const update = picture(0, "visitor");
+  const camera = { x: 4000, y: 0, z: 0 };
+  const shown = { ...camera, x: 4500 };
+  update.drawing[48] = shown.x;
+  const offset = (phase: number) => {
+    update.walk = {
+      camera: 0,
+      pieces: [],
+      blockers: [],
+      companions: [],
+      pose: [shown.x, 0, 0, 0, 0, 0, 0, phase, 0],
+      scale: 4096,
+    };
+    return fieldPicture(update, undefined, 0, camera, shown, 0, []).map.x;
+  };
+  expect(offset(0)).toBe(1);
+  expect(offset(1)).toBe(0);
+});

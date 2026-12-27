@@ -8,6 +8,7 @@ import { type CreateHero, choices } from "@dqix/wire/messages";
 import { Decoder, Encoder } from "@dqix/wire/stream";
 import { moveCursor } from "../../client/src/game/creation-cursor.ts";
 import { Accounts, openDatabase } from "../src/accounts.ts";
+import { battlePrompt, submitTurn } from "../src/battle.ts";
 import { BUTTONS, Console, type Language, loadProgram, type Program } from "../src/console.ts";
 import { Creation, fields, finishCreation } from "../src/creation.ts";
 import { creationScreens } from "../src/creation-screen.ts";
@@ -375,6 +376,39 @@ function progress(c: Console) {
   };
 }
 
+// The opening companion fights alongside the Hero but is missing from
+// the command order. Play through victory both ways, including the rewards.
+function firstBattle(game: Game) {
+  const buttons = game.console.copy();
+  for (let i = 0; i < 4000 && !opening(buttons); i++) buttons.frame({ buttons: i % 8 < 4 ? 1 : 0 });
+  expect(opening(buttons)).toBe("after");
+  let rounds = 0;
+  for (let i = 0; i < 4000 && !opening(game.console); i++) {
+    const p = battlePrompt(game.console);
+    if (!p) {
+      game.advance({ buttons: game.console.game.battle_choosing() || i % 8 >= 4 ? 0 : BUTTONS.a });
+      continue;
+    }
+    expect(p.order).toEqual([0]);
+    expect(p.members[1]?.control).toBe("ai");
+    const target = p.members[0]?.attack?.targets?.[0];
+    const turn = submitTurn(game.console, p, {
+      commands: [{ member: 0, kind: "attack", ...(target !== undefined && { target }) }],
+    });
+    if (!("input" in turn)) throw Error(turn.reason);
+    const ui = game.console.view.getUint32(game.console.game.battle_prompt() + 4, true);
+    const battle = game.console.view.getUint32(ui - 0x3760 + 0x29c, true);
+    const round = () => game.console.view.getUint32(battle + 0x8e20, true);
+    game.advance(turn.input);
+    // No raw button or timeout recovery should be needed to start playback.
+    for (let tick = 0; tick < 30 && round() === rounds; tick++) game.advance({ buttons: 0 });
+    expect(round()).toBe(++rounds);
+  }
+  expect(rounds).toBeGreaterThan(0);
+  expect(opening(game.console)).toBe("after");
+  expect(progress(game.console)).toEqual(progress(buttons));
+}
+
 test.skipIf(!DQIX_ROM)(
   "opening skips preserve the battle, field progress and restart in all five languages",
   async () => {
@@ -409,8 +443,7 @@ test.skipIf(!DQIX_ROM)(
             expect(readVitals(game.console)?.battle).toBe(true);
             expect(game.console.portable(null)).toBeUndefined();
             expect(await game.skip("after", () => true)).toBe(false);
-            for (let i = 0; i < 4000 && !opening(game.console); i++)
-              game.advance({ buttons: i % 8 < 4 ? 1 : 0 });
+            firstBattle(game);
           } else {
             expect(game.console.game.party_field_ready()).toBe(1);
             expect(progress(game.console).place).toBe(4105);

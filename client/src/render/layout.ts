@@ -265,17 +265,22 @@ export class Layout {
     }
     if (shown.main.hasWorld) add("main", wideWorld, window);
     else add(screens(false), whole, { ...whole, x: side });
-    for (const [part, most, solid, only] of [
-      [this.notice, 1, 0.7, 0],
-      [this.commands, 0.75, 0.85, COMMANDS],
-    ] as const) {
-      if (!part) continue;
-      const scale = Math.min(most, 200 / part.w, 110 / part.h);
-      const [w, h] = [part.w * scale, part.h * scale];
-      const y = part === this.notice ? 6 : 192 - h - 2;
-      add("second", part, { x: (plan.width - w) / 2, y, w, h }, { solid, only });
-    }
+    if (this.notice) pieces.push(battleWindow(plan.width, this.notice, true));
+    if (this.commands) pieces.push(battleWindow(plan.width, this.commands));
   }
+}
+
+export function battleWindow(width: number, part: Rect, notice = false): Piece {
+  const scale = Math.min(notice ? 1 : 0.75, 200 / part.w, 110 / part.h);
+  const [w, h] = [part.w * scale, part.h * scale];
+  return {
+    from: "second",
+    part,
+    to: { x: (width - w) / 2, y: notice ? 6 : 192 - h - 2, w, h },
+    light: 1,
+    solid: notice ? 0.7 : 0.85,
+    only: notice ? 0 : COMMANDS,
+  };
 }
 
 const NO_PARTS: FlatParts = { moved: [], moves: new Uint8Array(768), background: 0, windows: 0 };

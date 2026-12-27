@@ -837,7 +837,9 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       const seat = resumed.seats.get(1);
       if (!seat) throw Error("Missing guest");
       const events: (ActionReply | MenuUpdate)[] = [];
-      const socket = new MenuChannel(seat, (m) => events.push(m));
+      const socket = new MenuChannel(seat, (m) => {
+        if (m.type !== "battlePrompt") events.push(m);
+      });
       socket.publish(resumed.room);
       function tick() {
         resumed.advance([idle, socket.input(idle, resumed.room)]);

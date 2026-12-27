@@ -54,6 +54,21 @@ struct Struct_ov000_02171458_2 {
     struct Struct_ov000_02171458_3* spells_9c_[1];
 };
 
+extern "C" int PanelSpellCost(Struct_ov000_02171458_2* panel, int spellIndex) {
+    GameObject* member = GetPartyMemberBaseByIndex_0200ff1c(GameState::GetInstance(), panel->memberIndex_4c_);
+    int mpCost = panel->spells_9c_[spellIndex]->mpCost_8_0_;
+    if (member != NULL && HasZeroMPCost_ov000_02153a8c(member)) {
+        mpCost = 0;
+    } else if (panel->spells_9c_[spellIndex]->id_4_0_ == 0x28) {
+        mpCost = 0x14;
+    } else if (panel->spells_9c_[spellIndex]->mpCost_8_0_ >= 0xff) {
+        mpCost = 1;
+    } else {
+        mpCost = GetSkillAdjustedMPCost_020dd290(member, mpCost);
+    }
+    return mpCost;
+}
+
 // USA: ChoosePanelSpell_ov000_02171458
 extern "C" ARM void ChoosePanelSpell_ov000_02171458(struct Struct_ov000_02171458_2* panel) {
     GetZone3D_02012fe4();
@@ -66,17 +81,7 @@ extern "C" ARM void ChoosePanelSpell_ov000_02171458(struct Struct_ov000_02171458
         SetSpriteText_0203c108(&panel->commandText_50_, ((char*)((StringList*)(panel->pStringList_4_))->GetString(5)));
         return;
     }
-    GameObject* member = GetPartyMemberBaseByIndex_0200ff1c(GameState::GetInstance(), panel->memberIndex_4c_);
-    int mpCost = panel->spells_9c_[spellIndex]->mpCost_8_0_;
-    if (member != NULL && HasZeroMPCost_ov000_02153a8c(member)) {
-        mpCost = 0;
-    } else if (panel->spells_9c_[spellIndex]->id_4_0_ == 0x28) {
-        mpCost = 0x14;
-    } else if (panel->spells_9c_[spellIndex]->mpCost_8_0_ >= 0xff) {
-        mpCost = 1;
-    } else {
-        mpCost = GetSkillAdjustedMPCost_020dd290(member, mpCost);
-    }
+    int mpCost = PanelSpellCost(panel, spellIndex);
     if (panel->commandState_8_.currMP_6_ < mpCost) {
         commandState->windowStackTop_10_++;
         commandState->windowStack_8_[panel->commandState_8_.windowStackTop_10_] = 0x1a;

@@ -20,6 +20,14 @@ struct Struct_ov000_0217f990 {
     char unknown_446_[0x448 - 0x446];
 };
 
+extern "C" bool PanelNeedsCommand(Struct_ov000_0217f990* panel) {
+    if (!panel || panel->unknown_4c_ < 0 || !panel->unknown_87_ || !panel->unknown_445_) return false;
+    if (*((signed char*)panel + panel->unknown_18_ + 0x10) == 100) return false;
+    if (IsPanelMemberIncapacitated_ov000_021719f8((int*)panel)) return false;
+    GameObject* member = GameState::GetInstance()->GetPartyMemberByIndex(panel->unknown_4c_);
+    return !member || *(signed char*)((char*)func_02053c6c((unsigned char*)member) + 0x94c) == 5;
+}
+
 // USA: func_ov000_0217f990
 extern "C" ARM int func_ov000_0217f990(char* arg0) {
     GameState* var0 = GameState::GetInstance();
@@ -30,16 +38,7 @@ extern "C" ARM int func_ov000_0217f990(char* arg0) {
     for (var4 = 0; var4 < var2; var4++) {
         signed char var5 = *(signed char*)(arg0 + var4 + 0x70);
         struct Struct_ov000_0217f990* var6 = (struct Struct_ov000_0217f990*)FindPartyMemberPanel_ov000_02161318(arg0, var5);
-        if (var6 == 0) continue;
-        if (var6->unknown_4c_ < 0) continue;
-        if (var6->unknown_87_ == 0) continue;
-        signed char var7 = *(signed char*)((char*)var6 + var6->unknown_18_ + 0x10);
-        if (var7 == 0x64) continue;
-        if (IsPanelMemberIncapacitated_ov000_021719f8((int*)var6)) continue;
-        if (var6->unknown_445_ == 0) continue;
-        GameObject* var8 = var0->GetPartyMemberByIndex(var5);
-        enum { Enum_ov000_0217f990_2380 = 0x94c };
-        if (var8 != 0 && (signed char)(*(int*)((char*)func_02053c6c((unsigned char*)var8) + Enum_ov000_0217f990_2380)) != 5) continue;
+        if (!PanelNeedsCommand(var6)) continue;
         *(int*)(arg0 + 0x17c) = var5;
         var3 = 1;
         break;

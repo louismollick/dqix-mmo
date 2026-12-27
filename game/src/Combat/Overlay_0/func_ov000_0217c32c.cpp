@@ -64,8 +64,8 @@ struct Struct_ov000_0217c32c_3 {
     struct Struct_ov000_0217c32c_2* abilities_1a4_[0x93];
 };
 
-// USA: UpdatePanelUsableAbilities_ov000_0217c32c
-extern "C" ARM void UpdatePanelUsableAbilities_ov000_0217c32c(struct Struct_ov000_0217c32c_3* panel) {
+// A live encounter already has the skill table used to fill the panels.
+extern "C" void PanelAbilityMask(Struct_ov000_0217c32c_3* panel, Struct_0209a614* table) {
     struct PartyMember_02054000* partyMember = (struct PartyMember_02054000*)GetPartyMemberBaseByIndex_0200ff1c(GameState::GetInstance(), panel->memberIndex_4c_);
     if (partyMember == NULL) {
         return;
@@ -85,16 +85,12 @@ extern "C" ARM void UpdatePanelUsableAbilities_ov000_0217c32c(struct Struct_ov00
         return;
     }
     memset(panel->usableAbilityBits_88_, 0, sizeof(panel->usableAbilityBits_88_));
-    struct Struct_0209a614 skillTable;
-    struct Struct_0209a614_2 skillEntries[287];
-    ClearSkillTable_0209a338((struct SkillTable_0200f3a4_8*)&skillTable);
-    LoadSkillTable_0209a348((struct Struct_0209a348*)&skillTable, skillEntries);
     for (unsigned short i = 0; i < 0x93; i++) {
         struct Struct_ov000_0217c32c_2* ability = panel->abilities_1a4_[i];
         if (ability == NULL) {
             return;
         }
-        struct Struct_0209a614_2* skillEntry = FindSkillEntryByActionId_0209a614(&skillTable, ability->id_4_0_);
+        struct Struct_0209a614_2* skillEntry = FindSkillEntryByActionId_0209a614(table, ability->id_4_0_);
         if (skillEntry == NULL) {
             continue;
         }
@@ -119,4 +115,13 @@ extern "C" ARM void UpdatePanelUsableAbilities_ov000_0217c32c(struct Struct_ov00
             panel->usableAbilityBits_88_[(unsigned char)(i >> 3)] |= 1 << (i & 7);
         }
     }
+}
+
+// USA: UpdatePanelUsableAbilities_ov000_0217c32c
+extern "C" ARM void UpdatePanelUsableAbilities_ov000_0217c32c(struct Struct_ov000_0217c32c_3* panel) {
+    struct Struct_0209a614 skillTable;
+    struct Struct_0209a614_2 skillEntries[287];
+    ClearSkillTable_0209a338((struct SkillTable_0200f3a4_8*)&skillTable);
+    LoadSkillTable_0209a348((struct Struct_0209a348*)&skillTable, skillEntries);
+    PanelAbilityMask(panel, &skillTable);
 }

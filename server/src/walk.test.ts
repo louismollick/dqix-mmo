@@ -234,6 +234,17 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     const feet = update.scene.hero[0] + 48;
     expect(walk.draw(4 * FRAME_MS)?.drawing[feet]).toBe(preview.drawing[feet]);
     expect(walk.draw(5 * FRAME_MS)?.drawing[feet]).toBe(preview.drawing[feet]);
+
+    // X can arrive after the very last field picture. With no more
+    // walking data, the held preview must still reach the server pose.
+    const frozen = { ...update, walk: undefined };
+    let stopped = preview;
+    for (let i = 6; i < 40; i++) {
+      const correction = walk.show(frozen, i * FRAME_MS, true);
+      if (!correction) break;
+      stopped = correction;
+    }
+    expect((stopped.drawing[feet] ?? 0) | 0).toBe(update.walk.pose[0]);
     walk.reset();
     expect(walk.draw(2 * FRAME_MS)).toBeUndefined();
     // Returning to the field while still holding left sends no new press.
@@ -248,7 +259,6 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     controls.change(32);
     controls.beginMenu();
     walk.show(update, 5 * FRAME_MS, true);
-    const frozen = { ...update, walk: undefined };
     expect(walk.show(frozen, 6 * FRAME_MS, true)).toBeUndefined();
     controls.change(0);
     let x = (resumed.drawing[at] ?? 0) | 0;

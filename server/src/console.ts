@@ -18,6 +18,7 @@ import type { Ghost } from "@dqix/wire/ghost";
 import type { DialogueAction, MenuAnswer, PickRow } from "@dqix/wire/messages";
 import type { VideoWrites } from "@dqix/wire/stream";
 import { border, letter, smallLetter, WINDOW_TILES } from "@dqix/wire/tiles";
+import { type BattleInput, forgetBattle } from "./battle.ts";
 import { readMap } from "./collection.ts";
 import { modelOf } from "./ghost.ts";
 import { advanceMenu, type MenuCommand, type MenuRefusal, type MenuSession } from "./menu.ts";
@@ -113,6 +114,18 @@ type Exports = {
   inn_card(outgoing: number): number;
   inn_receive(): number;
   inn_credit(): void;
+  battle_choosing(): number;
+  battle_prompt(): number;
+  battle_open(generation: number, command: number): number;
+  battle_submit(
+    generation: number,
+    flee: number,
+    a: number,
+    b: number,
+    c: number,
+    d: number,
+    joint: number,
+  ): number;
   party_ready(joining: number): number;
   party_join(slot: number, mask: number, joining: number): number;
   party_pending(players: number): bigint;
@@ -169,7 +182,7 @@ export const BUTTONS = {
   y: 2048,
 };
 
-/** The buttons held (a sum of BUTTONS) and the pen on the lower screen. */
+/** One journaled tick. A turn is a one-shot server selection, never a held button. */
 export type Input = {
   buttons: number;
   pick?: { action: PickRow; revision: number; index: number };
@@ -178,6 +191,8 @@ export type Input = {
   menuId?: string;
   /** Runs inside Game.record. JSON omits functions from the replay journal. */
   commit?: () => boolean | undefined;
+  turn?: BattleInput;
+  battleMenu?: { generation: number; page: "misc" | "examine" };
   week?: number;
   touch?: { x: number; y: number } | undefined;
 };
@@ -199,7 +214,9 @@ const SLOT_STACK = 0x10000;
 // A state is the memory that isn't all zeros, in pieces of this size. Only
 // these ranges are ever used; the system never has to find memory for the rest.
 const PIECE = 0x4000;
-const EMPTY_PIECE = new Uint8Array(PIECE);
+// On ARM Linux comparing two untouched zero pages can stall a checkpoint.
+// Back the one shared comparison buffer instead of every console's empty pages.
+const EMPTY_PIECE = new Uint8Array(PIECE).fill(0);
 const GAME_RAM = [0x01f00000, 0x02c00000] as const;
 const REGISTERS = [0x04000000, 0x04004000] as const;
 const USED = [
@@ -524,6 +541,7 @@ export class Console {
   }
 
   restore(state: Uint8Array) {
+    forgetBattle(this);
     const view = new DataView(state.buffer, state.byteOffset, state.byteLength);
     if (Buffer.from(state.subarray(16, 48)).toString("hex") !== this.#program.version)
       throw new Error("a state of another build of the game");
@@ -552,18 +570,8 @@ export class Console {
     this.#next = this.#slot ? "frame" : { slot: this.#slotOf(MAIN_CONTEXT), isNew: true };
   }
 
-  // On the ARM Linux host, scanning untouched Wasm pages repeatedly is
-  // expensive. Give each page its own backing once, preserving its bytes.
-  // Scratch consoles never take checkpoints and stay sparse.
-  #sparse = process.platform === "linux" && process.arch === "arm64";
-
   /** Where the pieces of memory are that aren't all zeros. */
   #pieces(): number[] {
-    if (this.#sparse) {
-      for (const [from, to] of USED)
-        for (let i = from; i < to; i += 4096) this.memory[i] = this.memory[i] ?? 0;
-      this.#sparse = false;
-    }
     const pieces: number[] = [];
     for (const [from, to] of USED)
       for (let at = from; at < to; at += PIECE) {
@@ -749,6 +757,16 @@ export class Console {
     this.view.setInt32(list + 36, input.pick?.index ?? 0, true);
     this.sound.frame();
     this.view.setUint32(at + 24, this.sound.playing, true);
+    if (
+      input.battleMenu &&
+      !this.game.battle_open(input.battleMenu.generation, input.battleMenu.page === "misc" ? 1 : 2)
+    )
+      throw Error("Stale battle window");
+    if (input.turn) {
+      const { generation, flee, picks, joint } = input.turn;
+      if (!this.game.battle_submit(generation, Number(flee), ...picks, joint))
+        throw Error("Stale battle input");
+    }
     let isNew = false;
     do {
       if (typeof this.#next === "object") {
