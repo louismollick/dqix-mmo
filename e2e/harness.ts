@@ -238,7 +238,7 @@ export class Player {
 
   /** What the page says is on screen. The game itself is only a canvas. */
   layout() {
-    return this.page.locator(".game").getAttribute("data-touch-layout");
+    return this.page.locator(".game").evaluate((el) => (el.hasAttribute("data-menu") ? "menu" : "field"));
   }
   map() {
     return this.page.getByLabel("Minimap");

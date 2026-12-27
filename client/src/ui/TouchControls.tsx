@@ -12,8 +12,7 @@ const DEAD = 6;
  * The on-screen controls of a touch screen (game/touch.ts): a stick on the
  * left that appears where the thumb lands (it walks any way, and moves the
  * cursor in menus); A, B, X (Menu) and Y (Map) on the right; L and R turn
- * the camera. On phones, styles.css places them for the current menu
- * (data-touch-layout in hud-frame.ts). Each control follows its own finger,
+ * the camera. Each control follows its own finger,
  * so walking and pressing A go together. Hidden while a text field is typed
  * in (chat): its buttons let go.
  */

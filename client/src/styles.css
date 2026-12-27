@@ -188,10 +188,10 @@
  * Below a full party (195px), make room for L beside the resting stick.
  * Keep the whole stick area and the stick under a moving thumb unchanged. */
 @media (max-height: 389px), (max-width: 389px) {
-  [data-touch-layout="field"] [data-button="l"] {
+  [data-button="l"] {
     bottom: calc(100% - 232px);
   }
-  [data-touch-layout="field"] .stick-rest {
+  .stick-rest {
     left: 70px;
     bottom: clamp(6px, 100dvmin - 286px, 48px);
     transform-origin: bottom left;
@@ -203,45 +203,6 @@
 [data-menu] :is(.minimap, .place, .reader-book) {
   visibility: hidden;
   transition: none;
-}
-
-/* Keep menu windows and the entire touch pad in separate rows. Resizing the
- * canvas also keeps the renderer and its pointer coordinates in agreement. */
-:is([data-touch-layout="menu"], [data-touch-layout="pages"]):has(.touch-controls) {
-  &[data-menu] > canvas:first-child {
-    height: calc(100% - 64px);
-  }
-  .touch-controls {
-    top: auto;
-    height: 64px;
-    display: flex;
-    flex-direction: row-reverse;
-    align-items: center;
-    gap: 12px;
-    padding: 0 16px;
-    overflow: hidden;
-  }
-  .stick-area {
-    height: 100%;
-  }
-  .stick-rest {
-    left: 48px;
-    bottom: 50%;
-    transform: translateY(50%) scale(0.44);
-  }
-  [data-button] {
-    position: relative; /* above the stick's touch area */
-    inset: auto;
-    width: 46px;
-    height: 46px;
-  }
-  [data-button="r"] {
-    order: 1;
-  }
-  [data-button="l"] {
-    order: 2;
-    margin-right: auto;
-  }
 }
 
 /* A short window with a keyboard still needs the entire button guide. */
