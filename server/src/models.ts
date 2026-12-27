@@ -4,6 +4,8 @@ import { MODEL, type ModelResource, readModel } from "@dqix/wire/model";
 import { MAX_DRAWING } from "@dqix/wire/picture";
 import type { Console, Program } from "./console.ts";
 
+type Margin = { file: number; words: Uint32Array }[];
+
 export class Models {
   sources = new Map<number, { context: number; field: number; words: number[] }>();
   // Models and clips stay in place for many ticks. While the source and the
@@ -34,12 +36,18 @@ export class Models {
 
   // Scenery just outside the original viewport. These commands are
   // appended to the wire picture only, never to the game's draw buffer.
-  readonly margin = new Map<number, { file: number; words: Uint32Array }[]>();
+  readonly margin = new Map<number, Margin>();
+  #expanded?: { list: Margin; map: string; drawing: Uint32Array };
 
   scenery(drawing: Uint32Array, number: number, map: string) {
+    const list = this.margin.get(number);
+    if (!list) return drawing;
+    // The game publishes the same drawing twice. A restore clears the
+    // margin list, even if it later reuses the same drawing number.
+    if (this.#expanded?.list === list && this.#expanded.map === map) return this.#expanded.drawing;
     const file = this.program.rom.paths.get(`data/map/${map}.amdj`);
-    const extra = this.margin.get(number)?.filter((m) => m.file === file);
-    if (!extra?.length) return drawing;
+    const extra = list.filter((m) => m.file === file);
+    if (!extra.length) return drawing;
     const total = extra.reduce((n, m) => n + m.words.length, drawing.length);
     if (total > MAX_DRAWING) return drawing;
     const out = new Uint32Array(total);
@@ -49,6 +57,7 @@ export class Models {
       out.set(words, at);
       at += words.length;
     }
+    this.#expanded = { list, map, drawing: out };
     return out;
   }
 

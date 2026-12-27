@@ -140,7 +140,7 @@ export class Encoder {
   #guests: readonly Ghost[] = [];
   #extras = "";
   #movie = "";
-  #pieces = "";
+  #pieces: Piece[] = [];
 
   readonly #reader = Symbol();
   #video: VideoWrites | undefined;
@@ -304,9 +304,20 @@ export class Encoder {
     this.#guests = guests;
 
     const extras: Extras = {};
-    const pieces = shown.walk ? JSON.stringify(shown.walk.pieces) : "";
-    if (shown.walk && pieces !== this.#pieces) extras.pieces = shown.walk.pieces;
-    this.#pieces = pieces;
+    const pieces = shown.walk?.pieces;
+    if (
+      pieces &&
+      (pieces.length !== this.#pieces.length ||
+        pieces.some((piece, i) => {
+          const old = this.#pieces[i];
+          if (!old || old.length !== piece.length) return true;
+          for (let j = 0; j < piece.length; j++) if (old[j] !== piece[j]) return true;
+          return false;
+        }))
+    ) {
+      extras.pieces = pieces;
+      this.#pieces = pieces.map((p) => [...p]);
+    }
     const [sceneText, movieText] = [JSON.stringify(scene), JSON.stringify(movie)];
     if (sceneText !== this.#extras) extras.scene = scene;
     if (movieText !== this.#movie) extras.movie = movie && this.#art.movies.cue(movie);

@@ -190,6 +190,13 @@ test("field receipts keep their phase, signed pose and local blockers until a cu
   expect(next.walk?.pieces).toBe(first.walk?.pieces);
   expect(next.walk?.blockers).toEqual([]);
   expect(first.walk?.blockers.length).toBe(4);
+  // A door can open in place without replacing its mesh list.
+  const door = shown.walk.pieces[0];
+  if (!door) throw Error("No door");
+  door[6] |= 1;
+  const open = decoder.decode(encoder.encode(shown, [], 1));
+  expect(open.walk?.pieces[0]?.[6]).toBe(5);
+  expect(first.walk?.pieces[0]?.[6]).toBe(4);
   const invalid = { ...shown, walk: { ...shown.walk, companions: [51] } };
   expect(() => decoder.decode(encoder.encode(invalid, [], 1))).toThrow("Invalid companion drawing");
   shown.walk = undefined;

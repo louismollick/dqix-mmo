@@ -112,6 +112,23 @@ export function walking(c: Console, map: string, accepted: number, drawing: Uint
   const display = w(w(state) + 0x36d0);
   if (!valid(display, 60)) return;
   const scale = w(display + 0x38);
+  // Most drawings have no nearby blockers or companions. Index roots
+  // and body handles only on the first visibility check, in one pass.
+  const roots: number[] = [];
+  const bodies: { at: number; handle: number }[] = [];
+  function indexDrawing() {
+    if (roots.length) return;
+    let at = -1;
+    for (let i = 0; i < drawing.length; ) {
+      const cmd = drawing[i] ?? 0;
+      if (cmd === MODEL_CONFIG) {
+        roots.push(i);
+        at = i;
+      } else if (at >= 0 && (cmd === NPC_PIECE || (cmd & 255) === MODEL))
+        bodies.push({ at, handle: cmd === NPC_PIECE ? -1 : (drawing[i + 1] ?? 0) });
+      i += 1 + (cmd >>> 8);
+    }
+  }
   // Match body handles already in the viewer's picture. Pass drawing
   // offsets in party order, never positions of undrawn companions.
   const companions: number[] = [];
@@ -121,16 +138,9 @@ export function walking(c: Console, map: string, accepted: number, drawing: Uint
     const p = w(state + 8 + 4 * slot);
     if (!valid(p, 12) || !(w(p) & 0x1000) || !valid(w(p + 8), 8)) continue;
     const model = w(w(p + 8) + 4);
-    let at = -1;
-    for (let j = 0; j < drawing.length; ) {
-      const cmd = drawing[j] ?? 0;
-      if (cmd === MODEL_CONFIG) at = j;
-      if ((cmd & 255) === MODEL && drawing[j + 1] === model && at >= 0) {
-        companions.push(at);
-        break;
-      }
-      j += 1 + (cmd >>> 8);
-    }
+    indexDrawing();
+    const body = bodies.find((b) => b.handle === model);
+    if (body) companions.push(body.at);
   }
   const blockers: Walk["blockers"] = [];
   // A placement can remain active when its sprite has disappeared.
@@ -139,19 +149,14 @@ export function walking(c: Console, map: string, accepted: number, drawing: Uint
     // Sprites and models can stand on top of each other. A model's
     // shadow or a nearby Hero cannot make a missing sprite visible.
     if (!sprite && (!model || !valid(w(model + 8), 8))) return false;
-    const handle = sprite ? 0 : w(w(model + 8) + 4);
-    let match = false;
-    for (let j = 0; j < drawing.length; ) {
-      const cmd = drawing[j] ?? 0;
-      if (cmd === MODEL_CONFIG)
-        match =
-          Math.abs(((drawing[j + 48] ?? 0) | 0) - x) < 512 &&
-          Math.abs(((drawing[j + 50] ?? 0) | 0) - z) < 512;
-      if (match && (sprite ? cmd === NPC_PIECE : (cmd & 255) === MODEL && drawing[j + 1] === handle))
-        return true;
-      j += 1 + (cmd >>> 8);
-    }
-    return false;
+    const handle = sprite ? -1 : w(w(model + 8) + 4);
+    indexDrawing();
+    return bodies.some(
+      ({ at, handle: id }) =>
+        id === handle &&
+        Math.abs(((drawing[at + 48] ?? 0) | 0) - x) < 512 &&
+        Math.abs(((drawing[at + 50] ?? 0) | 0) - z) < 512,
+    );
   };
   // Only the local NPC list. Never inspect another seat or the online roster.
   for (let i = 0; i < 32; i++) {
@@ -192,14 +197,9 @@ export function walking(c: Console, map: string, accepted: number, drawing: Uint
         b = w(at + 4),
         d = w(at + 8);
       if (Math.hypot(a - x, d - z) > 4096 + 10 * STEP || Math.abs(b - y) > 8192) continue;
-      for (let j = 0; j < drawing.length; ) {
-        const cmd = drawing[j] ?? 0;
-        if (
-          cmd === MODEL_CONFIG &&
-          drawing[j + 48] === a >>> 0 &&
-          drawing[j + 49] === b >>> 0 &&
-          drawing[j + 50] === d >>> 0
-        ) {
+      indexDrawing();
+      for (const j of roots) {
+        if (drawing[j + 48] === a >>> 0 && drawing[j + 49] === b >>> 0 && drawing[j + 50] === d >>> 0) {
           if (blockers.length >= 64) return;
           blockers.push(
             chest
@@ -208,7 +208,6 @@ export function walking(c: Console, map: string, accepted: number, drawing: Uint
           );
           break;
         }
-        j += 1 + (cmd >>> 8);
       }
     }
   }

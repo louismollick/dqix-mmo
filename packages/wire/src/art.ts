@@ -261,7 +261,10 @@ export class ArtIndex {
   }
 
   mapPart(archive: number, offset: number) {
-    return this.#sources.get(archive)?.find((s) => s.start === offset && this.#maps.has(s.part.file))?.part;
+    const list = this.#sources.get(archive);
+    if (!list) return;
+    const source = list[firstEndingAfter(list, offset)];
+    if (source?.start === offset && this.#maps.has(source.part.file)) return source.part;
   }
 
   /** Resolve even a short or unaligned upload by its recorded source.
