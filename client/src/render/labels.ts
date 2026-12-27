@@ -1,5 +1,5 @@
 import type { TextBox } from "../game/reader-text";
-import { type Dictionary, dialogue, lookup } from "../language";
+import { type Dictionary, dialogue, lookup, normalizeEllipses } from "../language";
 import { LABEL_GAP, type ShownLetter } from "./flat.ts";
 import type { Polygons } from "./geometry.ts";
 import type { Fonts, Letter } from "./letters.ts";
@@ -7,11 +7,25 @@ import type { Fonts, Letter } from "./letters.ts";
 // The tile path positions each glyph individually. Joining scripts and
 // combining sequences need a whole line from the browser's text shaper.
 const separate = (text: string) =>
-  /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{P}\p{N}\p{Z}ー]+$/u.test(
+  /^[\p{S}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{P}\p{N}\p{Z}ー]+$/u.test(
     text,
   );
 
 export type DisplayLetter = ShownLetter & { label?: string; width?: number };
+
+// Match the prepared page, then follow the visible source letters. Never
+// guess from a prefix shared by different speakers or branches.
+function reveal(book: Dictionary, visible: string, names: ReadonlySet<string>, prepared?: string) {
+  const key = visible.replace(/\s/g, "");
+  const source = prepared?.startsWith(key) ? prepared : key;
+  const text = dialogue(book, source, names);
+  if (!text) return;
+  const chars = Array.from(text);
+  return chars
+    .slice(0, Math.ceil((chars.length * key.length) / source.length))
+    .join("")
+    .trimEnd();
+}
 
 /** A row can contain several columns. Match whole labels only. The original
  * ink remains in charge of colour, layering, masking and touch targets. */
@@ -21,15 +35,25 @@ export function localize(
   book: Dictionary,
   names: ReadonlySet<string>,
   boxes?: TextBox[],
+  prepared?: string,
 ): DisplayLetter[] {
-  const sorted = letters.slice().sort((a, b) => a.place - b.place || a.y - b.y || a.x - b.x);
+  let sorted = letters.slice().sort((a, b) => a.place - b.place || a.y - b.y || a.x - b.x);
   const out: DisplayLetter[] = [];
+  const fieldMenu =
+    book.japanese &&
+    [20, 82].every((x) =>
+      [13, 27, 41].every((y) => sorted.some((l) => l.font === 0 && l.x === x && l.y === y)),
+    );
   // The narration is centred on the whole screen. A translation can
   // have a different number of rows and still share its original fade.
-  const source = sorted[0];
+  // The prompt shares its layer with the choice list and sometimes a nameplate.
+  const speech = sorted.filter((l) => l.font === 1 && l.y >= 126);
+  const boxed = speech[0]?.y === 126 && speech[0].x <= 16;
+  const body = boxed ? speech : sorted;
+  const source = body[0];
   if (
     source?.font === 1 &&
-    sorted.every(
+    body.every(
       (l) =>
         !l.unmatchedInk &&
         l.place === source.place &&
@@ -37,9 +61,9 @@ export function localize(
         l.isSprite === source.isSprite,
     )
   ) {
-    const key = sorted.map((l) => fonts.glyphOf(l).text || "\0").join("");
-    const boxed = source.y === 126 && source.x <= 16;
-    const lines = (boxed ? dialogue(book, key, names) : book.centered.get(key))?.split("\n");
+    const key = body.map((l) => fonts.glyphOf(l).text || "\0").join("");
+    const text = boxed ? reveal(book, key, names, prepared) : book.centered.get(normalizeEllipses(key));
+    const lines = text?.split("\n");
     if (lines && lines.length <= 3 && lines.every((line) => line.length <= 50 && separate(line))) {
       lines.forEach((line, i) => {
         const chars = Array.from(line);
@@ -71,7 +95,8 @@ export function localize(
           x += step;
         });
       });
-      return out;
+      if (!boxed || body.length === sorted.length) return out;
+      sorted = sorted.filter((l) => l.font !== 1 || l.y < 126);
     }
   }
   let i = 0;
@@ -99,13 +124,21 @@ export function localize(
     }
     const label = lookup(book.labels, key);
     const chars = label && separate(label) && Array.from(label);
-    const width = Math.min(256, end + 4) - first.x;
-    const step = chars ? Math.min(11, width / chars.length) : 0;
+    // The field menu is two columns on a 14-dot grid. Use the actual
+    // column widths so all six labels share one size, even the shortest.
+    const speaker = first.font === 1 && first.x <= 16 && first.y === 102;
+    const choice = first.font === 1 && first.x === 222 && (first.y === 80 || first.y === 96);
+    const menu = fieldMenu && first.font === 0 && (first.y === 13 || first.y === 27 || first.y === 41);
+    const next = sorted[i];
+    const limit = next && next.y === first.y && next.place === first.place ? next.x - LABEL_GAP : 256;
+    const right = choice ? 250 : menu && first.x === 20 ? 72 : menu && first.x === 82 ? 150 : end + 4;
+    const room = Math.min(limit, right) - first.x;
+    const step = chars ? Math.min(11, room / chars.length) : 0;
     if (
       !chars ||
       names.has(key) ||
       step < 3 ||
-      first.font !== 0 ||
+      (first.font !== 0 && !choice && !speaker) ||
       sorted.slice(start, i).some((letter) => letter.unmatchedInk || letter.shown !== first.shown)
     ) {
       for (let j = start; j < i; j++) {
@@ -130,7 +163,7 @@ export function localize(
   return out;
 }
 
-export type Caption = { text: string; width: number; height: number; colour: number };
+export type Caption = { text: string; width: number; height: number; colour: number; button?: boolean };
 type Quad = { index: number; text: string; x: number; y: number; end: number; font: number; colour: number };
 
 /** Text in 3D windows is a row of square textured quads. Only replace
@@ -142,6 +175,7 @@ export function captions(
   book: Dictionary,
   names: ReadonlySet<string>,
   boxes?: TextBox[],
+  prepared?: string,
 ) {
   const replaced = new Map<number, Caption | null>();
   const rows: Quad[][] = [];
@@ -232,7 +266,7 @@ export function captions(
   }
   const first = speech[0];
   if (first) {
-    const text = dialogue(book, speech.map((q) => q.text).join(""), names);
+    const text = reveal(book, speech.map((q) => q.text).join(""), names, prepared);
     if (text) {
       const n = text.split("\n").length;
       const height = 16 + 20 * (n - 1);

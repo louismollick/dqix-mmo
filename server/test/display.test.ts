@@ -7,7 +7,7 @@ import { readGlyphs } from "../../client/src/render/fonts.ts";
 import { Fonts } from "../../client/src/render/letters.ts";
 import { Memory } from "../../client/src/render/memory.ts";
 import { Console, loadProgram } from "../src/console.ts";
-import { shownBy } from "../src/picture.ts";
+import { dialogueGlyphs, shownBy } from "../src/picture.ts";
 
 const rom = process.env.DQIX_ROM;
 test.skipIf(!rom)("video writes survive skipped frames, changing readers and restoring clean pages", () => {
@@ -135,3 +135,21 @@ test.skipIf(!rom)(
     draw("window");
   },
 );
+
+test("current dialogue includes unrevealed ROM glyphs, excluding control parameters and later pages", () => {
+  const view = new DataView(new ArrayBuffer(0x02400000));
+  const window = 0x02110000,
+    codes = window + 0x2000;
+  view.setUint32(0x0210781c, window, true);
+  view.setUint32(window + 0x4c, codes, true);
+  const page = [2, 1, 0xff22, 1, 1, 0xff18, 2, 0xff04, 1];
+  view.setUint32(window + 0x6c, page.length, true);
+  for (const [i, value] of page.entries()) view.setUint16(codes + 2 * i, value, true);
+  for (const id of [1, 2]) view.setUint8(window + 0x9b8 + 28 * id + 0x17, id * 10);
+  expect(dialogueGlyphs(view)).toBeUndefined();
+  view.setUint32(window + 0x998, 1, true);
+  view.setUint32(window + 0x88, 1, true); // one glyph in the nameplate
+  expect(dialogueGlyphs(view)).toEqual([10, 20]);
+  view.setUint32(window + 0x4c, 0x023ffffe, true);
+  expect(dialogueGlyphs(view)).toBeUndefined();
+});

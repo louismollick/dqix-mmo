@@ -1,4 +1,6 @@
+import { normalizeEllipses } from "../language";
 import { type FlatChip, HEIGHT, WIDTH } from "./flat.ts";
+import type { Ink } from "./ink.ts";
 import type { Memory } from "./memory.ts";
 
 export const DIAMETER = 120;
@@ -41,9 +43,10 @@ function plateWidth(front: Uint32Array) {
 export class FieldMap {
   private version = -1;
   private markers = "";
+  private rawPlate: Uint32Array<ArrayBuffer> | null = null;
   private image: MapImage | null = null;
 
-  read(chip: FlatChip, memory: Memory, hero = 0): MapImage | null {
+  read(chip: FlatChip, memory: Memory, hero = 0, ink?: Ink): MapImage | null {
     const { picture, mapLayer } = chip;
     if (!picture.isMap || picture.fade === -16) return null;
     const control = memory.second.registers.words[0] ?? 0;
@@ -67,10 +70,11 @@ export class FieldMap {
 
     const width = plateWidth(picture.front);
     const terrain = this.image?.terrain ?? new Uint32Array(DIAMETER * DIAMETER);
-    let plate = this.image?.plate ?? null;
+    let plate = this.rawPlate;
     if (width !== (plate?.length ?? 0) / PLATE_HEIGHT)
       plate = width ? new Uint32Array(width * PLATE_HEIGHT) : null;
-    let changed = moved || plate !== this.image?.plate;
+    let plateChanged = plate !== this.rawPlate;
+    let changed = moved;
 
     // BG0 alone, without the parchment or any sprites. Expand 5-bit channels by repeating their high bits.
     for (let y = 0, i = 0; y < DIAMETER; y++) {
@@ -90,12 +94,22 @@ export class FieldMap {
         for (let x = WIDTH - width; x < WIDTH; x++, i++) {
           const pixel = picture.front[y * WIDTH + x] ?? 0;
           const rgba = (0xff000000 | (pixel << 2) | ((pixel >>> 4) & 0x030303)) >>> 0;
-          if (plate[i] !== rgba) changed = true;
+          if (plate[i] !== rgba) plateChanged = true;
           plate[i] = rgba;
         }
       }
     }
-    if (changed) this.image = { terrain, plate, others };
+    this.rawPlate = plate;
+    if (!plateChanged && this.image) plate = this.image.plate;
+    else if (plate && ink?.book) {
+      chip.prepareLetters(true);
+      const letters = picture.letters.filter((l) => l.y >= 0 && l.y < PLATE_HEIGHT && l.x >= WIDTH - width);
+      const key = letters.map((l) => ink.fonts.glyphOf(l).text || "\0").join("");
+      const label = ink.book.pages.get(normalizeEllipses(key));
+      if (label && !label.includes("\n") && !label.includes("\x01") && letters.every((l) => !l.unmatchedInk))
+        plate = ink.location(plate, width, label);
+    }
+    if (changed || plateChanged) this.image = { terrain, plate, others };
     return this.image;
   }
 }

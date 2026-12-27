@@ -106,7 +106,7 @@ async function start(options: Start) {
   const labels = options.translation
     ? await loadLanguage(options.translation).catch(() => undefined)
     : undefined;
-  return new Game(options, rom, await loadFonts(rom, self.fonts), labels);
+  return new Game(options, rom, await loadFonts(rom, self.fonts, labels), labels);
 }
 
 class Game {

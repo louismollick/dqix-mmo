@@ -145,14 +145,14 @@ test("conflicting whitespace and speaker matches, unshaped scripts and malformed
 
 test("centred narration can change line count and retains the original fade", () => {
   const book = dictionary("<CEN>One...\t<CEN>森\\n川");
-  const original = word("One…", 16).map((letter) => ({
+  const original = word("One...", 16).map((letter) => ({
     ...letter,
     font: 1,
     blend: { own: 9, other: 7, backdrop: null },
   }));
   const first = original[0];
   if (!first) throw new Error("Missing first letter");
-  const sign = { ...first, glyph: 0, x: 40 };
+  const sign = { ...first, glyph: 0, x: 50 };
   const unknown = {
     glyphOf(l: Letter) {
       return { ...finder.glyphOf(l), text: l.glyph === 0 ? "" : finder.glyphOf(l).text };
@@ -165,4 +165,85 @@ test("centred narration can change line count and retains the original fade", ()
     ["森", 122, 86, 9],
     ["川", 122, 106, 9],
   ]);
+});
+
+test("labels match both printed dots and a single ellipsis", () => {
+  const book = dictionary("wait…\t待って...\nHere. ...Now!\tここだ！");
+  expect(lookup(book.labels, "Wait...")).toBe("待って…");
+  expect(lookup(book.labels, "Wait…")).toBe("待って…");
+  expect(dialogue(book, "Here....Now!", new Set())).toBe("ここだ！");
+});
+
+test("branch markers separate the prompt and replies, including a capitalized Hero", () => {
+  const book = dictionary(
+    [
+      "#font jp.ttf",
+      "Ready <Cap><HERO>?<YESNO><YES>Go!<END><NO>Ask <IF_HERO_MALE>him<ELSE_HERO_NOT_MALE>her<ENDIF_HERO_MALE>.<PAGE>Later.<END_R_TURN>\t<HERO>、いい？<YESNO><YES>行こう！<END><NO>聞いて。<PAGE>あとで。<END_R_TURN>",
+      "Go?<YESNO><NO>Stop<END>\tどう？<YESNO><YES>進む<END>",
+    ].join("\n"),
+  );
+  expect(book.japanese).toBeTrue();
+  const names = new Set(["rose"]);
+  expect(dialogue(book, "Ready Rose?", names)).toBe("rose、いい？");
+  expect(dialogue(book, "Go!", names)).toBe("行こう！");
+  for (const key of ["Ask him.", "Ask her."]) expect(dialogue(book, key, names)).toBe("聞いて。");
+  expect(dialogue(book, "Later.", names)).toBe("あとで。");
+  expect(dialogue(book, "Stop", names)).toBeUndefined();
+});
+
+test("the first letter uses the prepared page, and the choice list leaves the question visible", () => {
+  const book = dictionary("Tea\tお茶\nTeam?\t仲間なの？\nYes\tはい\nNo\tいいえ");
+  const row = (text: string, x = 14, y = 126) => word(text, x).map((l) => ({ ...l, font: 1, y }));
+  const render = (letters: ShownLetter[]) =>
+    localize(letters, finder, book, new Set(), [], "Team?")
+      .map((l) => l.label)
+      .join("");
+  expect(render(row("T"))).toBe("仲");
+  expect(render(row("Tea"))).toBe("仲間な");
+  expect(render([...row("Yes", 222, 80), ...row("No", 222, 96), ...row("Team?")])).toBe(
+    "仲間なの？はいいいえ",
+  );
+});
+
+test("a name can be part of another word, omitted, or used in place of a title", () => {
+  const book = dictionary(
+    [
+      "Hi <Cap><HERO>, Rosewood awaits!\t<HERO>、行こう！",
+      "Wait... <HERO>!\t待って！",
+      "//Oak// Captain!\t//木//<HERO>！",
+    ].join("\n"),
+  );
+  const names = new Set(["rose"]);
+  expect(dialogue(book, "Hi Rose, Rosewood awaits!", names)).toBe("rose、行こう！");
+  expect(dialogue(book, "Wait... rose!", names)).toBe("待って！");
+  expect(dialogue(book, "Captain!", names)).toBe("rose！");
+  expect(dialogue(book, "Captain!", new Set(["rose", "fir"]))).toBeUndefined();
+  expect(book.labels.has("Captain!")).toBeFalse();
+});
+
+test("a speaker name stays separate as the first word is typed", () => {
+  const book = dictionary("//Oak// Morning!\t//木//おはよう！");
+  const body = word("Mo", 14).map((l) => ({ ...l, font: 1, y: 126 }));
+  const plate = word("Oak", 14).map((l) => ({ ...l, font: 1, y: 102 }));
+  const labels = localize([...plate, ...body], finder, book, new Set(), [], "Morning!");
+  expect(
+    labels
+      .filter((l) => l.y === 102)
+      .map((l) => l.label)
+      .join(""),
+  ).toBe("木");
+  expect(
+    labels
+      .filter((l) => l.y === 126)
+      .map((l) => l.label)
+      .join(""),
+  ).toBe("おは");
+});
+
+test("standalone labels take priority over padded or shortened speaker names", () => {
+  const book = dictionary(
+    "//Oak// Hi<END>\t//　木　//やあ<END>\nOak\tナラ\n//Pine// Bye<END>\t//　松　//またね<END>",
+  );
+  expect(book.labels.get("Oak")).toBe("ナラ");
+  expect(book.labels.get("Pine")).toBe("松");
 });

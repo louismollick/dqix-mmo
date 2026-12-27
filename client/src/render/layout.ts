@@ -115,7 +115,7 @@ export class Layout {
       isNarrow,
       world,
       flat,
-      movesWindows: !(this.isMenu || hasPanels || this.mode.name === "pages" || isNarrow),
+      movesWindows: side > 0 && !(this.isMenu || hasPanels || this.mode.name === "pages" || isNarrow),
       keepsWorld: false,
     };
 

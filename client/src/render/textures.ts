@@ -186,23 +186,33 @@ export class Textures {
   }
 
   readonly text: TextBox[] = [];
-  captions(polygons: Polygons) {
+  captions(polygons: Polygons, menuButton?: number) {
     if (!this.ink?.book) return;
-    return captions(
+    const words = captions(
       polygons,
       (image, palette) => this.get(image, palette).glyph,
       this.ink.fonts,
       this.ink.book,
       this.ink.names,
       this.text,
+      this.ink.prepared,
     );
+    const menu = this.ink.book.labels.get("Menu");
+    if (menu && menuButton !== undefined) {
+      const image = polygons.textures[menuButton] ?? 0;
+      if (widthOf(image) === 32 && heightOf(image) === 32 && formatOf(image) === 3)
+        words.set(menuButton, { text: menu, width: 32, height: 32, colour: 0xffffff, button: true });
+    }
+    return words;
   }
 
   get(image: number, palette: number, caption?: Caption): Kept {
     const { gl } = this;
     const scale = this.ink && (caption || mayBeLetter(image)) ? this.inkScale : 1;
     let key: string;
-    if (caption) key = `word ${caption.width} ${caption.height} ${caption.colour} ${scale} ${caption.text}`;
+    if (caption?.button) key = `button ${textureKey(this.sets, image, palette)} ${scale} ${caption.text}`;
+    else if (caption)
+      key = `word ${caption.width} ${caption.height} ${caption.colour} ${scale} ${caption.text}`;
     else {
       const id = (image >>> 0) * 8192 + palette;
       let name = this.names.get(id);
@@ -220,7 +230,9 @@ export class Textures {
       const by = this.inkScale;
       let bytes: Uint8Array<ArrayBuffer> | Uint8ClampedArray<ArrayBuffer>;
       let glyph: Letter | undefined;
-      if (caption && this.ink) bytes = this.ink.caption(caption, by);
+      if (caption?.button && this.ink)
+        bytes = this.ink.menuButton(decodeTexture(this.sets, image, palette), caption.text, by);
+      else if (caption && this.ink) bytes = this.ink.caption(caption, by);
       else {
         const inked = this.ink && letter(this.ink, this.sets, image, palette, by);
         glyph = inked?.letter;

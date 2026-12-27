@@ -90,7 +90,7 @@ export class Renderer {
 
   minimap() {
     if (this.memory.mainOnTop || !this.shown.main.hasWorld) return null;
-    return this.fieldMap.read(this.second, this.memory, this.mapHero);
+    return this.fieldMap.read(this.second, this.memory, this.mapHero, this.ink);
   }
 
   /** Bounds in canvas pixels of game windows that can cover the HUD. */
@@ -279,7 +279,11 @@ export class Renderer {
     this.worldKey = key;
     this.worldAt = memory.now;
     const moves = plan.movesWindows ? plan.world.moves : undefined;
-    this.world.draw(polygons, { scale, side: plan.side, moves, hiddenButton }, this.ghosts);
+    this.world.draw(
+      polygons,
+      { scale, side: plan.side, moves, hiddenButton, menuButton: plan.world.menuButton },
+      this.ghosts,
+    );
   }
 
   /**

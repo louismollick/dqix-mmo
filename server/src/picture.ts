@@ -11,17 +11,46 @@ const OVERLAYS = 0x01ffd364;
 /** The game's Zone3D: the place's number, and at 8 a pointer to its map, whose name starts at 5. */
 const ZONE = 0x020fb3f0;
 
+// Read the page prepared by ConvertTextToMessageGlyphs. The browser needs
+// the whole page to match a local translation before the first letter appears.
+export function dialogueGlyphs(view: DataView) {
+  const window = view.getUint32(0x0210781c, true);
+  // isOpen remains set through the final draw, after the typing state resets.
+  if (window < 0x02000000 || window + 0x1e30 > 0x02400000 || !view.getUint32(window + 0x998, true)) return;
+  const codes = view.getUint32(window + 0x4c, true);
+  const count = view.getUint32(window + 0x6c, true);
+  if (codes < 0x02000000 || count > 320 || codes + 2 * count > 0x02400000) return;
+  const glyphs: number[] = [];
+  // Like the drawing pass, skip the separate nameplate and scrolled lines.
+  const start = Math.max(view.getUint32(window + 0x88, true), view.getUint32(window + 0x74, true));
+  for (let i = start; i < count; i++) {
+    const code = view.getUint16(codes + 2 * i, true);
+    if (code >= 0xff01 && code <= 0xff0d) break;
+    if (code >= 0xff00) {
+      // GetControlCodeParamCount: skip the arguments too, even a small
+      // number could otherwise look like a glyph slot.
+      if (code >= 0xff20 && code <= 0xff25) i += code === 0xff22 || code === 0xff25 ? 2 : 1;
+    } else if (code < 128) {
+      glyphs.push(view.getUint8(window + 0x9b8 + 28 * code + 0x17));
+    } else return;
+  }
+  return glyphs.length ? glyphs : undefined;
+}
+
 function sceneOf(console: Console, vitals: PartyVitals | null): Scene {
   const { memory, view, game } = console;
   // A fresh connection inside dialogue has never seen the party panel.
   const hidden = !vitals && readVitals(console, true);
+  const english = view.getUint32(game.gInput.value + 28, true) === 1;
+  const glyphs = english && dialogueGlyphs(view);
   const mapHero = heroSlot(view);
   const map = view.getUint32(ZONE + 8, true);
   return {
     vitals,
     ...(mapHero > 0 && mapHero < 4 && { mapHero }),
     ...(hidden && { dialogueNames: hidden.members.map((m) => m.name) }),
-    english: view.getUint32(game.gInput.value + 28, true) === 1,
+    english,
+    ...(glyphs && { dialogueGlyphs: glyphs }),
     overlays: [...memory.subarray(OVERLAYS, OVERLAYS + 6)].filter((id) => id < 0x40),
     map: map ? textAt(memory, map + 5, 7) : "",
     place: view.getUint16(ZONE, true),

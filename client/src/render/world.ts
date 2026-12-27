@@ -226,6 +226,7 @@ const NEAREST = 0.05;
 export type WorldView = {
   /** Omit the field button beneath a locally opened menu. */
   hiddenButton?: number | undefined;
+  menuButton?: number | undefined;
   /** Pixels for each of the DS's. */
   scale: number;
   /** How many of the DS's pixels are added on each side of its 256. */
@@ -487,7 +488,8 @@ export class World {
     const shorts = new Int16Array(this.data);
     const bytes = new Uint8Array(this.data);
     const moves = bank === this.textures ? view.moves : undefined;
-    const words = hasTextures && bank === this.textures ? bank.captions(polygons) : undefined;
+    const words =
+      hasTextures && bank === this.textures ? bank.captions(polygons, view.menuButton) : undefined;
     const { positions, colours, coordinates, corners, attributes, textures, palettes, places } = polygons;
     const total = 256 + 2 * view.side;
     let n = this.vertices;
