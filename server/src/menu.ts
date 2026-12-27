@@ -1,4 +1,13 @@
-import type { InventoryAction, Menu, MenuAction, MenuRefusal, Slot, Source, Use } from "@dqix/wire/menu";
+import type {
+  InventoryAction,
+  Menu,
+  MenuAction,
+  MenuRefusal,
+  NativeChoice,
+  Slot,
+  Source,
+  Use,
+} from "@dqix/wire/menu";
 
 export type { Menu, MenuAction, MenuRefusal, Slot } from "@dqix/wire/menu";
 
@@ -141,6 +150,8 @@ function snapshot(c: Console): Menu | null {
         scope: actionScope(id),
       } as const);
     }
+    const current = preview(c, member.id, -1);
+    if (!current) return null;
     members.push({
       ...member,
       selectable,
@@ -149,6 +160,7 @@ function snapshot(c: Console): Menu | null {
       seeds: stats(view, at + 0x850 + member.vocation * 12),
       total: {
         ...stats(view, at),
+        ...current,
         hp: member.hpMax,
         mp: member.mpMax,
         attack: half(at + 0x70),
@@ -289,9 +301,81 @@ function actionScope(id: number) {
   }
 }
 
+type Step = [page: number, row: number];
+function route(menu: Menu, action: NativeChoice): Step[] | undefined {
+  const members = menu.members.filter((m) => m.selectable);
+  if (action.kind === "nativeSpell") {
+    const index = members.findIndex((m) => m.id === action.member);
+    const spell = members[index]?.actions.findIndex((a) => a.id === action.action && a.scope === "native");
+    if (spell === undefined || spell < 0) return;
+    return [
+      [1, 3],
+      [16, index],
+      [17, spell],
+    ];
+  }
+  if (action.kind === "nativeItem") {
+    const from = action.from;
+    if (!sourceItem(menu, from)) return;
+    const bag = from.member === "bag";
+    const index = bag ? members.length : members.findIndex((m) => m.id === from.member);
+    const row = bag ? menu.bag.findIndex((s) => s.item === from.item) : from.index;
+    if (index < 0 || row < 0) return;
+    return [
+      [1, 0],
+      [3, 0],
+      [4, index],
+      [5, row],
+    ];
+  }
+  switch (action.page) {
+    case "records":
+      return menu.records ? [[1, 4]] : undefined;
+    case "important":
+      return [
+        [1, 0],
+        [3, 1],
+      ];
+    case "maps":
+      return [
+        [1, 0],
+        [3, 2],
+      ];
+    case "colours":
+      return [
+        [1, 5],
+        [21, 1],
+      ];
+    default: {
+      const rows = [
+        "heal",
+        "tactics",
+        ...(menu.skills ? ["skills"] : []),
+        "tricks",
+        "profile",
+        "volume",
+        "save",
+        ...(menu.callToArms ? ["call"] : []),
+      ];
+      const index = rows.indexOf(action.page);
+      if (index >= 2)
+        return [
+          [1, 5],
+          [21, index],
+        ];
+    }
+  }
+}
+
 function apply(c: Console, action: MenuAction): MenuRefusal | null | undefined {
   const menu = snapshot(c);
   if (!menu || !c.fieldMenu || c.game.field_root() <= 0) return "closed";
+  if (action.kind === "nativePage" || action.kind === "nativeSpell" || action.kind === "nativeItem") {
+    const path = route(menu, action);
+    if (!path) return "choice";
+    c.fieldMenu.route = { path, ticks: 0 };
+    return;
+  }
   if (action.kind === "cast" || action.kind === "use" || action.kind === "healAll")
     return use(c, menu, action);
   if (action.kind === "transfer" || action.kind === "discard" || action.kind === "organise")
@@ -447,6 +531,7 @@ export type MenuSession = {
   closing: boolean;
   pending?: MenuAction;
   pendingId?: string;
+  route?: { path: Step[]; ticks: number };
   waiting?: number;
 };
 
@@ -471,7 +556,7 @@ export function advanceMenu(c: Console, command?: MenuCommand, id?: string) {
   }
   const session = c.fieldMenu;
   const root = c.game.field_root();
-  if (command === "close" || (session.ready && root <= 0)) session.closing = true;
+  if (command === "close" || (session.ready && root <= 0 && !session.route)) session.closing = true;
   if (typeof command === "object") {
     if (session.closing) answer(id, "closed");
     else if (session.pending) answer(id, "busy");
@@ -485,6 +570,30 @@ export function advanceMenu(c: Console, command?: MenuCommand, id?: string) {
     answer(session.pendingId, reason);
     delete session.pending;
     delete session.pendingId;
+  }
+  if (session.route) {
+    const route = session.route;
+    const step = route.path[0];
+    if (session.closing || !step || ++session.ticks > 120) {
+      finish("closed");
+      c.fieldMenu = null;
+      return 0;
+    }
+    const selected = c.game.field_pick(...step);
+    if (selected < 0) {
+      route.path.shift();
+      if (route.ticks < 5 || !route.path.length) {
+        finish(route.ticks < 5 ? "closed" : null);
+        c.fieldMenu = null;
+      }
+      route.ticks = 0;
+      return 0;
+    }
+    if (!selected) return 0;
+    // Release before the next page. Each original window has a tick to
+    // rebuild its highlighted row and description before accepting A.
+    route.ticks++;
+    return route.ticks === 5 || route.ticks === 6 ? BUTTONS.a : 0;
   }
   if (session.closing && session.pending) finish("closed");
   session.ticks++;

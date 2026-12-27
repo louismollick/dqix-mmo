@@ -121,6 +121,7 @@ type Exports = {
   party_record(): number;
   field_menu(): number;
   field_root(): number;
+  field_pick(page: number, row: number): number;
   field_actions(member: number): number;
   field_effect(item: number): number;
   field_use(holder: number, target: number, id: number, index: number): number;

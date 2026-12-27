@@ -399,6 +399,7 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
       "--export=party_record",
       "--export=field_menu",
       "--export=field_root",
+      "--export=field_pick",
       "--export=field_actions",
       "--export=field_effect",
       "--export=field_use",

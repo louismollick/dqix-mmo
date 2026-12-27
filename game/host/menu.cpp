@@ -7,6 +7,8 @@ extern "C" {
     unsigned char* func_0205ec34();
     int func_0206dfb0(int, unsigned char*, int);
     int func_ov002_02161920();
+    void SetCursorIndex_0205d7a0(void*, int);
+    int GetCursorIndex_0205d794(void*);
 }
 bool CanOpenFieldMenu(GameResources*);
 void SetFieldTactic(unsigned char*, int);
@@ -27,6 +29,23 @@ extern "C" int field_root()
     if (page != 1 || *(int*)(menu + 0x1bc0) != 1 || !(*(int*)(menu + 0x247c) & 0x20)
         || !*(int*)(menu + 0x2444) || !*(int*)(menu + 0x243c)) return -1;
     return (int)menu;
+}
+
+// A handover can only move the cursor on the expected, live window.
+// The game's own handler still runs on the next ordinary group frame.
+extern "C" int field_pick(int page, int row)
+{
+    if (gHost.overlays[2] != 17 || gHost.overlays[0] != 2) return -1;
+    char* menu = gFieldMenu_ov017_021d83ac;
+    if (!menu || menu[0x2485] || *(int*)(menu + 0x1bb8) != page) return -1;
+    if (*(int*)(menu + 0x1bc0) != 1) return 0;
+    char* window = menu + 0xec8;
+    if (!window[0x95] && !window[0x94]) return 0;
+    int count = *(int*)(window + (window[0x95] ? 0x54 : 4));
+    if (row < 0 || row >= count) return 0;
+    if (GetCursorIndex_0205d794(window) == row) return 1;
+    SetCursorIndex_0205d7a0(window, row);
+    return 0;
 }
 
 // UpdateGameFrame suppresses the button handler on the title screen and during
@@ -135,8 +154,8 @@ extern "C" int field_restrictions(int member, int id)
 extern "C" Preview* field_preview(int member, int id)
 {
     auto* actor = GameState::GetInstance()->GetPartyMemberByIndex(member);
-    auto* item = itemData(id);
-    if (!actor || !item || GetEquipRestrictions_020dd4c4(member, item)) return nullptr;
+    auto* item = id == -1 ? nullptr : itemData(id);
+    if (!actor || (id != -1 && (!item || GetEquipRestrictions_020dd4c4(member, item)))) return nullptr;
     auto& p = items.preview;
     struct {
         void* item;

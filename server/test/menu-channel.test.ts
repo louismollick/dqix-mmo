@@ -167,9 +167,9 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
     mkdirSync(join(site, "assets"));
     const server = start(program, accounts, { port: 0, site });
     const origin = server.url.origin;
-    const cookie = "session=" + accounts.signIn(account.code);
+    const cookie = `session=${accounts.signIn(account.code)}`;
     function tab() {
-      const socket = new WebSocket(origin.replace("http", "ws") + "/game?hero=" + hero, {
+      const socket = new WebSocket(`${origin.replace("http", "ws")}/game?hero=${hero}`, {
         headers: { origin, cookie },
       });
       socket.binaryType = "arraybuffer";

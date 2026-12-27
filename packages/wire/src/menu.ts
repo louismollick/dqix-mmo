@@ -32,7 +32,7 @@ export type Member = MemberVitals & {
   held: (Item & { index: number })[];
   base: Stats;
   seeds: Stats;
-  total: Stats & { attack: number; defence: number };
+  total: Stats & Preview;
   experience: number;
   statusFlags: number;
   reachable: boolean;
@@ -79,7 +79,24 @@ export type Use =
   | { kind: "use"; from: Source; target: number | "party" }
   | { kind: "healAll" };
 
+export const nativePages = [
+  "records",
+  "important",
+  "maps",
+  "skills",
+  "tricks",
+  "profile",
+  "volume",
+  "save",
+  "call",
+  "colours",
+] as const;
+export type NativeChoice =
+  | { kind: "nativePage"; page: (typeof nativePages)[number] }
+  | { kind: "nativeSpell"; member: number; action: number }
+  | { kind: "nativeItem"; from: Source };
 export type MenuAction =
+  | NativeChoice
   | Use
   | InventoryAction
   | { kind: "equip"; member: number; slot: Slot; item: number }

@@ -1,4 +1,4 @@
-import { type MenuRequest, slots } from "@dqix/wire/menu";
+import { type MenuRequest, nativePages, slots } from "@dqix/wire/menu";
 import { type ClientMessage, type CreateHero, choices } from "@dqix/wire/messages";
 import { audiences, reasons, type Target } from "@dqix/wire/social";
 import type { Input } from "./console.ts";
@@ -49,6 +49,7 @@ function validMenu(value: object): value is MenuRequest {
     return false;
   const {
     kind,
+    page,
     from,
     to,
     member,
@@ -73,6 +74,12 @@ function validMenu(value: object): value is MenuRequest {
     );
   }
   switch (kind) {
+    case "nativePage":
+      return fields === 2 && nativePages.some((p) => p === page);
+    case "nativeSpell":
+      return fields === 3 && integer(member, 4) && integer(spell, 4096);
+    case "nativeItem":
+      return fields === 2 && location(from);
     case "openMenu":
     case "closeMenu":
     case "healAll":
