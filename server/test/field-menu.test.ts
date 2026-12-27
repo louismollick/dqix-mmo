@@ -1,10 +1,24 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { BUTTONS, Console, loadProgram, type Program } from "../src/console.ts";
-import { applyMenu, type MenuAction, mayOpen, readMenu } from "../src/menu.ts";
+import { ArtReader } from "@dqix/wire/art";
+import { Decoder, Encoder } from "@dqix/wire/stream";
+import { Accounts, openDatabase } from "../src/accounts.ts";
+import { BUTTONS, Console, type Input, loadProgram, type Program } from "../src/console.ts";
+import { Game } from "../src/game.ts";
+import {
+  closeMenu,
+  type MenuAction,
+  mayOpen,
+  menuRevision,
+  openMenu,
+  readMenu,
+  submitMenu,
+} from "../src/menu.ts";
 import { Party } from "../src/party.ts";
+import { shownBy } from "../src/picture.ts";
 import { SLOT } from "../src/save.ts";
+import { Visit } from "../src/visit.ts";
 
 const { DQIX_ROM = "", DQIX_BASE_SAVE = "", DQIX_PARTY_SAVES = "" } = process.env;
 const { a, b, x, right, up, down } = BUTTONS;
@@ -26,6 +40,39 @@ function menu(c: Console) {
   return value;
 }
 
+const idle = { buttons: 0 };
+const repeat = (key: number, count: number) => Array<number>(count).fill(key);
+function applyMenu(
+  c: Console,
+  action: MenuAction,
+  frame: (input: Input) => void = (input) => c.frame(input),
+) {
+  frame(openMenu);
+  frame(submitMenu(action));
+  for (let i = 0; i < 180 && c.menuResult === undefined; i++) frame(idle);
+  const result = c.menuResult;
+  if (result === undefined) throw Error("No menu result");
+  frame(closeMenu);
+  for (let i = 0; i < 121 && c.fieldMenu; i++) frame(idle);
+  if (c.fieldMenu) throw Error("Menu did not close");
+  return result;
+}
+
+function clock(c: Console | undefined) {
+  if (!c) throw Error("Missing console");
+  return c.view.getBigUint64(c.game.gHost.value + 8, true);
+}
+
+// The direct route already spent ticks opening and dismissing the native
+// task. Let only the button route advance until both are on the same tick.
+function compareRoute(c: Console, native: Console, route: number[]) {
+  keys(route, (buttons) => {
+    native.frame({ buttons });
+    if (clock(c) < clock(native)) c.frame(idle);
+  });
+  expect(clock(c)).toBe(clock(native));
+}
+
 function sameProgress(actual: Console, native: Console) {
   const equal = (start: number, size: number) =>
     expect(
@@ -36,6 +83,7 @@ function sameProgress(actual: Console, native: Console) {
     ).toBe(0);
   equal(state + 0x474, 4 * 0x964);
   equal(party, 0xf70);
+  equal(0x02108ddc, 8); // public random stream used by field effects
   const payload = (c: Console) => {
     const save = c.portable(null);
     if (!save) throw Error("No portable save");
@@ -94,7 +142,8 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
     expect(menu(c)).toEqual(before);
     keys([x], (buttons) => c.frame({ buttons }));
     expect(mayOpen(c)).toBeFalse();
-    expect(applyMenu(c, { kind: "setLineup", member: hero.id, row: hero.row })).toBe("closed");
+    c.frame(submitMenu({ kind: "setLineup", member: hero.id, row: hero.row }));
+    expect(c.menuResult).toBe("closed");
     keys([b], (buttons) => c.frame({ buttons }));
     expect(menu(c)).toEqual(before);
   },
@@ -161,10 +210,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
         route.push(a, ...Array<number>(steps).fill(down), a);
       }
       expect(applyMenu(c, action)).toBeNull();
-      keys([...route, ...close], (buttons) => {
-        native.frame({ buttons });
-        c.frame({ buttons: 0 });
-      });
+      compareRoute(c, native, [...route, ...close]);
       // UpdateFieldItemSpots visits one of 100 spots per update. Even
       // opening X and cancelling can shift the pass by a few frames.
       // Compare whole saves after both passes, including all spot timers.
@@ -198,13 +244,15 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     if (!hero) throw Error("Missing guest");
     expect(hero.id).toBe(slot);
     const action = { kind: "setLineup", member: slot, row: hero.row === "front" ? "back" : "front" } as const;
-    expect(applyMenu(host, action)).toBe("member");
-    expect(applyMenu(guest, action)).toBeNull();
+    expect(applyMenu(host, action, (input) => group.frame([input]))).toBe("member");
+    expect(applyMenu(guest, action, (input) => group.frame([idle, input]))).toBeNull();
     const restored = Party.restore(program, group.checkpoint());
     keys([...tactics, right, a, ...close, 0], (buttons) => {
       native.frame([{ buttons: 0 }, { buttons }]);
-      group.frame([]);
-      restored.frame([]);
+      if (clock(host) < clock(native.players.get(0))) {
+        group.frame([]);
+        restored.frame([]);
+      }
     });
     for (const [id, player] of group.players) {
       const original = native.players.get(id);
@@ -219,7 +267,6 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
 );
 
 function equipmentRoute(member: number, row: number, cell: number, single = false) {
-  const repeat = (key: number, count: number) => Array<number>(count).fill(key);
   // One extra wait for each overlay transition. Confirming the current
   // piece twice takes it off. Down enters the four-column equipment grid.
   return [
@@ -275,10 +322,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
             expect(after?.hpMax).toBe(estimate.hp);
             expect(after?.mpMax).toBe(estimate.mp);
           }
-          keys(equipmentRoute(member, row, cell), (buttons) => {
-            native.frame({ buttons });
-            c.frame({ buttons: 0 });
-          });
+          compareRoute(c, native, equipmentRoute(member, row, cell));
           sameProgress(c, native);
         }
       }
@@ -302,10 +346,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
     expect(applyMenu(c, action)).toBe("vocation");
     expect(applyMenu(c, { ...action, item: held.item })).toBe("choice");
     expect(applyMenu(c, { ...action, item: piece.item + 2 ** 32 })).toBe("choice");
-    keys([...equipmentRoute(0, 2, 0), b, b, 0], (buttons) => {
-      native.frame({ buttons });
-      c.frame({ buttons: 0 });
-    });
+    compareRoute(c, native, [...equipmentRoute(0, 2, 0), b, b, 0]);
     expect(menu(c)).toEqual(initial);
     sameProgress(c, native);
   },
@@ -326,13 +367,15 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     if (!weapon) throw Error("Missing guest weapon");
     expect(Buffer.compare(stateBefore, guest.state())).toBe(0);
     const action = { kind: "equip", member: slot, slot: "weapon", item: weapon.item } as const;
-    expect(applyMenu(host, action)).toBe("member");
-    expect(applyMenu(guest, action)).toBeNull();
+    expect(applyMenu(host, action, (input) => group.frame([input]))).toBe("member");
+    expect(applyMenu(guest, action, (input) => group.frame([idle, input]))).toBeNull();
     const resumed = Party.restore(program, group.checkpoint());
     keys(equipmentRoute(0, 0, 0, true), (buttons) => {
       native.frame([{ buttons: 0 }, { buttons }]);
-      group.frame([]);
-      resumed.frame([]);
+      if (clock(host) < clock(native.players.get(0))) {
+        group.frame([]);
+        resumed.frame([]);
+      }
     });
     for (const [id, c] of group.players) {
       const original = native.players.get(id);
@@ -371,12 +414,16 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)("a cursed piece locks its slot after e
     const route = equipmentRoute(2, 2, takeOff ? -1 : cell);
     // Acknowledge the curse and the refusal before closing.
     route.splice(route.indexOf(b), 0, a, 0, a, 0, b, b);
-    keys(route, (buttons) => {
-      native.frame({ buttons });
-      c.frame({ buttons: 0 });
-    });
+    compareRoute(c, native, route);
     sameProgress(c, native);
   }
+  const hero = initial.members[0];
+  const spell = hero?.actions[11];
+  if (!hero || !spell) throw Error("Missing spell");
+  expect(applyMenu(c, { kind: "cast", member: hero.id, action: spell.id, target: owner.id })).toBeNull();
+  compareRoute(c, native, [x, right, a, a, right, down, down, down, a, down, down, a, 0, 0, ...repeat(b, 9)]);
+  sameProgress(c, native);
+  expect((menu(c).members[2]?.statusFlags ?? 4) & 4).toBe(0);
 });
 
 test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
@@ -420,10 +467,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       const direct = start.copy();
       const native = start.copy();
       expect(applyMenu(direct, action)).toBeNull();
-      keys([x, 0, a, a, ...route, 0, 0, b, b, b, b, b, b, b, 0], (buttons) => {
-        native.frame({ buttons });
-        direct.frame({ buttons: 0 });
-      });
+      compareRoute(direct, native, [x, 0, a, a, ...route, 0, 0, b, b, b, b, b, b, b, 0]);
       sameProgress(direct, native);
     }
     expect(
@@ -442,17 +486,14 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
     expect(
       applyMenu(direct, { kind: "transfer", from, to: { member: hero.id, index, item: null } }),
     ).toBeNull();
-    keys([x, a, a, ...give, a, a, 0, 0, b, b, b, b, b, b, b, 0], (buttons) => {
-      native.frame({ buttons });
-      direct.frame({ buttons: 0 });
-    });
+    compareRoute(direct, native, [x, a, a, ...give, a, a, 0, 0, b, b, b, b, b, b, b, 0]);
     sameProgress(direct, native);
   },
   30000,
 );
 
 test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
-  "a guest can manage only their own items while both seats advance",
+  "a guest can manage items and heal only their own Hero while both seats advance",
   () => {
     const program = loadProgram(DQIX_ROM, "");
     const start = new Party(field(program, join(DQIX_PARTY_SAVES, "f0.sav")));
@@ -467,13 +508,30 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     if (!held || !stack) throw Error("Missing guest items");
     const from = { member: slot, index: 0, item: held.item };
     const transfer = { kind: "transfer", from, to: "bag" } as const;
-    expect(applyMenu(guest, { ...transfer, to: { member: 0, index: 0, item: held.item } })).toBe("member");
+    expect(
+      applyMenu(guest, { ...transfer, to: { member: 0, index: 0, item: held.item } }, (input) =>
+        start.frame([idle, input]),
+      ),
+    ).toBe("member");
+    const spell = before.members.find((m) => m.hero)?.actions[1];
+    const medicine = before.bag[51];
+    if (!spell || !medicine) throw Error("Missing guest actions");
+    const cast = { kind: "cast", member: slot, action: spell.id, target: slot } as const;
+    expect(applyMenu(guest, { ...cast, target: 0 }, (input) => start.frame([idle, input]))).toBe(
+      "anotherSeat",
+    );
     const routes: [MenuAction, number[]][] = [
-      [transfer, [a, a, down, a, up, a]],
-      [{ kind: "organise", member: slot }, [up, a, a, 0, a]],
+      [transfer, [a, a, a, a, down, a, up, a]],
+      [{ kind: "organise", member: slot }, [a, a, up, a, a, 0, a]],
       [
         { kind: "discard", from: { member: "bag", item: stack.item } },
-        [up, up, a, ...Array<number>(index).fill(down), a, down, down, a, 0, a],
+        [a, a, up, up, a, ...Array<number>(index).fill(down), a, down, down, a, 0, a],
+      ],
+      [cast, [right, a, a, down, a, down, a]],
+      [{ kind: "healAll" }, [right, up, a, a, ...repeat(0, 8), a]],
+      [
+        { kind: "use", from: { member: "bag", item: medicine.item }, target: slot },
+        [a, a, up, up, a, ...repeat(right, 6), ...repeat(down, 3), a, a, down, a],
       ],
     ];
     for (const [action, route] of routes) {
@@ -481,10 +539,10 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       const native = Party.restore(program, checkpoint);
       const player = group.players.get(slot);
       if (!player) throw Error("Missing guest");
-      expect(applyMenu(player, action)).toBeNull();
-      keys([x, a, a, ...route, 0, 0, b, b, b, b, b, b, b, 0], (buttons) => {
+      expect(applyMenu(player, action, (input) => group.frame([idle, input]))).toBeNull();
+      keys([x, ...route, 0, 0, b, b, b, b, b, b, b, 0], (buttons) => {
         native.frame([{ buttons: 0 }, { buttons }]);
-        group.frame([]);
+        if (clock(player) < clock(native.players.get(slot))) group.frame([]);
       });
       for (const [id, c] of group.players) {
         const seat = native.players.get(id);
@@ -495,4 +553,238 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     }
   },
   30000,
+);
+
+test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
+  "X stays at the native root behind the previous picture",
+  () => {
+    const program = loadProgram(DQIX_ROM, "");
+    const c = field(program, DQIX_BASE_SAVE);
+    const stateBefore = c.state();
+    const revision = menuRevision(c);
+    const initial = menu(c);
+    expect(Buffer.compare(stateBefore, c.state())).toBe(0);
+    expect(Bun.gzipSync(Buffer.from(JSON.stringify(initial))).length).toBeLessThan(15000);
+    const encoder = new Encoder(program.art, () => {});
+    const decoder = new Decoder(new ArtReader(program.rom));
+    const picture = (frame: number) => decoder.decode(encoder.encode(shownBy(c, frame), [], frame));
+    const last = picture(1);
+    c.frame(openMenu);
+    for (let i = 2; i <= 46; i++) {
+      const next = picture(i);
+      expect(next.drawing).toBe(last.drawing);
+      expect(next.scene).toBe(last.scene);
+      expect(next.memory).toHaveLength(0);
+      c.frame({ buttons: a | right, touch: { x: 12, y: 12 } });
+    }
+    expect(c.game.party_field_ready()).toBe(0);
+    expect(mayOpen(c)).toBeFalse();
+    expect(menu(c)).toEqual(initial);
+    const hero = initial.members[0];
+    if (!hero) throw Error("Missing hero");
+    const openRevision = menuRevision(c);
+    c.frame(submitMenu({ kind: "setLineup", member: hero.id, row: hero.row === "front" ? "back" : "front" }));
+    expect(c.menuResult).toBeNull();
+    expect(menuRevision(c)).not.toBe(openRevision);
+    expect(c.game.field_root()).toBeGreaterThan(0);
+    c.frame(closeMenu);
+    for (let i = 0; i < 60 && c.fieldMenu; i++) c.frame(idle);
+    expect(c.fieldMenu).toBeNull();
+    expect(mayOpen(c)).toBeTrue();
+    expect(menuRevision(c)).not.toBe(revision);
+    expect(picture(120).scene.overlays).not.toContain(2);
+    // Disconnect or cancellation between the X press and the table loads.
+    for (const delay of [0, 2, 6, 9, 15]) {
+      c.frame(openMenu);
+      for (let i = 0; i < delay; i++) c.frame(idle);
+      c.frame(closeMenu);
+      for (let i = 0; i < 130 && c.fieldMenu; i++) c.frame(idle);
+      expect(mayOpen(c)).toBeTrue();
+    }
+    c.frame(openMenu);
+    for (let i = 0; i < 60 && !c.fieldMenu?.ready; i++) c.frame(idle);
+    const task = c.game.field_root();
+    expect(task).toBeGreaterThan(0);
+    // The host-disconnected handler replaces X with its own prompt.
+    c.view.setUint8(task + 0x248e, 1);
+    c.view.setUint32(task + 0x1bb8, 0x2a, true);
+    c.view.setUint32(task + 0x1bc0, 0, true);
+    c.frame(submitMenu({ kind: "healAll" }));
+    expect(c.menuResult).toBe("closed");
+    expect(c.fieldMenu).toBeNull();
+    expect(shownBy(c, 300).hold).toBeUndefined();
+    expect(c.view.getUint16(status(c, hero.id) + 4, true)).toBe(hero.hp);
+  },
+  30000,
+);
+
+function status(c: Console, id: number) {
+  const actor = c.view.getUint32(state + 8 + id * 4, true);
+  return c.view.getUint32(actor + 0x130, true);
+}
+
+test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
+  "field use matches buttons, including MP, stock, status, RNG and Heal All",
+  () => {
+    const start = field(loadProgram(DQIX_ROM, ""), DQIX_BASE_SAVE);
+    const initial = menu(start);
+    const hero = initial.members[0];
+    const companion = initial.members[1];
+    if (!hero || !companion) throw Error("Missing party");
+    const done = [0, 0, ...repeat(b, 9)];
+    const cast = (caster: number, row: number, target: number, setup?: "low" | "poison" | "dead") => {
+      const c = start.copy();
+      const owner = initial.members[caster];
+      const spell = owner?.actions[row];
+      const recipient = initial.members[target];
+      if (!owner || !spell || !recipient) throw Error("Missing spell");
+      const at = status(c, recipient.id);
+      if (setup === "poison") c.view.setUint32(at, 2, true);
+      if (setup === "dead") {
+        c.view.setUint32(at, 1, true);
+        c.view.setUint16(at + 4, 0, true);
+      }
+      if (setup === "low") c.view.setUint16(status(c, owner.id) + 6, 0, true);
+      const native = c.copy();
+      const action = {
+        kind: "cast",
+        member: owner.id,
+        action: spell.id,
+        target: spell.scope === "party" ? "party" : recipient.id,
+      } as const;
+      const result = applyMenu(c, action);
+      expect(result).toBe(setup === "low" ? "mp" : spell.scope === "self" && !setup ? "noEffect" : null);
+      const route = [
+        x,
+        right,
+        a,
+        ...repeat(down, caster),
+        a,
+        ...repeat(right, Math.floor(row / 8)),
+        ...repeat(down, row % 8),
+        a,
+      ];
+      if (setup !== "low" && spell.scope !== "party" && spell.scope !== "self")
+        route.push(...repeat(down, target), a);
+      compareRoute(c, native, [...route, ...done]);
+      sameProgress(c, native);
+      const after = menu(c);
+      if (!result) expect(after.members[caster]?.mp).toBe(owner.mp - spell.cost);
+      if (setup === "poison") expect(after.members[target]?.statusFlags).toBe(0);
+      if (setup === "dead") expect(after.members[target]?.hp).toBeGreaterThan(0);
+    };
+    cast(0, 1, 0);
+    cast(0, 4, 1);
+    cast(1, 1, 0);
+    cast(0, 6, 0);
+    cast(0, 1, 0, "low");
+    cast(0, 2, 0, "poison");
+    cast(0, 8, 1, "dead");
+    cast(0, 12, 0);
+    cast(0, 12, 0, "poison");
+    for (const bag of [false, true]) {
+      const c = start.copy();
+      if (bag) c.view.setUint32(status(c, hero.id), 2, true);
+      const native = c.copy();
+      const held = companion.held[1];
+      const stack = initial.bag[8];
+      if (!held || !stack) throw Error("Missing items");
+      const from = bag
+        ? ({ member: "bag", item: stack.item } as const)
+        : { member: companion.id, index: held.index, item: held.item };
+      expect(applyMenu(c, { kind: "use", from, target: hero.id })).toBeNull();
+      compareRoute(c, native, [x, a, a, ...(bag ? [up, up, a, right] : [down, a, down]), a, a, a, ...done]);
+      sameProgress(c, native);
+      if (bag) expect(menu(c).members[0]?.statusFlags).toBe(0);
+      else expect(menu(c).members[0]?.hp).toBeGreaterThan(hero.hp);
+    }
+    for (const index of [97, 98]) {
+      const c = start.copy();
+      const item = initial.bag[index];
+      if (!item?.use) throw Error("Missing recovery item");
+      if (!item.use.party) {
+        const at = status(c, companion.id);
+        c.view.setUint32(at, 1, true);
+        c.view.setUint16(at + 4, 0, true);
+      }
+      const native = c.copy();
+      const from = { member: "bag", item: item.item } as const;
+      expect(applyMenu(c, { kind: "use", from, target: item.use.party ? "party" : companion.id })).toBeNull();
+      const path = [
+        x,
+        a,
+        a,
+        up,
+        up,
+        a,
+        ...repeat(right, Math.floor(index / 8)),
+        ...repeat(down, index % 8),
+        a,
+        a,
+      ];
+      if (!item.use.party) path.push(down, a);
+      compareRoute(c, native, [...path, ...done]);
+      sameProgress(c, native);
+    }
+    const c = start.copy(),
+      native = start.copy();
+    expect(applyMenu(c, { kind: "healAll" })).toBeNull();
+    compareRoute(c, native, [x, right, up, a, a, ...repeat(0, 12), a, b, b, b]);
+    sameProgress(c, native);
+    expect(menu(c).members.every((m) => m.hp === m.hpMax)).toBeTrue();
+    expect(applyMenu(c, { kind: "healAll" })).toBe("noEffect");
+    compareRoute(c, native, [x, right, up, a, a, 0, 0, ...repeat(b, 7)]);
+    sameProgress(c, native);
+  },
+  60000,
+);
+
+test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
+  "a disconnected guest cancels a queued cast on the shared clock, including after replay",
+  async () => {
+    const program = loadProgram(DQIX_ROM, "");
+    const accounts = new Accounts(openDatabase(":memory:"));
+    async function open(file: string) {
+      const save = readFileSync(join(DQIX_PARTY_SAVES, file));
+      const { id } = accounts.provision(save);
+      const hero = accounts.list(id)[0]?.id;
+      if (!hero) throw Error("Missing Hero");
+      const game = await Game.open(accounts.db, program, hero, save);
+      for (let i = 0; i < 2400 && !game.console.game.party_ready(0); i++)
+        game.advance({ buttons: i % 24 < 4 ? a : 0 });
+      return game;
+    }
+    try {
+      const host = await open("f0.sav");
+      const guest = await open("f1.sav");
+      const group = Visit.start(host, guest);
+      for (let i = 0; i < 500; i++) group.advance([]);
+      const hero = menu(guest.console).members.find((m) => m.hero);
+      const spell = hero?.actions[1];
+      if (!hero || !spell) throw Error("Missing caster");
+      const cast = submitMenu({ kind: "cast", member: hero.id, action: spell.id, target: hero.id });
+      group.advance([idle, openMenu]);
+      group.advance([idle, cast]);
+      for (let i = 0; i < 60 && !guest.console.fieldMenu?.waiting; i++) group.advance([idle, idle]);
+      expect(guest.console.fieldMenu?.waiting).toBe(1);
+      const resumed = await Visit.open(accounts.db, program, host.hero);
+      const c = resumed.seats.get(1)?.console;
+      if (!c) throw Error("Missing seat");
+      expect(c.fieldMenu).toEqual(guest.console.fieldMenu);
+      for (let i = 0; i < 180 && c.fieldMenu; i++) resumed.advance([idle]);
+      expect(c.fieldMenu).toBeNull();
+      expect(menu(c).members.find((m) => m.hero)).toEqual(hero);
+      expect(applyMenu(c, cast.menu, (input) => resumed.advance([idle, input]))).toBeNull();
+      expect(menu(c).members.find((m) => m.hero)?.mp).toBe(hero.mp - spell.cost);
+      const replayed = await Visit.open(accounts.db, program, host.hero);
+      for (const [id, player] of resumed.seats) {
+        const seat = replayed.seats.get(id);
+        if (!seat) throw Error("Missing seat");
+        expect(Buffer.compare(player.console.state(), seat.console.state())).toBe(0);
+      }
+    } finally {
+      accounts.db.close();
+    }
+  },
+  60000,
 );

@@ -20,6 +20,7 @@ import type { VideoWrites } from "@dqix/wire/stream";
 import { border, letter, smallLetter, WINDOW_TILES } from "@dqix/wire/tiles";
 import { readMap } from "./collection.ts";
 import { modelOf } from "./ghost.ts";
+import { advanceMenu, type MenuCommand, type MenuRefusal, type MenuSession } from "./menu.ts";
 import { Models } from "./models.ts";
 import { Origins } from "./origins.ts";
 import { hasQuickSave, keepsRoster, resumeSlot, SAVE_SIZE, SLOT, storable, summarize } from "./save.ts";
@@ -119,6 +120,12 @@ type Exports = {
   party_suspend(pending: number, owner: number): void;
   party_record(): number;
   field_menu(): number;
+  field_root(): number;
+  field_actions(member: number): number;
+  field_effect(item: number): number;
+  field_use(holder: number, target: number, id: number, index: number): number;
+  field_lock(command: number): number;
+
   field_item_flags(item: number): number;
   field_transfer(from: number, index: number, item: number, to: number, target: number): number;
   field_restrictions(member: number, item: number): number;
@@ -156,6 +163,7 @@ export type Input = {
   buttons: number;
   pick?: { action: PickRow; revision: number; index: number };
   dialogue?: { action: DialogueAction; page: number; command: number };
+  menu?: MenuCommand;
   week?: number;
   touch?: { x: number; y: number } | undefined;
 };
@@ -241,6 +249,8 @@ class Halted extends Error {
 }
 
 export class Console {
+  fieldMenu: MenuSession | null = null;
+  menuResult: MenuRefusal | null | undefined;
   receiveParty?: (to: number) => number;
   readonly memory: Uint8Array;
   readonly video: VideoWrites;
@@ -285,7 +295,15 @@ export class Console {
             );
           this.view.setUint8(block + 0x10c, this.view.getUint8(block + 0x10c) | 0x20);
         },
-        host_field_items: (to: number, capacity: number, language: number, slots: number) => {
+        host_field_items: (
+          to: number,
+          capacity: number,
+          language: number,
+          slots: number,
+          spells: number,
+          skills: number,
+          sizes: number,
+        ) => {
           // Archive order by firmware language in the USA ROM.
           const index = [0, 1, 4, 2, 3][language - 1];
           const overlay = program.modules.find((m) => m.name === "ov005");
@@ -294,6 +312,13 @@ export class Console {
           if (!file || file.length > capacity) return 0;
           const at = 0x0215cc0c - overlay.base;
           this.memory.set(overlay.bytes.subarray(at, at + 8), slots);
+          const spell = program.rom.file("data/prm/spelltable.bin");
+          const skill = program.rom.file("data/prm/skilltable.bin");
+          if (spell.length > 0x1000 || skill.length > 0x4000) return 0;
+          this.memory.set(spell, spells);
+          this.memory.set(skill, skills);
+          this.view.setUint32(sizes, spell.length, true);
+          this.view.setUint32(sizes + 4, skill.length, true);
           this.memory.set(file, to);
           return file.length;
         },
@@ -448,6 +473,7 @@ export class Console {
     const metadata = new TextEncoder().encode(
       JSON.stringify({
         answer: this.answer,
+        fieldMenu: this.fieldMenu,
         sound: this.sound.state,
         origins: this.origins.ranges,
         modelSources: [...this.models.sources],
@@ -479,10 +505,12 @@ export class Console {
     for (const at of this.#pieces()) this.memory.fill(0, at, at + PIECE);
     const count = view.getUint32(8, true);
     const metadataAt = STATE_HEADER + count * (4 + PIECE);
-    const { sound, origins, modelSources, guests, textures, answer } = JSON.parse(
+    const { sound, origins, modelSources, guests, textures, answer, fieldMenu } = JSON.parse(
       new TextDecoder().decode(state.subarray(metadataAt, metadataAt + view.getUint32(12, true))),
     );
     this.answer = answer;
+    this.fieldMenu = fieldMenu;
+    this.menuResult = undefined;
     this.sound.state = sound;
     this.origins.ranges = origins;
     this.textures.restore(textures);
@@ -681,6 +709,8 @@ export class Console {
     const drawing = this.view.getUint32(this.game.gDrawnCount.value, true);
     const at = this.game.gInput.value;
     this.#week = input.week;
+    this.menuResult = undefined;
+    if (this.fieldMenu || input.menu) input = { buttons: advanceMenu(this, input.menu) };
     this.view.setUint32(at + 8, input.buttons, true);
     this.view.setUint32(at + 12, input.touch ? 1 : 0, true);
     this.view.setUint32(at + 16, input.touch?.x ?? 0, true);

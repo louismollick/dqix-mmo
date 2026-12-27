@@ -80,6 +80,8 @@ export type VideoWrites = { pages: Uint8Array; repainted?: Set<number>; reader?:
 /** What the game shows now. The memory is the game's own, whole. */
 export type Shown = {
   walk?: Walk | undefined;
+  /** Keep displaying the last committed picture while the game runs a hidden task. */
+  hold?: boolean;
   /** Counts the game's frames, 60 a second. */
   frame: number;
   bindings?: readonly Binding[];
@@ -174,6 +176,15 @@ export class Encoder {
     out.clear();
     out.number(shown.frame);
     out.number(input);
+    if (shown.hold) {
+      // Ordinary empty deltas leave every graphics baseline untouched.
+      out.number(0);
+      out.number(0);
+      this.#actors(this.#ghosts, this.#ghosts);
+      this.#actors(this.#guests, this.#guests);
+      if (sound.length) out.text(JSON.stringify({ sound }));
+      return out.bytes;
+    }
     if (shown.walk) {
       const {
         pose: [x, y, z, yaw, target, speed, moving, phase, accepted],

@@ -398,6 +398,12 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
       "--export=party_suspend",
       "--export=party_record",
       "--export=field_menu",
+      "--export=field_root",
+      "--export=field_actions",
+      "--export=field_effect",
+      "--export=field_use",
+      "--export=field_lock",
+
       "--export=field_tactics",
       "--export=field_restrictions",
       "--export=field_preview",

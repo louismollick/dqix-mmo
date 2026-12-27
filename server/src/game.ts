@@ -444,7 +444,7 @@ export class Game {
       this.console.view.getUint32(0x04000050, true) === 0x10000158;
     const openedMenu = (overlay === 0 || overlay === 3) && next === 2;
     const returned = (next === 0 || next === 3) && overlay !== next;
-    if (openedMenu || openedBook) {
+    if ((openedMenu && !this.console.fieldMenu) || openedBook) {
       const { program } = this.console.models;
       const encoder = new Encoder(program.art, () => {
         program.missingArt++;

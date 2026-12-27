@@ -1,12 +1,12 @@
-import type { Console } from "./console.ts";
+import { BUTTONS, type Console } from "./console.ts";
 import { readVitals } from "./vitals.ts";
 
 const state = 0x020f33d8;
 const party = state + 0x2a04;
 const wardrobe = party + 0x1d4;
 
-export function mayOpen({ game }: Console) {
-  return game.field_menu() !== 0;
+export function mayOpen(c: Console) {
+  return !c.fieldMenu && !!(c.game.field_menu() & 1);
 }
 
 // CalculatePartyMemberStats stores each group in its own 32-bit word.
@@ -45,12 +45,6 @@ const tactics = [0, 1, 2, 3, 4, 5] as const;
 type Tactic = (typeof tactics)[number];
 const rows = ["front", "back"] as const;
 type Row = (typeof rows)[number];
-
-function itemRules(c: Console, item: number) {
-  const flags = c.game.field_item_flags(item);
-  const discard = (flags >>> 14) & 3;
-  return { discardable: !!discard, confirmTwice: discard === 2, keepWhenOrganising: !!(flags & (1 << 20)) };
-}
 
 function restriction(mask: number) {
   if (mask & 0x100) return "heroOnly";
@@ -98,8 +92,13 @@ export function readMenu(c: Console) {
   return onMenuStack(c, () => snapshot(c));
 }
 
-function snapshot(c: Console) {
+function menuAccess(c: Console) {
   const access = c.game.field_menu();
+  return (c.fieldMenu ? access & 16 && !c.fieldMenu.closing : access & 1) ? access : 0;
+}
+
+function snapshot(c: Console) {
+  const access = menuAccess(c);
   if (!access) return null;
   const vitals = readVitals(c);
   if (!vitals || vitals.battle) return null;
@@ -120,9 +119,25 @@ function snapshot(c: Console) {
     const held = [];
     for (let index = 0; index < 8; index++) {
       const item = half(at + 0x454 + index * 2);
-      if (item > 0) held.push({ index, item, ...itemRules(c, item) });
+      if (item > 0) held.push({ index, item });
     }
     const position = (view.getUint8(word(actor + 0x134) + 0x3f) >> 6) & 1;
+    const list = c.game.field_actions(member.id);
+    if (!list) return null;
+    const bonus = (n: number) => half(list + n * 2);
+    const statusFlags = word(word(actor + 0x130));
+    const actions = [];
+    const count = selectable ? half(list + 18) : 0;
+    for (let i = 0; i < count; i++) {
+      const row = list + 24 + i * 4;
+      const id = half(row);
+      actions.push({
+        id,
+        cost: view.getUint8(row + 2),
+        ability: view.getUint8(row + 3) === 1,
+        scope: actionScope(id),
+      } as const);
+    }
     members.push({
       ...member,
       selectable,
@@ -137,7 +152,20 @@ function snapshot(c: Console) {
         defence: half(at + 0x72),
       },
       experience: word(at + 0x138 + 4 * member.vocation),
-      statusFlags: word(word(actor + 0x130)),
+      statusFlags,
+      reachable: !!word(list + 20),
+      actions,
+      skillBonuses: {
+        strength: bonus(0),
+        agility: bonus(1),
+        resilience: bonus(2),
+        deftness: bonus(3),
+        charm: bonus(4),
+        magicalMending: bonus(5),
+        magicalMight: bonus(6),
+        hp: bonus(7),
+        mp: bonus(8),
+      },
       equipment: categories.map((slot) => {
         const item = half(at + 0x488 + 2 * slots[slot]);
         return {
@@ -151,10 +179,54 @@ function snapshot(c: Console) {
     });
   }
   const owners = members.filter((member) => member.selectable);
+  type Member = (typeof members)[number];
+  const reachable = owners.filter((m) => m.reachable);
+  const living = reachable.filter((m) => !(m.statusFlags & 1)).map((m) => m.id);
+  const fallen = reachable.filter((m) => m.statusFlags & 1).map((m) => m.id);
+  function options(scope: ReturnType<typeof actionScope>, caster?: Member, cost = 0) {
+    const targets =
+      scope === "self" && caster
+        ? [caster.id]
+        : scope === "living"
+          ? living
+          : scope === "fallen"
+            ? fallen
+            : [];
+    let disabled: MenuRefusal | null = null;
+    if (scope === "native") disabled = "native";
+    else if (caster && !caster.selectable) disabled = "anotherSeat";
+    else if (caster && caster.statusFlags & 1) disabled = "dead";
+    else if (caster && caster.mp < cost) disabled = "mp";
+    else if (scope === "party" && c.receiveParty) disabled = "anotherSeat";
+    else if (scope !== "party" && !targets.length) disabled = "target";
+    return { targets, disabled };
+  }
+  function itemRules(item: number, holder?: Member) {
+    const flags = c.game.field_item_flags(item);
+    const discard = (flags >>> 14) & 3;
+    const effect = c.game.field_effect(item);
+    const scope = !effect
+      ? "native"
+      : effect >> 12 === 3
+        ? "party"
+        : ((effect >> 5) & 127) === 18
+          ? "fallen"
+          : "living";
+    return {
+      use: effect ? { party: scope === "party", ...options(scope, holder) } : null,
+      discardable: !!discard,
+      confirmTwice: discard === 2,
+      keepWhenOrganising: !!(flags & (1 << 20)),
+    };
+  }
   return {
     gold: word(party + 0xf6c),
-    members,
-    bag: bag(party).map((stack) => ({ ...stack, ...itemRules(c, stack.item) })),
+    members: members.map((member) => ({
+      ...member,
+      held: member.held.map((h) => ({ ...h, ...itemRules(h.item, member) })),
+      actions: member.actions.map((a) => ({ ...a, ...options(a.scope, member, a.cost) })),
+    })),
+    bag: bag(party).map((stack) => ({ ...stack, ...itemRules(stack.item) })),
     bagCapacity: half(party + 8),
     important: bag(party + 0xe04),
     wardrobe: categories.map((slot, category) => ({
@@ -190,6 +262,30 @@ function snapshot(c: Console) {
   };
 }
 
+// These branches of UseFieldAction resolve without starting a second task.
+function actionScope(id: number) {
+  switch (id) {
+    case 0x1e:
+    case 0x1f:
+    case 0x20:
+    case 0x21:
+    case 0xd1:
+    case 0x23:
+      return "living";
+    case 0x26:
+    case 0x27:
+      return "fallen";
+    case 0x22:
+    case 0x310:
+      return "party";
+    case 0xa2:
+    case 0xa4:
+      return "self";
+    default:
+      return "native";
+  }
+}
+
 export type Menu = NonNullable<ReturnType<typeof readMenu>>;
 type Source = { member: "bag"; item: number } | { member: number; index: number; item: number };
 type Destination = "bag" | { member: number; index: number; item: number | null };
@@ -198,7 +294,13 @@ type InventoryAction =
   | { kind: "discard"; from: Source }
   | { kind: "organise"; member: number | "all" };
 
+type Use =
+  | { kind: "cast"; member: number; action: number; target: number | "party" }
+  | { kind: "use"; from: Source; target: number | "party" }
+  | { kind: "healAll" };
+
 export type MenuAction =
+  | Use
   | InventoryAction
   | { kind: "equip"; member: number; slot: Slot; item: number }
   | { kind: "unequip"; member: number; slot: Slot }
@@ -207,6 +309,13 @@ export type MenuAction =
 
 export type MenuRefusal =
   | NonNullable<ReturnType<typeof restriction>>
+  | "native"
+  | "dead"
+  | "mp"
+  | "target"
+  | "anotherSeat"
+  | "busy"
+  | "noEffect"
   | "protected"
   | "cursed"
   | "full"
@@ -216,15 +325,11 @@ export type MenuRefusal =
   | "choice"
   | "unchanged";
 
-// Synchronous at a field boundary. In a Visit the caller owns the group
-// checkpoint and must advance and commit all seats together.
-export function applyMenu(c: Console, action: MenuAction): MenuRefusal | null {
-  return onMenuStack(c, () => apply(c, action));
-}
-
-function apply(c: Console, action: MenuAction): MenuRefusal | null {
+function apply(c: Console, action: MenuAction): MenuRefusal | null | undefined {
   const menu = snapshot(c);
-  if (!menu) return "closed";
+  if (!menu || !c.fieldMenu || c.game.field_root() <= 0) return "closed";
+  if (action.kind === "cast" || action.kind === "use" || action.kind === "healAll")
+    return use(c, menu, action);
   if (action.kind === "transfer" || action.kind === "discard" || action.kind === "organise")
     return inventory(c, menu, action);
   const member = menu.members.find((m) => m.id === action.member);
@@ -266,6 +371,14 @@ function apply(c: Console, action: MenuAction): MenuRefusal | null {
   }
 }
 
+function sourceItem(menu: Menu, from: Source) {
+  return from.member === "bag"
+    ? menu.bag.find((s) => s.item === from.item)
+    : menu.members
+        .find((m) => m.selectable && m.id === from.member)
+        ?.held.find((h) => h.index === from.index && h.item === from.item);
+}
+
 // A transfer covers moving within a hand, giving to an empty slot, and
 // swapping with an occupied slot. Both items must still be where selected.
 function inventory(c: Console, menu: Menu, action: InventoryAction): MenuRefusal | null {
@@ -288,12 +401,7 @@ function inventory(c: Console, menu: Menu, action: InventoryAction): MenuRefusal
     return null;
   }
   const { from } = action;
-  const source =
-    from.member === "bag"
-      ? menu.bag.find((s) => s.item === from.item)
-      : own
-          .find((m) => m.id === from.member)
-          ?.held.find((h) => h.index === from.index && h.item === from.item);
+  const source = sourceItem(menu, from);
   if (!source) return "choice";
   const holder = from.member === "bag" ? 4 : from.member;
   const index = from.member === "bag" ? 0 : from.index;
@@ -321,4 +429,132 @@ function inventory(c: Console, menu: Menu, action: InventoryAction): MenuRefusal
     }
   }
   return c.game.field_transfer(holder, index, from.item, to, target) ? null : "member";
+}
+
+function use(c: Console, menu: Menu, action: Use): MenuRefusal | null | undefined {
+  // A refused selection never queues a wireless request. Revalidate it
+  // on the group tick that grants the lock, before applying any effects.
+  function requestLock() {
+    const session = c.fieldMenu;
+    if (!session || !c.receiveParty || session.waiting) return false;
+    c.game.field_lock(1);
+    session.waiting = 1;
+    return true;
+  }
+  if (action.kind === "healAll") {
+    const result = c.game.field_use(0, 0, 0, -2);
+    if (result < 0) throw Error("Heal All did not finish");
+    return result ? null : "noEffect";
+  }
+  const target = menu.members.find((m) => m.id === action.target);
+  if (target && !target.selectable) return "anotherSeat";
+  if (action.kind === "cast") {
+    const caster = menu.members.find((m) => m.id === action.member);
+    if (!caster?.selectable) return "member";
+    const spell = caster.actions.find((a) => a.id === action.action);
+    if (!spell) return "choice";
+    if (spell.disabled) return spell.disabled;
+    if (spell.scope === "party" ? action.target !== "party" : !target || !spell.targets.includes(target.id))
+      return "target";
+    if (requestLock()) return undefined;
+    const result = c.game.field_use(caster.id, target?.id ?? caster.id, spell.id, -1);
+    if (result === -2) return "full";
+    return result ? null : "noEffect";
+  }
+  const { from } = action;
+  const item = sourceItem(menu, from);
+  if (!item) return "choice";
+  if (!item.use) return "native";
+  if (item.use.disabled) return item.use.disabled;
+  if (item.use.party ? action.target !== "party" : !target || !item.use.targets.includes(target.id))
+    return "target";
+  const holder = from.member === "bag" ? 4 : from.member;
+  const index = from.member === "bag" ? 0 : from.index;
+  if (requestLock()) return undefined;
+  return c.game.field_use(holder, target?.id ?? 0, from.item, index) ? null : "noEffect";
+}
+
+export type MenuCommand = "open" | "close" | MenuAction;
+export type MenuSession = {
+  ticks: number;
+  ready: boolean;
+  closing: boolean;
+  pending?: MenuAction;
+  waiting?: number;
+};
+
+// Journal these just like a key press. A Visit consumes them on the shared
+// clock. A queued choice is validated again only when it can run.
+export const openMenu = { buttons: 0, menu: "open" } as const;
+export const closeMenu = { buttons: 0, menu: "close" } as const;
+export const submitMenu = (menu: MenuAction) => ({ buttons: 0, menu });
+
+export function advanceMenu(c: Console, command?: MenuCommand) {
+  if (!c.fieldMenu) {
+    if (command !== "open" || !mayOpen(c)) {
+      c.menuResult = "closed";
+      return 0;
+    }
+    c.fieldMenu = { ticks: 0, ready: false, closing: false };
+    return BUTTONS.x;
+  }
+  const session = c.fieldMenu;
+  const root = c.game.field_root();
+  if (command === "close" || (session.ready && root <= 0)) session.closing = true;
+  if (session.closing) delete session.pending;
+  session.ticks++;
+  // Drain a pending request even on disconnect. Releasing before the
+  // owner is known could leave a lock behind on the other seats.
+  if (session.waiting) {
+    const result = c.game.field_lock(0);
+    if (!result && ++session.waiting < 120) return 0;
+    const action = session.pending;
+    if (!session.closing && result > 0 && action) c.menuResult = onMenuStack(c, () => apply(c, action));
+    else if (!session.closing) c.menuResult = "busy";
+    c.game.field_lock(-1);
+    delete session.waiting;
+    delete session.pending;
+    if (!session.closing) return 0;
+    session.ticks = 0;
+  }
+  if (
+    root === -2 ||
+    (root === 0 && ((session.closing && c.game.field_menu() & 1) || session.ticks >= 30)) ||
+    session.ticks >= 120
+  ) {
+    c.fieldMenu = null;
+    c.menuResult = "closed";
+    return 0;
+  }
+  if (typeof command === "object" && !session.closing) {
+    if (session.pending) {
+      c.menuResult = "busy";
+      return 0;
+    }
+    session.pending = command;
+  }
+  // Field controls are sampled every other game tick. Never send a
+  // second press, or let a closing B reach the next prompt.
+  if (root <= 0) return !session.ready && !session.closing && session.ticks === 1 ? BUTTONS.x : 0;
+  session.ready = true;
+  if (session.closing) return session.ticks % 6 <= 3 ? BUTTONS.b : 0;
+  session.ticks = 0;
+  const action = session.pending;
+  if (!action) return 0;
+  c.menuResult = onMenuStack(c, () => apply(c, action));
+  if (c.menuResult !== undefined) delete session.pending;
+  return 0;
+}
+
+// A hint for reusing a snapshot, never proof that a submitted choice is valid.
+// Hash the four member records and inventory in place, without encoding a menu.
+export function menuRevision(c: Console) {
+  const access = menuAccess(c);
+  if (!access) return null;
+  const hash = (at: number, size: number, seed: bigint) =>
+    Bun.hash.wyhash(c.memory.subarray(at, at + size), seed);
+  let value = hash(state + 0x474, 4 * 0x964, BigInt((access & 14) | (c.receiveParty ? 32 : 0)));
+  value = hash(party, 0xf80, value);
+  value = hash(state + 0x5718, 5, value);
+  return hash(0x020f8af5, 5, value);
 }

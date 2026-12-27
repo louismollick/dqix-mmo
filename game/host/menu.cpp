@@ -12,6 +12,23 @@ bool CanOpenFieldMenu(GameResources*);
 void SetFieldTactic(unsigned char*, int);
 void ToggleFieldPosition(unsigned char*);
 
+extern char* gFieldMenu_ov017_021d83ac;
+
+// Only a fully loaded, ordinary X task at its first prompt accepts actions.
+// A different page (including handover) belongs to the original game.
+extern "C" int field_root()
+{
+    if (gHost.overlays[2] != 17 || gHost.overlays[0] != 2) return 0;
+    char* menu = gFieldMenu_ov017_021d83ac;
+    if (!menu) return 0;
+    int page = *(int*)(menu + 0x1bb8);
+    if (page == 0x2b) return -1; // normal exit, still drawing the menu
+    if (menu[0x2485] || page > 1) return -2;
+    if (page != 1 || *(int*)(menu + 0x1bc0) != 1 || !(*(int*)(menu + 0x247c) & 0x20)
+        || !*(int*)(menu + 0x2444) || !*(int*)(menu + 0x243c)) return -1;
+    return (int)menu;
+}
+
 // UpdateGameFrame suppresses the button handler on the title screen and during
 // transitions. CanOpenFieldMenu also checks that the task queue is empty.
 extern "C" int field_menu()
@@ -19,11 +36,12 @@ extern "C" int field_menu()
     if (gHost.overlays[2] != 17) return 0;
     auto* state = GameState::GetInstance();
     auto* resources = GetGameResources();
-    if (!resources || !resources->unknown_ptr_array_36fc[0] || resources->unknown_3658_[0]
+    bool open = field_root() > 0;
+    if (!open && (!resources || !resources->unknown_ptr_array_36fc[0] || resources->unknown_3658_[0]
         || GetGameMode_0200fb9c((char*)state) == 6 || GetTitleState_0201201c(state) == 5
-        || !CanOpenFieldMenu(resources)) return 0;
+        || !CanOpenFieldMenu(resources))) return 0;
     auto* flags = func_0205ec34();
-    int access = 1;
+    int access = open ? 16 : 1;
     if (func_0206dfb0((int)flags, flags + 0x8c, 0x119a)) access |= 2;
     if (func_0206dfb0((int)flags, flags + 0x8c, 0x119c)) access |= 4;
     if (func_ov002_02161920() == 2) access |= 8;
@@ -40,7 +58,7 @@ extern "C" void field_tactics(int index, int tactic)
 
 extern "C" {
     __attribute__((import_module("env"), import_name("host_field_items")))
-    int host_field_items(void* file, int capacity, int language, void* slots);
+    int host_field_items(void* file, int capacity, int language, void* slots, void* spells, void* skills, unsigned* sizes);
     int func_020de6c8(void*, void*, int);
     unsigned char* FindItemData_020dedd0(void*, int);
     int GetEquipRestrictions_020dd4c4(int, void*);
@@ -68,16 +86,25 @@ struct Catalogue {
     unsigned char slots[8];
     unsigned table[6];
     unsigned char file[0x20000];
+    struct ActionList {
+        short bonus[9], count;
+        int reachable;
+        struct Row { unsigned short id; unsigned char cost, type; } rows[32];
+    } actions;
     Preview preview;
+    unsigned char spellScript[0x1000], skillScript[0x4000];
+    unsigned char spells[0x550], skills[0xd74];
+    unsigned sizes[2], tables[4];
 };
 static Catalogue& items = *(Catalogue*)0x04020000;
 
 static unsigned char* itemData(int id)
 {
     if (!items.language || items.language != gInput.language) {
-        int size = host_field_items(items.file, sizeof(items.file), gInput.language, items.slots);
+        int size = host_field_items(items.file, sizeof(items.file), gInput.language, items.slots, items.spellScript, items.skillScript, items.sizes);
         if (!size || !func_020de6c8(items.table, items.file, size)) return nullptr;
         items.table[5] = 1; // Sorted file, use FindItemData's binary search.
+        items.tables[0] = 0;
         items.language = gInput.language;
     }
     return FindItemData_020dedd0(items.table, id);
@@ -194,4 +221,143 @@ extern "C" int field_transfer(int from, int index, int item, int to, int target)
         if (to >= 0 && to < 4 && to != from) SendPartyMemberHeldItems_ov017_021cff8c(to, 0);
     }
     return 1;
+}
+
+extern "C" {
+    void BuildSkillTable_0209a470(void*, void*, void*, int);
+    void BuildSpellTable_0209a8b4(void*, void*, void*, int);
+    void BuildMemberActionList_ov002_02157174(char*, int);
+    unsigned GetSkillAdjustedMPCost_020dd290(GameObject*, unsigned);
+    void* GetActionTables_020797dc();
+    unsigned char* FindActionData_02079e2c(void*, int);
+    void UpdateHealAll_ov002_021665b0(char*);
+    void* GetWirelessLockTable_020e2ff8();
+    void QueueWirelessLockRequest_020e3368(void*, int);
+    int PollWirelessLock_ov002_0215b7d0(char*);
+    void ReleaseWirelessLock_020e3428(void*, int);
+    int GetSkillStrengthBonus_02085fb4(unsigned char*);
+    int GetSkillAgilityBonus_02086020(unsigned char*);
+    int GetSkillResilienceBonus_0208608c(unsigned char*);
+    int GetSkillDeftnessBonus_020860f8(unsigned char*);
+    int GetSkillCharmBonus_02086164(unsigned char*);
+    int GetSkillMagicalMendingBonus_020861d0(unsigned char*);
+    int GetSkillMagicalMightBonus_0208623c(unsigned char*);
+    int GetSkillMaxHPBonus_020862a8(unsigned char*);
+    int GetSkillMaxMPBonus_02086314(unsigned char*);
+}
+int UseSelectedFieldItem(void*);
+int UseSelectedFieldAction(void*);
+
+// BuildMemberActionList writes the cursor's list. Give it its own output,
+// using the very same spell and skill scripts for the pre-open snapshot.
+extern "C" Catalogue::ActionList* field_actions(int member)
+{
+    auto* actor = GameState::GetInstance()->GetPartyMemberByIndex(member);
+    if (!actor) return nullptr;
+    auto* data = func_02053c6c(actor);
+    alignas(4) char menu[0x2550] = {};
+    if (field_root() > 0) {
+        __builtin_memcpy(menu + 0x243c, gFieldMenu_ov017_021d83ac + 0x243c, 16);
+    } else {
+        if (!items.language || items.language != gInput.language) itemData(-1);
+        if (!items.language) return nullptr;
+        if (!items.tables[0]) {
+            items.tables[0] = (unsigned)items.skills;
+            items.tables[1] = 0;
+            items.tables[2] = (unsigned)items.spells;
+            BuildSkillTable_0209a470(items.tables, nullptr, items.skillScript, items.sizes[1]);
+            BuildSpellTable_0209a8b4(items.tables + 2, nullptr, items.spellScript, items.sizes[0]);
+        }
+        __builtin_memcpy(menu + 0x243c, items.tables, 16);
+    }
+    BuildMemberActionList_ov002_02157174(menu, member);
+    auto& out = items.actions;
+    out.reachable = IsPartyMemberReachable_020dc920(member, 1, 1, 0);
+    out.count = menu[0x2520];
+    for (int i = 0; i < out.count; i++) {
+        auto* action = ((unsigned char**)(menu + 0x24a0))[i];
+        auto& row = out.rows[i];
+        row.id = *(unsigned*)(action + 4) & 0xfff;
+        row.cost = GetSkillAdjustedMPCost_020dd290(actor, action[8]);
+        row.type = action[25] >> 4;
+    }
+    out.bonus[0] = GetSkillStrengthBonus_02085fb4(data);
+    out.bonus[1] = GetSkillAgilityBonus_02086020(data);
+    out.bonus[2] = GetSkillResilienceBonus_0208608c(data);
+    out.bonus[3] = GetSkillDeftnessBonus_020860f8(data);
+    out.bonus[4] = GetSkillCharmBonus_02086164(data);
+    out.bonus[5] = GetSkillMagicalMendingBonus_020861d0(data);
+    out.bonus[6] = GetSkillMagicalMightBonus_0208623c(data);
+    out.bonus[7] = GetSkillMaxHPBonus_020862a8(data);
+    out.bonus[8] = GetSkillMaxMPBonus_02086314(data);
+    return &out;
+}
+
+extern "C" int field_effect(int id)
+{
+    auto* item = itemData(id);
+    if (!item || ((*(unsigned*)(item + 8) >> 4) & 31) == 31) return 0;
+    int action = *(short*)(item + 20);
+    auto* data = FindActionData_02079e2c(GetActionTables_020797dc(), action);
+    if (!data || !(data[9] & 4)) return 0;
+    unsigned effect = *(unsigned*)(data + 24) & 0xfff;
+    switch (effect >> 5) {
+        case 2: case 7: case 79: case 80: case 18: case 26:
+            return effect | ((data[23] >> 4) << 12);
+        default: return 0;
+    }
+}
+
+extern "C" int field_lock(int command)
+{
+    if (!command) return PollWirelessLock_ov002_0215b7d0(nullptr);
+    auto* table = GetWirelessLockTable_020e2ff8();
+    if (command > 0) QueueWirelessLockRequest_020e3368(table, 1);
+    else ReleaseWirelessLock_020e3428(table, 1);
+    return 0;
+}
+
+// Only the menu's transient selection and message state are private.
+// The live party, RNG and loaded effect tables belong to this seat.
+extern "C" int field_use(int holder, int target, int id, int index)
+{
+    if (field_root() <= 0) return 0;
+    alignas(4) char menu[0x2550];
+    __builtin_memcpy(menu, gFieldMenu_ov017_021d83ac, sizeof(menu));
+    auto& page = *(int*)(menu + 0x1bb8);
+    if (index == -2) {
+        // Step 5 waits for the summary to be dismissed. Stop before it.
+        for (int i = 0; i < 8192; i++) {
+            page = 0x17;
+            UpdateHealAll_ov002_021665b0(menu);
+            if (menu[0x1cae] == 5) return menu[0x1cb1] ? 1 : 0;
+        }
+        return -1;
+    }
+    menu[0x1c20] = holder;
+    menu[0x1c21] = target;
+    page = 7;
+    if (index >= 0) {
+        *(short*)(menu + 0x1be8) = index;
+        *(short*)(menu + 0x1c22) = id;
+        menu[0x1c85] = 1;
+        int result = UseSelectedFieldItem(menu);
+        auto* hero = func_02053c6c(GameState::GetInstance()->GetProtagonist());
+        if (holder == 4) *(short*)(hero + 0x958) = id;
+        *(short*)(hero + 0x95a) = 0;
+        *(short*)(hero + 0x95c) = 0;
+        if ((field_effect(id) >> 12) == 2) *(short*)(hero + 0x95e) = target;
+        if (holder != 4 && func_ov002_02161920()) SendPartyMemberHeldItems_ov017_021cff8c(holder, 0);
+        return result;
+    }
+    *(short*)(menu + 0x1c26) = id;
+    if (id == 0xd1) {
+        for (int i = 0; i < 8; i++) {
+            int old = GetEquippedItem_02052df8(GameState::GetInstance()->GetPartyMemberByIndex(target), items.slots[i]);
+            auto* item = itemData(old);
+            if (item && (item[10] & 4) && !CanReturnEquipment(item[8] & 15, old)) return -2;
+        }
+    }
+    if (id == 0x22 || id == 0x310 || id == 0xa2 || id == 0xa4) page = 0x11;
+    return UseSelectedFieldAction(menu);
 }

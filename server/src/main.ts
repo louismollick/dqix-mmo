@@ -13,6 +13,7 @@ import { Conversation } from "./dialogue.ts";
 import { Game, resetIncompatibleGames } from "./game.ts";
 import { FieldModels } from "./ghost.ts";
 import { Controls, parseMessage } from "./input.ts";
+import { closeMenu } from "./menu.ts";
 import { Online } from "./online.ts";
 import { shownBy } from "./picture.ts";
 import { summarize } from "./save.ts";
@@ -35,6 +36,7 @@ type Connection = {
   skipping?: boolean;
   creating?: boolean;
   action?: { id: string; result: Promise<ActionReply> };
+  closeMenuOnResume?: boolean;
   online?: boolean;
   roster?: string;
   lastSocial: number;
@@ -298,6 +300,9 @@ export function start(
               );
             return;
           }
+          // A disconnected solo game or an entirely absent group has no
+          // ticks. Close on its first live tick, including after a restart.
+          if (socket.data.game.console.fieldMenu) socket.data.closeMenuOnResume = true;
           const background = socket.data.game.background();
           if (background && socket.send(background, true) === 0) throw new Error("Dropped background");
         } catch (e) {
@@ -420,6 +425,12 @@ export function start(
     }
   }
 
+  function nextInput(data: Connection) {
+    if (!data.closeMenuOnResume) return data.controls.advance();
+    delete data.closeMenuOnResume;
+    return closeMenu;
+  }
+
   function commitFrame(groups: Set<Visit>, ready: Set<Socket>) {
     const firsts: MapFirst[] = [];
     // Every seat runs exactly once, even if its owner cannot receive pictures.
@@ -429,12 +440,7 @@ export function start(
         const inputs = [];
         for (const [slot, game] of group.seats) {
           const s = sockets.get(game.hero);
-          if (s?.data.game === game)
-            inputs[slot] = s.data.conversation.input(
-              game.console,
-              s.data.controls.advance(),
-              s.data.controls.idle,
-            );
+          if (s?.data.game === game) inputs[slot] = nextInput(s.data);
         }
         firsts.push(...group.advance(inputs));
       } catch (e) {
@@ -445,14 +451,11 @@ export function start(
     // Count each connection's playable ticks. Slow peers joining and
     // leaving the ready set must never postpone someone else's exchange.
     for (const socket of ready) {
-      const { game, controls, visit } = socket.data;
+      const { game, visit } = socket.data;
       if (!game || visit || sockets.get(game.hero) !== socket) continue;
       try {
         const guests = socket.data.innTick++ % 60 === 0 ? online.guests(socket) : undefined;
-        const news = game.advance(
-          socket.data.conversation.input(game.console, controls.advance(), controls.idle),
-          guests,
-        );
+        const news = game.advance(nextInput(socket.data), guests);
         if (news) firsts.push(...news);
       } catch (e) {
         stopped++;
