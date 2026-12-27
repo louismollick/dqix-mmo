@@ -147,3 +147,51 @@ extern "C" int field_equip(int member, int slot, int category, int id)
     QueuePartyMemberModelLoad_ov017_0218f5a4(GetGameResources(), member, 1, 0, 0);
     return 1;
 }
+
+extern "C" {
+    void RemoveItemFromHolder_ov002_0215a7b4(char*, int, int, int, int);
+    void SendPartyMemberHeldItems_ov017_021cff8c(int, int);
+    int IsPartyMemberReachable_020dc920(int, int, int, int);
+}
+void OrganiseFieldItems(char*, int);
+void TransferFieldItemToBag(char*, bool);
+bool TransferFieldItemToMember(char*);
+
+extern "C" int field_item_flags(int id)
+{
+    auto* entry = itemData(id);
+    return entry ? *(int*)(entry + 8) : 0;
+}
+
+// Only the selected holders, indices and item table are read by the
+// confirmation handlers. The original task also remembers the last choices.
+extern "C" int field_transfer(int from, int index, int item, int to, int target)
+{
+    alignas(4) char menu[0x2548] = {};
+    auto* hero = func_02053c6c(GameState::GetInstance()->GetProtagonist());
+    if (to == -2) {
+        __builtin_memcpy(menu + 0x7ec, items.table, sizeof(items.table));
+        *(int*)(menu + 0x1c38) = 1;
+        *(int*)(menu + 0x1c3c) = from;
+        OrganiseFieldItems(menu, from);
+    } else {
+        if (to >= 0 && to < 4 && !IsPartyMemberReachable_020dc920(to, 0, 0, 0)) return 0;
+        menu[0x1c20] = from;
+        menu[0x1c21] = to;
+        *(short*)(menu + 0x1be8) = index;
+        *(short*)(menu + 0x1bf4) = target;
+        *(short*)(menu + 0x1c22) = item;
+        if (to == -1) RemoveItemFromHolder_ov002_0215a7b4(menu, from, item, index, 0);
+        else if (to == 4) TransferFieldItemToBag(menu, false);
+        else if (!TransferFieldItemToMember(menu)) return 0;
+        if (from == 4) *(short*)(hero + 0x958) = item;
+        *(short*)(hero + 0x95c) = to == -1 ? 2 : 1;
+        if (to >= 0) *(short*)(hero + 0x95e) = to;
+    }
+    *(short*)(hero + 0x95a) = 0;
+    if (func_ov002_02161920()) {
+        if (from != 4) SendPartyMemberHeldItems_ov017_021cff8c(from, 0);
+        if (to >= 0 && to < 4 && to != from) SendPartyMemberHeldItems_ov017_021cff8c(to, 0);
+    }
+    return 1;
+}

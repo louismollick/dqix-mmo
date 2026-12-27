@@ -45,6 +45,19 @@ function sameProgress(actual: Console, native: Console) {
   expect(menu(actual)).toEqual(menu(native));
 }
 
+function compareDeparture(group: Party, native: Party, slot: number) {
+  const guest = group.players.get(slot);
+  const original = native.players.get(slot);
+  if (!guest || !original) throw Error("Missing guest");
+  group.leave(slot);
+  native.leave(slot);
+  keys([0, 0, 0], (buttons) => {
+    guest.frame({ buttons });
+    original.frame({ buttons });
+  });
+  sameProgress(guest, original);
+}
+
 function keys(keys: number[], frame: (buttons: number) => void) {
   for (const key of keys) {
     for (let i = 0; i < 60; i++) frame(i < 3 ? key : 0);
@@ -88,7 +101,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
 );
 
 test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
-  "native tactics and lineup match sampled changes and later saves",
+  "sampled tactics, lineup and inventory changes match the original and later saves",
   () => {
     const c = field(loadProgram(DQIX_ROM, ""), DQIX_BASE_SAVE);
     const native = c.copy();
@@ -97,14 +110,47 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
       return Math.floor((seed / 2 ** 32) * n);
     };
-    for (let i = 0; i < 10; i++) {
+    let transferred = false;
+    for (let i = 0; i < 15; i++) {
       const { members, tactics: choices } = menu(c);
       const index = i === 0 ? 0 : sample(members.length);
       const member = members[index];
       if (!member) throw Error("Missing party member");
-      const route = [...tactics, ...Array<number>(index).fill(down)];
+      let route = [...tactics, ...Array<number>(index).fill(down)];
       let action: MenuAction;
-      if (member.tactic === null || sample(2) === 0) {
+      if (i % 3 === 2) {
+        const owner = members[1];
+        const from = sample(8);
+        const to = (from + sample(7) + 1) % 8;
+        const source = owner?.held[from];
+        const target = owner?.held[to];
+        if (!owner || !source || !target) throw Error("Expected a full hand");
+        action = {
+          kind: "transfer",
+          from: { member: owner.id, index: from, item: source.item },
+          to: { member: owner.id, index: to, item: target.item },
+        };
+        // The game remembers both the last command and the last recipient.
+        const choose = transferred ? [a, a] : [down, a, down, a];
+        route = [
+          x,
+          a,
+          a,
+          down,
+          a,
+          ...Array<number>(from).fill(down),
+          a,
+          ...choose,
+          ...Array<number>(to).fill(down),
+          a,
+          0,
+          0,
+          b,
+          b,
+          b,
+        ];
+        transferred = true;
+      } else if (member.tactic === null || sample(2) === 0) {
         action = { kind: "setLineup", member: member.id, row: member.row === "front" ? "back" : "front" };
         route.push(right, a);
       } else {
@@ -119,6 +165,14 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
         native.frame({ buttons });
         c.frame({ buttons: 0 });
       });
+      // UpdateFieldItemSpots visits one of 100 spots per update. Even
+      // opening X and cancelling can shift the pass by a few frames.
+      // Compare whole saves after both passes, including all spot timers.
+      const spot = 0x02109020;
+      for (let frame = 0; frame < 240 && (c.memory[spot] || native.memory[spot]); frame++) {
+        native.frame({ buttons: 0 });
+        c.frame({ buttons: 0 });
+      }
       sameProgress(c, native);
     }
     keys([0, 0], (buttons) => {
@@ -127,6 +181,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
     });
     sameProgress(c, native);
   },
+  60000,
 );
 
 test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
@@ -159,6 +214,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       expect(Buffer.compare(player.state(), resumed.state())).toBe(0);
     }
     expect(menu(guest).members.find((m) => m.hero)?.row).toBe(action.row);
+    compareDeparture(group, native, slot);
   },
 );
 
@@ -289,15 +345,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       );
       expect(after).toEqual(menu(original));
     }
-    const original = native.players.get(slot);
-    if (!original) throw Error("Missing guest");
-    native.leave(slot);
-    group.leave(slot);
-    keys([0, 0, 0], (buttons) => {
-      guest.frame({ buttons });
-      original.frame({ buttons });
-    });
-    sameProgress(guest, original);
+    compareDeparture(group, native, slot);
   },
   30000,
 );
@@ -330,3 +378,121 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)("a cursed piece locks its slot after e
     sameProgress(c, native);
   }
 });
+
+test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
+  "inventory confirmations preserve hand order, bag order and menu cursors",
+  () => {
+    const start = field(loadProgram(DQIX_ROM, ""), DQIX_BASE_SAVE);
+    const initial = menu(start);
+    const hero = initial.members[0];
+    const companion = initial.members[1];
+    const held = companion?.held[1];
+    const first = initial.bag[0];
+    const swap = hero?.held[1];
+    const protectedItem = hero?.held[0];
+    if (!hero || !companion || !held || !first || !swap || !protectedItem) throw Error("Missing items");
+    const from = { member: companion.id, index: held.index, item: held.item };
+    const bag = { member: "bag", item: first.item } as const;
+    const to = { member: hero.id, index: swap.index, item: swap.item };
+    const source = [down, a, down, a];
+    const give = [...source, down, a];
+    const routes: [MenuAction, number[]][] = [
+      [{ kind: "transfer", from, to }, [...give, a, down, a]],
+      [{ kind: "transfer", from, to: "bag" }, [...give, up, a]],
+      [
+        { kind: "transfer", from: bag, to: { member: hero.id, index: 0, item: protectedItem.item } },
+        [up, up, a, a, down, a, a, a],
+      ],
+      [{ kind: "transfer", from: bag, to: "bag" }, [up, up, a, a, down, a, up, a]],
+      [
+        {
+          kind: "transfer",
+          from,
+          to: { member: companion.id, index: 0, item: companion.held[0]?.item ?? null },
+        },
+        [...give, down, a, a],
+      ],
+      [{ kind: "organise", member: hero.id }, [up, a, down, a, 0, a]],
+      [{ kind: "organise", member: "all" }, [up, a, a, 0, a]],
+      [{ kind: "discard", from }, [...source, down, down, a, 0, a]],
+    ];
+    for (const [action, route] of routes) {
+      const direct = start.copy();
+      const native = start.copy();
+      expect(applyMenu(direct, action)).toBeNull();
+      keys([x, 0, a, a, ...route, 0, 0, b, b, b, b, b, b, b, 0], (buttons) => {
+        native.frame({ buttons });
+        direct.frame({ buttons: 0 });
+      });
+      sameProgress(direct, native);
+    }
+    expect(
+      applyMenu(start, { kind: "discard", from: { member: hero.id, index: 0, item: protectedItem.item } }),
+    ).toBe("protected");
+    expect(applyMenu(start, { kind: "transfer", from, to: { ...to, item: null } })).toBe("choice");
+    expect(applyMenu(start, { kind: "transfer", from: { ...from, index: 8 }, to })).toBe("choice");
+    expect(menu(start)).toEqual(initial);
+
+    // Empty a hand slot, then give to it instead of swapping.
+    const direct = start.copy();
+    expect(applyMenu(direct, { kind: "organise", member: hero.id })).toBeNull();
+    const native = direct.copy();
+    const index = menu(direct).members[0]?.held.length;
+    if (index === undefined || index >= 8) throw Error("Expected space in hand");
+    expect(
+      applyMenu(direct, { kind: "transfer", from, to: { member: hero.id, index, item: null } }),
+    ).toBeNull();
+    keys([x, a, a, ...give, a, a, 0, 0, b, b, b, b, b, b, b, 0], (buttons) => {
+      native.frame({ buttons });
+      direct.frame({ buttons: 0 });
+    });
+    sameProgress(direct, native);
+  },
+  30000,
+);
+
+test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
+  "a guest can manage only their own items while both seats advance",
+  () => {
+    const program = loadProgram(DQIX_ROM, "");
+    const start = new Party(field(program, join(DQIX_PARTY_SAVES, "f0.sav")));
+    const guest = field(program, join(DQIX_PARTY_SAVES, "f1.sav"));
+    const slot = start.join(guest);
+    for (let i = 0; i < 500; i++) start.frame([]);
+    const checkpoint = start.checkpoint();
+    const before = menu(guest);
+    const held = before.members.find((m) => m.hero)?.held[0];
+    const index = before.bag.findIndex((stack) => stack.discardable && !stack.confirmTwice);
+    const stack = before.bag[index];
+    if (!held || !stack) throw Error("Missing guest items");
+    const from = { member: slot, index: 0, item: held.item };
+    const transfer = { kind: "transfer", from, to: "bag" } as const;
+    expect(applyMenu(guest, { ...transfer, to: { member: 0, index: 0, item: held.item } })).toBe("member");
+    const routes: [MenuAction, number[]][] = [
+      [transfer, [a, a, down, a, up, a]],
+      [{ kind: "organise", member: slot }, [up, a, a, 0, a]],
+      [
+        { kind: "discard", from: { member: "bag", item: stack.item } },
+        [up, up, a, ...Array<number>(index).fill(down), a, down, down, a, 0, a],
+      ],
+    ];
+    for (const [action, route] of routes) {
+      const group = Party.restore(program, checkpoint);
+      const native = Party.restore(program, checkpoint);
+      const player = group.players.get(slot);
+      if (!player) throw Error("Missing guest");
+      expect(applyMenu(player, action)).toBeNull();
+      keys([x, a, a, ...route, 0, 0, b, b, b, b, b, b, b, 0], (buttons) => {
+        native.frame([{ buttons: 0 }, { buttons }]);
+        group.frame([]);
+      });
+      for (const [id, c] of group.players) {
+        const seat = native.players.get(id);
+        if (!seat) throw Error("Missing seat");
+        expect(menu(c)).toEqual(menu(seat));
+      }
+      compareDeparture(group, native, slot);
+    }
+  },
+  30000,
+);

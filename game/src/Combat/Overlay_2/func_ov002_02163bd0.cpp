@@ -58,6 +58,43 @@ extern "C" char gSoundEffectManager_02108760[];
 
 #define L(base) ((base) + REGIONAL_OFFSET(0xe20, 0x2c8 + 0xc00))
 
+void TransferFieldItemToBag(char* menu, bool refresh) {
+    if (*(signed char *) (menu + REGIONAL_OFFSET(0x1a00 + 0xe8, 0x1c00 + 0x20)) == 4) {
+        void *bag = GetParty_02010828(GameState::GetInstance());
+        int count     = GetBagItemCount_020a0b3c((struct ItemBag_0207cf30_3 *) bag,
+                                                                   *(short *) (menu + REGIONAL_OFFSET(0x1a00 + 0xea, 0x1c00 + 0x22)));
+        RemoveItemFromBag_020a0a08((struct ItemBag_02061c04_23 *) bag, *(short *) (menu + REGIONAL_OFFSET(0x1a00 + 0xea, 0x1c00 + 0x22)), (signed char)count);
+        AddItemToBag_020a095c((struct ItemBag_0207cf30_4 *) bag,
+                                                          *(short *) (menu + REGIONAL_OFFSET(0x1a00 + 0xea, 0x1c00 + 0x22)), count);
+        *(short *) (menu + REGIONAL_OFFSET(0x1a00 + 0xf0, 0x1c00 + 0x28)) = 0x236e;
+    } else {
+        GameState *gameState = GameState::GetInstance();
+        void *bag     = GetParty_02010828(gameState);
+        char *sourceMember       = (char *)GetPartyMemberBaseByIndex_0200ff1c(gameState, *(signed char *) (menu + REGIONAL_OFFSET(0x1a00 + 0xe8, 0x1c00 + 0x20)));
+        if (sourceMember != NULL) {
+            RemoveItemFromHolder_ov002_0215a7b4(menu, *(signed char *) (menu + REGIONAL_OFFSET(0x1a00 + 0xe8, 0x1c00 + 0x20)), *(short *) (menu + REGIONAL_OFFSET(0x1a00 + 0xea, 0x1c00 + 0x22)),
+                                *(short *) (menu + REGIONAL_OFFSET(0x1a00 + 0xb0, 0x1b00 + 0xe8)), 0);
+            AddItemToBag_020a095c((struct ItemBag_0207cf30_4 *) bag,
+                                                              *(short *) (menu + REGIONAL_OFFSET(0x1a00 + 0xea, 0x1c00 + 0x22)), 1);
+            if (refresh) LoadFieldMenuItemSortList_ov002_0215b2c8(menu);
+            if (**(int **) (sourceMember + 0x130) & 1) {
+                *(short *) (menu + REGIONAL_OFFSET(0x1a00 + 0xf0, 0x1c00 + 0x28)) = 0x2362;
+            } else {
+                *(short *) (menu + REGIONAL_OFFSET(0x1a00 + 0xf0, 0x1c00 + 0x28)) = 0x2361;
+            }
+            if (*(short *) (menu + REGIONAL_OFFSET(0x1a00 + 0xea, 0x1c00 + 0x22)) == 0x570a &&
+                GetHeldItemCount_02083994(
+                    (struct PartyMemberData_02083994 *) func_02053c6c((unsigned char *) sourceMember), 0x570a) == 0)
+            {
+                *(unsigned char *) (*(char **) (sourceMember + 0x130) + 8) = 0;
+                QueuePartyMemberStatusPacket_ov017_021c9e00(*(short *) (sourceMember + 4), 0, 0, 1);
+            }
+        } else {
+            *(short *) (menu + REGIONAL_OFFSET(0x1a00 + 0xf0, 0x1c00 + 0x28)) = 0x2361;
+        }
+    }
+}
+
 // USA: UpdateItemTransferTargetWindow_ov002_02163bd0
 extern "C" ARM void UpdateItemTransferTargetWindow_ov002_02163bd0(char *menu) {
     GameState *gameState = GameState::GetInstance();
@@ -141,40 +178,7 @@ extern "C" ARM void UpdateItemTransferTargetWindow_ov002_02163bd0(char *menu) {
             if (*(signed char *) (menu + REGIONAL_OFFSET(0x1a00 + 0xe9, 0x1c00 + 0x21)) == 4) {
                 PlaySoundEffect_0205eaa0((struct SoundEffectManager_02108760 *) gSoundEffectManager_02108760, 1, 0);
                 *(unsigned int *) (menu + 0x2000 + REGIONAL_OFFSET(0x2ac, 0x47c)) &= ~4;
-                if (*(signed char *) (menu + REGIONAL_OFFSET(0x1a00 + 0xe8, 0x1c00 + 0x20)) == 4) {
-                    void *bag = GetParty_02010828(GameState::GetInstance());
-                    int count     = GetBagItemCount_020a0b3c((struct ItemBag_0207cf30_3 *) bag,
-                                                                               *(short *) (menu + REGIONAL_OFFSET(0x1a00 + 0xea, 0x1c00 + 0x22)));
-                    RemoveItemFromBag_020a0a08((struct ItemBag_02061c04_23 *) bag, *(short *) (menu + REGIONAL_OFFSET(0x1a00 + 0xea, 0x1c00 + 0x22)), (signed char)count);
-                    AddItemToBag_020a095c((struct ItemBag_0207cf30_4 *) bag,
-                                                                      *(short *) (menu + REGIONAL_OFFSET(0x1a00 + 0xea, 0x1c00 + 0x22)), count);
-                    *(short *) (menu + REGIONAL_OFFSET(0x1a00 + 0xf0, 0x1c00 + 0x28)) = 0x236e;
-                } else {
-                    GameState *gameState = GameState::GetInstance();
-                    void *bag     = GetParty_02010828(gameState);
-                    char *sourceMember       = (char *)GetPartyMemberBaseByIndex_0200ff1c(gameState, *(signed char *) (menu + REGIONAL_OFFSET(0x1a00 + 0xe8, 0x1c00 + 0x20)));
-                    if (sourceMember != NULL) {
-                        RemoveItemFromHolder_ov002_0215a7b4(menu, *(signed char *) (menu + REGIONAL_OFFSET(0x1a00 + 0xe8, 0x1c00 + 0x20)), *(short *) (menu + REGIONAL_OFFSET(0x1a00 + 0xea, 0x1c00 + 0x22)),
-                                            *(short *) (menu + REGIONAL_OFFSET(0x1a00 + 0xb0, 0x1b00 + 0xe8)), 0);
-                        AddItemToBag_020a095c((struct ItemBag_0207cf30_4 *) bag,
-                                                                          *(short *) (menu + REGIONAL_OFFSET(0x1a00 + 0xea, 0x1c00 + 0x22)), 1);
-                        LoadFieldMenuItemSortList_ov002_0215b2c8(menu);
-                        if (**(int **) (sourceMember + 0x130) & 1) {
-                            *(short *) (menu + REGIONAL_OFFSET(0x1a00 + 0xf0, 0x1c00 + 0x28)) = 0x2362;
-                        } else {
-                            *(short *) (menu + REGIONAL_OFFSET(0x1a00 + 0xf0, 0x1c00 + 0x28)) = 0x2361;
-                        }
-                        if (*(short *) (menu + REGIONAL_OFFSET(0x1a00 + 0xea, 0x1c00 + 0x22)) == 0x570a &&
-                            GetHeldItemCount_02083994(
-                                (struct PartyMemberData_02083994 *) func_02053c6c((unsigned char *) sourceMember), 0x570a) == 0)
-                        {
-                            *(unsigned char *) (*(char **) (sourceMember + 0x130) + 8) = 0;
-                            QueuePartyMemberStatusPacket_ov017_021c9e00(*(short *) (sourceMember + 4), 0, 0, 1);
-                        }
-                    } else {
-                        *(short *) (menu + REGIONAL_OFFSET(0x1a00 + 0xf0, 0x1c00 + 0x28)) = 0x2361;
-                    }
-                }
+                TransferFieldItemToBag(menu, true);
                 RebuildMenuWindowText_ov002_0215b9a4(menu, *(int *) (menu + 0x1000 + REGIONAL_OFFSET(0xa80, 0xbb8)), 1);
                 RebuildMenuWindowText_ov002_0215b9a4(menu, Enum_ov002_02163bd0_13, 0);
                 *(short *) (menu + REGIONAL_OFFSET(0x1a00 + 0xf2, 0x1c00 + 0x2a))          = -1;

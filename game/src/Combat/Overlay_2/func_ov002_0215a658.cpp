@@ -22,8 +22,7 @@ extern "C" int AddItemToBag_020a095c(struct ItemBag_0207cf30_4* bag, int itemId,
 extern "C" void QueuePartyMemberStatusPacket_ov017_021c9e00(int memberIndex, int updateDeathState, int recalculateStats, int redrawPanels);
 extern "C" void LoadFieldMenuItemSortList_ov002_0215b2c8(char* menu);
 
-// USA: func_ov002_0215a658
-extern "C" ARM void func_ov002_0215a658(char* arg0, int arg1) {
+void OrganiseFieldItems(char* arg0, int arg1) {
     int var12;
     char* var13;
     GameState* var14 = GameState::GetInstance();
@@ -60,5 +59,10 @@ extern "C" ARM void func_ov002_0215a658(char* arg0, int arg1) {
             }
         }
     }
+}
+
+// USA: func_ov002_0215a658
+extern "C" ARM void func_ov002_0215a658(char* arg0, int arg1) {
+    OrganiseFieldItems(arg0, arg1);
     LoadFieldMenuItemSortList_ov002_0215b2c8(arg0);
 }

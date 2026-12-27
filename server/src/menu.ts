@@ -46,6 +46,12 @@ type Tactic = (typeof tactics)[number];
 const rows = ["front", "back"] as const;
 type Row = (typeof rows)[number];
 
+function itemRules(c: Console, item: number) {
+  const flags = c.game.field_item_flags(item);
+  const discard = (flags >>> 14) & 3;
+  return { discardable: !!discard, confirmTwice: discard === 2, keepWhenOrganising: !!(flags & (1 << 20)) };
+}
+
 function restriction(mask: number) {
   if (mask & 0x100) return "heroOnly";
   if (mask & 0x80) return "gender";
@@ -114,7 +120,7 @@ function snapshot(c: Console) {
     const held = [];
     for (let index = 0; index < 8; index++) {
       const item = half(at + 0x454 + index * 2);
-      if (item > 0) held.push({ index, item });
+      if (item > 0) held.push({ index, item, ...itemRules(c, item) });
     }
     const position = (view.getUint8(word(actor + 0x134) + 0x3f) >> 6) & 1;
     members.push({
@@ -148,7 +154,8 @@ function snapshot(c: Console) {
   return {
     gold: word(party + 0xf6c),
     members,
-    bag: bag(party),
+    bag: bag(party).map((stack) => ({ ...stack, ...itemRules(c, stack.item) })),
+    bagCapacity: half(party + 8),
     important: bag(party + 0xe04),
     wardrobe: categories.map((slot, category) => ({
       slot,
@@ -184,7 +191,15 @@ function snapshot(c: Console) {
 }
 
 export type Menu = NonNullable<ReturnType<typeof readMenu>>;
+type Source = { member: "bag"; item: number } | { member: number; index: number; item: number };
+type Destination = "bag" | { member: number; index: number; item: number | null };
+type InventoryAction =
+  | { kind: "transfer"; from: Source; to: Destination }
+  | { kind: "discard"; from: Source }
+  | { kind: "organise"; member: number | "all" };
+
 export type MenuAction =
+  | InventoryAction
   | { kind: "equip"; member: number; slot: Slot; item: number }
   | { kind: "unequip"; member: number; slot: Slot }
   | { kind: "setTactics"; member: number; tactic: Tactic }
@@ -192,6 +207,7 @@ export type MenuAction =
 
 export type MenuRefusal =
   | NonNullable<ReturnType<typeof restriction>>
+  | "protected"
   | "cursed"
   | "full"
   | "closed"
@@ -209,6 +225,8 @@ export function applyMenu(c: Console, action: MenuAction): MenuRefusal | null {
 function apply(c: Console, action: MenuAction): MenuRefusal | null {
   const menu = snapshot(c);
   if (!menu) return "closed";
+  if (action.kind === "transfer" || action.kind === "discard" || action.kind === "organise")
+    return inventory(c, menu, action);
   const member = menu.members.find((m) => m.id === action.member);
   if (!member?.selectable) return "member";
   switch (action.kind) {
@@ -246,4 +264,61 @@ function apply(c: Console, action: MenuAction): MenuRefusal | null {
       c.game.field_tactics(member.id, -1);
       return null;
   }
+}
+
+// A transfer covers moving within a hand, giving to an empty slot, and
+// swapping with an occupied slot. Both items must still be where selected.
+function inventory(c: Console, menu: Menu, action: InventoryAction): MenuRefusal | null {
+  const own = menu.members.filter((m) => m.selectable);
+  const counts = new Map(menu.bag.map((s) => [s.item, s.count]));
+  function canAdd(item: number) {
+    const n = counts.get(item) ?? 0;
+    if (n >= 99 || (!n && counts.size >= menu.bagCapacity)) return false;
+    counts.set(item, n + 1);
+    return true;
+  }
+  if (action.kind === "organise") {
+    const selected = own.filter((m) => action.member === "all" || action.member === m.id);
+    if (!selected.length) return "member";
+    // The original bag helper silently caps a stack. Check the entire
+    // operation first so no item can be lost part way through.
+    for (const member of selected)
+      for (const held of member.held) if (!held.keepWhenOrganising && !canAdd(held.item)) return "full";
+    for (const member of selected) c.game.field_transfer(member.id, 0, 0, -2, 0);
+    return null;
+  }
+  const { from } = action;
+  const source =
+    from.member === "bag"
+      ? menu.bag.find((s) => s.item === from.item)
+      : own
+          .find((m) => m.id === from.member)
+          ?.held.find((h) => h.index === from.index && h.item === from.item);
+  if (!source) return "choice";
+  const holder = from.member === "bag" ? 4 : from.member;
+  const index = from.member === "bag" ? 0 : from.index;
+  let to = -1;
+  let target = 0;
+  if (action.kind === "discard") {
+    if (!source.discardable) return "protected";
+  } else if (action.to === "bag") {
+    if (holder !== 4 && !canAdd(from.item)) return "full";
+    to = 4;
+  } else {
+    const dest = action.to;
+    const member = own.find((m) => m.id === dest.member);
+    if (!member) return "member";
+    to = member.id;
+    target = dest.index;
+    if (!Number.isInteger(target) || target < 0 || target >= 8) return "choice";
+    const replaced = member.held[target]?.item ?? null;
+    if (dest.item !== replaced) return "choice";
+    if (holder === to && index === target) return "unchanged";
+    if (holder === 4 && replaced !== null) {
+      if (counts.get(from.item) === 1) counts.delete(from.item);
+      else counts.set(from.item, (counts.get(from.item) ?? 0) - 1);
+      if (!canAdd(replaced)) return "full";
+    }
+  }
+  return c.game.field_transfer(holder, index, from.item, to, target) ? null : "member";
 }
