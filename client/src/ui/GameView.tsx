@@ -238,8 +238,12 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
     poll();
     const edges = ["keydown", "keyup", "pointerdown", "pointermove", "pointerup", "pointercancel"];
     for (const edge of edges) addEventListener(edge, sample);
+    const visibility = () => {
+      release();
+      if (!document.hidden && !closed) game.listen();
+    };
     addEventListener("blur", release);
-    document.addEventListener("visibilitychange", release);
+    document.addEventListener("visibilitychange", visibility);
     addEventListener("keydown", game.listen);
     addEventListener("pointerdown", game.listen);
     return () => {
@@ -253,7 +257,7 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
       for (const edge of edges) removeEventListener(edge, sample);
       keys.dispose();
       removeEventListener("blur", release);
-      document.removeEventListener("visibilitychange", release);
+      document.removeEventListener("visibilitychange", visibility);
       removeEventListener("keydown", game.listen);
       removeEventListener("pointerdown", game.listen);
     };

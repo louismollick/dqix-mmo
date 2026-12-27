@@ -434,6 +434,14 @@ test("use phone controls and rotate with a menu open", async () => {
     viewport: { width: 844, height: 390 },
   });
   const { page } = p;
+  await page.addInitScript(() => {
+    window.AudioContext = class extends AudioContext {
+      constructor(options?: AudioContextOptions) {
+        super(options);
+        Object.assign(window, { gameAudio: this });
+      }
+    };
+  });
   await p.signIn(server.url, server.account("f0").code);
   let right = false;
   page.on("websocket", (socket) =>
@@ -461,13 +469,19 @@ test("use phone controls and rotate with a menu open", async () => {
   await page.waitForTimeout(700);
   // A phone can leave without pointerup or pointercancel. The old finger
   // must not move the stick again after the page becomes visible.
-  await page.evaluate(() => {
+  // Headless browsers do not suspend sound on a simulated app switch.
+  const playing = () => (window as Window & { gameAudio?: AudioContext }).gameAudio?.state === "running";
+  await page.waitForFunction(playing);
+  await page.evaluate(async () => {
+    const audio = (window as Window & { gameAudio?: AudioContext }).gameAudio;
     for (const hidden of [true, false]) {
+      if (hidden) await audio?.suspend();
       Object.defineProperty(document, "hidden", { configurable: true, value: hidden });
       document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
     }
     Reflect.deleteProperty(document, "hidden");
   });
+  await page.waitForFunction(playing, undefined, { timeout: 3000 });
   await page.mouse.move(150, 300);
   await page.locator(".stick-rest").waitFor({ timeout: 2000 });
   await page.mouse.up();
