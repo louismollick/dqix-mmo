@@ -25,9 +25,10 @@ export async function meet(s: Preview, a: Player, b: Player) {
 export async function chat(s: Preview, a: Player, b: Player) {
   const { host, guest } = await meet(s, a, b);
   const map = a.page.getByRole("textbox", { name: "Map chat" });
-  await map.fill("Anyone here?");
+  const greeting = "Anyone here? <b>Hello</b> & welcome";
+  await map.fill(greeting);
   await map.press("Enter");
-  const message = b.page.getByRole("listitem").filter({ hasText: "Anyone here?" });
+  const message = b.page.getByRole("listitem").filter({ hasText: greeting });
   await message.getByRole("button", { name: host, exact: true }).click();
 
   const whisper = b.page.getByRole("textbox", { name: "Whisper" });
