@@ -82,7 +82,7 @@ bun server/test/visits.ts 4 4000 432000
 bun server/test/visits.ts 3 77 1600 shop
 ```
 
-The driver uses the server's action handlers and Visit transaction with an in-memory database. Round trips range from 0 to 220 ms by seat. The seed advances every 3,600 ticks without resetting the Visit. Halfway through, the server reopens the group and compares every seat byte for byte. The log gives cumulative activity, RSS in MiB, mean milliseconds per tick including recovery and the slowest individual step. To reproduce a failure, repeat the full command with the original seed. When the failure replays from the last quiet field, the driver removes groups of optional actions and prints the remaining ticks, seats and presses. Automatic replies continue throughout.
+The driver uses the server's action handlers and Visit transaction with an in-memory database. Round trips range from 0 to 220 ms by seat. The seed advances every 3,600 ticks without resetting the Visit. Halfway through, the server reopens the group and compares every seat byte for byte. The log gives cumulative activity, RSS in MiB and mean milliseconds per tick including recovery. Each interval reports the slowest regular and scheduled checkpoint steps separately, how many steps exceeded one frame and how long recovery took. Every 36,000 ticks it also samples RSS after a forced collection. To reproduce a failure, repeat the full command with the original seed. When the failure replays from the last quiet field, the driver removes groups of optional actions and prints the remaining ticks, seats and presses. Automatic replies continue throughout.
 
 ### Replay and save checks
 

@@ -232,20 +232,28 @@ class Seat {
   }
 }
 
-async function run() {
+// End this async call before the drive. A suspended call to Visit.start
+// with two awaited arguments can keep the first Hero and its entire
+// original party alive even after the simulated server restart.
+async function openVisit() {
   const visit = Visit.start(await boot(0), await boot(1));
-  const host = visit.host.hero;
-  const anchor = position(visit.host);
   for (let slot = 2; slot < count; slot++) {
     const guest = await boot(slot);
     for (let i = 0; i < 600 && canJoin([...visit.seats.values()], guest); i++) visit.advance([]);
     assert.equal(visit.join(guest), slot);
   }
   for (let i = 0; i < (shop ? 600 : 300); i++) visit.advance([]);
+  return visit;
+}
+
+async function run() {
+  let visit = await openVisit();
+  const host = visit.host.hero;
+  const anchor = position(visit.host);
   let start = 0,
     snapshot = db.serialize();
   let next: number[] = [];
-  async function play(visit: Visit, until = Infinity) {
+  async function play(until = Infinity) {
     const db = visit.host.db;
     tick = start;
     const seats = Array.from(visit.seats, ([slot, game]) => new Seat(game, slot, visit));
@@ -259,7 +267,10 @@ async function run() {
     let lastReady = start,
       participants = 0;
     let started = performance.now(),
-      max = 0;
+      max = 0,
+      checkpointMax = 0,
+      restoreMs = 0,
+      slow = 0;
     const restart = Math.floor(length / 2);
     for (; ; tick++) {
       if (tick % 60 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
@@ -362,8 +373,13 @@ async function run() {
         }
       }
       assert(tick - lastReady < 9000, "No return to field");
-      max = Math.max(max, performance.now() - now);
+      const elapsed = performance.now() - now;
+      if (visit.host.frame % 3600 === visit.host.phase % 3600)
+        checkpointMax = Math.max(checkpointMax, elapsed);
+      else max = Math.max(max, elapsed);
+      if (elapsed > FRAME_MS) slow++;
       if (tick === restart) {
+        const restoring = performance.now();
         visit = await Visit.open(db, program, host);
         for (const s of seats) {
           const restored = visit.seats.get(s.slot);
@@ -376,6 +392,7 @@ async function run() {
           s.game = restored;
           if (!s.offline) s.connect(visit);
         }
+        restoreMs = performance.now() - restoring;
       }
       if (
         !keep &&
@@ -390,18 +407,26 @@ async function run() {
         actions.clear();
       }
       if (!keep && tick % 3600 === 3599) {
+        const ms = (performance.now() - started) / 3600;
+        const rss = () => Math.round(process.memoryUsage.rss() / 1048576);
+        const before = rss();
+        if (tick % 36000 === 35999) Bun.gc(true);
         console.log(
           JSON.stringify({
             tick: tick + 1,
             seed: seed + Math.floor(tick / 3600),
             ...stats,
-            rss: Math.round(process.memoryUsage.rss() / 1048576),
-            ms: (performance.now() - started) / 3600,
+            rss: before,
+            ...(tick % 36000 === 35999 && { afterGC: rss() }),
+            ms,
             max,
+            checkpointMax,
+            slow,
+            restoreMs,
           }),
         );
         started = performance.now();
-        max = 0;
+        max = checkpointMax = slow = restoreMs = 0;
       }
     }
     const sockets = new Map<string, Socket>();
@@ -444,7 +469,7 @@ async function run() {
     if (!keep) console.log(JSON.stringify({ count, seed, tick, ...stats, ended: true }));
   }
   try {
-    await play(visit);
+    await play();
   } catch (error) {
     const end = tick;
     console.error({ tick, count, seed, ...stats });
@@ -454,7 +479,8 @@ async function run() {
       copy.exec("PRAGMA foreign_keys=ON");
       keep = new Set(candidate);
       try {
-        await play(await Visit.open(copy, program, host), end);
+        visit = await Visit.open(copy, program, host);
+        await play(end);
         return false;
       } catch (e) {
         return String(e) === String(error);
