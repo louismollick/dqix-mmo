@@ -179,7 +179,12 @@ export class FieldWalk {
       const edge = this.#pending.shift();
       if (!edge) break;
       this.#held = edge.buttons;
-      if (edge.at === this.#pressedAt) this.#pressedAt = Math.max(this.#pressedAt, now - 145);
+      if (edge.at === this.#pressedAt) {
+        // A batch after a stall can contain a press the game has already
+        // acted on for several ticks. Give that travel its original pace.
+        const age = Math.max(0, frame - accepted) * FRAME_MS;
+        this.#pressedAt = Math.max(this.#pressedAt, now - 145 - age);
+      }
       if (edge.number === update.input) {
         // Rebase the local clock on the first update that can sample
         // this edge, even if a picture was dropped before its receipt.
@@ -224,7 +229,9 @@ export class FieldWalk {
   #project(a: Anchor, now: number, trail?: Point[]) {
     let pose = poseOf(a.walk);
     const actors = a.walk.blockers;
-    const lead = 6 * Math.max(0, 1 - Math.max(0, now - this.#reversedAt) / 335);
+    // Leave just over half a step for the timing of a release
+    // between server samples. Facing still responds immediately.
+    const lead = Math.max(-1.25, 6 - Math.max(0, now - this.#reversedAt) / 46);
     const until = Math.max(a.tick, Math.min(a.tick + 32, (now - this.#start) / FRAME_MS + lead));
     let buttons = this.#held;
     let i = 0;
@@ -257,7 +264,7 @@ export class FieldWalk {
     const trail: Point[] = [];
     const want = this.#project(a, now, trail);
     // The game turns before it accelerates.
-    const yaw = now - this.#reversedAt < 200 ? want.yaw : this.#project(a, now + 3 * FRAME_MS).yaw;
+    const yaw = now - this.#reversedAt < 200 ? want.yaw : this.#project(a, now + 4 * FRAME_MS).yaw;
     const shown = this.#present(a, want, now);
     this.#last = { at: now, point: shown };
     return fieldPicture(a.update, previous, a.hero, a.camera, shown, yaw, trail, weight);
@@ -282,10 +289,11 @@ export class FieldWalk {
       const remaining = distance / STEP;
       // Rates are steps per display tick. Reserve a little coast until
       // the receipt, then use v² = 2ad for the remaining distance.
+      const age = (now - brake.at) / FRAME_MS;
+      // Leave enough speed to cover a longer coast (for example
+      // sequential releases of the two axes) in about 13 ticks.
       const rate =
-        edge && !brake.end
-          ? Math.max(0.235, 0.34 - (now - brake.at) * 0.00125 + Math.max(0, remaining - 2) * 0.04)
-          : 0.39;
+        edge && !brake.end ? Math.max(0.235, 0.36 - age * 0.02, remaining / Math.max(1, 13 - age)) : 0.39;
       brake.rate = Math.min(
         brake.rate,
         rate,
