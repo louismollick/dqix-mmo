@@ -1,0 +1,184 @@
+import { readFileSync } from "node:fs";
+import type { BattleUpdate } from "../../packages/wire/src/battle.ts";
+import type { MenuUpdate } from "../../packages/wire/src/menu.ts";
+import { type ActionReply, FRAME_MS, type MenuAnswer } from "../../packages/wire/src/messages.ts";
+import { Encoder } from "../../packages/wire/src/stream.ts";
+import { Accounts, openDatabase } from "../../server/src/accounts.ts";
+import { BUTTONS, Console, loadProgram } from "../../server/src/console.ts";
+import { Conversation } from "../../server/src/dialogue.ts";
+import { Game } from "../../server/src/game.ts";
+import { FieldModels } from "../../server/src/ghost.ts";
+import { Controls, parseMessage } from "../../server/src/input.ts";
+import { MenuChannel } from "../../server/src/menu-channel.ts";
+import {
+  commitPlayer,
+  isPlayerAction,
+  type Player,
+  publishPlayer,
+  receiveAction,
+} from "../../server/src/player.ts";
+import { storable } from "../../server/src/save.ts";
+import { battleState, compareProgress } from "../../server/test/action-replay.ts";
+import { bootTime } from "../../server/test/replay.ts";
+import { connect } from "./worker.ts";
+
+export const program = loadProgram(process.env.DQIX_ROM ?? "", "");
+Date.now = () => bootTime * 1000;
+const base = process.env.DQIX_BASE_SAVE ?? "";
+export function field(file = base) {
+  const c = new Console(program, { bootTime, language: 1, save: readFileSync(file) });
+  for (let i = 0; i < 2400 && !c.game.party_ready(0); i++) c.frame({ buttons: i % 24 < 4 ? BUTTONS.a : 0 });
+  if (!c.game.party_ready(0)) throw Error("Not on field");
+  return c;
+}
+
+export class Session {
+  game!: Game;
+  player!: Player;
+  private wire!: Awaited<ReturnType<typeof connect>>;
+  private encoder!: Encoder;
+  private listen = true;
+  private answers: MenuAnswer[] = [];
+  readonly actions: string[] = [];
+  private pending = new Map<string, string>();
+  private choices: number[] = [];
+  private requests = new Map<string, string>();
+  private turn: { round: number; deadline: number } | undefined;
+  ticks = 0;
+  get c() {
+    return this.game.console;
+  }
+  get screen() {
+    return this.wire.layout;
+  }
+  get ready() {
+    return !!this.c.game.party_field_ready() && !this.c.game.field_root();
+  }
+  get status() {
+    return `screen=${this.screen?.layout} map=${!!this.screen?.map} ready=${this.ready} root=${Math.sign(this.c.game.field_root())} local=${!!this.c.fieldMenu?.ready} actions=${this.actions.slice(-5)}`;
+  }
+  async start(c: Console, delay = () => 56) {
+    const db = openDatabase(":memory:"),
+      accounts = new Accounts(db);
+    const save = storable(c.save, null) ? c.save : readFileSync(base);
+    const hero = accounts.list(accounts.provision(save).id)[0]?.id;
+    if (!hero) throw Error("No test Hero");
+    this.game = await Game.open(db, program, hero, save);
+    this.c.restore(c.state());
+    this.game.checkpoint();
+    this.delay = delay;
+    await this.attach();
+  }
+  private delay = () => 56;
+  async attach(restart = false) {
+    const { db, hero } = this.game;
+    if (restart) {
+      const before = this.c;
+      this.game = await Game.open(db, program, hero, before.save);
+      compareProgress(before, this.c);
+    }
+    this.pending.clear();
+    this.listen = true;
+    this.player = {
+      controls: new Controls(),
+      conversation: new Conversation(hero),
+      closeMenuOnResume: !!this.c.fieldMenu,
+    };
+    this.encoder = new Encoder(program.art);
+    this.wire = await connect((s) => this.receive(s), this.delay, this.answers);
+    const background = this.game.background();
+    if (background) this.wire.send(background);
+    await this.run(24);
+  }
+  private send = (message: ActionReply | MenuUpdate | BattleUpdate) => {
+    if (message.type === "actionReply") {
+      const { id, reason } = message;
+      const action = this.pending.get(id);
+      if (!action) throw Error("Unexpected receipt");
+      this.pending.delete(id);
+      if (!reason) {
+        if (["advance", "choose", "pick"].includes(action)) {
+          if (this.c.answer?.id !== id) throw Error("Uncommitted answer");
+        } else if (!this.game.receipts.find(id)) throw Error("Missing durable receipt");
+      }
+      if (reason) this.actions.push(reason);
+    }
+    this.wire.send(JSON.stringify(message));
+  };
+  private receive(s: string) {
+    const m = parseMessage(s),
+      p = this.player;
+    if (!m || m.type === "invalidAction") throw Error("Bad client message");
+    if (m.type === "menus") p.menus ??= new MenuChannel(this.game, this.send);
+    if (m.type === "input" && !p.controls.queue(m)) throw Error("Rejected input");
+    if (m.type === "listen") this.listen = true;
+    if (isPlayerAction(m)) {
+      const name = m.type === "menu" ? m.action.kind : m.type === "battleMenu" ? m.page : m.type;
+      this.actions.push(name);
+      const prior = this.requests.get(m.id);
+      if (prior && prior !== s) throw Error("Id reused for another choice");
+      if (!prior) {
+        const { a, b, x } = BUTTONS;
+        const mask =
+          name === "openMenu"
+            ? x
+            : name === "closeMenu"
+              ? b | x
+              : name === "advance" || name === "choose"
+                ? a | b | x
+                : a | x;
+        const i = this.choices.findIndex((k) => k & mask);
+        if (i < 0) throw Error(`No matching press for ${name}`);
+        this.choices.splice(0, i + 1);
+        this.requests.set(m.id, s);
+      }
+      this.pending.set(m.id, name);
+      const reply = receiveAction(this.game, p, m);
+      if (reply) this.send(reply);
+    }
+  }
+  async run(n: number) {
+    for (let i = 0; i < n; i++) {
+      this.ticks++;
+      this.wire.tick(FRAME_MS);
+      const choosing = this.c.game.battle_choosing();
+      const before = choosing ? battleState(this.c).round : 0;
+      const { input } = commitPlayer(this.game, this.player);
+      if (choosing && input.buttons && !input.commit) throw Error("Native battle fallback");
+      // The original reopens its selectors after 30 two-tick updates if
+      // any command is missing. Require playback before that rescue.
+      if (input.turn && !input.turn.flee) this.turn = { round: before, deadline: this.ticks + 58 };
+      if (this.turn) {
+        if (battleState(this.c).round !== this.turn.round) this.turn = undefined;
+        else if (this.ticks >= this.turn.deadline) throw Error("Turn stalled until native fallback");
+      }
+      const shown = publishPlayer(this.game, this.player, this.send, new FieldModels())?.shown;
+      if (shown) {
+        const sound = this.c.sound;
+        this.wire.send(
+          this.encoder.encode(
+            shown,
+            this.listen ? [{ type: "state", state: sound.state.driver }] : sound.messages,
+            this.player.controls.number,
+            [],
+            new Map(),
+          ),
+        );
+        this.listen = false;
+      }
+      await null;
+    }
+  }
+  async tap(buttons: number, down = 3, gap = 32) {
+    if (buttons & (BUTTONS.a | BUTTONS.b | BUTTONS.x)) this.choices.push(buttons);
+    await this.wire.input(buttons);
+    await this.run(down);
+    await this.wire.input(0);
+    await this.run(gap);
+  }
+  check() {
+    if (this.pending.size) throw Error(`No receipt for ${[...this.pending.values()]}`);
+    if (this.ready && (this.screen?.layout !== "field" || !this.screen.map)) throw Error("Lost field");
+    if (this.c.fieldMenu?.ready && this.screen?.layout === "field") throw Error("Hidden menu");
+  }
+}

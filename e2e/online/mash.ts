@@ -1,0 +1,99 @@
+import { FRAME_MS } from "../../packages/wire/src/messages.ts";
+import { BUTTONS, type Console } from "../../server/src/console.ts";
+import { mayOpen } from "../../server/src/menu.ts";
+import { progress } from "../../server/test/action-replay.ts";
+import { Session } from "./session.ts";
+
+const { a, b, x, up, down, left, right } = BUTTONS;
+type Step = { key: number; down: number; gap: number } | "restart" | "reconnect";
+function random(seed: number) {
+  let s = Math.imul(seed, 2654435761);
+  return (n: number) => {
+    s ^= s << 13;
+    s ^= s >>> 17;
+    s ^= s << 5;
+    return (s >>> 0) % n;
+  };
+}
+function sequence(seed: number) {
+  const rnd = random(seed),
+    steps: Step[] = [];
+  const pick = (values: [number, ...number[]]) => values[rnd(values.length)] ?? values[0];
+  const n = 2 + rnd(12);
+  for (let i = 0; i < n; i++) {
+    if (i && rnd(15) === 0) steps.push(rnd(2) ? "restart" : "reconnect");
+    const key = i ? pick([a, a, b, b, x, x, up, down, left, right]) : pick([x, x, b]);
+    steps.push({ key, down: pick([1, 2, 3, 4, 5, 32, 63]), gap: pick([1, 2, 3, 4, 6, 16, 40]) });
+  }
+  return steps;
+}
+export async function mash(c: Console, seed: number, rtt = 112, jitter = 12) {
+  const steps = sequence(seed);
+  async function play(path: Step[]) {
+    const s = new Session(),
+      noise = random(seed);
+    try {
+      await s.start(c, () => Math.max(0, rtt / 2 + noise(2 * jitter + 1) - jitter));
+      await s.run(80);
+      for (const step of path) {
+        if (typeof step === "string") await s.attach(step === "restart");
+        else await s.tap(step.key, step.down, step.gap);
+      }
+      await s.run(150);
+      // After a transition the game can already accept controls while
+      // the map and its matching menu offer are still in flight.
+      async function settle() {
+        for (let i = 0; i < 60 && s.ready && (!s.screen?.map || s.screen.dialogue); i++) await s.run(1);
+        s.check();
+      }
+      await settle();
+      // Some conversations offer another choice after Cancel. A new
+      // answered page proves control even if the player is still talking.
+      const answer = s.c.answer?.id;
+      const acted = () =>
+        (s.ready && !s.screen?.dialogue) ||
+        s.screen?.partyCommand ||
+        (s.screen?.dialogue && s.c.answer?.id && answer !== s.c.answer.id);
+      for (let i = 0; i < 8 && !acted(); i++) {
+        await s.tap(b, 3, 75);
+        await settle();
+      }
+      if (!acted()) throw Error("Cannot escape");
+      if (s.screen?.partyCommand) {
+        const command = s.screen.partyCommand;
+        await s.tap(down, 2, 12);
+        if (s.screen?.partyCommand === command) throw Error("Stuck battle cursor");
+      } else if (s.ready && !s.screen?.dialogue) {
+        // The map can appear before the first post-battle X offer arrives.
+        for (let i = 0; i < 60 && !mayOpen(s.c); i++) await s.run(1);
+        await s.run(Math.ceil((rtt / 2 + jitter) / FRAME_MS) + 1);
+        // An apparently healthy field can still swallow every input.
+        await s.tap(x, 3, 70);
+        if (!s.c.fieldMenu?.ready || s.screen?.layout !== "menu") throw Error("Cannot open X");
+        s.check();
+      }
+      // Include the full compared state in the repeatability check, excluding
+      // account IDs and per-connection revision tokens.
+      const state = JSON.stringify(progress(s.c), (_, v: unknown) => (typeof v === "bigint" ? String(v) : v));
+      return { ticks: s.ticks, actions: s.actions.join(","), hash: Bun.hash(state).toString(16) };
+    } catch (error) {
+      return { error: String(error), status: s.status, ticks: s.ticks };
+    } finally {
+      s.game?.db.close();
+    }
+  }
+  const result = await play(steps);
+  if (result.error) {
+    for (let i = steps.length - 1; i >= 0; i--) {
+      const shorter = steps.toSpliced(i, 1);
+      if ((await play(shorter)).error === result.error) steps.splice(i, 1);
+    }
+    const keys = steps.map((v) => {
+      if (typeof v === "string") return v;
+      const name = Object.entries(BUTTONS).find(([, key]) => v.key === key)?.[0];
+      return `${name}[${v.down},${v.gap}]`;
+    });
+    throw Error(`seed ${seed} ${rtt}ms ±${jitter} ${keys.join(" ")}: ${result.error} ${result.status}`);
+  }
+  return result;
+}

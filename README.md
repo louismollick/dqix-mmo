@@ -62,6 +62,19 @@ The server sends changes to draws, model placements and animation times in one s
 
 Each solo game or Visit commits before sending pictures or rewards. A failed write stops only that game or group. SQLite uses WAL with `synchronous=NORMAL`. After a process crash the server replays inputs through the last committed frame. A power cut can lose recent commits while leaving the database consistent.
 
+### Online checks without a browser
+
+Set `DQIX_ROM`, `DQIX_BASE_SAVE`, `DQIX_QUESTS`, `DQIX_CARTRIDGE`, `DQIX_MOVIE_INPUT` and `DQIX_PARTY_SAVES` for the short run in `bun run check`. It runs the client worker with a simulated clock and WebSocket against a solo game in memory. It checks decisions and screen modes. Keep using browser journeys for pixels, audio and shared play.
+
+```sh
+bun e2e/online/run.ts
+bun e2e/online/run.ts --route companion --rtt 112
+bun e2e/online/run.ts --seeds 200 --rtt 112 --jitter 12
+bun e2e/online/run.ts --seed 13778 --jitter 0
+```
+
+The default compares scripted routes against a copy playing with buttons, then tries three random sequences. `--seeds` runs only random sequences. Every tenth starts in battle. Round trip and jitter are milliseconds, with jitter applied independently each way. A failure prints the seed and a reduced sequence. Each pair of numbers gives the ticks held and ticks released before the next press.
+
 ### Replay and save checks
 
 Set `DQIX_ROM` and `DQIX_QUESTS` to run `bun test server/test/quests.test.ts`. Each of the 14 quest types has a private directory with a starting save (`start.sav`), controls (`route.json`) and numbered Quick Saves from the original game (`1.sav` onwards). Absent directories show as skipped tests. Keep all of these files outside Git.
