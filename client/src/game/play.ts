@@ -72,7 +72,9 @@ export function play(
     return context;
   });
 
-  const pen = motion((buttons, touch) => tell({ type: "input", buttons, ...(touch && { touch }) }));
+  const pen = motion((buttons, touch, angle) =>
+    tell({ type: "input", buttons, angle, ...(touch && { touch }) }),
+  );
   return {
     capture: () =>
       new Promise<Blob | null>((resolve) => {
@@ -90,7 +92,8 @@ export function play(
     social: (action: SocialAction) => tell({ type: "social", action }),
     flush: pen.flush,
     setSaver: (enabled: boolean) => tell({ type: "saver", enabled }),
-    input: pen.input,
+    input: (buttons: number, touch?: { x: number; y: number }, angle?: number) =>
+      pen.input(buttons, touch, performance.now(), angle),
     // Try on return from a phone interruption. A browser that still
     // requires a gesture gets another chance on the next tap or key.
     listen: () =>

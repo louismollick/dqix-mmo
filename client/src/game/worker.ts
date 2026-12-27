@@ -57,7 +57,7 @@ export type FromPage =
     }
   | { type: "saver"; enabled: boolean }
   | { type: "size"; width: number; height: number }
-  | { type: "input"; buttons: number; touch?: { x: number; y: number } }
+  | { type: "input"; buttons: number; angle?: number | undefined; touch?: { x: number; y: number } }
   | { type: "social"; action: SocialAction }
   | { type: "skip"; stage: Opening }
   | { type: "capture"; reply: MessagePort }
@@ -121,7 +121,7 @@ page.onmessage = async ({ data }: MessageEvent<FromPage>) => {
     data.reply.close();
   } else if (data.type === "size") started?.resize(data.width, data.height);
   else if (data.type === "saver") started?.setSaver(data.enabled);
-  else if (data.type === "input") started?.input(data.buttons, data.touch);
+  else if (data.type === "input") started?.input(data.buttons, data.touch, data.angle);
   else if (data.type === "social") started?.send(data.action);
   else started?.send(data);
 };
@@ -374,8 +374,8 @@ class Game {
     this.#rate.saver = enabled;
   }
 
-  input(buttons: number, point?: { x: number; y: number }) {
-    ({ buttons, point } = this.#menu.buttons.change(buttons, point));
+  input(buttons: number, point?: { x: number; y: number }, angle?: number) {
+    ({ buttons, point } = this.#menu.buttons.change(buttons, point, angle));
     if (this.#creator) return this.#creator.input(buttons, point && this.#renderer.pen(point));
     const now = performance.now();
     const touch = point && this.#renderer.pen(point);
@@ -432,7 +432,7 @@ class Game {
     });
     this.send(input);
     const now = performance.now();
-    this.#walk.input(previous.buttons, now);
+    this.#walk.input(previous.buttons, now, previous.angle);
     if (point) this.#walk.reset();
   }
 

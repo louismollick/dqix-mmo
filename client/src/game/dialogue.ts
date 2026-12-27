@@ -22,6 +22,7 @@ const USED = PEN | 0xc0f; // everything but directions and shoulders
  * windows, but don't carry a confirm, cancel or tap back into the field. */
 export class HeldButtons {
   private raw = 0;
+  private angle: number | undefined;
   // Buttons (and the pen) that went down in the latest change.
   edges = 0;
   private ignored = 0;
@@ -53,11 +54,18 @@ export class HeldButtons {
     return !!(this.last.buttons || this.last.touch);
   }
   submit(buttons: number, touch?: Point) {
-    this.last = { type: "input", number: this.last.number + 1, buttons, ...(touch && { touch }) };
+    this.last = {
+      type: "input",
+      number: this.last.number + 1,
+      buttons,
+      ...(touch && { touch }),
+      ...(buttons & 240 && this.angle !== undefined && { angle: this.angle }),
+    };
     return this.last;
   }
 
-  change(buttons: number, point?: Point) {
+  change(buttons: number, point?: Point, angle?: number) {
+    this.angle = angle;
     const mask = buttons | (point ? PEN : 0);
     const pressed = mask & ~this.raw;
     this.edges = pressed;

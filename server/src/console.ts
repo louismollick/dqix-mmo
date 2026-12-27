@@ -12,6 +12,7 @@ import { LOADED_PALETTES, MENU_INKS, PALETTE_ORIGIN, SPRITE_TEXT } from "@dqix/r
 import { type Module, readProgram } from "@dqix/rom/program";
 import { Rom } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
+import { stickYaw } from "@dqix/rom/walk";
 import { Loader } from "@dqix/sound/load";
 import { ArtIndex } from "@dqix/wire/art";
 import type { Ghost } from "@dqix/wire/ghost";
@@ -203,6 +204,7 @@ export const BUTTONS = {
 /** One journaled tick. A turn is a one-shot server selection, never a held button. */
 export type Input = {
   buttons: number;
+  angle?: number | undefined;
   pick?: { action: PickRow; revision: number; index: number };
   dialogue?: { action: DialogueAction; page: number; command: number };
   menu?: MenuCommand;
@@ -765,6 +767,7 @@ export class Console {
     this.menuResults.length = 0;
     if (this.fieldMenu || input.menu) input = { buttons: advanceMenu(this, input.menu, input.menuId) };
     this.view.setUint32(at + 8, input.buttons, true);
+    this.view.setUint32(at + 56, input.angle === undefined ? 0 : stickYaw(input.angle) + 1, true);
     this.view.setUint32(at + 12, input.touch ? 1 : 0, true);
     this.view.setUint32(at + 16, input.touch?.x ?? 0, true);
     this.view.setUint32(at + 20, input.touch?.y ?? 0, true);

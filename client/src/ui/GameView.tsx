@@ -1,6 +1,6 @@
-import { type Opening, STALE_CLIENT } from "@dqix/wire/messages";
+import { type Opening, STALE_CLIENT, stickButtons } from "@dqix/wire/messages";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { openingKeys, trackKeys } from "../game/input.ts";
+import { openingKeys, stick, trackKeys } from "../game/input.ts";
 import { play } from "../game/play.ts";
 import { reconnect } from "../game/reconnect.ts";
 import { touchPad } from "../game/touch.ts";
@@ -175,16 +175,20 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
     });
     current.current = game;
     const keys = trackKeys();
+    const direction = stick();
+    let lastAngle: number | undefined;
     let last = 0;
     let frame = 0;
     let inPanel = false;
     let pointer: { x: number; y: number } | undefined;
     let lastPointer: typeof pointer;
-    function send(buttons: number) {
-      if ((last === buttons && lastPointer === pointer) || closed) return;
+    function send(buttons: number, angle?: number) {
+      if (pointer) angle = undefined;
+      if ((last === buttons && lastPointer === pointer && angle === lastAngle) || closed) return;
       last = buttons;
       lastPointer = pointer;
-      game.input(buttons, pointer);
+      lastAngle = angle;
+      game.input(buttons, pointer, angle);
     }
     const release = () => {
       pointer = undefined;
@@ -216,10 +220,8 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
         sticks: { lx, ly, rx },
       } = keys.read();
       let buttons = held;
-      if (Math.hypot(lx, ly) > 8000) {
-        if (Math.abs(lx) > Math.abs(ly) * 0.414) buttons |= lx < 0 ? 32 : 16;
-        if (Math.abs(ly) > Math.abs(lx) * 0.414) buttons |= ly < 0 ? 64 : 128;
-      }
+      const angle = held & 240 ? undefined : direction(lx, ly, performance.now());
+      if (angle !== undefined) buttons |= stickButtons(angle);
       if (Math.abs(rx) > 15000) buttons |= rx < 0 ? 512 : 256;
       // A controller button used to answer must be released before it
       // can choose an action. Movement may already be held at the exit.
@@ -232,7 +234,8 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
       const skip = skipKeys(buttons, !!opening);
       if (skip.ask && opening && !inPanel && !question.current && !document.hidden) ask(opening);
       if (question.current || inPanel) release();
-      else send(document.hidden ? 0 : skip.buttons);
+      else if (document.hidden) send(0);
+      else send(skip.buttons, angle);
     }
     // A stick can move and release between frames. Sample those edges
     // immediately too, and keep polling for the controller.

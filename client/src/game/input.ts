@@ -1,3 +1,4 @@
+import { FRAME_MS } from "@dqix/wire/messages";
 import { touchMode, touchPad } from "./touch";
 
 /** Bit positions in the input message. Match BUTTONS in server/src/console.ts. */
@@ -49,8 +50,28 @@ export function controller() {
 
 /** A stick axis (-1..1) in the engine's units (-32767..32767, SDL's). */
 const axis = (v: number | undefined) => Math.round((v ?? 0) * 32767);
-/** Whichever of two sticks' axes is pushed further (the controller's or the touch stick). */
-const further = (a: number, b: number) => (Math.abs(a) >= Math.abs(b) ? a : b);
+
+/** Zero points down. Keep a little overlap between sectors and across the dead zone.
+ * A release or fresh press is immediate. Sample turns at the game's movement rate. */
+export function stick() {
+  let angle: number | undefined;
+  let last = 0;
+  return (x: number, y: number, now: number) => {
+    if (Math.hypot(x, y) <= (angle === undefined ? 8000 : 6500)) {
+      angle = undefined;
+      return;
+    }
+    const direction = (Math.atan2(x, y) * 64) / Math.PI;
+    const period = 2 * FRAME_MS;
+    if (angle !== undefined) {
+      const distance = Math.abs(((direction + 192 - angle) % 128) - 64);
+      if (distance < 0.75 || now - last < period) return angle;
+      last = now - ((now - last) % period);
+    } else last = now;
+    angle = (Math.round(direction) + 128) % 128;
+    return angle;
+  };
+}
 
 /**
  * Tracks the DS buttons held on the keyboard, the first controller with the
@@ -104,14 +125,17 @@ export function trackKeys() {
           if (pad.buttons[i]?.pressed) padKeys |= 1 << DS_BIT[b as DsButton];
       if (padKeys & ~padBefore) touchMode.set(false);
       const touch = touchPad.read();
+      const lx = axis(pad?.axes[0]),
+        ly = axis(pad?.axes[1]);
+      const useTouch = Math.hypot(touch.lx, touch.ly) > Math.hypot(lx, ly);
       padBefore = padKeys;
       let keys = padKeys | touch.held | touch.pressed;
       for (const code of held) keys |= 1 << (KEY_BIT.get(code) ?? 0);
       return {
         keys,
         sticks: {
-          lx: further(axis(pad?.axes[0]), touch.lx),
-          ly: further(axis(pad?.axes[1]), touch.ly),
+          lx: useTouch ? touch.lx : lx,
+          ly: useTouch ? touch.ly : ly,
           rx: axis(pad?.axes[2]),
         },
       };

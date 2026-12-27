@@ -19,11 +19,16 @@ export type ClientMessage =
   | BattleRequest
   | { type: "menus" }
   | { type: "skip"; stage: Opening }
-  /** The buttons held now (as in the server's BUTTONS) and the pen on the lower screen. Numbered from 1. */
-  | { type: "input"; number: number; buttons: number; touch?: { x: number; y: number } }
+  /** Numbered from 1. The stick adds a finer walking angle to its cursor buttons, in 128ths of a turn from down towards right. */
+  | { type: "input"; number: number; buttons: number; angle?: number; touch?: { x: number; y: number } }
   /** The client can be heard again: it needs to know everything that sounds now. */
   | { type: "listen" }
   | { type: "heartbeat" };
+
+/** The same stick works as the eight-way cursor outside the field. */
+export function stickButtons(angle: number) {
+  return [128, 144, 16, 80, 64, 96, 32, 160][Math.round(angle / 16) % 8] ?? 0;
+}
 
 /** How long a frame of the game takes, in milliseconds: the DS's 560,190 cycles at 33.513982 MHz. */
 export const FRAME_MS = 560190 / 33513.982;

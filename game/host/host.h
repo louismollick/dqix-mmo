@@ -38,6 +38,7 @@ struct HostInput
     void* scriptList; // the field script's active destination list
     void* yesNo; // service prompt, separate from the script's embedded list
     unsigned int acceptsCancel;
+    int stick; // screen-relative angle in game units plus one, zero for plain buttons
 };
 extern "C" HostInput gInput;
 void ReadInput();
