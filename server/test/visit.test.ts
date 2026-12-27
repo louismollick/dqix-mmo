@@ -235,6 +235,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       const prompt = battlePrompt(guest.game.console);
       if (!prompt) throw Error("No guest prompt");
       expect(prompt.order).toEqual([1]);
+      expect(prompt.members.find((m) => m.id === 0)?.control).toBe("remote");
       const target = prompt.members.find((m) => m.id === 1)?.attack?.targets?.[0];
       const attack = { member: 1, kind: "attack", ...(target !== undefined && { target }) } as const;
       const turn = { commands: [attack] };
@@ -247,7 +248,10 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       const result = submitTurn(guest.game.console, prompt, turn);
       if (!("input" in result)) throw Error(result.reason);
       group.advance([{ buttons: 0 }, result.input]);
-      for (let i = 0; i < 100 && !group.canSuspend([0]); i++) group.advance([]);
+      // Waiting for the other console must outlast the local recovery timer.
+      for (let i = 0; i < 180; i++) group.advance([]);
+      expect(battlePrompt(guest.game.console)).toBeUndefined();
+      expect(battlePrompt(group.host.console)?.order).toEqual([0]);
       expect(group.canSuspend([0])).toBe(true);
       for (let i = 0; i < 16; i++) group.advance([{ buttons: 0 }, { buttons: i < 3 ? BUTTONS.b : 0 }]);
       const retry = battlePrompt(guest.game.console);

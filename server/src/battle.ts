@@ -118,7 +118,8 @@ function read(c: Console, offer: number) {
     const list = (kind: Command["kind"]) => actions.filter((r) => r.kind === kind).map((r) => r.move);
     function control() {
       if (!panel) return "absent";
-      if (!own.includes(member.id)) return "remote";
+      // IsNPCCompanion. Story guests are absent from the command order too.
+      if (!own.includes(member.id)) return byte(data + 0x56b) & 15 ? "ai" : "remote";
       if (actions.length) return "manual";
       if (!member.hp || status & 0x80019) return "incapacitated";
       if (!byte(panel + 0x87) || !byte(panel + 0x445)) return "forced";

@@ -10,9 +10,7 @@ struct Struct_ov000_021735d0_3;
 struct Struct_ov000_021735d0_2;
 
 struct Struct_ov000_0215767c_2 {
-    char unknown_0_[0x70];
-    signed char partyOrder_70_[4];
-    char unknown_74_[0x17c - 0x74];
+    char unknown_0_[0x17c];
     int selectedMemberIndex_17c_;
     char unknown_180_[0x188 - 0x180];
     char windowManager_188_[Enum_ov000_0217cb5c_7520 - 0x188];
@@ -27,7 +25,8 @@ struct Struct_ov000_0215767c_2 {
 };
 
 struct Struct_ov000_02182a74 {
-    char unknown_0_[0xf7c];
+    char unknown_0_[0xf78];
+    unsigned char memberObjectIndices_f78_[4];
     unsigned char memberCount_f7c_;
 };
 
@@ -63,9 +62,11 @@ extern "C" void FinishPartyCommands(Struct_ov000_0215767c_2* battleUI)
     battleUI->selectedMemberIndex_17c_ = -1;
     GameState* gameState = GameState::GetInstance();
     Struct_ov000_02182a74* party = (Struct_ov000_02182a74*)GetParty_02010828(gameState);
+    // Use the same local roster as IsAnyPartyMemberCommandPending. The
+    // command order omits story companions, who still have a panel.
     unsigned char memberCount = party->memberCount_f7c_;
     for (unsigned char i = 0; i < memberCount; i++) {
-        Struct_ov000_0215ab88* panel = FindPartyMemberPanel_ov000_02161318(battleUI, battleUI->partyOrder_70_[i]);
+        Struct_ov000_0215ab88* panel = FindPartyMemberPanel_ov000_02161318(battleUI, party->memberObjectIndices_f78_[i]);
         if (panel) {
             panel->windowStack_10_[panel->windowStackTop_18_] = 100;
         }
