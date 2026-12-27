@@ -111,3 +111,14 @@ export function smallTiles(font: Uint8Array) {
   }
   return tiles;
 }
+
+/** Signed adjustments between pairs of ROM glyph indices. */
+export function kerning(table: Uint8Array) {
+  const view = new DataView(table.buffer, table.byteOffset, table.byteLength);
+  const kern = new Map<number, number>();
+  for (let i = 0; i < view.getUint32(8, true); i++) {
+    const at = view.getUint32(12, true) + 4 * i;
+    kern.set(view.getUint16(at, true), view.getInt8(at + 2));
+  }
+  return kern;
+}

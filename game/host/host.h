@@ -32,7 +32,13 @@ struct HostInput
     unsigned int isTouched, touchX, touchY; // in pixels of the lower screen
     unsigned int soundPlayers; // those whose sequence hasn't ended, a bit each
     unsigned int language; // firmware language at boot: 1 English, 2 French, 3 German, 4 Italian, 5 Spanish
-    unsigned int advanceDialogue; // server-only, never supplies keys to choices or battles
+    unsigned int advanceDialogue; // 1 for an opening skip, 2 for a page, 3 for cancel, 4 + option for a choice
+    unsigned int messagePage; // changes even when a script repeats identical words
+    unsigned int answerPage;
+    void* scriptList; // the field script's active destination list
+    void* yesNo; // service prompt, separate from the script's embedded list
+    unsigned int acceptsCancel;
+    const char* messageSource;
 };
 extern "C" HostInput gInput;
 void ReadInput();

@@ -1,3 +1,4 @@
+#include "host.h"
 #include <globaldefs.h>
 #include <std_library_functions.h>
 
@@ -27,6 +28,8 @@ extern "C" void func_0206ad74(void*);
 
 // USA: CopyMessagePage_0206aa28
 extern "C" ARM void CopyMessagePage_0206aa28(char* window) {
+    ++gInput.messagePage;
+    gInput.scriptList = nullptr;
     *(int*)(window + 0x7c) = 0;
     (*(int*)(window + Enum_0206aa28_108)) = 0;
     (*(int*)(window + Enum_0206aa28_112)) = 0;

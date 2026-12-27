@@ -1,3 +1,4 @@
+#include "host.h"
 #include <globaldefs.h>
 
 struct CanvasWindow_020e1cb8;
@@ -12,6 +13,7 @@ struct YesNoWindow_020e25e8 {
 
 // USA: CloseYesNoWindow_020e25e8
 extern "C" ARM void CloseYesNoWindow_020e25e8(struct YesNoWindow_020e25e8* yesNoWindow) {
+    if (gInput.yesNo == yesNoWindow) gInput.yesNo = nullptr;
     CloseCanvasWindow_020e1cb8(yesNoWindow->pWindow_10_);
     ResetYesNoWindowCursor_020e25cc((signed char*)yesNoWindow);
 }

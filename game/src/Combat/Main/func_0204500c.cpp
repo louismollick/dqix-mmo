@@ -1,3 +1,4 @@
+#include "host.h"
 #include <globaldefs.h>
 #include <std_library_functions.h>
 #include "GameState/GameState.h"
@@ -41,6 +42,7 @@ extern int gSoundEffectManager_02108760;
 
 // USA: StartMessage_0204500c
 extern "C" ARM void StartMessage_0204500c(struct MessageWindow_02021b84* window, const char* text, int arg2, int arg3) {
+    gInput.messageSource = text;
     GameState* var8 = GameState::GetInstance();
 
     short var9 = var8->unknown_7f58_;

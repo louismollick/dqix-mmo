@@ -1,4 +1,5 @@
 import { latin1 } from "@dqix/rom/rom";
+import type { Dialogue } from "@dqix/wire/dialogue";
 import type { Movie, Scene } from "@dqix/wire/picture";
 import type { Shown } from "@dqix/wire/stream";
 import type { PartyVitals } from "@dqix/wire/vitals";
@@ -37,12 +38,12 @@ export function dialogueGlyphs(view: DataView) {
   return glyphs.length ? glyphs : undefined;
 }
 
-function sceneOf(console: Console, vitals: PartyVitals | null): Scene {
+function sceneOf(console: Console, vitals: PartyVitals | null, dialogue?: Dialogue): Scene {
   const { memory, view, game } = console;
   // A fresh connection inside dialogue has never seen the party panel.
   const hidden = !vitals && readVitals(console, true);
   const english = view.getUint32(game.gInput.value + 28, true) === 1;
-  const glyphs = english && dialogueGlyphs(view);
+  const glyphs = !dialogue && english && dialogueGlyphs(view);
   const mapHero = heroSlot(view);
   const map = view.getUint32(ZONE + 8, true);
   return {
@@ -51,6 +52,7 @@ function sceneOf(console: Console, vitals: PartyVitals | null): Scene {
     ...(hidden && { dialogueNames: hidden.members.map((m) => m.name) }),
     english,
     ...(glyphs && { dialogueGlyphs: glyphs }),
+    ...(dialogue && { dialogue }),
     overlays: [...memory.subarray(OVERLAYS, OVERLAYS + 6)].filter((id) => id < 0x40),
     map: map ? textAt(memory, map + 5, 7) : "",
     place: view.getUint16(ZONE, true),
@@ -82,11 +84,16 @@ function textAt(memory: Uint8Array, at: number, most: number): string {
 }
 
 /** What the encoder compares with what a client has. `frame` counts the game's frames. */
-export function shownBy(game: Console, frame: number, fields = new FieldModels()): Shown {
+export function shownBy(
+  game: Console,
+  frame: number,
+  fields = new FieldModels(),
+  dialogue?: Dialogue,
+): Shown {
   const { memory, view } = game;
   const at = view.getUint32(game.game.gDrawn.value, true);
   const field = fields.get(game);
-  const scene = sceneOf(game, field.vitals);
+  const scene = sceneOf(game, field.vitals, dialogue);
   const hero = field.hero;
   if (hero) scene.hero = [hero.begin, hero.end];
   return {

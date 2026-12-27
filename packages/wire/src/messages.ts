@@ -11,6 +11,7 @@ export type Opening = "before" | "after" | "offering" | "descent";
 export type ClientMessage =
   | SocialAction
   | CreateHero
+  | DialogueAction
   | { type: "skip"; stage: Opening }
   /** The buttons held now (as in the server's BUTTONS) and the pen on the lower screen. Numbered from 1. */
   | { type: "input"; number: number; buttons: number; touch?: { x: number; y: number } }
@@ -30,6 +31,10 @@ export type CreateHero = Appearance & {
   /** Small ROM font glyph indices, in keyboard order. */
   name: number[];
 };
+export type DialogueAction = { id: string; revision: string } & (
+  | { type: "advance" }
+  | { type: "choose"; option: string }
+);
 export type ActionReply = {
   type: "actionReply";
   id: string;

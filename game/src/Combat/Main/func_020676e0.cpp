@@ -1,3 +1,4 @@
+#include "host.h"
 #include <globaldefs.h>
 #define IS_JPN 0
 #include "GameState/GameState.h"
@@ -79,6 +80,12 @@ extern "C" ARM void UpdateMessageWindowChoice_020676e0(Struct_020676e0_4* window
     if (isTouchAccepted) choice = GetChoiceListEntryTouchedAgain_0205cecc(window->choiceList_90_);
     if (isConfirmPressed) choice = GetChoiceListCursorIndex_0205cb64(window->choiceList_90_);
     else if (isCancelPressed) choice = -2;
+    // Share the native cooldown, quest lock and both cancel handlers.
+    if (isTouchAccepted && gInput.answerPage == gInput.messagePage &&
+        gInput.advanceDialogue >= 3 && gInput.advanceDialogue <= 5) {
+        choice = gInput.advanceDialogue == 3 ? -2 : int(gInput.advanceDialogue) - 4;
+        gInput.advanceDialogue = 0;
+    }
     window->choice_954_ = choice;
     (window->*data_020f08b8[choiceKind])(choice);
 }

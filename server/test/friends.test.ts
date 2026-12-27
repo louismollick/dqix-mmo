@@ -59,6 +59,8 @@ function world() {
           !message ||
           message.type === "skip" ||
           message.type === "createHero" ||
+          message.type === "advance" ||
+          message.type === "choose" ||
           message.type === "invalidAction" ||
           message.type === "input" ||
           message.type === "heartbeat" ||

@@ -14,6 +14,7 @@ import { Rom } from "@dqix/rom/rom";
 import { Loader } from "@dqix/sound/load";
 import { ArtIndex } from "@dqix/wire/art";
 import type { Ghost } from "@dqix/wire/ghost";
+import type { DialogueAction } from "@dqix/wire/messages";
 import type { VideoWrites } from "@dqix/wire/stream";
 import { border, letter, smallLetter, WINDOW_TILES } from "@dqix/wire/tiles";
 import { readMap } from "./collection.ts";
@@ -142,7 +143,12 @@ export const BUTTONS = {
 };
 
 /** The buttons held (a sum of BUTTONS) and the pen on the lower screen. */
-export type Input = { buttons: number; week?: number; touch?: { x: number; y: number } | undefined };
+export type Input = {
+  buttons: number;
+  dialogue?: { action: DialogueAction; page: number; command: number };
+  week?: number;
+  touch?: { x: number; y: number } | undefined;
+};
 
 /** Firmware order: English, French, German, Italian, Spanish. */
 export type Language = 1 | 2 | 3 | 4 | 5;
@@ -419,6 +425,7 @@ export class Console {
     const pieces = this.#pieces();
     const metadata = new TextEncoder().encode(
       JSON.stringify({
+        answer: this.answer,
         sound: this.sound.state,
         origins: this.origins.ranges,
         modelSources: [...this.models.sources],
@@ -450,9 +457,10 @@ export class Console {
     for (const at of this.#pieces()) this.memory.fill(0, at, at + PIECE);
     const count = view.getUint32(8, true);
     const metadataAt = STATE_HEADER + count * (4 + PIECE);
-    const { sound, origins, modelSources, guests, textures } = JSON.parse(
+    const { sound, origins, modelSources, guests, textures, answer } = JSON.parse(
       new TextDecoder().decode(state.subarray(metadataAt, metadataAt + view.getUint32(12, true))),
     );
+    this.answer = answer;
     this.sound.state = sound;
     this.origins.ranges = origins;
     this.textures.restore(textures);
@@ -631,6 +639,17 @@ export class Console {
     return !!this.#program.sales && stock(this.view, SHOP, this.#program.sales, week);
   }
 
+  // Only one answer can be outstanding. The journal reproduces the receipt
+  // on the tick the handler actually accepts it, including in a Visit.
+  answer: DialogueAction | undefined;
+  get messagePage() {
+    return this.view.getUint32(this.game.gInput.value + 36, true);
+  }
+
+  set messagePage(value: number) {
+    this.view.setUint32(this.game.gInput.value + 36, value, true);
+  }
+
   /** Runs the game until it waits for the next frame. */
   frame(input: Input, advanceDialogue = false) {
     const at = this.game.gInput.value;
@@ -639,7 +658,8 @@ export class Console {
     this.view.setUint32(at + 12, input.touch ? 1 : 0, true);
     this.view.setUint32(at + 16, input.touch?.x ?? 0, true);
     this.view.setUint32(at + 20, input.touch?.y ?? 0, true);
-    this.view.setUint32(at + 32, Number(advanceDialogue), true);
+    this.view.setUint32(at + 32, input.dialogue?.command ?? Number(advanceDialogue), true);
+    this.view.setUint32(at + 40, input.dialogue?.page ?? 0, true);
     this.sound.frame();
     this.view.setUint32(at + 24, this.sound.playing, true);
     let isNew = false;
@@ -652,6 +672,7 @@ export class Console {
       this.#enter(isNew);
       isNew = false;
     } while (this.#next !== "frame");
+    if (input.dialogue && !this.view.getUint32(at + 32, true)) this.answer = input.dialogue.action;
     this.models.prune();
   }
 
