@@ -124,3 +124,48 @@ test("external sign-in cannot reuse a preview session database in either directi
     rmSync(root, { recursive: true });
   }
 });
+
+test("Clerk only accepts active sessions signed for this site and issuer", async () => {
+  const { Clerk } = await import("../src/clerk.ts");
+  const origin = "https://play.invalid";
+  const issuer = "https://clerk.play.invalid";
+  const key = `pk_live_${Buffer.from("clerk.play.invalid$").toString("base64url")}`;
+  expect((await identityProvider({ DQIX_ORIGIN: origin, CLERK_PUBLISHABLE_KEY: key }))?.provider).toBe(
+    "Clerk",
+  );
+  await expect(identityProvider({ DQIX_ORIGIN: origin, CLERK_PUBLISHABLE_KEY: "bad" })).rejects.toThrow(
+    "Clerk",
+  );
+  await expect(
+    identityProvider({ DQIX_ORIGIN: origin, CLERK_PUBLISHABLE_KEY: key, OIDC_ISSUER: issuer }),
+  ).rejects.toThrow("one sign-in provider");
+  const keys = await generateKeyPair("RS256");
+  const other = await generateKeyPair("RS256");
+  const login = new Clerk(origin, key, async () => keys.publicKey);
+  const now = Math.floor(Date.now() / 1000);
+  async function check(overrides = {}, signingKey = keys.privateKey) {
+    const jwt = await new SignJWT({
+      iss: issuer,
+      sub: "player",
+      sid: "session",
+      azp: origin,
+      nbf: now - 5,
+      exp: now + 60,
+      ...overrides,
+    })
+      .setProtectedHeader({ alg: "RS256" })
+      .sign(signingKey);
+    return login.subject(`Bearer ${jwt}`);
+  }
+  expect(await check()).toEqual({ issuer, subject: "player" });
+  expect(await check({}, other.privateKey)).toBeUndefined();
+  for (const fields of [
+    { iss: origin },
+    { azp: issuer },
+    { exp: now - 1 },
+    { nbf: now + 60 },
+    { sts: "pending" },
+    { sid: "" },
+  ])
+    expect(await check(fields)).toBeUndefined();
+});

@@ -67,9 +67,10 @@ export class Online {
   constructor(
     private readonly sockets: Map<string, Socket>,
     private readonly accounts: Accounts,
-    private readonly limit = 8,
+    private readonly limit?: number,
   ) {
-    if (!Number.isInteger(limit) || limit < 4 || limit > 8) throw new Error("Choose 4 to 8 seats");
+    if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 4))
+      throw new Error("Choose at least 4 seats");
     this.#friends = new Friends(accounts.db);
   }
 
@@ -129,6 +130,7 @@ export class Online {
   }
 
   admits(hero: string) {
+    if (this.limit === undefined) return true;
     const all = new Set([...this.sockets.keys(), hero]);
     const seats = this.accounts.db.query<{ hero: string }, [string]>(
       "SELECT hero FROM seats WHERE host=(SELECT host FROM seats WHERE hero=?)",

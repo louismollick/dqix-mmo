@@ -48,7 +48,10 @@ test("admission reserves every offline seat and permits takeovers at the limit",
   const accounts = new Accounts(openDatabase(":memory:"));
   try {
     const sockets = new Map<string, Socket>();
-    expect(() => new Online(sockets, accounts, 9)).toThrow("seats");
+    for (let i = 0; i < 9; i++) sockets.set(String(i), {} as Socket);
+    expect(new Online(sockets, accounts).admits("next")).toBe(true);
+    expect(new Online(sockets, accounts, 9).admits("next")).toBe(false);
+    sockets.clear();
     expect(() => new Online(sockets, accounts, 3)).toThrow("seats");
     const online = new Online(sockets, accounts, 4);
     const db = accounts.db;

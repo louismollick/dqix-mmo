@@ -1,6 +1,8 @@
 import * as oidc from "openid-client";
 import { type Accounts, SESSION_SECONDS } from "./accounts.ts";
 
+import { Clerk } from "./clerk.ts";
+
 const lifetime = 300;
 const binding = "__Host-login";
 const cookie = (value: string, seconds: number) =>
@@ -12,6 +14,11 @@ export function sessionCookie(token: string, seconds: number, secure: boolean) {
 
 export async function identityProvider(env: NodeJS.ProcessEnv) {
   const { DQIX_ORIGIN: origin, OIDC_ISSUER: issuer, OIDC_CLIENT_ID: id, OIDC_CLIENT_SECRET: secret } = env;
+  if (env.CLERK_PUBLISHABLE_KEY !== undefined) {
+    if (!origin?.startsWith("https://") || new URL(origin).origin !== origin || issuer || id || secret)
+      throw new Error("Set a canonical HTTPS DQIX_ORIGIN and choose just one sign-in provider");
+    return new Clerk(origin, env.CLERK_PUBLISHABLE_KEY);
+  }
   if (!origin && !issuer && !id && !secret) return;
   if (
     !origin?.startsWith("https://") ||

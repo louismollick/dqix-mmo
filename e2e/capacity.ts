@@ -14,15 +14,14 @@ import { DQIX_PARTY_SAVES, DQIX_ROM, Preview } from "./harness.ts";
 const args = Bun.argv.slice(2);
 const [players = 2, seconds = 15, hourly] = args.map(Number);
 if (
-  !Number.isInteger(players) ||
+  !Number.isSafeInteger(players) ||
   players < 1 ||
-  players > 8 ||
   !Number.isInteger(seconds) ||
   seconds < 1 ||
   (hourly !== undefined && (!Number.isFinite(hourly) || hourly < 0)) ||
   args.length > 3
 )
-  throw new Error("Usage: bun e2e/capacity.ts [players 1-8] [whole seconds] [machine USD/hour]");
+  throw new Error("Usage: bun e2e/capacity.ts [positive player count] [whole seconds] [machine USD/hour]");
 if (!DQIX_ROM || !DQIX_PARTY_SAVES) throw new Error("Set DQIX_ROM and DQIX_PARTY_SAVES");
 
 const bytes = readFileSync(DQIX_ROM);
