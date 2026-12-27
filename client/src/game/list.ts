@@ -61,14 +61,15 @@ export class ListCursor {
       }
       return;
     }
-    if (pressed & 2) return "back";
     const row = this.move?.row ?? list.cursor;
-    if (buttons === 1 && list.pick) {
-      if (!pressed || this.id) return "block";
+    // A held direction must not turn a confirm into a raw A on another row.
+    if (buttons & 1 && list.pick) {
+      if (!(pressed & 1) || this.id) return "block";
       this.blocked = list.revision;
       this.id = `${list.revision}_${crypto.randomUUID()}`;
       return { type: "pick", revision: list.revision, row, id: this.id };
     }
+    if (pressed & 2) return "back";
     const direction = [64, 128, 32, 16].indexOf(pressed);
     if (direction < 0) return;
     const next = list.rows[row]?.[2 + direction];

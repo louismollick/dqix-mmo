@@ -34,6 +34,19 @@ test("a burst moves relative to the predicted row and confirms once", () => {
   expect(c.input(2, 11)).toBe("back");
 });
 
+test("confirming before releasing the direction picks the displayed row", () => {
+  const c = new ListCursor();
+  c.show(list, 0, 1);
+  c.input(128, 1);
+  const pick = c.input(129, 2);
+  if (typeof pick !== "object") throw Error("missing pick");
+  expect(pick.row).toBe(1);
+  expect(c.input(1, 3)).toBe("block");
+  c.reply({ type: "actionReply", id: pick.id });
+  c.show({ ...list, revision: "abc-2" }, 3, 5);
+  expect(c.input(65, 4)).toBe("block");
+});
+
 test("paging, a new window, and unrecognized screens leave the native cursor alone", () => {
   const c = new ListCursor();
   c.show(list, 0, 1);
