@@ -4,6 +4,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Encoder } from "../packages/wire/src/stream.ts";
 import { loadProgram } from "../server/src/console.ts";
+import { Creation } from "../server/src/creation.ts";
 import { Game } from "../server/src/game.ts";
 import { reports } from "../server/src/moments.ts";
 import { shownBy } from "../server/src/picture.ts";
@@ -34,6 +35,11 @@ for (const name of names) {
     ? [...(await Visit.open(db, program, host)).seats.values()].find((g) => g.hero === hero)
     : await Game.open(db, program, hero, null);
   if (!game) throw Error("Missing seat");
+  if (game.creationRevision) {
+    console.log("Rendering the first creation page. See the JPEG for unconfirmed choices.");
+    // Match the initial page prepared by creationScreen.
+    await new Creation(game.console).press(0, 70);
+  }
   // A held menu normally sends an empty delta over the previous field.
   // A new renderer needs the full picture.
   const packet = new Encoder(program.art, () => {}).encode(
