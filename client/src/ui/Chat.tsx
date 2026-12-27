@@ -516,7 +516,10 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, over
   );
 
   const request = ask && (
-    <div className={`my-1 flex flex-wrap items-center gap-x-3 font-bold [&_button]:shrink-0 ${OVER_GAME}`}>
+    <div
+      key={ask.id}
+      className={`my-1 flex flex-wrap items-center gap-x-3 font-bold [&_button]:shrink-0 ${OVER_GAME}`}
+    >
       <span className="font-serif font-medium">{requestText(ask)}</span>
       <button type="button" className="text-grey" onClick={() => setSafety(ask.from)}>
         Safety
