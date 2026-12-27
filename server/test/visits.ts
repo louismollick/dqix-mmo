@@ -110,8 +110,8 @@ class Seat {
   menu: MenuState | null = null;
   battle: BattlePrompt | null = null;
   speech: Dialogue | undefined;
-  // In a Visit the merchant still uses the original controls.
-  purchase: { item: number; price: number; gold: number } | undefined;
+  purchase: { item: number; price: number; gold: number; request: MenuRequest; paid: boolean } | undefined;
+  retried = false;
   reward: { gold: number; xp: number; items: number[] } | undefined;
   offline = 0;
   next = 0;
@@ -138,6 +138,10 @@ class Seat {
       conversation: new Conversation(this.game.hero),
       closeMenuOnResume: !!this.game.console.fieldMenu,
       menus: new MenuChannel(this.game, (m) => {
+        if (m.type === "actionReply" && this.purchase?.request.id === m.id) {
+          assert.equal(m.reason, undefined);
+          this.purchase.paid = true;
+        }
         if (m.type === "battlePrompt") this.battle = m.prompt;
         else if ("state" in m) this.menu = m.state ?? null;
       }),
@@ -163,32 +167,49 @@ class Seat {
       });
       return send({ type: "submitTurn", id, revision: battle.revision, commands });
     }
+    if (menu?.menu.shop) {
+      assert.deepEqual(
+        menu.menu.members.map((m) => m.id),
+        [this.slot],
+      );
+      const { revision } = menu;
+      if (this.purchase?.paid) return send({ type: "menu", id, revision, action: { kind: "leaveShop" } });
+      if (!this.purchase) {
+        const row = menu.menu.shop.stock[this.slot];
+        assert(row && !row.slot);
+        const { item, price } = row;
+        const request: MenuRequest = {
+          type: "menu",
+          id,
+          revision,
+          action: { kind: "buy", item, count: 1, recipient: this.slot ? this.slot : "bag", equip: [] },
+        };
+        this.purchase = { item, price, gold: menu.menu.gold, request, paid: false };
+      } else this.retried = true;
+      // A reconnect retries the original action ID, even with a new offer.
+      return send(this.purchase.request);
+    }
     if (menu?.open) return send({ type: "menu", id, revision: menu.revision, action: { kind: "closeMenu" } });
     if (d?.waiting) {
       const revision = d.page.revision;
-      const option =
-        d.prompt?.cancel && !(this.purchase && this.purchase.gold === wallet(game).gold)
-          ? "cancel"
-          : d.prompt?.options[0]?.id;
+      const option = d.prompt?.cancel ? "cancel" : d.prompt?.options[0]?.id;
       if (option) return send({ type: "choose", id, revision, option });
       if (d.page.end === "next" || d.page.end === "close") return send({ type: "advance", id, revision });
     }
-    if (shop && this.slot === 0) {
-      if (tick === 24) return tap(right | down, 21);
+    if (shop && this.slot < 2) {
+      if (tick === 24) return tap(right | down, this.slot ? 16 : 21);
       if (tick < 85) {
         tap(right, 19);
         this.next = at + 85;
         return;
       }
-      if (!this.purchase && !ready(game)) return;
-      if (this.purchase && wallet(game).gold < this.purchase.gold) {
-        if (!ready(game)) tap(b);
-        return;
-      }
-      return tap(a);
+      if (!this.purchase && ready(game)) tap(a);
+      else if (this.purchase?.paid && !ready(game)) tap(b);
+      return;
     }
     if (!ready(game)) return tap(skillListOpen(game.console) || !rand(5) ? b : a);
     if (rest) return;
+    if (shop && this.slot === 2 && tick >= 190 && tick < 300) return tap(down, 20);
     const roll = rand(16);
     if (roll === 0 && menu && optional(this.slot, "X"))
       return send({ type: "menu", id, revision: menu.revision, action: { kind: "openMenu" } });
@@ -215,7 +236,12 @@ class Seat {
       this.rand = random(
         Math.imul(seed + Math.floor(tick / 3600), 7919) + Math.imul(tick * 4 + this.slot, 2654435761),
       );
-      if (!rest && (!shop || tick > 120) && !this.rand(60) && optional(this.slot, "drop")) {
+      if (
+        !rest &&
+        (!shop || (this.slot > 1 && tick > 120)) &&
+        !this.rand(60) &&
+        optional(this.slot, "drop")
+      ) {
         this.offline = tick + 30 + this.rand(180);
         stats.drops++;
         return;
@@ -299,15 +325,18 @@ async function run() {
         const { game, slot } = s;
         assert.equal(game.frame, (frames[slot] ?? 0) + tick + 1);
         assert(visit.seats.get(slot) === game && game.console.receiveParty);
-        if (shop && !slot) {
-          const c = game.console;
-          const root = c.game.shop_root();
-          if (root && !s.purchase) {
-            const item = c.view.getUint16(root + 0x848, true);
-            s.purchase = { item, price: c.game.shop_price(c.game.shop_item(item)), gold: wallet(game).gold };
-          }
+        // Lose the guest socket between commit and publication of the receipt.
+        if (slot === 1 && s.purchase && inputs[slot]?.menuId === s.purchase.request.id) {
+          assert.deepEqual(game.receipts.find(s.purchase.request.id), {
+            type: "actionReply",
+            id: s.purchase.request.id,
+          });
+          s.offline = tick + 60;
+          stats.drops++;
         }
         if (!s.offline) s.speech = publishPlayer(game, s.player, () => {})?.speech;
+        if (shop && game.console.game.shop_root() && !s.offline)
+          assert(s.menu?.menu.shop, "Missing browser shop");
         if (!ready(game) || s.offline || s.queue.length) field = false;
         if (readVitals(game.console, true)?.battle) {
           participants |= 1 << slot;
@@ -368,7 +397,13 @@ async function run() {
           participants = 0;
         }
         if (tick >= length) {
-          if (shop) assert(seats[0]?.purchase && balances[0]?.gold !== seats[0].purchase.gold, "No purchase");
+          if (shop) {
+            assert(seats[1]?.retried, "Guest did not retry the lost receipt");
+            for (const { slot, purchase } of seats.slice(0, 2)) {
+              assert(purchase?.paid, "No purchase receipt");
+              assert.equal(balances[slot]?.gold, purchase.gold - purchase.price);
+            }
+          }
           break;
         }
       }

@@ -11,7 +11,7 @@ export function merchant(
 ): Merchant | null {
   const { game, view } = c,
     s = game.shop_root();
-  if (!s || c.receiveParty) return null;
+  if (!s) return null;
   const half = (at: number) => view.getUint16(at, true);
   const owners = Array.from({ length: view.getUint32(s + 0x1030, true) }, (_, i) =>
     view.getInt32(s + 0x101c + 4 * i, true),
@@ -60,7 +60,7 @@ export function merchant(
 }
 
 export function trade(c: Console, menu: Menu | null, action: Trade): MenuRefusal | null {
-  if (!menu?.shop || c.receiveParty || !c.game.shop_root()) return "closed";
+  if (!menu?.shop || !c.game.shop_root()) return "closed";
   const { shop, members, gold } = menu;
   if (action.kind === "leaveShop") {
     c.game.shop_leave();

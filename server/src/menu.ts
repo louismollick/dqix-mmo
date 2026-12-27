@@ -97,7 +97,7 @@ export function readMenu(c: Console): Menu | null {
 }
 
 function menuAccess(c: Console) {
-  if (!c.receiveParty && !c.fieldMenu && c.game.shop_root()) return 32;
+  if (!c.fieldMenu && c.game.shop_root()) return 32;
   const access = c.game.field_menu();
   return (c.fieldMenu ? access & 16 && !c.fieldMenu.closing : access & 1) ? access : 0;
 }
