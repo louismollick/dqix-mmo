@@ -56,7 +56,7 @@ bun run e2e
 E2E_BROWSER=webkit bun run e2e
 ```
 
-Each scenario runs a separate loopback server and temporary database. The cases cover creation, solo combat, recovery, chat, a two-player Visit and phone controls. Both engines check that a damaged packet reconnects only the affected player. Recovery kills the server with a menu open, then tests the downloaded save in a second account. Set `E2E_SHOTS` to a private directory outside the checkout for local inspection. WebKit and phone-sized windows are useful compatibility checks. Test on hardware before drawing conclusions about phone performance.
+Each scenario runs a separate loopback server and temporary database. The cases cover creation, solo combat, recovery, chat, a two-player Visit and phone controls. Set `DQIX_QUESTS` to include the touch check for finishing and closing the last page of a conversation. Both engines check that a damaged packet reconnects only the affected player. Recovery kills the server with a menu open, then tests the downloaded save in a second account. Set `E2E_SHOTS` to a private directory outside the checkout for local inspection. WebKit and phone-sized windows are useful compatibility checks. Test on hardware before drawing conclusions about phone performance.
 
 The server sends changes to draws, model placements and animation times in one stream, with a full picture on reconnect. The browser reads models and clips from the local ROM, evaluates the joints and materials, and draws cached meshes on the GPU.
 

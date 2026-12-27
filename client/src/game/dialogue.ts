@@ -259,10 +259,9 @@ export class DialoguePlayer {
       if (row !== this.cursor) this.visible = -1;
       this.cursor = row;
     }
-    const count =
-      this.page.revision === this.answered && this.page.end === "close"
-        ? 0
-        : Math.max(0, Math.min(this.limit, Math.floor((now - this.start) / FRAME_MS)));
+    // The game still draws the last page for six ticks after accepting
+    // Close. Keep its text until the window goes away, or it flashes back.
+    const count = Math.max(0, Math.min(this.limit, Math.floor((now - this.start) / FRAME_MS)));
     if (count === this.visible) return false;
     this.visible = count;
     this.speech = {
