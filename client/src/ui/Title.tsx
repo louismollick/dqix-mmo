@@ -1,5 +1,9 @@
 import type { Tables } from "@dqix/rom/treasure";
+import { startSound } from "@dqix/sound/output";
+import worklet from "@dqix/sound/worklet?worker&url";
 import { useEffect, useRef } from "react";
+
+import type { Playback } from "../game/title";
 
 /** Keep the same background playing as sign-in gives way to the adventure log. */
 export function Title({ file, onTables }: { file: Blob; onTables: (tables: Tables) => void }) {
@@ -7,10 +11,40 @@ export function Title({ file, onTables }: { file: Blob; onTables: (tables: Table
   useEffect(() => {
     if (!ref.current) return;
     const worker = new Worker(new URL("../game/title.ts", import.meta.url), { type: "module" });
-    worker.onmessage = ({ data }: MessageEvent<Tables>) => onTables(data);
+    const { port1, port2 } = new MessageChannel();
+    const sound = startSound(worklet, port2).catch(() => null);
+    const resume = () => void sound.then((ctx) => ctx?.resume()).catch(() => {});
+    addEventListener("pointerdown", resume);
+    addEventListener("keydown", resume);
+    let stopped = false;
+    let animation = 0;
+    worker.onmessage = async ({ data }: MessageEvent<Tables | Playback>) => {
+      if (!("fps" in data)) return onTables(data);
+      const { first, last, fps } = data;
+      // A suspended phone must never let the picture run ahead of the sound.
+      const ctx = await sound;
+      const clock = () => ctx?.currentTime ?? performance.now() / 1000;
+      const start = clock();
+      let shown = first;
+      function tick() {
+        if (stopped) return;
+        const frame = Math.min(last, first + Math.floor((clock() - start) * fps));
+        if (shown !== frame) worker.postMessage(frame);
+        shown = frame;
+        if (frame < last) animation = requestAnimationFrame(tick);
+      }
+      tick();
+    };
     const canvas = ref.current.transferControlToOffscreen();
-    worker.postMessage({ file, canvas }, [canvas]);
-    return () => worker.terminate();
+    worker.postMessage({ file, canvas, sound: port1 }, [canvas, port1]);
+    return () => {
+      stopped = true;
+      cancelAnimationFrame(animation);
+      removeEventListener("pointerdown", resume);
+      removeEventListener("keydown", resume);
+      void sound.then((ctx) => ctx?.close());
+      worker.terminate();
+    };
   }, [file, onTables]);
   return (
     <div aria-hidden className="game h-full">
