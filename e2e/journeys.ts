@@ -56,7 +56,7 @@ test("create a named Hero and win the first battle with a story companion", asyn
   const { page } = p;
   await p.signIn(server.url, account.code);
   await page.getByRole("button", { name: "New Hero" }).click();
-  await p.until("character creation", async () => (await p.layout()) === "pages", 30);
+  await page.getByLabel("Character creation").waitFor();
   for (let i = 0; i < 7; i++) await p.press("a", 50);
   await p.press("b", 50);
   await p.press("a", 50);
@@ -109,6 +109,15 @@ for (const crash of ["before", "after"] as const)
     const p = await Player.open(browser, "create-reconnect", { hasTouch: true });
     const { page } = p;
     await p.signIn(server.url, account.code);
+    await page.evaluate(() => {
+      Worker.prototype.postMessage = new Proxy(Worker.prototype.postMessage, {
+        apply(post, worker, args) {
+          const [message] = args;
+          if (message.type === "input" && message.touch) document.body.dataset.pen = "sent";
+          return Reflect.apply(post, worker, args);
+        },
+      });
+    });
     const sent: string[] = [];
     page.on("websocket", (socket) =>
       socket.on("framesent", ({ payload }) => {
@@ -120,9 +129,12 @@ for (const crash of ["before", "after"] as const)
     );
     const worker = page.waitForEvent("worker");
     await page.getByRole("button", { name: "New Hero" }).click();
-    await p.until("character creation", async () => (await p.layout()) === "pages", 30);
-    for (let i = 0; i < 8; i++) await p.press("a", 50);
-    await page.touchscreen.tap(1178, 475);
+    await page.getByLabel("Character creation").waitFor();
+    const tap = (button: string) => page.locator(`[data-button=${button}]`).tap();
+    for (let i = 0; i < 8; i++) await tap("a");
+    await page.touchscreen.tap(880, 340);
+    expect(await page.locator("body").getAttribute("data-pen")).toBeNull();
+    await tap("start");
     await page.waitForTimeout(100);
     // Drop the request or suppress its reply. The next worker has a clean socket.
     await (await worker).evaluate((when) => {
@@ -135,7 +147,7 @@ for (const crash of ["before", "after"] as const)
         send.call(this, data);
       };
     }, crash);
-    await p.press("a", 100);
+    await tap("a");
     const committed = async () => !!server.accounts.list(account.id)[0]?.summary;
     if (crash === "after") await p.until("creation commit", committed, 10);
     await server.crash();
@@ -161,7 +173,7 @@ test("stale creation reloads the scene and Back leaves the first page", async ()
   const sockets = gameSockets(p);
   const worker = page.waitForEvent("worker");
   await page.getByRole("button", { name: "New Hero" }).click();
-  await p.until("character creation", async () => (await p.layout()) === "pages", 30);
+  await page.getByLabel("Character creation").waitFor();
   for (let i = 0; i < 8; i++) await p.press("a", 50);
   await page.mouse.click(1178, 475);
   await (await worker).evaluate(() => {
@@ -192,10 +204,10 @@ test("walk, open and close the menu, fight and return to the field", async () =>
   await p.until("movement", async () => (await p.place()) !== start, 5);
   await p.shot("walk");
   await p.press("x");
-  await p.page.locator("[data-touch-layout=menu]").waitFor();
+  await p.page.locator("[data-menu]").waitFor();
   await p.shot("menu");
   await p.press("b");
-  await p.page.locator("[data-touch-layout=field]").waitFor();
+  await p.page.locator(".game:not([data-menu])").waitFor();
   await p.findBattle();
   await p.confirmUntil(() => p.vitals().locator(".pc.on").isVisible(), 30);
   await p.shot("commands");
@@ -234,8 +246,8 @@ test("save and return to the field after a reload and a crash with a menu open",
 
   // The browser drops its selection on disconnect. The server closes
   // the hidden menu on resume, including when restoring from the journal.
-  const menu = page.locator("[data-touch-layout=menu]");
-  const field = page.locator("[data-touch-layout=field]");
+  const menu = page.locator("[data-menu]");
+  const field = page.locator(".game:not([data-menu])");
   const openMenu = async () => {
     await p.press("x");
     await menu.waitFor();
@@ -506,8 +518,14 @@ test("use phone controls and rotate with a menu open", async () => {
   await page.mouse.up();
   await p.until("short stick flick", async () => right, 2);
   await p.shot("field");
+  const boxes = () =>
+    page
+      .locator(".game > canvas:first-child, .stick-rest, [data-button]")
+      .evaluateAll((elements) => elements.map((el) => el.getBoundingClientRect().toJSON()));
+  const fieldBoxes = await boxes();
+  expect(fieldBoxes).toHaveLength(10);
   await tap("x");
-  await page.locator("[data-touch-layout=menu]").waitFor();
+  await page.locator("[data-menu]").waitFor();
   await page.waitForTimeout(350); // Let the menu finish opening before inspecting its layout.
   const checkMenu = async () => {
     expect(await p.vitals().isVisible()).toBe(true);
@@ -515,20 +533,19 @@ test("use phone controls and rotate with a menu open", async () => {
     expect(await page.getByRole("button", { name: "Chat", exact: true }).isVisible()).toBe(false);
     expect(await page.getByRole("button", { name: "Controls", exact: true }).isVisible()).toBe(false);
     expect(
-      await page.locator(".game").evaluate((game) => {
-        const canvas = game.querySelector("canvas");
-        const pad = game.querySelector<HTMLElement>(".touch-controls");
-        return canvas && pad && canvas.offsetHeight <= pad.offsetTop && pad.offsetHeight > 0;
-      }),
+      await page
+        .locator(".game > canvas:first-child")
+        .evaluate((el) => el.clientHeight === el.parentElement?.clientHeight),
     ).toBe(true);
   };
   await checkMenu();
+  expect(await boxes()).toEqual(fieldBoxes);
   await p.shot("menu");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForFunction(() => document.querySelector(".game")?.clientWidth === 844);
   await checkMenu();
   await p.shot("portrait");
-  for (const key of ["a", "b", "x", "y", "l", "r"]) {
+  for (const key of ["a", "b", "x", "y", "l", "r", "start", "select"]) {
     const button = page.locator(`[data-button=${key}]`);
     await button.tap({ trial: true });
     expect(
@@ -557,13 +574,13 @@ test("use phone controls and rotate with a menu open", async () => {
   const restored = performance.now();
   expect(await offline.isVisible()).toBe(true);
   // Reconnection restores the field. The rotated controls must still open and close X.
-  await page.waitForFunction(() => document.querySelector(".game[data-touch-layout=field] .minimap"));
+  await page.waitForFunction(() => document.querySelector(".game:not([data-menu]) .minimap"));
   const fieldMs = performance.now() - restored;
   await tap("x");
-  await page.waitForFunction(() => document.querySelector(".game[data-touch-layout=menu] .minimap"));
+  await page.waitForFunction(() => document.querySelector(".game[data-menu] .minimap"));
   const menuMs = performance.now() - restored;
   await tap("b");
-  await page.waitForFunction(() => document.querySelector(".game[data-touch-layout=field]"));
+  await page.waitForFunction(() => document.querySelector(".game:not([data-menu])"));
   await p.until("field after rotation", () => p.inField(), 10);
   expect((await p.place()) === spot).toBe(true);
   console.log(

@@ -54,15 +54,10 @@ export function NameTab({ children }: { children: ReactNode }) {
   return <span className={NAME_TAB}>{children}</span>;
 }
 
-/**
- * A window over the game's title screen (GameView's `title`), in the middle,
- * scrolling when taller than the screen (its top still reachable). `turned`:
- * on a phone held upright, drawn turned with the game's page (styles.css
- * .turns); else upright, for a window to type in (iOS's keyboard stays upright).
- */
-export function TitleWindow({ turned, children }: { turned: boolean; children: ReactNode }) {
+/** Centre a title window, keeping the top reachable when it overflows. */
+export function TitleWindow({ children }: { children: ReactNode }) {
   return (
-    <div className={`${turned ? "turns" : ""} fixed inset-0 overflow-y-auto bg-black/35`}>
+    <div className="fixed inset-0 overflow-y-auto bg-black/35">
       <div className="grid min-h-full place-items-center p-4">{children}</div>
     </div>
   );

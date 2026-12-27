@@ -143,9 +143,9 @@ export function Heroes({
         <CollectionPage tables={tables} hero={collection} onClose={() => showCollection(undefined)} />
       </div>
     );
-  if (!heroes && !failed) return <TitleWindow turned>{null}</TitleWindow>;
+  if (!heroes && !failed) return <TitleWindow>{null}</TitleWindow>;
   return (
-    <TitleWindow turned>
+    <TitleWindow>
       <div className="heroes grid w-[min(520px,100%)] gap-3 transition-opacity duration-200 starting:opacity-0">
         <div
           className={`win relative mt-[19px] bg-fill-solid! pr-2 pt-4 pb-2 ${failed ? "menu-inset" : "pl-2"}`}

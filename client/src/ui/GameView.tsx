@@ -114,7 +114,6 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
       }
     }
     let closed = false;
-    let directTouch = false;
     let opening: Opening | undefined;
     const skipKeys = openingKeys();
     const translation = typeof bootLanguage === "string" ? bootLanguage.slice(5) : null;
@@ -136,7 +135,6 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
         failures.current = 0;
         badStart.current = false;
         opening = m.skip;
-        directTouch = !!(m.creating || m.dialogue);
         setAsking((stage) => (stage === m.skip ? stage : undefined));
         setMessage("");
         const dpr = devicePixelRatio;
@@ -201,15 +199,16 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
       return { x: (p.x - rect.x) / rect.w, y: (p.y - rect.y) / rect.h };
     };
     canvas.onpointerdown = (e) => {
-      if ((e.pointerType === "touch" && !directTouch) || e.button !== 0) return;
+      if (e.pointerType !== "mouse" || e.button !== 0) return;
       canvas.setPointerCapture(e.pointerId);
       pointer = position(e);
       send(last);
     };
     canvas.onpointermove = (e) => {
-      if (canvas.hasPointerCapture(e.pointerId)) pointer = position(e);
+      if (e.pointerType === "mouse" && canvas.hasPointerCapture(e.pointerId)) pointer = position(e);
     };
-    canvas.onlostpointercapture = () => {
+    canvas.onlostpointercapture = (e) => {
+      if (e.pointerType !== "mouse") return;
       pointer = undefined;
       send(last);
     };
@@ -289,11 +288,15 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
   return (
     <div
       className="game relative h-full overflow-hidden [--map-size:min(clamp(112px,11vw,210px),22vmin)]"
-      data-touch-layout={hud?.layout ?? "field"}
       data-menu={menu || undefined}
       data-party-command={hud?.partyCommand}
     >
-      <canvas key={`surface-${attempt}`} ref={surface} className="block h-full w-full" />
+      <canvas
+        key={`surface-${attempt}`}
+        ref={surface}
+        aria-label={hud?.creating ? "Character creation" : "Game"}
+        className="block h-full w-full"
+      />
       {typeof bootLanguage === "string" && !message && !asking && !controls && (
         <Reader
           reader={reader}

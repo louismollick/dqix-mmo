@@ -150,6 +150,10 @@
     -webkit-user-select: none;
     -webkit-touch-callout: none;
   }
+  /* Leave room for HP and MP beside the full-height menu. */
+  [data-menu] .hud-tl {
+    --hud-side: 144px;
+  }
   .game :is(input, textarea) {
     user-select: text;
     -webkit-user-select: text;
@@ -159,16 +163,15 @@
     font-size: max(16px, 1em); /* (unlayered: over the utilities' text sizes) */
   }
 }
-/*
- * A phone held upright: the game's page turned a quarter clockwise, landscape
- * when the phone is turned sideways, rotation lock or not (ui/turn.ts has the
- * same query, and turns points and boxes into the page's pixels). Our windows
- * over it outside its page (.turns: the Hero list, the Controls panel) turn
- * the same way, to read as the game is held; the ones for typing stay
- * upright, as iOS's keyboard does (the sign-in, the open chat on a phone).
- */
+/* Safari's default viewport excludes the notch and home indicator.
+ * Top-layer dialogs and portals outside #root need their own turn. */
+@media (pointer: coarse) {
+  #root {
+    height: 100dvh;
+  }
+}
 @media (orientation: portrait) and (pointer: coarse) and (max-width: 540px) {
-  .game,
+  #root,
   .turns {
     position: fixed;
     top: 0;
@@ -178,9 +181,33 @@
     transform-origin: 0 0;
     transform: rotate(90deg);
   }
-  /* A finger scrolls a turned window across the screen: touch-action's axes are the screen's. */
+  #root:has(.landing) {
+    overflow: auto;
+  }
   .turns {
-    touch-action: pan-x;
+    touch-action: auto;
+  }
+  .landing dialog[open] {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    width: min(410px, 92dvh);
+    max-width: none;
+    max-height: 92vw;
+    transform: rotate(90deg);
+  }
+  /* The keyboard stays upright. Anchor the active row by its bottom left
+   * corner in screen coordinates, then undo the page turn. */
+  .typing:focus-within {
+    position: fixed;
+    z-index: 60;
+    inset: 100% auto auto var(--keyboard-top, 100dvh);
+    transform-origin: 0 0;
+    transform: rotate(-90deg) translateY(-100%);
+    width: 100vw;
+    margin: 0;
+    padding: 10px 16px;
+    background: #000;
   }
 }
 
@@ -188,10 +215,10 @@
  * Below a full party (195px), make room for L beside the resting stick.
  * Keep the whole stick area and the stick under a moving thumb unchanged. */
 @media (max-height: 389px), (max-width: 389px) {
-  [data-touch-layout="field"] [data-button="l"] {
+  [data-button="l"] {
     bottom: calc(100% - 232px);
   }
-  [data-touch-layout="field"] .stick-rest {
+  .stick-rest {
     left: 70px;
     bottom: clamp(6px, 100dvmin - 286px, 48px);
     transform-origin: bottom left;
@@ -203,45 +230,6 @@
 [data-menu] :is(.minimap, .place, .reader-book) {
   visibility: hidden;
   transition: none;
-}
-
-/* Keep menu windows and the entire touch pad in separate rows. Resizing the
- * canvas also keeps the renderer and its pointer coordinates in agreement. */
-:is([data-touch-layout="menu"], [data-touch-layout="pages"]):has(.touch-controls) {
-  &[data-menu] > canvas:first-child {
-    height: calc(100% - 64px);
-  }
-  .touch-controls {
-    top: auto;
-    height: 64px;
-    display: flex;
-    flex-direction: row-reverse;
-    align-items: center;
-    gap: 12px;
-    padding: 0 16px;
-    overflow: hidden;
-  }
-  .stick-area {
-    height: 100%;
-  }
-  .stick-rest {
-    left: 48px;
-    bottom: 50%;
-    transform: translateY(50%) scale(0.44);
-  }
-  [data-button] {
-    position: relative; /* above the stick's touch area */
-    inset: auto;
-    width: 46px;
-    height: 46px;
-  }
-  [data-button="r"] {
-    order: 1;
-  }
-  [data-button="l"] {
-    order: 2;
-    margin-right: auto;
-  }
 }
 
 /* A short window with a keyboard still needs the entire button guide. */

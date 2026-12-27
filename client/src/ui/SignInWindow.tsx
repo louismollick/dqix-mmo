@@ -24,6 +24,8 @@ const LOOK = {
     borderRadius: "6px",
   },
   elements: {
+    modalBackdrop: "turns",
+    formFieldRow: "typing",
     cardBox: "win relative mt-[19px] w-[360px] max-w-[calc(100vw-32px)] overflow-visible bg-fill-solid!",
     // (static: the name tab sits on the cardBox's edge, not the card's)
     card: "static gap-5 rounded-none border-0 bg-transparent px-5 pt-6 pb-3 shadow-none",
@@ -116,7 +118,7 @@ function Login({ landing, done }: Props) {
     return landing ? (
       status
     ) : (
-      <TitleWindow turned={false}>
+      <TitleWindow>
         <div className="win p-5">{status}</div>
       </TitleWindow>
     );
@@ -133,7 +135,7 @@ function Login({ landing, done }: Props) {
       </SignInButton>
     );
   return (
-    <TitleWindow turned={false}>
+    <TitleWindow>
       <SignIn
         routing="hash"
         withSignUp
