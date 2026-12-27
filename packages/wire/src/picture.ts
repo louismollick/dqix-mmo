@@ -40,6 +40,17 @@ export type NativeList = {
 
 /** What the game is doing, for the client to lay its two screens out on one. */
 export type Scene = {
+  screen:
+    | "field"
+    | "menu"
+    | "shop"
+    | "dialogue"
+    | "battle"
+    | "cutscene"
+    | "pages"
+    | "upper"
+    | "lower"
+    | "stacked";
   /** Restored games keep their boot language even when the preference changes. */
   english?: boolean;
   skip?: Opening;

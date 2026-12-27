@@ -10,7 +10,7 @@ const view: Shown = {
   memory: new Uint8Array(0x07000800),
   drawing: new Uint32Array(),
   drawingNumber: 0,
-  scene: { place: 1, map: "", overlays: [] },
+  scene: { screen: "field" as const, place: 1, map: "", overlays: [] },
   movie: null,
 };
 
