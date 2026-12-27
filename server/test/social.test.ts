@@ -376,7 +376,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       b.send({ type: "chat", room: after.room, text: "late private message" });
       await b.wait((e) => e.type === "notice" && e.text.includes("wasn’t sent"));
       expect(b.events).toContainEqual({ type: "notice", text: "This turn has changed." });
-      expect(b.events).toContainEqual({ type: "notice", text: "You’re no longer in this Visit." });
+      expect(b.events.filter((e) => e.type === "notice")).toHaveLength(2);
       expect(b.events.some((e) => e.type === "line")).toBe(false);
       await b.wait((e) => e.type === "roster" && e.visit.length === 0);
       await a.wait((e) => e.type === "roster" && e.visit.length === 0);

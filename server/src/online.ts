@@ -400,7 +400,7 @@ export class Online {
 
   #leave(socket: Socket) {
     const group = socket.data.visit;
-    if (!group) return notice(socket, "You’re no longer in this Visit.");
+    if (!group) return;
     const games = [...group.seats.values()];
     const host = group.host === socket.data.game;
     const leaving = [...group.seats].filter(([slot, g]) => slot && (host || g === socket.data.game));
