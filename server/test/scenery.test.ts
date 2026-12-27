@@ -20,7 +20,7 @@ test.skipIf(!DQIX_ROM)("unflagged meshes draw without changing the model matrix"
           if (mesh.slot !== -1 || mesh.scale) throw Error("Unexpected matrix change");
           checked++;
         }
-  expect(checked).toBe(56164);
+  expect(checked).toBe(56175);
 });
 
 test("the story digest detects a wrong vertex and a missing sprite", () => {
