@@ -440,15 +440,13 @@ test("use phone controls and rotate with a menu open", async () => {
   const { page } = p;
   await p.signIn(server.url, server.account("f0").code);
   await page.getByRole("button", { name: "Play", exact: true }).tap();
-  const tap = (key: string) => page.locator(`[data-button=${key}]`).tap();
+  const tap = (key: string) => page.locator(`[data-button=${key}]`).tap({ timeout: 5000 });
   await p.until(
     "field",
     () => p.inField(),
-    45,
-    async () => {
-      await tap("a");
-      await page.waitForTimeout(400);
-    },
+    20,
+    () => tap("a"),
+    400,
   );
   await page.waitForTimeout(1200);
   const start = await p.place();

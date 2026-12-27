@@ -177,14 +177,44 @@ export class Player {
     await this.page.waitForTimeout(pause);
   }
 
-  async until(what: string, done: () => Promise<boolean>, seconds: number, act?: () => Promise<unknown>) {
-    const end = Date.now() + seconds * 1000;
-    while (!(await done())) {
-      if (Date.now() > end) {
-        await this.shot("stuck");
-        throw new Error(`${this.name}: no ${what} within ${seconds} s`);
+  async until(
+    what: string,
+    done: () => Promise<boolean>,
+    seconds: number,
+    act?: () => Promise<unknown>,
+    pause = act ? 0 : 100,
+  ) {
+    // A Playwright call can itself stall. Bound both halves of the loop,
+    // and report which one was outstanding if the deadline expires.
+    let phase = "checking the page";
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`Timed out after ${seconds}s`)), seconds * 1000);
+    });
+    try {
+      while (!(await Promise.race([done(), deadline]))) {
+        if (act) {
+          phase = "sending input";
+          await Promise.race([act(), deadline]);
+        }
+        if (pause) {
+          phase = "waiting for the next check";
+          await Promise.race([this.page.waitForTimeout(pause), deadline]);
+        }
+        phase = "checking the page";
       }
-      await (act?.() ?? this.page.waitForTimeout(100));
+    } catch (cause) {
+      const dir = E2E_SHOTS ?? mkdtempSync(join(tmpdir(), "dqix-stuck-"));
+      const path = join(dir, `${this.name}-stuck.png`);
+      const shot = await this.page.screenshot({ path, timeout: 3000 }).then(
+        () => path,
+        () => "screenshot unavailable",
+      );
+      throw new Error(`${this.name} failed to reach ${what} within ${seconds}s while ${phase} (${shot})`, {
+        cause,
+      });
+    } finally {
+      clearTimeout(timer);
     }
   }
   confirmUntil(done: () => Promise<boolean>, seconds: number) {
