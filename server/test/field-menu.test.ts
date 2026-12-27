@@ -464,7 +464,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)("a cursed piece locks its slot after e
   expect(applyMenu(c, { kind: "cast", member: hero.id, action: spell.id, target: owner.id })).toBeNull();
   compareRoute(c, native, [x, right, a, a, right, down, down, down, a, down, down, a, 0, 0, ...repeat(b, 9)]);
   sameProgress(c, native);
-  expect((menu(c).members[2]?.statusFlags ?? 4) & 4).toBe(0);
+  expect(c.view.getUint32(status(c, owner.id), true) & 4).toBe(0);
 });
 
 test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
@@ -712,7 +712,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       sameProgress(c, native);
       const after = menu(c);
       if (!result) expect(after.members[caster]?.mp).toBe(owner.mp - spell.cost);
-      if (setup === "poison") expect(after.members[target]?.statusFlags).toBe(0);
+      if (setup === "poison") expect(c.view.getUint32(status(c, recipient.id), true)).toBe(0);
       if (setup === "dead") expect(after.members[target]?.hp).toBeGreaterThan(0);
     };
     cast(0, 1, 0);
@@ -737,7 +737,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       expect(applyMenu(c, { kind: "use", from, target: hero.id })).toBeNull();
       compareRoute(c, native, [x, a, a, ...(bag ? [up, up, a, right] : [down, a, down]), a, a, a, ...done]);
       sameProgress(c, native);
-      if (bag) expect(menu(c).members[0]?.statusFlags).toBe(0);
+      if (bag) expect(c.view.getUint32(status(c, hero.id), true)).toBe(0);
       else expect(menu(c).members[0]?.hp).toBeGreaterThan(hero.hp);
     }
     for (const index of [97, 98]) {

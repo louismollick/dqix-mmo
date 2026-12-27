@@ -21,7 +21,7 @@ type Fit = { size: number; base: number };
  * A drawn letter, CELL's dots times the scale: for each pixel how much of it the letter covers, and how much
  * the letter with an outline does, 0 to 255 each.
  */
-export type Drawn = { width: number; height: number; cover: Uint8Array };
+type Drawn = { width: number; height: number; cover: Uint8Array };
 
 /** From this size on, in pixels, browsers draw letters as shapes. */
 const LARGE = 260;

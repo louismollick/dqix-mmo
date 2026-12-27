@@ -28,7 +28,7 @@ export type BattleMove = {
   gold?: number;
   disabled?: "equipment" | "mp" | "gold" | "target" | "charge";
 };
-export type BattleMember = MemberVitals & {
+type BattleMember = MemberVitals & {
   colour: number;
   control: "manual" | "remote" | "absent" | "ai" | "forced" | "incapacitated";
   attack: BattleMove | undefined;
@@ -40,7 +40,7 @@ export type BattleMember = MemberVitals & {
   spell: number;
   ability: number;
 };
-export type Enemy = {
+type Enemy = {
   id: number;
   slot: number;
   group: number;

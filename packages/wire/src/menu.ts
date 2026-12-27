@@ -2,7 +2,7 @@ import type { MemberVitals } from "./vitals.ts";
 
 export const slots = ["weapon", "shield", "torso", "legs", "head", "arms", "feet", "accessory"] as const;
 export type Slot = (typeof slots)[number];
-export type Tactic = 0 | 1 | 2 | 3 | 4 | 5;
+type Tactic = 0 | 1 | 2 | 3 | 4 | 5;
 export type Row = "front" | "back";
 type Stats = Record<
   | "strength"
@@ -27,15 +27,12 @@ type Item = {
   use: ({ party: boolean } & Targets) | null;
   discardable: boolean;
   confirmTwice: boolean;
-  keepWhenOrganising: boolean;
 };
 export type Member = MemberVitals & {
   selectable: boolean;
   appearance: number;
   colour: number;
   held: (Item & { index: number })[];
-  base: Stats;
-  seeds: Stats;
   total: Stats & Preview;
   female: boolean;
   style: number;
@@ -50,8 +47,6 @@ export type Member = MemberVitals & {
   }[];
   abilities: (number[] | null)[];
   traits: (number[] | null)[];
-  statusFlags: number;
-  reachable: boolean;
   actions: (Targets & {
     id: number;
     cost: number;
@@ -88,8 +83,6 @@ export type Menu = {
   gold: number;
   members: Member[];
   bag: (Stack & Item)[];
-  bagCapacity: number;
-  important: Stack[];
   wardrobe: {
     slot: Slot;
     capacity: number;
@@ -102,7 +95,6 @@ export type Menu = {
     })[];
   }[];
   tactics: { id: Tactic; gameString: number }[];
-  rows: readonly Row[];
   maps: boolean;
   records: boolean;
   skills: boolean;
