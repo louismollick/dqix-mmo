@@ -2,7 +2,11 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ArtReader } from "@dqix/wire/art";
+import type { MenuRequest, MenuUpdate } from "@dqix/wire/menu";
+import type { ActionReply } from "@dqix/wire/messages";
 import { Decoder, Encoder } from "@dqix/wire/stream";
+import { BrowserMenu } from "../../client/src/game/field-menu.ts";
+import { readGlyphs } from "../../client/src/render/fonts.ts";
 import { Accounts, openDatabase } from "../src/accounts.ts";
 import { BUTTONS, Console, type Input, loadProgram, type Program } from "../src/console.ts";
 import { Game } from "../src/game.ts";
@@ -15,6 +19,7 @@ import {
   readMenu,
   submitMenu,
 } from "../src/menu.ts";
+import { MenuChannel } from "../src/menu-channel.ts";
 import { Party } from "../src/party.ts";
 import { shownBy } from "../src/picture.ts";
 import { SLOT } from "../src/save.ts";
@@ -782,6 +787,37 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       expect(guest.receipts.find("first")?.reason).toBe("closed");
       expect(guest.receipts.find("second")?.reason).toBe("busy");
       expect(menu(c).members.find((m) => m.hero)).toEqual(hero);
+      const seat = resumed.seats.get(1);
+      if (!seat) throw Error("Missing guest");
+      const events: (ActionReply | MenuUpdate)[] = [];
+      const socket = new MenuChannel(seat, (m) => events.push(m));
+      socket.publish(resumed.room);
+      function tick() {
+        resumed.advance([idle, socket.input(idle, resumed.room)]);
+        socket.publish(resumed.room);
+      }
+      function request(id: string, action: MenuRequest["action"], revision = events.at(-1)?.state?.revision) {
+        if (!revision) throw Error("No revision");
+        socket.receive({ type: "menu", action, id, revision });
+      }
+      request("open", { kind: "openMenu" });
+      for (let i = 0; i < 60 && !c.fieldMenu?.ready; i++) tick();
+      const revision = events.at(-1)?.state?.revision;
+      request("held", cast.menu);
+      tick();
+      expect(c.fieldMenu?.waiting).toBe(1);
+      request("blocked", cast.menu, revision);
+      request("close", { kind: "closeMenu" }, revision);
+      for (let i = 0; i < 180 && c.fieldMenu; i++) tick();
+      expect(seat.receipts.find("held")?.reason).toBe("closed");
+      expect(seat.receipts.find("blocked")?.reason).toBe("busy");
+      expect(seat.receipts.find("close")?.state?.open).toBeFalse();
+      expect(menu(c).members.find((m) => m.hero)).toEqual(hero);
+      request("blocked", cast.menu, revision);
+      expect(events.at(-1)).toMatchObject({ reason: "busy" });
+      request("stale", cast.menu, revision);
+      tick();
+      expect(events.at(-1)).toMatchObject({ reason: "stale" });
       expect(applyMenu(c, cast.menu, (input) => resumed.advance([idle, input]))).toBeNull();
       expect(menu(c).members.find((m) => m.hero)?.mp).toBe(hero.mp - spell.cost);
       const replayed = await Visit.open(accounts.db, program, host.hero);
@@ -795,4 +831,127 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     }
   },
   60000,
+);
+
+test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
+  "browser selections produce the same portable save as buttons, including paging and cursor choices",
+  () => {
+    const program = loadProgram(DQIX_ROM, "");
+    const { rom } = program;
+    const glyphs = readGlyphs(rom.file("data/pack_lv5/fi_s7.bin"), rom.file("data/pack_lv5/fd_s7.bin"));
+    const start = field(program, DQIX_BASE_SAVE);
+    const original = menu(start);
+    const routes: [MenuAction["kind"], number[]][] = [
+      ["setLineup", [...tactics, right, a, ...close]],
+      ["setTactics", [...tactics, down, a, down, a, ...close]],
+      ["equip", equipmentRoute(0, 0, 0)],
+      ["unequip", equipmentRoute(1, 0, -1)],
+      ["cast", [x, right, a, a, down, a, a, 0, 0, ...repeat(b, 9)]],
+      ["healAll", [x, right, up, a, a, ...repeat(0, 12), a, b, b, b]],
+      ["use", [x, a, a, down, a, down, a, a, a, 0, 0, ...repeat(b, 9)]],
+      ["transfer", [x, a, a, down, a, down, a, down, a, a, down, a, 0, 0, ...repeat(b, 7)]],
+      ["discard", [x, a, a, down, a, down, a, down, down, a, 0, a, 0, 0, ...repeat(b, 7)]],
+      ["organise", [x, a, a, up, a, a, 0, a, 0, 0, ...repeat(b, 7)]],
+    ];
+    for (const [kind, path] of routes) {
+      const outbound: MenuRequest[] = [];
+      const ui = new BrowserMenu(
+        rom,
+        { family: "Test", weight: 600, glyphs },
+        (m) => outbound.push(m),
+        () => {},
+      );
+      const state = { menu: original, open: false, language: 1, revision: crypto.randomUUID() };
+      ui.receive({ type: "menuState", state });
+      for (const buttons of path) {
+        if (!buttons) continue;
+        ui.input(buttons);
+        ui.input(0);
+        const first = outbound[0];
+        if (first?.action.kind === "openMenu") {
+          outbound.shift();
+          ui.receive({
+            type: "actionReply",
+            id: first.id,
+            state: { ...state, open: true, revision: crypto.randomUUID() },
+          });
+        }
+        if (outbound.length) break;
+      }
+      const action = outbound[0]?.action;
+      expect(action?.kind, kind).toBe(kind);
+      if (!action || action.kind === "closeMenu" || action.kind === "openMenu") throw Error("Missing choice");
+      const actual = start.copy(),
+        native = start.copy();
+      expect(applyMenu(actual, action), kind).toBeNull();
+      compareRoute(actual, native, path);
+      sameProgress(actual, native);
+    }
+    for (const language of [1, 2, 3, 4, 5]) {
+      const outbound: MenuRequest[] = [];
+      const ui = new BrowserMenu(
+        rom,
+        { family: "Test", weight: 600, glyphs },
+        (m) => outbound.push(m),
+        () => {},
+      );
+      ui.receive({
+        type: "menuState",
+        state: { menu: original, open: false, language, revision: crypto.randomUUID() },
+      });
+      ui.input(0, { x: 226, y: 24 });
+      ui.input(0);
+      expect(ui.page).toBe("root");
+      expect(ui.picture?.letters.length).toBeGreaterThan(30);
+      for (const key of [a, a, up, up, a, right, a, b, b, b, b, b]) {
+        ui.input(key);
+        ui.input(0);
+      }
+      expect(ui.active).toBeFalse();
+      expect(outbound).toHaveLength(1);
+      const open = outbound[0];
+      if (!open) throw Error("No request");
+      ui.receive({
+        type: "actionReply",
+        id: open.id,
+        state: { menu: original, open: true, language, revision: crypto.randomUUID() },
+      });
+      expect(outbound[1]?.action.kind).toBe("closeMenu");
+    }
+  },
+  60000,
+);
+
+test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
+  "native handovers stop on the original pages, including the teleport list",
+  () => {
+    const start = field(loadProgram(DQIX_ROM, ""), DQIX_BASE_SAVE);
+    const member = menu(start).members[0],
+      spell = member?.actions[0],
+      item = member?.held[0];
+    if (!member || !spell || !item) throw Error("Missing owner");
+    const choices: [MenuAction, number][] = [
+      [{ kind: "nativePage", page: "records" }, 43],
+      [{ kind: "nativePage", page: "important" }, 10],
+      [{ kind: "nativePage", page: "maps" }, 43],
+      [{ kind: "nativePage", page: "skills" }, 31],
+      [{ kind: "nativePage", page: "tricks" }, 33],
+      [{ kind: "nativePage", page: "volume" }, 35],
+      [{ kind: "nativePage", page: "save" }, 36],
+      [{ kind: "nativeSpell", member: member.id, action: spell.id }, 20],
+      [{ kind: "nativeItem", from: { member: member.id, index: 0, item: item.item } }, 6],
+    ];
+    for (const [action, page] of choices) {
+      const c = start.copy();
+      c.frame(openMenu);
+      for (let i = 0; i < 60 && !c.fieldMenu?.ready; i++) c.frame(idle);
+      const root = c.game.field_root();
+      c.frame(submitMenu(action));
+      for (let i = 0; i < 130 && c.fieldMenu; i++) c.frame(idle);
+      expect(c.menuResult).toBeNull();
+      expect(c.fieldMenu).toBeNull();
+      expect(c.view.getUint32(root + 0x1bb8, true)).toBe(page);
+    }
+  },
+  30000,
 );

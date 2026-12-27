@@ -14,7 +14,8 @@
  */
 import type { Rom } from "@dqix/rom/rom";
 import type { Point } from "@dqix/rom/walk";
-import type { Drawing } from "@dqix/wire/model/drawing";
+import { MODEL_CONFIG } from "@dqix/wire/commands";
+import { type Drawing, drawingRange } from "@dqix/wire/model/drawing";
 import { OVERLAY, type Scene } from "@dqix/wire/picture";
 import type { Update } from "@dqix/wire/stream";
 import type { Speech } from "../game/dialogue.ts";
@@ -26,7 +27,7 @@ import type { GameFont } from "./fonts.ts";
 import { Geometry } from "./geometry.ts";
 import { GhostModel } from "./ghost.ts";
 import { Ink, LetterDrawer } from "./ink.ts";
-import { Layout, type Plan, type Rect } from "./layout.ts";
+import { Layout, type Plan, placePages, type Rect } from "./layout.ts";
 import { Fonts } from "./letters.ts";
 import { Memory } from "./memory.ts";
 import { FieldMap } from "./minimap.ts";
@@ -57,6 +58,9 @@ export class Renderer {
   readonly world: World;
   readonly geometry = new Geometry();
   private walkGeometry?: Geometry;
+  private actor: Drawing | undefined;
+  private actorGeometry: Geometry | undefined;
+  private actorDrawing: Uint32Array | undefined;
   private showing = this.geometry;
   /** The layout now: where the screens are on the canvas. */
   plan: Plan | undefined;
@@ -170,6 +174,11 @@ export class Renderer {
   show({ drawing, models, scene, movie, ghosts, guests, textures }: Update) {
     this.showing = this.geometry;
     this.mapOffset = undefined;
+    if (this.actorDrawing !== drawing) {
+      this.actorDrawing = drawing;
+      this.actor = scene.hero ? drawingRange({ drawing, models }, ...scene.hero) : undefined;
+      this.actorGeometry = undefined;
+    }
     this.mapHero = scene.mapHero ?? 0;
     this.ink?.language(scene);
     if (textures !== this.memory.textures) {
@@ -234,19 +243,24 @@ export class Renderer {
     return this.shown;
   }
 
-  get fieldPicture() {
-    if (this.fieldMenu && this.shown.main === this.main.picture) this.main.prepareLetters(!!this.ink?.book);
-    return this.shown.main;
-  }
-
   /** Draws the picture on the canvas. A local menu never becomes a held background. */
-  draw(present = true, preview?: FlatPicture) {
+  draw(present = true, preview?: FlatPicture, info?: FlatPicture) {
     const { gl, canvas } = this;
     if (!this.plan || gl.isContextLost() || !canvas.width || !canvas.height) return;
-    const plan =
+    let plan =
       this.classic && present
         ? classic(this.plan, canvas.width, canvas.height, this.memory.mainOnTop, this.touch)
         : this.plan;
+    if (preview) {
+      plan = { ...plan, flat: findFlatParts(preview, plan.world) };
+      if (info) {
+        plan.pieces = plan.pieces
+          .filter((p) => p.from === "main")
+          .map((p) => ({ ...p, from: "held", light: 0.35 }));
+        plan.movesWindows = false;
+        placePages(plan, false);
+      }
+    }
     if (present) this.displayed = plan;
     this.settleScale(
       this.classic && present
@@ -289,12 +303,10 @@ export class Renderer {
           version: -2 * picture.version - 2 - Number(this.turning),
         };
       }
-      if (picture.hasWorld)
+      if (info && picture.hasWorld && this.actor) this.drawActor(plan, this.actor);
+      else if (picture.hasWorld)
         this.drawWorld(plan, preview && !this.fieldMenu ? plan.world.menuButton : undefined);
-      const moves =
-        plan.movesWindows && picture.hasWorld
-          ? (preview ? findFlatParts(preview, plan.world) : plan.flat).moves
-          : undefined;
+      const moves = plan.movesWindows && picture.hasWorld ? plan.flat.moves : undefined;
       const view = { scale, side: plan.side, isNarrow: plan.isNarrow, moves };
       main = this.mainScreen.compose(picture, this.world.texture, view);
       if (plan.keepsWorld && !preview) this.keep(main);
@@ -309,7 +321,7 @@ export class Renderer {
       this.second.prepareLetters(!!this.ink?.book);
     }
     const second = uses("second")
-      ? this.secondScreen.compose(this.shown.second, null, { scale, side: 0, isNarrow: false })
+      ? this.secondScreen.compose(info ?? this.shown.second, null, { scale, side: 0, isNarrow: false })
       : undefined;
 
     this.presenter.present(plan, (piece): Cut | undefined => {
@@ -325,6 +337,39 @@ export class Renderer {
       const side = from === "main" ? plan.side : 0;
       return screen && { texture: screen.texture, layers: composer.layers, side, scale };
     });
+  }
+
+  // The field's skinned Hero already has all the texture bindings. Set
+  // a front-facing camera and keep equipment attached to the same skeleton.
+  private drawActor(plan: Plan, actor: Drawing) {
+    if (!this.actorGeometry) {
+      const drawing = actor.drawing.slice();
+      for (let i = 0; i < drawing.length; ) {
+        const header = drawing[i] ?? 0;
+        if (header === MODEL_CONFIG && drawing[i + 38] === 0xc19 && i + 51 <= drawing.length) {
+          drawing.set([4096, 0, 0, 0, 4096, 0, 0, 0, 4096, -3010, -2830, -17000], i + 17);
+          drawing.set([4096, 0, 0, 0, 4096, 0, 0, 0, 4096, 0, 0, 0], i + 39);
+        }
+        i += 1 + (header >>> 8);
+      }
+      this.actorGeometry = new Geometry();
+      this.actorGeometry.run({ ...actor, drawing });
+      this.worldKey = "";
+    }
+    const key = `actor ${plan.side} ${this.scale}`;
+    if (this.worldKey === key) return;
+    this.worldKey = key;
+    this.world.draw(
+      this.actorGeometry.polygons,
+      {
+        side: plan.side,
+        scale: this.scale,
+        moves: undefined,
+        hiddenButton: undefined,
+        menuButton: undefined,
+      },
+      [],
+    );
   }
 
   /** Draws the 3D, unless nothing it is made of changed. */

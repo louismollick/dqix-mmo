@@ -17,7 +17,7 @@ bun game/tools/build.ts --debug
 bun run --cwd client build
 ```
 
-The operator supplies a local USA ROM for the server's data tables. Use a fresh database for testing. The server upgrades version 1 databases to version 2 on open. A local copy of the landing illustration is optional. Set `DQIX_ILLUSTRATION` to its absolute path to serve it at runtime.
+The operator supplies a local USA ROM for the server's data tables. Use a fresh database for testing. The server upgrades version 1 and 2 databases to version 3 on open. A local copy of the landing illustration is optional. Set `DQIX_ILLUSTRATION` to its absolute path to serve it at runtime.
 
 ```sh
 umask 077
@@ -138,6 +138,8 @@ Use WASD or the arrows to walk, Enter to confirm, Escape to go back and Tab for 
 In Enhanced view the browser can draw a walk ahead of the server. It reads collision meshes from the local ROM and replays buttons from each committed pose. The camera, minimap and visible party follow the preview. Other moving actors are blended over about 25 ms. The preview uses the ROM’s collision grid, including rotated grotto tiles and stairs. Unsupported geometry and repeated disagreements with the server turn off the preview until a map change. Classic view, menus and scene changes use the server picture.
 
 For an English game, load a local language file under Controls and re-enter the game. Recognised labels and complete dialogue pages use that file. Unrecognised text stays in English. For Japanese, install the four dictionaries under Controls, then open the book in Enhanced display. Lookups and recent dialogue stay in the browser. The reader releases your controls while the online game continues. To add cards to a local AnkiConnect instance, import your Yomitan settings and choose Add to Anki on a word. A card template may include a screenshot of the current page. Remote Anki servers and external audio sources are disabled.
+
+In Enhanced mode, the browser opens the field menu and handles navigation locally. The server validates choices against the current Hero and saves each result with its action ID. A disconnect closes the menu. Visits keep advancing while a menu is open. Pages such as treasure maps, teleport destinations and battle records still run in the game.
 
 Character creation runs in the browser. You can tap the choices and keyboard directly. Only the final confirmation submits the Hero. Disconnecting before confirmation discards the draft.
 

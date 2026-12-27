@@ -14,6 +14,7 @@ import type {
   MenuAnswer,
   Opening,
 } from "@dqix/wire/messages";
+import type { MenuUpdate } from "@dqix/wire/menu";
 import type { SocialAction, SocialEvent } from "@dqix/wire/social";
 import { Decoder, type Update } from "@dqix/wire/stream";
 import type { PartyVitals } from "@dqix/wire/vitals";
@@ -28,7 +29,7 @@ import { Creator } from "./creation.ts";
 import { DialoguePlayer, HeldButtons } from "./dialogue.ts";
 import { Clock, DrawRate } from "./draw-rate.ts";
 import { ListCursor } from "./list.ts";
-import { FieldMenu, panelTap } from "./menu.ts";
+import { BrowserMenu } from "./field-menu.ts";
 import { treasureLine } from "./treasure.ts";
 import { FieldWalk } from "./walk.ts";
 
@@ -143,9 +144,8 @@ class Game {
   readonly #buttons = new HeldButtons();
   readonly #list = new ListCursor(this.#buttons);
   readonly #walk: FieldWalk;
-  readonly #menu = new FieldMenu();
+  readonly #menu: BrowserMenu;
   #creator: Creator | undefined;
-  #showingMenuPreview = false;
   readonly #rate = new DrawRate();
   /** Pictures that came in and aren't due yet. */
   #waiting: Update[] = [];
@@ -186,7 +186,25 @@ class Game {
     );
     this.#socket = new WebSocket(address);
     this.#socket.binaryType = "arraybuffer";
-    this.#socket.onopen = () => this.send({ type: "online" });
+    const font = fonts[0];
+    if (!font) throw Error("Missing field font");
+    this.#menu = new BrowserMenu(
+      rom,
+      font,
+      (action) => this.send(action),
+      () =>
+        this.#play([
+          { type: "prepare", player: 9, archive: "se_norm", sequence: 0, offset: 324, bank: 279 },
+          { type: "trackChannels", player: 9, tracks: 65535, channels: 15 },
+          { type: "player", player: 9, parameter: "priority", value: 96 },
+          { type: "player", player: 9, parameter: "fade", value: -99 },
+          { type: "startPrepared", player: 9 },
+        ]),
+    );
+    this.#socket.onopen = () => {
+      this.send({ type: "online" });
+      this.send({ type: "menus" });
+    };
     let tables: Tables | undefined;
     const creationNotice = (name = false) =>
       page.postMessage({
@@ -206,7 +224,11 @@ class Game {
         }
         return this.#receive(new Uint8Array(data));
       }
-      const event: SocialEvent | CreationScreen | ActionReply = JSON.parse(data);
+      const event: SocialEvent | CreationScreen | ActionReply | MenuUpdate = JSON.parse(data);
+      if (event.type === "menuState" || (event.type === "actionReply" && event.id !== pending?.id)) {
+        this.#menu.receive(event);
+        return;
+      }
       if (event.type === "creation") {
         const font = fonts[0];
         if (!font) throw Error("Missing character font");
@@ -273,7 +295,7 @@ class Game {
 
   async capture() {
     try {
-      this.#renderer.draw();
+      this.#present();
       return await this.#canvas.convertToBlob();
     } catch {
       return null;
@@ -281,14 +303,13 @@ class Game {
   }
 
   resize(width: number, height: number) {
-    if (this.#menu.pending) this.#menu.reset();
     this.#canvas.width = width;
     this.#canvas.height = height;
-    this.#renderer.draw();
+    this.#present();
   }
 
   display(classic: boolean, touch: boolean, saver: boolean) {
-    if (classic || (this.#menu.pending && touch !== this.#renderer.touch)) this.#menu.reset();
+    if (classic) this.#menu.close();
     this.#rate.saver = saver;
     this.#renderer.classic = classic;
     this.#renderer.touch = touch;
@@ -308,8 +329,9 @@ class Game {
       }
       return;
     }
-    if (this.#menu.defer(buttons, point)) {
+    if (!this.#renderer.classic && this.#menu.input(buttons, point && this.#renderer.pen(point))) {
       if (this.#buttons.pressed) this.#submit(0);
+      if (this.#menu.dirty) this.#present();
       return;
     }
     const action = this.#list.input(buttons, this.#buttons.sent.number + 1, touch);
@@ -334,16 +356,8 @@ class Game {
     this.#unanswered.set(input.number, performance.now());
     this.send(input);
     const now = performance.now();
-    const menu =
-      this.#list.active && !this.#menu.pending
-        ? undefined
-        : this.#menu.input(buttons, input.number, now, !!point);
-    if (menu) {
-      this.#showingMenuPreview = true;
-      this.#renderer.draw(true, menu);
-    }
     this.#walk.input(previous, now);
-    if (this.#menu.pending || point || this.#renderer.classic) this.#walk.reset();
+    if (this.#menu.active || point || this.#renderer.classic) this.#walk.reset();
   }
 
   send(message: ClientMessage) {
@@ -372,6 +386,10 @@ class Game {
     this.#feel.work += performance.now() - start;
   }
 
+  #present() {
+    this.#renderer.draw(true, this.#menu.picture, this.#menu.info);
+  }
+
   #draw = (now: number) => {
     requestAnimationFrame(this.#draw);
     if (!this.#rate.due(now)) return;
@@ -396,17 +414,8 @@ class Game {
       this.#list.show(update.scene.list, update.input, update.frame);
       this.#renderer.listCursor = this.#list.cursor;
       this.#renderer.show(update);
-      if (this.#renderer.classic || this.#dialogue.ownsInput) this.#walk.reset();
+      if (this.#renderer.classic || this.#dialogue.ownsInput || this.#menu.active) this.#walk.reset();
       else this.#walk.show(update, now);
-      const plan = this.#renderer.plan;
-      if (plan && this.#renderer.showHud && !this.#renderer.classic && !plan.world.moved.length)
-        this.#menu.show(
-          update,
-          this.#renderer.fieldPicture,
-          plan.flat.moved,
-          plan.world.menuButton !== undefined,
-        );
-      else this.#menu.reset();
       if (!update.frame) {
         this.#renderer.draw(false);
         continue;
@@ -425,26 +434,18 @@ class Game {
     }
     const resume = this.#buttons.capture(this.#dialogue.ownsInput);
     if (resume !== undefined && (resume || this.#buttons.pressed)) this.#submit(resume);
-    const menu = this.#menu.preview(now);
+    this.#menu.frame(now, this.#renderer.fieldMenu);
+    const menu = this.#menu.picture;
     const walk = !menu && !this.#renderer.classic && this.#walk.draw(now);
     if (walk) {
       this.#renderer.previewWalk(walk);
-      if (!latest) this.#renderer.draw();
+      if (!latest && !this.#menu.dirty) this.#renderer.draw();
     }
-    if (!latest && !menu && this.#showingMenuPreview) this.#renderer.draw();
-    this.#showingMenuPreview = !!menu;
-    if (latest) {
-      // The Classic presentation omits the Enhanced background pass.
+    if (latest || this.#menu.dirty) {
+      this.#menu.dirty = false;
       if (this.#renderer.classic && this.#renderer.plan?.keepsWorld) this.#renderer.draw(false);
-      this.#renderer.draw(true, menu);
-      const next = this.#menu.take(now);
-      const hit = next?.point && this.#renderer.pen(next.point);
-      if (next && (!next.point || panelTap(next.point, hit, this.#renderer.displayed, this.#canvas))) {
-        this.#submit(next.buttons, next.point);
-        // The server holds both edges through the game's input sampling.
-        if (next.released) this.#submit(0);
-      }
-      if (!menu && this.#free >= 90 && now >= this.#nextPortrait && this.#renderer.displayed) {
+      this.#present();
+      if (latest && !menu && this.#free >= 90 && now >= this.#nextPortrait && this.#renderer.displayed) {
         this.#nextPortrait = now + 2000;
         // Capture before WebGL releases the back buffer. A thumbnail failure
         // must never interrupt the game or erase an earlier good portrait.
@@ -456,7 +457,7 @@ class Game {
           })
           .catch(() => {});
       }
-      const plan = this.#renderer.plan;
+      const plan = this.#renderer.displayed;
       const layout = this.#renderer.classic
         ? "classic"
         : plan?.pieces.some((p) => p.from === "second" && p.part.w === 256 && p.to.w < 256)
@@ -465,14 +466,14 @@ class Game {
             ? "menu"
             : "field";
       const hud = this.#renderer.showHud && (layout === "field" || layout === "menu");
-      const party = hud ? this.#party : null;
+      const party = hud ? (this.#menu.party ?? this.#party) : null;
       // Dialogue clears the party and place name but keeps the map.
       const map = hud && !party?.battle ? this.#renderer.minimap() : null;
       const windows = party || map ? this.#renderer.windows() : [];
       // Talking to a guest replaces the map with their profile in the upper right.
-      const guestCard = latest.guests.length > 0 && layout === "field" && !map;
+      const guestCard = !!latest?.guests.length && layout === "field" && !map;
       // Movement of a nameplate does not require another copy of the minimap.
-      const plates = this.#renderer.nameplates(latest.scene.ghosts);
+      const plates = this.#renderer.nameplates(latest?.scene.ghosts);
       const positions = JSON.stringify(plates);
       if (positions !== this.#plates) {
         this.#plates = positions;
