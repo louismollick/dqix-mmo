@@ -9,7 +9,8 @@
  *            optional field movement receipt, pose and visible contacts
  *            [region + 1][word][words][art or register/sprite data]
  *            optional named texture changes, then 0
- *            drawing change count + 1 (zero retains the last picture), signed changes
+ *            zero retains the last drawing, one updates its pose, otherwise
+ *            drawing change count + 2, signed changes
  *            Ghost count, then each Hero’s drawing changes and textures
  *            the same for the inn’s guests
  *            the Extras that changed, as JSON; or nothing
@@ -31,6 +32,7 @@ import type { Ghost } from "./ghost.ts";
 import { type Drawing, ModelResources } from "./model/drawing.ts";
 import type { MovieCue } from "./movies.ts";
 import { MAX_DRAWING, type Movie, REGIONS, type Scene } from "./picture.ts";
+import { readPose, writePose } from "./pose.ts";
 import { type Binding, TextureReader, type Textures, writeTextures } from "./textures.ts";
 
 // Only the fixed display controls and sprite attributes carry direct words.
@@ -44,6 +46,8 @@ const TEXTURE_SETS = 128;
 const WALK = 129;
 
 const MAX_GHOSTS = 99;
+// Counts start after the retain (0) and pose (1) markers.
+export const DRAWING_COUNT_OFFSET = 2;
 
 export type Walk = {
   paused?: true;
@@ -97,23 +101,26 @@ export type Shown = {
   movie: Movie | null;
 };
 
-function writeModel(out: Writer, { drawing, textures }: Ghost, old: Ghost | undefined) {
+function writeDrawing(out: Writer, drawing: Uint32Array, old: Uint32Array, projected: boolean) {
+  if (writePose(out, drawing, old, projected)) return;
   validateDrawing(drawing);
+  const changes = compare(old, drawing);
+  out.number(changes.length + DRAWING_COUNT_OFFSET);
+  writeChanges(out, changes);
+}
+
+function writeModel(out: Writer, { drawing, textures }: Ghost, old: Ghost | undefined, projected: boolean) {
   const previous = old?.drawing;
   if (previous && drawing.length === previous.length && next(drawing, previous, 0) === drawing.length)
     out.number(0);
-  else {
-    const changes = compare(previous ?? new Uint32Array(), drawing);
-    out.number(changes.length + 1);
-    writeChanges(out, changes);
-  }
+  else writeDrawing(out, drawing, previous ?? new Uint32Array(), projected);
   writeTextures(out, textures, old?.textures ?? []);
 }
 
 /** A self-contained, named model with no dependency on picture deltas. */
 export function encodeLook(model: Ghost) {
   const out = new Writer();
-  writeModel(out, model, undefined);
+  writeModel(out, model, undefined, false);
   return out.bytes;
 }
 
@@ -187,8 +194,8 @@ export class Encoder {
       // Ordinary empty deltas leave every graphics baseline untouched.
       out.number(0);
       out.number(0);
-      this.#actors(this.#ghosts, this.#ghosts);
-      this.#actors(this.#guests, this.#guests);
+      this.#actors(this.#ghosts, this.#ghosts, true);
+      this.#actors(this.#guests, this.#guests, false);
       if (sound.length) out.text(JSON.stringify({ sound }));
       return out.bytes;
     }
@@ -315,17 +322,16 @@ export class Encoder {
     }
     if (drawingNumber === this.#drawingNumber) out.number(0);
     else {
-      validateDrawing(drawing);
+      if (drawing.length > MAX_DRAWING) throw Error("Oversized drawing");
+      const copy = drawing.slice();
+      writeDrawing(out, copy, this.#drawing, false);
       this.#drawingNumber = drawingNumber;
-      const changes = compare(this.#drawing, drawing);
-      out.number(changes.length + 1);
-      writeChanges(out, changes);
-      this.#drawing = drawing.slice();
+      this.#drawing = copy;
     }
 
     const guests = shown.guests ?? [];
-    this.#actors(ghosts, this.#ghosts, deltas);
-    this.#actors(guests, this.#guests);
+    this.#actors(ghosts, this.#ghosts, true, deltas);
+    this.#actors(guests, this.#guests, false);
     this.#ghosts = ghosts;
     this.#guests = guests;
 
@@ -355,7 +361,7 @@ export class Encoder {
   }
 
   /** Each model as the changes from the one the client has in the same place. */
-  #actors(actors: readonly Ghost[], before: readonly Ghost[], deltas?: ModelDeltas) {
+  #actors(actors: readonly Ghost[], before: readonly Ghost[], projected: boolean, deltas?: ModelDeltas) {
     if (actors.length > MAX_GHOSTS) throw new Error("Too many field actors");
     const out = this.#out;
     out.number(actors.length);
@@ -374,7 +380,7 @@ export class Encoder {
         return;
       }
       const offset = out.length;
-      writeModel(out, ghost, previous);
+      writeModel(out, ghost, previous, projected);
       if (deltas) {
         if (!models) {
           models = new Map();
@@ -384,6 +390,10 @@ export class Encoder {
       }
     });
   }
+}
+
+function readDrawing(from: Reader, size: number, old: Uint32Array) {
+  return size === 1 ? readPose(from, old) : apply(old, readChanges(from, size - DRAWING_COUNT_OFFSET));
 }
 
 /** What a client learns from a message. */
@@ -521,7 +531,7 @@ export class Decoder {
     }
     const size = from.number();
     if (size) {
-      const raw = apply(this.#drawing, readChanges(from, size - 1));
+      const raw = readDrawing(from, size, this.#drawing);
       validateDrawing(raw);
       this.#models = this.#resources.resolve(raw);
       this.#drawing = raw;
@@ -594,7 +604,7 @@ export class Decoder {
   #model(from: Reader, old?: Actor): Actor {
     const size = from.number();
     const previous = old?.drawing ?? new Uint32Array();
-    const drawing = size ? apply(previous, readChanges(from, size - 1)) : previous;
+    const drawing = size ? readDrawing(from, size, previous) : previous;
     const textures = this.#reader.read(from, old?.textures);
     if (old && !size && textures === old.textures) return old;
     return { drawing, textures };
