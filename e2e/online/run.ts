@@ -1,7 +1,7 @@
 import { parseArgs } from "node:util";
 import { FRAME_MS } from "../../packages/wire/src/messages.ts";
 import type { Console } from "../../server/src/console.ts";
-import { mash } from "./mash.ts";
+import { mash, wideStarts } from "./mash.ts";
 import { pace, routes, start as startRoute, wider } from "./pace.ts";
 
 const { values } = parseArgs({
@@ -37,16 +37,19 @@ for (const name of paced) {
 }
 if (count) {
   const starts = new Map<string, Console>();
+  const places = Object.keys(wideStarts);
   for (let i = first; i < first + count; i++) {
+    const name = values.wide
+      ? (places[(i - 1) % places.length] ?? "field")
+      : (["battle", "field", "field", "shop", "dialogue", "companion"][i % 10] ?? "field");
     try {
-      const name = ["battle", "field", "field", "shop", "dialogue", "companion"][i % 10] ?? "field";
       const c = starts.get(name) ?? (await startRoute(name));
       starts.set(name, c);
-      const result = await mash(c, i, rtt, jitter);
+      const result = await mash(c, i, rtt, jitter, values.wide ? wideStarts[name] : undefined);
       ticks += result.ticks;
       console.log("seed", i, name, result.ticks, result.hash, result.actions);
     } catch (error) {
-      console.log(String(error));
+      console.log(values.wide ? `--wide ${name} ${error}` : String(error));
       failures++;
     }
     if (i % 10 === 0) Bun.gc(true);

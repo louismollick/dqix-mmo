@@ -56,7 +56,7 @@ export class Session {
   private requests = new Map<string, string>();
   private retryOpen = false;
   xArrival: number | undefined;
-  private turn: { round: number; deadline: number } | undefined;
+  private turn: { round: number; deadline: number; cancel?: boolean } | undefined;
   ticks = 0;
   get c() {
     return this.game.console;
@@ -166,7 +166,14 @@ export class Session {
       // any command is missing. Require playback before that rescue.
       if (input.turn && !input.turn.flee) this.turn = { round: before, deadline: this.ticks + 58 };
       if (this.turn) {
-        if (battleState(this.c).round !== this.turn.round) this.turn = undefined;
+        // B can still cancel a submitted turn while the game waits. Require
+        // a real command prompt to return before accepting that cancellation.
+        if (input.buttons & BUTTONS.b) this.turn.cancel = true;
+        if (
+          battleState(this.c).round !== this.turn.round ||
+          (this.turn.cancel && this.c.game.battle_prompt())
+        )
+          this.turn = undefined;
         else if (this.ticks >= this.turn.deadline) throw Error("Turn stalled until native fallback");
       }
       const shown = publishPlayer(this.game, this.player, this.send, new FieldModels())?.shown;
