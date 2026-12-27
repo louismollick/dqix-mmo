@@ -22,7 +22,7 @@ export class ListCursor {
     this.list = list;
     // The game samples every other tick. The press can be acknowledged
     // one tick before the new page exists, so wait for the release.
-    if (input > this.nativePress) this.nativePress = 0;
+    if (list && input > this.nativePress) this.nativePress = 0;
     if (this.move && input >= this.move.number) {
       this.move.since ??= frame;
       // Reversing direction can bring the old sprite back under our
@@ -57,14 +57,16 @@ export class ListCursor {
   ): PickRow | "move" | "block" | undefined {
     const pressed = buttons & this.keys.edges;
     const list = this.list;
-    if (!list || (!touch && !buttons)) return;
-    if (this.blocked === list.revision) return "block";
+    if (!touch && !buttons) return;
+    if (list && this.blocked === list.revision) return "block";
     // A native command can replace every row under the arrow.
     // Keep subsequent presses in the same native queue until it catches up.
+    // The list can disappear for several frames while a page redraws.
     if (this.nativePress) {
       this.nativePress = number;
       return;
     }
+    if (!list) return;
     if (touch) {
       if (!this.keys.tapped) return;
       // Keep native single-tap vs second-tap behaviour. Predict only the arrow.

@@ -151,3 +151,19 @@ test("an unused direction leaves a pending row visible and confirmable", () => {
   expect(c.cursor?.to).toBe(24);
   expect(input(1, 5)).toMatchObject({ type: "pick", row: 1 });
 });
+
+test("a move while the page is redrawing stays ahead of confirm", () => {
+  const { c, input } = driver();
+  c.show({ ...list, paged: true }, 0, 0);
+  input(16, 1);
+  input(0, 2);
+  c.show(undefined, 2, 3);
+  input(128, 3);
+  input(0, 4);
+  const page = { ...list, revision: "abc-2" };
+  c.show(page, 2, 5);
+  expect(input(1, 5)).toBeUndefined();
+  input(0, 6);
+  c.show(page, 6, 12);
+  expect(input(128, 7)).toBe("move");
+});
