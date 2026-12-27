@@ -94,7 +94,9 @@ const LOOK =
 function Button({ b, className, children }: { b: DsButton; className: string; children: ReactNode }) {
   const [down, setDown] = useState(false);
   const bit = DS_BIT[b];
-  const up = () => {
+  const fingers = useRef(new Set<number>());
+  const up = (e: PointerEvent) => {
+    if (!fingers.current.delete(e.pointerId) || fingers.current.size) return;
     touchPad.release(bit);
     setDown(false);
   };
@@ -106,6 +108,8 @@ function Button({ b, className, children }: { b: DsButton; className: string; ch
       onPointerDown={(e) => {
         e.preventDefault();
         e.currentTarget.setPointerCapture(e.pointerId);
+        fingers.current.add(e.pointerId);
+        if (fingers.current.size > 1) return;
         touchPad.press(bit);
         setDown(true);
       }}
