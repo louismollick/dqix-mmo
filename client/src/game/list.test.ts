@@ -106,3 +106,17 @@ test("a release consumed by dialogue leaves the next list confirm available", ()
   c.show(list, 1, 1);
   expect(input(1, 2)).toMatchObject({ type: "pick", row: 0 });
 });
+
+test("returning to the previous row keeps the arrow there while old sprites arrive", () => {
+  const { c, input } = driver();
+  c.show(list, 0, 1);
+  input(128, 1);
+  input(0, 2);
+  input(64, 3);
+  c.show({ ...list, cursor: 1 }, 3, 3);
+  c.show({ ...list, drawn: 1 }, 3, 4);
+  expect(c.cursor?.to).toBe(10);
+  expect(input(128, 4)).toBe("move");
+  const pick = input(1, 5);
+  expect(pick).toMatchObject({ type: "pick", row: 1 });
+});

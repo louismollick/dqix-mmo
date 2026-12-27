@@ -21,7 +21,10 @@ export class ListCursor {
     this.list = list;
     if (this.move && input >= this.move.number) {
       this.move.since ??= frame;
-      if (list?.drawn === this.move.row || frame - this.move.since >= 5) this.move = undefined;
+      // Reversing direction can bring the old sprite back under our
+      // prediction before the game has processed the second direction.
+      if ((list?.drawn === this.move.row && list.cursor === this.move.row) || frame - this.move.since >= 5)
+        this.move = undefined;
     }
   }
   get cursor() {

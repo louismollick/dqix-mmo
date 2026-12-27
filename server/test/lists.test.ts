@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { PickRow } from "@dqix/wire/messages";
 import { REGIONS } from "@dqix/wire/picture";
+import { HeldButtons } from "../../client/src/game/dialogue.ts";
+import { ListCursor } from "../../client/src/game/list.ts";
 import { Accounts, openDatabase } from "../src/accounts.ts";
 import { BUTTONS, Console, loadProgram } from "../src/console.ts";
 import { Conversation } from "../src/dialogue.ts";
@@ -201,10 +203,76 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       const exported = () => db.query<{ frame: number }, []>("SELECT frame FROM portable").get()?.frame;
       expect(exported()).toBe(-1);
       const accepted = resumed.frame;
-      for (let i = 0; i < 250; i++) resumed.advance({ buttons: i % 60 < 4 ? BUTTONS.b : 0 });
+      for (let i = 0; i < 360 && !resumed.console.game.party_ready(0); i++)
+        resumed.advance({ buttons: i % 60 < 4 ? BUTTONS.b : 0 });
+      expect(resumed.console.game.party_ready(0)).toBe(1);
+      // Each Hero has a different autosave phase. Allow one complete
+      // period after the original menu has actually returned to the field.
+      for (let i = 0; i < 60; i++) resumed.advance({ buttons: 0 });
       expect(exported()).toBeGreaterThan(accepted);
     } finally {
       db.close();
     }
   },
 );
+
+function treasureMaps() {
+  const c = new Console(loadProgram(DQIX_ROM), {
+    bootTime: 1230768000,
+    save: readFileSync(DQIX_BASE_SAVE),
+  });
+  for (let t = 0; t < 2400 && !c.game.party_ready(0); t++) c.frame({ buttons: t % 24 < 4 ? a : 0 });
+  for (const buttons of [0, x, a, up, a])
+    for (let i = 0; i < 100; i++) c.frame({ buttons: i < 3 ? buttons : 0 });
+  const menu = new Conversation("test");
+  menu.show(c, 0);
+  expect(menu.list?.cursor).toBe(0);
+  return { c, menu };
+}
+
+const withMaps = test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE);
+withMaps("a treasure map pick within a round trip confirms the displayed row", () => {
+  const { c, menu } = treasureMaps();
+  const action = pick(menu, 1);
+  // Submit during the gap between changing the selection and drawing it.
+  for (let i = 1; i <= 4; i++) {
+    c.frame({ buttons: i < 4 ? down : 0 });
+    menu.show(c, i);
+  }
+  expect(menu.list?.cursor).toBe(1);
+  expect(menu.list?.drawn).toBe(0);
+  expect(menu.submit(c, action)).toBeUndefined();
+  for (let i = 5; i <= 16; i++) {
+    c.frame(menu.input(c, { buttons: 0 }));
+    menu.show(c, i);
+    menu.committed(c);
+  }
+  expect(c.answer).toEqual(action);
+  expect(menu.list?.revision).not.toBe(action.revision);
+  expect(menu.submit(c, { ...action, id: `${action.id}_again` })?.reason).toBe("stale");
+});
+
+withMaps("the treasure map arrow never moves back while the native details catch up", () => {
+  const { c, menu } = treasureMaps();
+  const keys = new HeldButtons(),
+    cursor = new ListCursor(keys);
+  cursor.show(menu.list, 0, 0);
+  keys.change(down);
+  expect(cursor.input(down, 1)).toBe("move");
+  const first = menu.list;
+  if (!first) throw Error("Missing maps");
+  for (let i = 1; i <= 24; i++) {
+    c.frame({ buttons: i <= 3 ? down : 0 });
+    menu.show(c, i);
+    cursor.show(menu.list, 1, i);
+    expect(menu.list?.revision).toBe(first.revision);
+    expect(cursor.cursor?.to ?? first.rows[menu.list?.drawn ?? -1]?.[1]).toBe(first.rows[1]?.[1]);
+  }
+  expect(cursor.cursor).toBeUndefined();
+  const old = pick(menu);
+  for (let i = 1; i <= 5; i++) {
+    c.frame({ buttons: i <= 3 ? BUTTONS.b : 0 });
+    menu.show(c, 24 + i);
+  }
+  expect(menu.submit(c, old)?.reason).toBe("stale");
+});

@@ -49,6 +49,14 @@ function page(c: Console, start: number) {
     layout = w(start + 16),
     index = w(start + 24);
   if (owner === win) {
+    // A script can hide the grid, change pages or activate another grid
+    // before polling for input again. Its old sprite may still be visible.
+    if (
+      v.getUint8(owner + 12) & 16 ||
+      h(layout + 0x1b0) !== h(owner + 6) ||
+      h(owner + 0x5c) !== w(start + 20)
+    )
+      return;
     const height = h(owner + 36),
       columns = h(owner + 38),
       count = columns * height;
@@ -157,10 +165,9 @@ function page(c: Console, start: number) {
 export function readList(c: Console, scope: string) {
   const v = c.view,
     start = c.game.gList.value;
-  const seen = v.getUint32(start, true);
+  const expires = v.getUint32(start + 188, true);
   if (
-    !seen ||
-    Number(v.getBigUint64(c.game.gHost.value, true) / 560190n) - seen > 1 ||
+    Number(v.getBigUint64(c.game.gHost.value, true) / 560190n) >= expires ||
     v.getUint32(c.game.gInput.value + 48, true)
   )
     return;

@@ -10,7 +10,7 @@ struct {
     unsigned confirm, requested;
     int target;
     short positions[36][2];
-    unsigned accepted;
+    unsigned accepted, expires;
 } gList;
 
 unsigned char* GetCursorTextWindow_0205d8c4(void*);
@@ -21,11 +21,16 @@ static unsigned tick() { return gHost.clock / CYCLES_PER_FRAME; }
 
 static void observe(void* owner, void* window, void* layout, int page, int index) {
     if (gList.owner != owner || gList.window != window || gList.layout != layout ||
-        gList.page != page || tick() - gList.seen > 2) {
+        gList.page != page || tick() > gList.expires) {
         ++gList.revision;
         gList.accepted = gList.confirm = 0;
+        gList.index = index;
     }
+    // A script grid can skip one poll while updating the selected row's
+    // details. Preserve that row until its next poll. Only pick() on the
+    // exact current tick can consume a submitted choice.
     gList.seen = tick();
+    gList.expires = gList.seen + (owner == window && gList.index != index ? 3 : 2);
     gList.owner = owner;
     gList.window = window;
     gList.layout = layout;
