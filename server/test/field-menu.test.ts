@@ -1066,7 +1066,15 @@ test.skipIf(!cartridge || !DQIX_ROM)(
       );
       expect(merchant?.stock.map((r) => r.item)).toEqual(stock);
     }
+    // In a separate fixture, make the story follower an ordinary companion
+    // before the game builds its member list. The original fixture excludes it.
+    const two = start.copy();
+    const companion = two.view.getUint32(state + 8 + 3 * 4, true);
+    two.view.setUint32(companion + 0x1c4, 0, true);
+    two.view.setUint8(two.view.getUint32(companion + 0x150, true) + 0x56b, 0);
+    enter(two);
     enter(start);
+    expect(menu(two).members.map((m) => m.id)).toEqual([0, 3]);
     const shop = menu(start).shop;
     const herb = shop?.stock[0],
       weapon = shop?.stock[4],
@@ -1078,9 +1086,9 @@ test.skipIf(!cartridge || !DQIX_ROM)(
     if (!weaponBefore) throw Error("Missing weapon");
     const buy: MenuAction = { kind: "buy", item: herb.item, count: 1, recipient: "bag", equip: [] };
     const equip = { ...buy, item: weapon.item, equip: [owner.id] };
-    const run = (steps: [MenuAction, string, MenuRefusal?][], gold = 2000) => {
-      const actual = start.copy(),
-        native = start.copy();
+    const run = (steps: [MenuAction, string, MenuRefusal?][], gold = 2000, initial = start) => {
+      const actual = initial.copy(),
+        native = initial.copy();
       for (const c of [actual, native]) c.view.setUint32(party + 0xf6c, gold, true);
       for (const [action, path, reason] of [
         ...steps,
@@ -1109,6 +1117,8 @@ test.skipIf(!cartridge || !DQIX_ROM)(
       }
       sameProgress(actual, native);
     };
+    run([[{ ...equip, count: 2, equip: [3, 0] }, "aaddddauaaadaaaaaab"]], 2000, two);
+    run([[{ ...equip, count: 3, equip: [0, 0, 0] }, `aaddddauu${"aaa".repeat(4)}b`]], 2000, two);
     run([
       [equip, "aaddddaaaaabb"],
       [{ kind: "sell", from: { member: "wardrobe", item: weaponBefore }, count: 1 }, "dadaaaaabbb"],

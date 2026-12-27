@@ -198,12 +198,13 @@ export class Shop {
         return;
       }
       const apply = () => {
-        if (this.#equip.includes(member.id)) return;
         this.#equip.push(member.id);
+        this.#rows.wear = 0;
         if (this.#equip.length >= this.#count || members.length === 1) return buy("bag");
         prompt(8, () => prompt(29, (ok) => (ok ? next("wear") : buy("bag")), true), false, member);
       };
-      if (choice.award) prompt(46, (ok) => (ok ? apply() : buy("bag")), true, member);
+      if (choice.award && !this.#equip.includes(member.id))
+        prompt(46, (ok) => (ok ? apply() : buy("bag")), true, member);
       else apply();
     };
     const confirm = (warning = false) => {
@@ -605,7 +606,11 @@ export class Shop {
       const y = 139 + 12 * i,
         choice = stock.choices.find((c) => c.member === m.id);
       p.text(16, y, m.name, 50);
-      if (m.equipment.some((e) => e.item === stock.item)) p.text(75, y, label(32), 79);
+      if (
+        (this.#page === "wear" && this.#equip.includes(m.id)) ||
+        m.equipment.some((e) => e.item === stock.item)
+      )
+        p.text(75, y, label(32), 79);
       else if (choice?.preview) {
         p.number(95, y, stat(m.total[key]));
         p.text(99, y, label(13));

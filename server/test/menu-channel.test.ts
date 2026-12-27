@@ -83,7 +83,7 @@ test("menu requests accept only typed selections", () => {
     { kind: "sortGear", slot: "shield", member: 2, by: "rarity" },
     { kind: "sortBag", by: "equippable" },
     { kind: "unknown", member: 0 },
-    { kind: "buy", item: 1, count: 2, recipient: "bag", equip: [0, 0] },
+    { kind: "buy", item: 1, count: 1, recipient: "bag", equip: [0, 0] },
     { kind: "buy", item: 1, count: 2, recipient: "bag", equip: [], price: 1 },
     { kind: "sell", from, count: -1 },
     { kind: "sell", from: { member: "wardrobe", item: 3, index: 0 }, count: 1 },

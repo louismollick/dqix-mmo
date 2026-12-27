@@ -99,13 +99,25 @@ export function trade(c: Console, menu: Menu | null, action: Trade): MenuRefusal
   if (count * row.price > gold) return "gold";
   if (row.slot ? recipient !== "bag" : equip.length !== 0) return "choice";
   if (recipient !== "bag" && !members.some((m) => m.id === recipient)) return "member";
-  if (equip.length > count || equip.length > 4 || new Set(equip).size !== equip.length) return "choice";
-  let wear = 0;
-  for (const [i, member] of equip.entries()) {
+  if (equip.length > count) return "choice";
+  const worn = new Set<number>();
+  let wear = 0,
+    shift = 0,
+    stacked = false;
+  for (const member of equip) {
     const choice = row.choices.find((v) => v.member === member);
     if (!choice) return "member";
     if (choice.refusal) return choice.refusal;
-    wear |= (member + 1) << (4 * i);
+    // Equipping the same member again puts that copy back in the bag.
+    // Preserve the first repeat for bag order. Further copies join its stack
+    // with the remainder, so at most four members and one repeat need packing.
+    if (worn.has(member)) {
+      if (stacked) continue;
+      stacked = true;
+    }
+    worn.add(member);
+    wear |= (member + 1) << shift;
+    shift += 4;
   }
   return c.game.shop_buy(item, count, recipient === "bag" ? -1 : recipient, wear) ? null : "choice";
 }

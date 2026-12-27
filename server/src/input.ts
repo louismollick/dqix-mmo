@@ -89,10 +89,8 @@ function validMenu(value: object): value is MenuRequest {
         count > 0 &&
         (recipient === "bag" || integer(recipient, 4)) &&
         Array.isArray(equip) &&
-        equip.length <= 4 &&
         equip.length <= count &&
-        equip.every((id) => integer(id, 4)) &&
-        new Set(equip).size === equip.length
+        equip.every((id) => integer(id, 4))
       );
     case "sell":
       return (
