@@ -267,17 +267,25 @@ export class Panel {
     this.text(right - this.width(String(n)), y, String(n), undefined, shown);
   }
   wrap(x: number, y: number, width: number, rows: number, text: string, ink = WHITE, step = 12) {
-    let line = "";
-    for (const word of text.split(/\s+/)) {
-      const next = line ? `${line} ${word}` : word;
-      if (line && this.width(next) > width) {
-        this.text(x, y, line, width, ink);
-        y += step;
-        if (--rows === 0) return;
-        line = word;
-      } else line = next;
+    if (rows < 1) return;
+    const words = text.split(/\s+/);
+    // Keep normal line breaks when they fit. For longer translations,
+    // let text() tighten the spacing instead of dropping the last words.
+    const lines: string[] = [];
+    for (let limit = width; ; limit += 4) {
+      lines.length = 0;
+      let line = "";
+      for (const word of words) {
+        const next = line ? `${line} ${word}` : word;
+        if (line && this.width(next) > limit) {
+          lines.push(line);
+          line = word;
+        } else line = next;
+      }
+      lines.push(line);
+      if (lines.length <= rows) break;
     }
-    this.text(x, y, line, width, ink);
+    for (const [i, line] of lines.entries()) this.text(x, y + i * step, line, width, ink);
   }
   vocation(id: number, x: number, y: number, usable?: boolean) {
     // Four tiles per vocation in the same sheet as the window frame.

@@ -686,3 +686,27 @@ test.skipIf(!path)("Select sorts the bag once and disappears in its action menu"
   press(b);
   expect(ui.canSort).toBe(true);
 });
+
+test.skipIf(!path)("item descriptions in menus and battles keep every word in all five languages", () => {
+  const bytes = readFileSync(path ?? "");
+  const rom = new Rom((at, n) => bytes.subarray(at, at + n));
+  const glyphs = readGlyphs(rom.file("data/pack_lv5/fi_s7.bin"), rom.file("data/pack_lv5/fd_s7.bin"));
+  const panel = new Panel(rom, { glyphs, family: "Test", weight: 600 });
+  const letters = panel.picture.letters;
+  for (let language = 1; language <= 5; language++) {
+    const data = menuData(rom, language);
+    for (let id = 0; id <= 0xffff; id++) {
+      const text = data.itemDescription(id);
+      if (!text) continue;
+      letters.length = 0;
+      panel.text(0, 0, text);
+      const expected = letters.map((l) => l.glyph);
+      for (const width of [103, 116]) {
+        letters.length = 0;
+        panel.wrap(0, 0, width, 4, text);
+        expect(letters.map((l) => l.glyph)).toEqual(expected);
+        expect(letters.every((l) => l.y < 48 && l.x < width)).toBe(true);
+      }
+    }
+  }
+});
