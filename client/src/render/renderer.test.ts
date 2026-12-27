@@ -19,8 +19,7 @@ function field(): Shown {
     second: new FlatPicture(),
     isMainOnTop: false,
     polygons,
-    scene: { overlays: [3], place: 1, map: "" },
-    movie: null,
+    scene: { screen: "field", overlays: [3], place: 1, map: "" },
   };
 }
 
@@ -69,6 +68,16 @@ test("the native root returning from a page cannot become the backdrop of Equip"
   const plan = fieldPlan(new Layout(), shown, 43);
   expect(plan.flat.windows).toBeGreaterThan(0);
   expect(plan.keepsWorld).toBeFalse();
+});
+
+test("switching between pages and field follows the scene even if the pictures stay identical", () => {
+  const shown = field();
+  const layout = new Layout(43);
+  for (const screen of ["field", "pages", "field"] as const) {
+    shown.scene.screen = screen;
+    const plan = layout.update(shown);
+    expect(plan.pieces.some((p) => p.from === "second")).toBe(screen === "pages");
+  }
 });
 
 test("the grotto banner and its text share one centre on desktop and phone", () => {

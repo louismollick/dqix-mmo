@@ -443,7 +443,7 @@ export class Decoder {
   #projected: DisplayGhost[] = [];
   #camera?: Uint32Array;
   #guests: DisplayGhost[] = [];
-  #scene: Scene = { overlays: [], map: "", place: 0 };
+  #scene: Scene = { screen: "field", overlays: [], map: "", place: 0 };
   #movie: Movie | null = null;
   #startsAfresh = false;
   #pieces: Piece[] = [];

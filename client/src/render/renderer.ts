@@ -15,7 +15,7 @@
 import type { Rom } from "@dqix/rom/rom";
 import type { Point } from "@dqix/rom/walk";
 import type { Drawing } from "@dqix/wire/model/drawing";
-import { OVERLAY, type Scene } from "@dqix/wire/picture";
+import type { Scene } from "@dqix/wire/picture";
 import type { DisplayGhost, Update } from "@dqix/wire/stream";
 import type { BattleWindows } from "../game/battle-menu.ts";
 import type { Speech } from "../game/dialogue.ts";
@@ -78,6 +78,7 @@ export class Renderer {
   /** How many pixels are drawn for each of the DS's. */
   scale = 0;
   fieldMenu = false;
+  screen: Scene["screen"] = "field";
   showHud = false;
 
   private localText = false;
@@ -217,10 +218,10 @@ export class Renderer {
     const [main, second] = isMainOnTop ? [upper, lower] : [lower, upper];
     this.shown = { main: main ?? this.main.draw(), second: second ?? this.second.draw() };
     this.fieldMenu = !!scene.fieldMenu;
+    this.screen = scene.screen;
     this.showHud =
-      !movie &&
-      !scene.overlays.includes(OVERLAY.CUTSCENE) &&
-      (this.shown.second.isMap || !!scene.vitals?.battle);
+      scene.screen === "battle" ||
+      (!movie && scene.screen !== "pages" && scene.screen !== "cutscene" && this.shown.second.isMap);
     this.plan = fieldPlan(
       this.layout,
       {
@@ -228,7 +229,6 @@ export class Renderer {
         isMainOnTop,
         polygons: this.geometry.polygons,
         scene,
-        movie,
       },
       this.options.side ?? extraWidth(this.canvas.width, this.canvas.height),
       this.showing !== this.geometry ? this.showing.polygons : undefined,
@@ -267,7 +267,7 @@ export class Renderer {
     if (!this.plan || gl.isContextLost() || !canvas.width || !canvas.height) return;
     let plan = this.plan;
     if (preview) {
-      plan = { ...plan, flat: findFlatParts(preview, plan.world) };
+      plan = { ...plan, flat: findFlatParts(preview) };
       if (info) {
         plan.pieces = plan.pieces
           .filter((p) => p.from === "main")
