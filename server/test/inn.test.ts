@@ -5,7 +5,7 @@ import { ArtReader } from "@dqix/wire/art";
 import { Decoder, Encoder } from "@dqix/wire/stream";
 import { Geometry } from "../../client/src/render/geometry.ts";
 import { Accounts, openDatabase } from "../src/accounts.ts";
-import { BUTTONS, Console, loadProgram, type Program } from "../src/console.ts";
+import { BUTTONS, Console, type Language, loadProgram, type Program } from "../src/console.ts";
 import { Game } from "../src/game.ts";
 import { shownBy } from "../src/picture.ts";
 
@@ -13,8 +13,8 @@ const { DQIX_ROM = "", DQIX_PARTY_SAVES = "" } = process.env;
 const withInn = test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES);
 const save = (index: number) => readFileSync(join(DQIX_PARTY_SAVES, `${index}.sav`));
 const idle = { buttons: 0 };
-function boot(program: Program, save: Uint8Array) {
-  const c = new Console(program, { save, bootTime: 1760000000 });
+function boot(program: Program, save: Uint8Array, language: Language = 1) {
+  const c = new Console(program, { save, bootTime: 1760000000, language });
   for (let i = 0; i < 2000 && !c.guestbook; i++) c.frame({ buttons: i >= 600 && i % 200 < 5 ? 1 : 0 });
   expect(c.guestbook).toBeGreaterThan(0);
   return c;
@@ -23,6 +23,53 @@ function stats(c: Console, book = c.guestbook) {
   const read = (at: number) => c.view.getUint32(at, true);
   return [read(book + 0x1b34), read(book + 0x1b38), (read(0x020f33d8 + 0x7550) >>> 9) & 16383];
 }
+
+withInn(
+  "Pavo refuses local invitations in every language without saving or starting a host",
+  () => {
+    const program = loadProgram(DQIX_ROM);
+    const { right, up, a, b, down } = BUTTONS;
+    for (const language of [1, 2, 3, 4, 5] as const) {
+      const c = boot(program, save(1), language);
+      const word = (at: number) => c.view.getUint32(at, true);
+      const state = 0x020f33d8;
+      const task = word(word(state) + 0x3b00);
+      const menu = () => word(task + 0x24);
+      const cursor = () => menu() && word(menu() + 0x470) && c.view.getInt16(menu() + 0x48a, true);
+      function hold(buttons: number, frames: number) {
+        for (let i = 0; i < frames; i++) c.frame({ buttons });
+      }
+      function backUntil(done: () => boolean) {
+        for (let i = 0; i < 1800 && !done(); i++) c.frame({ buttons: i % 40 < 4 ? b : 0 });
+        expect(done()).toBeTrue();
+        hold(0, 10);
+      }
+      hold(0, 100);
+      hold(right, 62);
+      hold(up, 30);
+      hold(0, 20);
+      hold(a, 4);
+      backUntil(() => cursor() === 0xa6);
+      const writes = c.saveWrites;
+      hold(down, 4);
+      hold(0, 20);
+      expect(cursor()).toBe(0xa7);
+      hold(a, 4);
+      hold(0, 10);
+      // The message loader skips a missing translation before entering step one.
+      expect(c.view.getInt16(menu() + 0x484, true)).toBe(0x3b);
+      expect(c.memory[menu() + 0x4a5]).toBe(1);
+      backUntil(() => cursor() === 0xa7);
+      backUntil(() => !!c.game.party_ready(0));
+      const z = () => word(word(state + 8) + 0x4c);
+      const before = z();
+      hold(down, 24);
+      expect(z()).not.toBe(before);
+      expect(c.saveWrites).toBe(writes);
+    }
+  },
+  30000,
+);
 
 withInn(
   "a real guest, with or without a cleared map, survives a portable save",
