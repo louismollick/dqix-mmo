@@ -117,6 +117,7 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, over
   const [text, setText] = useState("");
   const [whisper, setWhisper] = useState(false);
   const [picked, setPicked] = useState<Player | null>();
+  const [lastSent, setLastSent] = useState<Player>();
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLOListElement>(null);
   const touch = useSyncExternalStore(touchMode.subscribe, touchMode.get);
@@ -168,7 +169,7 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, over
         if (event.type === "notice" && event.inspection === pendingCard.current?.id)
           pendingCard.current = null;
         if (event.type === "notice" && expanded) setFeedback(event.text);
-        if (event.type === "line" && event.scope === "whisper" && !text) setPicked(undefined);
+        if (event.type === "line" && event.scope === "whisper") setLastSent(undefined);
         // Keep a pressed name or Safety button tied to its line as the log rolls over.
         setLines((all) => [...all.slice(-99), { ...event, sequence: (all.at(-1)?.sequence ?? 0) + 1 }]);
         if ((touch || compact) && !open && (event.type !== "line" || event.from.id !== you)) {
@@ -263,7 +264,7 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, over
   const last = lines.findLast((l) => l.type === "line" && l.scope === "whisper");
   const recent = last?.type === "line" ? (last.from.id === you ? last.to : last.from) : null;
   // Freeze the recipient on the first keystroke. A new incoming whisper must never redirect a draft.
-  const partner = picked === undefined ? (recent ?? null) : picked;
+  const partner = picked === undefined ? (lastSent ?? recent ?? null) : picked;
   function startWhisper(person: Player) {
     setPicked(person);
     setWhisper(true);
@@ -471,6 +472,7 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, over
               if (whisper !== privateChat) {
                 setText("");
                 setPicked(undefined);
+                setLastSent(undefined);
                 setWhisper(privateChat);
               }
               openChat();
@@ -630,7 +632,10 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, over
     send(action);
     setText("");
     // Until the server echoes this whisper, the last line may point at someone else.
-    if (action.type !== "chat" || !("to" in action) || !("id" in action.to)) setPicked(undefined);
+    setLastSent(
+      action.type === "chat" && "to" in action && "id" in action.to ? (picked ?? undefined) : undefined,
+    );
+    setPicked(undefined);
     if (!touch) input.current?.blur();
   }
   const content = expanded ? (
