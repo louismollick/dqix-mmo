@@ -89,10 +89,11 @@ export function play(
     flush: pen.flush,
     setSaver: (enabled: boolean) => tell({ type: "saver", enabled }),
     input: pen.input,
-    /** Call it from a click or a key: browsers allow sound only then. */
+    // Try on return from a phone interruption. A browser that still
+    // requires a gesture gets another chance on the next tap or key.
     listen: () =>
       void sound.then((context) => {
-        if (context.state === "suspended") void context.resume();
+        if (context.state !== "running" && context.state !== "closed") void context.resume().catch(() => {});
       }),
     stop() {
       resizes.disconnect();
