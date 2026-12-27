@@ -56,6 +56,7 @@ export type Options = {
   /** The most pixels to draw for each of the DS's: 4 on phones, whose screens hide the difference. */
   mostScale: number;
   oldPasses?: boolean;
+  smallField?: boolean;
   /** The game's fonts (typefaces.ts): text is drawn sharp. */
   fonts?: readonly GameFont[];
   labels?: Dictionary | undefined;
@@ -339,7 +340,21 @@ export class Renderer {
     }
     if (present) this.displayed = plan;
     this.settleScale(fit(plan, this.width, this.height).zoom);
-    const { scale } = this;
+    // Only the bare field may use fewer pixels. Restore full resolution
+    // on the first frame with a window, including text drawn by the 3D chip.
+    const bareField =
+      this.screen === "field" &&
+      !preview &&
+      !actor &&
+      !this.speech &&
+      !this.listCursor &&
+      !this.fieldMenu &&
+      !plan.world.hasOverlay &&
+      plan.flat.worldOnly &&
+      !this.shown.main.letters.length &&
+      plan.pieces.length === 1 &&
+      plan.pieces[0]?.from === "main";
+    const scale = this.options.smallField && bareField ? Math.min(3, this.scale) : this.scale;
     const uses = (from: string) => plan.pieces.some((piece) => piece.from === from);
 
     let main: Screen | undefined;
@@ -377,7 +392,12 @@ export class Renderer {
       }
       if (actor) this.drawActor(plan, actor, angle);
       else if (picture.hasWorld)
-        this.drawWorld(plan, preview && !this.fieldMenu ? plan.world.menuButton : undefined, hideMessage);
+        this.drawWorld(
+          plan,
+          scale,
+          preview && !this.fieldMenu ? plan.world.menuButton : undefined,
+          hideMessage,
+        );
       const view = { scale, side: plan.side, isNarrow: plan.isNarrow };
       // When X first hides the hint, keep that clean field for two-page
       // menus too, before composing any of the browser windows.
@@ -482,8 +502,8 @@ export class Renderer {
   }
 
   /** Draws the 3D, unless nothing it is made of changed. */
-  private drawWorld(plan: Plan, hiddenButton?: number, hideMessage = false) {
-    const { memory, showing, scale } = this;
+  private drawWorld(plan: Plan, scale: number, hiddenButton?: number, hideMessage = false) {
+    const { memory, showing } = this;
     const { polygons } = showing;
     const at = memory.tables.changedAt(0, 0x90);
     const control = memory.main.registers.halves[0x60 >> 1];
@@ -525,14 +545,14 @@ export class Renderer {
       const target = this.held?.framebuffer ?? gl.createFramebuffer();
       gl.bindFramebuffer(gl.FRAMEBUFFER, target);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
-      this.held = { texture, width, height, framebuffer: target, scale: this.scale };
+      this.held = { texture, width, height, framebuffer: target, scale: height / 192 };
     }
     if (!this.options.oldPasses) {
       if (screen.texture === this.world.texture) {
         this.world.replaceOutput(this.held);
         this.worldKey = "";
       } else this.mainScreen.replaceOutput(this.held);
-      this.held = { ...screen, scale: this.scale };
+      this.held = { ...screen, scale: height / 192 };
       return;
     }
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, framebuffer);

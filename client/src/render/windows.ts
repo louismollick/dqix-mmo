@@ -34,6 +34,8 @@ const isAtWindowDepth = (w: number) => w === 0x4000 || w === 0x40000 || w === 0x
 export type WorldParts = {
   /** The normal field's X button, drawn as a single 3D square. */
   menuButton?: number;
+  /** Other flat polygons at window depth may carry text. */
+  hasOverlay?: boolean;
   boxes: Box[];
   /** How many cells windows cover. */
   windows: number;
@@ -57,6 +59,8 @@ export function findWorldParts(polygons: Polygons): WorldParts {
       pieces.push({ box, group: { ...box } });
     }
   }
+
+  if (pieces.length > Number(parts.menuButton !== undefined)) parts.hasOverlay = true;
 
   // pieces that touch are one window
   for (let a = 0; a < pieces.length; a++) {
