@@ -39,7 +39,7 @@ export class FieldWalk {
   #settleBy = 0;
   #pressedAt = -Infinity;
   #sent = { buttons: 0, number: 0 };
-  #brake: { at: number; rate: number; end?: Point } | undefined;
+  #brake: { at: number; start: Point; rate: number; end?: Point } | undefined;
   #reversedAt = -Infinity;
   #last: { at: number; point: Point; rate: number } | undefined;
   #pieces: Walk["pieces"] | undefined;
@@ -47,20 +47,26 @@ export class FieldWalk {
   constructor(private readonly rom: Rom) {}
 
   input(buttons: number, number: number, now: number) {
-    buttons &= 240;
+    buttons &= 242;
     if ((buttons & 48) === 48) buttons &= ~48;
     if ((buttons & 192) === 192) buttons &= ~192;
-    const change = buttons !== this.#sent.buttons;
+    const change = buttons ^ this.#sent.buttons;
     this.#sent = { buttons, number };
     const a = this.#anchor;
     if (!a || !change) return false;
     // A tap can finish before its press has even been sampled. Keep
     // the current pace into the coast instead of jumping to a run.
     const pace = Math.min(0.39, Math.max(0.1, this.#last?.rate ?? 0));
-    this.#brake = buttons ? undefined : { at: now, rate: pace };
-    if (buttons && (this.#held || this.#pending.length || a.walk.pose[5]) && now - this.#pressedAt > 35)
+    this.#brake =
+      buttons || !(change & 240) ? undefined : { at: now, start: this.#last?.point ?? a.feet, rate: pace };
+    if (
+      buttons &&
+      change & 240 &&
+      (this.#held || this.#pending.length || a.walk.pose[5]) &&
+      now - this.#pressedAt > 35
+    )
       this.#reversedAt = now;
-    if (!this.#pending.length && !this.#held && !a.walk.pose[5]) {
+    if (buttons & 240 && !this.#pending.length && !this.#held && !a.walk.pose[5]) {
       this.#pressedAt = now;
       this.#last ??= { at: now, point: a.feet, rate: 0 };
       this.#reversedAt = -Infinity;
@@ -69,7 +75,7 @@ export class FieldWalk {
     }
     // When changing directions quickly reserve a sample for the
     // following press. Otherwise use the nearest movement update.
-    const round = buttons || now - this.#reversedAt > 400 ? 1 : 0;
+    const round = !(buttons & 2) && (buttons || now - this.#reversedAt > 400) ? 1 : 0;
     const sinceAnchor = (now - this.#start) / FRAME_MS - a.tick;
     const tick = Math.max(
       a.tick + 2,
@@ -91,7 +97,7 @@ export class FieldWalk {
   }
   received({ frame, input, walk }: Update, now: number) {
     const a = this.#anchor;
-    if (!walk || !a) return;
+    if (!walk || !a || walk.paused) return;
     const edge = this.#pending.at(-1);
     // Do not wait for playout when the server already knows the release.
     if (
@@ -162,7 +168,12 @@ export class FieldWalk {
       // A held direction need not generate another edge after a cut.
       if (this.#sent.number <= update.input) this.#held = this.#sent.buttons;
       else this.#pending.push({ ...this.#sent, at: now, tick: tick + 2 });
-    } else if (tick === old.tick + 2 && update.input === old.update.input) {
+    } else if (
+      !walk.paused &&
+      !old.walk.paused &&
+      tick === old.tick + 2 &&
+      update.input === old.update.input
+    ) {
       // Compare only consecutive movement updates under the same accepted
       // input. A late acknowledgment must never disable prediction.
       const prior = poseOf(old.walk);
@@ -228,6 +239,7 @@ export class FieldWalk {
   // extra lead over the course of the turn.
   #project(a: Anchor, now: number, trail?: Point[]) {
     let pose = poseOf(a.walk);
+    if (a.walk.paused) return pose;
     const actors = a.walk.blockers;
     // Leave just over half a step for the timing of a release
     // between server samples. Facing still responds immediately.
@@ -276,7 +288,7 @@ export class FieldWalk {
   }
 
   #present(a: Anchor, want: Point, now: number): Point {
-    if (!this.#last) return want;
+    if (!this.#last || a.walk.paused) return want;
     const { at, point } = this.#last;
     const edge = this.#pending.at(-1);
     // When the server stops short, finish the correction in a bounded
@@ -291,6 +303,11 @@ export class FieldWalk {
       const left = delta(end, point);
       const distance = Math.hypot(left.x, left.y, left.z);
       const brake = this.#brake;
+      // A receipt can place the stop just behind the last displayed
+      // point. Carry up to half a cruise frame into the next walk
+      // instead of visibly taking a step backwards at rest.
+      const coast = delta(point, brake.start);
+      if (distance <= STEP / 4 && coast.x * left.x + coast.z * left.z < 0) return point;
       const remaining = distance / STEP;
       // Rates are steps per display tick. Reserve a little coast until
       // the receipt, then use v² = 2ad for the remaining distance.
@@ -320,6 +337,7 @@ export class FieldWalk {
       // A correction should not cancel the travel on a turn.
       const motion = delta(want, expected);
       const correction = delta(shown, point);
+      if (!motion.x && !motion.z && Math.hypot(residual.x, residual.z) <= STEP / 4) return point;
       const dot = correction.x * motion.x + correction.z * motion.z;
       if (dot < 0.85 * (motion.x ** 2 + motion.z ** 2)) {
         shown = {

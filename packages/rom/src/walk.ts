@@ -14,7 +14,14 @@ import { type Rom, view } from "./rom.ts";
 import { unfold } from "./unfold.ts";
 
 export type { Point } from "./contact.ts";
-export type Pose = Point & { yaw: number; target: number; speed: number; moving: boolean; stopped?: boolean };
+export type Pose = Point & {
+  yaw: number;
+  target: number;
+  speed: number;
+  moving: boolean;
+  paused?: boolean;
+  stopped?: boolean;
+};
 export type Blocker = Point & ({ radius: number } | { pot: true } | { chest: number; closed: boolean });
 export type Piece = [
   member: number,
@@ -423,12 +430,15 @@ const wrap = (a: number) => (a < 0 ? a + turn : a > turn ? a - turn : a);
 // Buttons sampled on this update set the next target.
 export function step(s: Pose, buttons: number, geom: Terrain, actors: Blocker[], camera = 0): Pose {
   if (s.stopped) return s;
+  // B lets the current stride land, holds the Hero still while down,
+  // then consumes one movement update releasing the stance.
+  if (s.paused) return buttons & 2 ? s : { ...s, paused: false };
   const turnBy = signed(s.target - s.yaw);
   // Zero and a full turn are the same heading. Keep the recorded
   // representation while aligned, including on an idle update.
   const yaw =
     turnBy === 0 ? s.yaw : Math.abs(turnBy) < 1608 ? s.target : wrap(s.yaw + Math.sign(turnBy) * 1608);
-  const moving = !!(buttons & 240);
+  const moving = !(buttons & 2) && !!(buttons & 240);
   let target = moving
     ? wrap(
         camera +
@@ -482,6 +492,7 @@ export function step(s: Pose, buttons: number, geom: Terrain, actors: Blocker[],
     y = s.y + mul(unit.y, moved);
     z = s.z + mul(unit.z, moved);
   }
+  if (buttons & 2) return { x, y, z, yaw, target, moving: false, speed: 0, paused: true };
   return {
     x,
     y,

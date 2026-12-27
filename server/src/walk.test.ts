@@ -37,6 +37,39 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       if (!initial) throw Error("Missing field pose");
       const map = shownBy(c, 1).scene.map;
       const geom = terrain(program.rom, map, initial.pieces);
+      if (save === "f0") {
+        const encoder = new Encoder(program.art),
+          decoder = new Decoder(new ArtReader(program.rom));
+        for (let i = 0; i < 24; i++) c.frame({ buttons: 32 });
+        const startPose = picture();
+        if (!startPose) throw Error("Missing stride");
+        const [x, y, z, yaw, target, speed, moving] = startPose.pose;
+        let pose: Pose = { x, y, z, yaw, target, speed, moving: !!moving };
+        for (let i = 0; i < 10; i++) {
+          const buttons = i < 4 ? 34 : 32;
+          pose = step(pose, buttons, geom, []);
+          c.frame({ buttons });
+          c.frame({ buttons });
+          const shown = shownBy(c, 2 * i + 2);
+          if (i < 4) expect(shown.scene.hero).toBeUndefined();
+          addWalking(c, shown, i < 4 ? 1 : 9, buttons);
+          const update = decoder.decode(encoder.encode(shown, [], i < 4 ? 1 : 2));
+          if (i === 4) {
+            expect(update.walk).toBeUndefined();
+            continue;
+          }
+          expect(!!update.walk?.paused).toBe(i < 4);
+          expect(update.walk?.pose.slice(0, 7)).toEqual([
+            pose.x,
+            pose.y,
+            pose.z,
+            pose.yaw,
+            pose.target,
+            pose.speed,
+            Number(pose.moving),
+          ]);
+        }
+      }
       let contacts = 0,
         stops = 0;
       for (const direction of [16, 32, 64, 128, 0]) {
@@ -163,15 +196,15 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     expect(shift).toBeLessThan(0);
     for (const at of update.walk.companions) expect(Math.abs(dx(at) - shift)).toBeLessThan(3);
     expect(preview.map.x).toBeLessThan(0);
-    // A and B do not change the direction. Only a locked picture
-    // (for example the game reacting to B) can end the preview.
+    // A has no effect on travel. B starts the stance without a cut.
     expect(walk.input(33, 3, FRAME_MS)).toBeFalse();
-    expect(walk.input(34, 4, FRAME_MS)).toBeFalse();
+    expect(walk.input(34, 4, FRAME_MS)).toBeTrue();
+    walk.input(32, 5, FRAME_MS);
     expect(walk.draw(FRAME_MS)?.drawing).toEqual(preview.drawing);
     walk.reset();
     expect(walk.draw(2 * FRAME_MS)).toBeUndefined();
     // Returning to the field while still holding left sends no new press.
-    walk.show({ ...update, input: 4 }, 3 * FRAME_MS);
+    walk.show({ ...update, input: 5 }, 3 * FRAME_MS);
     const resumed = walk.draw(4 * FRAME_MS);
     if (!resumed) throw Error("Missing resumed walk");
     const at = update.scene.hero[0] + 48;

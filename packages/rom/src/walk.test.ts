@@ -46,3 +46,14 @@ test("an aligned Hero keeps the full-turn representation of zero", () => {
   const pose = { x: 0, y: 0, z: 0, speed: 0, yaw: 25736, target: 0, moving: false };
   expect(step(pose, 0, { blocks: [], exits: [], prompts: [] }, [])).toEqual(pose);
 });
+
+test("B lets the current stride land and consumes a movement sample on release", () => {
+  const room = { blocks: [], exits: [], prompts: [] };
+  const pose = { x: 0, y: 0, z: 0, speed: 393, yaw: 0, target: 0, moving: true };
+  const held = step(pose, 130, room, []);
+  expect(held).toMatchObject({ z: 786, paused: true, speed: 0, moving: false });
+  expect(step(held, 130, room, [])).toEqual(held);
+  const release = step(held, 128, room, []);
+  expect(release).toMatchObject({ z: 786, paused: false, speed: 0, moving: false });
+  expect(step(release, 128, room, [])).toMatchObject({ z: 786, speed: 0, moving: true });
+});

@@ -46,6 +46,7 @@ const WALK = 129;
 const MAX_GHOSTS = 99;
 
 export type Walk = {
+  paused?: true;
   camera: number;
   scale: number;
   companions: number[];
@@ -179,7 +180,7 @@ export class Encoder {
         blockers,
       } = shown.walk;
       out.number(WALK);
-      out.number((blockers.length << 2) | (moving << 1) | phase);
+      out.number((blockers.length << 3) | (shown.walk.paused ? 4 : 0) | (moving << 1) | phase);
       out.number(accepted);
       out.number(shown.walk.scale);
       out.number(shown.walk.camera >>> 0);
@@ -432,6 +433,7 @@ export class Decoder {
     let scale = 0,
       heading = 0;
     const companions: number[] = [];
+    let paused = false;
     let pose: Walk["pose"] | undefined;
     const blockers: Walk["blockers"] = [];
     let previousEnd = 0;
@@ -439,7 +441,8 @@ export class Decoder {
       if (region === WALK) {
         const flags = from.number(),
           accepted = from.number();
-        if (pose || flags >= 260 || accepted > frame) throw Error("Invalid walk");
+        paused = !!(flags & 4);
+        if (pose || flags >= 520 || accepted > frame) throw Error("Invalid walk");
         scale = from.number();
         heading = from.number() | 0;
         const n = from.number();
@@ -453,7 +456,7 @@ export class Decoder {
           y = signed(),
           z = signed();
         pose = [x, y, z, signed(), signed(), signed(), (flags >> 1) & 1, flags & 1, accepted];
-        for (let i = 0; i < flags >>> 2; i++) {
+        for (let i = 0; i < flags >>> 3; i++) {
           const p = { x: x + signed(), y: y + signed(), z: z + signed() },
             shape = signed();
           blockers.push(
@@ -536,7 +539,17 @@ export class Decoder {
       guests: this.#guests,
       scene,
       movie: this.#movie,
-      ...(pose && { walk: { pose, scale, camera: heading, companions, pieces: this.#pieces, blockers } }),
+      ...(pose && {
+        walk: {
+          pose,
+          scale,
+          camera: heading,
+          companions,
+          pieces: this.#pieces,
+          blockers,
+          ...(paused && { paused: true as const }),
+        },
+      }),
       sound: extras.sound ?? [],
     };
   }

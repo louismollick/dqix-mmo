@@ -500,7 +500,12 @@ export function start(
         if (reply) socket.send(JSON.stringify(reply));
         const stage = !data.visit && game.skippable;
         if (stage) shown.scene.skip = stage;
-        addWalking(game.console, shown, controls.number ? game.frame - controls.age : 0);
+        addWalking(
+          game.console,
+          shown,
+          controls.number ? game.frame - controls.age : 0,
+          controls.held.buttons,
+        );
         const ghosts = data.online ? models.visible(game.console, otherWorlds(socket)) : [];
         if (ghosts.length) shown.scene.ghosts = ghosts.map((g) => g.hero);
         const packet = data.encoder.encode(
