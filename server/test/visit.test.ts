@@ -15,7 +15,7 @@ import { SLOT } from "../src/save.ts";
 import { hostOf, Visit } from "../src/visit.ts";
 import { readVitals } from "../src/vitals.ts";
 import { backup } from "../tools/backup.ts";
-import { approachBoss, atGrotto, bossReady } from "./grotto.ts";
+import { approachBoss, atGrotto, bossReady, warp } from "./grotto.ts";
 
 const { DQIX_ROM = "", DQIX_PARTY_SAVES = "" } = process.env;
 async function ready(ac: Accounts, p: Program, name: string, prepare?: (bytes: Uint8Array) => Buffer) {
@@ -30,6 +30,64 @@ async function ready(ac: Accounts, p: Program, name: string, prepare?: (bytes: U
   expect(game.console.game.party_ready(0)).toBe(1);
   return { game, id, save };
 }
+
+test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
+  "saving or cancelling at church returns solo, host and guest to play without a power-off prompt",
+  async () => {
+    const program = loadProgram(DQIX_ROM);
+    const db = openDatabase(":memory:");
+    try {
+      const accounts = new Accounts(db);
+      const church = (save: Uint8Array) => warp(save, 109, 860, 491, -5652);
+      for (const role of ["solo", "host", "guest"]) {
+        const { game: host } = await ready(accounts, program, "1", church);
+        for (let i = 0; i < 100; i++) host.advance({ buttons: 0 });
+        const guest = role === "solo" ? undefined : (await ready(accounts, program, "2", church)).game;
+        const visit = guest && Visit.start(host, guest);
+        const player = role === "guest" && guest ? guest : host;
+        const { a, b, up, left, down } = BUTTONS;
+        if (visit) for (let i = 0; i < 800; i++) visit.advance([]);
+        if (visit && player === guest) {
+          for (let i = 0; i < 80; i++)
+            visit.advance([{ buttons: i < 35 ? down : 0 }, { buttons: i >= 40 && i < 49 ? left : 0 }]);
+        }
+        const c = player.console;
+        const word = (at: number) => c.view.getUint32(at, true);
+        const task = word(word(0x020f33d8) + 0x372c);
+        for (const save of [true, false]) {
+          const writes = c.saveWrites;
+          let asked = false;
+          for (let i = 0; i < 2000; i++) {
+            const menu = word(task + 0x1c);
+            const confession = menu && c.memory[menu + 0x588] === 3;
+            const step = confession && c.memory[menu + 0x580];
+            if (step === 1) asked = true;
+            if (step === 4) throw Error("Offered power-off after confession");
+            const buttons = i < 12 ? up : i >= 40 && (i - 40) % 50 < 5 ? (asked && !save ? b : a) : 0;
+            if (!visit) player.advance({ buttons });
+            else if (player === guest) visit.advance([{ buttons: 0 }, { buttons }]);
+            else visit.advance([{ buttons }]);
+            if (asked && c.game.party_field_ready()) break;
+          }
+          expect(asked).toBeTrue();
+          expect(c.saveWrites > writes).toBe(save);
+          expect(c.game.party_field_ready()).toBe(1);
+          expect(visit?.seats.size ?? 0).toBe(guest ? 2 : 0);
+        }
+        if (visit && guest) {
+          const resumed = await Visit.open(db, program, host.hero);
+          const returned = resumed.leave(1);
+          for (let i = 0; i < 1200 && resumed.seats.size; i++) resumed.advance([]);
+          expect(resumed.seats.size).toBe(0);
+          expect(Visit.start(resumed.host, returned).seats.size).toBe(2);
+        }
+      }
+    } finally {
+      db.close();
+    }
+  },
+  30000,
+);
 
 test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
   "a server edit preserves complete field and battle checkpoints until the game build changes",

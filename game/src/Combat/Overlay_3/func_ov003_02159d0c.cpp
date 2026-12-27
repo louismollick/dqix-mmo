@@ -93,9 +93,12 @@ extern "C" ARM void UpdateChurchConfession_ov003_02159d0c(void* church) {
         if (choice == -1) return;
         if (choice == -2 || choice == 1) {
             memset(*(void**)(churchBytes + 0x7c), 0, Enum_ov003_02159d0c_2400);
-            AppendChurchStrings_ov003_02159290(church, 0x3f4, 0x3f5);
+            // The DS power-off screen waits forever. Use the normal farewell
+            // after both cancellation and a successful save.
+            CloseTextWindows_0205d6a0((TextWindowManager_0205d6a0*)(churchBytes + 0xf4), 1);
+            AppendChurchStrings_ov003_02159290(church, 0x3f4, 0x442);
             StartChurchMessage_ov003_02159250(church, *(void**)(churchBytes + 0x7c));
-            *(unsigned char*)(churchBytes + 0x580) = 4;
+            *(unsigned char*)(churchBytes + 0x580) = 7;
         } else if (choice == 0) {
             *(unsigned char*)(churchBytes + 0x580) = *(unsigned char*)(churchBytes + 0x580) + 1;
         }
@@ -190,98 +193,13 @@ extern "C" ARM void UpdateChurchConfession_ov003_02159d0c(void* church) {
             SetMessageString_02046574((Struct_02046574_2*)messageWindow, 0, (char*)(*(void**)(currentLeader + 0x134)));
             AppendText_02042058((char*)(*(void**)(churchBytes + 0x7c)), (char const*)((void*)((StringList*)((Struct_0201099c_3*)(churchBytes + 0x64)))->GetString(0x3f3)));
         } else {
-            AppendChurchStrings_ov003_02159290(church, 0x3f3, 0x3f5);
+            CloseTextWindows_0205d6a0((TextWindowManager_0205d6a0*)(churchBytes + 0xf4), 1);
+            AppendChurchStrings_ov003_02159290(church, 0x3f3, 0x442);
         }
         StartChurchMessage_ov003_02159250(church, *(void**)(churchBytes + 0x7c));
         ClearGlobalFlags_020466f4((GlobalFlags_02038598_4*)globalFlags, 0x80);
         *(unsigned char*)(churchBytes + 0x59f) = *(unsigned char*)(churchBytes + 0x59f) & ~0x10;
-        if (*(unsigned char*)(churchBytes + 0x5b4) != 0) {
-            *(unsigned char*)(churchBytes + 0x580) = 7;
-            return;
-        }
-        *(unsigned char*)(churchBytes + 0x580) = *(unsigned char*)(churchBytes + 0x580) + 1;
-    }
-
-    if (step == 4) {
-        if (*(int*)(messageWindow + Enum_ov003_02159d0c_2464) != 3) return;
-        int choice = RunChurchYesNoWindow_ov003_0215bf18(church, 0);
-        if (choice == -1) return;
-        if (choice == -2 || choice == 1) {
-            if (*(unsigned char*)(churchBytes + 0x59c) == 0) {
-                SetTextWindowPalette_0205deb4((TextWindowManager_0205d81c*)(churchBytes + 0xf4), 0, 1);
-                SetTextWindowPalette_0205deb4((TextWindowManager_0205d81c*)(churchBytes + 0xf4), 1, 1);
-                SetTextWindowPalette_0205deb4((TextWindowManager_0205d81c*)(churchBytes + 0xf4), 2, 1);
-                StartChurchMessage_ov003_02159250(church, ((void*)((StringList*)((Struct_0201099c_3*)(churchBytes + 0x64)))->GetString(0x3f7)));
-                *(unsigned char*)(churchBytes + 0x580) = *(unsigned char*)(churchBytes + 0x580) + 1;
-                return;
-            }
-            if (IsLocalWirelessOn_0202b7d8((int*)wireless)) {
-                SetTextWindowPalette_0205deb4((TextWindowManager_0205d81c*)(churchBytes + 0xf4), 0, 1);
-                SetTextWindowPalette_0205deb4((TextWindowManager_0205d81c*)(churchBytes + 0xf4), 1, 1);
-                SetTextWindowPalette_0205deb4((TextWindowManager_0205d81c*)(churchBytes + 0xf4), 2, 1);
-                StartChurchMessage_ov003_02159250(church, ((void*)((StringList*)((Struct_0201099c_3*)(churchBytes + 0x64)))->GetString(0x3f9)));
-                *(unsigned char*)(churchBytes + 0x580) = 6;
-                return;
-            }
-            CloseTextWindows_0205d6a0((TextWindowManager_0205d6a0*)(churchBytes + 0xf4), 1);
-            StartChurchMessage_ov003_02159250(church, ((void*)((StringList*)((Struct_0201099c_3*)(churchBytes + 0x64)))->GetString(0x3f6)));
-            *(unsigned char*)(churchBytes + 0x59f) = *(unsigned char*)(churchBytes + 0x59f) | 0x10;
-            *(unsigned char*)(churchBytes + 0x588) = 9;
-            *(unsigned char*)(churchBytes + 0x580) = 0;
-            return;
-        } else if (choice == 0) {
-            CloseTextWindows_0205d6a0((TextWindowManager_0205d6a0*)(churchBytes + 0xf4), 1);
-            StartChurchMessage_ov003_02159250(church, ((void*)((StringList*)((Struct_0201099c_3*)(churchBytes + 0x64)))->GetString(0x442)));
-            *(unsigned char*)(churchBytes + 0x580) = 7;
-        }
-    }
-
-    if (step == 5) {
-        if (*(int*)(messageWindow + Enum_ov003_02159d0c_2464) != 3) return;
-        int choice = RunChurchYesNoWindow_ov003_0215bf18(church, 1);
-        if (choice == -1) return;
-        if (choice == -2 || choice == 1) {
-            SetTextWindowPalette_0205deb4((TextWindowManager_0205d81c*)(churchBytes + 0xf4), 0, 1);
-            SetTextWindowPalette_0205deb4((TextWindowManager_0205d81c*)(churchBytes + 0xf4), 1, 1);
-            SetTextWindowPalette_0205deb4((TextWindowManager_0205d81c*)(churchBytes + 0xf4), 2, 1);
-            StartChurchMessage_ov003_02159250(church, ((void*)((StringList*)((Struct_0201099c_3*)(churchBytes + 0x64)))->GetString(0x3f8)));
-            *(unsigned char*)(churchBytes + 0x580) = 1;
-            return;
-        } else if (choice == 0) {
-            if (IsLocalWirelessOn_0202b7d8((int*)wireless)) {
-                SetTextWindowPalette_0205deb4((TextWindowManager_0205d81c*)(churchBytes + 0xf4), 0, 1);
-                SetTextWindowPalette_0205deb4((TextWindowManager_0205d81c*)(churchBytes + 0xf4), 1, 1);
-                SetTextWindowPalette_0205deb4((TextWindowManager_0205d81c*)(churchBytes + 0xf4), 2, 1);
-                StartChurchMessage_ov003_02159250(church, ((void*)((StringList*)((Struct_0201099c_3*)(churchBytes + 0x64)))->GetString(0x3f9)));
-                *(unsigned char*)(churchBytes + 0x580) = 6;
-                return;
-            }
-            CloseTextWindows_0205d6a0((TextWindowManager_0205d6a0*)(churchBytes + 0xf4), 1);
-            StartChurchMessage_ov003_02159250(church, ((void*)((StringList*)((Struct_0201099c_3*)(churchBytes + 0x64)))->GetString(0x3f6)));
-            *(unsigned char*)(churchBytes + 0x59f) = *(unsigned char*)(churchBytes + 0x59f) | 0x10;
-            *(unsigned char*)(churchBytes + 0x588) = 9;
-            *(unsigned char*)(churchBytes + 0x580) = 0;
-            return;
-        }
-    }
-
-    if (step == 6) {
-        if (*(int*)(messageWindow + Enum_ov003_02159d0c_2464) != 3) return;
-        int choice = RunChurchYesNoWindow_ov003_0215bf18(church, 1);
-        if (choice == -1) return;
-        if (choice == -2 || choice == 1) {
-            CloseTextWindows_0205d6a0((TextWindowManager_0205d6a0*)(churchBytes + 0xf4), 1);
-            StartChurchMessage_ov003_02159250(church, ((void*)((StringList*)((Struct_0201099c_3*)(churchBytes + 0x64)))->GetString(0x442)));
-            *(unsigned char*)(churchBytes + 0x580) = 7;
-            return;
-        } else if (choice == 0) {
-            CloseTextWindows_0205d6a0((TextWindowManager_0205d6a0*)(churchBytes + 0xf4), 1);
-            StartChurchMessage_ov003_02159250(church, ((void*)((StringList*)((Struct_0201099c_3*)(churchBytes + 0x64)))->GetString(0x3f6)));
-            *(unsigned char*)(churchBytes + 0x59f) = *(unsigned char*)(churchBytes + 0x59f) | 0x10;
-            *(unsigned char*)(churchBytes + 0x588) = 9;
-            *(unsigned char*)(churchBytes + 0x580) = 0;
-            return;
-        }
+        *(unsigned char*)(churchBytes + 0x580) = 7;
     }
 
     if (step == 7) {
