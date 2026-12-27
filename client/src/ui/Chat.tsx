@@ -192,15 +192,15 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, card
     setFeedback("");
     select(undefined);
   }
-  // Focus in the tap itself so iOS brings up its keyboard.
-  function focusChat() {
+  // Focus during the tap to bring up the iOS keyboard, unless it would cover a pending Visit request.
+  function openChat(focus = true) {
     flushSync(() => {
       show();
       setOpen(true);
       setUnread(0);
       setFresh([]);
     });
-    input.current?.focus();
+    if (focus) input.current?.focus();
   }
   function close() {
     input.current?.blur();
@@ -230,7 +230,7 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, card
     }
     if (e.code === "KeyT" && (e.target === document.body || e.target instanceof HTMLButtonElement)) {
       e.preventDefault();
-      focusChat();
+      openChat();
     }
     if (e.key === "Escape" && (expanded || open)) {
       e.preventDefault();
@@ -259,7 +259,7 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, card
     setPicked(person);
     setWhisper(true);
     setText(`/w ${person.name} `);
-    focusChat();
+    openChat();
   }
   const action = parseChat(text, whisper ? partner : null, whisper, roster?.room);
   const length = action?.type === "chat" ? chatLength(action.text) : 0;
@@ -391,7 +391,7 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, card
           <button
             type="button"
             className={`text-sm font-bold ${OVER_GAME} ${count ? "text-gold" : "text-white"}`}
-            onClick={focusChat}
+            onClick={() => openChat()}
           >
             Chat{count ? ` (${count})` : ""}
           </button>
@@ -410,7 +410,7 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, card
               title="Chat"
               aria-label="Chat"
               className="pointer-events-auto relative grid size-[38px] place-items-center rounded-[10px] border-2 border-rim/70 bg-[rgb(8_9_18/.55)]"
-              onClick={focusChat}
+              onClick={() => openChat(!ask)}
             >
               <svg aria-hidden width="20" height="18" viewBox="0 0 20 18">
                 <path
@@ -463,7 +463,7 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, card
                 setPicked(undefined);
                 setWhisper(privateChat);
               }
-              focusChat();
+              openChat();
             }}
           >
             {active && <Sword menu />}
