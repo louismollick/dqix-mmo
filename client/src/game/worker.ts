@@ -55,6 +55,7 @@ export type FromPage =
       pending: CreateHero | undefined;
       answers: MenuAnswer[];
     }
+  | { type: "tick"; time: number }
   | { type: "saver"; enabled: boolean }
   | { type: "size"; width: number; height: number }
   | { type: "input"; buttons: number; touch?: { x: number; y: number } }
@@ -70,6 +71,7 @@ export type ChatEvent =
   | (Extract<SocialEvent, { type: "card" }> & { tables: Tables });
 
 export type ToPage =
+  | { type: "tick" }
   | { type: "stats"; draws: number; line: string }
   | { type: "leaveCreation" }
   | { type: "reader"; lines: ReturnType<Renderer["readerText"]> }
@@ -116,7 +118,10 @@ page.onmessage = async ({ data }: MessageEvent<FromPage>) => {
     return;
   }
   const started = await game;
-  if (data.type === "capture") {
+  if (data.type === "tick") {
+    page.postMessage({ type: "tick" });
+    started?.tick(data.time - performance.timeOrigin);
+  } else if (data.type === "capture") {
     data.reply.postMessage((await started?.capture()) ?? null);
     data.reply.close();
   } else if (data.type === "size") started?.resize(data.width, data.height);
@@ -352,7 +357,7 @@ class Game {
       }
       this.send({ type: "heartbeat" });
     }, 4000);
-    requestAnimationFrame(this.#draw);
+    requestAnimationFrame(this.#fallback);
   }
 
   async capture() {
@@ -484,8 +489,21 @@ class Game {
     );
   }
 
+  #pageAt = -Infinity;
+  #drawnAt = -Infinity;
+  tick(now: number) {
+    if (performance.now() - now > 100) return;
+    this.#pageAt = now;
+    this.#draw(now);
+  }
+  #fallback = (now: number) => {
+    requestAnimationFrame(this.#fallback);
+    if (now - this.#pageAt >= 100) this.#draw(now);
+  };
+
   #draw = (now: number) => {
-    requestAnimationFrame(this.#draw);
+    if (now <= this.#drawnAt) return;
+    this.#drawnAt = now;
     if (!this.#rate.due(now)) return;
     if (this.#creator) return this.#creator.frame(now);
     const start = performance.now();
