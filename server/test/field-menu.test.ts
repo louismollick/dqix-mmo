@@ -20,6 +20,7 @@ import {
   submitMenu,
 } from "../src/menu.ts";
 import { MenuChannel } from "../src/menu-channel.ts";
+import { canJoin } from "../src/online.ts";
 import { Outfits } from "../src/outfits.ts";
 import { Party } from "../src/party.ts";
 import { shownBy } from "../src/picture.ts";
@@ -117,6 +118,39 @@ function keys(keys: number[], frame: (buttons: number) => void) {
     for (let i = 0; i < 60; i++) frame(i < 3 ? key : 0);
   }
 }
+
+test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
+  "native Attributes writes its named globals into the page state read by the game",
+  () => {
+    const c = field(loadProgram(DQIX_ROM, ""), DQIX_BASE_SAVE);
+    const hero = menu(c).members[0];
+    if (!hero) throw Error("Missing Hero");
+    const word = (at: number) => c.view.getUint32(at, true);
+    const data = word(word(state + 8 + 4 * hero.id) + 0x150);
+    const list = c.game.field_actions(hero.id);
+    const bonuses = Array.from({ length: 9 }, (_, i) => c.view.getUint16(list + 2 * i, true));
+    keys([x, up, a, 0, a, 0, 0], (buttons) => c.frame({ buttons }));
+    expect(c.memory[0x021707ea]).toBe(hero.vocation);
+    expect(c.memory[0x021707f1]).toBe(hero.vocations.length);
+    const levels = word(0x021707fc);
+    expect(levels).toBeGreaterThan(0x02000000);
+    expect(levels).toBeLessThan(0x02400000);
+    for (const [page, job] of hero.vocations.entries()) {
+      expect(word(0x02170858 + 4 * page)).toBe(job.id);
+      if (!job.stats) continue;
+      const packed = (base: number, i: number) =>
+        (word(base + 4 * Math.floor(i / 3)) >>> (10 * (i % 3))) & 1023;
+      for (const [i, total] of Object.values(job.stats).entries()) {
+        const base = packed(levels + (hero.id * 12 + job.id - 1) * 24, i);
+        const seeds = packed(data + 0x850 + 12 * job.id, i);
+        expect(total).toBe(Math.min(999, base + seeds + (bonuses[i] ?? 0)));
+      }
+    }
+    keys([right], (buttons) => c.frame({ buttons }));
+    expect(c.memory[0x021707f0]).toBe(2);
+  },
+  30000,
+);
 
 const tactics = [x, right, up, a, down, a];
 const close = [b, b, b];
@@ -764,6 +798,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       const host = await open("f0.sav");
       const guest = await open("f1.sav");
       guest.advance(openMenu);
+      expect(canJoin([host], guest)).toContain("menus");
       expect(() => Visit.start(host, guest)).toThrow("Menu open");
       guest.advance(closeMenu);
       for (let i = 0; i < 180 && guest.console.fieldMenu; i++) guest.advance(idle);
@@ -797,7 +832,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       for (let i = 0; i < 180 && c.fieldMenu; i++) resumed.advance([idle]);
       expect(c.fieldMenu).toBeNull();
       expect(guest.receipts.find("first")?.reason).toBe("closed");
-      expect(guest.receipts.find("second")?.reason).toBe("busy");
+      expect(guest.receipts.find("second")).toBeUndefined();
       expect(menu(c).members.find((m) => m.hero)).toEqual(hero);
       const seat = resumed.seats.get(1);
       if (!seat) throw Error("Missing guest");
@@ -819,18 +854,17 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       tick();
       expect(c.fieldMenu?.waiting).toBe(1);
       request("blocked", cast.menu, revision);
-      request("close", { kind: "closeMenu" }, revision);
-      for (let i = 0; i < 180 && c.fieldMenu; i++) tick();
-      expect(seat.receipts.find("held")?.reason).toBe("closed");
-      expect(seat.receipts.find("blocked")?.reason).toBe("busy");
-      expect(seat.receipts.find("close")).toEqual({ type: "actionReply", id: "close" });
-      expect(menu(c).members.find((m) => m.hero)).toEqual(hero);
-      request("blocked", cast.menu, revision);
       expect(events.at(-1)).toMatchObject({ reason: "busy" });
-      request("stale", cast.menu, revision);
+      expect(seat.receipts.find("blocked")).toBeUndefined();
+      for (let i = 0; i < 150 && !seat.receipts.find("held"); i++) tick();
+      expect(seat.receipts.find("held")?.reason).toBeUndefined();
+      expect(readMenu(c)?.members.find((m) => m.hero)?.mp).toBe(hero.mp - spell.cost);
+      request("blocked", cast.menu, revision);
       tick();
       expect(events.at(-1)).toMatchObject({ reason: "stale" });
-      expect(applyMenu(c, cast.menu, (input) => resumed.advance([idle, input]))).toBeNull();
+      request("close", { kind: "closeMenu" }, revision);
+      for (let i = 0; i < 180 && c.fieldMenu; i++) tick();
+      expect(seat.receipts.find("close")).toEqual({ type: "actionReply", id: "close" });
       expect(menu(c).members.find((m) => m.hero)?.mp).toBe(hero.mp - spell.cost);
       const replayed = await Visit.open(accounts.db, program, host.hero);
       for (const [id, player] of resumed.seats) {
@@ -844,6 +878,11 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
   },
   60000,
 );
+
+function input(ui: BrowserMenu, buttons: number, point?: { x: number; y: number }) {
+  ui.buttons.change(buttons, point);
+  ui.input(point);
+}
 
 test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
   "browser selections produce the same portable save as buttons, including paging and cursor choices",
@@ -883,8 +922,8 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       ui.receive({ type: "menuState", state });
       for (const buttons of path) {
         if (!buttons) continue;
-        ui.input(buttons);
-        ui.input(0);
+        input(ui, buttons);
+        input(ui, 0);
         const first = outbound[0];
         if (first?.action.kind === "openMenu") {
           outbound.shift();
@@ -917,23 +956,23 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
         type: "menuState",
         state: { menu: original, open: false, language, revision: crypto.randomUUID() },
       });
-      ui.input(0, { x: 226, y: 24 });
-      ui.input(0);
+      input(ui, 0, { x: 226, y: 24 });
+      input(ui, 0);
       expect(ui.page).toBe("root");
       expect(ui.picture?.letters.length).toBeGreaterThan(30);
       for (const key of [up, a, a]) {
-        ui.input(key);
-        ui.input(0);
+        input(ui, key);
+        input(ui, 0);
       }
       expect(ui.memberDetails).toBeTrue();
       const stats = ui.info?.letters.length;
-      ui.input(a);
-      ui.input(0);
+      input(ui, a);
+      input(ui, 0);
       expect(ui.info?.letters.length).toBeGreaterThan(20);
       expect(ui.info?.letters.length).not.toBe(stats);
       for (const key of [b, b, down, a, a, up, up, a, right, a, b, b, b, b, b]) {
-        ui.input(key);
-        ui.input(0);
+        input(ui, key);
+        input(ui, 0);
       }
       expect(ui.active).toBeFalse();
       expect(outbound).toHaveLength(1);

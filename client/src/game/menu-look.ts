@@ -8,10 +8,27 @@ export class MenuLooks {
   #next = 0;
   #pending: { id: number; key: string; revision: string } | undefined;
   #selected = "";
+  #member: number | undefined;
   angle = 0;
+  #target = 0;
+  #last = 0;
+  rotate(step: number) {
+    this.#target -= (step * Math.PI) / 16;
+  }
+  turn(now: number, held: number) {
+    const elapsed = Math.max(0, Math.min(50, now - this.#last));
+    this.#last = now;
+    const distance = (elapsed * Math.PI) / 960;
+    if (held) this.#target -= (held & 512 ? -1 : 1) * distance;
+    if (this.angle === this.#target) return false;
+    this.angle += Math.max(-distance, Math.min(distance, this.#target - this.angle));
+    return true;
+  }
   constructor(private send: (request: MenuLook) => void) {}
 
   show(m: Member, piece: MenuLook["piece"], revision?: string) {
+    if (m.id !== this.#member) this.angle = this.#target = 0;
+    this.#member = m.id;
     const current = `${m.id}/${m.appearance}`;
     const key = piece ? `${current}/${piece.item}` : current;
     this.#selected = key;

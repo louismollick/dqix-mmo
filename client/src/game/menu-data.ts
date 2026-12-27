@@ -22,14 +22,25 @@ function strings(bytes: Uint8Array) {
     return at === undefined ? "" : string(bytes, at);
   };
 }
+// Status scripts share strings across IDs. Their text pool is not an index.
+function labels(bytes: Uint8Array) {
+  const v = view(bytes),
+    base = v.getUint32(4, true);
+  const entries = new Map<number, string>();
+  for (let at = 40; at + 12 <= base && v.getUint16(at, true) === 0x67; at += 12) {
+    const offset = v.getUint32(at + 8, true);
+    if (offset !== 0xffffffff) entries.set(v.getUint32(at + 4, true), string(bytes, base + offset));
+  }
+  return (id: number) => entries.get(id) ?? "";
+}
+
 export function menuData(rom: Rom, language: number) {
   const read = (name: string, order: number[]) => member(rom, `data/${name}.gp2`, order, language);
-  const status = read("bin/menu/str_sta", [0, 1, 4, 2, 3]);
-  const attributes = latin1(status.subarray(view(status).getUint32(4, true))).split("\0");
-  const learned = read("bin/menu/sta_skl", [2, 4, 1, 5, 0]);
-  const skillLabels = latin1(learned.subarray(view(learned).getUint32(4, true))).split("\0");
+  const attribute = labels(read("bin/menu/str_sta", [0, 1, 4, 2, 3]));
+  const learned = labels(read("bin/menu/sta_skl", [2, 4, 1, 5, 0]));
   const standard = strings(read("bin/strstd", [4, 3, 0, 2, 1]));
-  const text = strings(read("bin/menu/str_tm", [3, 2, 0, 4, 1]));
+  const messages = strings(read("bin/menu/str_tm", [3, 2, 0, 4, 1]));
+  const text = (id: number) => messages(id).replace(/<ST=<val_\d+>,\d+>/g, "");
   const equip = strings(read("bin/menu/str_eq", [1, 0, 3, 2, 4]));
   const label = strings(read("bin/menu/str_ii", [2, 1, 3, 0, 4]));
   const itemDescription = strings(read("prm/itemexpl", [2, 3, 1, 4, 0]));
@@ -121,7 +132,13 @@ export function menuData(rom: Rom, language: number) {
     equipmentBackground: [4, 3, 0, 2, 1][language - 1] ?? 0,
     gearInfo: [2, 1, 3, 0, 4][language - 1] ?? 0,
     itemInfo: [4, 3, 0, 2, 1][language - 1] ?? 0,
-    learned: (id: number) => skillLabels[id + 2] ?? "",
+    learned,
+    weapon(id: number | null) {
+      const offset = id && items.get(id);
+      if (!offset) return 14;
+      const at = 12 + (count + v.getUint32(offset, true)) * 32;
+      return (at + 4 <= bytes.length && (v.getUint32(at, true) >>> 7) & 15) || 14;
+    },
     highlights(id: number, index: number) {
       const offset = items.get(id);
       if (!offset) return false;
@@ -129,7 +146,7 @@ export function menuData(rom: Rom, language: number) {
       if (at + 16 > bytes.length) return false;
       return !!((v.getUint32(at + 4 * Math.floor(index / 3), true) >>> ((index % 3) * 10)) & 1023);
     },
-    attribute: (id: number) => attributes[id] ?? "",
+    attribute,
     prices,
     standard,
     text,

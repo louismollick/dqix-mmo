@@ -17,9 +17,10 @@ import type { PartyVitals } from "@dqix/wire/vitals";
 import type { FlatPicture } from "../render/flat.ts";
 import type { GameFont } from "../render/fonts.ts";
 import { Panel } from "../render/panel.ts";
+import { HeldButtons } from "./dialogue.ts";
 import { predict, wrap } from "./menu-choice.ts";
 import { type MenuData, menuData } from "./menu-data.ts";
-import { attributePages, attributes, description, slots, vitals } from "./menu-details.ts";
+import { attributes, description, pageCount, slots, vitals } from "./menu-details.ts";
 import { Equipment } from "./menu-equipment.ts";
 import { MenuLooks } from "./menu-look.ts";
 
@@ -73,8 +74,8 @@ export class BrowserMenu {
   #column = 0;
   #bagSort = 0;
   #equipment = new Equipment();
-  #point = false;
-  #buttons = 0;
+  readonly buttons = new HeldButtons();
+  #category = 0;
   #repeat = 0;
   #message = "";
   #native = false;
@@ -119,6 +120,7 @@ export class BrowserMenu {
     return this.#rows[page] ?? 0;
   }
   #push(page: Page, row = 0) {
+    if (page === "detail") this.#category = 0;
     this.#stack.push(page);
     this.#rows[page] = row;
   }
@@ -201,19 +203,28 @@ export class BrowserMenu {
       this.#stack = [];
       this.#render();
     }
-    if (this.active && this.#buttons & direction && now >= this.#repeat) {
-      this.#repeat = now + 120;
-      this.sound(428);
-      this.#press(this.#buttons & direction);
-      this.#render();
+    if (!this.active) return;
+    const held = this.buttons.held;
+    if (this.actor && this.looks.turn(now, held & 768)) this.dirty = true;
+    const key = held & (this.page === "root" ? 192 : direction);
+    if (!key || now < this.#repeat || this.#message) return;
+    this.#repeat = now + 1000 / 6;
+    const page = this.page;
+    if (!page) return;
+    const before = this.#index(page);
+    this.#press(key);
+    const after = this.#index(page);
+    // Initial presses wrap. Repeats stop at either end of a list.
+    if (key & 192 && (key & 128 ? after < before : after > before)) {
+      this.#rows[page] = before;
+      return;
     }
+    if (after !== before) this.sound(428);
+    this.#render();
   }
-  input(buttons: number, point?: Point) {
-    const pressed = buttons & ~this.#buttons;
-    const tapped = point && !this.#point ? point : undefined;
-    const wasDown = this.#buttons || this.#point;
-    this.#buttons = buttons;
-    this.#point = !!point;
+  input(point?: Point) {
+    const pressed = this.buttons.pressed;
+    const tapped = this.buttons.tapped ? point : undefined;
     if (
       this.#pending?.action.kind.startsWith("native") ||
       this.#queue.some((a) => a.kind.startsWith("native"))
@@ -221,7 +232,8 @@ export class BrowserMenu {
       return true;
     if (!this.active) {
       if (!this.#state || !(pressed & xButton || (tapped && tapped.x >= 210 && tapped.y <= 42)))
-        return !!wasDown && !buttons && !point && !!this.#pending;
+        return !this.buttons.held && !point && !!this.#pending;
+      this.buttons.beginMenu();
       this.#rows = {};
       this.#bagSort = 0;
       this.#equipment = new Equipment();
@@ -425,7 +437,7 @@ export class BrowserMenu {
             this.#message = text;
           },
           rotate: (step) => {
-            this.looks.angle += (step * Math.PI) / 8;
+            this.looks.rotate(step);
           },
         });
         if (view) {
@@ -789,17 +801,21 @@ export class BrowserMenu {
       () => {
         if (m) this.#portrait(m, d, p);
       },
+      this.#category,
       this.#index("detail"),
     );
     this.info = other.finish();
     this.#press = (keys, point) => {
-      if (keys & 768 || (point && point.x < 128))
-        this.looks.angle += ((keys & 512 || (point && point.x < 64) ? -1 : 1) * Math.PI) / 8;
-      else if (m && (keys & 193 || point))
-        this.#rows.detail = wrap(this.#index("detail") + (keys & 64 ? -1 : 1), attributePages(m).length);
-      else if (keys & 0x431 || point) {
+      if (keys & 768 || (point && point.x < 128)) {
+        this.looks.rotate(keys & 512 || (point && point.x < 64) ? -1 : 1);
+      } else if (keys & 2048) {
+        this.#rows.attributes = wrap(row + 1, members.length);
         this.#rows.detail = 0;
-        this.#rows.attributes = wrap(row + (keys & 32 ? -1 : 1), members.length + 1);
+      } else if (m && keys & 48) {
+        this.#rows.detail = wrap(this.#index("detail") + (keys & 32 ? -1 : 1), pageCount(m, this.#category));
+      } else if (m && (keys & 0x401 || point)) {
+        this.#category = wrap(this.#category + 1, 5);
+        if (this.#category !== 1) this.#rows.detail = 0;
       }
     };
   }
@@ -808,7 +824,7 @@ export class BrowserMenu {
     this.actor = this.looks.show(m, piece, revision);
     if (this.actor) p.model(0, 0, 128, 165, 0x051122);
     const y = this.page === "detail" ? 172 : 158;
-    p.window(3, y, 123, 18);
+    p.window(3, y, 121, 18, 0x080808);
     p.text(16, y + 4, m.name, 48);
     p.vocation(m.vocation, 63, y + 1);
     p.text(79, y + 4, `${d.equip(600)} ${m.level}`);

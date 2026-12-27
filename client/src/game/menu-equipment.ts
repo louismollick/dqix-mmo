@@ -77,7 +77,7 @@ export class Equipment {
         } else if (keys & 192) {
           ui.rows[page] = wrap(i + (keys & 128 ? 1 : -1), labels.length);
           return;
-        } else if (!(keys & 0x601)) return;
+        } else if (!(keys & 0x401)) return;
         if (discard && stack) {
           if (!i && stack.discard === 2 && page === "gearDiscard") {
             ui.push("gearAgain");
@@ -117,20 +117,19 @@ export class Equipment {
     const press: Press = (keys, point) => {
       const dx = keys & 16 ? 1 : keys & 32 ? -1 : 0,
         dy = keys & 128 ? 1 : keys & 64 ? -1 : 0;
-      if (ui.page === "grid" && (keys & 2052 || (point && point.y >= 176 && point.x >= 128))) {
+      if (ui.page === "grid" && (keys & 4 || (point && point.y >= 176 && point.x >= 128))) {
         const order = this.#gearSort.get(slot) ?? 0;
         this.#gearSort.set(slot, order + 1);
         const by = (["name", "type", "equippable"] as const)[order % 3] ?? "name";
         ui.submit({ kind: "sortGear", member: m.id, slot, by });
         return;
       }
-      if ((point && point.x < 124) || (ui.page === "slots" && dx)) {
-        ui.rotate(point ? (point.x < 64 ? -1 : 1) : dx);
+      if (keys & 768 || (point && point.x < 124)) {
+        ui.rotate(keys & 512 || (point && point.x < 64) ? -1 : 1);
         return;
       }
-      if (keys & 768 && ui.page !== "move") {
-        ui.rows.equip = wrap(ui.row("equip") + (keys & 512 ? -1 : 1), own.length);
-        ui.rows.grid = 0;
+      if (keys & 2048 && ui.page !== "move") {
+        ui.rows.equip = wrap(ui.row("equip") + 1, own.length);
         return;
       }
       if (ui.page === "slots") {
@@ -225,19 +224,20 @@ function wardrobe(
     });
   } else {
     slots.forEach((s, i) => {
-      p.rect(128 + i * 16, 0, 16, 18, s === slot ? 0x23343e : 0x303030);
-      p.rect(129 + i * 16, 1, 14, 16, s === slot ? 0x12223a : 0x070707);
+      p.rect(128 + i * 16, 0, 16, 18, s === slot ? 0x1d2831 : 0x121212);
+      p.rect(129 + i * 16, 1, 14, 16, s === slot ? 0x141d2a : 0x070707);
       p.icon("data/ani/spr_eq.pac", 136 + 16 * i, 9, 0.8, (s === slot ? 18 : 7) + i, (colour) => {
         const selected = s === slot;
         if (colour === 0x121212) return selected ? 0x3e3e3e : 0x282828;
-        if (colour === 0x0c0c0c) return selected ? 0x12223a : 0x070707;
-        return selected ? 0x23343e : 0x191919;
+        if (colour === 0x0c0c0c) return selected ? 0x141d2a : 0x070707;
+        return selected ? 0x1d2831 : 0x0e0e0e;
       });
     });
-    p.window(128, 18, 128, 158, 0x0d1521);
-    p.rect(131, 43, 122, 115, 0x081525);
+    p.window(128, 18, 128, 26, 0x080808);
+    p.window(128, 43, 128, 133, 0x111a22);
+    p.rect(131, 43, 122, 115, 0x0d1924);
     if (equipped.item !== null) p.icon(d.icon(equipped.item), 142, 32, 0.78);
-    p.text(155, 27, d.item(equipped.item), 94);
+    p.text(155, 27, d.item(equipped.item), 94, index ? undefined : 0x133623);
     const start = Math.floor(Math.max(0, index - 1) / 16) * 16;
     stacks.slice(start, start + 16).forEach((s, i) => {
       const x = 147 + (i % 4) * 29,
@@ -248,13 +248,20 @@ function wardrobe(
         y - 13,
         26,
         26,
-        selected ? 0x0b283c : page === "move" && s?.item === moving ? 0x15210d : 0x040811,
+        selected ? 0x0b283c : page === "move" && s?.item === moving ? 0x15210d : 0x050910,
       );
       if (s) {
         p.icon(d.icon(s.item), x, y, 0.9);
         p.number(x + 12, y + 2, s.count);
       }
-      if (selected) p.cursor(x - 19, y - 5, page !== "grid" && page !== "move");
+      if (selected) {
+        const ink = page === "grid" || page === "move" ? 0x25360b : 0x222222;
+        for (const dx of [-13, 11])
+          for (const dy of [-13, 11]) {
+            p.rect(x + dx - (dx > 0 ? 5 : 0), y + dy, 7, 2, ink);
+            p.rect(x + dx, y + dy - (dy > 0 ? 5 : 0), 2, 7, ink);
+          }
+      }
     });
     if (!index) p.cursor(126, 26);
     if (stacks.length > 16) p.pageArrows(141, 239, 166);

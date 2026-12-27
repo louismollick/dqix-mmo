@@ -37,14 +37,19 @@ export type Member = MemberVitals & {
   base: Stats;
   seeds: Stats;
   total: Stats & Preview;
-  experience: number;
   female: boolean;
   style: number;
-  levels: number[];
-  spells: number[];
+  vocations: {
+    id: number;
+    level: number;
+    experience: number;
+    revocations: number;
+    spells: number[];
+    skills: { id: number; points: number }[];
+    stats: Stats | null;
+  }[];
   abilities: (number[] | null)[];
   traits: (number[] | null)[];
-  vocationSkills: { id: number; points: number }[];
   statusFlags: number;
   reachable: boolean;
   actions: (Targets & {
@@ -53,7 +58,6 @@ export type Member = MemberVitals & {
     ability: boolean;
     scope: "living" | "fallen" | "party" | "self" | "native";
   })[];
-  skillBonuses: Stats;
   equipment: { slot: Slot; item: number | null; vocations: number; cursed: boolean }[];
   tactic: Tactic | null;
   row: Row;

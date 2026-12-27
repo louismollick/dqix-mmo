@@ -6,6 +6,7 @@ import { Rom } from "@dqix/rom/rom";
 import { type Tables, treasureTables } from "@dqix/rom/treasure";
 import { feed } from "@dqix/sound/feed";
 import { ArtReader } from "@dqix/wire/art";
+import type { LookReply, MenuUpdate } from "@dqix/wire/menu";
 import type {
   ActionReply,
   ClientMessage,
@@ -14,7 +15,6 @@ import type {
   MenuAnswer,
   Opening,
 } from "@dqix/wire/messages";
-import type { LookReply, MenuUpdate } from "@dqix/wire/menu";
 import type { SocialAction, SocialEvent } from "@dqix/wire/social";
 import { Decoder, type Update } from "@dqix/wire/stream";
 import type { PartyVitals } from "@dqix/wire/vitals";
@@ -26,7 +26,7 @@ import { portrait } from "../render/portrait.ts";
 import { Renderer } from "../render/renderer.ts";
 import { loadFonts } from "../render/typefaces.ts";
 import { Creator } from "./creation.ts";
-import { DialoguePlayer, HeldButtons } from "./dialogue.ts";
+import { DialoguePlayer } from "./dialogue.ts";
 import { Clock, DrawRate } from "./draw-rate.ts";
 import { ListCursor } from "./list.ts";
 import { BrowserMenu } from "./field-menu.ts";
@@ -141,8 +141,6 @@ class Game {
   readonly #play: ReturnType<typeof feed>;
   readonly #clock = new Clock();
   readonly #dialogue: DialoguePlayer;
-  readonly #buttons = new HeldButtons();
-  readonly #list = new ListCursor(this.#buttons);
   readonly #walk: FieldWalk;
   readonly #menu: BrowserMenu;
   #creator: Creator | undefined;
@@ -172,13 +170,12 @@ class Game {
     this.#renderer = new Renderer(canvas, { mostScale: isPhone ? 4 : 12, fonts, rom, labels });
     const art = new ArtReader(rom);
     this.#decoder = new Decoder(art);
-    this.#walk = new FieldWalk(rom, this.#buttons);
     this.#play = feed(rom, sound);
-    const font = fonts[1];
-    if (!font) throw Error("Missing message font");
+    const speech = fonts[1];
+    if (!speech) throw Error("Missing message font");
     this.#dialogue = new DialoguePlayer(
       rom.file("data/pack_lv5/fi_me.bin"),
-      font,
+      speech,
       answers,
       (actions) => page.postMessage({ type: "answers", actions }),
       (action) => this.send(action),
@@ -202,6 +199,7 @@ class Game {
         ]),
       (look) => this.send(look),
     );
+    this.#walk = new FieldWalk(rom, this.#menu.buttons);
     this.#socket.onopen = () => {
       this.send({ type: "online" });
       this.send({ type: "menus" });
@@ -230,6 +228,7 @@ class Game {
         this.#menu.look(event, this.#decoder);
         return;
       }
+      if (event.type === "actionReply" && this.#dialogue.reply(event)) return;
       if (event.type === "menuState" || (event.type === "actionReply" && event.id !== pending?.id)) {
         this.#menu.receive(event);
         return;
@@ -271,8 +270,7 @@ class Game {
         return;
       }
       if (event.type === "actionReply") {
-        this.#list.reply(event);
-        if (this.#dialogue.reply(event) || pending?.id !== event.id) return;
+        if (pending?.id !== event.id) return;
         page.postMessage({ type: "pending", action: null });
         pending = undefined;
         if (event.reason === "stale") this.#socket.close(4000, "Creation state changed");
@@ -321,12 +319,11 @@ class Game {
   }
 
   input(buttons: number, point?: { x: number; y: number }) {
-    ({ buttons, point } = this.#buttons.change(buttons, point));
+    ({ buttons, point } = this.#menu.buttons.change(buttons, point));
     if (this.#creator) return this.#creator.input(buttons, point && this.#renderer.pen(point));
     const now = performance.now();
-    const touch = point && this.#renderer.pen(point);
-    if (this.#dialogue.input(buttons, touch, now)) {
-      if (this.#buttons.pressed) this.#submit(0);
+    if (this.#dialogue.input(buttons, point && this.#renderer.pen(point), now)) {
+      if (this.#menu.buttons.sending) this.#submit(0);
       if (this.#dialogue.tick(now)) {
         this.#renderer.speech = this.#dialogue.speech;
         this.#renderer.draw();
@@ -334,8 +331,8 @@ class Game {
       }
       return;
     }
-    if (!this.#renderer.classic && this.#menu.input(buttons, point && this.#renderer.pen(point))) {
-      if (this.#buttons.pressed) this.#submit(0);
+    if (!this.#renderer.classic && this.#menu.input(point && this.#renderer.pen(point))) {
+      if (this.#menu.buttons.sending) this.#submit(0);
       if (this.#menu.dirty) this.#present();
       return;
     }
@@ -356,8 +353,8 @@ class Game {
   #submit(buttons: number, point?: { x: number; y: number }) {
     if (this.#socket.readyState !== WebSocket.OPEN) return;
     const touch = point && this.#renderer.pen(point);
-    const previous = this.#buttons.sent.buttons;
-    const input = this.#buttons.submit(buttons, touch);
+    const previous = this.#menu.buttons.sent.buttons;
+    const input = this.#menu.buttons.submit(buttons, touch);
     this.#unanswered.set(input.number, performance.now());
     this.send(input);
     const now = performance.now();
@@ -444,8 +441,8 @@ class Game {
       this.#renderer.draw();
       this.#read();
     }
-    const resume = this.#buttons.capture(this.#dialogue.ownsInput);
-    if (resume !== undefined && (resume || this.#buttons.pressed)) this.#submit(resume);
+    const resume = this.#menu.buttons.capture(this.#dialogue.ownsInput);
+    if (resume !== undefined && (resume || this.#menu.buttons.sending)) this.#submit(resume);
     this.#menu.frame(now, this.#renderer.fieldMenu);
     const menu = this.#menu.picture;
     const walk = !menu && !this.#renderer.classic && this.#walk.draw(now);

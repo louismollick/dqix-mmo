@@ -141,7 +141,6 @@ function snapshot(c: Console): Menu | null {
     const position = (view.getUint8(word(actor + 0x134) + 0x3f) >> 6) & 1;
     const list = c.game.field_actions(member.id);
     if (!list) return null;
-    const bonus = (n: number) => half(list + n * 2);
     const statusFlags = word(word(actor + 0x130));
     const actions = [];
     const count = selectable ? half(list + 18) : 0;
@@ -159,7 +158,7 @@ function snapshot(c: Console): Menu | null {
     if (!current) return null;
     members.push({
       ...member,
-      ...attributes(c, at, member.vocation, held),
+      ...attributes(c, at, member.vocation, held, list),
       selectable,
       colour: half(0x02109dcc + 32 * (view.getUint8(at + 0x56a) & 15) + 30),
       appearance: Bun.hash.crc32(memory.subarray(at + 0x488, at + 0x4a4)),
@@ -174,28 +173,11 @@ function snapshot(c: Console): Menu | null {
         attack: half(at + 0x70),
         defence: half(at + 0x72),
       },
-      experience: word(at + 0x138 + 4 * member.vocation),
       female: !!(view.getUint8(at + 0x49c) & 1),
       style: half(at + 0x0c) & 1023,
-      // The order shown by Attributes is GetVocationSkill's five table entries.
-      vocationSkills: Array.from({ length: 5 }, (_, i) => {
-        const id = view.getUint8(0x020ee748 + 5 * member.vocation + i);
-        return { id, points: view.getUint8(at + 0x464 + id) };
-      }).filter((s) => s.id !== 0),
       statusFlags,
       reachable: !!word(list + 20),
       actions,
-      skillBonuses: {
-        strength: bonus(0),
-        agility: bonus(1),
-        resilience: bonus(2),
-        deftness: bonus(3),
-        charm: bonus(4),
-        magicalMending: bonus(5),
-        magicalMight: bonus(6),
-        hp: bonus(7),
-        mp: bonus(8),
-      },
       equipment: categories.map((slot) => {
         const item = half(at + 0x488 + 2 * slots[slot]);
         return {

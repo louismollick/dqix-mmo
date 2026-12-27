@@ -554,7 +554,18 @@ export class World {
     for (let i = 0; i < polygons.count; i++) (isThrough(i) ? through : solid).push(i);
 
     for (const [k, i] of [...solid, ...through].entries()) {
-      if (bank === this.textures && i === view.hiddenButton) continue;
+      // The field draws the X button last, followed by any interaction
+      // bubble in small quads at the window depth. Hide both under X.
+      if (bank === this.textures && view.hiddenButton !== undefined && i >= view.hiddenButton) {
+        const vertex = (polygons.corners[4 * i] ?? 0) * 4;
+        if (
+          i === view.hiddenButton ||
+          (!polygons.meshes[i] &&
+            polygons.positions[vertex + 3] === 0x400000 &&
+            polygons.positions[vertex + 2] === 0)
+        )
+          continue;
+      }
       const attribute = attributes[i] ?? 0;
       const image = textures[i] ?? 0;
       const isTextured = hasTextures && formatOf(image) !== 0;

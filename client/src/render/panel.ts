@@ -247,8 +247,8 @@ export class Panel {
       });
     });
   }
-  number(right: number, y: number, n: number | string) {
-    this.text(right - this.width(String(n)), y, String(n));
+  number(right: number, y: number, n: number | string, shown = WHITE) {
+    this.text(right - this.width(String(n)), y, String(n), undefined, shown);
   }
   wrap(x: number, y: number, width: number, rows: number, text: string, ink = WHITE) {
     let line = "";
@@ -270,8 +270,8 @@ export class Panel {
       if (!c) continue;
       const shadow = c === 1 || c === 11;
       const symbol = shadow ? 0x0a0a0a : c === 12 ? 0x1c1c1c : 0x303030;
-      const ink = usable === undefined ? WHITE : usable ? 0x101c2a : 0x162739;
-      const sepia = usable ? 0x050b12 : 0x0e1b2b;
+      const ink = usable === undefined ? WHITE : usable ? 0x101c2a : 0x142935;
+      const sepia = usable ? 0x050b12 : 0x10202b;
       this.dot(
         x + ((i >> 6) & 1) * 8 + (i & 7),
         y + (i >> 7) * 8 + ((i >> 3) & 7),

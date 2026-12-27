@@ -16,20 +16,21 @@ export function vitals(m: Member, d: MenuData, p: Panel) {
     },
   );
 }
-export function attributePages(m: Member) {
-  const groups = (lists: Member["abilities"]) => {
-    const full = lists.flatMap((entries, skill) => (entries?.length ? [{ entries, skill }] : []));
-    return Array.from({ length: Math.max(1, Math.ceil(full.length / 2)) }, (_, i) =>
-      full.slice(2 * i, 2 * i + 2),
-    );
-  };
-  return [
-    { id: 0, sets: [] },
-    { id: 60, sets: [] },
-    ...groups(m.abilities).map((sets) => ({ id: 61, sets })),
-    ...groups(m.traits).map((sets) => ({ id: 62, sets })),
-    { id: 63, sets: [] },
-  ];
+const skillOrder = [
+  1, 2, 3, 4, 6, 5, 7, 8, 9, 10, 12, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 23, 22, 26, 24, 25,
+];
+const vocationOrder = [1, 2, 3, 4, 5, 6, 7, 9, 8, 12, 10, 11];
+
+function groups(lists: Member["abilities"]) {
+  return skillOrder.flatMap((skill) => {
+    const entries = lists[skill];
+    return entries?.length ? [{ entries, skill }] : [];
+  });
+}
+export function pageCount(m: Member, category: number) {
+  if (category < 2) return Math.max(1, m.vocations.length);
+  if (category === 4) return 1;
+  return Math.max(1, Math.ceil(groups(category === 2 ? m.abilities : m.traits).length / 2));
 }
 export function attributes(
   menu: Menu,
@@ -39,16 +40,18 @@ export function attributes(
   p: Panel,
   other: Panel,
   portrait: () => void,
+  category: number,
   display: number,
 ) {
   p.clear(false, 0x080808);
   other.clear(false, 0x080808);
   if (m) {
     p.background("data/ani/bg_st.pac", 0);
+    p.rect(0, 170, 124, 22, tint(m.colour));
     portrait();
     p.rect(124, 12, 132, 180, tint(m.colour));
     other.rect(0, 176, 256, 16, tint(m.colour));
-    p.window(128, 16, 128, 176, 0x0b0b0b);
+    p.window(128, 16, 124, 172, 0x0b0b0b);
     slots.forEach((slot, i) => {
       const item = m.equipment.find((piece) => piece.slot === slot)?.item ?? null;
       if (item !== null) p.icon(d.icon(item), 143, 33 + i * 20, 0.5);
@@ -56,8 +59,10 @@ export function attributes(
     });
     const label = d.attribute;
     other.window(0, 0, 256, 176);
-    const pages = attributePages(m);
-    const page = pages[display] ?? pages[0];
+    const count = pageCount(m, category);
+    const job = m.vocations[display] ?? m.vocations[0];
+    if (!job) return;
+    const dim = category < 2 && job.id !== m.vocation;
     const hint = (tile: number, x: number, w = 32) =>
       other.obj("data/menu/obj_sta.gp2", d.equipmentBackground, tile, 0, x, 176, w, 16);
     hint(0, 0);
@@ -72,51 +77,75 @@ export function attributes(
     hint(64, 216, 8);
     hint(66, 240, 16);
     hint(70, 216);
-    other.text(114, 162, `${display + 1}/${pages.length}`);
-    if (page?.id) {
-      const title = page.id === 60 ? `${label(60)} ${label(2)} ${label(5 + m.vocation)}` : label(page.id);
+    if (count > 1) {
+      other.pageArrows(5, 250, 167);
+      const number = `${display + 1}/${count}`;
+      other.text(128 - (other.width(number) >> 1), 162, number);
+      other.rect(2, 160, 252, 1, 0x3e3e3e);
+    }
+    if (category > 0) {
+      const title = category === 1 ? `${label(59)} ${label(1)} ${label(4 + job.id)}` : label(58 + category);
       other.text(128 - (other.width(title) >> 1), 4, title);
       other.rect(2, 17, 252, 1, 0x3e3e3e);
-      if (page.id === 60) {
-        m.spells.forEach((id, i) => {
-          other.text(12 + 110 * Math.floor(i / 10), 21 + 14 * (i % 10), label(64 + id), 107);
+      const empty = (id: number) =>
+        [label(id), label(483)].forEach((l, i) => {
+          other.text(128 - (other.width(l) >> 1), 78 + 14 * i, l);
         });
-      } else if (page.id === 63) {
-        m.levels.forEach((level, i) => {
-          const x = 7 + 126 * (i % 2),
-            y = 23 + 22 * Math.floor(i / 2);
-          if (level) {
-            other.vocation(i + 1, x, y);
-            other.text(x + 17, y, label(6 + i), 70);
-            other.number(x + 117, y, level);
-          }
+      if (category === 1) {
+        if (!job.spells.length) empty(481);
+        job.spells.forEach((id, i) => {
+          other.text(12 + 115 * Math.floor(i / 10), 21 + 14 * (i % 10), label(63 + id), 113);
         });
-      } else
-        page.sets.forEach(({ entries, skill }, j) => {
-          const x = 8 + 125 * j;
-          other.text(x, 22, label(18 + skill), 117, 0x25383e);
+        if (dim) other.dimText();
+      } else if (category === 4) {
+        const ordered = vocationOrder.flatMap((id) => m.vocations.filter((v) => v.id === id));
+        ordered.forEach((v, i) => {
+          const x = 27 + 113 * (i % 2),
+            y = 21 + 26 * Math.floor(i / 2);
+          other.text(x, y, label(4 + v.id) + (v.revocations ? ` +${v.revocations}` : ""), 105);
+          other.text(x + 30, y + 12, label(497));
+          other.number(x + 60, y + 12, v.level);
+        });
+      } else {
+        const sets = groups(category === 2 ? m.abilities : m.traits);
+        if (!sets.length) empty(category === 2 ? 482 : 480);
+        other.rect(128, 18, 1, 142, 0x3e3e3e);
+        other.rect(2, 33, 252, 1, 0x3e3e3e);
+        sets.slice(display * 2, display * 2 + 2).forEach(({ entries, skill }, j) => {
+          const x = 9 + 127 * j;
+          const title = label(415 + skillOrder.indexOf(skill));
+          const active =
+            skill > 14 ||
+            (skill === 13
+              ? m.equipment.some((e) => e.slot === "shield" && e.item !== null)
+              : d.weapon(m.equipment.find((e) => e.slot === "weapon")?.item ?? null) === skill);
+          const ink = active ? undefined : 0x1d1d1d;
+          other.text(x + Math.max(0, (112 - other.width(title)) >> 1), 21, title, 112, ink);
           entries.forEach((id, i) => {
-            other.text(x, 40 + i * 17, d.learned(id), 117);
+            other.text(x, 41 + i * 17, d.learned(id), 114, ink);
           });
         });
+      }
       return;
     }
-    other.rect(128, 2, 1, 159, 0x3e3e3e);
+    other.rect(128, 2, 1, 158, 0x3e3e3e);
     other.rect(2, 64, 126, 1, 0x3e3e3e);
-    other.text(24, 8, m.name, 52);
-    other.text(78, 8, label(m.female ? 4 : 3), 46);
-    other.vocation(m.vocation, 24, 24);
-    other.text(45, 24, label(5 + m.vocation), 77);
-    other.text(45, 39, label(45));
-    other.number(118, 39, m.level);
-    other.text(24, 51, label(46));
-    other.number(118, 51, m.experience);
-    if (!m.vocationSkills.length) other.text(12, 72, label(18), 108);
-    m.vocationSkills.forEach((skill, i) => {
-      other.text(12, 72 + 18 * i, label(18 + skill.id), 82);
-      other.number(118, 72 + 18 * i, skill.points);
+    other.text(24, 8, m.name, 45);
+    other.text(70, 8, label(1));
+    other.text(78, 8, label(m.female ? 3 : 2), 46);
+    other.text(45, 24, label(4 + job.id), 77);
+    other.text(45, 39, label(497));
+    other.number(118, 39, job.level);
+    other.text(24, 51, label(45));
+    other.number(118, 51, job.experience);
+    if (!job.skills.length) other.text(12, 72, label(17), 108);
+    job.skills.forEach((skill, i) => {
+      const name = label(17 + skill.id);
+      other.text(12 + Math.max(0, 74 - other.width(name)), 72 + 18 * i, name, 74);
+      other.text(88, 72 + 18 * i, label(1));
+      other.number(118, 72 + 18 * i, skill.points, skill.points === 100 ? 0x0a323e : undefined);
     });
-    const t = m.total;
+    const t = job.stats ?? m.total;
     [
       t.strength,
       t.agility,
@@ -127,13 +156,15 @@ export function attributes(
       t.magicalMight,
       t.hp,
       t.mp,
-      t.attack,
-      t.defence,
-      m.style,
+      job.stats?.strength ?? m.total.attack,
+      job.stats?.resilience ?? m.total.defence,
+      job.stats?.charm ?? m.style,
     ].forEach((value, i) => {
-      other.text(138, 7 + i * 13, label(47 + i), 82);
+      other.text(138, 7 + i * 13, label(46 + i), 79);
+      other.text(218, 7 + i * 13, label(1));
       other.number(245, 7 + i * 13, value);
     });
+    if (dim) other.dimText();
   } else {
     other.background("data/ani/bg_slime3.pac", 0, members[0]?.colour);
     const time = d.summary(0).split(/<X=\d+>/);
@@ -164,7 +195,7 @@ export function attributes(
         p.rect(x + 24, 56 + 25 * j, 32, 1, 0x3e3e3e);
         p.number(x + 56, 57 + 25 * j, j ? member.mpMax : member.hpMax);
       }
-      p.text(x + 6, 100, d.attribute(5 + member.vocation), 52);
+      p.text(x + 6, 100, d.attribute(4 + member.vocation), 52);
       p.text(x + 17, 114, `${d.equip(600)} ${member.level}`);
       [member.total.attack, member.total.defence, member.total.agility].forEach((value, j) => {
         p.text(x + 4, 128 + 11 * j, d.text(4352 + j), 33);
@@ -184,15 +215,17 @@ export function description(
 ) {
   p.background(m ? "data/ani/bgii21.gp2" : "data/ani/bgii22.gp2", m ? d.gearInfo : d.itemInfo);
   p.window(30, 8, 113, 16);
-  p.text(36, 11, d.item(item), 102);
+  const name = d.item(item);
+  p.text(36 + Math.max(0, (102 - p.width(name)) >> 1), 11, name, 102);
   if (item !== null) {
     const { stars, tile } = d.kind(item);
     p.obj("data/ani/oiir.gp2", d.infoSprites, tile, 1, 16, 8, 16, 16);
     for (let i = 0; i < stars; i++)
       p.obj("data/ani/oiir.gp2", d.infoSprites, 144, 2, 203 + 8 * i, 11, 16, 16);
     for (let i = 0; i < 12; i++) {
-      if (vocations & (1 << i))
-        p.vocation(i + 1, 194 + (i % 2) * 20, 53 + Math.floor(i / 2) * 20, !!(vocations & (4096 << i)));
+      const job = vocationOrder[i] ?? 1;
+      if (vocations & (1 << (job - 1)))
+        p.vocation(job, 196 + (i % 2) * 20, 56 + Math.floor(i / 2) * 20, !!(vocations & (4096 << (job - 1))));
     }
     p.icon(d.icon(item), 39, 63);
     p.wrap(64, 39, 103, 4, d.itemDescription(item), 0x060b10);
@@ -238,7 +271,8 @@ export function description(
       const shield = key === "block" && item !== null && d.kind(item).tile === 112 && current;
       if (y > 150 || item === null || (!shield && !d.highlights(item, i) && current === next)) return;
       p.text(22, y, d.label(12 + i), 105);
-      p.number(128, y, Math.round(current * 10) / 10);
+      if (!choice) p.text(113, y, d.label(34));
+      p.number(!choice ? 149 : 128, y, Math.round(current * 10) / 10);
       if (next !== current) {
         p.text(131, y, d.label(32));
         p.text(144, y, String(Math.round(next * 10) / 10), 27, next > current ? 0x123e20 : 0x15153e);
