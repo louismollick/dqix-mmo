@@ -334,7 +334,7 @@ withSaves(
         // The game has already resolved passive healing for all three Heroes.
         // Each screen still shows the starting HP until its healing animation.
         expect(vitals?.members).toHaveLength(players.length);
-        for (const member of vitals?.members ?? []) expect(member.hp).toBe(players[member.id]?.home.hp);
+        for (const member of vitals?.members ?? []) expect(players[member.id]?.home.hp).toBe(member.hp);
         // Defend, the monster's attack and passive HP recovery. No other Hero action.
         expect(battle(player)).toEqual({
           owner: 2,
