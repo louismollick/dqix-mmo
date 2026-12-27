@@ -766,3 +766,20 @@ test("unequip keeps the piece worn when its stack or category is full", () => {
     expect(shown.wardrobe).toEqual(saved.wardrobe);
   }
 });
+
+test("queued unequips keep both weapons visible after discarding a spare", () => {
+  const shown = menu();
+  const first = shown.members[0]?.equipment[0];
+  const second = shown.members[1]?.equipment[0];
+  const group = shown.wardrobe[0];
+  if (!first || !second || !group) throw Error("Missing weapons");
+  first.item = 10000;
+  second.item = 10001;
+  group.stacks.push({ cell: 0, item: 10001, count: 1, choices: [], vocations: 0, discard: 1, cursed: false });
+
+  predict(shown, { kind: "discardGear", slot: "weapon", item: 10001 });
+  for (const member of [0, 1]) predict(shown, { kind: "unequip", member, slot: "weapon" });
+
+  const grid = new Map(group.stacks.filter((s) => s.count).map((s) => [s.cell, s.item]));
+  expect([...grid.values()].sort()).toEqual([10000, 10001]);
+});

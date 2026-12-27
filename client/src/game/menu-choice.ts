@@ -13,7 +13,7 @@ export function predict(menu: Menu, action: MenuAction) {
     if (!from) return;
     if (action.kind === "discardGear") from.count--;
     else {
-      const to = stacks.find((s) => s.cell === action.cell);
+      const to = stacks.find((s) => s.count && s.cell === action.cell);
       if (to) to.cell = from.cell;
       from.cell = action.cell;
     }
@@ -46,7 +46,7 @@ export function predict(menu: Menu, action: MenuAction) {
     const old = stacks.find((s) => s.item === current.item);
     if (old?.count === 99) return;
     let cell = 0;
-    if (current.item !== null && !old) {
+    if (current.item !== null && !old?.count) {
       if (next?.count === 1) cell = next.cell;
       else {
         const occupied = new Set(stacks.filter((s) => s.count).map((s) => s.cell));
@@ -57,8 +57,11 @@ export function predict(menu: Menu, action: MenuAction) {
     if (preview) Object.assign(m.total, preview);
     if (next) next.count--;
     if (current.item !== null) {
-      if (old) old.count++;
-      else
+      if (old) {
+        // A queued action may already have reused the empty stack's cell.
+        if (!old.count) old.cell = cell;
+        old.count++;
+      } else
         stacks.push({
           cell,
           item: current.item,
