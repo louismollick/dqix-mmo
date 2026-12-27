@@ -351,10 +351,12 @@ test("two broken first pictures stop automatic retries", async () => {
   await p.signIn(server.url, server.account("f0").code);
   const sockets = gameSockets(p);
   // The WebKit worker can send its first message before Playwright reports it.
-  await p.page.route("**/assets/worker-*.js", async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({ response, body: `(${breakPicture})();\n${await response.text()}` });
-  });
+  if (E2E_BROWSER === "webkit") {
+    await p.page.route("**/assets/worker-*.js", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, body: `(${breakPicture})();\n${await response.text()}` });
+    });
+  } else p.page.on("worker", (worker) => worker.evaluate(breakPicture));
   await p.page.getByRole("button", { name: "Play", exact: true }).click();
   await p.page.getByText("Couldn’t read the game picture. Refresh the page to retry.").waitFor();
   expect(sockets).toHaveLength(2);
