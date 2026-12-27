@@ -287,6 +287,8 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
     document.addEventListener("visibilitychange", visibility);
     addEventListener("keydown", game.listen);
     addEventListener("pointerdown", game.listen);
+    // A touch first activates the page on pointerup.
+    addEventListener("pointerup", game.listen);
     return () => {
       if (!closed) game.stop();
       closed = true;
@@ -301,6 +303,7 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
       document.removeEventListener("visibilitychange", visibility);
       removeEventListener("keydown", game.listen);
       removeEventListener("pointerdown", game.listen);
+      removeEventListener("pointerup", game.listen);
     };
   }, [rom, hero, bootLanguage, attempt, ask, reader, maps]);
   useEffect(() => {
