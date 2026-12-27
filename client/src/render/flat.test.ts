@@ -179,3 +179,21 @@ test("printed labels follow their original tiles through movement, recolouring a
   ]);
   expect(render(chip).letters).toMatchObject([{ x: 10 }]);
 });
+
+test("printed letters can cross a 16-row boundary in their sheet", () => {
+  const { memory, registers, backgrounds, fresh, render } = lettering();
+  registers.words[0] = 0x10200;
+  // Two Hs in colour 15, with the crossbars on the first row of the third tile.
+  const tiles = new Uint32Array(24);
+  tiles.fill(0x0f0f0f0f, 13, 20);
+  tiles[16] = 0x0fff0fff;
+  for (let i = 0; i < 3; i++) backgrounds.halves[1024 + i * 32 + 1] = i + 1;
+  const address = 0x06000020;
+  memory.write(address, new Uint8Array(tiles.buffer), [
+    { address, sheet: "test", offset: 0, length: tiles.byteLength },
+  ]);
+  expect(render(fresh()).letters).toMatchObject([
+    { x: 8, y: 13 },
+    { x: 12, y: 13 },
+  ]);
+});
