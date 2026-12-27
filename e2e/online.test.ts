@@ -13,3 +13,19 @@ test.skipIf(fixtures.some((name) => !process.env[`DQIX_${name}`]))(
   },
   60000,
 );
+
+test.skipIf(!process.env.DQIX_STORY_SAVES || fixtures.some((name) => !process.env[`DQIX_${name}`]))(
+  "the opening samples both maps of a continuing event",
+  async () => {
+    const child = Bun.spawn(
+      [process.execPath, `${import.meta.dir}/online/run.ts`, "--story", "--frame", "0", "--route", "events"],
+      { stdout: "pipe", stderr: "inherit" },
+    );
+    const output = await new Response(child.stdout).text();
+    if (await child.exited) throw Error(output);
+    const scenes = [...output.matchAll(/scene-(\w+)=(\d+)/g)];
+    if (!scenes.some(([, id, map]) => scenes.some(([, other, place]) => id === other && map !== place)))
+      throw Error(output);
+  },
+  60000,
+);
