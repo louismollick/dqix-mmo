@@ -9,6 +9,7 @@ import type { Controls } from "./input.ts";
 import { closeMenu } from "./menu.ts";
 import type { MenuChannel } from "./menu-channel.ts";
 import { shownBy } from "./picture.ts";
+import type { Visit } from "./visit.ts";
 import { addWalking } from "./walk.ts";
 
 export type Player = {
@@ -16,7 +17,7 @@ export type Player = {
   conversation: Conversation;
   menus?: MenuChannel;
   closeMenuOnResume?: boolean;
-  visit?: { room: string };
+  visit?: Visit;
 };
 
 export function isPlayerAction(m: ClientMessage) {

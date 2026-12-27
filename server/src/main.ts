@@ -18,29 +18,24 @@ import { Controls, parseMessage } from "./input.ts";
 import { MenuChannel } from "./menu-channel.ts";
 import { Online } from "./online.ts";
 import { Outfits } from "./outfits.ts";
-import { commitPlayer, nextInput, publishPlayer, receiveAction } from "./player.ts";
+import { commitPlayer, nextInput, type Player, publishPlayer, receiveAction } from "./player.ts";
 import { summarize } from "./save.ts";
 import { restock, shopWeek } from "./shop.ts";
 import { identityProvider, type SignIn, sessionCookie } from "./signin.ts";
 import type { Visit } from "./visit.ts";
 
-type Connection = {
+type Connection = Player & {
   stale: boolean;
   language: Language;
   token: string;
   hero: string;
-  controls: Controls;
-  conversation: Conversation;
   encoder: Encoder;
   innTick: number;
   game?: Game;
-  visit?: Visit;
   skipping?: boolean;
   creating?: boolean;
   action?: { id: string; result: Promise<ActionReply> };
-  closeMenuOnResume?: boolean;
   wantsMenus?: boolean;
-  menus?: MenuChannel;
   lookCount?: number;
   drawingLook?: boolean;
   nextLook?: () => Promise<void>;
