@@ -878,8 +878,7 @@ export class BrowserMenu {
       list("transfer", 32, 8, 72, t(1300), [...names, t(1301)], (i) => {
         const m = own[i];
         if (!m) move();
-        else if (m.held.length === 8 || m === owner) push("replace");
-        else move(m, m.held.length);
+        else push("replace", m.held.length % 8);
       });
       const m = own[row("transfer")];
       if (m && page === "replace")
@@ -889,7 +888,7 @@ export class BrowserMenu {
           8,
           144,
           m.name,
-          m.held.map((h) => d.item(h.item)),
+          [...m.held.map((h) => d.item(h.item)), ...(m.held.length < 8 ? [""] : [])],
           (i) => move(m, i),
         );
     }

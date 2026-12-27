@@ -91,7 +91,11 @@ export function predict(menu: Menu, action: MenuAction) {
     add(replaced);
   }
   if (to === "bag") add(item);
-  else if (to && dest) dest.held[to.index] = { ...item, index: to.index };
+  else if (to && dest) {
+    // Removing an item from the same hand moves its empty slot back one.
+    const index = replaced ? to.index : dest.held.length;
+    dest.held[index] = { ...item, index };
+  }
 }
 
 export const wrap = (i: number, n: number) => (n + (i % n)) % n;
