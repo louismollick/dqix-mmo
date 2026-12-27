@@ -516,6 +516,8 @@ export function start(
 
   function nextInput(data: Connection) {
     if (!data.closeMenuOnResume) {
+      const back = data.menus?.backToRoot();
+      if (back) return back;
       const keys = data.controls.advance();
       if (!data.game) return keys;
       const input = data.conversation.input(data.game.console, keys, data.controls.idle);

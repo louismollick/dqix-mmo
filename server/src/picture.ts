@@ -48,6 +48,7 @@ function sceneOf(console: Console, vitals: PartyVitals | null, dialogue?: Dialog
   const map = view.getUint32(ZONE + 8, true);
   return {
     vitals,
+    ...(game.field_root() !== 0 && { fieldMenu: true }),
     ...(mapHero > 0 && mapHero < 4 && { mapHero }),
     ...(hidden && { dialogueNames: hidden.members.map((m) => m.name) }),
     english,

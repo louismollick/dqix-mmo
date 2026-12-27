@@ -63,7 +63,7 @@ test("reconnecting at a shop never saves the greeting as scenery for Buy", () =>
 
 test("the native root returning from a page cannot become the backdrop of Equip", () => {
   const shown = field();
-  shown.scene.overlays = [2];
+  shown.scene.fieldMenu = true;
   for (let y = 8; y < 56; y++) shown.main.front.fill(0, y * 256 + 8, y * 256 + 160);
   const plan = fieldPlan(new Layout(), shown, 43);
   expect(plan.flat.windows).toBeGreaterThan(0);

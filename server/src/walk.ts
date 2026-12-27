@@ -15,7 +15,7 @@ const valid = (p: number, n: number) => p >= 0x2000000 && p + n <= 0x2400000;
 // the picture for the player who owns this console.
 export function addWalking(c: Console, shown: Shown, accepted: number, holdingB = false) {
   const { scene, frame, drawing, drawingNumber } = shown;
-  if (!frame || scene.skip || scene.dialogue || shown.movie || scene.overlays[0] === 2) return;
+  if (!frame || scene.skip || scene.dialogue || shown.movie || scene.fieldMenu) return;
   // During a B stance the game stops accepting movement. Its camera
   // still needs one drawing to catch up with the owner's planted feet.
   const stance = holdingB && scene.overlays.includes(17) && !c.game.party_field_ready();

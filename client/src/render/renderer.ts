@@ -44,7 +44,7 @@ export function fieldPlan(layout: Layout, shown: Shown, side: number, held?: Pol
   if (held) plan.world = findWorldParts(held);
   // A fresh tab can see the greeting before the shop takes over. The same
   // goes for the original X windows returning from a native page.
-  if (shown.scene.dialogue?.shopGreeting || (shown.scene.overlays[0] === 2 && plan.flat.windows))
+  if (shown.scene.dialogue?.shopGreeting || (shown.scene.fieldMenu && plan.flat.windows))
     plan.keepsWorld = false;
   return plan;
 }
@@ -216,7 +216,7 @@ export class Renderer {
     const isMainOnTop = this.memory.mainOnTop;
     const [main, second] = isMainOnTop ? [upper, lower] : [lower, upper];
     this.shown = { main: main ?? this.main.draw(), second: second ?? this.second.draw() };
-    this.fieldMenu = scene.overlays[0] === 2;
+    this.fieldMenu = !!scene.fieldMenu;
     this.showHud =
       !movie &&
       !scene.overlays.includes(OVERLAY.CUTSCENE) &&

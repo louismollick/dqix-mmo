@@ -43,13 +43,6 @@ const KEY_BIT = new Map(
   Object.entries(BINDINGS).flatMap(([b, { keys }]) => keys.map((k) => [k, DS_BIT[b as DsButton]] as const)),
 );
 
-/**
- * A key tapped faster than this still counts as held this long (3 DS frames):
- * a tap can fall between two frames, and the game's menus look at the
- * buttons only every other frame.
- */
-const MIN_PRESS_MS = 50;
-
 export function controller() {
   return navigator.getGamepads?.().find((p) => p?.connected && p.mapping === "standard");
 }
@@ -64,15 +57,14 @@ const further = (a: number, b: number) => (Math.abs(a) >= Math.abs(b) ? a : b);
  * standard mapping (any other reports its buttons and axes in its own order)
  * and the touch controls (touch.ts), and the sticks of both. Keys typed into
  * a text field (chat) are ignored, and so are browser shortcuts (Ctrl, Alt
- * or Cmd held), so typing never moves the Hero. Call `read` each frame (it
- * polls the controller); again later in the same frame is fine (a press
- * stays down MIN_PRESS_MS, so neither read misses it).
+ * or Cmd held), so typing never moves the Hero. GameView reads every
+ * keyboard and touch edge and polls the controller each frame. The server
+ * already holds each edge through both sampling ticks. Extending it here
+ * would merge fast taps before the browser menus can see them.
  */
 export function trackKeys() {
   /** The bound keys down now, by KeyboardEvent.code (W and ↑ are both held, not just "up"). */
   const held = new Set<string>();
-  /** When each DS button last went down, on the keyboard or the controller: a quick tap presses for MIN_PRESS_MS. */
-  const downAt = new Map<number, number>();
   let padBefore = 0;
   const ignored = (e: KeyboardEvent) =>
     e.ctrlKey ||
@@ -90,7 +82,6 @@ export function trackKeys() {
     }
     held.add(e.code);
     touchMode.set(false);
-    downAt.set(bit, performance.now());
     e.preventDefault(); // Tab, Space, Backspace: the game's, not the page's
   };
   const up = (e: KeyboardEvent) => {
@@ -100,14 +91,12 @@ export function trackKeys() {
   };
   const release = () => {
     held.clear();
-    downAt.clear();
   };
   addEventListener("keydown", down);
   addEventListener("keyup", up);
   addEventListener("blur", release);
   return {
     read() {
-      const now = performance.now();
       const pad = controller();
       let padKeys = 0;
       if (pad)
@@ -115,14 +104,9 @@ export function trackKeys() {
           if (pad.buttons[i]?.pressed) padKeys |= 1 << DS_BIT[b as DsButton];
       if (padKeys & ~padBefore) touchMode.set(false);
       const touch = touchPad.read();
-      for (let bit = 0; bit < 12; bit++)
-        if (((padKeys & ~padBefore) | touch.pressed) & (1 << bit)) downAt.set(bit, now);
       padBefore = padKeys;
-      let keys = padKeys | touch.held;
+      let keys = padKeys | touch.held | touch.pressed;
       for (const code of held) keys |= 1 << (KEY_BIT.get(code) ?? 0);
-      for (const [bit, at] of downAt)
-        if (now - at < MIN_PRESS_MS) keys |= 1 << bit;
-        else downAt.delete(bit);
       return {
         keys,
         sticks: {

@@ -220,7 +220,7 @@ export class BrowserMenu {
     if (afterInput !== undefined) {
       this.#native = false;
       this.buttons.beginMenu();
-      this.#stack = ["root"];
+      this.#stack = event.type === "menuState" && event.items ? ["root", "items"] : ["root"];
     }
     if (this.#native) return;
     if (
@@ -242,10 +242,10 @@ export class BrowserMenu {
     this.#flush();
     this.#render();
     if (afterInput !== undefined && unanswered) {
-      // The game consumed the back that returned to the root. Later edges
-      // already on their way to the server belong to this new menu.
+      // Replay every later edge in order. Even after B closes the root
+      // a subsequent X in the same batch can open a fresh menu.
       for (const [number, { pressed, touch }] of unanswered) {
-        if (number > afterInput && this.active) this.#edge(pressed, touch);
+        if (number > afterInput) this.#edge(pressed, touch);
       }
     }
     if (key && this.#shop && this.#greeting) {
@@ -300,8 +300,11 @@ export class BrowserMenu {
       this.#pending?.action.kind.startsWith("native") ||
       this.#queue.some((a) => a.kind.startsWith("native"))
     ) {
-      // Keep navigation through the handover. Never confirm an unseen choice.
-      const keys = pressed & (back | direction);
+      // X after B navigates the returning Items menu. Do not send a
+      // confirm to an unseen native prompt.
+      const returning =
+        this.page === "items" && this.#index("items") === 1 && this.#nativeKeys.includes(back);
+      const keys = pressed & (back | direction | (returning ? xButton : 0));
       if (keys && this.#nativeKeys.length < 8) this.#nativeKeys.push(keys);
       return true;
     }
@@ -381,17 +384,9 @@ export class BrowserMenu {
     const has = (name: Page) => this.#stack.includes(name);
     const push = (
       name: Page,
-      index = [
-        "items",
-        "holders",
-        "misc",
-        "equip",
-        "attributes",
-        "spells",
-        "tactics",
-        "item",
-        "transfer",
-      ].includes(name)
+      index = ["holders", "misc", "equip", "attributes", "spells", "tactics", "item", "transfer"].includes(
+        name,
+      )
         ? row(name)
         : 0,
     ) => this.#push(name, index);

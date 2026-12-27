@@ -26,6 +26,7 @@ import { Party } from "../src/party.ts";
 import { shownBy } from "../src/picture.ts";
 import { SLOT } from "../src/save.ts";
 import { Visit } from "../src/visit.ts";
+import { addWalking } from "../src/walk.ts";
 
 const { DQIX_ROM = "", DQIX_BASE_SAVE = "", DQIX_PARTY_SAVES = "" } = process.env;
 const { a, b, x, right, up, down } = BUTTONS;
@@ -1257,7 +1258,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       });
       channel.publish();
       const tick = (buttons = 0, number = 0) => {
-        game.advance(channel.input({ buttons }, undefined, number));
+        game.advance(channel.backToRoot() ?? channel.input({ buttons }, undefined, number));
         channel.publish();
       };
       for (const action of [{ kind: "openMenu" }, { kind: "nativePage", page: "important" }] as const) {
@@ -1267,16 +1268,59 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
         for (let i = 0; i < 60; i++) tick();
       }
       expect(c.fieldMenu).toBeNull();
-      for (let i = 0; i < 18; i++) tick(i < 4 ? b : 0, i < 4 ? 1 : 2);
-      expect(c.game.field_root()).toBeLessThan(0);
-      for (let i = 0; i < 20; i++) tick(b, 3);
+      // One B returns to Items. The game waits at the root while the
+      // browser shows the Items list and handles the next press.
+      for (let i = 0; i < 20; i++) tick(i < 4 ? b : 0, i < 4 ? 1 : 2);
       expect(c.game.field_root()).toBeGreaterThan(0);
       expect(c.fieldMenu?.ready).toBeTrue();
-      expect(events.at(-1)).toMatchObject({ type: "menuState", afterInput: 3, state: { open: true } });
+      expect(events.at(-1)).toMatchObject({
+        type: "menuState",
+        afterInput: 1,
+        items: true,
+        state: { open: true },
+      });
       const restored = await Game.open(db, program, hero, save);
       expect(restored.console.fieldMenu).toEqual(c.fieldMenu);
     } finally {
       db.close();
     }
+  },
+);
+
+test.skipIf(!DQIX_ROM || !process.env.DQIX_QUESTS)(
+  "a grotto keeps the menu overlay loaded but returns to the field after B",
+  () => {
+    const c = field(loadProgram(DQIX_ROM, ""), join(process.env.DQIX_QUESTS ?? "", "grotto/start.sav"));
+    c.frame(openMenu);
+    for (let i = 0; i < 60 && !c.fieldMenu?.ready; i++) c.frame(idle);
+    expect(c.fieldMenu?.ready).toBeTrue();
+    expect(shownBy(c, 1).scene.fieldMenu).toBeTrue();
+    c.frame(closeMenu);
+    for (let i = 0; i < 60; i++) c.frame(idle);
+    const shown = shownBy(c, 2);
+    expect(shown.scene.overlays[0]).toBe(2);
+    expect(shown.scene.fieldMenu).toBeUndefined();
+    addWalking(c, shown, 0);
+    expect(shown.walk).toBeDefined();
+  },
+);
+
+test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
+  "reopening X immediately after Important Items cannot hold a half-faded map",
+  () => {
+    const c = field(loadProgram(DQIX_ROM, ""), join(DQIX_PARTY_SAVES, "f0.sav"));
+    c.frame(openMenu);
+    c.frame(submitMenu({ kind: "nativePage", page: "important" }));
+    for (let i = 0; i < 80; i++) c.frame(idle);
+    for (const buttons of [b, b, 0, 0, 0, 0, b, b]) c.frame({ buttons });
+    for (let i = 0; i < 10 && c.game.field_root() <= 0; i++) c.frame(idle);
+    c.frame({ buttons: 0, menu: "resume" });
+    expect(c.fieldMenu?.ready).toBeTrue();
+    c.frame(closeMenu);
+    for (let i = 0; i < 90 && c.fieldMenu; i++) c.frame(idle);
+    expect(mayOpen(c)).toBeTrue();
+    c.frame(openMenu);
+    expect(shownBy(c, 1).hold).toBeTrue();
+    expect(c.view.getUint16(0x0400106c, true) & 31).toBe(0);
   },
 );

@@ -2,7 +2,7 @@ import type { BattleRequest, BattleUpdate } from "@dqix/wire/battle";
 import { isTrade, type MenuRequest, type MenuState, type MenuUpdate } from "@dqix/wire/menu";
 import type { ActionReply } from "@dqix/wire/messages";
 import { battleInput, battlePrompt } from "./battle.ts";
-import type { Input } from "./console.ts";
+import { BUTTONS, type Input } from "./console.ts";
 import type { Game } from "./game.ts";
 import { closeMenu, menuRevision, openMenu, readMenu, submitMenu } from "./menu.ts";
 
@@ -18,6 +18,7 @@ export class MenuChannel {
   #offer: ReturnType<typeof battlePrompt>;
   #idleTicks = 0;
   #nativeInput: number | undefined;
+  #itemsTicks: number | undefined;
   #revision = "";
   #started = false;
   #answer: ActionReply | undefined;
@@ -71,6 +72,19 @@ export class MenuChannel {
         }
       : null;
     return this.#state;
+  }
+  // When Important Items returns to the Items list, the browser already
+  // knows that list. Park the game at its root before consuming more input.
+  backToRoot(): Input | undefined {
+    if (this.#itemsTicks === undefined || this.#itemsTicks >= 4) return;
+    const c = this.game.console;
+    if (c.game.field_root() !== -2) return;
+    const task = c.view.getUint32(0x021d83ac, true);
+    const page = c.view.getUint32(task + 0x1bb8, true);
+    // The first tick on Important Items still builds its list.
+    if (page === 10 && !c.view.getUint32(task + 0x1bc0, true)) return { buttons: 0 };
+    if (page !== 3 || c.memory[task + 0x2485]) return;
+    return { buttons: ++this.#itemsTicks <= 2 ? 0 : BUTTONS.b };
   }
   // Returns an ordinary journal input. Only the live writer records the
   // result, once the native task (and any wireless lock) has settled.
@@ -156,7 +170,10 @@ export class MenuChannel {
                   ? null
                   : "closed"
                 : result?.reason;
-        if (!reason && action.kind.startsWith("native")) this.#nativeInput = number;
+        if (!reason && action.kind.startsWith("native")) {
+          this.#nativeInput = number;
+          this.#itemsTicks = action.kind === "nativePage" && action.page === "important" ? 0 : undefined;
+        }
         const state = this.refresh(room);
         const answer: ActionReply = { type: "actionReply", id, state, ...(reason && { reason }) };
         this.game.receipts.write(answer);
@@ -184,11 +201,13 @@ export class MenuChannel {
     const state = this.refresh(room);
     if (state || before) {
       const afterInput = this.#nativeInput;
+      const items = !!this.#itemsTicks;
+      this.#itemsTicks = undefined;
       this.#nativeInput = undefined;
       this.send({
         type: "menuState",
         state,
-        ...(state?.open && !state.menu.shop && afterInput !== undefined && { afterInput }),
+        ...(state?.open && !state.menu.shop && afterInput !== undefined && { afterInput, items }),
       });
     }
   }
