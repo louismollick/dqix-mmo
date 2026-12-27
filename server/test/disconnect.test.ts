@@ -3,13 +3,15 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Reader } from "@dqix/wire/bytes";
-import type { MenuRequest, MenuUpdate } from "@dqix/wire/menu";
+import type { MenuRequest, MenuUpdate, Trade } from "@dqix/wire/menu";
 import type { ActionReply, ClientMessage } from "@dqix/wire/messages";
 import type { SocialEvent } from "@dqix/wire/social";
 import { Accounts, openDatabase } from "../src/accounts.ts";
 import { BUTTONS, loadProgram } from "../src/console.ts";
 import { Game } from "../src/game.ts";
 import { start } from "../src/main.ts";
+import { readMenu, submitMenu } from "../src/menu.ts";
+import { MenuChannel } from "../src/menu-channel.ts";
 import { resumeSlot } from "../src/save.ts";
 import { hostOf, Visit } from "../src/visit.ts";
 import { readVitals } from "../src/vitals.ts";
@@ -239,21 +241,110 @@ function rewards({ console: { view } }: Game) {
   return { gold: word(state + 0x2a04 + 0xf6c), xp: word(hero + 0x138 + 4 * word(hero + 0x950)) };
 }
 
+async function atShop(w: ReturnType<typeof world>, together: boolean) {
+  setSystemTime(new Date(1760000000000));
+  const merchant = (save: Uint8Array) => warp(save, 1103, -13598, 1802, 0);
+  const host = await w.ready("f0", merchant);
+  const guest = await w.ready("f1", merchant);
+  const visit = Visit.start(host.game, guest.game);
+  for (let i = 0; i < 600; i++) visit.advance([]);
+  if (together) {
+    visit.join((await w.ready("f2", merchant)).game);
+    for (let i = 0; i < 600; i++) visit.advance([]);
+  }
+  for (let i = 0; i < 400; i++) {
+    const walk = (steps: number) =>
+      i < steps ? right | down : i >= 45 && i < 64 ? right : i > 110 && i % 25 < 4 ? a : 0;
+    const hostReady = !together || host.game.console.game.shop_root();
+    const guestReady = guest.game.console.game.shop_root();
+    if (hostReady && guestReady) return { host, guest, visit };
+    visit.advance([{ buttons: hostReady ? 0 : walk(21) }, { buttons: guestReady ? 0 : walk(16) }]);
+  }
+  throw Error("Did not reach the merchant");
+}
+
+withParty(
+  "two shoppers sell their last copies independently and the guest equips only their own Hero",
+  async () => {
+    const w = world();
+    try {
+      const { host, guest, visit } = await atShop(w, true);
+      const c = guest.game.console;
+      const before = readMenu(host.game.console);
+      const stack = before?.bag.find((s) => s.count === 1 && before.shop?.sales[s.item]);
+      if (!stack || !before?.shop) throw Error("Missing test item");
+      const { item } = stack;
+      // Give the guest's last copy to their Hero so a sale has to name a slot.
+      expect(c.game.field_transfer(4, 0, item, 1, 0)).toBe(1);
+      const events: (MenuUpdate | ActionReply)[] = [];
+      const channel = new MenuChannel(guest.game, (event) => {
+        if (event.type !== "battlePrompt") events.push(event);
+      });
+      function offer() {
+        const state = events.at(-1)?.state;
+        if (!state) throw Error("Missing offer");
+        return state;
+      }
+      const tick = () => {
+        visit.advance([{ buttons: 0 }, channel.input({ buttons: 0 }, visit.room)]);
+        channel.publish(visit.room);
+      };
+      for (let i = 0; i < 20; i++) tick();
+      function act(action: Trade, revision = offer().revision) {
+        const id = crypto.randomUUID();
+        channel.receive({ type: "menu", id, revision, action });
+        tick();
+        const reply = events.at(-1);
+        if (reply?.type !== "actionReply" || reply.id !== id) throw Error("Missing receipt");
+        return reply.reason;
+      }
+      const { menu } = offer();
+      const gear = menu.shop?.stock.find((r) => r.slot && !r.choices[0]?.refusal);
+      const sale = menu.shop?.sales[item];
+      if (!gear || !sale) throw Error("Missing guest offers");
+      expect(menu.bag.some((s) => s.item === item)).toBeFalse();
+      const sell = (member: number): Trade => ({ kind: "sell", from: { member, index: 0, item }, count: 1 });
+      expect(act(sell(0))).toBe("choice");
+      const current = offer().revision;
+      visit.advance([submitMenu({ kind: "sell", from: { member: "bag", item }, count: 1 })]);
+      expect(readMenu(host.game.console)?.bag.some((s) => s.item === item)).toBeFalse();
+      expect(act(sell(1), current)).toBeUndefined();
+      expect(act(sell(1), current)).toBe("stale");
+      expect(offer().menu.gold).toBe(menu.gold + sale.price);
+      expect(offer().menu.members[0]?.held.map((h) => h.item)).toEqual(
+        menu.members[0]?.held.slice(1).map((h) => h.item),
+      );
+      const buy = (member: number): Trade => ({
+        kind: "buy",
+        item: gear.item,
+        count: 1,
+        recipient: "bag",
+        equip: [member],
+      });
+      expect(act(buy(0))).toBe("member");
+      expect(act(buy(1))).toBeUndefined();
+      for (let i = 0; i < 20; i++) tick();
+      visit.leave(2);
+      expect(act(buy(1))).toBe("stale");
+      expect(offer().menu.gold).toBe(menu.gold + sale.price - gear.price);
+      expect(offer().menu.members[0]?.equipment.find((e) => e.slot === gear.slot)?.item).toBe(gear.item);
+      const after = readMenu(host.game.console);
+      expect(after?.gold).toBe(before.gold + sale.price);
+      expect(after?.members[0]?.equipment).toEqual(before.members[0]?.equipment);
+    } finally {
+      setSystemTime();
+      await w.stop();
+    }
+  },
+  15000,
+);
+
 withParty(
   "a guest buys only for their own Hero while the host tries to end the Visit",
   async () => {
     const w = world();
     try {
-      setSystemTime(new Date(1760000000000));
-      const host = await w.ready("f0", (save) => warp(save, 1103, -13598, 1802, 0));
-      const guest = await w.ready("f1");
-      const visit = Visit.start(host.game, guest.game);
-      for (let i = 0; i < 600; i++) visit.advance([]);
-      for (let i = 0; i < 400 && !guest.game.console.game.shop_root(); i++) {
-        const buttons = i < 16 ? right | down : i >= 45 && i < 64 ? right : i > 110 && i % 25 < 4 ? a : 0;
-        visit.advance([{ buttons: 0 }, { buttons }]);
-      }
-      expect(guest.game.console.game.shop_root()).toBeTruthy();
+      const { host, guest } = await atShop(w, false);
       setSystemTime();
       const leader = w.connect(host),
         buyer = w.connect(guest);
