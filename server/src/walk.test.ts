@@ -140,6 +140,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
         const before = shown.drawing.slice();
         addWalking(c, shown, f < 7 ? 0 : 7);
         const update = decoder.decode(encoder.encode(shown, [], f < 7 ? 0 : 1));
+        walk.received(update, f * FRAME_MS);
         walk.show(update, f * FRAME_MS);
         if (f === 1) {
           controls.submit(buttons);
@@ -159,7 +160,12 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
           const at = update.scene.hero[0] + 50;
           if (preview.drawing[at] !== update.drawing[at]) moved = true;
         }
-        if (talk ? !!shown.scene.dialogueGlyphs : shown.scene.place !== 100 && !!shown.scene.hero) {
+        if (talk ? !!shown.scene.dialogueGlyphs : shown.scene.place !== 100 && update.walk?.pose[5]) {
+          if (!talk && update.scene.hero) {
+            const at = update.scene.hero[0] + 50;
+            const lead = ((preview?.drawing[at] ?? 0) | 0) - ((update.drawing[at] ?? 0) | 0);
+            expect(lead).toBeGreaterThan(STEP);
+          }
           arrived = true;
           break;
         }
@@ -207,6 +213,10 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     expect(shift).toBeLessThan(0);
     for (const at of update.walk.companions) expect(Math.abs(dx(at) - shift)).toBeLessThan(3);
     expect(preview.map.x).toBeLessThan(0);
+    // A replacement mesh list within this map keeps the unanswered
+    // input and the displayed stride, even before the next refresh.
+    walk.show({ ...update, walk: { ...update.walk, pieces: [...update.walk.pieces] } }, FRAME_MS);
+    expect(walk.draw(FRAME_MS)?.drawing).toEqual(preview.drawing);
     // A has no effect on travel. B starts the stance without a cut.
     expect(submit(33, FRAME_MS)).toBeFalse();
     expect(submit(34, FRAME_MS)).toBeTrue();
@@ -236,6 +246,26 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     expect(controls.sent).toEqual({ type: "input", number: 7, buttons: 32 });
     walk.show({ ...update, input: 7 }, 7 * FRAME_MS);
     expect(walk.draw(8 * FRAME_MS)?.drawing).toEqual(resumed.drawing);
+    // A late B stance plants the feet behind the preview. Neither the
+    // stance nor the first frame after release should jump a full step.
+    submit(34, 8 * FRAME_MS);
+    let last = (resumed.drawing[at] ?? 0) | 0;
+    for (let i = 9; i < 19; i++) {
+      if (i === 17) submit(32, i * FRAME_MS);
+      walk.show(
+        {
+          ...update,
+          frame: update.frame + i,
+          input: controls.sent.number,
+          walk: i < 17 ? { ...update.walk, paused: true } : update.walk,
+        },
+        i * FRAME_MS,
+      );
+      const current = (walk.draw(i * FRAME_MS)?.drawing[at] ?? 0) | 0;
+      expect(Math.abs(current - last)).toBeLessThan(STEP);
+      if (i === 16) expect(current).toBe(update.walk.pose[0]);
+      last = current;
+    }
   },
 );
 
@@ -263,6 +293,7 @@ test.skipIf(!DQIX_ROM || !DQIX_QUESTS)(
         expect(pieces.some((p) => p[5] !== 0)).toBeTrue();
       }
       const ground = terrain(program.rom, shown.scene.map, pieces);
+      const start = c.state();
       const [x, y, z, yaw, target, speed, moving] = pose;
       let predicted: Pose = { x, y, z, yaw, target, speed, moving: !!moving };
       for (let i = 0; i < 60; i++) {
@@ -275,12 +306,32 @@ test.skipIf(!DQIX_ROM || !DQIX_QUESTS)(
         const p = predicted;
         expect(next.walk?.pose.slice(0, 7)).toEqual([p.x, p.y, p.z, p.yaw, p.target, p.speed, +p.moving]);
       }
+      if (save === "grotto/start") {
+        c.restore(start);
+        for (let i = 0; i < 310; i++) c.frame({ buttons: 64 });
+        const contact = shownBy(c, 311);
+        addWalking(c, contact, 1);
+        if (!contact.walk) throw Error("Missing boss contact");
+        const { blockers, pose, camera } = contact.walk;
+        expect(blockers.some((p) => "boss" in p)).toBeTrue();
+        expect(walking(c, contact.scene.map, 1, new Uint32Array())?.blockers).toEqual([]);
+        const [x, y, z, yaw, target, speed, moving] = pose;
+        let p: Pose = { x, y, z, yaw, target, speed, moving: !!moving };
+        for (const buttons of [64, 64, 0, 0, 0, 0, 0, 0, 0]) {
+          p = step(p, buttons, ground, blockers, camera);
+          c.frame({ buttons });
+          c.frame({ buttons });
+          const next = shownBy(c, 313);
+          addWalking(c, next, 1);
+          expect(next.walk?.pose.slice(0, 3)).toEqual([p.x, p.y, p.z]);
+        }
+      }
     }
   },
 );
 
 test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
-  "repeated disagreements disable preview until leaving the map",
+  "disagreements pause travel but keep turning and recover on matching strides",
   () => {
     const program = loadProgram(DQIX_ROM);
     const c = new Console(program, {
@@ -298,7 +349,8 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     if (!update.walk) throw Error("Missing pose");
     // Simulate an unmodelled obstacle that holds the Hero in place.
     update.walk.pose[5] = 393;
-    const field = new FieldWalk(program.rom, new HeldButtons());
+    const buttons = new HeldButtons();
+    const field = new FieldWalk(program.rom, buttons);
     const preview = (frame: number) => {
       field.show({ ...update, frame }, frame * FRAME_MS);
       return field.draw(frame * FRAME_MS);
@@ -309,8 +361,27 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     expect(preview(7)).toBeUndefined();
     field.reset();
     expect(preview(9)).toBeUndefined();
-    update.scene.place++;
-    expect(preview(11)).toBeDefined();
+    const hero = update.scene.hero?.[0];
+    if (hero === undefined) throw Error("Missing Hero");
+    buttons.submit(16);
+    field.input(0, 9 * FRAME_MS);
+    const turn = field.draw(11 * FRAME_MS);
+    expect(turn?.drawing[hero + 48]).toBe(update.drawing[hero + 48]);
+    expect(turn?.drawing[hero + 50]).toBe(update.drawing[hero + 50]);
+    expect(turn?.drawing[hero + 45]).not.toBe(update.drawing[hero + 45]);
+    for (let i = 0; i <= 3; i++) {
+      const frame = 11 + i * 2;
+      const pose: typeof update.walk.pose = [...update.walk.pose];
+      pose[0] += i * STEP;
+      pose[3] = pose[4] = 6434;
+      pose[6] = 1;
+      pose[8] = 11;
+      const drawing = update.drawing.slice();
+      drawing[hero + 48] = pose[0];
+      field.show({ ...update, input: 1, frame, drawing, walk: { ...update.walk, pose } }, frame * FRAME_MS);
+      const d = field.draw(frame * FRAME_MS)?.drawing ?? drawing;
+      expect(((d[hero + 48] ?? 0) | 0) > pose[0]).toBe(i === 3);
+    }
   },
 );
 

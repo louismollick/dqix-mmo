@@ -46,3 +46,20 @@ test("only matching moving actors blend, in the same camera as the predicted Her
   expect(current.drawing[48]).toBe(0);
   expect(current.ghosts[0]?.drawing[48]).toBe(4000);
 });
+
+test("overlapping party members each move once, in either drawing order", () => {
+  const u = picture(0, "visitor");
+  u.scene.hero = [51, 102];
+  u.drawing = Uint32Array.of(...body(-800), ...body(0), ...body(-400), ...body(-1200));
+  u.walk = {
+    camera: 0,
+    pieces: [],
+    blockers: [],
+    companions: [102, 0, 153],
+    pose: [0, 0, 0, 0, 0, 0, 0, 0, 0],
+    scale: 0,
+  };
+  const point = { x: 0, y: 0, z: 0 };
+  const { drawing } = fieldPicture(u, undefined, 51, point, { ...point, x: 300 }, 0, []);
+  expect([0, 51, 102, 153].map((at) => (drawing[at + 48] ?? 0) | 0)).toEqual([-500, 300, -100, -900]);
+});

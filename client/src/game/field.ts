@@ -90,9 +90,8 @@ export function fieldPicture(
   yaw: number,
   trail: Point[],
   weight = 0.5,
-  focus = shown,
 ) {
-  const offset = delta(focus, camera);
+  const offset = delta(shown, camera);
   const drawing = update.drawing.slice();
   const feet = position(drawing, hero + 48);
   const companions = update.walk?.companions ?? [];
@@ -145,7 +144,11 @@ export function fieldPicture(
       left -= d;
       point = next;
     }
-    move(drawing, at, drawing.length, delta(point, start));
+    // Party order and drawing order can differ. At a tight turn even
+    // the next body can be within the equipment radius.
+    let stop = hero > at ? hero : drawing.length;
+    for (const other of companions) if (other > at && other < stop) stop = other;
+    move(drawing, at, stop, delta(point, start));
     path.unshift(start);
   }
   move(drawing, hero, update.scene.hero?.[1] ?? hero, delta(shown, feet), yaw);

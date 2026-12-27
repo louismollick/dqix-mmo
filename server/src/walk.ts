@@ -1,4 +1,4 @@
-import { type Piece, STEP } from "@dqix/rom/walk";
+import { OPENING, type Piece, STEP } from "@dqix/rom/walk";
 import { firstEndingAfter } from "@dqix/wire/art";
 import { MODEL_CONFIG, NPC_PIECE } from "@dqix/wire/commands";
 import { MODEL } from "@dqix/wire/model";
@@ -55,6 +55,24 @@ export function walking(c: Console, map: string, accepted: number, drawing: Uint
   )
     return;
   const pieces: Piece[] = [];
+  // The game counts pushes before swinging a door open. Keep the
+  // approach slowdown, but let the preview pass the moving leaf. Only
+  // match the prompted entry, never a lock or a zone transition.
+  const resources = w(state);
+  const pushing = !assembled && memory[resources + 0x36b4] === 4 && h(resources + 0x42ec) > 0;
+  function opening(entry: number) {
+    const group = w(zone + 0x41c);
+    if (!valid(group, 72)) return false;
+    const start = w(group + 68);
+    if (entry < start || entry >= start + w(group + 20) * 112) return false;
+    const n = memory[resources + 0x36b8] ?? 0;
+    for (let j = 0; j < n && j < 2; j++) {
+      const door = w(resources + 0x36bc + 4 * j);
+      if (!valid(door, 48) || h(door + 46) & 0xd0) continue;
+      if (memory[door + 44] === w(group) && memory[door + 45] === h(entry)) return true;
+    }
+    return false;
+  }
   for (let i = 0; i < count; i++) {
     // Assembled floors use a 16 by 16 grid of tile models and a
     // separate stair model. The same tile can occur at many rotations.
@@ -74,7 +92,7 @@ export function walking(c: Console, map: string, accepted: number, drawing: Uint
       if (!e) continue;
     } else e = w(list + i * 4);
     if (!valid(e, 44)) return;
-    let flags = h(e + 2);
+    let flags = h(e + 2) & 0xffff;
     let depth = 0;
     for (let p = w(e + 40); p; p = w(p + 40)) {
       if (!valid(p, 44) || ++depth > 32) return;
@@ -85,6 +103,7 @@ export function walking(c: Console, map: string, accepted: number, drawing: Uint
     if (!valid(obj, 8)) return;
     const mesh = w(obj + 4);
     if (!mesh) continue;
+    if (pushing && opening(w(e + 40) || e)) flags |= OPENING;
     if (!valid(mesh, 4)) return;
     const header = w(mesh);
     const o = c.origins.ranges[firstEndingAfter(c.origins.ranges, header)];
@@ -187,6 +206,26 @@ export function walking(c: Console, map: string, accepted: number, drawing: Uint
       drawn(w(pos), w(pos + 8), !!image, model)
     )
       blockers.push({ x: a, y: b, z: d, radius });
+  }
+  // Prompt bosses push the leader away. Ordinary wandering monsters
+  // start encounters instead. Only the active group's drawn bodies
+  // can be blockers, never monsters loaded for another zone.
+  const active = w(w(state) + 0x36f8);
+  if (valid(active, 4)) {
+    const first = 0x70 + 12 * (h(active + 2) & 3);
+    for (let i = first; i < first + 12; i++) {
+      const p = w(state + 8 + 4 * i);
+      if (!valid(p, 0x188) || memory[p + 190] === 2 || !((memory[p + 0x17d] ?? 0) & 6)) continue;
+      const a = w(p + 68),
+        b = w(p + 72),
+        d = w(p + 76);
+      if (y + w(hero + 104) < b || b + w(p + 104) < y) continue;
+      const data = w(p + 0x184);
+      if (data && !valid(data, 10)) continue;
+      const radius = (w(hero + 100) >> 1) + (data ? h(data + 8) >> 1 : 2048);
+      if (radius > 0 && Math.hypot(x - a, z - d) <= radius + 10 * STEP && drawn(a, d, false, p))
+        blockers.push({ x: a, y: b, z: d, boss: radius });
+    }
   }
   // Props are solid until broken. Require an exact match with
   // a rendered transform before including the object.

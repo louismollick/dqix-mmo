@@ -46,6 +46,7 @@ export class FieldWalk {
   #place?: number;
   #map?: string;
   #misses = 0;
+  #matches = 0;
   #anchor: Anchor | undefined;
   #previous: Update | undefined;
   #blendAt = 0;
@@ -58,7 +59,7 @@ export class FieldWalk {
   #pressedAt = -Infinity;
   #brake: { at: number; start: Point; rate: number; end?: Point } | undefined;
   #reversedAt = -Infinity;
-  #last: { at: number; point: Point; rate: number } | undefined;
+  #last: { at: number; point: Point; rate: number; easing?: Point } | undefined;
   #pieces: Walk["pieces"] | undefined;
   #ground: Terrain | undefined;
   constructor(
@@ -131,9 +132,9 @@ export class FieldWalk {
       for (let i = 0; i < 8; i++) end = step(end, 0, a.ground, walk.blockers, walk.camera);
       this.#brake.end = end;
     }
-    // A stationary pose after the game sampled our direction means the
-    // start was refused. Ease back as soon as we know, before playout.
-    if (a.walk.pose[5]) return;
+    // Only refuse a press made on this field. Arrival can keep the
+    // Hero still for several updates with a direction already held.
+    if (a.walk.pose[5] || this.#pressedAt === -Infinity) return;
     if (edge ? edge.number !== input || !edge.buttons : !this.#accepted) return;
     const [, , , , , speed, moving, phase, accepted] = walk.pose;
     if (moving || speed || frame + phase - 1 < accepted) return;
@@ -145,12 +146,11 @@ export class FieldWalk {
     const { scene, walk, drawing, frame } = update;
     if (scene.place !== this.#place || scene.map !== this.#map) {
       this.reset();
-      this.#misses = 0;
+      this.#matches = this.#misses = 0;
       this.#map = scene.map;
       this.#place = scene.place;
       this.#pieces = undefined;
     }
-    if (this.#misses >= 3) return;
     const hero = scene.hero?.[0];
     if (
       !walk ||
@@ -165,11 +165,13 @@ export class FieldWalk {
       return;
     }
     if (this.#pieces !== walk.pieces) {
-      this.reset();
+      // Doors switch collision meshes mid-stride. Keep the clock and
+      // displayed feet so the new path reconciles like any other change.
       this.#pieces = walk.pieces;
       try {
         this.#ground = terrain(this.rom, scene.map, walk.pieces);
       } catch {
+        this.reset();
         this.#ground = undefined;
       }
     }
@@ -193,6 +195,7 @@ export class FieldWalk {
     } else if (
       !walk.paused &&
       !old.walk.paused &&
+      old.ground === this.#ground &&
       tick === old.tick + 2 &&
       update.input === old.update.input
     ) {
@@ -201,12 +204,17 @@ export class FieldWalk {
       const prior = poseOf(old.walk);
       const next = step(prior, this.#accepted, old.ground, old.walk.blockers, old.walk.camera);
       const error = Math.hypot(next.x - x, next.y - walk.pose[1], next.z - z);
-      if (error > STEP / 10) {
-        if (++this.#misses >= 3) {
-          this.reset();
-          return;
+      // A ledge or an exit deliberately ends replay. After a mismatch
+      // keep checking moving samples so a local obstacle can't disable
+      // travel for the rest of the map.
+      if (!next.stopped) {
+        if (error > STEP / 10) {
+          this.#matches = 0;
+          this.#misses++;
+        } else if (prior.speed && (x !== prior.x || z !== prior.z)) {
+          if (this.#misses < 3 || ++this.#matches >= 3) this.#matches = this.#misses = 0;
         }
-      } else if (prior.speed) this.#misses = 0;
+      }
     }
     while (this.#pending.length && (this.#pending[0]?.number ?? Infinity) <= update.input) {
       const edge = this.#pending.shift();
@@ -227,6 +235,10 @@ export class FieldWalk {
         this.#latency = Math.min(14, Math.max(1, (now - edge.at) / FRAME_MS - (frame - accepted)));
       }
     }
+    // A press during an arrival pause can start moving several ticks
+    // after its receipt, without another edge.
+    if (moving && !this.#accepted && this.controls.sent.number === update.input)
+      this.#accepted = movement(this.controls.sent.buttons);
     // Still unanswered when its estimated tick passes. Slide the whole
     // pending sequence together so a late receipt cannot undo a short tap.
     const first = this.#pending[0];
@@ -251,6 +263,7 @@ export class FieldWalk {
       !this.#pending.length &&
       !this.#accepted &&
       this.#last &&
+      !this.#last.easing &&
       Math.hypot(this.#last.point.x - x, this.#last.point.z - z) < 2
     )
       this.#last = undefined;
@@ -290,6 +303,12 @@ export class FieldWalk {
     // on both 60 and 120 Hz panels. Never count render calls as time.
     const weight = Math.max(0, 0.75 - (now - this.#blendAt) / (2 * FRAME_MS));
     if (!weight) this.#previous = undefined;
+    if (this.#misses >= 3) {
+      this.#last = { at: now, point: a.feet, rate: 0 };
+      if (!this.#pending.length && !previous) return;
+      const yaw = this.#project(a, now + 4 * FRAME_MS).yaw;
+      return fieldPicture(a.update, previous, a.hero, a.feet, a.feet, yaw, [], weight);
+    }
     if (!this.#pending.length && !this.#accepted && !a.walk.pose[5] && !this.#last) {
       if (previous)
         return fieldPicture(a.update, previous, a.hero, a.feet, a.feet, a.walk.pose[3], [], weight);
@@ -300,24 +319,23 @@ export class FieldWalk {
     const want = this.#project(a, now, trail);
     // The game turns before it accelerates.
     const yaw = now - this.#reversedAt < 200 ? want.yaw : this.#project(a, now + 4 * FRAME_MS).yaw;
-    const shown = this.#present(a, want, now);
+    const shown = a.walk.paused ? want : this.#present(a, want, now);
     const last = this.#last;
     const rate =
       last && now > last.at
         ? (Math.hypot(shown.x - last.point.x, shown.z - last.point.z) * FRAME_MS) / ((now - last.at) * STEP)
         : (last?.rate ?? 0);
-    this.#last = { at: now, point: shown, rate };
-    return fieldPicture(
-      a.update,
-      previous,
-      a.hero,
-      a.camera,
-      a.walk.paused ? want : shown,
-      yaw,
-      trail,
-      weight,
-      shown,
-    );
+    // A latency spike can put the predicted stride past the B stance.
+    // Resume from the planted feet, never from that speculative stride.
+    this.#last = { at: now, point: shown, rate: a.walk.paused ? 0 : rate };
+    if (last && (a.walk.paused || last.easing)) {
+      // Keep the visual correction out of the replay and its velocity.
+      const from = last.easing ?? last.point;
+      const distance = Math.hypot(shown.x - from.x, shown.z - from.z);
+      const limit = (0.61 * STEP * (now - last.at)) / FRAME_MS;
+      if (distance > limit) this.#last.easing = blend(from, shown, limit / distance);
+    }
+    return fieldPicture(a.update, previous, a.hero, a.camera, this.#last.easing ?? shown, yaw, trail, weight);
   }
 
   #present(a: Anchor, want: Point, now: number): Point {
@@ -329,9 +347,8 @@ export class FieldWalk {
     if (edge || this.#accepted || a.walk.pose[5] || a.walk.pose[6]) this.#settleBy = 0;
     else if (!this.#settleBy) this.#settleBy = now + 80;
     const elapsed = (now - at) / FRAME_MS;
-    if (a.walk.paused || this.#accepted & 2 || this.#pending.some((e) => e.buttons & 2)) {
-      // Only the camera catches up once the server plants the feet.
-      // Never undo a stride to correct the sampling phase.
+    if (this.#accepted & 2 || this.#pending.some((e) => e.buttons & 2)) {
+      // Never undo a stride while the B press is in flight.
       const d = delta(want, point);
       const heading = a.walk.pose[4] / 4096;
       if (d.x * Math.sin(heading) + d.z * Math.cos(heading) < 0) return point;

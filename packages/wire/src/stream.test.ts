@@ -177,6 +177,7 @@ test("field receipts keep their phase, signed pose and local blockers until a cu
     pose: [-300000, 12, 123456, 19302, 0, -7, 0, 1, 1],
     blockers: [
       { x: -299777, y: 14, z: 123456, radius: 4096 },
+      { x: -299800, y: 14, z: 123000, boss: 6144 },
       { x: 12, y: 0, z: 0, pot: true },
       { x: 70, y: 1, z: 0, chest: -1, closed: false },
       { x: 71, y: 2, z: 3, chest: 0, closed: true },
@@ -189,7 +190,7 @@ test("field receipts keep their phase, signed pose and local blockers until a cu
   const next = decoder.decode(encoder.encode(shown, [], 1));
   expect(next.walk?.pieces).toBe(first.walk?.pieces);
   expect(next.walk?.blockers).toEqual([]);
-  expect(first.walk?.blockers.length).toBe(4);
+  expect(first.walk?.blockers.length).toBe(5);
   // A door can open in place without replacing its mesh list.
   const door = shown.walk.pieces[0];
   if (!door) throw Error("No door");

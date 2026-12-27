@@ -22,7 +22,9 @@ export type Pose = Point & {
   paused?: boolean;
   stopped?: boolean;
 };
-export type Blocker = Point & ({ radius: number } | { pot: true } | { chest: number; closed: boolean });
+export type Blocker = Point &
+  ({ radius: number } | { boss: number } | { pot: true } | { chest: number; closed: boolean });
+export const OPENING = 1 << 16;
 export type Piece = [
   member: number,
   part: number,
@@ -204,7 +206,7 @@ export function terrain(rom: Rom, map: string, pieces: Piece[]): Terrain {
   const blocks: Block[] = [],
     tiles = new Map<number, Block>();
   for (const [member, part, x, y, z, angle, flags, file = main, tile] of pieces) {
-    if (flags & (tile === undefined ? 5 : 4)) continue;
+    if (flags & (tile === undefined ? 5 | OPENING : 4)) continue;
     if (file === undefined) throw Error("Missing collision archive");
     const id = [file, member, part].join("/");
     let shape = meshes.get(id);
@@ -306,6 +308,7 @@ function resolve(
   let touched = false,
     normal: number | undefined;
   for (const p of actors) {
+    if ("boss" in p) continue;
     if ("chest" in p) {
       const u = p.x - previous.x,
         v = p.z - previous.z;
@@ -404,6 +407,7 @@ function resolve(
   if (
     normal !== undefined &&
     actors.some((p) => {
+      if ("boss" in p) return false;
       if ("chest" in p) return wall && chestContact(p, x, y, z);
       const d = Math.round(Math.hypot(x - p.x, z - p.z));
       return "pot" in p ? Math.abs(y - p.y) < Q && d < Q : Math.abs(y - p.y) < 8192 && d <= p.radius;
@@ -434,6 +438,17 @@ export function step(s: Pose, buttons: number, geom: Terrain, actors: Blocker[],
   // B lets the current stride land, holds the Hero still while down,
   // then consumes one movement update releasing the stance.
   if (s.paused) return buttons & 2 ? s : { ...s, paused: false };
+  // A prompt boss pushes the leader out before the stride. At full
+  // speed the resulting feet can be a step inside its contact sphere.
+  for (const p of actors) {
+    if (!("boss" in p)) continue;
+    const dx = s.x - p.x,
+      dy = s.y - p.y,
+      dz = s.z - p.z;
+    if (Math.hypot(dx, dy, dz) >= p.boss) continue;
+    const n = normalize(dx, dy, dz);
+    s = { ...s, x: p.x + mul(n.x, p.boss), y: p.y + mul(n.y, p.boss), z: p.z + mul(n.z, p.boss) };
+  }
   const turnBy = signed(s.target - s.yaw);
   // Zero and a full turn are the same heading. Keep the recorded
   // representation while aligned, including on an idle update.
