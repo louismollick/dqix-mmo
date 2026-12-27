@@ -227,6 +227,20 @@ postgame(
 );
 
 postgame(
+  "the story summary pairs the text with its map until returning to the field",
+  ({ game, press, hold }) => {
+    const screen = () => shownBy(game.console, game.frame).scene.screen;
+    expect(screen()).toBe("field");
+    press(BUTTONS.y);
+    hold(120);
+    expect(screen()).toBe("pages");
+    press(b);
+    hold(120);
+    expect(screen()).toBe("field");
+  },
+);
+
+postgame(
   "paging the quest log preserves progress across Zoom and Vanish",
   ({ game, press, hold, portable }) => {
     const initial = portable();

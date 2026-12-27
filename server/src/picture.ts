@@ -57,7 +57,8 @@ function screen(
   const { memory, view } = c;
   if (memory[OVERLAYS + 2] !== 17 || !view.getUint16(ZONE, true)) return "pages";
   // Post-battle skill allocation keeps BattleScene alive but turns off 3D BG0.
-  if (vitals?.battle) return view.getUint16(0x04000000, true) & 0x100 ? "battle" : "pages";
+  const world = view.getUint16(0x04000000, true) & 0x100;
+  if (vitals?.battle) return world ? "battle" : "pages";
   if (memory[OVERLAYS] === OVERLAY.CUTSCENE) return "cutscene";
 
   // The field map sets BG0 and BG1 priorities to 1 and 2 (func_02020838).
@@ -66,13 +67,16 @@ function screen(
   const map =
     (sub & 0x108) === 0x100 && (view.getUint8(0x04001008) & 3) === 1 && (view.getUint8(0x0400100a) & 3) === 2;
   // BG3 alone is the blank display between scenes.
-  if (!map && (sub & 0x700) !== 0) {
+  if ((!map || !world) && (sub & 0x700) !== 0) {
     // DrawSubScreenDisplay checks these flags before choosing between
     // treasure map details and the regular party/map display.
     const resources = view.getUint32(0x020f33d8, true);
     const display =
       resources >= 0x02000000 && resources <= 0x023fc000 && view.getUint32(resources + 0x36d0, true);
-    if (view.getUint8(0x02114e04) & 0x41 || (display && memory[display + 0x764])) return "pages";
+    // The Y summary keeps the map. UpdateFieldMenuButtons hides the party
+    // on it until func_ov004_0216acf8 closes the page. Wait for 3D to stop.
+    if (!world && display && (memory[display + 0xa97] ?? 0) & 1) return "pages";
+    if (!map && (view.getUint8(0x02114e04) & 0x41 || (display && memory[display + 0x764]))) return "pages";
   }
   if (menu) return "menu";
   if (c.game.shop_root()) return "shop";
