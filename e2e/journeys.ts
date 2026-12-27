@@ -480,6 +480,7 @@ test("use phone controls and rotate with a menu open", async () => {
   const p = await Player.open(browser, "mobile", {
     hasTouch: true,
     isMobile: true,
+    deviceScaleFactor: 3,
     viewport: { width: 844, height: 390 },
   });
   const { page } = p;
@@ -556,12 +557,18 @@ test("use phone controls and rotate with a menu open", async () => {
     page
       .locator(".game > canvas:first-child, .stick-rest, [data-button]")
       .evaluateAll((elements) => elements.map((el) => el.getBoundingClientRect().toJSON()));
+  const density = () =>
+    page
+      .locator(".game > canvas:first-child")
+      .evaluate((el) => (el as HTMLCanvasElement).width / el.clientWidth);
+  await p.until("bare field at density two", async () => (await density()) === 2, 5);
   const fieldBoxes = await boxes();
   expect(fieldBoxes).toHaveLength(8);
   await tap("x");
   await page.locator("[data-menu]").waitFor();
   await page.waitForTimeout(350); // Let the menu finish opening before inspecting its layout.
   const checkMenu = async () => {
+    expect(await density()).toBe(3);
     expect(await p.vitals().isVisible()).toBe(true);
     expect(await p.vitals().getByRole("button").count()).toBe(0);
     expect(await page.getByRole("button", { name: "Chat", exact: true }).isVisible()).toBe(false);

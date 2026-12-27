@@ -65,7 +65,29 @@ void main() {
 /** A screen's picture on the graphics card. */
 export type Screen = { texture: WebGLTexture; width: number; height: number; framebuffer: WebGLFramebuffer };
 
+// Keep the full-size targets ready while the phone shows the cheaper field.
+// Only the two sizes for the current layout are kept.
+export class Screens {
+  private normal?: Screen;
+  private field?: Screen;
+
+  get(gl: Gl, width: number, height: number, small = false) {
+    const slot = small ? "field" : "normal";
+    const old = this[slot];
+    if (old?.width === width && old.height === height) return old;
+    gl.deleteTexture(old?.texture ?? null);
+    const framebuffer = old?.framebuffer ?? gl.createFramebuffer();
+    const texture = newTexture(gl, gl.RGBA8, width, height);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+    const screen = { texture, width, height, framebuffer };
+    this[slot] = screen;
+    return screen;
+  }
+}
+
 export type ScreenView = {
+  small?: boolean;
   /** Pixels for each of the DS's. */
   scale: number;
   /** How many of the DS's pixels are added on each side. The 3D picture must be as large. */
@@ -82,7 +104,7 @@ export class Composer {
   /** The layer on top at each pixel, and the backgrounds there (FlatPicture.layers). */
   readonly layers;
   private version: number | undefined;
-  private screen: Screen | undefined;
+  private readonly screens = new Screens();
 
   constructor(
     private readonly gl: Gl,
@@ -99,15 +121,8 @@ export class Composer {
     const { gl, program } = this;
     const width = (256 + 2 * view.side) * view.scale;
     const height = 192 * view.scale;
-    if (this.screen?.width !== width || this.screen.height !== height) {
-      gl.deleteTexture(this.screen?.texture ?? null);
-      const framebuffer = this.screen?.framebuffer ?? gl.createFramebuffer();
-      const texture = newTexture(gl, gl.RGBA8, width, height);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
-      this.screen = { texture, width, height, framebuffer };
-    }
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.screen.framebuffer);
+    const screen = this.screens.get(gl, width, height, view.small);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, screen.framebuffer);
     gl.viewport(0, 0, width, height);
     gl.disable(gl.BLEND);
     gl.useProgram(program.program);
@@ -134,8 +149,8 @@ export class Composer {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.activeTexture(gl.TEXTURE0);
     this.text.length = 0;
-    this.letters?.draw(this.screen, picture, world, view, this.text);
-    return this.screen;
+    this.letters?.draw(screen, picture, world, view, this.text);
+    return screen;
   }
 
   private upload(unit: number, pixels: Uint32Array) {

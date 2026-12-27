@@ -3,6 +3,7 @@
  * the window. The result is a texture (`World.texture`): the colours, and how solid each pixel is.
  */
 import type { DisplayGhost as Ghost } from "@dqix/wire/stream";
+import { type Screen, Screens } from "./compose.ts";
 import { NO_CORNER, POLYGON, type Polygons } from "./geometry.ts";
 import { GhostModel } from "./ghost.ts";
 import { type Gl, newProgram, newTexture, WHOLE } from "./gl.ts";
@@ -224,6 +225,7 @@ type Batch = {
 const NEAREST = 0.05;
 
 type WorldView = {
+  small?: boolean;
   /** Omit the field button beneath a locally opened menu. */
   hiddenButton?: number | undefined;
   hideMessage?: boolean;
@@ -237,10 +239,11 @@ type WorldView = {
 };
 
 export class World {
-  /** The finished picture, `width` x `height`. */
-  texture: WebGLTexture | null = null;
-  width = 0;
-  height = 0;
+  private readonly outputs = new Screens();
+  private output?: Screen;
+  get texture() {
+    return this.output?.texture ?? null;
+  }
   readonly textures: Textures;
   /** For measuring: of the last picture. */
   drawCalls = 0;
@@ -248,8 +251,7 @@ export class World {
 
   private covered = false;
   get screen() {
-    const { texture, width, height, finished: framebuffer } = this;
-    return this.covered && texture && framebuffer ? { texture, width, height, framebuffer } : undefined;
+    return this.covered ? this.output : undefined;
   }
 
   private readonly fill;
@@ -260,9 +262,10 @@ export class World {
   private readonly buffer;
   private readonly plain;
   private readonly samplers: WebGLSampler[] = [];
-  private drawn: WebGLFramebuffer | null = null;
-  private finished: WebGLFramebuffer | null = null;
-  private targets: WebGLTexture[] = [];
+  private readonly buffers = new Map<
+    WebGLFramebuffer,
+    { drawn: WebGLFramebuffer; targets: WebGLTexture[]; output: Screen }
+  >();
   private data = new ArrayBuffer(STRIDE * 6 * 256);
   private batches: Batch[] = [];
   private guests: readonly Ghost[] = [];
@@ -302,28 +305,27 @@ export class World {
     }
   }
 
-  private resize(width: number, height: number) {
+  private resize(width: number, height: number, small = false) {
     const { gl } = this;
-    if (width === this.width && height === this.height) return;
-    for (const old of [...this.targets, this.texture]) gl.deleteTexture(old);
-    this.drawn ??= gl.createFramebuffer();
-    this.finished ??= gl.createFramebuffer();
-    this.width = width;
-    this.height = height;
+    const output = this.outputs.get(gl, width, height, small);
+    this.output = output;
+    const old = this.buffers.get(output.framebuffer);
+    if (old?.output === output) return old;
+    if (old) for (const texture of old.targets) gl.deleteTexture(texture);
+    const drawn = old?.drawn ?? gl.createFramebuffer();
     const [colours, marks] = [
       newTexture(gl, gl.RGBA8, width, height),
       newTexture(gl, gl.RGBA8, width, height),
     ];
     const depths = newTexture(gl, gl.DEPTH24_STENCIL8, width, height);
-    this.targets = [colours, marks, depths];
-    this.texture = newTexture(gl, gl.RGBA8, width, height);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.drawn);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, drawn);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, colours, 0);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, marks, 0);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.TEXTURE_2D, depths, 0);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.finished);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.texture, 0);
+    const buffers = { drawn, targets: [colours, marks, depths], output };
+    this.buffers.set(output.framebuffer, buffers);
+    return buffers;
   }
 
   /** A changed roster invalidates the field picture. Reordering guests only changes their palette slots. */
@@ -368,7 +370,11 @@ export class World {
 
   private render(polygons: Polygons, view: WorldView, ghosts: readonly GhostModel[], guest?: Textures) {
     const { gl, memory, finish } = this;
-    this.resize((256 + 2 * view.side) * view.scale, 192 * view.scale);
+    const { drawn, targets, output } = this.resize(
+      (256 + 2 * view.side) * view.scale,
+      192 * view.scale,
+      view.small,
+    );
     // Guest captures use textures, blending and outlines on a transparent background without field fog.
     const control = guest ? 0x29 : (memory.main.registers.halves[0x60 >> 1] ?? 0);
     const bits = this.build(polygons, view, (control & 1) !== 0, ghosts, guest ?? this.textures);
@@ -379,8 +385,8 @@ export class World {
     const isW = (polygons.mode & 2) !== 0;
     const channel = (word: number, i: number) => ((word >> (i * 5)) & 31) / 31;
 
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.drawn);
-    gl.viewport(0, 0, this.width, this.height);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, drawn);
+    gl.viewport(0, 0, output.width, output.height);
     gl.disable(gl.SCISSOR_TEST);
     gl.disable(gl.CULL_FACE);
     gl.colorMask(true, true, true, true);
@@ -432,11 +438,11 @@ export class World {
       gl.bindSampler(0, null);
     }
 
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.finished);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, output.framebuffer);
     gl.useProgram(finish.program);
     ["colours", "marks", "depths"].forEach((name, i) => {
       gl.activeTexture(gl.TEXTURE0 + i);
-      gl.bindTexture(gl.TEXTURE_2D, this.targets[i] ?? null);
+      gl.bindTexture(gl.TEXTURE_2D, targets[i] ?? null);
       gl.uniform1i(finish.at(name), i);
     });
     const { halves, bytes } = memory.tables;

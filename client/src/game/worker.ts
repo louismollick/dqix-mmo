@@ -59,7 +59,7 @@ export type FromPage =
     }
   | { type: "tick"; time: number }
   | { type: "saver"; enabled: boolean }
-  | { type: "size"; width: number; height: number }
+  | { type: "size"; width: number; height: number; density: number }
   | { type: "input"; buttons: number; angle?: number | undefined; touch?: { x: number; y: number } }
   | { type: "social"; action: SocialAction }
   | { type: "skip"; stage: Opening }
@@ -126,7 +126,7 @@ page.onmessage = async ({ data }: MessageEvent<FromPage>) => {
   } else if (data.type === "capture") {
     data.reply.postMessage((await started?.capture()) ?? null);
     data.reply.close();
-  } else if (data.type === "size") started?.resize(data.width, data.height);
+  } else if (data.type === "size") started?.resize(data.width, data.height, data.density);
   else if (data.type === "saver") started?.setSaver(data.enabled);
   else if (data.type === "input") started?.input(data.buttons, data.touch, data.angle);
   else if (data.type === "social") started?.send(data.action);
@@ -388,16 +388,15 @@ class Game {
 
   async capture() {
     try {
-      this.#present(true);
+      this.#present("capture");
       return await this.#canvas.convertToBlob();
     } catch {
       return null;
     }
   }
 
-  resize(width: number, height: number) {
-    this.#canvas.width = width;
-    this.#canvas.height = height;
+  resize(width: number, height: number, density: number) {
+    this.#renderer.resize(width, height, density);
     this.#present(true);
   }
 
@@ -502,9 +501,9 @@ class Game {
     this.#feel.work += performance.now() - start;
   }
 
-  #present(force = false) {
+  #present(force: boolean | "capture" = false) {
     this.#renderer.draw(
-      force ? "force" : true,
+      force === "capture" ? "capture" : force ? "force" : true,
       this.#menu.picture,
       this.#menu.info,
       this.#menu.actor,
