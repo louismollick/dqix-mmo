@@ -31,17 +31,19 @@ function delaySocket(ms: number, high: number, jitter: boolean, refuse: boolean)
     let due = 0;
     return (deliver: () => void) => {
       const now = performance.now();
-      const q = (Math.floor(now / 50) * 137) % 1000;
+      // Calibrate the whole trip. The response samples a different
+      // bucket from the request. Over a 50 s cycle, delay(t) plus
+      // delay(t + delay(t)) gives 112/130/200 ms at p50/p95/p99,
+      // with a 400 ms tail, before transport ordering and game ticks.
+      const q = (Math.floor(now / 50) * 137 + 159) % 1000;
       const delay = jitter
-        ? q < 500
+        ? q < 750
           ? 56
-          : q < 940
-            ? 57 + (q - 500) / 55
-            : q < 980
-              ? 65
-              : q < 998
-                ? 100
-                : 200
+          : q < 992
+            ? 65
+            : q < 999
+              ? 144
+              : 335
         : Math.floor(now / 1000) % 2
           ? high
           : ms;
