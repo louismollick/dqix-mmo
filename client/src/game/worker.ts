@@ -305,7 +305,8 @@ class Game {
     ({ buttons, point } = this.#buttons.change(buttons, point));
     if (this.#creator) return this.#creator.input(buttons, point && this.#renderer.pen(point));
     const now = performance.now();
-    if (this.#dialogue.input(buttons, point && this.#renderer.pen(point), now)) {
+    const touch = point && this.#renderer.pen(point);
+    if (this.#dialogue.input(buttons, touch, now)) {
       if (this.#pressed) this.#submit(0);
       if (this.#dialogue.tick(now)) {
         this.#renderer.speech = this.#dialogue.speech;
@@ -318,10 +319,11 @@ class Game {
       if (this.#pressed) this.#submit(0);
       return;
     }
-    const action = this.#list.input(buttons, this.#inputNumber + 1, !!point);
+    const action = this.#list.input(buttons, this.#inputNumber + 1, touch);
     if (action === "block" || typeof action === "object") {
       if (this.#pressed) this.#submit(0);
-      if (action !== "block") this.#dialogue.pick(action);
+      if (action !== "block" && !this.#dialogue.pick(action))
+        this.#list.reply({ type: "actionReply", id: action.id, reason: "stale" });
       return;
     }
     if (action) {

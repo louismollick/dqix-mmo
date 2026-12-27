@@ -140,3 +140,71 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     }
   },
 );
+
+test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
+  "interrupted and mismatched picks never select a different row",
+  async () => {
+    const p = loadProgram(DQIX_ROM),
+      db = openDatabase(":memory:"),
+      accounts = new Accounts(db);
+    try {
+      const save = readFileSync(DQIX_BASE_SAVE);
+      const hero = accounts.list(accounts.provision(save).id)[0]?.id;
+      if (!hero) throw Error("Missing Hero");
+      const open = () => Game.open(db, p, hero, save);
+      let game = await open();
+      for (let i = 0; i < 2400 && !game.console.game.party_ready(0); i++)
+        game.advance({ buttons: i % 24 < 4 ? a : 0 });
+      for (let i = 0; i < 160; i++) game.advance({ buttons: i >= 60 && i < 64 ? x : 0 });
+      game.checkpoint();
+      const menu = new Conversation(hero);
+      menu.show(game.console, game.frame);
+      const wrong = pick(menu, 1);
+      expect(menu.submit(game.console, wrong)).toBeUndefined();
+      let refused: ReturnType<typeof menu.committed>;
+      for (let i = 0; i < 12 && !refused; i++) {
+        game.advance(menu.input(game.console, { buttons: 0 }));
+        menu.show(game.console, game.frame);
+        refused = menu.committed(game.console);
+      }
+      expect(refused?.reason).toBe("stale");
+      expect(menu.list?.cursor).toBe(0);
+      expect(game.console.answer).toBeUndefined();
+      expect(db.query("SELECT frame FROM portable").get()).toBeNull();
+      const initial = game.console.state(),
+        action = { ...pick(menu), id: `${wrong.id}2` };
+      expect(menu.submit(game.console, action)).toBeUndefined();
+      db.exec(
+        "CREATE TEMP TRIGGER fail BEFORE UPDATE OF frame ON games BEGIN SELECT RAISE(ABORT,'disk error'); END",
+      );
+      expect(() => game.advance(menu.input(game.console, { buttons: 0 }))).toThrow("disk error");
+      db.exec("DROP TRIGGER fail");
+      game = await open();
+      expect(Buffer.compare(game.console.state(), initial)).toBe(0);
+      expect(db.query("SELECT frame FROM portable").get()).toBeNull();
+      const fresh = new Conversation(hero);
+      fresh.show(game.console, game.frame);
+      expect(fresh.submit(game.console, action)?.reason).toBe("stale");
+      const retry = pick(fresh);
+      expect(fresh.submit(game.console, retry)).toBeUndefined();
+      for (let i = 0; i < 8 && !game.console.answer; i++) {
+        game.advance(fresh.input(game.console, { buttons: 0 }));
+        fresh.show(game.console, game.frame);
+      }
+      expect(game.console.answer).toEqual(retry);
+      const resumed = await open();
+      expect(Buffer.compare(resumed.console.state(), game.console.state())).toBe(0);
+      expect(new Conversation(hero).submit(resumed.console, retry)).toEqual({
+        id: retry.id,
+        type: "actionReply",
+      });
+      const exported = () => db.query<{ frame: number }, []>("SELECT frame FROM portable").get()?.frame;
+      expect(exported()).toBe(-1);
+      const accepted = resumed.frame;
+      for (let i = 0; i < 250; i++) resumed.advance({ buttons: i % 60 < 4 ? BUTTONS.b : 0 });
+      expect(exported()).toBeGreaterThan(accepted);
+    } finally {
+      db.close();
+    }
+  },
+);

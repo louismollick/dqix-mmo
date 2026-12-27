@@ -400,10 +400,11 @@ extern "C" ARM void UpdateMenuGrid_ov023_021f8e1c(Struct_ov023_021f8e1c_2* grid,
 
     if (!isScreenFaded && !isConfirmed) {
         extern void ObserveGrid(void*, void*, unsigned short*, int);
-        extern bool PickGrid(void*, void*, int, int, int);
+        extern bool PickGrid(void*, void*, int, int, int, bool);
         int count = grid->columnCount_26_ * grid->rowCount_24_;
         ObserveGrid(grid, menu, grid->pCells_20_, count);
-        isConfirmed = PickGrid(grid, menu, grid->page_5c_, GetMenuGridCursorIndex_ov023_021f9bc8(grid), count);
+        isConfirmed = PickGrid(grid, menu, grid->page_5c_, GetMenuGridCursorIndex_ov023_021f9bc8(grid), count,
+                               !(isUpPressed || isDownPressed || isLeftPressed || isRightPressed));
     }
     if (isUpPressed || isDownPressed || isLeftPressed || isRightPressed) {
         return;

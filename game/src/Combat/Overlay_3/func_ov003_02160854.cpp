@@ -43,10 +43,9 @@ extern "C" ARM unsigned char func_ov003_02160854(Struct_ov003_02160854_2* arg0) 
     unsigned char var0 = 0;
     unsigned char* var1 = (unsigned char*)GetResources_0200fb8c((int*)GameState::GetInstance());
     extern bool PickLayoutList(short*);
-    if (g_keyManager.TestKeysPressed(0x401) || PickLayoutList(arg0->pCursorTextId_470_)) {
-        if (IsInputCooldownOver_ov017_021a4e70(var1)) {
-            var0 = 1;
-        }
+    if (IsInputCooldownOver_ov017_021a4e70(var1) &&
+        (g_keyManager.TestKeysPressed(0x401) || PickLayoutList(arg0->pCursorTextId_470_))) {
+        var0 = 1;
     }
 
     if (IsYesNoWindowOpen_020e28dc(arg0->pYesNoWindow_390_)) {

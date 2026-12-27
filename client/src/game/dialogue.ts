@@ -179,10 +179,11 @@ export class DialoguePlayer {
     this.flush();
   }
   pick(action: PickRow) {
-    if (this.queue.length) return;
+    if (this.queue.length) return false;
     this.queue.push(action);
     this.save(this.queue);
     this.flush();
+    return true;
   }
   private flush() {
     const a = this.queue[0];

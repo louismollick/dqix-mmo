@@ -26,7 +26,7 @@ export class ListCursor {
     if (!this.move || !list || list.drawn === this.move.row) return undefined;
     const from = list.rows[list.drawn],
       to = list.rows[this.move.row];
-    if (from && to) return { x: from[0], y: from[1], toX: to[0], to: to[1] };
+    if (from && to) return { second: list.second, x: from[0], y: from[1], toX: to[0], to: to[1] };
     return undefined;
   }
   get active() {
@@ -40,13 +40,27 @@ export class ListCursor {
       this.blocked = undefined;
     }
   }
-  input(buttons: number, number: number, touch: boolean): PickRow | "move" | "back" | "block" | undefined {
+  input(
+    buttons: number,
+    number: number,
+    touch?: { x: number; y: number },
+  ): PickRow | "move" | "back" | "block" | undefined {
     const pressed = buttons & ~this.held;
     this.held = buttons;
     const list = this.list;
-    if (touch) this.move = undefined;
-    if (!list || touch || !buttons) return;
+    if (!list || (!touch && !buttons)) return;
     if (this.blocked === list.revision) return "block";
+    if (touch) {
+      // Keep native single-tap vs second-tap behaviour. Predict only the arrow.
+      const row = list.touch?.findIndex(
+        ([x, y, w, h]) => touch.x >= x && touch.x < x + w && touch.y >= y && touch.y < y + h,
+      );
+      if (row !== undefined && row >= 0 && row !== (this.move?.row ?? list.cursor)) {
+        this.move = { row, number };
+        return "move";
+      }
+      return;
+    }
     if (pressed & 2) return "back";
     const row = this.move?.row ?? list.cursor;
     if (buttons === 1 && list.pick) {

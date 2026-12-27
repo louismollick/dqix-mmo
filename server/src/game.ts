@@ -367,7 +367,7 @@ export class Game {
       const last = this.db
         .query<{ frame: number }, [string]>("SELECT frame FROM portable WHERE hero=?")
         .get(this.hero);
-      if (this.frame - (last?.frame ?? 0) < 3600) return;
+      if (last?.frame !== -1 && this.frame - (last?.frame ?? 0) < 3600) return;
     }
     let save: Uint8Array | undefined;
     try {
@@ -471,5 +471,9 @@ export class Game {
     }
     this.#pressed = pressed;
     if (newSave) return this.#store(save, false);
+    // A pick may change the Hero. Mark the next export due in the same
+    // transaction, even if a Visit or menu delays it past a restart.
+    if (input.pick && this.console.answer?.id === input.pick.action.id)
+      this.db.query("INSERT OR REPLACE INTO portable VALUES (?,-1)").run(this.hero);
   }
 }

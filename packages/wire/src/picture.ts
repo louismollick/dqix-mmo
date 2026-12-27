@@ -31,8 +31,10 @@ export type ListRow = [x: number, y: number, up: number, down: number, left: num
 export type NativeList = {
   revision: string;
   rows: ListRow[];
+  touch?: [x: number, y: number, width: number, height: number][];
   cursor: number;
   drawn: number;
+  second: boolean;
   pick: boolean;
 };
 

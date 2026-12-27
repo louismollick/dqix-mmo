@@ -384,9 +384,9 @@ export class Conversation {
       return this.pending.id === action.id && same(this.pending, action)
         ? undefined
         : { ...reply, reason: "stale" };
+    this.attempts = 0;
     if ((action.type === "pick" && !this.list?.pick) || !this.command(c, action))
       return { ...reply, reason: "stale" };
-    this.attempts = 0;
     this.pending = action;
   }
   private command(c: Console, a: MenuAnswer) {

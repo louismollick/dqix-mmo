@@ -46,7 +46,7 @@ void ObserveLayoutList(void* layout, short* selected, short id, int pages) {
 }
 
 static bool pick(void* owner, int index) {
-    if (owner != gList.owner || tick() != gList.seen || index != gList.index) return false;
+    if (gInput.yesNo || owner != gList.owner || tick() != gList.seen || index != gList.index) return false;
     gList.confirm = tick();
     // A handler can test the same edge twice (e.g. last row vs
     // other rows). Keep the result stable for this poll only.
@@ -68,10 +68,10 @@ bool PickLayoutList(short* selected) {
     return selected && selected == gList.owner && gList.layout && pick(selected, *selected);
 }
 
-bool PickGrid(void* grid, void* menu, int page, int index, int count) {
+bool PickGrid(void* grid, void* menu, int page, int index, int count, bool canConfirm) {
     if (count < 2 || count > 36) return false;
     observe(grid, grid, menu, page, index);
-    return pick(grid, index);
+    return canConfirm && pick(grid, index);
 }
 
 void GridPosition(int i, int x, int y) {

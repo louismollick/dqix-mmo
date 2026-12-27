@@ -75,6 +75,13 @@ function page(c: Console, start: number) {
     const count = v.getUint8(win + 19),
       total = h(layout + 8);
     if (count < 2 || count > 128 || total < 2 || total > 1024) return;
+    if (
+      w(win) < 0x02000000 ||
+      w(win) + 2 * count > 0x02400000 ||
+      w(layout + 4) < 0x02000000 ||
+      w(layout + 4) + 48 * total > 0x02400000
+    )
+      return;
     const ids = new Set(Array.from({ length: count }, (_, i) => h(w(win) + 2 * i)));
     const entries: number[] = [];
     for (let i = 0; i < total; i++) {
@@ -102,7 +109,13 @@ function page(c: Console, start: number) {
       }
       return [x + h(e + 6), y + h(e + 8), move(0), move(1), move(2), move(3)];
     });
-    return { cursor: entries.findIndex((e) => h(e + 4) === index), rows };
+    const touch = entries.map((e): [number, number, number, number] => [
+      x + 16 + h(e + 6) + h(e + 40),
+      y + 3 + h(e + 8),
+      h(e + 10),
+      h(e + 12),
+    ]);
+    return { touch, cursor: entries.findIndex((e) => h(e + 4) === index), rows };
   }
   const key = owner + 84,
     columns = w(key + 8),
@@ -119,6 +132,14 @@ function page(c: Console, start: number) {
         : blank,
   );
   return {
+    ...(m[owner + 0x94] && {
+      touch: cells.map(([cx, cy], i): [number, number, number, number] => [
+        cx + 16,
+        cy + 3,
+        h(win + 84 + i * 2) + 1,
+        h(win + 120 + i * 2) + 1,
+      ]),
+    }),
     cursor: index - first,
     rows: grid(
       cells,
@@ -147,15 +168,16 @@ export function readList(c: Console, scope: string) {
   if (!result) return;
   const { rows, cursor } = result;
   if (!rows[cursor] || rows[cursor][0] === blank[0]) return;
-  let drawn = -1;
-  for (let p = 0x07000000; p < 0x07000400; p += 8) {
+  let drawn = -1,
+    second = false;
+  for (let p = 0x07000000; p < 0x07000800; p += 8) {
     const a = v.getUint16(p, true),
       b = v.getUint16(p + 2, true);
     if (a & 0xc200 || b & 0x8000) continue;
     // Some service windows tile the arrow as four consecutive sprites.
     if (
       !(b & 0x4000) &&
-      (p > 0x070003e0 ||
+      ((p & 0x3ff) > 0x3e0 ||
         ![1, 2, 3].every(
           (i) =>
             v.getUint16(p + 8 * i, true) === a + (i >> 1) * 8 &&
@@ -165,13 +187,15 @@ export function readList(c: Console, scope: string) {
       continue;
     const slot = rows.findIndex(([x, y]) => x === (b << 23) >> 23 && y === (a & 255));
     if (slot >= 0) {
-      if (drawn >= 0 && drawn !== slot) return;
+      const other = p >= 0x07000400;
+      if (drawn >= 0 && (drawn !== slot || other !== second)) return;
+      second = other;
       drawn = slot;
     }
   }
   if (drawn < 0) return;
   const generation = v.getUint32(start + 4, true);
   const revision = `${Bun.hash(scope + JSON.stringify(rows)).toString(36)}-${generation}`;
-  const list: NativeList = { revision, rows, cursor, drawn, pick: seen === v.getUint32(start + 28, true) };
+  const list: NativeList = { revision, ...result, drawn, second, pick: !!v.getUint32(start + 28, true) };
   return { list, generation, index: v.getInt32(start + 24, true) };
 }
