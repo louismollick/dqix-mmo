@@ -46,10 +46,11 @@ const WALK = 129;
 const MAX_GHOSTS = 99;
 
 export type Walk = {
+  camera: number;
   scale: number;
   companions: number[];
   pieces: Piece[];
-  blockers: [x: number, y: number, z: number, radius: number][];
+  blockers: [x: number, y: number, z: number, radius: number, prop?: boolean][];
   pose: [
     x: number,
     y: number,
@@ -181,11 +182,12 @@ export class Encoder {
       out.number((blockers.length << 2) | (moving << 1) | phase);
       out.number(accepted);
       out.number(shown.walk.scale);
+      out.number(shown.walk.camera >>> 0);
       out.number(shown.walk.companions.length);
       for (const at of shown.walk.companions) out.number(at);
       for (const value of [x, y, z, yaw, target, speed]) out.number((value << 1) ^ (value >> 31));
-      for (const [a, b, c, r] of blockers)
-        for (const value of [a - x, b - y, c - z, r]) out.number((value << 1) ^ (value >> 31));
+      for (const [a, b, c, r, prop] of blockers)
+        for (const value of [a - x, b - y, c - z, prop ? -r : r]) out.number((value << 1) ^ (value >> 31));
     }
     let missed = false;
     // A restore, another reader or a failed upload
@@ -411,7 +413,8 @@ export class Decoder {
       for (const [address, size] of REGIONS) memory.push({ address, data: new Uint8Array(size) });
     }
     this.#startsAfresh = !frame;
-    let scale = 0;
+    let scale = 0,
+      heading = 0;
     const companions: number[] = [];
     let pose: Walk["pose"] | undefined;
     const blockers: Walk["blockers"] = [];
@@ -420,8 +423,9 @@ export class Decoder {
       if (region === WALK) {
         const flags = from.number(),
           accepted = from.number();
-        if (pose || flags >= 132 || accepted > frame) throw Error("Invalid walk");
+        if (pose || flags >= 260 || accepted > frame) throw Error("Invalid walk");
         scale = from.number();
+        heading = from.number() | 0;
         const n = from.number();
         if (n > 3) throw Error("Invalid companions");
         for (let i = 0; i < n; i++) companions.push(from.number());
@@ -433,8 +437,13 @@ export class Decoder {
           y = signed(),
           z = signed();
         pose = [x, y, z, signed(), signed(), signed(), (flags >> 1) & 1, flags & 1, accepted];
-        for (let i = 0; i < flags >>> 2; i++)
-          blockers.push([x + signed(), y + signed(), z + signed(), signed()]);
+        for (let i = 0; i < flags >>> 2; i++) {
+          const a = x + signed(),
+            b = y + signed(),
+            c = z + signed(),
+            r = signed();
+          blockers.push(r < 0 ? [a, b, c, -r, true] : [a, b, c, r]);
+        }
         continue;
       }
       if (region === TEXTURE_SETS) {
@@ -507,7 +516,7 @@ export class Decoder {
       guests: this.#guests,
       scene,
       movie: this.#movie,
-      ...(pose && { walk: { pose, scale, companions, pieces: this.#pieces, blockers } }),
+      ...(pose && { walk: { pose, scale, camera: heading, companions, pieces: this.#pieces, blockers } }),
       sound: extras.sound ?? [],
     };
   }

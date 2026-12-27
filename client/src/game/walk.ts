@@ -22,7 +22,16 @@ const blend = (a: Point, b: Point, t: number) => ({
   y: mix(a.y, b.y, t),
   z: mix(a.z, b.z, t),
 });
+function poseOf({ pose: [x, y, z, yaw, target, speed, moving] }: Walk): Pose {
+  return { x, y, z, yaw, target, speed, moving: !!moving };
+}
+const blockersOf = (walk: Walk) =>
+  walk.blockers.map(([x, y, z, radius, prop]) => ({ x, y, z, radius, prop: !!prop }));
+
 export class FieldWalk {
+  #place?: number;
+  #map?: string;
+  #misses = 0;
   #anchor: Anchor | undefined;
   #previous: Update | undefined;
   #pending: Edge[] = [];
@@ -79,6 +88,14 @@ export class FieldWalk {
   }
   show(update: Update, now: number) {
     const { scene, walk, drawing, frame } = update;
+    if (scene.place !== this.#place || scene.map !== this.#map) {
+      this.reset();
+      this.#misses = 0;
+      this.#map = scene.map;
+      this.#place = scene.place;
+      this.#pieces = undefined;
+    }
+    if (this.#misses >= 3) return;
     const hero = scene.hero?.[0];
     if (
       !walk ||
@@ -87,13 +104,12 @@ export class FieldWalk {
       !frame ||
       update.movie ||
       drawing[hero] !== MODEL_CONFIG ||
-      drawing[hero + 38] !== 0xc19 ||
-      drawing[hero + 17] !== 4096
+      drawing[hero + 38] !== 0xc19
     ) {
       this.reset();
       return;
     }
-    if (this.#pieces !== walk.pieces || (this.#anchor && this.#anchor.update.scene.map !== scene.map)) {
+    if (this.#pieces !== walk.pieces) {
       this.reset();
       this.#pieces = walk.pieces;
       try {
@@ -107,9 +123,25 @@ export class FieldWalk {
     const tick = frame + phase - 1;
     const old = this.#anchor;
     const feet = position(drawing, hero + 48);
-    if (!old || old.update.scene.place !== scene.place || Math.hypot(x - old.feet.x, z - old.feet.z) > 8192) {
+    if (
+      !old ||
+      Math.abs(signed(old.walk.camera - walk.camera)) > 1024 ||
+      Math.hypot(x - old.feet.x, z - old.feet.z) > 8192
+    ) {
       this.reset();
       this.#start = now - (tick + this.#latency) * FRAME_MS;
+    } else if (tick === old.tick + 2 && update.input === old.update.input) {
+      // Compare only consecutive movement updates under the same accepted
+      // input. A late acknowledgment must never disable prediction.
+      const prior = poseOf(old.walk);
+      const next = step(prior, this.#held, old.ground, blockersOf(old.walk), old.walk.camera);
+      const error = Math.hypot(next.x - x, next.y - walk.pose[1], next.z - z);
+      if (error > STEP / 10) {
+        if (++this.#misses >= 3) {
+          this.reset();
+          return;
+        }
+      } else if (prior.speed) this.#misses = 0;
     }
     while (this.#pending.length && (this.#pending[0]?.number ?? Infinity) <= update.input) {
       const edge = this.#pending.shift();
@@ -157,9 +189,8 @@ export class FieldWalk {
   // The first travel is two movement updates after the press. Project
   // through both, then interpolate continuously on the display clock.
   #project(a: Anchor, now: number, trail?: Point[]) {
-    const [x, y, z, yaw, target, speed, moving] = a.walk.pose;
-    let pose: Pose = { x, y, z, yaw, target, speed, moving: !!moving };
-    const actors = a.walk.blockers.map(([x, y, z, radius]) => ({ x, y, z, radius }));
+    let pose = poseOf(a.walk);
+    const actors = blockersOf(a.walk);
     // Spend one tick of the initial lead as the Hero accelerates.
     const lead = 3 + Math.max(0, 1 - (now - this.#pressedAt) / 110);
     const until = Math.max(a.tick, Math.min(a.tick + 32, (now - this.#start) / FRAME_MS + lead));
@@ -167,7 +198,7 @@ export class FieldWalk {
     let i = 0;
     for (let tick = a.tick + 2; tick <= until + 2; tick += 2) {
       while ((this.#pending[i]?.tick ?? Infinity) <= tick) buttons = this.#pending[i++]?.buttons ?? 0;
-      const next = step(pose, buttons, a.ground, actors);
+      const next = step(pose, buttons, a.ground, actors, a.walk.camera);
       if (tick > until) {
         const t = (until - tick + 2) / 2;
         return { ...blend(pose, next, t), yaw: pose.yaw + signed(next.yaw - pose.yaw) * t };

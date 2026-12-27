@@ -4,6 +4,7 @@ import { MODEL_CONFIG, NPC_PIECE } from "@dqix/wire/commands";
 import { MODEL } from "@dqix/wire/model";
 import type { Shown, Walk } from "@dqix/wire/stream";
 import type { Console } from "./console.ts";
+import { localHero } from "./ghost.ts";
 import { heroSlot } from "./vitals.ts";
 
 const zone = 0x020fb3f0,
@@ -14,17 +15,17 @@ const valid = (p: number, n: number) => p >= 0x2000000 && p + n <= 0x2400000;
 // the picture for the player who owns this console.
 export function addWalking(c: Console, shown: Shown, accepted: number) {
   const { scene, frame, drawing, drawingNumber } = shown;
-  if (!frame || !scene.hero || scene.skip || shown.movie || scene.overlays[0] === 2) return;
+  if (!frame || scene.skip || shown.movie || scene.overlays[0] === 2) return;
+  if (!scene.hero) {
+    const hero = localHero(c, scene.vitals);
+    if (!hero) return;
+    scene.hero = [hero.begin, hero.end];
+  }
   shown.walk = walking(c, scene.map, accepted, drawing);
   if (shown.walk) shown.drawing = c.models.scenery(drawing, drawingNumber, scene.map);
 }
 
-// Only send a source if the live collision block belongs to this map.
-// In particular an assembled floor may combine resources from unrelated files.
 export function walking(c: Console, map: string, accepted: number, drawing: Uint32Array): Walk | undefined {
-  // Only routes replayed against the server. A single unrotated block
-  // also occurs in interiors with special collision, so shape alone is unsafe.
-  if (!["C01", "F02", "F06", "F26"].includes(map)) return;
   const {
     view,
     memory,
@@ -37,13 +38,42 @@ export function walking(c: Console, map: string, accepted: number, drawing: Uint
   const hero = w(state + 8 + 4 * id);
   if (!valid(hero, 192) || h(hero + 180) !== 393 || h(hero + 182) !== 40) return;
   const file = program.rom.paths.get(`data/map/${map}.amdj`);
-  const list = w(zone + 0x824),
+  const assembled = !!memory[zone + 0x23b8];
+  const list = w(zone + (assembled ? 0x420 : 0x824)),
     count = w(zone + 0x82c);
-  if (file === undefined || count <= 0 || count > 512 || !valid(list, count * 4)) return;
+  if (
+    count <= 0 ||
+    count > 512 ||
+    !valid(list, assembled ? 256 * 72 : count * 4) ||
+    (assembled && count !== 257)
+  )
+    return;
   const pieces: Piece[] = [];
   for (let i = 0; i < count; i++) {
-    const e = w(list + i * 4);
-    if (!valid(e, 40)) return;
+    // Assembled floors use a 16 by 16 grid of tile models and a
+    // separate stair model. The same tile can occur at many rotations.
+    let e: number;
+    const tile = list + i * 72;
+    const stairs = zone + 0x23ec + 0x1c8;
+    if (assembled) {
+      let model = w(i === 256 ? zone + 0x41c : tile);
+      if (!model) continue;
+      if (i === 256)
+        for (let k = 0; k < 4; k++) {
+          if (!valid(model, 88)) return;
+          model = w(model + 84);
+        }
+      if (!valid(model, 72) || !valid(w(model + 68), 48)) return;
+      e = w(w(model + 68) + 44);
+      if (!e) continue;
+    } else e = w(list + i * 4);
+    if (!valid(e, 44)) return;
+    let flags = h(e + 2);
+    let depth = 0;
+    for (let p = w(e + 40); p; p = w(p + 40)) {
+      if (!valid(p, 44) || ++depth > 32) return;
+      flags |= h(p + 2) & 4;
+    }
     const obj = w(e + 36);
     if (!obj) continue;
     if (!valid(obj, 8)) return;
@@ -53,12 +83,29 @@ export function walking(c: Console, map: string, accepted: number, drawing: Uint
     const header = w(mesh);
     const o = c.origins.ranges[firstEndingAfter(c.origins.ranges, header)];
     if (!o || o.start > header) return;
-    const part = program.art.mapPart(file, o.archive, o.offset + header - o.start);
+    const part = program.art.mapPart(o.archive, o.offset + header - o.start);
     if (!part) return;
-    pieces.push([part.member, part.part, w(e + 8), w(e + 12), w(e + 16), h(e + 6), h(e + 2)]);
+    if (assembled) {
+      const base = i === 256 ? stairs + 56 : tile + 60;
+      pieces.push([
+        part.member,
+        part.part,
+        w(base),
+        0,
+        w(base + 8),
+        w(i === 256 ? stairs + 68 : tile + 56),
+        flags,
+        part.file,
+        i,
+      ]);
+    } else {
+      const piece: Piece = [part.member, part.part, w(e + 8), w(e + 12), w(e + 16), h(e + 6), flags];
+      if (part.file !== file) piece.push(part.file);
+      pieces.push(piece);
+    }
   }
-  if (!pieces.length || pieces.some((p) => p[5] !== 0) || (map.startsWith("F") && pieces.length !== 1))
-    return;
+  const camera = w(state + 0x3b0);
+  if (!pieces.length || camera < 0x02000000 || camera + 116 > view.byteLength) return;
   const x = w(hero + 68),
     y = w(hero + 72),
     z = w(hero + 76);
@@ -130,7 +177,35 @@ export function walking(c: Console, map: string, accepted: number, drawing: Uint
     )
       blockers.push([a, b, d, radius]);
   }
+  // Pots and barrels are solid until broken. Require an exact match
+  // with a rendered transform before including the object.
+  const props = w(zone + 0x478),
+    n = memory[zone + 0x476] ?? 0;
+  if (valid(props, n * 0x368))
+    for (let i = 0; i < n; i++) {
+      const p = props + i * 0x368;
+      if (memory[p + 2]) continue;
+      const a = w(p + 36),
+        b = w(p + 40),
+        d = w(p + 44);
+      if (Math.hypot(a - x, d - z) > 4096 + 10 * STEP || Math.abs(b - y) > 8192) continue;
+      for (let j = 0; j < drawing.length; ) {
+        const cmd = drawing[j] ?? 0;
+        if (
+          cmd === MODEL_CONFIG &&
+          drawing[j + 48] === a >>> 0 &&
+          drawing[j + 49] === b >>> 0 &&
+          drawing[j + 50] === d >>> 0
+        ) {
+          if (blockers.length >= 64) return;
+          blockers.push([a, b, d, 4096, true]);
+          break;
+        }
+        j += 1 + (cmd >>> 8);
+      }
+    }
   return {
+    camera: w(camera + 112),
     pieces,
     companions,
     scale,

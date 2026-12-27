@@ -1,9 +1,21 @@
+import {
+  angle,
+  div,
+  floorHeight,
+  mul,
+  normalize,
+  type Point,
+  Q,
+  radius as R,
+  slide,
+  type Triangle,
+} from "./contact.ts";
 import { type Rom, view } from "./rom.ts";
 import { unfold } from "./unfold.ts";
 
-export type Point = { x: number; y: number; z: number };
+export type { Point } from "./contact.ts";
 export type Pose = Point & { yaw: number; target: number; speed: number; moving: boolean; stopped?: boolean };
-export type Circle = Point & { radius: number };
+export type Circle = Point & { radius: number; prop?: boolean };
 export type Piece = [
   member: number,
   part: number,
@@ -12,229 +24,347 @@ export type Piece = [
   z: number,
   angle: number,
   flags: number,
+  file?: number,
+  tile?: number,
 ];
-type Triangle = { a: Point; b: Point; c: Point; n: Point };
-type Exit = Point & { dx: number; dy: number; dz: number; cos: number; sin: number };
-export type Terrain = { triangles: Triangle[]; exits: Exit[] };
 
-const Q = 4096,
-  R = 2048;
+type Box = Point & { dx: number; dy: number; dz: number; cos: number; sin: number };
 export const STEP = 786;
 
 // Map feature records have packed two-bit argument types followed by aligned words.
-function exits(rom: Rom, map: string) {
+function features(rom: Rom, map: string) {
   const bytes = unfold(rom.file(`data/map/${map}.ambl`))[0]?.()[0];
   if (!bytes) throw Error("Missing map features");
   const data = view(bytes);
-  const result: Exit[] = [];
+  const exits: Box[] = [],
+    prompts: Prompt[] = [];
   let at = 16;
   for (let count = data.getUint32(0, true); count > 0; count--) {
     const op = data.getUint16(at, true),
       n = data.getUint8(at + 2);
     const start = at + 4 * Math.ceil((3 + n / 4) / 4);
-    if (op === 114) {
+    if (op === 114 || (op === 115 && n >= 9)) {
       const arg = (i: number) => {
         const kind = (data.getUint8(at + 3 + (i >> 2)) >> (2 * (i & 3))) & 3;
-        if (i >= n || (kind !== 1 && kind !== 2)) throw Error("Unknown exit");
+        if (i >= n || (kind !== 1 && kind !== 2)) throw Error("Unknown map feature");
         return Math.trunc(
           Q * (kind === 1 ? data.getInt32(start + i * 4, true) : data.getFloat32(start + i * 4, true)),
         );
       };
-      const angle = arg(6) / Q;
-      if (arg(7) !== Q)
-        result.push({
-          x: arg(0),
-          y: arg(1),
-          z: arg(2),
-          dx: arg(3) >> 1,
-          dy: arg(4) >> 1,
-          dz: arg(5) >> 1,
+      const i = op === 115 ? 1 : 0;
+      const kind = i ? arg(0) / Q : 0;
+      if (i ? kind === 2 || kind === 5 || kind === 8 : arg(7) !== Q) {
+        const angle = arg(i + 6) / Q;
+        const box = {
+          x: arg(i),
+          y: arg(i + 1),
+          z: arg(i + 2),
+          dx: arg(i + 3) >> 1,
+          dy: arg(i + 4) >> 1,
+          dz: arg(i + 5) >> 1,
           cos: Math.cos(angle),
           sin: Math.sin(angle),
-        });
+        };
+        if (i) prompts.push({ ...box, kind, facing: arg(8) });
+        else exits.push(box);
+      }
     }
     at = start + 4 * n;
   }
-  return result;
+  return { exits, prompts };
+}
+
+type Prompt = Box & { kind: number; facing: number };
+function inside(e: Box, x: number, y: number, z: number) {
+  const u = x - e.x,
+    v = z - e.z;
+  return (
+    Math.abs(y - e.y) <= e.dy &&
+    Math.abs(e.cos * u - e.sin * v) <= e.dx &&
+    Math.abs(e.sin * u + e.cos * v) <= e.dz
+  );
+}
+
+// The leader slows down on approach even before the door opens.
+function approach(s: Pose, prompts: Prompt[], direction: number | undefined) {
+  let speed = s.speed,
+    door = false;
+  for (const p of prompts) {
+    if ((p.kind === 2 && door) || !inside(p, s.x, s.y, s.z)) continue;
+    const dot = direction === undefined ? 0 : Math.round(Math.cos((p.facing - direction) / Q) * Q);
+    if (p.kind === 2 ? dot <= 409 : dot >= (p.kind === 5 ? 1228 : 819)) {
+      speed = mul(speed, 3276);
+      if (p.kind === 2) door = true;
+    }
+  }
+  return speed;
+}
+
+type Mesh = { query: (x: number, z: number) => Triangle[]; unit: number };
+type Block = Point & Mesh & { sin: number; cos: number };
+export type Terrain = { blocks: Block[]; tiles?: Map<number, Block>; exits: Box[]; prompts: Prompt[] };
+
+// Staggered rows in the ROM already index nearby triangles. Visit the
+// center hexagon, its vertical neighbors and then its sides, in order.
+function mesh(bytes: Uint8Array): Mesh {
+  const v = view(bytes);
+  const u = (at: number) => v.getUint32(at, true),
+    h = (at: number) => v.getInt16(at, true);
+  const count = u(20),
+    unit = 2 ** u(4),
+    size = h(24),
+    width = u(28),
+    height = u(32);
+  const counts = u(40),
+    starts = u(44),
+    indices = u(48);
+  const cells = width * height + (height >> 1);
+  if (
+    u(0) !== 3 ||
+    u(36) !== 60 ||
+    counts !== 60 + 28 * count ||
+    unit > Q ||
+    size <= 0 ||
+    !cells ||
+    counts + cells > starts ||
+    starts + cells * 2 > indices ||
+    indices > bytes.length
+  )
+    throw Error("Unsupported collision mesh");
+  const faces: Triangle[] = [];
+  for (let i = 0; i < count; i++) {
+    const point = (j: number, s = unit) => {
+      const at = 60 + 28 * i + j * 2;
+      return { x: h(at) * s, y: h(at + 2) * s, z: h(at + 4) * s };
+    };
+    faces.push({ a: point(0), b: point(3), c: point(6), n: point(9, 1) });
+  }
+  const cache = new Map<number, Triangle[]>();
+  const col = (d: number) => Math.trunc(div(d, size) / Q);
+  return {
+    unit,
+    query(x, z) {
+      const row = col(Math.floor(z / unit) - h(12)),
+        odd = row & 1;
+      const column = col(Math.floor(x / unit) - h(8) + (odd ? size >> 1 : 0));
+      if (cells > 7 && (row < 0 || row >= height || column < 0 || column >= width + odd)) return [];
+      const key = cells <= 7 ? 0 : row * width + column + (row >> 1);
+      const previous = cache.get(key);
+      if (previous) return previous;
+      const selected = new Set<Triangle>();
+      function visit(cell: number) {
+        const offset = indices + 2 * v.getUint16(starts + 2 * cell, true);
+        for (let i = 0; i < v.getUint8(counts + cell); i++) {
+          const face = faces[v.getUint16(offset + 2 * i, true)];
+          if (!face) throw Error("Invalid collision face");
+          selected.add(face);
+        }
+      }
+      if (cells <= 7) for (let i = 0; i < cells; i++) visit(i);
+      else {
+        visit(key);
+        if (row > 0) {
+          if (!odd || column < width) visit(key - width);
+          if (!odd || column > 0) visit(key - width - 1);
+        }
+        if (row + 1 < height) {
+          if (!odd || column > 0) visit(key + width);
+          if (!odd || column < width) visit(key + width + 1);
+        }
+        if (column > 0) visit(key - 1);
+        if (column + 1 < width + odd) visit(key + 1);
+      }
+      const result = [...selected];
+      cache.set(key, result);
+      return result;
+    },
+  };
 }
 
 export function terrain(rom: Rom, map: string, pieces: Piece[]): Terrain {
-  const members = unfold(rom.file(`data/map/${map}.amdj`));
-  const triangles: Triangle[] = [];
-  for (const [member, part, x, y, z, angle, flags] of pieces) {
-    if (flags & 4) continue;
-    const bytes = members[member]?.()[part];
-    if (!bytes) throw Error("Missing collision mesh");
-    const v = view(bytes);
-    const count = v.getUint32(20, true),
-      scale = 2 ** v.getUint32(4, true);
-    if (
-      v.getUint32(0, true) !== 3 ||
-      v.getUint32(36, true) !== 60 ||
-      v.getUint32(40, true) !== 60 + 28 * count ||
-      60 + 28 * count > bytes.length ||
-      scale > Q
-    )
-      throw Error("Unsupported collision mesh");
-    const s = Math.sin(angle / Q),
-      c = Math.cos(angle / Q);
-    for (let i = 0; i < count; i++) {
-      const point = (j: number, unit = scale) => {
-        const at = 60 + 28 * i + j * 2;
-        const u = v.getInt16(at, true) * unit,
-          w = v.getInt16(at + 4, true) * unit;
-        return {
-          x: c * u + s * w + (j === 9 ? 0 : x),
-          y: v.getInt16(at + 2, true) * unit + (j === 9 ? 0 : y),
-          z: c * w - s * u + (j === 9 ? 0 : z),
-        };
-      };
-      triangles.push({ a: point(0), b: point(3), c: point(6), n: point(9, 1 / Q) });
+  const files = new Map<number, ReturnType<typeof unfold>>();
+  const meshes = new Map<string, Mesh>();
+  const main = rom.paths.get(`data/map/${map}.amdj`);
+  const blocks: Block[] = [],
+    tiles = new Map<number, Block>();
+  for (const [member, part, x, y, z, angle, flags, file = main, tile] of pieces) {
+    if (flags & (tile === undefined ? 5 : 4)) continue;
+    if (file === undefined) throw Error("Missing collision archive");
+    const id = [file, member, part].join("/");
+    let shape = meshes.get(id);
+    if (!shape) {
+      let members = files.get(file);
+      if (!members) {
+        members = unfold(rom.file(file));
+        files.set(file, members);
+      }
+      const bytes = members[member]?.()[part];
+      if (!bytes) throw Error("Missing collision mesh");
+      shape = mesh(bytes);
+      meshes.set(id, shape);
     }
+    const turns = Math.round(angle / 6434);
+    if (Math.abs(angle - turns * 6434) > 2) throw Error("Unsupported rotation");
+    const sin = Math.round(Math.sin((turns * Math.PI) / 2)),
+      cos = Math.round(Math.cos((turns * Math.PI) / 2));
+    const block = { x, y, z, sin, cos, ...shape };
+    if (tile !== undefined && tile < 256) tiles.set(tile, block);
+    else blocks.push(block);
   }
-  return { triangles, exits: exits(rom, map) };
+  if (tiles.size) return { blocks, tiles, exits: [], prompts: [] };
+  if (!blocks.length) throw Error("No active collision mesh");
+  // A private floor may reuse another map's collision and features.
+  const source =
+    main === undefined && pieces[0]?.[7] !== undefined
+      ? [...rom.paths].find(([, id]) => id === pieces[0]?.[7])?.[0].slice(9, -5)
+      : map;
+  if (!source) throw Error("Missing map features");
+  return { blocks, ...features(rom, source) };
 }
 
-// Intersect the wall with the horizontal plane through the centre of the Hero.
-function section(a: Point, b: Point, y: number) {
-  if (a.y > y === b.y > y) return;
-  const t = (y - a.y) / (b.y - a.y);
-  return { x: a.x + t * (b.x - a.x), z: a.z + t * (b.z - a.z) };
-}
-
-function resolve({ triangles, exits }: Terrain, { x, y, z }: Point, actors: Circle[]) {
+function resolve({ blocks, exits, tiles }: Terrain, { x, y, z }: Point, actors: Circle[], previous: Point) {
+  let touched = false;
   for (const p of actors) {
     const dx = x - p.x,
       dz = z - p.z,
-      d = Math.hypot(dx, dz);
-    if (d >= p.radius || Math.abs(y - p.y) >= 8192) continue;
-    const push = p.radius / Math.max(R, d);
-    x = p.x + dx * push;
-    z = p.z + dz * push;
+      d = Math.round(Math.hypot(dx, dz));
+    if (d >= p.radius || Math.abs(y - p.y) >= (p.prop ? Q : 8192)) continue;
+    touched = true;
+    if (p.prop) {
+      const unit = normalize(dx, 0, dz);
+      x = p.x + unit.x;
+      z = p.z + unit.z;
+      continue;
+    }
+    const push = div(p.radius, Math.max(R, d));
+    x = p.x + mul(dx, push);
+    z = p.z + mul(dz, push);
   }
   let ground = -Infinity,
     normal: number | undefined;
-  const walls = [];
-  for (const { a, b, c, n } of triangles) {
-    if (
-      Math.min(a.x, b.x, c.x) > x + R ||
-      Math.max(a.x, b.x, c.x) < x - R ||
-      Math.min(a.z, b.z, c.z) > z + R ||
-      Math.max(a.z, b.z, c.z) < z - R
-    )
-      continue;
-    if (n.y > 0.5) {
-      const u = b.x - a.x,
-        v = b.z - a.z,
-        w = c.x - a.x,
-        j = c.z - a.z,
-        k = x - a.x,
-        l = z - a.z;
-      const det = u * j - v * w,
-        s = (k * j - l * w) / det,
-        f = (l * u - k * v) / det;
-      if (s >= 0 && f >= 0 && s + f <= 1) {
-        const height = a.y + (b.y - a.y) * s + (c.y - a.y) * f + 409;
-        if (height - y < Q) ground = Math.max(ground, height);
-      }
-    } else {
-      const ab = section(a, b, y + R),
-        bc = section(b, c, y + R),
-        ca = section(c, a, y + R);
-      const p = ab ?? bc,
-        q = ca ?? bc;
-      if (p && q && p !== q) walls.push({ p, q, n });
+  // Only one grotto tile participates, followed by its stairs. In a
+  // multi-piece room each wall push changes the next mesh's probe.
+  const tile = tiles?.get(Math.trunc((x + 16384) / 32768) + 16 * Math.trunc((z + 16384) / 32768));
+  if (tiles && !tile) return;
+  for (const block of tile ? [tile, ...blocks] : blocks) {
+    const { sin, cos, unit } = block;
+    const local = {
+      x: (x - block.x) * cos - (z - block.z) * sin,
+      y: y - block.y,
+      z: (z - block.z) * cos + (x - block.x) * sin,
+    };
+    const walls: Triangle[] = [];
+    for (const t of block.query(local.x, local.z)) {
+      const { a, b, c, n } = t;
+      if (
+        Math.min(a.x, b.x, c.x) > local.x + R ||
+        Math.max(a.x, b.x, c.x) + unit <= local.x - R ||
+        Math.min(a.z, b.z, c.z) > local.z + R ||
+        Math.max(a.z, b.z, c.z) + unit <= local.z - R ||
+        Math.min(a.y, b.y, c.y) > local.y + 6144 ||
+        Math.max(a.y, b.y, c.y) + unit <= local.y - 40960
+      )
+        continue;
+      if (n.y > R) {
+        const height = floorHeight(t, local);
+        if (height !== undefined && height + block.y - previous.y < Q)
+          ground = Math.max(ground, height + block.y);
+      } else walls.push(t);
     }
+    if (ground > previous.y - R) y = Math.abs(previous.y - ground) > 40 ? ground : previous.y;
+    if (!walls.length) continue;
+    const hit = slide(walls, local, previous);
+    if (!hit) continue;
+    x = block.x + cos * hit.x + sin * hit.z;
+    z = block.z + cos * hit.z - sin * hit.x;
+    // The game turns along the reported mesh normal, even on a rotated tile.
+    normal = angle(hit.normal.x, hit.normal.z);
   }
-  for (let pass = 0; pass < 2; pass++)
-    for (const { p, q, n } of walls) {
-      const u = q.x - p.x,
-        v = q.z - p.z;
-      const t = Math.max(0, Math.min(1, ((x - p.x) * u + (z - p.z) * v) / (u * u + v * v || 1)));
-      const dx = x - p.x - t * u,
-        dz = z - p.z - t * v,
-        d = Math.hypot(dx, dz);
-      if (d >= R || d < 0.01 || dx * n.x + dz * n.z < 0) continue;
-      x += dx * (R / d - 1);
-      z += dz * (R / d - 1);
-      normal = Math.round(Math.atan2(n.x, n.z) * Q);
-    }
-  // Sliding along a wall can put us back inside a blocker. Wait for
-  // the next pose instead of pushing through the gap between them.
+  // A second overlap after sliding cancels travel for this update.
   if (
     normal !== undefined &&
-    actors.some((p) => Math.abs(y - p.y) < 8192 && Math.hypot(x - p.x, z - p.z) < p.radius - 1)
+    actors.some(
+      (p) => Math.abs(y - p.y) < (p.prop ? Q : 8192) && Math.round(Math.hypot(x - p.x, z - p.z)) < p.radius,
+    )
   )
-    return;
-  if (
-    ground <= y - R ||
-    exits.some((e) => {
-      const u = x - e.x,
-        v = z - e.z;
-      return (
-        Math.abs(y - e.y) <= e.dy &&
-        Math.abs(e.cos * u - e.sin * v) <= e.dx &&
-        Math.abs(e.sin * u + e.cos * v) <= e.dz
-      );
-    })
-  )
-    return;
-  if (Math.abs(y - ground) > 40) y = Math.round(ground);
-  return { x: Math.round(x), y, z: Math.round(z), normal };
+    return { x: previous.x, y: previous.y, z: previous.z, normal: undefined };
+  if ((ground !== -Infinity && ground <= previous.y - R) || exits.some((e) => inside(e, x, y, z))) return;
+
+  return { x: Math.round(x), y, z: Math.round(z), normal: touched ? undefined : normal };
 }
 
 const half = 12868,
   turn = 2 * half,
   limit = STEP / 2;
 export const signed = (a: number) => (a > half ? a - turn : a < -half ? a + turn : a);
-const wrap = (a: number) => (a + turn) % turn;
+const wrap = (a: number) => (a < 0 ? a + turn : a > turn ? a - turn : a);
 
 // One 30 Hz movement update. Travel uses the previous target and speed.
 // Buttons sampled on this update set the next target.
-export function step(s: Pose, buttons: number, geom: Terrain, actors: Circle[]): Pose {
+export function step(s: Pose, buttons: number, geom: Terrain, actors: Circle[], camera = 0): Pose {
   if (s.stopped) return s;
-  const yaw = wrap(s.yaw + Math.max(-1608, Math.min(1608, signed(s.target - s.yaw))));
-  const speed =
-    2 * Math.min(Math.max(0, s.speed), Math.round(limit * (1 - Math.abs(signed(s.target - yaw)) / half)));
-  const a = (s.target * Math.PI) / half;
-  const out = resolve(
-    geom,
-    { x: s.x + Math.round(Math.sin(a) * speed), y: s.y, z: s.z + Math.round(Math.cos(a) * speed) },
-    actors,
-  );
-  if (!out) return { ...s, stopped: true };
+  const turnBy = signed(s.target - s.yaw);
+  const yaw = Math.abs(turnBy) < 1608 ? s.target : wrap(s.yaw + Math.sign(turnBy) * 1608);
   const moving = !!(buttons & 240);
   let target = moving
     ? wrap(
-        Math.round(
-          (Math.atan2(
-            Number(!!(buttons & 16)) - Number(!!(buttons & 32)),
-            Number(!!(buttons & 128)) - Number(!!(buttons & 64)),
-          ) *
-            half) /
-            Math.PI,
-        ),
+        camera +
+          Math.round(
+            (Math.atan2(
+              Number(!!(buttons & 16)) - Number(!!(buttons & 32)),
+              Number(!!(buttons & 128)) - Number(!!(buttons & 64)),
+            ) *
+              half) /
+              Math.PI,
+          ),
       )
     : s.target;
+  const current = approach(s, geom.prompts, moving ? target : undefined);
+  const speed =
+    2 * Math.min(Math.max(0, current), mul(limit, Q - div(Math.abs(signed(s.target - yaw)), half)));
+  const a = (Math.floor((s.target * Q) / turn) * 2 * Math.PI) / Q;
+  const travelX = mul(Math.round(Math.sin(a) * Q), speed),
+    travelZ = mul(Math.round(Math.cos(a) * Q), speed);
+  const out = resolve(geom, { x: s.x + travelX, y: s.y, z: s.z + travelZ }, actors, s);
+  if (!out) return { ...s, stopped: true };
   const dx = out.x - s.x,
     dy = out.y - s.y,
     dz = out.z - s.z;
-  const d = Math.hypot(dx, dy, dz);
+  const d = Math.round(Math.hypot(dx, dy, dz));
   if (out.normal !== undefined && d >= 40) {
-    const relative = signed(wrap(target - out.normal));
-    if (Math.abs(relative) > 6434 && Math.abs(relative) < 10294) {
-      const tangent = out.normal + Math.sign(relative) * 6772;
-      if (Math.abs(signed(tangent - Math.atan2(dx, dz) * Q)) < 643) target = wrap(tangent);
+    const relative = signed(target - out.normal);
+    if (Math.abs(relative) > 6434 && Math.abs(relative) <= 10294) {
+      const tangent = Math.trunc(out.normal + Math.sign(relative) * 6772.632);
+      if (Math.abs(signed(tangent - angle(dx, dz))) <= 643) target = wrap(tangent);
     }
   }
-  const scale = Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz)) <= 64 ? 0 : Math.min(1, speed / d);
+  const moved = Math.round(Math.hypot(travelX, travelZ));
+  let x = out.x,
+    y = out.y,
+    z = out.z;
+  if (Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz)) <= 4) {
+    x = s.x;
+    y = s.y;
+    z = s.z;
+  } else if (moved > 0 && d > moved) {
+    const unit = normalize(dx, dy, dz);
+    x = s.x + mul(unit.x, moved);
+    y = s.y + mul(unit.y, moved);
+    z = s.z + mul(unit.z, moved);
+  }
   return {
-    x: s.x + Math.round(dx * scale),
-    y: s.y + Math.round(dy * scale),
-    z: s.z + Math.round(dz * scale),
+    x,
+    y,
+    z,
     yaw,
     target,
     moving,
-    speed: s.moving ? (s.speed < limit ? s.speed + 80 : limit) : s.speed > 0 ? s.speed - 80 : 0,
+    speed: s.moving
+      ? current < limit
+        ? current + 80
+        : Math.max(current - 80, limit)
+      : current > 0
+        ? current - 80
+        : 0,
   };
 }

@@ -167,3 +167,78 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     expect(walk.draw(2 * FRAME_MS)).toBeUndefined();
   },
 );
+
+test.skipIf(!DQIX_ROM || !DQIX_QUESTS)(
+  "private grotto tiles and stairs replay in sequence without making the owner public",
+  () => {
+    const program = loadProgram(DQIX_ROM);
+    for (const save of ["grotto/1", "grotto/start"]) {
+      const c = new Console(program, {
+        save: readFileSync(join(DQIX_QUESTS, `${save}.sav`)),
+        bootTime: 1760000000,
+        language: 1,
+      });
+      for (let f = 0; f < 1650 && !c.game.party_ready(0); f++) c.frame({ buttons: f % 60 < 4 ? 1 : 0 });
+      for (let f = 0; f < 120; f++) c.frame({ buttons: 0 });
+      if (!c.fieldStep) c.frame({ buttons: 0 });
+      const shown = shownBy(c, 1);
+      expect(shown.scene.hero).toBeUndefined();
+      addWalking(c, shown, 0);
+      if (!shown.walk || !shown.scene.hero) throw Error("Missing local grotto pose");
+      expect(shownBy(c, 1).scene.hero).toBeUndefined();
+      const { pieces, pose, camera } = shown.walk;
+      if (save === "grotto/1") {
+        expect(pieces.some((p) => p[8] === 256)).toBeTrue();
+        expect(pieces.some((p) => p[5] !== 0)).toBeTrue();
+      }
+      const ground = terrain(program.rom, shown.scene.map, pieces);
+      const [x, y, z, yaw, target, speed, moving] = pose;
+      let predicted: Pose = { x, y, z, yaw, target, speed, moving: !!moving };
+      for (let i = 0; i < 60; i++) {
+        const buttons = i < 20 ? 16 : i < 40 ? 80 : 64;
+        predicted = step(predicted, buttons, ground, [], camera);
+        c.frame({ buttons });
+        c.frame({ buttons });
+        const next = shownBy(c, i * 2 + 3);
+        addWalking(c, next, 0);
+        const p = predicted;
+        expect(next.walk?.pose.slice(0, 7)).toEqual([p.x, p.y, p.z, p.yaw, p.target, p.speed, +p.moving]);
+      }
+    }
+  },
+);
+
+test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
+  "repeated disagreements disable preview until leaving the map",
+  () => {
+    const program = loadProgram(DQIX_ROM);
+    const c = new Console(program, {
+      save: readFileSync(join(DQIX_PARTY_SAVES, "f0.sav")),
+      bootTime: 1760000000,
+      language: 1,
+    });
+    for (let i = 0; i < 2000 && !c.game.party_ready(0); i++) c.frame({ buttons: i % 60 < 4 ? 1 : 0 });
+    for (let i = 0; i < 120; i++) c.frame({ buttons: 0 });
+    const shown = shownBy(c, 1);
+    addWalking(c, shown, 0);
+    const update = new Decoder(new ArtReader(program.rom)).decode(
+      new Encoder(program.art).encode(shown, [], 0),
+    );
+    if (!update.walk) throw Error("Missing pose");
+    // Simulate an unmodelled obstacle that holds the Hero in place.
+    update.walk.pose[5] = 393;
+    const field = new FieldWalk(program.rom);
+    const preview = (frame: number) => {
+      field.show({ ...update, frame }, frame * FRAME_MS);
+      return field.draw(frame * FRAME_MS);
+    };
+    expect(preview(1)).toBeDefined();
+    expect(preview(3)).toBeDefined();
+    expect(preview(5)).toBeDefined();
+    expect(preview(7)).toBeUndefined();
+    field.reset();
+    expect(preview(9)).toBeUndefined();
+    update.scene.place++;
+    expect(preview(11)).toBeDefined();
+  },
+);

@@ -185,6 +185,7 @@ export function firstEndingAfter(spans: readonly { end: number }[], at: number) 
 export class ArtIndex {
   readonly movies: Movies;
   readonly #tiles: Tiles;
+  readonly #maps = new Set<number>();
   readonly #sources = new Map<number, Source[]>();
   /** ROM archive offset to file and member IDs for field animation. */
   readonly models = new Map<
@@ -196,6 +197,7 @@ export class ArtIndex {
     this.#tiles = new Tiles(rom);
     for (const [path, file] of rom.paths) {
       if (NOT_ART.test(path)) continue;
+      if (path.startsWith("data/map/") && path.endsWith(".amdj")) this.#maps.add(file);
       const base = rom.files[file]?.start ?? 0;
       const locations: { part: number; archive: number; start: number }[] = [];
       unfold(rom.file(file), (_, part, packedAt, offset, decodedOffset) => {
@@ -258,8 +260,8 @@ export class ArtIndex {
     for (const list of this.#sources.values()) list.sort((a, b) => a.start - b.start);
   }
 
-  mapPart(file: number, archive: number, offset: number) {
-    return this.#sources.get(archive)?.find((s) => s.start === offset && s.part.file === file)?.part;
+  mapPart(archive: number, offset: number) {
+    return this.#sources.get(archive)?.find((s) => s.start === offset && this.#maps.has(s.part.file))?.part;
   }
 
   /** Resolve even a short or unaligned upload by its recorded source.
