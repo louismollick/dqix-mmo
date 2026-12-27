@@ -528,6 +528,9 @@ test("use phone controls and rotate with a menu open", async () => {
   const held = page.locator("[data-button=b].border-gold");
   await tap("b");
   expect(await held.count()).toBe(1);
+  // The next gesture may start on the stick before another finger taps B.
+  await page.touchscreen.tap(105, 300);
+  expect(await held.count()).toBe(0);
   await tap("b");
   expect(await held.count()).toBe(0);
   // The stick handles pointer capture. Playwright's touchscreen only supports taps.

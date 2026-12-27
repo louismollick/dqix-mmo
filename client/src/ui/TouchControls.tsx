@@ -94,13 +94,29 @@ const LOOK =
 function Button({ b, className, children }: { b: DsButton; className: string; children: ReactNode }) {
   const [down, setDown] = useState(false);
   const bit = DS_BIT[b];
-  const fingers = useRef(new Set<number>());
+  const fingers = useRef(new Map<number, string>());
   const up = (e: PointerEvent) => {
     if (!fingers.current.delete(e.pointerId) || fingers.current.size) return;
     touchPad.release(bit);
     setDown(false);
   };
-  useEffect(() => () => touchPad.release(bit), [bit]);
+  useEffect(() => {
+    // A new primary touch means all previous fingers lifted, even if
+    // their releases went missing and this gesture starts elsewhere.
+    const start = (e: globalThis.PointerEvent) => {
+      if (!e.isPrimary || e.pointerType !== "touch" || !fingers.current.size) return;
+      for (const [id, type] of fingers.current) if (type === "touch") fingers.current.delete(id);
+      if (!fingers.current.size) {
+        touchPad.release(bit);
+        setDown(false);
+      }
+    };
+    addEventListener("pointerdown", start, true);
+    return () => {
+      removeEventListener("pointerdown", start, true);
+      touchPad.release(bit);
+    };
+  }, [bit]);
   return (
     <div
       data-button={b}
@@ -108,9 +124,7 @@ function Button({ b, className, children }: { b: DsButton; className: string; ch
       onPointerDown={(e) => {
         e.preventDefault();
         e.currentTarget.setPointerCapture(e.pointerId);
-        // A primary touch starts a new gesture, even after a lost release.
-        if (e.isPrimary && e.pointerType === "touch") fingers.current.clear();
-        fingers.current.add(e.pointerId);
+        fingers.current.set(e.pointerId, e.pointerType);
         if (fingers.current.size > 1) return;
         touchPad.press(bit);
         setDown(true);
