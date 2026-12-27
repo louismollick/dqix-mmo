@@ -7,6 +7,7 @@ import type { HeldButtons } from "./dialogue.ts";
 export class ListCursor {
   private list: NativeList | undefined;
   private move: { row: number; number: number; since?: number } | undefined;
+  private nativePress = 0;
   private blocked: string | undefined;
   private id = "";
 
@@ -19,6 +20,9 @@ export class ListCursor {
       this.blocked = undefined;
     }
     this.list = list;
+    // The game samples every other tick. The press can be acknowledged
+    // one tick before the new page exists, so wait for the release.
+    if (input > this.nativePress) this.nativePress = 0;
     if (this.move && input >= this.move.number) {
       this.move.since ??= frame;
       // Reversing direction can bring the old sprite back under our
@@ -55,6 +59,12 @@ export class ListCursor {
     const list = this.list;
     if (!list || (!touch && !buttons)) return;
     if (this.blocked === list.revision) return "block";
+    // A native command can replace every row under the arrow.
+    // Keep subsequent presses in the same native queue until it catches up.
+    if (this.nativePress) {
+      this.nativePress = number;
+      return;
+    }
     if (touch) {
       if (!this.keys.tapped) return;
       // Keep native single-tap vs second-tap behaviour. Predict only the arrow.
@@ -76,10 +86,11 @@ export class ListCursor {
       return { type: "pick", revision: list.revision, row, id: this.id };
     }
     const direction = [64, 128, 32, 16].indexOf(pressed);
-    if (direction < 0) return;
-    const next = list.rows[row]?.[2 + direction];
+    const next = direction < 0 ? undefined : list.rows[row]?.[2 + direction];
     if (next === undefined || next < 0) {
-      this.move = undefined;
+      // B, Select, X and Y can close, sort or open another window.
+      // Left/right and L/R can also turn pages.
+      if (pressed & 0xc06 || (list.paged && pressed & 0x330)) this.nativePress = number;
       return;
     }
     this.move = { row: next, number };

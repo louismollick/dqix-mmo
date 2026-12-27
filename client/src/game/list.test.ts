@@ -120,3 +120,34 @@ test("returning to the previous row keeps the arrow there while old sprites arri
   const pick = input(1, 5);
   expect(pick).toMatchObject({ type: "pick", row: 1 });
 });
+
+test("page, move and confirm stay ordered until the new page catches up", () => {
+  for (const key of [2, 4, 16, 32, 256, 512, 1024, 2048]) {
+    const { c, input } = driver();
+    c.show({ ...list, paged: key >= 16 && key <= 512 }, 0, 1);
+    expect(input(key, 1)).toBeUndefined();
+    input(0, 2);
+    c.show(list, 1, 2);
+    expect(input(128, 3)).toBeUndefined();
+    input(0, 4);
+    const page = { ...list, revision: "abc-2" };
+    c.show(page, 2, 4);
+    expect(input(1, 5)).toBeUndefined();
+    input(0, 6);
+    c.show(page, 6, 9);
+    expect(input(128, 7)).toBe("move");
+    input(0, 8);
+    expect(input(1, 9)).toMatchObject({ type: "pick", row: 1, revision: page.revision });
+  }
+});
+
+test("an unused direction leaves a pending row visible and confirmable", () => {
+  const { c, input } = driver();
+  c.show(list, 0, 1);
+  input(128, 1);
+  input(0, 2);
+  input(16, 3);
+  input(0, 4);
+  expect(c.cursor?.to).toBe(24);
+  expect(input(1, 5)).toMatchObject({ type: "pick", row: 1 });
+});
