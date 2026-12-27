@@ -7,6 +7,7 @@ import { type GameFont, type Glyph, ROWS, readGlyphs } from "../src/render/fonts
 import { Geometry } from "../src/render/geometry.ts";
 import { Fonts, placeStamp } from "../src/render/letters.ts";
 import { Memory } from "../src/render/memory.ts";
+import { DIAMETER, sameDisc } from "../src/render/minimap.ts";
 
 const halves = (...values: number[]) => new Uint8Array(Uint16Array.from(values).buffer);
 const words = (...values: number[]) => new Uint8Array(Int32Array.from(values).buffer);
@@ -204,4 +205,17 @@ describe.skipIf(!path)("the game's fonts (DQIX_ROM=<path>)", () => {
     const found = read(new Fonts(fonts), marks, picture);
     expect(found).toEqual([...texts, ...texts].map((text) => text.replaceAll(" ", "")));
   });
+});
+
+test("the minimap ignores clipped corners and accumulates movement from the last drawn dot", () => {
+  const terrain = new Uint32Array(DIAMETER * DIAMETER);
+  const drawn = { terrain, plate: null, others: [{ x: 0, y: 1 }] };
+  const next = { ...drawn, terrain: terrain.slice(), others: [{ x: 1, y: 1 }] };
+  next.terrain[0] = 1;
+  expect(sameDisc(drawn, next, 90)).toBe(true);
+  expect(sameDisc(drawn, next, 180)).toBe(false);
+  expect(sameDisc(drawn, { ...next, others: [{ x: 2, y: 1 }] }, 90)).toBe(false);
+  expect(sameDisc(drawn, { ...next, others: [] }, 90)).toBe(false);
+  next.terrain[DIAMETER * 40 + 40] = 1;
+  expect(sameDisc(drawn, next, 90)).toBe(false);
 });

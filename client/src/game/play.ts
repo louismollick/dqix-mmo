@@ -65,6 +65,7 @@ export function play(
     const { clientWidth: width, clientHeight: height } = canvas;
     tell({
       type: "size",
+      density: devicePixelRatio,
       width: Math.round(width * devicePixelRatio),
       height: Math.round(height * devicePixelRatio),
     });

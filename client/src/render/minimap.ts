@@ -13,6 +13,25 @@ export type MapImage = {
   plate: Uint32Array<ArrayBuffer> | null;
 };
 
+// Compare with what is on the disc, so several small steps can add up.
+export function sameDisc(a: MapImage, b: MapImage, size: number) {
+  if (a === b) return true;
+  if (a.others.length !== b.others.length) return false;
+  for (const [i, dot] of a.others.entries()) {
+    const next = b.others[i];
+    if (!next || Math.hypot(dot.x - next.x, dot.y - next.y) * size >= DIAMETER) return false;
+  }
+  const radius = DIAMETER / 2;
+  for (let i = 0; i < a.terrain.length; i++) {
+    if (a.terrain[i] === b.terrain[i]) continue;
+    // Ignore changes wholly outside the round clip.
+    const x = Math.abs((i % DIAMETER) + 0.5 - radius) - 0.5;
+    const y = Math.abs(Math.floor(i / DIAMETER) + 0.5 - radius) - 0.5;
+    if (x * x + y * y < radius * radius) return false;
+  }
+  return true;
+}
+
 // The host uses sprite 88. Companions occupy 89–91, visiting Heroes 92–94.
 function playerMark(memory: Memory, id: number) {
   const words = memory.spriteLists.halves;
@@ -70,7 +89,9 @@ export class FieldMap {
       if (id === hero) continue;
       const dot = playerMark(memory, id);
       if (!dot) continue;
-      others.push({ x: dot.x - mark.x, y: dot.y - mark.y });
+      const x = dot.x - mark.x,
+        y = dot.y - mark.y;
+      if (Math.hypot(x, y) < DIAMETER / 2) others.push({ x, y });
       markers += `;${dot.x},${dot.y}`;
     }
     const moved = markers !== this.markers;

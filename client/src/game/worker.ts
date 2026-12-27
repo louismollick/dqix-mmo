@@ -57,7 +57,7 @@ export type FromPage =
     }
   | { type: "tick"; time: number }
   | { type: "saver"; enabled: boolean }
-  | { type: "size"; width: number; height: number }
+  | { type: "size"; width: number; height: number; density: number }
   | { type: "input"; buttons: number; angle?: number | undefined; touch?: { x: number; y: number } }
   | { type: "social"; action: SocialAction }
   | { type: "skip"; stage: Opening }
@@ -76,6 +76,7 @@ export type ToPage =
   | { type: "leaveCreation" }
   | { type: "reader"; lines: ReturnType<Renderer["readerText"]> }
   | { type: "portrait"; url: string }
+  | { type: "minimap"; map: MapImage }
   | { type: "social"; event: ChatEvent }
   | {
       type: "layout";
@@ -124,7 +125,7 @@ page.onmessage = async ({ data }: MessageEvent<FromPage>) => {
   } else if (data.type === "capture") {
     data.reply.postMessage((await started?.capture(data.report)) ?? null);
     data.reply.close();
-  } else if (data.type === "size") started?.resize(data.width, data.height);
+  } else if (data.type === "size") started?.resize(data.width, data.height, data.density);
   else if (data.type === "saver") started?.setSaver(data.enabled);
   else if (data.type === "input") started?.input(data.buttons, data.touch, data.angle);
   else if (data.type === "social") started?.send(data.action);
@@ -201,7 +202,13 @@ class Game {
     labels?: Dictionary,
   ) {
     this.#canvas = canvas;
-    this.#renderer = new Renderer(canvas, { mostScale: isPhone ? 4 : 12, fonts, rom, labels });
+    this.#renderer = new Renderer(canvas, {
+      mostScale: isPhone ? 4 : 12,
+      smallField: isPhone,
+      fonts,
+      rom,
+      labels,
+    });
     if (perf) this.#renderer.measure(perf);
     const art = new ArtReader(rom);
     this.#decoder = new Decoder(art);
@@ -379,7 +386,7 @@ class Game {
 
   async capture(report: boolean) {
     try {
-      this.#present();
+      this.#present("capture");
       if (!report) return await this.#canvas.convertToBlob();
       const { width, height } = this.#canvas;
       const scale = Math.min(1, 1600 / Math.max(width, height));
@@ -393,10 +400,9 @@ class Game {
     }
   }
 
-  resize(width: number, height: number) {
-    this.#canvas.width = width;
-    this.#canvas.height = height;
-    this.#present();
+  resize(width: number, height: number, density: number) {
+    this.#renderer.resize(width, height, density);
+    this.#present("force");
   }
 
   setSaver(enabled: boolean) {
@@ -500,9 +506,9 @@ class Game {
     this.#feel.work += performance.now() - start;
   }
 
-  #present() {
+  #present(mode: true | "force" | "capture" = true) {
     this.#renderer.draw(
-      true,
+      mode,
       this.#menu.picture,
       this.#menu.info,
       this.#menu.actor,
@@ -602,8 +608,9 @@ class Game {
     if (redraw) {
       this.#battle.dirty = false;
       this.#menu.dirty = false;
-      this.#present();
-      if (latest && !menu && this.#free >= 90 && now >= this.#nextPortrait && this.#renderer.displayed) {
+      const photo = latest && !menu && this.#free >= 90 && now >= this.#nextPortrait;
+      this.#present(photo ? "force" : true);
+      if (photo && latest && this.#renderer.displayed) {
         this.#nextPortrait = now + 2000;
         // Capture before WebGL releases the back buffer. A thumbnail failure
         // must never interrupt the game or erase an earlier good portrait.
@@ -646,9 +653,12 @@ class Game {
       } as const;
       const key = JSON.stringify(message);
       if (this.#layout !== key || this.#map !== map) {
+        // Scrolling terrain needn't rebuild the HUD or repaint the place name.
+        if (this.#layout === key && map && this.#map?.plate === map.plate)
+          page.postMessage({ type: "minimap", map });
+        else page.postMessage({ ...message, map });
         this.#layout = key;
         this.#map = map;
-        page.postMessage({ ...message, map });
       }
     }
     // A predicted stride can move a visible head between server pictures.
