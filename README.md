@@ -17,7 +17,7 @@ bun game/tools/build.ts --debug
 bun run --cwd client build
 ```
 
-The operator supplies a local USA ROM for the server's data tables. Use a fresh database. The server refuses other schema versions. A local copy of the landing illustration is optional. Set `DQIX_ILLUSTRATION` to its absolute path to serve it at runtime.
+The operator supplies a local USA ROM for the server's data tables. Use a fresh database for testing. The server upgrades version 1 databases to version 2 on open. A local copy of the landing illustration is optional. Set `DQIX_ILLUSTRATION` to its absolute path to serve it at runtime.
 
 ```sh
 umask 077
@@ -130,6 +130,8 @@ Use WASD or the arrows to walk, Enter to confirm, Escape to go back and Tab for 
 
 For an English game, load a local language file under Controls and re-enter the game. Recognised labels and complete dialogue pages use that file. Unrecognised text stays in English. For Japanese, install the four dictionaries under Controls, then open the book in Enhanced display. Lookups and recent dialogue stay in the browser. The reader releases your controls while the online game continues. To add cards to a local AnkiConnect instance, import your Yomitan settings and choose Add to Anki on a word. A card template may include a screenshot of the current page. Remote Anki servers and external audio sources are disabled.
 
+Character creation runs in the browser. You can tap the choices and keyboard directly. Only the final confirmation submits the Hero. Disconnecting before confirmation discards the draft.
+
 A new Hero can skip the opening dialogue and scenes before and after the first battle. You can also skip the first offering at the tree and the first solo descent to Angel Falls once you confirm each choice in the game. Press Tab, use the menu button or click Skip to bring up the confirmation. The battle itself stays playable. The server runs the story events and commits the jump only when it reaches the battle or returns control at the expected destination.
 
 Press T for chat. Nearby lists other Heroes on the map. Ghosts show them in the field. Select a visible Hero’s name or your own party portrait for a Hero card. Progress shows the last complete save. Other Heroes’ cards show map totals only. Your own card includes individual maps and the Registry. Cards close when the Hero leaves the map or becomes hidden. Friends and Privacy let you exchange codes, restrict visibility, mute, block and report. Reports stay in the local database. Whisper with `/w Name message`. Use `/invite Name` or `/visit Name` to request a Visit. For this build, both Heroes need a church save, access to Pavo in Stornway, the same chapter and control in the field. The host needs a free party slot. Disconnecting keeps the seat. Use Leave visit or End visit in the field to return home. In ordinary field battles and legacy map boss fights with all visiting Heroes together and no companions, once everyone online has chosen, you may continue one turn without the offline Heroes. A guest who takes over cannot donate the host’s experience. Offline Heroes keep their battle rewards. Use Continue again if a guest disconnects while reading the results. The game advances passive results for an absent guest so the host can end the Visit. The host can also end a Visit during an offline guest’s field conversation if the guest’s personal progress matches their last complete snapshot. This closes the conversation without choosing an answer. Other battles and prompts can still require everyone to reconnect. DS Wi-Fi setup and adventure log uploads are unavailable. With a private stock schedule, Sellma opens the shop directly. The server rotates six entries from the weekly sale, so individual items can differ from the old draw. Visits use the host’s shop until everyone goes home.
@@ -151,7 +153,7 @@ The backup includes committed WAL changes. Both commands check database integrit
 
 ### Changing server builds
 
-Stop the server and take a backup first. Startup discards incompatible checkpoints and journals. If one seat is incompatible, the whole Visit ends, including absent members. Each affected Hero resumes from the latest valid Quick Save or church log. Unsaved progress is lost, which can include a long battle or Visit. Heroes without a save return to creation.
+Stop the server and take a backup first. The previous release refuses a version 2 database. To roll back, restore the backup before restarting that release. Startup discards incompatible checkpoints and journals. If one seat is incompatible, the whole Visit ends, including absent members. Each affected Hero resumes from the latest valid Quick Save or church log. Unsaved progress is lost, which can include a long battle or Visit. Until a new Hero has a portable save, the server replays its accepted creation choices in the original language. A Hero still choosing starts over.
 
 See [game terms](CONTEXT.md), [development checks](AGENTS.md) and [decisions](docs/adr).
 

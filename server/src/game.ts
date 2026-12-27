@@ -1,10 +1,13 @@
 import type { Database } from "bun:sqlite";
+import { createHash } from "node:crypto";
 import type { HeroCollection, TitleId } from "@dqix/wire/collection";
-import type { Opening } from "@dqix/wire/messages";
+import type { ActionReply, CreateHero, Opening } from "@dqix/wire/messages";
 import { Encoder } from "@dqix/wire/stream";
 import { readSnapshot, writeSnapshot } from "./checkpoint.ts";
 import { readCollection, recordProgress } from "./collection.ts";
 import { BUTTONS, Console, type Guest, type Input, type Language, type Program } from "./console.ts";
+import { creating, finishCreation, slices } from "./creation.ts";
+import { validCreation } from "./input.ts";
 import { shownBy } from "./picture.ts";
 import { hasAdventureLog, hasQuickSave, resumeSlot, SLOT, storable, summarize } from "./save.ts";
 import { finishOpening, opening } from "./scene.ts";
@@ -47,11 +50,11 @@ export function resetIncompatibleGames(db: Database, version: string) {
 type Change = { frame: number; pressed: string };
 
 /** Advance the title's first choice. Stop before any input can edit the Hero. */
-async function boot(game: Console, pause: () => Promise<void>) {
+export async function boot(game: Console, pause: () => Promise<void>) {
   let menu = false;
   for (let i = 0; i < 2400; i++) {
+    await pause();
     game.frame({ buttons: i % 24 < 4 ? BUTTONS.a : 0 });
-    if (i % 32 === 0) await pause();
     if (i < 120) continue;
     if (game.memory[0x01ffd366] === 21) return; // character creation
     if (game.memory[0x02109da4] === 1) menu = true;
@@ -138,17 +141,41 @@ export class Game {
       throw new Error("Resume this Hero with its Visit");
     const record = db.query<GameRecord, [string]>("SELECT * FROM games WHERE hero=?").get(hero);
     if (record && record.version !== program.version) throw new Error("Incompatible game checkpoint");
+    const pending =
+      !record && !save
+        ? db
+            .query<{ request: string; language: Language }, [string]>(
+              "SELECT request,language FROM creations WHERE hero=? AND request IS NOT NULL",
+            )
+            .get(hero)
+        : null;
     const game = new Console(program, {
-      language,
+      language: pending?.language ?? language,
       bootTime: Math.floor(Date.now() / 1000),
       ...(save && { save }),
     });
     const session = new Game(db, game, hero, save);
     if (!record) {
-      await boot(game, pause);
+      await boot(game, slices(active));
+      let restoredName: string | undefined;
+      if (pending) {
+        try {
+          const action: unknown = JSON.parse(pending.request);
+          if (!validCreation(action, true)) throw Error("Invalid stored choices");
+          const replayed = await finishCreation(game, action, active);
+          if (!replayed || replayed === "name") throw Error("Scene rejected stored choices");
+          game.restore(replayed.state);
+          restoredName = replayed.name;
+        } catch {
+          if (active()) console.error("Could not replay stored creation. Returning Hero to creation.", hero);
+        }
+        if (!active()) throw new Error("cancelled");
+      }
       db.transaction(() => {
         db.query("INSERT INTO games VALUES (?,?,0,0,?)").run(hero, program.version, session.#pressed);
         session.#snapshot(game.state());
+        if (restoredName) session.#createdProfile(restoredName);
+        else if (pending) db.query("DELETE FROM creations WHERE hero=?").run(hero);
         // A carried-over book predates our list of exchanges. Remember
         // its guests before the player can dismiss one at the desk.
         const slot = save && resumeSlot(save);
@@ -229,6 +256,51 @@ export class Game {
     return stage;
   }
 
+  get creationRevision() {
+    if (!creating(this.console)) return undefined;
+    // Stable across reconnects only because creation happens once per Hero.
+    // Later actions need a revision that changes with the state chosen from.
+    return createHash("sha256")
+      .update(this.hero)
+      .update(this.console.models.program.version)
+      .digest("hex")
+      .slice(0, 36);
+  }
+
+  #createdProfile(name: string) {
+    this.db
+      .query("INSERT OR REPLACE INTO profiles VALUES (?,?,?,?,?)")
+      .run(this.hero, name, 1, 6, Date.now());
+  }
+
+  async createHero(action: CreateHero, active: () => boolean): Promise<ActionReply> {
+    const reply = { type: "actionReply", id: action.id } as const;
+    const receipt = () =>
+      this.db.query<{ id: string }, [string]>("SELECT id FROM creations WHERE hero=?").get(this.hero);
+    const previous = receipt();
+    if (previous?.id === action.id) return reply;
+    if (!validCreation(action)) return { ...reply, reason: "invalid" };
+    if (previous || !active() || this.creationRevision !== action.revision)
+      return { ...reply, reason: "stale" };
+    const frame = this.frame;
+    const result = await finishCreation(this.console, action, active).catch(() => undefined);
+    if (!active() || frame !== this.frame || receipt())
+      return receipt()?.id === action.id ? reply : { ...reply, reason: "stale" };
+    if (result === "name") return { ...reply, reason: "name" };
+    if (!result) {
+      console.error("Could not complete the creation scene", this.hero);
+      return { ...reply, reason: "failed" };
+    }
+    this.#commitScene(result.state, () => {
+      const language = this.console.view.getUint32(this.console.game.gInput.value + 28, true);
+      this.db
+        .query("INSERT INTO creations VALUES (?,?,?,?,?)")
+        .run(this.hero, action.id, JSON.stringify(action), language, result.name);
+      this.#createdProfile(result.name);
+    });
+    return reply;
+  }
+
   async skip(stage: Opening, active: () => boolean) {
     if (this.skippable !== stage) return false;
     const frame = this.frame;
@@ -236,7 +308,12 @@ export class Game {
     if (!next || !active() || frame !== this.frame) return false;
     // The entire jump is one committed action. A crash before this write
     // resumes the last visible frame, one afterwards resumes at the boundary.
-    const state = next.state();
+    this.#commitScene(next.state());
+    return true;
+  }
+
+  #commitScene(state: Uint8Array, record?: () => void) {
+    const frame = this.frame;
     const held = JSON.stringify({ buttons: 0 });
     this.db.transaction(() => {
       const row = this.db
@@ -244,11 +321,11 @@ export class Game {
         .run(held, this.hero, frame, null);
       if (!row.changes) throw new Error("stale scene");
       this.#snapshot(state);
+      record?.();
     })();
     this.console.restore(state);
     this.frame++;
     this.#pressed = held;
-    return true;
   }
 
   advance(input: Input, guests?: Iterable<Guest>) {
@@ -312,6 +389,7 @@ export class Game {
       )
       .run(Number(automatic), save, Date.now(), this.hero);
     this.db.query("INSERT OR REPLACE INTO portable VALUES (?,?)").run(this.hero, this.frame);
+    if (!this.#save) this.db.query("UPDATE creations SET request=NULL WHERE hero=?").run(this.hero);
     this.#save = save.slice();
     const { title, firsts } = recordProgress(this.db, this.hero, save);
     this.title = title;

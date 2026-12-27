@@ -22,7 +22,7 @@ export type DsButton = keyof typeof DS_BIT;
  * controller button (the Gamepad API's standard mapping: 0 bottom, 1 right,
  * 2 left, 3 top, 4/5 shoulders, 8 View, 9 Menu, 12-15 D-pad) press each DS
  * button. Like PC games rather than the DS: WASD walks, the bottom button
- * confirms. START and SELECT do nothing in DQIX, so no key has them.
+ * confirms. START and SELECT are gamepad shortcuts in name entry.
  */
 export const BINDINGS: Record<DsButton, { keys: string[]; pad: number }> = {
   up: { keys: ["KeyW", "ArrowUp"], pad: 12 },

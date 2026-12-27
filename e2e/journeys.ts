@@ -53,23 +53,22 @@ test("select a local ROM, sign in and create a named Hero", async () => {
   const { page } = p;
   await p.signIn(server.url, account.code);
   await page.getByRole("button", { name: "New Hero" }).click();
-  // Wait through the introduction before accepting the seven appearance choices.
-  await p.until(
-    "character creation",
-    async () => !!server.db.query("SELECT 1 FROM games WHERE frame >= 400").get(),
-    30,
-  );
-  for (let i = 0; i < 7; i++) await p.press("a", 930);
-  // r, u, n, e, OK on the game's own keyboard at 1280 by 720.
+  await p.until("character creation", async () => (await p.layout()) === "pages", 30);
+  for (let i = 0; i < 7; i++) await p.press("a", 50);
+  await p.press("b", 50);
+  await p.press("a", 50);
+  // r, u, n, correct the last letter and confirm at 1280 by 720.
   for (const [x, y] of [
     [880, 340],
     [995, 340],
     [995, 417],
+    [880, 340],
+    [1120, 475],
     [840, 340],
     [1178, 475],
   ] as const) {
     await page.mouse.click(x, y, { delay: 100 });
-    await page.waitForTimeout(600);
+    await page.waitForTimeout(80);
   }
   await p.shot("name");
   await p.press("a");
@@ -79,6 +78,91 @@ test("select a local ROM, sign in and create a named Hero", async () => {
   expect(server.accounts.list(account.id)).toHaveLength(1);
   expect(p.errors).toEqual([]);
 });
+
+for (const crash of ["before", "after"] as const)
+  test.skipIf(E2E_BROWSER !== "chromium")(
+    `reconnect after a crash ${crash} committing creation`,
+    async () => {
+      const account = server.account();
+      const p = await Player.open(browser, "create-reconnect", { hasTouch: true });
+      const { page } = p;
+      await p.signIn(server.url, account.code);
+      const sent: string[] = [];
+      page.on("websocket", (socket) =>
+        socket.on("framesent", ({ payload }) => {
+          if (typeof payload === "string") {
+            const message = JSON.parse(payload);
+            if (message.type === "createHero") sent.push(message.id);
+          }
+        }),
+      );
+      const worker = page.waitForEvent("worker");
+      await page.getByRole("button", { name: "New Hero" }).click();
+      await p.until("character creation", async () => (await p.layout()) === "pages", 30);
+      for (let i = 0; i < 8; i++) await p.press("a", 50);
+      await page.touchscreen.tap(1178, 475);
+      await page.waitForTimeout(100);
+      // Drop the request or suppress its reply. The next worker has a clean socket.
+      await (await worker).evaluate((when) => {
+        const send = WebSocket.prototype.send;
+        WebSocket.prototype.send = function (data) {
+          if (typeof data === "string" && JSON.parse(data).type === "createHero") {
+            this.onmessage = null;
+            if (when === "before") return;
+          }
+          send.call(this, data);
+        };
+      }, crash);
+      await p.press("a", 100);
+      const committed = async () => !!server.accounts.list(account.id)[0]?.summary;
+      if (crash === "after") await p.until("creation commit", committed, 10);
+      await server.crash();
+      await page.getByText("Reconnecting…").waitFor();
+      expect(await committed()).toBe(crash === "after");
+      await server.start();
+      await p.until("recovered Hero", committed, 20);
+      await p.until(
+        "resumed story",
+        async () => !!server.db.query("SELECT 1 FROM games WHERE frame>60").get(),
+        20,
+      );
+      expect(sent).toHaveLength(1);
+      expect(server.db.query("SELECT id FROM creations").all()).toEqual([{ id: sent[0] }]);
+      expect(p.errors).toEqual([]);
+    },
+  );
+
+test.skipIf(E2E_BROWSER !== "chromium")(
+  "stale creation reloads the scene and Back leaves the first page",
+  async () => {
+    const account = server.account();
+    const p = await Player.open(browser, "stale-creation");
+    const { page } = p;
+    await p.signIn(server.url, account.code);
+    const sockets = gameSockets(p);
+    const worker = page.waitForEvent("worker");
+    await page.getByRole("button", { name: "New Hero" }).click();
+    await p.until("character creation", async () => (await p.layout()) === "pages", 30);
+    for (let i = 0; i < 8; i++) await p.press("a", 50);
+    await page.mouse.click(1178, 475);
+    await (await worker).evaluate(() => {
+      const send = WebSocket.prototype.send;
+      WebSocket.prototype.send = function (data) {
+        if (typeof data === "string" && JSON.parse(data).type === "createHero")
+          data = JSON.stringify({ ...JSON.parse(data), revision: "0".repeat(36) });
+        send.call(this, data);
+      };
+    });
+    await p.press("a", 100);
+    await page.getByText("Reconnecting…").waitFor();
+    await page.getByText("Reconnecting…").waitFor({ state: "hidden" });
+    expect(sockets).toHaveLength(2);
+    await p.press("b");
+    await page.getByText("Adventure log").waitFor();
+    expect(server.db.query("SELECT * FROM creations").get()).toBeNull();
+    expect(p.errors).toEqual([]);
+  },
+);
 
 test("walk, open and close the menu, fight and return to the field", async () => {
   const p = await Player.open(browser, "solo");
