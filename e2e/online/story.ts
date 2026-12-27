@@ -317,7 +317,7 @@ export async function story(
     console.log(file ? frame : "opening", report.join(" "));
     Bun.gc(true);
   }
-  if (!attempts && !failures && routeName !== "events") throw Error("No matching story route");
+  if (!attempts && !failures) throw Error("No matching story route");
   console.log(
     "saves",
     selected.filter(({ file }) => file).length,
