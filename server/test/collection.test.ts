@@ -66,6 +66,7 @@ test("a failed frame publishes nothing and retrying the complete save earns both
     const complete = save(copy, entry(2), entry(2));
     const chip = {
       save: complete,
+      menuResults: [],
       saveWrites: 0,
       memory: new Uint8Array(),
       view: { getUint8: () => 0, getUint16: () => 0 },

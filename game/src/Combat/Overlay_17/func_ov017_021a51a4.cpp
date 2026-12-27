@@ -99,6 +99,29 @@ struct Struct_ov017_021a51a4_4 {
     unsigned char isFieldMenuRequested_42e4_;
 };
 
+static bool fieldButtonsEnabled(Struct_ov017_021a51a4_4* resources, Struct_ov017_021a51a4* leader, unsigned char* zone)
+{
+    return IsQueueEmpty_02046b08((void**)resources->pTaskQueue_36fc_)
+        && IsControllable_02039820(leader) && !IsPerformingGesture_020535c8((signed char*)leader)
+        && !(leader->memberFlags_18c_ & 1) && leader->fallSpeed_ac_ <= 0 && !zone[2];
+}
+
+static bool canRequestFieldMenu(Struct_ov017_021a51a4* leader, GlobalFlags_02012de8* flags)
+{
+    return !func_02046708(flags, 0x800) && leader->fallSpeed_ac_ == 0
+        && !IsInPitfall_0203402c((Struct_0203402c*)leader);
+}
+
+// Query at a frame boundary without pressing X or clearing a pending touch.
+bool CanOpenFieldMenu(GameResources* resources)
+{
+    auto* state = GameState::GetInstance();
+    auto* leader = (Struct_ov017_021a51a4*)state->GetUnknownGameObject();
+    return leader && fieldButtonsEnabled((Struct_ov017_021a51a4_4*)resources, leader, GetZoneEntry_0200fd0c(state))
+        && canRequestFieldMenu(leader, func_020d6c00())
+        && ReadBrightnessRegister_020c39c8((volatile unsigned short*)0x400006c) == 0;
+}
+
 // USA: UpdateFieldMenuButtons_ov017_021a51a4
 extern "C" ARM void UpdateFieldMenuButtons_ov017_021a51a4(Struct_ov017_021a51a4_4* gameResources) {
     GameState* gameState;
@@ -120,34 +143,10 @@ extern "C" ARM void UpdateFieldMenuButtons_ov017_021a51a4(Struct_ov017_021a51a4_
     currentMap = *(Struct_ov017_021a51a4_3**)((char*)GetZone3D_02012fe4() + 8);
     globalFlags = func_020d6c00();
     zoneEntry = GetZoneEntry_0200fd0c(gameState);
-    if (!IsQueueEmpty_02046b08((void**)gameResources->pTaskQueue_36fc_)) {
-        return;
-    }
-    if (!IsControllable_02039820(currentLeader)) {
-        return;
-    }
-    if (IsPerformingGesture_020535c8((signed char*)currentLeader)) {
-        return;
-    }
-    if (currentLeader->memberFlags_18c_ & 1) {
-        return;
-    }
-    if (currentLeader->fallSpeed_ac_ > 0) {
-        return;
-    }
-    if (zoneEntry[2] != 0) {
-        return;
-    }
-    isFieldMenuRequested = 0;
-    if (!func_02046708(globalFlags, 0x800)) {
-        if ((g_keyManager.TestKeysPressed(0x400) || gameResources->isFieldMenuRequested_42e4_ == 1) && currentLeader->fallSpeed_ac_ == 0) {
-            if (!IsInPitfall_0203402c((Struct_0203402c*)currentLeader)) {
-                isFieldMenuRequested = 1;
-            }
-        }
-    } else {
-        gameResources->isFieldMenuRequested_42e4_ = isFieldMenuRequested;
-    }
+    if (!fieldButtonsEnabled(gameResources, currentLeader, zoneEntry)) return;
+    if (func_02046708(globalFlags, 0x800)) gameResources->isFieldMenuRequested_42e4_ = 0;
+    isFieldMenuRequested = (g_keyManager.TestKeysPressed(0x400) || gameResources->isFieldMenuRequested_42e4_ == 1)
+        && canRequestFieldMenu(currentLeader, globalFlags);
     touchX = g_touchInput.pressX_;
     touchY = g_touchInput.pressY_;
     if (ReadBrightnessRegister_020c39c8((volatile unsigned short*)0x400006c) != 0) {

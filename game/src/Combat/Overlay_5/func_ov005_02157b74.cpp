@@ -94,7 +94,6 @@ struct Struct_ov005_02157b74_3;
 extern "C" void func_ov005_021583fc(Struct_ov005_02157b74_3*, char);
 struct Struct_02052e2c;
 extern "C" Struct_ov005_02157b74_7* GetAppearance_02052e2c(Struct_02052e2c*);
-extern "C" int func_ov005_0215840c(Struct_ov005_02157b74_2* arg0, int arg1);
 extern "C" void CalculatePartyMemberStats_02083e28(void* memberData, int outStats);
 extern "C" void QueuePartyMemberStatusPacket_ov017_021c9e00(int memberIndex, int updateDeathState, int recalculateStats, int redrawPanels);
 extern "C" void AddEquipmentToBag_0207c378(char* bag, short itemId, int count, int category);
@@ -121,20 +120,22 @@ extern unsigned char data_ov005_0215cd38[];
 extern char gSoundEffectManager_02108760[];
 extern unsigned char gEquipMenuItemCategories_ov005_0215cd30[];
 
-// USA: func_ov005_02157b74
-extern "C" ARM void func_ov005_02157b74(Struct_ov005_02157b74_2* arg0, int arg1, int arg2) {
+extern "C" const unsigned char gEquipMenuSlots_ov005_0215cc0c[];
+int RemoveIncompatibleGear(void*, int, const unsigned char*, bool);
+
+// The host runs the same mutation without a window or the overlay's data.
+static void changeEquipment(Struct_ov005_02157b74_2* arg0, int arg1, int arg2,
+    Struct_ov005_02157b74_9* var2, int var4, int slot, int category, const unsigned char* slots) {
     char* var0;
     GameState* var1 = _ZN9GameState11GetInstanceEv();
-    Struct_ov005_02157b74_9* var2 = GetEquipMenu_ov017_021a193c((int*)(*(int*)((char*)GetGameResources() + LOW_REGION(0x34f8, 0x3708))));
     int var3;
-    int var4 = var2->unknown_4fc_;
     Struct_ov005_02157b74_8* var5 = GetPartyMemberBaseByIndex_0200ff1c(var1, var4);
     if (var5 == 0) return;
 
     var0 = GetParty_02010828(var1);
 
     if (arg1 == 0xffff) {
-        int var6 = data_ov005_0215cd40[arg0->unknown_3dbc_];
+        int var6 = slot;
         short var7 = GetEquippedItem_02052df8((Struct_02052df8*)var5, var6);
         Struct_ov005_02157b74_5* var8 = FindItemData_020dedd0((ItemTable_0201099c_10*)arg0->unknown_df4_, (short)var7);
         if (var8 == 0) return;
@@ -166,7 +167,7 @@ extern "C" ARM void func_ov005_02157b74(Struct_ov005_02157b74_2* arg0, int arg1,
             GetAppearance_02052e2c((Struct_02052e2c*)var5)->unknown_16_ = -1;
         }
         if (var7 == 0x4680) {
-            if (func_ov005_0215840c(arg0, var5->unknown_4_) != 0) {
+            if (RemoveIncompatibleGear(arg0->unknown_df4_, var5->unknown_4_, slots, false) != 0) {
                 if (arg0->unknown_3dd1_ == 0xa && arg2 != 0) {
                     arg0->unknown_3dd2_ = 0xe;
                 } else {
@@ -176,10 +177,11 @@ extern "C" ARM void func_ov005_02157b74(Struct_ov005_02157b74_2* arg0, int arg1,
         }
         CalculatePartyMemberStats_02083e28(var5->pPartyMemberData_150_, 0);
         QueuePartyMemberStatusPacket_ov017_021c9e00(var5->unknown_4_, 0, 0, 1);
-        var2->unknown_634_ |= 4;
+        if (var2) var2->unknown_634_ |= 4;
         if (arg2 == 0) {
-            AddEquipmentToBag_0207c378(var0 + 0x1d4, var7, 1, data_ov005_0215cd38[arg0->unknown_3dbc_]);
+            AddEquipmentToBag_0207c378(var0 + 0x1d4, var7, 1, category);
         }
+        if (!var2) return;
         arg0->unknown_2d90_[arg0->unknown_3dbb_].unknown_0_ = -1;
         ShowSelectedEquipItemInfo_ov005_021551fc((char*)arg0, GetEquipMenu_ov017_021a193c((int*)(*(int*)((char*)GetGameResources() + LOW_REGION(0x34f8, 0x3708))))->unknown_4fc_, 1);
         func_ov005_02155544(arg0);
@@ -262,7 +264,7 @@ extern "C" ARM void func_ov005_02157b74(Struct_ov005_02157b74_2* arg0, int arg1,
 
     if (var15 >= 0) {
         if (var17 == 0x4680) {
-            if (func_ov005_0215840c(arg0, var5->unknown_4_) != 0) {
+            if (RemoveIncompatibleGear(arg0->unknown_df4_, var5->unknown_4_, slots, false) != 0) {
                 arg0->unknown_3dd1_ = 0xe;
             }
         }
@@ -274,7 +276,7 @@ extern "C" ARM void func_ov005_02157b74(Struct_ov005_02157b74_2* arg0, int arg1,
         if (var13->unknown_8_0_ == 7) {
             func_ov005_021583fc((Struct_ov005_02157b74_3*)var5, 1);
         }
-        ShowSelectedEquipItemInfo_ov005_021551fc((char*)arg0, GetEquipMenu_ov017_021a193c((int*)(*(int*)((char*)GetGameResources() + LOW_REGION(0x34f8, 0x3708))))->unknown_4fc_, 1);
+        if (var2) ShowSelectedEquipItemInfo_ov005_021551fc((char*)arg0, GetEquipMenu_ov017_021a193c((int*)(*(int*)((char*)GetGameResources() + LOW_REGION(0x34f8, 0x3708))))->unknown_4fc_, 1);
     }
 
     if (var14 == 0x62) {
@@ -294,15 +296,15 @@ extern "C" ARM void func_ov005_02157b74(Struct_ov005_02157b74_2* arg0, int arg1,
         QueuePartyMemberStatusPacket_ov017_021c9e00(var4, 0, 0, 1);
     }
 
-    if (var13->unknown_0_->unknown_3_3_ == 1) {
+    if (var2 && var13->unknown_0_->unknown_3_3_ == 1) {
         PlaySoundEffect_0205eaa0((SoundEffectManager_02108760*)gSoundEffectManager_02108760, 3, 0);
-    } else if (var13->unknown_0_->unknown_3_3_ == 2) {
+    } else if (var2 && var13->unknown_0_->unknown_3_3_ == 2) {
         PlaySoundEffect_0205eaa0((SoundEffectManager_02108760*)gSoundEffectManager_02108760, 4, 0);
     }
 
-    var2->unknown_634_ |= 4;
+    if (var2) var2->unknown_634_ |= 4;
 
-    unsigned char var21 = gEquipMenuItemCategories_ov005_0215cd30[arg0->unknown_3dbc_];
+    unsigned char var21 = category;
     signed char var22 = GetEquipmentBagItemCount_0207c7a0(var0 + 0x1d4, arg1, var21);
     signed char var23 = GetEquipmentBagItemCount_0207c7a0(var0 + 0x1d4, var17, var21);
     if (var22 == 1 && var23 == 0) {
@@ -318,7 +320,8 @@ extern "C" ARM void func_ov005_02157b74(Struct_ov005_02157b74_2* arg0, int arg1,
         AddEquipmentToBag_0207c378(var0 + 0x1d4, var17, 1, var21);
     }
 
-    func_ov023_021e4e1c(var2, var4, arg1, gEquipMenuItemCategories_ov005_0215cd30[arg0->unknown_3dbc_]);
+    if (!var2) return;
+    func_ov023_021e4e1c(var2, var4, arg1, category);
     func_ov005_02155544(arg0);
     arg0->unknown_3dcc_ |= 0x10;
     arg0->unknown_3da8_ = 0;
@@ -336,4 +339,18 @@ extern "C" ARM void func_ov005_02157b74(Struct_ov005_02157b74_2* arg0, int arg1,
     }
     arg0->unknown_3dcc_ |= 0x200;
     arg0->unknown_3dcc_ |= 1;
+}
+
+void ChangeFieldEquipment(void* items, int member, int slot, int category, int item, const unsigned char* slots) {
+    Struct_ov005_02157b74_2 context = {};
+    context.unknown_df4_ = items;
+    changeEquipment(&context, item < 0 ? 0xffff : item, 0, nullptr, member, slot, category, slots);
+}
+
+// USA: func_ov005_02157b74
+extern "C" ARM void func_ov005_02157b74(Struct_ov005_02157b74_2* arg0, int arg1, int arg2) {
+    auto* menu = GetEquipMenu_ov017_021a193c((int*)(*(int*)((char*)GetGameResources() + LOW_REGION(0x34f8, 0x3708))));
+    auto index = arg0->unknown_3dbc_;
+    auto category = arg1 == 0xffff ? data_ov005_0215cd38[index] : gEquipMenuItemCategories_ov005_0215cd30[index];
+    changeEquipment(arg0, arg1, arg2, menu, menu->unknown_4fc_, data_ov005_0215cd40[index], category, gEquipMenuSlots_ov005_0215cc0c);
 }

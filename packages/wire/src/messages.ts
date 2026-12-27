@@ -1,4 +1,5 @@
 import type { SoundMessage } from "@dqix/sound/messages";
+import type { MenuLook, MenuRefusal, MenuRequest, MenuState } from "./menu.ts";
 import type { SocialAction } from "./social.ts";
 import type { Binding } from "./textures.ts";
 
@@ -12,6 +13,9 @@ export type ClientMessage =
   | SocialAction
   | CreateHero
   | MenuAnswer
+  | MenuLook
+  | MenuRequest
+  | { type: "menus" }
   | { type: "skip"; stage: Opening }
   /** The buttons held now (as in the server's BUTTONS) and the pen on the lower screen. Numbered from 1. */
   | { type: "input"; number: number; buttons: number; touch?: { x: number; y: number } }
@@ -40,7 +44,8 @@ export type MenuAnswer = DialogueAction | PickRow;
 export type ActionReply = {
   type: "actionReply";
   id: string;
-  reason?: "invalid" | "stale" | "name" | "failed";
+  reason?: "invalid" | "stale" | "name" | "failed" | MenuRefusal;
+  state?: MenuState | null;
 };
 
 export type CreationKey = {

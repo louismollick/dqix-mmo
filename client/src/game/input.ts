@@ -36,7 +36,7 @@ export const BINDINGS: Record<DsButton, { keys: string[]; pad: number }> = {
   l: { keys: ["KeyQ"], pad: 4 },
   r: { keys: ["KeyE"], pad: 5 },
   start: { keys: [], pad: 9 },
-  select: { keys: [], pad: 8 },
+  select: { keys: ["KeyV"], pad: 8 },
 };
 
 const KEY_BIT = new Map(

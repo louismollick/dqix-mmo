@@ -19,7 +19,7 @@ struct Struct_0201f040_3;
 
 // USA: BuildSpellTable_0209a8b4
 extern "C" ARM void BuildSpellTable_0209a8b4(struct SpellTable_02086f24_6* table, SafeAllocator* allocator, struct Struct_02013fb4* scriptData, int scriptSize) {
-    void* block = allocator->Allocate(0x550);
+    void* block = allocator ? allocator->Allocate(0x550) : table->pBlock_0_;
     table->pBlock_0_ = block;
     if (block != NULL) {
         memset(block, 0, 0x550);

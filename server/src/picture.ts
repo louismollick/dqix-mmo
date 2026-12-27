@@ -98,6 +98,7 @@ export function shownBy(
   if (hero) scene.hero = [hero.begin, hero.end];
   return {
     frame,
+    ...(game.fieldMenu && { hold: true }),
     video: game.video,
     guests: game.guests,
     bindings: game.textures.bindings(),

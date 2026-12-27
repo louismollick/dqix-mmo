@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { Worker } from "node:worker_threads";
 import { treasureTables } from "@dqix/rom/treasure";
+import type { LookReply } from "@dqix/wire/menu";
 import { type ActionReply, type CreationScreen, FRAME_MS, STALE_CLIENT } from "@dqix/wire/messages";
 import { Encoder, type ModelDeltas } from "@dqix/wire/stream";
 import type { ServerWebSocket } from "bun";
@@ -13,7 +14,10 @@ import { Conversation } from "./dialogue.ts";
 import { Game, resetIncompatibleGames } from "./game.ts";
 import { FieldModels } from "./ghost.ts";
 import { Controls, parseMessage } from "./input.ts";
+import { closeMenu } from "./menu.ts";
+import { MenuChannel } from "./menu-channel.ts";
 import { Online } from "./online.ts";
+import { Outfits } from "./outfits.ts";
 import { shownBy } from "./picture.ts";
 import { summarize } from "./save.ts";
 import { restock, shopWeek } from "./shop.ts";
@@ -35,6 +39,12 @@ type Connection = {
   skipping?: boolean;
   creating?: boolean;
   action?: { id: string; result: Promise<ActionReply> };
+  closeMenuOnResume?: boolean;
+  menus?: MenuChannel;
+  wantsMenus?: boolean;
+  lookCount?: number;
+  drawingLook?: boolean;
+  nextLook?: () => Promise<void>;
   online?: boolean;
   ghosts?: string[];
   roster?: string;
@@ -84,6 +94,7 @@ export function start(
   if (externalDatabase(accounts.db) !== !!login) throw new Error("Wrong sign-in mode for database");
   resetIncompatibleGames(accounts.db, program.version);
   const screens = creationScreens(program);
+  const outfits = new Outfits();
   const art = program.art;
   const tables = treasureTables(program.rom);
   const sockets = new Map<string, Socket>();
@@ -311,6 +322,9 @@ export function start(
               );
             return;
           }
+          // A disconnected solo game or an entirely absent group has no
+          // ticks. Close on its first live tick, including after a restart.
+          if (socket.data.game.console.fieldMenu) socket.data.closeMenuOnResume = true;
           const background = socket.data.game.background();
           if (background && socket.send(background, true) === 0) throw new Error("Dropped background");
         } catch (e) {
@@ -336,7 +350,54 @@ export function start(
           detach(socket);
           socket.close(1008, "Invalid game input");
         } else if (message.type === "listen") data.listen = true;
-        else if (message.type === "invalidAction") {
+        else if (message.type === "menus") data.wantsMenus = true;
+        else if (message.type === "menuLook") {
+          const { game, menus } = data;
+          const state = menus?.openState(message.revision);
+          if (!game || !state) return;
+          const id = (data.lookCount ?? 0) + 1;
+          data.lookCount = id;
+          const active = () =>
+            data.lookCount === id &&
+            sockets.get(data.hero) === socket &&
+            game === data.game &&
+            state === menus?.openState(message.revision);
+          const send = (model?: string) => {
+            if (active())
+              socket.send(
+                JSON.stringify({ type: "look", id: message.id, model: model ?? null } satisfies LookReply),
+                true,
+              );
+          };
+          // While a portrait is rendering only the latest highlighted piece matters.
+          data.nextLook = async () => {
+            if (!active()) return;
+            try {
+              send(await outfits.request(game, state, message, active));
+            } catch {
+              send();
+            }
+          };
+          if (!data.drawingLook) void showLooks(data);
+        } else if (message.type === "menu") {
+          if (!data.menus || data.creating || data.skipping) {
+            socket.send(
+              JSON.stringify({
+                type: "actionReply",
+                id: message.id,
+                reason: "stale",
+                state: null,
+              } satisfies ActionReply),
+            );
+            return;
+          }
+          data.controls.release();
+          try {
+            data.menus.receive(message);
+          } catch (e) {
+            if (data.game) online.stop([data.game], e);
+          }
+        } else if (message.type === "invalidAction") {
           socket.send(
             JSON.stringify({ type: "actionReply", id: message.id, reason: "invalid" } satisfies ActionReply),
           );
@@ -433,6 +494,30 @@ export function start(
     }
   }
 
+  async function showLooks(data: Connection) {
+    data.drawingLook = true;
+    try {
+      while (data.nextLook) {
+        const job = data.nextLook;
+        delete data.nextLook;
+        await Promise.all([job(), Bun.sleep(100)]);
+      }
+    } finally {
+      delete data.drawingLook;
+    }
+  }
+
+  function nextInput(data: Connection) {
+    if (!data.closeMenuOnResume) {
+      const keys = data.controls.advance();
+      if (!data.game) return keys;
+      const input = data.conversation.input(data.game.console, keys, data.controls.idle);
+      if (input.dialogue || input.pick) return input;
+      return data.menus?.input(input, data.visit?.room) ?? input;
+    }
+    return closeMenu;
+  }
+
   function commitFrame(groups: Set<Visit>, ready: Set<Socket>) {
     const firsts: MapFirst[] = [];
     // Every seat runs exactly once, even if its owner cannot receive pictures.
@@ -442,12 +527,7 @@ export function start(
         const inputs = [];
         for (const [slot, game] of group.seats) {
           const s = sockets.get(game.hero);
-          if (s?.data.game === game)
-            inputs[slot] = s.data.conversation.input(
-              game.console,
-              s.data.controls.advance(),
-              s.data.controls.idle,
-            );
+          if (s?.data.game === game) inputs[slot] = nextInput(s.data);
         }
         firsts.push(...group.advance(inputs));
       } catch (e) {
@@ -458,14 +538,11 @@ export function start(
     // Count each connection's playable ticks. Slow peers joining and
     // leaving the ready set must never postpone someone else's exchange.
     for (const socket of ready) {
-      const { game, controls, visit } = socket.data;
+      const { game, visit } = socket.data;
       if (!game || visit || sockets.get(game.hero) !== socket) continue;
       try {
         const guests = socket.data.innTick++ % 60 === 0 ? online.guests(socket) : undefined;
-        const news = game.advance(
-          socket.data.conversation.input(game.console, controls.advance(), controls.idle),
-          guests,
-        );
+        const news = game.advance(nextInput(socket.data), guests);
         if (news) firsts.push(...news);
       } catch (e) {
         stopped++;
@@ -516,6 +593,16 @@ export function start(
       const { game, controls } = data;
       if (!game || sockets.get(data.hero) !== socket) continue;
       try {
+        // Empty deltas require the previous field picture. A new tab
+        // has none, so wait for the full picture after the hidden X closes.
+        if (data.closeMenuOnResume && game.console.fieldMenu) continue;
+        delete data.closeMenuOnResume;
+        if (data.wantsMenus) {
+          data.menus ??= new MenuChannel(game, (message) => {
+            if (socket.send(JSON.stringify(message), true) === 0) throw Error("Dropped menu state");
+          });
+          data.menus.publish(data.visit?.room);
+        }
         const sound = game.console.sound;
         const speech = data.conversation.show(game.console, game.frame);
         const shown = shownBy(game.console, game.frame, models, speech);

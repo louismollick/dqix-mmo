@@ -18,7 +18,7 @@ struct Struct_0201f040_3;
 
 // USA: BuildSkillTable_0209a470
 extern "C" ARM void BuildSkillTable_0209a470(struct SkillTable_0209a470* table, SafeAllocator* allocator, struct Struct_02013fb4* scriptData, int scriptSize) {
-    void* entries = allocator->Allocate(0xd74);
+    void* entries = allocator ? allocator->Allocate(0xd74) : table->pEntries_0_;
     table->pEntries_0_ = entries;
     if (entries != NULL) {
         char script[0x430];

@@ -57,6 +57,7 @@ export class FieldWalk {
   #latency = 6;
   #start = 0;
   #settleBy = 0;
+  #menuStop: { point: Point; field: Update } | undefined;
   #pressedAt = -Infinity;
   #brake: { at: number; start: Point; rate: number; end?: Point } | undefined;
   #reversedAt = -Infinity;
@@ -67,6 +68,16 @@ export class FieldWalk {
     private readonly rom: Rom,
     private readonly controls: HeldButtons,
   ) {}
+
+  get holding() {
+    return !!this.#menuStop;
+  }
+
+  // Movement is sampled every other tick, including the first press
+  // still in flight when the field resumes.
+  #arrival(tick: number) {
+    return tick + 2 * Math.max(1, Math.round(this.#latency / 2));
+  }
 
   input(previous: number, now: number) {
     const { number, buttons: raw } = this.controls.sent;
@@ -90,8 +101,7 @@ export class FieldWalk {
       this.#pressedAt = now;
       this.#last ??= { at: now, point: a.feet, rate: 0 };
       this.#reversedAt = -Infinity;
-      const arrival = a.tick + 2 * Math.max(1, Math.round(this.#latency / 2));
-      this.#start = now - arrival * FRAME_MS;
+      this.#start = now - this.#arrival(a.tick) * FRAME_MS;
     }
     // When changing directions quickly reserve a sample for the
     // following press. Otherwise use the nearest movement update.
@@ -116,6 +126,7 @@ export class FieldWalk {
     this.#anchor = undefined;
     this.#last = undefined;
     this.#settleBy = 0;
+    this.#menuStop = undefined;
   }
   received({ frame, input, walk }: Update, now: number) {
     const a = this.#anchor;
@@ -143,7 +154,7 @@ export class FieldWalk {
     this.#pending = [];
     this.#settleBy = now + 50;
   }
-  show(update: Update, now: number) {
+  show(update: Update, now: number, menu = false) {
     const { scene, walk, drawing, frame } = update;
     if (scene.place !== this.#place || scene.map !== this.#map) {
       this.reset();
@@ -153,6 +164,33 @@ export class FieldWalk {
       this.#pieces = undefined;
     }
     const hero = scene.hero?.[0];
+    // Hold the displayed stride through the field pictures still in flight
+    // and the empty deltas behind the native menu. Resume from those feet.
+    if (
+      hero !== undefined &&
+      !scene.skip &&
+      !update.movie &&
+      this.#last &&
+      (menu || (!walk && this.#menuStop?.field.drawing === drawing))
+    ) {
+      if (walk || this.#menuStop?.field.drawing !== drawing) {
+        this.#menuStop = { point: this.#last.easing ?? this.#last.point, field: update };
+        return;
+      }
+      // Once the field freezes, the last movement sample knows the stop
+      // even if the drawing trails by a stride. Settle under the menu
+      // only if the player let go, keeping held travel uninterrupted.
+      const { field, point } = this.#menuStop;
+      if (!menu || this.controls.directionHeld || !field.walk) return;
+      const end = poseOf(field.walk);
+      const distance = Math.hypot(end.x - point.x, end.y - point.y, end.z - point.z);
+      if (!distance || distance >= 8192) return;
+      const shown = distance < 2 ? end : blend(point, end, 0.25);
+      this.#menuStop.point = shown;
+      return fieldPicture(field, undefined, hero, position(drawing, hero + 48), shown, end.yaw, []);
+    }
+    const resume = this.#menuStop?.point;
+    if (resume) this.reset();
     if (
       !walk ||
       hero === undefined ||
@@ -187,12 +225,18 @@ export class FieldWalk {
       Math.hypot(x - old.feet.x, z - old.feet.z) > 8192
     ) {
       this.reset();
+      if (resume && Math.hypot(resume.x - feet.x, resume.z - feet.z) < 8192) {
+        this.#last = { at: now, point: resume, easing: resume, rate: 0 };
+        // Restart acceleration at the displayed feet. The first receipt can
+        // still show the stop, a fraction of a stride behind the preview.
+        if (this.controls.sent.buttons & 240) this.#pressedAt = now;
+      }
       this.#start = now - (tick + this.#latency) * FRAME_MS;
       // A held direction need not generate another edge after a cut.
       const { number, buttons: raw } = this.controls.sent;
       const buttons = movement(raw);
       if (number <= update.input) this.#accepted = buttons;
-      else this.#pending.push({ number, buttons, at: now, tick: tick + 2 });
+      else this.#pending.push({ number, buttons, at: now, tick: this.#arrival(tick) });
     } else if (
       !walk.paused &&
       !old.walk.paused &&
@@ -298,7 +342,7 @@ export class FieldWalk {
   }
   draw(now: number) {
     const a = this.#anchor;
-    if (!a) return;
+    if (!a || this.#menuStop) return;
     const previous = this.#previous;
     // At 30 Hz a three-quarter update of buffering gives even motion
     // on both 60 and 120 Hz panels. Never count render calls as time.

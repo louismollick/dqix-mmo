@@ -756,7 +756,7 @@ test.skipIf(!DQIX_ROM)(
 test("storage uses WAL NORMAL and refuses unversioned or different schemas", () => {
   const root = mkdtempSync(join(tmpdir(), "schema-"));
   try {
-    for (const version of [0, 3]) {
+    for (const version of [0, 4]) {
       const file = join(root, String(version));
       const db = openDatabase(file);
       expect(db.query("PRAGMA journal_mode").get()).toEqual({ journal_mode: "wal" });
@@ -796,11 +796,11 @@ test("upgrade a populated version 1 database in place", () => {
     const accounts = new Accounts(db);
     const { id } = accounts.provision();
     const slot = accounts.create(id);
-    db.exec("DROP TABLE creations; PRAGMA user_version=1");
+    db.exec("DROP TABLE receipts; DROP TABLE creations; PRAGMA user_version=1");
     db.close();
     const migrated = openDatabase(file);
     try {
-      expect(migrated.query("PRAGMA user_version").get()).toEqual({ user_version: 2 });
+      expect(migrated.query("PRAGMA user_version").get()).toEqual({ user_version: 3 });
       expect(new Accounts(migrated).list(id)[0]?.id).toBe(slot?.id);
       expect(migrated.query("SELECT * FROM creations").all()).toEqual([]);
     } finally {

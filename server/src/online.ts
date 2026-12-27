@@ -27,7 +27,7 @@ function room(socket: Socket) {
 
 function settled(game: Game) {
   const vitals = readVitals(game.console);
-  return vitals && !vitals.battle && game.console.game.party_field_ready();
+  return !game.console.fieldMenu && vitals && !vitals.battle && game.console.game.party_field_ready();
 }
 
 // Pavo's inn triggers use main story record zero. The active chapter

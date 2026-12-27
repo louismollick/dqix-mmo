@@ -1,3 +1,4 @@
+import { type MenuRequest, nativePages, slots } from "@dqix/wire/menu";
 import { type ClientMessage, type CreateHero, choices } from "@dqix/wire/messages";
 import { audiences, reasons, type Target } from "@dqix/wire/social";
 import type { Input } from "./console.ts";
@@ -32,6 +33,138 @@ export function validCreation(value: unknown, stored = false): value is CreateHe
     name.length <= 8 &&
     name.every((glyph) => integer(glyph, 256))
   );
+}
+
+function validMenu(value: object): value is MenuRequest {
+  const { id, revision, action }: Record<string, unknown> = { ...value };
+  if (
+    typeof id !== "string" ||
+    !/^[a-zA-Z0-9_-]{1,64}$/.test(id) ||
+    typeof revision !== "string" ||
+    revision.length !== 36 ||
+    !action ||
+    typeof action !== "object" ||
+    Object.keys(value).length !== 4
+  )
+    return false;
+  const {
+    kind,
+    count,
+    recipient,
+    equip,
+    by,
+    cell,
+    page,
+    from,
+    to,
+    member,
+    slot,
+    item,
+    tactic,
+    row,
+    target,
+    action: spell,
+  }: Record<string, unknown> = { ...action };
+  const fields = Object.keys(action).length;
+  function location(place: unknown, destination = false) {
+    if (!place || typeof place !== "object") return false;
+    const { member, item, index }: Record<string, unknown> = { ...place };
+    const size = Object.keys(place).length;
+    if (member === "bag") return !destination && size === 2 && integer(item, 32768);
+    return (
+      size === 3 &&
+      integer(member, 4) &&
+      integer(index, 8) &&
+      (integer(item, 32768) || (destination && item === null))
+    );
+  }
+  switch (kind) {
+    case "leaveShop":
+      return fields === 1;
+    case "buy":
+      return (
+        fields === 5 &&
+        integer(item, 32768) &&
+        integer(count, 132) &&
+        count > 0 &&
+        (recipient === "bag" || integer(recipient, 4)) &&
+        Array.isArray(equip) &&
+        equip.length <= count &&
+        equip.every((id) => integer(id, 4))
+      );
+    case "sell":
+      return (
+        fields === 3 &&
+        integer(count, 100) &&
+        count > 0 &&
+        (location(from) ||
+          (!!from &&
+            typeof from === "object" &&
+            Object.keys(from).length === 2 &&
+            "member" in from &&
+            from.member === "wardrobe" &&
+            "item" in from &&
+            integer(from.item, 32768)))
+      );
+    case "nativePage":
+      return fields === 2 && nativePages.some((p) => p === page);
+    case "nativeColour":
+      return fields === 2 && integer(member, 4);
+    case "nativeSpell":
+      return fields === 3 && integer(member, 4) && integer(spell, 4096);
+    case "nativeItem":
+      return fields === 2 && location(from);
+    case "openMenu":
+    case "closeMenu":
+    case "healAll":
+      return fields === 1;
+    case "sortBag":
+      return fields === 2 && (by === "type" || by === "name");
+    case "sortGear":
+      return (
+        fields === 4 &&
+        integer(member, 4) &&
+        slots.some((s) => s === slot) &&
+        (by === "type" || by === "name" || by === "equippable")
+      );
+    case "moveGear":
+    case "discardGear":
+      return (
+        slots.some((s) => s === slot) &&
+        integer(item, 32768) &&
+        (kind === "moveGear"
+          ? fields === 5 && integer(cell, 272) && (to === null || integer(to, 32768))
+          : fields === 3)
+      );
+    case "organise":
+      return fields === 2 && (member === "all" || integer(member, 4));
+    case "discard":
+      return fields === 2 && location(from);
+    case "transfer":
+      return fields === 3 && location(from) && (to === "bag" || location(to, true));
+    case "use":
+      return fields === 3 && location(from) && (target === "party" || integer(target, 4));
+    case "cast":
+      return (
+        fields === 4 &&
+        integer(member, 4) &&
+        integer(spell, 4096) &&
+        (target === "party" || integer(target, 4))
+      );
+    case "equip":
+    case "unequip":
+      return (
+        integer(member, 4) &&
+        slots.some((s) => s === slot) &&
+        (kind === "equip" ? fields === 4 && integer(item, 32768) : fields === 3)
+      );
+    case "setLineup":
+      return fields === 3 && integer(member, 4) && (row === "front" || row === "back");
+    case "setTactics":
+      return fields === 3 && integer(member, 4) && integer(tactic, 6);
+    default:
+      return false;
+  }
 }
 
 export function parseMessage(
@@ -72,8 +205,27 @@ export function parseMessage(
     }
     return { type: "invalidAction", id };
   }
-  if (value.type === "createHero") {
-    if (validCreation(value)) return value;
+  if (value.type === "menuLook") {
+    const { id, revision, member, piece }: Record<string, unknown> = { ...value };
+    if (
+      !integer(id, 2 ** 31) ||
+      !integer(member, 4) ||
+      typeof revision !== "string" ||
+      revision.length !== 36 ||
+      Object.keys(value).length !== 5
+    )
+      return;
+    if (piece === null) return { type: "menuLook", revision, id, member, piece };
+    if (!piece || typeof piece !== "object" || Object.keys(piece).length !== 2) return;
+    const { slot, item }: Record<string, unknown> = { ...piece };
+    const category = slots.find((s) => s === slot);
+    if (!category || !integer(item, 32768)) return;
+    return { type: "menuLook", revision, id, member, piece: { slot: category, item } };
+  }
+  if (value.type === "menus") return { type: "menus" };
+  if (value.type === "createHero" || value.type === "menu") {
+    if (value.type === "menu" && validMenu(value)) return value;
+    if (value.type === "createHero" && validCreation(value)) return value;
     if ("id" in value && typeof value.id === "string" && value.id.length <= 64)
       return { type: "invalidAction", id: value.id } as const;
     return;

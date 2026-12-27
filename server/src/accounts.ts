@@ -96,16 +96,26 @@ export function openDatabase(path: string, mode: "live" | "external" = "live") {
       if (version === 0 && !db.query("SELECT 1 FROM sqlite_schema").get()) {
         if (mode === "external") db.exec("CREATE TABLE external_login (enabled INTEGER PRIMARY KEY)");
         db.exec(schema);
-      } else if (version !== 1 && version !== 2) {
+      } else if (version !== 1 && version !== 2 && version !== 3) {
         throw new Error("Unsupported database schema. Set DQIX_DB to a fresh database.");
       }
-      if (version !== 2)
+      if (version !== 2 && version !== 3)
         db.exec(`
         CREATE TABLE creations (
           hero TEXT PRIMARY KEY REFERENCES heroes ON DELETE CASCADE,
           id TEXT NOT NULL, request TEXT, language INTEGER NOT NULL, name TEXT NOT NULL
         );
         PRAGMA user_version=2;
+      `);
+      if (version !== 3)
+        db.exec(`
+        CREATE TABLE receipts (
+          hero TEXT NOT NULL REFERENCES heroes ON DELETE CASCADE,
+          id TEXT NOT NULL, reason TEXT, portable INTEGER NOT NULL,
+          PRIMARY KEY(hero,id)
+        );
+        CREATE INDEX unsaved_actions ON receipts(hero) WHERE portable=0;
+        PRAGMA user_version=3;
       `);
       if (externalDatabase(db) !== (mode === "external")) throw new Error("Wrong sign-in mode for database");
     }).immediate();

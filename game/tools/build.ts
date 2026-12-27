@@ -327,6 +327,12 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
     }
     fixups[m.name] = list;
   }
+  // Named fields inside a larger data symbol must alias the original block.
+  // Overlay 4 writes these fields separately and reads them through the block.
+  for (const name of [...usedData, ...dataDefs]) {
+    const addr = /^data_(?:ov\d+_)?([0-9a-f]{8})$/.exec(name)?.[1];
+    if (addr && !symbols.has(name)) symbols.set(name, Number.parseInt(addr, 16));
+  }
   writeFileSync(
     join(OUT, "ds.o"),
     writeDsObject({
@@ -337,11 +343,6 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
     }),
   );
   writeFileSync(join(OUT, "missing-functions.txt"), missing.sort().join("\n"));
-  // Some files name data by its address where the original's own name is another.
-  for (const name of usedData) {
-    const addr = /^data_(?:ov\d+_)?([0-9a-f]{8})$/.exec(name)?.[1];
-    if (addr && !symbols.has(name) && !dataDefs.has(name)) symbols.set(name, Number.parseInt(addr, 16));
-  }
   const missingData = [...usedData].filter((n) => !dataDefs.has(n) && !symbols.has(n));
   writeFileSync(join(OUT, "missing-data.txt"), missingData.sort().join("\n"));
   writeFileSync(join(OUT, "inits.txt"), [...inits].map(([s, c]) => `${s}\t${c.join(",")}`).join("\n"));
@@ -397,6 +398,30 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
       "--export=party_recap",
       "--export=party_suspend",
       "--export=party_record",
+      "--export=shop_greeting",
+      "--export=shop_root",
+      "--export=shop_item",
+      "--export=shop_price",
+      "--export=shop_capacity",
+      "--export=shop_award",
+      "--export=shop_buy",
+      "--export=shop_sell",
+      "--export=shop_leave",
+      "--export=field_menu",
+      "--export=field_root",
+      "--export=field_pick",
+      "--export=field_actions",
+      "--export=field_effect",
+      "--export=field_use",
+      "--export=field_lock",
+
+      "--export=field_tactics",
+      "--export=field_restrictions",
+      "--export=field_preview",
+      "--export=field_equip",
+      "--export=field_vocations",
+      "--export=field_item_flags",
+      "--export=field_transfer",
       ...(DEBUG ? ["--export-all"] : []), // so a test can call any function
       ...rewriteTargets(CHECKED).map((f) => `--export=${f}`),
       `@${rsp}`,

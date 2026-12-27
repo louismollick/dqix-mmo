@@ -20,6 +20,14 @@ extern "C" void PlaySoundEffect_0205eaa0(struct SoundEffectManager_02108760* man
 extern "C" int _s32_div_f(int arg0, int arg1);
 extern "C" void CloseMenuLayoutWindows_0207fe44(struct MenuLayout_0207fe44* menuLayout);
 
+void LeaveShop(unsigned char* arg0) {
+    ResetKeyRepeat_0208203c((struct KeyRepeat_02081f20_2*)(arg0 + J(0x88c)));
+    *(void**)(arg0 + J(0xff8)) = 0;
+    *(unsigned char*)(arg0 + J(0x1000 + 0x3e)) = 9;
+    *(short*)(arg0 + J(0x1000 + 0x36)) = 6;
+    CloseMenuLayoutWindows_0207fe44(*(struct MenuLayout_0207fe44**)(arg0 + J(0x89c)));
+}
+
 // USA: func_ov003_021786bc
 extern "C" ARM void func_ov003_021786bc(unsigned char* arg0) {
     unsigned char var0 = *(unsigned char*)(arg0 + J(0x1000 + 0x3f));
@@ -88,9 +96,5 @@ extern "C" ARM void func_ov003_021786bc(unsigned char* arg0) {
     }
 
     if (IsShopCancelPressed_ov003_021766e8(arg0) == 0) return;
-    ResetKeyRepeat_0208203c((struct KeyRepeat_02081f20_2*)(arg0 + J(0x88c)));
-    *(void**)(arg0 + J(0xff8)) = 0;
-    *(unsigned char*)(arg0 + J(0x1000 + 0x3e)) = 9;
-    *(short*)(arg0 + J(0x1000 + 0x36)) = 6;
-    CloseMenuLayoutWindows_0207fe44((struct MenuLayout_0207fe44*)var1);
+    LeaveShop(arg0);
 }
