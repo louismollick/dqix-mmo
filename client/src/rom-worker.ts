@@ -9,7 +9,7 @@
  *        { ok: false, reason }      what to tell the player
  */
 import { Inflate } from "fflate";
-import { headerProblem, NOT_CLEAN, Pieces, type RomOut, SUPPORTED_ROM } from "./rom-check";
+import { headerProblem, NOT_CLEAN, Pieces, type RomOut, SUPPORTED_ROM, WRONG_SIZE } from "./rom-check";
 
 const worker = self as unknown as Worker;
 
@@ -117,7 +117,7 @@ async function romEntry(file: File): Promise<Entry | null> {
 async function fromZip(file: File): Promise<RomOut> {
   const entry = await romEntry(file);
   if (!entry) return { ok: false, reason: "That zip has no .nds file inside." };
-  if (entry.originalSize !== SUPPORTED_ROM.size) return { ok: false, reason: NOT_CLEAN };
+  if (entry.originalSize !== SUPPORTED_ROM.size) return { ok: false, reason: WRONG_SIZE };
   if (entry.method !== 0 && entry.method !== 8) return { ok: false, reason: "That file couldn't be read." };
   const root = await navigator.storage.getDirectory();
   const handle = (await root.getFileHandle("rom.part", { create: true })) as WorkerFileHandle;

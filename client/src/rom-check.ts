@@ -41,6 +41,7 @@ export function headerProblem(head: Uint8Array): string | null {
     : `This ROM is ${code || "unknown"}. Only the USA version (YDQE) works for now.`;
 }
 
+export const WRONG_SIZE = "Wrong ROM size. Choose a full 256 MiB USA .nds file.";
 export const NOT_CLEAN = "This USA ROM isn't a clean dump (its checksum doesn't match).";
 
 /**
@@ -94,7 +95,7 @@ const hex = (buf: ArrayBuffer) =>
 export async function checkNds(file: File): Promise<RomOut> {
   const problem = headerProblem(new Uint8Array(await file.slice(0, 16).arrayBuffer()));
   if (problem) return { ok: false, reason: problem };
-  if (file.size !== SUPPORTED_ROM.size) return { ok: false, reason: NOT_CLEAN };
+  if (file.size !== SUPPORTED_ROM.size) return { ok: false, reason: WRONG_SIZE };
   const pieces = new Pieces();
   for (let at = 0; at < file.size; at += SUPPORTED_ROM.pieceSize) {
     await pieces.behind(1); // (reading and hashing side by side, a piece of each)
