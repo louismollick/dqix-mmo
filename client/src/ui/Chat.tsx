@@ -107,7 +107,7 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, over
     }
   }, [asking]);
   const [roster, setRoster] = useState<Roster>();
-  const [lines, setLines] = useState<Line[]>([]);
+  const [lines, setLines] = useState<(Line & { sequence: number })[]>([]);
   const [asks, setAsks] = useState<Ask[]>([]);
   const [page, setPage] = useState<"Nearby" | "Friends" | "Privacy">();
   const [safety, setSafety] = useState<Player>();
@@ -169,7 +169,8 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, over
           pendingCard.current = null;
         if (event.type === "notice" && expanded) setFeedback(event.text);
         if (event.type === "line" && event.scope === "whisper" && !text) setPicked(undefined);
-        setLines((all) => [...all.slice(-99), event]);
+        // Keep a pressed name or Safety button tied to its line as the log rolls over.
+        setLines((all) => [...all.slice(-99), { ...event, sequence: (all.at(-1)?.sequence ?? 0) + 1 }]);
         if ((touch || compact) && !open && (event.type !== "line" || event.from.id !== you)) {
           setUnread((n) => n + 1);
           setFresh((all) => [...all.slice(-1), event]);
@@ -671,8 +672,8 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, over
         aria-live="polite"
         className={`my-1 overflow-y-auto overscroll-none font-serif font-medium ${touch ? "max-h-[4.2em] leading-[1.4]" : `max-h-[min(9.5em,22vh)] ${OVER_GAME}`}`}
       >
-        {lines.map((line, i) => (
-          <ChatLine key={i} line={line} you={you} whisper={startWhisper} safety={setSafety} />
+        {lines.map((line) => (
+          <ChatLine key={line.sequence} line={line} you={you} whisper={startWhisper} safety={setSafety} />
         ))}
       </ol>
       <div className="typing flex items-center border-t-2 border-white/25 pt-1 focus-within:border-white/60">
