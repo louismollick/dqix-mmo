@@ -13,13 +13,15 @@ registerProcessor(
   class extends AudioWorkletProcessor {
     readonly #assets = noAssets();
     readonly #mixer = new Mixer(this.#assets);
-    #feed: MessagePort | undefined;
+    #feed: MessagePort | null | undefined;
 
     constructor() {
       super();
-      // The page first hands over the port that leads to `feed`.
-      this.port.onmessage = ({ data }: MessageEvent<MessagePort>) => {
+      // The page sends the feed port on startup and null on shutdown.
+      this.port.onmessage = ({ data }: MessageEvent<MessagePort | null>) => {
+        this.#feed?.close();
         this.#feed = data;
+        if (!data) return;
         data.onmessage = (event: MessageEvent<Delivery>) => this.#receive(event.data);
       };
     }
@@ -38,6 +40,10 @@ registerProcessor(
     }
 
     process(_: Float32Array[][], [output]: Float32Array[][]) {
+      if (this.#feed === null) {
+        this.port.postMessage(null);
+        return false;
+      }
       const [left, right] = output ?? [];
       if (left && right) this.#mixer.render(left, right);
       for (const part of this.#mixer.missingParts()) this.#feed?.postMessage(part);

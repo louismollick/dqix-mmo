@@ -13,7 +13,7 @@ export function Title({ file, onTables }: { file: Blob; onTables: (tables: Table
     const worker = new Worker(new URL("../game/title.ts", import.meta.url), { type: "module" });
     const { port1, port2 } = new MessageChannel();
     const sound = startSound(worklet, port2).catch(() => null);
-    const resume = () => void sound.then((ctx) => ctx?.resume()).catch(() => {});
+    const resume = () => void sound.then((output) => output?.context.resume()).catch(() => {});
     addEventListener("pointerdown", resume);
     addEventListener("keydown", resume);
     let stopped = false;
@@ -22,7 +22,7 @@ export function Title({ file, onTables }: { file: Blob; onTables: (tables: Table
       if (!("fps" in data)) return onTables(data);
       const { first, last, fps } = data;
       // A suspended phone must never let the picture run ahead of the sound.
-      const ctx = await sound;
+      const ctx = (await sound)?.context;
       const clock = () => ctx?.currentTime ?? performance.now() / 1000;
       const start = clock();
       let shown = first;
@@ -42,7 +42,7 @@ export function Title({ file, onTables }: { file: Blob; onTables: (tables: Table
       cancelAnimationFrame(animation);
       removeEventListener("pointerdown", resume);
       removeEventListener("keydown", resume);
-      void sound.then((ctx) => ctx?.close());
+      void sound.then((output) => output?.stop());
       worker.terminate();
     };
   }, [file, onTables]);
