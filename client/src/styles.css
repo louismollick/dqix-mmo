@@ -188,10 +188,10 @@
  * Below a full party (195px), make room for L beside the resting stick.
  * Keep the whole stick area and the stick under a moving thumb unchanged. */
 @media (max-height: 389px), (max-width: 389px) {
-  :is([data-touch-layout="field"], [data-touch-layout="menu"]) [data-button="l"] {
+  [data-touch-layout="field"] [data-button="l"] {
     bottom: calc(100% - 232px);
   }
-  :is([data-touch-layout="field"], [data-touch-layout="menu"]) .stick-rest {
+  [data-touch-layout="field"] .stick-rest {
     left: 70px;
     bottom: clamp(6px, 100dvmin - 286px, 48px);
     transform-origin: bottom left;
@@ -199,59 +199,48 @@
   }
 }
 
-@media (max-height: 540px), (max-width: 540px) {
-  /* The field menu has its cursor at the top and gold in the bottom eighth.
-   * Put chat and ? beside the minimap and lift the right thumb's buttons together. */
-  [data-touch-layout="menu"] .touch-chat {
-    left: auto;
-    right: calc(22vmin + 16px);
-    align-items: end;
-  }
-  [data-touch-layout="menu"] .touch-chat > div {
-    flex-direction: column;
-  }
-  [data-touch-layout="menu"] [data-button]:not([data-button="l"]) {
-    translate: 0 calc(22px - 15dvmin);
-  }
+/* The map keeps settling to the last field position under the menu. */
+[data-menu] :is(.minimap, .place, .reader-book) {
+  visibility: hidden;
+  transition: none;
+}
 
-  [data-touch-layout="menu"] [data-button="r"] {
-    bottom: 148px; /* clear of ? on short screens */
+/* Keep menu windows and the entire touch pad in separate rows. Resizing the
+ * canvas also keeps the renderer and its pointer coordinates in agreement. */
+:is([data-touch-layout="menu"], [data-touch-layout="pages"]):has(.touch-controls) {
+  &[data-menu] > canvas:first-child {
+    height: calc(100% - 64px);
   }
-
-  /* Two-page menus (Attributes, Equip, ...): use the strip under the pages. */
-  [data-touch-layout="pages"] .touch-controls {
+  .touch-controls {
+    top: auto;
+    height: 64px;
     display: flex;
     flex-direction: row-reverse;
-    align-items: end;
+    align-items: center;
     gap: 12px;
     padding: 0 16px;
+    overflow: hidden;
   }
-  [data-touch-layout="pages"] .touch-controls [data-button] {
+  .stick-area {
+    height: 100%;
+  }
+  .stick-rest {
+    left: 48px;
+    bottom: 50%;
+    transform: translateY(50%) scale(0.44);
+  }
+  [data-button] {
     position: relative; /* above the stick's touch area */
     inset: auto;
     width: 46px;
     height: 46px;
-    margin-bottom: calc(9dvmin - 23px);
   }
-  [data-touch-layout="pages"] [data-button="r"] {
+  [data-button="r"] {
     order: 1;
   }
-  [data-touch-layout="pages"] [data-button="l"] {
+  [data-button="l"] {
     order: 2;
     margin-right: auto;
-  }
-  [data-touch-layout="pages"] .stick-rest {
-    left: 48px;
-    bottom: 9dvmin;
-    transform: translateY(50%) scale(0.44);
-  }
-}
-
-/* On a short display the left edge of the field menu shares space with the party. */
-@media (max-height: 390px) and (max-width: 700px),
-  (pointer: coarse) and (max-width: 390px) and (max-height: 700px) {
-  [data-touch-layout="menu"] .hud-tl {
-    visibility: hidden;
   }
 }
 

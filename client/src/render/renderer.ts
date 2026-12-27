@@ -83,7 +83,7 @@ export class Renderer {
   showHud = false;
 
   private localText = false;
-  private waiting: { opener: string; windows: BattleWindows } | undefined;
+  private waiting: string | undefined;
   speech: Speech | undefined;
   listCursor: { second: boolean; x: number; y: number; to: number; toX: number } | undefined;
   private mapHero = 0;
@@ -286,11 +286,12 @@ export class Renderer {
     // Keep it covered until the window changes, even if its cursor blinks.
     if (present && !this.classic && (battle?.mode === "waiting" || this.waiting)) {
       const opener = JSON.stringify(plan.pieces.find((piece) => piece.from === "second")?.part);
-      if (opener && battle?.mode === "waiting") this.waiting = { opener, windows: battle };
-      else if (!battle && opener && this.waiting?.opener === opener) battle = this.waiting.windows;
-      else this.waiting = undefined;
+      if (battle?.mode === "waiting" || (!battle && opener && this.waiting === opener)) {
+        this.waiting = opener;
+        plan = { ...plan, pieces: plan.pieces.filter((piece) => piece.from !== "second") };
+      } else this.waiting = undefined;
     }
-    if (battle && !this.classic) {
+    if (battle && battle.mode !== "waiting" && !this.classic) {
       info = battle.picture;
       const pieces = plan.pieces.filter((piece) => piece.from !== "second");
       const bob = Math.round(3 * Math.sin(performance.now() * 0.003));

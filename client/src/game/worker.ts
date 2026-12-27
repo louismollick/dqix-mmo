@@ -81,6 +81,7 @@ export type ToPage =
       guestCard: boolean;
       skip: Opening | undefined;
       party: PartyVitals | null;
+      waitingLabel?: string | undefined;
       windows: Rect[];
       map: MapImage | null;
     }
@@ -591,6 +592,7 @@ class Game {
         dialogue: !!this.#dialogue.speech,
         skip: this.#skip,
         party,
+        waitingLabel: party?.waiting && this.#battle.waitingLabel(party.waiting.language),
         windows,
       } as const;
       const key = JSON.stringify(message);

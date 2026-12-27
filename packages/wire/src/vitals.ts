@@ -4,6 +4,8 @@ export type PartyVitals = {
   battle: boolean;
   /** Row choosing a battle command, or -1. */
   active: number;
+  /** Remote Heroes still choosing after our command, by object ID. */
+  waiting?: { mask: number; language: number };
 };
 
 export type MemberVitals = {

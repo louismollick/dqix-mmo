@@ -6,6 +6,7 @@ import { BUTTONS, Console, type Input, type Language, loadProgram, type Program 
 import { Party } from "./party.ts";
 import { shownBy } from "./picture.ts";
 import { hasQuickSave, SLOT, storable, summarize } from "./save.ts";
+import { readVitals } from "./vitals.ts";
 
 // Single-Hero saves from make-test-save, players 0..3. f0..f3 start
 // in Western Stornway and 1..3 at the inn. p1 starts in the field
@@ -315,6 +316,9 @@ withSaves(
     expect(party.suspend([1])).toBe(false);
     expect(party.suspend([0, 1, 2])).toBe(false);
     expect(party.canSuspend([0, 1])).toBe(true);
+    for (const [slot, { player, language }] of players.entries()) {
+      expect(readVitals(player)?.waiting).toEqual(slot === 2 ? { mask: 3, language } : undefined);
+    }
     expect(owner()).toBe(1);
     expect(party.suspend([0, 1])).toBe(true);
     expect(party.suspend([0, 1])).toBe(false);
@@ -325,6 +329,7 @@ withSaves(
       // Start the recording after the attack script's additional 96 ticks.
       for (let f = 0; f < 156; f++) run.frame([]);
       for (const player of run.players.values()) {
+        expect(readVitals(player)?.waiting).toBeUndefined();
         // Defend, the monster's attack and passive HP recovery. No other Hero action.
         expect(battle(player)).toEqual({
           owner: 2,

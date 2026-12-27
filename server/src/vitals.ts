@@ -13,7 +13,10 @@ export function heroSlot(view: DataView) {
 }
 
 /** The Enhanced status window. No party before a map loads, during field dialogue or mid-rebuild. */
-export function readVitals({ memory, view }: Console, includeDialogue = false): PartyVitals | null {
+export function readVitals(
+  { memory, view, receiveParty, game }: Console,
+  includeDialogue = false,
+): PartyVitals | null {
   const byte = (at: number) => view.getUint8(at);
   const half = (at: number) => view.getUint16(at, true);
   const word = (at: number) => view.getUint32(at, true);
@@ -34,11 +37,26 @@ export function readVitals({ memory, view }: Console, includeDialogue = false): 
 
   // PositionPartyMemberPanels expands the panel taking commands. The selected ID alone
   // would leave the cursor on the last member through the attacks and results.
+  const hero = heroSlot(view);
   let choosing = -1;
+  let mask = 0;
   if (battle && !talking) {
+    // The original command panels mark remote Heroes as waiting until
+    // their input arrives. Only show this after our own seat has finished.
+    const done = (id: number) => word(battle + 0x54f4 + 4 * id);
+    const setup =
+      receiveParty &&
+      word(battle + 0xea8) === 7 &&
+      word(battle + 0xeac) === 4 &&
+      hero < 4 &&
+      done(hero) &&
+      pointer(battle + 0x2a0, 0x35);
+    const participants = setup ? byte(setup + 0x34) : 0;
     for (let i = 0; i < 4; i++) {
       const panel = battle + 0x3760 + 0x958 + i * 0x448;
-      if (byte(panel + 0x24) & 4) choosing = word(panel + 0x4c);
+      const id = word(panel + 0x4c);
+      if (byte(panel + 0x24) & 4) choosing = id;
+      if (id < 4 && participants & (1 << id) && !byte(panel + 0x87) && !done(id)) mask |= 1 << id;
     }
   }
 
@@ -51,7 +69,6 @@ export function readVitals({ memory, view }: Console, includeDialogue = false): 
     records[id] = at;
   }
 
-  const hero = heroSlot(view);
   const members: MemberVitals[] = [];
   for (let i = 0; i < count; i++) {
     const id = byte(ORDER + i);
@@ -79,5 +96,10 @@ export function readVitals({ memory, view }: Console, includeDialogue = false): 
     members.push({ id, hero: id === hero, name, vocation, level, hp, hpMax, mp, mpMax });
   }
   if (!members.some((m) => m.hero)) return null;
-  return { members, battle: !!battle, active: members.findIndex((m) => m.id === choosing) };
+  return {
+    members,
+    battle: !!battle,
+    active: members.findIndex((m) => m.id === choosing),
+    ...(mask && { waiting: { mask, language: word(game.gInput.value + 28) } }),
+  };
 }
