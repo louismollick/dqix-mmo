@@ -56,6 +56,7 @@ export type ChatEvent =
   | (Extract<SocialEvent, { type: "card" }> & { tables: Tables });
 
 export type ToPage =
+  | { type: "leaveCreation" }
   | { type: "reader"; lines: ReturnType<Renderer["readerText"]> }
   | { type: "portrait"; url: string }
   | { type: "social"; event: ChatEvent }
@@ -160,6 +161,11 @@ class Game {
     this.#socket.binaryType = "arraybuffer";
     this.#socket.onopen = () => this.send({ type: "online" });
     let tables: Tables | undefined;
+    const creationNotice = (name = false) =>
+      page.postMessage({
+        type: "social",
+        event: { type: "notice", text: name ? "Choose another name." : "Couldn’t create this Hero." },
+      });
     this.#socket.onmessage = ({ data }: MessageEvent<ArrayBuffer | string>) => {
       if (typeof data !== "string") {
         if (this.#socket.readyState !== WebSocket.OPEN) return;
@@ -177,13 +183,23 @@ class Game {
       if (event.type === "creation") {
         const font = fonts[0];
         if (!font) throw Error("Missing character font");
-        this.#creator = new Creator(event, art, rom, font, this.#renderer, this.#play, (action) => {
-          pending = action;
-          page.postMessage({ type: "pending", action });
-          this.send(action);
-        });
+        this.#creator = new Creator(
+          event,
+          art,
+          rom,
+          font,
+          this.#renderer,
+          this.#play,
+          (action) => {
+            pending = action;
+            page.postMessage({ type: "pending", action });
+            this.send(action);
+          },
+          () => page.postMessage({ type: "leaveCreation" }),
+        );
         if (pending?.revision === event.revision) this.#creator.retry(pending);
         else if (pending) {
+          creationNotice();
           page.postMessage({ type: "pending", action: null });
           pending = undefined;
         }
@@ -204,15 +220,10 @@ class Game {
         if (pending?.id !== event.id) return;
         page.postMessage({ type: "pending", action: null });
         pending = undefined;
-        if (event.reason) {
+        if (event.reason === "stale") this.#socket.close(4000, "Creation state changed");
+        else if (event.reason) {
           this.#creator?.refused();
-          page.postMessage({
-            type: "social",
-            event: {
-              type: "notice",
-              text: event.reason === "name" ? "Choose another name." : "Couldn’t create this Hero.",
-            },
-          });
+          creationNotice(event.reason === "name");
         }
         return;
       }

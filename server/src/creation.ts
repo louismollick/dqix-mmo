@@ -1,6 +1,6 @@
 import { readFont } from "@dqix/rom/glyph";
 import { type Appearance, type CreateHero, type CreationKey, choices } from "@dqix/wire/messages";
-import type { Console } from "./console.ts";
+import { Console, type Program } from "./console.ts";
 
 // Only overlay 21 owns a new Hero. Its menu is shared with the inn, which
 // must never accept this action. The original party record owns every field.
@@ -10,10 +10,25 @@ export function creating(c: Console) {
 }
 
 export const fields = Object.keys(choices) as (keyof Appearance)[];
+// Yield between frames so hidden scene playback shares the event loop
+// with live games. Leave room in the 2 ms budget for the next frame.
+export function slices(active = () => true) {
+  let until = performance.now() + 1.1;
+  return async (force = false) => {
+    if (!force && performance.now() < until) return;
+    await new Promise<void>((resume) => setImmediate(resume));
+    if (!active()) throw Error("cancelled");
+    until = performance.now() + 1.1;
+  };
+}
+
 export class Creation {
   readonly menu: number;
   readonly member: number;
-  constructor(readonly c: Console) {
+  constructor(
+    readonly c: Console,
+    readonly pause = slices(),
+  ) {
     const scene = this.word(STATE);
     this.menu = this.word(scene + 0x40);
     this.member = this.word(scene + 0xb4);
@@ -75,15 +90,38 @@ export class Creation {
       };
     });
   }
-  press(buttons: number, frames: number, touch?: { x: number; y: number }) {
-    for (let i = 0; i < frames; i++) this.c.frame(i < 2 ? { buttons, touch } : { buttons: 0 });
+  // The keyboard has a separate cursor grid for each layout. Use indices
+  // into the same list of keys that touch input uses.
+  keyboards() {
+    const list = this.word(this.keyboard + 4);
+    const { view } = this.c;
+    const ids = new Map<number, number>();
+    for (let i = 0; i < view.getUint16(list + 6, true); i++)
+      ids.set(view.getInt16(this.word(list) + 20 * i + 16, true), i);
+    return Array.from({ length: view.getUint16(list + 14, true) }, (_, i) => {
+      const grid = this.word(list + 8) + 8 * i;
+      const cols = view.getUint8(grid + 1);
+      const rows = Array.from({ length: view.getUint8(grid + 2) }, (_, y) =>
+        Array.from({ length: cols }, (_, x) => {
+          const id = view.getInt16(this.word(grid + 4) + 2 * (y * cols + x), true);
+          return id < 0 ? id : (ids.get(id) ?? -1);
+        }),
+      );
+      return { layout: view.getUint8(grid), rows };
+    });
   }
-  pick(index: number) {
+  async press(buttons: number, frames: number, touch?: { x: number; y: number }) {
+    for (let i = 0; i < frames; i++) {
+      await this.pause();
+      this.c.frame(i < 2 ? { buttons, touch } : { buttons: 0 });
+    }
+  }
+  async pick(index: number) {
     const { x, y, dx, dy, cols } = this.grid;
-    this.press(0, 8, { x: x + 4 + (index % cols) * dx, y: y + 4 + Math.floor(index / cols) * dy });
+    await this.press(0, 8, { x: x + 4 + (index % cols) * dx, y: y + 4 + Math.floor(index / cols) * dy });
   }
   // Activate real keyboard keys, including the original width check.
-  type(name: number[]) {
+  async type(name: number[]) {
     const keys = this.keys();
     for (const id of name) {
       const key = keys.find((k) => !k.action && (k.glyph === id || k.upper === id));
@@ -91,7 +129,7 @@ export class Creation {
       const layout = key.layout === 3 ? (key.glyph === id ? 1 : 2) : key.layout;
       // Caps lock is only present on the alphabet page.
       if (layout === 2 && this.c.view.getUint8(this.keyboard + 30) > 2)
-        this.press(
+        await this.press(
           0,
           6,
           keys.find((k) => k.action === 3),
@@ -101,28 +139,61 @@ export class Creation {
           (k) => k.action === (layout === 1 ? 3 : layout === 2 ? 1 : layout === 4 ? 4 : 7),
         );
         if (!tab) return false;
-        this.press(0, 6, tab);
+        await this.press(0, 6, tab);
       }
-      this.press(0, 6, key);
+      await this.press(0, 6, key);
     }
     return true;
   }
 }
 
-// Stop at the start of the reveal so the player still sees the animation.
+// Instantiating WebAssembly takes longer than a game tick on some hosts.
+// Reserve a single private console at startup and queue confirmations on it.
+// Discard a trapped instance instead of trying to restore it.
+const spares = new WeakMap<Program, Promise<Console | undefined>>();
+export function prepareCreation(program: Program) {
+  if (!spares.has(program)) spares.set(program, Promise.resolve(new Console(program, { bootTime: 0 })));
+}
+
 export async function finishCreation(source: Console, action: CreateHero, active: () => boolean) {
   if (!creating(source)) return;
-  const c = source.copy();
-  const menu = new Creation(c);
-  menu.press(0, 60);
-  for (const [i, field] of fields.entries()) {
-    await new Promise<void>((resolve) => setImmediate(resolve));
-    if (!active() || menu.step !== i + 1) return;
-    menu.pick(action[field]);
-    menu.press(1, 36);
+  const program = source.models.program;
+  const previous = spares.get(program);
+  const next = Promise.withResolvers<Console | undefined>();
+  spares.set(program, next.promise);
+  const c = await previous;
+  try {
+    if (!active()) {
+      next.resolve(c);
+      return;
+    }
+    const copy = c ?? new Console(program, { bootTime: 0 });
+    const result = await complete(source, copy, action, active);
+    next.resolve(copy);
+    return result;
+  } catch (e) {
+    next.resolve(undefined);
+    throw e;
   }
-  if (menu.step !== 8 || !menu.type(action.name)) return;
-  menu.press(8, 10);
+}
+
+// Stop at the start of the reveal so the player still sees the animation.
+async function complete(source: Console, c: Console, action: CreateHero, active: () => boolean) {
+  const state = source.state();
+  const pause = slices();
+  await pause(true);
+  c.restore(state);
+  await pause(true);
+  const menu = new Creation(c, pause);
+  await menu.press(0, 60);
+  for (const [i, field] of fields.entries()) {
+    if (!active() || menu.step !== i + 1) return;
+    await menu.pick(action[field]);
+    await menu.press(1, 36);
+  }
+  if (menu.step !== 8) return;
+  if (!(await menu.type(action.name))) return "name";
+  await menu.press(8, 10);
   const { gender, body, face, hair, hairColour, skin, eyes } = action;
   const at = menu.member + 0x488;
   const packed = Buffer.from(c.memory.slice(at, at + 28));
@@ -145,14 +216,15 @@ export async function finishCreation(source: Console, action: CreateHero, active
   const text = action.name.map((id) => font[id]?.code).join("");
   const name = Buffer.from(`${text}\0`, "latin1");
   const matches = () => name.equals(c.memory.subarray(menu.member + 0x3c, menu.member + 0x3c + name.length));
-  if (!matches()) return;
-  menu.press(1, 4);
+  if (!matches()) return "name";
+  await menu.press(1, 4);
+  if (!matches()) return "name";
   if (
     !c.memory[STATE + 0x63d4] ||
-    !matches() ||
     !packed.equals(c.memory.subarray(at, at + 28)) ||
     c.saveWrites !== source.saveWrites
   )
     return;
+  await menu.pause(true);
   return { state: c.state(), name: text };
 }

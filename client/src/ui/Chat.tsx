@@ -372,6 +372,11 @@ export function Chat({ hero, send, subscribe, compact, asking, hud, cardRef }: P
         {overlays}
         <div className="chat absolute bottom-2 left-2 z-10 flex max-w-[38vw] flex-col items-start gap-1">
           {proceed}
+          {hud?.creating && fresh.length > 0 && (
+            <ol className={`text-sm ${OVER_GAME}`} aria-live="polite">
+              {fresh.map((line, i) => line.type === "notice" && <ChatLine key={i} line={line} you={you} />)}
+            </ol>
+          )}
           <button
             type="button"
             className={`text-sm font-bold ${OVER_GAME} ${count ? "text-gold" : "text-white"}`}

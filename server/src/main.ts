@@ -8,7 +8,7 @@ import { Accounts, externalDatabase, openDatabase, SESSION_SECONDS } from "./acc
 import { Clerk } from "./clerk.ts";
 import { announcement, type MapFirst, readCollection, registry } from "./collection.ts";
 import { type Language, loadProgram, type Program } from "./console.ts";
-import { creationScreen } from "./creation-screen.ts";
+import { creationScreens } from "./creation-screen.ts";
 import { Game, resetIncompatibleGames } from "./game.ts";
 import { FieldModels } from "./ghost.ts";
 import { Controls, parseMessage } from "./input.ts";
@@ -79,6 +79,7 @@ export function start(
   if (options.origin !== login?.origin) throw new Error("Authentication origin mismatch");
   if (externalDatabase(accounts.db) !== !!login) throw new Error("Wrong sign-in mode for database");
   resetIncompatibleGames(accounts.db, program.version);
+  const screens = creationScreens(program);
   const art = program.art;
   const tables = treasureTables(program.rom);
   const sockets = new Map<string, Socket>();
@@ -285,7 +286,7 @@ export function start(
           if (revision) {
             socket.data.creating = true;
             socket.data.controls.release();
-            const sheet = await creationScreen(socket.data.game.console);
+            const sheet = await screens.get(socket.data.game.console);
             if (active())
               socket.send(
                 JSON.stringify({ type: "creation", revision, ...sheet } satisfies CreationScreen),
@@ -538,6 +539,7 @@ export function start(
   return {
     url: server.url,
     async stop() {
+      screens.stop();
       clearTimeout(timer);
       await server.stop(true);
       wal?.postMessage("stop");

@@ -6,7 +6,7 @@ import { Encoder } from "@dqix/wire/stream";
 import { readSnapshot, writeSnapshot } from "./checkpoint.ts";
 import { readCollection, recordProgress } from "./collection.ts";
 import { BUTTONS, Console, type Guest, type Input, type Language, type Program } from "./console.ts";
-import { creating, finishCreation } from "./creation.ts";
+import { creating, finishCreation, slices } from "./creation.ts";
 import { validCreation } from "./input.ts";
 import { shownBy } from "./picture.ts";
 import { hasAdventureLog, hasQuickSave, resumeSlot, SLOT, storable, summarize } from "./save.ts";
@@ -50,11 +50,11 @@ export function resetIncompatibleGames(db: Database, version: string) {
 type Change = { frame: number; pressed: string };
 
 /** Advance the title's first choice. Stop before any input can edit the Hero. */
-async function boot(game: Console, pause: () => Promise<void>) {
+export async function boot(game: Console, pause: () => Promise<void>) {
   let menu = false;
   for (let i = 0; i < 2400; i++) {
+    await pause();
     game.frame({ buttons: i % 24 < 4 ? BUTTONS.a : 0 });
-    if (i % 32 === 0) await pause();
     if (i < 120) continue;
     if (game.memory[0x01ffd366] === 21) return; // character creation
     if (game.memory[0x02109da4] === 1) menu = true;
@@ -156,19 +156,26 @@ export class Game {
     });
     const session = new Game(db, game, hero, save);
     if (!record) {
-      await boot(game, pause);
+      await boot(game, slices(active));
       let restoredName: string | undefined;
       if (pending) {
-        const action: CreateHero = JSON.parse(pending.request);
-        const replayed = validCreation(action) && (await finishCreation(game, action, active));
-        if (!replayed || !active()) throw new Error("Cannot restore created Hero");
-        game.restore(replayed.state);
-        restoredName = replayed.name;
+        try {
+          const action: unknown = JSON.parse(pending.request);
+          if (!validCreation(action, true)) throw Error("Invalid stored choices");
+          const replayed = await finishCreation(game, action, active);
+          if (!replayed || replayed === "name") throw Error("Scene rejected stored choices");
+          game.restore(replayed.state);
+          restoredName = replayed.name;
+        } catch {
+          if (active()) console.error("Could not replay stored creation. Returning Hero to creation.", hero);
+        }
+        if (!active()) throw new Error("cancelled");
       }
       db.transaction(() => {
         db.query("INSERT INTO games VALUES (?,?,0,0,?)").run(hero, program.version, session.#pressed);
         session.#snapshot(game.state());
         if (restoredName) session.#createdProfile(restoredName);
+        else if (pending) db.query("DELETE FROM creations WHERE hero=?").run(hero);
         // A carried-over book predates our list of exchanges. Remember
         // its guests before the player can dismiss one at the desk.
         const slot = save && resumeSlot(save);
@@ -251,7 +258,8 @@ export class Game {
 
   get creationRevision() {
     if (!creating(this.console)) return undefined;
-    // One opening per Hero and build, including a reconnect before commit.
+    // Stable across reconnects only because creation happens once per Hero.
+    // Later actions need a revision that changes with the state chosen from.
     return createHash("sha256")
       .update(this.hero)
       .update(this.console.models.program.version)
@@ -275,10 +283,14 @@ export class Game {
     if (previous || !active() || this.creationRevision !== action.revision)
       return { ...reply, reason: "stale" };
     const frame = this.frame;
-    const result = await finishCreation(this.console, action, active);
+    const result = await finishCreation(this.console, action, active).catch(() => undefined);
     if (!active() || frame !== this.frame || receipt())
       return receipt()?.id === action.id ? reply : { ...reply, reason: "stale" };
-    if (!result) return { ...reply, reason: "name" };
+    if (result === "name") return { ...reply, reason: "name" };
+    if (!result) {
+      console.error("Could not complete the creation scene", this.hero);
+      return { ...reply, reason: "failed" };
+    }
     this.#commitScene(result.state, () => {
       const language = this.console.view.getUint32(this.console.game.gInput.value + 28, true);
       this.db

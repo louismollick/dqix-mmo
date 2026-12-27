@@ -15,7 +15,8 @@ function target(value: unknown): Target | undefined {
     return { name: value.name.trim() };
 }
 
-export function validCreation(value: object): value is CreateHero {
+export function validCreation(value: unknown, stored = false): value is CreateHero {
+  if (!value || typeof value !== "object") return false;
   const fields: Record<string, unknown> = { ...value };
   const { name, revision, id } = fields;
   return (
@@ -24,7 +25,7 @@ export function validCreation(value: object): value is CreateHero {
     /^[a-zA-Z0-9_-]{1,64}$/.test(id) &&
     typeof revision === "string" &&
     revision.length === 36 &&
-    Object.keys(fields).length === Object.keys(choices).length + 4 &&
+    (stored || Object.keys(fields).length === Object.keys(choices).length + 4) &&
     Object.entries(choices).every(([key, count]) => integer(fields[key], count)) &&
     Array.isArray(name) &&
     name.length > 0 &&

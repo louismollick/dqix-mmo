@@ -463,7 +463,8 @@ export class Console {
       this.memory.set(state.subarray(from + 4, from + 4 + PIECE), view.getUint32(from, true));
     }
     this.#slot = view.getUint32(4, true);
-    this.#next = "frame";
+    // A snapshot taken before the very first frame has no suspended call.
+    this.#next = this.#slot ? "frame" : { slot: this.#slotOf(MAIN_CONTEXT), isNew: true };
   }
 
   // On the ARM Linux host, scanning untouched Wasm pages repeatedly is

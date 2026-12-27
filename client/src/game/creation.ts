@@ -14,6 +14,7 @@ import { TextureReader } from "@dqix/wire/textures";
 import type { ShownLetter } from "../render/flat.ts";
 import type { GameFont } from "../render/fonts.ts";
 import type { Renderer } from "../render/renderer.ts";
+import { moveCursor } from "./creation-cursor.ts";
 import { type Options, preview } from "./creation-model.ts";
 
 function item<T>(values: readonly T[], index: number) {
@@ -55,6 +56,7 @@ export class Creator {
     private renderer: Renderer,
     private play: (messages: CreationScreen["music"]) => void,
     private send: (action: CreateHero) => void,
+    private exit: () => void,
   ) {
     this.#textures = new TextureReader(art);
     const metrics = view(rom.file("data/pack_lv5/fi_s7.bin"));
@@ -71,7 +73,7 @@ export class Creator {
         );
       }),
     );
-    this.#key = this.keys.find((k) => k.x === 32 && k.y === 64) ?? item(this.keys, 0);
+    this.#key = this.firstKey();
     this.play(sheet.music);
     this.refresh();
   }
@@ -81,10 +83,18 @@ export class Creator {
   private get keys() {
     return this.sheet.keys.filter((k) => k.layout & this.#layout);
   }
+  private firstKey() {
+    return this.keys.find((k) => k.x === 32 && k.y === 64) ?? item(this.keys, 0);
+  }
   private get grid() {
     return item(item(this.sheet.pages, this.#gender).steps, this.#step).grid;
   }
   private go(step: number) {
+    if (step === 7 && this.#step !== 8) {
+      this.#layout = 1;
+      this.#shift = false;
+      this.#key = this.firstKey();
+    }
     this.#step = step;
     this.#tab = -1;
     this.#no = false;
@@ -143,6 +153,7 @@ export class Creator {
     const dx = edge & 16 ? 1 : edge & 32 ? -1 : 0,
       dy = edge & 128 ? 1 : edge & 64 ? -1 : 0;
     let confirm = yes || back || !!tap;
+    if (back && this.#step === 0) return this.exit();
     if (this.#step === 8) {
       if (back) this.go(7);
       else if (tap || yes || edge & 1024) {
@@ -169,12 +180,23 @@ export class Creator {
       } else if (dy) this.#no = !this.#no;
     } else if (tap && inside(tap, 120, 8, 128, 16)) {
       const tab = Math.floor((tap.x - 120) / 16);
-      if (tab <= this.draft.furthest) this.go(tab);
+      if (tab <= this.draft.furthest && tab !== this.#step) this.go(tab);
+    } else if ((dx || dy) && !tap && !back && !yes) {
+      const field = fields[this.#step];
+      const grid = field
+        ? { cols: this.grid.cols, count: choices[field] }
+        : this.sheet.keyboards.find((k) => k.layout & this.#layout)?.rows;
+      if (!grid) throw Error("Missing cursor grid");
+      const key = field ? this.draft.choice[field] : this.sheet.keys.indexOf(this.#key);
+      const next = moveCursor(grid, key, this.#tab, this.#step, this.draft.furthest, dx, dy);
+      this.#tab = next.tab;
+      if (!field) this.#key = item(this.sheet.keys, next.key);
+      else if (field === "gender") this.#gender = next.key;
+      else this.draft.choice[field] = next.key;
     } else if (this.#tab >= 0 && !tap) {
-      if (back) this.go(Math.max(0, this.#step - 1));
-      else if (yes) this.go(this.#tab);
-      else if (dy > 0) this.#tab = -1;
-      else this.#tab = Math.max(0, Math.min(this.draft.furthest, this.#tab + dx));
+      if (back && this.#step === 7 && this.draft.name.length) this.draft.name.pop();
+      else if (back) this.go(this.#step - 1);
+      else if (yes && this.#step !== this.#tab) this.go(this.#tab);
     } else if (this.#step === 7) {
       if (back) {
         if (!this.draft.name.length || tap) this.go(6);
@@ -184,34 +206,27 @@ export class Creator {
         confirm = true;
       } else if (edge & 8 || (yes && tap)) {
         if (this.draft.name.length) this.go(8);
-      } else if (dx || dy) this.moveKey(dx, dy);
-      else if (yes || tap) {
+      } else if (yes || tap) {
         const key = tap ? this.keys.find((k) => inside(tap, k.x, k.y, k.width, 16)) : this.#key;
         if (!key) return;
         this.#key = key;
         this.type(key);
       } else return;
     } else {
-      const field = item(fields, this.#step);
-      const { x, y, width, height, cols, dx: sx, dy: sy } = this.grid;
-      const count = choices[field];
-      const index = this.draft.choice[field];
-      let pick = index;
-      if (back) this.go(Math.max(0, this.#step - 1));
+      if (back) this.go(this.#step - 1);
       else if (yes) this.go(this.#step + 1);
       else if (tap) {
         this.#tab = -1;
-        pick =
-          Array.from({ length: count }, (_, i) => i).find((i) =>
-            inside(tap, x + (i % cols) * sx, y + Math.floor(i / cols) * sy, width, height),
-          ) ?? -1;
-        if (pick < 0) return;
+        const field = item(fields, this.#step);
+        const { x, y, width, height, cols, dx: sx, dy: sy } = this.grid;
+        const pick = Array.from({ length: choices[field] }, (_, i) => i).find((i) =>
+          inside(tap, x + (i % cols) * sx, y + Math.floor(i / cols) * sy, width, height),
+        );
+        if (pick === undefined) return;
+        if (field === "gender") this.#gender = pick;
+        else this.draft.choice[field] = pick;
         confirm = false;
-      } else if (dy < 0 && index < cols) this.#tab = this.#step;
-      else if (dx) pick = index - (index % cols) + (((index % cols) + dx + cols) % cols);
-      else if (dy) pick = (index + dy * cols + count) % count;
-      if (field === "gender") this.#gender = pick;
-      else this.draft.choice[field] = pick;
+      }
     }
     this.play(confirm ? this.sheet.confirm : this.sheet.cursor);
     this.refresh();
@@ -275,22 +290,6 @@ export class Creator {
           if (next.length === 8) this.#key = this.keys.find((k) => k.action === 6) ?? key;
         }
       }
-    }
-  }
-
-  private moveKey(dx: number, dy: number) {
-    const key = this.#key;
-    const centre = (k: CreationKey) => k.x + k.width / 2;
-    const row = this.keys.filter((k) => k.y === key.y).sort((a, b) => a.x - b.x);
-    if (dx) this.#key = item(row, (row.indexOf(key) + dx + row.length) % row.length);
-    else {
-      const next = this.keys
-        .filter((k) => (k.y - key.y) * dy > 0)
-        .sort(
-          (a, b) => (a.y - b.y) * dy || Math.abs(centre(a) - centre(key)) - Math.abs(centre(b) - centre(key)),
-        )[0];
-      if (next) this.#key = next;
-      else if (dy < 0) this.#tab = 7;
     }
   }
 

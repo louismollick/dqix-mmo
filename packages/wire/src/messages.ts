@@ -30,7 +30,11 @@ export type CreateHero = Appearance & {
   /** Small ROM font glyph indices, in keyboard order. */
   name: number[];
 };
-export type ActionReply = { type: "actionReply"; id: string; reason?: "invalid" | "stale" | "name" };
+export type ActionReply = {
+  type: "actionReply";
+  id: string;
+  reason?: "invalid" | "stale" | "name" | "failed";
+};
 
 export type CreationKey = {
   x: number;
@@ -46,6 +50,8 @@ export type CreationScreen = {
   type: "creation";
   revision: string;
   keys: CreationKey[];
+  /** Logical D-pad columns. Gaps point to the left (-1) or right (-2). */
+  keyboards: { layout: number; rows: number[][] }[];
   namesMember: number;
   limit: number;
   cursor: SoundMessage[];

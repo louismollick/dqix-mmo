@@ -120,6 +120,7 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
     const translation = typeof bootLanguage === "string" ? bootLanguage.slice(5) : null;
     const game = play(canvas, rom, url.href, translation, (m) => {
       if (closed) return;
+      if (m.type === "leaveCreation") return exit();
       if (m.type === "reader") reader.update(m.lines);
       if (m.type === "portrait") {
         remember(`portrait:${hero}`, m.url);

@@ -5,10 +5,11 @@ import { join } from "node:path";
 import { ArtReader } from "@dqix/wire/art";
 import { type CreateHero, choices } from "@dqix/wire/messages";
 import { Decoder, Encoder } from "@dqix/wire/stream";
+import { moveCursor } from "../../client/src/game/creation-cursor.ts";
 import { Accounts, openDatabase } from "../src/accounts.ts";
 import { BUTTONS, type Console, loadProgram } from "../src/console.ts";
 import { Creation, fields, finishCreation } from "../src/creation.ts";
-import { creationScreen } from "../src/creation-screen.ts";
+import { creationScreens } from "../src/creation-screen.ts";
 import { Game, resetIncompatibleGames } from "../src/game.ts";
 import { Controls, parseMessage } from "../src/input.ts";
 import { shownBy } from "../src/picture.ts";
@@ -261,6 +262,9 @@ test.skipIf(!DQIX_ROM)(
       expect(await reopened.createHero(action, active)).toEqual(accepted);
       expect(reopened.frame).toBe(1);
       const version = "ab".repeat(32);
+      const extended = { ...action, oldField: true };
+      expect(parseMessage(JSON.stringify(extended))?.type).toBe("invalidAction");
+      db.query("UPDATE creations SET request=?").run(JSON.stringify(extended));
       resetIncompatibleGames(db, version);
       expect(accounts.list(id)[0]?.summary?.name).toBe("rune");
       const fresh = await Game.open(db, { ...program, version }, slot.id, null);
@@ -801,6 +805,7 @@ test.skipIf(!DQIX_ROM)(
   "every creation option matches D-pad play in each language",
   async () => {
     const program = loadProgram(DQIX_ROM);
+    const screens = creationScreens(program);
     const db = openDatabase(":memory:");
     try {
       const accounts = new Accounts(db);
@@ -815,19 +820,19 @@ test.skipIf(!DQIX_ROM)(
           created = source.copy();
         // Prove the browser's keyboard can drive every advertised glyph
         // through the original keyboard, including layout changes.
-        const sheet = await creationScreen(source);
+        const sheet = await screens.get(source);
         const keyboard = new Creation(reference);
-        keyboard.press(0, 70);
-        for (const _ of fields) keyboard.press(BUTTONS.a, 60);
+        await keyboard.press(0, 70);
+        for (const _ of fields) await keyboard.press(BUTTONS.a, 60);
         const font = keyboard.font;
         const glyphs = new Set(sheet.keys.flatMap((k) => [k.glyph, k.upper]).filter((id) => id >= 0));
         expect(glyphs.size).toBe(154);
         for (const glyph of glyphs) {
-          expect(keyboard.type([glyph])).toBe(true);
+          expect(await keyboard.type([glyph])).toBe(true);
           const at = keyboard.word(keyboard.keyboard + 8);
           const end = reference.memory.indexOf(0, at);
           expect(font[glyph]?.code).toBe(Buffer.from(reference.memory.subarray(at, end)).toString("latin1"));
-          keyboard.press(BUTTONS.b, 8);
+          await keyboard.press(BUTTONS.b, 8);
         }
         // Vary the combinations too. Both genders cover every option on every page.
         for (const gender of [0, 1])
@@ -846,23 +851,24 @@ test.skipIf(!DQIX_ROM)(
               name: [6],
             };
             const result = await finishCreation(source, action, () => true);
-            if (!result) throw Error("Refused creation");
+            if (!result || result === "name") throw Error("Refused creation");
             created.restore(result.state);
             reference.restore(initial);
             const menu = new Creation(reference);
-            menu.press(0, 100);
+            await menu.press(0, 100);
             for (const field of fields) {
               const from = menu.appearance[field],
                 to = action[field],
                 { cols } = menu.grid;
-              if (Math.floor(from / cols) !== Math.floor(to / cols)) menu.press(to >= cols ? 128 : 64, 10);
-              for (let i = 0; i < ((to % cols) - (from % cols) + cols) % cols; i++) menu.press(16, 10);
+              if (Math.floor(from / cols) !== Math.floor(to / cols))
+                await menu.press(to >= cols ? 128 : 64, 10);
+              for (let i = 0; i < ((to % cols) - (from % cols) + cols) % cols; i++) await menu.press(16, 10);
               expect(menu.appearance[field]).toBe(to);
-              menu.press(1, 60);
+              await menu.press(1, 60);
             }
-            menu.press(1, 20);
-            menu.press(8, 20);
-            menu.press(1, 4);
+            await menu.press(1, 20);
+            await menu.press(8, 20);
+            await menu.press(1, 4);
             // Align by story event, not time spent choosing. Compare all 572 bytes
             // of the save writer's Hero record without publishing an early save.
             function record(c: Console) {
@@ -879,8 +885,109 @@ test.skipIf(!DQIX_ROM)(
         accounts.remove(id, hero);
       }
     } finally {
+      screens.stop();
       db.close();
     }
   },
   120000,
+);
+
+test.skipIf(!DQIX_ROM)(
+  "an unreadable creation request leaves the Hero free to start over",
+  async () => {
+    const db = openDatabase(":memory:");
+    try {
+      const program = loadProgram(DQIX_ROM);
+      const accounts = new Accounts(db);
+      const hero = accounts.create(accounts.provision().id)?.id;
+      if (!hero) throw Error("Missing Hero");
+      db.query("INSERT INTO creations VALUES (?,?,?,?,?)").run(hero, "old", "{", 1, "test");
+      const game = await Game.open(db, program, hero, null);
+      expect(db.query("SELECT * FROM creations").get()).toBeNull();
+      const action: CreateHero = {
+        ...new Creation(game.console).appearance,
+        type: "createHero",
+        id: "next",
+        revision: game.creationRevision ?? "",
+        name: [6],
+      };
+      expect((await game.createHero({ ...action, name: [255] }, () => true)).reason).toBe("name");
+      // A scene on the wrong page should never blame the player's name.
+      const start = game.console.state();
+      const menu = new Creation(game.console);
+      await menu.press(0, 70);
+      await menu.press(BUTTONS.a, 60);
+      expect((await game.createHero(action, () => true)).reason).toBe("failed");
+      game.console.restore(start);
+      expect((await game.createHero(action, () => true)).reason).toBeUndefined();
+    } finally {
+      db.close();
+    }
+  },
+  20000,
+);
+
+test.skipIf(!DQIX_ROM)(
+  "random creation cursor moves match the scene on every grid, keyboard and page tab",
+  async () => {
+    const db = openDatabase(":memory:");
+    try {
+      const program = loadProgram(DQIX_ROM);
+      const accounts = new Accounts(db);
+      const hero = accounts.create(accounts.provision().id)?.id;
+      if (!hero) throw Error("Missing Hero");
+      const { console: c } = await Game.open(db, program, hero, null);
+      const menu = new Creation(c);
+      await menu.press(0, 70);
+      const initial = c.state();
+      await menu.press(BUTTONS.b, 36);
+      expect(c.memory[0x01ffd366]).toBe(20);
+      c.restore(initial);
+      let seed = 312;
+      const directions = [BUTTONS.up, BUTTONS.down, BUTTONS.left, BUTTONS.right];
+      const keys = menu.keys();
+      async function walk(grid: Parameters<typeof moveCursor>[0], key: number, length: number) {
+        let tab = -1;
+        const page = Number(menu.step) - 1;
+        for (let i = 0; i < length || tab >= 0; i++) {
+          seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+          const button = i >= length ? BUTTONS.down : directions[seed >>> 30];
+          if (!button) throw Error("Missing direction");
+          const dx = Number(button === BUTTONS.right) - Number(button === BUTTONS.left);
+          const dy = Number(button === BUTTONS.down) - Number(button === BUTTONS.up);
+          ({ key, tab } = moveCursor(grid, key, tab, page, page, dx, dy));
+          await menu.press(button, 10);
+          const { x, y, cols, dx: sx, dy: sy } = menu.grid;
+          const target =
+            tab >= 0
+              ? { x: 120 + 16 * tab, y: 8 }
+              : Array.isArray(grid)
+                ? keys[key]
+                : { x: x + sx * (key % cols), y: y + sy * Math.floor(key / cols) };
+          if (!target) throw Error("Missing cursor target");
+          const pos = menu.menu + 0xc4c;
+          expect([c.view.getInt16(pos, true), c.view.getInt16(pos + 2, true)]).toEqual([target.x, target.y]);
+        }
+      }
+      for (const field of fields) {
+        await walk({ cols: menu.grid.cols, count: choices[field] }, menu.appearance[field], 40);
+        await menu.press(BUTTONS.a, 60);
+      }
+      for (const [layout, action] of [
+        [1, 3],
+        [2, 1],
+        [4, 4],
+        [8, 7],
+      ] as const) {
+        const key = keys.findIndex((k) => k.action === action);
+        const grid = menu.keyboards().find((k) => k.layout & layout);
+        if (!grid) throw Error("Missing grid");
+        await menu.press(0, 12, keys[key]);
+        await walk(grid.rows, key, 160);
+      }
+    } finally {
+      db.close();
+    }
+  },
+  30000,
 );
