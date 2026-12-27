@@ -21,3 +21,11 @@ test("a cut-off ROM gives the expected size without claiming a checksum failure"
   expect(raw).toMatchObject({ ok: false, reason: expect.stringContaining("256 MiB") });
   expect(await checkZip(zipSync({ "game.nds": bytes }))).toEqual(raw);
 });
+
+test("ZIP without browser storage tells the player to pick the unzipped file", async () => {
+  // Bun workers have no private file system. Only the directory is read before storage opens.
+  const zip = zipSync({ "game.nds": new Uint8Array(16) });
+  const directory = new DataView(zip.buffer).getUint32(zip.length - 6, true);
+  new DataView(zip.buffer).setUint32(directory + 24, 256 << 20, true);
+  expect(await checkZip(zip)).toMatchObject({ ok: false, reason: expect.stringContaining(".nds") });
+});
