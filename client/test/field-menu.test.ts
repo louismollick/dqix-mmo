@@ -145,6 +145,12 @@ test.skipIf(!path)("held keys, controls, page changes and localized menu refusal
   const glyphs = readGlyphs(rom.file("data/pack_lv5/fi_s7.bin"), rom.file("data/pack_lv5/fd_s7.bin"));
   for (const language of [1, 2, 3, 4, 5]) {
     const data = menuData(rom, language);
+    expect(data.kind(13000).tile).toBe(data.kind(13032).tile);
+    expect(data.kind(12180).tile).not.toBe(data.kind(15000).tile);
+    if (language === 3) {
+      expect(data.item(15000)).not.toContain("[-]");
+      expect(data.prompt("<SGL_I_NAME>", 15000)).not.toContain("[-]");
+    }
     expect(data.learned(1)).toBe(data.learned(11));
     expect(data.attribute(497)).toBeTruthy();
     expect(data.text(9003)).not.toMatch(/<ST=|<val_|,0>/);

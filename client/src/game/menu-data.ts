@@ -9,7 +9,7 @@ function member(rom: Rom, file: string, order: number[], language: number) {
   return part;
 }
 function string(bytes: Uint8Array, start: number) {
-  return latin1(bytes.subarray(start, bytes.indexOf(0, start)));
+  return latin1(bytes.subarray(start, bytes.indexOf(0, start))).replaceAll("[-]", "");
 }
 function strings(bytes: Uint8Array) {
   const v = view(bytes),
@@ -124,7 +124,10 @@ export function menuData(rom: Rom, language: number) {
     drop: (id: number) => monster(id).replace(/^(?:<.([a-z])>|[a-z])/, (s) => s.toUpperCase()),
     kind(id: number) {
       const flags = v.getUint32((items.get(id) ?? 0) + 8, true);
-      return { stars: (flags >>> 9) & 7, tile: 64 + 4 * Math.min(19, (flags >>> 4) & 31) };
+      // Each weapon type has its own icon. Armour variants share one per slot.
+      const slot = flags & 15;
+      const icon = slot === 0 ? (flags >>> 4) & 31 : 11 + Math.min(8, slot);
+      return { stars: (flags >>> 9) & 7, tile: 64 + 4 * icon };
     },
     summary,
     prompt,
