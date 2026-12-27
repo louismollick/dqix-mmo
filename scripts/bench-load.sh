@@ -56,7 +56,7 @@ patch_copy main 'data.lastMessage = now;' 'data.lastMessage = now; if (message?.
 patch_copy main 'const firsts = commitFrame(groups, ready);' 'const advancing = performance.now(); const firsts = commitFrame(groups, ready); probe.timings.add("advance", advancing);'
 patch_copy main 'firsts.push(...group.advance(inputs));' 'firsts.push(...group.advance(inputs)); probe.committed(games, performance.now());'
 patch_copy main 'if (news) firsts.push(...news);' 'probe.committed([game], performance.now()); if (news) firsts.push(...news);'
-patch_copy main 'const shown = shownBy(' 'let at = performance.now(); const shown = shownBy('
+patch_copy main 'const shown = publishPlayer(' 'let at = performance.now(); const shown = publishPlayer('
 patch_copy main 'const ghosts = data.online' 'probe.timings.add("drawing", at); at = performance.now(); const ghosts = data.online'
 patch_copy main 'const packet = data.encoder.encode(' 'probe.timings.add("visibility", at); at = performance.now(); const packet = data.encoder.encode('
 patch_copy main 'data.listen = false;' 'probe.timings.add("encode", at); probe.picture(game.hero, ghosts); at = performance.now(); data.listen = false;'
