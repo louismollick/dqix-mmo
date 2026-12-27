@@ -49,6 +49,13 @@ export async function checkField(s: Session) {
   throw Error("Original still ignores X");
 }
 
+export async function checkBattle(s: Session) {
+  const command = s.screen?.partyCommand;
+  if (!command) throw Error("Missing battle cursor");
+  await s.tap(down, 2, 12);
+  if (s.screen?.partyCommand === command) throw Error("Stuck battle cursor");
+}
+
 function random(seed: number) {
   let s = Math.imul(seed, 2654435761);
   return (n: number) => {
@@ -106,11 +113,22 @@ export async function mash(c: Console, seed: number, rtt = 112, jitter = 12, pre
         await s.tap(b, 3, 75);
         await settle();
       }
+      // On a ladder the original ignores B and X until the Hero climbs off.
+      // Only try a direction online if it really restores X in the original.
+      if (!acted() && s.screen?.map && !s.screen.dialogue && !s.c.game.field_root() && !opens(s.c.copy())) {
+        for (const key of [up, down]) {
+          const raw = s.c.copy();
+          for (let i = 0; i < 184; i++) raw.frame({ buttons: i < 64 ? key : 0 });
+          if (raw.game.party_field_ready() && opens(raw)) {
+            await s.tap(key, 64, 120);
+            await settle();
+            break;
+          }
+        }
+      }
       if (!acted()) throw Error("Cannot escape");
       if (s.screen?.partyCommand) {
-        const command = s.screen.partyCommand;
-        await s.tap(down, 2, 12);
-        if (s.screen?.partyCommand === command) throw Error("Stuck battle cursor");
+        await checkBattle(s);
       } else if (s.ready && !s.screen?.dialogue) {
         await checkField(s);
       }

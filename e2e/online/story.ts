@@ -8,7 +8,7 @@ import { event } from "../../server/src/scene.ts";
 import { readVitals } from "../../server/src/vitals.ts";
 import { compareProgress } from "../../server/test/action-replay.ts";
 import { referenceMovie } from "../../server/test/replay.ts";
-import { checkField, mash } from "./mash.ts";
+import { checkBattle, checkField, mash } from "./mash.ts";
 import { decision } from "./pace.ts";
 import { field, Session } from "./session.ts";
 
@@ -110,15 +110,29 @@ async function play(c: Console, route: Route | undefined, rtt: number) {
       wait(raw, route.pause + 40);
       await s.run(route.pause + 40 + arrival(rtt));
     }
+    // Field controls can return a few drawings before the map.
+    for (let i = 0; i < 60 && s.ready && !s.screen?.map; i++) {
+      await s.run(1);
+      wait(raw, 1);
+    }
     s.check();
     compareProgress(raw, s.c);
     assert.deepEqual(decision(raw), decision(s.c), "Different prompt");
     const result = place(s.c);
     if (route && decision(raw).waiting) assert(s.screen?.dialogue, "Missing dialogue");
-    for (let i = 0; i < 80 && (!s.ready || s.screen?.dialogue); i++) {
-      await s.tap(b, 3, 75);
-      wait(raw, 3, b);
+    // A long event can lead straight into a boss battle. Some prompts
+    // repeat the question indefinitely on Cancel. Confirm on a repeat.
+    let choices = 0;
+    for (let i = 0; i < 200 && (!s.ready || s.screen?.dialogue); i++) {
+      if (s.screen?.partyCommand) break;
+      const key = decision(s.c).end === "choice" && ++choices > 1 ? a : b;
+      await s.tap(key, 3, 75);
+      wait(raw, 3, key);
       wait(raw, 75);
+    }
+    if (s.screen?.partyCommand) {
+      await checkBattle(s);
+      return result;
     }
     if (!s.ready || s.screen?.dialogue)
       throw Error(`No return to field (original ready=${!!raw.game.party_field_ready()})`);
@@ -136,6 +150,7 @@ async function play(c: Console, route: Route | undefined, rtt: number) {
 // input can miss after a Quick Save, so never infer coverage from its index.
 function* encounters(c: Console, movie: Input[], starts: { scene?: Start; battle?: Start }) {
   const seen = new Set<number>();
+  wait(c, 24); // Quick Save restores the field before it accepts movement.
   for (const input of movie) {
     c.frame(input);
     if (c.game.battle_prompt()) {
