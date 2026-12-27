@@ -75,7 +75,11 @@ extern "C" ARM void func_ov000_0217e558(Struct_ov000_0217e558* arg0, int arg1, i
     SetTextWindowPalette_0205deb4(&arg0->unknown_188_.unknown2_0_, 0x18, 0);
     GameState* var0 = GameState::GetInstance();
     GameResources* var1 = GetResources_0200fb8c((int*)var0);
-    if (func_ov017_021b8468(PTR3718(var1))->unknown_7712_ != -1 || !IsBattleMenuConfirmPressed_ov000_0217c594(arg0, 5)) return;
+    if (func_ov017_021b8468(PTR3718(var1))->unknown_7712_ != -1) return;
+    extern int PlannedCoOp(void*, bool);
+    int choice = PlannedCoOp(arg0, false);
+    if (choice >= 0) arg0->unknown_1d6d_ = choice;
+    else if (!IsBattleMenuConfirmPressed_ov000_0217c594(arg0, 5)) return;
     arg0->unknown_956_ = 0;
     PlaySoundEffect_0205eaa0(&gSoundEffectManager_02108760, 1, 0);
     if ((unsigned short)arg0->unknown_10_[arg0->unknown_1d6d_] == 0) {

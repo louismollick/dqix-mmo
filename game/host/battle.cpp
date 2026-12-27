@@ -4,10 +4,14 @@
 
 using Byte = unsigned char;
 using Half = unsigned short;
-extern void* PartyBattleScene(int);
+
 extern short data_ov000_02183658[];
 extern "C" {
-    Byte* GetMessageWindow_020421a0();
+    Byte* BattleCommandScene();
+    int PanelAttackRange(void*);
+    int PanelAttackAuto(int, int, void*);
+    bool BattleMemberMenus(void*, signed char*);
+    int BattleCoOpOptions(int, Half*);
     Byte* FindPartyMemberPanel_ov000_02161318(void*, int);
     Byte* FindPanelActionData_ov000_02170cf8(void*, int);
     Byte* func_02053c6c(GameObject*);
@@ -15,6 +19,7 @@ extern "C" {
     void ChoosePartyCommand(void*, int, int, int);
     int ChoosePanelCommand(void*, int);
     bool PanelNeedsCommand(void*);
+    bool func_ov000_0217fd60(void*, int);
     int PanelSpellCost(void*, int);
     int PanelAbilityCost(void*, int, int*);
     void PanelAbilityMask(void*, void*);
@@ -28,7 +33,7 @@ extern "C" {
     void ChoosePanelAbility_ov000_021716d0(void*);
     void ChoosePanelItem_ov000_02171e60(void*);
     void func_ov000_021718a4(void*);
-    int CountListedEnemyGroups_ov000_0217538c(void*);
+
     bool BattleAllowsEscape(void*);
 }
 
@@ -47,18 +52,40 @@ static_assert(sizeof(Row) == 12);
 struct Offer {
     unsigned generation;
     Byte* ui;
-    int panels, enemies, order[4], canEscape, count;
-    Row rows[4 * (3 + 66 + 147 + 16)];
+    Byte panels, single, lineUp, unwinnable;
+    int enemies, order[4], canEscape, count;
+    Row rows[4 * (3 + 66 + 147 + 16) + 5];
 };
+static_assert(__builtin_offsetof(Offer, rows) == 40);
 static Offer offer;
-extern "C" void ResetBattleOffer() { offer.ui = nullptr; }
+// Four individual coups can lead to a separate choice after the game's
+// intro. Keep that vote in the console so a checkpoint includes it.
+static int vote = -1;
+static Byte* votingMenu;
+
+extern "C" int PlannedCoOp(void* menu, bool target) {
+    if (vote < 0 || menu != votingMenu) return -1;
+    const Row& row = offer.rows[vote >> 8];
+    if (row.index >= votingMenu[0x1a] || half(votingMenu, 0x10 + 2 * row.index) != row.id ||
+        (target && !row.mask)) {
+        vote = -1;
+        return -1;
+    }
+    int result = target ? vote & 255 : row.index;
+    if (target || !row.mask) vote = -1;
+    return result;
+}
+
+extern "C" void ResetBattleOffer() {
+    offer.ui = nullptr;
+    vote = -1;
+}
 
 static Byte* scene() {
-    auto* s = (Byte*)PartyBattleScene(3);
-    if (!s || word(s, 0xea8) != 7 || word(s, 0xeac) != 4 || s[0xeb5] ||
-        word(GetMessageWindow_020421a0(), 0x998) || s[0x7712] || s[0x7749] ||
-        (half(s, 0x54d2) & 0x200) || pointer(s, 0x29c)[0x8e47]) return nullptr;
+    auto* s = BattleCommandScene();
+    if (!s) return nullptr;
     auto* ui = s + 0x3760;
+    if (!func_ov000_0217fd60(ui, -1)) return nullptr;
     return ui[0x1d68] < 8 && ui[0x1d60 + ui[0x1d68]] == 1 ? s : nullptr;
 }
 
@@ -91,15 +118,20 @@ void OfferBattleCommands(void* menu, int panels, int enemies) {
     Byte* s = scene();
     if (!s || s + 0x3760 != menu || enemies < 1 || enemies > 8 || panels < 1 || panels > 4) return;
     if (offer.ui == menu && offer.panels == panels && offer.enemies == enemies) return;
+    vote = -1;
     offer.ui = (Byte*)menu;
     ++offer.generation;
     offer.panels = panels;
+    signed char lineUp;
+    offer.single = BattleMemberMenus(menu, &lineUp);
+    offer.lineUp = lineUp;
+    offer.unwinnable = offer.ui[0x1d78];
     offer.enemies = enemies;
     offer.count = 0;
     CopyPartyCommandMenuOrder_ov000_02174da4(menu, offer.order);
     offer.canEscape = BattleAllowsEscape(pointer(s, 0x29c));
     auto* state = GameState::GetInstance();
-    int seen = 0;
+    int seen = 0, charged = 0;
     for (int i = 0; i < 4; ++i) {
         Byte member = offer.ui[0x70 + i];
         if (member >= 4 || (seen & (1 << member))) continue;
@@ -123,17 +155,18 @@ void OfferBattleCommands(void* menu, int panels, int enemies) {
             return row;
         };
         Row& attack = add(0, 0, 1);
-        int weapon = data[0x2f4];
-        attack.range = weapon & 2 ? 3 : weapon & 1 ? 4 : 2;
-        attack.window = enemies == 1 || attack.range == 3 ||
-            (attack.range == 4 && CountListedEnemyGroups_ov000_0217538c(menu) == 1) ? 100 : 14;
+        attack.range = PanelAttackRange(panel);
+        attack.window = PanelAttackAuto(attack.range, enemies, menu) ? 100 : 14;
         attack.range |= 0x10;
         targets(attack, panel, nullptr);
         add(2, 0, 3).window = 100;
         PanelAbilityMask(panel, s + 0xe98);
         for (int kind = 0; kind < 2; ++kind) {
             int count = half(panel, kind ? 0x84 : 0x82);
-            if (count > (kind ? 147 : 66)) { ResetBattleOffer(); return; }
+            if (count > (kind ? 147 : 66)) {
+                ResetBattleOffer();
+                return;
+            }
             for (int j = 0; j < count; ++j) {
                 auto* action = pointer(panel, (kind ? 0x1a4 : 0x9c) + j * 4);
                 if (!action) continue;
@@ -152,6 +185,9 @@ void OfferBattleCommands(void* menu, int panels, int enemies) {
             Byte* item = pointer(panel, 0x3f0 + 4 * j);
             if (!item || (short)half(item, 0x18) <= 0) continue;
             Row& row = add(4, j, half(item, 0x18));
+            // The gear records live inside the member record. Held items
+            // reference the common item table, including duplicate copies.
+            if ((item[8] & 15) <= 7) row.cost = 1 + ((int)item - (int)data - 0x194) / 0x20;
             auto* action = FindPanelActionData_ov000_02170cf8(panel, half(item, 0x16));
             half(panel, 0x26) = 0;
             row.window = 14;
@@ -161,12 +197,33 @@ void OfferBattleCommands(void* menu, int panels, int enemies) {
             if (row.window == 19 && *((Byte*)GetParty_02010828(state) + 0xf7c) == 1) {
                 row.window = 100;
                 row.mask = 0;
+                row.disabled = 0;
             }
         }
         Row& coup = add(5, 0, data_ov000_02183658[word(data, 0x950)]);
         if (!(pointer((Byte*)actor, 0x138)[0x3b] & 8)) coup.disabled = 5;
+        else ++charged;
         half(panel, 0x26) = coup.id;
         targets(coup, panel, FindPanelActionData_ov000_02170cf8(panel, coup.id));
+    }
+    if (charged != 4) return;
+    Half options[5] = {};
+    int count = BattleCoOpOptions(word(offer.ui, 0x20), options);
+    if (!count) return;
+    auto* live = FindPartyMemberPanel_ov000_02161318(menu, offer.ui[0x70]);
+    alignas(4) Byte panel[0x448];
+    memcpy(panel, live, sizeof(panel));
+    // The final option keeps the four individual moves.
+    for (int i = 0; i <= count; ++i) {
+        Row& row = offer.rows[offer.count++];
+        row = {};
+        row.command = 6;
+        row.index = i;
+        row.id = options[i];
+        row.window = 100;
+        if (!row.id) continue;
+        targets(row, panel, FindPanelActionData_ov000_02170cf8(panel, row.id));
+        if (row.window != 14) row.mask = 0;
     }
 }
 
@@ -203,7 +260,7 @@ static void choose(const Row& row, int target) {
 
 // All checks precede Fight, including the last member's target. The next
 // ordinary game tick performs AI, wireless exchange, flee rolls and playback.
-extern "C" bool battle_submit(unsigned generation, int flee, int a, int b, int c, int d) {
+extern "C" bool battle_submit(unsigned generation, int flee, int a, int b, int c, int d, int joint) {
     if (!battle_prompt() || generation != offer.generation) return false;
     int root = -1;
     for (int i = 0; i < 4; ++i) if (offer.order[i] == (flee ? 3 : 0)) root = i;
@@ -211,16 +268,25 @@ extern "C" bool battle_submit(unsigned generation, int flee, int a, int b, int c
     int picks[] = {a, b, c, d};
     if (!flee) {
         int needed = 0;
-        for (int i = 0; i < offer.count; ++i) needed |= 1 << offer.rows[i].member;
+        for (int i = 0; i < offer.count; ++i) {
+            if (offer.rows[i].command != 6) needed |= 1 << offer.rows[i].member;
+        }
         for (int i = 0; i < 4; ++i) {
             if (picks[i] < 0) continue;
             int index = picks[i] >> 8, target = picks[i] & 255;
             if (index >= offer.count) return false;
             const Row& r = offer.rows[index];
-            if (r.disabled || r.member != i || (r.mask ? (target >= 8 || !(r.mask & (1 << target))) : target != 255)) return false;
+            if (r.disabled || r.command == 6 || (joint >= 0 && r.command != 5) || r.member != i) return false;
+            if (r.mask ? (target >= 8 || !(r.mask & (1 << target))) : target != 255) return false;
             needed &= ~(1 << i);
         }
         if (needed) return false;
+        if (joint >= 0) {
+            if ((joint >> 8) >= offer.count) return false;
+            const Row& row = offer.rows[joint >> 8];
+            int target = joint & 255;
+            if (row.disabled || row.command != 6 || (row.mask ? target >= offer.enemies : target != 255)) return false;
+        }
     }
     ChoosePartyCommand(offer.ui, offer.panels, offer.enemies, root);
     if (!flee) {
@@ -232,6 +298,8 @@ extern "C" bool battle_submit(unsigned generation, int flee, int a, int b, int c
             }
         }
     }
-    ResetBattleOffer();
+    votingMenu = offer.ui;
+    vote = flee ? -1 : joint;
+    offer.ui = nullptr;
     return true;
 }

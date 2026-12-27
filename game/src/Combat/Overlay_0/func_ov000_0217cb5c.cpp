@@ -63,6 +63,9 @@ extern "C" void ChoosePartyCommand(Struct_ov000_0215767c_2* battleUI, int panelC
     if (row < 0) row = 0;
     battleUI->partyCommandRow_1d69_ = row;
     if (selected >= 0 || IsBattleMenuConfirmPressed_ov000_0217c594(battleUI, 0)) {
+        // A button can take a different path and return to the same window.
+        extern void ResetBattleOffer();
+        if (selected < 0) ResetBattleOffer();
         PlaySoundEffect_0205eaa0(&gSoundEffectManager_02108760, 1, 0);
         int commandOrder[4];
         CopyPartyCommandMenuOrder_ov000_02174da4(battleUI, commandOrder);

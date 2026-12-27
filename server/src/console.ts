@@ -115,7 +115,15 @@ type Exports = {
   inn_receive(): number;
   inn_credit(): void;
   battle_prompt(): number;
-  battle_submit(generation: number, flee: number, a: number, b: number, c: number, d: number): number;
+  battle_submit(
+    generation: number,
+    flee: number,
+    a: number,
+    b: number,
+    c: number,
+    d: number,
+    joint: number,
+  ): number;
   party_ready(joining: number): number;
   party_join(slot: number, mask: number, joining: number): number;
   party_pending(players: number): bigint;
@@ -172,7 +180,7 @@ export const BUTTONS = {
   y: 2048,
 };
 
-/** The buttons held (a sum of BUTTONS) and the pen on the lower screen. */
+/** One journaled tick. A turn is a one-shot server selection, never a held button. */
 export type Input = {
   buttons: number;
   pick?: { action: PickRow; revision: number; index: number };
@@ -752,12 +760,13 @@ export class Console {
     const list = this.game.gList.value;
     this.view.setUint32(list + 32, input.pick?.revision ?? 0, true);
     this.view.setInt32(list + 36, input.pick?.index ?? 0, true);
-    if (input.turn) {
-      const { generation, flee, picks } = input.turn;
-      if (!this.game.battle_submit(generation, Number(flee), ...picks)) throw Error("Stale battle input");
-    }
     this.sound.frame();
     this.view.setUint32(at + 24, this.sound.playing, true);
+    if (input.turn) {
+      const { generation, flee, picks, joint } = input.turn;
+      if (!this.game.battle_submit(generation, Number(flee), ...picks, joint))
+        throw Error("Stale battle input");
+    }
     let isNew = false;
     do {
       if (typeof this.#next === "object") {
