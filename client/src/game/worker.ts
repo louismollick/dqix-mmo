@@ -322,8 +322,13 @@ class Game {
     ({ buttons, point } = this.#menu.buttons.change(buttons, point));
     if (this.#creator) return this.#creator.input(buttons, point && this.#renderer.pen(point));
     const now = performance.now();
+    const closing = this.#dialogue.closing;
     if (this.#dialogue.input(buttons, point && this.#renderer.pen(point), now)) {
-      if (this.#menu.buttons.sending) this.#submit(0);
+      if (!this.#renderer.classic && this.#dialogue.closing) {
+        this.#menu.closingDialogue(now);
+        if (closing && this.#menu.buttons.newlyPressed & 1024) this.#menu.input();
+      }
+      if (this.#menu.buttons.pressed) this.#submit(0);
       if (this.#dialogue.tick(now)) {
         this.#renderer.speech = this.#dialogue.speech;
         this.#renderer.draw();
@@ -332,7 +337,7 @@ class Game {
       return;
     }
     if (!this.#renderer.classic && this.#menu.input(point && this.#renderer.pen(point))) {
-      if (this.#menu.buttons.sending) this.#submit(0);
+      if (this.#menu.buttons.pressed) this.#submit(0);
       if (this.#menu.dirty) this.#present();
       return;
     }
@@ -359,7 +364,7 @@ class Game {
     this.send(input);
     const now = performance.now();
     this.#walk.input(previous, now);
-    if (this.#menu.active || point || this.#renderer.classic) this.#walk.reset();
+    if (this.#menu.ownsInput || point || this.#renderer.classic) this.#walk.reset();
   }
 
   send(message: ClientMessage) {
@@ -423,7 +428,7 @@ class Game {
       this.#list.show(update.scene.list, update.input, update.frame);
       this.#renderer.listCursor = this.#list.cursor;
       this.#renderer.show(update);
-      if (this.#renderer.classic || this.#dialogue.ownsInput || this.#menu.active) this.#walk.reset();
+      if (this.#renderer.classic || this.#dialogue.ownsInput || this.#menu.ownsInput) this.#walk.reset();
       else this.#walk.show(update, now);
       if (!update.frame) {
         this.#renderer.draw(false);
@@ -441,8 +446,9 @@ class Game {
       this.#renderer.draw();
       this.#read();
     }
-    const resume = this.#menu.buttons.capture(this.#dialogue.ownsInput);
-    if (resume !== undefined && (resume || this.#menu.buttons.sending)) this.#submit(resume);
+    // A close request releases server controls. Resume physical directions only after its reply.
+    const resume = this.#menu.buttons.capture(this.#dialogue.ownsInput || this.#menu.ownsInput);
+    if (resume !== undefined && (resume || this.#menu.buttons.pressed)) this.#submit(resume);
     this.#menu.frame(now, this.#renderer.fieldMenu);
     const menu = this.#menu.picture;
     const walk = !menu && !this.#renderer.classic && this.#walk.draw(now);

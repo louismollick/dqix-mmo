@@ -79,6 +79,8 @@ export class BrowserMenu {
   #repeat = 0;
   #message = "";
   #native = false;
+  #closingUntil = 0;
+  #deferredX = false;
   #press = (buttons: number, point?: Point) => {
     void buttons;
     void point;
@@ -129,6 +131,7 @@ export class BrowserMenu {
     if (!this.active) this.#submit({ kind: "closeMenu" });
   }
   close() {
+    this.#deferredX = false;
     if (!this.active) return;
     this.#message = "";
     this.#stack = [];
@@ -136,6 +139,10 @@ export class BrowserMenu {
     this.#render();
   }
   #submit(action: Choice) {
+    if (action.kind === "closeMenu" && this.#queue.at(-1)?.kind === "openMenu") {
+      this.#queue.pop();
+      return;
+    }
     this.#queue.push(action);
     this.#flush();
   }
@@ -194,8 +201,27 @@ export class BrowserMenu {
       this.#message = "";
       if (!state) this.#queue = [];
     }
+    if (state && this.#deferredX) {
+      this.#deferredX = false;
+      if (!state.open && performance.now() < this.#closingUntil) this.#open();
+    }
     this.#flush();
     this.#render();
+  }
+  // An answered page can disappear before the server offers field controls.
+  closingDialogue(now: number) {
+    this.#closingUntil = now + 400;
+  }
+  get ownsInput() {
+    return !this.#native && (this.active || !!this.#pending);
+  }
+  #open() {
+    this.buttons.beginMenu();
+    this.#rows = {};
+    this.#bagSort = 0;
+    this.#equipment = new Equipment();
+    this.#push("root");
+    this.#submit({ kind: "openMenu" });
   }
   frame(now: number, native: boolean) {
     if (this.#native && (native || this.#state)) {
@@ -223,7 +249,7 @@ export class BrowserMenu {
     this.#render();
   }
   input(point?: Point) {
-    const pressed = this.buttons.pressed;
+    const pressed = this.buttons.newlyPressed;
     const tapped = this.buttons.tapped ? point : undefined;
     if (
       this.#pending?.action.kind.startsWith("native") ||
@@ -231,14 +257,15 @@ export class BrowserMenu {
     )
       return true;
     if (!this.active) {
+      if (!this.#state && pressed & xButton && performance.now() < this.#closingUntil) {
+        this.#deferredX = true;
+        this.buttons.beginMenu();
+        return true;
+      }
+      if (pressed & back) this.#deferredX = false;
       if (!this.#state || !(pressed & xButton || (tapped && tapped.x >= 210 && tapped.y <= 42)))
-        return !this.buttons.held && !point && !!this.#pending;
-      this.buttons.beginMenu();
-      this.#rows = {};
-      this.#bagSort = 0;
-      this.#equipment = new Equipment();
-      this.#push("root");
-      this.#submit({ kind: "openMenu" });
+        return !!this.#pending;
+      this.#open();
     } else if (this.#native || (!pressed && !tapped)) return true;
     else if (this.#message) this.#message = "";
     else if (pressed & back) {
@@ -808,7 +835,7 @@ export class BrowserMenu {
     this.#press = (keys, point) => {
       if (keys & 768 || (point && point.x < 128)) {
         this.looks.rotate(keys & 512 || (point && point.x < 64) ? -1 : 1);
-      } else if (keys & 2048) {
+      } else if (m && keys & 2048) {
         this.#rows.attributes = wrap(row + 1, members.length);
         this.#rows.detail = 0;
       } else if (m && keys & 48) {

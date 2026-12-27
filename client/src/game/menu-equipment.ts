@@ -128,7 +128,7 @@ export class Equipment {
         ui.rotate(keys & 512 || (point && point.x < 64) ? -1 : 1);
         return;
       }
-      if (keys & 2048 && ui.page !== "move") {
+      if (keys & 2048) {
         ui.rows.equip = wrap(ui.row("equip") + 1, own.length);
         return;
       }
@@ -213,12 +213,16 @@ function wardrobe(
   index: number,
   moving: number,
 ) {
+  const worn = (item: number, x: number, y: number) => {
+    p.icon(d.icon(item), x, y, 0.78);
+    p.icon("data/ani/spr_eq.pac", x + 5, y + 4, 1, d.equippedMark, (c) => c && 0x063014);
+  };
   if (page === "slots") {
     slots.forEach((s, i) => {
       const item = m.equipment.find((e) => e.slot === s)?.item ?? null;
       const y = i * 24;
       p.window(128, y, 128, 24, 0x0b0b0b);
-      if (item !== null) p.icon(d.icon(item), 145, y + 12, 0.78);
+      if (item !== null) worn(item, 145, y + 12);
       p.text(160, y + 7, d.item(item), 90, i === slots.indexOf(slot) ? 0x133623 : undefined);
       if (i === slots.indexOf(slot)) p.cursor(118, y + 7);
     });
@@ -236,7 +240,7 @@ function wardrobe(
     p.window(128, 18, 128, 26, 0x080808);
     p.window(128, 43, 128, 133, 0x111a22);
     p.rect(131, 43, 122, 115, 0x0d1924);
-    if (equipped.item !== null) p.icon(d.icon(equipped.item), 142, 32, 0.78);
+    if (equipped.item !== null) worn(equipped.item, 142, 32);
     p.text(155, 27, d.item(equipped.item), 94, index ? undefined : 0x133623);
     const start = Math.floor(Math.max(0, index - 1) / 16) * 16;
     stacks.slice(start, start + 16).forEach((s, i) => {
@@ -251,7 +255,9 @@ function wardrobe(
         selected ? 0x0b283c : page === "move" && s?.item === moving ? 0x15210d : 0x050910,
       );
       if (s) {
-        p.icon(d.icon(s.item), x, y, 0.9);
+        const refusal = s.choices.find((c) => c.member === m.id)?.refusal;
+        const unavailable = refusal && refusal !== "unchanged" && refusal !== "cursed";
+        p.icon(d.icon(s.item), x, y, 0.9, undefined, unavailable ? (c) => (c >>> 1) & 0x1f1f1f : undefined);
         p.number(x + 12, y + 2, s.count);
       }
       if (selected) {

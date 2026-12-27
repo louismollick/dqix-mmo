@@ -85,6 +85,60 @@ test("predicting a lineup change leaves the committed party untouched", () => {
 });
 
 const path = process.env.DQIX_ROM;
+test.skipIf(!path)("field directions resume exactly once after the last close reply", () => {
+  const bytes = readFileSync(path ?? "");
+  const rom = new Rom((at, length) => bytes.subarray(at, at + length));
+  const glyphs = readGlyphs(rom.file("data/pack_lv5/fi_s7.bin"), rom.file("data/pack_lv5/fd_s7.bin"));
+  const sent: MenuRequest[] = [];
+  const ui = new BrowserMenu(
+    rom,
+    { family: "Test", weight: 600, glyphs },
+    (m) => sent.push(m),
+    () => {},
+  );
+  const state = { menu: menu(), open: false, revision: crypto.randomUUID(), language: 1 };
+  const key = (n: number) => {
+    ui.buttons.change(n);
+    return ui.input();
+  };
+  const resume = () => ui.buttons.capture(ui.ownsInput);
+  const reply = (open: boolean) => {
+    const req = sent.shift();
+    if (!req) throw Error("No request");
+    expect(req.action.kind).toBe(open ? "openMenu" : "closeMenu");
+    ui.receive({ type: "actionReply", id: req.id, state: { ...state, open } });
+  };
+  ui.receive({ type: "menuState", state });
+  key(1024);
+  key(2);
+  expect(key(32)).toBe(true);
+  reply(true);
+  expect(resume()).toBeUndefined();
+  // This pair never left the client.
+  key(1024 | 32);
+  key(2 | 32);
+  reply(false);
+  expect(sent).toHaveLength(0);
+  expect(resume()).toBe(32);
+  expect(resume()).toBeUndefined();
+  key(16);
+  key(16 | 1024);
+  reply(true);
+  key(16 | 2);
+  expect(resume()).toBeUndefined();
+  reply(false);
+  expect(resume()).toBe(16);
+  key(0);
+  ui.receive({ type: "menuState", state: null });
+  ui.closingDialogue(performance.now());
+  expect(key(1024)).toBe(true);
+  key(0);
+  expect(sent).toHaveLength(0);
+  ui.receive({ type: "menuState", state });
+  expect(ui.page).toBe("root");
+  reply(true);
+});
+
 test.skipIf(!path)("held keys, controls, page changes and localized menu refusals", () => {
   const bytes = readFileSync(path ?? "");
   const rom = new Rom((at, length) => bytes.subarray(at, at + length));
@@ -147,6 +201,12 @@ test.skipIf(!path)("held keys, controls, page changes and localized menu refusal
   expect(ui.info?.letters).not.toEqual(original);
   tap(1);
   expect(ui.info?.letters.length).toBeLessThan(original?.length ?? 0);
+  tap(2);
+  tap(64);
+  tap(1);
+  expect(ui.memberDetails).toBe(false);
+  tap(2048);
+  expect(ui.memberDetails).toBe(false);
   tap(2);
   tap(2);
   tap(64);

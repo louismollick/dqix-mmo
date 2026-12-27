@@ -21,18 +21,19 @@ const USED = PEN | 0xc0f; // everything but directions and shoulders
  * windows, but don't carry a confirm, cancel or tap back into the field. */
 export class HeldButtons {
   private raw = 0;
-  pressed = 0;
+  newlyPressed = 0;
   private ignored = 0;
 
   // A direction already held in the field is not a new menu press.
   beginMenu() {
     this.ignored = this.raw;
+    this.capture(true);
   }
   get held() {
     return this.raw & ~this.ignored & ~this.blocked;
   }
   get tapped() {
-    return !!(this.pressed & PEN);
+    return !!(this.newlyPressed & PEN);
   }
   private blocked = 0;
   private captured = false;
@@ -43,7 +44,7 @@ export class HeldButtons {
   get sent() {
     return this.last;
   }
-  get sending() {
+  get pressed() {
     return !!(this.last.buttons || this.last.touch);
   }
   submit(buttons: number, touch?: Point) {
@@ -57,7 +58,7 @@ export class HeldButtons {
     this.edges = pressed;
     this.raw = mask;
     this.ignored &= mask;
-    this.pressed = pressed;
+    this.newlyPressed = pressed;
     this.blocked &= mask;
     if (this.captured) {
       this.blocked |= mask & USED;
@@ -262,6 +263,9 @@ export class DialoguePlayer {
       }),
     };
     return true;
+  }
+  get closing() {
+    return this.page?.end === "close" && this.page.revision === this.answered;
   }
   get ownsInput() {
     const page = this.page;
