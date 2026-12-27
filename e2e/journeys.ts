@@ -461,16 +461,24 @@ test("use phone controls and rotate with a menu open", async () => {
   await tap("x");
   await page.locator("[data-touch-layout=menu]").waitFor();
   await page.waitForTimeout(350); // Let the menu finish opening before inspecting its layout.
-  // Keep the chat bubble beside the map, clear of the right-hand menu column.
-  const chatButton = await page.getByRole("button", { name: "Chat", exact: true }).boundingBox();
-  const map = await p.map().boundingBox();
-  if (!map || !chatButton) throw new Error("Missing chat or minimap");
-  const gap = map.x - chatButton.x - chatButton.width;
-  expect(gap).toBeGreaterThanOrEqual(0);
-  expect(gap).toBeLessThan(16);
+  const checkMenu = async () => {
+    expect(await p.vitals().isVisible()).toBe(true);
+    expect(await p.vitals().getByRole("button").count()).toBe(0);
+    expect(await page.getByRole("button", { name: "Chat", exact: true }).isVisible()).toBe(false);
+    expect(await page.getByRole("button", { name: "Controls", exact: true }).isVisible()).toBe(false);
+    expect(
+      await page.locator(".game").evaluate((game) => {
+        const canvas = game.querySelector("canvas");
+        const pad = game.querySelector<HTMLElement>(".touch-controls");
+        return canvas && pad && canvas.offsetHeight <= pad.offsetTop && pad.offsetHeight > 0;
+      }),
+    ).toBe(true);
+  };
+  await checkMenu();
   await p.shot("menu");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForFunction(() => document.querySelector(".game")?.clientWidth === 844);
+  await checkMenu();
   await p.shot("portrait");
   for (const key of ["a", "b", "x", "y", "l", "r"]) {
     const button = page.locator(`[data-button=${key}]`);

@@ -13,12 +13,14 @@ const opener = { fight: 30000, flee: 30001, examine: 30002, misc: 30003 };
 const white = 0x3e3e3e,
   dim = 0x242424;
 type Arrow = { x: number; y: number; tile: number; active: boolean };
-export type BattleWindows = {
-  picture: FlatPicture;
-  bounds: Rect;
-  arrows: Arrow[];
-  mode: "command" | "joint" | "waiting";
-};
+export type BattleWindows =
+  | { mode: "waiting" }
+  | {
+      picture: FlatPicture;
+      bounds: Rect;
+      arrows: Arrow[];
+      mode: "command" | "joint";
+    };
 function shade(rgb: number, colour: number) {
   let result = 0;
   for (let shift = 0; shift < 24; shift += 8)
@@ -50,16 +52,24 @@ export class BattleMenu {
   get member() {
     return this.plan?.page === "sent" || this.plan?.page === "party" ? undefined : this.plan?.member?.id;
   }
+  // A reconnect can start on the waiting panels, without a local prompt.
+  private load(language: number) {
+    if (this.language !== language || !this.data) {
+      this.language = language;
+      this.data = menuData(this.rom, language);
+    }
+    return this.data;
+  }
+  waitingLabel(language: number) {
+    return this.load(language).battle(30030);
+  }
   show(prompt: BattlePrompt | null) {
     this.plan = prompt ? new BattlePlan(prompt) : undefined;
     this.windows = undefined;
     this.dirty = true;
     if (!prompt) return;
     this.buttons.beginMenu();
-    if (this.language !== prompt.language || !this.data) {
-      this.language = prompt.language;
-      this.data = menuData(this.rom, prompt.language);
-    }
+    this.load(prompt.language);
     this.draw();
   }
   frame(now: number) {
@@ -118,6 +128,10 @@ export class BattleMenu {
     if (!p || !d) return;
     this.dirty = true;
     this.hits = [];
+    if (p.page === "sent") {
+      this.windows = { mode: "waiting" };
+      return;
+    }
     w.clear(false);
     // Keep the native window coordinates. The renderer crops them to the
     // command area and inverts that transform for the pen.
@@ -138,10 +152,7 @@ export class BattleMenu {
       w.text(x + Math.max(0, Math.floor((width - w.width(text)) / 2)), y, text, width);
     const target = p.page === "target";
     const list = p.page === "list" || (target && p.kind !== "attack");
-    if (p.page === "sent") {
-      box(80, 8, 96, 24);
-      center(85, 15, 86, d.battle(30030));
-    } else if (p.page === "party") {
+    if (p.page === "party") {
       const labels = p.prompt.commands.map((k) => d.battle(opener[k]));
       const width = Math.max(64, ...labels.map((t) => Math.ceil((w.width(t) + 18) / 8) * 8));
       box(72, 8, width, 56);
@@ -302,7 +313,7 @@ export class BattleMenu {
         });
       }
     };
-    if (p.page !== "sent" && !p.joint) {
+    if (!p.joint) {
       for (const c of p.chosen) {
         const m = p.prompt.members.find((m) => m.id === c.member);
         if (!m) continue;
@@ -326,7 +337,7 @@ export class BattleMenu {
       picture,
       bounds,
       arrows,
-      mode: p.page === "sent" ? "waiting" : p.page === "joint" ? "joint" : "command",
+      mode: p.page === "joint" ? "joint" : "command",
     };
   }
 }

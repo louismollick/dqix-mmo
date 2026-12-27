@@ -261,19 +261,18 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
   useEffect(() => {
     current.current?.setSaver(saver);
   }, [saver, attempt, rom, hero, bootLanguage]);
-  // The field menu opens immediately to the left of the minimap.
+  const menu = hud?.layout === "menu" || (hud?.layout === "pages" && !hud.creating && !hud.skip);
   const toolbar =
-    hud?.guestCard || (hud && (hud.layout === "field" || hud.layout === "menu") && !hud.party && !hud.skip)
+    hud?.guestCard || (hud?.layout === "field" && !hud.party && !hud.skip)
       ? "left-1/2 -translate-x-1/2 top-1"
-      : hud?.map && hud.layout === "menu"
-        ? "right-2 top-[calc(var(--map-size)+36px)] flex-col items-end gap-1"
-        : hud?.map
-          ? "right-[calc(var(--map-size)+16px)] top-1"
-          : "right-2 top-1";
+      : hud?.map
+        ? "right-[calc(var(--map-size)+16px)] top-1"
+        : "right-2 top-1";
   return (
     <div
       className="game relative h-full overflow-hidden [--map-size:min(clamp(112px,11vw,210px),22vmin)]"
       data-touch-layout={hud?.layout ?? "field"}
+      data-menu={menu || undefined}
     >
       <canvas key={`surface-${attempt}`} ref={surface} className="block h-full w-full" />
       {typeof bootLanguage === "string" && !message && !asking && !controls && (
@@ -288,6 +287,7 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
         key={`chat-${attempt}`}
         hero={hero}
         asking={!!asking || controls || reading || !!message}
+        hidden={menu}
         hud={message ? undefined : hud}
         cardRef={card}
         compact={!!hud?.guestCard || !!hud?.party?.battle || !hud?.party || hud.layout !== "field"}
@@ -296,7 +296,7 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
       />
       <TouchControls />
       <div
-        className={`absolute z-20 flex text-sm max-[760px]:text-xs font-bold text-white *:[text-shadow:0_1px_2px_#000,0_0_4px_#000,0_0_1px_#000] ${toolbar} ${hud?.map && hud.layout === "menu" ? "" : "gap-4 max-[760px]:gap-2"}`}
+        className={`absolute z-20 gap-4 max-[760px]:gap-2 text-sm max-[760px]:text-xs font-bold text-white *:[text-shadow:0_1px_2px_#000,0_0_4px_#000,0_0_1px_#000] ${toolbar} ${menu ? "hidden" : "flex"}`}
       >
         {hud?.skip && !message && !asking && (
           <button type="button" onClick={() => hud.skip && ask(hud.skip)}>

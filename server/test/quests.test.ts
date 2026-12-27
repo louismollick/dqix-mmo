@@ -128,7 +128,7 @@ for (const type of types) {
 }
 
 test.skipIf(!program)(
-  "quest buttons and Enhanced actions reach the same next prompt",
+  "quest buttons and browser actions reach the same next prompt",
   async () => {
     if (!program || !DQIX_QUESTS) throw Error("Missing fixtures");
     const db = openDatabase(":memory:");

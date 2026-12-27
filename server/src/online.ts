@@ -30,6 +30,14 @@ function settled(game: Game) {
   return !game.console.fieldMenu && vitals && !vitals.battle && game.console.game.party_field_ready();
 }
 
+// Returning home discards the guest's menu. Only the idle X root can
+// be discarded, with no pending choice, wireless lock or unsaved progress.
+export function idleGuestMenu({ console: c }: Game) {
+  const menu = c.fieldMenu;
+  if (menu && (!menu.ready || menu.closing || menu.pending || menu.waiting || menu.route)) return false;
+  return c.game.field_root() > 0 && !!c.game.party_progress_current();
+}
+
 // Pavo's inn triggers use main story record zero. The active chapter
 // used for the return check below can be a regional one.
 function canReachPavo({ console: { view } }: Game) {
@@ -397,22 +405,31 @@ export class Online {
     const host = group.host === socket.data.game;
     const leaving = [...group.seats].filter(([slot, g]) => slot && (host || g === socket.data.game));
     if (!leaving.length) return;
-    if (
-      !leaving.every(([, g]) => {
-        if (settled(g)) return g.console.game.party_progress();
-        // Never answer a prompt for the guest. The host can end the Visit
-        // while the offline guest is reading an unchanged field dialogue.
-        return (
-          host &&
-          !this.sockets.has(g.hero) &&
-          !readVitals(g.console) &&
-          readVitals(g.console, true)?.battle === false &&
-          g.console.game.party_progress_current()
+    const busy = "Finish joining, conversations and battles before leaving.";
+    if (host && !settled(group.host)) return notice(socket, busy);
+    for (const [, guest] of leaving) {
+      const c = guest.console;
+      if (settled(guest) && c.game.party_progress()) continue;
+      if (c.fieldMenu || c.game.field_root()) {
+        if (host && idleGuestMenu(guest)) continue;
+        return notice(
+          socket,
+          host
+            ? `Wait for ${guest.profile?.name ?? "the guest"} to close the menu.`
+            : "Close the menu before leaving.",
         );
-      }) ||
-      (host && !settled(group.host))
-    )
-      return notice(socket, "Finish joining, conversations and battles before leaving.");
+      }
+      // Never answer a prompt for the guest. The host can end the Visit
+      // while the offline guest is reading an unchanged field dialogue.
+      if (
+        !host ||
+        this.sockets.has(guest.hero) ||
+        readVitals(c) ||
+        readVitals(c, true)?.battle !== false ||
+        !c.game.party_progress_current()
+      )
+        return notice(socket, busy);
+    }
     try {
       this.accounts.db.transaction(() => {
         for (const [slot] of leaving) group.leave(slot);
