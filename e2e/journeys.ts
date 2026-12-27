@@ -106,6 +106,15 @@ for (const crash of ["before", "after"] as const)
     const p = await Player.open(browser, "create-reconnect", { hasTouch: true });
     const { page } = p;
     await p.signIn(server.url, account.code);
+    await page.evaluate(() => {
+      Worker.prototype.postMessage = new Proxy(Worker.prototype.postMessage, {
+        apply(post, worker, args) {
+          const [message] = args;
+          if (message.type === "input" && message.touch) document.body.dataset.pen = "sent";
+          return Reflect.apply(post, worker, args);
+        },
+      });
+    });
     const sent: string[] = [];
     page.on("websocket", (socket) =>
       socket.on("framesent", ({ payload }) => {
@@ -118,8 +127,11 @@ for (const crash of ["before", "after"] as const)
     const worker = page.waitForEvent("worker");
     await page.getByRole("button", { name: "New Hero" }).click();
     await page.getByLabel("Character creation").waitFor();
-    for (let i = 0; i < 8; i++) await p.press("a", 50);
-    await page.touchscreen.tap(1178, 475);
+    const tap = (button: string) => page.locator(`[data-button=${button}]`).tap();
+    for (let i = 0; i < 8; i++) await tap("a");
+    await page.touchscreen.tap(880, 340);
+    expect(await page.locator("body").getAttribute("data-pen")).toBeNull();
+    await tap("start");
     await page.waitForTimeout(100);
     // Drop the request or suppress its reply. The next worker has a clean socket.
     await (await worker).evaluate((when) => {
@@ -132,7 +144,7 @@ for (const crash of ["before", "after"] as const)
         send.call(this, data);
       };
     }, crash);
-    await p.press("a", 100);
+    await tap("a");
     const committed = async () => !!server.accounts.list(account.id)[0]?.summary;
     if (crash === "after") await p.until("creation commit", committed, 10);
     await server.crash();
@@ -508,7 +520,7 @@ test("use phone controls and rotate with a menu open", async () => {
       .locator(".game > canvas:first-child, .stick-rest, [data-button]")
       .evaluateAll((elements) => elements.map((el) => el.getBoundingClientRect().toJSON()));
   const fieldBoxes = await boxes();
-  expect(fieldBoxes).toHaveLength(8);
+  expect(fieldBoxes).toHaveLength(10);
   await tap("x");
   await page.locator("[data-menu]").waitFor();
   await page.waitForTimeout(350); // Let the menu finish opening before inspecting its layout.
