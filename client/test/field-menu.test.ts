@@ -190,6 +190,13 @@ test.skipIf(!path)("held keys, controls, page changes and localized menu refusal
   tap(1);
   expect(ui.page).toBe("items");
   tap(2);
+  // A fresh Left wraps to the other column, then the hold returns to Items.
+  press(32);
+  ui.frame(now, false);
+  press(0);
+  tap(1);
+  expect(ui.page).toBe("items");
+  tap(2);
   press(16);
   ui.frame(now + 100, false);
   press(0);
@@ -203,7 +210,7 @@ test.skipIf(!path)("held keys, controls, page changes and localized menu refusal
   press(0);
   tap(1);
   expect(ui.page).toBe("attributes");
-  expect(sounds).toEqual([324, 324, 324]);
+  expect(sounds).toEqual([324, 324, 324, 324]);
   tap(1);
   const original = structuredClone(ui.info?.letters);
   sounds.length = 0;
@@ -226,10 +233,17 @@ test.skipIf(!path)("held keys, controls, page changes and localized menu refusal
   tap(1);
   expect(ui.page).toBe("grid");
   sounds.length = 0;
-  tap(128);
+  // Entering the grid stops a hold. A new Right stops at the fourth column.
+  press(128);
+  for (let i = 0; i < 6; i++) ui.frame(now + i * 180, false);
+  press(0);
+  expect(sounds).toEqual([428]);
+  press(16);
+  for (let i = 0; i < 6; i++) ui.frame(now + i * 180, false);
+  press(0);
   tap(2);
   tap(2);
-  expect(sounds).toEqual([428, 624]);
+  expect(sounds).toEqual([428, 428, 428, 428, 624]);
   tap(1);
   tap(1);
   tap(2048);
@@ -455,7 +469,16 @@ test.skipIf(!path)("a native page only hands back presses the game has not consu
   const bytes = readFileSync(path ?? "");
   const rom = new Rom((at, length) => bytes.subarray(at, at + length));
   const glyphs = readGlyphs(rom.file("data/pack_lv5/fi_s7.bin"), rom.file("data/pack_lv5/fd_s7.bin"));
-  for (const extra of [0, 2, 128]) {
+  const b = 2,
+    x = 1024,
+    down = 128;
+  for (const [extra, expected] of [
+    [[], "root"],
+    [[b], undefined],
+    [[down], "root"],
+    [[b, x], "root"],
+    [[x, x], "holders"],
+  ] as const) {
     const sent: MenuRequest[] = [];
     const ui = new BrowserMenu(
       rom,
@@ -490,16 +513,23 @@ test.skipIf(!path)("a native page only hands back presses the game has not consu
     expect(ui.frame(1, true)).toEqual([2, 2]);
     expect(ui.frame(2, true)).toBeUndefined();
     expect(ui.ownsInput).toBeFalse();
-    const pending = new Map([
-      [3, { pressed: 2 }],
-      [4, { pressed: 0 }],
-      [5, { pressed: extra }],
-    ]);
-    ui.receive({ type: "menuState", state, afterInput: 3 }, pending);
-    press(2);
-    expect(ui.page).toBe(extra === 2 ? undefined : "root");
-    expect(sent.filter((m) => m.action.kind === "closeMenu")).toHaveLength(extra === 2 ? 1 : 0);
-    if (extra === 128) {
+    // The game consumed the first B and returned to Items. The second
+    // B and any later taps are already on the wire when it hands back.
+    const pending = new Map<number, { pressed: number }>();
+    for (const key of [b, b, ...extra]) {
+      pending.set(pending.size + 1, { pressed: key });
+      pending.set(pending.size + 1, { pressed: 0 });
+    }
+    ui.receive({ type: "menuState", state, afterInput: 1, items: true }, pending);
+    press(b); // still held, no new edge
+    expect(ui.page).toBe(expected);
+    const closes = sent.filter((m) => m.action.kind === "closeMenu");
+    expect(closes).toHaveLength(extra[0] === b ? 1 : 0);
+    if (extra[0] === b && extra[1] === x) {
+      ui.receive({ type: "actionReply", id: closes[0]?.id ?? "", state: { ...state, open: false } });
+      expect(sent.at(-1)?.action.kind).toBe("openMenu");
+    }
+    if (extra[0] === down) {
       press(0);
       tap(1);
       expect(ui.page).toBe("equip");

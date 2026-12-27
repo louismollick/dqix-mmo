@@ -49,6 +49,8 @@ export type Scene = {
   hero?: [begin: number, end: number];
   /** The parts of the program in memory (overlay numbers), such as BATTLE. */
   overlays: number[];
+  /** A live X menu task, including its native pages and transitions. */
+  fieldMenu?: boolean;
   /** The map's file name, such as "M01M12". */
   map: string;
   /** The place's number; 0 before a game is running (the title, a new game). */

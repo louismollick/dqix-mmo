@@ -402,11 +402,12 @@ export class Game {
   }
 
   beforeFrame() {
-    // Both the overworld (0) and towns (3) hand control to the X menu (2)
-    // before it paints. Submenus can replace both screens for arbitrarily long.
-    const overlay = this.console.memory[0x01ffd364];
+    // The menu task starts before it paints. Its overlay can stay loaded
+    // indefinitely after returning to the field, especially in grottoes.
+    const menu = !!this.console.game.field_root();
+    const ready = this.console.game.party_field_ready();
     const writes = this.console.saveWrites;
-    return { overlay, writes, page: this.#innPage() };
+    return { menu, ready, writes, page: this.#innPage() };
   }
 
   // Erinn opens the guestbook in the field overlay. Unlike the X menu,
@@ -419,7 +420,7 @@ export class Game {
 
   record(
     input: Input,
-    { overlay, writes, page }: ReturnType<Game["beforeFrame"]>,
+    { menu, ready, writes, page }: ReturnType<Game["beforeFrame"]>,
     host: string | null = null,
   ) {
     this.frame++;
@@ -442,13 +443,10 @@ export class Game {
       this.db.query("INSERT INTO inputs VALUES (?,?,?)").run(this.hero, this.frame, pressed);
     const next = this.console.memory[0x01ffd364];
     const openedBook =
-      overlay === 3 &&
-      next === 3 &&
-      !page &&
-      this.#innPage() &&
-      this.console.view.getUint32(0x04000050, true) === 0x10000158;
-    const openedMenu = (overlay === 0 || overlay === 3) && next === 2;
-    const returned = (next === 0 || next === 3) && overlay !== next;
+      next === 3 && !page && this.#innPage() && this.console.view.getUint32(0x04000050, true) === 0x10000158;
+    const openedMenu = !menu && this.console.game.field_root() !== 0;
+    // Some original submenus replace the task and both screens.
+    const returned = !ready && this.console.game.party_field_ready();
     if ((openedMenu && !this.console.fieldMenu) || openedBook) {
       const { program } = this.console.models;
       const encoder = new Encoder(program.art, () => {

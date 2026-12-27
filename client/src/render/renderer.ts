@@ -34,7 +34,7 @@ import { FieldMap } from "./minimap.ts";
 import { Movies } from "./movies.ts";
 import { nameplate } from "./portrait.ts";
 import { type Cut, fit, Presenter } from "./present.ts";
-import { backgroundCrop, classic, extraWidth, stylus } from "./screens.ts";
+import { backgroundCrop, extraWidth, stylus } from "./screens.ts";
 import { findFlatParts, findWorldParts } from "./windows.ts";
 import { World } from "./world.ts";
 
@@ -44,7 +44,7 @@ export function fieldPlan(layout: Layout, shown: Shown, side: number, held?: Pol
   if (held) plan.world = findWorldParts(held);
   // A fresh tab can see the greeting before the shop takes over. The same
   // goes for the original X windows returning from a native page.
-  if (shown.scene.dialogue?.shopGreeting || (shown.scene.overlays[0] === 2 && plan.flat.windows))
+  if (shown.scene.dialogue?.shopGreeting || (shown.scene.fieldMenu && plan.flat.windows))
     plan.keepsWorld = false;
   return plan;
 }
@@ -77,8 +77,6 @@ export class Renderer {
   plan: Plan | undefined;
   /** How many pixels are drawn for each of the DS's. */
   scale = 0;
-  classic = false;
-  touch = false;
   fieldMenu = false;
   showHud = false;
 
@@ -103,7 +101,7 @@ export class Renderer {
   }
 
   readerText() {
-    if (!this.displayed || !this.ink?.book || this.classic) return [];
+    if (!this.displayed || !this.ink?.book) return [];
     const main = this.shown.main.hasWorld
       ? [...this.mainScreen.text, ...this.world.textures.text]
       : this.mainScreen.text;
@@ -132,7 +130,6 @@ export class Renderer {
   }
 
   /** The layout actually on the canvas is also the coordinate system for clicks. */
-  /** Actual screen positions after the Classic layout, if selected. */
   displayed: Plan | undefined;
   pen(point: { x: number; y: number }) {
     return (
@@ -219,7 +216,7 @@ export class Renderer {
     const isMainOnTop = this.memory.mainOnTop;
     const [main, second] = isMainOnTop ? [upper, lower] : [lower, upper];
     this.shown = { main: main ?? this.main.draw(), second: second ?? this.second.draw() };
-    this.fieldMenu = scene.overlays[0] === 2;
+    this.fieldMenu = !!scene.fieldMenu;
     this.showHud =
       !movie &&
       !scene.overlays.includes(OVERLAY.CUTSCENE) &&
@@ -268,10 +265,7 @@ export class Renderer {
   ) {
     const { gl, canvas } = this;
     if (!this.plan || gl.isContextLost() || !canvas.width || !canvas.height) return;
-    let plan =
-      this.classic && present
-        ? classic(this.plan, canvas.width, canvas.height, this.memory.mainOnTop, this.touch)
-        : this.plan;
+    let plan = this.plan;
     if (preview) {
       plan = { ...plan, flat: findFlatParts(preview, plan.world) };
       if (info) {
@@ -284,14 +278,14 @@ export class Renderer {
     }
     // The game can leave its opener on screen after accepting a round.
     // Keep it covered until the window changes, even if its cursor blinks.
-    if (present && !this.classic && (battle?.mode === "waiting" || this.waiting)) {
+    if (present && (battle?.mode === "waiting" || this.waiting)) {
       const opener = JSON.stringify(plan.pieces.find((piece) => piece.from === "second")?.part);
       if (battle?.mode === "waiting" || (!battle && opener && this.waiting === opener)) {
         this.waiting = opener;
         plan = { ...plan, pieces: plan.pieces.filter((piece) => piece.from !== "second") };
       } else this.waiting = undefined;
     }
-    if (battle && battle.mode !== "waiting" && !this.classic) {
+    if (battle && battle.mode !== "waiting") {
       info = battle.picture;
       const pieces = plan.pieces.filter((piece) => piece.from !== "second");
       const bob = Math.round(3 * Math.sin(performance.now() * 0.003));
@@ -316,11 +310,7 @@ export class Renderer {
       plan = { ...plan, pieces };
     }
     if (present) this.displayed = plan;
-    this.settleScale(
-      this.classic && present
-        ? Math.min(canvas.width / 256, canvas.height / 192)
-        : fit(plan, canvas.width, canvas.height).zoom,
-    );
+    this.settleScale(fit(plan, canvas.width, canvas.height).zoom);
     const { scale } = this;
     const uses = (from: string) => plan.pieces.some((piece) => piece.from === from);
 

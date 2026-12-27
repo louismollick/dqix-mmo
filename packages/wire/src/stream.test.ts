@@ -134,7 +134,7 @@ test("opening and closing a menu keeps a large drawing and its pose offsets", ()
   expect(close.length).toBeLessThan(16);
   expect(decoder.decode(close).drawing).toEqual(view.drawing);
 
-  // Classic mode shows the native menu instead of holding a field picture.
+  // Native overlays without a hold still receive drawing updates.
   for (const overlay of [2, 3]) {
     view.scene.overlays = [overlay];
     view.drawingNumber++;

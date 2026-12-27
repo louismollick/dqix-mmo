@@ -1,4 +1,4 @@
-import type { Piece, Plan, Rect } from "./layout.ts";
+import type { Plan, Rect } from "./layout.ts";
 import { fit } from "./present.ts";
 
 /** Server box tests keep up to twice the original width in view.
@@ -13,38 +13,6 @@ export function extraWidth(width: number, height: number) {
 export function backgroundCrop(side: number, heldSide: number): Rect {
   const scale = Math.min(1, (128 + heldSide) / (128 + side));
   return { x: 128 - (128 + side) * scale, y: 96 * (1 - scale), w: (256 + 2 * side) * scale, h: 192 * scale };
-}
-
-/** Classic keeps the lower screen large, with the upper one clear of the touch controls. */
-export function classic(plan: Plan, width: number, height: number, mainOnTop: boolean, touch: boolean): Plan {
-  const part = { x: 0, y: 0, w: 256, h: 192 };
-  const zoom = Math.min(width / 256, height / 192);
-  const scale = Math.min(zoom, Math.max(1, Math.min(zoom / 2.5, 2.5)));
-  const bottom = { x: (width - 256 * zoom) / 2, y: (height - 192 * zoom) / 2, w: 256 * zoom, h: 192 * zoom };
-  const above = bottom.y >= 192 * scale + 16;
-  const top = {
-    x: width - 256 * scale - 8,
-    y: above ? bottom.y - 192 * scale - 8 : touch ? 8 : height - 192 * scale - 8,
-    w: 256 * scale,
-    h: 192 * scale,
-  };
-  const screen = (isMain: boolean, to: Rect, solid: number): Piece => ({
-    from: isMain ? "main" : "second",
-    part,
-    to,
-    light: 1,
-    solid,
-    only: 0,
-  });
-  return {
-    ...plan,
-    width,
-    height,
-    side: 0,
-    movesWindows: false,
-    keepsWorld: false,
-    pieces: [screen(!mainOnTop, bottom, 1), screen(mainOnTop, top, 0.9)],
-  };
 }
 
 /** Invert the layout, including letterboxing and cropped battle commands. */

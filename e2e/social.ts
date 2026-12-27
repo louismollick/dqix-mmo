@@ -39,24 +39,18 @@ export async function chat(s: Preview, a: Player, b: Player) {
 }
 
 async function fight(p: Player) {
-  // The sword marks the row choosing a command. Only the local Hero's name is a button.
-  // Watch throughout each key press. Sampling only between presses can
-  // miss a short turn and leave the test waiting on the field after victory.
-  const outcome = p.page.waitForFunction(
-    () => {
-      if (document.querySelector(".hud-tl .pc.on button")?.checkVisibility({ visibilityProperty: true }))
-        return "command";
-      if (document.querySelector('[aria-label="Minimap"]')) return "field";
-      return false;
-    },
-    undefined,
-    { polling: "raf", timeout: 60_000 },
+  // The active Hero can light up before the command window opens. Back
+  // out of any submenu and use the actual selection, including after Misc.
+  const game = p.page.locator(".game");
+  const command = () => game.getAttribute("data-party-command");
+  await p.until(
+    "Fight or the end of the encounter",
+    async () => (await command()) === "fight" || (await p.inField()),
+    60,
+    async () => p.press((await command()) ? "up" : "b"),
   );
-  while (!(await Promise.race([outcome, p.page.waitForTimeout(350)]))) await p.hold(80, "a");
-  if ((await (await outcome).jsonValue()) === "field") return false;
+  if (await p.inField()) return false;
   await p.shot("command");
-  // A direction held into the encounter can start us on Misc. Repeats stop at Fight.
-  await p.hold(1050, "up");
   await p.press("a");
   await p.confirmUntil(() => p.inField(), 90);
   return true;

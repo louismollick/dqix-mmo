@@ -3,7 +3,7 @@ import type { Member, Menu, Merchant, Stock, Trade } from "@dqix/wire/menu";
 import type { GameFont } from "../render/fonts.ts";
 import { Panel } from "../render/panel.ts";
 import type { Point } from "./field-menu.ts";
-import { wrap } from "./menu-choice.ts";
+import { stepRow, wrap } from "./menu-choice.ts";
 import type { MenuData } from "./menu-data.ts";
 import { description, gearStats, slots } from "./menu-details.ts";
 import { linesOf, shopText } from "./shop-text.ts";
@@ -331,8 +331,7 @@ export class Shop {
           // A press wraps within this page. Repeats stop at its edges.
           if (keys & 192) {
             const length = Math.min(size, n - start);
-            const next = index - start + (keys & 128 ? 1 : -1);
-            if (!repeat || (next >= 0 && next < length)) this.#rows[name] = start + wrap(next, length);
+            this.#rows[name] = start + stepRow(index - start, keys & 128 ? 1 : -1, length, !!repeat);
           } else if (keys & 48 && n > size) {
             const offset = name === "stock" ? 0 : index - start;
             const page = wrap(start / size + (keys & 16 ? 1 : -1), Math.ceil(n / size));

@@ -2,16 +2,17 @@ import type { Rom } from "@dqix/rom/rom";
 import type { BattleMove, BattlePrompt, BattleRequest } from "@dqix/wire/battle";
 import type { FlatPicture } from "../render/flat.ts";
 import type { GameFont } from "../render/fonts.ts";
-import type { Rect } from "../render/layout.ts";
 import { Panel, tint } from "../render/panel.ts";
 import { BattlePlan, cancel, confirm } from "./battle-plan.ts";
 import type { HeldButtons } from "./dialogue.ts";
 import type { Point } from "./field-menu.ts";
+import { MenuRepeat } from "./menu-choice.ts";
 import { type MenuData, menuData } from "./menu-data.ts";
 
 const opener = { fight: 30000, flee: 30001, examine: 30002, misc: 30003 };
 const white = 0x3e3e3e,
   dim = 0x242424;
+type Rect = Point & { w: number; h: number };
 type Arrow = { x: number; y: number; tile: number; active: boolean };
 export type BattleWindows =
   | { mode: "waiting" }
@@ -33,7 +34,7 @@ export class BattleMenu {
   private data: MenuData | undefined;
   private language = 0;
   private plan: BattlePlan | undefined;
-  private repeat = 0;
+  private repeat = new MenuRepeat();
   private hits: (Rect & { row: number })[] = [];
   windows: BattleWindows | undefined;
   dirty = false;
@@ -48,6 +49,13 @@ export class BattleMenu {
   }
   get ownsInput() {
     return !!this.plan;
+  }
+  get position() {
+    return this.plan?.position;
+  }
+  get partyCommand() {
+    const p = this.plan;
+    return p?.page === "party" ? p.prompt.commands[p.root] : undefined;
   }
   get member() {
     return this.plan?.page === "sent" || this.plan?.page === "party" ? undefined : this.plan?.member?.id;
@@ -74,11 +82,10 @@ export class BattleMenu {
   }
   frame(now: number) {
     const keys = this.buttons.held & 240;
-    if (!this.plan || !keys || now < this.repeat || this.plan.page === "sent") return;
-    this.repeat = now + 1000 / 6;
-    this.press(keys);
+    if (!this.plan || !keys || this.plan.page === "sent" || !this.repeat.due(now)) return;
+    this.press(keys, true);
   }
-  input(point: Point | undefined, touch: boolean) {
+  input(point: Point | undefined, touch: boolean, now = performance.now()) {
     const p = this.plan;
     if (!p) return false;
     let keys = this.buttons.edges;
@@ -98,19 +105,21 @@ export class BattleMenu {
       } else keys = confirm;
     }
     if (keys & (240 | cancel | confirm)) {
-      this.repeat = performance.now() + 330;
+      // Group selection is half as fast as moving between individual monsters.
+      if (p.page === "target" && p.enemy && keys & 192) this.repeat.start(now, 40, 20);
+      else this.repeat.start(now);
       this.press(keys);
     }
     return true;
   }
-  private press(keys: number) {
+  private press(keys: number, repeat = false) {
     const p = this.plan;
     if (!p) return;
     const before = p.position,
       page = p.page,
       member = p.chosen.length,
       error = p.error;
-    const request = p.press(keys);
+    const request = p.press(keys, repeat);
     if (request) {
       this.send(request);
       // The next press already belongs to Misc or Examine, even in flight.
@@ -133,7 +142,7 @@ export class BattleMenu {
       return;
     }
     w.clear(false);
-    // Keep the native window coordinates. Enhanced crops them to the
+    // Keep the native window coordinates. The renderer crops them to the
     // command area and inverts that transform for the pen.
     let left = 256,
       top = 192,

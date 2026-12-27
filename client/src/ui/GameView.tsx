@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { openingKeys, trackKeys } from "../game/input.ts";
 import { play } from "../game/play.ts";
 import { reconnect } from "../game/reconnect.ts";
-import { touchMode, touchPad } from "../game/touch.ts";
+import { touchPad } from "../game/touch.ts";
 import type { ChatEvent, ToPage } from "../game/worker.ts";
 import type { Language } from "../language";
 import { preference, remember } from "../preferences";
@@ -50,7 +50,6 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
   const panel = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLDivElement>(null);
   const [saver, setSaver] = useState(() => preference("dqix.saver") === "on");
-  const [classic, setClassic] = useState(() => preference("display") === "classic");
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (
@@ -260,10 +259,8 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
     };
   }, [rom, hero, bootLanguage, attempt, ask, reader]);
   useEffect(() => {
-    const update = () => current.current?.display(classic, touchMode.get(), saver);
-    update();
-    return touchMode.subscribe(update);
-  }, [classic, saver, attempt, rom, hero, bootLanguage]);
+    current.current?.setSaver(saver);
+  }, [saver, attempt, rom, hero, bootLanguage]);
   const menu = hud?.layout === "menu" || (hud?.layout === "pages" && !hud.creating && !hud.skip);
   const toolbar =
     hud?.guestCard || (hud?.layout === "field" && !hud.party && !hud.skip)
@@ -276,9 +273,10 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
       className="game relative h-full overflow-hidden [--map-size:min(clamp(112px,11vw,210px),22vmin)]"
       data-touch-layout={hud?.layout ?? "field"}
       data-menu={menu || undefined}
+      data-party-command={hud?.partyCommand}
     >
       <canvas key={`surface-${attempt}`} ref={surface} className="block h-full w-full" />
-      {typeof bootLanguage === "string" && !classic && !message && !asking && !controls && (
+      {typeof bootLanguage === "string" && !message && !asking && !controls && (
         <Reader
           reader={reader}
           onChange={setReading}
@@ -331,14 +329,9 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
             files={files}
             language={language}
             setLanguage={setLanguage}
-            classic={classic}
             saver={saver}
             close={() => setControls(false)}
             exit={() => exit()}
-            setClassic={(value) => {
-              setClassic(value);
-              remember("display", value ? "classic" : "enhanced");
-            }}
             setSaver={(value) => {
               setSaver(value);
               remember("dqix.saver", value ? "on" : "off");

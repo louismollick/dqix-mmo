@@ -662,7 +662,8 @@ export function advanceMenu(c: Console, command?: MenuCommand, id?: string) {
   }
   const session = c.fieldMenu;
   // The secondary screen may still be fading from the item details back
-  // to the map. Keep both displays live through the last brightness write.
+  // to the map. Finish that transition even on close, or an immediate
+  // reopen can freeze both screens before the map has returned.
   if (session.returning && !(c.view.getUint16(0x0400106c, true) & 31)) session.returning--;
   const root = c.game.field_root();
   if (command === "close" || (session.ready && root <= 0 && !session.route)) session.closing = true;
@@ -688,6 +689,8 @@ export function advanceMenu(c: Console, command?: MenuCommand, id?: string) {
       c.fieldMenu = null;
       return 0;
     }
+    // The original list ignores confirms during the return fade.
+    if (session.returning) return 0;
     const selected = c.game.field_pick(...step);
     if (selected < 0) {
       route.path.shift();
@@ -721,7 +724,9 @@ export function advanceMenu(c: Console, command?: MenuCommand, id?: string) {
   }
   if (
     root === -2 ||
-    (root === 0 && ((session.closing && c.game.field_menu() & 1) || session.ticks >= 30)) ||
+    (root === 0 &&
+      !session.returning &&
+      ((session.closing && c.game.field_menu() & 1) || session.ticks >= 30)) ||
     session.ticks >= 120
   ) {
     finish("closed");

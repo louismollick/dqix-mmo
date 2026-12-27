@@ -61,9 +61,7 @@ type Props = {
   files: string[];
   language: Language;
   setLanguage: (language: Language) => void;
-  classic: boolean;
   saver: boolean;
-  setClassic: (enabled: boolean) => void;
   setSaver: (enabled: boolean) => void;
   close: () => void;
   exit: () => void;
@@ -103,17 +101,7 @@ function Choices({
   );
 }
 
-export function Controls({
-  files,
-  language,
-  setLanguage,
-  classic,
-  saver,
-  setClassic,
-  setSaver,
-  exit,
-  close,
-}: Props) {
+export function Controls({ files, language, setLanguage, saver, setSaver, exit, close }: Props) {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const panel = useModal();
@@ -155,12 +143,6 @@ export function Controls({
               </>
             )}
             <tfoot className={touch ? "" : "border-t-2 border-white/20"}>
-              <Choices
-                label="Display"
-                names={["Enhanced", "Classic"]}
-                current={Number(classic)}
-                choose={(i) => setClassic(i === 1)}
-              />
               <Choices
                 label="Battery saver"
                 names={["Off", "On"]}

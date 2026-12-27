@@ -1,11 +1,11 @@
 import type { Member, Menu, MenuAction, MenuLook, Slot } from "@dqix/wire/menu";
 import type { Panel } from "../render/panel.ts";
 import type { Page, Point } from "./field-menu.ts";
-import { wrap } from "./menu-choice.ts";
+import { stepRow, wrap } from "./menu-choice.ts";
 import type { MenuData } from "./menu-data.ts";
 import { description, slots } from "./menu-details.ts";
 
-type Press = (keys: number, point?: Point) => void;
+type Press = (keys: number, point?: Point, repeat?: boolean) => void;
 type Controls = {
   readonly page: Page | undefined;
   row(page: Page): number;
@@ -17,6 +17,7 @@ type Controls = {
   portrait(member: Member, piece: MenuLook["piece"]): void;
   message(text: string): void;
   rotate(step: number): void;
+  stopRepeat(): void;
 };
 
 export class Equipment {
@@ -43,10 +44,10 @@ export class Equipment {
     const info = description(
       other,
       d,
-      !index || ui.page === "slots" ? equipped.item : (stack?.item ?? null),
+      index <= 0 || ui.page === "slots" ? equipped.item : (stack?.item ?? null),
       m,
       choice,
-      !index || ui.page === "slots" ? equipped.vocations : (stack?.vocations ?? 0),
+      index <= 0 || ui.page === "slots" ? equipped.vocations : (stack?.vocations ?? 0),
     );
     p.background("data/ani/bg_eq.gp2", d.equipmentBackground);
     ui.portrait(m, stack && !choice?.refusal ? { slot, item: stack.item } : null);
@@ -65,7 +66,7 @@ export class Equipment {
         p.wrap(16, 144, 224, 3, d.prompt(d.equip(page === "gearDiscard" ? 11000 : 11001), stack.item));
       }
       p.list(x, y, w, labels, ui.row(page));
-      const press: Press = (keys, point) => {
+      const press: Press = (keys, point, repeat = false) => {
         const i = ui.row(page);
         if (point) {
           if (point.x < x || point.x >= x + w || point.y < y + 3) return;
@@ -76,7 +77,7 @@ export class Equipment {
             return;
           }
         } else if (keys & 192) {
-          ui.rows[page] = wrap(i + (keys & 128 ? 1 : -1), labels.length);
+          ui.rows[page] = stepRow(i, keys & 128 ? 1 : -1, labels.length, repeat);
           return;
         } else if (!(keys & 0x401)) return;
         ui.sound(324);
@@ -116,7 +117,7 @@ export class Equipment {
       };
       return { info, press };
     }
-    const press: Press = (keys, point) => {
+    const press: Press = (keys, point, repeat = false) => {
       const dx = keys & 16 ? 1 : keys & 32 ? -1 : 0,
         dy = keys & 128 ? 1 : keys & 64 ? -1 : 0;
       if (ui.page === "grid" && (keys & 4 || (point && point.y >= 176 && point.x >= 128))) {
@@ -144,7 +145,7 @@ export class Equipment {
             return;
           }
         } else if (dy) {
-          ui.rows.slots = wrap(ui.row("slots") + dy, 8);
+          ui.rows.slots = stepRow(ui.row("slots"), dy, slots.length, repeat);
           return;
         } else if (!(keys & 0x401)) return;
         ui.sound(324);
@@ -176,19 +177,31 @@ export class Equipment {
         }
         press(1);
       } else if (dy || dx) {
-        ui.rows.grid =
-          index === 0
-            ? dy === 1
-              ? Math.min(stacks.length, 1)
-              : stacks.length
-            : dy === -1 && index <= 4
-              ? 0
-              : wrap(index + dx + 4 * dy, stacks.length + 1);
-        // The equipment grid alone clicks between cells. Its category
-        // tabs use the confirm sound, and returning to the header is silent.
-        if (!index && dx) ui.sound(324);
-        else if (ui.rows.grid && (index || dy === 1)) ui.sound(428);
+        // Category tabs (-1), worn piece (0) and four-column grid (1+)
+        // are separate selectors. Crossing between them takes a new press.
+        if (index <= 0 && dx) {
+          if (ui.page === "move") return;
+          const tab = stepRow(ui.row("slots"), dx, slots.length, repeat);
+          if (tab !== ui.row("slots")) ui.sound(324);
+          ui.rows.slots = tab;
+          return;
+        }
+        let next = index;
+        if (index <= 0 || (index <= start + 4 && dy < 0)) {
+          if (repeat || ui.page === "move") return;
+          next = index > 0 ? 0 : Math.max(-1, index + dy);
+          ui.stopRepeat();
+        } else if (dx) {
+          const col = (index - 1) % 4;
+          const to = stepRow(col, dx, 4, repeat);
+          const turn = Math.abs(to - col) === 3 ? dx : 0;
+          next = 1 + wrap(start / 16 + turn, pages) * 16 + (index - 1 - start - col) + to;
+        } else if (index + 4 * dy <= start + 16) next += 4 * dy;
+        if (next === index || next > stacks.length) return;
+        ui.rows.grid = next;
+        if (next || index < 0) ui.sound(428);
       } else if (keys & 0x401) {
+        if (index < 0) return;
         ui.sound(324);
         if (ui.page === "move") {
           if (!index) return;
@@ -282,6 +295,7 @@ function wardrobe(
           }
       }
     });
+    if (index < 0) p.cursor(122 + 16 * slots.indexOf(slot), 2);
     if (!index) p.cursor(126, 26);
     if (stacks.length > 16) p.pageArrows(141, 239, 166);
     p.text(180, 161, `${1 + start / 16} / ${Math.max(1, Math.ceil(stacks.length / 16))}`);

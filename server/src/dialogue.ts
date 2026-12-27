@@ -183,6 +183,7 @@ function service(c: Console): Prompt | undefined {
     cancel: !!v.getUint32(host + 52, true),
     cursor,
     wrap: true,
+    repeat: false,
     x: v.getUint8(layout + 0x38),
     y: v.getUint8(layout + 0x39),
     width: v.getUint8(layout + 0x3a),
@@ -312,18 +313,13 @@ function same(a: MenuAnswer, b: MenuAnswer) {
 }
 
 // A native list behind the browser must neither offer nor accept picks.
-function browserMenu(c: Console, classic?: boolean) {
-  return (
-    c.fieldMenu ||
-    (!c.receiveParty && c.game.shop_greeting()) ||
-    (classic === false && c.game.battle_choosing())
-  );
+function browserMenu(c: Console) {
+  return c.fieldMenu || (!c.receiveParty && c.game.shop_greeting()) || c.game.battle_choosing();
 }
 
 /** The socket owns a single unacknowledged answer. Recheck it before
  * every input and acknowledge only after the solo or group transaction. */
 export class Conversation {
-  classic?: boolean;
   private current: Dialogue | undefined;
   private active: ReturnType<typeof readList>;
   private scope = crypto.randomUUID();
@@ -348,7 +344,7 @@ export class Conversation {
       this.visiting = !!c.receiveParty;
     }
     const previous = this.active;
-    this.active = speech?.prompt || browserMenu(c, this.classic) ? undefined : readList(c, this.scope);
+    this.active = speech?.prompt || browserMenu(c) ? undefined : readList(c, this.scope);
     if (previous && !this.active) this.scope = crypto.randomUUID();
     return speech;
   }
@@ -407,7 +403,7 @@ export class Conversation {
     if (a.type === "pick") {
       const list = this.list;
       if (
-        !browserMenu(c, this.classic) &&
+        !browserMenu(c) &&
         c === this.listConsole &&
         this.visiting === !!c.receiveParty &&
         list?.revision === a.revision &&

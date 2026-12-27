@@ -190,7 +190,7 @@ export type MenuState = {
   menu: Menu;
 };
 // On return from a native page, only presses after this input belong to the browser.
-export type MenuUpdate = { type: "menuState"; state: MenuState | null; afterInput?: number };
+export type MenuUpdate = { type: "menuState"; state: MenuState | null; afterInput?: number; items?: boolean };
 
 // A read, never a journal input. Null means the current outfit.
 export type MenuLook = {

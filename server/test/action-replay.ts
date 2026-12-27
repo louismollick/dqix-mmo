@@ -15,7 +15,7 @@ import { mayOpen } from "../src/menu.ts";
 import { MenuChannel } from "../src/menu-channel.ts";
 import { readVitals } from "../src/vitals.ts";
 
-// One Enhanced attachment, using the same input priority and post-commit
+// One browser attachment, using the same input priority and post-commit
 // publication order as the socket. A receipt alone is not proof of progress.
 export class Replay {
   private readonly controls = new Controls();
@@ -27,7 +27,6 @@ export class Replay {
   speech: ReturnType<Conversation["show"]>;
   constructor(readonly game: Game) {
     this.conversation = new Conversation(game.hero);
-    this.conversation.classic = false;
     this.menus = new MenuChannel(game, (m) => {
       if (m.type === "battlePrompt") this.battle = m.prompt;
       else {

@@ -122,6 +122,51 @@ test("a local prompt uses its default, wrap and cancel policy, and a second tap 
   expect(actions).toMatchObject([{ type: "choose", option: "right" }]);
 });
 
+test("held dialogue choices wrap once, stop at the edge and leave service prompts alone", () => {
+  for (const service of [false, true]) {
+    const { player, actions } = setup();
+    player.show(
+      {
+        ...first,
+        waiting: true,
+        page: { ...first.page, end: service ? "script" : "choice" },
+        prompt: {
+          x: 150,
+          y: 50,
+          width: 80,
+          step: 16,
+          cursor: 0,
+          wrap: true,
+          cancel: true,
+          options: Array.from({ length: service ? 2 : 5 }, (_, i) => ({ id: String(i) })),
+          ...(service && { repeat: false }),
+        },
+      },
+      6,
+      0,
+    );
+    player.input(64, undefined, 0);
+    const rows: { tick: number; row: number }[] = [];
+    for (let tick = 0; tick < 100; tick++) {
+      player.tick((tick + 0.5) * FRAME_MS, 64);
+      const row = ((player.speech?.cursor?.to ?? 0) - 56) / 16;
+      if (row !== rows.at(-1)?.row) rows.push({ tick, row });
+    }
+    expect(rows).toEqual(
+      service
+        ? [{ tick: 0, row: 1 }]
+        : [
+            { tick: 0, row: 4 },
+            { tick: 20, row: 3 },
+            { tick: 30, row: 2 },
+            { tick: 40, row: 1 },
+            { tick: 50, row: 0 },
+          ],
+    );
+    expect(actions).toHaveLength(0);
+  }
+});
+
 test("Down held before, with or after the last press resumes when the page closes", () => {
   for (const sequence of [[128, 129], [129], [1, 129], [1, 129, 128]]) {
     const { player, actions } = setup();

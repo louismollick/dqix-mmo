@@ -12,7 +12,7 @@ export function heroSlot(view: DataView) {
   return view.getUint32(STATE + 0x3ac, true);
 }
 
-/** The Enhanced status window. No party before a map loads, during field dialogue or mid-rebuild. */
+/** The party status window. No party before a map loads, during field dialogue or mid-rebuild. */
 export function readVitals(
   { memory, view, receiveParty, game }: Console,
   includeDialogue = false,

@@ -1,4 +1,5 @@
 import type { Menu, MenuAction } from "@dqix/wire/menu";
+import { FRAME_MS } from "@dqix/wire/messages";
 
 // Only predict changes visible in the selected rows. Healing, replacement
 // previews, restrictions and final ordering all come from the next reply.
@@ -94,3 +95,26 @@ export function predict(menu: Menu, action: MenuAction) {
 }
 
 export const wrap = (i: number, n: number) => (n + (i % n)) % n;
+
+// A fresh press wraps. Held directions stop at the edge, except when paging.
+export function stepRow(row: number, step: number, count: number, repeat: boolean) {
+  const next = row + step;
+  return repeat && (next < 0 || next >= count) ? row : wrap(next, count);
+}
+
+// Schedule from the last deadline so a late presentation doesn't slow every
+// repeat. After a stall, move once and resume without catching up in a burst.
+export class MenuRepeat {
+  private next = Infinity;
+  private interval = 0;
+  start(now: number, delay = 20, rate = 10) {
+    this.next = now + delay * FRAME_MS;
+    this.interval = rate * FRAME_MS;
+  }
+  due(now: number) {
+    if (now < this.next) return false;
+    this.next += this.interval;
+    if (this.next <= now) this.next = now + this.interval;
+    return true;
+  }
+}
