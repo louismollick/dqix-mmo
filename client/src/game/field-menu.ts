@@ -1,8 +1,10 @@
 import type { Rom } from "@dqix/rom/rom";
 import type {
+  LookReply,
   Member,
   Menu,
   MenuAction,
+  MenuLook,
   MenuRequest,
   MenuState,
   MenuUpdate,
@@ -11,12 +13,14 @@ import type {
   Source,
 } from "@dqix/wire/menu";
 import type { ActionReply } from "@dqix/wire/messages";
+import type { Decoder, DisplayGhost } from "@dqix/wire/stream";
 import type { PartyVitals } from "@dqix/wire/vitals";
 import type { FlatPicture } from "../render/flat.ts";
 import type { GameFont } from "../render/fonts.ts";
 import { Panel } from "../render/panel.ts";
 import { predict } from "./menu-choice.ts";
 import { type MenuData, menuData } from "./menu-data.ts";
+import { MenuLooks } from "./menu-look.ts";
 
 type Page =
   | "root"
@@ -73,7 +77,8 @@ export class BrowserMenu {
     void buttons;
     void point;
   };
-  actor = false;
+  readonly looks: MenuLooks;
+  actor: DisplayGhost | undefined;
   picture: FlatPicture | undefined;
   info: FlatPicture | undefined;
   party: PartyVitals | null = null;
@@ -84,9 +89,14 @@ export class BrowserMenu {
     font: GameFont,
     private send: (m: MenuRequest) => void,
     private confirm: () => void,
+    sendLook: (look: MenuLook) => void = () => {},
   ) {
+    this.looks = new MenuLooks(sendLook);
     this.#main = new Panel(rom, font);
     this.#other = new Panel(rom, font);
+  }
+  look(reply: LookReply, decoder: Decoder) {
+    if (this.looks.receive(reply, decoder)) this.#render();
   }
   get active() {
     return this.#stack.length > 0;
@@ -141,7 +151,6 @@ export class BrowserMenu {
         });
         if (this.active) this.#message = healed?.join("   ") ?? "";
       } else if (
-        action.kind === "nativeMember" ||
         action.kind === "nativePage" ||
         action.kind === "nativeItem" ||
         action.kind === "nativeSpell"
@@ -206,7 +215,8 @@ export class BrowserMenu {
     return true;
   }
   #render() {
-    this.actor = false;
+    this.actor = undefined;
+    this.looks.hide();
     this.dirty = true;
     this.picture = this.info = undefined;
     this.party = null;
@@ -587,15 +597,7 @@ export class BrowserMenu {
         ? { member: owner.id, index: item.index, item: item.item }
         : { member: "bag", item: item.item };
     this.#description(d, item.item);
-    if (page === "held") {
-      const press = this.#press;
-      if (!owner)
-        this.#press = (keys, point) => {
-          if (keys & (4 | 2048)) native({ kind: "nativePage", page: "bag" });
-          else press(keys, point);
-        };
-      return;
-    }
+    if (page === "held") return;
     const done = () => {
       while (this.page && this.page !== "held") this.#pop();
       if (held.length === 1 && owner) this.#pop();
@@ -742,15 +744,9 @@ export class BrowserMenu {
     }
     this.info = other.finish();
     this.#press = (keys, point) => {
-      if (point || keys & 5) {
-        this.#submit(
-          m
-            ? { kind: "nativeMember", page: "attributes", member: m.id }
-            : { kind: "nativePage", page: "party" },
-        );
-        return;
-      }
-      if (keys & 0x331) this.#rows.attributes = wrap(row + (keys & 0x220 ? -1 : 1), members.length + 1);
+      if (keys & 768 || point)
+        this.looks.angle += ((keys & 512 || (point && point.x < 64) ? -1 : 1) * Math.PI) / 8;
+      else if (keys & 0x31) this.#rows.attributes = wrap(row + (keys & 32 ? -1 : 1), members.length + 1);
     };
   }
   #description(
@@ -809,17 +805,13 @@ export class BrowserMenu {
     }
     this.info = p.finish();
   }
-  #portrait(m: Member, d: MenuData, p: Panel, item: number | null = null) {
-    this.actor = m.hero;
-    if (m.hero) {
-      p.model(0, 0, 128, 165, 0x051122);
-      p.window(3, 172, 123, 19);
-      p.text(16, 176, m.name, 60);
-      p.text(79, 176, `${d.equip(600)} ${m.level}`);
-    } else {
-      this.#vitals(m, d, p);
-      if (item !== null) p.icon(d.icon(item), 64, 50, 2);
-    }
+  #portrait(m: Member, d: MenuData, p: Panel, piece: MenuLook["piece"] = null) {
+    const revision = this.#state?.open && !this.#pending ? this.#state.revision : undefined;
+    this.actor = this.looks.show(m, piece, revision);
+    if (this.actor) p.model(0, 0, 128, 165, 0x051122);
+    p.window(3, 172, 123, 19);
+    p.text(16, 176, m.name, 60);
+    p.text(79, 176, `${d.equip(600)} ${m.level}`);
   }
   #gear(menu: Menu, own: Member[], d: MenuData, p: Panel) {
     const m = own[this.#index("equip")];
@@ -833,7 +825,7 @@ export class BrowserMenu {
     const choice = stack?.choices.find((c) => c.member === m.id);
     this.#description(d, stack?.item ?? equipped.item, m, choice);
     p.background("data/ani/bg_eq.gp2", d.equipmentBackground);
-    this.#portrait(m, d, p, stack?.item ?? equipped.item);
+    this.#portrait(m, d, p, stack && !choice?.refusal ? { slot, item: stack.item } : null);
     if (this.page === "slots") {
       slots.forEach((s, i) => {
         const item = m.equipment.find((e) => e.slot === s)?.item ?? null;
@@ -886,8 +878,8 @@ export class BrowserMenu {
         this.#pop();
         return;
       }
-      if (keys & (4 | 2048) || (point && point.x < 128)) {
-        this.#submit({ kind: "nativeMember", page: "equip", member: m.id });
+      if ((point && point.x < 124) || (this.page === "slots" && dx)) {
+        this.looks.angle += ((point ? (point.x < 64 ? -1 : 1) : dx) * Math.PI) / 8;
         return;
       }
       if (keys & 768) {

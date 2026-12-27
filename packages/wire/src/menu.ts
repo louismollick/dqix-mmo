@@ -29,6 +29,7 @@ type Item = {
 };
 export type Member = MemberVitals & {
   selectable: boolean;
+  appearance: number;
   held: (Item & { index: number })[];
   base: Stats;
   seeds: Stats;
@@ -84,8 +85,6 @@ export type Use =
 
 export const nativePages = [
   "records",
-  "party",
-  "bag",
   "important",
   "maps",
   "skills",
@@ -98,7 +97,6 @@ export const nativePages = [
 ] as const;
 export type NativeChoice =
   | { kind: "nativePage"; page: (typeof nativePages)[number] }
-  | { kind: "nativeMember"; page: "equip" | "attributes"; member: number }
   | { kind: "nativeSpell"; member: number; action: number }
   | { kind: "nativeItem"; from: Source };
 export type MenuAction =
@@ -145,3 +143,13 @@ export type MenuState = {
   menu: Menu;
 };
 export type MenuUpdate = { type: "menuState"; state: MenuState | null };
+
+// A read, never a journal input. Null means the current outfit.
+export type MenuLook = {
+  type: "menuLook";
+  revision: string;
+  id: number;
+  member: number;
+  piece: { slot: Slot; item: number } | null;
+};
+export type LookReply = { type: "look"; id: number; model: string | null };

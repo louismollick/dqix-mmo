@@ -357,8 +357,8 @@ export class World {
     this.render(polygons, view, ghosts);
   }
 
-  drawPortrait(polygons: Polygons, view: WorldView) {
-    this.render(polygons, view, [], this.textures);
+  drawPortrait(model: GhostModel, view: WorldView) {
+    this.render(model.polygons, view, [], model.textures);
   }
 
   private render(polygons: Polygons, view: WorldView, ghosts: readonly GhostModel[], guest?: Textures) {

@@ -50,7 +50,7 @@ function stacks(view: DataView, ids: number, counts: number, capacity: number) {
   return entries;
 }
 
-const slots = { weapon: 7, shield: 8, torso: 0, legs: 1, head: 6, arms: 4, feet: 5, accessory: 9 };
+export const slots = { weapon: 7, shield: 8, torso: 0, legs: 1, head: 6, arms: 4, feet: 5, accessory: 9 };
 
 const categories = Object.keys(slots) as Slot[];
 
@@ -155,6 +155,7 @@ function snapshot(c: Console): Menu | null {
     members.push({
       ...member,
       selectable,
+      appearance: Bun.hash.crc32(memory.subarray(at + 0x488, at + 0x4a4)),
       held,
       base: stats(view, at + 0x91c),
       seeds: stats(view, at + 0x850 + member.vocation * 12),
@@ -311,21 +312,6 @@ function actionScope(id: number) {
 type Step = [page: number, row: number];
 function route(menu: Menu, action: NativeChoice): Step[] | undefined {
   const members = menu.members.filter((m) => m.selectable);
-  if (action.kind === "nativeMember") {
-    const index = members.findIndex((m) => m.id === action.member);
-    if (index < 0) return;
-    if (action.page === "attributes")
-      return [
-        [1, 2],
-        [14, index],
-      ];
-    return members.length === 1
-      ? [[1, 1]]
-      : [
-          [1, 1],
-          [2, index],
-        ];
-  }
   if (action.kind === "nativeSpell") {
     const index = members.findIndex((m) => m.id === action.member);
     const spell = members[index]?.actions.findIndex((a) => a.id === action.action && a.scope === "native");
@@ -348,24 +334,12 @@ function route(menu: Menu, action: NativeChoice): Step[] | undefined {
       [3, 0],
       [4, index],
       [5, row],
+      [6, 0],
     ];
   }
   switch (action.page) {
     case "records":
       return menu.records ? [[1, 4]] : undefined;
-    case "party":
-      return [
-        [1, 2],
-        [14, members.length],
-      ];
-    case "bag":
-      return menu.bag.length
-        ? [
-            [1, 0],
-            [3, 0],
-            [4, members.length],
-          ]
-        : undefined;
     case "important":
       return [
         [1, 0],
@@ -405,12 +379,7 @@ function route(menu: Menu, action: NativeChoice): Step[] | undefined {
 function apply(c: Console, action: MenuAction): MenuRefusal | null | undefined {
   const menu = snapshot(c);
   if (!menu || !c.fieldMenu || c.game.field_root() <= 0) return "closed";
-  if (
-    action.kind === "nativeMember" ||
-    action.kind === "nativePage" ||
-    action.kind === "nativeSpell" ||
-    action.kind === "nativeItem"
-  ) {
+  if (action.kind === "nativePage" || action.kind === "nativeSpell" || action.kind === "nativeItem") {
     const path = route(menu, action);
     if (!path) return "choice";
     c.fieldMenu.route = { path, ticks: 0 };

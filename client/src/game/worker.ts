@@ -14,7 +14,7 @@ import type {
   MenuAnswer,
   Opening,
 } from "@dqix/wire/messages";
-import type { MenuUpdate } from "@dqix/wire/menu";
+import type { LookReply, MenuUpdate } from "@dqix/wire/menu";
 import type { SocialAction, SocialEvent } from "@dqix/wire/social";
 import { Decoder, type Update } from "@dqix/wire/stream";
 import type { PartyVitals } from "@dqix/wire/vitals";
@@ -200,6 +200,7 @@ class Game {
           { type: "player", player: 9, parameter: "fade", value: -99 },
           { type: "startPrepared", player: 9 },
         ]),
+      (look) => this.send(look),
     );
     this.#socket.onopen = () => {
       this.send({ type: "online" });
@@ -224,7 +225,11 @@ class Game {
         }
         return this.#receive(new Uint8Array(data));
       }
-      const event: SocialEvent | CreationScreen | ActionReply | MenuUpdate = JSON.parse(data);
+      const event: SocialEvent | CreationScreen | ActionReply | MenuUpdate | LookReply = JSON.parse(data);
+      if (event.type === "look") {
+        this.#menu.look(event, this.#decoder);
+        return;
+      }
       if (event.type === "menuState" || (event.type === "actionReply" && event.id !== pending?.id)) {
         this.#menu.receive(event);
         return;
@@ -393,6 +398,7 @@ class Game {
       this.#menu.info,
       this.#menu.actor,
       this.#menu.page === "detail",
+      this.#menu.looks.angle,
     );
   }
 

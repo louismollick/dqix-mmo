@@ -20,6 +20,7 @@ import {
   submitMenu,
 } from "../src/menu.ts";
 import { MenuChannel } from "../src/menu-channel.ts";
+import { Outfits } from "../src/outfits.ts";
 import { Party } from "../src/party.ts";
 import { shownBy } from "../src/picture.ts";
 import { SLOT } from "../src/save.ts";
@@ -773,6 +774,17 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       if (!hero || !spell) throw Error("Missing caster");
       const cast = submitMenu({ kind: "cast", member: hero.id, action: spell.id, target: hero.id });
       group.advance([idle, openMenu]);
+      for (let i = 0; i < 60 && !guest.console.fieldMenu?.ready; i++) group.advance([idle, idle]);
+      const beforeLook = [host.console.state(), guest.console.state()];
+      const picture = await new Outfits().request(
+        guest,
+        { revision: "test", open: true, language: 1, menu: menu(guest.console) },
+        { type: "menuLook", id: 1, revision: "test", member: hero.id, piece: null },
+        () => true,
+      );
+      expect(picture).toBeTruthy();
+      for (const [i, seat] of [host, guest].entries())
+        expect(Buffer.compare(beforeLook[i] ?? new Uint8Array(), seat.console.state())).toBe(0);
       group.advance([idle, { ...cast, menuId: "first" }]);
       for (let i = 0; i < 60 && !guest.console.fieldMenu?.waiting; i++) group.advance([idle, idle]);
       expect(guest.console.fieldMenu?.waiting).toBe(1);
@@ -932,10 +944,6 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
     if (!member || !spell || !item) throw Error("Missing owner");
     const choices: [MenuAction, number][] = [
       [{ kind: "nativePage", page: "records" }, 43],
-      [{ kind: "nativeMember", page: "equip", member: member.id }, 43],
-      [{ kind: "nativeMember", page: "attributes", member: member.id }, 43],
-      [{ kind: "nativePage", page: "party" }, 15],
-      [{ kind: "nativePage", page: "bag" }, 5],
       [{ kind: "nativePage", page: "important" }, 10],
       [{ kind: "nativePage", page: "maps" }, 43],
       [{ kind: "nativePage", page: "skills" }, 31],
@@ -943,7 +951,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       [{ kind: "nativePage", page: "volume" }, 35],
       [{ kind: "nativePage", page: "save" }, 36],
       [{ kind: "nativeSpell", member: member.id, action: spell.id }, 20],
-      [{ kind: "nativeItem", from: { member: member.id, index: 0, item: item.item } }, 6],
+      [{ kind: "nativeItem", from: { member: member.id, index: 0, item: item.item } }, 38],
     ];
     for (const [action, page] of choices) {
       const c = start.copy();

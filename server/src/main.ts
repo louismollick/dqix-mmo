@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { Worker } from "node:worker_threads";
 import { treasureTables } from "@dqix/rom/treasure";
+import type { LookReply } from "@dqix/wire/menu";
 import { type ActionReply, type CreationScreen, FRAME_MS, STALE_CLIENT } from "@dqix/wire/messages";
 import { Encoder, type ModelDeltas } from "@dqix/wire/stream";
 import type { ServerWebSocket } from "bun";
@@ -16,6 +17,7 @@ import { Controls, parseMessage } from "./input.ts";
 import { closeMenu } from "./menu.ts";
 import { MenuChannel } from "./menu-channel.ts";
 import { Online } from "./online.ts";
+import { Outfits } from "./outfits.ts";
 import { shownBy } from "./picture.ts";
 import { summarize } from "./save.ts";
 import { restock, shopWeek } from "./shop.ts";
@@ -40,6 +42,7 @@ type Connection = {
   closeMenuOnResume?: boolean;
   menus?: MenuChannel;
   wantsMenus?: boolean;
+  lookCount?: number;
   online?: boolean;
   roster?: string;
   lastSocial: number;
@@ -88,6 +91,7 @@ export function start(
   if (externalDatabase(accounts.db) !== !!login) throw new Error("Wrong sign-in mode for database");
   resetIncompatibleGames(accounts.db, program.version);
   const screens = creationScreens(program);
+  const outfits = new Outfits();
   const art = program.art;
   const tables = treasureTables(program.rom);
   const sockets = new Map<string, Socket>();
@@ -332,7 +336,28 @@ export function start(
           socket.close(1008, "Invalid game input");
         } else if (message.type === "listen") data.listen = true;
         else if (message.type === "menus") data.wantsMenus = true;
-        else if (message.type === "menu") {
+        else if (message.type === "menuLook") {
+          const { game, menus } = data;
+          const state = menus?.openState(message.revision);
+          if (!game || !state) return;
+          const id = (data.lookCount ?? 0) + 1;
+          data.lookCount = id;
+          const active = () =>
+            data.lookCount === id &&
+            sockets.get(data.hero) === socket &&
+            game === data.game &&
+            state === menus?.openState(message.revision);
+          const send = (model?: string) => {
+            if (active())
+              socket.send(
+                JSON.stringify({ type: "look", id: message.id, model: model ?? null } satisfies LookReply),
+                true,
+              );
+          };
+          const job = outfits.request(game, state, message, active);
+          if (job) void job.then(send, () => send());
+          else send();
+        } else if (message.type === "menu") {
           if (!data.menus || data.creating || data.skipping) {
             socket.send(
               JSON.stringify({

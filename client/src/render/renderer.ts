@@ -14,10 +14,9 @@
  */
 import type { Rom } from "@dqix/rom/rom";
 import type { Point } from "@dqix/rom/walk";
-import { MODEL_CONFIG } from "@dqix/wire/commands";
-import { type Drawing, drawingRange } from "@dqix/wire/model/drawing";
+import type { Drawing } from "@dqix/wire/model/drawing";
 import { OVERLAY, type Scene } from "@dqix/wire/picture";
-import type { Update } from "@dqix/wire/stream";
+import type { DisplayGhost, Update } from "@dqix/wire/stream";
 import type { Speech } from "../game/dialogue.ts";
 import { readerLines } from "../game/reader-text";
 import type { Dictionary } from "../language";
@@ -58,9 +57,9 @@ export class Renderer {
   readonly world: World;
   readonly geometry = new Geometry();
   private walkGeometry?: Geometry;
-  private actor: Drawing | undefined;
-  private actorGeometry: Geometry | undefined;
-  private actorDrawing: Uint32Array | undefined;
+  private actor?: GhostModel;
+  private outfit?: DisplayGhost;
+  private angle = 0;
   private showing = this.geometry;
   /** The layout now: where the screens are on the canvas. */
   plan: Plan | undefined;
@@ -174,11 +173,6 @@ export class Renderer {
   show({ drawing, models, scene, movie, ghosts, guests, textures }: Update) {
     this.showing = this.geometry;
     this.mapOffset = undefined;
-    if (this.actorDrawing !== drawing) {
-      this.actorDrawing = drawing;
-      this.actor = scene.hero ? drawingRange({ drawing, models }, ...scene.hero) : undefined;
-      this.actorGeometry = undefined;
-    }
     this.mapHero = scene.mapHero ?? 0;
     this.ink?.language(scene);
     if (textures !== this.memory.textures) {
@@ -244,7 +238,14 @@ export class Renderer {
   }
 
   /** Draws the picture on the canvas. A local menu never becomes a held background. */
-  draw(present = true, preview?: FlatPicture, info?: FlatPicture, actor = false, mainFirst = false) {
+  draw(
+    present = true,
+    preview?: FlatPicture,
+    info?: FlatPicture,
+    actor?: DisplayGhost,
+    mainFirst = false,
+    angle = 0,
+  ) {
     const { gl, canvas } = this;
     if (!this.plan || gl.isContextLost() || !canvas.width || !canvas.height) return;
     let plan =
@@ -303,7 +304,7 @@ export class Renderer {
           version: -2 * picture.version - 2 - Number(this.turning),
         };
       }
-      if (actor && this.actor) this.drawActor(plan, this.actor);
+      if (actor) this.drawActor(plan, actor, angle);
       else if (picture.hasWorld)
         this.drawWorld(plan, preview && !this.fieldMenu ? plan.world.menuButton : undefined);
       const moves = plan.movesWindows && picture.hasWorld ? plan.flat.moves : undefined;
@@ -339,30 +340,31 @@ export class Renderer {
     });
   }
 
-  // The field's skinned Hero already has all the texture bindings. Set
-  // a front-facing camera and keep equipment attached to the same skeleton.
-  private drawActor(plan: Plan, actor: Drawing) {
-    if (!this.actorGeometry) {
-      const drawing = actor.drawing.slice();
+  private drawActor(plan: Plan, outfit: DisplayGhost, angle: number) {
+    this.actor ??= new GhostModel(this.gl);
+    const model = this.actor;
+    if (this.outfit !== outfit || this.angle !== angle) {
+      this.outfit = outfit;
+      this.angle = angle;
+      const drawing = outfit.drawing.slice();
       for (let i = 0; i < drawing.length; ) {
-        const header = drawing[i] ?? 0;
-        if (header === MODEL_CONFIG && drawing[i + 38] === 0xc19 && i + 51 <= drawing.length) {
-          drawing.set([4096, 0, 0, 0, 4096, 0, 0, 0, 4096, -3010, -2830, -17000], i + 17);
-          drawing.set([4096, 0, 0, 0, 4096, 0, 0, 0, 4096, 0, 0, 0], i + 39);
+        const h = drawing[i] ?? 0;
+        // Body, weapon and shield have separate model roots with the same yaw.
+        if (h === 0xc19) {
+          const yaw = angle + Math.atan2((drawing[i + 7] ?? 0) | 0, (drawing[i + 1] ?? 0) | 0);
+          const c = Math.round(4096 * Math.cos(yaw)),
+            s = Math.round(4096 * Math.sin(yaw));
+          drawing.set([c, 0, -s, 0, 4096, 0, s, 0, c], i + 1);
         }
-        i += 1 + (header >>> 8);
+        i += 1 + (h >>> 8);
       }
-      this.actorGeometry = new Geometry();
-      this.actorGeometry.run({ ...actor, drawing });
+      model.show({ ...outfit, drawing });
       this.worldKey = "";
     }
     const key = `actor ${plan.side} ${this.scale}`;
     if (this.worldKey === key) return;
     this.worldKey = key;
-    this.world.drawPortrait(this.actorGeometry.polygons, {
-      side: plan.side,
-      scale: this.scale,
-    });
+    this.world.drawPortrait(model, { side: plan.side, scale: this.scale });
   }
 
   /** Draws the 3D, unless nothing it is made of changed. */

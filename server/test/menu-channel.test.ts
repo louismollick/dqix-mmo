@@ -13,6 +13,7 @@ import { parseMessage } from "../src/input.ts";
 import { start } from "../src/main.ts";
 import { closeMenu, mayOpen, readMenu } from "../src/menu.ts";
 import { MenuChannel } from "../src/menu-channel.ts";
+import { Outfits } from "../src/outfits.ts";
 
 const { DQIX_ROM = "", DQIX_BASE_SAVE = "" } = process.env;
 const idle = { buttons: 0 };
@@ -52,15 +53,12 @@ test("menu requests accept only typed selections", () => {
   for (const action of [
     { kind: "transfer", from, to: { member: 3, index: 7, item: null } },
     { kind: "openMenu" },
-    { kind: "nativeMember", page: "equip", member: 1 },
     { kind: "equip", member: 0, slot: "arms", item: 1 },
     { kind: "cast", member: 1, action: 2, target: "party" },
   ])
     expect(parse(action)).toBe("menu");
   for (const action of [
     { kind: "unknown", member: 0 },
-    { kind: "nativeMember", page: "equip", member: 4 },
-    { kind: "nativeMember", page: "save", member: 0 },
     { kind: "healAll", buttons: 4 },
     { kind: "transfer", from, to: { member: 3, index: 8, item: null } },
     { kind: "discard", from: { ...from, index: 1 } },
@@ -95,6 +93,43 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       expect(tab.state().open).toBeTrue();
       const owner = tab.state().menu.members[0];
       if (!owner) throw Error("Missing member");
+      for (let i = 0; i < 60 && !game.console.fieldMenu?.ready; i++) tab.tick();
+      const outfits = new Outfits();
+      const state = tab.state();
+      const beforeLook = game.console.state();
+      const look = {
+        type: "menuLook" as const,
+        id: 1,
+        revision: state.revision,
+        member: owner.id,
+        piece: null,
+      };
+      const models = new Set<string>();
+      for (const member of state.menu.members) {
+        const data = await outfits.request(game, state, { ...look, member: member.id }, () => true);
+        if (!data) throw Error("No portrait");
+        models.add(data);
+      }
+      expect(models.size).toBe(state.menu.members.length);
+      expect(await outfits.request(game, state, look, () => false)).toBeUndefined();
+      expect(
+        outfits.request(game, state, { ...look, piece: { slot: "shield", item: -1 } }, () => true),
+      ).toBeUndefined();
+      for (const slot of ["weapon", "shield"] as const) {
+        const stack = state.menu.wardrobe
+          .find((w) => w.slot === slot)
+          ?.stacks.find((s) => s.choices.some((c) => c.member === owner.id && !c.refusal));
+        if (!stack) throw Error("Missing alternative");
+        const model = await outfits.request(
+          game,
+          state,
+          { ...look, piece: { slot, item: stack.item } },
+          () => true,
+        );
+        if (!model) throw Error("No preview");
+        expect(models.has(model)).toBeFalse();
+      }
+      expect(Buffer.compare(beforeLook, game.console.state())).toBe(0);
       const change = request(tab.state(), {
         kind: "setLineup",
         member: owner.id,
@@ -215,7 +250,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       expect(second.events[1]).toEqual({
         type: "actionReply",
         id: message.id,
-        state: second.events[0]?.state,
+        state: second.events[0]?.state ?? null,
       });
       second.socket.close();
       await second.closed;

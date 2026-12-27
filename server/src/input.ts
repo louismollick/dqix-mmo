@@ -76,8 +76,6 @@ function validMenu(value: object): value is MenuRequest {
   switch (kind) {
     case "nativePage":
       return fields === 2 && nativePages.some((p) => p === page);
-    case "nativeMember":
-      return fields === 3 && integer(member, 4) && (page === "equip" || page === "attributes");
     case "nativeSpell":
       return fields === 3 && integer(member, 4) && integer(spell, 4096);
     case "nativeItem":
@@ -154,6 +152,23 @@ export function parseMessage(
         return { type, id, revision, option: value.option };
     }
     return { type: "invalidAction", id };
+  }
+  if (value.type === "menuLook") {
+    const { id, revision, member, piece }: Record<string, unknown> = { ...value };
+    if (
+      !integer(id, 2 ** 31) ||
+      !integer(member, 4) ||
+      typeof revision !== "string" ||
+      revision.length !== 36 ||
+      Object.keys(value).length !== 5
+    )
+      return;
+    if (piece === null) return { type: "menuLook", revision, id, member, piece };
+    if (!piece || typeof piece !== "object" || Object.keys(piece).length !== 2) return;
+    const { slot, item }: Record<string, unknown> = { ...piece };
+    const category = slots.find((s) => s === slot);
+    if (!category || !integer(item, 32768)) return;
+    return { type: "menuLook", revision, id, member, piece: { slot: category, item } };
   }
   if (value.type === "menus") return { type: "menus" };
   if (value.type === "createHero" || value.type === "menu") {
