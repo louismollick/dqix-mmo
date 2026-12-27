@@ -78,6 +78,7 @@ export type ToPage =
       layout: "field" | "menu" | "pages";
       creating?: boolean;
       dialogue?: boolean;
+      partyCommand?: BattleMenu["partyCommand"];
       guestCard: boolean;
       skip: Opening | undefined;
       party: PartyVitals | null;
@@ -364,14 +365,14 @@ class Game {
         if (closing && this.#menu.buttons.edges & 1024) this.#menu.input();
       }
       if (this.#menu.buttons.pressed) this.#submit(0);
-      if (this.#dialogue.tick(now)) {
+      if (this.#dialogue.tick(now, this.#menu.buttons.held)) {
         this.#renderer.speech = this.#dialogue.speech;
         this.#renderer.draw();
         this.#read();
       }
       return;
     }
-    if (this.#battle.input(touch, !!point)) {
+    if (this.#battle.input(touch, !!point, now)) {
       if (this.#menu.buttons.pressed) this.#submit(0);
       if (this.#battle.dirty) this.#present();
       return;
@@ -478,7 +479,7 @@ class Game {
       this.#dialogue.show(update.scene.dialogue, update.frame, now);
       if (update.scene.dialogue?.shopGreeting)
         this.#menu.closingDialogue(now, update.scene.dialogue.page.revision);
-      this.#dialogue.tick(now);
+      this.#dialogue.tick(now, this.#menu.buttons.held);
       this.#renderer.speech = this.#dialogue.speech;
       this.#list.show(
         this.#menu.ownsInput || this.#battle.windows ? undefined : update.scene.list,
@@ -503,7 +504,7 @@ class Game {
       this.#answered(update.input);
       this.#feel.pictures++;
     }
-    if (!latest && this.#dialogue.tick(now)) {
+    if (!latest && this.#dialogue.tick(now, this.#menu.buttons.held)) {
       this.#renderer.speech = this.#dialogue.speech;
       this.#present();
       this.#read();
@@ -571,6 +572,7 @@ class Game {
         layout,
         guestCard,
         dialogue: !!this.#dialogue.speech,
+        partyCommand: this.#battle.partyCommand,
         skip: this.#skip,
         party,
         waitingLabel: party?.waiting && this.#battle.waitingLabel(party.waiting.language),

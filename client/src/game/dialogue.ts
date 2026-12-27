@@ -11,6 +11,7 @@ import {
 } from "@dqix/wire/messages";
 import type { ShownLetter } from "../render/flat.ts";
 import type { GameFont } from "../render/fonts.ts";
+import { MenuRepeat, stepRow } from "./menu-choice.ts";
 
 type Point = { x: number; y: number };
 
@@ -137,6 +138,7 @@ export class DialoguePlayer {
   private limit = 0;
   private visible = -1;
   private cursor = 0;
+  private repeat: MenuRepeat | undefined;
   private touched = -1;
   private sent = false;
   private answered = "";
@@ -208,6 +210,7 @@ export class DialoguePlayer {
       if (d.waiting) this.start = now - (this.limit + 1) * FRAME_MS;
       if (d.prompt && !previous?.prompt) {
         this.cursor = d.prompt.cursor;
+        this.repeat = undefined;
         this.visible = -1;
       }
     }
@@ -248,15 +251,20 @@ export class DialoguePlayer {
     this.save(this.queue);
     return true;
   }
-  tick(now: number) {
+  tick(now: number, held = 0) {
     if (!this.page) return false;
+    const p = this.page.revision === this.source?.page.revision ? this.source.prompt : undefined;
+    if (p && held & 192 && this.repeat?.due(now)) {
+      const row = stepRow(this.cursor, held & 64 ? -1 : 1, p.options.length, true);
+      if (row !== this.cursor) this.visible = -1;
+      this.cursor = row;
+    }
     const count =
       this.page.revision === this.answered && this.page.end === "close"
         ? 0
         : Math.max(0, Math.min(this.limit, Math.floor((now - this.start) / FRAME_MS)));
     if (count === this.visible) return false;
     this.visible = count;
-    const p = this.page.revision === this.source?.page.revision ? this.source.prompt : undefined;
     this.speech = {
       letters: this.letters.slice(0, count).filter((l) => !!l),
       prepared: this.prepared,
@@ -299,6 +307,7 @@ export class DialoguePlayer {
     let answer: DialogueAction;
     if (prompt) {
       const { x, y, width, step, options, wrap } = prompt;
+      this.repeat = undefined;
       if (point) {
         const index = Math.floor((point.y - y - 6) / step);
         if (point.x < x - 4 || point.x >= x + width || !options[index]) return true;
@@ -309,10 +318,11 @@ export class DialoguePlayer {
           return true;
         }
       } else if (buttons & 192) {
-        const next = this.cursor + (buttons & 64 ? -1 : 1);
-        this.cursor = wrap
-          ? (next + options.length) % options.length
-          : Math.max(0, Math.min(options.length - 1, next));
+        this.cursor = stepRow(this.cursor, buttons & 64 ? -1 : 1, options.length, !wrap);
+        if (prompt.repeat !== false) {
+          this.repeat = new MenuRepeat();
+          this.repeat.start(now);
+        }
         this.touched = -1;
         this.visible = -1;
         return true;

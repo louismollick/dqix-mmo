@@ -273,6 +273,7 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
       className="game relative h-full overflow-hidden [--map-size:min(clamp(112px,11vw,210px),22vmin)]"
       data-touch-layout={hud?.layout ?? "field"}
       data-menu={menu || undefined}
+      data-party-command={hud?.partyCommand}
     >
       <canvas key={`surface-${attempt}`} ref={surface} className="block h-full w-full" />
       {typeof bootLanguage === "string" && !message && !asking && !controls && (

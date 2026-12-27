@@ -14,6 +14,7 @@ export type Prompt = {
   cancel: boolean;
   cursor: number;
   wrap: boolean;
+  repeat?: false;
   x: number;
   y: number;
   width: number;

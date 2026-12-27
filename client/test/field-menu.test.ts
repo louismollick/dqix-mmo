@@ -190,6 +190,13 @@ test.skipIf(!path)("held keys, controls, page changes and localized menu refusal
   tap(1);
   expect(ui.page).toBe("items");
   tap(2);
+  // A fresh Left wraps to the other column, then the hold returns to Items.
+  press(32);
+  ui.frame(now, false);
+  press(0);
+  tap(1);
+  expect(ui.page).toBe("items");
+  tap(2);
   press(16);
   ui.frame(now + 100, false);
   press(0);
@@ -203,7 +210,7 @@ test.skipIf(!path)("held keys, controls, page changes and localized menu refusal
   press(0);
   tap(1);
   expect(ui.page).toBe("attributes");
-  expect(sounds).toEqual([324, 324, 324]);
+  expect(sounds).toEqual([324, 324, 324, 324]);
   tap(1);
   const original = structuredClone(ui.info?.letters);
   sounds.length = 0;
@@ -226,10 +233,17 @@ test.skipIf(!path)("held keys, controls, page changes and localized menu refusal
   tap(1);
   expect(ui.page).toBe("grid");
   sounds.length = 0;
-  tap(128);
+  // Entering the grid stops a hold. A new Right stops at the fourth column.
+  press(128);
+  for (let i = 0; i < 6; i++) ui.frame(now + i * 180, false);
+  press(0);
+  expect(sounds).toEqual([428]);
+  press(16);
+  for (let i = 0; i < 6; i++) ui.frame(now + i * 180, false);
+  press(0);
   tap(2);
   tap(2);
-  expect(sounds).toEqual([428, 624]);
+  expect(sounds).toEqual([428, 428, 428, 428, 624]);
   tap(1);
   tap(1);
   tap(2048);

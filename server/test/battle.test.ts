@@ -2,10 +2,12 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { BattlePrompt, BattleRequest } from "@dqix/wire/battle";
-import type { ActionReply } from "@dqix/wire/messages";
+import { type ActionReply, FRAME_MS } from "@dqix/wire/messages";
+import { BattleMenu } from "../../client/src/game/battle-menu.ts";
 import { BattlePlan } from "../../client/src/game/battle-plan.ts";
 import { HeldButtons } from "../../client/src/game/dialogue.ts";
 import { ListCursor } from "../../client/src/game/list.ts";
+import { readGlyphs } from "../../client/src/render/fonts.ts";
 import { Accounts, openDatabase } from "../src/accounts.ts";
 import { battleInput, battlePrompt, type Command, flee, submitTurn } from "../src/battle.ts";
 import { BUTTONS, Console, type Language, loadProgram, type Program } from "../src/console.ts";
@@ -383,15 +385,104 @@ withBattle(
   60000,
 );
 
+function chargeParty(c: Console) {
+  for (let i = 0; i < 4; i++) {
+    const stats = word(c, object(c, i) + 0x138);
+    if (stats) c.view.setUint8(stats + 0x3b, c.view.getUint8(stats + 0x3b) | 8);
+  }
+}
+
+withBattle(
+  "held battle directions match native rows and repeat ticks on every page",
+  () => {
+    const program = loadProgram(DQIX_ROM, "");
+    const { c } = encounter(program, chargeParty);
+    const { rom } = program;
+    const glyphs = readGlyphs(rom.file("data/pack_lv5/fi_s7.bin"), rom.file("data/pack_lv5/fd_s7.bin"));
+    const buttons = new HeldButtons();
+    const ui = new BattleMenu(
+      rom,
+      { family: "Test", weight: 600, glyphs },
+      buttons,
+      () => {
+        throw Error("Unexpected submission");
+      },
+      () => {},
+    );
+    function check(page: string, ...keys: number[]) {
+      const offer = { ...prompt(c), revision: "start" };
+      const start = c.copy();
+      press(start, ...keys);
+      // Allow the native co-op voting window to finish opening.
+      hold(start, page === "joint" ? 180 : 12);
+      for (const dir of [up, down, BUTTONS.left, right]) {
+        const native = start.copy();
+        // The list index includes off-page rows and individual monsters
+        // sharing one group label. The drawn arrow cannot distinguish them.
+        const row = () => word(native, native.game.gList.value + 24);
+        const input = (key: number) => {
+          buttons.change(key);
+          ui.input(undefined, false, 0);
+        };
+        ui.show(offer);
+        for (const key of keys) {
+          input(key);
+          input(0);
+        }
+
+        const actual = [ui.position];
+        const expected = [row()];
+        input(dir);
+        // The native selector polls every other tick. Align its first
+        // poll with the browser's immediate press, then compare every tick.
+        hold(native, 1, dir);
+        for (let tick = 1; tick < 100; tick++) {
+          hold(native, 1, dir);
+          ui.frame((tick - 0.5) * FRAME_MS);
+          actual.push(ui.position);
+          expected.push(row());
+        }
+        input(0);
+        expect(actual, `${page} ${dir}`).toEqual(expected);
+      }
+    }
+    check("party");
+    check("party from row two", down, down);
+    check("member", a);
+    check("second column", a, right);
+    check("spell", a, down, a);
+    check("ability", a, right, a);
+    check("item", a, right, down, a);
+    check("ally", a, down, a, a);
+    check("enemy", a, a);
+    check("group", a, down, a, right, down, a);
+    check("coup", a, right, up, a);
+    check(
+      "joint",
+      a,
+      ...prompt(c).order.flatMap((id) => [right, down, down, a, a, ...(id === 3 ? [a] : [])]),
+    );
+
+    // Call a reinforcement and keep the other monster from fleeing. Two
+    // individuals now share the first group, followed by a second group.
+    for (const id of [192, 193]) {
+      const moves = word(c, object(c, id) + 0x148) + 0x18;
+      for (let i = 0; i < 6; i++) c.view.setUint16(moves + 2 * i, id === 192 ? 0xf2 : 0, true);
+    }
+    press(c, a, ...prompt(c).order.flatMap(() => [up, a]));
+    const next = later(c).next;
+    expect(next.enemies.map((e) => e.group)).toEqual([0, 0, 1]);
+    hold(c, 12);
+    check("reinforcements", a, a);
+    check("second individual", a, a, right);
+  },
+  60000,
+);
+
 withBattle(
   "a submitted co-op choice survives a checkpoint before the voting window",
   () => {
-    const { c } = encounter(loadProgram(DQIX_ROM, ""), (c) => {
-      for (let i = 0; i < 4; i++) {
-        const stats = word(c, object(c, i) + 0x138);
-        if (stats) c.view.setUint8(stats + 0x3b, c.view.getUint8(stats + 0x3b) | 8);
-      }
-    });
+    const { c } = encounter(loadProgram(DQIX_ROM, ""), chargeParty);
     const p = prompt(c);
     // The second joint move raises everyone's tension to its highest stage.
     const choice = p.coOp[1];

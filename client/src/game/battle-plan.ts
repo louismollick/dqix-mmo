@@ -1,5 +1,5 @@
 import type { BattleMove, BattlePrompt, BattleRequest, Command } from "@dqix/wire/battle";
-import { wrap } from "./menu-choice.ts";
+import { stepRow, wrap } from "./menu-choice.ts";
 
 const kinds = ["attack", "spell", "defend", "ability", "item", "coup"] as const;
 type Page = "party" | "member" | "list" | "target" | "joint" | "sent";
@@ -101,36 +101,40 @@ export class BattlePlan {
     else if (this.page === "target") this.target = i;
     else this.row = i;
   }
-  private move(keys: number) {
+  private move(keys: number, repeat: boolean) {
     const step = keys & 0x60 ? -1 : 1,
       across = !!(keys & 48);
     switch (this.page) {
       case "party":
-        if (!across) this.root = wrap(this.root + step, this.prompt.commands.length);
+        if (!across) this.root = stepRow(this.root, step, this.prompt.commands.length, repeat);
         break;
-      case "member":
+      case "member": {
+        const col = Math.floor(this.command / 3),
+          row = this.command % 3;
         this.command = across
-          ? (this.command + 3) % 6
-          : 3 * Math.floor(this.command / 3) + wrap(this.command + step, 3);
+          ? 3 * stepRow(col, step, 2, repeat) + row
+          : 3 * col + stepRow(row, step, 3, repeat);
         break;
+      }
       case "target": {
         const n = this.targets.length;
         if (!this.enemy) {
-          if (!across) this.target = wrap(this.target + step, n);
+          if (!across) this.target = stepRow(this.target, step, n, repeat);
           break;
         }
         if (across) {
-          this.target = wrap(this.target + step, n);
+          this.target = stepRow(this.target, step, n, repeat);
           break;
         }
-        const groups = this.prompt.enemies.map((e) => e.group);
+        const groups = this.targets.map((id) => this.prompt.enemies.find((e) => e.id === id)?.group);
         const order = [...new Set(groups)];
-        const group = order[wrap(order.indexOf(groups[this.target] ?? -1) + step, order.length)];
-        if (group !== undefined) this.target = groups.indexOf(group);
+        const current = order.indexOf(groups[this.target]);
+        const next = stepRow(current, step, order.length, repeat);
+        if (next !== current) this.target = groups.indexOf(order[next]);
         break;
       }
       case "joint":
-        if (!across) this.row = wrap(this.row + step, this.list.length);
+        if (!across) this.row = stepRow(this.row, step, this.list.length, repeat);
         break;
       case "list": {
         const rows = this.visible;
@@ -141,7 +145,7 @@ export class BattlePlan {
             const items = this.member?.items ?? [];
             this.row = items.findLastIndex((i) => i.slot <= next * 4 + offset);
           } else this.row = Math.min(next * 4 + offset, this.list.length - 1);
-        } else this.row = rows[wrap(rows.indexOf(this.row) + step, rows.length)] ?? 0;
+        } else this.row = rows[stepRow(rows.indexOf(this.row), step, rows.length, repeat)] ?? 0;
         break;
       }
     }
@@ -168,7 +172,7 @@ export class BattlePlan {
       ...(coOp && { coOp }),
     };
   }
-  press(keys: number): BattleRequest | undefined {
+  press(keys: number, repeat = false): BattleRequest | undefined {
     if (this.page === "sent") return;
     if (this.error) {
       if (keys & (confirm | cancel)) this.error = 0;
@@ -179,7 +183,7 @@ export class BattlePlan {
       return;
     }
     if (keys & 240) {
-      this.move(keys);
+      this.move(keys, repeat);
       return;
     }
     if (!(keys & confirm)) return;

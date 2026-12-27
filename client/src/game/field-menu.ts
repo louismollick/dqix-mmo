@@ -18,7 +18,7 @@ import type { FlatPicture } from "../render/flat.ts";
 import type { GameFont } from "../render/fonts.ts";
 import { Panel } from "../render/panel.ts";
 import { HeldButtons } from "./dialogue.ts";
-import { predict, wrap } from "./menu-choice.ts";
+import { MenuRepeat, predict, stepRow, wrap } from "./menu-choice.ts";
 import { type MenuData, menuData } from "./menu-data.ts";
 import { attributes, description, pageCount, slots, vitals } from "./menu-details.ts";
 import { Equipment } from "./menu-equipment.ts";
@@ -82,7 +82,7 @@ export class BrowserMenu {
   get hideMessage() {
     return !!this.#shop && !this.#shop.greeting;
   }
-  #repeat = 0;
+  #repeat = new MenuRepeat();
   #message = "";
   #native = false;
   #nativeKeys: number[] = [];
@@ -286,19 +286,9 @@ export class BrowserMenu {
     if (!this.active) return;
     const held = this.buttons.held;
     if (this.actor && this.looks.turn(now, held & 768)) this.dirty = true;
-    const key = held & (this.page === "root" ? 192 : direction);
-    if (!key || now < this.#repeat || this.#message) return;
-    this.#repeat = now + 1000 / 6;
-    const page = this.page;
-    if (!page) return;
-    const before = this.#index(page);
+    const key = held & direction;
+    if (!key || this.#message || !this.#repeat.due(now)) return;
     this.#press(key, undefined, true);
-    const after = this.#index(page);
-    // Initial presses wrap. Repeats stop at either end of a list.
-    if (!this.#shop && key & 192 && (key & 128 ? after < before : after > before)) {
-      this.#rows[page] = before;
-      return;
-    }
     this.#render();
   }
   input(point?: Point) {
@@ -335,7 +325,7 @@ export class BrowserMenu {
       if (this.page === "grid") this.sound(624);
       this.#pop();
     } else this.#press(pressed, tapped);
-    this.#repeat = performance.now() + (this.#shop ? 22000 / 60 : 330);
+    this.#repeat.start(performance.now(), this.#shop ? 22 : 20);
     this.#render();
     return true;
   }
@@ -415,7 +405,7 @@ export class BrowserMenu {
       go: (i: number) => void,
       step = 13,
       size = n,
-      side?: (dx: number) => void,
+      side?: (dx: number, repeat: boolean) => void,
     ) => {
       const i = Math.min(row(name), Math.max(0, n - 1));
       this.#rows[name] = i;
@@ -424,7 +414,7 @@ export class BrowserMenu {
         this.sound(324);
         go(i);
       };
-      this.#press = (keys, point) => {
+      this.#press = (keys, point, repeat = false) => {
         if (name === "tactics" && point && point.y >= y && point.y < y + n * step) {
           const column = point.x < 158 ? 0 : point.x < 207 ? 1 : 2;
           if (column !== this.#column) {
@@ -446,14 +436,16 @@ export class BrowserMenu {
           if (target >= n) return;
           if (target === i) confirm();
           else this.#rows[name] = target;
-        } else if (dx && side) side(dx);
+        } else if (dx && side) side(dx, repeat);
         else if (dx && size < n)
           this.#rows[name] = Math.min(
             n - 1,
             wrap(Math.floor(i / size) + dx, Math.ceil(n / size)) * size + (i % size),
           );
-        else if (dy) this.#rows[name] = wrap(i + dy, n);
-        else if (keys & 0x601) confirm();
+        else if (dy) {
+          const start = i - (i % size);
+          this.#rows[name] = start + stepRow(i % size, dy, Math.min(size, n - start), repeat);
+        } else if (keys & 0x601) confirm();
       };
     };
     const list = (
@@ -489,7 +481,7 @@ export class BrowserMenu {
         if (i === row("root")) p.cursor(x - 16, y, page !== "root");
       }
       if (page === "root") {
-        this.#press = (keys, point) => {
+        this.#press = (keys, point, repeat = false) => {
           const i = row("root");
           if (point) {
             if (point.x < 6 || point.x > 160 || point.y < 10 || point.y >= 53) return;
@@ -499,10 +491,10 @@ export class BrowserMenu {
               return;
             }
           } else if (keys & 48) {
-            this.#rows.root = (i + 3) % 6;
+            this.#rows.root = 3 * stepRow(Math.floor(i / 3), keys & 16 ? 1 : -1, 2, repeat) + (i % 3);
             return;
           } else if (keys & 192) {
-            this.#rows.root = i - (i % 3) + wrap((i % 3) + (keys & 128 ? 1 : -1), 3);
+            this.#rows.root = i - (i % 3) + stepRow(i % 3, keys & 128 ? 1 : -1, 3, repeat);
             return;
           } else if (!(keys & 0x601)) return;
           this.sound(324);
@@ -535,6 +527,7 @@ export class BrowserMenu {
           message: (text) => {
             this.#message = text;
           },
+          stopRepeat: () => this.buttons.beginMenu(),
           rotate: (step) => {
             this.looks.rotate(step);
           },
@@ -604,8 +597,8 @@ export class BrowserMenu {
         },
         13,
         own.length + 1,
-        (dx) => {
-          this.#column = wrap(this.#column + dx, 3);
+        (dx, repeat) => {
+          this.#column = stepRow(this.#column, dx, 3, repeat);
         },
       );
       p.window(8, 8, 240, 88);
@@ -807,11 +800,11 @@ export class BrowserMenu {
         p.obj("data/ani/obj_tm.gp2", d.equipmentBackground, order + 4, 2, 212, 172, 32, 8);
         p.rect(175, 168, 74, 1, 0x3e3e3e);
         const select = this.#press;
-        this.#press = (keys, point) => {
+        this.#press = (keys, point, repeat) => {
           if (keys & 2052 || (point && point.y >= 152 && point.x >= 172)) {
             this.#submit({ kind: "sortBag", by: this.#bagSort++ % 2 ? "name" : "type" });
             this.#rows.held = 0;
-          } else select(keys, point);
+          } else select(keys, point, repeat);
         };
       }
       return;
