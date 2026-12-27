@@ -406,23 +406,40 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       addWalking(c, shown, input === 2 ? 47 : input === 1 ? 21 : 0);
       return decoder.decode(encoder.encode(shown, [], input));
     });
-    for (const delay of [6, 9, 10, 12]) {
+    // The final case starts normally, then loses pictures for 20 ticks
+    // with a late release in flight. Deliver the batch in order.
+    for (const [pressDelay, delay, stall] of [
+      [6, 6, 0],
+      [9, 9, 0],
+      [10, 10, 0],
+      [12, 12, 0],
+      [9, 11, 20],
+    ] as const) {
+      const press = 20 - pressDelay;
       const controls = new HeldButtons();
       const walk = new FieldWalk(program.rom, controls);
       let last = 0,
-        speed = Infinity;
+        speed = Infinity,
+        due = 0;
       for (let f = 0; f < 80; f++) {
         const now = f * FRAME_MS;
-        const picture = pictures[f],
-          receipt = pictures[f + 2];
-        if (!picture?.scene.hero || !receipt) throw Error("Missing walk");
-        if (f === 20 - delay || f === 46 - delay) {
+        if (f === press || f === 46 - delay) {
           const previous = controls.sent.buttons;
-          controls.submit(f === 20 - delay ? 32 : 0);
+          controls.submit(f === press ? 32 : 0);
           walk.input(previous, now);
         }
-        walk.received(receipt, now);
-        walk.show(picture, now);
+        if (f < 37 || f >= 37 + stall) {
+          while (due <= f) {
+            const picture = pictures[due],
+              receipt = pictures[due + 2];
+            if (!picture || !receipt) throw Error("Missing walk");
+            walk.received(receipt, now);
+            walk.show(picture, now);
+            due++;
+          }
+        }
+        const picture = pictures[due - 1];
+        if (!picture?.scene.hero) throw Error("Missing Hero");
         const drawing = walk.draw(now)?.drawing ?? picture.drawing;
         const x = (drawing[picture.scene.hero[0] + 48] ?? 0) | 0;
         if (f === 45 - delay) expect(last - x).toBeGreaterThan(STEP / 3);

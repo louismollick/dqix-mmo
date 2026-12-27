@@ -19,6 +19,7 @@ import { delta, fieldPicture, position } from "./field.ts";
 type Edge = { number: number; buttons: number; at: number; tick: number };
 type Anchor = {
   update: Update;
+  at: number;
   walk: Walk;
   tick: number;
   hero: number;
@@ -254,7 +255,7 @@ export class FieldWalk {
       }
     } else this.#previous = undefined;
     const camera = this.#anchor && old ? (drawing === old.update.drawing ? old.camera : old.feet) : feet;
-    this.#anchor = { update, walk, tick, hero, feet, camera, ground: this.#ground };
+    this.#anchor = { update, at: now, walk, tick, hero, feet, camera, ground: this.#ground };
     if (
       !moving &&
       !speed &&
@@ -379,9 +380,14 @@ export class FieldWalk {
       // The game sheds SPEED_CHANGE over two display ticks. While
       // waiting leave the same half-stride in hand for an early stop.
       const travel = waiting ? Math.max(0, remaining - 0.5) : remaining;
+      // When both the release and the next picture are late, using up
+      // the coast would mean stopping and restarting on receipt. Spread
+      // the remaining distance over the measured 400 ms tail.
+      const stalled = waiting && now - a.at > 100;
       brake.rate = Math.min(
         brake.rate,
         rate,
+        stalled ? Math.max(0.05, remaining / Math.max(1, 400 / FRAME_MS - age)) : Infinity,
         this.#pending[0]?.at === this.#pressedAt && now - this.#pressedAt > 250 ? 0.08 : Infinity,
         Math.max(0.15, Math.sqrt((SPEED_CHANGE / STEP) * travel)),
       );
