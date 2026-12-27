@@ -617,8 +617,16 @@ withBattle(
       const first = await open();
       const tab = connect(first);
       const other = connect(first);
-      const stale = other.defend();
-      expect(tab.submit(stale)?.reason).toBe("stale");
+      const current = tab.current();
+      const revision = other.current().revision;
+      for (const action of [
+        other.defend(),
+        { type: "battleMenu", revision, page: "misc", id: crypto.randomUUID() },
+        { type: "flee", revision, id: crypto.randomUUID() },
+      ] as const) {
+        expect(tab.submit(action)?.reason).toBe("stale");
+        expect(tab.current().revision).toBe(current.revision);
+      }
       const bad = { ...tab.defend(), type: "submitTurn", commands: [] } as const;
       expect(tab.submit(bad)?.reason).toBe("invalid");
       expect(tab.current().revision).not.toBe(bad.revision);
@@ -650,6 +658,8 @@ withBattle(
       attached.channel.receive(accepted);
       expect(attached.answers).toMatchObject([{ id: accepted.id, type: "actionReply" }]);
       expect(attached.answers[0]?.reason).toBeUndefined();
+      attached.channel.receive({ type: "flee", id: accepted.id, revision: accepted.revision });
+      expect(attached.answers[1]).toEqual(attached.answers[0]);
       expect(Buffer.compare(restored.console.state(), retry.console.state())).toBe(0);
     } finally {
       db.close();
