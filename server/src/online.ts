@@ -428,7 +428,12 @@ export class Online {
         readVitals(c, true)?.battle !== false ||
         !c.game.party_progress_current()
       )
-        return notice(socket, busy);
+        return notice(
+          socket,
+          host && c.game.shop_root()
+            ? `Wait for ${guest.profile?.name ?? "the guest"} to finish shopping.`
+            : busy,
+        );
     }
     try {
       this.accounts.db.transaction(() => {

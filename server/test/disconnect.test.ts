@@ -366,6 +366,12 @@ withParty(
       buyer.send({ type: "menus" });
       const offer = await buyer.wait((e) => e.type === "menuState" && !!e.state?.menu.shop);
       if (offer?.type !== "menuState" || !offer.state) throw Error("Missing guest offer");
+      leader.send({ type: "leave" });
+      const wait = await leader.wait((e) => e.type === "notice");
+      expect(wait).toEqual({
+        type: "notice",
+        text: `Wait for ${guest.game.profile?.name} to finish shopping.`,
+      });
       const { menu, revision } = offer.state;
       const row = menu.shop?.stock[0];
       if (!row) throw Error("Missing stock");
@@ -383,7 +389,7 @@ withParty(
       };
       buyer.send(buy);
       leader.send({ type: "leave" });
-      await leader.wait((e) => e.type === "notice" && e.text.includes("before leaving"));
+      await leader.wait((e) => e.type === "notice" && e.text.includes("finish shopping"));
       const receipt = await buyer.wait((e) => e.type === "actionReply" && e.id === buy.id);
       if (receipt?.type !== "actionReply" || !receipt.state) throw Error("Missing receipt");
       expect(receipt.reason).toBeUndefined();
@@ -393,7 +399,7 @@ withParty(
       await leader.wait((e) => e.type === "roster" && e.visit[1]?.connected === false);
       leader.send({ type: "leave" });
       // The purchase is newer than the progress that would go home.
-      await leader.wait((e) => e.type === "notice" && e.text.includes("before leaving"));
+      await leader.wait((e) => e.type === "notice" && e.text.includes("finish shopping"));
       expect(hostOf(w.db, guest.hero)).toBe(host.hero);
       const back = w.connect(guest);
       await back.wait((e) => e.type === "roster" && !!e.visit[1]?.connected);
