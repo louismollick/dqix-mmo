@@ -144,11 +144,8 @@ test("the guestbook fading in over the inn cannot replace its own backdrop", () 
   for (let i = 0; i < 20; i++) expect(layout.update(shown).keepsWorld).toBe(false);
 });
 
-test("reader text follows shifted windows, wrapped sentences, cropped pages and letterboxing", () => {
+test("reader text follows centred windows, wrapped sentences, cropped pages and letterboxing", () => {
   const plan = award([0]);
-  plan.movesWindows = true;
-  plan.world.moves = Float32Array.of(1);
-  plan.flat.moves[0] = 1;
   plan.pieces = [
     {
       from: "main",
@@ -167,19 +164,19 @@ test("reader text follows shifted windows, wrapped sentences, cropped pages and 
       light: 1,
     },
   ];
-  const box: TextBox = { x: 0, y: 0, w: 12, h: 12, text: "本", move: "background" };
+  const box: TextBox = { x: 0, y: 0, w: 12, h: 12, text: "本" };
   const lines = readerLines(
     plan,
     684,
     400,
-    [box, { ...box, y: 20, move: 0, text: "rune", continued: true }, { ...box, move: "sprite", text: "次" }],
+    [box, { ...box, y: 20, text: "rune", continued: true }, { ...box, text: "次" }],
     [box, { ...box, x: 20, y: 20, text: "戻る" }],
   );
   expect(
     lines.map((l) => [l.group, Math.round(l.x * 684), Math.round(l.y * 400), Math.round(l.width * 684)]),
   ).toEqual([
-    [0, 172, 8, 24],
-    [0, 172, 48, 24],
+    [0, 86, 8, 24],
+    [0, 86, 48, 24],
     [2, 86, 8, 24],
     [3, 244, 48, 12],
   ]);

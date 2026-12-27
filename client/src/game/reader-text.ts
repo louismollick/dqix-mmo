@@ -1,6 +1,5 @@
 import type { Plan, Rect } from "../render/layout";
 import { fit } from "../render/present";
-import { ACROSS, MOVES } from "../render/windows";
 
 /** One visible line, relative to the game canvas (0..1). Lines in one box share a group within this frame. */
 export interface ReaderLine {
@@ -12,9 +11,9 @@ export interface ReaderLine {
   group: number;
 }
 
-export type TextBox = Rect & { text: string; continued?: boolean; move: "sprite" | "background" | number };
+export type TextBox = Rect & { text: string; continued?: boolean };
 
-/** Use the same screen crop, letterboxing and window shifts as the draw calls.
+/** Use the same screen crop and letterboxing as the draw calls.
  * Keep sentences together when a translation wraps across several rows. */
 export function readerLines(
   plan: Plan,
@@ -31,19 +30,9 @@ export function readerLines(
     let group = 0;
     for (const box of from === "main" ? main : second) {
       if (!box.continued) group = lines.length;
-      let left = box.x;
-      if (from === "main" && plan.movesWindows) {
-        const cell = ((box.y + 6) >> 3) * ACROSS + ((box.x + 2) >> 3);
-        const moved =
-          typeof box.move === "number"
-            ? plan.world.moves[box.move]
-            : (plan.flat.moves[cell] ?? 0) & (box.move === "sprite" ? MOVES.SPRITES : MOVES.BACKGROUNDS);
-        if (moved) left += plan.side;
-      }
-
       const sx = to.w / part.w,
         sy = to.h / part.h;
-      const { y: top, text } = box;
+      const { x: left, y: top, text } = box;
       // A cropped word is not a valid lookup target.
       if (
         !text.trim() ||

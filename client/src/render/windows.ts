@@ -1,9 +1,6 @@
 /**
- * The game's windows over the world. In a wide picture the world goes on to the left and right, and the
- * windows (menus, lists, the gold) move right, to the edge, so that they cover less of it. The dialogue box
- * and what sits on it stay in the middle.
- *
- * The game draws some windows in 3D, as flat squares, and some in 2D; each kind is found in its own way.
+ * Find original windows so the HUD can avoid them and the renderer can
+ * keep a clean backdrop. All layers share the centred DS coordinates.
  */
 import { BRUSH, type FlatPicture, HEIGHT, HOW, ON_TOP, WIDTH } from "./flat.ts";
 import { NO_CORNER, type Polygons } from "./geometry.ts";
@@ -39,10 +36,7 @@ const isAtWindowDepth = (w: number) => w === 0x4000 || w === 0x40000 || w === 0x
 export type WorldParts = {
   /** The normal field's X button, drawn as a single 3D square. */
   menuButton?: number;
-  /** For each polygon, 1 if it is part of a window that moves. */
-  moves: Float32Array;
-  /** The windows that move, where the game put them. */
-  moved: Box[];
+  boxes: Box[];
   /** Per cell, 1 where there is a scene (not windows), and how many those are. */
   field: Uint8Array;
   scene: number;
@@ -55,14 +49,13 @@ export type WorldParts = {
 /** Finds the windows among the polygons. */
 export function findWorldParts(polygons: Polygons): WorldParts {
   const parts: WorldParts = {
-    moves: new Float32Array(polygons.count),
-    moved: [],
+    boxes: [],
     field: new Uint8Array(CELLS),
     scene: 0,
     isMenu: false,
     windows: 0,
   };
-  const pieces: { polygon: number; box: Box; group: Box }[] = [];
+  const pieces: { box: Box; group: Box }[] = [];
   for (let i = 0; i < polygons.count; i++) {
     const mesh = polygons.meshes[i];
     const { box, isFlat } = mesh ? { box: meshBounds([mesh]), isFlat: false } : boxOf(polygons, i);
@@ -78,7 +71,7 @@ export function findWorldParts(polygons: Polygons): WorldParts {
       if (box.left === 212 && box.right === 244 && Math.round(box.top) === 8 && Math.round(box.bottom) === 40)
         parts.menuButton = i;
       // (a stretched one is a strip of a fade or a sky, not a window)
-      pieces.push({ polygon: i, box, group: { ...box } });
+      pieces.push({ box, group: { ...box } });
     }
   }
   for (const cell of parts.field) parts.scene += cell;
@@ -110,7 +103,6 @@ export function findWorldParts(polygons: Polygons): WorldParts {
   const isDialogue = (group: Box, low: Box) =>
     (wide(group) >= 224 && group.top >= 96) || (wide(low) >= 224 && low.top - group.top <= 60);
   const boxes = [...groups.keys()].filter((g) => wide(g) >= 224 && g.top >= 96);
-  const moving = new Set<Box>();
   for (const [group, low] of groups) {
     const [w, h] = [wide(group), high(group)];
     parts.windows += ((w + 1) * (h + 1)) / 64;
@@ -124,25 +116,10 @@ export function findWorldParts(polygons: Polygons): WorldParts {
       group.left >= box.left - 8 &&
       group.right <= box.right + 8;
     if (isWhole || w < 40 || h < 12 || isDialogue(group, low) || boxes.some(sitsOn)) continue;
-    moving.add(group);
-    parts.moved.push(group);
-  }
-  for (const { polygon, group } of pieces) {
-    // a pointer or an arrow goes with the window beside it
-    const isSmall = wide(group) < 40 || high(group) < 12;
-    if (moving.has(group) || (isSmall && isBeside(group, parts.moved))) parts.moves[polygon] = 1;
+    parts.boxes.push(group);
   }
   return parts;
 }
-
-const isBeside = (small: Box, windows: readonly Box[]) =>
-  windows.some(
-    (w) =>
-      small.right >= w.left - 24 &&
-      small.left <= w.right + 8 &&
-      small.bottom >= w.top &&
-      small.top <= w.bottom,
-  );
 
 /** The pixels a polygon lies in, and whether it is a piece of a flat window: upright, at the windows' depth. */
 function boxOf(polygons: Polygons, i: number): { box: Box; isFlat: boolean } {
@@ -171,14 +148,9 @@ function boxOf(polygons: Polygons, i: number): { box: Box; isFlat: boolean } {
   return { box, isFlat };
 }
 
-/** In `FlatParts.moves`: this cell's backgrounds move, its sprites do. */
-export const MOVES = { BACKGROUNDS: 1, SPRITES: 2 } as const;
-
 /** What the 2D over the world is made of. */
 export type FlatParts = {
-  moved: Box[];
-  /** Per cell, which of its pixels move (see MOVES). */
-  moves: Uint8Array;
+  boxes: Box[];
   /** Cells outside the scene that aren't dark: a menu's own background. */
   background: number;
   /** How many cells windows cover. */
@@ -187,7 +159,7 @@ export type FlatParts = {
 
 /** Finds the windows in the 2D picture that has the 3D as one of its layers. */
 export function findFlatParts(picture: FlatPicture, world: WorldParts): FlatParts {
-  const parts: FlatParts = { moved: [], moves: new Uint8Array(CELLS), background: 0, windows: 0 };
+  const parts: FlatParts = { boxes: [], background: 0, windows: 0 };
   const groups = [new Uint8Array(CELLS), new Uint8Array(CELLS)] as const;
   let isAny = false;
   for (let cell = 0; cell < CELLS; cell++) {
@@ -217,9 +189,7 @@ export function findFlatParts(picture: FlatPicture, world: WorldParts): FlatPart
 
   const bands = groups.map(dialogueRow);
   const lowest = Math.min(...bands);
-  const tags: { group: number; cells: number[]; box: Box }[] = [];
   groups.forEach((group, g) => {
-    const mark = g === 0 ? MOVES.BACKGROUNDS : MOVES.SPRITES;
     const band = bands[g] ?? DOWN;
     const isWhole = group.reduce((sum, c) => sum + c, 0) >= CELLS * 0.9;
     if (isWhole) return; // a fade, a card, the sepia of a memory
@@ -227,41 +197,18 @@ export function findFlatParts(picture: FlatPicture, world: WorldParts): FlatPart
     for (const { cells, box } of connected(group, band)) {
       const [w, h] = [wide(box) + 1, high(box) + 1];
       const isOnDialogue = lowest < DOWN && box.bottom >= lowest - 2 && w <= 12 && h <= 7;
-      if (isOnDialogue || (w >= 30 && h <= 8 && box.top < lowest)) {
-        tags.push({ group: g, cells, box });
-        continue;
-      }
-      const isSmall = w <= 4 && h <= 3;
+      if (isOnDialogue || (w >= 30 && h <= 8 && box.top < lowest)) continue;
+      if (w < 5 || (h < 2 && w < 8) || (g === 1 && !hasFrame(picture, box))) continue;
+      parts.windows += cells.length;
       const pixels = {
         left: box.left * 8,
         top: box.top * 8,
         right: box.right * 8 + 7,
         bottom: box.bottom * 8 + 7,
       };
-      const beside = (left: number) =>
-        cells.some((c) => {
-          for (let x = Math.max(0, (c & 31) - left); x <= Math.min(31, (c & 31) + 1); x++)
-            if ((parts.moves[(c & ~31) + x] ?? 0) & MOVES.BACKGROUNDS) return true;
-          return false;
-        });
-      const isWindow = w >= 5 && (h >= 2 || w >= 8) && (g === 0 || hasFrame(picture, box));
-      const goesAlong = (isSmall && isBeside(pixels, world.moved)) || (g === 1 && beside(isSmall ? 3 : 1));
-      if (!isWindow && !goesAlong) continue;
-      parts.windows += cells.length;
-      if (isWindow) parts.moved.push(pixels);
-      for (const c of cells) parts.moves[c] = (parts.moves[c] ?? 0) | mark;
+      parts.boxes.push(pixels);
     }
   });
-  // something on the dialogue box that a window beside it would now cover moves too
-  for (const { group, cells, box } of tags) {
-    let isCovered = false;
-    for (let y = box.top; y <= box.bottom; y++)
-      for (let x = Math.max(0, box.left - 6); x < box.left; x++)
-        isCovered ||= parts.moves[y * ACROSS + x] !== 0;
-    if (!isCovered) continue;
-    for (const c of cells)
-      parts.moves[c] = (parts.moves[c] ?? 0) | (group === 0 ? MOVES.BACKGROUNDS : MOVES.SPRITES);
-  }
   return parts;
 }
 
@@ -310,7 +257,7 @@ function connected(group: Uint8Array, end: number) {
   return out;
 }
 
-/** Window pieces in the sprite layer move together, even during palette fades. */
+/** Distinguish a framed window from ordinary sprites. */
 function hasFrame(picture: FlatPicture, box: Box) {
   for (let y = box.top * 8; y <= box.bottom * 8 + 7; y++)
     for (let x = box.left * 8; x <= box.right * 8 + 7; x++) {

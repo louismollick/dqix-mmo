@@ -241,31 +241,26 @@ const VERTEX = `#version 300 es
 precision highp usampler2D;
 layout(location = 0) in ivec3 letter; // x, y, cell
 layout(location = 1) in vec4 colour;
-layout(location = 2) in uvec2 kind;   // place in the order, and whether it is on a sprite
+layout(location = 2) in uint kind;    // place in the order
 layout(location = 4) in uvec4 under; // backdrop RGB or 255 for world only, and second weight
 layout(location = 3) in vec4 around;  // its outline's colour, and whether it has one
-uniform usampler2D moves;
-uniform bool hasMoves;
 uniform float side;
 out vec2 cell;      // in the sheet, in dots
-out vec2 at;        // where it is in the DS's picture, before it moves
+out vec2 at;        // where it is in the DS's picture, before widening
 flat out vec4 tint;
 flat out vec4 outline;
 flat out uvec4 backdrop;
 flat out uint place;
-flat out float moved;
 void main() {
   const vec2 size = vec2(${CELL.WIDTH}, ${CELL.HEIGHT});
   vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1) * size;
   cell = vec2(letter.z % ${SHEET.COLUMNS}, letter.z / ${SHEET.COLUMNS}) * size + corner;
   at = vec2(letter.xy) - 1.0 + corner;
-  uint which = hasMoves ? texelFetch(moves, clamp(letter.xy + ivec2(2, 6), ivec2(0), ivec2(255, 191)) >> 3, 0).r : 0u;
-  moved = (which & (kind.y != 0u ? 2u : 1u)) != 0u ? side : 0.0;
   tint = colour;
   outline = around;
   backdrop = under;
-  place = kind.x;
-  vec2 to = vec2(at.x + moved + side, at.y) / vec2(256.0 + 2.0 * side, 192.0);
+  place = kind;
+  vec2 to = vec2(at.x + side, at.y) / vec2(256.0 + 2.0 * side, 192.0);
   gl_Position = vec4(to.x * 2.0 - 1.0, 1.0 - to.y * 2.0, 0.0, 1.0);
 }`;
 
@@ -291,14 +286,10 @@ flat in vec4 tint;
 flat in vec4 outline;
 flat in uvec4 backdrop;
 flat in uint place;
-flat in float moved;
 out vec4 result;
 uniform sampler2D sheet;
 uniform sampler2D world;
 uniform usampler2D order;
-uniform usampler2D moves;
-uniform bool hasMoves;
-uniform float side;
 uniform float scale;
 uniform float fade;
 uniform uint worldPlace;
@@ -308,12 +299,10 @@ void main() {
   uvec4 pixel = texelFetch(order, here, 0);
   uint on = pixel.r;
   if ((on & 63u) < place) discard;
-  // under something that moved here
-  if (hasMoves && moved == 0.0 && at.x >= side && texelFetch(moves, (here - ivec2(side, 0)) >> 3, 0).r != 0u) discard;
   vec2 covers = texelFetch(sheet, ivec2(cell * scale), 0).rg;
   float cover = mix(covers.r, covers.g, outline.a);
   vec4 behind = texelFetch(world, ivec2(gl_FragCoord.xy), 0);
-  if ((on & ${BEHIND_WORLD}u) != 0u && place > worldPlace && moved == 0.0) cover *= 1.0 - behind.a;
+  if ((on & ${BEHIND_WORLD}u) != 0u && place > worldPlace) cover *= 1.0 - behind.a;
   // tint is 6 bits a channel in bytes
   vec3 own = outline.a > 0.0 ? mix(outline.rgb, tint.rgb, covers.r / max(covers.g, 0.01)) : tint.rgb;
   own *= 255.0 / 63.0;
@@ -355,7 +344,7 @@ export class LetterDrawer {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
     gl.vertexAttribIPointer(0, 3, gl.SHORT, STRIDE, 0);
     gl.vertexAttribPointer(1, 4, gl.UNSIGNED_BYTE, true, STRIDE, 6);
-    gl.vertexAttribIPointer(2, 2, gl.UNSIGNED_BYTE, STRIDE, 10);
+    gl.vertexAttribIPointer(2, 1, gl.UNSIGNED_BYTE, STRIDE, 10);
     gl.vertexAttribPointer(3, 4, gl.UNSIGNED_BYTE, true, STRIDE, 12);
     gl.vertexAttribIPointer(4, 4, gl.UNSIGNED_BYTE, STRIDE, 16);
     for (let i = 0; i < 5; i++) {
@@ -365,15 +354,8 @@ export class LetterDrawer {
     gl.bindVertexArray(null);
   }
 
-  /** `screen` was just composed from `picture`; `world` and `moves` are the textures it was made with. */
-  draw(
-    screen: Screen,
-    picture: FlatPicture,
-    world: WebGLTexture | null,
-    moves: WebGLTexture,
-    view: ScreenView,
-    boxes: TextBox[],
-  ) {
+  /** Draw over the screen composed from this picture and its world texture. */
+  draw(screen: Screen, picture: FlatPicture, world: WebGLTexture | null, view: ScreenView, boxes: TextBox[]) {
     const { gl, program } = this;
     if (picture.letters.length === 0) return;
     let letters = this.ink.book
@@ -406,19 +388,19 @@ export class LetterDrawer {
     const all = new Uint8Array(bytes);
     letters.forEach((letter, i) => {
       shorts.set([letter.x, letter.y, this.cellOf(letter, view.scale)], i * (STRIDE / 2));
-      const { shown, outline, blend, place, isSprite } = letter;
+      const { shown, outline, blend, place } = letter;
       const backdrop = blend?.backdrop ?? 255;
       all.set([backdrop, backdrop >> 8, backdrop >> 16, blend?.other ?? 0], i * STRIDE + 16);
-      all.set([shown, shown >> 8, shown >> 16, blend?.own ?? 16, place, isSprite ? 1 : 0], i * STRIDE + 6);
+      all.set([shown, shown >> 8, shown >> 16, blend?.own ?? 16, place], i * STRIDE + 6);
       if (outline >= 0) all.set([outline, outline >> 8, outline >> 16, 255], i * STRIDE + 12);
     });
     gl.bindFramebuffer(gl.FRAMEBUFFER, screen.framebuffer);
     gl.viewport(0, 0, screen.width, screen.height);
     gl.useProgram(program.program);
-    [this.sheet, world, this.orders, moves].forEach((texture, i) => {
+    [this.sheet, world, this.orders].forEach((texture, i) => {
       gl.activeTexture(gl.TEXTURE0 + i);
       gl.bindTexture(gl.TEXTURE_2D, texture);
-      gl.uniform1i(program.at(["sheet", "world", "order", "moves"][i] ?? ""), i);
+      gl.uniform1i(program.at(["sheet", "world", "order"][i] ?? ""), i);
     });
     if (this.lastPicture !== picture || this.lastVersion !== picture.version) {
       this.lastPicture = picture;
@@ -437,7 +419,6 @@ export class LetterDrawer {
         new Uint8Array(this.targets.buffer),
       );
     }
-    gl.uniform1i(program.at("hasMoves"), view.moves ? 1 : 0);
     gl.uniform1f(program.at("side"), view.side);
     gl.uniform1f(program.at("scale"), view.scale);
     gl.uniform1f(program.at("fade"), picture.fade / 16);
