@@ -41,6 +41,14 @@ async function quietCreation() {
 }
 
 export async function network() {
+  // A phone can lose the connection before even the first picture or creation sheet.
+  const opening = await connect(
+    () => {},
+    () => 56,
+    [],
+  );
+  for (let i = 0; i < 4; i++) opening.advance(4000);
+  assert.deepEqual(opening.closed, [4000]);
   await quietCreation();
   let ticks = 0;
   for (const test of ["silent", "sleep", "delay", "receipt", "purchase", "order"]) {

@@ -276,7 +276,7 @@ class Game {
       });
     // Creation can stay quiet indefinitely. Once play starts the server
     // sends a picture every tick, even during menus, movies and Visits.
-    let lastPicture: number | undefined;
+    let lastPicture: number | undefined = performance.now();
     this.#socket.onmessage = ({ data }: MessageEvent<ArrayBuffer | string>) => {
       if (typeof data !== "string") {
         lastPicture = performance.now();
@@ -310,6 +310,7 @@ class Game {
         return;
       }
       if (event.type === "creation") {
+        lastPicture = undefined;
         const font = fonts[0];
         if (!font) throw Error("Missing character font");
         this.#creator = new Creator(
