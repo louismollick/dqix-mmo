@@ -435,6 +435,14 @@ test("use phone controls and rotate with a menu open", async () => {
   });
   const { page } = p;
   await p.signIn(server.url, server.account("f0").code);
+  let right = false;
+  page.on("websocket", (socket) =>
+    socket.on("framesent", ({ payload }) => {
+      if (typeof payload !== "string") return;
+      const m = JSON.parse(payload);
+      if (m.type === "input" && m.buttons & 16) right = true;
+    }),
+  );
   await page.getByRole("button", { name: "Play", exact: true }).tap();
   const tap = (key: string) => page.locator(`[data-button=${key}]`).tap({ timeout: 5000 });
   await p.until(
@@ -464,6 +472,22 @@ test("use phone controls and rotate with a menu open", async () => {
   await page.locator(".stick-rest").waitFor({ timeout: 2000 });
   await page.mouse.up();
   await p.until("movement from the stick", async () => (await p.place()) !== start, 5);
+  expect(right).toBe(false);
+  // A short flick can move and release between two animation frames.
+  await page.mouse.move(105, 300);
+  await page.mouse.down();
+  await page.evaluate(() => {
+    window.addEventListener(
+      "pointermove",
+      (e) => {
+        e.target?.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: e.pointerId }));
+      },
+      { once: true },
+    );
+  });
+  await page.mouse.move(145, 300);
+  await page.mouse.up();
+  await p.until("short stick flick", async () => right, 2);
   await p.shot("field");
   await tap("x");
   await page.locator("[data-touch-layout=menu]").waitFor();
