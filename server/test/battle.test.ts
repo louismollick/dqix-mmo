@@ -10,7 +10,7 @@ import { ListCursor } from "../../client/src/game/list.ts";
 import { readGlyphs } from "../../client/src/render/fonts.ts";
 import { Accounts, openDatabase } from "../src/accounts.ts";
 import { battleInput, battlePrompt, type Command, flee, submitTurn } from "../src/battle.ts";
-import { BUTTONS, Console, loadProgram } from "../src/console.ts";
+import { BUTTONS, type Console, loadProgram } from "../src/console.ts";
 import { Conversation } from "../src/dialogue.ts";
 import { Game } from "../src/game.ts";
 import { Controls, parseMessage } from "../src/input.ts";
