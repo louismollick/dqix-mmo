@@ -962,6 +962,50 @@ function input(ui: BrowserMenu, buttons: number, point?: { x: number; y: number 
 }
 
 test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
+  "Misc. skips Quick Save and routes each remaining row in all five languages",
+  () => {
+    const program = loadProgram(DQIX_ROM, "");
+    const { rom } = program;
+    const glyphs = readGlyphs(rom.file("data/pack_lv5/fi_s7.bin"), rom.file("data/pack_lv5/fd_s7.bin"));
+    const original = menu(field(program, DQIX_BASE_SAVE));
+    for (const language of [1, 2, 3, 4, 5]) {
+      for (const enabled of [false, true]) {
+        const menu = { ...original, skills: enabled, callToArms: enabled };
+        // One extra Down must wrap directly to Heal All.
+        const rows = enabled
+          ? (["healAll", "tactics", "skills", "tricks", "profile", "volume", "call", "healAll"] as const)
+          : (["healAll", "tactics", "tricks", "profile", "volume", "healAll"] as const);
+        for (const [index, page] of rows.entries()) {
+          const sent: MenuRequest[] = [];
+          const ui = new BrowserMenu(
+            rom,
+            { family: "Test", weight: 600, glyphs },
+            (m) => sent.push(m),
+            () => {},
+          );
+          const state = { menu, open: false, language, revision: crypto.randomUUID() };
+          ui.receive({ type: "menuState", state });
+          input(ui, x);
+          input(ui, 0);
+          const open = sent.shift();
+          if (!open) throw Error("No menu request");
+          ui.receive({ type: "actionReply", id: open.id, state: { ...state, open: true } });
+          for (const key of [right, up, a, ...repeat(down, index), a]) {
+            input(ui, key);
+            input(ui, 0);
+          }
+          if (page === "tactics") expect(ui.page).toBe("tactics");
+          else
+            expect(sent.map((m) => m.action)).toEqual([
+              page === "healAll" ? { kind: "healAll" } : { kind: "nativePage", page },
+            ]);
+        }
+      }
+    }
+  },
+);
+
+test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
   "browser selections produce the same portable save as buttons, including paging and cursor choices",
   () => {
     const program = loadProgram(DQIX_ROM, "");
@@ -1090,7 +1134,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       [{ kind: "nativePage", page: "skills" }, 31],
       [{ kind: "nativePage", page: "tricks" }, 33],
       [{ kind: "nativePage", page: "volume" }, 35],
-      [{ kind: "nativePage", page: "save" }, 36],
+      [{ kind: "nativePage", page: "profile" }, 43],
       [{ kind: "nativeSpell", member: member.id, action: spell.id }, 20],
       [{ kind: "nativeItem", from: { member: member.id, index: 0, item: item.item } }, 38],
     ];

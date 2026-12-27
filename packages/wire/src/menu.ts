@@ -123,7 +123,6 @@ export const nativePages = [
   "tricks",
   "profile",
   "volume",
-  "save",
   "call",
 ] as const;
 export type NativeChoice =
