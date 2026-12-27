@@ -20,7 +20,8 @@ extern "C" void OpenMenuLayoutWindow_020813ec(void* menuLayout, int windowId);
 // USA: func_ov017_021ab0c0
 extern "C" ARM int func_ov017_021ab0c0(struct Struct_ov017_021aa59c_5* arg0) {
     unsigned char var0 = 0;
-    if (g_keyManager.TestKeysPressed(0x401)) {
+    extern bool PickLayoutList(short*);
+    if (g_keyManager.TestKeysPressed(0x401) || PickLayoutList(arg0->unknown_44_)) {
         var0 = 1;
     }
     if (g_touchInput.pressed_ != 0 && arg0->unknown_44_ != NULL) {

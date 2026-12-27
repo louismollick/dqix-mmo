@@ -4,6 +4,7 @@
  */
 import { Rom } from "@dqix/rom/rom";
 import { type Tables, treasureTables } from "@dqix/rom/treasure";
+import { Archive } from "@dqix/sound/archive";
 import { feed } from "@dqix/sound/feed";
 import { ArtReader } from "@dqix/wire/art";
 import type {
@@ -11,7 +12,7 @@ import type {
   ClientMessage,
   CreateHero,
   CreationScreen,
-  DialogueAction,
+  MenuAnswer,
   Opening,
 } from "@dqix/wire/messages";
 import type { SocialAction, SocialEvent } from "@dqix/wire/social";
@@ -27,6 +28,7 @@ import { loadFonts } from "../render/typefaces.ts";
 import { Creator } from "./creation.ts";
 import { DialoguePlayer, HeldButtons } from "./dialogue.ts";
 import { Clock, DrawRate } from "./draw-rate.ts";
+import { ListCursor } from "./list.ts";
 import { FieldMenu, panelTap } from "./menu.ts";
 import { treasureLine } from "./treasure.ts";
 import { FieldTurn } from "./turn.ts";
@@ -48,7 +50,7 @@ export type FromPage =
       sound: MessagePort;
       isPhone: boolean;
       pending: CreateHero | undefined;
-      answers: DialogueAction[];
+      answers: MenuAnswer[];
     }
   | { type: "display"; classic: boolean; touch: boolean; saver: boolean }
   | { type: "size"; width: number; height: number }
@@ -89,7 +91,7 @@ const page = globalThis as unknown as {
     message:
       | ToPage
       | { type: "pending"; action: CreateHero | null }
-      | { type: "answers"; actions: DialogueAction[] },
+      | { type: "answers"; actions: MenuAnswer[] },
   ): void;
   onmessage: unknown;
 };
@@ -140,6 +142,8 @@ class Game {
   readonly #clock = new Clock();
   readonly #turn: FieldTurn;
   readonly #dialogue: DialoguePlayer;
+  readonly #list = new ListCursor();
+  readonly #cue: ReturnType<Archive["start"]>;
   readonly #buttons = new HeldButtons();
   readonly #menu = new FieldMenu();
   #creator: Creator | undefined;
@@ -174,6 +178,9 @@ class Game {
     this.#decoder = new Decoder(art);
     this.#turn = new FieldTurn();
     this.#play = feed(rom, sound);
+    const archive = new Archive(rom, "se_norm");
+    const cue = archive.effects(100)[2];
+    this.#cue = cue ? archive.start(cue, 15) : [];
     const font = fonts[1];
     if (!font) throw Error("Missing message font");
     this.#dialogue = new DialoguePlayer(
@@ -244,6 +251,7 @@ class Game {
         return;
       }
       if (event.type === "actionReply") {
+        this.#list.reply(event);
         if (this.#dialogue.reply(event) || pending?.id !== event.id) return;
         page.postMessage({ type: "pending", action: null });
         pending = undefined;
@@ -310,6 +318,19 @@ class Game {
       if (this.#pressed) this.#submit(0);
       return;
     }
+    const action = this.#list.input(buttons, this.#inputNumber + 1, !!point);
+    if (action === "block" || typeof action === "object") {
+      if (this.#pressed) this.#submit(0);
+      if (action !== "block") this.#dialogue.pick(action);
+      return;
+    }
+    if (action) {
+      this.#play(this.#cue);
+      if (action === "move") {
+        this.#renderer.listCursor = this.#list.cursor;
+        this.#renderer.draw();
+      }
+    }
     this.#submit(buttons, point);
   }
 
@@ -320,6 +341,7 @@ class Game {
     this.#unanswered.set(++this.#inputNumber, performance.now());
     this.send({ type: "input", number: this.#inputNumber, buttons, ...(touch && { touch }) });
     const now = performance.now();
+    if (this.#list.active && !this.#menu.pending) return;
     const menu = this.#menu.input(buttons, this.#inputNumber, now, !!point);
     if (menu) {
       this.#showingMenuPreview = true;
@@ -378,6 +400,8 @@ class Game {
       this.#dialogue.show(update.scene.dialogue, update.frame, now);
       this.#dialogue.tick(now);
       this.#renderer.speech = this.#dialogue.speech;
+      this.#list.show(update.scene.list, update.input, update.frame);
+      this.#renderer.listCursor = this.#list.cursor;
       this.#renderer.show(update);
       const turn = this.#turn.show(update, now);
       if (turn) this.#renderer.previewTurn(turn);

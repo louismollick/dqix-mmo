@@ -1,7 +1,13 @@
 import { kerning } from "@dqix/rom/glyph";
 import type { SoundMessage } from "@dqix/sound/messages";
 import { BREAK, type Dialogue, type Page, SPACE } from "@dqix/wire/dialogue";
-import { type ActionReply, type DialogueAction, FRAME_MS } from "@dqix/wire/messages";
+import {
+  type ActionReply,
+  type DialogueAction,
+  FRAME_MS,
+  type MenuAnswer,
+  type PickRow,
+} from "@dqix/wire/messages";
 import type { ShownLetter } from "../render/flat.ts";
 import type { GameFont } from "../render/fonts.ts";
 
@@ -107,9 +113,9 @@ export class DialoguePlayer {
   constructor(
     table: Uint8Array,
     private font: GameFont,
-    private queue: DialogueAction[],
-    private save: (actions: DialogueAction[]) => void,
-    private send: (a: DialogueAction) => void,
+    private queue: MenuAnswer[],
+    private save: (actions: MenuAnswer[]) => void,
+    private send: (a: MenuAnswer) => void,
     private play: (messages: SoundMessage[]) => void,
   ) {
     this.kern = kerning(table);
@@ -172,6 +178,12 @@ export class DialoguePlayer {
     }
     this.flush();
   }
+  pick(action: PickRow) {
+    if (this.queue.length) return;
+    this.queue.push(action);
+    this.save(this.queue);
+    this.flush();
+  }
   private flush() {
     const a = this.queue[0];
     if (!a || this.sent) return;
@@ -184,6 +196,10 @@ export class DialoguePlayer {
     if (!a || reply.id !== a.id) return false;
     this.sent = false;
     this.queue.shift();
+    if (a.type === "pick") {
+      this.save(this.queue);
+      return true;
+    }
     if (reply.reason) {
       this.queue.length = 0;
       this.answered = "";

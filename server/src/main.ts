@@ -326,13 +326,13 @@ export function start(
           socket.send(
             JSON.stringify({ type: "actionReply", id: message.id, reason: "invalid" } satisfies ActionReply),
           );
-        } else if (message.type === "advance" || message.type === "choose") {
+        } else if (message.type === "pick" || message.type === "advance" || message.type === "choose") {
           const reply =
             data.game && !data.skipping && !data.creating
               ? data.conversation.submit(data.game.console, message)
               : ({ type: "actionReply", id: message.id, reason: "stale" } satisfies ActionReply);
           if (reply) socket.send(JSON.stringify(reply));
-          else data.controls.release();
+          else if (message.type !== "pick") data.controls.release();
         } else if (message.type === "createHero") {
           const game = data.game;
           const active = () => sockets.get(data.hero) === socket && data.game === game;
@@ -429,7 +429,11 @@ export function start(
         for (const [slot, game] of group.seats) {
           const s = sockets.get(game.hero);
           if (s?.data.game === game)
-            inputs[slot] = s.data.conversation.input(game.console, s.data.controls.advance());
+            inputs[slot] = s.data.conversation.input(
+              game.console,
+              s.data.controls.advance(),
+              s.data.controls.idle,
+            );
         }
         firsts.push(...group.advance(inputs));
       } catch (e) {
@@ -444,7 +448,10 @@ export function start(
       if (!game || visit || sockets.get(game.hero) !== socket) continue;
       try {
         const guests = socket.data.innTick++ % 60 === 0 ? online.guests(socket) : undefined;
-        const news = game.advance(socket.data.conversation.input(game.console, controls.advance()), guests);
+        const news = game.advance(
+          socket.data.conversation.input(game.console, controls.advance(), controls.idle),
+          guests,
+        );
         if (news) firsts.push(...news);
       } catch (e) {
         stopped++;
@@ -495,6 +502,7 @@ export function start(
         const sound = game.console.sound;
         const speech = data.conversation.show(game.console, game.frame);
         const shown = shownBy(game.console, game.frame, models, speech);
+        if (data.conversation.list) shown.scene.list = data.conversation.list;
         const reply = data.conversation.committed(game.console);
         if (reply) socket.send(JSON.stringify(reply));
         const stage = !data.visit && game.skippable;

@@ -1,0 +1,68 @@
+import type { ActionReply, PickRow } from "@dqix/wire/messages";
+import type { NativeList } from "@dqix/wire/picture";
+
+/** Move the arrow over the existing picture. Directions still run through
+ * the real list so descriptions, held repeats and paging stay native. */
+export class ListCursor {
+  private list: NativeList | undefined;
+  private move: { row: number; number: number; since?: number } | undefined;
+  private blocked: string | undefined;
+  private held = 0;
+  private id = "";
+
+  show(list: NativeList | undefined, input: number, frame: number) {
+    if (list?.revision !== this.list?.revision) {
+      this.move = undefined;
+      this.blocked = undefined;
+    }
+    this.list = list;
+    if (this.move && input >= this.move.number) {
+      this.move.since ??= frame;
+      if (list?.drawn === this.move.row || frame - this.move.since >= 5) this.move = undefined;
+    }
+  }
+  get cursor() {
+    const list = this.list;
+    if (!this.move || !list || list.drawn === this.move.row) return undefined;
+    const from = list.rows[list.drawn],
+      to = list.rows[this.move.row];
+    if (from && to) return { x: from[0], y: from[1], toX: to[0], to: to[1] };
+    return undefined;
+  }
+  get active() {
+    return !!this.list;
+  }
+  reply(reply: ActionReply) {
+    if (reply.id !== this.id) return;
+    this.id = "";
+    if (reply.reason) {
+      this.move = undefined;
+      this.blocked = undefined;
+    }
+  }
+  input(buttons: number, number: number, touch: boolean): PickRow | "move" | "back" | "block" | undefined {
+    const pressed = buttons & ~this.held;
+    this.held = buttons;
+    const list = this.list;
+    if (touch) this.move = undefined;
+    if (!list || touch || !buttons) return;
+    if (this.blocked === list.revision) return "block";
+    if (pressed & 2) return "back";
+    const row = this.move?.row ?? list.cursor;
+    if (buttons === 1 && list.pick) {
+      if (!pressed || this.id) return "block";
+      this.blocked = list.revision;
+      this.id = `${list.revision}_${crypto.randomUUID()}`;
+      return { type: "pick", revision: list.revision, row, id: this.id };
+    }
+    const direction = [64, 128, 32, 16].indexOf(pressed);
+    if (direction < 0) return;
+    const next = list.rows[row]?.[2 + direction];
+    if (next === undefined || next < 0) {
+      this.move = undefined;
+      return;
+    }
+    this.move = { row: next, number };
+    return "move";
+  }
+}

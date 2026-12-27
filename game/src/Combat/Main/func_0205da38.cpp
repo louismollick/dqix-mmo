@@ -15,6 +15,8 @@ struct TextWindowManager_0205da38 {
 
 // USA: IsEntryTouchedAgain_0205da38
 extern "C" ARM int IsEntryTouchedAgain_0205da38(struct TextWindowManager_0205da38* windowManager, int arg1) {
+    extern bool PickTextList(void*);
+    if (PickTextList(windowManager)) return 1;
     unsigned char* cursorWindow;
     if (func_0205bd20((struct Struct_0205bd20*)((char*)windowManager + 0x4), arg1) == 0) goto ret0;
     cursorWindow = (unsigned char*)FindTextWindow_0205d81c((struct TextWindowManager_0205d81c*)windowManager, windowManager->cursorWindowId_b0_);

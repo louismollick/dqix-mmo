@@ -529,12 +529,12 @@ export class FlatChip {
     }
   }
 
-  cursor: { x: number; y: number; to: number } | undefined;
+  cursor: { x: number; y: number; to: number; toX?: number } | undefined;
   private updateSprites(control: number): boolean {
     const { memory, chip, sprites } = this;
     const { half } = chip;
     const extended = control >>> 31 ? memory.extendedSpritePalette(chip) : -2;
-    const key = `${this.cursor?.to} ${control & 0x80700070} ${extended} ${this.half(0x4c) >> 8}`;
+    const key = `${this.cursor?.x},${this.cursor?.y},${this.cursor?.toX},${this.cursor?.to} ${control & 0x80700070} ${extended} ${this.half(0x4c) >> 8}`;
     const changed = Math.max(
       memory.spriteLists.changedAt(half, 0x400),
       memory.palettes.changedAt(half + 0x200, 0x200),
@@ -567,19 +567,22 @@ export class FlatChip {
     const height = SPRITE_HEIGHTS[shape as 0][(b >> 14) as 0];
     const room = isTurned && a & 0x200 ? 2 : 1;
     let top = a & 0xff;
-    const left = ((b & 0x1ff) << 23) >> 23;
+    let left = ((b & 0x1ff) << 23) >> 23;
     // The service cursor is tiled as four 8x8 sprites. Script
     // prompts also use a single 16x16 sprite at the same origin.
     const cursor = this.cursor;
     if (
       cursor &&
+      (cursor.toX === undefined || (shape === 0 && b >> 14 <= 1)) &&
       ((left === cursor.x && top === cursor.y) ||
         (width === 8 &&
           height === 8 &&
           (left === cursor.x || left === cursor.x + 8) &&
           (top === cursor.y || top === cursor.y + 8)))
-    )
+    ) {
+      left += (cursor.toX ?? cursor.x) - cursor.x;
       top += cursor.to - cursor.y;
+    }
     const kind = (a >> 10) & 3;
     const isWindow = kind === 2;
     const isBitmap = kind === 3;

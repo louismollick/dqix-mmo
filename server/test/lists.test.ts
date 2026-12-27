@@ -1,0 +1,142 @@
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { PickRow } from "@dqix/wire/messages";
+import { REGIONS } from "@dqix/wire/picture";
+import { Accounts, openDatabase } from "../src/accounts.ts";
+import { BUTTONS, Console, loadProgram } from "../src/console.ts";
+import { Conversation } from "../src/dialogue.ts";
+import { Game } from "../src/game.ts";
+import { Controls, parseMessage } from "../src/input.ts";
+import { Visit } from "../src/visit.ts";
+
+const { DQIX_BASE_SAVE = "", DQIX_ROM = "", DQIX_PARTY_SAVES = "" } = process.env;
+const { a, x, up, down, right } = BUTTONS;
+function pick(menu: Conversation, row = menu.list?.cursor): PickRow {
+  const revision = menu.list?.revision;
+  if (!revision || row === undefined || !menu.list?.pick) throw Error("Missing list");
+  return { id: `${revision}_test`, revision, row, type: "pick" };
+}
+
+test("a pick is bound to the list and a single visible row", () => {
+  const action: PickRow = { type: "pick", revision: "abc-7", id: "abc-7_x", row: 0 };
+  expect(parseMessage(JSON.stringify(action))).toEqual(action);
+  for (const extra of [
+    { row: -1 },
+    { row: 36 },
+    { row: 0.1 },
+    { row: "0" },
+    { revision: "abc-8" },
+    { page: 1 },
+  ])
+    expect(parseMessage(JSON.stringify({ ...action, ...extra }))).toEqual({
+      type: "invalidAction",
+      id: action.id,
+    });
+});
+
+test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)("native list moves and picks match the original buttons", () => {
+  const field = new Console(loadProgram(DQIX_ROM), {
+    bootTime: 1230768000,
+    save: readFileSync(DQIX_BASE_SAVE),
+  });
+  for (let t = 0; t < 2400 && !field.game.party_ready(0); t++) field.frame({ buttons: t % 24 < 4 ? a : 0 });
+  let seed = 5;
+  const misc = [x, right, up, a];
+  for (const path of [
+    [x, a, up, a],
+    [...misc, down, down, down, a],
+    [...misc, down, down, down, down, a],
+    [...misc, up, up, a],
+    [...misc, down, a],
+    [...misc, down, down, a],
+  ]) {
+    const c = field.copy(),
+      menu = new Conversation("test");
+    function press(buttons: number, n: number) {
+      for (let t = 0; t < n; t++) c.frame({ buttons: t < 3 ? buttons : 0 });
+      menu.show(c, n);
+    }
+    press(0, 60);
+    for (const key of path) press(key, 100);
+    for (let i = 0; i < 9; i++) {
+      const list = menu.list;
+      if (!list) throw Error("Missing cursor");
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      const dir = seed >>> 31;
+      const next = list.rows[list.cursor]?.[2 + dir];
+      press(dir ? down : up, 18);
+      expect(menu.list?.cursor).toBe(next ?? -1);
+    }
+    const original = c.copy(),
+      action = pick(menu);
+    expect(menu.submit(c, action)).toBeUndefined();
+    expect(menu.submit(c, action)).toBeUndefined();
+    for (let i = 0; i < 70; i++) {
+      c.frame(menu.input(c, { buttons: 0 }));
+      original.frame({ buttons: i < 3 ? a : 0 });
+      menu.show(c, i + 1);
+      menu.committed(c);
+    }
+    expect(c.answer).toEqual(action);
+    for (const [address, size] of REGIONS)
+      expect(
+        Buffer.compare(
+          c.memory.subarray(address, address + size),
+          original.memory.subarray(address, address + size),
+        ),
+      ).toBe(0);
+  }
+});
+
+test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
+  "a Visit drains batched moves, checks the row and replays a lost receipt in its own seat",
+  async () => {
+    const p = loadProgram(DQIX_ROM),
+      db = openDatabase(":memory:"),
+      accounts = new Accounts(db);
+    try {
+      async function hero(name: string) {
+        const save = readFileSync(join(DQIX_PARTY_SAVES, `${name}.sav`));
+        const { id } = accounts.provision(save);
+        const hero = accounts.list(id)[0]?.id;
+        if (!hero) throw Error("Missing Hero");
+        const game = await Game.open(db, p, hero, save);
+        for (let i = 0; i < 2000 && !game.console.game.party_ready(0); i++)
+          game.advance({ buttons: i % 60 < 4 ? a : 0 });
+        return game;
+      }
+      const host = await hero("f0"),
+        guest = await hero("1");
+      const group = Visit.start(host, guest),
+        menu = new Conversation(guest.hero),
+        controls = new Controls();
+      const c = guest.console;
+      for (let i = 0; i < 680; i++) group.advance([{ buttons: 0 }, { buttons: i >= 600 && i < 604 ? x : 0 }]);
+      menu.show(c, guest.frame);
+      const action = pick(menu, 1);
+      expect(new Conversation(host.hero).submit(host.console, action)?.reason).toBe("stale");
+      expect(menu.submit(c, { ...action, row: 35 })?.reason).toBe("stale");
+      controls.queue({ type: "input", number: 1, buttons: down });
+      controls.queue({ type: "input", number: 2, buttons: 0 });
+      expect(menu.submit(c, action)).toBeUndefined();
+      for (let i = 0; i < 16; i++) {
+        group.advance([{ buttons: 0 }, menu.input(c, controls.advance(), controls.idle)]);
+        menu.show(c, guest.frame);
+        if (menu.committed(c)) break;
+      }
+      expect(c.answer).toEqual(action);
+      expect(host.console.answer).toBeUndefined();
+      const recovered = await Visit.open(db, p, host.hero);
+      const seat = recovered.seats.get(1)?.console;
+      if (!seat) throw Error("Missing guest");
+      expect(Buffer.compare(c.state(), seat.state())).toBe(0);
+      const fresh = new Conversation(guest.hero);
+      expect(fresh.submit(seat, action)).toEqual({ type: "actionReply", id: action.id });
+      expect(fresh.submit(seat, { ...action, row: 0 })?.reason).toBe("invalid");
+      expect(fresh.submit(seat, { ...action, id: `${action.id}2` })?.reason).toBe("stale");
+    } finally {
+      db.close();
+    }
+  },
+);

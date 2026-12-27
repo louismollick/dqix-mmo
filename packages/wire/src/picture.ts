@@ -26,6 +26,16 @@ export const REGIONS = [
 /** Word capacity of one draw buffer. */
 export const MAX_DRAWING = 0x20000;
 
+/** Destinations are indices on the visible page. -1 leaves movement to the game. */
+export type ListRow = [x: number, y: number, up: number, down: number, left: number, right: number];
+export type NativeList = {
+  revision: string;
+  rows: ListRow[];
+  cursor: number;
+  drawn: number;
+  pick: boolean;
+};
+
 /** What the game is doing, for the client to lay its two screens out on one. */
 export type Scene = {
   /** Restored games keep their boot language even when the preference changes. */
@@ -43,6 +53,7 @@ export type Scene = {
   place: number;
   vitals?: PartyVitals | null;
   dialogue?: Dialogue;
+  list?: NativeList;
   dialogueNames?: string[];
   /** ROM font indices for the active page, including letters still being typed. */
   dialogueGlyphs?: number[];

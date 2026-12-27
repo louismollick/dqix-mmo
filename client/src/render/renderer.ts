@@ -68,6 +68,7 @@ export class Renderer {
 
   private localText = false;
   speech: Speech | undefined;
+  listCursor: { x: number; y: number; to: number; toX: number } | undefined;
   private mapHero = 0;
   private readonly fieldMap = new FieldMap();
 
@@ -250,8 +251,9 @@ export class Renderer {
 
     let main: Screen | undefined;
     if (uses("main") || plan.keepsWorld) {
-      if (this.main.cursor !== this.speech?.cursor) {
-        this.main.cursor = this.speech?.cursor;
+      const cursor = this.speech?.cursor ?? this.listCursor;
+      if (this.main.cursor !== cursor) {
+        this.main.cursor = cursor;
         this.main.draw();
       }
       let picture = preview ?? this.shown.main;

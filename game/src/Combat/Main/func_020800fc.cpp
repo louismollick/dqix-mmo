@@ -54,6 +54,8 @@ extern "C" struct MenuLayoutTextEntry_020800fc_3* func_0208036c(void* arg0, stru
 
 // USA: UpdateMenuLayoutCursor_020800fc
 extern "C" ARM int UpdateMenuLayoutCursor_020800fc(struct MenuLayout_020800fc_2* menuLayout, short* cursorTextId, short currentTextId, int key, unsigned char keyEvent, unsigned char hasPages) {
+    extern void ObserveLayoutList(void*, short*, short, int);
+    ObserveLayoutList(menuLayout, cursorTextId, currentTextId, hasPages);
     struct Struct_020800fc result;
     struct MenuLayoutTextEntry_020800fc_3* nextEntry;
     struct MenuLayoutTextEntry_020800fc_3* textEntry;

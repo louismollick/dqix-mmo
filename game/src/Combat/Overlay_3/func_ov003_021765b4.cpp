@@ -38,7 +38,8 @@ struct Struct_ov003_021765b4 {
 extern "C" ARM unsigned char IsShopConfirmPressed_ov003_021765b4(Struct_ov003_021765b4* shop)
 {
     unsigned char isConfirmed = 0;
-    if (g_keyManager.TestKeysPressed(0x401))
+    extern bool PickLayoutList(short*);
+    if (g_keyManager.TestKeysPressed(0x401) || PickLayoutList(shop->pCursorTextId_ff8_))
         isConfirmed = 1;
     if (shop->pYesNoWindow_0_ != 0 && IsYesNoWindowOpen_020e28dc(shop->pYesNoWindow_0_))
     {

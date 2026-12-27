@@ -45,7 +45,7 @@ export function parseMessage(
     return;
   }
   if (!value || typeof value !== "object" || !("type" in value)) return;
-  if (value.type === "advance" || value.type === "choose") {
+  if (value.type === "pick" || value.type === "advance" || value.type === "choose") {
     if (!("id" in value) || typeof value.id !== "string" || value.id.length > 64) return;
     const { id, type } = value;
     if (
@@ -57,6 +57,8 @@ export function parseMessage(
       id.startsWith(`${value.revision}_`)
     ) {
       const revision = value.revision;
+      if (type === "pick" && Object.keys(value).length === 4 && "row" in value && integer(value.row, 36))
+        return { type, id, revision, row: value.row };
       if (type === "advance" && Object.keys(value).length === 3) return { type, id, revision };
       if (
         type === "choose" &&
@@ -202,6 +204,10 @@ export class Controls {
     this.#pending.length = 0;
     this.#holdEdge = false;
     this.held = { buttons: 0 };
+  }
+
+  get idle() {
+    return !this.#pending.length && !this.#holdEdge && !this.held.buttons && !this.held.touch;
   }
 
   advance() {
