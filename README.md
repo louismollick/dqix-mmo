@@ -195,7 +195,7 @@ The backup includes committed WAL changes. Both commands check database integrit
 
 ### Changing server builds
 
-Stop the server and take a backup first. This build upgrades the database to version 3 for action receipts. Earlier releases refuse to open it. To roll back, restore the backup before restarting that release. Startup discards incompatible checkpoints and journals. If one seat is incompatible, the whole Visit ends, including absent members. Each affected Hero resumes from the latest valid Quick Save or church log. Unsaved progress is lost, which can include a long battle or Visit. Until a new Hero has a portable save, the server replays its accepted creation choices in the original language. A Hero still choosing starts over.
+Stop the server and take a backup first. This build upgrades the database to version 3 for action receipts. Earlier releases refuse to open it. To roll back, restore the backup before restarting that release. Stop with SIGTERM to checkpoint active games. A server update can resume a compatible checkpoint with no later frames or input journal. Startup discards incompatible checkpoints and journals. If one seat is incompatible, the whole Visit ends, including absent members. Each affected Hero resumes from the latest valid Quick Save or church log. Unsaved progress is lost, which can include a long battle or Visit. Until a new Hero has a portable save, the server replays its accepted creation choices in the original language. A Hero still choosing starts over.
 
 See [game terms](CONTEXT.md), [development checks](AGENTS.md) and [decisions](docs/adr).
 

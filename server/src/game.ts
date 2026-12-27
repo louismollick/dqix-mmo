@@ -9,6 +9,7 @@ import { readCollection, recordProgress } from "./collection.ts";
 import { BUTTONS, Console, type Guest, type Input, type Language, type Program } from "./console.ts";
 import { creating, finishCreation, slices } from "./creation.ts";
 import { validCreation } from "./input.ts";
+import { Party } from "./party.ts";
 import { shownBy } from "./picture.ts";
 import { hasAdventureLog, hasQuickSave, resumeSlot, SLOT, storable, summarize } from "./save.ts";
 import { finishOpening, opening } from "./scene.ts";
@@ -25,11 +26,41 @@ export type GameRecord = {
 // Frame alone cannot detect that change. Match the seat in the write itself.
 const ownership = "hero=? AND frame=? AND (SELECT host FROM seats WHERE hero=games.hero) IS ?";
 
+const released = JSON.stringify({ buttons: 0 } satisfies Input);
+
 // Run before accepting connections. A Visit cannot replay with even one
 // incompatible seat. Deleting a game also clears its journal and snapshots.
 // Stored saves are never touched: only valid ones are ever written.
-export function resetIncompatibleGames(db: Database, version: string) {
+export function resetIncompatibleGames(db: Database, program: Program) {
+  const { version } = program;
   const count = db.transaction(() => {
+    // Change the replay build only after a trial restore. No frame, even
+    // one with unchanged input, can be replayed across this boundary.
+    const candidates = db.query<{ hero: string; slot: number | null }, [string, number]>(`
+      SELECT g.hero,s.slot FROM games g LEFT JOIN seats s USING(hero) LEFT JOIN visits v USING(host)
+      WHERE version<>?1 AND length(version)=length(?1) AND substr(version,1,65)=substr(?1,1,65)
+        AND frame=checkpoint AND NOT EXISTS (SELECT 1 FROM inputs WHERE hero=g.hero)
+        AND (s.slot IS NULL OR (length(v.records)=?2 AND (s.slot=0)=(s.host=g.hero)))`);
+    const homes = db.query<{ home: Uint8Array | null }, [string]>("SELECT home FROM seats WHERE hero=?");
+    let probe: Console | undefined;
+    for (const { hero, slot } of candidates.all(version, Party.recordBytes)) {
+      try {
+        probe ??= new Console(program, { bootTime: 0 });
+        probe.restore(readSnapshot(db, hero));
+        if (slot) {
+          const home = homes.get(hero)?.home;
+          if (!home) continue;
+          probe.restore(Bun.zstdDecompressSync(home));
+        }
+      } catch {
+        // Leave the old version in place to reset the entire Visit below.
+        continue;
+      }
+      // Held input seeds replay only. Start the new journal with released
+      // controls so it never needs to interpret fields from the old build.
+      db.query("UPDATE games SET version=?,held=? WHERE hero=?").run(version, released, hero);
+    }
+
     const games = db
       .query<{ hero: string; host: string | null }, [string]>(`
       SELECT g.hero,s.host FROM games g LEFT JOIN seats s ON s.hero=g.hero
@@ -46,7 +77,8 @@ export function resetIncompatibleGames(db: Database, version: string) {
     }
     return games.length;
   })();
-  if (count) console.info(`Game build changed. Reset ${count} Heroes to their last save or creation.`);
+  if (count)
+    console.info(`Incompatible checkpoint or replay. Reset ${count} Heroes to their last save or creation.`);
 }
 
 type Change = { frame: number; pressed: string };
@@ -74,7 +106,7 @@ export class Game {
   #profile = "";
   readonly phase: number;
   title: TitleId | null;
-  #pressed = JSON.stringify({ buttons: 0 });
+  #pressed = released;
   #save: Uint8Array | null;
 
   private constructor(
@@ -266,7 +298,7 @@ export class Game {
     // Later actions need a revision that changes with the state chosen from.
     return createHash("sha256")
       .update(this.hero)
-      .update(this.console.models.program.version)
+      .update(this.console.models.program.checkpointVersion)
       .digest("hex")
       .slice(0, 36);
   }
@@ -318,18 +350,17 @@ export class Game {
 
   #commitScene(state: Uint8Array, record?: () => void) {
     const frame = this.frame;
-    const held = JSON.stringify({ buttons: 0 });
     this.db.transaction(() => {
       const row = this.db
         .query(`UPDATE games SET frame=frame+1, checkpoint=frame+1, held=? WHERE ${ownership}`)
-        .run(held, this.hero, frame, null);
+        .run(released, this.hero, frame, null);
       if (!row.changes) throw new Error("stale scene");
       this.#snapshot(state);
       record?.();
     })();
     this.console.restore(state);
     this.frame++;
-    this.#pressed = held;
+    this.#pressed = released;
   }
 
   advance(input: Input, guests?: Iterable<Guest>) {

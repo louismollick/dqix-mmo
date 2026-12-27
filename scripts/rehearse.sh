@@ -28,7 +28,7 @@ start() {
 }
 stop() {
   kill "$pid"
-  wait "$pid" || true
+  wait "$pid"
   trap - EXIT
 }
 code=$(bun /app/server/src/provision.ts)

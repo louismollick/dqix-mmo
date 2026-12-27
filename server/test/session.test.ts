@@ -270,7 +270,7 @@ test.skipIf(!DQIX_ROM)(
       const extended = { ...action, oldField: true };
       expect(parseMessage(JSON.stringify(extended))?.type).toBe("invalidAction");
       db.query("UPDATE creations SET request=?").run(JSON.stringify(extended));
-      resetIncompatibleGames(db, version);
+      resetIncompatibleGames(db, { ...program, version });
       expect(accounts.list(id)[0]?.summary?.name).toBe("rune");
       const fresh = await Game.open(db, { ...program, version }, slot.id, null);
       expect(fresh.creationRevision).toBeUndefined();
@@ -803,7 +803,7 @@ test("storage uses WAL NORMAL and refuses unversioned or different schemas", () 
   }
 });
 
-test.skipIf(!DQIX_BASE_SAVE)("a build change keeps the stored save and leaves matching games alone", () => {
+test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)("a build change keeps saves and matching games", () => {
   const db = openDatabase(":memory:");
   try {
     const accounts = new Accounts(db);
@@ -813,7 +813,7 @@ test.skipIf(!DQIX_BASE_SAVE)("a build change keeps the stored save and leaves ma
     const other = accounts.create(id)?.id;
     if (!hero || !other) throw Error("Missing Heroes");
     db.query("INSERT INTO games VALUES (?,'old',2,0,''),(?,'next',4,0,'')").run(hero, other);
-    resetIncompatibleGames(db, "next");
+    resetIncompatibleGames(db, { ...loadProgram(DQIX_ROM), version: "next" });
     expect(accounts.hero(id, hero)?.save).toEqual(new Uint8Array(save));
     expect(db.query("SELECT hero,frame FROM games").all()).toEqual([{ hero: other, frame: 4 }]);
   } finally {

@@ -193,6 +193,8 @@ withParty(
         const stopped = frames();
         await Bun.sleep(80);
         expect(frames()).toEqual(stopped);
+        expect(w.db.query("SELECT 1 FROM games WHERE frame<>checkpoint").get()).toBeNull();
+        expect(w.db.query("SELECT 1 FROM inputs").get()).toBeNull();
         const returning = w.connect(guest, url);
         await returning.wait((e) => e.type === "roster" && e.visit.filter((m) => m.connected).length === 1);
         expect(returning.frames[0]).toBe((stopped[1] ?? 0) + 1);

@@ -80,7 +80,7 @@ export class Visit {
     if (!this.party.suspend(absent)) return false;
     // This is a one-off decision outside the input journal. Save every
     // seat before advancing so a crash cannot lose or repeat the turn.
-    this.host.db.transaction(() => this.save())();
+    this.checkpoint();
     return true;
   }
 
@@ -127,6 +127,10 @@ export class Visit {
     const { db, hero } = this.host;
     if (!db.query("SELECT 1 FROM visits WHERE host=? AND rowid=?").get(hero, this.#revision))
       throw new Error("stale Visit");
+  }
+
+  checkpoint() {
+    this.host.db.transaction(() => this.save())();
   }
 
   private save(joining?: number) {
