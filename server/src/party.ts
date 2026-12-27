@@ -4,7 +4,7 @@ const RECORD = 0x74;
 const GAME_STATE = 0x020f33d8;
 const WIRELESS_PLAYERS = 0x020fefec + 0x100d;
 
-export type PartyCheckpoint = {
+type PartyCheckpoint = {
   host: Uint8Array;
   guests: { slot: number; state: Uint8Array; home: Uint8Array }[];
   records: Uint8Array;
