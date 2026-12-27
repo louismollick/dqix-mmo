@@ -38,10 +38,9 @@ export function receiveAction(game: Game, data: Player, action: MenuAnswer | Men
     if (!reply && action.type !== "pick") data.controls.release();
     return reply;
   }
-  // Keep both samples of a direction that arrived in the same batch
-  // as the submenu's opening tick.
-  data.controls.release(action.type === "battleMenu");
-  data.menus?.receive(action);
+  // Only a new action takes over the controls. A retry must leave later
+  // presses intact. Reserve the second sample before opening a battle submenu.
+  if (data.menus?.receive(action)) data.controls.release(action.type === "battleMenu");
 }
 
 export function nextInput(game: Game, data: Player): Input {

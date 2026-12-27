@@ -49,6 +49,7 @@ export class MenuChannel {
       return;
     }
     this.#request = request;
+    return true;
   }
   private changed(room?: string) {
     const c = this.game.console;
