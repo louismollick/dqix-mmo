@@ -70,12 +70,15 @@ Set `DQIX_ROM`, `DQIX_BASE_SAVE`, `DQIX_QUESTS`, `DQIX_CARTRIDGE`, `DQIX_MOVIE_I
 bun e2e/online/run.ts
 bun e2e/online/run.ts --wide
 bun e2e/online/run.ts --wide --seeds 32
+bun e2e/online/run.ts --network
 bun e2e/online/run.ts --route companion --rtt 112
 bun e2e/online/run.ts --seeds 200 --rtt 112 --jitter 12
 bun e2e/online/run.ts --seed 13778 --jitter 0
 ```
 
 The default compares scripted routes against a copy playing with buttons, then tries three random sequences. `--wide` adds longer routes including bank transfers, alchemy, Zoom and grotto battles through level-up and defeat. `--seeds` runs only random sequences. With `--wide` they cycle through 16 decisions in the longer routes. Otherwise in each ten, six start on the field and one each in a shop, in dialogue, in a solo battle and in a battle with a companion. Round trip and jitter are milliseconds, with jitter applied independently each way. A failure prints the seed and a reduced sequence. Each pair of numbers gives the ticks held and ticks released before the next press.
+
+`--network` checks a five-second delay spike, two reconnects with a lost receipt, a restart between purchase and publication and a lost battle order at 112 ms round trip. The socket tests cover takeover in a second tab.
 
 ### Replay and save checks
 

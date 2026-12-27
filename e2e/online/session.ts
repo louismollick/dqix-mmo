@@ -49,7 +49,7 @@ export class Session {
   private wire!: Awaited<ReturnType<typeof connect>>;
   private encoder!: Encoder;
   private listen = true;
-  private answers: MenuAnswer[] = [];
+  readonly answers: MenuAnswer[] = [];
   readonly actions: string[] = [];
   private pending = new Map<string, string>();
   private choices: number[] = [];
@@ -86,7 +86,7 @@ export class Session {
     await this.attach();
   }
   private delay = () => 56;
-  async attach(restart = false) {
+  async attach(restart = false, ticks = 24) {
     const { db, hero } = this.game;
     if (restart) {
       const before = this.c;
@@ -105,7 +105,7 @@ export class Session {
     this.wire = await connect((s) => this.receive(s), this.delay, this.answers);
     const background = this.game.background();
     if (background) this.wire.send(background);
-    await this.run(24);
+    await this.run(ticks);
   }
   private send = (message: ActionReply | MenuUpdate | BattleUpdate) => {
     if (message.type === "actionReply") {
@@ -154,7 +154,7 @@ export class Session {
       if (reply) this.send(reply);
     }
   }
-  async run(n: number) {
+  async run(n: number, stopAfterCommit?: () => boolean) {
     for (let i = 0; i < n; i++) {
       this.ticks++;
       this.wire.tick(FRAME_MS);
@@ -176,6 +176,7 @@ export class Session {
           this.turn = undefined;
         else if (this.ticks >= this.turn.deadline) throw Error("Turn stalled until native fallback");
       }
+      if (stopAfterCommit?.()) return;
       const shown = publishPlayer(this.game, this.player, this.send, new FieldModels())?.shown;
       if (shown) {
         const sound = this.c.sound;

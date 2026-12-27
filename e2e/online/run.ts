@@ -2,11 +2,13 @@ import { parseArgs } from "node:util";
 import { FRAME_MS } from "../../packages/wire/src/messages.ts";
 import type { Console } from "../../server/src/console.ts";
 import { mash, wideStarts } from "./mash.ts";
+import { network } from "./network.ts";
 import { pace, routes, start as startRoute, wider } from "./pace.ts";
 
 const { values } = parseArgs({
   options: {
     route: { type: "string" },
+    network: { type: "boolean" },
     wide: { type: "boolean" },
     seed: { type: "string" },
     seeds: { type: "string" },
@@ -15,7 +17,7 @@ const { values } = parseArgs({
   },
 });
 const first = Number(values.seed ?? 1),
-  count = Number(values.seeds ?? (values.seed ? 1 : values.route ? 0 : 3));
+  count = Number(values.seeds ?? (values.seed ? 1 : values.route || values.network ? 0 : 3));
 const rtt = Number(values.rtt ?? 112),
   jitter = Number(values.jitter ?? 12);
 if (![first, count, rtt, jitter].every((n) => Number.isSafeInteger(n) && n >= 0) || !first)
@@ -25,7 +27,7 @@ let ticks = 0,
 const start = Bun.nanoseconds();
 const paced = values.route
   ? [values.route]
-  : values.seed || values.seeds
+  : values.network || values.seed || values.seeds
     ? []
     : values.wide
       ? [...routes, ...wider]
@@ -35,6 +37,7 @@ for (const name of paced) {
   console.log(name, frames);
   ticks += frames;
 }
+if (values.network) ticks += await network();
 if (count) {
   const starts = new Map<string, Console>();
   const places = Object.keys(wideStarts);

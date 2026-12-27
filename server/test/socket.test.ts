@@ -84,6 +84,10 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       await two.ready;
       expect(await one.closed).toBe(4002);
       expect(two.frames[0]?.frame).toBeGreaterThan(one.frames.at(-1)?.frame ?? 0);
+      expect(two.frames[0]?.number).toBe(0);
+      two.socket.send(JSON.stringify({ type: "input", number: 1, buttons: 2 }));
+      for (let i = 0; i < 100 && two.frames.at(-1)?.number !== 1; i++) await Bun.sleep(10);
+      expect(two.frames.at(-1)?.number).toBe(1);
       two.socket.close();
       await two.closed;
       const current = () =>
