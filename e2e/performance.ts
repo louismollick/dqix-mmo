@@ -2,8 +2,12 @@
 import { DQIX_PARTY_SAVES, DQIX_ROM, E2E_BROWSER, launch, Player, Preview } from "./harness.ts";
 import { observe } from "./observe.ts";
 
+import { refusedWalk, walking, walkStats } from "./walking.ts";
+
+const refusal = Bun.argv[3] === "refusal";
+const walk = refusal || Bun.argv[3] === "walk";
 const rtt = Number(Bun.argv[2] ?? 80);
-const maxRtt = Number(Bun.argv[3] ?? rtt);
+const maxRtt = walk ? rtt : Number(Bun.argv[3] ?? rtt);
 if (
   !Number.isInteger(rtt) ||
   rtt < 0 ||
@@ -12,25 +16,41 @@ if (
   maxRtt > 500 ||
   Bun.argv.length > 4
 )
-  throw new Error("Usage: bun e2e/performance.ts [round-trip ms 0-500] [higher round-trip ms up to 500]");
+  throw new Error(
+    "Usage: bun e2e/performance.ts [round-trip ms 0-500] [higher round-trip ms up to 500 | walk | refusal]",
+  );
 if (!DQIX_ROM || !DQIX_PARTY_SAVES) throw new Error("Set DQIX_ROM and DQIX_PARTY_SAVES");
 if (E2E_BROWSER !== "chromium") throw new Error("Use Chromium for the canvas benchmark");
 
 // Playwright's page WebSocket routing misses the game worker. Run this in the worker
 // before it connects. Switch delay every second. Each direction has its own queue
 // so messages already in flight cannot be overtaken when the delay drops.
-function delaySocket(ms: number, high: number) {
+function delaySocket(ms: number, high: number, jitter: boolean, refuse: boolean) {
   function direction() {
     const queue: (() => void)[] = [];
     let due = 0;
     return (deliver: () => void) => {
       const now = performance.now();
-      const delay = Math.floor(now / 1000) % 2 ? high : ms;
+      const q = (Math.floor(now / 50) * 137) % 1000;
+      const delay = jitter
+        ? q < 500
+          ? 56
+          : q < 940
+            ? 57 + (q - 500) / 55
+            : q < 980
+              ? 65
+              : q < 998
+                ? 100
+                : 200
+        : Math.floor(now / 1000) % 2
+          ? high
+          : ms;
       due = Math.max(due, now + delay);
       queue.push(deliver);
       setTimeout(() => queue.shift()?.(), due - now);
     };
   }
+  let rejected = 0;
   const receive = direction();
   const send = direction();
   globalThis.WebSocket = class extends WebSocket {
@@ -40,10 +60,31 @@ function delaySocket(ms: number, high: number) {
       this.addEventListener("message", (event) => {
         if (!event.isTrusted) return;
         event.stopImmediatePropagation();
-        receive(() => this.dispatchEvent(new MessageEvent("message", { data: event.data })));
+        receive(() => {
+          if (rejected && event.data instanceof ArrayBuffer) {
+            // The first two varints are frame and input number. These
+            // short trials stay below 128 inputs.
+            const bytes = new Uint8Array(event.data);
+            const end = bytes.findIndex((v) => v < 128);
+            if (bytes[end + 1] === rejected) {
+              console.debug("Refused", performance.timeOrigin + performance.now());
+              rejected = 0;
+            }
+          }
+          this.dispatchEvent(new MessageEvent("message", { data: event.data }));
+        });
       });
     }
     send(data: Parameters<WebSocket["send"]>[0]) {
+      // Simulate an unknown obstacle. Keep the receipt and the real
+      // server pictures, but give the game no movement for this input.
+      if (refuse && typeof data === "string") {
+        const input = JSON.parse(data);
+        if (input.type === "input" && input.buttons === 16) {
+          rejected = input.number;
+          data = JSON.stringify({ ...input, buttons: 0 });
+        }
+      }
       send(() => super.send(data));
     }
   };
@@ -81,15 +122,28 @@ async function run(save: "t0" | "f0") {
       const response = await route.fetch();
       await route.fulfill({
         response,
-        body: `(${delaySocket})(${rtt / 2}, ${maxRtt / 2});\n${await response.text()}`,
+        body: `(${delaySocket})(${rtt / 2}, ${maxRtt / 2}, ${walk && rtt === 112}, ${refusal});\n${await response.text()}`,
       });
     });
   }
   await player.signIn(server.url, server.account(save).code);
   await player.play();
-  const meter = await page.evaluateHandle(observe, save === "t0");
+
   await player.press("a");
   await player.press("a", 1500);
+  if (refusal) {
+    console.log(JSON.stringify({ save, rtt, trials: await refusedWalk(player) }));
+    await page.context().close();
+    return;
+  }
+  if (walk) {
+    const result = await walking(player, save === "t0");
+    if (maxRtt && sockets !== 1) throw Error("Delay socket missing");
+    console.log(JSON.stringify({ save, rtt, ...walkStats(result, save === "t0"), ...result }));
+    await page.context().close();
+    return;
+  }
+  const meter = await page.evaluateHandle(observe, save === "t0");
   async function measure(scene: string, play: () => Promise<void>) {
     await meter.evaluate((m, name) => m.reset(name), scene);
     await play();
@@ -234,7 +288,7 @@ async function run(save: "t0" | "f0") {
 
 try {
   await server.start();
-  await run("t0");
+  if (!refusal) await run("t0");
   await run("f0");
 } finally {
   try {
