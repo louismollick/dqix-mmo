@@ -60,6 +60,21 @@ export const CHECKPOINT_FORMAT = 2;
 /** The compiled game (game/tools/build.ts). DQIX_BUILD picks another, such as the checked one. */
 const BUILD = process.env.DQIX_BUILD ?? join(import.meta.dir, "../../game/build");
 
+function sources(dir: string) {
+  const source = join(import.meta.dir, "../..", dir);
+  return readdirSync(source, { recursive: true, encoding: "utf8" })
+    .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
+    .sort()
+    .map((file) => ({ file, path: join(source, file) }));
+}
+
+export function checkpointPackages() {
+  // Browser playback and the offline renderer never run the server's silent driver.
+  const playback = ["feed.ts", "offline.ts", "output.ts", "worklet.ts"];
+  const sound = sources("packages/sound/src").filter(({ file }) => !playback.includes(file));
+  return [...sound, ...sources("packages/rom/src")];
+}
+
 export function loadProgram(romPath: string, shopPath = process.env.DQIX_SHOP, build = BUILD): Program {
   const bytes = readFileSync(romPath);
   const rom = new Rom((offset, length) => bytes.subarray(offset, offset + length));
@@ -74,21 +89,13 @@ export function loadProgram(romPath: string, shopPath = process.env.DQIX_SHOP, b
     .update(code)
     .update(manifest);
   if (shop !== null) hash.update("shop").update(shop);
-  function sources(dir: string) {
-    const source = join(import.meta.dir, "../..", dir);
-    for (const file of readdirSync(source, { recursive: true, encoding: "utf8" })
-      .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
-      .sort())
-      hash.update(file).update(readFileSync(join(source, file)));
-  }
-  sources("packages/sound/src");
-  sources("packages/rom/src");
+  for (const { file, path } of checkpointPackages()) hash.update(file).update(readFileSync(path));
   // These files interpret the saved ROM offsets, bindings and sound state.
   for (const file of ["origins.ts", "models.ts", "textures.ts", "sound.ts"])
     hash.update(file).update(readFileSync(join(import.meta.dir, file)));
   const checkpointVersion = hash.copy().digest("hex");
-  sources("server/src");
-  sources("packages/wire/src");
+  for (const { file, path } of [...sources("server/src"), ...sources("packages/wire/src")])
+    hash.update(file).update(readFileSync(path));
   const module = new WebAssembly.Module(code);
   return {
     missingArt: 0,
