@@ -24,10 +24,10 @@ import type { Dictionary } from "../language";
 import { Composer, type Screen } from "./compose.ts";
 import { FlatChip, type FlatPicture } from "./flat.ts";
 import type { GameFont } from "./fonts.ts";
-import { Geometry } from "./geometry.ts";
+import { Geometry, type Polygons } from "./geometry.ts";
 import { GhostModel } from "./ghost.ts";
 import { Ink, LetterDrawer } from "./ink.ts";
-import { battleWindow, Layout, type Plan, placePages, type Rect } from "./layout.ts";
+import { battleWindow, Layout, type Plan, placePages, type Rect, type Shown } from "./layout.ts";
 import { Fonts } from "./letters.ts";
 import { Memory } from "./memory.ts";
 import { FieldMap } from "./minimap.ts";
@@ -35,8 +35,19 @@ import { Movies } from "./movies.ts";
 import { nameplate } from "./portrait.ts";
 import { type Cut, fit, Presenter } from "./present.ts";
 import { backgroundCrop, classic, extraWidth, stylus } from "./screens.ts";
-import { findFlatParts } from "./windows.ts";
+import { findFlatParts, findWorldParts } from "./windows.ts";
 import { World } from "./world.ts";
+
+export function fieldPlan(layout: Layout, shown: Shown, side: number, held?: Polygons) {
+  const plan = layout.update(shown, side);
+  // A held stride may have a different number of actors before the X hint.
+  if (held) plan.world = findWorldParts(held);
+  // A fresh tab can see the greeting before the shop takes over. The same
+  // goes for the original X windows returning from a native page.
+  if (shown.scene.dialogue?.shopGreeting || (shown.scene.overlays[0] === 2 && plan.flat.windows))
+    plan.keepsWorld = false;
+  return plan;
+}
 
 export type Options = {
   /** Pin a width for reference captures. Normally the world fills the canvas. */
@@ -145,6 +156,7 @@ export class Renderer {
   private drawing: Drawing | undefined;
   private turning = false;
   private held: (Screen & { scale: number }) | undefined;
+  private heldHint = false;
   private scaleWanted = { scale: 0, since: 0 };
   private worldKey = "";
   private worldAt = 0;
@@ -212,7 +224,8 @@ export class Renderer {
       !movie &&
       !scene.overlays.includes(OVERLAY.CUTSCENE) &&
       (this.shown.second.isMap || !!scene.vitals?.battle);
-    this.plan = this.layout.update(
+    this.plan = fieldPlan(
+      this.layout,
       {
         ...this.shown,
         isMainOnTop,
@@ -221,6 +234,7 @@ export class Renderer {
         movie,
       },
       this.options.side ?? extraWidth(this.canvas.width, this.canvas.height),
+      this.showing !== this.geometry ? this.showing.polygons : undefined,
     );
   }
 
@@ -347,8 +361,24 @@ export class Renderer {
         this.drawWorld(plan, preview && !this.fieldMenu ? plan.world.menuButton : undefined, hideMessage);
       const moves = plan.movesWindows && picture.hasWorld ? plan.flat.moves : undefined;
       const view = { scale, side: plan.side, isNarrow: plan.isNarrow, moves };
+      // When X first hides the hint, keep that clean field for two-page
+      // menus too, before composing any of the browser windows.
+      if (
+        preview &&
+        picture.hasWorld &&
+        !actor &&
+        !this.fieldMenu &&
+        plan.world.menuButton !== undefined &&
+        this.heldHint
+      ) {
+        this.keep(this.mainScreen.compose(this.shown.main, this.world.texture, view));
+        this.heldHint = false;
+      }
       main = this.mainScreen.compose(picture, this.world.texture, view);
-      if (plan.keepsWorld && !preview) this.keep(main);
+      if (plan.keepsWorld && !preview) {
+        this.keep(main);
+        this.heldHint = plan.world.menuButton !== undefined;
+      }
     }
     if (!present) return;
     if (uses("second") && this.shown.second === this.second.picture) {
