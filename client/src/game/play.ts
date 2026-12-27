@@ -11,6 +11,8 @@ import type { FromPage, ToPage } from "./worker.ts";
 // A fresh game picture proves the server already advanced past creation.
 const query = new URLSearchParams(globalThis.location?.search);
 const perf = query.get("perf");
+export const canvasDensity = () =>
+  perf !== null && query.get("density") === "2" ? Math.min(2, devicePixelRatio) : devicePixelRatio;
 export const turnCanvas = perf !== null && query.get("turn") === "css";
 const answers = new Map<string, MenuAnswer[]>();
 const pending = new Map<string, CreateHero>();
@@ -67,12 +69,13 @@ export function play(
   );
 
   const resizes = new ResizeObserver(() => {
+    const density = canvasDensity();
     const { clientWidth: width, clientHeight: height } = canvas;
     tell({
       type: "size",
       turned: !turnCanvas && turned(),
-      width: Math.round(width * devicePixelRatio),
-      height: Math.round(height * devicePixelRatio),
+      width: Math.round(width * density),
+      height: Math.round(height * density),
     });
   });
   resizes.observe(canvas);

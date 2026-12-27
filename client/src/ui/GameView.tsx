@@ -1,7 +1,7 @@
 import { type Opening, STALE_CLIENT, stickButtons } from "@dqix/wire/messages";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { openingKeys, stick, trackKeys } from "../game/input.ts";
-import { play, turnCanvas } from "../game/play.ts";
+import { canvasDensity, play, turnCanvas } from "../game/play.ts";
 import { reconnect } from "../game/reconnect.ts";
 import { touchPad } from "../game/touch.ts";
 import type { ChatEvent, ToPage } from "../game/worker.ts";
@@ -137,7 +137,7 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
         opening = m.skip;
         setAsking((stage) => (stage === m.skip ? stage : undefined));
         setMessage("");
-        const dpr = devicePixelRatio;
+        const dpr = canvasDensity();
         setHud({
           ...m,
           windows: m.windows.map((r) => ({ x: r.x / dpr, y: r.y / dpr, w: r.w / dpr, h: r.h / dpr })),
