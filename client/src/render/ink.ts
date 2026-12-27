@@ -33,10 +33,12 @@ export class Ink {
   private readonly context;
 
   book: Dictionary | undefined;
+  prepared: string | undefined;
   readonly names = new Set<string>();
   language(scene: Scene) {
     if (!this.dictionary) return;
     this.book = scene.english ? this.dictionary : undefined;
+    this.prepared = scene.dialogueGlyphs?.map((id) => this.fonts.faces[1]?.glyphs[id]?.text || "\0").join("");
     this.names.clear();
     if (scene.vitals) for (const member of scene.vitals.members) this.names.add(member.name);
     else if (scene.dialogueNames) for (const name of scene.dialogueNames) this.names.add(name);
@@ -89,11 +91,53 @@ export class Ink {
     return { width, height, cover };
   }
 
+  private get family() {
+    return this.book?.japanese ? '"Zen Maru Gothic", sans-serif' : "sans-serif";
+  }
+
+  /** Keep the wing and X from the player's texture. Only the bottom
+   * right of the 32-dot button contains the printed word. */
+  menuButton(original: Uint32Array<ArrayBuffer>, text: string, by: number) {
+    const { canvas, context } = this;
+    canvas.width = canvas.height = 32 * by;
+    context.putImageData(new ImageData(new Uint8ClampedArray(original.buffer), 32), 0, 0);
+    context.clearRect(10, 20, 22, 8);
+    context.imageSmoothingEnabled = false;
+    context.globalCompositeOperation = "copy";
+    context.drawImage(canvas, 0, 0, 32, 32, 0, 0, canvas.width, canvas.height);
+    context.globalCompositeOperation = "source-over";
+    context.scale(by, by);
+    context.font = `500 7px ${this.family}`;
+    context.textBaseline = "middle";
+    context.textAlign = "center";
+    context.lineWidth = 1.6;
+    context.lineJoin = "round";
+    context.strokeStyle = "#180808";
+    context.fillStyle = "#fff";
+    context.strokeText(text, 21, 24, 20);
+    context.fillText(text, 21, 24, 20);
+    return context.getImageData(0, 0, canvas.width, canvas.height).data;
+  }
+
+  location(plate: Uint32Array<ArrayBuffer>, width: number, text: string) {
+    const { canvas, context } = this;
+    canvas.width = width;
+    canvas.height = plate.length / width;
+    context.putImageData(new ImageData(new Uint8ClampedArray(plate.buffer), width), 0, 0);
+    context.drawImage(canvas, 4, 2, 1, canvas.height - 4, 4, 2, width - 8, canvas.height - 4);
+    context.font = `500 11px ${this.family}`;
+    context.textBaseline = "middle";
+    context.textAlign = "center";
+    context.fillStyle = "#fff";
+    context.fillText(text, width / 2, canvas.height / 2, width - 10);
+    return new Uint32Array(context.getImageData(0, 0, width, canvas.height).data.buffer);
+  }
+
   caption({ text, width, height, colour }: Caption, by: number) {
     const { canvas, context } = this;
     canvas.width = width * by;
     canvas.height = height * by;
-    context.font = `500 ${12 * by}px sans-serif`;
+    context.font = `500 ${12 * by}px ${this.family}`;
     context.textBaseline = "middle";
     context.fillStyle = `rgb(${colour & 255},${(colour >> 8) & 255},${(colour >> 16) & 255})`;
     text.split("\n").forEach((line, i) => {
@@ -107,7 +151,7 @@ export class Ink {
     const { canvas, context } = this;
     canvas.width = CELL.WIDTH * scale;
     canvas.height = CELL.HEIGHT * scale;
-    context.font = `500 ${11 * scale}px sans-serif`;
+    context.font = `500 ${11 * scale}px ${this.family}`;
     context.textBaseline = "middle";
     context.textAlign = "center";
     context.lineWidth = 2 * scale;
@@ -333,7 +377,7 @@ export class LetterDrawer {
     const { gl, program } = this;
     if (picture.letters.length === 0) return;
     let letters = this.ink.book
-      ? localize(picture.letters, this.ink.fonts, this.ink.book, this.ink.names, boxes)
+      ? localize(picture.letters, this.ink.fonts, this.ink.book, this.ink.names, boxes, this.ink.prepared)
       : picture.letters;
     // Evict between draws only. Earlier instances in this batch still
     // refer to the current sheet until the draw call below.

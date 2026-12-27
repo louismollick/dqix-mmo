@@ -42,6 +42,8 @@ export type Scene = {
   place: number;
   vitals?: PartyVitals | null;
   dialogueNames?: string[];
+  /** ROM font indices for the active page, including letters still being typed. */
+  dialogueGlyphs?: number[];
   /** A visiting player's dot on the field map, including while dialogue hides vitals. */
   mapHero?: number;
 };
