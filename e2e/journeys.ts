@@ -23,6 +23,30 @@ afterEach(async () => {
   }
 });
 
+test("the homepage paints with its fonts on first load and refresh", async () => {
+  const { page } = await Player.open(browser, "fonts");
+  await page.route("**/*.woff2", async (route) => {
+    await Bun.sleep(300);
+    await route.continue();
+  });
+  await page.addInitScript(() => {
+    const firstFrame = () => {
+      if (!document.querySelector(".wordmark")) return requestAnimationFrame(firstFrame);
+      const ready = ["Nunito Variable", "Pixelify Sans Variable", "Bree Serif"].every((name) =>
+        document.fonts.check(`16px "${name}"`),
+      );
+      document.documentElement.dataset.fontsReady = String(ready);
+    };
+    requestAnimationFrame(firstFrame);
+  });
+  await page.goto(server.url);
+  for (const refresh of [false, true]) {
+    if (refresh) await page.reload();
+    const html = page.locator("html[data-fonts-ready]");
+    expect(await html.getAttribute("data-fonts-ready")).toBe("true");
+  }
+});
+
 test("select a local ROM, sign in and create a named Hero", async () => {
   const account = server.account();
   const p = await Player.open(browser, "create");
