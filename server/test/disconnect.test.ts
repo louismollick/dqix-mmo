@@ -199,7 +199,11 @@ withParty(
         const stopped = frames();
         await Bun.sleep(80);
         expect(frames()).toEqual(stopped);
-        expect(w.db.query("SELECT 1 FROM games WHERE frame<>checkpoint").get()).toBeNull();
+        // The socket close handshake can finish before the server commits all three snapshots.
+        const pending = w.db.query("SELECT 1 FROM games WHERE frame<>checkpoint");
+        for (let i = 0; i < 500 && pending.get(); i++) await Bun.sleep(10);
+        expect(pending.get()).toBeNull();
+        expect(frames()).toEqual(stopped);
         expect(w.db.query("SELECT 1 FROM inputs").get()).toBeNull();
         const returning = w.connect(guest, url);
         await returning.wait((e) => e.type === "roster" && e.visit.filter((m) => m.connected).length === 1);
