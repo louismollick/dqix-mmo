@@ -8,6 +8,7 @@ import type { GameFont } from "../render/fonts.ts";
 type Point = { x: number; y: number };
 
 const PEN = 4096;
+const USED = PEN | 0xc0f; // everything but directions and shoulders
 
 /** The worker receives changes only. Keep the physical buttons across
  * windows, but don't carry a confirm, cancel or tap back into the field. */
@@ -22,7 +23,7 @@ export class HeldButtons {
     this.raw = mask;
     this.blocked &= mask;
     if (this.captured) {
-      this.blocked |= mask & (PEN | 0x403);
+      this.blocked |= mask & USED;
       return { buttons: pressed & buttons, point: pressed & PEN ? point : undefined };
     }
     return { buttons: buttons & ~this.blocked, point: this.blocked & PEN ? undefined : point };
@@ -32,7 +33,7 @@ export class HeldButtons {
     if (this.captured === active) return;
     this.captured = active;
     if (active) {
-      this.blocked |= this.raw & (PEN | 0x403);
+      this.blocked |= this.raw & USED;
       return 0;
     }
     return this.raw & ~(this.blocked | PEN);
