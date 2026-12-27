@@ -18,7 +18,7 @@ const blank = (): Shown => ({
   memory: new Uint8Array(0x07000800),
   drawing: new Uint32Array(),
   drawingNumber: 0,
-  scene: { screen: "field" as const, place: 1, map: "", overlays: [] },
+  scene: { screen: "field" as const, place: 1, map: "" },
   movie: null,
 });
 
@@ -116,7 +116,6 @@ test("opening and closing a menu keeps a large drawing and its pose offsets", ()
   const encoder = new Encoder(new ArtIndex(rom));
   const decoder = new Decoder(new ArtReader(rom));
   const view = blank();
-  view.scene.overlays = [3];
   view.scene.hero = [0, 51];
   view.drawing = new Uint32Array(51 * 50);
   for (let i = 0; i < 50; i++) view.drawing.set(model(1, i), i * 51);
@@ -134,11 +133,11 @@ test("opening and closing a menu keeps a large drawing and its pose offsets", ()
   expect(close.length).toBeLessThan(16);
   expect(decoder.decode(close).drawing).toEqual(view.drawing);
 
-  // Native overlays without a hold still receive drawing updates.
-  for (const overlay of [2, 3]) {
-    view.scene.overlays = [overlay];
+  // Native pages without a hold still receive drawing updates.
+  for (const screen of ["pages", "field"] as const) {
+    view.scene.screen = screen;
     view.drawingNumber++;
-    view.drawing[48] = overlay;
+    view.drawing[48] = view.drawingNumber;
     const packet = encoder.encode(view, [], 0);
     expect(packet.length).toBeLessThan(128);
     const update = decoder.decode(packet);

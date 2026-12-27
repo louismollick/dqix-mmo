@@ -634,7 +634,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
     expect(c.fieldMenu).toBeNull();
     expect(mayOpen(c)).toBeTrue();
     expect(menuRevision(c)).not.toBe(revision);
-    expect(picture(120).scene.overlays).not.toContain(2);
+    expect(picture(120).scene.screen).toBe("field");
     // Disconnect or cancellation between the X press and the table loads.
     for (const delay of [0, 2, 6, 9, 15]) {
       c.frame(openMenu);
@@ -1316,7 +1316,7 @@ test.skipIf(!DQIX_ROM || !process.env.DQIX_QUESTS)(
     c.frame(closeMenu);
     for (let i = 0; i < 60; i++) c.frame(idle);
     const shown = shownBy(c, 2);
-    expect(shown.scene.overlays[0]).toBe(2);
+    expect(c.memory[0x01ffd364]).toBe(2);
     expect(shown.scene.fieldMenu).toBeUndefined();
     addWalking(c, shown, 0);
     expect(shown.walk).toBeDefined();

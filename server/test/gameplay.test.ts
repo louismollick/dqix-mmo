@@ -248,7 +248,7 @@ postgame(
     press(x, right, down, a);
     expect(shownBy(game.console, game.frame).scene.screen).toBe("pages");
     press(down, down, down, down, down, a);
-    expect(shownBy(game.console, game.frame).scene.overlays[0]).toBe(4);
+    expect(game.console.memory[0x01ffd364]).toBe(4);
     expect(shownBy(game.console, game.frame).scene.screen).toBe("pages");
     press(right, right, right, right, right, right);
     for (let i = 0; i < 3; i++) {

@@ -34,7 +34,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       press(BUTTONS.down);
       press(BUTTONS.a);
       game = await open();
-      expect(shownBy(game.console, game.frame).scene.overlays[0]).toBe(5);
+      expect(game.console.memory[0x01ffd364]).toBe(5);
       expect(game.background()).toBeDefined();
       press(BUTTONS.b);
       expect(game.console.game.party_ready(0)).toBe(1);
@@ -99,7 +99,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       game.advance({ buttons: 0 });
       const shown = shownBy(game.console, game.frame);
       const menu = decoder.decode(live.encode(shown, [], 0));
-      expect(menu.scene.overlays[0]).toBe(5);
+      expect(menu.scene.screen).toBe("pages");
       expect(menu.frame).toBe(1101);
       displayed = menu.drawing;
       for (const [start, size] of REGIONS) {
@@ -179,7 +179,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
         decoder = new Decoder(new ArtReader(program.rom));
         advance(2);
         for (const button of buttons) press(button, button === a ? 138 : 27);
-        expect(shownBy(game, frame).scene.overlays[0]).toBe(overlay);
+        expect(game.memory[0x01ffd364]).toBe(overlay);
       }
       check([a, a, a, down, down, b, b, down, down, down, down, a, down, down, down], 2);
       check([a, down, a, down, down], 2);

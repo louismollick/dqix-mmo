@@ -20,7 +20,7 @@ function award(screen: "battle" | "field", panels = false) {
     second,
     isMainOnTop: true,
     polygons: new Polygons(),
-    scene: { screen, overlays: [0], place: 1, map: "", vitals: { battle: true, active: -1, members: [] } },
+    scene: { screen, place: 1, map: "", vitals: { battle: true, active: -1, members: [] } },
   });
 }
 
@@ -52,7 +52,7 @@ test("a portrait stays centred on the Hero through letterboxing", () => {
     second: new FlatPicture(),
     isMainOnTop: false,
     polygons: new Polygons(),
-    scene: { screen: "field", overlays: [3], place: 1, map: "" },
+    scene: { screen: "field", place: 1, map: "" },
   });
   const box = portraitBox(model, plan, 1368, 768);
   if (!box) throw new Error("Missing portrait");
@@ -82,7 +82,7 @@ test("the layout follows phone rotation and keeps the lower screen touch target 
     second: new FlatPicture(),
     isMainOnTop: false,
     polygons: new Polygons(),
-    scene: { screen: "field", overlays: [3], place: 1, map: "" },
+    scene: { screen: "field", place: 1, map: "" },
   };
   for (const [w, h, side] of [
     [1280, 720, 43],
@@ -130,7 +130,7 @@ test("the guestbook fading in over the inn cannot replace its own backdrop", () 
     second: new FlatPicture(),
     isMainOnTop: false,
     polygons,
-    scene: { screen: "field", overlays: [3], place: 50101, map: "" },
+    scene: { screen: "field", place: 50101, map: "" },
   };
   const layout = new Layout(43);
   main.front.fill(1 << 24);

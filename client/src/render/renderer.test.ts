@@ -19,7 +19,7 @@ function field(): Shown {
     second: new FlatPicture(),
     isMainOnTop: false,
     polygons,
-    scene: { screen: "field", overlays: [3], place: 1, map: "" },
+    scene: { screen: "field", place: 1, map: "" },
   };
 }
 
