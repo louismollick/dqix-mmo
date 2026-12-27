@@ -146,7 +146,12 @@ export class BattlePlan {
             const items = this.member?.items ?? [];
             this.row = items.findLastIndex((i) => i.slot <= next * 4 + offset);
           } else this.row = Math.min(next * 4 + offset, this.list.length - 1);
-        } else this.row = rows[stepRow(rows.indexOf(this.row), step, rows.length, repeat)] ?? 0;
+        } else {
+          // Down into a gap before equipment wraps even on a held press.
+          const gap = this.kind === "item" && rows.length < 4 && Math.floor(this.slot / 4) + 1 < this.pages;
+          this.row =
+            rows[stepRow(rows.indexOf(this.row), step, rows.length, repeat && !(gap && step > 0))] ?? 0;
+        }
         break;
       }
     }

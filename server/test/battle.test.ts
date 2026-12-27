@@ -116,6 +116,20 @@ withBattle(
       expect(end).toEqual(later(buttons));
       expect(end.next.enemies.map((e) => e.id)).toEqual([192]);
       expect(end.enemies[1]).toBe(0);
+
+      // Using one item left three rows before the first page of equipment.
+      const nextPlan = new BattlePlan({ ...end.next, revision: "next" });
+      const openItems = [a, up, a, up, a, up, a, right, down, a, right];
+      press(buttons, ...openItems);
+      for (const key of openItems) nextPlan.press(key);
+      hold(buttons, 12);
+      hold(buttons, 36, down);
+      hold(buttons, 4);
+      nextPlan.press(down);
+      nextPlan.press(down, true);
+      nextPlan.press(down, true);
+      expect(nextPlan.slot).toBe(word(buttons, buttons.game.gList.value + 24));
+
       expect(submitTurn(continued.console, p, turn)).toEqual({ reason: "stale" });
     } finally {
       db.close();
