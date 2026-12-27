@@ -9,8 +9,10 @@ import { Decoder } from "@dqix/wire/stream";
 import { Accounts, openDatabase } from "../src/accounts.ts";
 import { Receipts } from "../src/actions.ts";
 import { BUTTONS, loadProgram } from "../src/console.ts";
+import { Conversation } from "../src/dialogue.ts";
 import { Game, resetIncompatibleGames } from "../src/game.ts";
 import { parseMessage } from "../src/input.ts";
+import { readList } from "../src/lists.ts";
 import { start } from "../src/main.ts";
 import { mayOpen, readMenu } from "../src/menu.ts";
 import { MenuChannel } from "../src/menu-channel.ts";
@@ -18,6 +20,19 @@ import { Outfits } from "../src/outfits.ts";
 
 const { DQIX_ROM = "", DQIX_BASE_SAVE = "" } = process.env;
 const idle = { buttons: 0 };
+
+function expectHiddenList(game: Game) {
+  const c = game.console;
+  const conversation = new Conversation(game.hero);
+  const native = readList(c, "hidden")?.list;
+  if (!native) throw Error("Expected an underlying list");
+  conversation.show(c, game.frame);
+  expect(conversation.list).toBeUndefined();
+  const revision = native.revision;
+  const pick = { type: "pick", id: `${revision}_test`, revision, row: native.cursor } as const;
+  expect(conversation.submit(c, pick)?.reason).toBe("stale");
+  expect(conversation.input(c, idle).pick).toBeUndefined();
+}
 
 function request(state: MenuState, action: MenuRequest["action"]): MenuRequest {
   return { type: "menu", action, id: crypto.randomUUID(), revision: state.revision };
@@ -101,6 +116,8 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       const owner = tab.state().menu.members[0];
       if (!owner) throw Error("Missing member");
       for (let i = 0; i < 60 && !game.console.fieldMenu?.ready; i++) tab.tick();
+      for (let i = 0; i < 20; i++) tab.tick();
+      expectHiddenList(game);
       const outfits = new Outfits();
       const state = tab.state();
       const beforeLook = game.console.state();

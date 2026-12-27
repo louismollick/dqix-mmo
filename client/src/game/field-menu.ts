@@ -249,7 +249,7 @@ export class BrowserMenu {
     this.#render();
   }
   input(point?: Point) {
-    const pressed = this.buttons.newlyPressed;
+    const pressed = this.buttons.edges;
     const tapped = this.buttons.tapped ? point : undefined;
     if (
       this.#pending?.action.kind.startsWith("native") ||

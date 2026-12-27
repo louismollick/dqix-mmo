@@ -107,6 +107,7 @@ export class MenuChannel {
         const answer: ActionReply = { type: "actionReply", id, state, ...(reason && { reason }) };
         this.game.receipts.write(answer);
         this.#answer = answer;
+        return true;
       },
     };
   }

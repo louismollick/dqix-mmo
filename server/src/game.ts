@@ -474,7 +474,7 @@ export class Game {
         }
       }
     }
-    input.commit?.();
+    const receipt = input.commit?.();
     // An absent Visit guest has no socket callback. Its cancelled action
     // still gets a receipt in the same transaction as the close.
     if (!input.commit)
@@ -482,9 +482,13 @@ export class Game {
         this.receipts.write({ type: "actionReply", id, ...(reason && { reason }), state: null });
     this.#pressed = pressed;
     if (newSave) return this.#store(save, false);
-    // A pick may change the Hero. Mark the next export due in the same
-    // transaction, even if a Visit or menu delays it past a restart.
-    if (input.pick && this.console.answer?.id === input.pick.action.id)
+    // Mark the next portable export due in the same transaction, even
+    // when a Visit or a menu delays the save until after a restart.
+    if (
+      receipt ||
+      this.console.menuResults.length ||
+      (input.pick && this.console.answer?.id === input.pick.action.id)
+    )
       this.db.query("INSERT OR REPLACE INTO portable VALUES (?,-1)").run(this.hero);
   }
 }

@@ -168,7 +168,7 @@ export type Input = {
   menu?: MenuCommand;
   menuId?: string;
   /** Runs inside Game.record. JSON omits functions from the replay journal. */
-  commit?: () => void;
+  commit?: () => boolean | undefined;
   week?: number;
   touch?: { x: number; y: number } | undefined;
 };
