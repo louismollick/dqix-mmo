@@ -11,7 +11,7 @@ import {
 } from "@dqix/rom/walk";
 import { MODEL_CONFIG } from "@dqix/wire/commands";
 import { FRAME_MS } from "@dqix/wire/messages";
-import type { Update, Walk } from "@dqix/wire/stream";
+import { cameraCut, type Update, type Walk } from "@dqix/wire/stream";
 
 import type { HeldButtons } from "./dialogue.ts";
 import { delta, fieldPicture, position } from "./field.ts";
@@ -117,9 +117,9 @@ export class FieldWalk {
     this.#last = undefined;
     this.#settleBy = 0;
   }
-  received({ frame, input, walk }: Update, now: number) {
+  received({ frame, input, walk, cut }: Update, now: number) {
     const a = this.#anchor;
-    if (!walk || !a || walk.paused) return;
+    if (cut || !walk || !a || walk.paused) return;
     const edge = this.#pending.at(-1);
     // Do not wait for playout when the server already knows the release.
     if (
@@ -145,7 +145,7 @@ export class FieldWalk {
   }
   show(update: Update, now: number) {
     const { scene, walk, drawing, frame } = update;
-    if (scene.place !== this.#place || scene.map !== this.#map) {
+    if (update.cut || scene.place !== this.#place || scene.map !== this.#map) {
       this.reset();
       this.#matches = this.#misses = 0;
       this.#map = scene.map;
@@ -181,11 +181,7 @@ export class FieldWalk {
     const tick = frame + phase - 1;
     const old = this.#anchor;
     const feet = position(drawing, hero + 48);
-    if (
-      !old ||
-      Math.abs(signed(old.walk.camera - walk.camera)) > 1024 ||
-      Math.hypot(x - old.feet.x, z - old.feet.z) > 8192
-    ) {
+    if (!old || cameraCut(old.walk, walk)) {
       this.reset();
       this.#start = now - (tick + this.#latency) * FRAME_MS;
       // A held direction need not generate another edge after a cut.

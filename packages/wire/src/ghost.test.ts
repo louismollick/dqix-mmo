@@ -120,11 +120,15 @@ test("the live stream after the field behind a menu starts from nothing", () => 
     drawing: Uint32Array.of(0x110, 9),
     guests: [{ drawing: Uint32Array.of(0x110, 10), textures: [solid(PALETTES, 32, 3)] }],
   };
-  const message = new Encoder(art).encode(menu, [], 0);
+  const encoder = new Encoder(art);
+  const message = encoder.encode(menu, [], 0);
   const { memory: cleared, ...live } = decoder.decode(message);
   const { memory: none, ...fresh } = new Decoder(new ArtReader(rom)).decode(message);
   expect(live).toEqual(fresh);
   expect(none).toEqual([]);
   expect(cleared).toEqual(REGIONS.map(([address, size]) => ({ address, data: new Uint8Array(size) })));
-  expect(decoder.decode(message).memory).toEqual([]);
+  // Replaying the opening packet explicitly resets the scene. The next
+  // live packet from that encoder must leave the display memory alone.
+  expect(decoder.decode(message).memory).toHaveLength(REGIONS.length);
+  expect(decoder.decode(encoder.encode({ ...menu, frame: menu.frame + 1 }, [], 0)).memory).toEqual([]);
 });

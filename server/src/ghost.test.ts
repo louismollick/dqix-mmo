@@ -14,6 +14,7 @@ import { FieldModels, fieldHero } from "./ghost.ts";
 import { shownBy } from "./picture.ts";
 import { SLOT } from "./save.ts";
 import { texturePaletteSlots, textureSlots } from "./textures.ts";
+import { addWalking } from "./walk.ts";
 
 const { DQIX_ROM = "", DQIX_PARTY_SAVES = "" } = process.env;
 const withSaves = test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES);
@@ -250,11 +251,13 @@ withSaves("field Heroes use the same commands across movement, camera turns, men
   });
   const memory = new Uint8Array(0x07000800);
   let live = connection();
+  let held: { number: number; drawing: Uint32Array } | undefined;
   let previous: Uint32Array | undefined;
   let received = 0;
   for (let i = 0; i < 145; i++) {
     if (i === 51) {
       live = connection();
+      held = undefined;
     }
     for (const peer of peers)
       peer.console.frame({ buttons: i < 35 ? BUTTONS.left : i < 72 ? BUTTONS.right : 0 });
@@ -269,7 +272,18 @@ withSaves("field Heroes use the same commands across movement, camera turns, men
       expect(restored.drawing).toEqual(shown.drawing);
       expect(restored.scene.hero).toBeDefined();
     }
-    const actual = live.decoder.decode(live.encoder.encode(shown, [], 0, models));
+    addWalking(viewer, shown, 0);
+    // The game can lock movement and drop the extra scenery halfway
+    // through a two-tick drawing. The open tab still has the first copy.
+    if (held?.number !== shown.drawingNumber)
+      held = { number: shown.drawingNumber, drawing: shown.drawing.slice() };
+    const packet = live.encoder.encode(shown, [], 0, models);
+    const actual = live.decoder.decode(packet);
+    if (actual.cut) {
+      const cold = connection().decoder.decode(packet);
+      expect(cold.ghosts).toEqual(actual.ghosts);
+      expect(cold.walk).toEqual(actual.walk);
+    }
     // Send just the 3D commands and actors to a fresh decoder, independent
     // of both the live delta history and the current menu's video uploads.
     const fresh = connection();
@@ -278,7 +292,7 @@ withSaves("field Heroes use the same commands across movement, camera turns, men
         frame: shown.frame,
         drawingNumber: shown.drawingNumber,
         memory,
-        drawing: shown.drawing,
+        drawing: held.drawing,
         scene: shown.scene,
         movie: null,
       },

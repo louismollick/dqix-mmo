@@ -3,8 +3,8 @@ import { Rom } from "@dqix/rom/rom";
 import { ArtIndex, ArtReader } from "./art.ts";
 import { Writer } from "./bytes.ts";
 import { MODEL_CONFIG, validateDrawing } from "./commands.ts";
-import { PALETTES } from "./ghost.ts";
-import { Decoder, Encoder, type Shown } from "./stream.ts";
+import { type Ghost, PALETTES } from "./ghost.ts";
+import { Decoder, Encoder, type ModelDeltas, type Shown } from "./stream.ts";
 
 const blank = (): Shown => ({
   frame: 1,
@@ -17,7 +17,7 @@ const blank = (): Shown => ({
 
 function decode(...numbers: number[]) {
   const out = new Writer();
-  for (const n of [1, 0, ...numbers]) out.number(n);
+  for (const n of [1, 0, 2, ...numbers]) out.number(n);
   return new Decoder(new ArtReader(new Rom(() => new Uint8Array(512)))).decode(out.bytes);
 }
 
@@ -202,4 +202,165 @@ test("field receipts keep their phase, signed pose and local blockers until a cu
   expect(() => decoder.decode(encoder.encode(invalid, [], 1))).toThrow("Invalid companion drawing");
   shown.walk = undefined;
   expect(decoder.decode(encoder.encode(shown, [], 1)).walk).toBeUndefined();
+});
+
+function field() {
+  const shown = blank();
+  shown.scene = {
+    map: "inside",
+    place: 17,
+    overlays: [3, 11, 17],
+    hero: [0, 51],
+    vitals: { battle: false, members: [], active: -1 },
+  };
+  shown.drawing = new Uint32Array(51);
+  shown.drawing[0] = MODEL_CONFIG;
+  shown.drawing[38] = 0xc19;
+  const walk: NonNullable<Shown["walk"]> = {
+    scale: 4096,
+    companions: [],
+    camera: 0,
+    pieces: [[1, 0, 0, 0, 0, 0, 0]],
+    pose: [0, 0, 0, 0, 0, 0, 0, 1, 1],
+    blockers: [],
+  };
+  shown.walk = walk;
+  return { shown, walk };
+}
+
+test("only scene changes need fresh pictures, even when field control flickers", () => {
+  const rom = new Rom(() => new Uint8Array(512));
+  const encoder = new Encoder(new ArtIndex(rom)),
+    art = new ArtReader(rom),
+    decoder = new Decoder(art);
+  const { shown, walk } = field();
+  const send = (flag: number) => {
+    shown.frame++;
+    shown.drawingNumber++;
+    const bytes = encoder.encode(shown, [], 0);
+    expect(bytes[2]).toBe(flag);
+    const update = decoder.decode(bytes);
+    expect(!!update.cut).toBe(!!(flag & 2));
+    if (update.cut) {
+      const cold = new Decoder(art).decode(bytes);
+      expect(cold.drawing).toEqual(shown.drawing);
+      expect(cold.scene).toEqual(update.scene);
+      expect(cold.walk).toEqual(update.walk);
+    } else expect(() => new Decoder(art).decode(bytes)).toThrow("Missing scene baseline");
+    expect(update.drawing).toEqual(shown.drawing);
+    return update;
+  };
+  shown.walk = undefined;
+  send(2);
+  shown.walk = walk;
+  const start = send(3);
+  shown.drawing[48] = 0xfffffc00;
+  shown.drawing[27] = 123;
+  send(1);
+  expect(start.drawing[48]).toBe(0);
+  shown.drawing[29] = 500;
+  send(1);
+  for (let i = 0; i < 10; i++) {
+    shown.walk = undefined;
+    delete shown.scene.hero;
+    expect(send(1).walk).toBeUndefined();
+    shown.walk = { ...walk, paused: true };
+    shown.scene.hero = [0, 51];
+    expect(send(1).walk?.paused).toBeTrue();
+    shown.walk = walk;
+    expect(send(1).walk?.pieces).toBe(start.walk?.pieces);
+  }
+  shown.scene.place++;
+  send(3);
+  shown.scene.map = "outside";
+  shown.scene.overlays = [0, 11, 17];
+  send(3);
+  shown.scene.mapHero = 2;
+  send(3);
+  shown.walk = { ...walk, camera: 4096 };
+  send(3);
+  send(1);
+  encoder.invalidateDrawing();
+  send(3);
+  shown.scene.vitals = { battle: true, members: [], active: 0 };
+  send(2);
+  send(0);
+  shown.scene.vitals.battle = false;
+  shown.scene.overlays = [1, 11, 17];
+  send(0);
+  shown.scene.overlays = [3, 11, 17];
+  send(3);
+  shown.scene.dialogueGlyphs = [7];
+  send(2);
+  delete shown.scene.dialogueGlyphs;
+  send(3);
+  shown.guests = [{ drawing: shown.drawing.slice(), textures: [] }];
+  send(2);
+});
+
+test("a menu cut sends the held scenery even to a fresh decoder", () => {
+  const rom = new Rom(() => new Uint8Array(512)),
+    art = new ArtReader(rom);
+  const encoder = new Encoder(new ArtIndex(rom));
+  const { shown } = field();
+  const extended = new Uint32Array(53);
+  extended.set(shown.drawing);
+  extended[51] = 0x110;
+  shown.drawing = extended;
+  encoder.encode(shown, [], 0);
+  shown.frame++;
+  shown.walk = undefined;
+  shown.scene.overlays[0] = 2;
+  shown.drawing = extended.slice(0, 51);
+  expect(new Decoder(art).decode(encoder.encode(shown, [], 0)).drawing).toEqual(extended);
+});
+
+test("a shared Ghost delta honours the viewer's camera and scene kind", () => {
+  const rom = new Rom(() => new Uint8Array(512));
+  const art = new ArtIndex(rom),
+    reader = new ArtReader(rom);
+  const { shown } = field();
+  const viewer = (field: boolean) => {
+    const encoder = new Encoder(art),
+      decoder = new Decoder(reader);
+    return (ghost: Ghost, deltas: ModelDeltas) => {
+      const view = field ? shown : { ...shown, walk: undefined };
+      const packet = encoder.encode(view, [], 0, [ghost], deltas);
+      const update = decoder.decode(packet);
+      const expected = ghost.drawing.slice();
+      expected.set(shown.drawing.subarray(1, 29), 1);
+      expect(update.ghosts[0]?.drawing).toEqual(expected);
+      return packet.length;
+    };
+  };
+  const clients = [viewer(true), viewer(false), viewer(true), viewer(false)];
+  for (let i = 0; i < 8; i++) {
+    shown.frame++;
+    shown.drawingNumber++;
+    shown.drawing[27] = i + 10;
+    const drawing = shown.drawing.slice();
+    drawing.fill(i * 2000, 1, 29);
+    drawing[48] = i * 100;
+    drawing[29] = i < 4 ? 0 : 1;
+    const ghost = { drawing, textures: [] };
+    const deltas: ModelDeltas = new Map();
+    const [a, b, c, d] = clients.map((send) => send(ghost, deltas));
+    expect(a).toBe(c);
+    expect(b).toBe(d);
+    if (i === 2) expect(a).toBeLessThan(b ?? 0);
+  }
+});
+
+test("a field delta cannot start, switch modes or address unknown pose words", () => {
+  const rom = new Rom(() => new Uint8Array(512));
+  const decoder = new Decoder(new ArtReader(rom));
+  const read = (...bytes: number[]) => decoder.decode(Uint8Array.of(1, 0, ...bytes));
+  expect(() => read(4)).toThrow("Invalid scene kind");
+  expect(() => read(1)).toThrow("Missing scene baseline");
+  expect(() => read(3, 0, 1, 0)).toThrow("No field appearance");
+  const { shown } = field();
+  const baseline = new Encoder(new ArtIndex(rom)).encode(shown, [], 0);
+  decoder.decode(baseline);
+  expect(() => read(0)).toThrow("Missing scene baseline");
+  expect(() => read(1, 0, 1, 16, 1, 0)).toThrow("Invalid pose");
 });
