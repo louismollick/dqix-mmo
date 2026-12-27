@@ -207,8 +207,12 @@ export class FieldWalk {
       Math.hypot(x - old.feet.x, z - old.feet.z) > 8192
     ) {
       this.reset();
-      if (resume && Math.hypot(resume.x - feet.x, resume.z - feet.z) < 8192)
-        this.#last = { at: now, point: feet, easing: resume, rate: 0 };
+      if (resume && Math.hypot(resume.x - feet.x, resume.z - feet.z) < 8192) {
+        this.#last = { at: now, point: resume, easing: resume, rate: 0 };
+        // Restart acceleration at the displayed feet. The first receipt can
+        // still show the stop, a fraction of a stride behind the preview.
+        if (this.controls.sent.buttons & 240) this.#pressedAt = now;
+      }
       this.#start = now - (tick + this.#latency) * FRAME_MS;
       // A held direction need not generate another edge after a cut.
       const { number, buttons: raw } = this.controls.sent;

@@ -233,6 +233,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     expect(walk.holding).toBeFalse();
     const feet = update.scene.hero[0] + 48;
     expect(walk.draw(4 * FRAME_MS)?.drawing[feet]).toBe(preview.drawing[feet]);
+    expect(walk.draw(5 * FRAME_MS)?.drawing[feet]).toBe(preview.drawing[feet]);
     walk.reset();
     expect(walk.draw(2 * FRAME_MS)).toBeUndefined();
     // Returning to the field while still holding left sends no new press.
