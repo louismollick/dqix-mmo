@@ -47,6 +47,12 @@ export async function network() {
     () => 56,
     [],
   );
+  // A busy server can still answer heartbeats during a long restore.
+  for (let i = 0; i < 15; i++) {
+    opening.send(JSON.stringify({ type: "restoring" }));
+    opening.tick(4000);
+  }
+  assert.deepEqual(opening.closed, []);
   // The menu state can arrive a display tick before the field it belongs to.
   opening.send(JSON.stringify({ type: "menuState", state: null }));
   opening.tick(56);

@@ -477,7 +477,10 @@ export function start(
             .catch((e: unknown) => {
               if (active()) online.stop([game], e);
             });
-        } else if (message.type !== "input" && message.type !== "heartbeat") {
+        } else if (message.type === "heartbeat") {
+          // A replacement connection would cancel an unfinished solo replay.
+          if (!data.game) socket.send(JSON.stringify({ type: "restoring" }));
+        } else if (message.type !== "input") {
           try {
             online.receive(socket, message);
           } catch (e) {

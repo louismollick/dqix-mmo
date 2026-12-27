@@ -266,6 +266,7 @@ class Game {
       () => cue(0, true),
     );
     this.#socket.onopen = () => {
+      this.send({ type: "heartbeat" });
       this.send({ type: "online" });
       this.send({ type: "menus" });
     };
@@ -292,8 +293,18 @@ class Game {
         }
         return this.#receive(new Uint8Array(data));
       }
-      const event: SocialEvent | CreationScreen | ActionReply | MenuUpdate | LookReply | BattleUpdate =
-        JSON.parse(data);
+      const event:
+        | SocialEvent
+        | CreationScreen
+        | ActionReply
+        | MenuUpdate
+        | LookReply
+        | BattleUpdate
+        | { type: "restoring" } = JSON.parse(data);
+      if (event.type === "restoring") {
+        lastPicture = performance.now();
+        return;
+      }
       if (event.type === "battlePrompt") {
         this.#nextBattle = event;
         return;
