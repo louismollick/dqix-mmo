@@ -158,6 +158,39 @@ withBattle(
 );
 
 withBattle(
+  "an unfinished local panel after submission returns control to the native menu",
+  () => {
+    const { c } = encounter(loadProgram(DQIX_ROM, ""));
+    const p = prompt(c);
+    const ui = word(c, c.game.battle_prompt() + 4);
+    const battle = word(c, ui - 0x3760 + 0x29c);
+    const round = word(c, battle + 0x8e20);
+    const result = submitTurn(c, p, { commands: p.order.map((member) => ({ member, kind: "defend" })) });
+    if (!("input" in result)) throw Error(result.reason);
+    c.frame(result.input);
+    // Simulate the fault after acceptance. One panel still wants a command
+    // but no member is selected, so pressing A alone could never proceed.
+    const panel = ui + 0x958;
+    c.memory[panel + 0x10 + (c.memory[panel + 0x18] ?? 0)] = 13;
+    hold(c, 24);
+    const restored = c.copy();
+    hold(restored, 52);
+    expect(word(restored, battle + 0x8e20)).toBe(round);
+    expect(battlePrompt(restored)).toBeUndefined();
+    expect(restored.game.battle_choosing()).toBe(0);
+    // Fight, then Defend for each member using only native buttons.
+    for (const key of [a, ...p.order.flatMap(() => [up, a])]) {
+      hold(restored, 4, key);
+      hold(restored, 4);
+    }
+    hold(restored, 20);
+    expect(word(restored, battle + 0x8e20)).toBe(round + 1);
+    expect(later(restored).next.commands).toContain("fight");
+  },
+  30000,
+);
+
+withBattle(
   "an Enhanced party prompt owns input from its first tick while Classic keeps the buttons",
   async () => {
     const program = loadProgram(DQIX_ROM, "");
