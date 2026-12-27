@@ -165,6 +165,7 @@ class Game {
   #layout = "";
   #badStart = false;
   #plates = "[]";
+  #labels: Update["scene"]["ghosts"];
   #free = 0;
   #nextPortrait = 0;
   #skip: Opening | undefined;
@@ -546,6 +547,7 @@ class Game {
       this.#free = update.scene.hero ? this.#free + 1 : 0;
       this.#skip = update.scene.skip;
       this.#party = update.scene.vitals ?? null;
+      this.#labels = update.scene.ghosts;
       this.#play(this.#dialogue.sound(update.sound));
       this.#answered(update.input);
       this.#feel.pictures++;
@@ -573,7 +575,8 @@ class Game {
       this.#renderer.previewWalk(walk);
       if (!latest && !this.#menu.dirty) this.#renderer.draw();
     }
-    if (latest || this.#menu.dirty || this.#battle.dirty) {
+    const redraw = latest || this.#menu.dirty || this.#battle.dirty;
+    if (redraw) {
       this.#battle.dirty = false;
       this.#menu.dirty = false;
       this.#present();
@@ -606,13 +609,6 @@ class Game {
       const windows = party || map ? this.#renderer.windows() : [];
       // Talking to a guest replaces the map with their profile in the upper right.
       const guestCard = !!latest?.guests.length && layout === "field" && !map;
-      // Movement of a nameplate does not require another copy of the minimap.
-      const plates = this.#renderer.nameplates(latest?.scene.ghosts);
-      const positions = JSON.stringify(plates);
-      if (positions !== this.#plates) {
-        this.#plates = positions;
-        page.postMessage({ type: "social", event: { type: "plates", plates } });
-      }
       this.#read();
       const message = {
         type: "layout",
@@ -630,6 +626,15 @@ class Game {
         this.#layout = key;
         this.#map = map;
         page.postMessage({ ...message, map });
+      }
+    }
+    // A predicted stride can move a visible head between server pictures.
+    if ((redraw || walk) && (this.#labels?.length || this.#plates !== "[]")) {
+      const plates = this.#renderer.nameplates(this.#labels);
+      const positions = JSON.stringify(plates);
+      if (positions !== this.#plates) {
+        this.#plates = positions;
+        page.postMessage({ type: "social", event: { type: "plates", plates } });
       }
     }
     this.#feel.work += performance.now() - start;

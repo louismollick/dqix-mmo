@@ -384,7 +384,24 @@ export class Renderer {
         this.keep(this.mainScreen.compose(this.shown.main, this.world.texture, view));
         this.heldHint = false;
       }
-      main = this.mainScreen.compose(picture, this.world.texture, view);
+      // During a walk the 2D screen usually contributes nothing. The
+      // presenter and held background can both use the finished world.
+      if (
+        this.showing === this.walkGeometry &&
+        this.screen === "field" &&
+        !preview &&
+        !cursor &&
+        picture === this.main.picture &&
+        picture.hasWorld &&
+        !picture.fade &&
+        !picture.letters.length &&
+        plan.flat.worldOnly &&
+        !plan.isNarrow &&
+        plan.pieces.every((p) => !p.only)
+      )
+        main = this.world.screen;
+      if (main) this.mainScreen.text.length = 0;
+      else main = this.mainScreen.compose(picture, this.world.texture, view);
       if (plan.keepsWorld && !preview) {
         this.keep(main);
         this.heldHint = plan.world.menuButton !== undefined;

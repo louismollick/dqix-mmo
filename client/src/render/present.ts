@@ -25,11 +25,10 @@ uniform float light;
 uniform float solid;
 uniform uint only;
 
-vec3 read(vec2 ds) {
+vec3 read(vec2 ds, vec2 taken) {
   vec2 size = vec2(textureSize(picture, 0));
   vec2 p = vec2(ds.x + side, size.y / scale - ds.y) * scale;
   // enlarged: pixels stay sharp, with an edge as wide as one of the window's
-  vec2 taken = fwidth(at) * scale;
   vec2 edge = clamp((fract(p - 0.5) - 0.5) / max(taken, vec2(1e-4)) + 0.5, 0.0, 1.0);
   vec2 sharp = floor(p - 0.5) + 0.5 + edge;
   return texture(picture, mix(sharp, p, step(vec2(1.0), taken)) / size).rgb;
@@ -51,10 +50,22 @@ void main() {
     if (!isThere(p + ivec2(0, 1))) f.y = min(f.y, 1.0 - reach.y);
     here = vec2(p) + f;
   }
-  // reduced: the average of what one of the window's pixels covers
-  vec2 quarter = fwidth(at) * 0.25;
-  vec3 c = (read(here - quarter) + read(here + quarter) +
-    read(here + vec2(quarter.x, -quarter.y)) + read(here + vec2(-quarter.x, quarter.y))) / 4.0;
+  vec2 footprint = fwidth(at);
+  vec2 taken = footprint * scale;
+  vec3 c;
+  if (only == 0u && all(lessThanEqual(taken, vec2(2.0 / 3.0)))) {
+    // At 1.5x magnification or more all four taps blend the same two
+    // texels per axis. Average their weights before a single linear read.
+    vec2 size = vec2(textureSize(picture, 0));
+    vec2 p = vec2((here.x + side) * scale, size.y - here.y * scale) - 0.5;
+    vec2 w = (fract(p) - 0.5) / taken + 0.5;
+    vec2 edge = 0.5 * (clamp(w - 0.25, 0.0, 1.0) + clamp(w + 0.25, 0.0, 1.0));
+    c = texture(picture, (floor(p) + 0.5 + edge) / size).rgb;
+  } else {
+    vec2 q = footprint * 0.25;
+    c = (read(here - q, taken) + read(here + q, taken) +
+      read(here + vec2(q.x, -q.y), taken) + read(here + vec2(-q.x, q.y), taken)) / 4.0;
+  }
   float white = smoothstep(0.80, 0.92, min(c.r, min(c.g, c.b)));
   result = vec4(c * light, mix(solid, 1.0, white));
 }`;
