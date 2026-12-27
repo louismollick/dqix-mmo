@@ -7,6 +7,9 @@ import { pace, routes, start as startRoute, wider } from "./pace.ts";
 
 const { values } = parseArgs({
   options: {
+    story: { type: "boolean" },
+    part: { type: "string" },
+    frame: { type: "string" },
     route: { type: "string" },
     network: { type: "boolean" },
     wide: { type: "boolean" },
@@ -22,6 +25,11 @@ const rtt = Number(values.rtt ?? 112),
   jitter = Number(values.jitter ?? 12);
 if (![first, count, rtt, jitter].every((n) => Number.isSafeInteger(n) && n >= 0) || !first)
   throw Error("Invalid parameters");
+if (values.story) {
+  const { story } = await import("./story.ts");
+  await story(values.part, values.frame, rtt, jitter, values.route);
+  process.exit();
+}
 let ticks = 0,
   failures = 0;
 const start = Bun.nanoseconds();

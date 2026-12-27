@@ -71,6 +71,8 @@ bun e2e/online/run.ts
 bun e2e/online/run.ts --wide
 bun e2e/online/run.ts --wide --seeds 32
 bun e2e/online/run.ts --network
+bun e2e/online/run.ts --story
+bun e2e/online/run.ts --story --frame 105439
 bun e2e/online/run.ts --route companion --rtt 112
 bun e2e/online/run.ts --seeds 200 --rtt 112 --jitter 12
 bun e2e/online/run.ts --seed 13778 --jitter 0
@@ -79,6 +81,12 @@ bun e2e/online/run.ts --seed 13778 --jitter 0
 The default compares scripted routes against a copy playing with buttons, then tries three random sequences. `--wide` adds longer routes including bank transfers, alchemy, Zoom and grotto battles through level-up and defeat. `--seeds` runs only random sequences. With `--wide` they cycle through 16 decisions in the longer routes. Otherwise in each ten, six start on the field and one each in a shop, in dialogue, in a solo battle and in a battle with a companion. Round trip and jitter are milliseconds, with jitter applied independently each way. A failure prints the seed and a reduced sequence. Each pair of numbers gives the ticks held and ticks released before the next press.
 
 `--network` checks a five-second delay spike, silent sockets, waking from sleep, two reconnects with a lost receipt, a restart between purchase and publication and a lost battle order at 112 ms round trip. It also checks that a minute of silence during character creation preserves the draft. The socket tests cover takeover in a second tab.
+
+With `DQIX_STORY_SAVES` and `DQIX_MOVIE_INPUT` set, `--story` tries X and two seeded sequences per Quick Save. It looks for dialogue and an exit in eight directions and along the recorded walk, then replays the shortest successful approaches it found through the worker. Use `--part 0/4` through `--part 3/4` in separate processes to split the library. Reproduce a failure with `--frame` and the original frame number. Narrow it to `--route field`, `--route events`, or one printed route name or seed.
+
+- `talk` means dialogue after A, which may include checking an object. `trigger` means dialogue while walking. `interact` is an A attempt when no dialogue was found.
+- `exit` means a map change, including stairs. `walk` is a fallback walk. Field routes finish by checking X, or the cursor if the story led into battle (`/battle`).
+- `scene-…` and `battle` mark separate sessions started inside an event or at a battle prompt. Each segment follows the recorded controls up to the next Quick Save. It samples each event ID once and the first battle prompt, with the approach probes as a fallback. Only events and battles actually reached count. Use `--frame 0` for the opening before the first save.
 
 For Visits, set `DQIX_ROM` and `DQIX_PARTY_SAVES` with the field saves above. Pass the number of seats (2 to 4), initial seed and number of group ticks. Add `shop` for two Heroes buying from the same merchant. The guest reconnects after payment but before receiving the receipt and retries the same action ID.
 
