@@ -45,7 +45,12 @@ function clients(p: Program, accounts: Accounts, origin: string) {
     socket.binaryType = "arraybuffer";
     const events: SocialEvent[] = [];
     const send = (m: SocialAction) => socket.send(JSON.stringify(m));
-    socket.onopen = () => send({ type: "online" });
+    const opened = new Promise<void>((resolve) => {
+      socket.onopen = () => {
+        send({ type: "online" });
+        resolve();
+      };
+    });
     const views: { frame: number; models: number; ids: string[]; meshes: number }[] = [];
     const decoder = new Decoder(new ArtReader(p.rom));
     socket.onmessage = ({ data }) => {
@@ -73,6 +78,7 @@ function clients(p: Program, accounts: Accounts, origin: string) {
     };
     return {
       views,
+      opened,
       closed,
       get frame() {
         return views.at(-1)?.frame ?? 0;
@@ -96,6 +102,39 @@ function clients(p: Program, accounts: Accounts, origin: string) {
   }
   return { connect, provision };
 }
+
+test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
+  "a replacement socket owns the Hero through a burst of solo restores",
+  async () => {
+    const site = mkdtempSync(join(tmpdir(), "restore-"));
+    mkdirSync(join(site, "assets"));
+    const p = loadProgram(DQIX_ROM);
+    const db = openDatabase(":memory:");
+    const accounts = new Accounts(db);
+    const server = start(p, accounts, { port: 0, site });
+    const { connect, provision } = clients(p, accounts, server.url.origin);
+    try {
+      const first = await provision("t0");
+      const second = await provision("t0");
+      const third = await provision("t0");
+      const playing = connect(first);
+      await playing.expectGhosts(0);
+      const joining = connect(second);
+      const superseded = connect(third);
+      await superseded.opened;
+      const replacement = connect(third);
+      await superseded.closed;
+      await Promise.all([playing, joining, replacement].map((s) => s.expectGhosts(2)));
+      expect(playing.views.at(-1)?.ids.toSorted()).toEqual([second.hero, third.hero].sort());
+      await Promise.all([playing, joining, replacement].map((s) => s.close()));
+    } finally {
+      await server.stop();
+      db.close();
+      rmSync(site, { recursive: true });
+    }
+  },
+  20000,
+);
 
 test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
   "privacy and blocking remove both Heroes from both views through reconnect",
