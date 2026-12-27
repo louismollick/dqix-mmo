@@ -114,6 +114,43 @@ function world(disk = false) {
 }
 
 withParty(
+  "a heartbeat after a stall resumes walking without pressing A again, solo and in both Visit seats",
+  async () => {
+    const w = world();
+    try {
+      const solo = await w.ready("t0");
+      const host = await w.ready("f0");
+      const guest = await w.ready("f1");
+      const group = Visit.start(host.game, guest.game);
+      for (let i = 0; i < 600; i++) group.advance([]);
+      group.checkpoint();
+      const seats = [solo, host, guest].map((player) => ({ ...w.connect(player), hero: player.hero }));
+      await Promise.all(seats.map((s) => s.wait((e) => e.type === "roster")));
+      const held = w.db.query<{ buttons: number }, [string]>(`
+        SELECT json_extract(coalesce((SELECT pressed FROM inputs WHERE hero=games.hero
+          ORDER BY frame DESC LIMIT 1), held), '$.buttons') AS buttons FROM games WHERE hero=?`);
+      const check = async (buttons: number) => {
+        const sample = () => seats.map((s) => held.get(s.hero)?.buttons);
+        for (let i = 0; i < 50 && !sample().every((n) => n === buttons); i++) await Bun.sleep(10);
+        expect(sample()).toEqual([buttons, buttons, buttons]);
+      };
+      for (const seat of seats) seat.send({ type: "input", number: 1, buttons: left | a });
+      await check(left | a);
+      await Bun.sleep(1000);
+      await check(0);
+      for (const seat of seats) seat.send({ type: "heartbeat" });
+      await check(left);
+      for (const seat of seats) seat.send({ type: "input", number: 2, buttons: 0 });
+      await check(0);
+      await Promise.all(seats.map((s) => s.close()));
+    } finally {
+      await w.stop();
+    }
+  },
+  15000,
+);
+
+withParty(
   "a second copy of the host cannot replace a Visit on the same frame",
   async () => {
     const w = world();

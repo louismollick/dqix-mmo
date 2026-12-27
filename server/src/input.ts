@@ -368,13 +368,16 @@ export class Controls {
   #pending: Press[] = [];
   #last = 0;
   #holdEdge = false;
+  silent = false;
+  #blocked = 0;
+  #blockedTouch = false;
   number = 0;
   age = 0;
   #stanceTail = 0;
   // B can be released just after the game sampled it. Wait for the
   // sampling tick and the following two ticks before dropping its pose.
   get stance() {
-    return !!(this.held.buttons & 2) || this.#stanceTail > 0;
+    return !!(this.held.buttons & ~this.#blocked & 2) || this.#stanceTail > 0;
   }
   held: Input = { buttons: 0 };
 
@@ -400,6 +403,8 @@ export class Controls {
 
   release(reserveTick = false) {
     this.#stanceTail = 0;
+    this.#blocked = 0;
+    this.#blockedTouch = false;
     this.#pending.length = 0;
     this.#holdEdge = reserveTick;
     this.held = { buttons: 0 };
@@ -412,19 +417,32 @@ export class Controls {
   advance() {
     if (this.#stanceTail) this.#stanceTail--;
     this.age++;
+    // A heartbeat can resume movement. Replaying a held A, X or pen after
+    // an idle tick would be a fresh press, so wait for its real release.
+    if (this.silent) {
+      this.#blocked = this.held.buttons & ~240;
+      this.#blockedTouch = !!this.held.touch;
+      return { buttons: 0 };
+    }
     // The game can sample buttons and touch every other tick. Keep each
     // edge for both phases so a batched tap or release can't disappear.
     const holding = this.#holdEdge;
     this.#holdEdge = false;
-    if (holding) return this.held;
-    const press = this.#pending.shift();
+    const press = !holding && this.#pending.shift();
     if (press) {
       this.#holdEdge = press.buttons !== this.held.buttons || !!press.touch !== !!this.held.touch;
-      if (this.held.buttons & 2) this.#stanceTail = 3;
+      if (this.held.buttons & ~this.#blocked & 2) this.#stanceTail = 3;
+      this.#blocked &= press.buttons;
+      this.#blockedTouch &&= !!press.touch;
       this.number = press.number;
       this.age = 0;
       this.held = { buttons: press.buttons, touch: press.touch, angle: press.angle };
     }
-    return this.held;
+    if (!this.#blocked && !this.#blockedTouch) return this.held;
+    return {
+      buttons: this.held.buttons & ~this.#blocked,
+      angle: this.held.angle,
+      touch: this.#blockedTouch ? undefined : this.held.touch,
+    };
   }
 }
