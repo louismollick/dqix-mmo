@@ -13,7 +13,7 @@ const opener = { fight: 30000, flee: 30001, examine: 30002, misc: 30003 };
 const white = 0x3e3e3e,
   dim = 0x242424;
 type Arrow = { x: number; y: number; tile: number; active: boolean };
-export type BattleWindows = { picture: FlatPicture; bounds: Rect; arrows: Arrow[] };
+export type BattleWindows = { picture: FlatPicture; bounds: Rect; arrows: Arrow[]; notice: boolean };
 function shade(rgb: number, colour: number) {
   let result = 0;
   for (let shift = 0; shift < 24; shift += 8)
@@ -160,18 +160,22 @@ export class BattleMenu {
         if (!target && !p.joint) w.dimWindow();
         const item = !p.joint && p.kind === "item",
           coup = !p.joint && p.kind === "coup";
-        const x = item ? 112 : 128,
-          width = item ? 144 : 128;
+        const x = p.joint ? 40 : item ? 112 : 128,
+          width = p.joint ? 176 : item ? 144 : 128;
         const visible = p.visible,
           number = Math.floor(p.slot / 4),
           paged = p.pages > 1 && !p.joint;
-        const height = p.joint ? 16 + 14 * visible.length : coup ? 24 : 72;
+        const height = p.joint ? 24 + 14 * visible.length : coup ? 24 : 72;
         box(x, 0, width, height);
+        if (p.joint) {
+          center(x, 5, width, d.battle(33));
+          w.rect(x + 2, 17, width - 4, 1, white);
+        }
         visible.forEach((index, i) => {
           const move = p.list[index];
           if (!move) return;
           const text = item ? d.item(move.id) : !move.id ? d.battle(31) : d.skill(move.id);
-          const y = 8 + i * (p.joint ? 14 : 12);
+          const y = p.joint ? 21 + i * 14 : 8 + i * 12;
           w.text(
             x + (item ? 20 : 12),
             y,
@@ -193,23 +197,24 @@ export class BattleMenu {
         const move = p.selected;
         if (target) w.dimWindow();
         else if (move) {
-          const y = p.joint ? height : coup ? 24 : 72;
-          const start = item || coup || p.kind === "spell" ? 128 : 120;
-          const width = 256 - start;
-          box(start, y, width, item ? 64 : 80);
+          const y = height;
+          const start = p.joint ? x : item || coup || p.kind === "spell" ? 128 : 120;
+          const width = p.joint ? 176 : 256 - start;
+          box(start, y, width, p.joint ? 56 : item ? 64 : 80);
           const text = item
             ? d.itemDescription(move.id)
             : move.id
               ? d.actionDescription(move.id).replaceAll("[-]", "")
               : d.battle(32);
-          w.wrap(start + 6, y + 6, width - 12, 4, text, white, 14);
-          if (move.mp !== undefined || move.gold !== undefined) {
+          const inset = p.joint ? 12 : 6;
+          w.wrap(start + inset, y + 6, width - 2 * inset, p.joint ? 3 : 4, text, white, 14);
+          if (coup || move.mp !== undefined || move.gold !== undefined) {
             w.rect(start + 2, y + 64, width - 4, 1, white);
             center(
               start,
               y + 65,
               width,
-              move.mp !== undefined ? `${move.mp}/${p.member?.mp}` : String(move.gold),
+              move.gold === undefined ? `${move.mp ?? 0}/${p.member?.mp}` : String(move.gold),
             );
           }
         }
@@ -304,6 +309,7 @@ export class BattleMenu {
     const picture = w.finish();
     for (let i = 0; i < picture.layers.length; i++)
       if (picture.order[i] !== 191) picture.layers[i] = (picture.layers[i] ?? 0) | 64;
-    this.windows = { picture, bounds: { x: left, y: top, w: right - left, h: bottom - top }, arrows };
+    const bounds = { x: left, y: top, w: right - left, h: bottom - top };
+    this.windows = { picture, bounds, arrows, notice: p.page === "joint" };
   }
 }

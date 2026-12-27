@@ -288,7 +288,7 @@ export class Renderer {
           only: 4,
         });
       }
-      pieces.push(battleWindow(plan.width, battle.bounds));
+      pieces.push(battleWindow(plan.width, battle.bounds, battle.notice));
       plan = { ...plan, pieces };
     }
     if (present) this.displayed = plan;
