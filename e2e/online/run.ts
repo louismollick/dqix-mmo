@@ -1,8 +1,8 @@
 import { parseArgs } from "node:util";
 import { FRAME_MS } from "../../packages/wire/src/messages.ts";
+import type { Console } from "../../server/src/console.ts";
 import { mash } from "./mash.ts";
 import { pace, routes, start as startRoute } from "./pace.ts";
-import { field } from "./session.ts";
 
 const { values } = parseArgs({
   options: {
@@ -29,14 +29,15 @@ for (const name of paced) {
   ticks += frames;
 }
 if (count) {
-  const c = field();
-  let battle: typeof c | undefined;
+  const starts = new Map<string, Console>();
   for (let i = first; i < first + count; i++) {
     try {
-      if (i % 10 === 0) battle ??= await startRoute("battle");
-      const result = await mash(i % 10 === 0 ? (battle ?? c) : c, i, rtt, jitter);
+      const name = ["battle", "field", "field", "shop", "dialogue", "companion"][i % 10] ?? "field";
+      const c = starts.get(name) ?? (await startRoute(name));
+      starts.set(name, c);
+      const result = await mash(c, i, rtt, jitter);
       ticks += result.ticks;
-      console.log("seed", i, result.ticks, result.hash, result.actions);
+      console.log("seed", i, name, result.ticks, result.hash, result.actions);
     } catch (error) {
       console.log(String(error));
       failures++;

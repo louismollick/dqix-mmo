@@ -73,7 +73,7 @@ bun e2e/online/run.ts --seeds 200 --rtt 112 --jitter 12
 bun e2e/online/run.ts --seed 13778 --jitter 0
 ```
 
-The default compares scripted routes against a copy playing with buttons, then tries three random sequences. `--seeds` runs only random sequences. Every tenth starts in battle. Round trip and jitter are milliseconds, with jitter applied independently each way. A failure prints the seed and a reduced sequence. Each pair of numbers gives the ticks held and ticks released before the next press.
+The default compares scripted routes against a copy playing with buttons, then tries three random sequences. `--seeds` runs only random sequences. In each ten, six start on the field and one each in a shop, in dialogue, in a solo battle and in a battle with a companion. Round trip and jitter are milliseconds, with jitter applied independently each way. A failure prints the seed and a reduced sequence. Each pair of numbers gives the ticks held and ticks released before the next press.
 
 ### Replay and save checks
 

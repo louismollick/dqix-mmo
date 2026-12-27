@@ -36,10 +36,15 @@ export async function start(name: string) {
     }
     return c;
   }
-  if (name === "talk") {
+  if (name === "talk" || name === "dialogue") {
     const c = field(join(DQIX_QUESTS, "travel/start.sav"));
     hold(c, 48);
     hold(c, 18, up);
+    if (name === "dialogue") {
+      hold(c, 3, a);
+      hold(c, 77);
+      assert(decision(c).waiting, "Missing conversation");
+    }
     return c;
   }
   if (name === "grotto") return field(join(DQIX_QUESTS, "grotto/start.sav"));
