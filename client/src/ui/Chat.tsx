@@ -727,6 +727,11 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, over
     <section
       aria-label="Chat"
       onFocus={() => setOpen(true)}
+      onMouseDown={(e) => {
+        // Safari blurs the input without focusing buttons, collapsing chat before the click.
+        if (!touch && (compact || hidden) && e.target instanceof Element && e.target.closest("button"))
+          e.preventDefault();
+      }}
       onBlur={(e) => {
         if (!touch && !e.currentTarget.contains(e.relatedTarget)) setOpen(false);
       }}
