@@ -36,10 +36,12 @@ test("only matching moving actors blend, in the same camera as the predicted Her
   const middle = draw(picture(3600, "visitor"));
   expect(middle.drawing[48]).toBe(300);
   expect(middle.drawing[51 + 48]).toBe(3800);
-  expect(middle.ghosts[0]?.drawing[48]).toBe(3800);
-  expect(middle.ghosts[0]?.drawing[26]).toBe(-300 >>> 0);
+  expect(middle.ghostOffsets[0]?.x).toBe(-500);
+  expect(
+    fieldPicture(current, picture(3600, "visitor"), 0, point, point, 0, [], 0.25).ghostOffsets[0]?.x,
+  ).toBe(-100);
   expect(draw().drawing[51 + 48]).toBe(4000);
-  expect(draw(picture(3600, "new")).ghosts[0]?.drawing[48]).toBe(4000);
+  expect(draw(picture(3600, "new")).ghostOffsets[0]?.x).toBe(-300);
   expect(draw(picture(0, "visitor")).drawing[51 + 48]).toBe(4000);
   expect(current.drawing[48]).toBe(0);
   expect(current.ghosts[0]?.drawing[48]).toBe(4000);

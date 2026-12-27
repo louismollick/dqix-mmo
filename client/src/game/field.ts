@@ -89,6 +89,7 @@ export function fieldPicture(
   shown: Point,
   yaw: number,
   trail: Point[],
+  weight = 0.5,
 ) {
   const offset = delta(shown, camera);
   const drawing = update.drawing.slice();
@@ -102,7 +103,7 @@ export function fieldPicture(
       const before = old.find((b) => b.key === a.key && distance(a.point, b.point) < 1400);
       if (!before || distance(a.point, before.point) === 0) continue;
       const v = delta(before.point, a.point);
-      translate(drawing, a.at + 48, { x: v.x / 2, y: v.y / 2, z: v.z / 2 });
+      translate(drawing, a.at + 48, { x: v.x * weight, y: v.y * weight, z: v.z * weight });
     }
   }
   // Walk the same distance along the party line, including turns in the
@@ -148,19 +149,17 @@ export function fieldPicture(
   }
   move(drawing, hero, update.scene.hero?.[1] ?? hero, delta(shown, feet), yaw);
   pan(drawing, hero, offset);
-  const ghosts = update.ghosts.map((g, i) => {
-    const drawing = g.drawing.slice();
-    const id = update.scene.ghosts?.[i];
-    const before = previous?.ghosts[i];
+  const ghostOffsets = update.ghosts.map((g, i) => {
+    const id = update.scene.ghosts?.[i],
+      before = previous?.ghosts[i];
     if (before && id && previous?.scene.ghosts?.[i] === id) {
-      const v = delta(position(before.drawing, 48), position(drawing, 48));
+      const v = delta(position(before.drawing, 48), position(g.drawing, 48));
       if (Math.hypot(v.x, v.y, v.z) < 1400)
-        move(drawing, 0, drawing.length, { x: v.x / 2, y: v.y / 2, z: v.z / 2 });
+        return delta({ x: v.x * weight, y: v.y * weight, z: v.z * weight }, offset);
     }
-    pan(drawing, 0, offset);
-    return { ...g, drawing };
+    return { x: -offset.x, y: -offset.y, z: -offset.z };
   });
   const pixels = (v: number) => Math.trunc((v * (update.walk?.scale ?? 0)) / 16777216);
   const map = { x: pixels(shown.x) - pixels(camera.x), y: pixels(shown.z) - pixels(camera.z) };
-  return { drawing, models: update.models, ghosts, map };
+  return { drawing, models: update.models, ghostOffsets, map };
 }

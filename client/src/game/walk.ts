@@ -31,6 +31,7 @@ export class FieldWalk {
   #misses = 0;
   #anchor: Anchor | undefined;
   #previous: Update | undefined;
+  #blendAt = 0;
   #pending: Edge[] = [];
   #held = 0;
   #latency = 6;
@@ -161,13 +162,12 @@ export class FieldWalk {
       this.#start -= shift * FRAME_MS;
       for (const pending of this.#pending) pending.tick += shift;
     }
-    this.#previous =
-      this.#anchor &&
-      old &&
-      old.update.frame + 1 === frame &&
-      (old.update.drawing !== drawing || update.ghosts.some((g, i) => g !== old.update.ghosts[i]))
-        ? old.update
-        : undefined;
+    if (this.#anchor && old && old.update.frame + 1 === frame) {
+      if (old.update.drawing !== drawing || update.ghosts.some((g, i) => g !== old.update.ghosts[i])) {
+        this.#previous = old.update;
+        this.#blendAt = now;
+      }
+    } else this.#previous = undefined;
     const camera = this.#anchor && old ? (drawing === old.update.drawing ? old.camera : old.feet) : feet;
     this.#anchor = { update, walk, tick, hero, feet, camera, ground: this.#ground };
     if (
@@ -209,9 +209,13 @@ export class FieldWalk {
     const a = this.#anchor;
     if (!a) return;
     const previous = this.#previous;
-    this.#previous = undefined;
+    // At 30 Hz a three-quarter update of buffering gives even motion
+    // on both 60 and 120 Hz panels. Never count render calls as time.
+    const weight = Math.max(0, 0.75 - (now - this.#blendAt) / (2 * FRAME_MS));
+    if (!weight) this.#previous = undefined;
     if (!this.#pending.length && !this.#held && !a.walk.pose[5] && !this.#last) {
-      if (previous) return fieldPicture(a.update, previous, a.hero, a.feet, a.feet, a.walk.pose[3], []);
+      if (previous)
+        return fieldPicture(a.update, previous, a.hero, a.feet, a.feet, a.walk.pose[3], [], weight);
       return;
     }
     now = Math.max(now, this.#last?.at ?? 0);
@@ -241,6 +245,6 @@ export class FieldWalk {
       if (!this.#settleBy && distance > max) shown = blend(point, shown, max / distance);
     }
     this.#last = { at: now, point: shown };
-    return fieldPicture(a.update, previous, a.hero, a.camera, shown, want.yaw, trail);
+    return fieldPicture(a.update, previous, a.hero, a.camera, shown, want.yaw, trail, weight);
   }
 }

@@ -13,6 +13,7 @@
  * has no new 3D picture.
  */
 import type { Rom } from "@dqix/rom/rom";
+import type { Point } from "@dqix/rom/walk";
 import type { Drawing } from "@dqix/wire/model/drawing";
 import { OVERLAY, type Scene } from "@dqix/wire/picture";
 import type { Update } from "@dqix/wire/stream";
@@ -216,10 +217,10 @@ export class Renderer {
   }
 
   /** Keep replayed field commands out of the game's persistent matrix state. */
-  previewWalk(picture: Drawing & { ghosts: Update["ghosts"]; map: { x: number; y: number } }) {
+  previewWalk(picture: Drawing & { ghostOffsets: Point[]; map: { x: number; y: number } }) {
     this.mapOffset = picture.map;
-    picture.ghosts.forEach((ghost, i) => {
-      this.ghosts[i]?.show(ghost);
+    picture.ghostOffsets.forEach((offset, i) => {
+      this.ghosts[i]?.move(offset);
     });
     this.walkGeometry ??= new Geometry();
     this.walkGeometry.run(picture);
