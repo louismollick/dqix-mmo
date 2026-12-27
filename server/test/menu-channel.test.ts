@@ -255,12 +255,15 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
     const server = start(program, accounts, { port: 0, site });
     const origin = server.url.origin;
     const cookie = `session=${accounts.signIn(account.code)}`;
-    function tab() {
+    function tab(retry?: MenuRequest) {
       const socket = new WebSocket(`${origin.replace("http", "ws")}/game?hero=${hero}`, {
         headers: { origin, cookie },
       });
       socket.binaryType = "arraybuffer";
-      socket.onopen = () => socket.send(JSON.stringify({ type: "menus" }));
+      socket.onopen = () => {
+        if (retry) socket.send(JSON.stringify(retry));
+        socket.send(JSON.stringify({ type: "menus" }));
+      };
       const closed = new Promise<number>((resolve) => {
         socket.onclose = (e) => resolve(e.code);
       });
@@ -322,6 +325,14 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       });
       second.socket.close();
       await second.closed;
+      // The first message on a fresh socket may retry a lost receipt
+      // before the server has attached a new menu channel.
+      const third = tab(message);
+      await third.first;
+      for (let i = 0; i < 100 && !third.events.length; i++) await Bun.sleep(10);
+      expect(third.events[0]).toEqual({ type: "actionReply", id: message.id, state: null });
+      third.socket.close();
+      await third.closed;
     } finally {
       await server.stop();
       rmSync(site, { recursive: true });

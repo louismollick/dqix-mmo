@@ -6,6 +6,7 @@ import { type ActionReply, type CreationScreen, FRAME_MS, STALE_CLIENT } from "@
 import { Encoder, type ModelDeltas } from "@dqix/wire/stream";
 import type { ServerWebSocket } from "bun";
 import { Accounts, externalDatabase, openDatabase, SESSION_SECONDS } from "./accounts.ts";
+import { Receipts } from "./actions.ts";
 import { Clerk } from "./clerk.ts";
 import { announcement, type MapFirst, readCollection, registry } from "./collection.ts";
 import { type Language, loadProgram, type Program } from "./console.ts";
@@ -391,21 +392,20 @@ export function start(
           message.type === "flee" ||
           message.type === "battleMenu"
         ) {
-          if (!data.menus || data.creating || data.skipping) {
-            socket.send(
-              JSON.stringify({
-                type: "actionReply",
-                id: message.id,
-                reason: "stale",
-                state: null,
-              } satisfies ActionReply),
-            );
-            return;
-          }
           try {
-            if (data.game) receiveAction(data.game, data, message);
+            if (!data.menus || data.creating || data.skipping) {
+              // A retry can arrive while the Hero is still loading.
+              const previous = new Receipts(accounts.db, data.hero).find(message.id);
+              socket.send(
+                JSON.stringify({
+                  ...(previous ?? { type: "actionReply", id: message.id, reason: "stale" }),
+                  state: null,
+                } satisfies ActionReply),
+              );
+            } else if (data.game) receiveAction(data.game, data, message);
           } catch (e) {
             if (data.game) online.stop([data.game], e);
+            else socket.close(4003, "Could not read receipt");
           }
         } else if (message.type === "invalidAction") {
           socket.send(
