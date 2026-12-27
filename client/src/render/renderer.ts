@@ -259,6 +259,7 @@ export class Renderer {
       this.options.side ?? extraWidth(this.size.width, this.size.height),
       this.showing !== this.geometry ? this.showing.polygons : undefined,
     );
+    return this.shown;
   }
 
   /** Keep replayed field commands out of the game's persistent matrix state. */

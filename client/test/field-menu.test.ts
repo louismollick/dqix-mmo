@@ -613,6 +613,7 @@ test.skipIf(!path)("equipment footer taps change member, sort and go back", () =
     ui.buttons.change(0);
     ui.input();
   };
+  expect(ui.canSort).toBe(true);
   tap(70);
   const label = () => ui.picture?.front.slice(176 * 256);
   const original = label();
@@ -620,6 +621,7 @@ test.skipIf(!path)("equipment footer taps change member, sort and go back", () =
   expect(sent[1]?.action).toMatchObject({ kind: "sortGear", by: "name", member: 1 });
   expect(label()).not.toEqual(original);
   tap(16);
+  expect(ui.canSort).toBe(false);
   expect(ui.page).toBe("slots");
 });
 
@@ -658,5 +660,53 @@ test.skipIf(!path)("member lists use the original HP warning colours at both thr
     ui.receive({ type: "actionReply", id: sent[0]?.id ?? "", state: { ...state, open: true } });
     press(down, a);
     expect(ui.picture?.letters.find((letter) => letter.y === 36)?.shown).toBe(ink);
+  }
+});
+
+test.skipIf(!path)("Select sorts the bag once and disappears in its action menu", () => {
+  const { ui, contents, press, sent, state } = fieldControls();
+  contents.bag.push({
+    item: 22000,
+    count: 1,
+    places: [],
+    drops: [],
+    discardable: true,
+    confirmTwice: false,
+    use: null,
+  });
+  ui.receive({ type: "actionReply", id: sent[0]?.id ?? "", state: { ...state, open: true } });
+  press(a, a, up, up);
+  expect(ui.canSort).toBe(false);
+  press(a);
+  expect(ui.canSort).toBe(true);
+  press(4);
+  expect(sent.slice(1).map((m) => m.action)).toEqual([{ kind: "sortBag", by: "type" }]);
+  press(a);
+  expect(ui.canSort).toBe(false);
+  press(b);
+  expect(ui.canSort).toBe(true);
+});
+
+test.skipIf(!path)("item descriptions in menus and battles keep every word in all five languages", () => {
+  const bytes = readFileSync(path ?? "");
+  const rom = new Rom((at, n) => bytes.subarray(at, at + n));
+  const glyphs = readGlyphs(rom.file("data/pack_lv5/fi_s7.bin"), rom.file("data/pack_lv5/fd_s7.bin"));
+  const panel = new Panel(rom, { glyphs, family: "Test", weight: 600 });
+  const letters = panel.picture.letters;
+  for (let language = 1; language <= 5; language++) {
+    const data = menuData(rom, language);
+    for (let id = 0; id <= 0xffff; id++) {
+      const text = data.itemDescription(id);
+      if (!text) continue;
+      letters.length = 0;
+      panel.text(0, 0, text);
+      const expected = letters.map((l) => l.glyph);
+      for (const width of [103, 116]) {
+        letters.length = 0;
+        panel.wrap(0, 0, width, 4, text);
+        expect(letters.map((l) => l.glyph)).toEqual(expected);
+        expect(letters.every((l) => l.y < 48 && l.x < width)).toBe(true);
+      }
+    }
   }
 });

@@ -16,7 +16,7 @@ const DEAD = 6;
  * so walking and pressing A go together. Hidden while a text field is typed
  * in (chat): its buttons let go.
  */
-export function TouchControls() {
+export function TouchControls({ sort }: { sort: boolean }) {
   const on = useSyncExternalStore(touchMode.subscribe, touchMode.get);
   const [typing, setTyping] = useState(false);
   const [pad, setPad] = useState(0);
@@ -61,6 +61,11 @@ export function TouchControls() {
         L
       </Button>
       <div className="pointer-events-none absolute right-0 bottom-0 h-[194px] w-[162px]">
+        {sort && (
+          <Button b="select" className="right-[158px] bottom-[164px] h-[30px] w-11 rounded-[9px] text-[13px]">
+            Sort
+          </Button>
+        )}
         <Button b="r" className="right-[106px] bottom-[164px] h-[30px] w-11 rounded-[9px] text-[13px]">
           R
         </Button>

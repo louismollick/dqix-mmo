@@ -346,7 +346,7 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
         subscribe={subscribe}
         send={(action) => current.current?.social(action)}
       />
-      <TouchControls />
+      <TouchControls sort={!!hud?.sort} />
       {stats && (
         <pre className="pointer-events-none absolute top-1 left-1/2 -translate-x-1/2 z-30 bg-black text-white text-xs">
           {stats}

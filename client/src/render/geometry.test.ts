@@ -4,34 +4,34 @@ import { Geometry } from "./geometry.ts";
 
 const pixel = 4096;
 // Let the full UI depth range through the far plane.
-const draw = (...entries: number[]) =>
-  new Geometry().run({
-    drawing: Uint32Array.of(
-      0x110,
-      0,
-      0x1016,
-      pixel,
-      0,
-      0,
-      0,
-      0,
-      pixel,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      0,
-      pixel,
-      0x110,
-      2,
-      ...entries,
-    ),
-    models: new Map(),
-  });
+const scene = (...entries: number[]) => ({
+  drawing: Uint32Array.of(
+    0x110,
+    0,
+    0x1016,
+    pixel,
+    0,
+    0,
+    0,
+    0,
+    pixel,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    pixel,
+    0x110,
+    2,
+    ...entries,
+  ),
+  models: new Map(),
+});
+const draw = (...entries: number[]) => new Geometry().run(scene(...entries));
 
 test("a scrolling glyph clips its top while the next message stays at full height", () => {
   const p = draw(GLYPH, -3, -5, -12, 0x10000, 0x120, 0x3333, 18, 1, MESSAGE, 0x1234, 0x220);
@@ -43,6 +43,36 @@ test("a scrolling glyph clips its top while the next message stays at full heigh
   expect(p.positions[25]).toBe(244 * pixel);
   expect([...p.textures.slice(0, 2)]).toEqual([0x6c902000, 0x6e501234]);
   expect([...p.palettes.slice(0, 2)]).toEqual([18, 34]);
+});
+
+const box = (x: number, y: number, width: number) => [
+  WINDOW,
+  x * pixel,
+  y * pixel,
+  width * pixel,
+  40 * pixel,
+  ...new Uint32Array(18),
+];
+const glyph = (x: number, y: number) => [GLYPH, x, y, 0, 0x10000, 0x120, 0x7fff, 31, y];
+
+test("local dialogue keeps only the choices when both windows precede the message text", () => {
+  const commands = scene(...box(2, 116, 252), ...box(210, 72, 44), ...glyph(222, 80), ...glyph(14, 126));
+  expect(new Geometry().run(commands, true).count).toBe(3);
+});
+
+test("local dialogue replaces the message but keeps choices in a lower window", () => {
+  const commands = scene(
+    ...box(212, 146, 42),
+    ...glyph(224, 154),
+    ...glyph(224, 170),
+    ...box(2, 116, 252),
+    ...glyph(14, 126),
+  );
+  const geometry = new Geometry();
+  expect(geometry.run(commands).count).toBe(5);
+  const local = geometry.run(commands, true);
+  expect(local.count).toBe(4);
+  expect([...local.textures.slice(0, 4)]).toEqual([0x20030000, 0x6c902000, 0x6c902000, 0x20030000]);
 });
 
 test("a sprite carries its palette units, tint and dimensions", () => {

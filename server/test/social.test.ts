@@ -312,8 +312,12 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       if (party?.type !== "roster") throw new Error("No Visit");
       await a.wait(together);
       expect(hostOf(db, guest.hero)).toBe(host.hero);
+      b.send({ type: "ask", kind: "visit", to: { id: host.hero } });
+      const duplicate = await b.wait((e) => e.type === "notice");
+      expect(duplicate).toEqual({ type: "notice", text: "You’re already in the same Visit." });
       b.send({ type: "chat", room: party.room, text: "visit" });
       await a.wait((e) => e.type === "line" && e.scope === "visit" && e.text === "visit");
+      expect(a.events.some((e) => e.type === "ask")).toBe(false);
       await a.close();
       await b.wait((e) => e.type === "roster" && e.visit[0]?.connected === false);
       expect(c.events.some((e) => e.type === "line")).toBe(false);
@@ -380,6 +384,10 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       expect(b.events.some((e) => e.type === "line")).toBe(false);
       await b.wait((e) => e.type === "roster" && e.visit.length === 0);
       await a.wait((e) => e.type === "roster" && e.visit.length === 0);
+      const guestName = after.visit.find((m) => m.id === guest.hero)?.name;
+      expect(
+        a.events.filter((e) => e.type === "notice" && e.text === `${guestName} left the Visit.`),
+      ).toHaveLength(1);
       expect(hostOf(db, guest.hero)).toBeUndefined();
       expect(hostOf(db, host.hero)).toBeUndefined();
       await Promise.all([a.close(), b.close()]);
