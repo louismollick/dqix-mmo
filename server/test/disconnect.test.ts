@@ -10,7 +10,7 @@ import { Accounts, openDatabase } from "../src/accounts.ts";
 import { BUTTONS, loadProgram } from "../src/console.ts";
 import { Game } from "../src/game.ts";
 import { start } from "../src/main.ts";
-import { readMenu, submitMenu } from "../src/menu.ts";
+import { menuRevision, readMenu, submitMenu } from "../src/menu.ts";
 import { MenuChannel } from "../src/menu-channel.ts";
 import { resumeSlot } from "../src/save.ts";
 import { hostOf, Visit } from "../src/visit.ts";
@@ -322,8 +322,15 @@ withParty(
         equip: [member],
       });
       expect(act(buy(0))).toBe("member");
+      const browsing = menuRevision(host.game.console);
+      const buying = menuRevision(c);
       expect(act(buy(1))).toBeUndefined();
-      for (let i = 0; i < 20; i++) tick();
+      expect(menuRevision(c)).not.toBe(buying);
+      // A new merchant offer would throw the other shopper back to the greeting.
+      for (let i = 0; i < 20; i++) {
+        tick();
+        expect(menuRevision(host.game.console)).toBe(browsing);
+      }
       visit.leave(2);
       expect(act(buy(1))).toBe("stale");
       expect(offer().menu.gold).toBe(menu.gold + sale.price - gear.price);
