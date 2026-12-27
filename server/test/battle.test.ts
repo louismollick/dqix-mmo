@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { BattlePrompt, BattleRequest } from "@dqix/wire/battle";
-import { type ActionReply, FRAME_MS } from "@dqix/wire/messages";
+import { type ActionReply, FRAME_MS, stickButtons } from "@dqix/wire/messages";
 import { BattleMenu } from "../../client/src/game/battle-menu.ts";
 import { BattlePlan } from "../../client/src/game/battle-plan.ts";
 import { HeldButtons } from "../../client/src/game/dialogue.ts";
@@ -379,7 +379,8 @@ withBattle(
       press(start, ...keys);
       // Allow the native co-op voting window to finish opening.
       hold(start, page === "joint" ? 180 : 12);
-      for (const dir of [up, down, BUTTONS.left, right]) {
+      for (let angle = 0; angle < 128; angle += 16) {
+        const dir = stickButtons(angle);
         const native = start.copy();
         // The list index includes off-page rows and individual monsters
         // sharing one group label. The drawn arrow cannot distinguish them.

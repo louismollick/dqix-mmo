@@ -102,8 +102,9 @@ export class BattlePlan {
     else this.row = i;
   }
   private move(keys: number, repeat: boolean) {
-    const step = keys & 0x60 ? -1 : 1,
-      across = !!(keys & 48);
+    // The native cursor uses the vertical direction on diagonals.
+    const across = !(keys & 192);
+    const step = keys & (across ? 32 : 64) ? -1 : 1;
     switch (this.page) {
       case "party":
         if (!across) this.root = stepRow(this.root, step, this.prompt.commands.length, repeat);
