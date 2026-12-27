@@ -57,6 +57,7 @@ export class FieldWalk {
   #latency = 6;
   #start = 0;
   #settleBy = 0;
+  #menuStop: { point: Point; drawing: Uint32Array } | undefined;
   #pressedAt = -Infinity;
   #brake: { at: number; start: Point; rate: number; end?: Point } | undefined;
   #reversedAt = -Infinity;
@@ -67,6 +68,10 @@ export class FieldWalk {
     private readonly rom: Rom,
     private readonly controls: HeldButtons,
   ) {}
+
+  get holding() {
+    return !!this.#menuStop;
+  }
 
   input(previous: number, now: number) {
     const { number, buttons: raw } = this.controls.sent;
@@ -116,6 +121,7 @@ export class FieldWalk {
     this.#anchor = undefined;
     this.#last = undefined;
     this.#settleBy = 0;
+    this.#menuStop = undefined;
   }
   received({ frame, input, walk }: Update, now: number) {
     const a = this.#anchor;
@@ -143,7 +149,7 @@ export class FieldWalk {
     this.#pending = [];
     this.#settleBy = now + 50;
   }
-  show(update: Update, now: number) {
+  show(update: Update, now: number, menu = false) {
     const { scene, walk, drawing, frame } = update;
     if (scene.place !== this.#place || scene.map !== this.#map) {
       this.reset();
@@ -153,6 +159,20 @@ export class FieldWalk {
       this.#pieces = undefined;
     }
     const hero = scene.hero?.[0];
+    // Hold the displayed stride through the field pictures still in flight
+    // and the empty deltas behind the native menu. Resume from those feet.
+    if (
+      hero !== undefined &&
+      !scene.skip &&
+      !update.movie &&
+      this.#last &&
+      (menu || (!walk && this.#menuStop?.drawing === drawing))
+    ) {
+      this.#menuStop = { point: this.#last.easing ?? this.#last.point, drawing };
+      return;
+    }
+    const resume = this.#menuStop?.point;
+    if (resume) this.reset();
     if (
       !walk ||
       hero === undefined ||
@@ -187,6 +207,8 @@ export class FieldWalk {
       Math.hypot(x - old.feet.x, z - old.feet.z) > 8192
     ) {
       this.reset();
+      if (resume && Math.hypot(resume.x - feet.x, resume.z - feet.z) < 8192)
+        this.#last = { at: now, point: feet, easing: resume, rate: 0 };
       this.#start = now - (tick + this.#latency) * FRAME_MS;
       // A held direction need not generate another edge after a cut.
       const { number, buttons: raw } = this.controls.sent;
@@ -298,7 +320,7 @@ export class FieldWalk {
   }
   draw(now: number) {
     const a = this.#anchor;
-    if (!a) return;
+    if (!a || this.#menuStop) return;
     const previous = this.#previous;
     // At 30 Hz a three-quarter update of buffering gives even motion
     // on both 60 and 120 Hz panels. Never count render calls as time.

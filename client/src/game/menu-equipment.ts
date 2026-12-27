@@ -215,7 +215,7 @@ function wardrobe(
 ) {
   const worn = (item: number, x: number, y: number) => {
     p.icon(d.icon(item), x, y, 0.78);
-    p.icon("data/ani/spr_eq.pac", x + 5, y + 4, 1, d.equippedMark, (c) => c && 0x063014);
+    p.icon("data/ani/spr_eq.pac", x + 5, y + 2, 1, d.equippedMark, (c) => c && 0x063014);
   };
   if (page === "slots") {
     slots.forEach((s, i) => {

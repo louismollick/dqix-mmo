@@ -170,9 +170,11 @@ export class Renderer {
   }
 
   /** The game's next picture, once `memory` is up to date. */
-  show({ drawing, models, scene, movie, ghosts, guests, textures }: Update) {
-    this.showing = this.geometry;
-    this.mapOffset = undefined;
+  show({ drawing, models, scene, movie, ghosts, guests, textures }: Update, keepWalk = false) {
+    if (!keepWalk) {
+      this.showing = this.geometry;
+      this.mapOffset = undefined;
+    }
     this.mapHero = scene.mapHero ?? 0;
     this.ink?.language(scene);
     if (textures !== this.memory.textures) {

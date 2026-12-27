@@ -222,6 +222,17 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     expect(submit(34, FRAME_MS)).toBeTrue();
     submit(32, FRAME_MS);
     expect(walk.draw(FRAME_MS)?.drawing).toEqual(preview.drawing);
+    // The menu keeps the predicted pose through late field pictures and
+    // empty deltas. The first resumed picture starts at those same feet.
+    walk.show(update, 2 * FRAME_MS, true);
+    expect(walk.holding).toBeTrue();
+    expect(walk.draw(2 * FRAME_MS)).toBeUndefined();
+    walk.show({ ...update, walk: undefined }, 3 * FRAME_MS);
+    expect(walk.holding).toBeTrue();
+    walk.show({ ...update, input: 5 }, 4 * FRAME_MS);
+    expect(walk.holding).toBeFalse();
+    const feet = update.scene.hero[0] + 48;
+    expect(walk.draw(4 * FRAME_MS)?.drawing[feet]).toBe(preview.drawing[feet]);
     walk.reset();
     expect(walk.draw(2 * FRAME_MS)).toBeUndefined();
     // Returning to the field while still holding left sends no new press.

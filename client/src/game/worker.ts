@@ -364,7 +364,7 @@ class Game {
     this.send(input);
     const now = performance.now();
     this.#walk.input(previous, now);
-    if (this.#menu.ownsInput || point || this.#renderer.classic) this.#walk.reset();
+    if (point || this.#renderer.classic) this.#walk.reset();
   }
 
   send(message: ClientMessage) {
@@ -425,11 +425,9 @@ class Game {
       this.#dialogue.show(update.scene.dialogue, update.frame, now);
       this.#dialogue.tick(now);
       this.#renderer.speech = this.#dialogue.speech;
-      this.#list.show(update.scene.list, update.input, update.frame);
-      this.#renderer.listCursor = this.#list.cursor;
-      this.#renderer.show(update);
-      if (this.#renderer.classic || this.#dialogue.ownsInput || this.#menu.ownsInput) this.#walk.reset();
-      else this.#walk.show(update, now);
+      if (this.#renderer.classic || this.#dialogue.ownsInput) this.#walk.reset();
+      else this.#walk.show(update, now, this.#menu.ownsInput);
+      this.#renderer.show(update, this.#walk.holding);
       if (!update.frame) {
         this.#renderer.draw(false);
         continue;
@@ -451,7 +449,7 @@ class Game {
     if (resume !== undefined && (resume || this.#menu.buttons.pressed)) this.#submit(resume);
     this.#menu.frame(now, this.#renderer.fieldMenu);
     const menu = this.#menu.picture;
-    const walk = !menu && !this.#renderer.classic && this.#walk.draw(now);
+    const walk = !this.#menu.ownsInput && !this.#renderer.classic && this.#walk.draw(now);
     if (walk) {
       this.#renderer.previewWalk(walk);
       if (!latest && !this.#menu.dirty) this.#renderer.draw();
