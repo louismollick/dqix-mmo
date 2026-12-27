@@ -1059,7 +1059,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       const action = outbound[0]?.action;
       expect(action?.kind, kind).toBe(kind);
       if (!action || action.kind === "closeMenu" || action.kind === "openMenu") throw Error("Missing choice");
-      if (kind === "transfer") {
+      if (kind === "transfer" || kind === "use") {
         expect(ui.page).toBe("held");
         input(ui, a);
         input(ui, 0);

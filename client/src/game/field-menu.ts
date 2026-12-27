@@ -815,8 +815,10 @@ export class BrowserMenu {
       "held",
       (previewOwner?.held ?? menu.bag).map((h) => d.item(h.item)),
       () => {
-        // A transfer can replace the selected item before a second A reaches this list.
-        if (this.#pending?.action.kind !== "transfer") push("item", row("item"));
+        // Using or transferring an item can put a different item under the cursor.
+        const changesItems = (action: Choice) => action.kind === "transfer" || action.kind === "use";
+        if (this.#pending && changesItems(this.#pending.action)) return;
+        if (!this.#queue.some(changesItems)) push("item", row("item"));
       },
     );
     if (!previewOwner) {
