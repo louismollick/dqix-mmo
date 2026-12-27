@@ -49,6 +49,9 @@ function validMenu(value: object): value is MenuRequest {
     return false;
   const {
     kind,
+    count,
+    recipient,
+    equip,
     by,
     cell,
     page,
@@ -76,6 +79,35 @@ function validMenu(value: object): value is MenuRequest {
     );
   }
   switch (kind) {
+    case "leaveShop":
+      return fields === 1;
+    case "buy":
+      return (
+        fields === 5 &&
+        integer(item, 32768) &&
+        integer(count, 132) &&
+        count > 0 &&
+        (recipient === "bag" || integer(recipient, 4)) &&
+        Array.isArray(equip) &&
+        equip.length <= 4 &&
+        equip.length <= count &&
+        equip.every((id) => integer(id, 4)) &&
+        new Set(equip).size === equip.length
+      );
+    case "sell":
+      return (
+        fields === 3 &&
+        integer(count, 100) &&
+        count > 0 &&
+        (location(from) ||
+          (!!from &&
+            typeof from === "object" &&
+            Object.keys(from).length === 2 &&
+            "member" in from &&
+            from.member === "wardrobe" &&
+            "item" in from &&
+            integer(from.item, 32768)))
+      );
     case "nativePage":
       return fields === 2 && nativePages.some((p) => p === page);
     case "nativeColour":

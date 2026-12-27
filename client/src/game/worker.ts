@@ -199,6 +199,7 @@ class Game {
           { type: "startPrepared", player: 9 },
         ]),
       (look) => this.send(look),
+      fonts[1],
     );
     this.#list = new ListCursor(this.#menu.buttons);
     this.#walk = new FieldWalk(rom, this.#menu.buttons);
@@ -400,6 +401,10 @@ class Game {
   }
 
   #present() {
+    if (this.#renderer.classic) {
+      this.#renderer.draw();
+      return;
+    }
     this.#renderer.draw(
       true,
       this.#menu.picture,
@@ -407,6 +412,7 @@ class Game {
       this.#menu.actor,
       this.#menu.memberDetails,
       this.#menu.looks.angle,
+      this.#menu.hideMessage,
     );
   }
 

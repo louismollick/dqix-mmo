@@ -62,7 +62,28 @@ export type Member = MemberVitals & {
   tactic: Tactic | null;
   row: Row;
 };
+export type Stock = {
+  item: number;
+  price: number;
+  capacity: number;
+  count: number;
+  worn: number;
+  slot: Slot | null;
+  vocations: number;
+  choices: { member: number; refusal: MenuRefusal | null; preview: Preview | null; award: boolean }[];
+};
+export type Merchant = {
+  id: number;
+  script: number;
+  stock: Stock[];
+  sales: Record<number, { price: number; warning: boolean }>;
+};
+export type Trade =
+  | { kind: "buy"; item: number; count: number; recipient: number | "bag"; equip: number[] }
+  | { kind: "sell"; from: Source | { member: "wardrobe"; item: number }; count: number }
+  | { kind: "leaveShop" };
 export type Menu = {
+  shop?: Merchant;
   bank: number;
   medals: number;
   minutes: number;
@@ -118,6 +139,7 @@ export type NativeChoice =
   | { kind: "nativeSpell"; member: number; action: number }
   | { kind: "nativeItem"; from: Source };
 export type MenuAction =
+  | Trade
   | { kind: "sortBag"; by: "type" | "name" }
   | { kind: "sortGear"; member: number; slot: Slot; by: "type" | "name" | "equippable" }
   | { kind: "moveGear"; slot: Slot; item: number; cell: number; to: number | null }
@@ -131,6 +153,8 @@ export type MenuAction =
   | { kind: "setLineup"; member: number; row: Row };
 
 export type MenuRefusal =
+  | "gold"
+  | "limit"
   | "heroOnly"
   | "gender"
   | "revocations"

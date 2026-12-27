@@ -204,6 +204,21 @@ export function attributes(
     });
   }
 }
+export const gearStats = [
+  "attack",
+  "defence",
+  "mpAbsorption",
+  "block",
+  "evasion",
+  "critical",
+  "deftness",
+  "agility",
+  "magicalMight",
+  "magicalMending",
+  "hp",
+  "mp",
+] as const;
+
 export function description(
   p: Panel,
   d: MenuData,
@@ -211,7 +226,7 @@ export function description(
   m?: Member,
   choice?: Menu["wardrobe"][number]["stacks"][number]["choices"][number],
   vocations = 0,
-  sources?: Menu["bag"][number] | Member["held"][number],
+  sources?: Menu["bag"][number] | Member["held"][number] | "shop",
 ) {
   p.background(m ? "data/ani/bgii21.gp2" : "data/ani/bgii22.gp2", m ? d.gearInfo : d.itemInfo);
   p.window(30, 8, 113, 16);
@@ -238,6 +253,7 @@ export function description(
         p.text(184 + Math.max(0, (60 - p.width(value)) >> 1), 46 + i * 33, value, 60, 0x060b10);
       });
     }
+    if (sources === "shop") return p.finish();
     p.text(21, 109, d.label(38));
     p.text(21, 151, d.label(39));
     if (sources) {
@@ -250,26 +266,21 @@ export function description(
     }
   } else if (choice?.refusal && choice.refusal !== "unchanged") p.text(22, 110, d.label(33));
   else {
-    const keys = [
-      "attack",
-      "defence",
-      "mpAbsorption",
-      "block",
-      "evasion",
-      "critical",
-      "deftness",
-      "agility",
-      "magicalMight",
-      "magicalMending",
-      "hp",
-      "mp",
-    ] as const;
     let y = 109;
-    keys.forEach((key, i) => {
+    gearStats.forEach((key, i) => {
+      if (sources === "shop" && item !== null) {
+        const value = d.bonus(item, i);
+        if (value && y <= 150) {
+          p.text(22, y, d.label(12 + i), 105);
+          p.number(154, y, String(value) + (i >= 2 && i <= 5 ? d.label(26) : ""));
+          y += 13;
+        }
+        return;
+      }
       const current = m.total[key];
       const next = choice?.preview?.[key] ?? current;
       const shield = key === "block" && item !== null && d.kind(item).tile === 112 && current;
-      if (y > 150 || item === null || (!shield && !d.highlights(item, i) && current === next)) return;
+      if (y > 150 || item === null || (!shield && !d.bonus(item, i) && current === next)) return;
       p.text(22, y, d.label(12 + i), 105);
       if (!choice) p.text(113, y, d.label(34));
       p.number(!choice ? 149 : 128, y, Math.round(current * 10) / 10);

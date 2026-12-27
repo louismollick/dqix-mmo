@@ -115,13 +115,14 @@ export class Panel {
   constructor(
     private rom: Rom,
     private font: GameFont,
+    private face = 0,
   ) {
     this.#borders = rom.file(WINDOW_TILES).subarray(16);
     font.glyphs.forEach((g, i) => {
       if (g.text) this.#glyphs.set(g.text, i);
       this.#glyphs.set(g.code, i);
     });
-    const metrics = view(rom.file("data/pack_lv5/fi_s7.bin"));
+    const metrics = view(rom.file(this.face ? "data/pack_lv5/fi_me.bin" : "data/pack_lv5/fi_s7.bin"));
     for (let i = 0; i < metrics.getUint32(8, true); i++) {
       const at = metrics.getUint32(12, true) + 4 * i;
       this.#kern.set(metrics.getUint16(at, true), metrics.getInt8(at + 2));
@@ -235,7 +236,7 @@ export class Panel {
     const scale = Math.min(1, max / Math.max(1, this.width(text)));
     this.layout(text, (glyph, left) => {
       this.picture.letters.push({
-        font: 0,
+        font: this.face,
         glyph,
         x: x + Math.round(scale * left),
         y,
@@ -246,6 +247,14 @@ export class Panel {
         isSprite: false,
       });
     });
+  }
+  speech(lines: string[], y = 123) {
+    this.picture.letters = [];
+    for (const line of lines) {
+      this.text(14, y, line, 228);
+      y += 20;
+    }
+    return this.picture.letters;
   }
   number(right: number, y: number, n: number | string, shown = WHITE) {
     this.text(right - this.width(String(n)), y, String(n), undefined, shown);

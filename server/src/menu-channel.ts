@@ -21,7 +21,13 @@ export class MenuChannel {
   ) {}
 
   openState(revision: string) {
-    if (this.#state?.open && this.#state.revision === revision && !this.#request && !this.changed(this.#room))
+    if (
+      this.#state?.open &&
+      !this.#state.menu.shop &&
+      this.#state.revision === revision &&
+      !this.#request &&
+      !this.changed(this.#room)
+    )
       return this.#state;
   }
   receive(request: MenuRequest) {
@@ -39,7 +45,11 @@ export class MenuChannel {
   }
   private changed(room?: string) {
     const c = this.game.console;
-    return room !== this.#room || this.#hash !== menuRevision(c) || !!this.#state?.open !== !!c.fieldMenu;
+    return (
+      room !== this.#room ||
+      this.#hash !== menuRevision(c) ||
+      !!this.#state?.open !== !!(c.fieldMenu || this.#state?.menu.shop)
+    );
   }
   private refresh(room?: string) {
     const c = this.game.console;
@@ -50,7 +60,7 @@ export class MenuChannel {
       ? {
           revision: crypto.randomUUID(),
           language: c.view.getUint32(c.game.gInput.value + 28, true),
-          open: !!c.fieldMenu,
+          open: !!(c.fieldMenu || menu.shop),
           menu,
         }
       : null;
@@ -71,6 +81,8 @@ export class MenuChannel {
       (!this.#state ||
         room !== this.#room ||
         (!opening && !closing && (revision !== this.#state.revision || this.changed(room))) ||
+        !!this.#state.menu.shop !==
+          (action.kind === "buy" || action.kind === "sell" || action.kind === "leaveShop") ||
         this.#state.open === opening);
     this.#started = true;
     const interrupted = !first && c.fieldMenu?.waiting && room !== this.#room;

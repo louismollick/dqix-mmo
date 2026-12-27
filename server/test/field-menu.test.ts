@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ArtReader } from "@dqix/wire/art";
-import type { MenuRequest, MenuUpdate } from "@dqix/wire/menu";
+import type { MenuRefusal, MenuRequest, MenuUpdate } from "@dqix/wire/menu";
 import type { ActionReply } from "@dqix/wire/messages";
 import { Decoder, Encoder } from "@dqix/wire/stream";
 import { BrowserMenu } from "../../client/src/game/field-menu.ts";
@@ -1022,4 +1022,145 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
     }
   },
   30000,
+);
+
+const cartridge = process.env.DQIX_CARTRIDGE;
+test.skipIf(!cartridge || !DQIX_ROM)(
+  "merchant purchases, equipment, sales and refusals match the original through the next field save",
+  () => {
+    const dir = join(cartridge ?? "", "field", "shop");
+    const start = new Console(loadProgram(DQIX_ROM, ""), {
+      bootTime: 1230768000,
+      save: readFileSync(join(dir, "input.sav")),
+    });
+    for (let i = 0; i < 2400 && !start.game.party_ready(0); i++) start.frame({ buttons: i % 24 < 4 ? a : 0 });
+    for (const line of readFileSync(join(dir, "controls"), "utf8").split("\n")) {
+      start.frame({ buttons: Number.parseInt(line, 10) || 0 });
+      if (start.game.shop_root()) break;
+    }
+    for (let i = 0; i < 18; i++) start.frame(idle);
+    const shop = menu(start).shop;
+    const herb = shop?.stock[0],
+      weapon = shop?.stock[4],
+      owner = menu(start).members[0],
+      held = owner?.held[0],
+      bag = menu(start).bag[1];
+    if (!shop || !herb || !weapon || !owner || !held || !bag) throw Error("Missing test merchant");
+    const weaponBefore = owner.equipment.find((e) => e.slot === weapon.slot)?.item;
+    if (!weaponBefore) throw Error("Missing weapon");
+    const buy = { kind: "buy", item: herb.item, count: 1, recipient: "bag", equip: [] } as const;
+    const equip = { ...buy, item: weapon.item, equip: [owner.id] };
+    const run = (steps: [MenuAction, string, MenuRefusal?][], gold = 2000) => {
+      const actual = start.copy(),
+        native = start.copy();
+      for (const c of [actual, native]) c.view.setUint32(party + 0xf6c, gold, true);
+      for (const [action, path, reason] of [
+        ...steps,
+        [{ kind: "leaveShop" }, "bb"] as [MenuAction, string],
+      ]) {
+        let first = true;
+        for (const [place, key] of [...path].entries()) {
+          const buttons =
+            key === "a" ? a : key === "b" ? b : key === "d" ? down : key === "l" ? BUTTONS.left : up;
+          for (let i = 0; i < (buttons === a || buttons === b ? 122 : 24); i++) {
+            native.frame({ buttons: i < 3 ? buttons : 0 });
+            actual.frame(
+              first
+                ? submitMenu(action)
+                : action.kind === "leaveShop" && place > 0
+                  ? { buttons: i < 3 ? buttons : 0 }
+                  : idle,
+            );
+            if (first) expect(actual.menuResult, path).toBe(reason ?? null);
+            first = false;
+          }
+        }
+        expect(actual.view.getUint32(party + 0xf6c, true), path).toBe(
+          native.view.getUint32(party + 0xf6c, true),
+        );
+      }
+      sameProgress(actual, native);
+    };
+    run([
+      [equip, "aaddddaaaaabb"],
+      [{ kind: "sell", from: { member: "wardrobe", item: weaponBefore }, count: 1 }, "dadaaaaabbb"],
+    ]);
+    run([
+      [
+        { kind: "sell", from: { member: owner.id, item: held.item, index: held.index }, count: 1 },
+        "daaaaaabbb",
+      ],
+    ]);
+    run([[{ kind: "sell", from: { member: "bag", item: bag.item }, count: 2 }, "daaadadauaabbb"]]);
+    run([[equip, "aaddddaa", "gold"]], 0);
+    run(
+      [
+        [
+          { kind: "sell", from: { member: owner.id, item: held.item, index: held.index }, count: 1 },
+          "daaaaaaa",
+          "limit",
+        ],
+      ],
+      9999999,
+    );
+    run([
+      [{ ...buy, count: herb.capacity, equip: [] }, "aaalaadaab"],
+      [{ ...buy, equip: [] }, "aaab", "full"],
+    ]);
+    run([[{ ...buy, count: 9, recipient: owner.id, equip: [] }, "aaauuuuuuuuaaaabbb"]]);
+    let seed = 5;
+    for (let i = 0; i < 6; i++) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      const count = 1 + (seed % 5);
+      const hand = !!(seed & 8);
+      run([
+        [
+          { ...buy, count, recipient: hand ? owner.id : "bag", equip: [] },
+          `aaa${"u".repeat(count - 1)}aa${hand ? "" : "d"}aabbb`,
+        ],
+      ]);
+    }
+    const { rom } = start.models.program;
+    const glyphs = readGlyphs(rom.file("data/pack_lv5/fi_s7.bin"), rom.file("data/pack_lv5/fd_s7.bin"));
+    for (const language of [1, 2, 3, 4, 5]) {
+      const sent: MenuRequest[] = [];
+      const ui = new BrowserMenu(
+        rom,
+        { family: "Test", weight: 600, glyphs },
+        (m) => sent.push(m),
+        () => {},
+      );
+      const show = () =>
+        ui.receive({
+          type: "menuState",
+          state: { menu: menu(start), language, open: true, revision: crypto.randomUUID() },
+        });
+      const press = (keys: number[]) => {
+        for (const key of keys) {
+          ui.input(key);
+          ui.input(0);
+        }
+      };
+      show();
+      press([a, a, a, up, a]);
+      expect(sent).toHaveLength(0);
+      show(); // A revised quote cancels the draft.
+      press([a, a, a, up, a, a, down, a]);
+      expect(sent.map((m) => m.action)).toEqual([{ ...buy, count: 2 }]);
+    }
+    const before = start.state();
+    for (const action of [
+      { ...equip, count: 100 },
+      { ...equip, equip: [3] },
+      { ...equip, item: 0 },
+      { ...equip, equip: [0, 0] },
+    ]) {
+      const copy = start.copy();
+      copy.frame(submitMenu(action));
+      expect(copy.menuResult).toBeTruthy();
+      expect(menu(copy)).toEqual(menu(start));
+    }
+    expect(Buffer.compare(before, start.state())).toBe(0);
+  },
+  120000,
 );

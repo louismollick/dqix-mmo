@@ -1,0 +1,562 @@
+import type { Rom } from "@dqix/rom/rom";
+import type { Member, Menu, Merchant, Stock, Trade } from "@dqix/wire/menu";
+import type { GameFont } from "../render/fonts.ts";
+import { Panel } from "../render/panel.ts";
+import type { Point } from "./field-menu.ts";
+import { wrap } from "./menu-choice.ts";
+import type { MenuData } from "./menu-data.ts";
+import { description, gearStats, slots } from "./menu-details.ts";
+import { linesOf, shopText } from "./shop-text.ts";
+
+type Page =
+  | "root"
+  | "sell"
+  | "stock"
+  | "owners"
+  | "categories"
+  | "items"
+  | "gear"
+  | "quantity"
+  | "recipient"
+  | "wear";
+type Offer = {
+  item: number;
+  price: number;
+  max: number;
+  row?: Stock;
+  source?: Extract<Trade, { kind: "sell" }>["from"];
+};
+type Prompt = { lines: string[][]; yesNo: boolean; finish: (agree: boolean) => void };
+type Press = (keys: number, point?: Point) => void;
+
+// The original merchant waits at Buy/Sell/Cancel throughout. A draft can
+// include several recipients. No payment happens until the final decision.
+export class Shop {
+  #page: Page = "root";
+  #rows: Partial<Record<Page, number>> = {};
+  #prompt: Prompt | undefined;
+  #offer: Offer | undefined;
+  #count = 1;
+  #equip: number[] = [];
+  #yes = 0;
+  #message: ReturnType<typeof shopText>;
+  #speech: Panel;
+  #return = 0;
+  #result: (() => void) | undefined;
+  press: Press = () => {};
+  constructor(
+    rom: Rom,
+    language: number,
+    script: number,
+    private data: MenuData,
+    face: GameFont,
+    private send: (a: Trade) => void,
+  ) {
+    this.#message = shopText(rom, language, script, data);
+    this.#speech = new Panel(rom, face, 1);
+  }
+  get greeting() {
+    return !this.#prompt && !this.#return && (this.#page === "root" || this.#page === "sell");
+  }
+  result(reason?: string) {
+    const done = this.#result;
+    this.#result = undefined;
+    if (reason) {
+      this.#page = "root";
+      this.#offer = undefined;
+      this.#prompt = undefined;
+      this.#return =
+        reason === "gold"
+          ? 7
+          : reason === "full"
+            ? 27
+            : reason === "limit"
+              ? 28
+              : reason === "protected"
+                ? 18
+                : 5;
+    } else done?.();
+  }
+  draw(menu: Menu, shop: Merchant, p: Panel, other: Panel) {
+    const { members, gold } = menu;
+    const { label, say } = this.#message,
+      d = this.data,
+      page = this.#page;
+    const row = (name: Page) => this.#rows[name] ?? 0;
+    const hero = members[0],
+      owner = members[row("owners")];
+    const slot = slots[row("categories")];
+    const gear = menu.wardrobe.find((g) => g.slot === slot)?.stacks ?? [];
+    const items = owner?.held ?? menu.bag;
+    const listPage =
+      page === "quantity"
+        ? this.#offer?.row
+          ? "stock"
+          : this.#offer?.source?.member === "wardrobe"
+            ? "gear"
+            : "items"
+        : page;
+    const selection = shop.stock[row("stock")];
+    const price = this.#offer?.price ?? 0;
+    const next = (page: Page) => {
+      this.#page = page;
+    };
+    const prompt = (
+      id: number,
+      finish: (ok: boolean) => void,
+      yesNo = false,
+      target?: Member,
+      item = this.#offer?.item ?? 0,
+    ) => {
+      const texts = say(id, item, this.#count, this.#count * (this.#offer?.price ?? 0), members, target);
+      const lines = texts.flatMap((text) => {
+        const lines = linesOf(text, this.#speech);
+        return Array.from({ length: Math.ceil(lines.length / 3) }, (_, i) => lines.slice(3 * i, 3 * i + 3));
+      });
+      this.#yes = 0;
+      this.#prompt = { lines, finish, yesNo };
+    };
+    const tell = (id: number, go: Page, target?: Member) => prompt(id, () => next(go), false, target);
+    const leave = () => {
+      this.#result = () => {};
+      this.send({ kind: "leaveShop" });
+    };
+    const back = () => {
+      if (page === "root") return leave();
+      if (page === "recipient") return buy("bag");
+      if (page === "wear") return buy("bag");
+      if (page === "stock" || page === "sell") {
+        this.#return = 5;
+        next("root");
+      } else if (page === "categories" || page === "owners") next("sell");
+      else if (page === "quantity") next(listPage);
+      else next(page === "gear" ? "categories" : "owners");
+    };
+    const buy = (recipient: number | "bag") => {
+      const offer = this.#offer;
+      if (!offer?.row) return;
+      const member = members.find((m) => m.id === recipient);
+      const held = member?.held.length ?? 0,
+        overflow = held + this.#count > 8;
+      const bagFull = offer.row.count === 99;
+      const last = members.find((m) => m.id === this.#equip.at(-1));
+      const message = offer.row.slot
+        ? last
+          ? 8
+          : 9
+        : member
+          ? overflow
+            ? bagFull
+              ? 34
+              : member.held.some((h) => h.item === offer.item)
+                ? 33
+                : 22
+            : member.hp
+              ? 23
+              : 45
+          : offer.row.count + this.#count > 99
+            ? 55
+            : 24;
+      this.#result = () =>
+        prompt(
+          message,
+          () => {
+            if (last) tell(this.#equip.length < this.#count ? 35 : 4, "stock");
+            else next("stock");
+          },
+          false,
+          last ?? member,
+        );
+      this.send({ kind: "buy", item: offer.item, count: this.#count, recipient, equip: this.#equip });
+    };
+    const wear = (member: Member) => {
+      const choice = this.#offer?.row?.choices.find((c) => c.member === member.id);
+      if (!choice || choice.refusal) {
+        const cursed = choice?.refusal === "cursed";
+        const old = member.equipment.find((e) => e.slot === this.#offer?.row?.slot)?.item;
+        prompt(
+          cursed ? 30 : 25,
+          () => (members.length === 1 ? buy("bag") : next("wear")),
+          false,
+          member,
+          cursed ? (old ?? 0) : undefined,
+        );
+        return;
+      }
+      const apply = () => {
+        if (this.#equip.includes(member.id)) return;
+        this.#equip.push(member.id);
+        if (this.#equip.length >= this.#count || this.#equip.length === members.length) return buy("bag");
+        prompt(29, (ok) => (ok ? next("wear") : buy("bag")), true);
+      };
+      if (choice.award) prompt(46, (ok) => (ok ? apply() : buy("bag")), true, member);
+      else apply();
+    };
+    const confirm = (warning = false) => {
+      const offer = this.#offer;
+      if (!offer) return;
+      if (offer.row) {
+        prompt(
+          this.#count === 1 ? 2 : 31,
+          (ok) => {
+            if (!ok) {
+              this.#return = 5;
+              tell(47, "root");
+              return;
+            }
+            if (!offer.row?.slot) {
+              this.#rows.recipient = 0;
+              next("recipient");
+              return;
+            }
+            if (members.length === 1 && offer.row.choices[0]?.refusal === "vocation") return buy("bag");
+            prompt(
+              3,
+              (yes) => {
+                if (!yes) return buy("bag");
+                if (members.length === 1 && hero) wear(hero);
+                else next("wear");
+              },
+              true,
+            );
+          },
+          true,
+        );
+      } else if (offer.source) {
+        const from = offer.source;
+        const to = from.member === "wardrobe" ? "categories" : "owners";
+        if (!warning && shop.sales[offer.item]?.warning) {
+          prompt(17, (ok) => (ok ? confirm(true) : tell(48, listPage)), true);
+          return;
+        }
+        prompt(
+          warning ? 16 : this.#count === 1 ? 13 : 32,
+          (ok) => {
+            if (!ok) return tell(48, listPage);
+            this.#result = () => tell(14, to);
+            this.send({ kind: "sell", from, count: this.#count });
+          },
+          true,
+        );
+      }
+    };
+    const choose = (offer: Offer) => {
+      this.#count = 1;
+      this.#offer = offer;
+      this.#equip = [];
+      if (offer.row && offer.row.capacity <= 0) return prompt(27, () => tell(4, "stock"));
+      if (offer.max < 1) {
+        this.#return = 5;
+        tell(offer.row ? 7 : 28, "root");
+        return;
+      }
+      if (offer.max === 1) confirm();
+      else next("quantity");
+    };
+    const sell = (item: number, count: number, source: NonNullable<Offer["source"]>) => {
+      const sale = shop.sales[item];
+      if (!sale) {
+        this.#count = 1;
+        this.#offer = { item, price: 0, max: 0, source };
+        tell(18, page);
+        return;
+      }
+      choose({
+        item,
+        price: sale.price,
+        max: Math.min(count, Math.floor((9999999 - gold) / (sale.price || 1))),
+        source,
+      });
+    };
+    const drawText = (words: string[]) => {
+      p.window(2, 116, 252, 74);
+      p.picture.letters.push(...this.#speech.speech(words, 126));
+    };
+    const chooseRow = (
+      name: Page,
+      n: number,
+      size: number,
+      x: number,
+      y: number,
+      w: number,
+      step: number,
+      go: (i: number) => void,
+    ) => {
+      const index = Math.min(row(name), Math.max(0, n - 1));
+      this.#rows[name] = index;
+      const start = Math.floor(index / size) * size;
+      if (page === name)
+        this.press = (keys, point) => {
+          if (keys & 2) return back();
+          if (point) {
+            if (point.x < x || point.x >= x + w || point.y < y) return;
+            const i = Math.floor((point.y - y) / step);
+            if (i >= size && n > size) keys = point.x < x + w / 2 ? 32 : 16;
+            else if (i >= size || start + i >= n) return;
+            else if (start + i !== index) {
+              this.#rows[name] = start + i;
+              return;
+            } else keys = 1;
+          }
+          if (keys & 192) this.#rows[name] = wrap(index + (keys & 128 ? 1 : -1), n);
+          else if (keys & 48)
+            this.#rows[name] = Math.min(
+              n - 1,
+              wrap(start / size + (keys & 16 ? 1 : -1), Math.ceil(n / size)) * size + (index % size),
+            );
+          else if (keys & 0x401) go(index);
+        };
+      return { index, start };
+    };
+    const list = (
+      name: Page,
+      labels: string[],
+      x: number,
+      y: number,
+      w: number,
+      step: number,
+      go: (i: number) => void,
+      title?: string,
+    ) => {
+      const { index } = chooseRow(name, labels.length, labels.length, x, y + (title ? 25 : 3), w, step, go);
+      p.list(x, y, w, labels, index, title, step, page !== name || !!this.#prompt);
+    };
+    const arrow = (start: number, n: number, size: number, x: number, w: number, y: number) => {
+      if (n <= size) return;
+      p.pageArrows(x + 5, x + w - 7, y);
+      p.text(x + w / 2 - 9, y - 5, `${1 + start / size}/${Math.ceil(n / size)}`);
+    };
+    this.press = () => {};
+    const pending = this.#offer?.row && (page === "recipient" || page === "wear") && !this.#prompt;
+    p.window(160, 0, 88, 16);
+    p.number(243, 3, String(gold - (pending ? price * this.#count : 0)) + label(3));
+    let info: ReturnType<typeof description> | undefined;
+    if (page === "root" || page === "sell") {
+      list("root", [6, 7, 8].map(label), 176, 16, 72, 13, (i) => {
+        if (i === 2) leave();
+        else if (i === 1) next("sell");
+        else tell(1, "stock");
+      });
+      if (page === "sell")
+        list("sell", [19, 20].map(label), 176, 48, 72, 18, (i) =>
+          tell(i ? 12 : 11, i ? "categories" : "owners"),
+        );
+      if (this.#return && !this.#prompt)
+        drawText(linesOf(say(this.#return, 0, 1, 0, members)[0] ?? "", this.#speech));
+    } else if (listPage === "stock" || page === "recipient" || page === "wear") {
+      const rowItem = this.#offer?.row && this.#prompt ? this.#offer.row : selection;
+      if (rowItem && hero) {
+        info = description(
+          other,
+          d,
+          rowItem.item,
+          rowItem.slot ? hero : undefined,
+          undefined,
+          rowItem.vocations,
+          "shop",
+        );
+        if (!this.#prompt && listPage === "stock") {
+          const { index, start } = chooseRow("stock", shop.stock.length, 6, 8, 19, 240, 14, (i) => {
+            const r = shop.stock[i];
+            if (r)
+              choose({
+                row: r,
+                item: r.item,
+                price: r.price,
+                max: Math.min(r.capacity, Math.floor(gold / (r.price || 1))),
+              });
+          });
+          p.window(8, 16, 240, 104);
+          shop.stock.slice(start, start + 6).forEach((r, j) => {
+            const y = 22 + 14 * j;
+            p.obj("data/ani/oiir.gp2", d.infoSprites, d.kind(r.item).tile, 1, 20, y - 2, 16, 16);
+            p.text(36, y, d.item(r.item), 147);
+            p.number(241, y, String(r.price) + label(3));
+          });
+          p.cursor(6, 22 + 14 * (index - start), page === "quantity");
+          arrow(start, shop.stock.length, 6, 8, 240, 112);
+          this.comparison(p, members, rowItem);
+        }
+      }
+      if (!this.#prompt && (page === "wear" || page === "recipient")) {
+        const names = members.map((m) => m.name);
+        if (page === "recipient") names.push(label(21));
+        list(
+          page,
+          names,
+          184,
+          16,
+          70,
+          14,
+          (i) => {
+            const m = members[i];
+            if (page === "recipient") buy(m?.id ?? "bag");
+            else if (m) wear(m);
+          },
+          label(17),
+        );
+        if (page === "recipient") drawText(linesOf(say(21, 0, 1, 0, members)[0] ?? "", this.#speech));
+        else if (selection) this.comparison(p, members, selection);
+      }
+    } else {
+      const isGear = listPage === "gear" || page === "categories";
+      const entries = isGear ? gear : items;
+      const title = isGear ? label(24 + row("categories")) : (owner?.name ?? label(21));
+      const size = isGear ? 5 : 8;
+      const name = isGear ? "gear" : "items";
+      const current = entries[row(name)];
+      if (current && listPage === name) {
+        info = description(
+          other,
+          d,
+          current.item,
+          isGear ? hero : undefined,
+          undefined,
+          "vocations" in current ? current.vocations : 0,
+          "shop",
+        );
+      }
+      if (!this.#prompt) {
+        if (page === "categories" || page === "owners" || (owner && listPage === "items")) {
+          const labels = isGear
+            ? slots.map((_, i) => label(24 + i))
+            : [...members.map((m) => m.name), label(21)];
+          list(
+            isGear ? "categories" : "owners",
+            labels,
+            184,
+            16,
+            72,
+            14,
+            () => {
+              if (!entries.length) return tell(isGear ? 36 : owner ? 19 : 20, page, owner);
+              this.#rows[name] = 0;
+              next(name);
+            },
+            isGear ? label(23) : label(17),
+          );
+        }
+        const { index, start } = chooseRow(name, entries.length, size, 8, 37, 176, 14, (i) => {
+          const entry = entries[i];
+          if (!entry) return;
+          const { item } = entry;
+          sell(
+            item,
+            "count" in entry ? entry.count : 1,
+            isGear
+              ? { member: "wardrobe", item }
+              : owner
+                ? { member: owner.id, index: i, item }
+                : { member: "bag", item },
+          );
+        });
+        p.window(8, 16, 176, 160);
+        p.text(21, 20, title);
+        p.rect(10, 32, 172, 1, 0x353535);
+        entries.slice(start, start + size).forEach((e, i) => {
+          const y = 38 + 14 * i,
+            sale = shop.sales[e.item];
+          p.text(19, y, d.item(e.item), 94);
+          if ("count" in e) p.number(129, y, e.count);
+          p.number(178, y, sale ? String(sale.price) + label(3) : label(33));
+        });
+        if (listPage === name) p.cursor(7, 38 + 14 * (index - start), page === "quantity");
+        arrow(start, entries.length, size, 8, 176, 163);
+      }
+    }
+    const promptState = this.#prompt;
+    if (promptState) {
+      drawText(promptState.lines[0] ?? []);
+      const choice = promptState.yesNo && promptState.lines.length <= 1;
+      if (choice) p.list(208, 72, 40, [label(4), label(5)], this.#yes, undefined, 16);
+      this.press = (keys, point) => {
+        if (choice && keys & 192) {
+          this.#yes ^= 1;
+          return;
+        }
+        if (point && choice) {
+          if (point.x < 208 || point.y < 72 || point.y > 112) return;
+          this.#yes = point.y < 92 ? 0 : 1;
+        }
+        if (!point && !(keys & 0x403)) return;
+        if (promptState.lines.length > 1) {
+          promptState.lines.shift();
+          return;
+        }
+        this.#prompt = undefined;
+        promptState.finish(!choice || (!(keys & 2) && !this.#yes));
+      };
+    } else if (page === "quantity" && this.#offer) {
+      const max = this.#offer.max;
+      p.dimText();
+      p.window(136, 16, 112, 48);
+      p.text(165, 21, label(16));
+      p.rect(139, 35, 106, 1, 0x383838);
+      p.number(195, 41, this.#count);
+      for (let i = 0; i < 6; i++)
+        for (const dir of [-1, 1]) p.rect(158 - i, 46 + dir * (10 - i), 2 * i + 1, 1, 0x062b3e);
+      p.window(136, 64, 112, 45);
+      p.number(242, 76, String(price * this.#count) + label(3));
+      p.text(142, 95, d.text(4602), 49);
+      p.text(197, 95, label(8), 46);
+      this.press = (keys, point) => {
+        if (keys & 2) return back();
+        if (point) {
+          if (point.x < 136 || point.x >= 248 || point.y < 16 || point.y >= 109) return;
+          if (point.y >= 88 && point.x >= 192) return back();
+          keys = point.y >= 64 ? 1 : point.y < 46 ? 64 : 128;
+        }
+        if (keys & 0x401) return confirm();
+        if (keys & 48) this.#count = keys & 32 ? max : 1;
+        else if (keys & 192) this.#count = Math.max(1, Math.min(max, this.#count + (keys & 64 ? 1 : -1)));
+      };
+    }
+    if (this.#result) this.press = () => {};
+    return info;
+  }
+  private comparison(p: Panel, members: Member[], stock: Stock) {
+    const { label } = this.#message;
+    if (!stock.slot) {
+      const step = members.length === 4 ? 13 : 16;
+      p.window(56, 120, 144, 20 + members.length * step);
+      members.forEach((m, i) => {
+        const held = m.held.filter((h) => h.item === stock.item).length;
+        const y = 125 + step * i;
+        p.text(64, y, m.name, 66);
+        if (!held) p.text(132, y, label(14), 62);
+        else p.number(183, y, held);
+      });
+      const y = 125 + members.length * step;
+      p.text(64, y, label(21));
+      p.number(183, y, stock.count);
+      return;
+    }
+    const index = gearStats.findIndex((_, i) => this.data.bonus(stock.item, i));
+    const key = gearStats[index] ?? "defence";
+    p.window(8, 120, 152, Math.max(40, 20 + members.length * 12));
+    p.text(55, 123, this.data.label(index < 0 ? 13 : 12 + index), 99);
+    p.rect(10, 136, 148, 1, 0x353535);
+    members.forEach((m, i) => {
+      const y = 139 + 12 * i,
+        choice = stock.choices.find((c) => c.member === m.id);
+      p.text(16, y, m.name, 50);
+      if (m.equipment.some((e) => e.item === stock.item)) p.text(75, y, label(32), 79);
+      else if (choice?.preview) {
+        p.number(95, y, m.total[key]);
+        p.text(99, y, label(13));
+        const value = choice.preview[key];
+        p.text(
+          119,
+          y,
+          String(value),
+          32,
+          value > m.total[key] ? 0x143e1d : value < m.total[key] ? 0x10143e : undefined,
+        );
+      } else p.text(75, y, label(12), 79);
+    });
+    p.window(160, 120, 88, 40);
+    p.text(174, 123, label(15), 69);
+    p.rect(162, 136, 84, 1, 0x353535);
+    p.number(206, 146, stock.count + stock.worn);
+  }
+}

@@ -119,6 +119,14 @@ type Exports = {
   party_recap(advance: number): number;
   party_suspend(pending: number, owner: number): void;
   party_record(): number;
+  shop_root(): number;
+  shop_item(item: number): number;
+  shop_price(entry: number): number;
+  shop_capacity(entry: number): number;
+  shop_award(member: number, entry: number): number;
+  shop_buy(item: number, count: number, recipient: number, wear: number): number;
+  shop_sell(item: number, count: number, owner: number, index: number): void;
+  shop_leave(): void;
   field_menu(): number;
   field_root(): number;
   field_pick(page: number, row: number): number;
