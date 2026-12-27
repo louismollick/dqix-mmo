@@ -17,6 +17,7 @@ import type { Point } from "@dqix/rom/walk";
 import type { Drawing } from "@dqix/wire/model/drawing";
 import { OVERLAY, type Scene } from "@dqix/wire/picture";
 import type { DisplayGhost, Update } from "@dqix/wire/stream";
+import type { BattleWindows } from "../game/battle-menu.ts";
 import type { Speech } from "../game/dialogue.ts";
 import { readerLines } from "../game/reader-text";
 import type { Dictionary } from "../language";
@@ -26,7 +27,7 @@ import type { GameFont } from "./fonts.ts";
 import { Geometry } from "./geometry.ts";
 import { GhostModel } from "./ghost.ts";
 import { Ink, LetterDrawer } from "./ink.ts";
-import { Layout, type Plan, placePages, type Rect } from "./layout.ts";
+import { battleWindow, Layout, type Plan, placePages, type Rect } from "./layout.ts";
 import { Fonts } from "./letters.ts";
 import { Memory } from "./memory.ts";
 import { FieldMap } from "./minimap.ts";
@@ -248,6 +249,7 @@ export class Renderer {
     mainFirst = false,
     angle = 0,
     hideMessage = false,
+    battle?: BattleWindows,
   ) {
     const { gl, canvas } = this;
     if (!this.plan || gl.isContextLost() || !canvas.width || !canvas.height) return;
@@ -264,6 +266,30 @@ export class Renderer {
         plan.movesWindows = false;
         placePages(plan, mainFirst);
       }
+    }
+    if (battle && !this.classic) {
+      info = battle.picture;
+      const pieces = plan.pieces.filter((piece) => piece.from !== "second");
+      const bob = Math.round(3 * Math.sin(performance.now() * 0.003));
+      for (const arrow of battle.arrows) {
+        const count = battle.arrows.filter((a) => a.x === arrow.x && !a.active);
+        const dx = arrow.active ? 9 + bob : count.indexOf(arrow) * 10 + 5;
+        pieces.push({
+          from: "second",
+          part: { x: 16 * arrow.tile, y: 172, w: 16, h: 16 },
+          to: {
+            x: plan.side + arrow.x + dx - 5 * count.length - 8,
+            y: arrow.y + (arrow.active ? 5 - bob : 0) - 8,
+            w: 16,
+            h: 16,
+          },
+          solid: 1,
+          light: 1,
+          only: 4,
+        });
+      }
+      pieces.push(battleWindow(plan.width, battle.bounds));
+      plan = { ...plan, pieces };
     }
     if (present) this.displayed = plan;
     this.settleScale(

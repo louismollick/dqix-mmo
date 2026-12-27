@@ -1,10 +1,15 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { BattlePrompt, BattleRequest } from "@dqix/wire/battle";
+import type { ActionReply } from "@dqix/wire/messages";
+import { BattlePlan } from "../../client/src/game/battle-plan.ts";
 import { Accounts, openDatabase } from "../src/accounts.ts";
 import { battlePrompt, type Command, flee, submitTurn } from "../src/battle.ts";
 import { BUTTONS, Console, type Language, loadProgram, type Program } from "../src/console.ts";
 import { Game } from "../src/game.ts";
+import { parseMessage } from "../src/input.ts";
+import { MenuChannel } from "../src/menu-channel.ts";
 import { SLOT } from "../src/save.ts";
 import { bootTime, referenceMovie } from "./replay.ts";
 
@@ -83,7 +88,8 @@ withBattle(
     const program = loadProgram(DQIX_ROM, "");
     const { c, save } = encounter(program);
     const buttons = c.copy();
-    press(buttons, a, down, a, a, down, a, up, a, a, down, a, right, down, a, down, down, a, down, a);
+    const keys = [a, down, a, a, down, a, up, a, a, down, a, right, down, a, down, down, a, down, a];
+    press(buttons, ...keys);
     const db = openDatabase(":memory:");
     try {
       const accounts = new Accounts(db);
@@ -107,6 +113,13 @@ withBattle(
         last,
       ];
       const turn = { revision: p.revision, commands };
+      const plan = new BattlePlan(p);
+      // Back out of the first command and the next member before starting over.
+      for (const key of [a, a, b, up, a, b, b, ...keys.slice(0, -1)]) expect(plan.press(key)).toBeUndefined();
+      const request = plan.press(a);
+      expect(request).toMatchObject({ type: "submitTurn", ...turn });
+      expect(plan.press(a)).toBeUndefined();
+      expect(parseMessage(JSON.stringify(request))).toEqual(request);
       const before = game.console.state();
       expect(battlePrompt(game.console)).toBe(p);
       for (const bad of [
@@ -241,6 +254,14 @@ withBattle(
     );
     const turn = { revision: p.revision, commands };
     expect(submitTurn(c, { ...turn, coOp: { id: choice.id, target: 192 } })).toEqual({ reason: "invalid" });
+    const plan = new BattlePlan(p);
+    for (const key of [
+      a,
+      ...p.order.flatMap((member) => [right, down, down, a, a, ...(member === 3 ? [a] : [])]),
+    ])
+      expect(plan.press(key)).toBeUndefined();
+    expect(plan.page).toBe("joint");
+    expect(plan.press(a)).toMatchObject({ type: "submitTurn", ...turn, coOp: { id: choice.id } });
     const result = submitTurn(c, { ...turn, coOp: { id: choice.id } });
     if (!("input" in result)) throw Error(result.reason);
     const buttons = c.copy();
@@ -286,6 +307,116 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_SAVES || !DQIX_MOVIE_INPUT)(
     const end = later(c);
     expect(end).toEqual(later(buttons));
     expect(end.next.round).toBe(p.round + 1);
+  },
+  60000,
+);
+
+test("battle actions accept named choices, never extra controls or unbounded values", () => {
+  const common = { id: "turn", revision: crypto.randomUUID() };
+  const parse = (fields: object) => parseMessage(JSON.stringify({ ...common, ...fields }))?.type;
+  expect(parse({ type: "flee" })).toBe("flee");
+  expect(parse({ type: "battleMenu", page: "misc" })).toBe("battleMenu");
+  const turn = { type: "submitTurn", commands: [{ member: 0, kind: "attack", target: 192 }] };
+  expect(parse(turn)).toBe("submitTurn");
+  for (const bad of [
+    { type: "flee", buttons: 1 },
+    { type: "battleMenu", page: "fight" },
+    { ...turn, coOp: { id: -1 } },
+    { ...turn, commands: Array(5).fill(turn.commands[0]) },
+    ...[
+      { member: 0, kind: "attack", target: 256 },
+      { member: 4, kind: "defend" },
+      { member: 1, kind: "item", id: 2 },
+      { member: 0, kind: "spell", id: 3.1 },
+      { member: 0, kind: "defend", buttons: 2 },
+    ].map((row) => ({ ...turn, commands: [row] })),
+  ])
+    expect(parse(bad)).toBe("invalidAction");
+});
+
+withBattle(
+  "battle prompts belong to the attachment and receipts survive only committed rounds",
+  async () => {
+    const program = loadProgram(DQIX_ROM, "");
+    const { c, save } = encounter(program);
+    const db = openDatabase(":memory:");
+    try {
+      const accounts = new Accounts(db);
+      const hero = accounts.list(accounts.provision(save).id)[0]?.id ?? "";
+      const open = () => Game.open(db, program, hero, save);
+      (await open()).checkpoint(c.state());
+      function connect(game: Game) {
+        let offer: BattlePrompt | null = null;
+        const answers: ActionReply[] = [];
+        const channel = new MenuChannel(game, (m) => {
+          if (m.type === "battlePrompt") offer = m.prompt;
+          if (m.type === "actionReply") answers.push(m);
+        });
+        channel.publish();
+        function current() {
+          if (!offer) throw Error("No battle offer");
+          return offer;
+        }
+        function tick(buttons = 0) {
+          game.advance(channel.input({ buttons }));
+          channel.publish();
+        }
+        function submit(request: BattleRequest) {
+          channel.receive(request);
+          tick();
+          return answers.at(-1);
+        }
+        function defend(): BattleRequest {
+          const { revision, order } = current();
+          return {
+            type: "submitTurn",
+            id: crypto.randomUUID(),
+            revision,
+            commands: order.map((member) => ({ member, kind: "defend" })),
+          };
+        }
+        return { channel, current, answers, defend, submit, tick };
+      }
+      const first = await open();
+      const tab = connect(first);
+      const other = connect(first);
+      const stale = other.defend();
+      expect(tab.submit(stale)?.reason).toBe("stale");
+      const bad = { ...tab.defend(), type: "submitTurn", commands: [] } as const;
+      expect(tab.submit(bad)?.reason).toBe("invalid");
+      expect(tab.current().revision).not.toBe(bad.revision);
+      expect(
+        tab.submit({
+          type: "battleMenu",
+          page: "misc",
+          id: crypto.randomUUID(),
+          revision: tab.current().revision,
+        })?.reason,
+      ).toBeUndefined();
+      for (let i = 0; i < 30; i++) tab.tick();
+      for (let i = 0; i < 60 && !battlePrompt(first.console); i++) tab.tick(i % 8 === 0 ? b : 0);
+      const returned = tab.current();
+      expect(returned.commands[new BattlePlan(returned).root]).toBe("misc");
+      const aborted = tab.defend();
+      db.exec("CREATE TRIGGER crash AFTER INSERT ON receipts BEGIN SELECT RAISE(ABORT,'crash');END;");
+      expect(() => tab.submit(aborted)).toThrow("crash");
+      db.exec("DROP TRIGGER crash");
+      const restored = await open();
+      expect(restored.receipts.find(aborted.id)).toBeUndefined();
+      const next = connect(restored);
+      const accepted = next.defend();
+      next.channel.receive(accepted);
+      restored.advance(next.channel.input({ buttons: 0 }));
+      expect(next.answers).toBeEmpty();
+      const retry = await open();
+      const attached = connect(retry);
+      attached.channel.receive(accepted);
+      expect(attached.answers).toMatchObject([{ id: accepted.id, type: "actionReply" }]);
+      expect(attached.answers[0]?.reason).toBeUndefined();
+      expect(Buffer.compare(restored.console.state(), retry.console.state())).toBe(0);
+    } finally {
+      db.close();
+    }
   },
   60000,
 );

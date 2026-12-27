@@ -103,7 +103,7 @@ export class Composer {
   /** The layer on top at each pixel, and the backgrounds there (FlatPicture.layers). */
   readonly layers;
   private readonly moves;
-  private version = -1;
+  private version: number | undefined;
   private screen: Screen | undefined;
 
   constructor(
