@@ -176,6 +176,13 @@ export class Controls {
   #last = 0;
   #holdEdge = false;
   number = 0;
+  age = 0;
+  #stanceTail = 0;
+  // B can be released just after the game sampled it. Wait for the
+  // sampling tick and the following two ticks before dropping its pose.
+  get stance() {
+    return !!(this.held.buttons & 2) || this.#stanceTail > 0;
+  }
   held: Input = { buttons: 0 };
 
   queue(press: Press, skipping = false) {
@@ -199,12 +206,15 @@ export class Controls {
   }
 
   release() {
+    this.#stanceTail = 0;
     this.#pending.length = 0;
     this.#holdEdge = false;
     this.held = { buttons: 0 };
   }
 
   advance() {
+    if (this.#stanceTail) this.#stanceTail--;
+    this.age++;
     // The game can sample buttons and touch every other tick. Keep each
     // edge for both phases so a batched tap or release can't disappear.
     const holding = this.#holdEdge;
@@ -213,7 +223,9 @@ export class Controls {
     const press = this.#pending.shift();
     if (press) {
       this.#holdEdge = press.buttons !== this.held.buttons || !!press.touch !== !!this.held.touch;
+      if (this.held.buttons & 2) this.#stanceTail = 3;
       this.number = press.number;
+      this.age = 0;
       this.held = { buttons: press.buttons, touch: press.touch };
     }
     return this.held;

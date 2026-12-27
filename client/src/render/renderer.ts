@@ -13,6 +13,7 @@
  * has no new 3D picture.
  */
 import type { Rom } from "@dqix/rom/rom";
+import type { Point } from "@dqix/rom/walk";
 import type { Drawing } from "@dqix/wire/model/drawing";
 import { OVERLAY, type Scene } from "@dqix/wire/picture";
 import type { Update } from "@dqix/wire/stream";
@@ -55,7 +56,7 @@ export class Renderer {
   readonly memory = new Memory();
   readonly world: World;
   readonly geometry = new Geometry();
-  private turnGeometry?: Geometry;
+  private walkGeometry?: Geometry;
   private showing = this.geometry;
   /** The layout now: where the screens are on the canvas. */
   plan: Plan | undefined;
@@ -69,6 +70,7 @@ export class Renderer {
   private localText = false;
   speech: Speech | undefined;
   private mapHero = 0;
+  private mapOffset: { x: number; y: number } | undefined;
   private readonly fieldMap = new FieldMap();
 
   nameplates(labels: Scene["ghosts"]) {
@@ -93,7 +95,7 @@ export class Renderer {
 
   minimap() {
     if (this.memory.mainOnTop || !this.shown.main.hasWorld) return null;
-    return this.fieldMap.read(this.second, this.memory, this.mapHero, this.ink);
+    return this.fieldMap.read(this.second, this.memory, this.mapHero, this.ink, this.mapOffset);
   }
 
   /** Bounds in canvas pixels of game windows that can cover the HUD. */
@@ -166,6 +168,7 @@ export class Renderer {
   /** The game's next picture, once `memory` is up to date. */
   show({ drawing, models, scene, movie, ghosts, guests, textures }: Update) {
     this.showing = this.geometry;
+    this.mapOffset = undefined;
     this.mapHero = scene.mapHero ?? 0;
     this.ink?.language(scene);
     if (textures !== this.memory.textures) {
@@ -214,10 +217,14 @@ export class Renderer {
   }
 
   /** Keep replayed field commands out of the game's persistent matrix state. */
-  previewTurn(picture: Drawing) {
-    this.turnGeometry ??= new Geometry();
-    this.turnGeometry.run(picture);
-    this.showing = this.turnGeometry;
+  previewWalk(picture: Drawing & { ghostOffsets: Point[]; map: { x: number; y: number } }) {
+    this.mapOffset = picture.map;
+    picture.ghostOffsets.forEach((offset, i) => {
+      this.ghosts[i]?.move(offset);
+    });
+    this.walkGeometry ??= new Geometry();
+    this.walkGeometry.run(picture);
+    this.showing = this.walkGeometry;
   }
 
   menuPictures() {

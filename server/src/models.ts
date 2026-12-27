@@ -1,6 +1,10 @@
 import { firstEndingAfter } from "@dqix/wire/art";
+import { MODEL_CONFIG } from "@dqix/wire/commands";
 import { MODEL, type ModelResource, readModel } from "@dqix/wire/model";
+import { MAX_DRAWING } from "@dqix/wire/picture";
 import type { Console, Program } from "./console.ts";
+
+type Margin = { file: number; words: Uint32Array }[];
 
 export class Models {
   sources = new Map<number, { context: number; field: number; words: number[] }>();
@@ -30,12 +34,40 @@ export class Models {
     }
   }
 
+  // Scenery just outside the original viewport. These commands are
+  // appended to the wire picture only, never to the game's draw buffer.
+  readonly margin = new Map<number, Margin>();
+  #expanded?: { list: Margin; map: string; drawing: Uint32Array };
+
+  scenery(drawing: Uint32Array, number: number, map: string) {
+    const list = this.margin.get(number);
+    if (!list) return drawing;
+    // The game publishes the same drawing twice. A restore clears the
+    // margin list, even if it later reuses the same drawing number.
+    if (this.#expanded?.list === list && this.#expanded.map === map) return this.#expanded.drawing;
+    const file = this.program.rom.paths.get(`data/map/${map}.amdj`);
+    const extra = list.filter((m) => m.file === file);
+    if (!extra.length) return drawing;
+    const total = extra.reduce((n, m) => n + m.words.length, drawing.length);
+    if (total > MAX_DRAWING) return drawing;
+    const out = new Uint32Array(total);
+    out.set(drawing);
+    let at = drawing.length;
+    for (const { words } of extra) {
+      out.set(words, at);
+      at += words.length;
+    }
+    this.#expanded = { list, map, drawing: out };
+    return out;
+  }
+
   begin(...args: Parameters<Models["write"]>) {
     try {
       return this.write(...args);
     } catch (error) {
       // Only a successful return advances the drawing cursor. A missing
       // source cannot unwind the game or prevent the next bone read.
+      if (!args[5] && !args[8]) return 0; // A culled model may have no named resources.
       const model = args[0];
       this.program.missingArt++;
       if (!this.program.missingModels.has(model)) {
@@ -63,6 +95,9 @@ export class Models {
     const field = (off: number) => (context ? word(context + off) : 0);
     if (field(0x28) || field(0x30)) throw Error("Custom model program");
     if (field(24)) throw Error("Unsupported visibility animation");
+    const margin = !axis && left === 0;
+    if (margin && (word(at) !== MODEL_CONFIG || word(at + 55 * 4) !== 0x113 || field(16) || field(8)))
+      return 0;
     const flags = field(0);
     const defaults = [word(config + 0x94), word(config + 0x98), word(config + 0x9c)];
     const part = context ? -1 : material | (mesh << 8);
@@ -72,10 +107,10 @@ export class Models {
       flags,
       part,
       field(0x20) ? view.getUint8(context + 0x24) : 0,
-      refresh,
-      word(axis),
-      word(axis + 4),
-      word(axis + 8),
+      margin ? 0 : refresh,
+      margin ? 0 : word(axis),
+      margin ? 4096 : word(axis + 4),
+      margin ? 0 : word(axis + 8),
     ];
     function clips(p: number) {
       const out = [0];
@@ -96,19 +131,19 @@ export class Models {
     }
     const source = (offset: number, list: number, globals: number[]) => {
       const key = field(offset);
-      if (key && !(flags & 1)) {
+      if (!margin && key && !(flags & 1)) {
         const cached = this.sources.get(key);
         if (!cached) throw Error(`Missing model cache ${key.toString(16)} flags ${flags}`);
         return cached.words;
       }
       const result = [model, ...globals, ...clips(list)];
-      if (key) this.sources.set(key, { context, field: offset, words: result });
+      if (!margin && key) this.sources.set(key, { context, field: offset, words: result });
       return result;
     };
     record.push(...source(0x34, field(16), []), ...source(0x38, field(8), defaults));
     record[0] = MODEL | ((record.length - 1) << 8);
-    if (record.length > left) throw Error("Full drawing");
-    const out = new Uint32Array(this.c.memory.buffer, at, left);
+    if (!margin && record.length > left) throw Error("Full drawing");
+    const out = margin ? new Uint32Array(512) : new Uint32Array(this.c.memory.buffer, at, left);
     out.set(record);
     let i = record.length;
     for (const [handle, ref] of this.resources(out.subarray(0, i))) {
@@ -118,6 +153,17 @@ export class Models {
       i += ref.changes.length;
     }
     out[0] = MODEL | ((i - 1) << 8);
+    if (margin) {
+      const words = new Uint32Array(55 + i);
+      words.set(new Uint32Array(this.c.memory.buffer, at, 55));
+      words.set(out.subarray(0, i), 55);
+      const list = this.margin.get(refresh) ?? [];
+      list.push({ file: out[record.length + 1] ?? -1, words });
+      this.margin.set(refresh, list);
+      for (const key of this.margin.keys())
+        if (key !== refresh && key !== refresh - 1) this.margin.delete(key);
+      return 0;
+    }
     return i;
   }
 

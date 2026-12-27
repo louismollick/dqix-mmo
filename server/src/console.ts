@@ -464,6 +464,7 @@ export class Console {
     this.sound.state = sound;
     this.origins.ranges = origins;
     this.textures.restore(textures);
+    this.models.margin.clear();
     this.models.sources = new Map(modelSources);
     this.guests = guests.map((guest: Ghost) => ({ ...guest, drawing: Uint32Array.from(guest.drawing) }));
     for (let i = 0; i < count; i++) {
@@ -650,8 +651,12 @@ export class Console {
     this.view.setUint32(this.game.gInput.value + 36, value, true);
   }
 
+  // Field simulation and publishing the resulting drawing alternate.
+  fieldStep = false;
+
   /** Runs the game until it waits for the next frame. */
   frame(input: Input, advanceDialogue = false) {
+    const drawing = this.view.getUint32(this.game.gDrawnCount.value, true);
     const at = this.game.gInput.value;
     this.#week = input.week;
     this.view.setUint32(at + 8, input.buttons, true);
@@ -673,6 +678,7 @@ export class Console {
       isNew = false;
     } while (this.#next !== "frame");
     if (input.dialogue && !this.view.getUint32(at + 32, true)) this.answer = input.dialogue.action;
+    this.fieldStep = drawing === this.view.getUint32(this.game.gDrawnCount.value, true);
     this.models.prune();
   }
 
