@@ -57,6 +57,8 @@ export type Scene = {
   skip?: Opening;
   /** Same order as the visible models, independent of the nearby roster. */
   ghosts?: string[];
+  /** Visible Visit seats keyed by their body model in this drawing. */
+  visitors?: Record<number, string>;
   /** Command range for a field portrait. No image goes back to the server. */
   hero?: [begin: number, end: number];
   /** A live X menu task, including its native pages and transitions. */

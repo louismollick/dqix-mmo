@@ -17,6 +17,12 @@ function pointer(view: DataView, at: number, size: number) {
   return p >= 0x02000000 && p + size <= 0x02400000 ? p : 0;
 }
 
+export function fieldBody(view: DataView, slot: number) {
+  const member = pointer(view, STATE + 8 + 4 * slot, 12);
+  const model = member && pointer(view, member + 8, 8);
+  return model && view.getUint32(model + 4, true);
+}
+
 function battleScene(view: DataView) {
   // The battle overlay also stays loaded outdoors. Only a running encounter has a BattleScene.
   const resources = pointer(view, STATE, 0x371c);
