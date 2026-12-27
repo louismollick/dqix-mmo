@@ -2,11 +2,12 @@ import { parseArgs } from "node:util";
 import { FRAME_MS } from "../../packages/wire/src/messages.ts";
 import type { Console } from "../../server/src/console.ts";
 import { mash } from "./mash.ts";
-import { pace, routes, start as startRoute } from "./pace.ts";
+import { pace, routes, start as startRoute, wider } from "./pace.ts";
 
 const { values } = parseArgs({
   options: {
     route: { type: "string" },
+    wide: { type: "boolean" },
     seed: { type: "string" },
     seeds: { type: "string" },
     rtt: { type: "string" },
@@ -22,7 +23,13 @@ if (![first, count, rtt, jitter].every((n) => Number.isSafeInteger(n) && n >= 0)
 let ticks = 0,
   failures = 0;
 const start = Bun.nanoseconds();
-const paced = values.route ? [values.route] : values.seed || values.seeds ? [] : routes;
+const paced = values.route
+  ? [values.route]
+  : values.seed || values.seeds
+    ? []
+    : values.wide
+      ? [...routes, ...wider]
+      : routes;
 for (const name of paced) {
   const frames = await pace(name, rtt);
   console.log(name, frames);
