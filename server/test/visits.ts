@@ -75,6 +75,7 @@ function wallet({ console: c }: Game) {
   const party = 0x020f33d8 + 0x2a04;
   const hero = word(word(0x020f33d8 + 8 + 4 * heroSlot(c.view)) + 0x150);
   const items = new Map<number, number>();
+  const held: number[] = [];
   function stacks(ids: number, counts: number, size: number) {
     for (let i = 0; i < size; i++) {
       const id = c.view.getInt16(ids + 2 * i, true);
@@ -90,12 +91,16 @@ function wallet({ console: c }: Game) {
       c.view.getUint16(gear + 0xc10 + i * 2, true),
     );
     const id = c.view.getInt16(hero + 0x454 + 2 * i, true);
-    if (id > 0 && id !== 0x5612) items.set(id, (items.get(id) ?? 0) + 1);
+    if (id > 0 && id !== 0x5612) {
+      held.push(id);
+      items.set(id, (items.get(id) ?? 0) + 1);
+    }
   }
   return {
     gold: word(party + 0xf6c),
     xp: word(hero + 0x138 + 4 * word(hero + 0x950)),
     items,
+    held,
   };
 }
 
@@ -337,7 +342,13 @@ async function run() {
             previous.gold -= buy.price;
             previous.items.set(buy.item, (previous.items.get(buy.item) ?? 0) + 1);
           }
-          assert.deepEqual(after, previous);
+          // AddItemToBag_020a095c accepts a drop at 99 but leaves the
+          // stack full. Items in the Hero's hands do not use that space.
+          for (const [id, n] of previous.items)
+            if (n > 99) previous.items.set(id, Math.min(n, 99 + after.held.filter((v) => v === id).length));
+          assert.deepEqual(after.items, previous.items);
+          assert.equal(after.gold, previous.gold);
+          assert.equal(after.xp, previous.xp);
           balances[slot] = after;
         }
         if (participants) {
