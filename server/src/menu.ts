@@ -12,7 +12,7 @@ import type {
 } from "@dqix/wire/menu";
 import { slots as categories, isTrade, lineupRows as rows, tactics } from "@dqix/wire/menu";
 import { discoveries } from "./item-sources.ts";
-import { attributes } from "./menu-attributes.ts";
+import { attributes, preview } from "./menu-attributes.ts";
 import { merchant, trade } from "./merchant.ts";
 
 export type { Menu, MenuAction, MenuRefusal, Slot } from "@dqix/wire/menu";
@@ -61,29 +61,6 @@ function restriction(mask: number) {
   if (mask & 2) return "vocation";
   if (mask & 1) return "skill";
   return mask & 0x3ff ? "choice" : null;
-}
-
-// Equip calls GetEquipStatValues with shield skill enabled. The merchant
-// uses the other mode, which includes wand skill MP instead.
-function preview(c: Console, member: number, item: number, equip = false) {
-  const at = c.game.field_preview(member, item, Number(equip));
-  if (!at) return null;
-  const half = (offset: number) => c.view.getInt16(at + offset, true);
-  const rate = (offset: number) => c.view.getFloat32(at + offset, true);
-  return {
-    attack: half(0),
-    defence: half(2),
-    deftness: half(4),
-    agility: half(6),
-    magicalMight: half(8),
-    magicalMending: half(10),
-    hp: half(12),
-    mp: half(14),
-    mpAbsorption: rate(16),
-    block: rate(20),
-    evasion: rate(24),
-    critical: rate(28),
-  };
 }
 
 // Do not leave preview calculations on the suspended game thread's stack.
@@ -280,7 +257,7 @@ function snapshot(c: Console): Menu | null {
     callToArms: !!(access & 8),
   };
   if (access === 32) {
-    const shop = merchant(c, menu, preview);
+    const shop = merchant(c, menu);
     if (!shop) return null;
     menu.shop = shop;
   }
