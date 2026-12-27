@@ -17,7 +17,7 @@ void RecordShopPurchase(unsigned char*);
 int RemoveShopSale(int category, int item, int count, int owner, int index);
 void LeaveShop(unsigned char*);
 
-// Special exchanges, discount sales and wireless visits keep the native UI.
+// Special exchanges and discount sales keep the native UI.
 static unsigned char* ordinaryShop()
 {
     if (gHost.overlays[2] != 17 || gHost.overlays[0] != 3) return nullptr;
