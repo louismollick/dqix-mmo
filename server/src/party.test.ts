@@ -329,7 +329,12 @@ withSaves(
       // Start the recording after the attack script's additional 96 ticks.
       for (let f = 0; f < 156; f++) run.frame([]);
       for (const player of run.players.values()) {
-        expect(readVitals(player)?.waiting).toBeUndefined();
+        const vitals = readVitals(player);
+        expect(vitals?.waiting).toBeUndefined();
+        // The game has already resolved passive healing for all three Heroes.
+        // Each screen still shows the starting HP until its healing animation.
+        expect(vitals?.members).toHaveLength(players.length);
+        for (const member of vitals?.members ?? []) expect(players[member.id]?.home.hp).toBe(member.hp);
         // Defend, the monster's attack and passive HP recovery. No other Hero action.
         expect(battle(player)).toEqual({
           owner: 2,
@@ -363,6 +368,7 @@ withSaves(
         const original = players[slot];
         if (!original) throw new Error("unexpected seat");
         expect(hero(player).hp).toBe(original.home.hp + 25);
+        expect(readVitals(player)?.members.find((m) => m.hero)?.hp).toBe(original.home.hp + 25);
       }
       // Seat 2 and the returning host defend. Only the returning owner can win.
       defend(run, 0, 2);
