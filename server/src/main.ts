@@ -5,6 +5,7 @@ import { FRAME_MS, STALE_CLIENT } from "@dqix/wire/messages";
 import { Encoder, type ModelDeltas } from "@dqix/wire/stream";
 import type { ServerWebSocket } from "bun";
 import { Accounts, externalDatabase, openDatabase, SESSION_SECONDS } from "./accounts.ts";
+import { Clerk } from "./clerk.ts";
 import { announcement, type MapFirst, readCollection, registry } from "./collection.ts";
 import { type Language, loadProgram, type Program } from "./console.ts";
 import { Game, resetIncompatibleGames } from "./game.ts";
@@ -53,7 +54,7 @@ export function clientEntry(html: string) {
   return /<script\b[^>]*\bsrc="(\/assets\/index-[\w-]+\.js)"/.exec(html)?.[1];
 }
 
-/** Loopback only. Public access needs the separate preview gate and a reviewed content stream. */
+/** Only a private container behind the authenticated proxy may bind beyond loopback. */
 export function start(
   program: Program,
   accounts: Accounts,
@@ -63,12 +64,15 @@ export function start(
     dictionaries?: string;
     illustration?: string;
     origin?: string;
-    login?: SignIn;
+    login?: SignIn | Clerk;
+    proxySecret?: string;
     seats?: number;
     metrics?: boolean;
   },
 ) {
-  const { site, login } = options;
+  const { site, login, proxySecret } = options;
+  if (proxySecret !== undefined && (!login || proxySecret.length < 32))
+    throw new Error("The proxy requires external sign-in and a private key");
   if (options.origin !== login?.origin) throw new Error("Authentication origin mismatch");
   if (externalDatabase(accounts.db) !== !!login) throw new Error("Wrong sign-in mode for database");
   resetIncompatibleGames(accounts.db, program.version);
@@ -95,14 +99,19 @@ export function start(
   }
 
   const server = Bun.serve<Connection>({
-    hostname: "127.0.0.1",
+    hostname: proxySecret ? "0.0.0.0" : "127.0.0.1",
     port: options.port,
     maxRequestBodySize: 512,
     async fetch(request, server) {
       const url = new URL(request.url);
       const path = url.pathname;
       const origin = options.origin ?? server.url.origin;
-      if (request.headers.get("host") !== new URL(origin).host) return error(403, "Wrong host");
+      if (
+        proxySecret
+          ? request.headers.get("x-dqix-proxy") !== proxySecret
+          : request.headers.get("host") !== new URL(origin).host
+      )
+        return error(403, "Wrong host");
       if (request.method === "GET") {
         const file = files.get(path);
         if (file)
@@ -123,13 +132,22 @@ export function start(
           }
         }
         if (path === "/api/auth") return json({ provider: login?.provider ?? null });
-        if (login && (path === "/api/sign-in" || path === "/api/callback"))
+        if (login instanceof Clerk) {
+          if (path === "/api/sign-in") return login.page();
+          if (path === "/api/sign-out" && request.headers.get("sec-fetch-site") === "same-origin")
+            return login.page();
+        } else if (login && (path === "/api/sign-in" || path === "/api/callback"))
           return login.respond(url, new Bun.CookieMap(request.headers.get("cookie") ?? ""), accounts);
         if (path === "/api/online") return json({ count: sockets.size });
       }
       if ((request.method !== "GET" || path === "/game") && request.headers.get("origin") !== origin)
         return error(403, "Wrong origin");
       const secure = origin.startsWith("https:");
+      if (login instanceof Clerk && path === "/api/callback" && request.method === "POST") {
+        const identity = await login.subject(request.headers.get("authorization") ?? "");
+        if (!identity) return error(401, "Sign-in failed");
+        return cookie(accounts.identify(identity.issuer, identity.subject), SESSION_SECONDS, secure);
+      }
       const token =
         new Bun.CookieMap(request.headers.get("cookie") ?? "").get(secure ? "__Host-session" : "session") ??
         "";
@@ -157,7 +175,9 @@ export function start(
             detach(socket);
             socket.close(4001, "Signed out");
           }
-        return cookie("", 0, secure);
+        const response = cookie("", 0, secure);
+        if (login instanceof Clerk) response.headers.set("X-Clerk-Sign-Out", "1");
+        return response;
       }
       if (path === "/api/registry" && request.method === "GET") return json(registry(accounts.db));
       if (path === "/api/heroes") {
@@ -492,7 +512,8 @@ if (import.meta.main) {
   const program = loadProgram(env.DQIX_ROM ?? "rom/dqix.nds");
   const server = start(program, accounts, {
     port: Number(env.PORT ?? 8080),
-    seats: Number(env.DQIX_SEATS ?? 8),
+    ...(env.DQIX_PROXY_SECRET !== undefined && { proxySecret: env.DQIX_PROXY_SECRET }),
+    ...(env.DQIX_SEATS !== undefined && { seats: Number(env.DQIX_SEATS) }),
     metrics: env.DQIX_METRICS === "1",
     site: env.DQIX_SITE ?? "client/dist",
     ...(env.DQIX_DICTIONARIES && { dictionaries: env.DQIX_DICTIONARIES }),

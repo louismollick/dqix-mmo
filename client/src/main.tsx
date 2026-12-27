@@ -178,6 +178,7 @@ function App() {
     const res = await session("DELETE").catch(() => null);
     setSigningOut(false);
     if (!res || (!res.ok && res.status !== 401)) return setSignOutError(true);
+    if (res.headers.has("X-Clerk-Sign-Out")) return location.assign("/api/sign-out");
     expired();
   };
   if (!rom)

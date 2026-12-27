@@ -157,3 +157,59 @@ test.skipIf(!DQIX_ROM)(
     }
   },
 );
+
+test.skipIf(!DQIX_ROM)(
+  "the private proxy accepts a Clerk login and revokes its game session on logout",
+  async () => {
+    const { Clerk } = await import("../src/clerk.ts");
+    const { generateKeyPair, SignJWT } = await import("jose");
+    const origin = "https://play.invalid";
+    const proxySecret = crypto.randomUUID();
+    const keys = await generateKeyPair("RS256");
+    const login = new Clerk(
+      origin,
+      `pk_live_${Buffer.from("clerk.play.invalid$").toString("base64url")}`,
+      async () => keys.publicKey,
+    );
+    const accounts = new Accounts(openDatabase(":memory:", "external"));
+    const site = mkdtempSync(join(tmpdir(), "external-"));
+    mkdirSync(join(site, "assets"));
+    const server = start(loadProgram(DQIX_ROM), accounts, { site, port: 0, origin, login, proxySecret });
+    try {
+      const base = `http://127.0.0.1:${server.url.port}`;
+      const headers = { origin, "X-Dqix-Proxy": proxySecret };
+      expect((await fetch(`${base}/healthz`)).status).toBe(403);
+      expect((await fetch(`${base}/healthz`, { headers })).status).toBe(204);
+      expect((await fetch(`${base}/api/session`, { method: "POST", headers })).status).toBe(403);
+      const jwt = await new SignJWT({ azp: origin, sid: "active" })
+        .setIssuer("https://clerk.play.invalid")
+        .setSubject("person")
+        .setProtectedHeader({ alg: "RS256" })
+        .setNotBefore("0s")
+        .setExpirationTime("1m")
+        .sign(keys.privateKey);
+      const auth = { ...headers, authorization: `Bearer ${jwt}` };
+      expect(
+        (
+          await fetch(`${base}/api/callback`, {
+            method: "POST",
+            headers: { ...auth, origin: "https://other.invalid" },
+          })
+        ).status,
+      ).toBe(403);
+      const response = await fetch(`${base}/api/callback`, { method: "POST", headers: auth });
+      expect(response.status).toBe(204);
+      const cookie = response.headers.get("set-cookie")?.split(";")[0] ?? "";
+      expect(cookie.startsWith("__Host-session=")).toBe(true);
+      const session = { headers: { ...headers, cookie } };
+      expect(await (await fetch(`${base}/api/heroes`, session)).json()).toEqual([]);
+      const out = await fetch(`${base}/api/session`, { ...session, method: "DELETE" });
+      expect(out.headers.get("X-Clerk-Sign-Out")).toBe("1");
+      expect((await fetch(`${base}/api/heroes`, session)).status).toBe(401);
+    } finally {
+      await server.stop();
+      accounts.db.close();
+      rmSync(site, { recursive: true });
+    }
+  },
+);

@@ -34,7 +34,7 @@ case ${1:-} in
   *) cp "$DQIX_PARTY_SAVES/t0.sav" "$stage/fixtures/" ;;
 esac
 cp -R server/src "$stage/server"
-# Fail closed on server changes. Never edit the real admission limit, game
+# Fail closed on server changes. Never edit the real game
 # clock or scheduler. Only fix the simulated RTC, not session/timeout clocks.
 patch_copy() {
   local file="$stage/server/src/$1.ts" anchor=$2 replacement=$3
@@ -51,7 +51,6 @@ patch_copy() {
   }
   mv "$file.tmp" "$file"
 }
-patch_copy online 'limit > 8)' 'limit > 100)'
 patch_copy main '      advance();' '      probe.tick(sockets, advance);'
 patch_copy main 'data.lastMessage = now;' 'data.lastMessage = now; if (message?.type === "input") probe.received.set(data.hero, message.number);'
 patch_copy main 'const firsts = commitFrame(groups, ready);' 'const advancing = performance.now(); const firsts = commitFrame(groups, ready); probe.timings.add("advance", advancing);'
