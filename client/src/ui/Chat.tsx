@@ -168,6 +168,7 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, over
         if (event.type === "notice" && event.inspection === pendingCard.current?.id)
           pendingCard.current = null;
         if (event.type === "notice" && expanded) setFeedback(event.text);
+        if (event.type === "line" && event.scope === "whisper" && !text) setPicked(undefined);
         setLines((all) => [...all.slice(-99), event]);
         if ((touch || compact) && !open && (event.type !== "line" || event.from.id !== you)) {
           setUnread((n) => n + 1);
@@ -624,7 +625,8 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, over
     if (!action || tooLong) return;
     send(action);
     setText("");
-    setPicked(undefined);
+    // Until the server echoes this whisper, the last line may point at someone else.
+    if (action.type !== "chat" || !("to" in action) || !("id" in action.to)) setPicked(undefined);
     if (!touch) input.current?.blur();
   }
   const content = expanded ? (
