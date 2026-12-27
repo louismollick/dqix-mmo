@@ -20,20 +20,20 @@ export type Player = {
   visit?: Visit;
 };
 
+export function isMenuAnswer(m: ClientMessage) {
+  return m.type === "advance" || m.type === "choose" || m.type === "pick";
+}
+
+export function isChannelRequest(m: ClientMessage) {
+  return m.type === "menu" || m.type === "submitTurn" || m.type === "battleMenu" || m.type === "flee";
+}
+
 export function isPlayerAction(m: ClientMessage) {
-  return (
-    m.type === "advance" ||
-    m.type === "choose" ||
-    m.type === "pick" ||
-    m.type === "menu" ||
-    m.type === "submitTurn" ||
-    m.type === "battleMenu" ||
-    m.type === "flee"
-  );
+  return isMenuAnswer(m) || isChannelRequest(m);
 }
 
 export function receiveAction(game: Game, data: Player, action: MenuAnswer | MenuRequest | BattleRequest) {
-  if (action.type === "advance" || action.type === "choose" || action.type === "pick") {
+  if (isMenuAnswer(action)) {
     const reply = data.conversation.submit(game.console, action);
     if (!reply && action.type !== "pick") data.controls.release();
     return reply;

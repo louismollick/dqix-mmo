@@ -18,7 +18,15 @@ import { Controls, parseMessage } from "./input.ts";
 import { MenuChannel } from "./menu-channel.ts";
 import { Online } from "./online.ts";
 import { Outfits } from "./outfits.ts";
-import { commitPlayer, nextInput, type Player, publishPlayer, receiveAction } from "./player.ts";
+import {
+  commitPlayer,
+  isChannelRequest,
+  isMenuAnswer,
+  nextInput,
+  type Player,
+  publishPlayer,
+  receiveAction,
+} from "./player.ts";
 import { summarize } from "./save.ts";
 import { restock, shopWeek } from "./shop.ts";
 import { identityProvider, type SignIn, sessionCookie } from "./signin.ts";
@@ -381,12 +389,17 @@ export function start(
             }
           };
           if (!data.drawingLook) void showLooks(data);
-        } else if (
-          message.type === "menu" ||
-          message.type === "submitTurn" ||
-          message.type === "flee" ||
-          message.type === "battleMenu"
-        ) {
+        } else if (message.type === "invalidAction") {
+          socket.send(
+            JSON.stringify({ type: "actionReply", id: message.id, reason: "invalid" } satisfies ActionReply),
+          );
+        } else if (isMenuAnswer(message)) {
+          const reply =
+            data.game && !data.skipping && !data.creating
+              ? receiveAction(data.game, data, message)
+              : ({ type: "actionReply", id: message.id, reason: "stale" } satisfies ActionReply);
+          if (reply) socket.send(JSON.stringify(reply));
+        } else if (isChannelRequest(message)) {
           try {
             if (!data.menus || data.creating || data.skipping) {
               // A retry can arrive while the Hero is still loading.
@@ -402,16 +415,6 @@ export function start(
             if (data.game) online.stop([data.game], e);
             else socket.close(4003, "Could not read receipt");
           }
-        } else if (message.type === "invalidAction") {
-          socket.send(
-            JSON.stringify({ type: "actionReply", id: message.id, reason: "invalid" } satisfies ActionReply),
-          );
-        } else if (message.type === "pick" || message.type === "advance" || message.type === "choose") {
-          const reply =
-            data.game && !data.skipping && !data.creating
-              ? receiveAction(data.game, data, message)
-              : ({ type: "actionReply", id: message.id, reason: "stale" } satisfies ActionReply);
-          if (reply) socket.send(JSON.stringify(reply));
         } else if (message.type === "createHero") {
           const game = data.game;
           const active = () => sockets.get(data.hero) === socket && data.game === game;
