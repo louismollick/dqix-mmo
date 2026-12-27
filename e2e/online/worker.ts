@@ -85,8 +85,6 @@ Object.assign(globalThis, {
       return "data:";
     }
   },
-  // No wall-clock heartbeats in a simulated connection.
-  setInterval: () => 0,
 });
 Object.defineProperty(globalThis, "onmessage", { writable: true });
 await import("../../client/src/game/worker.ts");
@@ -100,6 +98,16 @@ export async function connect(receive: (s: string) => void, delay: () => number,
   // WebSocket preserves order, even when a later send has less delay.
   const due = (queue: { at: number }[]) => Math.max(queue.at(-1)?.at ?? 0, now + delay());
   let socket: Socket | undefined;
+  let timer: { run: () => void; period: number; due: number } | undefined;
+  const closed: number[] = [];
+  // A sleeping phone can wake to one overdue callback before socket events.
+  function advance(ms: number) {
+    now += ms;
+    if (timer && timer.due <= now) {
+      timer.due = now + timer.period;
+      timer.run();
+    }
+  }
   class Socket {
     static OPEN = 1;
     readyState = 1;
@@ -109,7 +117,9 @@ export async function connect(receive: (s: string) => void, delay: () => number,
       socket = this;
     }
     send(data: string) {
-      up.push({ at: due(up), data });
+      // Heartbeats only refresh the server’s expiry. Keep their timing
+      // independent of the seeded sequence of input and picture delays.
+      if (data !== '{"type":"heartbeat"}') up.push({ at: due(up), data });
     }
     close(code: number, reason: string) {
       throw Error(`Closed ${code}: ${reason}`);
@@ -118,12 +128,19 @@ export async function connect(receive: (s: string) => void, delay: () => number,
   performance.now = () => now;
   Object.assign(globalThis, {
     WebSocket: Socket,
+    setInterval(run: () => void, period: number) {
+      timer = { run, period, due: now + period };
+      return 1;
+    },
+    clearInterval() {
+      timer = undefined;
+    },
     requestAnimationFrame: (f: FrameRequestCallback) => {
       draw = f;
       return 1;
     },
     postMessage: (m: ToPage | { type: "answers"; actions: MenuAnswer[] }) => {
-      if (m.type === "closed") throw Error(m.reason);
+      if (m.type === "closed") closed.push(m.code);
       if (m.type === "layout") layout = m;
       if (m.type === "answers") answers.splice(0, answers.length, ...m.actions);
     },
@@ -152,8 +169,11 @@ export async function connect(receive: (s: string) => void, delay: () => number,
     send(data: string | Uint8Array) {
       down.push({ at: due(down), data: typeof data === "string" ? data : Uint8Array.from(data).buffer });
     },
+    advance,
+    closed,
     tick(ms: number) {
-      now += ms;
+      advance(ms);
+      if (closed.length) throw Error(`Closed: ${closed}`);
       while (up[0] && up[0].at <= now) {
         receive(up[0].data);
         up.shift();

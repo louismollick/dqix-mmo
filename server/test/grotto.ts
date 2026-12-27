@@ -26,7 +26,8 @@ function warp(save: Uint8Array, map: number, x: number, y: number, z: number) {
   const slot = copy.subarray(SLOT);
   slot[20] = 1;
   slot.writeUInt32LE(Bun.hash.crc32(slot.subarray(20, 36)), 16);
-  slot.writeUInt16LE(map, 11476);
+  // Only move the quick save. The game still needs the church at +11476
+  // to revive the party after losing the fight.
   slot.writeUInt16LE(map, 27104);
   slot.writeUInt16LE(0, 27106);
   slot.writeInt32LE(x, 27108);
