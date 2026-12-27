@@ -339,7 +339,11 @@ export function parseMessage(
       value.stage === "descent")
   )
     return { type: "skip", stage: value.stage };
-  if (value.type === "heartbeat") return { type: "heartbeat" };
+  if (value.type === "heartbeat") {
+    if (!("held" in value)) return { type: "heartbeat" };
+    if (value.held === true) return { type: "heartbeat", held: true };
+    return;
+  }
   if (value.type === "listen") return { type: "listen" };
   if (
     value.type !== "input" ||

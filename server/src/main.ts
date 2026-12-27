@@ -57,6 +57,7 @@ type Connection = Player & {
   credit: number;
   listen: boolean;
   lastMessage: number;
+  lastInput: number;
   allowance: number;
 };
 export type Socket = ServerWebSocket<Connection>;
@@ -268,6 +269,7 @@ export function start(
           innTick: innPhase,
           listen: true,
           lastMessage: Date.now(),
+          lastInput: 0,
           allowance: 120,
           lastSocial: Date.now(),
           credit: 6,
@@ -369,6 +371,9 @@ export function start(
         const now = Date.now();
         data.allowance = Math.min(120, data.allowance + (now - data.lastMessage) * 0.12) - 1;
         data.lastMessage = now;
+        // The worker can keep the socket alive while the page has stopped sampling controls.
+        if (message?.type === "input" || (message?.type === "heartbeat" && message.held))
+          data.lastInput = now;
         if (
           data.allowance < 0 ||
           (message?.type === "input" && !data.creating && !data.controls.queue(message, data.skipping))
@@ -589,7 +594,7 @@ export function start(
       }
       if (!data.game || data.skipping || data.creating) continue;
       // A lost release must not keep walking until the socket expires.
-      data.controls.silent = now - data.lastMessage > 3 * HOLD_MS && !data.controls.idle;
+      data.controls.silent = now - data.lastInput > 3 * HOLD_MS && !data.controls.idle;
       if (data.wantsMenus && !data.menus) {
         data.menus = new MenuChannel(data.game, (message) => {
           if (socket.send(JSON.stringify(message), true) === 0) throw Error("Dropped menu state");
