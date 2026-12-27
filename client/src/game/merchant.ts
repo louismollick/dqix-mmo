@@ -616,9 +616,13 @@ export class Shop {
       this.press = (keys, point) => {
         if (keys & 2) return back();
         if (point) {
-          if (point.x < 136 || point.x >= 248 || point.y < 16 || point.y >= 112) return back();
-          if (point.y >= 88 && point.x >= 192) return back();
-          keys = point.y >= 64 ? 1 : point.y < 46 ? 64 : 128;
+          const { x, y } = point;
+          if (y >= 93 && y <= 110 && x >= 136 && x < 248) {
+            if (x >= 192) return back();
+            keys = 1;
+          } else if (x >= 148 && x <= 167 && y >= 36 && y <= 45) keys = 64;
+          else if (x >= 148 && x <= 167 && y >= 48 && y <= 57) keys = 128;
+          else return;
         }
         if (keys & 0x401) {
           this.sound(324);
