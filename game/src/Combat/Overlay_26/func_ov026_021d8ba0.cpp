@@ -491,7 +491,7 @@ extern "C" BattleScene_ov000_02160da0* BattleCommandScene() {
 }
 
 // All consoles must agree on the turn, encounter, owner and missing commands.
-// Stay out of story fights, parties with companions, joins, special menus and flight.
+// Stay out of story fights, parties with companions, joins and special menus.
 extern "C" unsigned long long party_pending(unsigned int players) {
     auto* scene = BattleCommandScene();
     if (!scene) return 0;
@@ -504,7 +504,7 @@ extern "C" unsigned long long party_pending(unsigned int players) {
     for (int i = 0; i < 4; i++) {
         if (!(players & (1 << i))) continue;
         auto* panel = FindPartyMemberPanel_ov026_021dae60((Struct_ov026_021d8ba0_4*)scene->unknown_3760_, i);
-        if (!panel || panel->commandType_1c_ == 6) return 0;
+        if (!panel) return 0;
         if (!scene->isMemberInputDone_54f4_[i]) pending |= 1 << i;
     }
     unsigned int owner = setup->unknown_2a_;
