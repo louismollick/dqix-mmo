@@ -108,6 +108,8 @@ function Button({ b, className, children }: { b: DsButton; className: string; ch
       onPointerDown={(e) => {
         e.preventDefault();
         e.currentTarget.setPointerCapture(e.pointerId);
+        // A primary touch starts a new gesture, even after a lost release.
+        if (e.isPrimary && e.pointerType === "touch") fingers.current.clear();
         fingers.current.add(e.pointerId);
         if (fingers.current.size > 1) return;
         touchPad.press(bit);
