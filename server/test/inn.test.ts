@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ArtReader } from "@dqix/wire/art";
 import { Decoder, Encoder } from "@dqix/wire/stream";
+import { member, strings } from "../../client/src/game/menu-data.ts";
 import { Geometry } from "../../client/src/render/geometry.ts";
 import { Accounts, openDatabase } from "../src/accounts.ts";
 import { BUTTONS, Console, type Language, loadProgram, type Program } from "../src/console.ts";
@@ -174,6 +175,14 @@ withInn(
   },
   15000,
 );
+
+withInn("all five inn translations use the same numbered rows for reception", () => {
+  const { rom } = loadProgram(DQIX_ROM);
+  for (let index = 0; index < 5; index++) {
+    const choices = strings(member(rom, "data/bin/menu/str_rkm.gp2", [index], 1))(0x5c);
+    expect(choices.match(/<N=\d+>/g)).toEqual(["<N=0>", "<N=1>", "<N=2>", "<N=3>"]);
+  }
+});
 
 withInn(
   "Erinn's guestbook can reconnect over the inn and release its background on exit",
