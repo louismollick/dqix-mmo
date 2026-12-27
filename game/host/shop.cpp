@@ -17,16 +17,28 @@ void RecordShopPurchase(unsigned char*);
 int RemoveShopSale(int category, int item, int count, int owner, int index);
 void LeaveShop(unsigned char*);
 
-// Only an ordinary, fully loaded merchant awaiting Buy/Sell/Cancel.
 // Special exchanges, discount sales and wireless visits keep the native UI.
-extern "C" unsigned char* shop_root()
+static unsigned char* ordinaryShop()
 {
     if (gHost.overlays[2] != 17 || gHost.overlays[0] != 3) return nullptr;
     auto* s = gShopMenu_ov017_021d840c;
-    if (!s || s[0x103e] != 1 || s[0x103f] != 1 || *(short*)(s + 0x1036) != -1
-        || *(void**)(s + 0xff8) != s + 0x1004 || *(short*)(s + 0x86c) != 100
+    if (!s || s[0x103e] != 1 || s[0x103f] > 1 || *(short*)(s + 0x1036) != -1
+        || *(short*)(s + 0x86c) != 100
         || s[0x870] > 5 || !s[0x835] || s[0x835] > 18 || *(short*)(s + 0x86e) < 1
         || *(short*)(s + 0x86e) > 5) return nullptr;
+    return s;
+}
+
+// The greeting ends a few ticks before Buy/Sell/Cancel accepts input.
+extern "C" int shop_greeting()
+{
+    return ordinaryShop() != nullptr;
+}
+
+extern "C" unsigned char* shop_root()
+{
+    auto* s = ordinaryShop();
+    if (!s || s[0x103f] != 1 || *(void**)(s + 0xff8) != s + 0x1004) return nullptr;
     return s;
 }
 

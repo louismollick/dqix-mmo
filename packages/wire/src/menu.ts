@@ -66,8 +66,6 @@ export type Stock = {
   item: number;
   price: number;
   capacity: number;
-  count: number;
-  worn: number;
   slot: Slot | null;
   vocations: number;
   choices: { member: number; refusal: MenuRefusal | null; preview: Preview | null; award: boolean }[];
@@ -182,6 +180,9 @@ export type MenuRequest = {
   revision: string;
   action: MenuAction | { kind: "openMenu" } | { kind: "closeMenu" };
 };
+export function isTrade(action: MenuRequest["action"]): action is Trade {
+  return action.kind === "buy" || action.kind === "sell" || action.kind === "leaveShop";
+}
 export type MenuState = {
   revision: string;
   language: number;

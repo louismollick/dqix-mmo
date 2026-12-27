@@ -398,6 +398,7 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
       "--export=party_recap",
       "--export=party_suspend",
       "--export=party_record",
+      "--export=shop_greeting",
       "--export=shop_root",
       "--export=shop_item",
       "--export=shop_price",

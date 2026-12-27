@@ -26,9 +26,6 @@ export function merchant(
     const category = view.getUint8(entry + 8) & 15;
     if (category > 8) return null;
     const slot = categories[category] ?? null;
-    const bag = slot ? menu.wardrobe[category]?.stacks : menu.bag;
-    const count = bag?.find((v) => v.item === item)?.count ?? 0;
-    const worn = menu.members.filter((m) => m.equipment.some((e) => e.item === item)).length;
     const choices = slot
       ? menu.members.map((m) => {
           const current = m.equipment.find((e) => e.slot === slot);
@@ -46,8 +43,6 @@ export function merchant(
       item,
       price: game.shop_price(entry),
       capacity: game.shop_capacity(entry),
-      count,
-      worn,
       slot,
       choices,
       vocations: slot ? game.field_vocations(item) : 0,

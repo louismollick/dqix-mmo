@@ -362,7 +362,7 @@ test.skipIf(!shopFixture || !DQIX_ROM)(
       }
       for (let i = 0; i < 18; i++) game.advance(idle);
       const tab = connect(game);
-      const { gold, shop } = tab.state().menu;
+      const { gold, shop, bag } = tab.state().menu;
       const row = shop?.stock[0];
       if (!row) throw Error("Missing stock");
       const action: MenuRequest["action"] = {
@@ -403,7 +403,8 @@ test.skipIf(!shopFixture || !DQIX_ROM)(
       const result = other.act(next);
       expect(result.reason).toBeUndefined();
       expect(result.state?.menu.gold).toBe(gold - row.price * 2);
-      expect(result.state?.menu.shop?.stock[0]?.count).toBe(row.count + 2);
+      const before = bag.find((stack) => stack.item === row.item)?.count ?? 0;
+      expect(result.state?.menu.bag.find((stack) => stack.item === row.item)?.count).toBe(before + 2);
       expect(other.act(next)).toEqual(result);
       // An upgrade before leaving the shop rolls both sides back to the portable save.
       db.exec("SAVEPOINT in_shop");
@@ -412,8 +413,10 @@ test.skipIf(!shopFixture || !DQIX_ROM)(
       expect(accounts.hero(account.id, hero)?.save).toEqual(readFileSync(join(dir, "input.sav")));
       db.exec("ROLLBACK TO in_shop; RELEASE in_shop");
       expect(other.act(request(other.state(), { kind: "leaveShop" })).reason).toBeUndefined();
-      for (let i = 0; i < 360 && (resumed.receipts.dirty() || !mayOpen(resumed.console)); i++)
+      for (let i = 0; i < 360 && !mayOpen(resumed.console); i++)
         resumed.advance({ buttons: i % 60 < 3 ? BUTTONS.b : 0 });
+      expect(mayOpen(resumed.console)).toBeTrue();
+      for (let i = 0; i < 360 && resumed.receipts.dirty(); i++) resumed.advance(idle);
       expect(resumed.receipts.dirty()).toBeFalse();
       resetIncompatibleGames(db, "another build");
       const upgraded = await open();

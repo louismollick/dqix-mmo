@@ -1,4 +1,4 @@
-import type { MenuRequest, MenuState, MenuUpdate } from "@dqix/wire/menu";
+import { isTrade, type MenuRequest, type MenuState, type MenuUpdate } from "@dqix/wire/menu";
 import type { ActionReply } from "@dqix/wire/messages";
 import type { Input } from "./console.ts";
 import type { Game } from "./game.ts";
@@ -81,8 +81,7 @@ export class MenuChannel {
       (!this.#state ||
         room !== this.#room ||
         (!opening && !closing && (revision !== this.#state.revision || this.changed(room))) ||
-        !!this.#state.menu.shop !==
-          (action.kind === "buy" || action.kind === "sell" || action.kind === "leaveShop") ||
+        !!this.#state.menu.shop !== isTrade(action) ||
         this.#state.open === opening);
     this.#started = true;
     const interrupted = !first && c.fieldMenu?.waiting && room !== this.#room;

@@ -265,6 +265,10 @@ function read(c: Console, frame: number, revision: (page: number) => string): Di
         position: pos - first,
         limit: Math.min(limit, glyphs.length),
         waiting: state !== 5,
+        ...(state !== 5 &&
+          page.end === "script" &&
+          !c.receiveParty &&
+          c.game.shop_greeting() && { shopGreeting: true }),
         ahead: stop === "next" ? following(c, w, revision, speaker) : [],
         ...(prompt && { prompt }),
       };

@@ -86,7 +86,8 @@ export class BrowserMenu {
   #message = "";
   #native = false;
   #closingUntil = 0;
-  #deferredX = false;
+  #greeting = "";
+  #deferred = 0;
   #press: (buttons: number, point?: Point, repeat?: boolean) => void = () => {};
   readonly looks: MenuLooks;
   actor: DisplayGhost | undefined;
@@ -135,7 +136,7 @@ export class BrowserMenu {
     if (!this.active) this.#submit({ kind: "closeMenu" });
   }
   close() {
-    this.#deferredX = false;
+    this.#deferred = this.#closingUntil = 0;
     if (!this.active || this.#shop) return;
     this.#message = "";
     this.#stack = [];
@@ -228,19 +229,30 @@ export class BrowserMenu {
       this.#message = "";
       if (!state) this.#queue = [];
     }
-    if (state && this.#deferredX) {
-      this.#deferredX = false;
-      if (!state.open && performance.now() < this.#closingUntil) this.#open();
-    }
+    const key = state && performance.now() < this.#closingUntil ? this.#deferred : 0;
+    if (state) this.#deferred = this.#closingUntil = 0;
+    if (key === xButton && !state?.open && !this.#greeting) this.#open();
     this.#flush();
     this.#render();
+    if (key && this.#shop && this.#greeting) {
+      this.sound(324);
+      this.#shop.press(key);
+      this.#render();
+    }
   }
-  // An answered page can disappear before the server offers field controls.
-  closingDialogue(now: number) {
+  // Bridge the last line to the next menu. Repeated frames of one
+  // merchant greeting must never extend the wait if no shop follows.
+  closingDialogue(now: number, greeting = "") {
+    if (greeting && (greeting === this.#greeting || this.#shop)) return;
+    if (greeting !== this.#greeting || now >= this.#closingUntil) this.#deferred = 0;
+    this.#greeting = greeting;
     this.#closingUntil = now + 400;
   }
+  get #waitingForShop() {
+    return !!this.#greeting && !this.#state && performance.now() < this.#closingUntil;
+  }
   get ownsInput() {
-    return !this.#native && (this.active || !!this.#pending);
+    return !this.#native && (this.active || !!this.#pending || this.#waitingForShop);
   }
   #open() {
     this.buttons.beginMenu();
@@ -264,11 +276,11 @@ export class BrowserMenu {
     this.#repeat = now + 1000 / 6;
     const page = this.page;
     if (!page) return;
-    const before = this.#index(page);
+    const before = this.#shop?.cursor ?? this.#index(page);
     this.#press(key, undefined, true);
-    const after = this.#index(page);
+    const after = this.#shop?.cursor ?? this.#index(page);
     // Initial presses wrap. Repeats stop at either end of a list.
-    if (key & 192 && (key & 128 ? after < before : after > before)) {
+    if (!this.#shop && key & 192 && (key & 128 ? after < before : after > before)) {
       this.#rows[page] = before;
       return;
     }
@@ -284,12 +296,16 @@ export class BrowserMenu {
     )
       return true;
     if (!this.active) {
+      if (this.#waitingForShop) {
+        this.#deferred ||= pressed & (accept | back | xButton);
+        return true;
+      }
       if (!this.#state && pressed & xButton && performance.now() < this.#closingUntil) {
-        this.#deferredX = true;
+        this.#deferred = xButton;
         this.buttons.beginMenu();
         return true;
       }
-      if (pressed & back) this.#deferredX = false;
+      if (pressed & back) this.#deferred = 0;
       if (!this.#state || !(pressed & xButton || (tapped && tapped.x >= 210 && tapped.y <= 42)))
         return !!this.#pending;
       this.#open();

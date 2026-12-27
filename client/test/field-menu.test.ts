@@ -247,19 +247,18 @@ test.skipIf(!path)(
     const rom = new Rom((at, length) => bytes.subarray(at, at + length));
     const glyphs = readGlyphs(rom.file("data/pack_lv5/fi_s7.bin"), rom.file("data/pack_lv5/fd_s7.bin"));
     const sent: MenuRequest[] = [];
+    const sounds: number[] = [];
     const ui = new BrowserMenu(
       rom,
       { family: "Test", weight: 600, glyphs },
       (m) => sent.push(m),
-      () => {},
+      (sound) => sounds.push(sound),
     );
     const stock = Array.from({ length: 8 }, (_, i) => ({
       item: 22000 + i,
       price: 8,
-      count: 0,
       capacity: 99,
       slot: null,
-      worn: 0,
       vocations: 0,
       choices: [],
     }));
@@ -299,13 +298,28 @@ test.skipIf(!path)(
       right = 16,
       x = 1024,
       l = 512;
+    const now = performance.now();
+    ui.closingDialogue(now - 1000, "missing");
+    ui.closingDialogue(now, "missing");
+    ui.buttons.change(a);
+    expect(ui.input()).toBeFalse();
+    hold(0);
+    ui.closingDialogue(now, "ordinary");
+    expect(ui.ownsInput).toBeTrue();
+    press(a, b); // Only the first press is buffered.
+    show();
+    expect(sent).toHaveLength(0);
+    expect(ui.hideMessage).toBeTrue();
     show();
     press(l, x, a, up, right); // L is ignored here. Next page starts on its first row.
+    press(down, right);
     hold(down);
-    const now = performance.now();
-    for (let i = 0; i < 4; i++) ui.frame(now + 400 + i * 170, false);
+    sounds.length = 0;
+    const start = performance.now();
+    for (let i = 0; i < 6; i++) ui.frame(start + 400 + i * 170, false);
     hold(0);
-    press(a, left, right, up, a, b, a); // Declining the offer returns to stock.
+    expect(sounds).toEqual([428, 428, 428, 428]);
+    press(right, down, a, left, right, up, a, b, a); // Declining the offer returns to stock.
     expect(sent).toHaveLength(0);
     press(a, left, a, l, down, a); // L accepts Yes. Left selects the affordable maximum.
     expect(sent.map((m) => m.action)).toEqual([
@@ -314,10 +328,19 @@ test.skipIf(!path)(
     const request = sent.pop();
     if (!request) throw Error("No purchase");
     ui.receive({ type: "actionReply", id: request.id, reason: "stale", state: null });
+    ui.closingDialogue(performance.now(), "next");
+    press(b);
+    show();
+    const leave = sent.pop();
+    expect(leave?.action.kind).toBe("leaveShop");
+    if (!leave) throw Error("No exit");
+    ui.receive({ type: "actionReply", id: leave.id, state: null });
     show();
     press(down, a, a, a, up, a, a); // Bag, last copy
     expect(sent).toHaveLength(0);
+    expect(ui.info).toBeDefined();
     press(a);
+    expect(ui.info).toBeDefined();
     expect(sent).toHaveLength(0);
     press(a);
     expect(sent.map((m) => m.action)).toEqual([

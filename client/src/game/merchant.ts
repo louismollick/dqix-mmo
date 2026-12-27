@@ -61,6 +61,10 @@ export class Shop {
     this.#message = shopText(rom, language, script, data);
     this.#speech = new Panel(rom, face, 1);
   }
+  get cursor() {
+    if (this.#prompt) return this.#yes;
+    return this.#page === "quantity" ? this.#count : (this.#rows[this.#page] ?? 0);
+  }
   get greeting() {
     return !this.#prompt && !this.#return && (this.#page === "root" || this.#page === "sell");
   }
@@ -87,29 +91,14 @@ export class Shop {
       done?.();
     }
   }
-  draw(menu: Menu, shop: Merchant, p: Panel, other: Panel) {
+  private actions(menu: Menu, shop: Merchant, listPage: Page) {
     const { members, gold } = menu;
-    const { label, say } = this.#message,
-      d = this.data,
-      page = this.#page;
-    const row = (name: Page) => this.#rows[name] ?? 0;
-    const hero = members[0],
-      owner = members[row("owners")];
-    const slot = slots[row("categories")];
-    const gear = menu.wardrobe.find((g) => g.slot === slot)?.stacks ?? [];
-    const items = owner?.held ?? menu.bag;
-    const listPage =
-      page === "quantity"
-        ? this.#offer?.row
-          ? "stock"
-          : this.#offer?.source?.member === "wardrobe"
-            ? "gear"
-            : "items"
-        : page;
-    const selection = shop.stock[row("stock")];
-    const price = this.#offer?.price ?? 0;
+    const { say } = this.#message;
+    const page = this.#page,
+      hero = members[0];
     const next = (page: Page) => {
       if (this.#stage === "paid") this.#stage = "quote";
+      if (page === "wear" || page === "recipient" || page === "owners") this.#rows[page] = 0;
       this.#page = page;
     };
     const prompt = (
@@ -150,7 +139,7 @@ export class Shop {
       const member = members.find((m) => m.id === recipient);
       const held = member?.held.length ?? 0,
         overflow = held + this.#count > 8;
-      const bagFull = offer.row.count === 99;
+      const inBag = menu.bag.find((e) => e.item === offer.item)?.count ?? 0;
       const last = members.find((m) => m.id === this.#equip.at(-1));
       const message = offer.row.slot
         ? last
@@ -160,7 +149,7 @@ export class Shop {
           : 9
         : member
           ? overflow
-            ? bagFull
+            ? inBag === 99
               ? 34
               : member.held.some((h) => h.item === offer.item)
                 ? 33
@@ -168,7 +157,7 @@ export class Shop {
             : member.hp
               ? 23
               : 45
-          : offer.row.count + this.#count > 99
+          : inBag + this.#count > 99
             ? 55
             : 24;
       this.#result = () =>
@@ -199,7 +188,6 @@ export class Shop {
       }
       const apply = () => {
         this.#equip.push(member.id);
-        this.#rows.wear = 0;
         if (this.#equip.length >= this.#count || members.length === 1) return buy("bag");
         prompt(8, () => prompt(29, (ok) => (ok ? next("wear") : buy("bag")), true), false, member);
       };
@@ -216,11 +204,7 @@ export class Shop {
           (ok) => {
             if (!ok) return tell(47, "stock");
             this.#stage = "confirmed";
-            if (!offer.row?.slot) {
-              this.#rows.recipient = 0;
-              next("recipient");
-              return;
-            }
+            if (!offer.row?.slot) return next("recipient");
             if (members.length === 1 && offer.row.choices[0]?.refusal === "vocation") return buy("bag");
             prompt(
               3,
@@ -282,6 +266,30 @@ export class Shop {
         source,
       });
     };
+    return { next, tell, leave, back, buy, wear, confirm, choose, sell };
+  }
+  draw(menu: Menu, shop: Merchant, p: Panel, other: Panel) {
+    const { members, gold } = menu;
+    const { label, say } = this.#message,
+      d = this.data,
+      page = this.#page;
+    const row = (name: Page) => this.#rows[name] ?? 0;
+    const hero = members[0],
+      owner = members[row("owners")];
+    const slot = slots[row("categories")];
+    const gear = menu.wardrobe.find((g) => g.slot === slot)?.stacks ?? [];
+    const items = owner?.held ?? menu.bag;
+    const listPage =
+      page === "quantity"
+        ? this.#offer?.row
+          ? "stock"
+          : this.#offer?.source?.member === "wardrobe"
+            ? "gear"
+            : "items"
+        : page;
+    const selection = shop.stock[row("stock")];
+    const price = this.#offer?.price ?? 0;
+    const { next, tell, leave, back, buy, wear, confirm, choose, sell } = this.actions(menu, shop, listPage);
     const drawText = (words: string[]) => {
       p.window(2, 116, 252, 74);
       p.picture.letters.push(...this.#speech.speech(words, 126));
@@ -356,13 +364,21 @@ export class Shop {
       );
       p.list(x, y, w, labels, index, title, step, page !== name || !!this.#prompt);
     };
-    const arrow = (start: number, n: number, size: number, x: number, w: number, y: number) => {
+    const arrow = (
+      start: number,
+      n: number,
+      size: number,
+      x: number,
+      w: number,
+      y: number,
+      header = false,
+    ) => {
       if (n <= size) return;
       for (let i = 0; i < 7; i++) {
         p.rect(x + 10 - i, y - 3 + i, i + 1, 1, 0x3e3e3e);
         p.rect(x + w - 11, y - 3 + i, i + 1, 1, 0x3e3e3e);
       }
-      p.text(x + w / 2 - 9, y - 5, `${1 + start / size}/${Math.ceil(n / size)}`);
+      if (!header) p.text(x + w / 2 - 9, y - 5, `${1 + start / size}/${Math.ceil(n / size)}`);
     };
     this.press = () => {};
     const pending = this.#stage === "confirmed";
@@ -391,12 +407,18 @@ export class Shop {
       const rowItem = this.#offer?.row && this.#prompt ? this.#offer.row : selection;
       const wearer = page === "wear" && !this.#prompt ? members[row("wear")] : undefined;
       if (rowItem && hero) {
+        const choice = rowItem.choices.find((c) => c.member === wearer?.id);
+        const wearing =
+          wearer &&
+          (this.#equip.includes(wearer.id) || wearer.equipment.some((e) => e.item === rowItem.item));
+        const current =
+          wearing && choice?.preview ? { ...wearer, total: { ...wearer.total, ...choice.preview } } : wearer;
         info = description(
           other,
           d,
           rowItem.item,
-          rowItem.slot ? (wearer ?? hero) : undefined,
-          rowItem.choices.find((c) => c.member === wearer?.id),
+          rowItem.slot ? (current ?? hero) : undefined,
+          wearing ? undefined : choice,
           rowItem.vocations,
           wearer ? undefined : "shop",
         );
@@ -420,7 +442,7 @@ export class Shop {
           });
           p.cursor(6, 22 + 14 * (index - start), page === "quantity");
           arrow(start, shop.stock.length, 6, 8, 240, 112);
-          this.comparison(p, members, rowItem);
+          this.comparison(p, menu, rowItem);
         }
       }
       if (!this.#prompt && (page === "wear" || page === "recipient")) {
@@ -429,9 +451,9 @@ export class Shop {
         list(
           page,
           names,
-          184,
-          16,
-          70,
+          page === "wear" ? 144 : 184,
+          page === "wear" ? 24 : 16,
+          page === "wear" ? 80 : 70,
           14,
           (i) => {
             const m = members[i];
@@ -442,15 +464,26 @@ export class Shop {
         );
         if (page === "recipient") drawText(linesOf(say(21, 0, 1, 0, members)[0] ?? "", this.#speech));
         else if (selection && wearer) {
-          p.window(8, 16, 136, 160);
+          p.window(8, 24, 136, 160);
           slots.forEach((slot, i) => {
             const item =
               slot === selection.slot && this.#equip.includes(wearer.id)
                 ? selection.item
                 : wearer.equipment.find((e) => e.slot === slot)?.item;
-            const y = 28 + i * 18;
-            p.icon("data/ani/spr_eq.pac", 22, y + 4, 0.8, 7 + i);
-            p.text(32, y, item ? d.item(item) : label(18), 106);
+            const y = 35 + i * 18;
+            const tile = [d.shopSprites === 3 ? 124 : 120, 72, 84, 76, 88, 80, 92, 96][i];
+            if (tile)
+              p.obj(
+                "data/ani/obj_shop.gp2",
+                d.shopSprites,
+                tile,
+                6,
+                i === 0 || i === 6 ? 14 : 16,
+                i === 0 || i === 6 ? y : y + 2,
+                16,
+                16,
+              );
+            p.text(28, y + 4, item ? d.item(item) : label(18), 110);
           });
           this.gearComparison(p, [wearer], selection);
         }
@@ -462,7 +495,7 @@ export class Shop {
       const size = isGear ? 5 : 8;
       const name = isGear ? "gear" : "items";
       const current = entries[row(name)];
-      if (current && listPage === name && !this.#prompt) {
+      if (current && listPage === name && !this.readingReceipt) {
         info = description(
           other,
           d,
@@ -493,7 +526,10 @@ export class Shop {
             isGear ? label(23) : label(17),
           );
         }
-        const { index, start } = chooseRow(name, entries.length, size, 8, 37, 176, 14, (i) => {
+        const bag = !isGear && !owner && listPage === "items";
+        const width = bag ? 240 : 176,
+          step = bag ? 16 : 14;
+        const { index, start } = chooseRow(name, entries.length, size, 8, 37, width, step, (i) => {
           const entry = entries[i];
           if (!entry) return;
           const { item } = entry;
@@ -507,23 +543,27 @@ export class Shop {
                 : { member: "bag", item },
           );
         });
-        p.window(8, 16, 176, listPage === "gear" ? 104 : 160);
+        p.window(8, 16, width, listPage === "gear" ? 104 : 160);
         if (listPage === "gear" && current && "choices" in current) this.gearComparison(p, members, current);
-        p.text(21, 20, title);
-        p.rect(10, 32, 172, 1, 0x353535);
+        p.text(bag ? 27 : 21, 20, title);
+        if (bag) p.text(211, 20, `${1 + start / size}/${Math.ceil(entries.length / size)}`);
+        p.rect(10, 32, width - 4, 1, 0x353535);
         if (!entries.length) {
           for (const [i, line] of [label(44), label(45)].entries())
             p.text(96 - p.width(line) / 2, 94 + i * 13, line, 160);
         }
         entries.slice(start, start + size).forEach((e, i) => {
-          const y = 38 + 14 * i,
+          const y = (bag ? 40 : 38) + step * i,
             sale = shop.sales[e.item];
-          p.text(19, y, d.item(e.item), 94);
-          if ("count" in e) p.number(129, y, e.count);
+          p.text(19, y, d.item(e.item), bag ? 119 : 94);
+          if ("count" in e) {
+            if (bag) p.text(207, y, "×");
+            p.number(bag ? 224 : 129, y, e.count);
+          }
           p.number(178, y, sale ? String(sale.price) + label(3) : label(33));
         });
-        if (listPage === name) p.cursor(7, 38 + 14 * (index - start), page === "quantity");
-        arrow(start, entries.length, size, 8, 176, isGear ? 112 : 163);
+        if (listPage === name) p.cursor(7, (bag ? 40 : 38) + step * (index - start), page === "quantity");
+        arrow(start, entries.length, size, 8, width, bag ? 25 : isGear ? 112 : 163, bag);
       }
     }
     const promptState = this.#prompt;
@@ -583,7 +623,8 @@ export class Shop {
     if (this.#result) this.press = () => {};
     return info;
   }
-  private comparison(p: Panel, members: Member[], stock: Stock) {
+  private comparison(p: Panel, menu: Menu, stock: Stock) {
+    const { members } = menu;
     const { label } = this.#message;
     if (!stock.slot) {
       const step = members.length === 4 ? 13 : 16;
@@ -597,14 +638,17 @@ export class Shop {
       });
       const y = 125 + members.length * step;
       p.text(64, y, label(21));
-      p.number(183, y, stock.count);
+      p.number(183, y, menu.bag.find((s) => s.item === stock.item)?.count ?? 0);
       return;
     }
     this.gearComparison(p, members, stock);
     p.window(160, 120, 88, 40);
     p.text(174, 123, label(15), 69);
     p.rect(162, 136, 84, 1, 0x353535);
-    p.number(206, 146, stock.count + stock.worn);
+    const stacks = menu.wardrobe.find((g) => g.slot === stock.slot)?.stacks;
+    const count = stacks?.find((s) => s.item === stock.item)?.count ?? 0;
+    const worn = members.filter((m) => m.equipment.some((e) => e.item === stock.item)).length;
+    p.number(206, 146, count + worn);
   }
   private gearComparison(
     p: Panel,

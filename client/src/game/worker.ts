@@ -435,6 +435,8 @@ class Game {
       memory.now++;
       for (const { address, data, paint } of update.memory) memory.write(address, data, paint);
       this.#dialogue.show(update.scene.dialogue, update.frame, now);
+      if (!this.#renderer.classic && update.scene.dialogue?.shopGreeting)
+        this.#menu.closingDialogue(now, update.scene.dialogue.page.revision);
       this.#dialogue.tick(now);
       this.#renderer.speech = this.#dialogue.speech;
       this.#list.show(this.#menu.ownsInput ? undefined : update.scene.list, update.input, update.frame);
@@ -459,7 +461,9 @@ class Game {
       this.#read();
     }
     // A close request releases server controls. Resume physical directions only after its reply.
-    const resume = this.#menu.buttons.capture(this.#dialogue.ownsInput || this.#menu.ownsInput);
+    const resume = this.#menu.buttons.capture(
+      this.#dialogue.ownsInput || (!this.#renderer.classic && this.#menu.ownsInput),
+    );
     if (resume !== undefined && (resume || this.#menu.buttons.pressed)) this.#submit(resume);
     this.#menu.frame(now, this.#renderer.fieldMenu);
     const menu = this.#menu.picture;

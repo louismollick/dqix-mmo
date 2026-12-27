@@ -119,6 +119,7 @@ type Exports = {
   party_recap(advance: number): number;
   party_suspend(pending: number, owner: number): void;
   party_record(): number;
+  shop_greeting(): number;
   shop_root(): number;
   shop_item(item: number): number;
   shop_price(entry: number): number;

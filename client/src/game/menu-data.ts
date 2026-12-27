@@ -55,19 +55,55 @@ export function menuData(rom: Rom, language: number) {
   const nounCount = grammar.getUint16(0, true) & 4095;
   const nounIndex = new Map<number, number>();
   for (let i = 0; i < nounCount; i++) nounIndex.set(grammar.getUint16(16 + i * 16, true), 4 + i * 16);
-  function prompt(template: string, id: number) {
+  function shopNoun(id: number, plural: boolean, article: "def" | "indef" | undefined, form: string) {
     const at = nounIndex.get(id);
-    if (!at) return template;
+    if (!at) return { word: item(id), gender: 0, plural: false };
     const flags = grammar.getUint32(at + 8, true);
-    const plural = !!(flags & (1 << 26));
-    const gender = (flags >>> 24) & 3;
-    const noun = string(nouns, 4 + 16 * nounCount + grammar.getUint32(at, true)).replace(/\[[a-z]+\]/g, "");
-    // Discard takes the accusative. German stores the case as a tag on the article.
-    const article = articles((flags >>> 12) & 63)
-      .replace(/\[def(m|f|n)\]/g, (_, g) => (g === "m" ? "den " : g === "f" ? "die " : "das "))
-      .replace(/\[[a-z]+\]/g, "")
-      .trim();
-    const name = article + (!article || article.endsWith("<1>") ? "" : " ") + noun;
+    const offset = grammar.getUint32(at + (plural ? 4 : 0), true);
+    const noun = string(nouns, 4 + 16 * nounCount + offset).replace(/\[[a-z]+\]/g, "");
+    const shift = (article === "def" ? 12 : 0) + (plural ? 6 : 0);
+    const articleId = (article === "def" ? 0 : 100) + (plural ? 200 : 0) + ((flags >>> shift) & 63);
+    const prefix = article
+      ? articles(articleId)
+          .replace(/\[(indef|def)(m|f|n|plr)\]/g, (_, kind, g) => {
+            const dat = form === "DAT";
+            if (kind === "def")
+              return dat
+                ? g === "f"
+                  ? "der "
+                  : g === "plr"
+                    ? "den "
+                    : "dem "
+                : g === "m"
+                  ? form === "ACC"
+                    ? "den "
+                    : "der "
+                  : g === "n"
+                    ? "das "
+                    : "die ";
+            return dat
+              ? g === "f"
+                ? "einer "
+                : "einem "
+              : g === "f"
+                ? "eine "
+                : g === "m" && form === "ACC"
+                  ? "einen "
+                  : "ein ";
+          })
+          .replace(/\[[a-z]+\]/g, "")
+          .trim()
+      : "";
+    return {
+      word: prefix + (!prefix || prefix.endsWith("<1>") ? "" : " ") + noun,
+      gender: (flags >>> 24) & 3,
+      plural: !!(flags & (1 << 26)),
+    };
+  }
+  function prompt(template: string, id: number) {
+    if (!nounIndex.has(id)) return template;
+    const { word: name, plural, gender } = shopNoun(id, false, "def", "ACC");
+    const { word: noun } = shopNoun(id, false, undefined, "");
     return template
       .replace(/<IF_I_NAME_PLRNOUN>(.*?)<ELSE_NOT_PLRNOUN>(.*?)<ENDIF_PLRNOUN>/g, plural ? "$1" : "$2")
       .replace(
@@ -133,51 +169,7 @@ export function menuData(rom: Rom, language: number) {
         tile: 64 + 4 * icon,
       };
     },
-    shopNoun(id: number, plural: boolean, article: "def" | "indef" | undefined, form: string) {
-      const at = nounIndex.get(id);
-      if (!at) return { word: item(id), gender: 0, plural: false };
-      const flags = grammar.getUint32(at + 8, true);
-      const offset = grammar.getUint32(at + (plural ? 4 : 0), true);
-      const noun = string(nouns, 4 + 16 * nounCount + offset).replace(/\[[a-z]+\]/g, "");
-      const shift = (article === "def" ? 12 : 0) + (plural ? 6 : 0);
-      const articleId = (article === "def" ? 0 : 100) + (plural ? 200 : 0) + ((flags >>> shift) & 63);
-      const prefix = article
-        ? articles(articleId)
-            .replace(/\[(indef|def)(m|f|n|plr)\]/g, (_, kind, g) => {
-              const dat = form === "DAT";
-              if (kind === "def")
-                return dat
-                  ? g === "f"
-                    ? "der "
-                    : g === "plr"
-                      ? "den "
-                      : "dem "
-                  : g === "m"
-                    ? form === "ACC"
-                      ? "den "
-                      : "der "
-                    : g === "n"
-                      ? "das "
-                      : "die ";
-              return dat
-                ? g === "f"
-                  ? "einer "
-                  : "einem "
-                : g === "f"
-                  ? "eine "
-                  : g === "m" && form === "ACC"
-                    ? "einen "
-                    : "ein ";
-            })
-            .replace(/\[[a-z]+\]/g, "")
-            .trim()
-        : "";
-      return {
-        word: prefix + (!prefix || prefix.endsWith("<1>") ? "" : " ") + noun,
-        gender: (flags >>> 24) & 3,
-        plural: !!(flags & (1 << 26)),
-      };
-    },
+    shopNoun,
     summary,
     prompt,
     shopSprites: [1, 2, 4, 0, 3][language - 1] ?? 1,

@@ -10,6 +10,7 @@ import type {
   Source,
   Use,
 } from "@dqix/wire/menu";
+import { isTrade } from "@dqix/wire/menu";
 import { discoveries } from "./item-sources.ts";
 import { attributes } from "./menu-attributes.ts";
 import { merchant, trade } from "./merchant.ts";
@@ -389,15 +390,7 @@ function route(menu: Menu, action: NativeChoice): Step[] | undefined {
 
 function apply(c: Console, action: MenuAction): MenuRefusal | null | undefined {
   const menu = snapshot(c);
-  if (
-    !menu ||
-    !c.fieldMenu ||
-    c.game.field_root() <= 0 ||
-    action.kind === "buy" ||
-    action.kind === "sell" ||
-    action.kind === "leaveShop"
-  )
-    return "closed";
+  if (!menu || !c.fieldMenu || c.game.field_root() <= 0 || isTrade(action)) return "closed";
   if (
     action.kind === "nativeColour" ||
     action.kind === "nativePage" ||
@@ -645,10 +638,7 @@ export function advanceMenu(c: Console, command?: MenuCommand, id?: string) {
     if (key) c.menuResults.push({ id: key, reason });
     c.menuResult = reason;
   }
-  if (
-    typeof command === "object" &&
-    (command.kind === "buy" || command.kind === "sell" || command.kind === "leaveShop")
-  ) {
+  if (typeof command === "object" && isTrade(command)) {
     const action = command;
     answer(
       id,
