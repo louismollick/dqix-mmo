@@ -2,6 +2,9 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Browser } from "playwright-core";
+import { BUTTONS, loadProgram } from "../server/src/console.ts";
+import { Conversation } from "../server/src/dialogue.ts";
+import { Game } from "../server/src/game.ts";
 import { clientEntry } from "../server/src/main.ts";
 import { complete, hasQuickSave, SLOT, summarize } from "../server/src/save.ts";
 import { DQIX_PARTY_SAVES, DQIX_ROM, E2E_BROWSER, launch, Player, Preview } from "./harness.ts";
@@ -568,3 +571,83 @@ test("use phone controls and rotate with a menu open", async () => {
   );
   expect(p.errors).toEqual([]);
 });
+
+const quests = process.env.DQIX_QUESTS;
+test.skipIf(!quests)(
+  "a touch finishes the last line and the next touch closes it without a flash",
+  async () => {
+    const save = readFileSync(join(quests ?? "", "travel", "start.sav"));
+    const account = server.accounts.provision(save);
+    const hero = server.accounts.list(account.id)[0]?.id;
+    if (!hero) throw Error("Missing Hero");
+    const game = await Game.open(server.db, loadProgram(DQIX_ROM, ""), hero, save);
+    const talk = new Conversation(hero);
+    const { a, up } = BUTTONS;
+    for (let i = 0; i < 2400 && !game.console.game.party_ready(0); i++)
+      game.advance({ buttons: i % 24 < 4 ? a : 0 });
+    // Follow the NPC's question to the page immediately before the final three lines.
+    for (let i = 0; i < 1500; i++) {
+      const d = talk.show(game.console, game.frame);
+      if (d?.waiting && d.ahead[0]?.end === "close") break;
+      game.advance({ buttons: i < 48 ? 0 : i < 66 ? up : i < 69 || (d?.waiting && i % 18 < 4) ? a : 0 });
+    }
+    expect(talk.show(game.console, game.frame)?.ahead[0]?.end).toBe("close");
+    game.checkpoint();
+
+    const p = await Player.open(browser, "last-line", {
+      hasTouch: true,
+      isMobile: true,
+      viewport: { width: 844, height: 390 },
+    });
+    const { page } = p;
+    const advances: string[] = [];
+    page.on("websocket", (socket) =>
+      socket.on("framesent", ({ payload }) => {
+        if (typeof payload !== "string") return;
+        const m = JSON.parse(payload);
+        if (m.type === "advance") advances.push(m.revision);
+      }),
+    );
+    await p.signIn(server.url, account.code);
+    await page.getByRole("button", { name: "Play", exact: true }).tap();
+    const confirm = page.locator("[data-button=a]");
+    await confirm.waitFor();
+    // Watch the third line of the actual canvas. Server dialogue state alone
+    // misses a local clear followed by the game's last draw of the old text.
+    const monitor = await page.evaluateHandle(() => {
+      const canvas = document.querySelector<HTMLCanvasElement>(".game canvas");
+      const strip = document.createElement("canvas");
+      strip.width = 250;
+      strip.height = 28;
+      const ctx = strip.getContext("2d", { willReadFrequently: true });
+      if (!canvas || !ctx) throw Error("Missing game canvas");
+      const changes: boolean[] = [];
+      const frame = () => {
+        ctx.drawImage(canvas, 0, 0, canvas.width, canvas.height, -182, -334, 844, 390);
+        const data = ctx.getImageData(0, 0, 250, 28).data;
+        let letters = 0;
+        for (let i = 0; i < data.length; i += 4)
+          if ((data[i] ?? 0) > 185 && (data[i + 1] ?? 0) > 185 && (data[i + 2] ?? 0) > 185) letters++;
+        const visible = letters > 150;
+        if (changes.at(-1) !== visible) changes.push(visible);
+        requestAnimationFrame(frame);
+      };
+      frame();
+      return changes;
+    });
+    await page.waitForTimeout(500);
+    await confirm.tap();
+    await page.waitForTimeout(300);
+    await confirm.tap();
+    await page.waitForTimeout(300);
+    expect(advances).toHaveLength(1);
+    expect(await monitor.jsonValue()).toEqual([false, true]);
+    await p.shot("complete");
+    await confirm.tap();
+    await p.until("field after last line", () => p.inField(), 10);
+    expect(new Set(advances).size).toBe(2);
+    expect(advances).toHaveLength(2);
+    expect(await monitor.jsonValue()).toEqual([false, true, false]);
+    expect(p.errors).toEqual([]);
+  },
+);
