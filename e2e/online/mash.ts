@@ -29,7 +29,7 @@ function opens(c: Console, delay = 0) {
   return c.game.field_root() > 0;
 }
 
-async function checkField(s: Session) {
+export async function checkField(s: Session) {
   // A map can appear before the original accepts X. If both ignore
   // the press, try once more after the 70 neutral frames.
   for (let attempt = 0; attempt < 2; attempt++) {
