@@ -346,7 +346,8 @@ export function parseMessage(
     !("buttons" in value) ||
     !integer(value.buttons, 4096) ||
     !("number" in value) ||
-    !integer(value.number, 2 ** 32)
+    !integer(value.number, 2 ** 32) ||
+    value.number === 0
   )
     return;
   const input = { type: "input", buttons: value.buttons, number: value.number } as const;

@@ -353,13 +353,13 @@ export function start(
         data.allowance = Math.min(120, data.allowance + (now - data.lastMessage) * 0.12) - 1;
         data.lastMessage = now;
         if (
-          !message ||
           data.allowance < 0 ||
-          (message.type === "input" && !data.creating && !data.controls.queue(message, data.skipping))
+          (message?.type === "input" && !data.creating && !data.controls.queue(message, data.skipping))
         ) {
           detach(socket);
           socket.close(1008, "Invalid game input");
-        } else if (message.type === "listen") data.listen = true;
+        } else if (!message) return;
+        else if (message.type === "listen") data.listen = true;
         else if (message.type === "menus") data.wantsMenus = true;
         else if (message.type === "menuLook") {
           const { game, menus } = data;

@@ -63,7 +63,16 @@ function connect(game: Game) {
     expect(event.id).toBe(message.id);
     return event;
   }
-  return { channel, events, state, tick, act };
+  function refuse(...actions: MenuRequest["action"][]) {
+    const current = state();
+    for (const action of actions) {
+      const message = request(current, action);
+      expect(act(message).reason).toBe("stale");
+      expect(state()).toEqual(current);
+      expect(game.receipts.find(message.id)?.reason).toBe("stale");
+    }
+  }
+  return { channel, events, state, tick, act, refuse };
 }
 
 test("menu requests accept only typed selections", () => {
@@ -123,10 +132,12 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       const tab = connect(game);
       for (let i = 0; i < 100; i++) tab.tick();
       expect(tab.events).toHaveLength(1);
+      tab.refuse({ kind: "healAll" }, { kind: "closeMenu" }, { kind: "leaveShop" });
       const opening = request(tab.state(), { kind: "openMenu" });
       opening.revision = crypto.randomUUID();
       expect(tab.act(opening).reason).toBeUndefined();
       expect(tab.state().open).toBeTrue();
+      tab.refuse({ kind: "openMenu" }, { kind: "leaveShop" });
       const owner = tab.state().menu.members[0];
       if (!owner) throw Error("Missing member");
       for (let i = 0; i < 60 && !game.console.fieldMenu?.ready; i++) tab.tick();
@@ -202,6 +213,8 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       expect(answer.reason).toBeUndefined();
       expect(answer.state?.menu.members[0]?.row).not.toBe(owner.row);
       expect(other.act(next)).toEqual(answer);
+      expect(other.act({ ...next, action: { kind: "closeMenu" } })).toEqual(answer);
+      expect(other.state().open).toBeTrue();
       const controls = new Controls();
       controls.queue({ type: "input", number: 1, buttons: BUTTONS.right });
       controls.queue({ type: "input", number: 2, buttons: 0 });
@@ -217,8 +230,9 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       const old = request(active.state(), change.action);
       const revive = request(active.state(), { kind: "healAll" });
       expect(active.act(revive).reason).toBeUndefined();
-      expect(active.act(old).reason).toBe("stale");
       const swap = request(active.state(), change.action);
+      expect(active.act(old).reason).toBe("stale");
+      expect(active.state().revision).toBe(swap.revision);
       active.channel.receive(swap);
       active.tick("changed-room");
       expect(active.events.at(-1)).toMatchObject({ reason: "stale" });
@@ -404,6 +418,7 @@ test.skipIf(!shopFixture || !DQIX_ROM)(
       for (let i = 0; i < 18; i++) game.advance(idle);
       const tab = connect(game);
       expectHiddenList(game);
+      tab.refuse({ kind: "openMenu" }, { kind: "closeMenu" }, { kind: "healAll" });
       const { gold, shop, bag } = tab.state().menu;
       const row = shop?.stock[0];
       if (!row) throw Error("Missing stock");
@@ -436,8 +451,9 @@ test.skipIf(!shopFixture || !DQIX_ROM)(
       const fresh = connect(recovered);
       expect(fresh.state().menu.gold).toBe(gold);
       expect(recovered.receipts.find(buy.id)).toBeUndefined();
-      expect(fresh.act(buy).reason).toBe("stale");
       const next = request(fresh.state(), action);
+      expect(fresh.act(buy).reason).toBe("stale");
+      expect(fresh.state().revision).toBe(next.revision);
       fresh.channel.receive(next);
       recovered.advance(fresh.channel.input(idle));
       const resumed = await open();

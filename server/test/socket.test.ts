@@ -104,7 +104,13 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       await three.ready;
       expect(three.frames[0]).toEqual({ frame: paused + 1, number: 0 });
       three.socket.send("{");
-      expect(await three.closed).toBe(1008);
+      three.socket.send(JSON.stringify({ type: "input", number: 0, buttons: 1 }));
+      three.socket.send(JSON.stringify({ type: "input", number: 1, buttons: 0.5 }));
+      three.socket.send(JSON.stringify({ type: "input", number: 1, buttons: 0 }));
+      for (let i = 0; i < 100 && three.frames.at(-1)?.number !== 1; i++) await Bun.sleep(10);
+      expect(three.frames.at(-1)?.number).toBe(1);
+      three.socket.close();
+      await three.closed;
       const held = current();
       // A refused seat must not resume a disconnected Hero.
       const active = Array.from({ length: 4 }, () => {

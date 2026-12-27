@@ -207,7 +207,7 @@ export class Online {
 
   #continue(socket: Socket, id: string) {
     const group = socket.data.visit;
-    if (!group) return;
+    if (!group) return notice(socket, "This turn has changed.");
     const offer = this.#turn(group);
     if (offer?.id !== id) return notice(socket, "This turn has changed.");
     this.#turns.delete(group);
@@ -400,7 +400,7 @@ export class Online {
 
   #leave(socket: Socket) {
     const group = socket.data.visit;
-    if (!group) return;
+    if (!group) return notice(socket, "You’re no longer in this Visit.");
     const games = [...group.seats.values()];
     const host = group.host === socket.data.game;
     const leaving = [...group.seats].filter(([slot, g]) => slot && (host || g === socket.data.game));

@@ -91,12 +91,15 @@ export class MenuChannel {
     const answer: ActionReply = {
       type: "actionReply",
       id: request.id,
-      ...(request.type === "menu" && { state: this.refresh(room) }),
+      ...(request.type === "menu" && {
+        state: reason === "stale" && !this.changed(room) ? this.#state : this.refresh(room),
+      }),
       ...(reason && { reason }),
     };
     this.game.receipts.write(answer);
     this.#answer = answer;
-    if (request.type !== "menu") this.#revision = "";
+    // A delayed request must not withdraw a newer turn already on screen.
+    if (request.type !== "menu" && request.revision === this.#revision) this.#revision = "";
     return true;
   }
   // Returns an ordinary journal input. Only the live writer records the
