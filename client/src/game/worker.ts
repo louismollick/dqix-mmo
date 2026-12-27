@@ -6,7 +6,7 @@ import { Rom } from "@dqix/rom/rom";
 import { type Tables, treasureTables } from "@dqix/rom/treasure";
 import { feed } from "@dqix/sound/feed";
 import { ArtReader } from "@dqix/wire/art";
-import type { ClientMessage, Opening } from "@dqix/wire/messages";
+import type { ActionReply, ClientMessage, CreateHero, CreationScreen, Opening } from "@dqix/wire/messages";
 import type { SocialAction, SocialEvent } from "@dqix/wire/social";
 import { Decoder, type Update } from "@dqix/wire/stream";
 import type { PartyVitals } from "@dqix/wire/vitals";
@@ -17,6 +17,7 @@ import type { MapImage } from "../render/minimap.ts";
 import { portrait } from "../render/portrait.ts";
 import { Renderer } from "../render/renderer.ts";
 import { loadFonts } from "../render/typefaces.ts";
+import { Creator } from "./creation.ts";
 import { Clock, DrawRate } from "./draw-rate.ts";
 import { FieldMenu, panelTap } from "./menu.ts";
 import { treasureLine } from "./treasure.ts";
@@ -38,6 +39,7 @@ export type FromPage =
       translation: string | null;
       sound: MessagePort;
       isPhone: boolean;
+      pending: CreateHero | undefined;
     }
   | { type: "display"; classic: boolean; touch: boolean; saver: boolean }
   | { type: "size"; width: number; height: number }
@@ -60,6 +62,7 @@ export type ToPage =
   | {
       type: "layout";
       layout: string;
+      creating?: boolean;
       guestCard: boolean;
       skip: Opening | undefined;
       party: PartyVitals | null;
@@ -70,7 +73,10 @@ export type ToPage =
   /** Once a second: milliseconds from an input to the picture that answers it, how long pictures waited, the work each took; and what came in. */
   | { type: "feel"; answer: number; wait: number; work: number; pictures: number; kilobytes: number };
 
-const page = globalThis as unknown as { postMessage(message: ToPage): void; onmessage: unknown };
+const page = globalThis as unknown as {
+  postMessage(message: ToPage | { type: "pending"; action: CreateHero | null }): void;
+  onmessage: unknown;
+};
 
 let game: Promise<Game | undefined> | undefined;
 page.onmessage = async ({ data }: MessageEvent<FromPage>) => {
@@ -118,6 +124,7 @@ class Game {
   readonly #clock = new Clock();
   readonly #turn: FieldTurn;
   readonly #menu = new FieldMenu();
+  #creator: Creator | undefined;
   #showingMenuPreview = false;
   readonly #rate = new DrawRate();
   /** Pictures that came in and aren't due yet. */
@@ -137,7 +144,12 @@ class Game {
   readonly #unanswered = new Map<number, number>();
   #feel = { answer: 0, work: 0, pictures: 0, bytes: 0, since: 0 };
 
-  constructor({ canvas, address, sound, isPhone }: Start, rom: Rom, fonts: GameFont[], labels?: Dictionary) {
+  constructor(
+    { canvas, address, sound, isPhone, pending }: Start,
+    rom: Rom,
+    fonts: GameFont[],
+    labels?: Dictionary,
+  ) {
     this.#canvas = canvas;
     this.#renderer = new Renderer(canvas, { mostScale: isPhone ? 4 : 12, fonts, rom, labels });
     const art = new ArtReader(rom);
@@ -151,9 +163,59 @@ class Game {
     this.#socket.onmessage = ({ data }: MessageEvent<ArrayBuffer | string>) => {
       if (typeof data !== "string") {
         if (this.#socket.readyState !== WebSocket.OPEN) return;
+        if (pending) {
+          page.postMessage({ type: "pending", action: null });
+          pending = undefined;
+        }
+        if (this.#creator) {
+          this.#creator = undefined;
+          this.#renderer.memory.clear();
+        }
         return this.#receive(new Uint8Array(data));
       }
-      const event: SocialEvent = JSON.parse(data);
+      const event: SocialEvent | CreationScreen | ActionReply = JSON.parse(data);
+      if (event.type === "creation") {
+        const font = fonts[0];
+        if (!font) throw Error("Missing character font");
+        this.#creator = new Creator(event, art, rom, font, this.#renderer, this.#play, (action) => {
+          pending = action;
+          page.postMessage({ type: "pending", action });
+          this.send(action);
+        });
+        if (pending?.revision === event.revision) this.#creator.retry(pending);
+        else if (pending) {
+          page.postMessage({ type: "pending", action: null });
+          pending = undefined;
+        }
+        this.#layout = "pages";
+        page.postMessage({
+          type: "layout",
+          layout: "pages",
+          creating: true,
+          guestCard: false,
+          skip: undefined,
+          party: null,
+          map: null,
+          windows: [],
+        });
+        return;
+      }
+      if (event.type === "actionReply") {
+        if (pending?.id !== event.id) return;
+        page.postMessage({ type: "pending", action: null });
+        pending = undefined;
+        if (event.reason) {
+          this.#creator?.refused();
+          page.postMessage({
+            type: "social",
+            event: {
+              type: "notice",
+              text: event.reason === "name" ? "Choose another name." : "Couldn’t create this Hero.",
+            },
+          });
+        }
+        return;
+      }
       if (event.type === "treasure") {
         tables ??= treasureTables(rom);
         page.postMessage({ type: "social", event: { type: "treasure", text: treasureLine(tables, event) } });
@@ -194,6 +256,7 @@ class Game {
   }
 
   input(buttons: number, point?: { x: number; y: number }) {
+    if (this.#creator) return this.#creator.input(buttons, point && this.#renderer.pen(point));
     if (this.#menu.defer(buttons, point)) {
       if (this.#pressed) this.#submit(0);
       return;
@@ -248,6 +311,7 @@ class Game {
   #draw = (now: number) => {
     requestAnimationFrame(this.#draw);
     if (!this.#rate.due(now)) return;
+    if (this.#creator) return this.#creator.frame(now);
     const start = performance.now();
     let latest: Update | undefined;
     const { memory } = this.#renderer;

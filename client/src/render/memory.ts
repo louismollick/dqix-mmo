@@ -94,6 +94,17 @@ export class Memory {
     half: 0x400,
   };
 
+  /** A local menu page, like the first server picture, starts on blank chips. */
+  clear() {
+    this.now++;
+    for (const { region } of this.regions) {
+      region.art.clear();
+      region.tiles.clear();
+      region.bytes.fill(0);
+      region.write(0, region.bytes, this.now);
+    }
+  }
+
   /** Bytes the game wrote at an address since the last picture. */
   write(address: number, data: Uint8Array, paint?: readonly Paint[]) {
     const found = this.regions.find((r) => address >= r.address && address < r.address + r.region.size);

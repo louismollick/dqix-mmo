@@ -210,6 +210,12 @@ export class Renderer {
     this.showing = this.turnGeometry;
   }
 
+  menuPictures() {
+    this.main.prepareLetters(!!this.ink?.book);
+    this.second.prepareLetters(!!this.ink?.book);
+    return this.shown;
+  }
+
   get fieldPicture() {
     if (this.fieldMenu && this.shown.main === this.main.picture) this.main.prepareLetters(!!this.ink?.book);
     return this.shown.main;

@@ -1,13 +1,14 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { Worker } from "node:worker_threads";
 import { treasureTables } from "@dqix/rom/treasure";
-import { FRAME_MS, STALE_CLIENT } from "@dqix/wire/messages";
+import { type ActionReply, type CreationScreen, FRAME_MS, STALE_CLIENT } from "@dqix/wire/messages";
 import { Encoder, type ModelDeltas } from "@dqix/wire/stream";
 import type { ServerWebSocket } from "bun";
 import { Accounts, externalDatabase, openDatabase, SESSION_SECONDS } from "./accounts.ts";
 import { Clerk } from "./clerk.ts";
 import { announcement, type MapFirst, readCollection, registry } from "./collection.ts";
 import { type Language, loadProgram, type Program } from "./console.ts";
+import { creationScreen } from "./creation-screen.ts";
 import { Game, resetIncompatibleGames } from "./game.ts";
 import { FieldModels } from "./ghost.ts";
 import { Controls, parseMessage } from "./input.ts";
@@ -29,6 +30,8 @@ type Connection = {
   game?: Game;
   visit?: Visit;
   skipping?: boolean;
+  creating?: boolean;
+  action?: { id: string; result: Promise<ActionReply> };
   online?: boolean;
   roster?: string;
   lastSocial: number;
@@ -278,6 +281,18 @@ export function start(
               member ?? (await Game.open(accounts.db, program, hero, row.save, socket.data.language, active));
           }
           if (!active()) return;
+          const revision = socket.data.game.creationRevision;
+          if (revision) {
+            socket.data.creating = true;
+            socket.data.controls.release();
+            const sheet = await creationScreen(socket.data.game.console);
+            if (active())
+              socket.send(
+                JSON.stringify({ type: "creation", revision, ...sheet } satisfies CreationScreen),
+                true,
+              );
+            return;
+          }
           const background = socket.data.game.background();
           if (background && socket.send(background, true) === 0) throw new Error("Dropped background");
         } catch (e) {
@@ -298,12 +313,42 @@ export function start(
         if (
           !message ||
           data.allowance < 0 ||
-          (message.type === "input" && !data.controls.queue(message, data.skipping))
+          (message.type === "input" && !data.creating && !data.controls.queue(message, data.skipping))
         ) {
           detach(socket);
           socket.close(1008, "Invalid game input");
         } else if (message.type === "listen") data.listen = true;
-        else if (message.type === "skip") {
+        else if (message.type === "invalidAction") {
+          socket.send(
+            JSON.stringify({ type: "actionReply", id: message.id, reason: "invalid" } satisfies ActionReply),
+          );
+        } else if (message.type === "createHero") {
+          const game = data.game;
+          const active = () => sockets.get(data.hero) === socket && data.game === game;
+          if (!game || (data.action && data.action.id !== message.id)) {
+            socket.send(
+              JSON.stringify({ type: "actionReply", id: message.id, reason: "stale" } satisfies ActionReply),
+            );
+            return;
+          }
+          data.action ??= {
+            id: message.id,
+            result: game.createHero(message, () => active() && !data.visit && !data.skipping),
+          };
+          void data.action.result
+            .then((reply) => {
+              if (!active()) return;
+              delete data.action;
+              if (!reply.reason && data.creating) {
+                data.creating = false;
+                data.listen = true;
+              }
+              socket.send(JSON.stringify(reply));
+            })
+            .catch((e: unknown) => {
+              if (active()) online.stop([game], e);
+            });
+        } else if (message.type === "skip") {
           const game = data.game;
           if (!game || data.skipping || data.visit || game.skippable !== message.stage) return;
           data.skipping = true;
@@ -415,7 +460,7 @@ export function start(
         socket.close(4000, "Session unavailable");
         continue;
       }
-      if (!data.game || data.skipping) continue;
+      if (!data.game || data.skipping || data.creating) continue;
       if (data.visit) groups.add(data.visit);
       if (socket.getBufferedAmount() <= 65536) ready.add(socket);
       else data.listen = true;

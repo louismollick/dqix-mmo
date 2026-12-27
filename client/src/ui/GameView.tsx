@@ -114,6 +114,7 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
       }
     }
     let closed = false;
+    let creating = false;
     let opening: Opening | undefined;
     const skipKeys = openingKeys();
     const translation = typeof bootLanguage === "string" ? bootLanguage.slice(5) : null;
@@ -128,6 +129,7 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
         failures.current = 0;
         badStart.current = false;
         opening = m.skip;
+        creating = !!m.creating;
         setAsking((stage) => (stage === m.skip ? stage : undefined));
         setMessage("");
         const dpr = devicePixelRatio;
@@ -188,7 +190,7 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
       return { x: (p.x - rect.x) / rect.w, y: (p.y - rect.y) / rect.h };
     };
     canvas.onpointerdown = (e) => {
-      if (e.pointerType === "touch" || e.button !== 0) return;
+      if ((e.pointerType === "touch" && !creating) || e.button !== 0) return;
       canvas.setPointerCapture(e.pointerId);
       pointer = position(e);
       send(last);
