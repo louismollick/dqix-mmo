@@ -157,11 +157,12 @@ test.skipIf(!path)("held keys, controls, page changes and localized menu refusal
     expect(data.text(9003).length).toBeGreaterThan(4);
   }
   const sent: MenuRequest[] = [];
+  const sounds: number[] = [];
   const ui = new BrowserMenu(
     rom,
     { family: "Test", weight: 600, glyphs },
     (m) => sent.push(m),
-    () => {},
+    (offset) => sounds.push(offset),
   );
   const state = { menu: menu(), open: false, revision: crypto.randomUUID(), language: 1 };
   ui.receive({ type: "menuState", state });
@@ -201,10 +202,13 @@ test.skipIf(!path)("held keys, controls, page changes and localized menu refusal
   press(0);
   tap(1);
   expect(ui.page).toBe("attributes");
+  expect(sounds).toEqual([324, 324, 324]);
   tap(1);
   const original = structuredClone(ui.info?.letters);
+  sounds.length = 0;
   tap(16);
   expect(ui.info?.letters).not.toEqual(original);
+  expect(sounds).toEqual([]);
   tap(1);
   expect(ui.info?.letters.length).toBeLessThan(original?.length ?? 0);
   tap(2);
@@ -220,6 +224,13 @@ test.skipIf(!path)("held keys, controls, page changes and localized menu refusal
   tap(1);
   tap(1);
   expect(ui.page).toBe("grid");
+  sounds.length = 0;
+  tap(128);
+  tap(2);
+  tap(2);
+  expect(sounds).toEqual([428, 624]);
+  tap(1);
+  tap(1);
   tap(2048);
   tap(512);
   tap(256);

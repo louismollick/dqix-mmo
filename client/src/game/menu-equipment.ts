@@ -12,6 +12,7 @@ type Controls = {
   rows: Partial<Record<Page, number>>;
   push(page: Page): void;
   pop(): void;
+  sound(offset: number): void;
   submit(action: MenuAction): void;
   portrait(member: Member, piece: MenuLook["piece"]): void;
   message(text: string): void;
@@ -78,6 +79,7 @@ export class Equipment {
           ui.rows[page] = wrap(i + (keys & 128 ? 1 : -1), labels.length);
           return;
         } else if (!(keys & 0x401)) return;
+        ui.sound(324);
         if (discard && stack) {
           if (!i && stack.discard === 2 && page === "gearDiscard") {
             ui.push("gearAgain");
@@ -118,6 +120,7 @@ export class Equipment {
       const dx = keys & 16 ? 1 : keys & 32 ? -1 : 0,
         dy = keys & 128 ? 1 : keys & 64 ? -1 : 0;
       if (ui.page === "grid" && (keys & 4 || (point && point.y >= 176 && point.x >= 128))) {
+        ui.sound(324);
         const order = this.#gearSort.get(slot) ?? 0;
         this.#gearSort.set(slot, order + 1);
         const by = (["name", "type", "equippable"] as const)[order % 3] ?? "name";
@@ -129,6 +132,7 @@ export class Equipment {
         return;
       }
       if (keys & 2048) {
+        ui.sound(324);
         ui.rows.equip = wrap(ui.row("equip") + 1, own.length);
         return;
       }
@@ -143,14 +147,17 @@ export class Equipment {
           ui.rows.slots = wrap(ui.row("slots") + dy, 8);
           return;
         } else if (!(keys & 0x401)) return;
+        ui.sound(324);
         ui.push("grid");
       } else if (point && point.x >= 128) {
         if (point.y < 18 && ui.page !== "move") {
+          ui.sound(324);
           ui.rows.slots = Math.floor((point.x - 128) / 16);
           ui.rows.grid = 0;
           return;
         }
         if (point.y >= 154 && stacks.length > 16) {
+          ui.sound(324);
           ui.rows.grid = 16 * wrap(start / 16 + (point.x < 192 ? -1 : 1), Math.ceil(stacks.length / 16)) + 1;
           return;
         }
@@ -163,6 +170,7 @@ export class Equipment {
               Math.min(3, Math.max(0, Math.floor((point.x - 132) / 29)));
         if (next < 0 || next > stacks.length) return;
         if (next !== index) {
+          if (next) ui.sound(428);
           ui.rows.grid = next;
           return;
         }
@@ -176,7 +184,12 @@ export class Equipment {
             : dy === -1 && index <= 4
               ? 0
               : wrap(index + dx + 4 * dy, stacks.length + 1);
+        // The equipment grid alone clicks between cells. Its category
+        // tabs use the confirm sound, and returning to the header is silent.
+        if (!index && dx) ui.sound(324);
+        else if (ui.rows.grid && (index || dy === 1)) ui.sound(428);
       } else if (keys & 0x401) {
+        ui.sound(324);
         if (ui.page === "move") {
           if (!index) return;
           ui.pop();

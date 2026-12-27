@@ -455,7 +455,7 @@ class Game {
     // A close request releases server controls. Resume physical directions only after its reply.
     const resume = this.#menu.buttons.capture(this.#dialogue.ownsInput || this.#menu.ownsInput);
     if (resume !== undefined && (resume || this.#menu.buttons.pressed)) this.#submit(resume);
-    this.#menu.frame(now, this.#renderer.fieldMenu);
+    if (!this.#renderer.classic) this.#menu.frame(now, this.#renderer.fieldMenu);
     const menu = this.#menu.picture;
     const walk = !this.#menu.ownsInput && !this.#renderer.classic && this.#walk.draw(now);
     if (walk) {

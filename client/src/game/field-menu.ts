@@ -57,7 +57,6 @@ type Choice = MenuRequest["action"];
 
 const back = 2,
   xButton = 1024,
-  accept = 1,
   direction = 240;
 const entries = (length: number, fn: (i: number) => string) => Array.from({ length }, (_, i) => fn(i));
 const dim = 0x292929;
@@ -245,7 +244,6 @@ export class BrowserMenu {
       this.#rows[page] = before;
       return;
     }
-    if (after !== before) this.sound(428);
     this.#render();
   }
   input(point?: Point) {
@@ -269,13 +267,9 @@ export class BrowserMenu {
     } else if (this.#native || (!pressed && !tapped)) return true;
     else if (this.#message) this.#message = "";
     else if (pressed & back) {
-      if (this.#stack.includes("slots")) this.sound(624);
+      if (this.page === "grid") this.sound(624);
       this.#pop();
-    } else {
-      if (pressed & direction) this.sound(428);
-      else if (tapped || pressed & (accept | 512 | 1024 | 2052)) this.sound(324);
-      this.#press(pressed, tapped);
-    }
+    } else this.#press(pressed, tapped);
     this.#repeat = performance.now() + 330;
     this.#render();
     return true;
@@ -354,6 +348,10 @@ export class BrowserMenu {
       const i = Math.min(row(name), Math.max(0, n - 1));
       this.#rows[name] = i;
       if (name !== page || !n) return;
+      const confirm = () => {
+        this.sound(324);
+        go(i);
+      };
       this.#press = (keys, point) => {
         if (name === "tactics" && point && point.y >= y && point.y < y + n * step) {
           const column = point.x < 158 ? 0 : point.x < 207 ? 1 : 2;
@@ -374,7 +372,7 @@ export class BrowserMenu {
           }
           const target = i - (i % size) + line;
           if (target >= n) return;
-          if (target === i) go(i);
+          if (target === i) confirm();
           else this.#rows[name] = target;
         } else if (dx && side) side(dx);
         else if (dx && size < n)
@@ -383,7 +381,7 @@ export class BrowserMenu {
             wrap(Math.floor(i / size) + dx, Math.ceil(n / size)) * size + (i % size),
           );
         else if (dy) this.#rows[name] = wrap(i + dy, n);
-        else if (keys & 0x601) go(i);
+        else if (keys & 0x601) confirm();
       };
     };
     const list = (
@@ -435,6 +433,7 @@ export class BrowserMenu {
             this.#rows.root = i - (i % 3) + wrap((i % 3) + (keys & 128 ? 1 : -1), 3);
             return;
           } else if (!(keys & 0x601)) return;
+          this.sound(324);
           if (i === 4) {
             if (menu.records) native({ kind: "nativePage", page: "records" });
             return;
@@ -458,6 +457,7 @@ export class BrowserMenu {
           rows: this.#rows,
           push,
           pop: () => this.#pop(),
+          sound: this.sound,
           submit: (action) => this.#submit(action),
           portrait: (member, piece) => this.#portrait(member, d, p, piece),
           message: (text) => {
@@ -836,11 +836,13 @@ export class BrowserMenu {
       if (keys & 768 || (point && point.x < 128)) {
         this.looks.rotate(keys & 512 || (point && point.x < 64) ? -1 : 1);
       } else if (m && keys & 2048) {
+        this.sound(324);
         this.#rows.attributes = wrap(row + 1, members.length);
         this.#rows.detail = 0;
       } else if (m && keys & 48) {
         this.#rows.detail = wrap(this.#index("detail") + (keys & 32 ? -1 : 1), pageCount(m, this.#category));
       } else if (m && (keys & 0x401 || point)) {
+        this.sound(324);
         this.#category = wrap(this.#category + 1, 5);
         if (this.#category !== 1) this.#rows.detail = 0;
       }
