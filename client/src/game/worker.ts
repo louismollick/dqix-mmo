@@ -455,7 +455,7 @@ class Game {
     }
     if (!latest && this.#dialogue.tick(now)) {
       this.#renderer.speech = this.#dialogue.speech;
-      this.#renderer.draw();
+      this.#present();
       this.#read();
     }
     // A close request releases server controls. Resume physical directions only after its reply.

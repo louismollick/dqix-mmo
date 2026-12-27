@@ -27,7 +27,7 @@ type Offer = {
   source?: Extract<Trade, { kind: "sell" }>["from"];
 };
 type Prompt = { lines: string[][]; yesNo: boolean; finish: (agree: boolean) => void };
-type Press = (keys: number, point?: Point) => void;
+type Press = (keys: number, point?: Point, repeat?: boolean) => void;
 
 // The original merchant waits at Buy/Sell/Cancel throughout. A draft can
 // include several recipients. No payment happens until the final decision.
@@ -37,6 +37,12 @@ export class Shop {
   #prompt: Prompt | undefined;
   #offer: Offer | undefined;
   #count = 1;
+  #stage: "quote" | "confirmed" | "paid" = "quote";
+  // The game can refresh derived stats a few ticks after equipping. A
+  // completed trade has no more choices to invalidate while reading its reply.
+  get readingReceipt() {
+    return this.#stage === "paid" && !!this.#prompt;
+  }
   #equip: number[] = [];
   #yes = 0;
   #message: ReturnType<typeof shopText>;
@@ -62,6 +68,7 @@ export class Shop {
     const done = this.#result;
     this.#result = undefined;
     if (reason) {
+      this.#stage = "quote";
       this.#page = "root";
       this.#offer = undefined;
       this.#prompt = undefined;
@@ -75,7 +82,10 @@ export class Shop {
               : reason === "protected"
                 ? 18
                 : 5;
-    } else done?.();
+    } else {
+      this.#stage = "paid";
+      done?.();
+    }
   }
   draw(menu: Menu, shop: Merchant, p: Panel, other: Panel) {
     const { members, gold } = menu;
@@ -99,6 +109,7 @@ export class Shop {
     const selection = shop.stock[row("stock")];
     const price = this.#offer?.price ?? 0;
     const next = (page: Page) => {
+      if (this.#stage === "paid") this.#stage = "quote";
       this.#page = page;
     };
     const prompt = (
@@ -123,13 +134,14 @@ export class Shop {
     };
     const back = () => {
       if (page === "root") return leave();
-      if (page === "recipient") return buy("bag");
-      if (page === "wear") return buy("bag");
+      if (page === "recipient" || page === "wear") return buy("bag");
       if (page === "stock" || page === "sell") {
-        this.#return = 5;
+        this.#return = page === "stock" ? 10 : 5;
         next("root");
-      } else if (page === "categories" || page === "owners") next("sell");
-      else if (page === "quantity") next(listPage);
+      } else if (page === "categories" || page === "owners") {
+        this.#return = -1;
+        next("sell");
+      } else if (page === "quantity") next(listPage);
       else next(page === "gear" ? "categories" : "owners");
     };
     const buy = (recipient: number | "bag") => {
@@ -142,7 +154,9 @@ export class Shop {
       const last = members.find((m) => m.id === this.#equip.at(-1));
       const message = offer.row.slot
         ? last
-          ? 8
+          ? members.length > 1 && this.#equip.length < this.#count
+            ? 35
+            : 8
           : 9
         : member
           ? overflow
@@ -161,7 +175,7 @@ export class Shop {
         prompt(
           message,
           () => {
-            if (last) tell(this.#equip.length < this.#count ? 35 : 4, "stock");
+            if (message === 8) tell(4, "stock");
             else next("stock");
           },
           false,
@@ -186,8 +200,8 @@ export class Shop {
       const apply = () => {
         if (this.#equip.includes(member.id)) return;
         this.#equip.push(member.id);
-        if (this.#equip.length >= this.#count || this.#equip.length === members.length) return buy("bag");
-        prompt(29, (ok) => (ok ? next("wear") : buy("bag")), true);
+        if (this.#equip.length >= this.#count || members.length === 1) return buy("bag");
+        prompt(8, () => prompt(29, (ok) => (ok ? next("wear") : buy("bag")), true), false, member);
       };
       if (choice.award) prompt(46, (ok) => (ok ? apply() : buy("bag")), true, member);
       else apply();
@@ -199,11 +213,8 @@ export class Shop {
         prompt(
           this.#count === 1 ? 2 : 31,
           (ok) => {
-            if (!ok) {
-              this.#return = 5;
-              tell(47, "root");
-              return;
-            }
+            if (!ok) return tell(47, "stock");
+            this.#stage = "confirmed";
             if (!offer.row?.slot) {
               this.#rows.recipient = 0;
               next("recipient");
@@ -241,6 +252,7 @@ export class Shop {
       }
     };
     const choose = (offer: Offer) => {
+      this.#stage = "quote";
       this.#count = 1;
       this.#offer = offer;
       this.#equip = [];
@@ -254,6 +266,7 @@ export class Shop {
       else next("quantity");
     };
     const sell = (item: number, count: number, source: NonNullable<Offer["source"]>) => {
+      this.#stage = "quote";
       const sale = shop.sales[item];
       if (!sale) {
         this.#count = 1;
@@ -281,15 +294,23 @@ export class Shop {
       w: number,
       step: number,
       go: (i: number) => void,
+      top = y - 3,
     ) => {
       const index = Math.min(row(name), Math.max(0, n - 1));
       this.#rows[name] = index;
       const start = Math.floor(index / size) * size;
       if (page === name)
-        this.press = (keys, point) => {
+        this.press = (keys, point, repeat) => {
           if (keys & 2) return back();
           if (point) {
-            if (point.x < x || point.x >= x + w || point.y < y) return;
+            if (
+              point.x < x ||
+              point.x >= x + w ||
+              point.y < top ||
+              point.y >= y + size * step + (n > size ? 18 : 4)
+            )
+              return back();
+            if (point.y < y) return;
             const i = Math.floor((point.y - y) / step);
             if (i >= size && n > size) keys = point.x < x + w / 2 ? 32 : 16;
             else if (i >= size || start + i >= n) return;
@@ -298,13 +319,16 @@ export class Shop {
               return;
             } else keys = 1;
           }
-          if (keys & 192) this.#rows[name] = wrap(index + (keys & 128 ? 1 : -1), n);
-          else if (keys & 48)
-            this.#rows[name] = Math.min(
-              n - 1,
-              wrap(start / size + (keys & 16 ? 1 : -1), Math.ceil(n / size)) * size + (index % size),
-            );
-          else if (keys & 0x401) go(index);
+          // A press wraps within this page. Repeats stop at its edges.
+          if (keys & 192) {
+            const length = Math.min(size, n - start);
+            const next = index - start + (keys & 128 ? 1 : -1);
+            if (!repeat || (next >= 0 && next < length)) this.#rows[name] = start + wrap(next, length);
+          } else if (keys & 48 && n > size) {
+            const offset = name === "stock" ? 0 : index - start;
+            const page = wrap(start / size + (keys & 16 ? 1 : -1), Math.ceil(n / size));
+            this.#rows[name] = Math.min(page * size + offset, n - 1);
+          } else if (keys & 0x401) go(index);
         };
       return { index, start };
     };
@@ -318,7 +342,17 @@ export class Shop {
       go: (i: number) => void,
       title?: string,
     ) => {
-      const { index } = chooseRow(name, labels.length, labels.length, x, y + (title ? 25 : 3), w, step, go);
+      const { index } = chooseRow(
+        name,
+        labels.length,
+        labels.length,
+        x,
+        y + (title ? 25 : 3),
+        w,
+        step,
+        go,
+        y,
+      );
       p.list(x, y, w, labels, index, title, step, page !== name || !!this.#prompt);
     };
     const arrow = (start: number, n: number, size: number, x: number, w: number, y: number) => {
@@ -327,21 +361,27 @@ export class Shop {
       p.text(x + w / 2 - 9, y - 5, `${1 + start / size}/${Math.ceil(n / size)}`);
     };
     this.press = () => {};
-    const pending = this.#offer?.row && (page === "recipient" || page === "wear") && !this.#prompt;
+    const pending = this.#stage === "confirmed";
     p.window(160, 0, 88, 16);
     p.number(243, 3, String(gold - (pending ? price * this.#count : 0)) + label(3));
     let info: ReturnType<typeof description> | undefined;
     if (page === "root" || page === "sell") {
-      list("root", [6, 7, 8].map(label), 176, 16, 72, 13, (i) => {
+      list("root", (page === "sell" ? [6, 7] : [6, 7, 8]).map(label), 176, 16, 72, 13, (i) => {
         if (i === 2) leave();
-        else if (i === 1) next("sell");
-        else tell(1, "stock");
+        else if (i === 1) {
+          this.#rows.sell = 0;
+          next("sell");
+        } else {
+          this.#offer = undefined;
+          this.#rows.stock = 0;
+          tell(1, "stock");
+        }
       });
       if (page === "sell")
         list("sell", [19, 20].map(label), 176, 48, 72, 18, (i) =>
           tell(i ? 12 : 11, i ? "categories" : "owners"),
         );
-      if (this.#return && !this.#prompt)
+      if (this.#return > 0 && !this.#prompt)
         drawText(linesOf(say(this.#return, 0, 1, 0, members)[0] ?? "", this.#speech));
     } else if (listPage === "stock" || page === "recipient" || page === "wear") {
       const rowItem = this.#offer?.row && this.#prompt ? this.#offer.row : selection;
@@ -405,7 +445,7 @@ export class Shop {
       const size = isGear ? 5 : 8;
       const name = isGear ? "gear" : "items";
       const current = entries[row(name)];
-      if (current && listPage === name) {
+      if (current && listPage === name && !this.#prompt) {
         info = description(
           other,
           d,
@@ -446,13 +486,18 @@ export class Shop {
             isGear
               ? { member: "wardrobe", item }
               : owner
-                ? { member: owner.id, index: i, item }
+                ? { member: owner.id, index: "index" in entry ? entry.index : i, item }
                 : { member: "bag", item },
           );
         });
-        p.window(8, 16, 176, 160);
+        p.window(8, 16, 176, listPage === "gear" ? 104 : 160);
+        if (listPage === "gear" && current && "choices" in current) this.gearComparison(p, members, current);
         p.text(21, 20, title);
         p.rect(10, 32, 172, 1, 0x353535);
+        if (!entries.length) {
+          for (const [i, line] of [label(44), label(45)].entries())
+            p.text(96 - p.width(line) / 2, 94 + i * 13, line, 160);
+        }
         entries.slice(start, start + size).forEach((e, i) => {
           const y = 38 + 14 * i,
             sale = shop.sales[e.item];
@@ -461,7 +506,7 @@ export class Shop {
           p.number(178, y, sale ? String(sale.price) + label(3) : label(33));
         });
         if (listPage === name) p.cursor(7, 38 + 14 * (index - start), page === "quantity");
-        arrow(start, entries.length, size, 8, 176, 163);
+        arrow(start, entries.length, size, 8, 176, isGear ? 112 : 163);
       }
     }
     const promptState = this.#prompt;
@@ -469,16 +514,16 @@ export class Shop {
       drawText(promptState.lines[0] ?? []);
       const choice = promptState.yesNo && promptState.lines.length <= 1;
       if (choice) p.list(208, 72, 40, [label(4), label(5)], this.#yes, undefined, 16);
-      this.press = (keys, point) => {
+      this.press = (keys, point, repeat) => {
         if (choice && keys & 192) {
-          this.#yes ^= 1;
+          if (!repeat || this.#yes === (keys & 128 ? 0 : 1)) this.#yes ^= 1;
           return;
         }
         if (point && choice) {
           if (point.x < 208 || point.y < 72 || point.y > 112) return;
           this.#yes = point.y < 92 ? 0 : 1;
         }
-        if (!point && !(keys & 0x403)) return;
+        if (!point && !(keys & (choice ? 0x603 : 0x403))) return;
         if (promptState.lines.length > 1) {
           promptState.lines.shift();
           return;
@@ -502,7 +547,7 @@ export class Shop {
       this.press = (keys, point) => {
         if (keys & 2) return back();
         if (point) {
-          if (point.x < 136 || point.x >= 248 || point.y < 16 || point.y >= 109) return;
+          if (point.x < 136 || point.x >= 248 || point.y < 16 || point.y >= 109) return back();
           if (point.y >= 88 && point.x >= 192) return back();
           keys = point.y >= 64 ? 1 : point.y < 46 ? 64 : 128;
         }
@@ -531,10 +576,30 @@ export class Shop {
       p.number(183, y, stock.count);
       return;
     }
-    const index = gearStats.findIndex((_, i) => this.data.bonus(stock.item, i));
+    this.gearComparison(p, members, stock);
+    p.window(160, 120, 88, 40);
+    p.text(174, 123, label(15), 69);
+    p.rect(162, 136, 84, 1, 0x353535);
+    p.number(206, 146, stock.count + stock.worn);
+  }
+  private gearComparison(
+    p: Panel,
+    members: Member[],
+    stock: Pick<Menu["wardrobe"][number]["stacks"][number], "item" | "choices">,
+  ) {
+    const { label } = this.#message;
+    // The item specifies which stat the merchant compares, including for multi-stat gear.
+    const comparison = this.data.kind(stock.item).comparison;
+    const index = [0, 0, 3, 1, 6, 4, 7, 8, 9, 10, 11][comparison] ?? 1;
+    const stat = (n: number) => (index === 3 || index === 4 ? n.toFixed(1) + label(46) : String(n));
     const key = gearStats[index] ?? "defence";
     p.window(8, 120, 152, Math.max(40, 20 + members.length * 12));
-    p.text(55, 123, this.data.label(index < 0 ? 13 : 12 + index), 99);
+    p.text(
+      55,
+      123,
+      label(comparison === 1 ? 10 : comparison === 3 ? 11 : comparison === 2 ? 35 : 32 + comparison),
+      99,
+    );
     p.rect(10, 136, 148, 1, 0x353535);
     members.forEach((m, i) => {
       const y = 139 + 12 * i,
@@ -542,21 +607,17 @@ export class Shop {
       p.text(16, y, m.name, 50);
       if (m.equipment.some((e) => e.item === stock.item)) p.text(75, y, label(32), 79);
       else if (choice?.preview) {
-        p.number(95, y, m.total[key]);
+        p.number(95, y, stat(m.total[key]));
         p.text(99, y, label(13));
         const value = choice.preview[key];
         p.text(
           119,
           y,
-          String(value),
+          stat(value),
           32,
           value > m.total[key] ? 0x143e1d : value < m.total[key] ? 0x10143e : undefined,
         );
       } else p.text(75, y, label(12), 79);
     });
-    p.window(160, 120, 88, 40);
-    p.text(174, 123, label(15), 69);
-    p.rect(162, 136, 84, 1, 0x353535);
-    p.number(206, 146, stock.count + stock.worn);
   }
 }

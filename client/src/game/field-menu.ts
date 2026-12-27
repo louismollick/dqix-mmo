@@ -87,10 +87,7 @@ export class BrowserMenu {
   #native = false;
   #closingUntil = 0;
   #deferredX = false;
-  #press = (buttons: number, point?: Point) => {
-    void buttons;
-    void point;
-  };
+  #press: (buttons: number, point?: Point, repeat?: boolean) => void = () => {};
   readonly looks: MenuLooks;
   actor: DisplayGhost | undefined;
   picture: FlatPicture | undefined;
@@ -201,10 +198,11 @@ export class BrowserMenu {
     if (state?.menu.shop && this.#data) {
       if (
         !this.#shop ||
-        event.type === "menuState" ||
+        (event.type === "menuState" && !this.#shop.readingReceipt) ||
         old?.menu.shop?.id !== state.menu.shop.id ||
         old.language !== state.language
       ) {
+        this.buttons.beginMenu();
         this.#shop = new Shop(
           this.rom,
           state.language,
@@ -267,7 +265,7 @@ export class BrowserMenu {
     const page = this.page;
     if (!page) return;
     const before = this.#index(page);
-    this.#press(key);
+    this.#press(key, undefined, true);
     const after = this.#index(page);
     // Initial presses wrap. Repeats stop at either end of a list.
     if (key & 192 && (key & 128 ? after < before : after > before)) {
@@ -305,7 +303,7 @@ export class BrowserMenu {
       else if (tapped || pressed & (accept | 512 | 1024 | 2052)) this.sound(324);
       this.#press(pressed, tapped);
     }
-    this.#repeat = performance.now() + 330;
+    this.#repeat = performance.now() + (this.#shop ? 22000 / 60 : 330);
     this.#render();
     return true;
   }

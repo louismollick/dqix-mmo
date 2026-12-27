@@ -283,7 +283,7 @@ export class Renderer {
       }
       let picture = preview ?? this.shown.main;
       if (picture === this.main.picture) this.main.prepareLetters(!!this.ink?.book);
-      if (this.speech && picture === this.main.picture) {
+      if (this.speech && (picture === this.main.picture || (preview && !hideMessage))) {
         if (this.ink) this.ink.prepared = this.speech.prepared;
         if (this.turning !== this.speech.turning && this.drawing) {
           this.turning = this.speech.turning;

@@ -227,3 +227,89 @@ test.skipIf(!path)("held keys, controls, page changes and localized menu refusal
   tap(4);
   expect(sent[0]?.action).toMatchObject({ kind: "sortGear", member: 1 });
 });
+
+test.skipIf(!path)(
+  "merchant controls wrap on a press, stop on repeat and submit only the final choice",
+  () => {
+    const bytes = readFileSync(path ?? "");
+    const rom = new Rom((at, length) => bytes.subarray(at, at + length));
+    const glyphs = readGlyphs(rom.file("data/pack_lv5/fi_s7.bin"), rom.file("data/pack_lv5/fd_s7.bin"));
+    const sent: MenuRequest[] = [];
+    const ui = new BrowserMenu(
+      rom,
+      { family: "Test", weight: 600, glyphs },
+      (m) => sent.push(m),
+      () => {},
+    );
+    const stock = Array.from({ length: 8 }, (_, i) => ({
+      item: 22000 + i,
+      price: 8,
+      count: 0,
+      capacity: 99,
+      slot: null,
+      worn: 0,
+      vocations: 0,
+      choices: [],
+    }));
+    const contents = menu();
+    contents.gold = 80;
+    contents.shop = { id: 1, script: 2, stock, sales: { 22000: { price: 4, warning: true } } };
+    contents.bag.push({
+      item: 22000,
+      count: 1,
+      places: [],
+      drops: [],
+      discardable: true,
+      confirmTwice: false,
+      keepWhenOrganising: false,
+      use: null,
+    });
+    const show = () =>
+      ui.receive({
+        type: "menuState",
+        state: { menu: contents, open: true, revision: crypto.randomUUID(), language: 1 },
+      });
+    const hold = (key: number) => {
+      ui.buttons.change(key);
+      ui.input();
+    };
+    const press = (...keys: number[]) => {
+      for (const key of keys) {
+        hold(key);
+        hold(0);
+      }
+    };
+    const a = 1,
+      b = 2,
+      down = 128,
+      up = 64,
+      left = 32,
+      right = 16,
+      x = 1024,
+      l = 512;
+    show();
+    press(l, x, a, up, right); // L is ignored here. Next page starts on its first row.
+    hold(down);
+    const now = performance.now();
+    for (let i = 0; i < 4; i++) ui.frame(now + 400 + i * 170, false);
+    hold(0);
+    press(a, left, right, up, a, b, a); // Declining the offer returns to stock.
+    expect(sent).toHaveLength(0);
+    press(a, left, a, l, down, a); // L accepts Yes. Left selects the affordable maximum.
+    expect(sent.map((m) => m.action)).toEqual([
+      { kind: "buy", item: 22007, count: 10, recipient: 1, equip: [] },
+    ]);
+    const request = sent.pop();
+    if (!request) throw Error("No purchase");
+    ui.receive({ type: "actionReply", id: request.id, reason: "stale", state: null });
+    show();
+    press(down, a, a, a, up, a, a); // Bag, last copy
+    expect(sent).toHaveLength(0);
+    press(a);
+    expect(sent).toHaveLength(0);
+    press(a);
+    expect(sent.map((m) => m.action)).toEqual([
+      { kind: "sell", from: { member: "bag", item: 22000 }, count: 1 },
+    ]);
+  },
+);
