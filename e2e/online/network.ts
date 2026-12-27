@@ -47,6 +47,10 @@ export async function network() {
     () => 56,
     [],
   );
+  // The menu state can arrive a display tick before the field it belongs to.
+  opening.send(JSON.stringify({ type: "menuState", state: null }));
+  opening.tick(56);
+  assert.equal(opening.layout, undefined);
   for (let i = 0; i < 4; i++) opening.advance(4000);
   assert.deepEqual(opening.closed, [4000]);
   await quietCreation();

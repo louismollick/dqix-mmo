@@ -583,6 +583,9 @@ class Game {
       this.#answered(update.input);
       this.#feel.pictures++;
     }
+    // A menu update can arrive before the first picture. Keep the connecting
+    // message until there is a scene to draw behind it.
+    if (!this.#renderer.plan) return;
     if (!latest && this.#dialogue.tick(now, this.#menu.buttons.held)) {
       this.#renderer.speech = this.#dialogue.speech;
       this.#present();
