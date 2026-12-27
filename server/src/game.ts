@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import type { HeroCollection, TitleId } from "@dqix/wire/collection";
 import type { ActionReply, CreateHero, Opening } from "@dqix/wire/messages";
 import { Encoder } from "@dqix/wire/stream";
+import { Receipts } from "./actions.ts";
 import { readSnapshot, writeSnapshot } from "./checkpoint.ts";
 import { readCollection, recordProgress } from "./collection.ts";
 import { BUTTONS, Console, type Guest, type Input, type Language, type Program } from "./console.ts";
@@ -40,6 +41,7 @@ export function resetIncompatibleGames(db: Database, version: string) {
     const discard = db.query("DELETE FROM games WHERE hero=?");
     for (const { hero, host } of games) {
       if (host) dissolve.run(host);
+      db.query("DELETE FROM receipts WHERE hero=? AND portable=0").run(hero);
       discard.run(hero);
     }
     return games.length;
@@ -67,6 +69,7 @@ export async function boot(game: Console, pause: () => Promise<void>) {
  * Only committed frames may be shown. On a drop there are no more ticks.
  */
 export class Game {
+  readonly receipts: Receipts;
   frame = 0;
   #profile = "";
   readonly phase: number;
@@ -83,6 +86,7 @@ export class Game {
     // Heroes started together would otherwise all compress their snapshots
     // and export their Quick Saves during the same tick. The ID is stable
     // across reconnects and independent of the game's random state.
+    this.receipts = new Receipts(db, hero);
     this.phase = Number.parseInt(hero.slice(0, 6), 16) || 0;
     this.#save = save;
     this.title = (save && readCollection(save)?.titles[0]) ?? null;
@@ -390,6 +394,7 @@ export class Game {
       .run(Number(automatic), save, Date.now(), this.hero);
     this.db.query("INSERT OR REPLACE INTO portable VALUES (?,?)").run(this.hero, this.frame);
     if (!this.#save) this.db.query("UPDATE creations SET request=NULL WHERE hero=?").run(this.hero);
+    this.receipts.saved();
     this.#save = save.slice();
     const { title, firsts } = recordProgress(this.db, this.hero, save);
     this.title = title;
@@ -469,6 +474,7 @@ export class Game {
         }
       }
     }
+    input.commit?.();
     this.#pressed = pressed;
     if (newSave) return this.#store(save, false);
     // A pick may change the Hero. Mark the next export due in the same

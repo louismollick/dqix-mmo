@@ -57,6 +57,8 @@ function world() {
         const message = parseMessage(JSON.stringify(action));
         if (
           !message ||
+          message.type === "menu" ||
+          message.type === "menus" ||
           message.type === "skip" ||
           message.type === "createHero" ||
           message.type === "advance" ||

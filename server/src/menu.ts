@@ -1,3 +1,7 @@
+import type { InventoryAction, Menu, MenuAction, MenuRefusal, Slot, Source, Use } from "@dqix/wire/menu";
+
+export type { Menu, MenuAction, MenuRefusal, Slot } from "@dqix/wire/menu";
+
 import { BUTTONS, type Console } from "./console.ts";
 import { readVitals } from "./vitals.ts";
 
@@ -38,13 +42,12 @@ function stacks(view: DataView, ids: number, counts: number, capacity: number) {
 }
 
 const slots = { weapon: 7, shield: 8, torso: 0, legs: 1, head: 6, arms: 4, feet: 5, accessory: 9 };
-export type Slot = keyof typeof slots;
+
 const categories = Object.keys(slots) as Slot[];
 
 const tactics = [0, 1, 2, 3, 4, 5] as const;
-type Tactic = (typeof tactics)[number];
+
 const rows = ["front", "back"] as const;
-type Row = (typeof rows)[number];
 
 function restriction(mask: number) {
   if (mask & 0x100) return "heroOnly";
@@ -88,7 +91,7 @@ function onMenuStack<T>({ game }: Console, run: () => T) {
   }
 }
 
-export function readMenu(c: Console) {
+export function readMenu(c: Console): Menu | null {
   return onMenuStack(c, () => snapshot(c));
 }
 
@@ -97,7 +100,7 @@ function menuAccess(c: Console) {
   return (c.fieldMenu ? access & 16 && !c.fieldMenu.closing : access & 1) ? access : 0;
 }
 
-function snapshot(c: Console) {
+function snapshot(c: Console): Menu | null {
   const access = menuAccess(c);
   if (!access) return null;
   const vitals = readVitals(c);
@@ -285,45 +288,6 @@ function actionScope(id: number) {
       return "native";
   }
 }
-
-export type Menu = NonNullable<ReturnType<typeof readMenu>>;
-type Source = { member: "bag"; item: number } | { member: number; index: number; item: number };
-type Destination = "bag" | { member: number; index: number; item: number | null };
-type InventoryAction =
-  | { kind: "transfer"; from: Source; to: Destination }
-  | { kind: "discard"; from: Source }
-  | { kind: "organise"; member: number | "all" };
-
-type Use =
-  | { kind: "cast"; member: number; action: number; target: number | "party" }
-  | { kind: "use"; from: Source; target: number | "party" }
-  | { kind: "healAll" };
-
-export type MenuAction =
-  | Use
-  | InventoryAction
-  | { kind: "equip"; member: number; slot: Slot; item: number }
-  | { kind: "unequip"; member: number; slot: Slot }
-  | { kind: "setTactics"; member: number; tactic: Tactic }
-  | { kind: "setLineup"; member: number; row: Row };
-
-export type MenuRefusal =
-  | NonNullable<ReturnType<typeof restriction>>
-  | "native"
-  | "dead"
-  | "mp"
-  | "target"
-  | "anotherSeat"
-  | "busy"
-  | "noEffect"
-  | "protected"
-  | "cursed"
-  | "full"
-  | "closed"
-  | "member"
-  | "hero"
-  | "choice"
-  | "unchanged";
 
 function apply(c: Console, action: MenuAction): MenuRefusal | null | undefined {
   const menu = snapshot(c);

@@ -1,3 +1,4 @@
+import { type MenuRequest, slots } from "@dqix/wire/menu";
 import { type ClientMessage, type CreateHero, choices } from "@dqix/wire/messages";
 import { audiences, reasons, type Target } from "@dqix/wire/social";
 import type { Input } from "./console.ts";
@@ -32,6 +33,79 @@ export function validCreation(value: unknown, stored = false): value is CreateHe
     name.length <= 8 &&
     name.every((glyph) => integer(glyph, 256))
   );
+}
+
+function validMenu(value: object): value is MenuRequest {
+  const { id, revision, action }: Record<string, unknown> = { ...value };
+  if (
+    typeof id !== "string" ||
+    !/^[a-zA-Z0-9_-]{1,64}$/.test(id) ||
+    typeof revision !== "string" ||
+    revision.length !== 36 ||
+    !action ||
+    typeof action !== "object" ||
+    Object.keys(value).length !== 4
+  )
+    return false;
+  const {
+    kind,
+    from,
+    to,
+    member,
+    slot,
+    item,
+    tactic,
+    row,
+    target,
+    action: spell,
+  }: Record<string, unknown> = { ...action };
+  const fields = Object.keys(action).length;
+  function location(place: unknown, destination = false) {
+    if (!place || typeof place !== "object") return false;
+    const { member, item, index }: Record<string, unknown> = { ...place };
+    const size = Object.keys(place).length;
+    if (member === "bag") return !destination && size === 2 && integer(item, 32768);
+    return (
+      size === 3 &&
+      integer(member, 4) &&
+      integer(index, 8) &&
+      (integer(item, 32768) || (destination && item === null))
+    );
+  }
+  switch (kind) {
+    case "openMenu":
+    case "closeMenu":
+    case "healAll":
+      return fields === 1;
+    case "organise":
+      return fields === 2 && (member === "all" || integer(member, 4));
+    case "discard":
+      return fields === 2 && location(from);
+    case "transfer":
+      return fields === 3 && location(from) && (to === "bag" || location(to, true));
+    case "use":
+      return fields === 3 && location(from) && (target === "party" || integer(target, 4));
+    case "cast":
+      return (
+        fields === 4 &&
+        integer(member, 4) &&
+        integer(spell, 4096) &&
+        (target === "party" || integer(target, 4))
+      );
+    case "equip":
+    case "unequip":
+      return (
+        integer(member, 4) &&
+        slots.some((s) => s === slot) &&
+        (kind === "equip" ? fields === 4 && integer(item, 32768) : fields === 3)
+      );
+    case "setLineup":
+      return fields === 3 && integer(member, 4) && (row === "front" || row === "back");
+    case "setTactics":
+      return fields === 3 && integer(member, 4) && integer(tactic, 6);
+    default:
+      return false;
+  }
 }
 
 export function parseMessage(
@@ -72,8 +146,10 @@ export function parseMessage(
     }
     return { type: "invalidAction", id };
   }
-  if (value.type === "createHero") {
-    if (validCreation(value)) return value;
+  if (value.type === "menus") return { type: "menus" };
+  if (value.type === "createHero" || value.type === "menu") {
+    if (value.type === "menu" && validMenu(value)) return value;
+    if (value.type === "createHero" && validCreation(value)) return value;
     if ("id" in value && typeof value.id === "string" && value.id.length <= 64)
       return { type: "invalidAction", id: value.id } as const;
     return;

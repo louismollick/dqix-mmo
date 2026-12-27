@@ -14,6 +14,7 @@ import { Game, resetIncompatibleGames } from "./game.ts";
 import { FieldModels } from "./ghost.ts";
 import { Controls, parseMessage } from "./input.ts";
 import { closeMenu } from "./menu.ts";
+import { MenuChannel } from "./menu-channel.ts";
 import { Online } from "./online.ts";
 import { shownBy } from "./picture.ts";
 import { summarize } from "./save.ts";
@@ -37,6 +38,8 @@ type Connection = {
   creating?: boolean;
   action?: { id: string; result: Promise<ActionReply> };
   closeMenuOnResume?: boolean;
+  menus?: MenuChannel;
+  wantsMenus?: boolean;
   online?: boolean;
   roster?: string;
   lastSocial: number;
@@ -328,7 +331,26 @@ export function start(
           detach(socket);
           socket.close(1008, "Invalid game input");
         } else if (message.type === "listen") data.listen = true;
-        else if (message.type === "invalidAction") {
+        else if (message.type === "menus") data.wantsMenus = true;
+        else if (message.type === "menu") {
+          if (!data.menus || data.creating || data.skipping) {
+            socket.send(
+              JSON.stringify({
+                type: "actionReply",
+                id: message.id,
+                reason: "stale",
+                state: null,
+              } satisfies ActionReply),
+            );
+            return;
+          }
+          data.controls.release();
+          try {
+            data.menus.receive(message);
+          } catch (e) {
+            if (data.game) online.stop([data.game], e);
+          }
+        } else if (message.type === "invalidAction") {
           socket.send(
             JSON.stringify({ type: "actionReply", id: message.id, reason: "invalid" } satisfies ActionReply),
           );
@@ -426,7 +448,10 @@ export function start(
   }
 
   function nextInput(data: Connection) {
-    if (!data.closeMenuOnResume) return data.controls.advance();
+    if (!data.closeMenuOnResume) {
+      const keys = data.controls.advance();
+      return data.menus?.input(keys, data.visit?.room) ?? keys;
+    }
     delete data.closeMenuOnResume;
     return closeMenu;
   }
@@ -503,6 +528,12 @@ export function start(
       const { game, controls } = data;
       if (!game || sockets.get(data.hero) !== socket) continue;
       try {
+        if (data.wantsMenus) {
+          data.menus ??= new MenuChannel(game, (message) => {
+            if (socket.send(JSON.stringify(message), true) === 0) throw Error("Dropped menu state");
+          });
+          data.menus.publish(data.visit?.room);
+        }
         const sound = game.console.sound;
         const speech = data.conversation.show(game.console, game.frame);
         const shown = shownBy(game.console, game.frame, models, speech);

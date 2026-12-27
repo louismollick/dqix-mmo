@@ -164,6 +164,8 @@ export type Input = {
   pick?: { action: PickRow; revision: number; index: number };
   dialogue?: { action: DialogueAction; page: number; command: number };
   menu?: MenuCommand;
+  /** Runs inside Game.record. JSON omits functions from the replay journal. */
+  commit?: () => void;
   week?: number;
   touch?: { x: number; y: number } | undefined;
 };

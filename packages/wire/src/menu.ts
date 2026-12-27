@@ -1,0 +1,124 @@
+import type { MemberVitals } from "./vitals.ts";
+
+export const slots = ["weapon", "shield", "torso", "legs", "head", "arms", "feet", "accessory"] as const;
+export type Slot = (typeof slots)[number];
+export type Tactic = 0 | 1 | 2 | 3 | 4 | 5;
+export type Row = "front" | "back";
+type Stats = Record<
+  | "strength"
+  | "agility"
+  | "resilience"
+  | "deftness"
+  | "charm"
+  | "magicalMending"
+  | "magicalMight"
+  | "hp"
+  | "mp",
+  number
+>;
+type Preview = Omit<Stats, "strength" | "resilience" | "charm"> &
+  Record<"attack" | "defence" | "block" | "evasion" | "mpAbsorption" | "critical", number>;
+type Targets = { targets: number[]; disabled: MenuRefusal | null };
+type Stack = { item: number; count: number };
+type Item = {
+  item: number;
+  use: ({ party: boolean } & Targets) | null;
+  discardable: boolean;
+  confirmTwice: boolean;
+  keepWhenOrganising: boolean;
+};
+export type Member = MemberVitals & {
+  selectable: boolean;
+  held: (Item & { index: number })[];
+  base: Stats;
+  seeds: Stats;
+  total: Stats & { attack: number; defence: number };
+  experience: number;
+  statusFlags: number;
+  reachable: boolean;
+  actions: (Targets & {
+    id: number;
+    cost: number;
+    ability: boolean;
+    scope: "living" | "fallen" | "party" | "self" | "native";
+  })[];
+  skillBonuses: Stats;
+  equipment: { slot: Slot; item: number | null; cursed: boolean }[];
+  tactic: Tactic | null;
+  row: Row;
+};
+export type Menu = {
+  gold: number;
+  members: Member[];
+  bag: (Stack & Item)[];
+  bagCapacity: number;
+  important: Stack[];
+  wardrobe: {
+    slot: Slot;
+    stacks: (Stack & {
+      cursed: boolean;
+      choices: { member: number; refusal: MenuRefusal | null; preview: Preview | null }[];
+    })[];
+  }[];
+  tactics: { id: Tactic; gameString: number }[];
+  rows: readonly Row[];
+  records: boolean;
+  skills: boolean;
+  callToArms: boolean;
+};
+
+export type Source = { member: "bag"; item: number } | { member: number; index: number; item: number };
+type Destination = "bag" | { member: number; index: number; item: number | null };
+export type InventoryAction =
+  | { kind: "transfer"; from: Source; to: Destination }
+  | { kind: "discard"; from: Source }
+  | { kind: "organise"; member: number | "all" };
+
+export type Use =
+  | { kind: "cast"; member: number; action: number; target: number | "party" }
+  | { kind: "use"; from: Source; target: number | "party" }
+  | { kind: "healAll" };
+
+export type MenuAction =
+  | Use
+  | InventoryAction
+  | { kind: "equip"; member: number; slot: Slot; item: number }
+  | { kind: "unequip"; member: number; slot: Slot }
+  | { kind: "setTactics"; member: number; tactic: Tactic }
+  | { kind: "setLineup"; member: number; row: Row };
+
+export type MenuRefusal =
+  | "heroOnly"
+  | "gender"
+  | "revocations"
+  | "vocation"
+  | "skill"
+  | "native"
+  | "dead"
+  | "mp"
+  | "target"
+  | "anotherSeat"
+  | "busy"
+  | "noEffect"
+  | "protected"
+  | "cursed"
+  | "full"
+  | "closed"
+  | "member"
+  | "hero"
+  | "choice"
+  | "unchanged";
+
+export type MenuRequest = {
+  type: "menu";
+  id: string;
+  revision: string;
+  action: MenuAction | { kind: "openMenu" } | { kind: "closeMenu" };
+};
+export type MenuState = {
+  revision: string;
+  language: number;
+  open: boolean;
+  menu: Menu;
+};
+export type MenuUpdate = { type: "menuState"; state: MenuState | null };
