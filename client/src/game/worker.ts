@@ -25,7 +25,7 @@ import { portrait } from "../render/portrait.ts";
 import { Renderer } from "../render/renderer.ts";
 import { loadFonts } from "../render/typefaces.ts";
 import { Creator } from "./creation.ts";
-import { DialoguePlayer } from "./dialogue.ts";
+import { DialoguePlayer, HeldButtons } from "./dialogue.ts";
 import { Clock, DrawRate } from "./draw-rate.ts";
 import { FieldMenu, panelTap } from "./menu.ts";
 import { treasureLine } from "./treasure.ts";
@@ -140,6 +140,7 @@ class Game {
   readonly #clock = new Clock();
   readonly #turn: FieldTurn;
   readonly #dialogue: DialoguePlayer;
+  readonly #buttons = new HeldButtons();
   readonly #menu = new FieldMenu();
   #creator: Creator | undefined;
   #showingMenuPreview = false;
@@ -293,6 +294,7 @@ class Game {
   }
 
   input(buttons: number, point?: { x: number; y: number }) {
+    ({ buttons, point } = this.#buttons.change(buttons, point));
     if (this.#creator) return this.#creator.input(buttons, point && this.#renderer.pen(point));
     const now = performance.now();
     if (this.#dialogue.input(buttons, point && this.#renderer.pen(point), now)) {
@@ -404,6 +406,8 @@ class Game {
       this.#renderer.draw();
       this.#read();
     }
+    const resume = this.#buttons.capture(this.#dialogue.ownsInput);
+    if (resume !== undefined && (resume || this.#pressed)) this.#submit(resume);
     const menu = this.#menu.preview(now);
     if (!latest && !menu && this.#showingMenuPreview) this.#renderer.draw();
     this.#showingMenuPreview = !!menu;

@@ -7,6 +7,38 @@ import type { GameFont } from "../render/fonts.ts";
 
 type Point = { x: number; y: number };
 
+const PEN = 4096;
+
+/** The worker receives changes only. Keep the physical buttons across
+ * windows, but don't carry a confirm, cancel or tap back into the field. */
+export class HeldButtons {
+  private raw = 0;
+  private blocked = 0;
+  private captured = false;
+
+  change(buttons: number, point?: Point) {
+    const mask = buttons | (point ? PEN : 0);
+    const pressed = mask & ~this.raw;
+    this.raw = mask;
+    this.blocked &= mask;
+    if (this.captured) {
+      this.blocked |= mask & (PEN | 0x403);
+      return { buttons: pressed & buttons, point: pressed & PEN ? point : undefined };
+    }
+    return { buttons: buttons & ~this.blocked, point: this.blocked & PEN ? undefined : point };
+  }
+
+  capture(active: boolean) {
+    if (this.captured === active) return;
+    this.captured = active;
+    if (active) {
+      this.blocked |= this.raw & (PEN | 0x403);
+      return 0;
+    }
+    return this.raw & ~(this.blocked | PEN);
+  }
+}
+
 function layout(glyphs: number[], font: GameFont, kern: Map<number, number>, offset: number) {
   let x = 14 + offset,
     y = 126 + offset,
@@ -64,12 +96,12 @@ export class DialoguePlayer {
   private visible = -1;
   private cursor = 0;
   private touched = -1;
-  private held = 0;
   private sent = false;
   private answered = "";
   private removed = "";
   private gap = 0;
-  private echoes = 0;
+  private echoes: string[] = [];
+  private expired = "";
   speech: Speech | undefined;
   constructor(
     table: Uint8Array,
@@ -104,6 +136,7 @@ export class DialoguePlayer {
         this.source?.ahead.some((p) => p.revision === this.page?.revision)
       )
         return;
+      this.expired = this.source?.page.revision ?? "";
       this.source = this.page = this.speech = undefined;
       this.flush();
       return;
@@ -112,6 +145,7 @@ export class DialoguePlayer {
     this.source = d;
     const id = d.page.revision;
     if (previous?.page.revision !== id) {
+      this.expired = previous?.page.revision ?? "";
       this.gap = 0;
       if (this.page?.revision === id) {
         this.ahead = d.ahead;
@@ -153,7 +187,7 @@ export class DialoguePlayer {
       this.queue.length = 0;
       this.answered = "";
       this.source = this.page = this.speech = undefined;
-      this.echoes = 0;
+      this.echoes.length = 0;
     } else {
       this.removed = a.revision;
       this.gap = performance.now() + 150;
@@ -180,34 +214,23 @@ export class DialoguePlayer {
     };
     return true;
   }
-  input(buttons: number, point: Point | undefined, now: number) {
-    if (!buttons && !point) {
-      const used = !!this.held;
-      this.held = 0;
-      return used;
-    }
+  get ownsInput() {
     const page = this.page;
     if (!page || !this.source) return false;
-    const mask = buttons | (point ? 4096 : 0);
-    if (this.held) {
-      const edge = mask & ~this.held;
-      this.held = mask;
-      if (!edge) return true;
-      if (!(edge & 4096)) point = undefined;
-      buttons &= edge;
-    }
-    const active = this.source.page.revision === page.revision;
-    const prompt = active ? this.source.prompt : undefined;
-    if (
-      !prompt &&
-      this.visible >= this.limit &&
-      (page.end === "script" || page.end === "choice") &&
-      active &&
-      this.source.waiting
-    )
-      return false;
-    if (!point && !(buttons & 0x4f3)) return false;
-    this.held = mask;
+    // Leave unrecognized script menus to the game.
+    return (
+      this.source.page.revision !== page.revision ||
+      !!this.source.prompt ||
+      this.visible < this.limit ||
+      !this.source.waiting ||
+      (page.end !== "script" && page.end !== "choice")
+    );
+  }
+  input(buttons: number, point: Point | undefined, now: number) {
+    const page = this.page;
+    if (!page || !this.source || !this.ownsInput) return false;
+    if (!point && !(buttons & 0x4f3)) return true;
+    const prompt = this.source.page.revision === page.revision ? this.source.prompt : undefined;
     if (
       this.answered === page.revision ||
       this.removed === page.revision ||
@@ -264,7 +287,7 @@ export class DialoguePlayer {
           { type: "player", player, parameter: "fade", value: -99 },
           { type: "startPrepared", player },
         ]);
-        this.echoes++;
+        this.echoes.push(page.revision);
       }
     }
     this.answered = page.revision;
@@ -274,23 +297,30 @@ export class DialoguePlayer {
     return true;
   }
   sound(messages: SoundMessage[]) {
-    if (!this.echoes) return messages;
+    if (!this.echoes.length) return messages;
     let skip = -1;
-    return messages.filter((m) => {
+    const audible = messages.filter((m) => {
+      if (m.type === "state") {
+        this.echoes.length = 0;
+        skip = -1;
+      }
       if (
-        this.echoes &&
+        this.echoes.length &&
         m.type === "prepare" &&
         m.archive === "se_norm" &&
         m.sequence === 0 &&
         m.offset === 324 &&
         m.bank === 279
       ) {
-        this.echoes--;
+        this.echoes.shift();
         skip = m.player;
       }
       if (!("player" in m) || m.player !== skip) return true;
       if (m.type === "startPrepared") skip = -1;
       return false;
     });
+    // The confirming frame can itself carry the sound, or omit it.
+    if (this.echoes[0] === this.expired) this.echoes.shift();
+    return audible;
   }
 }

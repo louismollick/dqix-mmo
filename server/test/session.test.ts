@@ -1019,7 +1019,21 @@ function conversation(original: Console, buttons: number[]) {
     const d = browser.show(local, frame);
     const actual = native.show(original, frame);
     if (d !== previous || actual !== previousNative) {
-      expect(d).toEqual(actual);
+      // Moving the local cursor does not update the server's cursor or
+      // restart its clock. Use the recorded selection for the named choice.
+      if (
+        d?.prompt &&
+        actual?.prompt &&
+        previous?.prompt &&
+        previous.page.revision === d.page.revision &&
+        d.prompt.cursor !== actual.prompt.cursor
+      ) {
+        expect(d).toEqual({
+          ...actual,
+          frame: previous.frame,
+          prompt: { ...actual.prompt, cursor: previous.prompt.cursor },
+        });
+      } else expect(d).toEqual(actual);
       if (d && d.page.revision !== previous?.page.revision) {
         const window = original.view.getUint32(0x0210781c, true);
         const rect = original.view.getUint32(window + 0x1e20, true);
@@ -1037,7 +1051,7 @@ function conversation(original: Console, buttons: number[]) {
     if (!keys) held = false;
     if (!last && (keys === 1 || keys === 2) && d?.waiting) {
       const offer = d.prompt;
-      const option = keys === 2 ? "cancel" : offer?.options[offer.cursor]?.id;
+      const option = keys === 2 ? "cancel" : offer?.options[actual?.prompt?.cursor ?? offer.cursor]?.id;
       const base = { id: String(frame), revision: d.page.revision };
       if (offer && option && (keys !== 2 || offer.cancel)) {
         expect(browser.submit(local, { ...base, type: "choose", option })).toBeUndefined();
@@ -1182,6 +1196,8 @@ test.skipIf(!DQIX_ROM || !DQIX_QUESTS)(
       game = await open();
       const choice = client.show(game.console, game.frame);
       if (!choice?.prompt) throw Error("Expected prompt");
+      const early = { buttons: 1, touch: { x: choice.prompt.x, y: choice.prompt.y + 8 } };
+      expect(client.input(game.console, early)).toEqual({ buttons: 0 });
       const choose = { type: "choose", option: "no", id: "two", revision: choice.page.revision } as const;
       const other = new Conversation("other");
       other.show(game.console, game.frame);

@@ -140,14 +140,6 @@ function list(c: Console, w: number, at: number, script: boolean): Prompt | unde
   const quest = v.getUint32(w + 0x98c, true) === 1;
   const options = [];
   for (let i = 0; i < count; i++) {
-    const glyphs: number[] = [];
-    for (let j = half(0x220 + 2 * i); j < half(0x230) && j < 128; j++) {
-      const code = half(0x120 + j * 2);
-      if (code === 0xff01) break;
-      if (code === 0xff19) glyphs.push(SPACE);
-      else if (code < 128) glyphs.push(v.getUint8(w + 0x9cf + 28 * code));
-      else return;
-    }
     const id = script
       ? i === count - 1
         ? "leave"
@@ -159,7 +151,7 @@ function list(c: Console, w: number, at: number, script: boolean): Prompt | unde
         : i
           ? "no"
           : "yes";
-    options.push({ id, glyphs });
+    options.push({ id });
   }
   return {
     options,
@@ -174,7 +166,7 @@ function list(c: Console, w: number, at: number, script: boolean): Prompt | unde
 }
 
 // A service (for example a priest) has a separate canvas and may
-// never ask for B. Its option names are global game strings.
+// never ask for B.
 function service(c: Console): Prompt | undefined {
   const { view: v, memory: m } = c;
   const host = c.game.gInput.value;
@@ -186,10 +178,7 @@ function service(c: Console): Prompt | undefined {
   const layout = v.getUint32(canvas + 4, true);
   if (layout < 0x02000000 || layout > 0x023fff00) return;
   return {
-    options: [
-      { id: "yes", stringId: 27 },
-      { id: "no", stringId: 28 },
-    ],
+    options: [{ id: "yes" }, { id: "no" }],
     cancel: !!v.getUint32(host + 52, true),
     cursor,
     wrap: true,
@@ -198,14 +187,6 @@ function service(c: Console): Prompt | undefined {
     width: v.getUint8(layout + 0x3a),
     step: 16,
   };
-}
-
-function sourceOf(c: Console) {
-  const at = c.view.getUint32(c.game.gInput.value + 56, true);
-  for (const span of c.origins.overlapping(at, at + 1)) {
-    if (!span.map && !span.tile && span.archive >= 0)
-      return { archive: span.archive, offset: span.offset + at - span.start };
-  }
 }
 
 // The conversion can span multiple ticks. Only publish a complete run.
@@ -249,8 +230,6 @@ function read(c: Console, frame: number, revision: (page: number) => string): Di
     return;
   const glyphs: number[] = [],
     speaker: number[] = [];
-  const controls: Dialogue["controls"] = [];
-  let wait = byte(0x19ac);
   let limit = Infinity;
   for (let i = 0; i < count; i++) {
     const code = v.getUint16(at + i * 2, true);
@@ -275,27 +254,12 @@ function read(c: Console, frame: number, revision: (page: number) => string): Di
             : state === 3
               ? service(c)
               : undefined;
-      if (stop === "timer") {
-        const ticks =
-          code === 0xff0c
-            ? byte(0x1960)
-            : code === 0xff0b
-              ? v.getInt16(w + 0x19da, true) >= 0
-                ? word(0x19da) & 65535
-                : byte(0x195e)
-              : 0;
-        controls.push({ at: glyphs.length, kind: "timer", ticks });
-      }
-      const source = sourceOf(c);
       const layer = byte(0x19cc) ? "background" : "world";
       if (word(0x185c) !== (layer === "background" ? 124 : 126)) return;
       return {
         page,
-        controls,
         muted: !!byte(0x19d3),
-        ...(source && { source }),
         layer,
-        speaker,
         frame,
         position: pos - first,
         limit: Math.min(limit, glyphs.length),
@@ -326,13 +290,7 @@ function read(c: Console, frame: number, revision: (page: number) => string): Di
       code === 0xff2c ||
       code === 0xff2d
     ) {
-      if (i >= pos) {
-        const at = glyphs.length;
-        limit = Math.min(limit, at);
-        if (code === 0xff1a || code === 0xff1e) {
-          controls.push({ at, kind: "pause", ticks: word(0x186c + 4 * (wait++ & 3)) });
-        } else controls.push({ at, kind: code >= 0xff35 ? "jingle" : "script" });
-      }
+      if (i >= pos) limit = Math.min(limit, glyphs.length);
       glyphs.push(SILENT);
     } else return;
   }
@@ -424,9 +382,12 @@ export class Conversation {
   }
   input(c: Console, keys: Input): Input {
     const action = this.pending;
-    if (!action || c.answer?.id === action.id || !this.current?.waiting) return keys;
-    const command = this.command(c, action);
-    return command ? { buttons: 0, dialogue: { page: c.messagePage, command, action } } : keys;
+    if (action && c.answer?.id !== action.id && this.current?.waiting) {
+      const command = this.command(c, action);
+      if (command) return { buttons: 0, dialogue: { page: c.messagePage, command, action } };
+    }
+    // A press sent before the browser saw the prompt cannot answer it.
+    return this.current?.prompt ? { buttons: 0 } : keys;
   }
   committed(c: Console): ActionReply | undefined {
     const a = this.pending;

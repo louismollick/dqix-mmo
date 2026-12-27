@@ -38,7 +38,6 @@ struct HostInput
     void* scriptList; // the field script's active destination list
     void* yesNo; // service prompt, separate from the script's embedded list
     unsigned int acceptsCancel;
-    const char* messageSource;
 };
 extern "C" HostInput gInput;
 void ReadInput();
