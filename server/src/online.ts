@@ -366,6 +366,8 @@ export class Online {
       return;
     }
     if (!this.#allowed(socket, other, action.kind)) return notice(socket, "That Visit is unavailable.");
+    if (data.visit && data.visit === other.data.visit)
+      return notice(socket, "You’re already in the same Visit.");
     for (const ask of this.#asks.values()) {
       if (ask.from === socket && ask.to === other) return notice(socket, "Invitation already sent.");
     }
