@@ -8,6 +8,7 @@ import type { FromPage, ToPage } from "./worker.ts";
 
 // Only a submitted action survives replacement of the connection worker.
 // A fresh game picture proves the server already advanced past creation.
+const perf = new URLSearchParams(globalThis.location?.search).get("perf");
 const answers = new Map<string, MenuAnswer[]>();
 const pending = new Map<string, CreateHero>();
 
@@ -18,6 +19,9 @@ export function play(
   translation: string | null,
   onMessage: (message: ToPage) => void,
 ) {
+  // WebKit's worker animation timer runs independently of the display.
+  const pageFrames = perf === "page" || (perf !== "worker" && navigator.vendor.startsWith("Apple"));
+  let pendingTick = false;
   const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
   const tell = (message: FromPage, transfer: Transferable[] = []) => worker.postMessage(message, transfer);
   worker.onmessage = ({
@@ -25,13 +29,16 @@ export function play(
   }: MessageEvent<
     ToPage | { type: "pending"; action: CreateHero | null } | { type: "answers"; actions: MenuAnswer[] }
   >) => {
-    if (data.type === "answers") {
+    if (data.type === "tick") pendingTick = false;
+    else if (data.type === "answers") {
       if (data.actions.length) answers.set(address, data.actions);
       else answers.delete(address);
     } else if (data.type === "pending") {
       if (data.action) pending.set(address, data.action);
       else pending.delete(address);
-    } else onMessage(data);
+    } else if (data.type === "stats")
+      onMessage({ ...data, line: `${pageFrames ? "page" : "worker"} · ${data.line}` });
+    else onMessage(data);
   };
   worker.onerror = (error) =>
     onMessage({ type: "closed", code: error.message ? 4003 : 4000, reason: "Couldn’t start the display" });
@@ -49,6 +56,7 @@ export function play(
       pending: pending.get(address),
       answers: answers.get(address) ?? [],
       isPhone,
+      perf: perf === null ? 0 : perf === "0.5" ? 0.5 : 1,
     },
     [surface, port1],
   );
@@ -88,7 +96,14 @@ export function play(
       }),
     skip: (stage: Opening) => tell({ type: "skip", stage }),
     social: (action: SocialAction) => tell({ type: "social", action }),
-    flush: pen.flush,
+    flush(now: number, frame?: number) {
+      pen.flush(now);
+      // One outstanding tick at most. Drop intervening refreshes if the worker is busy.
+      if (pageFrames && !pendingTick && frame !== undefined) {
+        pendingTick = true;
+        tell({ type: "tick", time: performance.timeOrigin + frame });
+      }
+    },
     setSaver: (enabled: boolean) => tell({ type: "saver", enabled }),
     input: (buttons: number, touch?: { x: number; y: number }, angle?: number) =>
       pen.input(buttons, touch, performance.now(), angle),

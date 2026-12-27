@@ -83,3 +83,36 @@ test("the minimap catches up one tick after the Hero crosses a pixel boundary", 
   expect(offset(0)).toBe(1);
   expect(offset(1)).toBe(0);
 });
+
+test("a field icon follows the blended head through a camera pan without moving the X button", () => {
+  const update = picture(4000, "visitor");
+  const button = update.drawing.length;
+  const sprite = button + 4;
+  update.drawing = Uint32Array.of(...update.drawing, 0x31c, 123, 456, 0, 0x31c, 0, 0, 0);
+  update.drawing[1] = update.drawing[6] = 4096;
+  update.drawing[28] = -8192;
+  update.walk = {
+    camera: 0,
+    pieces: [],
+    blockers: [],
+    companions: [],
+    scale: 0,
+    pose: [0, 0, 0, 0, 0, 0, 0, 0, 0],
+    prompt: { body: 51, height: 1024, sprite },
+  };
+  const origin = { x: 0, y: 0, z: 0 };
+  const { drawing } = fieldPicture(
+    update,
+    picture(3600, "visitor"),
+    0,
+    origin,
+    { x: 300, y: 0, z: 0 },
+    0,
+    [],
+  );
+  expect(drawing[button + 1]).toBe(123);
+  expect(drawing[button + 2]).toBe(456);
+  expect(drawing[sprite + 1]).toBe((128 - 12) * 4096 + (3800 - 300) * 64);
+  expect(drawing[sprite + 2]).toBe((96 - 12) * 4096);
+  expect(update.drawing[sprite + 1]).toBe(0);
+});

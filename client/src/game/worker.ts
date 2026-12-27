@@ -51,9 +51,11 @@ export type FromPage =
       translation: string | null;
       sound: MessagePort;
       isPhone: boolean;
+      perf?: number;
       pending: CreateHero | undefined;
       answers: MenuAnswer[];
     }
+  | { type: "tick"; time: number }
   | { type: "saver"; enabled: boolean }
   | { type: "size"; width: number; height: number }
   | { type: "input"; buttons: number; angle?: number | undefined; touch?: { x: number; y: number } }
@@ -69,6 +71,8 @@ export type ChatEvent =
   | (Extract<SocialEvent, { type: "card" }> & { tables: Tables });
 
 export type ToPage =
+  | { type: "tick" }
+  | { type: "stats"; draws: number; line: string }
   | { type: "leaveCreation" }
   | { type: "reader"; lines: ReturnType<Renderer["readerText"]> }
   | { type: "portrait"; url: string }
@@ -114,7 +118,10 @@ page.onmessage = async ({ data }: MessageEvent<FromPage>) => {
     return;
   }
   const started = await game;
-  if (data.type === "capture") {
+  if (data.type === "tick") {
+    page.postMessage({ type: "tick" });
+    started?.tick(data.time - performance.timeOrigin);
+  } else if (data.type === "capture") {
     data.reply.postMessage((await started?.capture()) ?? null);
     data.reply.close();
   } else if (data.type === "size") started?.resize(data.width, data.height);
@@ -171,13 +178,14 @@ class Game {
   #feel = { answer: 0, work: 0, pictures: 0, bytes: 0, since: 0 };
 
   constructor(
-    { canvas, address, sound, isPhone, pending, answers }: Start,
+    { canvas, address, sound, isPhone, perf, pending, answers }: Start,
     rom: Rom,
     fonts: GameFont[],
     labels?: Dictionary,
   ) {
     this.#canvas = canvas;
     this.#renderer = new Renderer(canvas, { mostScale: isPhone ? 4 : 12, fonts, rom, labels });
+    if (perf) this.#renderer.measure(perf);
     const art = new ArtReader(rom);
     this.#decoder = new Decoder(art);
     this.#play = feed(rom, sound);
@@ -349,7 +357,7 @@ class Game {
       }
       this.send({ type: "heartbeat" });
     }, 4000);
-    requestAnimationFrame(this.#draw);
+    requestAnimationFrame(this.#fallback);
   }
 
   async capture() {
@@ -452,6 +460,12 @@ class Game {
       this.#socket.close(4000, "Display out of sync");
       return;
     }
+    const stats = this.#renderer.stats;
+    const sent = stats && this.#unanswered.get(update.input);
+    if (stats && sent && update.input > stats.input) {
+      stats.input = update.input;
+      stats.rtt = start - sent.at;
+    }
     this.#walk.received(update, start);
     if (update.frame) this.#clock.arrived(update.frame, start);
     // Pair each prompt with its committed picture. Never put a new round
@@ -475,8 +489,21 @@ class Game {
     );
   }
 
+  #pageAt = -Infinity;
+  #drawnAt = -Infinity;
+  tick(now: number) {
+    if (performance.now() - now > 100) return;
+    this.#pageAt = now;
+    this.#draw(now);
+  }
+  #fallback = (now: number) => {
+    requestAnimationFrame(this.#fallback);
+    if (now - this.#pageAt >= 100) this.#draw(now);
+  };
+
   #draw = (now: number) => {
-    requestAnimationFrame(this.#draw);
+    if (now <= this.#drawnAt) return;
+    this.#drawnAt = now;
     if (!this.#rate.due(now)) return;
     if (this.#creator) return this.#creator.frame(now);
     const start = performance.now();
@@ -630,6 +657,19 @@ class Game {
   #tell(now: number) {
     const { answer, work, pictures, bytes, since } = this.#feel;
     if (now - since < 1000) return;
+    const stats = this.#renderer.stats;
+    if (stats) {
+      const draws = stats.cpu.length;
+      const times = (v: number[]) => {
+        v.sort((a, b) => a - b);
+        return v.length
+          ? [0.5, 0.95].map((q) => v[Math.ceil(q * v.length) - 1]?.toFixed(1)).join("/")
+          : "n/a";
+      };
+      const line = `${Math.round((draws * 1000) / (now - since))} fps · ${stats.ratio}× · ${this.#canvas.width}×${this.#canvas.height} · RTT ${Math.round(stats.rtt)} ms\np50/95 ms · Draw ${times(stats.cpu)} · Fence ${times(stats.gpu)}`;
+      page.postMessage({ type: "stats", draws, line });
+      stats.cpu.length = stats.gpu.length = 0;
+    }
     page.postMessage({
       type: "feel",
       answer,

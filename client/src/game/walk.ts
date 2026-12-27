@@ -232,6 +232,8 @@ export class FieldWalk {
     const [x, , z, , , speed, moving, phase, accepted] = walk.pose;
     const tick = frame + phase - 1;
     const old = this.#anchor;
+    // The target may clear a tick before its last drawing is replaced.
+    if (drawing === old?.update.drawing && old.walk.prompt) walk.prompt = old.walk.prompt;
     const feet = position(drawing, hero + 48);
     if (
       !old ||
