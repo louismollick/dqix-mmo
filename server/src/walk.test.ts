@@ -215,7 +215,9 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     expect(preview.map.x).toBeLessThan(0);
     // A replacement mesh list within this map keeps the unanswered
     // input and the displayed stride, even before the next refresh.
-    walk.show({ ...update, walk: { ...update.walk, pieces: [...update.walk.pieces] } }, FRAME_MS);
+    const { cut, ...live } = update;
+    expect(cut).toBeTrue();
+    walk.show({ ...live, walk: { ...update.walk, pieces: [...update.walk.pieces] } }, FRAME_MS);
     expect(walk.draw(FRAME_MS)?.drawing).toEqual(preview.drawing);
     // A has no effect on travel. B starts the stance without a cut.
     expect(submit(33, FRAME_MS)).toBeFalse();
@@ -254,7 +256,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       if (i === 17) submit(32, i * FRAME_MS);
       walk.show(
         {
-          ...update,
+          ...live,
           frame: update.frame + i,
           input: controls.sent.number,
           walk: i < 17 ? { ...update.walk, paused: true } : update.walk,
@@ -351,8 +353,12 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     update.walk.pose[5] = 393;
     const buttons = new HeldButtons();
     const field = new FieldWalk(program.rom, buttons);
+    // Only the opening picture is a cut. The obstacle persists across
+    // consecutive updates of the same field.
+    const { cut, ...live } = update;
+    expect(cut).toBeTrue();
     const preview = (frame: number) => {
-      field.show({ ...update, frame }, frame * FRAME_MS);
+      field.show(frame === 1 ? update : { ...live, frame }, frame * FRAME_MS);
       return field.draw(frame * FRAME_MS);
     };
     expect(preview(1)).toBeDefined();
@@ -378,7 +384,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       pose[8] = 11;
       const drawing = update.drawing.slice();
       drawing[hero + 48] = pose[0];
-      field.show({ ...update, input: 1, frame, drawing, walk: { ...update.walk, pose } }, frame * FRAME_MS);
+      field.show({ ...live, input: 1, frame, drawing, walk: { ...update.walk, pose } }, frame * FRAME_MS);
       const d = field.draw(frame * FRAME_MS)?.drawing ?? drawing;
       expect(((d[hero + 48] ?? 0) | 0) > pose[0]).toBe(i === 3);
     }
