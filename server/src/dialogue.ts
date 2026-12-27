@@ -318,7 +318,7 @@ export class Conversation {
   private current: Dialogue | undefined;
   private active: ReturnType<typeof readList>;
   private scope = crypto.randomUUID();
-  private listConsole: Console | undefined;
+  private console: Console | undefined;
   private visiting = false;
   private attempts = 0;
   get list() {
@@ -327,17 +327,16 @@ export class Conversation {
   private pending: MenuAnswer | undefined;
   private key = "";
   private owner = "";
-  private console: Console | undefined;
-  private linked = false;
   constructor(private hero: string) {}
 
   show(c: Console, frame: number) {
-    const speech = this.speech(c, frame);
-    if (c !== this.listConsole || !!c.receiveParty !== this.visiting) {
+    if (c !== this.console || !!c.receiveParty !== this.visiting) {
+      this.current = undefined;
       this.scope = crypto.randomUUID();
-      this.listConsole = c;
+      this.console = c;
       this.visiting = !!c.receiveParty;
     }
+    const speech = this.speech(c, frame);
     const previous = this.active;
     this.active = speech?.prompt || browserMenu(c) ? undefined : readList(c, this.scope);
     if (previous && !this.active) this.scope = crypto.randomUUID();
@@ -368,14 +367,10 @@ export class Conversation {
       fieldList >= 0x02000000 && fieldList < 0x023ff000 && v.getUint32(fieldList + 0xbc, true),
       v.getUint32(host + 48, true),
       v.getUint32(host + 52, true),
-      !!c.receiveParty,
     ].join();
     const old = this.current;
-    if (c === this.console && key === this.key && old && (old.waiting || pos - word(0x88) <= old.limit))
-      return old;
+    if (key === this.key && old && (old.waiting || pos - word(0x88) <= old.limit)) return old;
     this.key = key;
-    this.console = c;
-    this.linked = !!c.receiveParty;
     this.owner = Bun.hash(
       this.hero + c.models.program.version + v.getBigUint64(c.game.gInput.value, true) + !!c.receiveParty,
     ).toString(36);
@@ -395,28 +390,15 @@ export class Conversation {
     this.pending = action;
   }
   private command(c: Console, a: MenuAnswer) {
+    if (c !== this.console || !!c.receiveParty !== this.visiting) return;
     if (a.type === "pick") {
       const list = this.list;
-      if (
-        !browserMenu(c) &&
-        c === this.listConsole &&
-        this.visiting === !!c.receiveParty &&
-        list?.revision === a.revision &&
-        list.rows[a.row] &&
-        this.attempts < 8
-      )
+      if (!browserMenu(c) && list?.revision === a.revision && list.rows[a.row] && this.attempts < 8)
         return this.active?.generation;
       return;
     }
     const d = this.current;
-    if (
-      c !== this.console ||
-      !!c.receiveParty !== this.linked ||
-      !d ||
-      a.revision !== d.page.revision ||
-      a.revision !== `${this.owner}-${c.messagePage}`
-    )
-      return;
+    if (!d || a.revision !== d.page.revision || a.revision !== `${this.owner}-${c.messagePage}`) return;
     if (a.type === "advance") return d.page.end === "next" || d.page.end === "close" ? 2 : undefined;
     if (!d.prompt) return;
     if (a.option === "cancel") return d.prompt.cancel ? 3 : undefined;
