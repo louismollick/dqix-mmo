@@ -428,7 +428,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
 );
 
 test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
-  "a release receipt during braking cannot restart or speed up a straight walk",
+  "a straight walk stays in sync after a pause and brakes without speeding up",
   () => {
     const program = loadProgram(DQIX_ROM);
     const c = new Console(program, {
@@ -448,6 +448,21 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       addWalking(c, shown, input === 2 ? 47 : input === 1 ? 21 : 0);
       return decoder.decode(encoder.encode(shown, [], input));
     });
+    // After a long pause the server only catches up a few ticks.
+    // Time spent suspended must not turn into extra strides.
+    const held = new HeldButtons();
+    held.submit(32);
+    const field = new FieldWalk(program.rom, held);
+    for (let i = 35; i <= 42; i++) {
+      const update = pictures[i];
+      if (!update?.walk || !update.scene.hero) throw Error("Missing stride");
+      const now = i < 37 ? i * FRAME_MS : 1000 + 42 * FRAME_MS;
+      field.show(update, now);
+      if (i >= 37 && i < 42) continue;
+      const at = update.scene.hero[0] + 48;
+      const x = (field.draw(now)?.drawing[at] ?? 0) | 0;
+      expect(Math.abs(x - update.walk.pose[0])).toBeLessThan(4 * STEP);
+    }
     // The final case starts normally, then loses pictures for 20 ticks
     // with a late release in flight. Deliver the batch in order.
     for (const [pressDelay, delay, stall, resume] of [
