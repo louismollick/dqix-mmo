@@ -450,3 +450,59 @@ test.skipIf(!path)("a merchant resets Who after a refusal and shows stats for th
   press(a);
   expect(sent[0]?.action).toMatchObject({ kind: "buy", count: 2, equip: [0, 0] });
 });
+
+test.skipIf(!path)("a native page only hands back presses the game has not consumed", () => {
+  const bytes = readFileSync(path ?? "");
+  const rom = new Rom((at, length) => bytes.subarray(at, at + length));
+  const glyphs = readGlyphs(rom.file("data/pack_lv5/fi_s7.bin"), rom.file("data/pack_lv5/fd_s7.bin"));
+  for (const extra of [0, 2, 128]) {
+    const sent: MenuRequest[] = [];
+    const ui = new BrowserMenu(
+      rom,
+      { family: "Test", weight: 600, glyphs },
+      (m) => sent.push(m),
+      () => {},
+    );
+    const state = { menu: menu(), open: true, revision: crypto.randomUUID(), language: 1 };
+    const press = (buttons: number) => {
+      ui.buttons.change(buttons);
+      ui.input();
+    };
+    const tap = (buttons: number) => {
+      press(buttons);
+      press(0);
+    };
+    ui.receive({ type: "menuState", state: { ...state, open: false } });
+    tap(1024);
+    ui.receive({ type: "actionReply", id: sent[0]?.id ?? "", state });
+    tap(1);
+    tap(128);
+    tap(1);
+    expect(sent[1]?.action).toEqual({ kind: "nativePage", page: "important" });
+    // A held cancel makes one edge. A fresh press before the first
+    // native picture also belongs to that page.
+    press(2);
+    press(2);
+    ui.receive({ type: "actionReply", id: sent[1]?.id ?? "", state: null });
+    expect(ui.frame(0, false)).toBeUndefined();
+    press(0);
+    press(2);
+    expect(ui.frame(1, true)).toEqual([2, 2]);
+    expect(ui.frame(2, true)).toBeUndefined();
+    expect(ui.ownsInput).toBeFalse();
+    const pending = new Map([
+      [3, { pressed: 2 }],
+      [4, { pressed: 0 }],
+      [5, { pressed: extra }],
+    ]);
+    ui.receive({ type: "menuState", state, afterInput: 3 }, pending);
+    press(2);
+    expect(ui.page).toBe(extra === 2 ? undefined : "root");
+    expect(sent.filter((m) => m.action.kind === "closeMenu")).toHaveLength(extra === 2 ? 1 : 0);
+    if (extra === 128) {
+      press(0);
+      tap(1);
+      expect(ui.page).toBe("equip");
+    }
+  }
+});
