@@ -750,3 +750,19 @@ test("a transfer cannot preview a hundredth copy in the bag", () => {
   predict(shown, { kind: "transfer", from: { member: "bag", item: 22001 }, to: hand });
   expect(shown).toEqual(saved);
 });
+
+test("unequip keeps the piece worn when its stack or category is full", () => {
+  for (const item of [10000, 10001]) {
+    const saved = menu();
+    const weapon = saved.members[0]?.equipment[0];
+    const group = saved.wardrobe[0];
+    if (!weapon || !group) throw Error("Missing weapon slot");
+    weapon.item = 10000;
+    group.capacity = 1;
+    group.stacks.push({ cell: 0, item, count: 99, choices: [], vocations: 0, discard: 0, cursed: false });
+    const shown = structuredClone(saved);
+    predict(shown, { kind: "unequip", member: 0, slot: "weapon" });
+    expect(shown.members[0]?.equipment).toEqual(saved.members[0]?.equipment);
+    expect(shown.wardrobe).toEqual(saved.wardrobe);
+  }
+});
