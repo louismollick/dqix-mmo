@@ -52,8 +52,6 @@ export type FromPage =
       sound: MessagePort;
       isPhone: boolean;
       perf?: number;
-      alwaysDraw?: boolean;
-      fullField?: boolean;
       pending: CreateHero | undefined;
       answers: MenuAnswer[];
     }
@@ -198,7 +196,7 @@ class Game {
   #feel = { answer: 0, work: 0, pictures: 0, bytes: 0, since: 0 };
 
   constructor(
-    { canvas, address, sound, isPhone, perf, alwaysDraw = false, fullField, pending, answers }: Start,
+    { canvas, address, sound, isPhone, perf, pending, answers }: Start,
     rom: Rom,
     fonts: GameFont[],
     labels?: Dictionary,
@@ -206,8 +204,7 @@ class Game {
     this.#canvas = canvas;
     this.#renderer = new Renderer(canvas, {
       mostScale: isPhone ? 4 : 12,
-      alwaysDraw,
-      smallField: isPhone && !fullField,
+      smallField: isPhone,
       fonts,
       rom,
       labels,
@@ -398,7 +395,7 @@ class Game {
 
   resize(width: number, height: number, density: number) {
     this.#renderer.resize(width, height, density);
-    this.#present(true);
+    this.#present("force");
   }
 
   setSaver(enabled: boolean) {
@@ -502,9 +499,9 @@ class Game {
     this.#feel.work += performance.now() - start;
   }
 
-  #present(force: boolean | "capture" = false) {
+  #present(mode: true | "force" | "capture" = true) {
     this.#renderer.draw(
-      force === "capture" ? "capture" : force ? "force" : true,
+      mode,
       this.#menu.picture,
       this.#menu.info,
       this.#menu.actor,
@@ -605,7 +602,7 @@ class Game {
       this.#battle.dirty = false;
       this.#menu.dirty = false;
       const photo = latest && !menu && this.#free >= 90 && now >= this.#nextPortrait;
-      this.#present(!!photo);
+      this.#present(photo ? "force" : true);
       if (photo && latest && this.#renderer.displayed) {
         this.#nextPortrait = now + 2000;
         // Capture before WebGL releases the back buffer. A thumbnail failure

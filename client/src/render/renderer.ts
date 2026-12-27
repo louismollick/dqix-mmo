@@ -55,7 +55,6 @@ export type Options = {
   /** The most pixels to draw for each of the DS's: 4 on phones, whose screens hide the difference. */
   mostScale: number;
   smallField?: boolean;
-  alwaysDraw?: boolean;
   /** The game's fonts (typefaces.ts): text is drawn sharp. */
   fonts?: readonly GameFont[];
   labels?: Dictionary | undefined;
@@ -269,7 +268,7 @@ export class Renderer {
       this.ghosts[i]?.move(offset);
     });
     this.walkGeometry ??= new Geometry();
-    if (this.options.alwaysDraw || this.ghosts.length || !sameCommands(picture.drawing, this.walkCommands)) {
+    if (this.ghosts.length || !sameCommands(picture.drawing, this.walkCommands)) {
       this.walkGeometry.run(picture);
       this.walkCommands = picture.drawing;
     }
@@ -365,7 +364,7 @@ export class Renderer {
     // on the first frame with a window, including text drawn by the 3D chip.
     const bareField =
       this.screen === "field" &&
-      !!this.shown.main.hasWorld &&
+      this.shown.main.hasWorld &&
       this.shown.main === this.main.picture &&
       !this.shown.main.fade &&
       !plan.isNarrow &&
@@ -384,7 +383,7 @@ export class Renderer {
     // spend its first frame on a cleared or low-density canvas.
     if (!bareField || present === "capture") this.bareSince = 0;
     else if (!this.bareSince) this.bareSince = performance.now();
-    const reduced = !!this.bareSince && performance.now() - this.bareSince >= 500;
+    const reduced = this.options.smallField && !!this.bareSince && performance.now() - this.bareSince >= 500;
     if (present && this.viewport) {
       const { width, height, density } = this.viewport;
       const ratio = reduced ? Math.min(1, 2 / density) : 1;
@@ -393,7 +392,7 @@ export class Renderer {
       if (canvas.width !== w) canvas.width = w;
       if (canvas.height !== h) canvas.height = h;
     }
-    const small = !!this.options.smallField && reduced && this.scale > 3;
+    const small = !!reduced && this.scale > 3;
     const scale = small ? 3 : this.scale;
     const previous = this.fieldOnScreen;
     this.fieldOnScreen = undefined;
@@ -436,7 +435,7 @@ export class Renderer {
       else if (picture.hasWorld) {
         const hiddenButton = preview && !this.fieldMenu ? plan.world.menuButton : undefined;
         const worldKey = this.worldStamp(plan, scale, hiddenButton, hideMessage);
-        if (bareField && !this.options.alwaysDraw && !this.ghosts.length) {
+        if (bareField && !this.ghosts.length) {
           const key = `${worldKey} ${picture.version} ${canvas.width} ${canvas.height}`;
           const same = previous?.key === key;
           if (typeof present === "boolean" && same && (!plan.keepsWorld || previous.held)) {

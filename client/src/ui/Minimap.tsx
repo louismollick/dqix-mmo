@@ -1,21 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { oldHud } from "../game/play";
 import type { Rect } from "../render/layout.ts";
-import { DIAMETER, type MapImage, PLATE_HEIGHT } from "../render/minimap.ts";
+import { DIAMETER, type MapImage, PLATE_HEIGHT, sameDisc } from "../render/minimap.ts";
 
 export type MapFeed = { image: MapImage | null; draw?: () => void };
-
-// Compare with what is on the disc, so several small steps can add up.
-function sameDisc(a: MapImage, b: MapImage, size: number) {
-  if (a === b) return true;
-  if (a.others.length !== b.others.length) return false;
-  for (const [i, dot] of a.others.entries()) {
-    const next = b.others[i];
-    if (!next || Math.hypot(dot.x - next.x, dot.y - next.y) * size >= DIAMETER) return false;
-  }
-  for (let i = 0; i < a.terrain.length; i++) if (a.terrain[i] !== b.terrain[i]) return false;
-  return true;
-}
 
 function draw(canvas: HTMLCanvasElement, source: OffscreenCanvas, map: MapImage, size: number) {
   source
@@ -37,7 +24,7 @@ function draw(canvas: HTMLCanvasElement, source: OffscreenCanvas, map: MapImage,
   };
   const scale = size / DIAMETER;
   for (const { x, y } of map.others) {
-    if (Math.hypot(x, y) < DIAMETER / 2) dot(size / 2 + x * scale, size / 2 + y * scale, "#7d7");
+    dot(size / 2 + x * scale, size / 2 + y * scale, "#7d7");
   }
   dot(size / 2, size / 2, "#fff");
 }
@@ -77,7 +64,7 @@ export function Minimap({ feed, map, windows, talking }: Props) {
     const paint = () => {
       const current = feed.image;
       if (!current || !visible || !size) return;
-      if (!oldHud && drawn.current && canvas.width === size && sameDisc(drawn.current, current, size)) return;
+      if (drawn.current && canvas.width === size && sameDisc(drawn.current, current, size)) return;
       draw(canvas, source, current, size);
       drawn.current = current;
     };

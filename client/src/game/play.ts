@@ -8,9 +8,7 @@ import type { FromPage, ToPage } from "./worker.ts";
 
 // Only a submitted action survives replacement of the connection worker.
 // A fresh game picture proves the server already advanced past creation.
-const query = new URLSearchParams(globalThis.location?.search);
-const perf = query.get("perf");
-export const oldHud = perf !== null && query.get("hud") === "old";
+const perf = new URLSearchParams(globalThis.location?.search).get("perf");
 const answers = new Map<string, MenuAnswer[]>();
 const pending = new Map<string, CreateHero>();
 
@@ -58,8 +56,6 @@ export function play(
       pending: pending.get(address),
       answers: answers.get(address) ?? [],
       isPhone,
-      alwaysDraw: perf !== null && query.get("idle") === "draw",
-      fullField: perf !== null && query.get("world") === "4",
       perf: perf === null ? 0 : perf === "0.5" ? 0.5 : 1,
     },
     [surface, port1],
@@ -69,7 +65,7 @@ export function play(
     const { clientWidth: width, clientHeight: height } = canvas;
     tell({
       type: "size",
-      density: isPhone && !(perf !== null && query.get("density") === "full") ? devicePixelRatio : 1,
+      density: devicePixelRatio,
       width: Math.round(width * devicePixelRatio),
       height: Math.round(height * devicePixelRatio),
     });

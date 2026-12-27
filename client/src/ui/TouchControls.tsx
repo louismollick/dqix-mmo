@@ -1,6 +1,5 @@
 import { type PointerEvent, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { DS_BIT, type DsButton } from "../game/input";
-import { oldHud } from "../game/play";
 import { touchMode, touchPad } from "../game/touch";
 import { gamePoint } from "./turn";
 
@@ -56,21 +55,12 @@ export function TouchControls() {
   }, [shown]);
   if (!shown) return null;
   return (
-    <div
-      key={pad}
-      className={
-        oldHud
-          ? "touch-controls pointer-events-none absolute inset-0 z-[15] select-none"
-          : "touch-controls contents select-none [&>*]:z-[15]"
-      }
-    >
+    <div key={pad} className="touch-controls contents select-none [&>*]:z-[15]">
       <Stick />
       <Button b="l" className="bottom-[164px] left-4 h-[30px] w-11 rounded-[9px] text-[13px]">
         L
       </Button>
-      <div
-        className={oldHud ? "contents" : "pointer-events-none absolute right-0 bottom-0 h-[194px] w-[162px]"}
-      >
+      <div className="pointer-events-none absolute right-0 bottom-0 h-[194px] w-[162px]">
         <Button b="r" className="right-[106px] bottom-[164px] h-[30px] w-11 rounded-[9px] text-[13px]">
           R
         </Button>
@@ -129,10 +119,8 @@ function Button({ b, className, children }: { b: DsButton; className: string; ch
  * to REACH away.
  */
 function Stick() {
-  /** The thumb's finger, where it landed in the area and the knob's offset from there (CSS px of the game's page), or null. */
-  const [thumb, setThumb] = useState<{ id: number; x: number; y: number; dx: number; dy: number } | null>(
-    null,
-  );
+  // React positions the ring once on contact. Only the small knob layer moves.
+  const [thumb, setThumb] = useState<{ id: number; x: number; y: number } | null>(null);
   const knob = useRef<HTMLDivElement>(null);
   useEffect(() => () => touchPad.stick(0, 0), []);
   /** A finger's point in the area (its layout offsets: unturned, like gamePoint's). */
@@ -150,8 +138,7 @@ function Stick() {
       dx = (dx / d) * REACH;
       dy = (dy / d) * REACH;
     }
-    if (oldHud) setThumb({ ...thumb, dx, dy });
-    else if (knob.current) knob.current.style.transform = `translate3d(${dx}px,${dy}px,0)`;
+    if (knob.current) knob.current.style.transform = `translate3d(${dx}px,${dy}px,0)`;
     const push = d < DEAD ? 0 : 32767 / REACH;
     touchPad.stick(Math.round(dx * push), Math.round(dy * push));
   };
@@ -168,7 +155,7 @@ function Stick() {
         if (thumb) return;
         e.preventDefault();
         e.currentTarget.setPointerCapture(e.pointerId);
-        setThumb({ id: e.pointerId, ...inArea(e), dx: 0, dy: 0 });
+        setThumb({ id: e.pointerId, ...inArea(e) });
       }}
       onPointerMove={move}
       onPointerUp={up}
@@ -176,7 +163,7 @@ function Stick() {
       onLostPointerCapture={up}
     >
       {thumb ? (
-        <StickDrawn handle={knob} x={thumb.x} y={thumb.y} dx={thumb.dx} dy={thumb.dy} ring={124} knob={54} />
+        <StickDrawn handle={knob} x={thumb.x} y={thumb.y} ring={124} knob={54} />
       ) : (
         <StickDrawn rest ring={112} knob={50} />
       )}
@@ -189,28 +176,26 @@ function StickDrawn(props: {
   handle?: React.Ref<HTMLDivElement>;
   x?: number;
   y?: number;
-  dx?: number;
-  dy?: number;
   rest?: boolean;
   ring: number;
   knob: number;
 }) {
-  const { ring, knob, dx = 0, dy = 0 } = props;
+  const { ring, knob } = props;
   const place = props.rest ? {} : { left: (props.x ?? 0) - ring / 2, top: (props.y ?? 0) - ring / 2 };
   return (
     <div
       className={`pointer-events-none absolute rounded-full border-[2.5px] border-rim/55 bg-[rgb(8_9_18/.25)] ${props.rest ? "stick-rest left-7 bottom-12 opacity-60" : ""}`}
-      style={{ ...place, width: ring, height: ring, transform: oldHud ? undefined : "translateZ(0)" }}
+      style={{ ...place, width: ring, height: ring, transform: "translateZ(0)" }}
     >
       <div
         ref={props.handle}
         className="absolute rounded-full border-[2.5px] border-rim/90 bg-rim/55 shadow-[0_0_0_1px_rgb(0_0_0/.45)]"
         style={{
-          willChange: !props.rest && !oldHud ? "transform" : undefined,
+          willChange: !props.rest ? "transform" : undefined,
           width: knob,
           height: knob,
-          left: (ring - knob) / 2 - 2.5 + dx,
-          top: (ring - knob) / 2 - 2.5 + dy,
+          left: (ring - knob) / 2 - 2.5,
+          top: (ring - knob) / 2 - 2.5,
         }}
       />
     </div>

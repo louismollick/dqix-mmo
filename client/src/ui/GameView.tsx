@@ -1,7 +1,7 @@
 import { type Opening, STALE_CLIENT, stickButtons } from "@dqix/wire/messages";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { openingKeys, stick, trackKeys } from "../game/input.ts";
-import { oldHud, play } from "../game/play.ts";
+import { play } from "../game/play.ts";
 import { reconnect } from "../game/reconnect.ts";
 import { touchPad } from "../game/touch.ts";
 import type { ChatEvent, ToPage } from "../game/worker.ts";
@@ -134,8 +134,7 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
       if (m.type === "social") receiver.current?.(m.event);
       if (m.type === "minimap") {
         maps.image = m.map;
-        if (oldHud) setHud((current) => current && { ...current, map: m.map });
-        else maps.draw?.();
+        maps.draw?.();
       }
       if (m.type === "layout") {
         maps.image = m.map;
