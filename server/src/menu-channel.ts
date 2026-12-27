@@ -25,7 +25,7 @@ export class MenuChannel {
   receive(request: MenuRequest) {
     const previous = this.game.receipts.find(request.id);
     if (previous) {
-      this.send(previous);
+      this.send({ ...previous, state: this.#state });
       return;
     }
     if (this.#request) {

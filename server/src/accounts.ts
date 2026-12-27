@@ -111,7 +111,7 @@ export function openDatabase(path: string, mode: "live" | "external" = "live") {
         db.exec(`
         CREATE TABLE receipts (
           hero TEXT NOT NULL REFERENCES heroes ON DELETE CASCADE,
-          id TEXT NOT NULL, answer BLOB NOT NULL, portable INTEGER NOT NULL,
+          id TEXT NOT NULL, reason TEXT, portable INTEGER NOT NULL,
           PRIMARY KEY(hero,id)
         ) WITHOUT ROWID;
         CREATE INDEX unsaved_actions ON receipts(hero) WHERE portable=0;

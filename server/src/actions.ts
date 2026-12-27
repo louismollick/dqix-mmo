@@ -10,14 +10,15 @@ export class Receipts {
   ) {}
   find(id: string): ActionReply | undefined {
     const row = this.db
-      .query<{ answer: Uint8Array }, [string, string]>("SELECT answer FROM receipts WHERE hero=? AND id=?")
+      .query<{ reason: ActionReply["reason"] | null }, [string, string]>(
+        "SELECT reason FROM receipts WHERE hero=? AND id=?",
+      )
       .get(this.hero, id);
-    if (row) return JSON.parse(new TextDecoder().decode(Bun.zstdDecompressSync(row.answer)));
+    if (row) return { type: "actionReply", id, ...(row.reason && { reason: row.reason }) };
   }
   write(reply: ActionReply) {
     if (!this.db.inTransaction) throw Error("Receipt outside frame transaction");
-    const bytes = Bun.zstdCompressSync(Buffer.from(JSON.stringify(reply)), { level: 1 });
-    this.db.query("INSERT INTO receipts VALUES (?,?,?,0)").run(this.hero, reply.id, bytes);
+    this.db.query("INSERT INTO receipts VALUES (?,?,?,0)").run(this.hero, reply.id, reply.reason ?? null);
   }
   dirty() {
     return !!this.db.query("SELECT 1 FROM receipts WHERE hero=? AND portable=0 LIMIT 1").get(this.hero);

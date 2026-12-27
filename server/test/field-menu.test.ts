@@ -811,7 +811,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       for (let i = 0; i < 180 && c.fieldMenu; i++) tick();
       expect(seat.receipts.find("held")?.reason).toBe("closed");
       expect(seat.receipts.find("blocked")?.reason).toBe("busy");
-      expect(seat.receipts.find("close")?.state?.open).toBeFalse();
+      expect(seat.receipts.find("close")).toEqual({ type: "actionReply", id: "close" });
       expect(menu(c).members.find((m) => m.hero)).toEqual(hero);
       request("blocked", cast.menu, revision);
       expect(events.at(-1)).toMatchObject({ reason: "busy" });

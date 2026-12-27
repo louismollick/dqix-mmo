@@ -139,7 +139,8 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       expect(another.act(lost).reason).toBeUndefined();
       resetIncompatibleGames(db, "new");
       expect(resumed.receipts.find(lost.id)).toBeUndefined();
-      expect(resumed.receipts.find(next.id)).toEqual(answer);
+      expect(resumed.receipts.find(next.id)).toEqual({ type: "actionReply", id: next.id });
+      expect(another.act(next).state?.revision).toBe(another.state().revision);
       const updated = await open();
       for (let i = 0; i < 2000 && !updated.console.game.party_ready(0); i++)
         updated.advance({ buttons: i % 24 < 4 ? BUTTONS.a : 0 });
@@ -211,7 +212,11 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       expect(second.events[0]?.state?.open).toBeFalse();
       second.socket.send(JSON.stringify(message));
       for (let i = 0; i < 100 && second.events.length < 2; i++) await Bun.sleep(10);
-      expect(second.events[1]).toEqual(first.events.at(-1));
+      expect(second.events[1]).toEqual({
+        type: "actionReply",
+        id: message.id,
+        state: second.events[0]?.state,
+      });
       second.socket.close();
       await second.closed;
     } finally {
