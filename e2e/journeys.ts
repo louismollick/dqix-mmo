@@ -412,6 +412,28 @@ for (const [label, journey] of [
     expect([...a.errors, ...b.errors]).toEqual([]);
   });
 
+test("opening a Visit request on a phone leaves the keyboard closed", async () => {
+  const host = await Player.open(browser, "host");
+  const phone = await Player.open(browser, "phone", {
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 844 },
+  });
+  const { guestCard } = await meet(server, host, phone);
+  // meet uses keyboard controls. Switch back to touch before the invitation arrives.
+  await phone.page.touchscreen.tap(195, 260);
+  await guestCard.click();
+  await host.page.getByRole("button", { name: "Invite" }).click();
+  const { page } = phone;
+  await page.getByText(/invites you to visit/).waitFor();
+  await page.getByRole("button", { name: "Chat", exact: true }).tap();
+  await page.getByRole("button", { name: "Accept" }).waitFor();
+  const input = page.getByRole("textbox", { name: "Map chat" });
+  expect(await input.evaluate((el) => el === document.activeElement)).toBe(false);
+  await input.tap();
+  expect(await input.evaluate((el) => el === document.activeElement)).toBe(true);
+});
+
 test("a broken display packet reconnects only the affected player with a full picture", async () => {
   const p = await Player.open(browser, "reconnect");
   const other = await Player.open(browser, "reconnect-peer", {
