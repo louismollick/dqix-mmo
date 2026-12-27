@@ -114,6 +114,7 @@ type Exports = {
   inn_card(outgoing: number): number;
   inn_receive(): number;
   inn_credit(): void;
+  battle_choosing(): number;
   battle_prompt(): number;
   battle_open(generation: number, command: number): number;
   battle_submit(

@@ -1,5 +1,5 @@
+import type { BattleRequest, BattleUpdate } from "@dqix/wire/battle";
 import { isTrade, type MenuRequest, type MenuState, type MenuUpdate } from "@dqix/wire/menu";
-import type { BattlePrompt, BattleRequest, BattleUpdate } from "@dqix/wire/battle";
 import type { ActionReply } from "@dqix/wire/messages";
 import { battleInput, battlePrompt } from "./battle.ts";
 import type { Input } from "./console.ts";
@@ -15,7 +15,9 @@ export class MenuChannel {
   #hash: bigint | null = null;
   #room: string | undefined;
   #request: MenuRequest | BattleRequest | undefined;
-  #offer: BattlePrompt | undefined;
+  #offer: ReturnType<typeof battlePrompt>;
+  classic = false;
+  #idleTicks = 0;
   #revision = "";
   #started = false;
   #answer: ActionReply | undefined;
@@ -74,12 +76,23 @@ export class MenuChannel {
   // result, once the native task (and any wireless lock) has settled.
   input(keys: Input, room?: string): Input {
     const request = this.#request;
-    if (!request || this.#answer) return keys;
+    // A confirm sent during playback can reach the very first command
+    // tick, before publish has even seen the offer. Classic still uses it.
+    if (!request || this.#answer) {
+      if (this.classic || !this.game.console.game.battle_choosing()) this.#idleTicks = 0;
+      else if (this.#idleTicks < 60) {
+        // Local plans send no raw presses. After a second of neutral input,
+        // let a client that never took over continue with native controls.
+        if (keys.buttons || keys.touch) return { buttons: 0 };
+        this.#idleTicks++;
+      }
+      return keys;
+    }
+    this.#idleTicks = 0;
     if (request.type !== "menu") {
-      const current = battlePrompt(this.game.console);
       const result =
-        current && current === this.#offer && request.revision === this.#revision && room === this.#room
-          ? battleInput(this.game.console, { ...request, revision: current.revision })
+        !this.classic && this.#offer && request.revision === this.#revision && room === this.#room
+          ? battleInput(this.game.console, this.#offer, request)
           : { reason: "stale" as const };
       return {
         ...("input" in result ? result.input : { buttons: 0 }),
@@ -92,6 +105,7 @@ export class MenuChannel {
           this.game.receipts.write(answer);
           this.#answer = answer;
           this.#revision = "";
+          return true;
         },
       };
     }
@@ -154,7 +168,7 @@ export class MenuChannel {
       this.#request = undefined;
       this.#started = false;
     }
-    const offer = battlePrompt(this.game.console);
+    const offer = this.classic ? undefined : battlePrompt(this.game.console);
     if (offer !== this.#offer || (offer && (!this.#revision || room !== this.#room))) {
       this.#offer = offer;
       this.#revision = crypto.randomUUID();

@@ -237,12 +237,14 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       expect(prompt.order).toEqual([1]);
       const target = prompt.members.find((m) => m.id === 1)?.attack?.targets?.[0];
       const attack = { member: 1, kind: "attack", ...(target !== undefined && { target }) } as const;
-      const turn = { revision: prompt.revision, commands: [attack] };
-      expect(submitTurn(group.host.console, turn)).toEqual({ reason: "stale" });
-      expect(submitTurn(guest.game.console, { ...turn, commands: [{ ...attack, member: 0 }] })).toEqual({
+      const turn = { commands: [attack] };
+      expect(submitTurn(group.host.console, prompt, turn)).toEqual({ reason: "stale" });
+      expect(
+        submitTurn(guest.game.console, prompt, { ...turn, commands: [{ ...attack, member: 0 }] }),
+      ).toEqual({
         reason: "invalid",
       });
-      const result = submitTurn(guest.game.console, turn);
+      const result = submitTurn(guest.game.console, prompt, turn);
       if (!("input" in result)) throw Error(result.reason);
       group.advance([{ buttons: 0 }, result.input]);
       for (let i = 0; i < 100 && !group.canSuspend([0]); i++) group.advance([]);
@@ -250,9 +252,9 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       for (let i = 0; i < 16; i++) group.advance([{ buttons: 0 }, { buttons: i < 3 ? BUTTONS.b : 0 }]);
       const retry = battlePrompt(guest.game.console);
       if (!retry) throw Error("Missing guest prompt after cancel");
-      expect(retry.revision).not.toBe(prompt.revision);
-      expect(submitTurn(guest.game.console, turn)).toEqual({ reason: "stale" });
-      const again = submitTurn(guest.game.console, { ...turn, revision: retry.revision });
+      expect(retry).not.toBe(prompt);
+      expect(submitTurn(guest.game.console, prompt, turn)).toEqual({ reason: "stale" });
+      const again = submitTurn(guest.game.console, retry, turn);
       if (!("input" in again)) throw Error(again.reason);
       group.advance([{ buttons: 0 }, again.input]);
       for (let i = 0; i < 100 && !group.canSuspend([0]); i++) group.advance([]);

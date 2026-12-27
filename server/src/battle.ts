@@ -1,7 +1,7 @@
 import { latin1 } from "@dqix/rom/rom";
 import type { BattlePrompt, BattleRequest, Command, Turn } from "@dqix/wire/battle";
 import type { Console } from "./console.ts";
-import { heroSlot, readVitals } from "./vitals.ts";
+import { readVitals } from "./vitals.ts";
 
 export type { BattlePrompt, Command, Turn } from "@dqix/wire/battle";
 // The journal keeps the accepted native rows, independent of the attachment's
@@ -29,7 +29,8 @@ const gear = [
   "accessory",
 ] as const;
 const state = 0x020f33d8;
-const enemySize = 276;
+type Choices = Omit<BattlePrompt, "revision">;
+const enemySize = 148;
 
 function scope(range: number, window: number) {
   if (window === 14) return (range & 15) === 4 ? "group" : "enemy";
@@ -50,8 +51,6 @@ function read(c: Console, offer: number) {
   const half = (at: number) => v.getUint16(at, true);
   const byte = (at: number) => v.getUint8(at);
   const ui = word(offer + 4);
-  const scene = ui - 0x3760;
-  const battle = word(scene + 0x29c);
   const vitals = readVitals(c, true);
   if (!vitals?.battle) return;
   // Only the native target list is selectable. The game has already
@@ -62,16 +61,14 @@ function read(c: Console, offer: number) {
     return end < 0 ? "" : latin1(bytes.subarray(0, end));
   };
   const enemies = Array.from({ length: word(offer + 12) }, (_, slot) => {
-    const at = offer + 40 + slot * enemySize;
+    const at = offer + 36 + slot * enemySize;
     return {
       id: word(at),
       slot,
       group: word(at + 4),
-      monster: word(at + 8),
       name: text(at + 12),
-      plural: text(at + 140),
-      x: v.getInt32(at + 268, true),
-      y: v.getInt32(at + 272, true),
+      x: v.getInt32(at + 140, true),
+      y: v.getInt32(at + 144, true),
     };
   });
   const commands: (typeof openers)[number][] = [];
@@ -80,8 +77,8 @@ function read(c: Console, offer: number) {
     if (kind) commands.push(kind);
   }
   const own = m.subarray(ui + 0x70, ui + 0x74);
-  const rows = Array.from({ length: word(offer + 36) }, (_, index) => {
-    const row = offer + 40 + 8 * enemySize + index * 12;
+  const rows = Array.from({ length: word(offer + 32) }, (_, index) => {
+    const row = offer + 36 + 8 * enemySize + index * 12;
     const kind = kinds[byte(row + 5)];
     if (!kind) throw Error("Unknown battle command");
     const amount = half(row + 2);
@@ -131,8 +128,6 @@ function read(c: Console, offer: number) {
       ...member,
       colour: half(0x02109dcc + 32 * byte(data + 0x56a) + 30),
       control: control(),
-      status,
-      tactic,
       attack: list("attack")[0],
       spells: list("spell"),
       defend: list("defend")[0],
@@ -144,27 +139,14 @@ function read(c: Console, offer: number) {
     } as const;
   });
   const prompt = {
-    revision: crypto.randomUUID(),
     language: word(c.game.gInput.value + 28),
-    owner: byte(word(scene + 0x2a0) + 0x2a),
-    round: word(battle + 0x8e20),
-    surprise: byte(battle + 0x8e49),
     partyRow: byte(ui + 0x1d69),
     commands,
-    // These lead to the game's other windows. A boss can still accept
-    // the Flee command even though the game will deny the escape.
-    misc: {
-      tactics: !byte(offer + 9) && !byte(offer + 11),
-      equipment: byte(offer + 9) ? ("hero" as const) : ("party" as const),
-      lineUp: byte(offer + 10),
-      callToArms: !!c.receiveParty && heroSlot(v) === 0,
-    },
     coOp: rows.filter((r) => r.kind === "coOp").map((r) => r.move),
-    canEscape: !!word(offer + 32),
     members,
     enemies,
     order: [...own].filter((id) => members.some((m) => m.id === id && m.control === "manual")),
-  } satisfies BattlePrompt;
+  } satisfies Choices;
   return { generation: word(offer), prompt, rows };
 }
 type Offer = NonNullable<ReturnType<typeof read>>;
@@ -206,9 +188,8 @@ function pick(offer: Offer, row: Offer["rows"][number], target?: number) {
 
 // Resolve on the owning seat just before Game.advance or Visit.advance. The
 // native side checks the entire set again before touching the first panel.
-function prepare(c: Console, revision: string, turn?: Turn): Answer {
-  const prompt = battlePrompt(c);
-  if (!prompt || prompt.revision !== revision) return { reason: "stale" };
+function prepare(c: Console, prompt: Choices, turn?: Omit<Turn, "revision">): Answer {
+  if (battlePrompt(c) !== prompt) return { reason: "stale" };
   const entry = offers.get(c);
   if (!entry || !prompt.commands.includes(turn ? "fight" : "flee")) return { reason: "invalid" };
   const picks: BattleInput["picks"] = [-1, -1, -1, -1];
@@ -249,25 +230,24 @@ function prepare(c: Console, revision: string, turn?: Turn): Answer {
   return { input: { buttons: 0, turn: { generation: entry.generation, flee: !turn, picks, joint } } };
 }
 
-export function submitTurn(c: Console, turn: Turn): Answer {
-  if (!Array.isArray(turn?.commands) || Object.keys(turn).length !== 2 + Number(turn.coOp !== undefined))
+export function submitTurn(c: Console, prompt: Choices, turn: Omit<Turn, "revision">): Answer {
+  if (!Array.isArray(turn?.commands) || Object.keys(turn).length !== 1 + Number(turn.coOp !== undefined))
     return { reason: "invalid" };
-  return prepare(c, turn.revision, turn);
+  return prepare(c, prompt, turn);
 }
 
-export function flee(c: Console, revision: string): Answer {
-  return prepare(c, revision);
+export function flee(c: Console, prompt: Choices): Answer {
+  return prepare(c, prompt);
 }
 
-export function battleInput(c: Console, request: BattleRequest) {
-  const { revision } = request;
+export function battleInput(c: Console, prompt: Choices, request: BattleRequest) {
   if (request.type === "submitTurn") {
-    const { type, id, ...turn } = request;
-    return submitTurn(c, turn);
+    const { type, id, revision, ...turn } = request;
+    return submitTurn(c, prompt, turn);
   }
-  if (request.type === "flee") return flee(c, revision);
+  if (request.type === "flee") return flee(c, prompt);
   const offer = offers.get(c);
-  if (!offer || battlePrompt(c)?.revision !== revision || !offer.prompt.commands.includes(request.page))
+  if (!offer || battlePrompt(c) !== prompt || !prompt.commands.includes(request.page))
     return { reason: "stale" } as const;
   return { input: { buttons: 0, battleMenu: { generation: offer.generation, page: request.page } } } as const;
 }

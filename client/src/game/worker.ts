@@ -224,7 +224,7 @@ class Game {
     );
     this.#socket.onopen = () => {
       this.send({ type: "online" });
-      this.send({ type: "menus" });
+      this.send({ type: "menus", classic: this.#renderer.classic });
     };
     let tables: Tables | undefined;
     const creationNotice = (name = false) =>
@@ -342,7 +342,13 @@ class Game {
   }
 
   display(classic: boolean, touch: boolean, saver: boolean) {
-    if (classic) this.#menu.close();
+    if (classic !== this.#renderer.classic) {
+      this.send({ type: "menus", classic });
+      if (classic) {
+        this.#menu.close();
+        this.#battle.show(null);
+      }
+    }
     this.#rate.saver = saver;
     this.#renderer.classic = classic;
     this.#renderer.touch = touch;
@@ -464,7 +470,7 @@ class Game {
       // behind a menu. Capture it before the next update changes the world.
       if (latest?.frame && this.#renderer.plan?.keepsWorld) this.#renderer.draw(false);
       this.#waiting.shift();
-      if (update.battle) this.#battle.show(update.battle.prompt);
+      if (update.battle && !this.#renderer.classic) this.#battle.show(update.battle.prompt);
       latest = update;
       memory.now++;
       for (const { address, data, paint } of update.memory) memory.write(address, data, paint);
@@ -473,7 +479,11 @@ class Game {
         this.#menu.closingDialogue(now, update.scene.dialogue.page.revision);
       this.#dialogue.tick(now);
       this.#renderer.speech = this.#dialogue.speech;
-      this.#list.show(this.#menu.ownsInput ? undefined : update.scene.list, update.input, update.frame);
+      this.#list.show(
+        this.#menu.ownsInput || this.#battle.windows ? undefined : update.scene.list,
+        update.input,
+        update.frame,
+      );
       this.#renderer.listCursor = this.#list.cursor;
       if (this.#renderer.classic || this.#dialogue.ownsInput) this.#walk.reset();
       else this.#walk.show(update, now, this.#menu.ownsInput);
@@ -496,7 +506,8 @@ class Game {
     }
     // A close request releases server controls. Resume physical directions only after its reply.
     const resume = this.#menu.buttons.capture(
-      this.#dialogue.ownsInput || (!this.#renderer.classic && this.#menu.ownsInput),
+      this.#dialogue.ownsInput ||
+        (!this.#renderer.classic && (this.#menu.ownsInput || this.#battle.ownsInput)),
     );
     if (resume !== undefined && (resume || this.#menu.buttons.pressed)) this.#submit(resume);
     this.#menu.frame(now, this.#renderer.fieldMenu);

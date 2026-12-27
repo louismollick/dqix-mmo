@@ -10,7 +10,6 @@ extern "C" {
     Byte* BattleCommandScene();
     int PanelAttackRange(void*);
     int PanelAttackAuto(int, int, void*);
-    bool BattleMemberMenus(void*, signed char*);
     int BattleCoOpOptions(int, Half*);
     Byte* FindPartyMemberPanel_ov000_02161318(void*, int);
     Byte* FindPanelActionData_ov000_02170cf8(void*, int);
@@ -38,8 +37,6 @@ extern "C" {
     void ChoosePanelAbility_ov000_021716d0(void*);
     void ChoosePanelItem_ov000_02171e60(void*);
     void func_ov000_021718a4(void*);
-
-    bool BattleAllowsEscape(void*);
 }
 
 static int word(Byte* p, int at) { return *(int*)(p + at); }
@@ -56,19 +53,19 @@ struct Row {
 static_assert(sizeof(Row) == 12);
 struct Enemy {
     int id, group, monster;
-    char name[128], plural[128];
+    char name[128];
     int x, y;
 };
-static_assert(sizeof(Enemy) == 276);
+static_assert(sizeof(Enemy) == 148);
 struct Offer {
     unsigned generation;
     Byte* ui;
-    Byte panels, single, lineUp, unwinnable;
-    int enemies, order[4], canEscape, count;
+    int panels;
+    int enemies, order[4], count;
     Enemy targets[8];
     Row rows[4 * (3 + 66 + 147 + 16) + 5];
 };
-static_assert(__builtin_offsetof(Offer, targets) == 40);
+static_assert(__builtin_offsetof(Offer, targets) == 36);
 static Offer offer;
 // Four individual coups can lead to a separate choice after the game's
 // intro. Keep that vote in the console so a checkpoint includes it.
@@ -114,6 +111,9 @@ static bool sameTargets() {
     return true;
 }
 
+// The party window can accept a key on the very tick that builds the first offer.
+extern "C" bool battle_choosing() { return scene() != nullptr; }
+
 extern "C" Offer* battle_prompt() {
     if (!offer.ui) return nullptr;
     Byte* s = scene();
@@ -147,14 +147,9 @@ void OfferBattleCommands(void* menu, int panels, int enemies) {
     offer.ui = (Byte*)menu;
     ++offer.generation;
     offer.panels = panels;
-    signed char lineUp;
-    offer.single = BattleMemberMenus(menu, &lineUp);
-    offer.lineUp = lineUp;
-    offer.unwinnable = offer.ui[0x1d78];
     offer.enemies = enemies;
     offer.count = 0;
     CopyPartyCommandMenuOrder_ov000_02174da4((int)menu, offer.order);
-    offer.canEscape = BattleAllowsEscape(pointer(s, 0x29c));
     auto* state = GameState::GetInstance();
     // German nouns in the actor and monster records still contain adjective tags.
     for (int i = 0; i < enemies; ++i) {
@@ -173,8 +168,6 @@ void OfferBattleCommands(void* menu, int panels, int enemies) {
         int head[] = {word(actor, 0x44), word(actor, 0x48) + _ZNK8Object3D9GetHeightEv(actor), word(actor, 0x4c)};
         func_0202ec84(nullptr, head, &enemy.x, &enemy.y);
         ExpandInflectionTags_020e4864((char*)actor + 0x14c, enemy.name, 1, 0, 0, 0);
-        auto* plural = (char*)pointer(data, 0x14);
-        ExpandInflectionTags_020e4864(plural ? plural : enemy.name, enemy.plural, 1, 0, 0, 0);
     }
     int seen = 0, charged = 0;
     for (int i = 0; i < 4; ++i) {
@@ -275,6 +268,7 @@ void OfferBattleCommands(void* menu, int panels, int enemies) {
 static void choose(const Row& row, int target) {
     Byte* p = FindPartyMemberPanel_ov000_02161318(offer.ui, row.member);
     auto* data = func_02053c6c(GameState::GetInstance()->GetPartyMemberByIndex(row.member));
+    // Only the submitted spell or ability is remembered across rounds, not choices backed out of locally.
     ChoosePanelCommand(p, row.command);
     switch (row.command) {
     case 1:

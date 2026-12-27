@@ -31,8 +31,6 @@ export type BattleMove = {
 export type BattleMember = MemberVitals & {
   colour: number;
   control: "manual" | "remote" | "absent" | "ai" | "forced" | "incapacitated";
-  status: number;
-  tactic: number;
   attack: BattleMove | undefined;
   defend: BattleMove | undefined;
   coup: BattleMove | undefined;
@@ -46,23 +44,16 @@ export type Enemy = {
   id: number;
   slot: number;
   group: number;
-  monster: number;
   name: string;
-  plural: string;
   x: number;
   y: number;
 };
 export type BattlePrompt = {
   revision: string;
   language: number;
-  owner: number;
-  round: number;
-  surprise: number;
   partyRow: number;
   commands: ("fight" | "misc" | "examine" | "flee")[];
-  misc: { tactics: boolean; equipment: "hero" | "party"; lineUp: number; callToArms: boolean };
   coOp: BattleMove[];
-  canEscape: boolean;
   members: BattleMember[];
   enemies: Enemy[];
   order: number[];

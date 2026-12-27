@@ -44,6 +44,9 @@ export class BattleMenu {
   ) {
     this.panel = new Panel(rom, font);
   }
+  get ownsInput() {
+    return !!this.plan;
+  }
   get member() {
     return this.plan?.page === "sent" || this.plan?.page === "party" ? undefined : this.plan?.member?.id;
   }
@@ -68,7 +71,7 @@ export class BattleMenu {
   input(point: Point | undefined, touch: boolean) {
     const p = this.plan;
     if (!p) return false;
-    let keys = this.buttons.pressed;
+    let keys = this.buttons.edges;
     if (p.page === "sent") return !(keys & cancel || touch);
     if (this.buttons.tapped && touch) {
       const hit =
@@ -76,8 +79,8 @@ export class BattleMenu {
         this.hits.findLast(
           (h) => point.x >= h.x && point.y >= h.y && point.x < h.x + h.w && point.y < h.y + h.h,
         );
-      if (!hit) keys = cancel;
-      else if (hit.row < 0) keys = hit.row === -1 ? 32 : 16;
+      if (!hit) return true;
+      if (hit.row < 0) keys = hit.row === -1 ? 32 : 16;
       else if (hit.row !== p.position) {
         p.select(hit.row);
         this.draw();
@@ -98,13 +101,17 @@ export class BattleMenu {
       member = p.chosen.length,
       error = p.error;
     const request = p.press(keys);
-    if (request) this.send(request);
+    if (request) {
+      this.send(request);
+      // The next press already belongs to Misc or Examine, even in flight.
+      if (request.type === "battleMenu") return this.show(null);
+    }
     if (member === p.chosen.length && before === p.position && page === p.page && error === p.error) return;
     // The native selector plays its own confirm when it accepts the round.
     if (!request && keys & confirm) this.sound();
-    this.draw(request?.type === "submitTurn" || request?.type === "flee");
+    this.draw();
   }
-  private draw(waiting = false) {
+  private draw() {
     const p = this.plan,
       d = this.data,
       w = this.panel;
@@ -319,7 +326,7 @@ export class BattleMenu {
       picture,
       bounds,
       arrows,
-      mode: waiting ? "waiting" : p.page === "joint" ? "joint" : "command",
+      mode: p.page === "sent" ? "waiting" : p.page === "joint" ? "joint" : "command",
     };
   }
 }

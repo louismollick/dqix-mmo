@@ -257,7 +257,13 @@ export function parseMessage(
     if (!category || !integer(item, 32768)) return;
     return { type: "menuLook", revision, id, member, piece: { slot: category, item } };
   }
-  if (value.type === "menus") return { type: "menus" };
+  if (
+    value.type === "menus" &&
+    Object.keys(value).length === 2 &&
+    "classic" in value &&
+    typeof value.classic === "boolean"
+  )
+    return { type: "menus", classic: value.classic };
   if (
     value.type === "createHero" ||
     value.type === "menu" ||

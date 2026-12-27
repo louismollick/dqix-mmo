@@ -17,7 +17,7 @@ export type ClientMessage =
   | MenuLook
   | MenuRequest
   | BattleRequest
-  | { type: "menus" }
+  | { type: "menus"; classic: boolean }
   | { type: "skip"; stage: Opening }
   /** The buttons held now (as in the server's BUTTONS) and the pen on the lower screen. Numbered from 1. */
   | { type: "input"; number: number; buttons: number; touch?: { x: number; y: number } }

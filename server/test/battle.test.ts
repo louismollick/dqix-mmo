@@ -70,8 +70,8 @@ function prompt(c: Console) {
   return p;
 }
 function later(c: Console) {
-  for (let i = 0; i < 2000 && !battlePrompt(c); i++) hold(c, 1);
-  const { revision, ...next } = prompt(c);
+  for (let i = 0; i < 4000 && !battlePrompt(c); i++) hold(c, 1);
+  const next = prompt(c);
   const rng = word(c, word(c, word(c, state) + 0x3718) + 0x6b0);
   return {
     next,
@@ -112,8 +112,8 @@ withBattle(
         { member: 2, kind: "attack", target: 193 },
         last,
       ];
-      const turn = { revision: p.revision, commands };
-      const plan = new BattlePlan(p);
+      const turn = { commands };
+      const plan = new BattlePlan({ ...p, revision: crypto.randomUUID() });
       // Back out of the first command and the next member before starting over.
       for (const key of [a, a, b, up, a, b, b, ...keys.slice(0, -1)]) expect(plan.press(key)).toBeUndefined();
       const request = plan.press(a);
@@ -128,15 +128,15 @@ withBattle(
         [...commands.slice(0, 3), { ...last, slot: 99 }],
         [...commands.slice(0, 3), { ...last, target: 192 }],
       ]) {
-        expect(submitTurn(game.console, { ...turn, commands: bad })).toEqual({
+        expect(submitTurn(game.console, p, { ...turn, commands: bad })).toEqual({
           reason: "invalid",
         });
       }
-      const result = submitTurn(game.console, turn);
+      const result = submitTurn(game.console, p, turn);
       if (!("input" in result)) throw Error(result.reason);
       expect(Buffer.compare(before, game.console.state())).toBe(0);
       game.advance(result.input);
-      expect(submitTurn(game.console, turn)).toEqual({ reason: "stale" });
+      expect(submitTurn(game.console, p, turn)).toEqual({ reason: "stale" });
       const replay = await open();
       expect(Buffer.compare(game.console.state(), replay.console.state())).toBe(0);
       replay.advance({ buttons: 0 });
@@ -146,10 +146,84 @@ withBattle(
       expect(end).toEqual(later(buttons));
       expect(end.next.enemies.map((e) => e.id)).toEqual([192]);
       expect(end.enemies[1]).toBe(0);
-      expect(submitTurn(continued.console, turn)).toEqual({ reason: "stale" });
+      expect(submitTurn(continued.console, p, turn)).toEqual({ reason: "stale" });
     } finally {
       db.close();
     }
+  },
+  60000,
+);
+
+withBattle(
+  "an Enhanced party prompt owns input from its first tick while Classic keeps the buttons",
+  async () => {
+    const program = loadProgram(DQIX_ROM, "");
+    let start: Uint8Array | undefined;
+    const { save } = encounter(program, (c) => {
+      if (c.game.battle_choosing()) start = c.state();
+    });
+    if (!start) throw Error("No party command tick");
+    const db = openDatabase(":memory:");
+    try {
+      const accounts = new Accounts(db);
+      const hero = accounts.list(accounts.provision(save).id)[0]?.id ?? "";
+      const game = await Game.open(db, program, hero, save);
+      for (let delay = 0; delay <= 8; delay++) {
+        game.console.restore(start);
+        const offers: (BattlePrompt | null)[] = [];
+        const channel = new MenuChannel(game, (m) => {
+          if (m.type === "battlePrompt") offers.push(m.prompt);
+        });
+        for (let i = 0; i < 16; i++) {
+          const keys = i >= delay && i < delay + 3 ? { buttons: a, touch: { x: 88, y: 16 } } : { buttons: 0 };
+          const input = channel.input(keys);
+          expect(input).toEqual({ buttons: 0 });
+          game.console.frame(input);
+          channel.publish();
+        }
+        expect(offers).toHaveLength(1);
+        expect(offers[0]?.commands).toContain("fight");
+        if (delay === 8) {
+          // A client that never started the local plan can still use buttons.
+          for (let i = 0; i < 60; i++) game.console.frame(channel.input({ buttons: 0 }));
+        } else {
+          channel.classic = true;
+          channel.publish();
+          expect(offers.at(-1)).toBeNull();
+        }
+        for (let i = 0; i < 4; i++) game.console.frame(channel.input({ buttons: a }));
+        expect(battlePrompt(game.console)).toBeUndefined();
+      }
+    } finally {
+      db.close();
+    }
+  },
+  60000,
+);
+
+withBattle(
+  "a called enemy gets a selectable slot even when the previous enemy leaves",
+  () => {
+    const { c } = encounter(loadProgram(DQIX_ROM, ""));
+    // Give the first monster its own reinforcement move in every AI slot.
+    const moves = word(c, object(c, 192) + 0x148) + 0x18;
+    for (let i = 0; i < 6; i++) c.view.setUint16(moves + 2 * i, 0xf2, true);
+    const buttons = c.copy();
+    const p = prompt(c);
+    const commands = p.order.map((member): Command => ({ member, kind: "defend" }));
+    const result = submitTurn(c, p, { commands });
+    if (!("input" in result)) throw Error(result.reason);
+    c.frame(result.input);
+    press(buttons, a, ...p.order.flatMap(() => [up, a]));
+    const end = later(c);
+    expect(end).toEqual(later(buttons));
+    expect(end.next.enemies.map((e) => e.name)).not.toEqual(p.enemies.map((e) => e.name));
+    const target = end.next.enemies[1];
+    if (!target) throw Error("No reinforcement");
+    expect(end.next.enemies[0]?.group).toBe(target.group);
+    expect(submitTurn(c, p, { commands })).toEqual({ reason: "stale" });
+    commands[0] = { member: 0, kind: "attack", target: target.id };
+    expect("input" in submitTurn(c, end.next, { commands })).toBeTrue();
   },
   60000,
 );
@@ -160,13 +234,13 @@ withBattle(
     const { c } = encounter(loadProgram(DQIX_ROM, ""));
     const p = prompt(c);
     const commands = p.order.map((member): Command => ({ member, kind: "defend" }));
-    const result = submitTurn(c, { revision: p.revision, commands });
+    const result = submitTurn(c, p, { commands });
     if (!("input" in result)) throw Error(result.reason);
     c.frame(result.input);
     hold(c, 3, b);
     hold(c, 12);
-    expect(prompt(c).revision).not.toBe(p.revision);
-    expect(submitTurn(c, { revision: p.revision, commands })).toEqual({ reason: "stale" });
+    expect(prompt(c)).not.toBe(p);
+    expect(submitTurn(c, p, { commands })).toEqual({ reason: "stale" });
   },
   60000,
 );
@@ -179,17 +253,15 @@ withBattle(
     expect(p.enemies).toHaveLength(1);
     const enemy = p.enemies[0];
     if (!enemy) throw Error("Missing enemy");
-    for (const name of [enemy.name, enemy.plural]) {
-      expect(name.length).toBeGreaterThan(0);
-      expect(name).not.toContain("[");
-    }
+    expect(enemy.name.length).toBeGreaterThan(0);
+    expect(enemy.name).not.toContain("[");
     const commands = p.order.map((member): Command => ({ member, kind: "attack" }));
-    expect("input" in submitTurn(c, { revision: p.revision, commands })).toBeTrue();
+    expect("input" in submitTurn(c, p, { commands })).toBeTrue();
     // Same slot and count, different monster.
     const monster = word(c, object(c, enemy.id) + 0x144);
-    c.view.setUint16(monster + 8, enemy.monster + 1, true);
+    c.view.setUint16(monster + 8, c.view.getUint16(monster + 8, true) + 1, true);
     const changed = c.state();
-    expect(submitTurn(c, { revision: p.revision, commands })).toEqual({ reason: "stale" });
+    expect(submitTurn(c, p, { commands })).toEqual({ reason: "stale" });
     expect(Buffer.compare(c.state(), changed)).toBe(0);
   },
   60000,
@@ -216,7 +288,7 @@ withBattle(
     if (!spell) throw Error("Missing disabled spell");
     const before = c.state();
     const attempt = (first: Command) =>
-      submitTurn(c, { revision: p.revision, commands: [first, { kind: "defend", member: 2 }] });
+      submitTurn(c, p, { commands: [first, { kind: "defend", member: 2 }] });
     expect(attempt({ member: 0, kind: "spell", id: spell.id })).toEqual({ reason: "mp" });
     expect(attempt({ member: 0, kind: "coup" })).toEqual({ reason: "charge" });
     expect(attempt({ member: 0, kind: "attack", target: 199 })).toEqual({ reason: "invalid" });
@@ -227,11 +299,11 @@ withBattle(
     const scene = word(c, word(c, word(c, state) + 0x3718) + 0x6ac);
     const panel = scene + 0x3760 + 0x958;
     expect(c.memory[panel + 0x10 + c.view.getUint8(panel + 0x18)]).toBe(26);
-    expect(flee(c, p.revision)).toEqual({ reason: "stale" });
+    expect(flee(c, p)).toEqual({ reason: "stale" });
     press(c, b, b, b);
     hold(c, 12);
-    expect(prompt(c).revision).not.toBe(p.revision);
-    expect(flee(c, p.revision)).toEqual({ reason: "stale" });
+    expect(prompt(c)).not.toBe(p);
+    expect(flee(c, p)).toEqual({ reason: "stale" });
   },
   60000,
 );
@@ -246,23 +318,27 @@ withBattle(
       }
     });
     const p = prompt(c);
-    const choice = p.coOp[0];
+    // The second joint move raises everyone's tension to its highest stage.
+    const choice = p.coOp[1];
     if (!choice) throw Error("No co-op option");
     expect(p.coOp.at(-1)?.id).toBe(0);
     const commands = p.order.map(
       (member): Command => (member === 3 ? { member, kind: "coup", target: 192 } : { member, kind: "coup" }),
     );
-    const turn = { revision: p.revision, commands };
-    expect(submitTurn(c, { ...turn, coOp: { id: choice.id, target: 192 } })).toEqual({ reason: "invalid" });
-    const plan = new BattlePlan(p);
+    const turn = { commands };
+    expect(submitTurn(c, p, { ...turn, coOp: { id: choice.id, target: 192 } })).toEqual({
+      reason: "invalid",
+    });
+    const plan = new BattlePlan({ ...p, revision: crypto.randomUUID() });
     for (const key of [
       a,
       ...p.order.flatMap((member) => [right, down, down, a, a, ...(member === 3 ? [a] : [])]),
     ])
       expect(plan.press(key)).toBeUndefined();
     expect(plan.page).toBe("joint");
+    expect(plan.press(down)).toBeUndefined();
     expect(plan.press(a)).toMatchObject({ type: "submitTurn", ...turn, coOp: { id: choice.id } });
-    const result = submitTurn(c, { ...turn, coOp: { id: choice.id } });
+    const result = submitTurn(c, p, { ...turn, coOp: { id: choice.id } });
     if (!("input" in result)) throw Error(result.reason);
     const buttons = c.copy();
     press(buttons, a);
@@ -273,9 +349,13 @@ withBattle(
     const scene = word(buttons, word(buttons, word(buttons, state) + 0x3718) + 0x6ac);
     for (let i = 0; i < 400 && buttons.memory[scene + 0x7712] !== 255; i++) hold(buttons, 1);
     hold(buttons, 20);
-    press(buttons, a);
+    press(buttons, down, a);
     c.frame(result.input);
-    expect(later(c.copy())).toEqual(later(buttons));
+    const replay = c.copy();
+    expect(later(replay)).toEqual(later(buttons));
+    expect(p.order.map((id) => replay.memory[word(replay, object(replay, id) + 0x138) + 0x24])).toEqual([
+      4, 4, 4, 4,
+    ]);
   },
   60000,
 );
@@ -297,16 +377,28 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_SAVES || !DQIX_MOVIE_INPUT)(
     for (let i = 0; i < 5000 && !word(c, word(c, manager) + 0x6ac); i++) hold(c, 1, i % 18 < 3 ? a : 0);
     for (let i = 0; i < 1000 && !battlePrompt(c); i++) hold(c, 1);
     const p = prompt(c);
-    expect(p.canEscape).toBeFalse();
+    const scene = word(c, word(c, manager) + 0x6ac);
+    const battle = word(c, scene + 0x29c);
+    // Keep an unanswered request while a competing round ends in a wipe.
+    const lost = c.copy(),
+      previous = prompt(lost);
+    const commands: Command[] = [{ member: 0, kind: "defend" }];
+    lost.view.setUint16(word(lost, object(lost, 0) + 0x138), 1, true);
+    lost.view.setUint16(data(lost, 0) + 0x94, 1, true);
+    press(lost, a, up, a);
+    for (let i = 0; i < 1200 && word(lost, scene + 0xea8) !== 10; i++) hold(lost, 1);
+    expect(word(lost, scene + 0xea8)).toBe(10);
+    expect(submitTurn(lost, previous, { commands })).toEqual({ reason: "stale" });
+    const round = word(c, battle + 0x8e20);
     expect(p.commands).toContain("flee");
     const buttons = c.copy();
     press(buttons, down, down, a);
-    const result = flee(c, p.revision);
+    const result = flee(c, p);
     if (!("input" in result)) throw Error(result.reason);
     c.frame(result.input);
     const end = later(c);
     expect(end).toEqual(later(buttons));
-    expect(end.next.round).toBe(p.round + 1);
+    expect(word(c, battle + 0x8e20)).toBe(round + 1);
   },
   60000,
 );

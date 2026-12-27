@@ -41,7 +41,7 @@ type Connection = {
   action?: { id: string; result: Promise<ActionReply> };
   closeMenuOnResume?: boolean;
   menus?: MenuChannel;
-  wantsMenus?: boolean;
+  classic?: boolean;
   lookCount?: number;
   drawingLook?: boolean;
   nextLook?: () => Promise<void>;
@@ -337,7 +337,7 @@ export function start(
           detach(socket);
           socket.close(1008, "Invalid game input");
         } else if (message.type === "listen") data.listen = true;
-        else if (message.type === "menus") data.wantsMenus = true;
+        else if (message.type === "menus") data.classic = message.classic;
         else if (message.type === "menuLook") {
           const { game, menus } = data;
           const state = menus?.openState(message.revision);
@@ -563,6 +563,12 @@ export function start(
         continue;
       }
       if (!data.game || data.skipping || data.creating) continue;
+      if (data.classic !== undefined) {
+        data.menus ??= new MenuChannel(data.game, (message) => {
+          if (socket.send(JSON.stringify(message), true) === 0) throw Error("Dropped menu state");
+        });
+        data.menus.classic = data.classic;
+      }
       if (data.visit) groups.add(data.visit);
       if (socket.getBufferedAmount() <= 65536) ready.add(socket);
       else data.listen = true;
@@ -586,12 +592,7 @@ export function start(
         // has none, so wait for the full picture after the hidden X closes.
         if (data.closeMenuOnResume && game.console.fieldMenu) continue;
         delete data.closeMenuOnResume;
-        if (data.wantsMenus) {
-          data.menus ??= new MenuChannel(game, (message) => {
-            if (socket.send(JSON.stringify(message), true) === 0) throw Error("Dropped menu state");
-          });
-          data.menus.publish(data.visit?.room);
-        }
+        data.menus?.publish(data.visit?.room);
         const sound = game.console.sound;
         const speech = data.conversation.show(game.console, game.frame);
         const shown = shownBy(game.console, game.frame, models, speech);
