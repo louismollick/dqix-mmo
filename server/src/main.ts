@@ -14,16 +14,14 @@ import { Conversation } from "./dialogue.ts";
 import { Game, resetIncompatibleGames } from "./game.ts";
 import { FieldModels } from "./ghost.ts";
 import { Controls, parseMessage } from "./input.ts";
-import { closeMenu } from "./menu.ts";
 import { MenuChannel } from "./menu-channel.ts";
 import { Online } from "./online.ts";
 import { Outfits } from "./outfits.ts";
-import { shownBy } from "./picture.ts";
+import { commitPlayer, nextInput, publishPlayer, receiveAction } from "./player.ts";
 import { summarize } from "./save.ts";
 import { restock, shopWeek } from "./shop.ts";
 import { identityProvider, type SignIn, sessionCookie } from "./signin.ts";
 import type { Visit } from "./visit.ts";
-import { addWalking } from "./walk.ts";
 
 type Connection = {
   stale: boolean;
@@ -396,11 +394,8 @@ export function start(
             );
             return;
           }
-          // A submenu uses its opening tick. Keep both samples of a
-          // direction that arrived in the same batch for the new window.
-          data.controls.release(message.type === "battleMenu");
           try {
-            data.menus.receive(message);
+            if (data.game) receiveAction(data.game, data, message);
           } catch (e) {
             if (data.game) online.stop([data.game], e);
           }
@@ -411,10 +406,9 @@ export function start(
         } else if (message.type === "pick" || message.type === "advance" || message.type === "choose") {
           const reply =
             data.game && !data.skipping && !data.creating
-              ? data.conversation.submit(data.game.console, message)
+              ? receiveAction(data.game, data, message)
               : ({ type: "actionReply", id: message.id, reason: "stale" } satisfies ActionReply);
           if (reply) socket.send(JSON.stringify(reply));
-          else if (message.type !== "pick") data.controls.release();
         } else if (message.type === "createHero") {
           const game = data.game;
           const active = () => sockets.get(data.hero) === socket && data.game === game;
@@ -514,19 +508,6 @@ export function start(
     }
   }
 
-  function nextInput(data: Connection) {
-    if (!data.closeMenuOnResume) {
-      const back = data.menus?.backToRoot();
-      if (back) return back;
-      const keys = data.controls.advance();
-      if (!data.game) return keys;
-      const input = data.conversation.input(data.game.console, keys, data.controls.idle);
-      if (input.dialogue || input.pick) return input;
-      return data.menus?.input(input, data.visit?.room, data.controls.number) ?? input;
-    }
-    return closeMenu;
-  }
-
   function commitFrame(groups: Set<Visit>, ready: Set<Socket>) {
     const firsts: MapFirst[] = [];
     // Every seat runs exactly once, even if its owner cannot receive pictures.
@@ -536,7 +517,7 @@ export function start(
         const inputs = [];
         for (const [slot, game] of group.seats) {
           const s = sockets.get(game.hero);
-          if (s?.data.game === game) inputs[slot] = nextInput(s.data);
+          if (s?.data.game === game) inputs[slot] = nextInput(game, s.data);
         }
         firsts.push(...group.advance(inputs));
       } catch (e) {
@@ -551,7 +532,7 @@ export function start(
       if (!game || visit || sockets.get(game.hero) !== socket) continue;
       try {
         const guests = socket.data.innTick++ % 60 === 0 ? online.guests(socket) : undefined;
-        const news = game.advance(nextInput(socket.data), guests);
+        const { firsts: news } = commitPlayer(game, socket.data, guests);
         if (news) firsts.push(...news);
       } catch (e) {
         stopped++;
@@ -607,20 +588,9 @@ export function start(
       const { game, controls } = data;
       if (!game || sockets.get(data.hero) !== socket) continue;
       try {
-        // Empty deltas require the previous field picture. A new tab
-        // has none, so wait for the full picture after the hidden X closes.
-        if (data.closeMenuOnResume && game.console.fieldMenu) continue;
-        delete data.closeMenuOnResume;
-        data.menus?.publish(data.visit?.room);
+        const shown = publishPlayer(game, data, (reply) => socket.send(JSON.stringify(reply)), models)?.shown;
+        if (!shown) continue;
         const sound = game.console.sound;
-        const speech = data.conversation.show(game.console, game.frame);
-        const shown = shownBy(game.console, game.frame, models, speech);
-        if (data.conversation.list) shown.scene.list = data.conversation.list;
-        const reply = data.conversation.committed(game.console);
-        if (reply) socket.send(JSON.stringify(reply));
-        const stage = !data.visit && game.skippable;
-        if (stage) shown.scene.skip = stage;
-        addWalking(game.console, shown, controls.number ? game.frame - controls.age : 0, controls.stance);
         const ghosts = data.online ? models.visible(game.console, otherWorlds(socket), data.ghosts) : [];
         data.ghosts = ghosts.map((g) => g.hero);
         if (ghosts.length) shown.scene.ghosts = data.ghosts;
