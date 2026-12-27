@@ -28,7 +28,7 @@ export type BattleMove = {
   gold?: number;
   disabled?: "equipment" | "mp" | "gold" | "target" | "charge";
 };
-type BattleMember = MemberVitals & {
+type BattleMember = Pick<MemberVitals, "id" | "name" | "level" | "mp"> & {
   colour: number;
   control: "manual" | "remote" | "absent" | "ai" | "forced" | "incapacitated";
   attack: BattleMove | undefined;
@@ -36,7 +36,7 @@ type BattleMember = MemberVitals & {
   coup: BattleMove | undefined;
   spells: BattleMove[];
   abilities: BattleMove[];
-  items: (BattleMove & { slot: number; equipment?: string })[];
+  items: (BattleMove & { slot: number })[];
   spell: number;
   ability: number;
 };
