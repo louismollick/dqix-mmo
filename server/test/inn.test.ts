@@ -196,10 +196,17 @@ withInn(
             ? 64
             : [60, 120, 180, 240, 300, 360, 480].some((x) => f >= x && f < x + 4)
               ? 1
-              : [420, 450].some((x) => f >= x && f < x + 4)
+              : f >= 420 && f < 424
                 ? 128
                 : 0;
         game.advance({ buttons });
+        if (f === 458) {
+          const { view, game: wasm } = game.console;
+          const manager = view.getUint32(wasm.gList.value + 8, true);
+          expect(view.getUint32(manager + 4, true)).toBe(3); // Touch cursor
+          expect(view.getUint32(manager + 0x54, true)).toBe(3); // Button cursor
+          expect(view.getInt32(wasm.gList.value + 24, true)).toBe(1);
+        }
       }
       expect(game.background()).toBeDefined();
       const before = game.console.state();

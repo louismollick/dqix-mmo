@@ -13,21 +13,19 @@ extern "C" int AppendFrameTag_02041c08(char* buffer, int entryIndex, int leftMar
 
 struct Struct_0201099c_3;
 
-extern "C" int AppendText_02042058(char* buffer, const char* text);
+void AppendInnChoices(char* buffer, const StringList* strings);
 
 struct TextWindowManager_0205d5d0;
 // USA: func_ov003_0216dc58
 extern "C" ARM void func_ov003_0216dc58(char* arg0) {
 	char var0[0x100];
 	char var1[0x40];
-	int var2;
 	__clear(var0, 0x100);
 	__clear(var1, 0x40);
 	if (*(int*)(arg0 + 0x10) == 2) {
 		int var3 = GetCursorIndex_0205d794(*(struct Struct_0205c570**)(arg0 + Enum_ov003_0216dc58_4800));
 		AppendFrameTag_02041c08(var0, var3, 8, 5, 5, 5);
 	}
-	var2 = ((int)((StringList*)((struct Struct_0201099c_3*)(arg0 + Enum_ov003_0216dc58_4900)))->GetString(0x5c));
-	AppendText_02042058(var0, (const char*)var2);
+	AppendInnChoices(var0, (StringList*)(arg0 + Enum_ov003_0216dc58_4900));
 	SetTextWindowText_0205d5d0((struct TextWindowManager_0205d5d0*)(*(void**)(arg0 + Enum_ov003_0216dc58_4800)), 0, (int)var0, 1, 0);
 }

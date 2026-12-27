@@ -1,4 +1,5 @@
 #include <globaldefs.h>
+#include "std_library_functions.h"
 
 #include "GameState/GameState.h"
 #include "Resource/StringList.h"
@@ -79,6 +80,20 @@ extern "C" void SetMenuCursorItemCount_0205bacc(MenuCursor_0205bacc* cursor, int
 
 extern short data_ov003_0217f560[];
 
+// Both the initial window and cursor redraw use this localized four-row
+// string. Drop the second row (tag mode) and renumber the touch targets.
+void AppendInnChoices(char* buffer, const StringList* strings) {
+    AppendText_02042058(buffer, strings->GetString(0x5c));
+    char* canvass = strstr(buffer, "<N=1>");
+    char* book = strstr(buffer, "<N=2>");
+    char* leave = strstr(buffer, "<N=3>");
+    if (canvass && book && leave) {
+        book[3] = '1';
+        leave[3] = '2';
+        memmove(canvass, book, strlen(book) + 1);
+    }
+}
+
 // USA: OpenInnReceptionMenuWindow_ov003_0216da90
 extern "C" ARM void OpenInnReceptionMenuWindow_ov003_0216da90(Struct_ov003_0216da90* reception)
 {
@@ -90,7 +105,7 @@ extern "C" ARM void OpenInnReceptionMenuWindow_ov003_0216da90(Struct_ov003_0216d
     EnableTouchMenuCursor_0205cef8(reception->pWindowManager_12c0_);
 
     short windowWidth = data_ov003_0217f560[func_0200fb08((Struct_02000c9c_8*)GameState::GetInstance())];
-    reception->pWindowManager_12c0_->nextLayout_a0_.inline_ov003_0216da90(windowWidth, 7);
+    reception->pWindowManager_12c0_->nextLayout_a0_.inline_ov003_0216da90(windowWidth, 6);
     reception->pWindowManager_12c0_->nextLayout_a0_.inline_ov003_0216da90_2(0x1f - windowWidth, 1);
 
     char menuText[0x100];
@@ -99,7 +114,7 @@ extern "C" ARM void OpenInnReceptionMenuWindow_ov003_0216da90(Struct_ov003_0216d
     __clear(var2, 0x40);
     if (reception->cursorChange_10_ == 2)
         AppendFrameTag_02041c08(menuText, GetCursorIndex_0205d794((Struct_0205c570*)reception->pWindowManager_12c0_), 8, 5, 5, 5);
-    AppendText_02042058(menuText, ((StringList*)((Struct_0201099c_3*)reception->stringList_1324_))->GetString(0x5c));
+    AppendInnChoices(menuText, (StringList*)reception->stringList_1324_);
     OpenTextWindow_0205d304(reception->pWindowManager_12c0_, menuText, 0, 0, 0, 1, 0, 0);
 
     Struct_ov003_0216da90_4* textWindow = FindTextWindow_0205d81c((TextWindowManager_0205d81c*)reception->pWindowManager_12c0_, 0);
@@ -109,10 +124,10 @@ extern "C" ARM void OpenInnReceptionMenuWindow_ov003_0216da90(Struct_ov003_0216d
     Struct_ov003_0216da90_4* windowManager = reception->pWindowManager_12c0_;
     windowManager->touchCursor_4_.pageCount_4_ = 1;
     windowManager->keyCursor_54_.pageCount_4_ = 1;
-    SetMenuCursorGrid_0205ba68((MenuCursor_0205ba68*)&windowManager->touchCursor_4_, 1, 4, 0);
-    SetMenuCursorGrid_0205ba68((MenuCursor_0205ba68*)&windowManager->keyCursor_54_, 1, 4, 0);
-    SetMenuCursorItemCount_0205bacc((MenuCursor_0205bacc*)&windowManager->touchCursor_4_, 4);
-    SetMenuCursorItemCount_0205bacc((MenuCursor_0205bacc*)&windowManager->keyCursor_54_, 4);
+    SetMenuCursorGrid_0205ba68((MenuCursor_0205ba68*)&windowManager->touchCursor_4_, 1, 3, 0);
+    SetMenuCursorGrid_0205ba68((MenuCursor_0205ba68*)&windowManager->keyCursor_54_, 1, 3, 0);
+    SetMenuCursorItemCount_0205bacc((MenuCursor_0205bacc*)&windowManager->touchCursor_4_, 3);
+    SetMenuCursorItemCount_0205bacc((MenuCursor_0205bacc*)&windowManager->keyCursor_54_, 3);
     windowManager->isTouchMenuCursorEnabled_94_ = 1;
     windowManager->isKeyMenuCursorEnabled_95_ = 1;
 }
