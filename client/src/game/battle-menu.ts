@@ -292,6 +292,8 @@ export class BattleMenu {
         }
       }
       if (p.error) {
+        this.hits = [];
+        hit(p.position, 88, 64, 160, 52);
         box(88, 64, 160, 52);
         const text = d
           .battle(p.error)

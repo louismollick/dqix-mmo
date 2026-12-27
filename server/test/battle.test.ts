@@ -334,6 +334,15 @@ withBattle(
     expect(attempt({ member: 0, kind: "coup" })).toEqual({ reason: "charge" });
     expect(attempt({ member: 0, kind: "attack", target: 199 })).toEqual({ reason: "invalid" });
     expect(Buffer.compare(before, c.state())).toBe(0);
+    const { buttons, ui: menu } = battleMenu(program);
+    menu.show({ ...p, revision: "start" });
+    function tap(key: number, point?: { x: number; y: number }) {
+      buttons.change(key, point);
+      menu.input(point, !!point);
+      buttons.change(0);
+      menu.input(undefined, false);
+    }
+    for (const key of [a, down, a, a]) tap(key);
     press(c, a, down, a, a);
     const ui = c.game.battle_prompt();
     expect(ui).toBe(0);
@@ -341,13 +350,38 @@ withBattle(
     const panel = scene + 0x3760 + 0x958;
     expect(c.memory[panel + 0x10 + c.view.getUint8(panel + 0x18)]).toBe(26);
     expect(flee(c, p)).toEqual({ reason: "stale" });
-    press(c, b, b, b);
+    // A tap on the insufficient MP message returns control to the spell list.
+    const touch = { x: 110, y: 90 };
+    hold(c, 12);
+    for (let i = 0; i < 4; i++) c.frame({ buttons: 0, touch });
+    hold(c, 6);
+    tap(0, touch);
+    expect(c.memory[panel + 0x10 + c.view.getUint8(panel + 0x18)]).toBe(15);
+    press(c, down);
+    tap(down);
+    expect(menu.position).toBe(word(c, c.game.gList.value + 24));
+    press(c, b, b);
     hold(c, 12);
     expect(prompt(c)).not.toBe(p);
     expect(flee(c, p)).toEqual({ reason: "stale" });
   },
   60000,
 );
+
+function battleMenu({ rom }: ReturnType<typeof loadProgram>) {
+  const glyphs = readGlyphs(rom.file("data/pack_lv5/fi_s7.bin"), rom.file("data/pack_lv5/fd_s7.bin"));
+  const buttons = new HeldButtons();
+  const ui = new BattleMenu(
+    rom,
+    { family: "Test", weight: 600, glyphs },
+    buttons,
+    () => {
+      throw Error("Unexpected submission");
+    },
+    () => {},
+  );
+  return { buttons, ui };
+}
 
 function chargeParty(c: Console) {
   for (let i = 0; i < 4; i++) {
@@ -361,18 +395,7 @@ withBattle(
   () => {
     const program = loadProgram(DQIX_ROM, "");
     const { c } = encounter(program, chargeParty);
-    const { rom } = program;
-    const glyphs = readGlyphs(rom.file("data/pack_lv5/fi_s7.bin"), rom.file("data/pack_lv5/fd_s7.bin"));
-    const buttons = new HeldButtons();
-    const ui = new BattleMenu(
-      rom,
-      { family: "Test", weight: 600, glyphs },
-      buttons,
-      () => {
-        throw Error("Unexpected submission");
-      },
-      () => {},
-    );
+    const { buttons, ui } = battleMenu(program);
     function check(page: string, ...keys: number[]) {
       const offer = { ...prompt(c), revision: "start" };
       const start = c.copy();
