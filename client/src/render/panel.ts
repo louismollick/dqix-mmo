@@ -1,3 +1,4 @@
+import { kerning } from "@dqix/rom/glyph";
 import { type Rom, view } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
 import { WINDOW_TILES } from "@dqix/wire/tiles";
@@ -96,7 +97,7 @@ function backdrop(
 export class Panel {
   readonly picture = new FlatPicture();
   readonly #glyphs = new Map<string, number>();
-  readonly #kern = new Map<number, number>();
+  readonly #kern;
   readonly #borders: Uint8Array;
   readonly #backgrounds = new Map<string, Uint32Array>();
   background(path: string, index: number, accent?: number) {
@@ -130,11 +131,7 @@ export class Panel {
       if (g.text && !this.#glyphs.has(g.text)) this.#glyphs.set(g.text, i);
       this.#glyphs.set(g.code, i);
     });
-    const metrics = view(rom.file(this.face ? "data/pack_lv5/fi_me.bin" : "data/pack_lv5/fi_s7.bin"));
-    for (let i = 0; i < metrics.getUint32(8, true); i++) {
-      const at = metrics.getUint32(12, true) + 4 * i;
-      this.#kern.set(metrics.getUint16(at, true), metrics.getInt8(at + 2));
-    }
+    this.#kern = kerning(rom.file(this.face ? "data/pack_lv5/fi_me.bin" : "data/pack_lv5/fi_s7.bin"));
     const sheet = unfold(rom.file("data/ani/obj_tm.gp2"))[4]?.()[0];
     if (!sheet) throw Error("Missing menu arrow");
     const v = view(sheet);

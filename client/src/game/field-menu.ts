@@ -84,6 +84,7 @@ export class BrowserMenu {
   }
   #repeat = new MenuRepeat();
   #message = "";
+  // Buffer navigation from the native action request until its first game picture.
   #native = false;
   #nativeKeys: number[] = [];
   #retryOpen = false;

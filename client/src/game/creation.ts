@@ -1,3 +1,4 @@
+import { kerning } from "@dqix/rom/glyph";
 import { latin1, type Rom, view } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
 import type { ArtReader } from "@dqix/wire/art";
@@ -44,7 +45,7 @@ export class Creator {
   #pending = false;
   #typeLabel: ShownLetter[] = [];
   #model: ReturnType<typeof preview> | undefined;
-  readonly #kern = new Map<number, number>();
+  readonly #kern;
   readonly #options: Options[];
   readonly #textures: TextureReader;
   readonly #drafts;
@@ -59,11 +60,7 @@ export class Creator {
     private exit: () => void,
   ) {
     this.#textures = new TextureReader(art);
-    const metrics = view(rom.file("data/pack_lv5/fi_s7.bin"));
-    for (let i = 0; i < metrics.getUint32(8, true); i++) {
-      const at = metrics.getUint32(12, true) + 4 * i;
-      this.#kern.set(metrics.getUint16(at, true), metrics.getInt8(at + 2));
-    }
+    this.#kern = kerning(rom.file("data/pack_lv5/fi_s7.bin"));
     this.#drafts = sheet.pages.map((p) => ({ choice: { ...p.initial }, name: [] as number[], furthest: 0 }));
     this.#options = sheet.pages.map((p) =>
       p.steps.map(({ pictures }) => {

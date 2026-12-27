@@ -1,11 +1,54 @@
-import { FRAME_MS } from "../../packages/wire/src/messages.ts";
 import { BUTTONS, type Console } from "../../server/src/console.ts";
-import { mayOpen } from "../../server/src/menu.ts";
 import { progress } from "../../server/test/action-replay.ts";
 import { Session } from "./session.ts";
 
 const { a, b, x, up, down, left, right } = BUTTONS;
+// Enter through the worker so the random presses reach its local selectors too.
+export const wideStarts: Record<string, number[]> = {
+  inn: [a, a, a, a, a],
+  confession: [a, a, a],
+  divination: [a, down],
+  deposit: [a, a, a, a, a],
+  withdraw: [a, a, a, a, down, a],
+  sell: [down, a, a, a, a, a],
+  weapon: [a, a, down, down, down, down, down, a],
+  alchemy: [a, a, a, up, a],
+  lineup: [x, right, up, a, down, a, right],
+  cast: [x, right, a, a, down, a],
+  use: [x, a, a, down, a, down, a, a],
+  zoom: [x, right, a, a, a],
+  flee: [down, down],
+  grottoFight: [],
+  level: [],
+  loss: [],
+};
 type Step = { key: number; down: number; gap: number } | "restart" | "reconnect";
+
+function opens(c: Console, delay = 0) {
+  for (let i = -delay; i < 73; i++) c.frame({ buttons: i >= 0 && i < 3 ? x : 0 });
+  return c.game.field_root() > 0;
+}
+
+async function checkField(s: Session) {
+  // A map can appear before the original accepts X. If both ignore
+  // the press, try once more after the 70 neutral frames.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const now = s.ticks;
+    const expected = opens(s.c.copy());
+    const delayed = expected ? undefined : s.c.copy();
+    await s.tap(x, 3, 70);
+    s.check();
+    if (s.c.fieldMenu?.ready && s.screen?.layout === "menu") {
+      if (delayed && (s.xArrival === undefined || !opens(delayed, s.xArrival - now)))
+        throw Error("Unexpected X");
+      return;
+    }
+    if (s.c.game.field_root() > 0) throw Error("X stayed in the native menu");
+    if (expected) throw Error("Cannot open X");
+  }
+  throw Error("Original still ignores X");
+}
+
 function random(seed: number) {
   let s = Math.imul(seed, 2654435761);
   return (n: number) => {
@@ -27,7 +70,7 @@ function sequence(seed: number) {
   }
   return steps;
 }
-export async function mash(c: Console, seed: number, rtt = 112, jitter = 12) {
+export async function mash(c: Console, seed: number, rtt = 112, jitter = 12, prefix: number[] = []) {
   const steps = sequence(seed);
   async function play(path: Step[]) {
     const s = new Session(),
@@ -35,14 +78,18 @@ export async function mash(c: Console, seed: number, rtt = 112, jitter = 12) {
     try {
       await s.start(c, () => Math.max(0, rtt / 2 + noise(2 * jitter + 1) - jitter));
       await s.run(80);
+      for (const key of prefix) await s.tap(key, 3, key === a ? 184 : 38);
+      if (prefix.length) s.check();
       for (const step of path) {
         if (typeof step === "string") await s.attach(step === "restart");
         else await s.tap(step.key, step.down, step.gap);
       }
       await s.run(150);
-      // After a transition the game can already accept controls while
-      // the map and its matching menu offer are still in flight.
       async function settle() {
+        // A predicted page can be dismissed before the original finishes
+        // printing it. The receipt comes only when the original catches up.
+        for (let i = 0; i < 180 && s.advancing; i++) await s.run(1);
+        // The last line of a conversation can still cover the field.
         for (let i = 0; i < 60 && s.ready && (!s.screen?.map || s.screen.dialogue); i++) await s.run(1);
         s.check();
       }
@@ -54,7 +101,8 @@ export async function mash(c: Console, seed: number, rtt = 112, jitter = 12) {
         (s.ready && !s.screen?.dialogue) ||
         s.screen?.partyCommand ||
         (s.screen?.dialogue && s.c.answer?.id && answer !== s.c.answer.id);
-      for (let i = 0; i < 8 && !acted(); i++) {
+      // A full boss turn or the alchemy animation can take over 1,000 ticks.
+      for (let i = 0; i < 32 && !acted(); i++) {
         await s.tap(b, 3, 75);
         await settle();
       }
@@ -64,13 +112,7 @@ export async function mash(c: Console, seed: number, rtt = 112, jitter = 12) {
         await s.tap(down, 2, 12);
         if (s.screen?.partyCommand === command) throw Error("Stuck battle cursor");
       } else if (s.ready && !s.screen?.dialogue) {
-        // The map can appear before the first post-battle X offer arrives.
-        for (let i = 0; i < 60 && !mayOpen(s.c); i++) await s.run(1);
-        await s.run(Math.ceil((rtt / 2 + jitter) / FRAME_MS) + 1);
-        // An apparently healthy field can still swallow every input.
-        await s.tap(x, 3, 70);
-        if (!s.c.fieldMenu?.ready || s.screen?.layout !== "menu") throw Error("Cannot open X");
-        s.check();
+        await checkField(s);
       }
       // Include the full compared state in the repeatability check, excluding
       // account IDs and per-connection revision tokens.

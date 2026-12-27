@@ -40,6 +40,17 @@ export type NativeList = {
 
 /** What the game is doing, for the client to lay its two screens out on one. */
 export type Scene = {
+  screen:
+    | "field"
+    | "menu"
+    | "shop"
+    | "dialogue"
+    | "battle"
+    | "cutscene"
+    | "pages"
+    | "upper"
+    | "lower"
+    | "stacked";
   /** Restored games keep their boot language even when the preference changes. */
   english?: boolean;
   skip?: Opening;
@@ -47,8 +58,6 @@ export type Scene = {
   ghosts?: string[];
   /** Command range for a field portrait. No image goes back to the server. */
   hero?: [begin: number, end: number];
-  /** The parts of the program in memory (overlay numbers), such as BATTLE. */
-  overlays: number[];
   /** A live X menu task, including its native pages and transitions. */
   fieldMenu?: boolean;
   /** The map's file name, such as "M01M12". */
@@ -64,8 +73,6 @@ export type Scene = {
   /** A visiting player's dot on the field map, including while dialogue hides vitals. */
   mapHero?: number;
 };
-
-export const OVERLAY = { BATTLE: 0, CUTSCENE: 1, ALCHEMY: 6, KEYBOARD: 21 } as const;
 
 /** A movie the client plays from its own ROM instead of the game's pictures. */
 export type Movie = {

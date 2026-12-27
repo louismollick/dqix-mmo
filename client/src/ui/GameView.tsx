@@ -227,8 +227,8 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
       if (question.current || inPanel) release();
       else send(document.hidden ? 0 : skip.buttons);
     }
-    // Send button edges as soon as the keyboard or touch controls see them.
-    // Keep polling for gamepads, stick motion and the end of short taps.
+    // A stick can move and release between frames. Sample those edges
+    // immediately too, and keep polling for the controller.
     function poll() {
       if (closed) return;
       sample();
@@ -236,10 +236,14 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
       frame = requestAnimationFrame(poll);
     }
     poll();
-    const edges = ["keydown", "keyup", "pointerdown", "pointerup", "pointercancel"];
+    const edges = ["keydown", "keyup", "pointerdown", "pointermove", "pointerup", "pointercancel"];
     for (const edge of edges) addEventListener(edge, sample);
+    const visibility = () => {
+      release();
+      if (!document.hidden && !closed) game.listen();
+    };
     addEventListener("blur", release);
-    document.addEventListener("visibilitychange", release);
+    document.addEventListener("visibilitychange", visibility);
     addEventListener("keydown", game.listen);
     addEventListener("pointerdown", game.listen);
     return () => {
@@ -253,7 +257,7 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
       for (const edge of edges) removeEventListener(edge, sample);
       keys.dispose();
       removeEventListener("blur", release);
-      document.removeEventListener("visibilitychange", release);
+      document.removeEventListener("visibilitychange", visibility);
       removeEventListener("keydown", game.listen);
       removeEventListener("pointerdown", game.listen);
     };

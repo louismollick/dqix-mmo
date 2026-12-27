@@ -56,7 +56,7 @@ bun run e2e
 E2E_BROWSER=webkit bun run e2e
 ```
 
-Each scenario runs a separate loopback server and temporary database. The cases cover creation, solo combat, recovery, chat, a two-player Visit and phone controls. Chromium also checks that a damaged packet reconnects only the affected player. Recovery kills the server with a menu open, then tests the downloaded save in a second account. Set `E2E_SHOTS` to a private directory outside the checkout for local inspection. WebKit and phone-sized windows are useful compatibility checks. Test on hardware before drawing conclusions about phone performance.
+Each scenario runs a separate loopback server and temporary database. The cases cover creation, solo combat, recovery, chat, a two-player Visit and phone controls. Both engines check that a damaged packet reconnects only the affected player. Recovery kills the server with a menu open, then tests the downloaded save in a second account. Set `E2E_SHOTS` to a private directory outside the checkout for local inspection. WebKit and phone-sized windows are useful compatibility checks. Test on hardware before drawing conclusions about phone performance.
 
 The server sends changes to draws, model placements and animation times in one stream, with a full picture on reconnect. The browser reads models and clips from the local ROM, evaluates the joints and materials, and draws cached meshes on the GPU.
 
@@ -68,12 +68,17 @@ Set `DQIX_ROM`, `DQIX_BASE_SAVE`, `DQIX_QUESTS`, `DQIX_CARTRIDGE`, `DQIX_MOVIE_I
 
 ```sh
 bun e2e/online/run.ts
+bun e2e/online/run.ts --wide
+bun e2e/online/run.ts --wide --seeds 32
+bun e2e/online/run.ts --network
 bun e2e/online/run.ts --route companion --rtt 112
 bun e2e/online/run.ts --seeds 200 --rtt 112 --jitter 12
 bun e2e/online/run.ts --seed 13778 --jitter 0
 ```
 
-The default compares scripted routes against a copy playing with buttons, then tries three random sequences. `--seeds` runs only random sequences. Every tenth starts in battle. Round trip and jitter are milliseconds, with jitter applied independently each way. A failure prints the seed and a reduced sequence. Each pair of numbers gives the ticks held and ticks released before the next press.
+The default compares scripted routes against a copy playing with buttons, then tries three random sequences. `--wide` adds longer routes including bank transfers, alchemy, Zoom and grotto battles through level-up and defeat. `--seeds` runs only random sequences. With `--wide` they cycle through 16 decisions in the longer routes. Otherwise in each ten, six start on the field and one each in a shop, in dialogue, in a solo battle and in a battle with a companion. Round trip and jitter are milliseconds, with jitter applied independently each way. A failure prints the seed and a reduced sequence. Each pair of numbers gives the ticks held and ticks released before the next press.
+
+`--network` checks a five-second delay spike, silent sockets, waking from sleep, two reconnects with a lost receipt, a restart between purchase and publication and a lost battle order at 112 ms round trip. It also checks that a minute of silence during character creation preserves the draft. The socket tests cover takeover in a second tab.
 
 For Visits, set `DQIX_ROM` and `DQIX_PARTY_SAVES` with the field saves above. Pass the number of seats (2 to 4), initial seed and number of group ticks. Add `shop` for the purchase route.
 

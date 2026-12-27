@@ -32,21 +32,8 @@ export function stylus(
     const { from, part, to } = piece;
     if (px < to.x || px >= to.x + to.w || py < to.y || py >= to.y + to.h) continue;
     if (from !== (mainOnTop ? "second" : "main")) return;
-    let u = Math.floor(part.x + ((px - to.x) * part.w) / to.w);
+    const u = Math.floor(part.x + ((px - to.x) * part.w) / to.w);
     const v = Math.floor(part.y + ((py - to.y) * part.h) / to.h);
-    if (from === "main" && plan.movesWindows) {
-      // The widescreen compositor moves full windows towards the right edge.
-      const original = u - plan.side;
-      if (
-        original >= 0 &&
-        original < 256 &&
-        (plan.flat.moves[(v >> 3) * 32 + (original >> 3)] ||
-          plan.world.moved.some(
-            (b) => original >= b.left && original <= b.right && v >= b.top && v <= b.bottom,
-          ))
-      )
-        u = original;
-    }
     if (u >= 0 && u < 256 && v >= 0 && v < 192) return { x: u, y: v };
   }
 }

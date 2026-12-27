@@ -40,15 +40,10 @@ test.skipIf(!DQIX_ROM)(
       members: [
         {
           id: 0,
-          hero: true,
           colour: 0,
           name: "Test",
-          vocation: 1,
           level: 1,
-          hp: 1,
-          hpMax: 1,
           mp: 0,
-          mpMax: 0,
           control: "manual",
           attack: undefined,
           defend: undefined,

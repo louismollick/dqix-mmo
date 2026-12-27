@@ -63,7 +63,8 @@ for (const step of steps) {
 }
 shoot();
 writeFileSync(to, game.state());
-const { place, map, overlays } = shownBy(game, frames).scene;
+const { place, map } = shownBy(game, frames).scene;
+const overlays = [...game.memory.subarray(0x01ffd364, 0x01ffd36a)].filter((id) => id < 0x40);
 console.log(`${frames} frames; place ${place.toString(16)} ${map}, overlays ${overlays}`);
 await paint();
 

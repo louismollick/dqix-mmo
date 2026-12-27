@@ -240,8 +240,12 @@ class Game {
         type: "social",
         event: { type: "notice", text: name ? "Choose another name." : "Couldn’t create this Hero." },
       });
+    // Creation can stay quiet indefinitely. Once play starts the server
+    // sends a picture every tick, even during menus, movies and Visits.
+    let lastPicture: number | undefined;
     this.#socket.onmessage = ({ data }: MessageEvent<ArrayBuffer | string>) => {
       if (typeof data !== "string") {
+        lastPicture = performance.now();
         if (this.#socket.readyState !== WebSocket.OPEN) return;
         if (pending) {
           page.postMessage({ type: "pending", action: null });
@@ -326,11 +330,25 @@ class Game {
         page.postMessage({ type: "social", event: { ...event, tables } });
       } else page.postMessage({ type: "social", event });
     };
-    const heartbeat = setInterval(() => this.send({ type: "heartbeat" }), 4000);
-    this.#socket.onclose = ({ code, reason }) => {
+    const closed = (code: number, reason: string) => {
       clearInterval(heartbeat);
       page.postMessage({ type: "closed", code, reason, badStart: this.#badStart });
     };
+    this.#socket.onclose = ({ code, reason }) => closed(code, reason);
+    let lastCheck = performance.now();
+    const heartbeat = setInterval(() => {
+      const now = performance.now();
+      // On wake the timer can run before queued packets. Give them one tick.
+      const woke = now - lastCheck >= 8000;
+      lastCheck = now;
+      if (!woke && lastPicture !== undefined && now - lastPicture >= 10000) {
+        // A dead link may never finish a close handshake. GameView stops
+        // this worker and reconnects through the normal retry path.
+        this.#socket.onclose = null;
+        return closed(4000, "Connection timed out");
+      }
+      this.send({ type: "heartbeat" });
+    }, 4000);
     requestAnimationFrame(this.#draw);
   }
 
@@ -543,12 +561,13 @@ class Game {
           })
           .catch(() => {});
       }
-      const plan = this.#renderer.displayed;
-      const layout = plan?.pieces.some((p) => p.from === "second" && p.part.w === 256 && p.to.w < 256)
-        ? "pages"
-        : this.#renderer.fieldMenu || menu
-          ? "menu"
-          : "field";
+      const { screen } = this.#renderer;
+      const layout =
+        this.#menu.info || screen === "pages"
+          ? "pages"
+          : menu || screen === "menu" || screen === "shop"
+            ? "menu"
+            : "field";
       const hud = this.#renderer.showHud && layout !== "pages";
       let party = hud ? (this.#menu.party ?? this.#party) : null;
       const member = this.#battle.member;

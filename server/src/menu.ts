@@ -30,22 +30,6 @@ export function mayOpen(c: Console) {
   return !c.fieldMenu && !!(c.game.field_menu() & 1);
 }
 
-// CalculatePartyMemberStats stores each group in its own 32-bit word.
-function stats(view: DataView, at: number) {
-  const part = (n: number) => (view.getUint32(at + 4 * Math.floor(n / 3), true) >>> ((n % 3) * 10)) & 1023;
-  return {
-    strength: part(0),
-    agility: part(1),
-    resilience: part(2),
-    deftness: part(3),
-    charm: part(4),
-    magicalMending: part(5),
-    magicalMight: part(6),
-    hp: part(7),
-    mp: part(8),
-  };
-}
-
 // A bag has at most one stack of each ROM item. Its index can change when
 // the game compacts it. Two identical items in a hand need distinct indices.
 function stacks(view: DataView, ids: number, counts: number, capacity: number) {
@@ -126,10 +110,10 @@ function snapshot(c: Console): Menu | null {
   const { view, memory } = c;
   const word = (at: number) => view.getUint32(at, true);
   const half = (at: number) => view.getInt16(at, true);
-  const bag = (at: number) =>
-    stacks(view, word(at), word(at + 4), half(at + 8)).map(({ item, count }) => ({ item, count }));
   const own = memory.subarray(state + 0x5718, state + 0x5718 + view.getUint8(state + 0x571c));
   const members = [];
+  const living: number[] = [],
+    fallen: number[] = [];
   for (const member of vitals.members) {
     const actor = word(state + 8 + member.id * 4);
     if (!actor) return null;
@@ -147,6 +131,7 @@ function snapshot(c: Console): Menu | null {
     const list = c.game.field_actions(member.id);
     if (!list) return null;
     const statusFlags = word(word(actor + 0x130));
+    if (selectable && word(list + 20)) (statusFlags & 1 ? fallen : living).push(member.id);
     const actions = [];
     const count = selectable ? half(list + 18) : 0;
     for (let i = 0; i < count; i++) {
@@ -161,6 +146,8 @@ function snapshot(c: Console): Menu | null {
     }
     const current = preview(c, member.id, -1);
     if (!current) return null;
+    // Only these three packed stats are absent from the equipment preview.
+    const stat = (n: number) => (word(at + 4 * Math.floor(n / 3)) >>> ((n % 3) * 10)) & 1023;
     members.push({
       ...member,
       ...attributes(c, at, member.vocation, held, list),
@@ -168,10 +155,10 @@ function snapshot(c: Console): Menu | null {
       colour: half(0x02109dcc + 32 * (view.getUint8(at + 0x56a) & 15) + 30),
       appearance: Bun.hash.crc32(memory.subarray(at + 0x488, at + 0x4a4)),
       held,
-      base: stats(view, at + 0x91c),
-      seeds: stats(view, at + 0x850 + member.vocation * 12),
       total: {
-        ...stats(view, at),
+        strength: stat(0),
+        resilience: stat(2),
+        charm: stat(4),
         ...current,
         hp: member.hpMax,
         mp: member.mpMax,
@@ -181,7 +168,6 @@ function snapshot(c: Console): Menu | null {
       female: !!(view.getUint8(at + 0x49c) & 1),
       style: half(at + 0x0c) & 1023,
       statusFlags,
-      reachable: !!word(list + 20),
       actions,
       equipment: categories.map((slot) => {
         const item = half(at + 0x488 + 2 * slots[slot]);
@@ -198,9 +184,6 @@ function snapshot(c: Console): Menu | null {
   }
   const owners = members.filter((member) => member.selectable);
   type Member = (typeof members)[number];
-  const reachable = owners.filter((m) => m.reachable);
-  const living = reachable.filter((m) => !(m.statusFlags & 1)).map((m) => m.id);
-  const fallen = reachable.filter((m) => m.statusFlags & 1).map((m) => m.id);
   function options(scope: ReturnType<typeof actionScope>, caster?: Member, cost = 0) {
     const targets =
       scope === "self" && caster
@@ -236,7 +219,6 @@ function snapshot(c: Console): Menu | null {
       use: effect ? { party: scope === "party", ...options(scope, holder) } : null,
       discardable: !!discard,
       confirmTwice: discard === 2,
-      keepWhenOrganising: !!(flags & (1 << 20)),
     };
   }
   const menu: Menu = {
@@ -244,14 +226,19 @@ function snapshot(c: Console): Menu | null {
     medals: word(party + 0xf74),
     minutes: half(state + 0x7540) * 60 + view.getUint8(state + 0x7542),
     gold: word(party + 0xf6c),
-    members: members.map((member) => ({
-      ...member,
-      held: member.held.map((h) => ({ ...h, ...itemRules(h.item, member) })),
-      actions: member.actions.map((a) => ({ ...a, ...options(a.scope, member, a.cost) })),
+    members: members.map((member) => {
+      const { statusFlags: _, ...shown } = member;
+      return {
+        ...shown,
+        held: member.held.map((h) => ({ ...h, ...itemRules(h.item, member) })),
+        actions: member.actions.map((a) => ({ ...a, ...options(a.scope, member, a.cost) })),
+      };
+    }),
+    bag: stacks(view, word(party), word(party + 4), half(party + 8)).map(({ item, count }) => ({
+      item,
+      count,
+      ...itemRules(item),
     })),
-    bag: bag(party).map((stack) => ({ ...stack, ...itemRules(stack.item) })),
-    bagCapacity: half(party + 8),
-    important: bag(party + 0xe04),
     wardrobe: categories.map((slot, category) => ({
       slot,
       capacity: half(wardrobe + 0xc10 + category * 2),
@@ -282,7 +269,6 @@ function snapshot(c: Console): Menu | null {
       }),
     })),
     tactics: tactics.map((id) => ({ id, gameString: 0x109c + id })),
-    rows,
     maps: view.getUint8(maps) !== 0,
     records: !!(access & 2),
     skills: !!(access & 4),
@@ -469,7 +455,7 @@ function arrange(
   const gear = menu.wardrobe[cat]?.stacks;
   if (action.kind !== "sortBag" && !gear) return "choice";
   const list = gear ?? menu.bag;
-  const length = gear ? c.view.getUint16(wardrobe + 0xc10 + cat * 2, true) : menu.bagCapacity;
+  const length = gear ? c.view.getUint16(wardrobe + 0xc10 + cat * 2, true) : c.view.getInt16(party + 8, true);
   const ids = c.view.getUint32(gear ? wardrobe + 0xbd0 + cat * 4 : party, true);
   const counts = c.view.getUint32(gear ? wardrobe + 0xbf0 + cat * 4 : party + 4, true);
   const write = (cell: number, stack?: { item: number; count: number }) => {
@@ -532,7 +518,7 @@ function inventory(c: Console, menu: Menu, action: InventoryAction): MenuRefusal
   const counts = new Map(menu.bag.map((s) => [s.item, s.count]));
   function canAdd(item: number) {
     const n = counts.get(item) ?? 0;
-    if (n >= 99 || (!n && counts.size >= menu.bagCapacity)) return false;
+    if (n >= 99 || (!n && counts.size >= c.view.getInt16(party + 8, true))) return false;
     counts.set(item, n + 1);
     return true;
   }
@@ -542,7 +528,8 @@ function inventory(c: Console, menu: Menu, action: InventoryAction): MenuRefusal
     // The original bag helper silently caps a stack. Check the entire
     // operation first so no item can be lost part way through.
     for (const member of selected)
-      for (const held of member.held) if (!held.keepWhenOrganising && !canAdd(held.item)) return "full";
+      for (const { item } of member.held)
+        if (!(c.game.field_item_flags(item) & (1 << 20)) && !canAdd(item)) return "full";
     for (const member of selected) c.game.field_transfer(member.id, 0, 0, -2, 0);
     return null;
   }
@@ -651,6 +638,7 @@ export function advanceMenu(c: Console, command?: MenuCommand, id?: string) {
     );
     return 0;
   }
+  const fade = c.view.getUint16(0x0400106c, true) & 31;
   if (!c.fieldMenu) {
     if (command === "resume" && c.game.field_root() > 0) {
       // The graphics can trail the prompt. Publish the root before holding it.
@@ -661,14 +649,13 @@ export function advanceMenu(c: Console, command?: MenuCommand, id?: string) {
       answer(id, "closed");
       return 0;
     }
-    c.fieldMenu = { ticks: 0, ready: false, closing: false };
+    // X is usable before the map has finished fading back in. Keep
+    // sending pictures on an immediate reopen until the map is bright.
+    c.fieldMenu = { ticks: 0, ready: false, closing: false, ...(fade && { returning: 6 }) };
     return BUTTONS.x;
   }
   const session = c.fieldMenu;
-  // The secondary screen may still be fading from the item details back
-  // to the map. Finish that transition even on close, or an immediate
-  // reopen can freeze both screens before the map has returned.
-  if (session.returning && !(c.view.getUint16(0x0400106c, true) & 31)) session.returning--;
+  if (session.returning && !fade) session.returning--;
   const root = c.game.field_root();
   if (command === "close" || (session.ready && root <= 0 && !session.route)) session.closing = true;
   if (typeof command === "object") {
@@ -693,11 +680,12 @@ export function advanceMenu(c: Console, command?: MenuCommand, id?: string) {
       c.fieldMenu = null;
       return 0;
     }
-    // The original list ignores confirms during the return fade.
-    if (session.returning) return 0;
-    // Moving the selection by index skips the grey cursor drawn on the
-    // Items window behind Important Items. Let the window handle Down.
-    const move = step[0] === 3 && step[1] === 1 && route.ticks < 2;
+    // Loading the map can skip an input sample at full black. Once the
+    // fade-in starts the list accepts input, even while the map is dim.
+    if (session.returning && fade === 16) return 0;
+    // The Items window redraws its cursor only on a button move. From
+    // the first item, Down selects Important Items and Up wraps to Maps.
+    const move = step[0] === 3 && step[1] !== 0 && route.ticks < 2;
     const selected = move && route.ticks ? 1 : c.game.field_pick(step[0], move ? 0 : step[1]);
     if (selected < 0) {
       route.path.shift();
@@ -712,7 +700,7 @@ export function advanceMenu(c: Console, command?: MenuCommand, id?: string) {
     // Release before the next page. Each original window has a tick to
     // rebuild its highlighted row and description before accepting A.
     route.ticks++;
-    if (move) return BUTTONS.down;
+    if (move) return step[1] === 1 ? BUTTONS.down : BUTTONS.up;
     return route.ticks === 5 || route.ticks === 6 ? BUTTONS.a : 0;
   }
   if (session.closing && session.pending) finish("closed");
@@ -732,9 +720,7 @@ export function advanceMenu(c: Console, command?: MenuCommand, id?: string) {
   }
   if (
     root === -2 ||
-    (root === 0 &&
-      !session.returning &&
-      ((session.closing && c.game.field_menu() & 1) || session.ticks >= 30)) ||
+    (root === 0 && ((session.closing && c.game.field_menu() & 1) || session.ticks >= 30)) ||
     session.ticks >= 120
   ) {
     finish("closed");

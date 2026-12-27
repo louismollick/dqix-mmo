@@ -80,7 +80,6 @@ export function localize(
           w: total * scale,
           h: 12,
           continued: i > 0,
-          move: source.isSprite ? "sprite" : "background",
         });
         chars.forEach((label, j) => {
           const step = (widths[j] ?? 12) * scale;
@@ -153,7 +152,6 @@ export function localize(
       y: first.y,
       w: step * chars.length,
       h: 12,
-      move: first.isSprite ? "sprite" : "background",
     });
     chars.forEach((value, j) => {
       if (value.trim())
@@ -245,7 +243,6 @@ export function captions(
         w: Math.min(width - 2, Array.from(line).length * 12),
         h: 12,
         continued: i > 0,
-        move: first.index,
       });
     for (const part of parts) replaced.set(part.index, null);
     replaced.set(first.index, { text, width, height, colour: first.colour });

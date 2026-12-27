@@ -25,6 +25,17 @@ import { connect } from "./worker.ts";
 export const program = loadProgram(process.env.DQIX_ROM ?? "", "");
 Date.now = () => bootTime * 1000;
 const base = process.env.DQIX_BASE_SAVE ?? "";
+
+function pressMask(name: string) {
+  const { a, b, x, up, down, left, right } = BUTTONS;
+  if (name === "openMenu") return x;
+  if (name === "closeMenu") return b | x;
+  if (name === "advance") return a | b | x | up | down | left | right;
+  // B can leave a shop or send an already confirmed purchase to the bag.
+  if (name === "choose" || name === "leaveShop" || name === "buy") return a | b | x;
+  return a | x;
+}
+
 export function field(file = base) {
   const c = new Console(program, { bootTime, language: 1, save: readFileSync(file) });
   for (let i = 0; i < 2400 && !c.game.party_ready(0); i++) c.frame({ buttons: i % 24 < 4 ? BUTTONS.a : 0 });
@@ -35,21 +46,26 @@ export function field(file = base) {
 export class Session {
   game!: Game;
   player!: Player;
-  private wire!: Awaited<ReturnType<typeof connect>>;
+  wire!: Awaited<ReturnType<typeof connect>>;
   private encoder!: Encoder;
   private listen = true;
-  private answers: MenuAnswer[] = [];
+  readonly answers: MenuAnswer[] = [];
   readonly actions: string[] = [];
   private pending = new Map<string, string>();
   private choices: number[] = [];
   private requests = new Map<string, string>();
-  private turn: { round: number; deadline: number } | undefined;
+  private retryOpen = false;
+  xArrival: number | undefined;
+  private turn: { round: number; deadline: number; cancel?: boolean } | undefined;
   ticks = 0;
   get c() {
     return this.game.console;
   }
   get screen() {
     return this.wire.layout;
+  }
+  get advancing() {
+    return [...this.pending.values()].includes("advance");
   }
   get ready() {
     return !!this.c.game.party_field_ready() && !this.c.game.field_root();
@@ -70,7 +86,7 @@ export class Session {
     await this.attach();
   }
   private delay = () => 56;
-  async attach(restart = false) {
+  async attach(restart = false, ticks = 24) {
     const { db, hero } = this.game;
     if (restart) {
       const before = this.c;
@@ -78,6 +94,7 @@ export class Session {
       compareProgress(before, this.c);
     }
     this.pending.clear();
+    this.retryOpen = false;
     this.listen = true;
     this.player = {
       controls: new Controls(),
@@ -88,7 +105,7 @@ export class Session {
     this.wire = await connect((s) => this.receive(s), this.delay, this.answers);
     const background = this.game.background();
     if (background) this.wire.send(background);
-    await this.run(24);
+    await this.run(ticks);
   }
   private send = (message: ActionReply | MenuUpdate | BattleUpdate) => {
     if (message.type === "actionReply") {
@@ -96,6 +113,7 @@ export class Session {
       const action = this.pending.get(id);
       if (!action) throw Error("Unexpected receipt");
       this.pending.delete(id);
+      this.retryOpen = action === "openMenu" && reason === "stale";
       if (!reason) {
         if (["advance", "choose", "pick"].includes(action)) {
           if (this.c.answer?.id !== id) throw Error("Uncommitted answer");
@@ -109,6 +127,9 @@ export class Session {
     const m = parseMessage(s),
       p = this.player;
     if (!m || m.type === "invalidAction") throw Error("Bad client message");
+    // This tick's input has arrived but its frame has not run yet.
+    if ((m.type === "input" && m.buttons & BUTTONS.x) || (m.type === "menu" && m.action.kind === "openMenu"))
+      this.xArrival ??= this.ticks - 1;
     if (m.type === "menus") p.menus ??= new MenuChannel(this.game, this.send);
     if (m.type === "input" && !p.controls.queue(m)) throw Error("Rejected input");
     if (m.type === "listen") this.listen = true;
@@ -117,27 +138,23 @@ export class Session {
       this.actions.push(name);
       const prior = this.requests.get(m.id);
       if (prior && prior !== s) throw Error("Id reused for another choice");
-      if (!prior) {
-        const { a, b, x } = BUTTONS;
-        const mask =
-          name === "openMenu"
-            ? x
-            : name === "closeMenu"
-              ? b | x
-              : name === "advance" || name === "choose"
-                ? a | b | x
-                : a | x;
+      // The worker can replace a stale open once, with a fresh id. A
+      // refusal of that retry cannot authorize a third request.
+      const retry = name === "openMenu" && this.retryOpen;
+      this.retryOpen = false;
+      if (!prior && !retry) {
+        const mask = pressMask(name);
         const i = this.choices.findIndex((k) => k & mask);
         if (i < 0) throw Error(`No matching press for ${name}`);
         this.choices.splice(0, i + 1);
-        this.requests.set(m.id, s);
       }
-      this.pending.set(m.id, name);
+      this.requests.set(m.id, s);
+      this.pending.set(m.id, name === "openMenu" && (prior || retry) ? "retryOpen" : name);
       const reply = receiveAction(this.game, p, m);
       if (reply) this.send(reply);
     }
   }
-  async run(n: number) {
+  async run(n: number, stopAfterCommit?: () => boolean) {
     for (let i = 0; i < n; i++) {
       this.ticks++;
       this.wire.tick(FRAME_MS);
@@ -149,9 +166,17 @@ export class Session {
       // any command is missing. Require playback before that rescue.
       if (input.turn && !input.turn.flee) this.turn = { round: before, deadline: this.ticks + 58 };
       if (this.turn) {
-        if (battleState(this.c).round !== this.turn.round) this.turn = undefined;
+        // B can still cancel a submitted turn while the game waits. Require
+        // a real command prompt to return before accepting that cancellation.
+        if (input.buttons & BUTTONS.b) this.turn.cancel = true;
+        if (
+          battleState(this.c).round !== this.turn.round ||
+          (this.turn.cancel && this.c.game.battle_prompt())
+        )
+          this.turn = undefined;
         else if (this.ticks >= this.turn.deadline) throw Error("Turn stalled until native fallback");
       }
+      if (stopAfterCommit?.()) return;
       const shown = publishPlayer(this.game, this.player, this.send, new FieldModels())?.shown;
       if (shown) {
         const sound = this.c.sound;
@@ -170,7 +195,8 @@ export class Session {
     }
   }
   async tap(buttons: number, down = 3, gap = 32) {
-    if (buttons & (BUTTONS.a | BUTTONS.b | BUTTONS.x)) this.choices.push(buttons);
+    this.xArrival = undefined;
+    this.choices.push(buttons);
     await this.wire.input(buttons);
     await this.run(down);
     await this.wire.input(0);

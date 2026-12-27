@@ -576,7 +576,7 @@ export class Shop {
       else for (let i = 0; i < 5; i++) p.rect(123 + i, 181 + i, 10 - 2 * i, 1, 0x3e3e3e);
       this.press = (keys, point, repeat) => {
         if (choice && keys & 192) {
-          if (!repeat || this.#yes === (keys & 128 ? 0 : 1)) this.#yes ^= 1;
+          this.#yes = stepRow(this.#yes, keys & 128 ? 1 : -1, 2, !!repeat);
           return;
         }
         if (point && choice) {

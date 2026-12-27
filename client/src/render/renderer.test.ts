@@ -3,6 +3,7 @@ import { FlatPicture } from "./flat.ts";
 import { Polygons } from "./geometry.ts";
 import { Layout, type Shown } from "./layout.ts";
 import { fieldPlan } from "./renderer.ts";
+import { stylus } from "./screens.ts";
 
 function field(): Shown {
   const main = new FlatPicture();
@@ -18,8 +19,7 @@ function field(): Shown {
     second: new FlatPicture(),
     isMainOnTop: false,
     polygons,
-    scene: { overlays: [3], place: 1, map: "" },
-    movie: null,
+    scene: { screen: "field", place: 1, map: "" },
   };
 }
 
@@ -68,4 +68,44 @@ test("the native root returning from a page cannot become the backdrop of Equip"
   const plan = fieldPlan(new Layout(), shown, 43);
   expect(plan.flat.windows).toBeGreaterThan(0);
   expect(plan.keepsWorld).toBeFalse();
+});
+
+test("switching between pages and field follows the scene even if the pictures stay identical", () => {
+  const shown = field();
+  const layout = new Layout(43);
+  for (const screen of ["field", "pages", "field"] as const) {
+    shown.scene.screen = screen;
+    const plan = layout.update(shown);
+    expect(plan.pieces.some((p) => p.from === "second")).toBe(screen === "pages");
+  }
+});
+
+test("the grotto banner and its text share one centre on desktop and phone", () => {
+  const shown = field();
+  const p = shown.polygons;
+  // A wide, flat frame at window depth across the middle of the scene.
+  const w = 0x4000;
+  p.positions.set([-w, w / 4, 0, w, w, w / 4, 0, w, w, 0, 0, w, -w, 0, 0, w], 16);
+  p.corners.set([4, 5, 6, 7], 4);
+  p.count = 2;
+  p.vertexCount = 8;
+  for (const side of [43, 80]) {
+    const plan = fieldPlan(new Layout(), shown, side);
+    expect(stylus(plan, plan.width, 192, false, { x: 0.5, y: 84 / 192 })).toEqual({ x: 128, y: 84 });
+  }
+});
+
+test("Tactics Colour keeps the grid aligned across the lower stats panel", () => {
+  const shown = field();
+  const { main } = shown;
+  // The wide bottom rows used to be mistaken for a separate dialogue box.
+  for (let y = 24; y < 144; y++) main.front.fill(0, 256 * y + 72, 256 * y + 168);
+  for (let y = 144; y < 184; y++) main.front.fill(0, 256 * y + 8, 256 * y + 248);
+  for (const side of [43, 80]) {
+    const plan = fieldPlan(new Layout(), shown, side);
+    for (const y of [136, 152]) {
+      const point = { x: (side + 160.5) / plan.width, y: (y + 0.5) / 192 };
+      expect(stylus(plan, plan.width, 192, false, point)).toEqual({ x: 160, y });
+    }
+  }
 });

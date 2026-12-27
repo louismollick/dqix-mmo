@@ -2,11 +2,11 @@ import { expect, test } from "bun:test";
 import { readerLines, type TextBox } from "../game/reader-text";
 import { BRUSH, FlatPicture } from "./flat.ts";
 import { Polygons } from "./geometry.ts";
-import { Layout } from "./layout.ts";
+import { Layout, type Shown } from "./layout.ts";
 import { nameplate, portraitBox } from "./portrait.ts";
 import { backgroundCrop, extraWidth, stylus } from "./screens.ts";
 
-function award(overlays: number[], panels = false) {
+function award(screen: "battle" | "field", panels = false) {
   const main = new FlatPicture();
   main.hasWorld = true;
   const second = new FlatPicture();
@@ -20,22 +20,21 @@ function award(overlays: number[], panels = false) {
     second,
     isMainOnTop: true,
     polygons: new Polygons(),
-    scene: { overlays, place: 1, map: "", vitals: { battle: true, active: -1, members: [] } },
-    movie: null,
+    scene: { screen, place: 1, map: "", vitals: { battle: true, active: -1, members: [] } },
   });
 }
 
 test("a fresh display sees battle rewards without seeing a command first", () => {
-  expect(award([0]).pieces.some((p) => p.solid === 0.7)).toBe(true);
-  expect(award([3]).pieces.some((p) => p.solid === 0.7)).toBe(false);
+  expect(award("battle").pieces.some((p) => p.solid === 0.7)).toBe(true);
+  expect(award("field").pieces.some((p) => p.solid === 0.7)).toBe(false);
 });
 test("party text keeps the last command window in place while the active member clears", () => {
-  const plan = award([0], true);
+  const plan = award("battle", true);
   expect(plan.pieces.find((p) => p.solid === 0.85)?.part).toMatchObject({ x: 37, y: 17, w: 182, h: 76 });
   expect(plan.pieces.some((p) => p.solid === 0.7)).toBe(false);
 });
 test("a click goes to the lower screen's original coordinates after scaling", () => {
-  const plan = award([0]);
+  const plan = award("battle");
   const box = plan.pieces.find((p) => p.solid === 0.7)?.to;
   if (!box) throw new Error("no award");
   expect(stylus(plan, 684, 384, true, { x: 0.5, y: (box.y + box.h / 2) / 192 })).toEqual({ x: 128, y: 55 });
@@ -53,8 +52,7 @@ test("a portrait stays centred on the Hero through letterboxing", () => {
     second: new FlatPicture(),
     isMainOnTop: false,
     polygons: new Polygons(),
-    scene: { overlays: [3], place: 1, map: "" },
-    movie: null,
+    scene: { screen: "field", place: 1, map: "" },
   });
   const box = portraitBox(model, plan, 1368, 768);
   if (!box) throw new Error("Missing portrait");
@@ -79,13 +77,12 @@ test("the layout follows phone rotation and keeps the lower screen touch target 
   const layout = new Layout();
   const main = new FlatPicture();
   main.hasWorld = true;
-  const shown = {
+  const shown: Shown = {
     main,
     second: new FlatPicture(),
     isMainOnTop: false,
     polygons: new Polygons(),
-    scene: { overlays: [3], place: 1, map: "" },
-    movie: null,
+    scene: { screen: "field", place: 1, map: "" },
   };
   for (const [w, h, side] of [
     [1280, 720, 43],
@@ -128,13 +125,12 @@ test("the guestbook fading in over the inn cannot replace its own backdrop", () 
   polygons.vertexCount = 4;
   polygons.corners.set([0, 1, 2, 3]);
   polygons.positions.set([-96, 96, 0, 96, 96, 96, 0, 96, 96, -96, 0, 96, -96, -96, 0, 96]);
-  const shown = {
+  const shown: Shown = {
     main,
     second: new FlatPicture(),
     isMainOnTop: false,
     polygons,
-    scene: { overlays: [3], place: 50101, map: "" },
-    movie: null,
+    scene: { screen: "field", place: 50101, map: "" },
   };
   const layout = new Layout(43);
   main.front.fill(1 << 24);
@@ -144,11 +140,8 @@ test("the guestbook fading in over the inn cannot replace its own backdrop", () 
   for (let i = 0; i < 20; i++) expect(layout.update(shown).keepsWorld).toBe(false);
 });
 
-test("reader text follows shifted windows, wrapped sentences, cropped pages and letterboxing", () => {
-  const plan = award([0]);
-  plan.movesWindows = true;
-  plan.world.moves = Float32Array.of(1);
-  plan.flat.moves[0] = 1;
+test("reader text follows centred windows, wrapped sentences, cropped pages and letterboxing", () => {
+  const plan = award("battle");
   plan.pieces = [
     {
       from: "main",
@@ -167,19 +160,19 @@ test("reader text follows shifted windows, wrapped sentences, cropped pages and 
       light: 1,
     },
   ];
-  const box: TextBox = { x: 0, y: 0, w: 12, h: 12, text: "本", move: "background" };
+  const box: TextBox = { x: 0, y: 0, w: 12, h: 12, text: "本" };
   const lines = readerLines(
     plan,
     684,
     400,
-    [box, { ...box, y: 20, move: 0, text: "rune", continued: true }, { ...box, move: "sprite", text: "次" }],
+    [box, { ...box, y: 20, text: "rune", continued: true }, { ...box, text: "次" }],
     [box, { ...box, x: 20, y: 20, text: "戻る" }],
   );
   expect(
     lines.map((l) => [l.group, Math.round(l.x * 684), Math.round(l.y * 400), Math.round(l.width * 684)]),
   ).toEqual([
-    [0, 172, 8, 24],
-    [0, 172, 48, 24],
+    [0, 86, 8, 24],
+    [0, 86, 48, 24],
     [2, 86, 8, 24],
     [3, 244, 48, 12],
   ]);
