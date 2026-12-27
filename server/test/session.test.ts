@@ -7,7 +7,7 @@ import type { Dialogue, Page } from "@dqix/wire/dialogue";
 import { type CreateHero, choices } from "@dqix/wire/messages";
 import { Decoder, Encoder } from "@dqix/wire/stream";
 import { moveCursor } from "../../client/src/game/creation-cursor.ts";
-import { Accounts, openDatabase } from "../src/accounts.ts";
+import { Accounts, openDatabase, SESSION_SECONDS } from "../src/accounts.ts";
 import { battlePrompt, submitTurn } from "../src/battle.ts";
 import { BUTTONS, Console, type Language, loadProgram, type Program } from "../src/console.ts";
 import { Creation, fields, finishCreation } from "../src/creation.ts";
@@ -41,6 +41,27 @@ test("preview codes, sessions and Hero ownership", () => {
   accounts.signOut(token);
   expect(accounts.authenticate(token)).toBeUndefined();
   db.close();
+});
+
+test("session access ends at expiry before the next sign-in cleans up", () => {
+  const db = openDatabase(":memory:");
+  try {
+    const accounts = new Accounts(db);
+    const account = accounts.provision();
+    const start = Date.now();
+    setSystemTime(start);
+    const token = accounts.signIn(account.code) ?? "";
+    const expiry = start + SESSION_SECONDS * 1000;
+    setSystemTime(expiry - 1);
+    expect(accounts.authenticate(token)).toBe(account.id);
+    setSystemTime(expiry);
+    expect(accounts.authenticate(token)).toBeUndefined();
+    expect(accounts.signIn(account.code)).toBeDefined();
+    expect(db.query("SELECT count(*) AS n FROM sessions").get()).toEqual({ n: 1 });
+  } finally {
+    setSystemTime();
+    db.close();
+  }
 });
 
 test("press and release survive batching and touch motion is coalesced", () => {
