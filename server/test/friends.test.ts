@@ -86,6 +86,7 @@ function world() {
   }
   return {
     connect,
+    accounts,
     db: accounts.db,
     get online() {
       return online;
@@ -126,6 +127,25 @@ test("only the recipient can accept, only selected friends share presence, and s
   alt.send({ type: "request", id: a.id });
   alt.send({ type: "friend", action: "cancel", id: a.id });
   expect(a.roster().friends).toEqual([]);
+});
+
+test("removing a Hero clears friendships and pending requests in both directions", () => {
+  const w = world();
+  const a = w.connect("A");
+  const b = w.connect("B");
+  const c = w.connect("C");
+  a.send({ type: "request", id: b.id });
+  b.send({ type: "friend", action: "accept", id: a.id });
+  c.send({ type: "request", id: a.id });
+  expect(b.roster().friends[0]?.state).toBe("friend");
+  expect(c.roster().friends[0]?.state).toBe("pending");
+  a.close();
+  expect(w.accounts.remove(a.account.id, a.id)).toBe(1);
+  expect(w.accounts.list(a.account.id)).toEqual([]);
+  expect(w.db.query("SELECT 1 FROM friends").get()).toBeNull();
+  w.restart();
+  expect(b.roster().friends).toEqual([]);
+  expect(c.roster().friends).toEqual([]);
 });
 
 test("privacy filters discovery, chat and invitations, with offline requests by rotatable code", () => {
