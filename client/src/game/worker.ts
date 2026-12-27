@@ -4,7 +4,6 @@
  */
 import { Rom } from "@dqix/rom/rom";
 import { type Tables, treasureTables } from "@dqix/rom/treasure";
-import { Archive } from "@dqix/sound/archive";
 import { feed } from "@dqix/sound/feed";
 import { ArtReader } from "@dqix/wire/art";
 import type {
@@ -143,7 +142,6 @@ class Game {
   readonly #turn: FieldTurn;
   readonly #dialogue: DialoguePlayer;
   readonly #list = new ListCursor();
-  readonly #cue: ReturnType<Archive["start"]>;
   readonly #buttons = new HeldButtons();
   readonly #menu = new FieldMenu();
   #creator: Creator | undefined;
@@ -178,9 +176,6 @@ class Game {
     this.#decoder = new Decoder(art);
     this.#turn = new FieldTurn();
     this.#play = feed(rom, sound);
-    const archive = new Archive(rom, "se_norm");
-    const cue = archive.effects(100)[2];
-    this.#cue = cue ? archive.start(cue, 15) : [];
     const font = fonts[1];
     if (!font) throw Error("Missing message font");
     this.#dialogue = new DialoguePlayer(
@@ -326,12 +321,9 @@ class Game {
         this.#list.reply({ type: "actionReply", id: action.id, reason: "stale" });
       return;
     }
-    if (action) {
-      this.#play(this.#cue);
-      if (action === "move") {
-        this.#renderer.listCursor = this.#list.cursor;
-        this.#renderer.draw();
-      }
+    if (action === "move") {
+      this.#renderer.listCursor = this.#list.cursor;
+      this.#renderer.draw();
     }
     this.#submit(buttons, point);
   }

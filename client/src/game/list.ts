@@ -44,7 +44,7 @@ export class ListCursor {
     buttons: number,
     number: number,
     touch?: { x: number; y: number },
-  ): PickRow | "move" | "back" | "block" | undefined {
+  ): PickRow | "move" | "block" | undefined {
     const pressed = buttons & ~this.held;
     this.held = buttons;
     const list = this.list;
@@ -69,7 +69,6 @@ export class ListCursor {
       this.id = `${list.revision}_${crypto.randomUUID()}`;
       return { type: "pick", revision: list.revision, row, id: this.id };
     }
-    if (pressed & 2) return "back";
     const direction = [64, 128, 32, 16].indexOf(pressed);
     if (direction < 0) return;
     const next = list.rows[row]?.[2 + direction];

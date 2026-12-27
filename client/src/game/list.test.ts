@@ -31,7 +31,7 @@ test("a burst moves relative to the predicted row and confirms once", () => {
   c.reply({ type: "actionReply", id: pick.id, reason: "stale" });
   expect(c.cursor).toBeUndefined();
   c.input(0, 10);
-  expect(c.input(2, 11)).toBe("back");
+  expect(c.input(2, 11)).toBeUndefined();
 });
 
 test("confirming before releasing the direction picks the displayed row", () => {
