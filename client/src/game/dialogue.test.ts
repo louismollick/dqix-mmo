@@ -260,3 +260,30 @@ test("battle text accepts a fresh press immediately after native dialogue", () =
   keys.nativeText(undefined, 11);
   expect(keys.change(1).buttons).toBe(1);
 });
+
+test("consecutive prompts use the new default even without an intervening empty frame", () => {
+  const { player, tap, actions } = setup();
+  const prompt = {
+    x: 150,
+    y: 50,
+    width: 80,
+    step: 16,
+    cursor: 0,
+    wrap: true,
+    cancel: true,
+    options: [{ id: "yes" }, { id: "no" }],
+  };
+  const page = { ...first.page, end: "choice" as const };
+  player.show({ ...first, page, waiting: true, prompt }, 6, 0);
+  tap(128);
+  expect(player.speech?.cursor?.to).toBe(72);
+  tap();
+  const answer = actions.shift();
+  if (!answer) throw Error("Missing first answer");
+  player.reply({ type: "actionReply", id: answer.id });
+  player.show({ ...first, page: { ...page, revision: "next" }, waiting: true, prompt }, 7, 40);
+  player.tick(40);
+  expect(player.speech?.cursor?.to).toBe(56);
+  tap();
+  expect(actions).toMatchObject([{ type: "choose", option: "yes" }]);
+});

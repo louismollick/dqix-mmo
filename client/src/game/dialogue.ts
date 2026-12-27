@@ -236,7 +236,7 @@ export class DialoguePlayer {
         this.limit = d.limit;
       }
       if (d.waiting) this.start = now - (this.limit + 1) * FRAME_MS;
-      if (d.prompt && !previous?.prompt) {
+      if (d.prompt && (!previous?.prompt || previous.page.revision !== id)) {
         this.cursor = d.prompt.cursor;
         this.repeat = undefined;
         this.visible = -1;
