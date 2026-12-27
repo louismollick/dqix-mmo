@@ -455,7 +455,11 @@ export class BrowserMenu {
         go(i);
       };
       this.#press = (keys, point, repeat = false) => {
-        if (name === "tactics" && point && point.y >= y && point.y < y + n * step) {
+        if (name === "tactics" && point && point.y >= y && point.y < y + 5 * step) {
+          // The last row is drawn below four party slots, including empty ones.
+          const line = Math.floor((point.y - y) / step);
+          if (line === 4) point = { x: point.x, y: y + (n - 1) * step };
+          else if (line >= n - 1) return;
           const column = point.x < 158 ? 0 : point.x < 207 ? 1 : 2;
           if (column !== this.#column) {
             this.#column = column;

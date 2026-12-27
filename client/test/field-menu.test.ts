@@ -721,3 +721,18 @@ test.skipIf(!path)("a tap below the third X menu row cannot move the cursor to a
   press(0, a);
   expect(ui.page).toBe("items");
 });
+
+test.skipIf(!path)("the last Tactics row stays at the bottom with a smaller party", () => {
+  const { ui, press } = fieldControls();
+  press(right, up, a, down, a);
+  expect(ui.page).toBe("tactics");
+  const tap = (y: number) => {
+    const point = { x: 90, y };
+    ui.buttons.change(0, point);
+    ui.input(point);
+    press(0);
+  };
+  tap(86);
+  tap(86);
+  expect(ui.page).toBe("misc");
+});
