@@ -139,6 +139,10 @@ withParty(
       await Bun.sleep(1000);
       await check(0);
       for (const seat of seats) seat.send({ type: "heartbeat" });
+      // The worker stays alive even if the page stops sampling the stick.
+      await Bun.sleep(200);
+      expect(seats.map((s) => held.get(s.hero)?.buttons)).toEqual([0, 0, 0]);
+      for (const seat of seats) seat.send({ type: "heartbeat", held: true });
       await check(left);
       for (const seat of seats) seat.send({ type: "input", number: 2, buttons: 0 });
       await check(0);

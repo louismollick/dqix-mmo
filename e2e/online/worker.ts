@@ -89,7 +89,12 @@ Object.assign(globalThis, {
 Object.defineProperty(globalThis, "onmessage", { writable: true });
 await import("../../client/src/game/worker.ts");
 
-export async function connect(receive: (s: string) => void, delay: () => number, answers: MenuAnswer[]) {
+export async function connect(
+  receive: (s: string) => void,
+  delay: () => number,
+  answers: MenuAnswer[],
+  initial?: Extract<FromPage, { type: "input" }>,
+) {
   let now = 1000,
     draw: FrameRequestCallback,
     layout: Layout | undefined;
@@ -110,7 +115,7 @@ export async function connect(receive: (s: string) => void, delay: () => number,
   }
   class Socket {
     static OPEN = 1;
-    readyState = 1;
+    readyState = 0;
     onopen!: () => void;
     onmessage!: (e: { data: string | ArrayBuffer }) => void;
     constructor() {
@@ -160,6 +165,8 @@ export async function connect(receive: (s: string) => void, delay: () => number,
   await Bun.sleep(0);
   if (!socket) throw Error("Worker failed to start");
   const client = socket;
+  if (initial) await send(initial);
+  client.readyState = Socket.OPEN;
   client.onopen();
   return {
     input: (buttons: number) => send({ type: "input", buttons }),

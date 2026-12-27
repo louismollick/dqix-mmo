@@ -82,7 +82,7 @@ export function play(
 
   const pen = motion(
     (buttons, touch, angle) => tell({ type: "input", buttons, angle, ...(touch && { touch }) }),
-    () => tell({ type: "heartbeat" }),
+    () => tell({ type: "heartbeat", held: true }),
   );
   return {
     capture: (report = false) =>

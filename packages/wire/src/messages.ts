@@ -26,7 +26,7 @@ export type ClientMessage =
   | { type: "input"; number: number; buttons: number; angle?: number; touch?: { x: number; y: number } }
   /** The client can be heard again: it needs to know everything that sounds now. */
   | { type: "listen" }
-  | { type: "heartbeat" };
+  | { type: "heartbeat"; held?: true };
 
 /** The same stick works as the eight-way cursor outside the field. */
 export function stickButtons(angle: number) {
