@@ -325,6 +325,7 @@ export async function pace(name: string, rtt = 112) {
         break;
       }
       case "inn":
+        await dialogue(); // Erinn announces the special guests before offering a room.
         await dialogue();
         await dialogue(a, "script");
         await dialogue();
