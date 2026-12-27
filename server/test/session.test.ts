@@ -64,6 +64,20 @@ test("session access ends at expiry before the next sign-in cleans up", () => {
   }
 });
 
+test("the input queue holds 30 edges and accepts a retry after one drains", () => {
+  const keys = new Controls();
+  const press = (number: number) => keys.queue({ type: "input", number, buttons: number % 2 });
+  for (let i = 1; i <= 30; i++) expect(press(i)).toBe(true);
+  expect(press(31)).toBe(false);
+  expect(keys.advance().buttons).toBe(1);
+  expect(press(31)).toBe(true);
+  for (let i = 1; i <= 31; i++) {
+    expect(keys.number).toBe(i);
+    keys.advance();
+    keys.advance();
+  }
+});
+
 test("press and release survive batching and touch motion is coalesced", () => {
   const keys = new Controls();
   const press = { type: "input", number: 1, buttons: 1 } as const;
