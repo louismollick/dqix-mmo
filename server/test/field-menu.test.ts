@@ -4,15 +4,19 @@ import { join } from "node:path";
 import { ArtReader } from "@dqix/wire/art";
 import type { MenuRefusal, MenuRequest, MenuUpdate } from "@dqix/wire/menu";
 import type { ActionReply } from "@dqix/wire/messages";
+import { REGIONS } from "@dqix/wire/picture";
 import { Decoder, Encoder } from "@dqix/wire/stream";
 import { BrowserMenu } from "../../client/src/game/field-menu.ts";
 import { menuData } from "../../client/src/game/menu-data.ts";
 import { description } from "../../client/src/game/menu-details.ts";
+import { FlatChip } from "../../client/src/render/flat.ts";
 import { readGlyphs } from "../../client/src/render/fonts.ts";
+import { Memory } from "../../client/src/render/memory.ts";
 import { Panel } from "../../client/src/render/panel.ts";
 import { Accounts, openDatabase } from "../src/accounts.ts";
 import { BUTTONS, Console, type Input, loadProgram, type Program } from "../src/console.ts";
 import { Game } from "../src/game.ts";
+import { readList } from "../src/lists.ts";
 import {
   closeMenu,
   type MenuAction,
@@ -122,6 +126,32 @@ function keys(keys: number[], frame: (buttons: number) => void) {
     for (let i = 0; i < 60; i++) frame(i < 3 ? key : 0);
   }
 }
+
+test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
+  "a native map list offers Select until the action window takes its cursor",
+  () => {
+    const program = loadProgram(DQIX_ROM, "");
+    const c = field(program, DQIX_BASE_SAVE);
+    const ui = new BrowserMenu(
+      program.rom,
+      { family: "Test", weight: 600, glyphs: [] },
+      () => {},
+      () => {},
+    );
+    function canSort(route: number[]) {
+      keys(route, (buttons) => c.frame({ buttons }));
+      const list = readList(c, "")?.list;
+      if (!list) throw Error("Missing list cursor");
+      const memory = new Memory();
+      for (const [at, size] of REGIONS) memory.write(at, c.memory.subarray(at, at + size));
+      const picture = new FlatChip(memory, list.second ? memory.second : memory.main).draw();
+      return ui.hasSelectPrompt(list, picture);
+    }
+    expect(canSort([x, a, up, a, 0, 0])).toBe(true);
+    expect(canSort([a, 0])).toBe(false);
+    expect(canSort([b, 0])).toBe(true);
+  },
+);
 
 test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
   "native Attributes writes its named globals into the page state read by the game",

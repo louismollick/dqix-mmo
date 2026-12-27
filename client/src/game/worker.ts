@@ -82,6 +82,7 @@ export type ToPage =
       type: "layout";
       layout: "field" | "menu" | "pages";
       creating?: boolean;
+      sort?: boolean;
       dialogue?: boolean;
       partyCommand?: BattleMenu["partyCommand"];
       guestCard: boolean;
@@ -166,6 +167,7 @@ class Game {
   readonly #socket: WebSocket;
   readonly #decoder: Decoder;
   readonly #renderer: Renderer;
+  #nativeSort = false;
   readonly #play: ReturnType<typeof feed>;
   readonly #clock = new Clock();
   readonly #dialogue: DialoguePlayer;
@@ -557,18 +559,16 @@ class Game {
         this.#menu.closingDialogue(now, update.scene.dialogue.page.revision);
       this.#dialogue.tick(now, this.#menu.buttons.held);
       this.#renderer.speech = this.#dialogue.speech;
-      this.#list.show(
-        this.#menu.ownsInput || this.#battle.windows ? undefined : update.scene.list,
-        update.input,
-        update.frame,
-      );
+      const list = this.#menu.ownsInput || this.#battle.windows ? undefined : update.scene.list;
+      this.#list.show(list, update.input, update.frame);
       this.#renderer.listCursor = this.#list.cursor;
       if (this.#dialogue.ownsInput) this.#walk.reset();
       else {
         const correction = this.#walk.show(update, now, this.#menu.ownsInput);
         if (correction) this.#renderer.previewWalk(correction);
       }
-      this.#renderer.show(update, this.#walk.holding);
+      const shown = this.#renderer.show(update, this.#walk.holding);
+      this.#nativeSort = !!list && this.#menu.hasSelectPrompt(list, list.second ? shown.second : shown.main);
       if (!update.frame) {
         this.#renderer.draw(false);
         continue;
@@ -643,6 +643,7 @@ class Game {
       const message = {
         type: "layout",
         layout,
+        sort: menu ? this.#menu.canSort : this.#nativeSort,
         guestCard,
         dialogue: !!this.#dialogue.speech,
         partyCommand: this.#battle.partyCommand,

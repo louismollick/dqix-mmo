@@ -613,6 +613,7 @@ test.skipIf(!path)("equipment footer taps change member, sort and go back", () =
     ui.buttons.change(0);
     ui.input();
   };
+  expect(ui.canSort).toBe(true);
   tap(70);
   const label = () => ui.picture?.front.slice(176 * 256);
   const original = label();
@@ -620,6 +621,7 @@ test.skipIf(!path)("equipment footer taps change member, sort and go back", () =
   expect(sent[1]?.action).toMatchObject({ kind: "sortGear", by: "name", member: 1 });
   expect(label()).not.toEqual(original);
   tap(16);
+  expect(ui.canSort).toBe(false);
   expect(ui.page).toBe("slots");
 });
 
@@ -659,4 +661,28 @@ test.skipIf(!path)("member lists use the original HP warning colours at both thr
     press(down, a);
     expect(ui.picture?.letters.find((letter) => letter.y === 36)?.shown).toBe(ink);
   }
+});
+
+test.skipIf(!path)("Select sorts the bag once and disappears in its action menu", () => {
+  const { ui, contents, press, sent, state } = fieldControls();
+  contents.bag.push({
+    item: 22000,
+    count: 1,
+    places: [],
+    drops: [],
+    discardable: true,
+    confirmTwice: false,
+    use: null,
+  });
+  ui.receive({ type: "actionReply", id: sent[0]?.id ?? "", state: { ...state, open: true } });
+  press(a, a, up, up);
+  expect(ui.canSort).toBe(false);
+  press(a);
+  expect(ui.canSort).toBe(true);
+  press(4);
+  expect(sent.slice(1).map((m) => m.action)).toEqual([{ kind: "sortBag", by: "type" }]);
+  press(a);
+  expect(ui.canSort).toBe(false);
+  press(b);
+  expect(ui.canSort).toBe(true);
 });

@@ -12,9 +12,10 @@ import type {
   Source,
 } from "@dqix/wire/menu";
 import type { ActionReply } from "@dqix/wire/messages";
+import type { NativeList } from "@dqix/wire/picture";
 import type { Decoder, DisplayGhost } from "@dqix/wire/stream";
 import type { PartyVitals } from "@dqix/wire/vitals";
-import type { FlatPicture } from "../render/flat.ts";
+import { type FlatPicture, WIDTH } from "../render/flat.ts";
 import type { GameFont } from "../render/fonts.ts";
 import { type ListLabel, Panel } from "../render/panel.ts";
 import { HeldButtons } from "./dialogue.ts";
@@ -75,6 +76,8 @@ export class BrowserMenu {
   #rows: Partial<Record<Page, number>> = {};
   #column = 0;
   #bagSort = 0;
+  canSort = false;
+  readonly hasSelectPrompt: (list: NativeList, picture: FlatPicture) => boolean;
   #equipment = new Equipment();
   readonly buttons = new HeldButtons();
   #category = 0;
@@ -110,6 +113,19 @@ export class BrowserMenu {
     this.looks = new MenuLooks(sendLook);
     this.#main = new Panel(rom, font);
     this.#other = new Panel(rom, font);
+    // Native list headers reuse the bag's Select button. Only its white
+    // lettering is shared across the different background palettes.
+    this.#main.clear();
+    this.#main.obj("data/ani/obj_tm.gp2", 4, 177, 4, 0, 0, 32, 16);
+    const mask = Array.from({ length: 26 * 9 }, (_, i) => {
+      const offset = Math.floor(i / 26) * WIDTH + (i % 26);
+      return { at: 18 * WIDTH + 178 + offset, white: this.#main.picture.front[offset] === 0x3e3e3e };
+    });
+    // A popup can leave the prompt behind it. The list itself has its
+    // first cursor in the left margin, unlike the inset action window.
+    this.hasSelectPrompt = (list, p) =>
+      (list.rows[0]?.[0] ?? WIDTH) < 16 &&
+      mask.every(({ at, white }) => (((p.front[at] ?? 0) & 0xffffff) === 0x3e3e3e) === white);
   }
   look(reply: LookReply, decoder: Decoder) {
     if (this.looks.receive(reply, decoder)) this.#render();
@@ -354,6 +370,7 @@ export class BrowserMenu {
     return true;
   }
   #render() {
+    this.canSort = false;
     this.actor = undefined;
     this.looks.hide();
     this.dirty = true;
@@ -389,8 +406,10 @@ export class BrowserMenu {
     const p = this.#main;
     p.clear();
     this.#press = () => {};
+    this.canSort = this.page === "grid";
     this.#draw(menu, d, p);
     if (this.#message) {
+      this.canSort = false;
       p.window(8, 136, 240, 48);
       p.wrap(16, 144, 222, 3, this.#message);
     }
@@ -812,6 +831,7 @@ export class BrowserMenu {
     this.info = description(this.#other, d, item.item, undefined, undefined, 0, item);
     if (page === "held") {
       if (!owner) {
+        this.canSort = true;
         p.window(172, 152, 80, 32);
         const hint = (tile: number, x: number, w = 32) => {
           p.obj("data/ani/obj_tm.gp2", d.equipmentBackground, tile, 4, x, 157, w, 16);
