@@ -38,6 +38,7 @@ function portrait(c: Console) {
 // from a portable save. Once dressed, only the 28 appearance bytes vary.
 export class Outfits {
   #tail = Promise.resolve();
+  #cache = new Map<string, string>();
   #room: { c: Console; start: Uint8Array; at: number; solo: boolean } | undefined;
 
   request(game: Game, state: MenuState, request: MenuLook, active: () => boolean) {
@@ -62,8 +63,11 @@ export class Outfits {
     const packed = source.memory.slice(from, from + 28);
     if (piece) new DataView(packed.buffer).setInt16(2 * slots[piece.slot], piece.item, true);
 
+    const key = Buffer.from(packed).toString("base64");
     const job = this.#tail.then(async () => {
       if (!active()) return;
+      const hit = this.#cache.get(key);
+      if (hit) return hit;
       const pause = slices();
       this.#room ??= await this.prepare(game, pause);
       const { c, start, at, solo } = this.#room;
@@ -88,7 +92,11 @@ export class Outfits {
       for (let i = 0; i < 135 && active(); i++) {
         c.frame({ buttons: 0 });
         const data = portrait(c);
-        if (data) return data;
+        if (data) {
+          if (this.#cache.size >= 32) this.#cache.delete(this.#cache.keys().next().value ?? "");
+          this.#cache.set(key, data);
+          return data;
+        }
         await pause();
       }
     });

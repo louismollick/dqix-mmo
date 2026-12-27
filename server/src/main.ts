@@ -43,6 +43,8 @@ type Connection = {
   menus?: MenuChannel;
   wantsMenus?: boolean;
   lookCount?: number;
+  drawingLook?: boolean;
+  nextLook?: () => Promise<void>;
   online?: boolean;
   roster?: string;
   lastSocial: number;
@@ -354,9 +356,16 @@ export function start(
                 true,
               );
           };
-          const job = outfits.request(game, state, message, active);
-          if (job) void job.then(send, () => send());
-          else send();
+          // While a portrait is rendering only the latest highlighted piece matters.
+          data.nextLook = async () => {
+            if (!active()) return;
+            try {
+              send(await outfits.request(game, state, message, active));
+            } catch {
+              send();
+            }
+          };
+          if (!data.drawingLook) void showLooks(data);
         } else if (message.type === "menu") {
           if (!data.menus || data.creating || data.skipping) {
             socket.send(
@@ -472,10 +481,26 @@ export function start(
     }
   }
 
+  async function showLooks(data: Connection) {
+    data.drawingLook = true;
+    try {
+      while (data.nextLook) {
+        const job = data.nextLook;
+        delete data.nextLook;
+        await Promise.all([job(), Bun.sleep(100)]);
+      }
+    } finally {
+      delete data.drawingLook;
+    }
+  }
+
   function nextInput(data: Connection) {
     if (!data.closeMenuOnResume) {
       const keys = data.controls.advance();
-      return data.menus?.input(keys, data.visit?.room) ?? keys;
+      if (!data.game) return keys;
+      const input = data.conversation.input(data.game.console, keys);
+      if (input.dialogue) return input;
+      return data.menus?.input(input, data.visit?.room) ?? input;
     }
     return closeMenu;
   }

@@ -17,6 +17,7 @@ export class Receipts {
     if (row) return { type: "actionReply", id, ...(row.reason && { reason: row.reason }) };
   }
   write(reply: ActionReply) {
+    if (reply.reason === "busy") return;
     if (!this.db.inTransaction) throw Error("Receipt outside frame transaction");
     this.db.query("INSERT INTO receipts VALUES (?,?,?,0)").run(this.hero, reply.id, reply.reason ?? null);
   }
@@ -25,5 +26,11 @@ export class Receipts {
   }
   saved() {
     this.db.query("UPDATE receipts SET portable=1 WHERE hero=? AND portable=0").run(this.hero);
+    // Keep retries across reconnects bounded. Unsaved actions still belong to the journal.
+    this.db
+      .query(`DELETE FROM receipts WHERE hero=? AND portable=1 AND rowid < (
+      SELECT rowid FROM receipts WHERE hero=? AND portable=1 ORDER BY rowid DESC LIMIT 1 OFFSET 99
+    )`)
+      .run(this.hero, this.hero);
   }
 }

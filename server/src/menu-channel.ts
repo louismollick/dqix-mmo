@@ -15,8 +15,6 @@ export class MenuChannel {
   #request: MenuRequest | undefined;
   #started = false;
   #answer: ActionReply | undefined;
-  #cancel: MenuRequest | undefined;
-  #cancelled: ActionReply | undefined;
   constructor(
     private game: Game,
     private send: Send,
@@ -33,20 +31,8 @@ export class MenuChannel {
       return;
     }
     if (this.#request) {
-      if (request.id === this.#request.id || request.id === this.#cancel?.id) return;
-      if (
-        request.action.kind === "closeMenu" &&
-        this.game.console.fieldMenu?.waiting &&
-        !this.#cancel &&
-        this.#state?.revision === request.revision
-      ) {
-        this.#cancel = request;
-        return;
-      }
-      // A refused second command has no journal input of its own.
-      const reply: ActionReply = { type: "actionReply", id: request.id, reason: "busy", state: null };
-      this.game.db.transaction(() => this.game.receipts.write(reply))();
-      this.send(reply);
+      if (request.id === this.#request.id) return;
+      this.send({ type: "actionReply", id: request.id, reason: "busy", state: this.#state });
       return;
     }
     this.#request = request;
@@ -83,35 +69,24 @@ export class MenuChannel {
     const stale =
       first &&
       (!this.#state ||
-        revision !== this.#state.revision ||
-        this.changed(room) ||
+        room !== this.#room ||
+        (!opening && !closing && (revision !== this.#state.revision || this.changed(room))) ||
         this.#state.open === opening);
     this.#started = true;
     const interrupted = !first && c.fieldMenu?.waiting && room !== this.#room;
-    const next =
-      interrupted || this.#cancel
-        ? closeMenu
-        : stale || !first
-          ? { buttons: 0 }
-          : opening
-            ? openMenu
-            : closing
-              ? closeMenu
-              : submitMenu(action);
+    const next = interrupted
+      ? closeMenu
+      : stale || !first
+        ? { buttons: 0 }
+        : opening
+          ? openMenu
+          : closing
+            ? closeMenu
+            : submitMenu(action);
     return {
       ...next,
       ...(!stale && first && !opening && !closing && { menuId: id }),
       commit: () => {
-        if (this.#cancel && !this.#cancelled) {
-          this.#cancelled = { type: "actionReply", id, state: null, reason: "closed" };
-          this.game.receipts.write(this.#cancelled);
-        }
-        if (this.#cancel) {
-          if (c.fieldMenu) return;
-          this.#answer = { type: "actionReply", id: this.#cancel.id, state: this.refresh(room) };
-          this.game.receipts.write(this.#answer);
-          return;
-        }
         const result = c.menuResults.find((r) => r.id === id);
         if (!stale) {
           if (opening && c.fieldMenu && !c.fieldMenu.ready) return;
@@ -138,8 +113,6 @@ export class MenuChannel {
   // Called only after the frame (the whole group in a Visit) commits.
   publish(room?: string) {
     if (this.#answer) {
-      if (this.#cancelled) this.send(this.#cancelled);
-      this.#cancel = this.#cancelled = undefined;
       this.send(this.#answer);
       this.#answer = undefined;
       this.#request = undefined;

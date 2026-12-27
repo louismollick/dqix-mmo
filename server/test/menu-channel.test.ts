@@ -3,15 +3,16 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ArtReader } from "@dqix/wire/art";
-import type { MenuRequest, MenuState, MenuUpdate } from "@dqix/wire/menu";
+import type { LookReply, MenuLook, MenuRequest, MenuState, MenuUpdate } from "@dqix/wire/menu";
 import type { ActionReply } from "@dqix/wire/messages";
 import { Decoder } from "@dqix/wire/stream";
 import { Accounts, openDatabase } from "../src/accounts.ts";
+import { Receipts } from "../src/actions.ts";
 import { BUTTONS, loadProgram } from "../src/console.ts";
 import { Game, resetIncompatibleGames } from "../src/game.ts";
 import { parseMessage } from "../src/input.ts";
 import { start } from "../src/main.ts";
-import { closeMenu, mayOpen, readMenu } from "../src/menu.ts";
+import { mayOpen, readMenu } from "../src/menu.ts";
 import { MenuChannel } from "../src/menu-channel.ts";
 import { Outfits } from "../src/outfits.ts";
 
@@ -94,6 +95,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       for (let i = 0; i < 100; i++) tab.tick();
       expect(tab.events).toHaveLength(1);
       const opening = request(tab.state(), { kind: "openMenu" });
+      opening.revision = crypto.randomUUID();
       expect(tab.act(opening).reason).toBeUndefined();
       expect(tab.state().open).toBeTrue();
       const owner = tab.state().menu.members[0];
@@ -170,7 +172,8 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       active.channel.receive(swap);
       active.tick("changed-room");
       expect(active.events.at(-1)).toMatchObject({ reason: "stale" });
-      resumed.advance(closeMenu);
+      const closing = connect(resumed);
+      expect(closing.act(request(state, { kind: "closeMenu" })).reason).toBeUndefined();
       for (let i = 0; i < 180 && (resumed.receipts.dirty() || !mayOpen(resumed.console)); i++)
         resumed.advance(idle);
       expect(resumed.receipts.dirty()).toBeFalse();
@@ -184,8 +187,9 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       const updated = await open();
       for (let i = 0; i < 2000 && !updated.console.game.party_ready(0); i++)
         updated.advance({ buttons: i % 24 < 4 ? BUTTONS.a : 0 });
+      for (let i = 0; i < 60; i++) updated.advance(idle);
       expect(readMenu(updated.console)?.members[0]?.row).not.toBe(owner.row);
-      expect(connect(updated).act(lost).reason).toBe("stale");
+      expect(connect(updated).act(lost).state?.open).toBeTrue();
     } finally {
       db.close();
     }
@@ -222,15 +226,19 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
         socket.onclose = (e) => resolve(e.code);
       });
       const events: (ActionReply | MenuUpdate)[] = [];
+      const looks: LookReply[] = [];
       const decoder = new Decoder(new ArtReader(program.rom));
       const first = new Promise<ReturnType<Decoder["decode"]>>((resolve, reject) => {
         socket.onerror = () => reject(Error("socket error"));
         socket.onmessage = ({ data }) => {
-          if (typeof data === "string") events.push(JSON.parse(data));
-          else resolve(decoder.decode(new Uint8Array(data)));
+          if (typeof data === "string") {
+            const message: LookReply | ActionReply | MenuUpdate = JSON.parse(data);
+            if (message.type === "look") looks.push(message);
+            else events.push(message);
+          } else resolve(decoder.decode(new Uint8Array(data)));
         };
       });
-      return { socket, first, closed, events };
+      return { socket, first, closed, events, looks };
     }
     try {
       const first = tab();
@@ -241,7 +249,23 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       const message = request(state, { kind: "openMenu" });
       first.socket.send(JSON.stringify(message));
       for (let i = 0; i < 200 && !first.events.at(-1)?.state?.open; i++) await Bun.sleep(10);
-      expect(first.events.at(-1)?.state?.open).toBeTrue();
+      const opened = first.events.at(-1)?.state;
+      const member = opened?.menu.members[0];
+      if (!opened?.open || !member) throw Error("Missing open menu");
+      for (let id = 1; id <= 24; id++) {
+        const look: MenuLook = {
+          type: "menuLook",
+          id,
+          revision: opened.revision,
+          member: member.id,
+          piece: null,
+        };
+        first.socket.send(JSON.stringify(look));
+      }
+      for (let i = 0; i < 300 && first.looks.at(-1)?.id !== 24; i++) await Bun.sleep(10);
+      expect(first.looks.at(-1)?.id).toBe(24);
+      expect(first.looks.at(-1)?.model).toBeTruthy();
+      expect(first.looks.length).toBeLessThanOrEqual(2);
       const second = tab();
       expect(await first.closed).toBe(4002);
       const picture = await second.first;
@@ -267,3 +291,26 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
   },
   15000,
 );
+
+test("a save retains the latest hundred receipts and busy retries do not consume them", () => {
+  const accounts = new Accounts(openDatabase(":memory:"));
+  const { db } = accounts;
+  try {
+    const account = accounts.provision();
+    const hero = accounts.create(account.id);
+    if (!hero) throw Error("Missing Hero");
+    const receipts = new Receipts(db, hero.id);
+    db.transaction(() => {
+      for (let i = 0; i < 103; i++) receipts.write({ type: "actionReply", id: String(i) });
+      receipts.write({ type: "actionReply", id: "busy", reason: "busy" });
+      expect(receipts.find("0")).toBeDefined();
+      receipts.saved();
+    })();
+    expect(receipts.find("2")).toBeUndefined();
+    expect(receipts.find("3")).toBeDefined();
+    expect(receipts.find("102")).toBeDefined();
+    expect(receipts.find("busy")).toBeUndefined();
+  } finally {
+    db.close();
+  }
+});

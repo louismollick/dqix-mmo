@@ -113,7 +113,7 @@ export function openDatabase(path: string, mode: "live" | "external" = "live") {
           hero TEXT NOT NULL REFERENCES heroes ON DELETE CASCADE,
           id TEXT NOT NULL, reason TEXT, portable INTEGER NOT NULL,
           PRIMARY KEY(hero,id)
-        ) WITHOUT ROWID;
+        );
         CREATE INDEX unsaved_actions ON receipts(hero) WHERE portable=0;
         PRAGMA user_version=3;
       `);
