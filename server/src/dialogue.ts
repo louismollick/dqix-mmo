@@ -216,8 +216,14 @@ function read(c: Console, frame: number, revision: (page: number) => string): Di
   if (w < 0x02000000 || w + 0x1e30 > 0x02400000) return;
   const word = (i: number) => v.getUint32(w + i, true);
   const byte = (i: number) => v.getUint8(w + i);
+  // The text can be ready several ticks before the window opens.
+  // Start the local clock at the same gate as UpdateMessageWindow.
+  const rect = word(0x1e20);
   if (
     !word(0x998) ||
+    rect < 0x02000000 ||
+    rect + 12 > 0x02400000 ||
+    v.getUint32(rect + 8, true) !== 2 ||
     byte(0x19d1) ||
     !byte(0x19b1) ||
     byte(0x19dc) !== 1 ||

@@ -1021,6 +1021,9 @@ function conversation(original: Console, buttons: number[]) {
     if (d !== previous || actual !== previousNative) {
       expect(d).toEqual(actual);
       if (d && d.page.revision !== previous?.page.revision) {
+        const window = original.view.getUint32(0x0210781c, true);
+        const rect = original.view.getUint32(window + 0x1e20, true);
+        expect(original.view.getUint32(rect + 8, true)).toBe(2);
         const predicted = expected.get(d.page.revision);
         if (predicted) {
           expect(d.page).toEqual(predicted);
