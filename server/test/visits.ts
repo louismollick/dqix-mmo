@@ -1,0 +1,337 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { BattlePrompt, BattleRequest } from "@dqix/wire/battle";
+import type { Dialogue } from "@dqix/wire/dialogue";
+import type { MenuRequest, MenuState } from "@dqix/wire/menu";
+import { FRAME_MS, type MenuAnswer } from "@dqix/wire/messages";
+import { Accounts, openDatabase } from "../src/accounts.ts";
+import { BUTTONS, type Input, loadProgram } from "../src/console.ts";
+import { Conversation } from "../src/dialogue.ts";
+import { Game } from "../src/game.ts";
+import { Controls } from "../src/input.ts";
+import type { Socket } from "../src/main.ts";
+import { MenuChannel } from "../src/menu-channel.ts";
+import { canJoin, Online } from "../src/online.ts";
+import { nextInput, type Player, publishPlayer, receiveAction } from "../src/player.ts";
+import { hostOf, Visit } from "../src/visit.ts";
+import { heroSlot, readVitals } from "../src/vitals.ts";
+import { skillListOpen } from "./grotto.ts";
+
+const { a, b, left, right, up, down } = BUTTONS;
+const directions = [left, left | up, up, right | up, right, right | down, down, left | down];
+const [count = 4, seed = 1, length = 7200] = process.argv.slice(2).map(Number);
+assert([count, seed, length].every(Number.isSafeInteger) && count >= 2 && count <= 4 && length > 0);
+const { DQIX_ROM = "", DQIX_PARTY_SAVES = "" } = process.env;
+const program = loadProgram(DQIX_ROM, "");
+Date.now = () => 1760000000000;
+const db = openDatabase(":memory:");
+const ac = new Accounts(db);
+const tokens = new Map<string, string>();
+const stats = { menus: 0, turns: 0, dialogue: 0, drops: 0, battles: 0, shared: 0 };
+let tick = 0;
+function random(n: number) {
+  return (limit: number) => {
+    n = (Math.imul(n, 1664525) + 1013904223) >>> 0;
+    return Math.floor((n * limit) / 4294967296);
+  };
+}
+async function boot(slot: number) {
+  const save = readFileSync(join(DQIX_PARTY_SAVES, `f${slot}.sav`));
+  const account = ac.provision(save);
+  const hero = ac.list(account.id)[0]?.id;
+  const token = ac.signIn(account.code);
+  assert(hero && token);
+  tokens.set(hero, token);
+  const game = await Game.open(db, program, hero, save);
+  for (let i = 0; i < 2000 && !game.console.game.party_ready(0); i++)
+    game.advance({ buttons: i % 60 < 4 ? a : 0 });
+  assert(game.console.game.party_ready(0));
+  return game;
+}
+function ready({ console: c }: Game) {
+  return !c.fieldMenu && !!c.game.party_field_ready() && readVitals(c)?.battle === false;
+}
+function position({ console: c }: Game) {
+  const at = c.view.getUint32(0x020f33d8 + 8 + 4 * heroSlot(c.view), true);
+  return [c.view.getInt32(at + 68, true), c.view.getInt32(at + 76, true)] as const;
+}
+// Exclude the temporary return item issued to visitors.
+function wallet({ console: c }: Game) {
+  const word = (at: number) => c.view.getUint32(at, true);
+  const party = 0x020f33d8 + 0x2a04;
+  const hero = word(word(0x020f33d8 + 8 + 4 * heroSlot(c.view)) + 0x150);
+  const items = [];
+  for (let i = 0; i < c.view.getUint16(party + 8, true); i++) {
+    const id = c.view.getInt16(word(party) + 2 * i, true);
+    if (id > 0 && id !== 0x5612) items.push([id, c.memory[word(party + 4) + i]]);
+  }
+  return {
+    gold: word(party + 0xf6c),
+    xp: word(hero + 0x138 + 4 * word(hero + 0x950)),
+    items: items.sort(),
+    held: c.memory.slice(hero + 0x454, hero + 0x464),
+  };
+}
+
+type Action = MenuRequest | BattleRequest | MenuAnswer;
+class Seat {
+  player!: Player;
+  menu: MenuState | null = null;
+  battle: BattlePrompt | null = null;
+  speech: Dialogue | undefined;
+  offline = 0;
+  next = 0;
+  queue: { at: number; input: number | Action }[] = [];
+  delay: number;
+  rand = random(0);
+  constructor(
+    public game: Game,
+    readonly slot: number,
+    visit: Visit,
+  ) {
+    this.delay = Math.round((220 * slot) / (count - 1));
+    this.connect(visit);
+  }
+  connect(visit: Visit) {
+    this.queue = [];
+    this.menu = this.battle = null;
+    this.speech = undefined;
+    this.offline = 0;
+    this.next = tick + 24;
+    this.player = {
+      visit,
+      controls: new Controls(),
+      conversation: new Conversation(this.game.hero),
+      closeMenuOnResume: !!this.game.console.fieldMenu,
+      menus: new MenuChannel(this.game, (m) => {
+        if (m.type === "battlePrompt") this.battle = m.prompt;
+        else if ("state" in m) this.menu = m.state ?? null;
+      }),
+    };
+  }
+  choose(rest: boolean, anchor: readonly [number, number]) {
+    const id = `s${this.slot}_${tick}`;
+    const { speech: d, menu, battle, rand, game } = this;
+    // A decision reaches the server after the offer and answer have travelled.
+    const at = tick + Math.ceil(this.delay / FRAME_MS);
+    this.next = at + 15 + rand(20);
+    const send = (input: Action) => this.queue.push({ at, input });
+    const tap = (input: number, hold = 4) => {
+      this.queue.push({ at, input }, { at: at + hold, input: 0 });
+      this.next = Math.max(this.next, at + hold + 3);
+    };
+    if (battle) {
+      const commands = battle.order.map((member) => {
+        const m = battle.members.find((x) => x.id === member);
+        if (m?.defend && !rest && rand(12) === 0) return { member, kind: "defend" as const };
+        const target = m?.attack?.targets?.[0];
+        return { member, kind: "attack" as const, ...(target !== undefined && { target }) };
+      });
+      return send({ type: "submitTurn", id, revision: battle.revision, commands });
+    }
+    if (menu?.open) return send({ type: "menu", id, revision: menu.revision, action: { kind: "closeMenu" } });
+    if (d?.waiting) {
+      const revision = d.page.revision;
+      const option = d.prompt?.cancel ? "cancel" : d.prompt?.options[0]?.id;
+      if (option) return send({ type: "choose", id, revision, option });
+      if (d.page.end === "next" || d.page.end === "close") return send({ type: "advance", id, revision });
+    }
+    if (!ready(game)) return tap(skillListOpen(game.console) || !rand(5) ? b : a);
+    if (rest) return;
+    const roll = rand(16);
+    if (roll === 0 && menu)
+      return send({ type: "menu", id, revision: menu.revision, action: { kind: "openMenu" } });
+    if (roll === 1) return tap(a);
+    if (roll < 4) return;
+    const [x, z] = position(game);
+    const dx = x - anchor[0],
+      dz = z - anchor[1];
+    const back =
+      (Math.abs(dx) > 40000 ? (dx < 0 ? right : left) : 0) |
+      (Math.abs(dz) > 40000 ? (dz < 0 ? down : up) : 0);
+    tap(back || directions[rand(8)] || left, 20 + rand(64));
+  }
+  input(visit: Visit, rest: boolean, anchor: readonly [number, number]) {
+    if (this.offline) {
+      if (tick < this.offline) return;
+      this.connect(visit);
+    }
+    if (tick >= this.next) {
+      if (!rest && !this.rand(60)) {
+        this.offline = tick + 30 + this.rand(180);
+        stats.drops++;
+        return;
+      }
+      this.choose(rest, anchor);
+    }
+    while (this.queue[0]?.at !== undefined && this.queue[0].at <= tick) {
+      const m = this.queue.shift()?.input;
+      if (typeof m === "number")
+        assert(this.player.controls.queue({ type: "input", number: tick + 1, buttons: m }));
+      else if (m) receiveAction(this.game, this.player, m);
+    }
+    return nextInput(this.game, this.player);
+  }
+}
+
+async function run() {
+  let visit = Visit.start(await boot(0), await boot(1));
+  const host = visit.host.hero;
+  const anchor = position(visit.host);
+  for (let slot = 2; slot < count; slot++) {
+    const guest = await boot(slot);
+    for (let i = 0; i < 600 && canJoin([...visit.seats.values()], guest); i++) visit.advance([]);
+    assert.equal(visit.join(guest), slot);
+  }
+  for (let i = 0; i < 300; i++) visit.advance([]);
+  const seats = Array.from(visit.seats, ([slot, game]) => new Seat(game, slot, visit));
+  const frames = seats.map((s) => s.game.frame);
+  const balances = seats.map((s) => wallet(s.game));
+  let expected = 0;
+  const persisted = db.query<{ hero: string; frame: number; slot: number }, [string]>(
+    "SELECT hero,frame,slot FROM seats JOIN games USING(hero) WHERE host=?",
+  );
+  let lastReady = 0,
+    participants = 0;
+  let started = performance.now(),
+    max = 0;
+  const restart = Math.floor(length / 2);
+  for (; ; tick++) {
+    if (tick % 60 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
+    const now = performance.now();
+    if (tick % 3600 === 0)
+      for (const s of seats) s.rand = random(Math.imul(seed + tick / 3600, 7919) + s.slot);
+    const rest = tick >= length || tick - lastReady > 2000;
+    const inputs: Input[] = [];
+    for (const s of seats) {
+      const input = s.input(visit, rest, anchor);
+      if (!input) continue;
+      if (input.turn) stats.turns++;
+      if (input.menu === "open") stats.menus++;
+      if (input.dialogue) stats.dialogue++;
+      inputs[s.slot] = input;
+    }
+    visit.advance(inputs);
+    assert.equal(visit.seats.size, count);
+    const rows = persisted.all(host);
+    assert.equal(rows.length, count);
+    for (const { hero, frame, slot } of rows) {
+      const game = visit.seats.get(slot);
+      assert(game?.hero === hero && game.frame === frame);
+    }
+    let field = true;
+    for (const s of seats) {
+      const { game, slot } = s;
+      assert.equal(game.frame, (frames[slot] ?? 0) + tick + 1);
+      assert(visit.seats.get(slot) === game && game.console.receiveParty);
+      if (!s.offline) s.speech = publishPlayer(game, s.player, () => {})?.speech;
+      if (!ready(game) || s.offline || s.queue.length) field = false;
+      if (readVitals(game.console, true)?.battle) {
+        participants |= 1 << slot;
+        if (game.console.game.battle_choosing()) {
+          const word = (at: number) => game.console.view.getUint32(at, true);
+          const scene = word(word(word(0x020f33d8) + 0x3718) + 0x6ac);
+          expected |= game.console.view.getUint8(word(scene + 0x2a0) + 0x34);
+        }
+      }
+    }
+    if (field) {
+      lastReady = tick;
+      assert.equal(expected & ~participants, 0, "Missing battle participant");
+      expected = 0;
+      for (const { slot, game } of seats) {
+        assert.equal(heroSlot(game.console.view), slot);
+        assert.equal(game.console.memory[0x020f8af9], count);
+        const previous = balances[slot];
+        assert(previous);
+        const after = wallet(game);
+        if (!(participants & (1 << slot))) assert.deepEqual(after, previous);
+        else assert(after.gold >= previous.gold && after.xp >= previous.xp);
+        balances[slot] = after;
+      }
+      if (participants) {
+        stats.battles++;
+        if (participants === (1 << count) - 1) stats.shared++;
+        participants = 0;
+      }
+      if (tick >= length) break;
+    }
+    assert(tick - lastReady < 9000, "No return to field");
+    max = Math.max(max, performance.now() - now);
+    if (tick === restart) {
+      visit = await Visit.open(db, program, host);
+      for (const s of seats) {
+        const restored = visit.seats.get(s.slot);
+        assert(restored && restored.hero === s.game.hero && restored.frame === s.game.frame);
+        assert.equal(
+          Buffer.compare(restored.console.state(), s.game.console.state()),
+          0,
+          `Restart seat ${s.slot}`,
+        );
+        s.game = restored;
+        if (!s.offline) s.connect(visit);
+      }
+    }
+    if (tick % 3600 === 3599) {
+      console.log(
+        JSON.stringify({
+          tick: tick + 1,
+          seed: seed + Math.floor(tick / 3600),
+          ...stats,
+          rss: Math.round(process.memoryUsage.rss() / 1048576),
+          ms: (performance.now() - started) / 3600,
+          max,
+        }),
+      );
+      started = performance.now();
+      max = 0;
+    }
+  }
+  const sockets = new Map<string, Socket>();
+  const online = new Online(sockets, ac);
+  for (const { game } of seats) {
+    const hero = game.hero;
+    sockets.set(hero, {
+      data: {
+        hero,
+        game,
+        visit,
+        token: tokens.get(hero),
+        online: true,
+        credit: 6,
+        lastSocial: Date.now(),
+        encoder: { invalidateDrawing() {} },
+      },
+      send() {
+        return 1;
+      },
+    } as unknown as Socket);
+  }
+  function leave(slot: number) {
+    const actor = visit.seats.get(slot);
+    assert(actor);
+    const socket = sockets.get(actor.hero);
+    assert(socket);
+    online.receive(socket, { type: "leave" });
+    assert.equal(visit.seats.size, slot ? count - 1 : 1);
+  }
+  if (count > 2) leave(1 + random(seed)(count - 1));
+  leave(0);
+  for (const { game, slot } of seats.slice(1)) {
+    assert.equal(hostOf(db, game.hero), undefined);
+    assert.deepEqual(wallet(game), balances[slot]);
+  }
+  for (let i = 0; i < 600 && visit.seats.size; i++) visit.advance([]);
+  assert.equal(visit.seats.size, 0);
+  assert.equal(hostOf(db, host), undefined);
+  console.log(JSON.stringify({ count, seed, tick, ...stats, ended: true }));
+}
+try {
+  await run();
+} catch (error) {
+  console.error({ tick, count, seed, ...stats });
+  throw error;
+} finally {
+  db.close();
+}
