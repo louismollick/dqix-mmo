@@ -239,11 +239,11 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
     }
     // A stick can move and release between frames. Sample those edges
     // immediately too, and keep polling for the controller.
-    function poll() {
+    function poll(time?: number) {
       if (closed) return;
       sample();
       refreshes++;
-      game.flush(performance.now());
+      game.flush(performance.now(), time);
       frame = requestAnimationFrame(poll);
     }
     poll();
