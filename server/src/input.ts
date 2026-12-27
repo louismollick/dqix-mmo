@@ -1,6 +1,6 @@
 import type { BattleRequest } from "@dqix/wire/battle";
 import { type MenuRequest, nativePages, slots } from "@dqix/wire/menu";
-import { type ClientMessage, type CreateHero, choices } from "@dqix/wire/messages";
+import { type ClientMessage, type CreateHero, choices, stickButtons } from "@dqix/wire/messages";
 import { audiences, reasons, type Target } from "@dqix/wire/social";
 import type { Input } from "./console.ts";
 
@@ -359,6 +359,11 @@ export function parseMessage(
   )
     return;
   const input = { type: "input", buttons: value.buttons, number: value.number } as const;
+  if ("angle" in value) {
+    if (!integer(value.angle, 128) || "touch" in value || (value.buttons & 240) !== stickButtons(value.angle))
+      return;
+    return { ...input, angle: value.angle };
+  }
   if (!("touch" in value)) return input;
   const t = value.touch;
   if (!t || typeof t !== "object" || !("x" in t) || !integer(t.x, 256) || !("y" in t) || !integer(t.y, 192))
@@ -426,7 +431,7 @@ export class Controls {
       if (this.held.buttons & 2) this.#stanceTail = 3;
       this.number = press.number;
       this.age = 0;
-      this.held = { buttons: press.buttons, touch: press.touch };
+      this.held = { buttons: press.buttons, touch: press.touch, angle: press.angle };
     }
     return this.held;
   }
