@@ -41,7 +41,7 @@ export class FieldWalk {
   #sent = { buttons: 0, number: 0 };
   #brake: { at: number; rate: number; end?: Point } | undefined;
   #reversedAt = -Infinity;
-  #last: { at: number; point: Point } | undefined;
+  #last: { at: number; point: Point; rate: number } | undefined;
   #pieces: Walk["pieces"] | undefined;
   #ground: Terrain | undefined;
   constructor(private readonly rom: Rom) {}
@@ -56,13 +56,13 @@ export class FieldWalk {
     if (!a || !change) return false;
     // A tap can finish before its press has even been sampled. Keep
     // the current pace into the coast instead of jumping to a run.
-    const pace = Math.min(0.39, Math.max(0.08, (now - this.#pressedAt - 56) / 500));
+    const pace = Math.min(0.39, Math.max(0.1, this.#last?.rate ?? 0));
     this.#brake = buttons ? undefined : { at: now, rate: pace };
     if (buttons && (this.#held || this.#pending.length || a.walk.pose[5]) && now - this.#pressedAt > 35)
       this.#reversedAt = now;
     if (!this.#pending.length && !this.#held && !a.walk.pose[5]) {
       this.#pressedAt = now;
-      this.#last ??= { at: now, point: a.feet };
+      this.#last ??= { at: now, point: a.feet, rate: 0 };
       this.#reversedAt = -Infinity;
       const arrival = a.tick + 2 * Math.max(1, Math.round(this.#latency / 2));
       this.#start = now - arrival * FRAME_MS;
@@ -266,7 +266,12 @@ export class FieldWalk {
     // The game turns before it accelerates.
     const yaw = now - this.#reversedAt < 200 ? want.yaw : this.#project(a, now + 4 * FRAME_MS).yaw;
     const shown = this.#present(a, want, now);
-    this.#last = { at: now, point: shown };
+    const last = this.#last;
+    const rate =
+      last && now > last.at
+        ? (Math.hypot(shown.x - last.point.x, shown.z - last.point.z) * FRAME_MS) / ((now - last.at) * STEP)
+        : (last?.rate ?? 0);
+    this.#last = { at: now, point: shown, rate };
     return fieldPicture(a.update, previous, a.hero, a.camera, shown, yaw, trail, weight);
   }
 
@@ -316,11 +321,11 @@ export class FieldWalk {
       const motion = delta(want, expected);
       const correction = delta(shown, point);
       const dot = correction.x * motion.x + correction.z * motion.z;
-      if (dot < 0.75 * (motion.x ** 2 + motion.z ** 2)) {
+      if (dot < 0.85 * (motion.x ** 2 + motion.z ** 2)) {
         shown = {
-          x: point.x + motion.x * 0.75,
-          y: point.y + motion.y * 0.75,
-          z: point.z + motion.z * 0.75,
+          x: point.x + motion.x * 0.85,
+          y: point.y + motion.y * 0.85,
+          z: point.z + motion.z * 0.85,
         };
       }
     }
