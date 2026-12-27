@@ -57,12 +57,6 @@ export function TouchControls() {
   return (
     <div key={pad} className="touch-controls pointer-events-none absolute inset-0 z-[15] select-none">
       <Stick />
-      <Button b="select" className="right-[calc(50%+6px)] bottom-2 h-8 w-14 rounded-lg text-xs">
-        Select
-      </Button>
-      <Button b="start" className="left-[calc(50%+6px)] bottom-2 h-8 w-14 rounded-lg text-xs">
-        Start
-      </Button>
       <Button b="l" className="bottom-[164px] left-4 h-[30px] w-11 rounded-[9px] text-[13px]">
         L
       </Button>

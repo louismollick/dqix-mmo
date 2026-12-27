@@ -170,7 +170,7 @@ The browser opens the field menu and handles navigation locally. The server vali
 
 In battle, choose commands and targets for your party in the browser. Confirming the last choice sends the round. Reconnecting discards unfinished choices. Equipment, tactics, line-up and examination still use the original battle menus. In a Visit, each player submits their own commands and can cancel while waiting for the others.
 
-Character creation runs in the browser. On phones use the stick and A to choose letters, B to erase, Select for a random name and Start to finish. A mouse can click choices and letters directly. Only the final confirmation submits the Hero. Disconnecting before confirmation discards the draft.
+Character creation runs in the browser. On phones, use the stick and A to choose letters. Press B to erase or select OK and press A to finish. A mouse can click choices and letters directly. Only the final confirmation submits the Hero. Disconnecting before confirmation discards the draft.
 
 During ordinary conversations, press confirm to finish the current line, then press again to advance. The browser can show the next page immediately when its words are already known. Scripted pauses, sounds and choices still wait for the game.
 
