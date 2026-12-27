@@ -141,8 +141,8 @@ class Game {
   readonly #clock = new Clock();
   readonly #turn: FieldTurn;
   readonly #dialogue: DialoguePlayer;
-  readonly #list = new ListCursor();
   readonly #buttons = new HeldButtons();
+  readonly #list = new ListCursor(this.#buttons);
   readonly #menu = new FieldMenu();
   #creator: Creator | undefined;
   #showingMenuPreview = false;

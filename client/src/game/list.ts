@@ -1,5 +1,6 @@
 import type { ActionReply, PickRow } from "@dqix/wire/messages";
 import type { NativeList } from "@dqix/wire/picture";
+import type { HeldButtons } from "./dialogue.ts";
 
 /** Move the arrow over the existing picture. Directions still run through
  * the real list so descriptions, held repeats and paging stay native. */
@@ -7,8 +8,10 @@ export class ListCursor {
   private list: NativeList | undefined;
   private move: { row: number; number: number; since?: number } | undefined;
   private blocked: string | undefined;
-  private held = 0;
   private id = "";
+
+  // Use the physical edges even when dialogue or another menu took the release.
+  constructor(private keys: HeldButtons) {}
 
   show(list: NativeList | undefined, input: number, frame: number) {
     if (list?.revision !== this.list?.revision) {
@@ -45,12 +48,12 @@ export class ListCursor {
     number: number,
     touch?: { x: number; y: number },
   ): PickRow | "move" | "block" | undefined {
-    const pressed = buttons & ~this.held;
-    this.held = buttons;
+    const pressed = buttons & this.keys.pressed;
     const list = this.list;
     if (!list || (!touch && !buttons)) return;
     if (this.blocked === list.revision) return "block";
     if (touch) {
+      if (!this.keys.tapped) return;
       // Keep native single-tap vs second-tap behaviour. Predict only the arrow.
       const row = list.touch?.findIndex(
         ([x, y, w, h]) => touch.x >= x && touch.x < x + w && touch.y >= y && touch.y < y + h,

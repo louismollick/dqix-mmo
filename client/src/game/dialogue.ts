@@ -20,12 +20,17 @@ const USED = PEN | 0xc0f; // everything but directions and shoulders
  * windows, but don't carry a confirm, cancel or tap back into the field. */
 export class HeldButtons {
   private raw = 0;
+  pressed = 0;
+  get tapped() {
+    return !!(this.pressed & PEN);
+  }
   private blocked = 0;
   private captured = false;
 
   change(buttons: number, point?: Point) {
     const mask = buttons | (point ? PEN : 0);
     const pressed = mask & ~this.raw;
+    this.pressed = pressed;
     this.raw = mask;
     this.blocked &= mask;
     if (this.captured) {

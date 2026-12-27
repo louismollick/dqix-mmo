@@ -1,6 +1,17 @@
 import { expect, test } from "bun:test";
 import type { NativeList } from "@dqix/wire/picture";
+import { HeldButtons } from "./dialogue.ts";
 import { ListCursor } from "./list.ts";
+
+function driver() {
+  const keys = new HeldButtons();
+  const c = new ListCursor(keys);
+  function input(mask: number, number: number, pen?: { x: number; y: number }) {
+    const { buttons, point } = keys.change(mask, pen);
+    return c.input(buttons, number, point);
+  }
+  return { c, input, keys };
+}
 
 const list: NativeList = {
   revision: "abc-1",
@@ -15,54 +26,54 @@ const list: NativeList = {
 };
 
 test("a burst moves relative to the predicted row and confirms once", () => {
-  const c = new ListCursor();
+  const { c, input } = driver();
   c.show(list, 0, 1);
   for (let i = 1; i <= 5; i += 2) {
-    expect(c.input(128, i)).toBe("move");
-    c.input(0, i + 1);
+    expect(input(128, i)).toBe("move");
+    input(0, i + 1);
   }
   c.show({ ...list, cursor: 1 }, 2, 2);
   expect(c.cursor).toEqual({ second: false, x: 4, y: 10, toX: 4, to: 24 });
-  const pick = c.input(1, 7);
+  const pick = input(1, 7);
   if (typeof pick !== "object") throw Error("missing pick");
   expect(pick.row).toBe(1);
-  c.input(0, 8);
-  expect(c.input(1, 9)).toBe("block");
+  input(0, 8);
+  expect(input(1, 9)).toBe("block");
   c.reply({ type: "actionReply", id: pick.id, reason: "stale" });
   expect(c.cursor).toBeUndefined();
-  c.input(0, 10);
-  expect(c.input(2, 11)).toBeUndefined();
+  input(0, 10);
+  expect(input(2, 11)).toBeUndefined();
 });
 
 test("confirming before releasing the direction picks the displayed row", () => {
-  const c = new ListCursor();
+  const { c, input } = driver();
   c.show(list, 0, 1);
-  c.input(128, 1);
-  const pick = c.input(129, 2);
+  input(128, 1);
+  const pick = input(129, 2);
   if (typeof pick !== "object") throw Error("missing pick");
   expect(pick.row).toBe(1);
-  expect(c.input(1, 3)).toBe("block");
+  expect(input(1, 3)).toBe("block");
   c.reply({ type: "actionReply", id: pick.id });
   c.show({ ...list, revision: "abc-2" }, 3, 5);
-  expect(c.input(65, 4)).toBe("block");
+  expect(input(65, 4)).toBe("block");
 });
 
 test("paging, a new window, and unrecognized screens leave the native cursor alone", () => {
-  const c = new ListCursor();
+  const { c, input } = driver();
   c.show(list, 0, 1);
-  expect(c.input(32, 1)).toBeUndefined();
-  c.input(0, 2);
-  c.input(64, 3);
+  expect(input(32, 1)).toBeUndefined();
+  input(0, 2);
+  input(64, 3);
   expect(c.cursor?.to).toBe(24);
   c.show({ ...list, revision: "abc-2", pick: false }, 2, 2);
   expect(c.cursor).toBeUndefined();
-  expect(c.input(1, 4)).toBeUndefined();
+  expect(input(1, 4)).toBeUndefined();
   c.show(undefined, 4, 3);
-  expect(c.input(128, 5)).toBeUndefined();
+  expect(input(128, 5)).toBeUndefined();
 });
 
 test("the pen previews a known hit box while the original still decides when a tap confirms", () => {
-  const c = new ListCursor();
+  const { c, input } = driver();
   c.show(
     {
       ...list,
@@ -75,8 +86,23 @@ test("the pen previews a known hit box while the original still decides when a t
     0,
     1,
   );
-  expect(c.input(0, 1, { x: 20, y: 39 })).toBeUndefined();
-  expect(c.input(0, 2, { x: 20, y: 27 })).toBe("move");
+  expect(input(0, 1, { x: 20, y: 39 })).toBeUndefined();
+  input(0, 2);
+  expect(input(0, 3, { x: 20, y: 27 })).toBe("move");
   expect(c.cursor).toEqual({ second: true, x: 4, y: 10, toX: 4, to: 24 });
-  expect(c.input(0, 3, { x: 20, y: 27 })).toBeUndefined();
+  expect(input(0, 4, { x: 20, y: 13 })).toBeUndefined();
+  expect(c.cursor?.to).toBe(24);
+  input(0, 5);
+  expect(input(0, 6, { x: 20, y: 13 })).toBe("move");
+  expect(c.cursor).toBeUndefined();
+});
+
+test("a release consumed by dialogue leaves the next list confirm available", () => {
+  const { c, keys, input } = driver();
+  input(1, 1);
+  keys.capture(true);
+  keys.change(0);
+  keys.capture(false);
+  c.show(list, 1, 1);
+  expect(input(1, 2)).toMatchObject({ type: "pick", row: 0 });
 });
