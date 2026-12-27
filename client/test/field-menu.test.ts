@@ -710,3 +710,14 @@ test.skipIf(!path)("item descriptions in menus and battles keep every word in al
     }
   }
 });
+
+test.skipIf(!path)("a tap below the third X menu row cannot move the cursor to a fourth row", () => {
+  const { ui, show, press } = menuControls();
+  show();
+  press(x);
+  const point = { x: 110, y: 52 };
+  ui.buttons.change(0, point);
+  ui.input(point);
+  press(0, a);
+  expect(ui.page).toBe("items");
+});

@@ -524,7 +524,7 @@ export class BrowserMenu {
         this.#press = (keys, point, repeat = false) => {
           const i = row("root");
           if (point) {
-            if (point.x < 6 || point.x > 160 || point.y < 10 || point.y >= 53) return;
+            if (point.x < 6 || point.x > 160 || point.y < 10 || point.y >= 52) return;
             const target = (point.x >= 74 ? 3 : 0) + Math.floor((point.y - 10) / 14);
             if (target !== i) {
               this.#rows.root = target;
