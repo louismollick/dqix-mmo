@@ -32,6 +32,7 @@ import { summarize } from "./save.ts";
 import { restock, shopWeek } from "./shop.ts";
 import { identityProvider, type SignIn, sessionCookie } from "./signin.ts";
 import type { Visit } from "./visit.ts";
+import { fieldBody } from "./vitals.ts";
 
 type Connection = Player & {
   map?: string;
@@ -617,6 +618,16 @@ export function start(
         const ghosts = data.online ? models.visible(game.console, otherWorlds(socket), data.ghosts) : [];
         data.ghosts = ghosts.map((g) => g.hero);
         if (ghosts.length) shown.scene.ghosts = data.ghosts;
+        if (data.visit && shown.scene.screen === "field" && models.get(game.console).hero) {
+          for (const [slot, seat] of data.visit.seats) {
+            const peer = sockets.get(seat.hero);
+            if (seat === game || peer?.data.game !== seat || !online.canSee(socket, peer)) continue;
+            const body = fieldBody(game.console.view, slot);
+            if (!body) continue;
+            shown.scene.visitors ??= {};
+            shown.scene.visitors[body] = seat.hero;
+          }
+        }
         const packet = data.encoder.encode(
           shown,
           data.listen ? [{ type: "state", state: sound.state.driver }] : sound.messages,

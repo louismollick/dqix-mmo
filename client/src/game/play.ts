@@ -72,11 +72,12 @@ export function play(
   });
   resizes.observe(canvas);
 
-  const sound = startSound(worklet, port2).then((context) => {
+  const sound = startSound(worklet, port2).then((output) => {
+    const { context } = output;
     context.onstatechange = () => {
       if (context.state === "running") tell({ type: "listen" });
     };
-    return context;
+    return output;
   });
 
   const pen = motion((buttons, touch, angle) =>
@@ -111,13 +112,13 @@ export function play(
     // Try on return from a phone interruption. A browser that still
     // requires a gesture gets another chance on the next tap or key.
     listen: () =>
-      void sound.then((context) => {
+      void sound.then(({ context }) => {
         if (context.state !== "running" && context.state !== "closed") void context.resume().catch(() => {});
       }),
     stop() {
       resizes.disconnect();
       worker.terminate();
-      void sound.then((context) => context.close());
+      void sound.then((output) => output.stop());
     },
   };
 }

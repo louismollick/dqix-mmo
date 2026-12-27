@@ -184,7 +184,7 @@ class Game {
   #layout = "";
   #badStart = false;
   #plates = "[]";
-  #labels: Update["scene"]["ghosts"];
+  #labels?: Update["scene"];
   #free = 0;
   #nextPortrait = 0;
   #skip: Opening | undefined;
@@ -576,7 +576,7 @@ class Game {
       this.#free = update.scene.hero ? this.#free + 1 : 0;
       this.#skip = update.scene.skip;
       this.#party = update.scene.vitals ?? null;
-      this.#labels = update.scene.ghosts;
+      this.#labels = update.scene;
       this.#play(this.#dialogue.sound(update.sound));
       this.#answered(update.input);
       this.#feel.pictures++;
@@ -663,8 +663,8 @@ class Game {
       }
     }
     // A predicted stride can move a visible head between server pictures.
-    if ((redraw || walk) && (this.#labels?.length || this.#plates !== "[]")) {
-      const plates = this.#renderer.nameplates(this.#labels);
+    if ((redraw || walk) && (this.#labels?.ghosts || this.#labels?.visitors || this.#plates !== "[]")) {
+      const plates = this.#renderer.nameplates(this.#labels?.ghosts, this.#labels?.visitors);
       const positions = JSON.stringify(plates);
       if (positions !== this.#plates) {
         this.#plates = positions;

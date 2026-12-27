@@ -7,6 +7,7 @@ import type { MenuRequest, MenuUpdate, Trade } from "@dqix/wire/menu";
 import type { ActionReply, ClientMessage } from "@dqix/wire/messages";
 import type { SocialEvent } from "@dqix/wire/social";
 import { Accounts, openDatabase } from "../src/accounts.ts";
+import { battlePrompt, submitTurn } from "../src/battle.ts";
 import { BUTTONS, loadProgram } from "../src/console.ts";
 import { Game } from "../src/game.ts";
 import { start } from "../src/main.ts";
@@ -905,3 +906,123 @@ for (const [missing, submitted] of [
     40000,
   );
 }
+
+async function jointVote(w: ReturnType<typeof world>, missing: number[]) {
+  setSystemTime(new Date(1760000000000));
+  const host = await w.ready("f0", atGrotto);
+  const guest = await w.ready("f1");
+  const players = [host, guest, await w.ready("f2"), await w.ready("f3")] as const;
+  const visit = Visit.start(host.game, guest.game);
+  for (const player of players.slice(2)) {
+    for (let i = 0; i < 600; i++) visit.advance([]);
+    visit.join(player.game);
+  }
+  approachBoss(visit);
+  // Charge all four Heroes before the first Fight prompt.
+  for (const {
+    game: { console: c },
+  } of players) {
+    const word = (at: number) => c.view.getUint32(at, true);
+    for (let i = 0; i < 4; i++) {
+      const stats = word(word(0x020f33d8 + 8 + 4 * i) + 0x138);
+      c.view.setUint8(stats + 0x3b, c.view.getUint8(stats + 0x3b) | 8);
+    }
+  }
+  for (let i = 0; i < 200; i++) visit.advance([]);
+  visit.advance(
+    players.map(({ game }, member) => {
+      const prompt = battlePrompt(game.console);
+      if (!prompt) throw Error("No Fight prompt");
+      const result = submitTurn(game.console, prompt, { commands: [{ member, kind: "coup" }] });
+      if (!("input" in result)) throw Error(result.reason);
+      return result.input;
+    }),
+  );
+  for (let i = 0; i < 165; i++) visit.advance([]);
+  setSystemTime();
+  expect(visit.canSuspend(missing)).toBe(false);
+  for (let i = 0; i < 30; i++)
+    visit.advance(players.map((_, slot) => ({ buttons: !missing.includes(slot) && i < 4 ? a : 0 })));
+  expect(visit.canSuspend(missing)).toBe(true);
+  visit.checkpoint();
+  return { visit, players };
+}
+
+for (const missing of [[0], [1], [1, 3]]) {
+  withParty(
+    `joint vote resumes only for missing seats ${missing}`,
+    async () => {
+      const w = world();
+      try {
+        const { visit } = await jointVote(w, missing);
+        expect(visit.suspend(missing)).toBe(true);
+        expect(visit.suspend(missing)).toBe(false);
+        for (let i = 0; i < 40; i++) visit.advance([]);
+        expect(visit.canSuspend(missing)).toBe(false);
+        for (let i = 0; i < 1800; i++) visit.advance([]);
+        const totals = (game: Game) => readVitals(game.console)?.members.map(({ hp, mp }) => [hp, mp]);
+        expect(totals(visit.host)).toHaveLength(4);
+        for (const game of visit.seats.values()) {
+          expect(!!battlePrompt(game.console)).toBe(true);
+          expect(totals(game)).toEqual(totals(visit.host));
+        }
+        const replay = await Visit.open(w.db, w.program, visit.host.hero);
+        for (const [slot, game] of visit.seats) {
+          const restored = replay.seats.get(slot);
+          if (!restored) throw Error("Missing seat");
+          expect(Buffer.compare(game.console.state(), restored.console.state())).toBe(0);
+        }
+      } finally {
+        setSystemTime();
+        await w.stop();
+      }
+    },
+    30000,
+  );
+}
+
+withParty(
+  "joint vote rejects stale and concurrent offers after a reconnect",
+  async () => {
+    const w = world();
+    try {
+      const { visit, players } = await jointVote(w, [1]);
+      // A reconnect even before the next tick cancels an accepted offer.
+      expect(visit.suspend([1])).toBe(true);
+      visit.reconnect(players[1].game);
+      for (let i = 0; i < 30; i++) visit.advance([]);
+      expect(visit.canSuspend([1])).toBe(true);
+      // Reopening without a single journaled press must offer again.
+      expect(visit.suspend([1])).toBe(true);
+      const host = w.connect(players[0]);
+      const other = w.connect(players[2]);
+      const offer = async (socket: typeof host) => {
+        const event = await socket.wait(
+          (e) =>
+            e.type === "roster" && !!e.visit[0]?.connected && !!e.visit[2]?.connected && !!e.continueTurn,
+        );
+        if (event?.type !== "roster" || !event.continueTurn) throw Error("No joint offer");
+        return event.continueTurn;
+      };
+      const stale = await offer(host);
+      const back = w.connect(players[1]);
+      await host.wait((e) => e.type === "roster" && !!e.visit[1]?.connected && !e.continueTurn);
+      await back.close();
+      const turn = await offer(host);
+      expect(turn).not.toBe(stale);
+      const refused = (socket: typeof host) =>
+        socket.wait((e) => e.type === "notice" && e.text.includes("changed"));
+      host.send({ type: "continue", turn: stale });
+      await refused(host);
+      host.send({ type: "continue", turn });
+      other.send({ type: "continue", turn });
+      await Promise.race([refused(host), refused(other)]);
+      await host.wait((e) => e.type === "roster" && !e.continueTurn);
+      await Promise.all([host.close(), other.close()]);
+    } finally {
+      setSystemTime();
+      await w.stop();
+    }
+  },
+  30000,
+);

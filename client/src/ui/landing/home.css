@@ -154,10 +154,11 @@
     font-size: min(5.2vmax, 9vmin);
   }
   .field {
+    /* The 16:9 picture must span the long edge, including rotated phones. */
     background:
       radial-gradient(ellipse 29% 26% at 82% 11%, black 42%, transparent),
       linear-gradient(black, transparent 30%, transparent 50%, black 78%),
-      url(/landing/party.jpg) 59% 42% / auto 115% no-repeat;
+      url(/landing/party.jpg) 59% 42% / auto max(115%, 56.25dvmax) no-repeat;
   }
   .field .status {
     top: 14%;

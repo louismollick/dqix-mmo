@@ -331,6 +331,7 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, card
   const overlays = (
     <>
       {hud &&
+        !hidden &&
         plates.map(({ id, x, y }) => {
           const player = roster?.nearby.find((p) => p.id === id);
           if (!player) return null;

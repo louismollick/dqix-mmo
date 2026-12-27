@@ -62,7 +62,7 @@ function pan(d: Uint32Array, hero: number, offset: Point) {
 
 // The game's sprite used an earlier camera and whole screen pixels.
 // Project the displayed head again, retaining subpixel movement.
-function anchor(d: Uint32Array, hero: number, { body, height, sprite }: NonNullable<Walk["prompt"]>) {
+function head(d: Uint32Array, hero: number, body: number, height: number) {
   const { x, y, z } = position(d, body + 48);
   const view = (column: number) => {
     const at = hero + 17 + column;
@@ -73,8 +73,26 @@ function anchor(d: Uint32Array, hero: number, { body, height, sprite }: NonNulla
   };
   const depth = -view(2);
   if (depth <= 0) return;
-  d[sprite + 1] = Math.round(116 * 4096 + (128 * view(0) * ((d[hero + 1] ?? 0) | 0)) / depth);
-  d[sprite + 2] = Math.round(96 * 4096 - (96 * view(1) * ((d[hero + 6] ?? 0) | 0)) / depth);
+  return {
+    x: 128 + (128 * view(0) * ((d[hero + 1] ?? 0) | 0)) / depth / 4096,
+    y: 96 - (96 * view(1) * ((d[hero + 6] ?? 0) | 0)) / depth / 4096,
+  };
+}
+
+function anchor(d: Uint32Array, hero: number, { body, height, sprite }: NonNullable<Walk["prompt"]>) {
+  const point = head(d, hero, body, height);
+  if (!point) return;
+  d[sprite + 1] = Math.round((point.x - 12) * 4096);
+  d[sprite + 2] = Math.round(point.y * 4096);
+}
+
+export function visitorHeads(d: Uint32Array, visitors: Record<number, string>) {
+  return actors(d).flatMap(({ key, at }) => {
+    const id = key && visitors[key];
+    // Use this body's displayed camera and the party interaction icon height.
+    const point = id && head(d, at, at, 0x1800);
+    return id && point ? [{ id, ...point }] : [];
+  });
 }
 
 // A different instance, cut or teleport must never interpolate. Use the

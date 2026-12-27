@@ -58,7 +58,7 @@ async function fight(p: Player) {
 }
 
 export async function visit(s: Preview, a: Player, b: Player) {
-  const { host, guest, guestCard } = await meet(s, a, b);
+  const { host, guest, guestCard, hostCard } = await meet(s, a, b);
   await guestCard.click();
   await a.page.getByRole("button", { name: "Invite" }).click();
   await b.page.getByRole("button", { name: "Accept" }).click();
@@ -69,6 +69,7 @@ export async function visit(s: Preview, a: Player, b: Player) {
   const onGuest = b.vitals().getByText(host, { exact: true });
   await onHost.waitFor();
   await onGuest.waitFor();
+  await Promise.all([guestCard.waitFor(), hostCard.waitFor()]);
 
   // An encounter can end before both players choose. Require both commands
   // in the same battle, never one turn from each of two different battles.

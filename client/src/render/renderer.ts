@@ -19,6 +19,7 @@ import type { Scene } from "@dqix/wire/picture";
 import type { DisplayGhost, Update } from "@dqix/wire/stream";
 import type { BattleWindows } from "../game/battle-menu.ts";
 import type { Speech } from "../game/dialogue.ts";
+import { visitorHeads } from "../game/field.ts";
 import { readerLines } from "../game/reader-text";
 import type { Dictionary } from "../language";
 import { Composer, type Screen, Screens } from "./compose.ts";
@@ -111,16 +112,33 @@ export class Renderer {
     this.bareSince = 0;
   }
 
-  nameplates(labels: Scene["ghosts"]) {
+  nameplates(labels: Scene["ghosts"], visitors?: Scene["visitors"]) {
     const plan = this.displayed;
     const { width, height } = this.size;
-    if (!plan || !labels || !width || !height) return [];
-    return this.ghosts.flatMap((model, i) => {
-      const id = labels[i];
+    if (!plan || !width || !height) return [];
+    const plates = this.ghosts.flatMap((model, i) => {
+      const id = labels?.[i];
       if (!id) return [];
       const point = nameplate(model.polygons, plan, width, height);
       return point ? [{ id, ...point }] : [];
     });
+    const drawing = this.showing === this.geometry ? this.drawing?.drawing : this.walkCommands;
+    const main = plan.pieces.find((p) => p.from === "main");
+    if (visitors && drawing && main && this.showHud && !this.speech && !this.fieldMenu) {
+      const { part, to } = main;
+      const { x, y, zoom } = fit(plan, width, height);
+      for (const point of visitorHeads(drawing, visitors)) {
+        const u = (point.x - part.x) / part.w,
+          v = (point.y - part.y) / part.h;
+        if (u < 0 || u >= 1 || v < 0 || v >= 1) continue;
+        plates.push({
+          id: point.id,
+          x: Math.round(x + zoom * (to.x + u * to.w)) / width,
+          y: Math.round(y + zoom * (to.y + v * to.h)) / height,
+        });
+      }
+    }
+    return plates;
   }
 
   readerText() {

@@ -166,6 +166,7 @@ export class Online {
     const game = [...group.seats.values()].find((g) => g.hero === hero);
     if (!game) throw new Error("Missing seat");
     this.#turns.delete(group);
+    group.reconnect(game);
     socket.data.visit = group;
     return game;
   }
