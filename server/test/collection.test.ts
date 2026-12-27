@@ -33,6 +33,23 @@ function save(...maps: Buffer[]) {
   return b;
 }
 
+test("accolades use the Hero's sex after standby members and cap edited saves", () => {
+  const b = save();
+  b[7572] = 1;
+  const hero = 136 + 572;
+  for (const [appearance, total] of [
+    [2, 412],
+    [3, 413],
+  ] as const) {
+    b[hero + 372] = appearance;
+    b.fill(0, 15964, 16024);
+    b[15964] = 4;
+    expect(readCollection(b, 0)?.tallies.accolades).toEqual({ have: 1, total });
+    b.fill(255, 15964, 16024);
+    expect(readCollection(b, 0)?.tallies.accolades).toEqual({ have: total, total });
+  }
+});
+
 test("only an earlier unnamed map earns discovery, and a duplicate clear counts once", () => {
   const db = openDatabase(":memory:");
   try {

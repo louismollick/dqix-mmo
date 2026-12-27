@@ -16,17 +16,15 @@ import { resumeSlot, summarize } from "./save.ts";
 /**
  * Each list's size: the compendium's ranges (item.md), the 307 monsters of
  * the list (its 308th word is unused), the 470 recipes (recipe.gp2), the 184
- * quests offered (questorder3.bin), the 442 accolades one Hero can earn
- * (ttldata, per sex), the 13 legacy bosses and the 12 vocations past
- * Guardian.
+ * quests offered (questorder3.bin), the 13 legacy bosses and the 12
+ * vocations past Guardian. Accolades depend on the Hero.
  */
-const TOTALS: Record<Category, number> = {
+const TOTALS = {
   bestiary: 307,
   items: 232,
   wardrobe: 944,
   alchemy: 470,
   quests: 184,
-  accolades: 442,
   legacy: 13,
   vocations: 12,
 };
@@ -67,7 +65,10 @@ export function readCollection(save: Uint8Array, o = resumeSlot(save)): Collecti
     if (save[hero + 2 + voc] === 99 || (save[hero + 15 + voc] ?? 0) > 0) mastered.push(voc);
 
   const records = v.getUint32(o + RECORDS + 0x0c, true);
-  const tally = (k: Category, have: number): Tally => ({ have: Math.min(have, TOTALS[k]), total: TOTALS[k] });
+  // Of 444 accolades, each Hero gets one of 29 endings and misses two alternate forms.
+  // Gear restricted to the other sex rules out one more for women and two for men.
+  const totals = { ...TOTALS, accolades: bit(hero + 372, 0) ? 413 : 412 };
+  const tally = (k: Category, have: number): Tally => ({ have: Math.min(have, totals[k]), total: totals[k] });
   const maps = mapRecords(save, o).flatMap((r) => readMap(r) ?? []);
 
   const c: Omit<Collection, "titles"> = {
