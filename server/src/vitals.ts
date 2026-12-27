@@ -38,15 +38,18 @@ export function readVitals(
   // PositionPartyMemberPanels expands the panel taking commands. The selected ID alone
   // would leave the cursor on the last member through the attacks and results.
   const hero = heroSlot(view);
+  const panels: number[] = [];
   let choosing = -1;
   let mask = 0;
-  if (battle && !talking) {
+  if (battle) {
+    const phase = word(battle + 0xea8);
     // The original command panels mark remote Heroes as waiting until
     // their input arrives. Only show this after our own seat has finished.
     const done = (id: number) => word(battle + 0x54f4 + 4 * id);
     const setup =
       receiveParty &&
-      word(battle + 0xea8) === 7 &&
+      !talking &&
+      phase === 7 &&
       word(battle + 0xeac) === 4 &&
       hero < 4 &&
       done(hero) &&
@@ -55,7 +58,10 @@ export function readVitals(
     for (let i = 0; i < 4; i++) {
       const panel = battle + 0x3760 + 0x958 + i * 0x448;
       const id = word(panel + 0x4c);
-      if (byte(panel + 0x24) & 4) choosing = id;
+      // Resolution writes the whole turn at once. Through the action load
+      // and playback, DrawBattleUI uses the panels updated by each effect.
+      if (id < 4 && (phase === 17 || phase === 19 || phase === 8)) panels[id] = panel;
+      if (!talking && byte(panel + 0x24) & 4) choosing = id;
       if (id < 4 && participants & (1 << id) && !byte(panel + 0x87) && !done(id)) mask |= 1 << id;
     }
   }
@@ -85,8 +91,9 @@ export function readVitals(
 
     // Field totals wait for the battle to end. A nonzero battle maximum marks live stats.
     const live = battle && half(at + 0x98) > 0;
-    const current = at + (live ? 0x94 : 0x1c);
-    const maximum = at + (live ? 0x98 : 0x6c);
+    const panel = panels[id];
+    const current = panel ? panel + 0xc : at + (live ? 0x94 : 0x1c);
+    const maximum = panel ? panel + 8 : at + (live ? 0x98 : 0x6c);
     const hp = half(current);
     const mp = half(current + 2);
     const hpMax = half(maximum);

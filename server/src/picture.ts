@@ -12,12 +12,18 @@ const OVERLAYS = 0x01ffd364;
 /** The game's Zone3D: the place's number, and at 8 a pointer to its map, whose name starts at 5. */
 const ZONE = 0x020fb3f0;
 
+// isOpen remains set through the final draw, after the typing state resets.
+function openMessage(view: DataView) {
+  const window = view.getUint32(0x0210781c, true);
+  return window >= 0x02000000 && window + 0x1e30 <= 0x02400000 && view.getUint32(window + 0x998, true)
+    ? window
+    : 0;
+}
+
 // Read the page prepared by ConvertTextToMessageGlyphs. The browser needs
 // the whole page to match a local translation before the first letter appears.
-export function dialogueGlyphs(view: DataView) {
-  const window = view.getUint32(0x0210781c, true);
-  // isOpen remains set through the final draw, after the typing state resets.
-  if (window < 0x02000000 || window + 0x1e30 > 0x02400000 || !view.getUint32(window + 0x998, true)) return;
+export function dialogueGlyphs(view: DataView, window = openMessage(view)) {
+  if (!window) return;
   const codes = view.getUint32(window + 0x4c, true);
   const count = view.getUint32(window + 0x6c, true);
   if (codes < 0x02000000 || count > 320 || codes + 2 * count > 0x02400000) return;
@@ -90,10 +96,13 @@ function sceneOf(
   dialogue?: Dialogue,
 ): Scene {
   const { memory, view, game } = console;
+  const window = openMessage(view);
+  // Keep the field HUD hidden through the last line without delaying game controls.
+  if (window && !vitals?.battle) vitals = null;
   // A fresh connection inside dialogue has never seen the party panel.
   const hidden = !vitals && readVitals(console, true);
   const english = view.getUint32(game.gInput.value + 28, true) === 1;
-  const glyphs = !dialogue && english && dialogueGlyphs(view);
+  const glyphs = !dialogue && english && dialogueGlyphs(view, window);
   const mapHero = heroSlot(view);
   const map = view.getUint32(ZONE + 8, true);
   const menu = game.field_root() !== 0;

@@ -3,6 +3,25 @@ import { progress } from "../../server/test/action-replay.ts";
 import { Session } from "./session.ts";
 
 const { a, b, x, up, down, left, right } = BUTTONS;
+// Enter through the worker so the random presses reach its local selectors too.
+export const wideStarts: Record<string, number[]> = {
+  inn: [a, a, a, a, a],
+  confession: [a, a, a],
+  divination: [a, down],
+  deposit: [a, a, a, a, a],
+  withdraw: [a, a, a, a, down, a],
+  sell: [down, a, a, a, a, a],
+  weapon: [a, a, down, down, down, down, down, a],
+  alchemy: [a, a, a, up, a],
+  lineup: [x, right, up, a, down, a, right],
+  cast: [x, right, a, a, down, a],
+  use: [x, a, a, down, a, down, a, a],
+  zoom: [x, right, a, a, a],
+  flee: [down, down],
+  grottoFight: [],
+  level: [],
+  loss: [],
+};
 type Step = { key: number; down: number; gap: number } | "restart" | "reconnect";
 
 function opens(c: Console, delay = 0) {
@@ -51,7 +70,7 @@ function sequence(seed: number) {
   }
   return steps;
 }
-export async function mash(c: Console, seed: number, rtt = 112, jitter = 12) {
+export async function mash(c: Console, seed: number, rtt = 112, jitter = 12, prefix: number[] = []) {
   const steps = sequence(seed);
   async function play(path: Step[]) {
     const s = new Session(),
@@ -59,6 +78,8 @@ export async function mash(c: Console, seed: number, rtt = 112, jitter = 12) {
     try {
       await s.start(c, () => Math.max(0, rtt / 2 + noise(2 * jitter + 1) - jitter));
       await s.run(80);
+      for (const key of prefix) await s.tap(key, 3, key === a ? 184 : 38);
+      if (prefix.length) s.check();
       for (const step of path) {
         if (typeof step === "string") await s.attach(step === "restart");
         else await s.tap(step.key, step.down, step.gap);
@@ -80,7 +101,8 @@ export async function mash(c: Console, seed: number, rtt = 112, jitter = 12) {
         (s.ready && !s.screen?.dialogue) ||
         s.screen?.partyCommand ||
         (s.screen?.dialogue && s.c.answer?.id && answer !== s.c.answer.id);
-      for (let i = 0; i < 8 && !acted(); i++) {
+      // A full boss turn or the alchemy animation can take over 1,000 ticks.
+      for (let i = 0; i < 32 && !acted(); i++) {
         await s.tap(b, 3, 75);
         await settle();
       }
