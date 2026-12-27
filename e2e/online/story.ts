@@ -21,6 +21,7 @@ function wait(c: Console, n: number, buttons = 0) {
 }
 
 type Route = { keys: number[]; pause: number };
+type Approach = "talk" | "trigger" | "exit" | "walk" | "interact";
 type Start = { state: Uint8Array; id: number };
 
 function sceneId(c: Console) {
@@ -33,7 +34,7 @@ function sceneId(c: Console) {
 function find(c: Console, movie: Input[]) {
   const map = place(c),
     initial = c.state();
-  const routes: { talk?: Route; exit?: Route; walk?: Route; scene?: Start; battle?: Start } = {};
+  const routes: Partial<Record<Approach, Route>> & { scene?: Start; battle?: Start } = {};
   function tryPath(path: number[]) {
     c.restore(initial);
     const reader = new Conversation("story");
@@ -41,6 +42,7 @@ function find(c: Console, movie: Input[]) {
     for (let i = 0; i < path.length + 720; i++) {
       const buttons = lost ? 0 : path[i];
       if (buttons === undefined) {
+        if (path.length === 4 && path[0] === a) routes.interact = { keys: path, pause: 55 };
         if (path.length > 4 && path.some((k) => k & (up | down | left | right)))
           routes.walk = { keys: path, pause: 55 };
         return;
@@ -55,11 +57,12 @@ function find(c: Console, movie: Input[]) {
       if (readVitals(c, true)?.battle) continue;
       const script = sceneId(c);
       if (script && !routes.scene) routes.scene = { state: c.state(), id: script };
-      const next = reader.show(c, i)?.waiting
-        ? "talk"
-        : c.game.party_field_ready() && place(c) !== map
-          ? "exit"
-          : undefined;
+      let next: Approach | undefined;
+      if (reader.show(c, i)?.waiting) {
+        // Count a walking trigger separately. An A interaction may also be
+        // a sign or a chest, so this is not a count of individual NPCs.
+        next = path.slice(Math.max(0, lost - 6), lost).some((mask) => mask & a) ? "talk" : "trigger";
+      } else if (c.game.party_field_ready() && place(c) !== map) next = "exit";
       if (next) {
         if (lost < (routes[next]?.keys.length ?? Infinity))
           routes[next] = { keys: path.slice(0, lost), pause: i + 1 - lost };
@@ -81,10 +84,15 @@ function find(c: Console, movie: Input[]) {
     path.push(mask, mask);
   }
   tryPath(path);
+  // A nearby target can be out of range by the first longer stride.
+  if (!routes.talk) {
+    for (const key of directions)
+      tryPath(Array.from({ length: 72 }, (_, i) => key | (i % 12 >= 2 && i % 12 < 5 ? a : 0)));
+  }
   return routes;
 }
 
-async function play(c: Console, route: Route | undefined, rtt: number) {
+async function play(c: Console, rtt: number, route?: Route, name?: Approach) {
   const s = new Session();
   try {
     await s.start(c, () => rtt / 2);
@@ -119,7 +127,11 @@ async function play(c: Console, route: Route | undefined, rtt: number) {
     compareProgress(raw, s.c);
     assert.deepEqual(decision(raw), decision(s.c), "Different prompt");
     const result = place(s.c);
-    if (route && decision(raw).waiting) assert(s.screen?.dialogue, "Missing dialogue");
+    if (name === "talk" || name === "trigger") {
+      assert(decision(raw).page, "Original missed dialogue");
+      assert(s.screen?.dialogue, "Missing dialogue");
+    }
+    if (name === "exit") assert.notEqual(result, place(c), "No map change");
     // A long event can lead straight into a boss battle. Some prompts
     // repeat the question indefinitely on Cancel. Confirm on a repeat.
     let choices = 0;
@@ -132,14 +144,14 @@ async function play(c: Console, route: Route | undefined, rtt: number) {
     }
     if (s.screen?.partyCommand) {
       await checkBattle(s);
-      return result;
+      return `${result}/battle`;
     }
     if (!s.ready || s.screen?.dialogue)
       throw Error(`No return to field (original ready=${!!raw.game.party_field_ready()})`);
     await checkField(s);
     return result;
   } catch (error) {
-    throw Error(`${error} ${s.status}`);
+    throw Error(`${error} ${s.status} approach=${route?.keys.length ?? 0} pause=${route?.pause ?? 0}`);
   } finally {
     s.game?.db.close();
   }
@@ -233,7 +245,7 @@ export async function story(
   for (const file of files) {
     const frame = parseInt(file, 10);
     const report: string[] = [];
-    async function run(label: string, task: () => Promise<number>) {
+    async function run(label: string, task: () => Promise<number | string>) {
       if (routeName && routeName !== "events" && routeName !== "field" && routeName !== label) return;
       attempts++;
       try {
@@ -250,14 +262,14 @@ export async function story(
       wait(raw, 24 + arrival(rtt));
       const routes = find(raw, movie.slice(frame, frame + 360));
       if (!events) {
-        await run("menu", () => play(c, undefined, rtt));
+        await run("menu", () => play(c, rtt));
         for (const seed of [frame * 4, frame * 4 + 1])
           await run(String(seed), async () => (await mash(c, seed, rtt, jitter)).ticks);
-        for (const name of ["talk", "exit"] as const) {
+        const interaction = routes.talk ? "talk" : routes.trigger ? "trigger" : "interact";
+        for (const name of [interaction, routes.exit ? "exit" : "walk"] as const) {
           const route = routes[name];
-          if (route) await run(name, () => play(c, route, rtt));
+          if (route) await run(name, () => play(c, rtt, route, name));
         }
-        if (!routes.exit && routes.walk) await run("walk", () => play(c, routes.walk, rtt));
       }
       if (!routeName || events) {
         const next = Number.parseInt(all[all.indexOf(file) + 1] ?? "", 10) || movie.length;

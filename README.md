@@ -82,7 +82,11 @@ The default compares scripted routes against a copy playing with buttons, then t
 
 `--network` checks a five-second delay spike, silent sockets, waking from sleep, two reconnects with a lost receipt, a restart between purchase and publication and a lost battle order at 112 ms round trip. It also checks that a minute of silence during character creation preserves the draft. The socket tests cover takeover in a second tab.
 
-With `DQIX_STORY_SAVES` and `DQIX_MOVIE_INPUT` set, `--story` runs separately from the short check. It tries X and two seeded sequences per Quick Save. It looks for a dialogue and an exit in eight directions and along the recorded walk, then replays the shortest successful approaches through the worker. An exit means a change of map, including stairs. A walk without a crossing is reported separately. It also starts online sessions during events and at battle prompts actually reached with the recorded controls or probes. The recording can diverge after a Quick Save, so a missing event or battle is not counted. Use `--part 0/4` through `--part 3/4` in separate processes to split the library. Reproduce a failure with `--frame` and the original frame number. Narrow it to `--route field`, `--route events`, or one printed route name or seed.
+With `DQIX_STORY_SAVES` and `DQIX_MOVIE_INPUT` set, `--story` tries X and two seeded sequences per Quick Save. It looks for dialogue and an exit in eight directions and along the recorded walk, then replays the shortest successful approaches it found through the worker. Use `--part 0/4` through `--part 3/4` in separate processes to split the library. Reproduce a failure with `--frame` and the original frame number. Narrow it to `--route field`, `--route events`, or one printed route name or seed.
+
+- `talk` means dialogue after A, which may include checking an object. `trigger` means dialogue while walking. `interact` is an A attempt when no dialogue was found.
+- `exit` means a map change, including stairs. `walk` is a fallback walk. Field routes finish by checking X, or the cursor if the story led into battle (`/battle`).
+- `scene-…` and `battle` mark separate sessions started inside an event or at a battle prompt. The recorded controls can diverge after a Quick Save. Only events and battles actually reached count.
 
 ### Replay and save checks
 
