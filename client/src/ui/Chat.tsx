@@ -15,6 +15,7 @@ import { Vitals } from "./Vitals";
 type Props = {
   hero: string;
   compact: boolean;
+  hidden: boolean;
   hud: Extract<ToPage, { type: "layout" }> | undefined;
   cardRef: React.RefObject<HTMLDivElement | null>;
   asking: boolean;
@@ -91,7 +92,7 @@ function ChatLine({
   );
 }
 
-export function Chat({ hero, send, subscribe, compact, asking, hud, cardRef }: Props) {
+export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, cardRef }: Props) {
   const [plates, setPlates] = useState<Extract<ChatEvent, { type: "plates" }>["plates"]>([]);
   const [card, setCard] = useState<Card>();
   const pendingCard = useRef<Pick<Card, "id" | "at"> | null>(null);
@@ -345,7 +346,14 @@ export function Chat({ hero, send, subscribe, compact, asking, hud, cardRef }: P
             </button>
           );
         })}
-      {hud && <Vitals party={hud.party} windows={hud.windows} onHero={(e) => inspect(you, e)} />}
+      {hud && (
+        <Vitals
+          waitingLabel={hud.waitingLabel}
+          party={hud.party}
+          windows={hud.windows}
+          onHero={(e) => inspect(you, e)}
+        />
+      )}
       {!compact && hud?.map && (
         <div
           className={`absolute top-[calc(var(--map-size)+36px)] right-2 flex max-h-[28%] flex-col items-end overflow-auto font-bold text-sm ${OVER_GAME}`}
@@ -366,6 +374,7 @@ export function Chat({ hero, send, subscribe, compact, asking, hud, cardRef }: P
       {card && !asking && showCard(card)}
     </>
   );
+  if (hidden && !open && !expanded) return null;
   if (!touch && compact && !open && !expanded) {
     return (
       <>
@@ -392,7 +401,7 @@ export function Chat({ hero, send, subscribe, compact, asking, hud, cardRef }: P
     return (
       <>
         {overlays}
-        <div className="chat touch-chat pointer-events-none absolute top-2 left-[calc(min(clamp(176px,13vw,260px),var(--hud-side,260px))+16px)] z-[16] flex flex-col gap-1">
+        <div className="chat pointer-events-none absolute top-2 left-[calc(min(clamp(176px,13vw,260px),var(--hud-side,260px))+16px)] z-[16] flex flex-col gap-1">
           <div className="flex">
             <button
               type="button"

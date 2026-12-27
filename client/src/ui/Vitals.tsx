@@ -7,13 +7,14 @@ import { Sword } from "./Sword.tsx";
 type Props = {
   party: PartyVitals | null;
   hidden?: boolean;
+  waitingLabel: string | undefined;
   onHero?: (e: React.MouseEvent) => void;
   /** Game windows relative to the game page, in CSS pixels before phone rotation. */
   windows?: readonly Rect[];
 };
 
 /** Enhanced party status, above the canvas and clear of the game's own windows. */
-export function Vitals({ party, hidden, windows, onHero }: Props) {
+export function Vitals({ party, hidden, windows, onHero, waitingLabel }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [covered, setCovered] = useState(false);
   useLayoutEffect(() => {
@@ -49,7 +50,11 @@ export function Vitals({ party, hidden, windows, onHero }: Props) {
               ) : (
                 <span className="truncate">{m.name}</span>
               )}
-              <span className="ml-auto pl-2 whitespace-nowrap text-grey">Lv {m.level}</span>
+              {party.waiting && (party.waiting.mask & (1 << m.id)) !== 0 ? (
+                <span className="ml-auto pl-2 whitespace-nowrap text-gold">{waitingLabel}</span>
+              ) : (
+                <span className="ml-auto pl-2 whitespace-nowrap text-grey">Lv {m.level}</span>
+              )}
             </div>
             <div className="grid grid-cols-2 gap-x-2.5 text-[0.93em] font-bold">
               <div>

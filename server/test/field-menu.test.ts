@@ -20,7 +20,7 @@ import {
   submitMenu,
 } from "../src/menu.ts";
 import { MenuChannel } from "../src/menu-channel.ts";
-import { canJoin } from "../src/online.ts";
+import { canJoin, idleGuestMenu } from "../src/online.ts";
 import { Outfits } from "../src/outfits.ts";
 import { Party } from "../src/party.ts";
 import { shownBy } from "../src/picture.ts";
@@ -810,6 +810,8 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       const cast = submitMenu({ kind: "cast", member: hero.id, action: spell.id, target: hero.id });
       group.advance([idle, openMenu]);
       for (let i = 0; i < 60 && !guest.console.fieldMenu?.ready; i++) group.advance([idle, idle]);
+      expect(guest.console.game.party_field_ready()).toBe(0);
+      expect(idleGuestMenu(guest)).toBeTrue();
       const beforeLook = [host.console.state(), guest.console.state()];
       const picture = await new Outfits().request(
         guest,
@@ -855,6 +857,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       request("held", cast.menu);
       tick();
       expect(c.fieldMenu?.waiting).toBe(1);
+      expect(idleGuestMenu(seat)).toBeFalse();
       request("blocked", cast.menu, revision);
       expect(events.at(-1)).toMatchObject({ reason: "busy" });
       expect(seat.receipts.find("blocked")).toBeUndefined();
@@ -874,6 +877,14 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
         if (!seat) throw Error("Missing seat");
         expect(Buffer.compare(player.console.state(), seat.console.state())).toBe(0);
       }
+      request("reopen", { kind: "openMenu" });
+      for (let i = 0; i < 60 && !c.fieldMenu?.ready; i++) tick();
+      expect(idleGuestMenu(seat)).toBeTrue();
+      resumed.leave(1);
+      expect(c.fieldMenu).toBeNull();
+      const home = await Game.open(accounts.db, program, seat.hero, null);
+      expect(Buffer.compare(home.console.state(), c.state())).toBe(0);
+      expect(readMenu(home.console)?.members.find((m) => m.hero)?.mp).toBe(hero.mp - spell.cost);
     } finally {
       accounts.db.close();
     }
