@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Accounts, openDatabase } from "../src/accounts.ts";
 import { battlePrompt, type Command, flee, submitTurn } from "../src/battle.ts";
-import { BUTTONS, Console, loadProgram, type Program } from "../src/console.ts";
+import { BUTTONS, Console, type Language, loadProgram, type Program } from "../src/console.ts";
 import { Game } from "../src/game.ts";
 import { SLOT } from "../src/save.ts";
 import { bootTime, referenceMovie } from "./replay.ts";
@@ -24,17 +24,17 @@ function press(c: Console, ...keys: number[]) {
     hold(c, 1);
   }
 }
-function field(program: Program, save: Buffer) {
-  const c = new Console(program, { save, bootTime });
+function field(program: Program, save: Buffer, language: Language = 1) {
+  const c = new Console(program, { save, bootTime, language });
   for (let i = 0; i < 2400 && !c.game.party_ready(0); i++) c.frame({ buttons: i % 24 < 4 ? a : 0 });
   expect(c.game.party_ready(0)).toBe(1);
   return c;
 }
 // Bring the reference party to the recorded encounter, retaining its
 // spells, skills, tactics, duplicate held items and nontrivial order.
-function encounter(program: Program, setup?: (c: Console) => void) {
+function encounter(program: Program, setup?: (c: Console) => void, seed = 1, language: Language = 1) {
   const original = readFileSync(DQIX_BASE_SAVE);
-  const start = field(program, original);
+  const start = field(program, original, language);
   hold(start, 60);
   const portable = start.portable(original);
   if (!portable) throw Error("Missing field save");
@@ -44,10 +44,10 @@ function encounter(program: Program, setup?: (c: Console) => void) {
   route.copy(slot, 11476, 11476, 11478);
   route.copy(slot, 27104, 27104, 27120);
   slot.writeUInt32LE(Bun.hash.crc32(slot.subarray(136, 28644)), 132);
-  const c = field(program, save);
+  const c = field(program, save, language);
   hold(c, 50);
-  c.view.setBigUint64(0x02108ddc, 1n, true);
-  c.view.setUint32(0x020eef30, 1, true);
+  c.view.setBigUint64(0x02108ddc, BigInt(seed), true);
+  c.view.setUint32(0x020eef30, seed, true);
   const manager = word(c, state) + 0x3718;
   const scene = () => word(c, word(c, manager) + 0x6ac);
   for (let i = 0; i < 750 && !scene(); i++) hold(c, 1, up | right);
@@ -137,6 +137,30 @@ withBattle(
     } finally {
       db.close();
     }
+  },
+  60000,
+);
+
+withBattle(
+  "enemy names are inflected and a changed target invalidates the plan",
+  () => {
+    const { c } = encounter(loadProgram(DQIX_ROM, ""), undefined, 2, 3);
+    const p = prompt(c);
+    expect(p.enemies).toHaveLength(1);
+    const enemy = p.enemies[0];
+    if (!enemy) throw Error("Missing enemy");
+    for (const name of [enemy.name, enemy.plural]) {
+      expect(name.length).toBeGreaterThan(0);
+      expect(name).not.toContain("[");
+    }
+    const commands = p.order.map((member): Command => ({ member, kind: "attack" }));
+    expect("input" in submitTurn(c, { revision: p.revision, commands })).toBeTrue();
+    // Same slot and count, different monster.
+    const monster = word(c, object(c, enemy.id) + 0x144);
+    c.view.setUint16(monster + 8, enemy.monster + 1, true);
+    const changed = c.state();
+    expect(submitTurn(c, { revision: p.revision, commands })).toEqual({ reason: "stale" });
+    expect(Buffer.compare(c.state(), changed)).toBe(0);
   },
   60000,
 );

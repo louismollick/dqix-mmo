@@ -42,6 +42,7 @@ const gear = [
   "accessory",
 ] as const;
 const state = 0x020f33d8;
+const enemySize = 268;
 
 function scope(range: number, window: number) {
   if (window === 14) return (range & 15) === 4 ? "group" : "enemy";
@@ -68,34 +69,22 @@ function read(c: Console, offer: number) {
   if (!vitals?.battle) return;
   // Only the native target list is selectable. The game has already
   // excluded hidden and dead combatants and assigned letter suffixes.
-  const enemies: {
-    id: number;
-    slot: number;
-    group: number;
-    monster: number;
-    name: string;
-    plural: string;
-  }[] = [];
   const text = (at: number) => {
-    const bytes = m.subarray(at, at + 64);
+    const bytes = m.subarray(at, at + 128);
     const end = bytes.indexOf(0);
     return end < 0 ? "" : latin1(bytes.subarray(0, end));
   };
-  for (let slot = 0; slot < word(offer + 12); slot++) {
-    const id = word(ui + 0x1d3c + slot * 4);
-    if (id < 192 || id >= 200) return;
-    const obj = word(state + 8 + id * 4);
-    if (!obj) return;
-    const data = word(obj + 0x144);
-    enemies.push({
-      id,
+  const enemies = Array.from({ length: word(offer + 12) }, (_, slot) => {
+    const at = offer + 40 + slot * enemySize;
+    return {
+      id: word(at),
       slot,
-      group: word(ui + 0x1d1c + slot * 4),
-      monster: half(data + 8),
-      name: text(obj + 0x14c),
-      plural: text(word(data + 0x14)),
-    });
-  }
+      group: word(at + 4),
+      monster: word(at + 8),
+      name: text(at + 12),
+      plural: text(at + 140),
+    };
+  });
   const commands: (typeof openers)[number][] = [];
   for (let i = 0; i < 4; i++) {
     const kind = openers[word(offer + 16 + i * 4)];
@@ -103,7 +92,7 @@ function read(c: Console, offer: number) {
   }
   const own = m.subarray(ui + 0x70, ui + 0x74);
   const rows = Array.from({ length: word(offer + 36) }, (_, index) => {
-    const row = offer + 40 + index * 12;
+    const row = offer + 40 + 8 * enemySize + index * 12;
     const kind = kinds[byte(row + 5)];
     if (!kind) throw Error("Unknown battle command");
     const amount = half(row + 2);

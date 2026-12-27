@@ -15,7 +15,9 @@ extern "C" {
     Byte* FindPartyMemberPanel_ov000_02161318(void*, int);
     Byte* FindPanelActionData_ov000_02170cf8(void*, int);
     Byte* func_02053c6c(GameObject*);
-    void CopyPartyCommandMenuOrder_ov000_02174da4(void*, int*);
+    void* CopyPartyCommandMenuOrder_ov000_02174da4(int, void*);
+    Byte* GetEnemyByIndex_0200fea4(GameState*, int);
+    void ExpandInflectionTags_020e4864(const char*, char*, int, int, int, int);
     void ChoosePartyCommand(void*, int, int, int);
     int ChoosePanelCommand(void*, int);
     bool PanelNeedsCommand(void*);
@@ -49,14 +51,20 @@ struct Row {
     Byte member, command, index, range, window, mask, disabled, gold;
 };
 static_assert(sizeof(Row) == 12);
+struct Enemy {
+    int id, group, monster;
+    char name[128], plural[128];
+};
+static_assert(sizeof(Enemy) == 268);
 struct Offer {
     unsigned generation;
     Byte* ui;
     Byte panels, single, lineUp, unwinnable;
     int enemies, order[4], canEscape, count;
+    Enemy targets[8];
     Row rows[4 * (3 + 66 + 147 + 16) + 5];
 };
-static_assert(__builtin_offsetof(Offer, rows) == 40);
+static_assert(__builtin_offsetof(Offer, targets) == 40);
 static Offer offer;
 // Four individual coups can lead to a separate choice after the game's
 // intro. Keep that vote in the console so a checkpoint includes it.
@@ -89,10 +97,23 @@ static Byte* scene() {
     return ui[0x1d68] < 8 && ui[0x1d60 + ui[0x1d68]] == 1 ? s : nullptr;
 }
 
+// A replacement or reorder can leave the number of targets unchanged.
+static bool sameTargets() {
+    for (int i = 0; i < offer.enemies; ++i) {
+        const Enemy& enemy = offer.targets[i];
+        if (enemy.id != word(offer.ui, 0x1d3c + 4 * i) ||
+            enemy.group != word(offer.ui, 0x1d1c + 4 * i)) return false;
+        auto* actor = GetEnemyByIndex_0200fea4(GameState::GetInstance(), enemy.id);
+        auto* data = actor ? pointer(actor, 0x144) : nullptr;
+        if (!data || enemy.monster != half(data, 8)) return false;
+    }
+    return true;
+}
+
 extern "C" Offer* battle_prompt() {
     if (!offer.ui) return nullptr;
     Byte* s = scene();
-    return s && s + 0x3760 == offer.ui ? &offer : nullptr;
+    return s && s + 0x3760 == offer.ui && sameTargets() ? &offer : nullptr;
 }
 
 static void targets(Row& row, Byte* panel, Byte* action) {
@@ -117,7 +138,7 @@ static void targets(Row& row, Byte* panel, Byte* action) {
 void OfferBattleCommands(void* menu, int panels, int enemies) {
     Byte* s = scene();
     if (!s || s + 0x3760 != menu || enemies < 1 || enemies > 8 || panels < 1 || panels > 4) return;
-    if (offer.ui == menu && offer.panels == panels && offer.enemies == enemies) return;
+    if (offer.ui == menu && offer.panels == panels && offer.enemies == enemies && sameTargets()) return;
     vote = -1;
     offer.ui = (Byte*)menu;
     ++offer.generation;
@@ -128,9 +149,25 @@ void OfferBattleCommands(void* menu, int panels, int enemies) {
     offer.unwinnable = offer.ui[0x1d78];
     offer.enemies = enemies;
     offer.count = 0;
-    CopyPartyCommandMenuOrder_ov000_02174da4(menu, offer.order);
+    CopyPartyCommandMenuOrder_ov000_02174da4((int)menu, offer.order);
     offer.canEscape = BattleAllowsEscape(pointer(s, 0x29c));
     auto* state = GameState::GetInstance();
+    // German nouns in the actor and monster records still contain adjective tags.
+    for (int i = 0; i < enemies; ++i) {
+        Enemy& enemy = offer.targets[i];
+        enemy.id = word(offer.ui, 0x1d3c + i * 4);
+        enemy.group = word(offer.ui, 0x1d1c + i * 4);
+        auto* actor = GetEnemyByIndex_0200fea4(state, enemy.id);
+        auto* data = actor ? pointer(actor, 0x144) : nullptr;
+        if (!data) {
+            ResetBattleOffer();
+            return;
+        }
+        enemy.monster = half(data, 8);
+        ExpandInflectionTags_020e4864((char*)actor + 0x14c, enemy.name, 1, 0, 0, 0);
+        auto* plural = (char*)pointer(data, 0x14);
+        ExpandInflectionTags_020e4864(plural ? plural : enemy.name, enemy.plural, 1, 0, 0, 0);
+    }
     int seen = 0, charged = 0;
     for (int i = 0; i < 4; ++i) {
         Byte member = offer.ui[0x70 + i];
