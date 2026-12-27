@@ -445,7 +445,10 @@ class Game {
       this.#list.show(this.#menu.ownsInput ? undefined : update.scene.list, update.input, update.frame);
       this.#renderer.listCursor = this.#list.cursor;
       if (this.#renderer.classic || this.#dialogue.ownsInput) this.#walk.reset();
-      else this.#walk.show(update, now, this.#menu.ownsInput);
+      else {
+        const correction = this.#walk.show(update, now, this.#menu.ownsInput);
+        if (correction) this.#renderer.previewWalk(correction);
+      }
       this.#renderer.show(update, this.#walk.holding);
       if (!update.frame) {
         this.#renderer.draw(false);

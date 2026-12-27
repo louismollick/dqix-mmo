@@ -243,6 +243,26 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     const at = update.scene.hero[0] + 48;
     expect(((resumed.drawing[at] ?? 0) | 0) - ((update.drawing[at] ?? 0) | 0)).toBeLessThan(-2 * STEP);
 
+    // Letting go under the menu settles the preview at the server pose
+    // before close. A direction held across the menu keeps its stride.
+    controls.change(32);
+    controls.beginMenu();
+    walk.show(update, 5 * FRAME_MS, true);
+    const frozen = { ...update, walk: undefined };
+    expect(walk.show(frozen, 6 * FRAME_MS, true)).toBeUndefined();
+    controls.change(0);
+    let x = (resumed.drawing[at] ?? 0) | 0;
+    for (let i = 7; i < 40; i++) {
+      const shown = walk.show(frozen, i * FRAME_MS, true);
+      if (!shown) break;
+      const next = (shown.drawing[at] ?? 0) | 0;
+      expect(next).toBeGreaterThanOrEqual(x);
+      expect(next).toBeLessThanOrEqual(update.walk.pose[0]);
+      x = next;
+    }
+    expect(x).toBe(update.walk.pose[0]);
+    controls.capture(false);
+
     // Dialogue submits a release while left remains physically down.
     // The final B must not bring the stance into the returning field.
     controls.change(32);
@@ -420,7 +440,8 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     });
     // The final case starts normally, then loses pictures for 20 ticks
     // with a late release in flight. Deliver the batch in order.
-    for (const [pressDelay, delay, stall] of [
+    for (const [pressDelay, delay, stall, resume] of [
+      [9, 9, 0, true],
       [6, 6, 0],
       [9, 9, 0],
       [10, 10, 0],
@@ -437,7 +458,16 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
         const now = f * FRAME_MS;
         if (f === press || f === 46 - delay) {
           const previous = controls.sent.buttons;
-          controls.submit(f === press ? 32 : 0);
+          // A direction held through dialogue is submitted before the
+          // first field picture arrives. Its receipt is still in flight.
+          if (resume && f === press) {
+            walk.reset();
+            controls.capture(true);
+            controls.change(34);
+            const direction = controls.capture(false);
+            if (direction !== 32) throw Error("Dialogue did not return left alone");
+            controls.submit(direction);
+          } else controls.submit(f === press ? 32 : 0);
           walk.input(previous, now);
         }
         if (f < 37 || f >= 37 + stall) {

@@ -30,6 +30,9 @@ export class HeldButtons {
     this.ignored = this.raw;
     this.capture(true);
   }
+  get directionHeld() {
+    return !!(this.raw & 240);
+  }
   get held() {
     return this.raw & ~this.ignored & ~this.blocked;
   }
