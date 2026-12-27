@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -31,6 +32,16 @@ const ac = new Accounts(db);
 const tokens = new Map<string, string>();
 const stats = { menus: 0, turns: 0, dialogue: 0, drops: 0, battles: 0, shared: 0 };
 let tick = 0;
+// Only shrink voluntary actions. Keep answering prompts and trying to regain
+// control, or removing every press during a battle would reproduce any stall.
+const actions = new Map<number, string>();
+let keep: Set<number> | undefined;
+function optional(slot: number, description: string) {
+  const key = tick * 4 + slot;
+  if (keep) return keep.has(key);
+  actions.set(key, description);
+  return true;
+}
 function random(n: number) {
   return (limit: number) => {
     n = (Math.imul(n, 1664525) + 1013904223) >>> 0;
@@ -169,10 +180,10 @@ class Seat {
     if (!ready(game)) return tap(skillListOpen(game.console) || !rand(5) ? b : a);
     if (rest) return;
     const roll = rand(16);
-    if (roll === 0 && menu)
+    if (roll === 0 && menu && optional(this.slot, "X"))
       return send({ type: "menu", id, revision: menu.revision, action: { kind: "openMenu" } });
     if (shop) return;
-    if (roll === 1) return tap(a);
+    if (roll === 1 && optional(this.slot, "A")) return tap(a);
     if (roll < 4) return;
     const [x, z] = position(game);
     const dx = x - anchor[0],
@@ -180,7 +191,10 @@ class Seat {
     const back =
       (Math.abs(dx) > 40000 ? (dx < 0 ? right : left) : 0) |
       (Math.abs(dz) > 40000 ? (dz < 0 ? down : up) : 0);
-    tap(back || directions[rand(8)] || left, 20 + rand(64));
+    const keys = back || directions[rand(8)] || left,
+      hold = 20 + rand(64);
+    if (optional(this.slot, `${keys}x${hold}`)) tap(keys, hold);
+    else this.next = Math.max(this.next, at + hold + 3);
   }
   input(visit: Visit, rest: boolean, anchor: readonly [number, number]) {
     if (this.offline) {
@@ -188,7 +202,10 @@ class Seat {
       this.connect(visit);
     }
     if (tick >= this.next) {
-      if (!rest && (!shop || tick > 120) && !this.rand(60)) {
+      this.rand = random(
+        Math.imul(seed + Math.floor(tick / 3600), 7919) + Math.imul(tick * 4 + this.slot, 2654435761),
+      );
+      if (!rest && (!shop || tick > 120) && !this.rand(60) && optional(this.slot, "drop")) {
         this.offline = tick + 30 + this.rand(180);
         stats.drops++;
         return;
@@ -206,7 +223,7 @@ class Seat {
 }
 
 async function run() {
-  let visit = Visit.start(await boot(0), await boot(1));
+  const visit = Visit.start(await boot(0), await boot(1));
   const host = visit.host.hero;
   const anchor = position(visit.host);
   for (let slot = 2; slot < count; slot++) {
@@ -215,164 +232,214 @@ async function run() {
     assert.equal(visit.join(guest), slot);
   }
   for (let i = 0; i < (shop ? 600 : 300); i++) visit.advance([]);
-  const seats = Array.from(visit.seats, ([slot, game]) => new Seat(game, slot, visit));
-  const frames = seats.map((s) => s.game.frame);
-  const balances = seats.map((s) => wallet(s.game));
-  let expected = 0;
-  const persisted = db.query<{ hero: string; frame: number; slot: number }, [string]>(
-    "SELECT hero,frame,slot FROM seats JOIN games USING(hero) WHERE host=?",
-  );
-  let lastReady = 0,
-    participants = 0;
-  let started = performance.now(),
-    max = 0;
-  const restart = Math.floor(length / 2);
-  for (; ; tick++) {
-    if (tick % 60 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
-    const now = performance.now();
-    if (tick % 3600 === 0)
-      for (const s of seats) s.rand = random(Math.imul(seed + tick / 3600, 7919) + s.slot);
-    const rest = tick >= length || tick - lastReady > 2000;
-    const inputs: Input[] = [];
-    for (const s of seats) {
-      const input = s.input(visit, rest, anchor);
-      if (!input) continue;
-      if (input.turn) stats.turns++;
-      if (input.menu === "open") stats.menus++;
-      if (input.dialogue) stats.dialogue++;
-      inputs[s.slot] = input;
-    }
-    visit.advance(inputs);
-    assert.equal(visit.seats.size, count);
-    const rows = persisted.all(host);
-    assert.equal(rows.length, count);
-    for (const { hero, frame, slot } of rows) {
-      const game = visit.seats.get(slot);
-      assert(game?.hero === hero && game.frame === frame);
-    }
-    let field = true;
-    for (const s of seats) {
-      const { game, slot } = s;
-      assert.equal(game.frame, (frames[slot] ?? 0) + tick + 1);
-      assert(visit.seats.get(slot) === game && game.console.receiveParty);
-      if (!s.offline) s.speech = publishPlayer(game, s.player, () => {})?.speech;
-      if (!ready(game) || s.offline || s.queue.length) field = false;
-      if (readVitals(game.console, true)?.battle) {
-        participants |= 1 << slot;
-        if (game.console.game.battle_choosing()) {
-          const word = (at: number) => game.console.view.getUint32(at, true);
-          const scene = word(word(word(0x020f33d8) + 0x3718) + 0x6ac);
-          expected |= game.console.view.getUint8(word(scene + 0x2a0) + 0x34);
+  let start = 0,
+    snapshot = db.serialize();
+  let next: number[] = [];
+  async function play(visit: Visit, until = Infinity) {
+    const db = visit.host.db;
+    tick = start;
+    const seats = Array.from(visit.seats, ([slot, game]) => new Seat(game, slot, visit));
+    for (const s of seats) s.next = next[s.slot] ?? s.next;
+    const frames = seats.map((s) => s.game.frame - start);
+    const balances = seats.map((s) => wallet(s.game));
+    let expected = 0;
+    const persisted = db.query<{ hero: string; frame: number; slot: number }, [string]>(
+      "SELECT hero,frame,slot FROM seats JOIN games USING(hero) WHERE host=?",
+    );
+    let lastReady = start,
+      participants = 0;
+    let started = performance.now(),
+      max = 0;
+    const restart = Math.floor(length / 2);
+    for (; ; tick++) {
+      if (tick % 60 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
+      const now = performance.now();
+      if (tick > until) return;
+      const rest = tick >= length || tick - lastReady > 2000;
+      const inputs: Input[] = [];
+      for (const s of seats) {
+        const input = s.input(visit, rest, anchor);
+        if (!input) continue;
+        if (input.turn) stats.turns++;
+        if (input.menu === "open") stats.menus++;
+        if (input.dialogue) stats.dialogue++;
+        inputs[s.slot] = input;
+      }
+      visit.advance(inputs);
+      assert.equal(visit.seats.size, count);
+      const rows = persisted.all(host);
+      assert.equal(rows.length, count);
+      for (const { hero, frame, slot } of rows) {
+        const game = visit.seats.get(slot);
+        assert(game?.hero === hero && game.frame === frame);
+      }
+      let field = true;
+      for (const s of seats) {
+        const { game, slot } = s;
+        assert.equal(game.frame, (frames[slot] ?? 0) + tick + 1);
+        assert(visit.seats.get(slot) === game && game.console.receiveParty);
+        if (!s.offline) s.speech = publishPlayer(game, s.player, () => {})?.speech;
+        if (!ready(game) || s.offline || s.queue.length) field = false;
+        if (readVitals(game.console, true)?.battle) {
+          participants |= 1 << slot;
+          if (game.console.game.battle_choosing()) {
+            const word = (at: number) => game.console.view.getUint32(at, true);
+            const scene = word(word(word(0x020f33d8) + 0x3718) + 0x6ac);
+            expected |= game.console.view.getUint8(word(scene + 0x2a0) + 0x34);
+          }
         }
       }
-    }
-    if (field) {
-      lastReady = tick;
-      assert.equal(expected & ~participants, 0, "Missing battle participant");
-      expected = 0;
-      for (const { slot, game } of seats) {
-        assert.equal(heroSlot(game.console.view), slot);
-        assert.equal(game.console.memory[0x020f8af9], count);
-        const previous = balances[slot];
-        assert(previous);
-        const after = wallet(game);
-        const buy = seats[slot]?.purchase;
-        if (buy && after.gold !== previous.gold) {
-          assert.equal(previous.gold, buy.gold);
-          assert.deepEqual(after, {
-            ...previous,
-            gold: previous.gold - buy.price,
-            items: [...previous.items, buy.item].sort(),
-          });
-        } else if (!(participants & (1 << slot))) assert.deepEqual(after, previous);
-        else assert(after.gold >= previous.gold && after.xp >= previous.xp);
-        balances[slot] = after;
+      if (field) {
+        lastReady = tick;
+        assert.equal(expected & ~participants, 0, "Missing battle participant");
+        expected = 0;
+        for (const { slot, game } of seats) {
+          assert.equal(heroSlot(game.console.view), slot);
+          assert.equal(game.console.memory[0x020f8af9], count);
+          const previous = balances[slot];
+          assert(previous);
+          const after = wallet(game);
+          const buy = seats[slot]?.purchase;
+          if (buy && after.gold !== previous.gold) {
+            assert.equal(previous.gold, buy.gold);
+            assert.deepEqual(after, {
+              ...previous,
+              gold: previous.gold - buy.price,
+              items: [...previous.items, buy.item].sort(),
+            });
+          } else if (!(participants & (1 << slot))) assert.deepEqual(after, previous);
+          else assert(after.gold >= previous.gold && after.xp >= previous.xp);
+          balances[slot] = after;
+        }
+        if (participants) {
+          stats.battles++;
+          if (participants === (1 << count) - 1) stats.shared++;
+          participants = 0;
+        }
+        if (tick >= length) {
+          if (shop) assert(seats[0]?.purchase && balances[0]?.gold !== seats[0].purchase.gold, "No purchase");
+          break;
+        }
       }
-      if (participants) {
-        stats.battles++;
-        if (participants === (1 << count) - 1) stats.shared++;
-        participants = 0;
+      assert(tick - lastReady < 9000, "No return to field");
+      max = Math.max(max, performance.now() - now);
+      if (tick === restart) {
+        visit = await Visit.open(db, program, host);
+        for (const s of seats) {
+          const restored = visit.seats.get(s.slot);
+          assert(restored && restored.hero === s.game.hero && restored.frame === s.game.frame);
+          assert.equal(
+            Buffer.compare(restored.console.state(), s.game.console.state()),
+            0,
+            `Restart seat ${s.slot}`,
+          );
+          s.game = restored;
+          if (!s.offline) s.connect(visit);
+        }
       }
-      if (tick >= length) {
-        if (shop) assert(seats[0]?.purchase && balances[0]?.gold !== seats[0].purchase.gold, "No purchase");
-        break;
+      if (
+        !keep &&
+        !shop &&
+        field &&
+        tick - start >= 3600 &&
+        seats.every((s) => s.player.controls.idle && s.next > tick + 1)
+      ) {
+        snapshot = db.serialize();
+        start = tick + 1;
+        next = seats.map((s) => s.next);
+        actions.clear();
       }
-    }
-    assert(tick - lastReady < 9000, "No return to field");
-    max = Math.max(max, performance.now() - now);
-    if (tick === restart) {
-      visit = await Visit.open(db, program, host);
-      for (const s of seats) {
-        const restored = visit.seats.get(s.slot);
-        assert(restored && restored.hero === s.game.hero && restored.frame === s.game.frame);
-        assert.equal(
-          Buffer.compare(restored.console.state(), s.game.console.state()),
-          0,
-          `Restart seat ${s.slot}`,
+      if (!keep && tick % 3600 === 3599) {
+        console.log(
+          JSON.stringify({
+            tick: tick + 1,
+            seed: seed + Math.floor(tick / 3600),
+            ...stats,
+            rss: Math.round(process.memoryUsage.rss() / 1048576),
+            ms: (performance.now() - started) / 3600,
+            max,
+          }),
         );
-        s.game = restored;
-        if (!s.offline) s.connect(visit);
+        started = performance.now();
+        max = 0;
       }
     }
-    if (tick % 3600 === 3599) {
-      console.log(
-        JSON.stringify({
-          tick: tick + 1,
-          seed: seed + Math.floor(tick / 3600),
-          ...stats,
-          rss: Math.round(process.memoryUsage.rss() / 1048576),
-          ms: (performance.now() - started) / 3600,
-          max,
-        }),
-      );
-      started = performance.now();
-      max = 0;
+    const sockets = new Map<string, Socket>();
+    const online = new Online(sockets, new Accounts(db));
+    for (const { game } of seats) {
+      const hero = game.hero;
+      sockets.set(hero, {
+        data: {
+          hero,
+          game,
+          visit,
+          token: tokens.get(hero),
+          online: true,
+          credit: 6,
+          lastSocial: Date.now(),
+          encoder: { invalidateDrawing() {} },
+        },
+        send() {
+          return 1;
+        },
+      } as unknown as Socket);
     }
+    function leave(slot: number) {
+      const actor = visit.seats.get(slot);
+      assert(actor);
+      const socket = sockets.get(actor.hero);
+      assert(socket);
+      online.receive(socket, { type: "leave" });
+      assert.equal(visit.seats.size, slot ? count - 1 : 1);
+    }
+    if (count > 2) leave(1 + random(seed)(count - 1));
+    leave(0);
+    for (const { game, slot } of seats.slice(1)) {
+      assert.equal(hostOf(db, game.hero), undefined);
+      assert.deepEqual(wallet(game), balances[slot]);
+    }
+    for (let i = 0; i < 600 && visit.seats.size; i++) visit.advance([]);
+    assert.equal(visit.seats.size, 0);
+    assert.equal(hostOf(db, host), undefined);
+    if (!keep) console.log(JSON.stringify({ count, seed, tick, ...stats, ended: true }));
   }
-  const sockets = new Map<string, Socket>();
-  const online = new Online(sockets, ac);
-  for (const { game } of seats) {
-    const hero = game.hero;
-    sockets.set(hero, {
-      data: {
-        hero,
-        game,
-        visit,
-        token: tokens.get(hero),
-        online: true,
-        credit: 6,
-        lastSocial: Date.now(),
-        encoder: { invalidateDrawing() {} },
-      },
-      send() {
-        return 1;
-      },
-    } as unknown as Socket);
+  try {
+    await play(visit);
+  } catch (error) {
+    const end = tick;
+    console.error({ tick, count, seed, ...stats });
+    let keys = [...actions.keys()];
+    async function reproduces(candidate: number[]) {
+      const copy = Database.deserialize(snapshot);
+      copy.exec("PRAGMA foreign_keys=ON");
+      keep = new Set(candidate);
+      try {
+        await play(await Visit.open(copy, program, host), end);
+        return false;
+      } catch (e) {
+        return String(e) === String(error);
+      } finally {
+        copy.close();
+      }
+    }
+    if (await reproduces(keys)) {
+      for (let span = Math.ceil(keys.length / 2); span > 0; span = Math.floor(span / 2)) {
+        for (let i = keys.length - span; i >= 0; i -= span) {
+          const shorter = keys.toSpliced(i, span);
+          if (await reproduces(shorter)) keys = shorter;
+        }
+      }
+      console.error(
+        "From tick",
+        start,
+        keys.map((k) => `${Math.floor(k / 4)}#${k % 4}:${actions.get(k)}`).join(" "),
+      );
+    }
+    throw error;
   }
-  function leave(slot: number) {
-    const actor = visit.seats.get(slot);
-    assert(actor);
-    const socket = sockets.get(actor.hero);
-    assert(socket);
-    online.receive(socket, { type: "leave" });
-    assert.equal(visit.seats.size, slot ? count - 1 : 1);
-  }
-  if (count > 2) leave(1 + random(seed)(count - 1));
-  leave(0);
-  for (const { game, slot } of seats.slice(1)) {
-    assert.equal(hostOf(db, game.hero), undefined);
-    assert.deepEqual(wallet(game), balances[slot]);
-  }
-  for (let i = 0; i < 600 && visit.seats.size; i++) visit.advance([]);
-  assert.equal(visit.seats.size, 0);
-  assert.equal(hostOf(db, host), undefined);
-  console.log(JSON.stringify({ count, seed, tick, ...stats, ended: true }));
 }
 try {
   await run();
-} catch (error) {
-  console.error({ tick, count, seed, ...stats });
-  throw error;
 } finally {
   db.close();
 }

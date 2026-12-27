@@ -75,6 +75,15 @@ bun e2e/online/run.ts --seed 13778 --jitter 0
 
 The default compares scripted routes against a copy playing with buttons, then tries three random sequences. `--seeds` runs only random sequences. Every tenth starts in battle. Round trip and jitter are milliseconds, with jitter applied independently each way. A failure prints the seed and a reduced sequence. Each pair of numbers gives the ticks held and ticks released before the next press.
 
+For Visits, set `DQIX_ROM` and `DQIX_PARTY_SAVES` with the field saves above. Pass the number of seats (2 to 4), initial seed and number of group ticks. Add `shop` for the purchase route.
+
+```sh
+bun server/test/visits.ts 4 4000 432000
+bun server/test/visits.ts 3 77 1600 shop
+```
+
+The driver uses the server's action handlers and Visit transaction with an in-memory database. Round trips range from 0 to 220 ms by seat. The seed advances every 3,600 ticks without resetting the Visit. Halfway through, the server reopens the group and compares every seat byte for byte. The log gives cumulative activity, RSS in MiB, mean milliseconds per tick including recovery and the slowest individual step. To reproduce a failure, repeat the full command with the original seed. When the failure replays from the last quiet field, the driver removes groups of optional actions and prints the remaining ticks, seats and presses. Automatic replies continue throughout.
+
 ### Replay and save checks
 
 Set `DQIX_ROM` and `DQIX_QUESTS` to run `bun test server/test/quests.test.ts`. Each of the 14 quest types has a private directory with a starting save (`start.sav`), controls (`route.json`) and numbered Quick Saves from the original game (`1.sav` onwards). Absent directories show as skipped tests. Keep all of these files outside Git.
