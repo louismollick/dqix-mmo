@@ -42,11 +42,65 @@ function sprite(bytes: Uint8Array): Sprite {
   return dots;
 }
 
+// A menu PAC stores linked character, palette and screen blocks.
+// Tile and palette indices are local to the background.
+function pac(file: Uint8Array) {
+  const blocks: Uint8Array[] = [];
+  const v = view(file);
+  for (let at = 0; at + 80 <= file.length && blocks.length <= 3; ) {
+    const start = at + v.getUint32(at + 64, true);
+    blocks.push(file.subarray(start, start + v.getUint32(at + 68, true)));
+    const next = v.getUint32(at + 72, true);
+    if (!next) break;
+    at += next;
+  }
+  return blocks;
+}
+
+function backdrop(blocks: Uint8Array[], tiles: number, map: number) {
+  const pixels = blocks[tiles],
+    palette = blocks[1],
+    screen = blocks[map];
+  if (!pixels || !palette || !screen) throw Error("Missing menu background");
+  const colours = view(palette),
+    indices = view(screen);
+  const out = new Uint32Array(256 * 192);
+  for (let i = 0; i < out.length; i++) {
+    const x = i % 256,
+      y = i >> 8;
+    const entry = indices.getUint16(16 + 2 * ((y >> 3) * 32 + (x >> 3)), true);
+    const u = (x & 7) ^ (entry & 1024 ? 7 : 0),
+      w = (y & 7) ^ (entry & 2048 ? 7 : 0);
+    const n = ((pixels[16 + 32 * (entry & 1023) + 4 * w + (u >> 1)] ?? 0) >> ((u & 1) * 4)) & 15;
+    out[i] = colour(colours, 12 + 2 * ((entry >> 12) * 16 + n));
+  }
+  return out;
+}
+
 export class Panel {
   readonly picture = new FlatPicture();
   readonly #glyphs = new Map<string, number>();
   readonly #kern = new Map<number, number>();
   readonly #borders: Uint8Array;
+  readonly #backgrounds = new Map<string, Uint32Array>();
+  background(path: string, index: number) {
+    const key = path + index;
+    let picture = this.#backgrounds.get(key);
+    if (!picture) {
+      const parts = unfold(this.rom.file(path))[index]?.();
+      const file = parts?.[0];
+      if (!file || !parts) throw Error("Missing menu archive");
+      picture = path.endsWith(".pac")
+        ? backdrop(pac(file), 0, 2)
+        : parts.length === 1
+          ? backdrop(pac(file), 2, 3)
+          : backdrop(parts, 0, 2);
+      this.#backgrounds.set(key, picture);
+    }
+    this.clear(false);
+    this.picture.front.set(picture);
+    this.picture.back.set(picture);
+  }
   readonly #sprites = new Map<string, Sprite>();
   readonly #arrow: Sprite = [];
   constructor(
@@ -92,7 +146,12 @@ export class Panel {
   }
   model(x: number, y: number, w: number, h: number, background: number) {
     this.picture.hasWorld = true;
-    this.rect(x, y, w, h, background | (HOW.WORLD << 24), background);
+    for (let i = y; i < y + h; i++) {
+      for (let j = x; j < x + w; j++) {
+        const at = i * WIDTH + j;
+        this.picture.front[at] = (this.picture.front[at] ?? background) | (HOW.WORLD << 24);
+      }
+    }
   }
   finish() {
     const p = this.picture;

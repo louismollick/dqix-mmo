@@ -244,7 +244,7 @@ export class Renderer {
   }
 
   /** Draws the picture on the canvas. A local menu never becomes a held background. */
-  draw(present = true, preview?: FlatPicture, info?: FlatPicture) {
+  draw(present = true, preview?: FlatPicture, info?: FlatPicture, actor = false, mainFirst = false) {
     const { gl, canvas } = this;
     if (!this.plan || gl.isContextLost() || !canvas.width || !canvas.height) return;
     let plan =
@@ -258,7 +258,7 @@ export class Renderer {
           .filter((p) => p.from === "main")
           .map((p) => ({ ...p, from: "held", light: 0.35 }));
         plan.movesWindows = false;
-        placePages(plan, false);
+        placePages(plan, mainFirst);
       }
     }
     if (present) this.displayed = plan;
@@ -303,7 +303,7 @@ export class Renderer {
           version: -2 * picture.version - 2 - Number(this.turning),
         };
       }
-      if (info && picture.hasWorld && this.actor) this.drawActor(plan, this.actor);
+      if (actor && this.actor) this.drawActor(plan, this.actor);
       else if (picture.hasWorld)
         this.drawWorld(plan, preview && !this.fieldMenu ? plan.world.menuButton : undefined);
       const moves = plan.movesWindows && picture.hasWorld ? plan.flat.moves : undefined;
@@ -359,17 +359,10 @@ export class Renderer {
     const key = `actor ${plan.side} ${this.scale}`;
     if (this.worldKey === key) return;
     this.worldKey = key;
-    this.world.draw(
-      this.actorGeometry.polygons,
-      {
-        side: plan.side,
-        scale: this.scale,
-        moves: undefined,
-        hiddenButton: undefined,
-        menuButton: undefined,
-      },
-      [],
-    );
+    this.world.drawPortrait(this.actorGeometry.polygons, {
+      side: plan.side,
+      scale: this.scale,
+    });
   }
 
   /** Draws the 3D, unless nothing it is made of changed. */

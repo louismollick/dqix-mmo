@@ -34,6 +34,9 @@ export type Member = MemberVitals & {
   seeds: Stats;
   total: Stats & Preview;
   experience: number;
+  female: boolean;
+  style: number;
+  vocationSkills: { id: number; points: number }[];
   statusFlags: number;
   reachable: boolean;
   actions: (Targets & {
@@ -93,6 +96,7 @@ export const nativePages = [
 ] as const;
 export type NativeChoice =
   | { kind: "nativePage"; page: (typeof nativePages)[number] }
+  | { kind: "nativeMember"; page: "equip" | "attributes"; member: number }
   | { kind: "nativeSpell"; member: number; action: number }
   | { kind: "nativeItem"; from: Source };
 export type MenuAction =

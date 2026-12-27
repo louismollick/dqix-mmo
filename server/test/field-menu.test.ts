@@ -932,6 +932,8 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
     if (!member || !spell || !item) throw Error("Missing owner");
     const choices: [MenuAction, number][] = [
       [{ kind: "nativePage", page: "records" }, 43],
+      [{ kind: "nativeMember", page: "equip", member: member.id }, 43],
+      [{ kind: "nativeMember", page: "attributes", member: member.id }, 43],
       [{ kind: "nativePage", page: "important" }, 10],
       [{ kind: "nativePage", page: "maps" }, 43],
       [{ kind: "nativePage", page: "skills" }, 31],

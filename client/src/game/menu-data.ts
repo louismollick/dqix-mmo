@@ -24,6 +24,8 @@ function strings(bytes: Uint8Array) {
 }
 export function menuData(rom: Rom, language: number) {
   const read = (name: string, order: number[]) => member(rom, `data/${name}.gp2`, order, language);
+  const status = read("bin/menu/str_sta", [0, 1, 4, 2, 3]);
+  const attributes = latin1(status.subarray(view(status).getUint32(4, true))).split("\0");
   const standard = strings(read("bin/strstd", [4, 3, 0, 2, 1]));
   const text = strings(read("bin/menu/str_tm", [3, 2, 0, 4, 1]));
   const equip = strings(read("bin/menu/str_eq", [1, 0, 3, 2, 4]));
@@ -53,6 +55,14 @@ export function menuData(rom: Rom, language: number) {
     if (offset < 0) return "--------";
     return string(bytes, names + offset).replace(/^(?:<.([a-z])>|[a-z])/, (s) => s.toUpperCase());
   };
+  const prices = (id: number) => {
+    const at = items.get(id);
+    if (!at) return { buy: 0, sell: 0 };
+    const sell = v.getUint16(at + 26, true);
+    const buy = v.getUint16(at + 28, true);
+    const derived = [sell * 2, sell * 2 + 1, sell * 2 - 1, sell * 10, sell * 100];
+    return { buy: derived[65535 - buy] ?? buy, sell };
+  };
   const icon = (id: number) => {
     const at = items.get(id);
     if (!at) return;
@@ -61,6 +71,11 @@ export function menuData(rom: Rom, language: number) {
     return `data/ani/d_${letter}${String(index).padStart(3, "0")}.spr`;
   };
   return {
+    equipmentBackground: [4, 3, 0, 2, 1][language - 1] ?? 0,
+    gearInfo: [2, 1, 3, 0, 4][language - 1] ?? 0,
+    itemInfo: [4, 3, 0, 2, 1][language - 1] ?? 0,
+    attribute: (id: number) => attributes[id] ?? "",
+    prices,
     standard,
     text,
     equip,

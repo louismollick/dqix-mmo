@@ -357,6 +357,10 @@ export class World {
     this.render(polygons, view, ghosts);
   }
 
+  drawPortrait(polygons: Polygons, view: WorldView) {
+    this.render(polygons, view, [], this.textures);
+  }
+
   private render(polygons: Polygons, view: WorldView, ghosts: readonly GhostModel[], guest?: Textures) {
     const { gl, memory, finish } = this;
     this.resize((256 + 2 * view.side) * view.scale, 192 * view.scale);

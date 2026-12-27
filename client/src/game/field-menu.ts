@@ -73,6 +73,7 @@ export class BrowserMenu {
     void buttons;
     void point;
   };
+  actor = false;
   picture: FlatPicture | undefined;
   info: FlatPicture | undefined;
   party: PartyVitals | null = null;
@@ -140,10 +141,12 @@ export class BrowserMenu {
         });
         if (this.active) this.#message = healed?.join("   ") ?? "";
       } else if (
+        action.kind === "nativeMember" ||
         action.kind === "nativePage" ||
         action.kind === "nativeItem" ||
         action.kind === "nativeSpell"
       ) {
+        this.#queue = [];
         this.#native = true;
       }
     }
@@ -181,6 +184,11 @@ export class BrowserMenu {
     const wasDown = this.#buttons || this.#point;
     this.#buttons = buttons;
     this.#point = !!point;
+    if (
+      this.#pending?.action.kind.startsWith("native") ||
+      this.#queue.some((a) => a.kind.startsWith("native"))
+    )
+      return true;
     if (!this.active) {
       if (!this.#state || !(pressed & xButton || (tapped && tapped.x >= 210 && tapped.y <= 42)))
         return !!wasDown && !buttons && !point && !!this.#pending;
@@ -198,6 +206,7 @@ export class BrowserMenu {
     return true;
   }
   #render() {
+    this.actor = false;
     this.dirty = true;
     this.picture = this.info = undefined;
     this.party = null;
@@ -356,11 +365,11 @@ export class BrowserMenu {
         const options = [
           "heal",
           "tactics",
-          ...(menu.skills ? ["skills" as const] : []),
+          "skills",
           "tricks",
           "profile",
           "volume",
-          "quest",
+          null,
           "save",
           "call",
         ] as const;
@@ -373,12 +382,12 @@ export class BrowserMenu {
           t(4000),
           ids.map((id) => t(4001 + id)),
           (i) => {
-            const choice = options[i + (ids[i] === 7 || ids[i] === 8 ? 1 : 0)];
+            const choice = options[ids[i] ?? -1];
             if (choice === "heal") this.#submit({ kind: "healAll" });
             else if (choice === "tactics") {
               this.#column = 0;
               push("tactics");
-            } else if (choice && choice !== "quest") native({ kind: "nativePage", page: choice });
+            } else if (choice) native({ kind: "nativePage", page: choice });
           },
           14,
         );
@@ -497,7 +506,8 @@ export class BrowserMenu {
           else push("cast");
         },
       );
-      const a = m.actions[page === "spells" ? 0 : row("list")];
+      if (page === "spells") return;
+      const a = m.actions[row("list")];
       if (!a) return;
       p.window(96, 136, 128, 56);
       p.wrap(101, 142, 117, 4, d.actionDescription(a.id));
@@ -521,6 +531,7 @@ export class BrowserMenu {
         if (!i) push("holders");
         else native({ kind: "nativePage", page: i === 1 ? "important" : "maps" });
       },
+      16,
     );
     if (page === "items") return;
     list("holders", 8, 32, 88, t(1100), [...names, t(1101), t(1102)], (i) => {
@@ -661,26 +672,49 @@ export class BrowserMenu {
     const m = members[row];
     const other = this.#other;
     p.clear(false, 0x080808);
-    other.clear(false, 0x0b1624);
+    other.clear(false, 0x080808);
     if (m) {
-      p.window(8, 8, 240, 176);
-      p.text(20, 14, m.name);
-      p.text(132, 14, d.text(2100 + m.vocation));
-      [
-        m.total.strength,
-        m.total.resilience,
-        m.total.agility,
-        m.total.charm,
-        m.total.deftness,
-        m.total.magicalMight,
-        m.total.magicalMending,
-      ].forEach((n, i) => {
-        p.text(20, 36 + i * 19, d.text(4355 + i), 121);
-        p.number(224, 36 + i * 19, n);
+      p.background("data/ani/bg_st.pac", 0);
+      this.#portrait(m, d, p);
+      p.window(128, 16, 128, 176);
+      slots.forEach((slot, i) => {
+        const item = m.equipment.find((piece) => piece.slot === slot)?.item ?? null;
+        if (item !== null) p.icon(d.icon(item), 143, 33 + i * 20, 0.5);
+        p.text(156, 28 + i * 20, d.item(item), 94);
       });
-      this.#vitals(m, d, other);
-      m.equipment.forEach((v, i) => {
-        other.text(143, 14 + i * 21, d.item(v.item), 107);
+      const label = d.attribute;
+      other.window(0, 0, 256, 176);
+      other.rect(128, 2, 1, 172, 0x3e3e3e);
+      other.rect(2, 64, 126, 1, 0x3e3e3e);
+      other.text(24, 8, m.name, 52);
+      other.text(78, 8, label(m.female ? 4 : 3), 46);
+      other.text(45, 24, label(5 + m.vocation), 77);
+      other.text(45, 39, label(45));
+      other.number(118, 39, m.level);
+      other.text(24, 51, label(46));
+      other.number(118, 51, m.experience);
+      if (!m.vocationSkills.length) other.text(12, 72, label(18), 108);
+      m.vocationSkills.forEach((skill, i) => {
+        other.text(12, 72 + 18 * i, label(18 + skill.id), 82);
+        other.number(118, 72 + 18 * i, skill.points);
+      });
+      const t = m.total;
+      [
+        t.strength,
+        t.agility,
+        t.resilience,
+        t.deftness,
+        t.charm,
+        t.magicalMending,
+        t.magicalMight,
+        t.hp,
+        t.mp,
+        t.attack,
+        t.defence,
+        m.style,
+      ].forEach((value, i) => {
+        other.text(138, 7 + i * 13, label(47 + i), 82);
+        other.number(245, 7 + i * 13, value);
       });
     } else {
       members.forEach((m, i) => {
@@ -696,8 +730,12 @@ export class BrowserMenu {
       });
     }
     this.info = other.finish();
-    this.#press = (keys) => {
-      if (keys & 0x231) this.#rows.attributes = wrap(row + (keys & 0x220 ? -1 : 1), members.length + 1);
+    this.#press = (keys, point) => {
+      if (m && (point || keys & 5)) {
+        this.#submit({ kind: "nativeMember", page: "attributes", member: m.id });
+        return;
+      }
+      if (keys & 0x331) this.#rows.attributes = wrap(row + (keys & 0x220 ? -1 : 1), members.length + 1);
     };
   }
   #description(
@@ -707,17 +745,21 @@ export class BrowserMenu {
     choice?: Menu["wardrobe"][number]["stacks"][number]["choices"][number],
   ) {
     const p = this.#other;
-    p.clear(false, 0x1b2c39);
-    p.rect(3, 3, 250, 186, 0x1b303c);
-    p.window(14, 8, 156, 18);
-    p.text(26, 12, d.item(item), 130);
-    p.rect(16, 31, 158, 66, 0x24343e);
-    p.rect(16, 103, 222, 72, 0x0a1521);
+    p.background(m ? "data/ani/bgii21.gp2" : "data/ani/bgii22.gp2", m ? d.gearInfo : d.itemInfo);
+    p.window(30, 8, 113, 16);
+    p.text(36, 11, d.item(item), 102);
     if (item !== null) {
       p.icon(d.icon(item), 39, 63);
       p.wrap(64, 39, 103, 4, d.itemDescription(item), 0x060b10);
     }
     if (!m) {
+      if (item !== null) {
+        const { buy, sell } = d.prices(item);
+        [buy, sell].forEach((price, i) => {
+          const value = price ? price + d.label(35) : d.label(36 + i);
+          p.text(184 + Math.max(0, (60 - p.width(value)) >> 1), 46 + i * 33, value, 60, 0x060b10);
+        });
+      }
       p.text(21, 109, d.label(38));
       p.text(21, 151, d.label(39));
     } else if (choice?.refusal && choice.refusal !== "unchanged") p.text(22, 110, d.label(33));
@@ -742,15 +784,27 @@ export class BrowserMenu {
         const next = choice?.preview?.[key] ?? current;
         if (y > 166 || (key !== "attack" && key !== "defence" && current === next)) return;
         p.text(22, y, d.label(12 + i), 105);
-        p.number(155, y, current);
+        p.number(128, y, Math.round(current * 10) / 10);
         if (next !== current) {
-          p.text(161, y, d.label(32));
-          p.text(182, y, String(Math.round(next * 10) / 10), 44, next > current ? 0x123e20 : 0x15153e);
+          p.text(131, y, d.label(32));
+          p.text(144, y, String(Math.round(next * 10) / 10), 27, next > current ? 0x123e20 : 0x15153e);
         }
         y += 13;
       });
     }
     this.info = p.finish();
+  }
+  #portrait(m: Member, d: MenuData, p: Panel, item: number | null = null) {
+    this.actor = m.hero;
+    if (m.hero) {
+      p.model(0, 0, 128, 165, 0x051122);
+      p.window(3, 172, 123, 19);
+      p.text(16, 176, m.name, 60);
+      p.text(79, 176, `${d.equip(600)} ${m.level}`);
+    } else {
+      this.#vitals(m, d, p);
+      if (item !== null) p.icon(d.icon(item), 64, 50, 2);
+    }
   }
   #gear(menu: Menu, own: Member[], d: MenuData, p: Panel) {
     const m = own[this.#index("equip")];
@@ -763,17 +817,8 @@ export class BrowserMenu {
     const stack = this.page === "slots" ? undefined : stacks[index - 1];
     const choice = stack?.choices.find((c) => c.member === m.id);
     this.#description(d, stack?.item ?? equipped.item, m, choice);
-    p.clear(false, 0x051122);
-    if (m.hero) {
-      p.model(0, 0, 128, 165, 0x051122);
-      p.window(4, 162, 122, 19);
-      p.text(16, 166, m.name, 60);
-      p.text(79, 166, `${d.equip(600)} ${m.level}`);
-    } else {
-      this.#vitals(m, d, p);
-      const item = stack?.item ?? equipped.item;
-      if (item !== null) p.icon(d.icon(item), 64, 50, 2);
-    }
+    p.background("data/ani/bg_eq.gp2", d.equipmentBackground);
+    this.#portrait(m, d, p, stack?.item ?? equipped.item);
     if (this.page === "slots") {
       slots.forEach((s, i) => {
         const item = m.equipment.find((e) => e.slot === s)?.item ?? null;
@@ -790,8 +835,11 @@ export class BrowserMenu {
       stacks.slice(start, start + 16).forEach((s, i) => {
         const x = 147 + (i % 4) * 29,
           y = 58 + Math.floor(i / 4) * 27;
+        const selected = i + 1 + start === index;
+        p.rect(x - 13, y - 13, 26, 26, selected ? 0x0b283c : 0x03070b);
         p.icon(d.icon(s.item), x, y, 0.65);
-        if (i + 1 + start === index) p.cursor(x - 19, y - 5);
+        p.number(x + 12, y + 2, s.count);
+        if (selected) p.cursor(x - 19, y - 5);
       });
       if (!index) p.cursor(126, 16);
       p.text(180, 164, `${1 + start / 16} / ${Math.max(1, Math.ceil(stacks.length / 16))}`);
@@ -805,15 +853,26 @@ export class BrowserMenu {
           this.#rows.wear = 1 - this.#index("wear");
           return;
         }
-        if (!point && !(keys & 0x601)) return;
+        if (point) {
+          if (point.x < 32 || point.x >= 124 || point.y < 41 || point.y >= 69) return;
+          const row = point.y >= 55 ? 1 : 0;
+          if (row !== this.#index("wear")) {
+            this.#rows.wear = row;
+            return;
+          }
+        } else if (!(keys & 0x601)) return;
         this.#pop();
-        if (this.#index("wear") || (point && point.y >= 55)) return;
+        if (this.#index("wear")) return;
         this.#submit(
           stack
             ? { kind: "equip", member: m.id, slot, item: stack.item }
             : { kind: "unequip", member: m.id, slot },
         );
         this.#pop();
+        return;
+      }
+      if (keys & (4 | 2048) || (point && point.x < 128)) {
+        this.#submit({ kind: "nativeMember", page: "equip", member: m.id });
         return;
       }
       if (keys & 768) {
@@ -836,11 +895,12 @@ export class BrowserMenu {
       } else if (point && point.x >= 128) {
         const next =
           point.y < 40 ? 0 : 1 + Math.floor((point.y - 44) / 27) * 4 + Math.floor((point.x - 132) / 29);
+        if (next < 0 || next > stacks.length) return;
         if (next !== index) {
-          this.#rows.grid = Math.max(0, Math.min(next, stacks.length));
+          this.#rows.grid = next;
           return;
         }
-        this.#push("wear");
+        this.#press(accept);
       } else if (dy || dx) {
         this.#rows.grid =
           index === 0

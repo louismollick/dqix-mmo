@@ -387,7 +387,13 @@ class Game {
   }
 
   #present() {
-    this.#renderer.draw(true, this.#menu.picture, this.#menu.info);
+    this.#renderer.draw(
+      true,
+      this.#menu.picture,
+      this.#menu.info,
+      this.#menu.actor,
+      this.#menu.page === "detail",
+    );
   }
 
   #draw = (now: number) => {

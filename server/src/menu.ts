@@ -167,6 +167,13 @@ function snapshot(c: Console): Menu | null {
         defence: half(at + 0x72),
       },
       experience: word(at + 0x138 + 4 * member.vocation),
+      female: !!(view.getUint8(at + 0x49c) & 1),
+      style: half(at + 0x0c) & 1023,
+      // The order shown by Attributes is GetVocationSkill's five table entries.
+      vocationSkills: Array.from({ length: 5 }, (_, i) => {
+        const id = view.getUint8(0x020ee748 + 5 * member.vocation + i);
+        return { id, points: view.getUint8(at + 0x464 + id) };
+      }).filter((s) => s.id !== 0),
       statusFlags,
       reachable: !!word(list + 20),
       actions,
@@ -304,6 +311,21 @@ function actionScope(id: number) {
 type Step = [page: number, row: number];
 function route(menu: Menu, action: NativeChoice): Step[] | undefined {
   const members = menu.members.filter((m) => m.selectable);
+  if (action.kind === "nativeMember") {
+    const index = members.findIndex((m) => m.id === action.member);
+    if (index < 0) return;
+    if (action.page === "attributes")
+      return [
+        [1, 2],
+        [14, index],
+      ];
+    return members.length === 1
+      ? [[1, 1]]
+      : [
+          [1, 1],
+          [2, index],
+        ];
+  }
   if (action.kind === "nativeSpell") {
     const index = members.findIndex((m) => m.id === action.member);
     const spell = members[index]?.actions.findIndex((a) => a.id === action.action && a.scope === "native");
@@ -370,7 +392,12 @@ function route(menu: Menu, action: NativeChoice): Step[] | undefined {
 function apply(c: Console, action: MenuAction): MenuRefusal | null | undefined {
   const menu = snapshot(c);
   if (!menu || !c.fieldMenu || c.game.field_root() <= 0) return "closed";
-  if (action.kind === "nativePage" || action.kind === "nativeSpell" || action.kind === "nativeItem") {
+  if (
+    action.kind === "nativeMember" ||
+    action.kind === "nativePage" ||
+    action.kind === "nativeSpell" ||
+    action.kind === "nativeItem"
+  ) {
     const path = route(menu, action);
     if (!path) return "choice";
     c.fieldMenu.route = { path, ticks: 0 };

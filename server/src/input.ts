@@ -76,6 +76,8 @@ function validMenu(value: object): value is MenuRequest {
   switch (kind) {
     case "nativePage":
       return fields === 2 && nativePages.some((p) => p === page);
+    case "nativeMember":
+      return fields === 3 && integer(member, 4) && (page === "equip" || page === "attributes");
     case "nativeSpell":
       return fields === 3 && integer(member, 4) && integer(spell, 4096);
     case "nativeItem":
