@@ -124,6 +124,7 @@ export class Geometry {
     this.polygons.clear();
     this.hasPageMarker = false;
     this.isViewportNew = true;
+    let dialogueWindow = true;
     for (let i = 0; i < drawing.length; ) {
       const word = drawing[i] ?? 0;
       if ((word & 0xff) === MODEL) {
@@ -132,7 +133,10 @@ export class Geometry {
         this.resources = model.resources;
         this.player.draw(model.record, this.drawPart);
       } else {
-        const line = localText && word === GLYPH && (drawing[i + 2] ?? 0) >= 126;
+        // Each window precedes its own glyphs. A choice box can sit inside
+        // the dialogue area, but only the wide message gets local text.
+        if (word === WINDOW) dialogueWindow = (drawing[i + 3] ?? 0) >= 224 * 4096;
+        const line = localText && dialogueWindow && word === GLYPH && (drawing[i + 2] ?? 0) >= 126;
         // The only non-text part of the window replaced on advance is
         // its blinking, white "next page" triangle.
         const marker =
