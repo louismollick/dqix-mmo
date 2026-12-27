@@ -35,9 +35,11 @@ test("nearby Heroes keep their slots as the hundredth peer approaches and a neig
   const crowd = [entering, ...peers];
   expect(ids(nearest(viewer, crowd, ids(first)))).toEqual(ids(first));
   // A fresh viewer has no preference. The previous viewer switches only
-  // once the new Hero is more than one step closer.
+  // once the new Hero is about a body width closer.
   expect(ids(nearest(viewer, crowd))).toContain("new");
-  entering.drawing[49] = edge - STEP - 1;
+  entering.drawing[49] = edge - 5 * STEP;
+  expect(ids(nearest(viewer, crowd, ids(first)))).toEqual(ids(first));
+  entering.drawing[49] = edge - 6 * STEP - 1;
   const next = nearest(viewer, crowd, ids(first));
   expect(ids(next)).toEqual([...ids(first).slice(0, -1), "new"]);
   const hidden = peers.filter((peer) => peer.hero !== "1");

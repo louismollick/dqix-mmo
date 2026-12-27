@@ -42,7 +42,8 @@ export function nearest(viewer: Uint32Array, ghosts: VisibleGhost[], previous: r
     const delta = (i: number) => ((model.drawing[i] ?? 0) | 0) - ((viewer[i] ?? 0) | 0);
     const slot = slots.get(model.hero);
     const distance = Math.hypot(delta(48), delta(49), delta(50));
-    return { model, slot, score: distance - (slot === undefined ? 0 : STEP) };
+    // About one body width. Small reversals would otherwise swap whole models every frame.
+    return { model, slot, score: distance - (slot === undefined ? 0 : 6 * STEP) };
   });
   ranked.sort((a, b) => a.score - b.score);
   // Deltas and interpolation both use the slot. Replace only departing Heroes.
