@@ -194,13 +194,14 @@ withInn(
       let game = await open();
       for (let i = 0; i < 2000 && !game.console.guestbook; i++) game.advance({ buttons: i % 60 < 4 ? 1 : 0 });
       game.advance(idle, [{ player: boot(program, save(2)), greeting: true }]);
-      for (let f = 0; f < 360; f++) {
+      // Advance Erinn's single arrival notice before opening the guestbook.
+      for (let f = 0; f < 600; f++) {
         const buttons =
           f < 40
             ? 64
-            : [60, 120, 240].some((x) => f >= x && f < x + 4)
+            : [60, 120, 180, 240, 300, 360, 480].some((x) => f >= x && f < x + 4)
               ? 1
-              : [180, 210].some((x) => f >= x && f < x + 4)
+              : [420, 450].some((x) => f >= x && f < x + 4)
                 ? 128
                 : 0;
         game.advance({ buttons });
@@ -327,3 +328,25 @@ withInn(
   },
   30000,
 );
+
+withInn("special guests arrive once and keep consumed events across export and import", () => {
+  const program = loadProgram(DQIX_ROM, "");
+  const input = save(1);
+  const slot = input.subarray(0, 0x8000);
+  slot.writeUInt32LE(2, 0x2d08); // Guest 1 already visited.
+  slot.writeUInt32LE(0, 0x2d0c);
+  slot[0x5a86] = 0;
+  slot.writeUInt32LE(Bun.hash.crc32(slot.subarray(136, 28644)), 132);
+  const c = boot(program, input);
+  function check(c: Console, arrival: number) {
+    expect(c.view.getUint32(c.guestbook + 0x1b48, true)).toBe(0xfffffe);
+    expect(c.view.getUint32(c.guestbook + 0x1b4c, true)).toBe(0xfffffc);
+    expect(c.memory[c.guestbook + 0x1b61]).toBe(arrival);
+  }
+  check(c, 1);
+  c.memory[c.guestbook + 0x1b61] = 0;
+  for (let i = 0; i < 60; i++) c.frame(idle);
+  const packed = c.portable(input);
+  if (!packed) throw Error("Could not export inn");
+  check(boot(program, packed), 0);
+});

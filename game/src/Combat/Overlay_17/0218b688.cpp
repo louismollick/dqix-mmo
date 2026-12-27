@@ -88,6 +88,7 @@ extern "C" void func_0205facc(void* arg0);
 extern "C" void ResetQuestManager_02095518(char*);
 extern "C" void ClearAlchemyRecipeEntries_020ac0dc();
 extern "C" void LoadQuestIdTable_02096524(void* questManager);
+void UnlockExtras();
 extern "C" void* GetColorFade_020704fc();
 struct Struct_02108d5c;
 extern "C" void ResetColorFade_02070508(Struct_02108d5c*);
@@ -600,6 +601,7 @@ extern "C" ARM void RunGameLoop_ov017_0218b688(Struct_ov017_0218b688_5* gameReso
             if (GetGameMode_0200fb9c((char*)gameState) != 5) {
                 InitFieldItemSpots_0208ea10(GetFieldItemSpotMarkers_0208e9e8(), 1);
             }
+            UnlockExtras();
             gameState->mainTimestamp_ = GetCurrentTimestamp();
             gameState->altTimestamp_ = GetCurrentTimestamp();
         }

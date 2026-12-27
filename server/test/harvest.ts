@@ -6,6 +6,7 @@ import { gunzipSync } from "node:zlib";
 import { BUTTONS, Console, loadProgram, type Program } from "../src/console.ts";
 import { playTime, SLOT, summarize } from "../src/save.ts";
 import { readVitals } from "../src/vitals.ts";
+import { grantExtras, grantQuestBits } from "./extras.ts";
 import { bootTime } from "./replay.ts";
 
 const RAM = 0x02000000;
@@ -201,6 +202,9 @@ export function harvest(program: Program, ram: Uint8Array, ticks?: bigint) {
   }
   requireDump(again, "resumed party did not settle");
   const actual = progress(loaded);
+  grantQuestBits(loaded, expected.flags);
+  const reference = Uint8Array.from(save);
+  grantExtras(loaded, reference.subarray(SLOT));
   requireDump(
     loaded.view.getUint32(STATE + 0x7540, true) ===
       new DataView(save.buffer, save.byteOffset).getUint32(SLOT + 0x3e98, true),
@@ -220,7 +224,7 @@ export function harvest(program: Program, ram: Uint8Array, ticks?: bigint) {
   ] as const) {
     const body = (s: Uint8Array) => s.subarray(SLOT + from, SLOT + to);
     const next = body(again);
-    const diff = body(save).findIndex((byte, i) => byte !== next[i]);
+    const diff = body(reference).findIndex((byte, i) => byte !== next[i]);
     requireDump(diff < 0, `resaved body differs at 0x${(from + diff).toString(16)}`);
   }
   for (let offset = 0; offset < 0x190; offset += 4) {

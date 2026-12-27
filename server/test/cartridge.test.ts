@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Console, loadProgram, type Program } from "../src/console.ts";
 import { shownBy } from "../src/picture.ts";
+import { grantQuestBits } from "./extras.ts";
 import { readDump } from "./harvest.ts";
 import { ram, relocate, restoreCall } from "./ram.ts";
 import { bootTime } from "./replay.ts";
@@ -273,6 +274,7 @@ test.skipIf(!DQIX_ROM || !DQIX_CARTRIDGE)(
         cues.filter((cue, i) => cue !== cues[i - 1] || !bleeps.includes(cue));
       expect(ordered(server.cues), route).toEqual(ordered(original.cues));
       const dump = readDump(join(dir, `${controls.length - 1}.bin.gz`));
+      grantQuestBits(c, dump.subarray(0x02108844 - ram));
       for (const [at, size] of [
         [0x02108844, 0x333],
         [state + 0x5cb0, 16],

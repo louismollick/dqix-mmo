@@ -153,7 +153,7 @@ withSaves(
       const desk = await lobby();
       for (let i = 0; i < 10; i++) desk.tabs.play(4, up);
       desk.tabs.play(20);
-      for (const button of [a, a, down, down, a]) desk.tabs.play(60, button);
+      for (const button of [a, a, a, a, a, a, down, down, a]) desk.tabs.play(60, button);
       expect(desk.game.console.memory[OVERLAY]).toBe(3);
       desk.tabs.rejoin();
 

@@ -3,6 +3,12 @@
 
 extern "C" {
     bool party_ready(int);
+    void* GetQuestManager_02094d6c();
+    unsigned char GetQuestIdByNumber_020965ac(void*, unsigned char);
+    unsigned char* func_0205ec34();
+    int IsQuestUnlocked_0206e2dc(void*, int);
+    void UnlockQuest_0206e2a0(void*, int);
+    void SetFlag_0206df6c(void*, unsigned char*, int, int);
     unsigned short* GetZone3D_02012fe4();
     int IsQuestersRestZone_020981e4(int, int);
     void BuildGuestRecord(void*);
@@ -10,6 +16,30 @@ extern "C" {
     void func_ov003_0216fb6c(char*);
     int func_02098630(void*, void*, int, int);
     void AddCanvassedGuestCount_020a03f8(void*, unsigned);
+}
+
+// The ROM maps quest numbers to internal IDs. Only grant the download
+// bit, leaving the original scripts to decide when each quest is offered.
+void UnlockExtras()
+{
+    auto* quests = GetQuestManager_02094d6c();
+    auto* flags = func_0205ec34();
+    for (int number = 121; number <= 184; ++number) {
+        int id = GetQuestIdByNumber_020965ac(quests, number);
+        if (id >= 0xcc || IsQuestUnlocked_0206e2dc(flags, id)) continue;
+        UnlockQuest_0206e2a0(flags, id);
+        SetFlag_0206df6c(flags, flags + 0x8c, 0x797, 1);
+    }
+
+    // Mirror ov023_021f5ad8. Never re-arm events for returning guests.
+    auto* inn = (unsigned char*)GetZone3D_02012fe4() + 0x840;
+    auto& present = *(unsigned*)(inn + 0x1b48);
+    unsigned arrivals = ((1u << 24) - 2) & ~present; // suite guests 1..23
+    if (arrivals) {
+        present |= arrivals;
+        *(unsigned*)(inn + 0x1b4c) |= arrivals;
+        inn[0x1b61] = 1;
+    }
 }
 
 extern "C" char* inn_book()
