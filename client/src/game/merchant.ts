@@ -312,17 +312,17 @@ export class Shop {
         this.press = (keys, point, repeat) => {
           if (keys & 2) return back();
           if (point) {
+            const bag = name === "items" && !owner;
             if (
               point.x < x ||
               point.x >= x + w ||
-              point.y < top ||
-              point.y >= y + size * step + (n > size ? 18 : 4)
+              point.y < (bag ? 16 : top) ||
+              point.y >= y + size * step + (!bag && n > size ? 18 : 4)
             )
               return back();
-            if (point.y < y) return;
             const i = Math.floor((point.y - y) / step);
-            if (i >= size && n > size) keys = point.x < x + w / 2 ? 32 : 16;
-            else if (i >= size || start + i >= n) return;
+            if (n > size && (bag ? i < 0 : i >= size)) keys = point.x < x + w / 2 ? 32 : 16;
+            else if (i < 0 || i >= size || start + i >= n) return;
             else if (start + i !== index) {
               this.#rows[name] = start + i;
               return;
@@ -555,7 +555,7 @@ export class Shop {
         entries.slice(start, start + size).forEach((e, i) => {
           const y = (bag ? 40 : 38) + step * i,
             sale = shop.sales[e.item];
-          p.text(19, y, d.item(e.item), bag ? 119 : 94);
+          p.text(bag ? 21 : 19, y, d.item(e.item), bag ? 117 : 94);
           if ("count" in e) {
             if (bag) p.text(207, y, "×");
             p.number(bag ? 224 : 129, y, e.count);

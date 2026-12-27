@@ -348,3 +348,72 @@ test.skipIf(!path)(
     ]);
   },
 );
+
+test.skipIf(!path)("a merchant resets Who after a refusal and shows stats for the pending equipment", () => {
+  const bytes = readFileSync(path ?? "");
+  const rom = new Rom((at, length) => bytes.subarray(at, at + length));
+  const glyphs = readGlyphs(rom.file("data/pack_lv5/fi_s7.bin"), rom.file("data/pack_lv5/fd_s7.bin"));
+  const contents = menu();
+  const hero = contents.members[0];
+  if (!hero) throw Error("Missing Hero");
+  hero.total.attack = 16;
+  contents.gold = 480;
+  contents.shop = {
+    id: 1,
+    script: 2,
+    sales: {},
+    stock: [
+      {
+        item: 20005,
+        price: 240,
+        capacity: 99,
+        slot: "weapon",
+        vocations: 1,
+        choices: [
+          { member: 0, preview: { ...hero.total, attack: 22 }, refusal: null, award: false },
+          { member: 1, preview: null, refusal: "vocation", award: false },
+        ],
+      },
+    ],
+  };
+  const sent: MenuRequest[] = [];
+  const ui = new BrowserMenu(
+    rom,
+    { family: "Test", weight: 600, glyphs },
+    (m) => sent.push(m),
+    () => {},
+  );
+  ui.receive({
+    type: "menuState",
+    state: { menu: contents, open: true, revision: crypto.randomUUID(), language: 1 },
+  });
+  const press = (...keys: number[]) => {
+    for (const key of keys) {
+      ui.buttons.change(key);
+      ui.input();
+      ui.buttons.change(0);
+      ui.input();
+    }
+  };
+  const stats = () =>
+    ui.info?.letters
+      .filter((l) => l.y === 109 && l.x >= 110)
+      .map((l) => glyphs[l.glyph]?.text)
+      .join("");
+  const a = 1,
+    down = 128,
+    up = 64;
+  press(a, a, a, up, a, a, a);
+  const preview = stats();
+  expect(preview).toContain("16");
+  expect(preview).toContain("22");
+  press(down, a, a, a);
+  expect(stats()).toBe(preview);
+  press(a, a, a);
+  expect(stats()).toContain("22");
+  expect(stats()).not.toContain("16");
+  expect(hero.total.attack).toBe(16);
+  expect(sent).toHaveLength(0);
+  press(a);
+  expect(sent[0]?.action).toMatchObject({ kind: "buy", count: 2, equip: [0, 0] });
+});

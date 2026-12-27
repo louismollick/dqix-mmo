@@ -356,12 +356,18 @@ test.skipIf(!shopFixture || !DQIX_ROM)(
       const game = await open();
       for (let i = 0; i < 2400 && !game.console.game.party_ready(0); i++)
         game.advance({ buttons: i % 24 < 4 ? BUTTONS.a : 0 });
+      const conversation = new Conversation(hero);
+      let greeting = false;
       for (const line of readFileSync(join(dir, "controls"), "utf8").split("\n")) {
         game.advance({ buttons: Number.parseInt(line, 10) || 0 });
         if (game.console.game.shop_root()) break;
+        const speech = conversation.show(game.console, game.frame);
+        if (speech?.waiting && speech.page.end === "script" && speech.shopGreeting) greeting = true;
       }
+      expect(greeting).toBeTrue();
       for (let i = 0; i < 18; i++) game.advance(idle);
       const tab = connect(game);
+      expectHiddenList(game);
       const { gold, shop, bag } = tab.state().menu;
       const row = shop?.stock[0];
       if (!row) throw Error("Missing stock");

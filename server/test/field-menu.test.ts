@@ -1057,6 +1057,7 @@ test.skipIf(!cartridge || !DQIX_ROM)(
       enter(c);
       if (records.readInt32LE(offset + 80) !== 100) {
         expect(c.game.shop_root()).toBe(0);
+        expect(c.game.shop_greeting()).toBe(0);
         continue;
       }
       const merchant = menu(c).shop;
