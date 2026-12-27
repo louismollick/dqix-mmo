@@ -89,9 +89,18 @@ export class Renderer {
   private mapOffset: { x: number; y: number } | undefined;
   private readonly fieldMap = new FieldMap();
 
+  // Layout, touch, HUD and captures all use the landscape viewport.
+  turned = false;
+  get width() {
+    return this.turned ? this.canvas.height : this.canvas.width;
+  }
+  get height() {
+    return this.turned ? this.canvas.width : this.canvas.height;
+  }
+
   nameplates(labels: Scene["ghosts"]) {
     const plan = this.displayed;
-    const { width, height } = this.canvas;
+    const { width, height } = this;
     if (!plan || !labels || !width || !height) return [];
     return this.ghosts.flatMap((model, i) => {
       const id = labels[i];
@@ -106,7 +115,7 @@ export class Renderer {
     const main = this.shown.main.hasWorld
       ? [...this.mainScreen.text, ...this.world.textures.text]
       : this.mainScreen.text;
-    return readerLines(this.displayed, this.canvas.width, this.canvas.height, main, this.secondScreen.text);
+    return readerLines(this.displayed, this.width, this.height, main, this.secondScreen.text);
   }
 
   minimap() {
@@ -118,7 +127,7 @@ export class Renderer {
   windows(): Rect[] {
     const plan = this.displayed;
     if (!plan) return [];
-    const { zoom, x, y } = fit(plan, this.canvas.width, this.canvas.height);
+    const { zoom, x, y } = fit(plan, this.width, this.height);
     const rects = plan.pieces.filter((p) => p.from === "second").map((p) => p.to);
     for (const box of [...plan.world.boxes, ...plan.flat.boxes])
       rects.push({
@@ -133,10 +142,7 @@ export class Renderer {
   /** The layout actually on the canvas is also the coordinate system for clicks. */
   displayed: Plan | undefined;
   pen(point: { x: number; y: number }) {
-    return (
-      this.displayed &&
-      stylus(this.displayed, this.canvas.width, this.canvas.height, this.memory.mainOnTop, point)
-    );
+    return this.displayed && stylus(this.displayed, this.width, this.height, this.memory.mainOnTop, point);
   }
 
   private readonly gl: WebGL2RenderingContext;
@@ -230,7 +236,7 @@ export class Renderer {
         polygons: this.geometry.polygons,
         scene,
       },
-      this.options.side ?? extraWidth(this.canvas.width, this.canvas.height),
+      this.options.side ?? extraWidth(this.width, this.height),
       this.showing !== this.geometry ? this.showing.polygons : undefined,
     );
   }
@@ -330,7 +336,7 @@ export class Renderer {
       plan = { ...plan, pieces };
     }
     if (present) this.displayed = plan;
-    this.settleScale(fit(plan, canvas.width, canvas.height).zoom);
+    this.settleScale(fit(plan, this.width, this.height).zoom);
     const { scale } = this;
     const uses = (from: string) => plan.pieces.some((piece) => piece.from === from);
 
@@ -420,19 +426,23 @@ export class Renderer {
       ? this.secondScreen.compose(info ?? this.shown.second, null, { scale, side: 0, isNarrow: false })
       : undefined;
 
-    this.presenter.present(plan, (piece): Cut | undefined => {
-      const { from } = piece;
-      if (from === "held") {
-        if (!this.held) return;
-        const { texture, width, scale } = this.held;
-        const side = (width / scale - 256) / 2;
-        return { texture, layers: null, side, scale, part: backgroundCrop(plan.side, side) };
-      }
-      const screen = from === "main" ? main : second;
-      const composer = from === "main" ? this.mainScreen : this.secondScreen;
-      const side = from === "main" ? plan.side : 0;
-      return screen && { texture: screen.texture, layers: composer.layers, side, scale };
-    });
+    this.presenter.present(
+      plan,
+      (piece): Cut | undefined => {
+        const { from } = piece;
+        if (from === "held") {
+          if (!this.held) return;
+          const { texture, width, scale } = this.held;
+          const side = (width / scale - 256) / 2;
+          return { texture, layers: null, side, scale, part: backgroundCrop(plan.side, side) };
+        }
+        const screen = from === "main" ? main : second;
+        const composer = from === "main" ? this.mainScreen : this.secondScreen;
+        const side = from === "main" ? plan.side : 0;
+        return screen && { texture: screen.texture, layers: composer.layers, side, scale };
+      },
+      this.turned,
+    );
     if (stats) {
       stats.cpu.push(performance.now() - start);
       if (!stats.fence) {

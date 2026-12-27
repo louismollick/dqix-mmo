@@ -23,7 +23,7 @@ import { type Dictionary, loadLanguage } from "../language";
 import type { GameFont } from "../render/fonts.ts";
 import type { Rect } from "../render/layout.ts";
 import type { MapImage } from "../render/minimap.ts";
-import { portrait } from "../render/portrait.ts";
+import { landscape, portrait } from "../render/portrait.ts";
 import { Renderer } from "../render/renderer.ts";
 import { loadFonts } from "../render/typefaces.ts";
 import { BattleMenu } from "./battle-menu.ts";
@@ -57,7 +57,7 @@ export type FromPage =
     }
   | { type: "tick"; time: number }
   | { type: "saver"; enabled: boolean }
-  | { type: "size"; width: number; height: number }
+  | { type: "size"; width: number; height: number; turned: boolean }
   | { type: "input"; buttons: number; angle?: number | undefined; touch?: { x: number; y: number } }
   | { type: "social"; action: SocialAction }
   | { type: "skip"; stage: Opening }
@@ -124,7 +124,7 @@ page.onmessage = async ({ data }: MessageEvent<FromPage>) => {
   } else if (data.type === "capture") {
     data.reply.postMessage((await started?.capture()) ?? null);
     data.reply.close();
-  } else if (data.type === "size") started?.resize(data.width, data.height);
+  } else if (data.type === "size") started?.resize(data.width, data.height, data.turned);
   else if (data.type === "saver") started?.setSaver(data.enabled);
   else if (data.type === "input") started?.input(data.buttons, data.touch, data.angle);
   else if (data.type === "social") started?.send(data.action);
@@ -380,13 +380,14 @@ class Game {
   async capture() {
     try {
       this.#present();
-      return await this.#canvas.convertToBlob();
+      return await landscape(this.#canvas, this.#renderer.turned).convertToBlob();
     } catch {
       return null;
     }
   }
 
-  resize(width: number, height: number) {
+  resize(width: number, height: number, turned: boolean) {
+    this.#renderer.turned = turned;
     this.#canvas.width = width;
     this.#canvas.height = height;
     this.#present();
@@ -600,7 +601,7 @@ class Game {
         this.#nextPortrait = now + 2000;
         // Capture before WebGL releases the back buffer. A thumbnail failure
         // must never interrupt the game or erase an earlier good portrait.
-        void portrait(this.#canvas, this.#renderer.displayed, latest)
+        void portrait(this.#canvas, this.#renderer.displayed, latest, this.#renderer.turned)
           .then((blob) => {
             if (!blob) return;
             page.postMessage({ type: "portrait", url: new FileReaderSync().readAsDataURL(blob) });

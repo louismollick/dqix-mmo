@@ -3,13 +3,15 @@ import { type Gl, newProgram } from "./gl.ts";
 import type { Piece, Plan, Rect } from "./layout.ts";
 
 const VERTEX = `#version 300 es
+uniform bool turned;
 uniform vec4 target; // left, bottom, width, height, in the window's -1 to 1
 uniform vec4 part;   // left, top, width, height, in the DS's pixels
 out vec2 at;
 void main() {
   vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1);
   at = part.xy + vec2(corner.x, 1.0 - corner.y) * part.zw;
-  gl_Position = vec4(target.xy + corner * target.zw, 0.0, 1.0);
+  vec2 p = target.xy + corner * target.zw;
+  gl_Position = vec4(turned ? vec2(p.y, -p.x) : p, 0.0, 1.0);
 }`;
 
 const FRAGMENT = `#version 300 es
@@ -93,15 +95,17 @@ export class Presenter {
   }
 
   /** Draws the plan as large as fits, in the middle of the canvas. */
-  present(plan: Plan, cut: (piece: Piece) => Cut | undefined) {
+  present(plan: Plan, cut: (piece: Piece) => Cut | undefined, turned = false) {
     const { gl, program } = this;
-    const [width, height] = [gl.drawingBufferWidth, gl.drawingBufferHeight];
+    const width = turned ? gl.drawingBufferHeight : gl.drawingBufferWidth;
+    const height = turned ? gl.drawingBufferWidth : gl.drawingBufferHeight;
     const { zoom, x, y } = fit(plan, width, height);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, width, height);
+    gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
     gl.clearColor(0, 0, 0, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.useProgram(program.program);
+    gl.uniform1i(program.at("turned"), Number(turned));
     gl.uniform1i(program.at("picture"), 0);
     gl.uniform1i(program.at("layers"), 1);
     gl.enable(gl.BLEND);

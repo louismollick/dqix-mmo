@@ -3,12 +3,15 @@ import { startSound } from "@dqix/sound/output";
 import worklet from "@dqix/sound/worklet?worker&url";
 import type { CreateHero, MenuAnswer, Opening } from "@dqix/wire/messages";
 import type { SocialAction } from "@dqix/wire/social";
+import { turned } from "../ui/turn";
 import { motion } from "./motion.ts";
 import type { FromPage, ToPage } from "./worker.ts";
 
 // Only a submitted action survives replacement of the connection worker.
 // A fresh game picture proves the server already advanced past creation.
-const perf = new URLSearchParams(globalThis.location?.search).get("perf");
+const query = new URLSearchParams(globalThis.location?.search);
+const perf = query.get("perf");
+export const turnCanvas = perf !== null && query.get("turn") === "css";
 const answers = new Map<string, MenuAnswer[]>();
 const pending = new Map<string, CreateHero>();
 
@@ -65,6 +68,7 @@ export function play(
     const { clientWidth: width, clientHeight: height } = canvas;
     tell({
       type: "size",
+      turned: !turnCanvas && turned(),
       width: Math.round(width * devicePixelRatio),
       height: Math.round(height * devicePixelRatio),
     });

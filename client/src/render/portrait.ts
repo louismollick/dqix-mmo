@@ -51,17 +51,33 @@ export function portraitBox(model: Polygons, plan: Plan, width: number, height: 
   return { x: box.x - (w * sx) / 2, y: box.y - tall * 0.02 * sy, w: w * sx, h: h * sy };
 }
 
-export async function portrait(canvas: OffscreenCanvas, plan: Plan, picture: Update) {
+/** Undo the final quarter turn only for an explicit capture. */
+export function landscape(canvas: OffscreenCanvas, turned: boolean) {
+  if (!turned) return canvas;
+  const frame = new OffscreenCanvas(canvas.height, canvas.width);
+  const ctx = frame.getContext("2d");
+  if (!ctx) throw Error("No capture context");
+  ctx.setTransform(0, -1, 1, 0, 0, frame.height);
+  ctx.drawImage(canvas, 0, 0);
+  return frame;
+}
+
+export async function portrait(canvas: OffscreenCanvas, plan: Plan, picture: Update, turned: boolean) {
   const { scene } = picture;
   if (!scene.hero) return;
   const model = new Geometry().run(drawingRange(picture, ...scene.hero));
-  const box = portraitBox(model, plan, canvas.width, canvas.height);
+  const box = turned
+    ? portraitBox(model, plan, canvas.height, canvas.width)
+    : portraitBox(model, plan, canvas.width, canvas.height);
   if (!box) return;
   const photo = new OffscreenCanvas(96, 128);
   const ctx = photo.getContext("2d");
   if (!ctx) return;
   ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(canvas, box.x, box.y, box.w, box.h, 0, 0, 96, 128);
+  if (turned) {
+    ctx.setTransform(0, -1, 1, 0, 0, photo.height);
+    ctx.drawImage(canvas, canvas.width - box.y - box.h, box.x, box.h, box.w, 0, 0, photo.height, photo.width);
+  } else ctx.drawImage(canvas, box.x, box.y, box.w, box.h, 0, 0, photo.width, photo.height);
   const { data } = ctx.getImageData(0, 0, 96, 128);
   let brightness = 0;
   for (let i = 0; i < data.length; i += 4)
