@@ -32,6 +32,7 @@ test("rapid taps have separate releases even within one frame", () => {
 });
 
 test("returning to a held controller resumes walking without pressing A again", () => {
+  let available = true;
   const confirm = { pressed: true };
   const buttons = Array.from({ length: 16 }, () => ({ pressed: false }));
   buttons[0] = confirm;
@@ -39,13 +40,18 @@ test("returning to a held controller resumes walking without pressing A again", 
   const original = Object.getOwnPropertyDescriptor(navigator, "getGamepads");
   Object.defineProperty(navigator, "getGamepads", {
     configurable: true,
-    value: () => [{ connected: true, mapping: "standard", buttons, axes: [-1, 0] }],
+    value: () => (available ? [{ connected: true, mapping: "standard", buttons, axes: [-1, 0] }] : []),
   });
   const keys = trackKeys();
   try {
     expect(keys.read().keys).toBe(33);
     dispatchEvent(new Event("blur"));
     expect(keys.read()).toMatchObject({ keys: 32, sticks: { lx: -32767 } });
+    // A missing sample while unfocused isn't a button release.
+    available = false;
+    expect(keys.read().keys).toBe(0);
+    available = true;
+    expect(keys.read().keys).toBe(32);
     confirm.pressed = false;
     expect(keys.read().keys).toBe(32);
     confirm.pressed = true;

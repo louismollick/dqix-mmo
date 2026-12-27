@@ -137,7 +137,7 @@ export function trackKeys() {
         ly = axis(pad?.axes[1]);
       const useTouch = Math.hypot(touch.lx, touch.ly) > Math.hypot(lx, ly);
       padBefore = padKeys;
-      blockedPad &= padKeys;
+      if (pad) blockedPad &= padKeys;
       let keys = (padKeys & ~blockedPad) | touch.held | touch.pressed;
       for (const code of held) keys |= 1 << (KEY_BIT.get(code) ?? 0);
       return {
