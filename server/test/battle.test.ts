@@ -14,6 +14,7 @@ import { BUTTONS, Console, type Language, loadProgram, type Program } from "../s
 import { Conversation } from "../src/dialogue.ts";
 import { Game } from "../src/game.ts";
 import { Controls, parseMessage } from "../src/input.ts";
+import { slots } from "../src/menu.ts";
 import { MenuChannel } from "../src/menu-channel.ts";
 import { SLOT } from "../src/save.ts";
 import { compareProgress, Replay } from "./action-replay.ts";
@@ -110,7 +111,8 @@ withBattle(
       const spell = p.members[0]?.spells[0];
       if (!spell || !item) throw Error("Missing choices");
       expect(item.targets).toContain(3);
-      expect(p.members[0]?.items.some((i) => i.equipment === "weapon")).toBeTrue();
+      const weapon = game.console.view.getInt16(data(game.console, 0) + 0x488 + 2 * slots.weapon, true);
+      expect(p.members[0]?.items.find((i) => i.slot === 8)?.id).toBe(weapon);
       const last = { member: 1, kind: "item", id: item.id, slot: item.slot, target: 3 } as const;
       const commands: Command[] = [
         { member: 0, kind: "spell", id: spell.id, target: 3 },

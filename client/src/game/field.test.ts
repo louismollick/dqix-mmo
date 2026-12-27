@@ -23,7 +23,7 @@ function picture(x: number, name: string): Update {
     guests: [],
     memory: [],
     drawing: Uint32Array.of(...body(0), ...body(x), NPC_PIECE, 1, 0, 0, 0, 0, 0, 0),
-    scene: { screen: "field" as const, place: 1, map: "", overlays: [], hero: [0, 51], ghosts: [name] },
+    scene: { screen: "field" as const, place: 1, map: "", hero: [0, 51], ghosts: [name] },
     movie: null,
     sound: [],
   };

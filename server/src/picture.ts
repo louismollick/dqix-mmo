@@ -1,6 +1,6 @@
 import { latin1 } from "@dqix/rom/rom";
 import type { Dialogue } from "@dqix/wire/dialogue";
-import { type Movie, OVERLAY, type Scene } from "@dqix/wire/picture";
+import type { Movie, Scene } from "@dqix/wire/picture";
 import type { Shown } from "@dqix/wire/stream";
 import type { PartyVitals } from "@dqix/wire/vitals";
 import type { Console } from "./console.ts";
@@ -65,7 +65,7 @@ function screen(
   // Post-battle skill allocation keeps BattleScene alive but turns off 3D BG0.
   const world = view.getUint16(0x04000000, true) & 0x100;
   if (vitals?.battle) return world ? "battle" : "pages";
-  if (memory[OVERLAYS] === OVERLAY.CUTSCENE) return "cutscene";
+  if (memory[OVERLAYS] === 1) return "cutscene";
 
   // The field map sets BG0 and BG1 priorities to 1 and 2 (func_02020838).
   // Battle Records keeps BG0 at 1 but replaces BG1 with the statistics page.
@@ -115,7 +115,6 @@ function sceneOf(
     english,
     ...(glyphs && { dialogueGlyphs: glyphs }),
     ...(dialogue && { dialogue }),
-    overlays: [...memory.subarray(OVERLAYS, OVERLAYS + 6)].filter((id) => id < 0x40),
     map: map ? textAt(memory, map + 5, 7) : "",
     place: view.getUint16(ZONE, true),
   };

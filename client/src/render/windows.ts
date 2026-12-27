@@ -7,8 +7,8 @@ import { NO_CORNER, type Polygons } from "./geometry.ts";
 import { Reach, reachOf } from "./wide.ts";
 
 /** Windows are looked for in squares of 8 x 8 pixels. */
-export const ACROSS = WIDTH / 8;
-export const DOWN = HEIGHT / 8;
+const ACROSS = WIDTH / 8;
+const DOWN = HEIGHT / 8;
 const CELLS = ACROSS * DOWN;
 
 /** In pixels of the DS's screen; the right and bottom edges belong to it. */

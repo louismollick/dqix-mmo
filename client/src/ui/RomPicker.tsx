@@ -8,8 +8,8 @@ import "./landing/home.css";
 
 export { storedRom } from "../rom";
 
-export const DISCORD = "https://discord.gg/TEcjyS5tc";
-export const GITHUB = "https://github.com/louismollick/dqix-mmo";
+const DISCORD = "https://discord.gg/TEcjyS5tc";
+const GITHUB = "https://github.com/louismollick/dqix-mmo";
 /** A phone or tablet: no file to drop, only to choose. */
 const TOUCH = globalThis.matchMedia?.("(pointer: coarse)").matches ?? false;
 
@@ -162,7 +162,7 @@ export function RomPicker({ onRom, signIn }: { onRom: (rom: Blob) => void; signI
   );
 }
 
-export function Logo() {
+function Logo() {
   return (
     <h1 className="wordmark flex items-center justify-center gap-[.2em] font-pixel font-bold leading-none text-white">
       <Sword />
@@ -171,7 +171,7 @@ export function Logo() {
   );
 }
 
-export function LandingFooter() {
+function LandingFooter() {
   const privacy = useRef<HTMLDialogElement>(null);
   return (
     <footer className="landing-footer flex flex-wrap items-center justify-center gap-x-5 text-grey">
