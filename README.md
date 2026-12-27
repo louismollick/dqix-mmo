@@ -44,6 +44,8 @@ The server listens on loopback by default. For a private container network only,
 
 By default there is no server-wide player cap. To limit concurrent Heroes, set `DQIX_SEATS` to an integer of at least 4. Each Visit still holds up to four Heroes. A Visit with one connected Hero still needs space for all its members. An empty Visit takes no running seats. Check `GET /healthz` for HTTP 204 and set `DQIX_METRICS=1` for aggregate server logs every 30 seconds. Watch tick rate, memory, database and WAL sizes, missing images and stopped sessions.
 
+Before staging a deploy, run `bun run check:deploy` with the debug build and all private fixtures. It runs `bun run check` and fails if any test skips. Ordinary checks allow skips. Set `LLVM_BIN`, `DQIX_ROM`, `DQIX_BASE_SAVE`, `DQIX_PARTY_SAVES`, `DQIX_QUESTS`, `DQIX_CARTRIDGE`, `DQIX_MOVIE_INPUT`, `DQIX_MOVIE_SCREENS`, `DQIX_HARVEST_DIR` and `DQIX_STORY_SAVES`.
+
 After building, run `scripts/stage-release.sh /absolute/path/to/new-release` from the repository root. It copies the private runtime and browser build without the ROM, accounts or configuration. Keep the release outside Git. On a Docker host with a separate local ROM, run `DQIX_ROM=/absolute/path/to/game.nds sh /absolute/path/to/new-release/rehearse.sh`. This starts a disposable release with a blank database, one CPU, 2400 MiB of memory and no network access. It signs in a temporary account, checks health, takes a backup and restarts on a restored copy. It verifies the original session before exiting. It never replaces a running service.
 
 ## Local browser checks
@@ -86,7 +88,7 @@ With `DQIX_STORY_SAVES` and `DQIX_MOVIE_INPUT` set, `--story` tries X and two se
 
 - `talk` means dialogue after A, which may include checking an object. `trigger` means dialogue while walking. `interact` is an A attempt when no dialogue was found.
 - `exit` means a map change, including stairs. `walk` is a fallback walk. Field routes finish by checking X, or the cursor if the story led into battle (`/battle`).
-- `scene-…` and `battle` mark separate sessions started inside an event or at a battle prompt. Each segment follows the recorded controls up to the next Quick Save. It samples each event ID once and the first battle prompt, with the approach probes as a fallback. Only events and battles actually reached count. Use `--frame 0` for the opening before the first save.
+- `scene-…` and `battle` mark separate sessions started inside an event or at a battle prompt. Each segment follows the recorded controls up to the next Quick Save. It samples each map and event ID pair once and the first battle prompt, with the approach probes as a fallback. Only events and battles actually reached count. Use `--frame 0` for the opening before the first save.
 
 For Visits, set `DQIX_ROM` and `DQIX_PARTY_SAVES` with the field saves above. Pass the number of seats (2 to 4), initial seed and number of group ticks. Add `shop` for two Heroes buying from the same merchant. The guest reconnects after payment but before receiving the receipt and retries the same action ID.
 

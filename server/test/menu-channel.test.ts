@@ -11,12 +11,14 @@ import { Receipts } from "../src/actions.ts";
 import { BUTTONS, loadProgram } from "../src/console.ts";
 import { Conversation } from "../src/dialogue.ts";
 import { Game, resetIncompatibleGames } from "../src/game.ts";
-import { parseMessage } from "../src/input.ts";
+import { Controls, parseMessage } from "../src/input.ts";
 import { readList } from "../src/lists.ts";
 import { start } from "../src/main.ts";
 import { mayOpen, readMenu } from "../src/menu.ts";
 import { MenuChannel } from "../src/menu-channel.ts";
 import { Outfits } from "../src/outfits.ts";
+
+import { receiveAction } from "../src/player.ts";
 
 const { DQIX_ROM = "", DQIX_BASE_SAVE = "" } = process.env;
 const idle = { buttons: 0 };
@@ -200,6 +202,15 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       expect(answer.reason).toBeUndefined();
       expect(answer.state?.menu.members[0]?.row).not.toBe(owner.row);
       expect(other.act(next)).toEqual(answer);
+      const controls = new Controls();
+      controls.queue({ type: "input", number: 1, buttons: BUTTONS.right });
+      controls.queue({ type: "input", number: 2, buttons: 0 });
+      receiveAction(resumed, { controls, conversation: new Conversation(hero), menus: other.channel }, next);
+      expect(other.events.at(-1)).toEqual(answer);
+      expect(controls.advance().buttons).toBe(BUTTONS.right);
+      expect(controls.advance().buttons).toBe(BUTTONS.right);
+      expect(controls.advance().buttons).toBe(0);
+      expect(controls.number).toBe(2);
       expect(resumed.frame).toBe(recovered.frame);
       expect(readMenu(resumed.console)?.members[0]?.row).not.toBe(owner.row);
       const active = connect(resumed);
@@ -255,12 +266,15 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
     const server = start(program, accounts, { port: 0, site });
     const origin = server.url.origin;
     const cookie = `session=${accounts.signIn(account.code)}`;
-    function tab() {
+    function tab(retry?: MenuRequest) {
       const socket = new WebSocket(`${origin.replace("http", "ws")}/game?hero=${hero}`, {
         headers: { origin, cookie },
       });
       socket.binaryType = "arraybuffer";
-      socket.onopen = () => socket.send(JSON.stringify({ type: "menus" }));
+      socket.onopen = () => {
+        if (retry) socket.send(JSON.stringify(retry));
+        socket.send(JSON.stringify({ type: "menus" }));
+      };
       const closed = new Promise<number>((resolve) => {
         socket.onclose = (e) => resolve(e.code);
       });
@@ -322,6 +336,14 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       });
       second.socket.close();
       await second.closed;
+      // The first message on a fresh socket may retry a lost receipt
+      // before the server has attached a new menu channel.
+      const third = tab(message);
+      await third.first;
+      for (let i = 0; i < 100 && !third.events.length; i++) await Bun.sleep(10);
+      expect(third.events[0]).toEqual({ type: "actionReply", id: message.id, state: null });
+      third.socket.close();
+      await third.closed;
     } finally {
       await server.stop();
       rmSync(site, { recursive: true });

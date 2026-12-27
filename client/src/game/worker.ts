@@ -135,9 +135,25 @@ type Start = Extract<FromPage, { type: "start" }>;
 
 async function start(options: Start) {
   const files = new FileReaderSync();
-  const rom = new Rom(
-    (offset, length) => new Uint8Array(files.readAsArrayBuffer(options.rom.slice(offset, offset + length))),
-  );
+  const read = (offset: number, length: number) =>
+    new Uint8Array(files.readAsArrayBuffer(options.rom.slice(offset, offset + length)));
+  // A sound bank alternates tiny reads of its index and samples. Each
+  // FileReaderSync call can block the draw loop, especially in Safari.
+  const block = 64 * 1024;
+  const recent = new Map<number, Uint8Array>();
+  const rom = new Rom((offset, length) => {
+    const start = offset - (offset % block);
+    const at = offset - start;
+    if (at + length > block) return read(offset, length);
+    let bytes = recent.get(start);
+    if (!bytes) {
+      bytes = read(start, block);
+      const oldest = recent.keys().next().value;
+      if (recent.size === 4 && oldest !== undefined) recent.delete(oldest);
+      recent.set(start, bytes);
+    }
+    return bytes.slice(at, at + length);
+  });
   const labels = options.translation
     ? await loadLanguage(options.translation).catch(() => undefined)
     : undefined;

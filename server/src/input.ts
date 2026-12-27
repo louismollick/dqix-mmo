@@ -1,5 +1,5 @@
 import type { BattleRequest } from "@dqix/wire/battle";
-import { type MenuRequest, nativePages, slots } from "@dqix/wire/menu";
+import { lineupRows, type MenuRequest, nativePages, slots, tactics } from "@dqix/wire/menu";
 import { type ClientMessage, type CreateHero, choices, stickButtons } from "@dqix/wire/messages";
 import { audiences, reasons, type Target } from "@dqix/wire/social";
 import type { Input } from "./console.ts";
@@ -17,16 +17,21 @@ function target(value: unknown): Target | undefined {
     return { name: value.name.trim() };
 }
 
+const actionId = /^[a-zA-Z0-9_-]{1,64}$/;
+
+function validRequest(id: unknown, revision: unknown) {
+  return (
+    typeof id === "string" && actionId.test(id) && typeof revision === "string" && revision.length === 36
+  );
+}
+
 export function validCreation(value: unknown, stored = false): value is CreateHero {
   if (!value || typeof value !== "object") return false;
   const fields: Record<string, unknown> = { ...value };
   const { name, revision, id } = fields;
   return (
     fields.type === "createHero" &&
-    typeof id === "string" &&
-    /^[a-zA-Z0-9_-]{1,64}$/.test(id) &&
-    typeof revision === "string" &&
-    revision.length === 36 &&
+    validRequest(id, revision) &&
     (stored || Object.keys(fields).length === Object.keys(choices).length + 4) &&
     Object.entries(choices).every(([key, count]) => integer(fields[key], count)) &&
     Array.isArray(name) &&
@@ -38,13 +43,7 @@ export function validCreation(value: unknown, stored = false): value is CreateHe
 
 function validBattle(value: object): value is BattleRequest {
   const { id, revision, type, commands, coOp }: Record<string, unknown> = { ...value };
-  if (
-    typeof id !== "string" ||
-    !/^[a-zA-Z0-9_-]{1,64}$/.test(id) ||
-    typeof revision !== "string" ||
-    revision.length !== 36
-  )
-    return false;
+  if (!validRequest(id, revision)) return false;
   const count = Object.keys(value).length;
   if (type === "flee") return count === 3;
   if (type === "battleMenu")
@@ -72,15 +71,7 @@ function validBattle(value: object): value is BattleRequest {
 
 function validMenu(value: object): value is MenuRequest {
   const { id, revision, action }: Record<string, unknown> = { ...value };
-  if (
-    typeof id !== "string" ||
-    !/^[a-zA-Z0-9_-]{1,64}$/.test(id) ||
-    typeof revision !== "string" ||
-    revision.length !== 36 ||
-    !action ||
-    typeof action !== "object" ||
-    Object.keys(value).length !== 4
-  )
+  if (!validRequest(id, revision) || !action || typeof action !== "object" || Object.keys(value).length !== 4)
     return false;
   const {
     kind,
@@ -114,8 +105,6 @@ function validMenu(value: object): value is MenuRequest {
     );
   }
   switch (kind) {
-    case "leaveShop":
-      return fields === 1;
     case "buy":
       return (
         fields === 5 &&
@@ -147,8 +136,7 @@ function validMenu(value: object): value is MenuRequest {
       return fields === 2 && integer(member, 4);
     case "nativeSpell":
       return fields === 3 && integer(member, 4) && integer(spell, 4096);
-    case "nativeItem":
-      return fields === 2 && location(from);
+    case "leaveShop":
     case "openMenu":
     case "closeMenu":
     case "healAll":
@@ -173,6 +161,7 @@ function validMenu(value: object): value is MenuRequest {
       );
     case "organise":
       return fields === 2 && (member === "all" || integer(member, 4));
+    case "nativeItem":
     case "discard":
       return fields === 2 && location(from);
     case "transfer":
@@ -194,9 +183,9 @@ function validMenu(value: object): value is MenuRequest {
         (kind === "equip" ? fields === 4 && integer(item, 32768) : fields === 3)
       );
     case "setLineup":
-      return fields === 3 && integer(member, 4) && (row === "front" || row === "back");
+      return fields === 3 && integer(member, 4) && lineupRows.some((r) => r === row);
     case "setTactics":
-      return fields === 3 && integer(member, 4) && integer(tactic, 6);
+      return fields === 3 && integer(member, 4) && tactics.some((t) => t === tactic);
     default:
       return false;
   }
@@ -217,7 +206,7 @@ export function parseMessage(
     if (!("id" in value) || typeof value.id !== "string" || value.id.length > 64) return;
     const { id, type } = value;
     if (
-      /^[a-zA-Z0-9_-]{1,64}$/.test(id) &&
+      actionId.test(id) &&
       "revision" in value &&
       typeof value.revision === "string" &&
       value.revision.length <= 64 &&
@@ -265,9 +254,11 @@ export function parseMessage(
     value.type === "flee" ||
     value.type === "battleMenu"
   ) {
-    if (validBattle(value)) return value;
-    if (value.type === "menu" && validMenu(value)) return value;
-    if (value.type === "createHero" && validCreation(value)) return value;
+    if (value.type === "menu") {
+      if (validMenu(value)) return value;
+    } else if (value.type === "createHero") {
+      if (validCreation(value)) return value;
+    } else if (validBattle(value)) return value;
     if ("id" in value && typeof value.id === "string" && value.id.length <= 64)
       return { type: "invalidAction", id: value.id } as const;
     return;

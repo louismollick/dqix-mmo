@@ -7,7 +7,7 @@ import type { Dialogue, Page } from "@dqix/wire/dialogue";
 import { type CreateHero, choices } from "@dqix/wire/messages";
 import { Decoder, Encoder } from "@dqix/wire/stream";
 import { moveCursor } from "../../client/src/game/creation-cursor.ts";
-import { Accounts, openDatabase } from "../src/accounts.ts";
+import { Accounts, openDatabase, SESSION_SECONDS } from "../src/accounts.ts";
 import { battlePrompt, submitTurn } from "../src/battle.ts";
 import { BUTTONS, Console, type Language, loadProgram, type Program } from "../src/console.ts";
 import { Creation, fields, finishCreation } from "../src/creation.ts";
@@ -41,6 +41,41 @@ test("preview codes, sessions and Hero ownership", () => {
   accounts.signOut(token);
   expect(accounts.authenticate(token)).toBeUndefined();
   db.close();
+});
+
+test("session access ends at expiry before the next sign-in cleans up", () => {
+  const db = openDatabase(":memory:");
+  try {
+    const accounts = new Accounts(db);
+    const account = accounts.provision();
+    const start = Date.now();
+    setSystemTime(start);
+    const token = accounts.signIn(account.code) ?? "";
+    const expiry = start + SESSION_SECONDS * 1000;
+    setSystemTime(expiry - 1);
+    expect(accounts.authenticate(token)).toBe(account.id);
+    setSystemTime(expiry);
+    expect(accounts.authenticate(token)).toBeUndefined();
+    expect(accounts.signIn(account.code)).toBeDefined();
+    expect(db.query("SELECT count(*) AS n FROM sessions").get()).toEqual({ n: 1 });
+  } finally {
+    setSystemTime();
+    db.close();
+  }
+});
+
+test("the input queue holds 30 edges and accepts a retry after one drains", () => {
+  const keys = new Controls();
+  const press = (number: number) => keys.queue({ type: "input", number, buttons: number % 2 });
+  for (let i = 1; i <= 30; i++) expect(press(i)).toBe(true);
+  expect(press(31)).toBe(false);
+  expect(keys.advance().buttons).toBe(1);
+  expect(press(31)).toBe(true);
+  for (let i = 1; i <= 31; i++) {
+    expect(keys.number).toBe(i);
+    keys.advance();
+    keys.advance();
+  }
 });
 
 test("press and release survive batching and touch motion is coalesced", () => {

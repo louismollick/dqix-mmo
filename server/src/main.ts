@@ -6,6 +6,7 @@ import { type ActionReply, type CreationScreen, FRAME_MS, STALE_CLIENT } from "@
 import { Encoder, type ModelDeltas } from "@dqix/wire/stream";
 import type { ServerWebSocket } from "bun";
 import { Accounts, externalDatabase, openDatabase, SESSION_SECONDS } from "./accounts.ts";
+import { Receipts } from "./actions.ts";
 import { Clerk } from "./clerk.ts";
 import { announcement, type MapFirst, readCollection, registry } from "./collection.ts";
 import { type Language, loadProgram, type Program } from "./console.ts";
@@ -17,29 +18,32 @@ import { Controls, parseMessage } from "./input.ts";
 import { MenuChannel } from "./menu-channel.ts";
 import { Online } from "./online.ts";
 import { Outfits } from "./outfits.ts";
-import { commitPlayer, nextInput, publishPlayer, receiveAction } from "./player.ts";
+import {
+  commitPlayer,
+  isChannelRequest,
+  isMenuAnswer,
+  nextInput,
+  type Player,
+  publishPlayer,
+  receiveAction,
+} from "./player.ts";
 import { summarize } from "./save.ts";
 import { restock, shopWeek } from "./shop.ts";
 import { identityProvider, type SignIn, sessionCookie } from "./signin.ts";
 import type { Visit } from "./visit.ts";
 
-type Connection = {
+type Connection = Player & {
   stale: boolean;
   language: Language;
   token: string;
   hero: string;
-  controls: Controls;
-  conversation: Conversation;
   encoder: Encoder;
   innTick: number;
   game?: Game;
-  visit?: Visit;
   skipping?: boolean;
   creating?: boolean;
   action?: { id: string; result: Promise<ActionReply> };
-  closeMenuOnResume?: boolean;
   wantsMenus?: boolean;
-  menus?: MenuChannel;
   lookCount?: number;
   drawingLook?: boolean;
   nextLook?: () => Promise<void>;
@@ -385,38 +389,32 @@ export function start(
             }
           };
           if (!data.drawingLook) void showLooks(data);
-        } else if (
-          message.type === "menu" ||
-          message.type === "submitTurn" ||
-          message.type === "flee" ||
-          message.type === "battleMenu"
-        ) {
-          if (!data.menus || data.creating || data.skipping) {
-            socket.send(
-              JSON.stringify({
-                type: "actionReply",
-                id: message.id,
-                reason: "stale",
-                state: null,
-              } satisfies ActionReply),
-            );
-            return;
-          }
-          try {
-            if (data.game) receiveAction(data.game, data, message);
-          } catch (e) {
-            if (data.game) online.stop([data.game], e);
-          }
         } else if (message.type === "invalidAction") {
           socket.send(
             JSON.stringify({ type: "actionReply", id: message.id, reason: "invalid" } satisfies ActionReply),
           );
-        } else if (message.type === "pick" || message.type === "advance" || message.type === "choose") {
+        } else if (isMenuAnswer(message)) {
           const reply =
             data.game && !data.skipping && !data.creating
               ? receiveAction(data.game, data, message)
               : ({ type: "actionReply", id: message.id, reason: "stale" } satisfies ActionReply);
           if (reply) socket.send(JSON.stringify(reply));
+        } else if (isChannelRequest(message)) {
+          try {
+            if (!data.menus || data.creating || data.skipping) {
+              // A retry can arrive while the Hero is still loading.
+              const previous = new Receipts(accounts.db, data.hero).find(message.id);
+              socket.send(
+                JSON.stringify({
+                  ...(previous ?? { type: "actionReply", id: message.id, reason: "stale" }),
+                  state: null,
+                } satisfies ActionReply),
+              );
+            } else if (data.game) receiveAction(data.game, data, message);
+          } catch (e) {
+            if (data.game) online.stop([data.game], e);
+            else socket.close(4003, "Could not read receipt");
+          }
         } else if (message.type === "createHero") {
           const game = data.game;
           const active = () => sockets.get(data.hero) === socket && data.game === game;

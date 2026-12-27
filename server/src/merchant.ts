@@ -1,14 +1,10 @@
-import type { Menu, MenuRefusal, Merchant, Slot, Stock, Trade } from "@dqix/wire/menu";
+import { type Menu, type MenuRefusal, type Merchant, type Stock, slots, type Trade } from "@dqix/wire/menu";
 import type { Console } from "./console.ts";
+import { preview } from "./menu-attributes.ts";
 
 // Only the actors in the merchant's party list can receive or sell goods.
 // A temporary story companion may be visible on the field but absent here.
-export function merchant(
-  c: Console,
-  menu: Menu,
-  categories: Slot[],
-  preview: (c: Console, member: number, item: number) => Stock["choices"][number]["preview"],
-): Merchant | null {
+export function merchant(c: Console, menu: Menu): Merchant | null {
   const { game, view } = c,
     s = game.shop_root();
   if (!s) return null;
@@ -25,7 +21,7 @@ export function merchant(
     if (!entry) return null;
     const category = view.getUint8(entry + 8) & 15;
     if (category > 8) return null;
-    const slot = categories[category] ?? null;
+    const slot = slots[category] ?? null;
     const choices = slot
       ? menu.members.map((m) => {
           const current = m.equipment.find((e) => e.slot === slot);

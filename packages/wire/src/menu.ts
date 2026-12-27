@@ -2,8 +2,10 @@ import type { MemberVitals } from "./vitals.ts";
 
 export const slots = ["weapon", "shield", "torso", "legs", "head", "arms", "feet", "accessory"] as const;
 export type Slot = (typeof slots)[number];
-type Tactic = 0 | 1 | 2 | 3 | 4 | 5;
-export type Row = "front" | "back";
+export const tactics = [0, 1, 2, 3, 4, 5] as const;
+type Tactic = (typeof tactics)[number];
+export const lineupRows = ["front", "back"] as const;
+type Row = (typeof lineupRows)[number];
 type Stats = Record<
   | "strength"
   | "agility"

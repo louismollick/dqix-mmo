@@ -18,9 +18,11 @@ export class Artwork {
       glyphs.forEach(({ columns, ink, text }, glyph) => {
         const first = columns[0];
         if (!first || !text) return;
-        const shapes = this.first.get(first) ?? [];
+        // Include the blank after a one-column glyph in the lookup too.
+        const key = first | ((columns[1] ?? 0) << ROWS);
+        const shapes = this.first.get(key) ?? [];
         shapes.push({ font, glyph, columns, ink, text });
-        this.first.set(first, shapes);
+        this.first.set(key, shapes);
       });
     });
   }
@@ -111,12 +113,24 @@ export class Artwork {
    * Keep punctuation only on the same baseline as actual letters or digits. */
   private printed(dots: Uint8Array, width: number, height: number, lines?: Set<number>) {
     const result: Letter[] = [];
+    // Each candidate compares the same columns at several baselines.
+    // Pack 16 rows per colour, padded above and below for clipped glyphs.
+    const stride = 16 * width;
+    const masks = new Uint16Array((Math.ceil(height / 16) + 2) * stride);
+    for (let y = 0; y < height; y++) {
+      const row = ((y >> 4) + 1) * stride;
+      for (let x = 0; x < width; x++) {
+        const c = dots[y * width + x];
+        if (!c) continue;
+        const at = row + x * 16 + c;
+        masks[at] = (masks[at] ?? 0) | (1 << (y & 15));
+      }
+    }
     const column = (x: number, y: number, c: number) => {
       if (x < 0 || x >= width) return 0;
-      let bits = 0;
-      for (let j = Math.max(0, -y); j < ROWS && j + y < height; j++)
-        if (dots[(y + j) * width + x] === c) bits |= 1 << j;
-      return bits;
+      const at = ((y >> 4) + 1) * stride + x * 16 + c;
+      const bits = (masks[at] ?? 0) | ((masks[at + stride] ?? 0) << 16);
+      return (bits >>> (y & 15)) & ((1 << ROWS) - 1);
     };
     const rows = new Map<number, { letter: Letter; shape: Shape }[]>();
     for (let i = 0; i < dots.length; i++) {
@@ -126,12 +140,14 @@ export class Artwork {
       if (!colour || (x && dots[i - 1] === colour) || dots[i - width] === colour) continue;
       for (let top = y - ROWS + 1; top <= y; top++) {
         if (lines && !lines.has(top)) continue;
-        const shapes = this.first.get(column(x, top, colour));
-        if (!shapes || column(x - 1, top, colour)) continue;
+        if (column(x - 1, top, colour)) continue;
+        const keyBits = column(x, top, colour) | (column(x + 1, top, colour) << ROWS);
+        const shapes = this.first.get(keyBits);
+        if (!shapes) continue;
         const shape = shapes.find(
           ({ columns }) =>
             !column(x + columns.length, top, colour) &&
-            columns.every((bits, k) => column(x + k, top, colour) === bits),
+            columns.every((bits, k) => k < 2 || column(x + k, top, colour) === bits),
         );
         if (!shape) continue;
         const key = (top + ROWS) * 16 + colour;

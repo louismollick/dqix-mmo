@@ -23,6 +23,7 @@ function wait(c: Console, n: number, buttons = 0) {
 type Route = { keys: number[]; pause: number };
 type Approach = "talk" | "trigger" | "exit" | "walk" | "interact";
 type Start = { state: Uint8Array; id: number };
+type Starts = { scene?: Start & { map: number }; battle?: Start };
 
 function sceneId(c: Console) {
   const id = c.memory[0x01ffd364] === 1 && event(c);
@@ -34,7 +35,7 @@ function sceneId(c: Console) {
 function find(c: Console, movie: Input[]) {
   const map = place(c),
     initial = c.state();
-  const routes: Partial<Record<Approach, Route>> & { scene?: Start; battle?: Start } = {};
+  const routes: Partial<Record<Approach, Route>> & Starts = {};
   function tryPath(path: number[]) {
     c.restore(initial);
     const reader = new Conversation("story");
@@ -55,7 +56,7 @@ function find(c: Console, movie: Input[]) {
       }
       if (readVitals(c, true)?.battle) continue;
       const script = sceneId(c);
-      if (script && !routes.scene) routes.scene = { state: c.state(), id: script };
+      if (script && !routes.scene) routes.scene = { state: c.state(), id: script, map: place(c) };
       let next: Approach | undefined;
       if (reader.show(c, i)?.waiting) {
         // Count a walking trigger separately. An A interaction may also be
@@ -162,8 +163,14 @@ async function play(c: Console, rtt: number, route?: Route, name?: Approach) {
 // The library contains portable field saves, not live scripts or battles.
 // Resume the recorded walk and sample the events actually reached. A movie
 // input can miss after a Quick Save, so never infer coverage from its index.
-function* encounters(c: Console, movie: Input[], starts: { scene?: Start; battle?: Start }) {
-  const seen = new Set<number>();
+function* encounters(c: Console, movie: Input[], starts: Starts) {
+  const seen = new Set<string>();
+  function first(map: number, id: number) {
+    const key = `${map}/${id}`;
+    if (!map || !id || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }
   let battle = false;
   for (const input of movie) {
     c.frame(input);
@@ -172,12 +179,11 @@ function* encounters(c: Console, movie: Input[], starts: { scene?: Start; battle
       battle = true;
     }
     const id = sceneId(c);
-    if (id && place(c) && !seen.has(id)) {
-      seen.add(id);
+    if (id && first(place(c), id)) {
       yield { state: c.state(), id };
     }
   }
-  if (starts.scene && !seen.has(starts.scene.id)) yield starts.scene;
+  if (starts.scene && first(starts.scene.map, starts.scene.id)) yield starts.scene;
 }
 
 // In a long scene X may legitimately stay locked. Check the same interval
@@ -311,7 +317,7 @@ export async function story(
     console.log(file ? frame : "opening", report.join(" "));
     Bun.gc(true);
   }
-  if (!attempts && !failures && routeName !== "events") throw Error("No matching story route");
+  if (!attempts && !failures) throw Error("No matching story route");
   console.log(
     "saves",
     selected.filter(({ file }) => file).length,

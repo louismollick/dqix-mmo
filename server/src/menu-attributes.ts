@@ -84,3 +84,26 @@ export function attributes(
   }
   return { vocations, abilities, traits };
 }
+
+// Equip calls GetEquipStatValues with shield skill enabled. The merchant
+// uses the other mode, which includes wand skill MP instead.
+export function preview(c: Console, member: number, item: number, equip = false) {
+  const at = c.game.field_preview(member, item, Number(equip));
+  if (!at) return null;
+  const half = (offset: number) => c.view.getInt16(at + offset, true);
+  const rate = (offset: number) => c.view.getFloat32(at + offset, true);
+  return {
+    attack: half(0),
+    defence: half(2),
+    deftness: half(4),
+    agility: half(6),
+    magicalMight: half(8),
+    magicalMending: half(10),
+    hp: half(12),
+    mp: half(14),
+    mpAbsorption: rate(16),
+    block: rate(20),
+    evasion: rate(24),
+    critical: rate(28),
+  };
+}

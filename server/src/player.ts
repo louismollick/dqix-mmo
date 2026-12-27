@@ -9,6 +9,7 @@ import type { Controls } from "./input.ts";
 import { closeMenu } from "./menu.ts";
 import type { MenuChannel } from "./menu-channel.ts";
 import { shownBy } from "./picture.ts";
+import type { Visit } from "./visit.ts";
 import { addWalking } from "./walk.ts";
 
 export type Player = {
@@ -16,31 +17,30 @@ export type Player = {
   conversation: Conversation;
   menus?: MenuChannel;
   closeMenuOnResume?: boolean;
-  visit?: { room: string };
+  visit?: Visit;
 };
 
+export function isMenuAnswer(m: ClientMessage) {
+  return m.type === "advance" || m.type === "choose" || m.type === "pick";
+}
+
+export function isChannelRequest(m: ClientMessage) {
+  return m.type === "menu" || m.type === "submitTurn" || m.type === "battleMenu" || m.type === "flee";
+}
+
 export function isPlayerAction(m: ClientMessage) {
-  return (
-    m.type === "advance" ||
-    m.type === "choose" ||
-    m.type === "pick" ||
-    m.type === "menu" ||
-    m.type === "submitTurn" ||
-    m.type === "battleMenu" ||
-    m.type === "flee"
-  );
+  return isMenuAnswer(m) || isChannelRequest(m);
 }
 
 export function receiveAction(game: Game, data: Player, action: MenuAnswer | MenuRequest | BattleRequest) {
-  if (action.type === "advance" || action.type === "choose" || action.type === "pick") {
+  if (isMenuAnswer(action)) {
     const reply = data.conversation.submit(game.console, action);
     if (!reply && action.type !== "pick") data.controls.release();
     return reply;
   }
-  // Keep both samples of a direction that arrived in the same batch
-  // as the submenu's opening tick.
-  data.controls.release(action.type === "battleMenu");
-  data.menus?.receive(action);
+  // Only a new action takes over the controls. A retry must leave later
+  // presses intact. Reserve the second sample before opening a battle submenu.
+  if (data.menus?.receive(action)) data.controls.release(action.type === "battleMenu");
 }
 
 export function nextInput(game: Game, data: Player): Input {

@@ -131,6 +131,7 @@ export function decision(c: Console) {
 export const routes = [
   "menu",
   "list",
+  "maps",
   "talk",
   "shop",
   "door",
@@ -263,6 +264,20 @@ export async function pace(name: string, rtt = 112) {
         fieldAgain();
         break;
       }
+      case "maps":
+        await menu(x, a, up, a);
+        await meet("maps", () => !!s.player.conversation.list?.pick && !!decision(c).rows);
+        await wait(Math.ceil(rtt / FRAME_MS) + 12);
+        compare();
+        for (const key of [right, BUTTONS.select]) {
+          await press(key, 3, 2);
+          await press(a);
+          assert.equal(decision(c).rows?.length, 2);
+          compare();
+          await press(b);
+          compare();
+        }
+        break;
       case "list":
         await menu(x, right, up, a, down, down, down, a);
         await meet("list", () => !!s.player.conversation.list?.pick && decision(c).cursor !== undefined);

@@ -71,6 +71,7 @@ function page(c: Console, start: number) {
       0,
     );
     return {
+      paged: h(owner + 0x5e) > 1,
       cursor: index,
       rows: grid(cells, columns, height, true, wrap && h(owner + 0x5e) === 1, wrap, callbacks),
     };
@@ -123,7 +124,7 @@ function page(c: Console, start: number) {
       h(e + 10),
       h(e + 12),
     ]);
-    return { touch, cursor: entries.findIndex((e) => h(e + 4) === index), rows };
+    return { paged: !!w(start + 20), touch, cursor: entries.findIndex((e) => h(e + 4) === index), rows };
   }
   const key = owner + 84,
     columns = w(key + 8),
@@ -148,6 +149,7 @@ function page(c: Console, start: number) {
         h(win + 120 + i * 2) + 1,
       ]),
     }),
+    paged: w(key + 4) > 1,
     cursor: index - first,
     rows: grid(
       cells,
