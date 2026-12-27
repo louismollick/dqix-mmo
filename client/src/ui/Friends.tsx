@@ -40,7 +40,7 @@ export function FriendCode({ roster, send }: Props) {
         )}
       </div>
       <form
-        className="my-1 flex gap-x-3"
+        className="typing my-1 flex gap-x-3"
         onSubmit={(e) => {
           e.preventDefault();
           send({ type: "request", code });
@@ -56,7 +56,12 @@ export function FriendCode({ roster, send }: Props) {
           value={code}
           onChange={(e) => setCode(e.target.value)}
         />
-        <button type="submit" className="text-title disabled:text-grey" disabled={!code.trim()}>
+        <button
+          type="submit"
+          onMouseDown={(e) => e.preventDefault()}
+          className="text-title disabled:text-grey"
+          disabled={!code.trim()}
+        >
           Send request
         </button>
       </form>

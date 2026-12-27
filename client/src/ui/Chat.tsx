@@ -31,7 +31,7 @@ const DESKTOP =
 const NEARBY =
   "win absolute bottom-2 left-2 z-10 max-h-[85dvh] w-[min(400px,95vw)] overflow-y-auto bg-fill-solid px-3 py-2 text-sm [&_button]:min-h-7";
 const PHONE =
-  "win sword-space absolute inset-x-2 top-2 max-h-[calc(100dvh-16px)] overflow-y-auto bg-fill-solid pr-3 pt-1.5 pb-1 text-[13px] [&_button]:min-h-8 [&_ol_button]:min-h-0";
+  "win sword-space absolute inset-x-2 top-2 max-h-[calc(100%-16px)] overflow-y-auto bg-fill-solid pr-3 pt-1.5 pb-1 text-[13px] [&_button]:min-h-8 [&_ol_button]:min-h-0";
 
 function requestText(ask: Ask) {
   return ask.kind === "invite"
@@ -499,7 +499,7 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, card
         </button>
       )}
       {(touch || compact) && (
-        <button type="button" className="ml-auto text-grey hover:text-white" onClick={close}>
+        <button type="button" className="text-grey hover:text-white" onClick={close}>
           Close
         </button>
       )}
@@ -612,8 +612,15 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, card
   }
 
   const others = roster?.nearby.filter((p) => !roster.visit.some((v) => v.id === p.id)) ?? [];
+  function submit() {
+    if (!action || tooLong) return;
+    send(action);
+    setText("");
+    setPicked(undefined);
+    if (!touch) input.current?.blur();
+  }
   const content = expanded ? (
-    <div className="my-1 max-h-[55dvh] overflow-y-auto overscroll-contain font-bold">
+    <div className="my-1 max-h-[55dvmin] overflow-y-auto overscroll-contain font-bold">
       {roster &&
         (safety ? (
           <Safety
@@ -655,7 +662,7 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, card
           <ChatLine key={i} line={line} you={you} whisper={startWhisper} safety={setSafety} />
         ))}
       </ol>
-      <div className="flex items-center border-t-2 border-white/25 pt-1 focus-within:border-white/60">
+      <div className="typing flex items-center border-t-2 border-white/25 pt-1 focus-within:border-white/60">
         <input
           ref={input}
           aria-label={whisper ? "Whisper" : visiting ? "Visit chat" : "Map chat"}
@@ -668,7 +675,7 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, card
               ? "offline"
               : whisper && !partner
                 ? "/w Name text"
-                : `${touch ? "" : "T to chat"}${whisper && partner ? ` to ${partner.name}` : ""}`.trim()
+                : `${touch ? (whisper ? "Whisper" : visiting ? "Visit chat" : "Map chat") : "T to chat"}${whisper && partner ? ` to ${partner.name}` : ""}`.trim()
           }
           className="min-w-0 flex-1 bg-transparent font-serif font-medium text-white placeholder:text-grey focus:outline-none"
           onChange={(e) => {
@@ -680,12 +687,20 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, card
             if (e.key === "Escape") e.currentTarget.blur();
             if (e.key !== "Enter" || e.repeat || !action || tooLong) return;
             e.preventDefault();
-            send(action);
-            setText("");
-            setPicked(undefined);
-            if (!touch) e.currentTarget.blur();
+            submit();
           }}
         />
+        {touch && (
+          <button
+            type="button"
+            className="text-gold disabled:text-grey"
+            disabled={!action || tooLong}
+            onPointerDown={(e) => e.preventDefault()}
+            onClick={submit}
+          >
+            Send
+          </button>
+        )}
         {length >= CHAT_LIMIT && (
           <span className={tooLong ? "text-ko" : "text-grey"}>
             {length}/{CHAT_LIMIT}
@@ -717,12 +732,12 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, card
         {panel}
       </>
     );
-  // Outside the rotated game page, upright like the phone's keyboard.
+  // Outside .game so the chat can scroll.
   return (
     <>
       {overlays}
       {createPortal(
-        <div className="chat-open fixed inset-0 z-50 touch-pan-y overscroll-none bg-black/35">
+        <div className="turns chat-open fixed inset-0 z-50 overscroll-none bg-black/35">
           <button type="button" aria-label="Dismiss chat" className="absolute inset-0" onClick={close} />
           {panel}
         </div>,
