@@ -854,6 +854,12 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
     const start = field(program, DQIX_BASE_SAVE);
     const original = menu(start);
     const routes: [MenuAction["kind"], number[]][] = [
+      ["moveGear", [x, down, a, 0, a, 0, a, down, a, down, a, right, a, ...repeat(b, 7)]],
+      ["discardGear", [x, down, a, 0, a, 0, a, down, a, down, down, a, 0, a, 0, a, ...repeat(b, 7)]],
+      ["discardGear", [x, down, a, 0, a, 0, a, down, right, a, down, down, a, 0, a, 0, a, ...repeat(b, 7)]],
+      ["sortBag", [x, a, a, up, up, a, BUTTONS.select, ...repeat(b, 7)]],
+      ["sortGear", [x, down, a, 0, a, 0, down, down, a, BUTTONS.select, ...repeat(b, 7)]],
+      ["sortGear", [x, down, a, 0, a, 0, a, BUTTONS.select, ...repeat(b, 7)]],
       ["setLineup", [...tactics, right, a, ...close]],
       ["setTactics", [...tactics, down, a, down, a, ...close]],
       ["equip", equipmentRoute(0, 0, 0)],
@@ -915,7 +921,17 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       ui.input(0);
       expect(ui.page).toBe("root");
       expect(ui.picture?.letters.length).toBeGreaterThan(30);
-      for (const key of [a, a, up, up, a, right, a, b, b, b, b, b]) {
+      for (const key of [up, a, a]) {
+        ui.input(key);
+        ui.input(0);
+      }
+      expect(ui.memberDetails).toBeTrue();
+      const stats = ui.info?.letters.length;
+      ui.input(a);
+      ui.input(0);
+      expect(ui.info?.letters.length).toBeGreaterThan(20);
+      expect(ui.info?.letters.length).not.toBe(stats);
+      for (const key of [b, b, down, a, a, up, up, a, right, a, b, b, b, b, b]) {
         ui.input(key);
         ui.input(0);
       }
@@ -943,6 +959,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       item = member?.held[0];
     if (!member || !spell || !item) throw Error("Missing owner");
     const choices: [MenuAction, number][] = [
+      [{ kind: "nativeColour", member: member.id }, 28],
       [{ kind: "nativePage", page: "records" }, 43],
       [{ kind: "nativePage", page: "important" }, 10],
       [{ kind: "nativePage", page: "maps" }, 43],

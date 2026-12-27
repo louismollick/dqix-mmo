@@ -1,0 +1,276 @@
+import type { Member, Menu, MenuAction, MenuLook, Slot } from "@dqix/wire/menu";
+import type { Panel } from "../render/panel.ts";
+import type { Page, Point } from "./field-menu.ts";
+import { wrap } from "./menu-choice.ts";
+import type { MenuData } from "./menu-data.ts";
+import { description, slots } from "./menu-details.ts";
+
+type Press = (keys: number, point?: Point) => void;
+type Controls = {
+  readonly page: Page | undefined;
+  row(page: Page): number;
+  rows: Partial<Record<Page, number>>;
+  push(page: Page): void;
+  pop(): void;
+  submit(action: MenuAction): void;
+  portrait(member: Member, piece: MenuLook["piece"]): void;
+  message(text: string): void;
+  rotate(step: number): void;
+};
+
+export class Equipment {
+  #gearSort = new Map<string, number>();
+  #moving = 0;
+
+  draw(menu: Menu, own: Member[], d: MenuData, p: Panel, other: Panel, ui: Controls) {
+    const m = own[ui.row("equip")];
+    if (!m) return;
+    const slot = slots[ui.row("slots")];
+    const equipped = m.equipment.find((e) => e.slot === slot);
+    if (!equipped || !slot) return;
+    const category = menu.wardrobe.find((w) => w.slot === slot);
+    if (!category) return;
+    const occupied = category.stacks.filter((s) => s.count);
+    const pages = 1 + Math.floor(Math.max(0, ...occupied.map((s) => s.cell)) / 16);
+    const stacks = Array.from<(typeof occupied)[number] | undefined>({
+      length: Math.min(category.capacity, pages * 16),
+    });
+    for (const entry of occupied) stacks[entry.cell] = entry;
+    const index = Math.min(ui.row("grid"), stacks.length);
+    const stack = ui.page === "slots" ? undefined : stacks[index - 1];
+    const choice = stack?.choices.find((c) => c.member === m.id);
+    const info = description(
+      other,
+      d,
+      !index || ui.page === "slots" ? equipped.item : (stack?.item ?? null),
+      m,
+      choice,
+      !index || ui.page === "slots" ? equipped.vocations : (stack?.vocations ?? 0),
+    );
+    p.background("data/ani/bg_eq.gp2", d.equipmentBackground);
+    ui.portrait(m, stack && !choice?.refusal ? { slot, item: stack.item } : null);
+    wardrobe(p, d, m, slot, equipped, stacks, ui.page, index, this.#moving);
+    const start = Math.floor(Math.max(0, index - 1) / 16) * 16;
+    const discard = ui.page === "gearDiscard" || ui.page === "gearAgain";
+    if (ui.page === "wear" || discard) {
+      const page = ui.page;
+      const labels = (discard ? [10, 11] : stack ? [0, 1, 2, 3] : [4, 3]).map(d.equip);
+      const x = discard ? 184 : 94,
+        y = discard ? 96 : 72,
+        w = discard ? 64 : 80;
+      p.dimText();
+      if (discard && stack) {
+        p.window(8, 136, 240, 48);
+        p.wrap(16, 144, 224, 3, d.prompt(d.equip(page === "gearDiscard" ? 11000 : 11001), stack.item));
+      }
+      p.list(x, y, w, labels, ui.row(page));
+      const press: Press = (keys, point) => {
+        const i = ui.row(page);
+        if (point) {
+          if (point.x < x || point.x >= x + w || point.y < y + 3) return;
+          const row = Math.floor((point.y - y - 3) / 14);
+          if (row >= labels.length) return;
+          if (row !== i) {
+            ui.rows[page] = row;
+            return;
+          }
+        } else if (keys & 192) {
+          ui.rows[page] = wrap(i + (keys & 128 ? 1 : -1), labels.length);
+          return;
+        } else if (!(keys & 0x601)) return;
+        if (discard && stack) {
+          if (!i && stack.discard === 2 && page === "gearDiscard") {
+            ui.push("gearAgain");
+            return;
+          }
+          if (page === "gearAgain") ui.pop();
+          ui.pop();
+          ui.pop();
+          if (!i) ui.submit({ kind: "discardGear", slot, item: stack.item });
+          return;
+        }
+        if (i === 2 && stack) {
+          if (stack.discard === 1 || stack.discard === 2) ui.push("gearDiscard");
+          else ui.message(d.prompt(d.text(9064), stack.item));
+          return;
+        }
+        ui.pop();
+        if (i === 1 && stack) {
+          this.#moving = stack.item;
+          ui.push("move");
+          return;
+        }
+        if (i) return;
+        if (choice?.refusal) {
+          ui.message(d.label(33));
+          return;
+        }
+        ui.submit(
+          stack
+            ? { kind: "equip", member: m.id, slot, item: stack.item }
+            : { kind: "unequip", member: m.id, slot },
+        );
+        ui.pop();
+      };
+      return { info, press };
+    }
+    const press: Press = (keys, point) => {
+      const dx = keys & 16 ? 1 : keys & 32 ? -1 : 0,
+        dy = keys & 128 ? 1 : keys & 64 ? -1 : 0;
+      if (ui.page === "grid" && (keys & 2052 || (point && point.y >= 176 && point.x >= 128))) {
+        const order = this.#gearSort.get(slot) ?? 0;
+        this.#gearSort.set(slot, order + 1);
+        const by = (["name", "type", "equippable"] as const)[order % 3] ?? "name";
+        ui.submit({ kind: "sortGear", member: m.id, slot, by });
+        return;
+      }
+      if ((point && point.x < 124) || (ui.page === "slots" && dx)) {
+        ui.rotate(point ? (point.x < 64 ? -1 : 1) : dx);
+        return;
+      }
+      if (keys & 768 && ui.page !== "move") {
+        ui.rows.equip = wrap(ui.row("equip") + (keys & 512 ? -1 : 1), own.length);
+        ui.rows.grid = 0;
+        return;
+      }
+      if (ui.page === "slots") {
+        if (point && point.x >= 124) {
+          const next = Math.floor(point.y / 24);
+          if (next !== ui.row("slots")) {
+            ui.rows.slots = next;
+            return;
+          }
+        } else if (dy) {
+          ui.rows.slots = wrap(ui.row("slots") + dy, 8);
+          return;
+        } else if (!(keys & 0x401)) return;
+        ui.push("grid");
+      } else if (point && point.x >= 128) {
+        if (point.y < 18 && ui.page !== "move") {
+          ui.rows.slots = Math.floor((point.x - 128) / 16);
+          ui.rows.grid = 0;
+          return;
+        }
+        if (point.y >= 154 && stacks.length > 16) {
+          ui.rows.grid = 16 * wrap(start / 16 + (point.x < 192 ? -1 : 1), Math.ceil(stacks.length / 16)) + 1;
+          return;
+        }
+        const next =
+          point.y < 44
+            ? 0
+            : 1 +
+              start +
+              Math.floor((point.y - 44) / 27) * 4 +
+              Math.min(3, Math.max(0, Math.floor((point.x - 132) / 29)));
+        if (next < 0 || next > stacks.length) return;
+        if (next !== index) {
+          ui.rows.grid = next;
+          return;
+        }
+        press(1);
+      } else if (dy || dx) {
+        ui.rows.grid =
+          index === 0
+            ? dy === 1
+              ? Math.min(stacks.length, 1)
+              : stacks.length
+            : dy === -1 && index <= 4
+              ? 0
+              : wrap(index + dx + 4 * dy, stacks.length + 1);
+      } else if (keys & 0x401) {
+        if (ui.page === "move") {
+          if (!index) return;
+          ui.pop();
+          if (this.#moving !== stack?.item)
+            ui.submit({
+              kind: "moveGear",
+              slot,
+              item: this.#moving,
+              cell: index - 1,
+              to: stack?.item ?? null,
+            });
+          return;
+        }
+        if (index && !stack) return;
+        if (!stack && equipped.item === null) {
+          ui.message(d.label(33));
+          return;
+        }
+        ui.push("wear");
+      }
+    };
+    return { info, press };
+  }
+}
+
+function wardrobe(
+  p: Panel,
+  d: MenuData,
+  m: Member,
+  slot: Slot,
+  equipped: Member["equipment"][number],
+  stacks: (Menu["wardrobe"][number]["stacks"][number] | undefined)[],
+  page: string | undefined,
+  index: number,
+  moving: number,
+) {
+  if (page === "slots") {
+    slots.forEach((s, i) => {
+      const item = m.equipment.find((e) => e.slot === s)?.item ?? null;
+      const y = i * 24;
+      p.window(128, y, 128, 24, 0x0b0b0b);
+      if (item !== null) p.icon(d.icon(item), 145, y + 12, 0.78);
+      p.text(160, y + 7, d.item(item), 90, i === slots.indexOf(slot) ? 0x133623 : undefined);
+      if (i === slots.indexOf(slot)) p.cursor(118, y + 7);
+    });
+  } else {
+    slots.forEach((s, i) => {
+      p.rect(128 + i * 16, 0, 16, 18, s === slot ? 0x23343e : 0x303030);
+      p.rect(129 + i * 16, 1, 14, 16, s === slot ? 0x12223a : 0x070707);
+      p.icon("data/ani/spr_eq.pac", 136 + 16 * i, 9, 0.8, (s === slot ? 18 : 7) + i, (colour) => {
+        const selected = s === slot;
+        if (colour === 0x121212) return selected ? 0x3e3e3e : 0x282828;
+        if (colour === 0x0c0c0c) return selected ? 0x12223a : 0x070707;
+        return selected ? 0x23343e : 0x191919;
+      });
+    });
+    p.window(128, 18, 128, 158, 0x0d1521);
+    p.rect(131, 43, 122, 115, 0x081525);
+    if (equipped.item !== null) p.icon(d.icon(equipped.item), 142, 32, 0.78);
+    p.text(155, 27, d.item(equipped.item), 94);
+    const start = Math.floor(Math.max(0, index - 1) / 16) * 16;
+    stacks.slice(start, start + 16).forEach((s, i) => {
+      const x = 147 + (i % 4) * 29,
+        y = 58 + Math.floor(i / 4) * 27;
+      const selected = i + 1 + start === index;
+      p.rect(
+        x - 13,
+        y - 13,
+        26,
+        26,
+        selected ? 0x0b283c : page === "move" && s?.item === moving ? 0x15210d : 0x040811,
+      );
+      if (s) {
+        p.icon(d.icon(s.item), x, y, 0.9);
+        p.number(x + 12, y + 2, s.count);
+      }
+      if (selected) p.cursor(x - 19, y - 5, page !== "grid" && page !== "move");
+    });
+    if (!index) p.cursor(126, 26);
+    if (stacks.length > 16) p.pageArrows(141, 239, 166);
+    p.text(180, 161, `${1 + start / 16} / ${Math.max(1, Math.ceil(stacks.length / 16))}`);
+  }
+  const hint = (tile: number, x: number, w = 32, h = 16) =>
+    p.obj("data/ani/clmm.gp2", d.infoSprites, tile, 1, x, 176, w, h);
+  hint(28, 0);
+  hint(24, 32, 16);
+  hint(8, 40);
+  hint(16, 72);
+  hint(0, 96);
+  if (page !== "slots") {
+    hint(50, 128);
+    hint(58, 160);
+    hint(66, 192, 8);
+    p.text(201, 179, "[ -------- ]", 52);
+  }
+}

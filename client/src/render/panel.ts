@@ -9,7 +9,9 @@ const frame = [0, 0, 0x101010, 0, 0x202020, 0, 0x282828, 0, 0x343434, 0, WHITE];
 let version = 0;
 
 function colour(v: DataView, at: number) {
-  const rgb = v.getUint16(at, true);
+  return tint(v.getUint16(at, true));
+}
+export function tint(rgb: number) {
   return ((rgb & 31) << 1) | ((rgb & 992) << 4) | ((rgb & 31744) << 7);
 }
 type Sprite = { x: number; y: number; colour: number }[];
@@ -47,7 +49,7 @@ function sprite(bytes: Uint8Array): Sprite {
 function pac(file: Uint8Array) {
   const blocks: Uint8Array[] = [];
   const v = view(file);
-  for (let at = 0; at + 80 <= file.length && blocks.length <= 3; ) {
+  for (let at = 0; at + 80 <= file.length; ) {
     const start = at + v.getUint32(at + 64, true);
     blocks.push(file.subarray(start, start + v.getUint32(at + 68, true)));
     const next = v.getUint32(at + 72, true);
@@ -57,7 +59,7 @@ function pac(file: Uint8Array) {
   return blocks;
 }
 
-function backdrop(blocks: Uint8Array[], tiles: number, map: number) {
+function backdrop(blocks: Uint8Array[], tiles: number, map: number, accent?: number) {
   const pixels = blocks[tiles],
     palette = blocks[1],
     screen = blocks[map];
@@ -72,7 +74,14 @@ function backdrop(blocks: Uint8Array[], tiles: number, map: number) {
     const u = (x & 7) ^ (entry & 1024 ? 7 : 0),
       w = (y & 7) ^ (entry & 2048 ? 7 : 0);
     const n = ((pixels[16 + 32 * (entry & 1023) + 4 * w + (u >> 1)] ?? 0) >> ((u & 1) * 4)) & 15;
-    out[i] = colour(colours, 12 + 2 * ((entry >> 12) * 16 + n));
+    const ink = colour(colours, 12 + 2 * ((entry >> 12) * 16 + n));
+    if (accent !== undefined && n) {
+      const offset = n - 7;
+      let shaded = 0;
+      for (let j = 0; j < 3; j++)
+        shaded |= Math.max(0, Math.min(31, ((accent >>> (5 * j)) & 31) + offset)) << (1 + 8 * j);
+      out[i] = shaded;
+    } else out[i] = ink;
   }
   return out;
 }
@@ -83,15 +92,15 @@ export class Panel {
   readonly #kern = new Map<number, number>();
   readonly #borders: Uint8Array;
   readonly #backgrounds = new Map<string, Uint32Array>();
-  background(path: string, index: number) {
-    const key = path + index;
+  background(path: string, index: number, accent?: number) {
+    const key = path + index + (accent ?? "");
     let picture = this.#backgrounds.get(key);
     if (!picture) {
       const parts = unfold(this.rom.file(path))[index]?.();
       const file = parts?.[0];
       if (!file || !parts) throw Error("Missing menu archive");
       picture = path.endsWith(".pac")
-        ? backdrop(pac(file), 0, 2)
+        ? backdrop(pac(file), 0, 2, accent)
         : parts.length === 1
           ? backdrop(pac(file), 2, 3)
           : backdrop(parts, 0, 2);
@@ -178,7 +187,7 @@ export class Panel {
     p.brushes[i] = border ? BRUSH.BORDER : 0;
     p.order[i] = border ? 11 : 0;
   }
-  window(x: number, y: number, w: number, h: number) {
+  window(x: number, y: number, w: number, h: number, fill?: number) {
     const p = this.picture;
     p.letters = p.letters.filter((l) => l.y < y || l.y >= y + h || l.x < x || l.x >= x + w);
     this.rect(
@@ -186,7 +195,7 @@ export class Panel {
       y + 2,
       w - 4,
       h - 4,
-      p.hasWorld ? (HOW.BLENDED | HOW.OVER_WORLD_ONLY) << 24 : 0x080808,
+      fill ?? (p.hasWorld ? (HOW.BLENDED | HOW.OVER_WORLD_ONLY) << 24 : 0x080808),
       10 << 24,
     );
     for (let j = 0; j < h; j++)
@@ -254,28 +263,118 @@ export class Panel {
     }
     this.text(x, y, line, width, ink);
   }
-  cursor(x: number, y: number) {
-    for (const d of this.#arrow) this.dot(x + d.x, y + d.y - 3, d.colour);
-  }
-  icon(path: string | undefined, x: number, y: number, scale = 1) {
-    if (!path || !this.rom.paths.has(path)) return;
-    let dots = this.#sprites.get(path);
-    if (!dots) {
-      dots = sprite(this.rom.file(path));
-      this.#sprites.set(path, dots);
+  vocation(id: number, x: number, y: number, usable?: boolean) {
+    // Four tiles per vocation in the same sheet as the window frame.
+    for (let i = 0; i < 256; i++) {
+      const c = ((this.#borders[(40 + id * 4) * 32 + (i >> 1)] ?? 0) >> ((i & 1) * 4)) & 15;
+      if (!c) continue;
+      const shadow = c === 1 || c === 11;
+      const symbol = shadow ? 0x0a0a0a : c === 12 ? 0x1c1c1c : 0x303030;
+      const ink = usable === undefined ? WHITE : usable ? 0x101c2a : 0x162739;
+      const sepia = usable ? 0x050b12 : 0x0e1b2b;
+      this.dot(
+        x + ((i >> 6) & 1) * 8 + (i & 7),
+        y + (i >> 7) * 8 + ((i >> 3) & 7),
+        c === 14 ? ink : ink === WHITE ? symbol : sepia,
+      );
     }
-    for (const d of dots) this.dot(x + Math.round(d.x * scale), y + Math.round(d.y * scale), d.colour);
   }
-  list(x: number, y: number, w: number, labels: string[], selected: number, title?: string, step = 14) {
+  pageArrows(left: number, right: number, y: number) {
+    for (let i = 0; i < 6; i++)
+      for (let j = -i; j <= i; j++) {
+        this.dot(left + i, y + j, WHITE);
+        this.dot(right - i, y + j, WHITE);
+      }
+  }
+  dimText() {
+    for (const letter of this.picture.letters) letter.shown = 0x292929;
+  }
+  cursor(x: number, y: number, inactive = false) {
+    for (const d of this.#arrow) this.dot(x + d.x, y + d.y - 3, inactive ? 0x222222 : d.colour);
+  }
+  readonly #archives = new Map<string, Uint8Array[]>();
+  private blocks(path: string, index: number) {
+    const key = path + index;
+    let blocks = this.#archives.get(key);
+    if (!blocks) {
+      const file = unfold(this.rom.file(path))[index]?.()[0];
+      if (!file) throw Error("Missing sprite archive");
+      blocks = pac(file);
+      this.#archives.set(key, blocks);
+    }
+    return blocks;
+  }
+  // 4bpp OBJ tiles, in the hardware's linear tile order.
+  obj(
+    path: string,
+    index: number,
+    tile: number,
+    palette: number,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    accent?: number,
+  ) {
+    const parts = this.blocks(path, index);
+    const pixels = parts.find((b) => b[0] === 82 && b[1] === 71);
+    const colours = parts.find((b) => b[0] === 82 && b[1] === 76);
+    if (!pixels || !colours) return;
+    const v = view(colours);
+    for (let j = 0; j < h; j++)
+      for (let i = 0; i < w; i++) {
+        const n = tile + (j >> 3) * (w >> 3) + (i >> 3);
+        const c = ((pixels[48 + 32 * n + (j & 7) * 4 + ((i & 7) >> 1)] ?? 0) >> ((i & 1) * 4)) & 15;
+        const at = 40 + 32 * palette + 2 * c;
+        if (c && at + 2 <= colours.length) {
+          this.dot(x + i, y + j, c === 15 && accent !== undefined ? tint(accent) : colour(v, at));
+        }
+      }
+  }
+  icon(
+    path: string | undefined,
+    x: number,
+    y: number,
+    scale = 1,
+    part?: number,
+    palette?: (colour: number) => number,
+  ) {
+    if (!path || !this.rom.paths.has(path)) return;
+    const key = path + (part ?? "");
+    let dots = this.#sprites.get(key);
+    if (!dots) {
+      const file = part === undefined ? this.rom.file(path) : this.blocks(path, 0)[part];
+      if (!file) return;
+      dots = sprite(file);
+      this.#sprites.set(key, dots);
+    }
+    for (const d of dots)
+      this.dot(
+        x + Math.round(d.x * scale),
+        y + Math.round(d.y * scale),
+        palette ? palette(d.colour) : d.colour,
+      );
+  }
+  list(
+    x: number,
+    y: number,
+    w: number,
+    labels: string[],
+    selected: number,
+    title?: string,
+    step = 14,
+    inactive = false,
+  ) {
     this.window(x, y, w, Math.ceil((labels.length * step + 6 + (title ? 25 : 0)) / 8) * 8);
+    const ink = inactive ? 0x262626 : WHITE;
     if (title) {
-      this.text(x + 12, y + 5, title, w - 17);
+      this.text(x + 12, y + 5, title, w - 17, ink);
       this.rect(x + 2, y + 22, w - 4, 1, WHITE);
       y += 23;
     }
     labels.forEach((text, i) => {
-      this.text(x + 12, y + 5 + i * step, text, w - 16);
+      this.text(x + 12, y + 5 + i * step, text, w - 16, ink);
     });
-    if (selected >= 0) this.cursor(x - 4, y + 5 + step * selected);
+    if (selected >= 0) this.cursor(x - 4, y + 5 + step * selected, inactive);
   }
 }

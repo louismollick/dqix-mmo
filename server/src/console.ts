@@ -127,6 +127,7 @@ type Exports = {
   field_use(holder: number, target: number, id: number, index: number): number;
   field_lock(command: number): number;
 
+  field_vocations(item: number): number;
   field_item_flags(item: number): number;
   field_transfer(from: number, index: number, item: number, to: number, target: number): number;
   field_restrictions(member: number, item: number): number;
@@ -254,6 +255,8 @@ class Halted extends Error {
 
 export class Console {
   fieldMenu: MenuSession | null = null;
+  fieldTables = 0;
+  readonly manuals = new Map<number, number>();
   menuResult: MenuRefusal | null | undefined;
   readonly menuResults: { id: string; reason: MenuRefusal | null }[] = [];
   receiveParty?: (to: number) => number;
@@ -325,6 +328,15 @@ export class Console {
           this.view.setUint32(sizes, spell.length, true);
           this.view.setUint32(sizes + 4, skill.length, true);
           this.memory.set(file, to);
+          // Catalogue::tables follows its two script sizes. Overlay 4
+          // recognises the 26 manuals by item ID, each grants one skill.
+          this.fieldTables = sizes + 8;
+          this.manuals.clear();
+          for (let i = 0; i < this.view.getUint16(to, true); i++) {
+            const row = to + 12 + 32 * i,
+              id = this.view.getUint16(row + 24, true);
+            if (id >= 0x56f9 && id <= 0x5712) this.manuals.set(this.view.getUint16(row + 20, true), id);
+          }
           return file.length;
         },
         host_party: (to: number) => this.receiveParty?.(to) ?? 0,

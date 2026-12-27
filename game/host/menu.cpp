@@ -203,6 +203,28 @@ void OrganiseFieldItems(char*, int);
 void TransferFieldItemToBag(char*, bool);
 bool TransferFieldItemToMember(char*);
 
+extern "C" int HasVocationSkillForEquipmentType_020dd19c(unsigned, int);
+
+// DrawItemInfoPanelVocations shows only unlocked vocations. The low
+// twelve bits select visible icons, the high twelve select bright icons.
+extern "C" int field_vocations(int id)
+{
+    auto* entry = itemData(id);
+    auto* gear = entry ? *(unsigned**)entry : nullptr;
+    if (!gear) return 0;
+    auto* flags = func_0205ec34();
+    int type = (gear[0] >> 7) & 15;
+    int mask = 0;
+    for (int job = 1; job <= 12; ++job) {
+        if (job > 6 && !func_0206dfb0((int)flags, flags + 0x8c, 0x113f + job)) continue;
+        int bit = 1 << (job - 1);
+        mask |= bit;
+        if (type ? HasVocationSkillForEquipmentType_020dd19c(job, type) : (gear[1] & bit))
+            mask |= bit << 12;
+    }
+    return mask;
+}
+
 extern "C" int field_item_flags(int id)
 {
     auto* entry = itemData(id);

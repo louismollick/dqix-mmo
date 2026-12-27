@@ -26,12 +26,50 @@ export function menuData(rom: Rom, language: number) {
   const read = (name: string, order: number[]) => member(rom, `data/${name}.gp2`, order, language);
   const status = read("bin/menu/str_sta", [0, 1, 4, 2, 3]);
   const attributes = latin1(status.subarray(view(status).getUint32(4, true))).split("\0");
+  const learned = read("bin/menu/sta_skl", [2, 4, 1, 5, 0]);
+  const skillLabels = latin1(learned.subarray(view(learned).getUint32(4, true))).split("\0");
   const standard = strings(read("bin/strstd", [4, 3, 0, 2, 1]));
   const text = strings(read("bin/menu/str_tm", [3, 2, 0, 4, 1]));
   const equip = strings(read("bin/menu/str_eq", [1, 0, 3, 2, 4]));
   const label = strings(read("bin/menu/str_ii", [2, 1, 3, 0, 4]));
   const itemDescription = strings(read("prm/itemexpl", [2, 3, 1, 4, 0]));
   const actionDescription = strings(read("prm/actexp", [2, 3, 1, 4, 0]));
+  const info = `prm/iteminfo_${["en", "fr", "de", "it", "es"][language - 1] ?? "en"}`;
+  const area = strings(read(info, [2, 1, 0, 4, 1]));
+  const monster = strings(read(info, [0, 0, 3, 0, 4]));
+  const summary = strings(read("bin/menu/str_sli", [4, 3, 0, 2, 1]));
+  const articles = strings(read("prm/article", [2, 3, 1, 4, 0]));
+  const nouns = read("prm/itemname", [1, 0, 3, 2, 4]),
+    grammar = view(nouns);
+  const nounCount = grammar.getUint16(0, true) & 4095;
+  const nounIndex = new Map<number, number>();
+  for (let i = 0; i < nounCount; i++) nounIndex.set(grammar.getUint16(16 + i * 16, true), 4 + i * 16);
+  function prompt(template: string, id: number) {
+    const at = nounIndex.get(id);
+    if (!at) return template;
+    const flags = grammar.getUint32(at + 8, true);
+    const plural = !!(flags & (1 << 26));
+    const gender = (flags >>> 24) & 3;
+    const noun = string(nouns, 4 + 16 * nounCount + grammar.getUint32(at, true)).replace(/\[[a-z]+\]/g, "");
+    // Discard takes the accusative. German stores the case as a tag on the article.
+    const article = articles((flags >>> 12) & 63)
+      .replace(/\[def(m|f|n)\]/g, (_, g) => (g === "m" ? "den " : g === "f" ? "die " : "das "))
+      .replace(/\[[a-z]+\]/g, "")
+      .trim();
+    const name = article + (!article || article.endsWith("<1>") ? "" : " ") + noun;
+    return template
+      .replace(/<IF_I_NAME_PLRNOUN>(.*?)<ELSE_NOT_PLRNOUN>(.*?)<ENDIF_PLRNOUN>/g, plural ? "$1" : "$2")
+      .replace(
+        /<IF_I_NAME_M>(.*?)<IF_I_NAME_F>(.*?)<IF_I_NAME_N>(.*?)<ENDIF_I_NAME_MFN>/g,
+        gender === 0 ? "$1" : gender === 1 ? "$2" : "$3",
+      )
+      .replace(/<DEF_ART_SGL_(?:ACC_)?I_NAME>/g, name)
+      .replaceAll("<SGL_I_NAME>", noun)
+      .replace(/<Cap>(.)/g, (_, c: string) => c.toUpperCase())
+      .replaceAll("<,>", ",")
+      .replaceAll("<?>", "?")
+      .replaceAll("\n", " ");
+  }
   const skills = new Map<number, string>();
   for (const bytes of [read("prm/actdt_a", [3, 2, 4, 1, 5]), read("prm/actdt_b", [5, 4, 1, 3, 2])]) {
     const v = view(bytes),
@@ -71,9 +109,26 @@ export function menuData(rom: Rom, language: number) {
     return `data/ani/d_${letter}${String(index).padStart(3, "0")}.spr`;
   };
   return {
+    place: (id: number) => (id === -1 ? standard(86) : id === -2 ? label(42) : area(id)),
+    drop: (id: number) => monster(id).replace(/^(?:<.([a-z])>|[a-z])/, (s) => s.toUpperCase()),
+    kind(id: number) {
+      const flags = v.getUint32((items.get(id) ?? 0) + 8, true);
+      return { stars: (flags >>> 9) & 7, tile: 64 + 4 * Math.min(19, (flags >>> 4) & 31) };
+    },
+    summary,
+    prompt,
+    infoSprites: [2, 3, 1, 4, 0][language - 1] ?? 2,
     equipmentBackground: [4, 3, 0, 2, 1][language - 1] ?? 0,
     gearInfo: [2, 1, 3, 0, 4][language - 1] ?? 0,
     itemInfo: [4, 3, 0, 2, 1][language - 1] ?? 0,
+    learned: (id: number) => skillLabels[id + 2] ?? "",
+    highlights(id: number, index: number) {
+      const offset = items.get(id);
+      if (!offset) return false;
+      const at = 12 + (count + v.getUint32(offset, true)) * 32 + 8;
+      if (at + 16 > bytes.length) return false;
+      return !!((v.getUint32(at + 4 * Math.floor(index / 3), true) >>> ((index % 3) * 10)) & 1023);
+    },
     attribute: (id: number) => attributes[id] ?? "",
     prices,
     standard,

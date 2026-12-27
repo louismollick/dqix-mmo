@@ -52,12 +52,17 @@ test("menu requests accept only typed selections", () => {
   const from = { member: "bag", item: 3 };
   for (const action of [
     { kind: "transfer", from, to: { member: 3, index: 7, item: null } },
+    { kind: "moveGear", slot: "head", item: 1, cell: 7, to: null },
+    { kind: "sortGear", slot: "weapon", member: 2, by: "equippable" },
     { kind: "openMenu" },
     { kind: "equip", member: 0, slot: "arms", item: 1 },
     { kind: "cast", member: 1, action: 2, target: "party" },
   ])
     expect(parse(action)).toBe("menu");
   for (const action of [
+    { kind: "moveGear", slot: "head", item: 1, cell: 272, to: null },
+    { kind: "sortGear", slot: "shield", member: 2, by: "rarity" },
+    { kind: "sortBag", by: "equippable" },
     { kind: "unknown", member: 0 },
     { kind: "healAll", buttons: 4 },
     { kind: "transfer", from, to: { member: 3, index: 8, item: null } },

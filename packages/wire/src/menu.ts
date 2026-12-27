@@ -21,6 +21,8 @@ type Preview = Omit<Stats, "strength" | "resilience" | "charm"> &
 type Targets = { targets: number[]; disabled: MenuRefusal | null };
 type Stack = { item: number; count: number };
 type Item = {
+  places: number[];
+  drops: number[];
   item: number;
   use: ({ party: boolean } & Targets) | null;
   discardable: boolean;
@@ -30,6 +32,7 @@ type Item = {
 export type Member = MemberVitals & {
   selectable: boolean;
   appearance: number;
+  colour: number;
   held: (Item & { index: number })[];
   base: Stats;
   seeds: Stats;
@@ -37,6 +40,10 @@ export type Member = MemberVitals & {
   experience: number;
   female: boolean;
   style: number;
+  levels: number[];
+  spells: number[];
+  abilities: (number[] | null)[];
+  traits: (number[] | null)[];
   vocationSkills: { id: number; points: number }[];
   statusFlags: number;
   reachable: boolean;
@@ -47,11 +54,14 @@ export type Member = MemberVitals & {
     scope: "living" | "fallen" | "party" | "self" | "native";
   })[];
   skillBonuses: Stats;
-  equipment: { slot: Slot; item: number | null; cursed: boolean }[];
+  equipment: { slot: Slot; item: number | null; vocations: number; cursed: boolean }[];
   tactic: Tactic | null;
   row: Row;
 };
 export type Menu = {
+  bank: number;
+  medals: number;
+  minutes: number;
   gold: number;
   members: Member[];
   bag: (Stack & Item)[];
@@ -59,7 +69,11 @@ export type Menu = {
   important: Stack[];
   wardrobe: {
     slot: Slot;
+    capacity: number;
     stacks: (Stack & {
+      cell: number;
+      vocations: number;
+      discard: number;
       cursed: boolean;
       choices: { member: number; refusal: MenuRefusal | null; preview: Preview | null }[];
     })[];
@@ -93,13 +107,17 @@ export const nativePages = [
   "volume",
   "save",
   "call",
-  "colours",
 ] as const;
 export type NativeChoice =
   | { kind: "nativePage"; page: (typeof nativePages)[number] }
+  | { kind: "nativeColour"; member: number }
   | { kind: "nativeSpell"; member: number; action: number }
   | { kind: "nativeItem"; from: Source };
 export type MenuAction =
+  | { kind: "sortBag"; by: "type" | "name" }
+  | { kind: "sortGear"; member: number; slot: Slot; by: "type" | "name" | "equippable" }
+  | { kind: "moveGear"; slot: Slot; item: number; cell: number; to: number | null }
+  | { kind: "discardGear"; slot: Slot; item: number }
   | NativeChoice
   | Use
   | InventoryAction

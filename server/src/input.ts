@@ -49,6 +49,8 @@ function validMenu(value: object): value is MenuRequest {
     return false;
   const {
     kind,
+    by,
+    cell,
     page,
     from,
     to,
@@ -76,6 +78,8 @@ function validMenu(value: object): value is MenuRequest {
   switch (kind) {
     case "nativePage":
       return fields === 2 && nativePages.some((p) => p === page);
+    case "nativeColour":
+      return fields === 2 && integer(member, 4);
     case "nativeSpell":
       return fields === 3 && integer(member, 4) && integer(spell, 4096);
     case "nativeItem":
@@ -84,6 +88,24 @@ function validMenu(value: object): value is MenuRequest {
     case "closeMenu":
     case "healAll":
       return fields === 1;
+    case "sortBag":
+      return fields === 2 && (by === "type" || by === "name");
+    case "sortGear":
+      return (
+        fields === 4 &&
+        integer(member, 4) &&
+        slots.some((s) => s === slot) &&
+        (by === "type" || by === "name" || by === "equippable")
+      );
+    case "moveGear":
+    case "discardGear":
+      return (
+        slots.some((s) => s === slot) &&
+        integer(item, 32768) &&
+        (kind === "moveGear"
+          ? fields === 5 && integer(cell, 272) && (to === null || integer(to, 32768))
+          : fields === 3)
+      );
     case "organise":
       return fields === 2 && (member === "all" || integer(member, 4));
     case "discard":

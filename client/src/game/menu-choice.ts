@@ -4,6 +4,20 @@ import type { Menu, MenuAction } from "@dqix/wire/menu";
 // previews, restrictions and final ordering all come from the next reply.
 export function predict(menu: Menu, action: MenuAction) {
   const members = menu.members;
+  if (action.kind === "moveGear" || action.kind === "discardGear") {
+    const stacks = menu.wardrobe.find((w) => w.slot === action.slot)?.stacks;
+    if (!stacks) return;
+    const i = stacks.findIndex((s) => s.item === action.item),
+      from = stacks[i];
+    if (!from) return;
+    if (action.kind === "discardGear") from.count--;
+    else {
+      const to = stacks.find((s) => s.cell === action.cell);
+      if (to) to.cell = from.cell;
+      from.cell = action.cell;
+    }
+    return;
+  }
   if (
     action.kind === "setLineup" ||
     action.kind === "setTactics" ||
@@ -32,8 +46,18 @@ export function predict(menu: Menu, action: MenuAction) {
     if (current.item !== null) {
       const old = stacks.find((s) => s.item === current.item);
       if (old) old.count++;
-      else stacks.push({ item: current.item, count: 1, cursed: false, choices: [] });
+      else
+        stacks.push({
+          cell: next?.count === 0 ? next.cell : Math.max(-1, ...stacks.map((s) => s.cell)) + 1,
+          item: current.item,
+          count: 1,
+          vocations: current.vocations,
+          discard: 0,
+          cursed: false,
+          choices: [],
+        });
     }
+    current.vocations = next?.vocations ?? 0;
     current.item = next?.item ?? null;
     current.cursed = next?.cursed ?? false;
     return;
@@ -68,3 +92,5 @@ export function predict(menu: Menu, action: MenuAction) {
   if (to === "bag") add(item);
   else if (to && dest) dest.held[to.index] = { ...item, index: to.index };
 }
+
+export const wrap = (i: number, n: number) => (n + (i % n)) % n;

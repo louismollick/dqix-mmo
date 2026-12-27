@@ -1,3 +1,5 @@
+import { view as dataView } from "@dqix/rom/rom";
+import { unfold } from "@dqix/rom/unfold";
 import type {
   InventoryAction,
   Menu,
@@ -8,6 +10,8 @@ import type {
   Source,
   Use,
 } from "@dqix/wire/menu";
+import { discoveries } from "./item-sources.ts";
+import { attributes } from "./menu-attributes.ts";
 
 export type { Menu, MenuAction, MenuRefusal, Slot } from "@dqix/wire/menu";
 
@@ -45,7 +49,7 @@ function stacks(view: DataView, ids: number, counts: number, capacity: number) {
   for (let i = 0; i < capacity; i++) {
     const item = view.getInt16(ids + i * 2, true);
     const count = view.getInt8(counts + i);
-    if (item > 0 && count > 0) entries.push({ item, count });
+    if (item > 0 && count > 0) entries.push({ item, count, cell: i });
   }
   return entries;
 }
@@ -117,7 +121,8 @@ function snapshot(c: Console): Menu | null {
   const { view, memory } = c;
   const word = (at: number) => view.getUint32(at, true);
   const half = (at: number) => view.getInt16(at, true);
-  const bag = (at: number) => stacks(view, word(at), word(at + 4), half(at + 8));
+  const bag = (at: number) =>
+    stacks(view, word(at), word(at + 4), half(at + 8)).map(({ item, count }) => ({ item, count }));
   const own = memory.subarray(state + 0x5718, state + 0x5718 + view.getUint8(state + 0x571c));
   const members = [];
   for (const member of vitals.members) {
@@ -154,7 +159,9 @@ function snapshot(c: Console): Menu | null {
     if (!current) return null;
     members.push({
       ...member,
+      ...attributes(c, at, member.vocation, held),
       selectable,
+      colour: half(0x02109dcc + 32 * (view.getUint8(at + 0x56a) & 15) + 30),
       appearance: Bun.hash.crc32(memory.subarray(at + 0x488, at + 0x4a4)),
       held,
       base: stats(view, at + 0x91c),
@@ -194,6 +201,7 @@ function snapshot(c: Console): Menu | null {
         return {
           slot,
           item: item < 0 ? null : item,
+          vocations: item >= 0 ? c.game.field_vocations(item) : 0,
           cursed: item >= 0 && !!(c.game.field_restrictions(member.id, item) & 0x400),
         };
       }),
@@ -224,6 +232,7 @@ function snapshot(c: Console): Menu | null {
     else if (scope !== "party" && !targets.length) disabled = "target";
     return { targets, disabled };
   }
+  const sources = discoveries(c);
   function itemRules(item: number, holder?: Member) {
     const flags = c.game.field_item_flags(item);
     const discard = (flags >>> 14) & 3;
@@ -236,6 +245,7 @@ function snapshot(c: Console): Menu | null {
           ? "fallen"
           : "living";
     return {
+      ...sources(item),
       use: effect ? { party: scope === "party", ...options(scope, holder) } : null,
       discardable: !!discard,
       confirmTwice: discard === 2,
@@ -243,6 +253,9 @@ function snapshot(c: Console): Menu | null {
     };
   }
   return {
+    bank: word(party + 0xf68),
+    medals: word(party + 0xf74),
+    minutes: half(state + 0x7540) * 60 + view.getUint8(state + 0x7542),
     gold: word(party + 0xf6c),
     members: members.map((member) => ({
       ...member,
@@ -254,12 +267,13 @@ function snapshot(c: Console): Menu | null {
     important: bag(party + 0xe04),
     wardrobe: categories.map((slot, category) => ({
       slot,
+      capacity: half(wardrobe + 0xc10 + category * 2),
       stacks: stacks(
         view,
         word(wardrobe + 0xbd0 + category * 4),
         word(wardrobe + 0xbf0 + category * 4),
         half(wardrobe + 0xc10 + category * 2),
-      ).map(({ item, count }) => {
+      ).map(({ item, count, cell }) => {
         let cursed = false;
         const choices = owners.map(({ id, equipment }) => {
           const mask = c.game.field_restrictions(id, item);
@@ -272,6 +286,9 @@ function snapshot(c: Console): Menu | null {
         return {
           item,
           count,
+          cell,
+          vocations: c.game.field_vocations(item),
+          discard: (c.game.field_item_flags(item) >>> 14) & 3,
           cursed,
           choices,
         };
@@ -312,6 +329,15 @@ function actionScope(id: number) {
 type Step = [page: number, row: number];
 function route(menu: Menu, action: NativeChoice): Step[] | undefined {
   const members = menu.members.filter((m) => m.selectable);
+  if (action.kind === "nativeColour") {
+    const index = members.findIndex((m) => m.id === action.member);
+    if (index < 0) return;
+    return [
+      [1, 5],
+      [21, 1],
+      [24, 2 * (members.length + 1) + index],
+    ];
+  }
   if (action.kind === "nativeSpell") {
     const index = members.findIndex((m) => m.id === action.member);
     const spell = members[index]?.actions.findIndex((a) => a.id === action.action && a.scope === "native");
@@ -350,11 +376,6 @@ function route(menu: Menu, action: NativeChoice): Step[] | undefined {
         [1, 0],
         [3, 2],
       ];
-    case "colours":
-      return [
-        [1, 5],
-        [21, 1],
-      ];
     default: {
       const rows = [
         "heal",
@@ -379,7 +400,12 @@ function route(menu: Menu, action: NativeChoice): Step[] | undefined {
 function apply(c: Console, action: MenuAction): MenuRefusal | null | undefined {
   const menu = snapshot(c);
   if (!menu || !c.fieldMenu || c.game.field_root() <= 0) return "closed";
-  if (action.kind === "nativePage" || action.kind === "nativeSpell" || action.kind === "nativeItem") {
+  if (
+    action.kind === "nativeColour" ||
+    action.kind === "nativePage" ||
+    action.kind === "nativeSpell" ||
+    action.kind === "nativeItem"
+  ) {
     const path = route(menu, action);
     if (!path) return "choice";
     c.fieldMenu.route = { path, ticks: 0 };
@@ -389,6 +415,13 @@ function apply(c: Console, action: MenuAction): MenuRefusal | null | undefined {
     return use(c, menu, action);
   if (action.kind === "transfer" || action.kind === "discard" || action.kind === "organise")
     return inventory(c, menu, action);
+  if (
+    action.kind === "sortBag" ||
+    action.kind === "sortGear" ||
+    action.kind === "moveGear" ||
+    action.kind === "discardGear"
+  )
+    return arrange(c, menu, action);
   const member = menu.members.find((m) => m.id === action.member);
   if (!member?.selectable) return "member";
   switch (action.kind) {
@@ -428,6 +461,65 @@ function apply(c: Console, action: MenuAction): MenuRefusal | null | undefined {
     default:
       return "choice";
   }
+}
+
+// These are the game's two parallel arrays (item number and quantity).
+// Native Move and Discard leave holes. Only Sort packs the whole category.
+function arrange(
+  c: Console,
+  menu: Menu,
+  action: Extract<MenuAction, { kind: "sortBag" | "sortGear" | "moveGear" | "discardGear" }>,
+): MenuRefusal | null {
+  const cat = action.kind === "sortBag" ? -1 : categories.indexOf(action.slot);
+  const gear = menu.wardrobe[cat]?.stacks;
+  if (action.kind !== "sortBag" && !gear) return "choice";
+  const list = gear ?? menu.bag;
+  const length = gear ? c.view.getUint16(wardrobe + 0xc10 + cat * 2, true) : menu.bagCapacity;
+  const ids = c.view.getUint32(gear ? wardrobe + 0xbd0 + cat * 4 : party, true);
+  const counts = c.view.getUint32(gear ? wardrobe + 0xbf0 + cat * 4 : party + 4, true);
+  const write = (cell: number, stack?: { item: number; count: number }) => {
+    c.view.setInt16(ids + cell * 2, stack?.count ? stack.item : -1, true);
+    c.view.setInt8(counts + cell, stack?.count ?? 0);
+  };
+  if (action.kind === "moveGear" || action.kind === "discardGear") {
+    const source = gear?.find((s) => s.item === action.item);
+    if (!gear || !source) return "choice";
+    if (action.kind === "moveGear") {
+      if (action.cell < 0 || action.cell >= length || source.cell === action.cell) return "choice";
+      const target = gear.find((s) => s.cell === action.cell);
+      if ((target?.item ?? null) !== action.to) return "choice";
+      write(source.cell, target);
+      write(action.cell, source);
+    } else {
+      if (source.discard !== 1 && source.discard !== 2) return "protected";
+      write(source.cell, { item: source.item, count: source.count - 1 });
+    }
+    return null;
+  }
+  if (action.kind === "sortGear" && !menu.members.some((m) => m.id === action.member && m.selectable))
+    return "member";
+  if (action.kind === "sortGear" && action.by === "equippable") {
+    const rank = (s: Menu["wardrobe"][number]["stacks"][number]) =>
+      Number(!!restriction(c.game.field_restrictions(action.member, s.item)));
+    gear?.sort((a, b) => rank(a) - rank(b));
+  } else {
+    // The localized item sort archive has separate ranks for type and name.
+    const lang = c.view.getUint32(c.game.gInput.value + 28, true);
+    const bytes = unfold(c.models.program.rom.file("data/prm/itemsort.gp2"))[
+      [3, 2, 0, 4, 1][lang - 1] ?? 3
+    ]?.()[0];
+    if (!bytes) return "choice";
+    const table = dataView(bytes),
+      ranks = new Map<number, number>();
+    for (let at = 48; at + 20 <= table.getUint32(4, true); at += 28)
+      ranks.set(
+        table.getUint16(at, true),
+        table.getUint16(at + (action.by === "name" ? 8 : 4), true) * 65536 - at,
+      );
+    list.sort((a, b) => (ranks.get(a.item) ?? Infinity) - (ranks.get(b.item) ?? Infinity));
+  }
+  for (let i = 0; i < length; i++) write(i, list[i]);
+  return null;
 }
 
 function sourceItem(menu: Menu, from: Source) {

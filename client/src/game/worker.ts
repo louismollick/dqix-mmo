@@ -192,9 +192,9 @@ class Game {
       rom,
       font,
       (action) => this.send(action),
-      () =>
+      (offset) =>
         this.#play([
-          { type: "prepare", player: 9, archive: "se_norm", sequence: 0, offset: 324, bank: 279 },
+          { type: "prepare", player: 9, archive: "se_norm", sequence: 0, offset, bank: 279 },
           { type: "trackChannels", player: 9, tracks: 65535, channels: 15 },
           { type: "player", player: 9, parameter: "priority", value: 96 },
           { type: "player", player: 9, parameter: "fade", value: -99 },
@@ -397,7 +397,7 @@ class Game {
       this.#menu.picture,
       this.#menu.info,
       this.#menu.actor,
-      this.#menu.page === "detail",
+      this.#menu.memberDetails,
       this.#menu.looks.angle,
     );
   }
