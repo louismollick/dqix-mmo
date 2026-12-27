@@ -156,8 +156,10 @@ export class Layout {
   }
 
   /** A menu with a screen of its own: a picture over the whole of it, or hardly any scene. */
-  private findMenu(world: WorldParts, flat: FlatParts, { main }: Shown) {
-    const isOne = main.hasWorld && (world.isMenu || (world.scene < 307 && flat.background >= 160));
+  private findMenu(world: WorldParts, flat: FlatParts, { main, second }: Shown) {
+    // Open water under the Express can leave almost no geometry on screen.
+    const isOne =
+      main.hasWorld && (world.isMenu || (!second.isMap && world.scene < 307 && flat.background >= 160));
     this.menuFor = isOne ? Math.max(1, this.menuFor + 1) : Math.min(-1, this.menuFor - 1);
     if (this.menuFor >= 2) this.isMenu = true;
     else if (this.menuFor <= -6 || (this.menuFor < 0 && world.scene >= 576)) this.isMenu = false;

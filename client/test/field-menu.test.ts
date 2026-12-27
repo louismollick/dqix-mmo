@@ -71,6 +71,7 @@ function menu(): Menu {
     gold: 0,
     tactics: [],
     rows: ["front", "back"],
+    maps: false,
     records: true,
     skills: true,
     callToArms: false,
@@ -265,7 +266,7 @@ test.skipIf(!path)("merchant speech uses unpadded punctuation and dimming preser
   expect(p.picture.letters.at(-1)?.shown).toBe(0x04240e);
 });
 
-function shopControls() {
+function menuControls() {
   const bytes = readFileSync(path ?? "");
   const rom = new Rom((at, length) => bytes.subarray(at, at + length));
   const glyphs = readGlyphs(rom.file("data/pack_lv5/fi_s7.bin"), rom.file("data/pack_lv5/fd_s7.bin"));
@@ -277,17 +278,7 @@ function shopControls() {
     (m) => sent.push(m),
     (sound) => sounds.push(sound),
   );
-  const stock = Array.from({ length: 8 }, (_, i) => ({
-    item: 22000 + i,
-    price: 8,
-    capacity: 99,
-    slot: null,
-    vocations: 0,
-    choices: [],
-  }));
   const contents = menu();
-  contents.gold = 80;
-  contents.shop = { id: 1, script: 2, stock, sales: { 22000: { price: 4, warning: true } } };
   const show = () =>
     ui.receive({
       type: "menuState",
@@ -535,4 +526,107 @@ test.skipIf(!path)("a native page only hands back presses the game has not consu
       expect(ui.page).toBe("equip");
     }
   }
+});
+
+function shopControls() {
+  const controls = menuControls();
+  const { contents } = controls;
+  const stock = Array.from({ length: 8 }, (_, i) => ({
+    item: 22000 + i,
+    price: 8,
+    capacity: 99,
+    slot: null,
+    vocations: 0,
+    choices: [],
+  }));
+  contents.gold = 80;
+  contents.shop = { id: 1, script: 2, stock, sales: { 22000: { price: 4, warning: true } } };
+  return controls;
+}
+
+function fieldControls() {
+  const controls = menuControls();
+  const { ui, contents, press } = controls;
+  const state = { menu: contents, open: false, language: 1, revision: "field" };
+  ui.receive({ type: "menuState", state });
+  press(x);
+  return { ...controls, state };
+}
+
+test.skipIf(!path)("Up from Everyday Items selects the last available category", () => {
+  for (const maps of [false, true]) {
+    const { contents, press, sent, ui, state } = fieldControls();
+    contents.maps = maps;
+    press(a, up, a);
+    ui.receive({ type: "actionReply", id: sent[0]?.id ?? "", state: { ...state, open: true } });
+    expect(sent[1]?.action).toEqual({ kind: "nativePage", page: maps ? "maps" : "important" });
+  }
+});
+
+test.skipIf(!path)("losing the offer during open preserves navigation and a queued close", () => {
+  for (const key of [a, b]) {
+    const { ui, sent, state, press } = fieldControls();
+    press(key);
+    ui.receive({ type: "menuState", state: null });
+    ui.receive({ type: "actionReply", id: sent[0]?.id ?? "", state: { ...state, open: true } });
+    if (key === a) expect(ui.page).toBe("items");
+    else expect(sent[1]?.action.kind).toBe("closeMenu");
+  }
+});
+
+test.skipIf(!path)("a stale open retries once on the next field offer", () => {
+  for (const wait of [false, true]) {
+    const { ui, sent, state } = fieldControls();
+    const next = { ...state, revision: "next" };
+    ui.receive({ type: "actionReply", id: sent[0]?.id ?? "", state: wait ? null : next, reason: "stale" });
+    if (wait) ui.receive({ type: "menuState", state: next });
+    expect(sent[1]).toMatchObject({ action: { kind: "openMenu" }, revision: "next" });
+    expect(sent[1]?.id).not.toBe(sent[0]?.id);
+    ui.receive({ type: "actionReply", id: sent[1]?.id ?? "", state, reason: "stale" });
+    expect(sent).toHaveLength(2);
+    expect(ui.active).toBeFalse();
+  }
+});
+
+test.skipIf(!path)("the worn slot keeps its grid page and empty slots enter the grid", () => {
+  const { ui, contents, press, glyphs } = fieldControls();
+  contents.wardrobe = [
+    {
+      slot: "weapon",
+      capacity: 48,
+      stacks: [{ cell: 32, item: 10000, count: 1, choices: [], vocations: 0, discard: 0, cursed: false }],
+    },
+  ];
+  const page = () =>
+    ui.picture?.letters
+      .filter((l) => l.y === 161)
+      .map((l) => glyphs[l.glyph]?.text)
+      .join("");
+  press(down, a, a, a, down, left);
+  expect(page()).toContain("3/");
+  press(up);
+  expect(page()).toContain("3/");
+  press(a, a);
+  expect(ui.page).toBe("wear");
+});
+
+test.skipIf(!path)("equipment footer taps change member, sort and go back", () => {
+  const { ui, press, sent, state } = fieldControls();
+  ui.receive({ type: "actionReply", id: sent[0]?.id ?? "", state: { ...state, open: true } });
+  press(down, a, a, a);
+  const tap = (x: number) => {
+    const point = { x, y: 182 };
+    ui.buttons.change(0, point);
+    ui.input(point);
+    ui.buttons.change(0);
+    ui.input();
+  };
+  tap(70);
+  const label = () => ui.picture?.front.slice(176 * 256);
+  const original = label();
+  tap(180);
+  expect(sent[1]?.action).toMatchObject({ kind: "sortGear", by: "name", member: 1 });
+  expect(label()).not.toEqual(original);
+  tap(16);
+  expect(ui.page).toBe("slots");
 });

@@ -22,6 +22,8 @@ import { readVitals } from "./vitals.ts";
 
 const state = 0x020f33d8;
 const party = state + 0x2a04;
+// GetTreasureMapCount reads the first byte of the live list, including buried maps.
+const maps = state + 0x64f4;
 const wardrobe = party + 0x1d4;
 
 export function mayOpen(c: Console) {
@@ -281,6 +283,7 @@ function snapshot(c: Console): Menu | null {
     })),
     tactics: tactics.map((id) => ({ id, gameString: 0x109c + id })),
     rows,
+    maps: view.getUint8(maps) !== 0,
     records: !!(access & 2),
     skills: !!(access & 4),
     callToArms: !!(access & 8),
@@ -363,6 +366,7 @@ function route(menu: Menu, action: NativeChoice): Step[] | undefined {
         [3, 1],
       ];
     case "maps":
+      if (!menu.maps) return;
       return [
         [1, 0],
         [3, 2],
@@ -691,7 +695,10 @@ export function advanceMenu(c: Console, command?: MenuCommand, id?: string) {
     }
     // The original list ignores confirms during the return fade.
     if (session.returning) return 0;
-    const selected = c.game.field_pick(...step);
+    // Moving the selection by index skips the grey cursor drawn on the
+    // Items window behind Important Items. Let the window handle Down.
+    const move = step[0] === 3 && step[1] === 1 && route.ticks < 2;
+    const selected = move && route.ticks ? 1 : c.game.field_pick(step[0], move ? 0 : step[1]);
     if (selected < 0) {
       route.path.shift();
       if (route.ticks < 5 || !route.path.length) {
@@ -705,6 +712,7 @@ export function advanceMenu(c: Console, command?: MenuCommand, id?: string) {
     // Release before the next page. Each original window has a tick to
     // rebuild its highlighted row and description before accepting A.
     route.ticks++;
+    if (move) return BUTTONS.down;
     return route.ticks === 5 || route.ticks === 6 ? BUTTONS.a : 0;
   }
   if (session.closing && session.pending) finish("closed");
@@ -753,6 +761,7 @@ export function menuRevision(c: Console) {
   const hash = (at: number, size: number, seed: bigint) =>
     Bun.hash.wyhash(c.memory.subarray(at, at + size), seed);
   let value = hash(state + 0x474, 4 * 0x964, BigInt((access & 14) | (c.receiveParty ? 32 : 0)));
+  value = hash(maps, 1, value);
   value = hash(party, 0xf80, value);
   value = hash(state + 0x5718, 5, value);
   if (access === 32) {

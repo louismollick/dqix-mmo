@@ -23,6 +23,7 @@ type Controls = {
 export class Equipment {
   #gearSort = new Map<string, number>();
   #moving = 0;
+  #start = 0;
 
   draw(menu: Menu, own: Member[], d: MenuData, p: Panel, other: Panel, ui: Controls) {
     const m = own[ui.row("equip")];
@@ -51,8 +52,11 @@ export class Equipment {
     );
     p.background("data/ani/bg_eq.gp2", d.equipmentBackground);
     ui.portrait(m, stack && !choice?.refusal ? { slot, item: stack.item } : null);
-    wardrobe(p, d, m, slot, equipped, stacks, ui.page, index, this.#moving);
-    const start = Math.floor(Math.max(0, index - 1) / 16) * 16;
+    if (ui.page === "slots") this.#start = 0;
+    else if (index > 0) this.#start = Math.floor((index - 1) / 16) * 16;
+    const start = Math.min(this.#start, (pages - 1) * 16);
+    const order = this.#gearSort.get(slot) ?? 0;
+    wardrobe(p, d, m, slot, equipped, stacks, ui.page, index, this.#moving, start, order);
     const discard = ui.page === "gearDiscard" || ui.page === "gearAgain";
     if (ui.page === "wear" || discard) {
       const page = ui.page;
@@ -120,9 +124,16 @@ export class Equipment {
     const press: Press = (keys, point, repeat = false) => {
       const dx = keys & 16 ? 1 : keys & 32 ? -1 : 0,
         dy = keys & 128 ? 1 : keys & 64 ? -1 : 0;
+      if (point && point.y >= 176 && point.x < 128) {
+        if (point.x < 40) {
+          if (ui.page === "grid") ui.sound(624);
+          ui.pop();
+          return;
+        }
+        return press(2048);
+      }
       if (ui.page === "grid" && (keys & 4 || (point && point.y >= 176 && point.x >= 128))) {
         ui.sound(324);
-        const order = this.#gearSort.get(slot) ?? 0;
         this.#gearSort.set(slot, order + 1);
         const by = (["name", "type", "equippable"] as const)[order % 3] ?? "name";
         ui.submit({ kind: "sortGear", member: m.id, slot, by });
@@ -153,6 +164,7 @@ export class Equipment {
       } else if (point && point.x >= 128) {
         if (point.y < 18 && ui.page !== "move") {
           ui.sound(324);
+          this.#start = 0;
           ui.rows.slots = Math.floor((point.x - 128) / 16);
           ui.rows.grid = 0;
           return;
@@ -182,7 +194,10 @@ export class Equipment {
         if (index <= 0 && dx) {
           if (ui.page === "move") return;
           const tab = stepRow(ui.row("slots"), dx, slots.length, repeat);
-          if (tab !== ui.row("slots")) ui.sound(324);
+          if (tab !== ui.row("slots")) {
+            ui.sound(324);
+            this.#start = 0;
+          }
           ui.rows.slots = tab;
           return;
         }
@@ -190,6 +205,7 @@ export class Equipment {
         if (index <= 0 || (index <= start + 4 && dy < 0)) {
           if (repeat || ui.page === "move") return;
           next = index > 0 ? 0 : Math.max(-1, index + dy);
+          if (next === 1) next += start;
           ui.stopRepeat();
         } else if (dx) {
           const col = (index - 1) % 4;
@@ -218,7 +234,7 @@ export class Equipment {
         }
         if (index && !stack) return;
         if (!stack && equipped.item === null) {
-          ui.message(d.label(33));
+          ui.rows.grid = start + 1;
           return;
         }
         ui.push("wear");
@@ -238,6 +254,8 @@ function wardrobe(
   page: string | undefined,
   index: number,
   moving: number,
+  start: number,
+  order: number,
 ) {
   const worn = (item: number, x: number, y: number) => {
     p.icon(d.icon(item), x, y, 0.78);
@@ -268,7 +286,6 @@ function wardrobe(
     p.rect(131, 43, 122, 115, 0x0d1924);
     if (equipped.item !== null) worn(equipped.item, 142, 32);
     p.text(155, 27, d.item(equipped.item), 94, index ? undefined : 0x133623);
-    const start = Math.floor(Math.max(0, index - 1) / 16) * 16;
     stacks.slice(start, start + 16).forEach((s, i) => {
       const x = 147 + (i % 4) * 29,
         y = 58 + Math.floor(i / 4) * 27;
@@ -308,9 +325,10 @@ function wardrobe(
   hint(16, 72);
   hint(0, 96);
   if (page !== "slots") {
+    // Background maps in the ROM are ordered by type, name, usability, unsorted.
+    p.sortLabel(d.equipmentBackground, order ? 7 - (order % 3) : 8);
     hint(50, 128);
     hint(58, 160);
     hint(66, 192, 8);
-    p.text(201, 179, "[ -------- ]", 52);
   }
 }

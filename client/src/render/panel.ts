@@ -59,18 +59,25 @@ function pac(file: Uint8Array) {
   return blocks;
 }
 
-function backdrop(blocks: Uint8Array[], tiles: number, map: number, accent?: number) {
+function backdrop(
+  blocks: Uint8Array[],
+  tiles: number,
+  map: number,
+  accent?: number,
+  width = 256,
+  height = 192,
+) {
   const pixels = blocks[tiles],
     palette = blocks[1],
     screen = blocks[map];
   if (!pixels || !palette || !screen) throw Error("Missing menu background");
   const colours = view(palette),
     indices = view(screen);
-  const out = new Uint32Array(256 * 192);
+  const out = new Uint32Array(width * height);
   for (let i = 0; i < out.length; i++) {
-    const x = i % 256,
-      y = i >> 8;
-    const entry = indices.getUint16(16 + 2 * ((y >> 3) * 32 + (x >> 3)), true);
+    const x = i % width,
+      y = Math.floor(i / width);
+    const entry = indices.getUint16(16 + 2 * ((y >> 3) * (width >> 3) + (x >> 3)), true);
     const u = (x & 7) ^ (entry & 1024 ? 7 : 0),
       w = (y & 7) ^ (entry & 2048 ? 7 : 0);
     const n = ((pixels[16 + 32 * (entry & 1023) + 4 * w + (u >> 1)] ?? 0) >> ((u & 1) * 4)) & 15;
@@ -320,6 +327,14 @@ export class Panel {
       this.#archives.set(key, blocks);
     }
     return blocks;
+  }
+  // The localized equipment sort labels are small background maps.
+  sortLabel(index: number, map: number) {
+    const pixels = backdrop(this.blocks("data/ani/bg_eq.gp2", index), 2, map, undefined, 80, 16);
+    for (let i = 0; i < pixels.length; i++) {
+      const ink = pixels[i];
+      if (ink) this.dot(176 + (i % 80), 176 + Math.floor(i / 80), ink);
+    }
   }
   // 4bpp OBJ tiles, in the hardware's linear tile order.
   obj(

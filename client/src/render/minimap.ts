@@ -15,9 +15,11 @@ export type MapImage = {
 
 // The host uses sprite 88. Companions occupy 89–91, visiting Heroes 92–94.
 function playerMark(memory: Memory, id: number) {
-  const sprite = id === 0 ? 88 : 91 + id;
-  const at = (memory.second.half + sprite * 8) >> 1;
   const words = memory.spriteLists.halves;
+  // While flying the Express, landmarks occupy 88 and the Hero moves to 68.
+  const base = memory.second.half >> 1;
+  const host = words[base + 88 * 4 + 2] === 0x815e ? 68 : 88;
+  const at = base + (id === 0 ? host : 91 + id) * 4;
   const y = words[at] ?? HEIGHT;
   const attr = words[at + 1] ?? WIDTH;
   // Fallen Heroes use a larger coffin sprite with the same map anchor.
