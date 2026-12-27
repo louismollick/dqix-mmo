@@ -134,7 +134,19 @@ for (const crash of ["before", "after"] as const)
     for (let i = 0; i < 8; i++) await tap("a");
     await page.touchscreen.tap(880, 340);
     expect(await page.locator("body").getAttribute("data-pen")).toBeNull();
-    await tap("start");
+    // From the first letter, wrap left and follow the last column to OK.
+    // Playwright's touchscreen only taps, so drag the on-screen stick with the mouse.
+    const stick = await page.locator(".stick-rest").boundingBox();
+    if (!stick) throw new Error("Missing stick");
+    const x = stick.x + stick.width / 2;
+    const y = stick.y + stick.height / 2;
+    for (const direction of ["down", "left", "down", "down", "down"]) {
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(direction === "left" ? x - 35 : x, direction === "down" ? y + 35 : y);
+      await page.mouse.up();
+    }
+    await tap("a");
     await page.waitForTimeout(100);
     // Drop the request or suppress its reply. The next worker has a clean socket.
     await (await worker).evaluate((when) => {
@@ -523,7 +535,7 @@ test("use phone controls and rotate with a menu open", async () => {
       .locator(".game > canvas:first-child, .stick-rest, [data-button]")
       .evaluateAll((elements) => elements.map((el) => el.getBoundingClientRect().toJSON()));
   const fieldBoxes = await boxes();
-  expect(fieldBoxes).toHaveLength(10);
+  expect(fieldBoxes).toHaveLength(8);
   await tap("x");
   await page.locator("[data-menu]").waitFor();
   await page.waitForTimeout(350); // Let the menu finish opening before inspecting its layout.
@@ -545,7 +557,7 @@ test("use phone controls and rotate with a menu open", async () => {
   await page.waitForFunction(() => document.querySelector(".game")?.clientWidth === 844);
   await checkMenu();
   await p.shot("portrait");
-  for (const key of ["a", "b", "x", "y", "l", "r", "start", "select"]) {
+  for (const key of ["a", "b", "x", "y", "l", "r"]) {
     const button = page.locator(`[data-button=${key}]`);
     await button.tap({ trial: true });
     expect(
