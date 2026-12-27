@@ -3,19 +3,25 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Reader } from "@dqix/wire/bytes";
-import type { SocialAction, SocialEvent } from "@dqix/wire/social";
+import type { MenuRequest, MenuUpdate, Trade } from "@dqix/wire/menu";
+import type { ActionReply, ClientMessage } from "@dqix/wire/messages";
+import type { SocialEvent } from "@dqix/wire/social";
 import { Accounts, openDatabase } from "../src/accounts.ts";
 import { BUTTONS, loadProgram } from "../src/console.ts";
 import { Game } from "../src/game.ts";
 import { start } from "../src/main.ts";
+import { menuRevision, readMenu, submitMenu } from "../src/menu.ts";
+import { MenuChannel } from "../src/menu-channel.ts";
 import { resumeSlot } from "../src/save.ts";
 import { hostOf, Visit } from "../src/visit.ts";
 import { readVitals } from "../src/vitals.ts";
-import { approachBoss, atGrotto, bossReady, skillListOpen } from "./grotto.ts";
+import { approachBoss, atGrotto, bossReady, skillListOpen, warp } from "./grotto.ts";
 
 const { DQIX_ROM = "", DQIX_PARTY_SAVES = "" } = process.env;
 const withParty = test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES);
 const { a, up, left, right, down } = BUTTONS;
+
+type ServerEvent = SocialEvent | MenuUpdate | ActionReply;
 
 function world(disk = false) {
   const program = loadProgram(DQIX_ROM);
@@ -49,25 +55,25 @@ function world(disk = false) {
       headers: { origin, cookie: `session=${accounts.signIn(code)}` },
     });
     socket.binaryType = "arraybuffer";
-    const send = (message: SocialAction) => socket.send(JSON.stringify(message));
+    const send = (message: ClientMessage) => socket.send(JSON.stringify(message));
     const closed = new Promise<number>((resolve) => {
       socket.onclose = (event) => resolve(event.code);
     });
-    const events: SocialEvent[] = [];
+    const events: ServerEvent[] = [];
     const frames: number[] = [];
     socket.onopen = () => send({ type: "online" });
     socket.onmessage = ({ data }) => {
       if (typeof data === "string") events.push(JSON.parse(data));
       else frames.push(new Reader(new Uint8Array(data)).number());
     };
-    async function wait(check: (event: SocialEvent) => boolean) {
+    async function wait(check: (event: ServerEvent) => boolean) {
       for (let i = 0; i < 500; i++) {
         const index = events.findIndex(check);
         if (index >= 0) return events.splice(0, index + 1).at(-1);
         if (socket.readyState === WebSocket.CLOSED) throw new Error(`Closed: ${await closed}`);
         await Bun.sleep(10);
       }
-      throw new Error("Missing social event");
+      throw new Error("Missing server event");
     }
     return {
       send,
@@ -172,7 +178,7 @@ withParty(
       expect(group.join(other.game)).toBe(2);
       for (let i = 0; i < 300; i++) group.advance([]);
       await crashAfter(async (url) => {
-        const together = (e: SocialEvent) =>
+        const together = (e: ServerEvent) =>
           e.type === "roster" && e.visit.length === 3 && e.visit.every((m) => m.connected);
         let primary = w.connect(host, url),
           visitor = w.connect(guest, url);
@@ -193,6 +199,8 @@ withParty(
         const stopped = frames();
         await Bun.sleep(80);
         expect(frames()).toEqual(stopped);
+        expect(w.db.query("SELECT 1 FROM games WHERE frame<>checkpoint").get()).toBeNull();
+        expect(w.db.query("SELECT 1 FROM inputs").get()).toBeNull();
         const returning = w.connect(guest, url);
         await returning.wait((e) => e.type === "roster" && e.visit.filter((m) => m.connected).length === 1);
         expect(returning.frames[0]).toBe((stopped[1] ?? 0) + 1);
@@ -234,6 +242,174 @@ function rewards({ console: { view } }: Game) {
   const hero = word(word(state + 8 + 4 * word(state + 0x3ac)) + 0x150);
   return { gold: word(state + 0x2a04 + 0xf6c), xp: word(hero + 0x138 + 4 * word(hero + 0x950)) };
 }
+
+async function atShop(w: ReturnType<typeof world>, together: boolean) {
+  setSystemTime(new Date(1760000000000));
+  const merchant = (save: Uint8Array) => warp(save, 1103, -13598, 1802, 0);
+  const host = await w.ready("f0", merchant);
+  const guest = await w.ready("f1", merchant);
+  const visit = Visit.start(host.game, guest.game);
+  for (let i = 0; i < 600; i++) visit.advance([]);
+  if (together) {
+    visit.join((await w.ready("f2", merchant)).game);
+    for (let i = 0; i < 600; i++) visit.advance([]);
+  }
+  for (let i = 0; i < 400; i++) {
+    const walk = (steps: number) =>
+      i < steps ? right | down : i >= 45 && i < 64 ? right : i > 110 && i % 25 < 4 ? a : 0;
+    const hostReady = !together || host.game.console.game.shop_root();
+    const guestReady = guest.game.console.game.shop_root();
+    if (hostReady && guestReady) return { host, guest, visit };
+    visit.advance([{ buttons: hostReady ? 0 : walk(21) }, { buttons: guestReady ? 0 : walk(16) }]);
+  }
+  throw Error("Did not reach the merchant");
+}
+
+withParty(
+  "two shoppers sell their last copies independently and the guest equips only their own Hero",
+  async () => {
+    const w = world();
+    try {
+      const { host, guest, visit } = await atShop(w, true);
+      const c = guest.game.console;
+      const before = readMenu(host.game.console);
+      const stack = before?.bag.find((s) => s.count === 1 && before.shop?.sales[s.item]);
+      if (!stack || !before?.shop) throw Error("Missing test item");
+      const { item } = stack;
+      // Give the guest's last copy to their Hero so a sale has to name a slot.
+      expect(c.game.field_transfer(4, 0, item, 1, 0)).toBe(1);
+      const events: (MenuUpdate | ActionReply)[] = [];
+      const channel = new MenuChannel(guest.game, (event) => {
+        if (event.type !== "battlePrompt") events.push(event);
+      });
+      function offer() {
+        const state = events.at(-1)?.state;
+        if (!state) throw Error("Missing offer");
+        return state;
+      }
+      const tick = () => {
+        visit.advance([{ buttons: 0 }, channel.input({ buttons: 0 }, visit.room)]);
+        channel.publish(visit.room);
+      };
+      for (let i = 0; i < 20; i++) tick();
+      function act(action: Trade, revision = offer().revision) {
+        const id = crypto.randomUUID();
+        channel.receive({ type: "menu", id, revision, action });
+        tick();
+        const reply = events.at(-1);
+        if (reply?.type !== "actionReply" || reply.id !== id) throw Error("Missing receipt");
+        return reply.reason;
+      }
+      const { menu } = offer();
+      const gear = menu.shop?.stock.find((r) => r.slot && !r.choices[0]?.refusal);
+      const sale = menu.shop?.sales[item];
+      if (!gear || !sale) throw Error("Missing guest offers");
+      expect(menu.bag.some((s) => s.item === item)).toBeFalse();
+      const sell = (member: number): Trade => ({ kind: "sell", from: { member, index: 0, item }, count: 1 });
+      expect(act(sell(0))).toBe("choice");
+      const current = offer().revision;
+      visit.advance([submitMenu({ kind: "sell", from: { member: "bag", item }, count: 1 })]);
+      expect(readMenu(host.game.console)?.bag.some((s) => s.item === item)).toBeFalse();
+      expect(act(sell(1), current)).toBeUndefined();
+      expect(act(sell(1), current)).toBe("stale");
+      expect(offer().menu.gold).toBe(menu.gold + sale.price);
+      expect(offer().menu.members[0]?.held.map((h) => h.item)).toEqual(
+        menu.members[0]?.held.slice(1).map((h) => h.item),
+      );
+      const buy = (member: number): Trade => ({
+        kind: "buy",
+        item: gear.item,
+        count: 1,
+        recipient: "bag",
+        equip: [member],
+      });
+      expect(act(buy(0))).toBe("member");
+      const browsing = menuRevision(host.game.console);
+      const buying = menuRevision(c);
+      expect(act(buy(1))).toBeUndefined();
+      expect(menuRevision(c)).not.toBe(buying);
+      // A new merchant offer would throw the other shopper back to the greeting.
+      for (let i = 0; i < 20; i++) {
+        tick();
+        expect(menuRevision(host.game.console)).toBe(browsing);
+      }
+      visit.leave(2);
+      expect(act(buy(1))).toBe("stale");
+      expect(offer().menu.gold).toBe(menu.gold + sale.price - gear.price);
+      expect(offer().menu.members[0]?.equipment.find((e) => e.slot === gear.slot)?.item).toBe(gear.item);
+      const after = readMenu(host.game.console);
+      expect(after?.gold).toBe(before.gold + sale.price);
+      expect(after?.members[0]?.equipment).toEqual(before.members[0]?.equipment);
+    } finally {
+      setSystemTime();
+      await w.stop();
+    }
+  },
+  15000,
+);
+
+withParty(
+  "a guest buys only for their own Hero while the host tries to end the Visit",
+  async () => {
+    const w = world();
+    try {
+      const { host, guest } = await atShop(w, false);
+      setSystemTime();
+      const leader = w.connect(host),
+        buyer = w.connect(guest);
+      await leader.wait((e) => e.type === "roster" && !!e.visit[1]?.connected);
+      buyer.send({ type: "menus" });
+      const offer = await buyer.wait((e) => e.type === "menuState" && !!e.state?.menu.shop);
+      if (offer?.type !== "menuState" || !offer.state) throw Error("Missing guest offer");
+      const { menu, revision } = offer.state;
+      const row = menu.shop?.stock[0];
+      if (!row) throw Error("Missing stock");
+      expect(menu.members.map((m) => m.id)).toEqual([1]);
+      const action = { kind: "buy" as const, item: row.item, count: 1, equip: [] };
+      buyer.send({ type: "menu", revision, id: "other", action: { ...action, recipient: 0 } });
+      const denied = await buyer.wait((e) => e.type === "actionReply" && e.id === "other");
+      if (denied?.type !== "actionReply" || !denied.state) throw Error("Missing refusal");
+      expect(denied.reason).toBe("member");
+      const buy: MenuRequest = {
+        type: "menu",
+        id: "own",
+        revision: denied.state.revision,
+        action: { ...action, recipient: "bag" },
+      };
+      buyer.send(buy);
+      leader.send({ type: "leave" });
+      await leader.wait((e) => e.type === "notice" && e.text.includes("before leaving"));
+      const receipt = await buyer.wait((e) => e.type === "actionReply" && e.id === buy.id);
+      if (receipt?.type !== "actionReply" || !receipt.state) throw Error("Missing receipt");
+      expect(receipt.reason).toBeUndefined();
+      expect(receipt.state.menu.gold).toBe(menu.gold - row.price);
+      expect(hostOf(w.db, guest.hero)).toBe(host.hero);
+      await buyer.close();
+      await leader.wait((e) => e.type === "roster" && e.visit[1]?.connected === false);
+      leader.send({ type: "leave" });
+      // The purchase is newer than the progress that would go home.
+      await leader.wait((e) => e.type === "notice" && e.text.includes("before leaving"));
+      expect(hostOf(w.db, guest.hero)).toBe(host.hero);
+      const back = w.connect(guest);
+      await back.wait((e) => e.type === "roster" && !!e.visit[1]?.connected);
+      back.send({ type: "menus" });
+      await back.wait((e) => e.type === "menuState" && !!e.state?.menu.shop);
+      back.send(buy);
+      const replay = await back.wait((e) => e.type === "actionReply" && e.id === buy.id);
+      if (replay?.type !== "actionReply" || !replay.state) throw Error("Missing retry receipt");
+      expect(replay.reason).toBeUndefined();
+      expect(replay.state.menu.gold).toBe(menu.gold - row.price);
+      const count = (bag: typeof menu.bag) => bag.find((s) => s.item === row.item)?.count ?? 0;
+      expect(count(replay.state.menu.bag)).toBe(count(menu.bag) + 1);
+      await back.close();
+      await leader.close();
+    } finally {
+      setSystemTime();
+      await w.stop();
+    }
+  },
+  15000,
+);
 
 for (const missing of [0, 1] as const) {
   const role = missing ? "guest" : "host";

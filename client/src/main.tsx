@@ -42,7 +42,7 @@ function SignIn({ done, back }: { done: () => void; back: () => void }) {
     return () => request.abort();
   }, []);
   return (
-    <TitleWindow turned={false}>
+    <TitleWindow>
       <form
         className="win relative grid w-[min(360px,100%)] gap-4 bg-fill-solid! p-6"
         onSubmit={async (e) => {
@@ -70,16 +70,18 @@ function SignIn({ done, back }: { done: () => void; back: () => void }) {
           </p>
         )}
         {provider === null && (
-          <label>
-            Preview code
-            <input
-              className="mt-1 block w-full rounded border border-rim bg-black px-2 py-2"
-              name="code"
-              type="password"
-              autoComplete="current-password"
-              required
-            />
-          </label>
+          <div className="min-h-[65px]">
+            <label className="typing">
+              Preview code
+              <input
+                className="mt-1 block w-full rounded border border-rim bg-black px-2 py-2"
+                name="code"
+                type="password"
+                autoComplete="current-password"
+                required
+              />
+            </label>
+          </div>
         )}
         {error && (
           <p role="alert" className="text-ko">
@@ -166,7 +168,7 @@ function App() {
   // sign-in can set a fresh cookie with the same name.
   if (rom === undefined || signingOut)
     return outage || signingOut ? (
-      <TitleWindow turned={false}>
+      <TitleWindow>
         <div className="win p-5" role="status">
           {signingOut ? "Signing out…" : "Connecting to the server…"}
         </div>
@@ -259,6 +261,15 @@ function App() {
       )}
     </>
   );
+}
+// On iOS only the visual viewport shrinks when the keyboard opens.
+const viewport = window.visualViewport;
+if (viewport) {
+  const update = () =>
+    document.documentElement.style.setProperty("--keyboard-top", `${viewport.offsetTop + viewport.height}px`);
+  viewport.addEventListener("resize", update);
+  viewport.addEventListener("scroll", update);
+  update();
 }
 const root = document.getElementById("root");
 if (root) createRoot(root).render(<App />);

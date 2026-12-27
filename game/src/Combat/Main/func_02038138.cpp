@@ -1,4 +1,5 @@
 #include <globaldefs.h>
+#include "host.h"
 #include "GameState/Field3b0.h"
 #include "GameState/GameState.h"
 #include "Resource/Brightness.h"
@@ -121,6 +122,9 @@ extern "C" ARM void UpdateMovementFromInput_02038138(struct Struct_02038138_4* p
         inputSource = 0;
     }
 
+    // A stick is already a drag. Use the pen's free facing after the usual controls check.
+    bool stick = inputSource == 1 && gInput.stick;
+    if (stick) inputSource = 2;
     if (inputSource == 0) {
         if (partyMember->keyDirection_250_ >= 8) {
             partyMember->keyDirection_250_ -= 8;
@@ -164,7 +168,10 @@ extern "C" ARM void UpdateMovementFromInput_02038138(struct Struct_02038138_4* p
         } else {
             SetMotionKeepingAnimation_02033b58((struct Struct_02033b58*)partyMember, 1);
         }
-        if (arrowSprites->isTouchActive_224_ != 0) {
+        if (stick) {
+            int facing = fix32ReduceAngle0To2Pi(gInput.stick - 1 + GetCameraYaw_0202e7f0(camera));
+            SetFacing_02033834((struct Struct_02033834_2*)partyMember, facing);
+        } else if (arrowSprites->isTouchActive_224_ != 0) {
             SetFacing_02033834((struct Struct_02033834_2*)partyMember, func_020968c4((struct Struct_02038138*)arrowSprites));
         }
         partyMember->alignedKeyDirection_255_ = -1;

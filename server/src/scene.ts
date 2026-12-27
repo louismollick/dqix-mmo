@@ -26,7 +26,7 @@ const chains = { before, after, offering, descent };
 
 // Only these chains have been checked against playing through the same events.
 // Events can keep running briefly on the old map while changing locations.
-function event(c: Console) {
+export function event(c: Console) {
   const word = (at: number) => c.view.getUint32(at, true);
   const resources = word(STATE);
   if (!resources || resources > 0x023fc000) return 0;

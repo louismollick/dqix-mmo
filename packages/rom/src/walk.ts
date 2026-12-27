@@ -431,9 +431,24 @@ const half = 12868,
 export const signed = (a: number) => (a > half ? a - turn : a < -half ? a + turn : a);
 const wrap = (a: number) => (a < 0 ? a + turn : a > turn ? a - turn : a);
 
+function buttonYaw(buttons: number) {
+  const x = Number(!!(buttons & 16)) - Number(!!(buttons & 32));
+  const z = Number(!!(buttons & 128)) - Number(!!(buttons & 64));
+  return Math.round((Math.atan2(x, z) * half) / Math.PI);
+}
+
+export const stickYaw = (angle: number) => Math.round((angle * turn) / 128);
+
 // One 30 Hz movement update. Travel uses the previous target and speed.
 // Buttons sampled on this update set the next target.
-export function step(s: Pose, buttons: number, geom: Terrain, actors: Blocker[], camera = 0): Pose {
+export function step(
+  s: Pose,
+  buttons: number,
+  geom: Terrain,
+  actors: Blocker[],
+  camera = 0,
+  stick?: number,
+): Pose {
   if (s.stopped) return s;
   // B lets the current stride land, holds the Hero still while down,
   // then consumes one movement update releasing the stance.
@@ -456,17 +471,7 @@ export function step(s: Pose, buttons: number, geom: Terrain, actors: Blocker[],
     turnBy === 0 ? s.yaw : Math.abs(turnBy) < 1608 ? s.target : wrap(s.yaw + Math.sign(turnBy) * 1608);
   const moving = !(buttons & 2) && !!(buttons & 240);
   let target = moving
-    ? wrap(
-        camera +
-          Math.round(
-            (Math.atan2(
-              Number(!!(buttons & 16)) - Number(!!(buttons & 32)),
-              Number(!!(buttons & 128)) - Number(!!(buttons & 64)),
-            ) *
-              half) /
-              Math.PI,
-          ),
-      )
+    ? wrap(camera + (stick === undefined ? buttonYaw(buttons) : stickYaw(stick)))
     : s.target;
   const current = approach(s, geom.prompts, moving ? target : undefined);
   const speed =

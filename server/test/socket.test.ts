@@ -96,6 +96,10 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       const paused = current();
       await Bun.sleep(80);
       expect(current()).toBe(paused);
+      expect(db.query("SELECT checkpoint FROM games WHERE hero=?").get(hero ?? "")).toEqual({
+        checkpoint: paused,
+      });
+      expect(db.query("SELECT 1 FROM inputs").get()).toBeNull();
       const three = connect();
       await three.ready;
       expect(three.frames[0]).toEqual({ frame: paused + 1, number: 0 });

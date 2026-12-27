@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { FlatPicture } from "./flat.ts";
+import { FlatPicture, HOW } from "./flat.ts";
 import { Polygons } from "./geometry.ts";
 import { Layout, type Shown } from "./layout.ts";
 import { fieldPlan } from "./renderer.ts";
@@ -107,5 +107,15 @@ test("Tactics Colour keeps the grid aligned across the lower stats panel", () =>
       const point = { x: (side + 160.5) / plan.width, y: (y + 0.5) / 192 };
       expect(stylus(plan, plan.width, 192, false, point)).toEqual({ x: 160, y });
     }
+  }
+});
+
+test("even one blended or shaded pixel needs the 2D pass", () => {
+  const shown = field();
+  const onlyWorld = () => fieldPlan(new Layout(), shown, 43).flat.worldOnly;
+  expect(onlyWorld()).toBeTrue();
+  for (const how of [HOW.FLAT, HOW.BLENDED, HOW.WORLD | HOW.SEE_THROUGH, HOW.WORLD | HOW.DARKER]) {
+    shown.main.front[300] = how << 24;
+    expect(onlyWorld()).toBeFalsy();
   }
 });

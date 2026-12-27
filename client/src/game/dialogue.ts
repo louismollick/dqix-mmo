@@ -8,6 +8,7 @@ import {
   FRAME_MS,
   type MenuAnswer,
   type PickRow,
+  stickButtons,
 } from "@dqix/wire/messages";
 import type { ShownLetter } from "../render/flat.ts";
 import type { GameFont } from "../render/fonts.ts";
@@ -21,7 +22,19 @@ const USED = PEN | 0xc0f; // everything but directions and shoulders
 /** The worker receives changes only. Keep the physical buttons across
  * windows, but don't carry a confirm, cancel or tap back into the field. */
 export class HeldButtons {
+  private nativeTyping = false;
+  private lastTyping = -Infinity;
+
+  nativeText(typing: boolean | undefined, frame: number) {
+    // The game can finish typing four ticks before it draws the
+    // final glyph. Leaving the window clears the guard immediately.
+    if (typing === undefined) this.lastTyping = -Infinity;
+    else if (typing) this.lastTyping = frame;
+    this.nativeTyping = frame - this.lastTyping <= 4;
+  }
+
   private raw = 0;
+  private angle: number | undefined;
   // Buttons (and the pen) that went down in the latest change.
   edges = 0;
   private ignored = 0;
@@ -53,11 +66,19 @@ export class HeldButtons {
     return !!(this.last.buttons || this.last.touch);
   }
   submit(buttons: number, touch?: Point) {
-    this.last = { type: "input", number: this.last.number + 1, buttons, ...(touch && { touch }) };
+    this.last = {
+      type: "input",
+      number: this.last.number + 1,
+      buttons,
+      ...(touch && { touch }),
+      // Native menus can replay a queued direction after the stick has turned.
+      ...(this.angle !== undefined && (buttons & 240) === stickButtons(this.angle) && { angle: this.angle }),
+    };
     return this.last;
   }
 
-  change(buttons: number, point?: Point) {
+  change(buttons: number, point?: Point, angle?: number) {
+    this.angle = angle;
     const mask = buttons | (point ? PEN : 0);
     const pressed = mask & ~this.raw;
     this.edges = pressed;
@@ -68,6 +89,9 @@ export class HeldButtons {
       this.blocked |= mask & USED;
       return { buttons: pressed & buttons, point: pressed & PEN ? point : undefined };
     }
+    // A raw press could reach the game after it finished typing. Keep
+    // that press blocked until release, even if another button changes.
+    if (this.nativeTyping) this.blocked |= mask & (3 | PEN);
     return { buttons: buttons & ~this.blocked, point: this.blocked & PEN ? undefined : point };
   }
 
@@ -259,10 +283,9 @@ export class DialoguePlayer {
       if (row !== this.cursor) this.visible = -1;
       this.cursor = row;
     }
-    const count =
-      this.page.revision === this.answered && this.page.end === "close"
-        ? 0
-        : Math.max(0, Math.min(this.limit, Math.floor((now - this.start) / FRAME_MS)));
+    // The game still draws the last page for six ticks after accepting
+    // Close. Keep its text until the window goes away, or it flashes back.
+    const count = Math.max(0, Math.min(this.limit, Math.floor((now - this.start) / FRAME_MS)));
     if (count === this.visible) return false;
     this.visible = count;
     this.speech = {

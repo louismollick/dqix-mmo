@@ -1,6 +1,6 @@
-import { type Opening, STALE_CLIENT } from "@dqix/wire/messages";
+import { type Opening, STALE_CLIENT, stickButtons } from "@dqix/wire/messages";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { openingKeys, trackKeys } from "../game/input.ts";
+import { openingKeys, stick, trackKeys } from "../game/input.ts";
 import { play } from "../game/play.ts";
 import { reconnect } from "../game/reconnect.ts";
 import { touchPad } from "../game/touch.ts";
@@ -46,6 +46,7 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
   const [expired, setExpired] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [message, setMessage] = useState("Connecting…");
+  const [stats, setStats] = useState("");
   const [controls, setControls] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLDivElement>(null);
@@ -113,13 +114,18 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
       }
     }
     let closed = false;
-    let directTouch = false;
     let opening: Opening | undefined;
     const skipKeys = openingKeys();
     const translation = typeof bootLanguage === "string" ? bootLanguage.slice(5) : null;
+    let refreshes = 0;
     const game = play(canvas, rom, url.href, translation, (m) => {
       if (closed) return;
       if (m.type === "leaveCreation") return exit();
+      if (m.type === "stats") {
+        const missed = Math.max(0, 1 - m.draws / Math.max(1, refreshes));
+        setStats(`~${Math.round(missed * 100)}% missed · ${m.line}`);
+        refreshes = 0;
+      }
       if (m.type === "reader") reader.update(m.lines);
       if (m.type === "portrait") {
         remember(`portrait:${hero}`, m.url);
@@ -129,7 +135,6 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
         failures.current = 0;
         badStart.current = false;
         opening = m.skip;
-        directTouch = !!(m.creating || m.dialogue);
         setAsking((stage) => (stage === m.skip ? stage : undefined));
         setMessage("");
         const dpr = devicePixelRatio;
@@ -168,16 +173,20 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
     });
     current.current = game;
     const keys = trackKeys();
+    const direction = stick();
+    let lastAngle: number | undefined;
     let last = 0;
     let frame = 0;
     let inPanel = false;
     let pointer: { x: number; y: number } | undefined;
     let lastPointer: typeof pointer;
-    function send(buttons: number) {
-      if ((last === buttons && lastPointer === pointer) || closed) return;
+    function send(buttons: number, angle?: number) {
+      if (pointer) angle = undefined;
+      if ((last === buttons && lastPointer === pointer && angle === lastAngle) || closed) return;
       last = buttons;
       lastPointer = pointer;
-      game.input(buttons, pointer);
+      lastAngle = angle;
+      game.input(buttons, pointer, angle);
     }
     const release = () => {
       pointer = undefined;
@@ -190,15 +199,16 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
       return { x: (p.x - rect.x) / rect.w, y: (p.y - rect.y) / rect.h };
     };
     canvas.onpointerdown = (e) => {
-      if ((e.pointerType === "touch" && !directTouch) || e.button !== 0) return;
+      if (e.pointerType !== "mouse" || e.button !== 0) return;
       canvas.setPointerCapture(e.pointerId);
       pointer = position(e);
       send(last);
     };
     canvas.onpointermove = (e) => {
-      if (canvas.hasPointerCapture(e.pointerId)) pointer = position(e);
+      if (e.pointerType === "mouse" && canvas.hasPointerCapture(e.pointerId)) pointer = position(e);
     };
-    canvas.onlostpointercapture = () => {
+    canvas.onlostpointercapture = (e) => {
+      if (e.pointerType !== "mouse") return;
       pointer = undefined;
       send(last);
     };
@@ -209,10 +219,8 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
         sticks: { lx, ly, rx },
       } = keys.read();
       let buttons = held;
-      if (Math.hypot(lx, ly) > 8000) {
-        if (Math.abs(lx) > Math.abs(ly) * 0.414) buttons |= lx < 0 ? 32 : 16;
-        if (Math.abs(ly) > Math.abs(lx) * 0.414) buttons |= ly < 0 ? 64 : 128;
-      }
+      const angle = held & 240 ? undefined : direction(lx, ly, performance.now());
+      if (angle !== undefined) buttons |= stickButtons(angle);
       if (Math.abs(rx) > 15000) buttons |= rx < 0 ? 512 : 256;
       // A controller button used to answer must be released before it
       // can choose an action. Movement may already be held at the exit.
@@ -225,14 +233,16 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
       const skip = skipKeys(buttons, !!opening);
       if (skip.ask && opening && !inPanel && !question.current && !document.hidden) ask(opening);
       if (question.current || inPanel) release();
-      else send(document.hidden ? 0 : skip.buttons);
+      else if (document.hidden) send(0);
+      else send(skip.buttons, angle);
     }
     // A stick can move and release between frames. Sample those edges
     // immediately too, and keep polling for the controller.
-    function poll() {
+    function poll(time?: number) {
       if (closed) return;
       sample();
-      game.flush(performance.now());
+      refreshes++;
+      game.flush(performance.now(), time);
       frame = requestAnimationFrame(poll);
     }
     poll();
@@ -278,11 +288,15 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
   return (
     <div
       className="game relative h-full overflow-hidden [--map-size:min(clamp(112px,11vw,210px),22vmin)]"
-      data-touch-layout={hud?.layout ?? "field"}
       data-menu={menu || undefined}
       data-party-command={hud?.partyCommand}
     >
-      <canvas key={`surface-${attempt}`} ref={surface} className="block h-full w-full" />
+      <canvas
+        key={`surface-${attempt}`}
+        ref={surface}
+        aria-label={hud?.creating ? "Character creation" : "Game"}
+        className="block h-full w-full"
+      />
       {typeof bootLanguage === "string" && !message && !asking && !controls && (
         <Reader
           reader={reader}
@@ -303,6 +317,11 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
         send={(action) => current.current?.social(action)}
       />
       <TouchControls />
+      {stats && (
+        <pre className="pointer-events-none absolute top-1 left-1/2 -translate-x-1/2 z-30 bg-black text-white text-xs">
+          {stats}
+        </pre>
+      )}
       <div
         className={`absolute z-20 gap-4 max-[760px]:gap-2 text-sm max-[760px]:text-xs font-bold text-white *:[text-shadow:0_1px_2px_#000,0_0_4px_#000,0_0_1px_#000] ${toolbar} ${covered ? "hidden" : "flex"}`}
       >

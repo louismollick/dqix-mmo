@@ -2,6 +2,9 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Browser } from "playwright-core";
+import { BUTTONS, loadProgram } from "../server/src/console.ts";
+import { Conversation } from "../server/src/dialogue.ts";
+import { Game } from "../server/src/game.ts";
 import { clientEntry } from "../server/src/main.ts";
 import { complete, hasQuickSave, SLOT, summarize } from "../server/src/save.ts";
 import { DQIX_PARTY_SAVES, DQIX_ROM, E2E_BROWSER, launch, Player, Preview } from "./harness.ts";
@@ -53,7 +56,7 @@ test("create a named Hero and win the first battle with a story companion", asyn
   const { page } = p;
   await p.signIn(server.url, account.code);
   await page.getByRole("button", { name: "New Hero" }).click();
-  await p.until("character creation", async () => (await p.layout()) === "pages", 30);
+  await page.getByLabel("Character creation").waitFor();
   for (let i = 0; i < 7; i++) await p.press("a", 50);
   await p.press("b", 50);
   await p.press("a", 50);
@@ -106,6 +109,15 @@ for (const crash of ["before", "after"] as const)
     const p = await Player.open(browser, "create-reconnect", { hasTouch: true });
     const { page } = p;
     await p.signIn(server.url, account.code);
+    await page.evaluate(() => {
+      Worker.prototype.postMessage = new Proxy(Worker.prototype.postMessage, {
+        apply(post, worker, args) {
+          const [message] = args;
+          if (message.type === "input" && message.touch) document.body.dataset.pen = "sent";
+          return Reflect.apply(post, worker, args);
+        },
+      });
+    });
     const sent: string[] = [];
     page.on("websocket", (socket) =>
       socket.on("framesent", ({ payload }) => {
@@ -117,9 +129,24 @@ for (const crash of ["before", "after"] as const)
     );
     const worker = page.waitForEvent("worker");
     await page.getByRole("button", { name: "New Hero" }).click();
-    await p.until("character creation", async () => (await p.layout()) === "pages", 30);
-    for (let i = 0; i < 8; i++) await p.press("a", 50);
-    await page.touchscreen.tap(1178, 475);
+    await page.getByLabel("Character creation").waitFor();
+    const tap = (button: string) => page.locator(`[data-button=${button}]`).tap();
+    for (let i = 0; i < 8; i++) await tap("a");
+    await page.touchscreen.tap(880, 340);
+    expect(await page.locator("body").getAttribute("data-pen")).toBeNull();
+    // From the first letter, wrap left and follow the last column to OK.
+    // Playwright's touchscreen only taps, so drag the on-screen stick with the mouse.
+    const stick = await page.locator(".stick-rest").boundingBox();
+    if (!stick) throw new Error("Missing stick");
+    const x = stick.x + stick.width / 2;
+    const y = stick.y + stick.height / 2;
+    for (const direction of ["down", "left", "down", "down", "down"]) {
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(direction === "left" ? x - 35 : x, direction === "down" ? y + 35 : y);
+      await page.mouse.up();
+    }
+    await tap("a");
     await page.waitForTimeout(100);
     // Drop the request or suppress its reply. The next worker has a clean socket.
     await (await worker).evaluate((when) => {
@@ -132,7 +159,7 @@ for (const crash of ["before", "after"] as const)
         send.call(this, data);
       };
     }, crash);
-    await p.press("a", 100);
+    await tap("a");
     const committed = async () => !!server.accounts.list(account.id)[0]?.summary;
     if (crash === "after") await p.until("creation commit", committed, 10);
     await server.crash();
@@ -158,7 +185,7 @@ test("stale creation reloads the scene and Back leaves the first page", async ()
   const sockets = gameSockets(p);
   const worker = page.waitForEvent("worker");
   await page.getByRole("button", { name: "New Hero" }).click();
-  await p.until("character creation", async () => (await p.layout()) === "pages", 30);
+  await page.getByLabel("Character creation").waitFor();
   for (let i = 0; i < 8; i++) await p.press("a", 50);
   await page.mouse.click(1178, 475);
   await (await worker).evaluate(() => {
@@ -189,10 +216,10 @@ test("walk, open and close the menu, fight and return to the field", async () =>
   await p.until("movement", async () => (await p.place()) !== start, 5);
   await p.shot("walk");
   await p.press("x");
-  await p.page.locator("[data-touch-layout=menu]").waitFor();
+  await p.page.locator("[data-menu]").waitFor();
   await p.shot("menu");
   await p.press("b");
-  await p.page.locator("[data-touch-layout=field]").waitFor();
+  await p.page.locator(".game:not([data-menu])").waitFor();
   await p.findBattle();
   await p.confirmUntil(() => p.vitals().locator(".pc.on").isVisible(), 30);
   await p.shot("commands");
@@ -231,8 +258,8 @@ test("save and return to the field after a reload and a crash with a menu open",
 
   // The browser drops its selection on disconnect. The server closes
   // the hidden menu on resume, including when restoring from the journal.
-  const menu = page.locator("[data-touch-layout=menu]");
-  const field = page.locator("[data-touch-layout=field]");
+  const menu = page.locator("[data-menu]");
+  const field = page.locator(".game:not([data-menu])");
   const openMenu = async () => {
     await p.press("x");
     await menu.waitFor();
@@ -385,6 +412,28 @@ for (const [label, journey] of [
     expect([...a.errors, ...b.errors]).toEqual([]);
   });
 
+test("opening a Visit request on a phone leaves the keyboard closed", async () => {
+  const host = await Player.open(browser, "host");
+  const phone = await Player.open(browser, "phone", {
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 844 },
+  });
+  const { guestCard } = await meet(server, host, phone);
+  // meet uses keyboard controls. Switch back to touch before the invitation arrives.
+  await phone.page.touchscreen.tap(195, 260);
+  await guestCard.click();
+  await host.page.getByRole("button", { name: "Invite" }).click();
+  const { page } = phone;
+  await page.getByText(/invites you to visit/).waitFor();
+  await page.getByRole("button", { name: "Chat", exact: true }).tap();
+  await page.getByRole("button", { name: "Accept" }).waitFor();
+  const input = page.getByRole("textbox", { name: "Map chat" });
+  expect(await input.evaluate((el) => el === document.activeElement)).toBe(false);
+  await input.tap();
+  expect(await input.evaluate((el) => el === document.activeElement)).toBe(true);
+});
+
 test("a broken display packet reconnects only the affected player with a full picture", async () => {
   const p = await Player.open(browser, "reconnect");
   const other = await Player.open(browser, "reconnect-peer", {
@@ -503,8 +552,14 @@ test("use phone controls and rotate with a menu open", async () => {
   await page.mouse.up();
   await p.until("short stick flick", async () => right, 2);
   await p.shot("field");
+  const boxes = () =>
+    page
+      .locator(".game > canvas:first-child, .stick-rest, [data-button]")
+      .evaluateAll((elements) => elements.map((el) => el.getBoundingClientRect().toJSON()));
+  const fieldBoxes = await boxes();
+  expect(fieldBoxes).toHaveLength(8);
   await tap("x");
-  await page.locator("[data-touch-layout=menu]").waitFor();
+  await page.locator("[data-menu]").waitFor();
   await page.waitForTimeout(350); // Let the menu finish opening before inspecting its layout.
   const checkMenu = async () => {
     expect(await p.vitals().isVisible()).toBe(true);
@@ -512,14 +567,13 @@ test("use phone controls and rotate with a menu open", async () => {
     expect(await page.getByRole("button", { name: "Chat", exact: true }).isVisible()).toBe(false);
     expect(await page.getByRole("button", { name: "Controls", exact: true }).isVisible()).toBe(false);
     expect(
-      await page.locator(".game").evaluate((game) => {
-        const canvas = game.querySelector("canvas");
-        const pad = game.querySelector<HTMLElement>(".touch-controls");
-        return canvas && pad && canvas.offsetHeight <= pad.offsetTop && pad.offsetHeight > 0;
-      }),
+      await page
+        .locator(".game > canvas:first-child")
+        .evaluate((el) => el.clientHeight === el.parentElement?.clientHeight),
     ).toBe(true);
   };
   await checkMenu();
+  expect(await boxes()).toEqual(fieldBoxes);
   await p.shot("menu");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForFunction(() => document.querySelector(".game")?.clientWidth === 844);
@@ -554,13 +608,13 @@ test("use phone controls and rotate with a menu open", async () => {
   const restored = performance.now();
   expect(await offline.isVisible()).toBe(true);
   // Reconnection restores the field. The rotated controls must still open and close X.
-  await page.waitForFunction(() => document.querySelector(".game[data-touch-layout=field] .minimap"));
+  await page.waitForFunction(() => document.querySelector(".game:not([data-menu]) .minimap"));
   const fieldMs = performance.now() - restored;
   await tap("x");
-  await page.waitForFunction(() => document.querySelector(".game[data-touch-layout=menu] .minimap"));
+  await page.waitForFunction(() => document.querySelector(".game[data-menu] .minimap"));
   const menuMs = performance.now() - restored;
   await tap("b");
-  await page.waitForFunction(() => document.querySelector(".game[data-touch-layout=field]"));
+  await page.waitForFunction(() => document.querySelector(".game:not([data-menu])"));
   await p.until("field after rotation", () => p.inField(), 10);
   expect((await p.place()) === spot).toBe(true);
   console.log(
@@ -568,3 +622,83 @@ test("use phone controls and rotate with a menu open", async () => {
   );
   expect(p.errors).toEqual([]);
 });
+
+const quests = process.env.DQIX_QUESTS;
+test.skipIf(!quests)(
+  "a touch finishes the last line and the next touch closes it without a flash",
+  async () => {
+    const save = readFileSync(join(quests ?? "", "travel", "start.sav"));
+    const account = server.accounts.provision(save);
+    const hero = server.accounts.list(account.id)[0]?.id;
+    if (!hero) throw Error("Missing Hero");
+    const game = await Game.open(server.db, loadProgram(DQIX_ROM, ""), hero, save);
+    const talk = new Conversation(hero);
+    const { a, up } = BUTTONS;
+    for (let i = 0; i < 2400 && !game.console.game.party_ready(0); i++)
+      game.advance({ buttons: i % 24 < 4 ? a : 0 });
+    // Follow the NPC's question to the page immediately before the final three lines.
+    for (let i = 0; i < 1500; i++) {
+      const d = talk.show(game.console, game.frame);
+      if (d?.waiting && d.ahead[0]?.end === "close") break;
+      game.advance({ buttons: i < 48 ? 0 : i < 66 ? up : i < 69 || (d?.waiting && i % 18 < 4) ? a : 0 });
+    }
+    expect(talk.show(game.console, game.frame)?.ahead[0]?.end).toBe("close");
+    game.checkpoint();
+
+    const p = await Player.open(browser, "last-line", {
+      hasTouch: true,
+      isMobile: true,
+      viewport: { width: 844, height: 390 },
+    });
+    const { page } = p;
+    const advances: string[] = [];
+    page.on("websocket", (socket) =>
+      socket.on("framesent", ({ payload }) => {
+        if (typeof payload !== "string") return;
+        const m = JSON.parse(payload);
+        if (m.type === "advance") advances.push(m.revision);
+      }),
+    );
+    await p.signIn(server.url, account.code);
+    await page.getByRole("button", { name: "Play", exact: true }).tap();
+    const confirm = page.locator("[data-button=a]");
+    await confirm.waitFor();
+    // Watch the third line of the actual canvas. Server dialogue state alone
+    // misses a local clear followed by the game's last draw of the old text.
+    const monitor = await page.evaluateHandle(() => {
+      const canvas = document.querySelector<HTMLCanvasElement>(".game canvas");
+      const strip = document.createElement("canvas");
+      strip.width = 250;
+      strip.height = 28;
+      const ctx = strip.getContext("2d", { willReadFrequently: true });
+      if (!canvas || !ctx) throw Error("Missing game canvas");
+      const changes: boolean[] = [];
+      const frame = () => {
+        ctx.drawImage(canvas, 0, 0, canvas.width, canvas.height, -182, -334, 844, 390);
+        const data = ctx.getImageData(0, 0, 250, 28).data;
+        let letters = 0;
+        for (let i = 0; i < data.length; i += 4)
+          if ((data[i] ?? 0) > 185 && (data[i + 1] ?? 0) > 185 && (data[i + 2] ?? 0) > 185) letters++;
+        const visible = letters > 150;
+        if (changes.at(-1) !== visible) changes.push(visible);
+        requestAnimationFrame(frame);
+      };
+      frame();
+      return changes;
+    });
+    await page.waitForTimeout(500);
+    await confirm.tap();
+    await page.waitForTimeout(300);
+    await confirm.tap();
+    await page.waitForTimeout(300);
+    expect(advances).toHaveLength(1);
+    expect(await monitor.jsonValue()).toEqual([false, true]);
+    await p.shot("complete");
+    await confirm.tap();
+    await p.until("field after last line", () => p.inField(), 10);
+    expect(new Set(advances).size).toBe(2);
+    expect(advances).toHaveLength(2);
+    expect(await monitor.jsonValue()).toEqual([false, true, false]);
+    expect(p.errors).toEqual([]);
+  },
+);

@@ -266,10 +266,7 @@ function read(c: Console, frame: number, revision: (page: number) => string): Di
         position: pos - first,
         limit: Math.min(limit, glyphs.length),
         waiting: state !== 5,
-        ...(state !== 5 &&
-          page.end === "script" &&
-          !c.receiveParty &&
-          c.game.shop_greeting() && { shopGreeting: true }),
+        ...(state !== 5 && page.end === "script" && c.game.shop_greeting() && { shopGreeting: true }),
         ahead: stop === "next" ? following(c, w, revision, speaker) : [],
         ...(prompt && { prompt }),
       };
@@ -284,14 +281,12 @@ function read(c: Console, frame: number, revision: (page: number) => string): Di
     else if (code === 0xff19) glyphs.push(SPACE);
     else if (code >= 0xff14 && code <= 0xff17) glyphs.push(SILENT);
     else if (
-      code === 0xff1a ||
+      (code >= 0xff1a && code <= 0xff1c) || // Timed pause, healing and party status.
       code === 0xff1e ||
       (code >= 0xff35 && code <= 0xff48) ||
-      code === 0xff0f ||
-      code === 0xff10 ||
-      code === 0xff11 ||
-      code === 0xff12 ||
-      code === 0xff13 ||
+      code === 0xff4b || // Play a sound effect.
+      (code >= 0xff4d && code <= 0xff50) || // Set its volume.
+      (code >= 0xff0f && code <= 0xff13) ||
       code === 0xff2a ||
       code === 0xff2c ||
       code === 0xff2d
@@ -314,7 +309,7 @@ function same(a: MenuAnswer, b: MenuAnswer) {
 
 // A native list behind the browser must neither offer nor accept picks.
 function browserMenu(c: Console) {
-  return c.fieldMenu || (!c.receiveParty && c.game.shop_greeting()) || c.game.battle_choosing();
+  return c.fieldMenu || c.game.shop_greeting() || c.game.battle_choosing();
 }
 
 /** The socket owns a single unacknowledged answer. Recheck it before

@@ -114,7 +114,7 @@ export async function start(name: string) {
   return field();
 }
 
-function decision(c: Console) {
+export function decision(c: Console) {
   const reader = new Conversation("test"),
     d = reader.show(c, 0),
     list = battlePrompt(c) ? undefined : reader.list;

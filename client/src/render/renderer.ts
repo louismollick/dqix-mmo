@@ -252,6 +252,19 @@ export class Renderer {
     return this.shown;
   }
 
+  stats?: {
+    ratio: number;
+    input: number;
+    rtt: number;
+    cpu: number[];
+    gpu: number[];
+    fence?: WebGLSync | null;
+    at: number;
+  };
+  measure(ratio: number) {
+    this.stats = { ratio, input: 0, rtt: 0, cpu: [], gpu: [], at: 0 };
+  }
+
   /** Draws the picture on the canvas. A local menu never becomes a held background. */
   draw(
     present = true,
@@ -265,6 +278,14 @@ export class Renderer {
   ) {
     const { gl, canvas } = this;
     if (!this.plan || gl.isContextLost() || !canvas.width || !canvas.height) return;
+    const stats = present ? this.stats : undefined;
+    const start = stats ? performance.now() : 0;
+    // ?perf samples completion to within a draw. Never wait for the GPU.
+    if (stats?.fence && gl.getSyncParameter(stats.fence, gl.SYNC_STATUS) === gl.SIGNALED) {
+      stats.gpu.push(performance.now() - stats.at);
+      gl.deleteSync(stats.fence);
+      stats.fence = null;
+    }
     let plan = this.plan;
     if (preview) {
       plan = { ...plan, flat: findFlatParts(preview) };
@@ -363,7 +384,24 @@ export class Renderer {
         this.keep(this.mainScreen.compose(this.shown.main, this.world.texture, view));
         this.heldHint = false;
       }
-      main = this.mainScreen.compose(picture, this.world.texture, view);
+      // During a walk the 2D screen usually contributes nothing. The
+      // presenter and held background can both use the finished world.
+      if (
+        this.showing === this.walkGeometry &&
+        this.screen === "field" &&
+        !preview &&
+        !cursor &&
+        picture === this.main.picture &&
+        picture.hasWorld &&
+        !picture.fade &&
+        !picture.letters.length &&
+        plan.flat.worldOnly &&
+        !plan.isNarrow &&
+        plan.pieces.every((p) => !p.only)
+      )
+        main = this.world.screen;
+      if (main) this.mainScreen.text.length = 0;
+      else main = this.mainScreen.compose(picture, this.world.texture, view);
       if (plan.keepsWorld && !preview) {
         this.keep(main);
         this.heldHint = plan.world.menuButton !== undefined;
@@ -395,6 +433,13 @@ export class Renderer {
       const side = from === "main" ? plan.side : 0;
       return screen && { texture: screen.texture, layers: composer.layers, side, scale };
     });
+    if (stats) {
+      stats.cpu.push(performance.now() - start);
+      if (!stats.fence) {
+        stats.at = performance.now();
+        stats.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      }
+    }
   }
 
   private drawActor(plan: Plan, outfit: DisplayGhost, angle: number) {
@@ -450,7 +495,8 @@ export class Renderer {
       this.options.mostScale,
       Math.floor(this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE) / 512),
     );
-    const scale = Math.max(2, Math.min(most, Math.ceil(zoom * 1.5 - 0.05)));
+    const normal = Math.max(2, Math.min(most, Math.ceil(zoom * 1.5 - 0.05)));
+    const scale = Math.round(normal * (this.stats?.ratio ?? 1));
     const wanted = this.scaleWanted;
     if (scale !== wanted.scale) this.scaleWanted = { scale, since: 0 };
     else wanted.since++;

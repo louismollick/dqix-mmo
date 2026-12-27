@@ -66,6 +66,8 @@ export type Scene = {
   place: number;
   vitals?: PartyVitals | null;
   dialogue?: Dialogue;
+  /** Present only for a non-battle message drawn by the game. */
+  nativeTyping?: boolean;
   list?: NativeList;
   dialogueNames?: string[];
   /** ROM font indices for the active page, including letters still being typed. */

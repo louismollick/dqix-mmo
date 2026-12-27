@@ -15,7 +15,8 @@ export type PartyCheckpoint = {
 export class Party {
   readonly #players = new Map<number, Console>();
   readonly #home = new Map<Console, Uint8Array>();
-  readonly #records = new Uint8Array(4 * RECORD);
+  static readonly recordBytes = 4 * RECORD;
+  readonly #records = new Uint8Array(Party.recordBytes);
   #mask = 0;
   #lastGuest = 0;
 

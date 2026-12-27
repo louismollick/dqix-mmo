@@ -5,6 +5,7 @@ import { ArtReader } from "@dqix/wire/art";
 import { Reader } from "@dqix/wire/bytes";
 import { TextureReader, textureBytes } from "@dqix/wire/textures";
 import { BUTTONS, Console, type Language, loadProgram } from "./console.ts";
+import { Conversation } from "./dialogue.ts";
 import { shownBy } from "./picture.ts";
 
 const { DQIX_ROM = "", DQIX_BASE_SAVE = "" } = process.env;
@@ -86,4 +87,47 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
     expect(hash.digest("hex")).toBe("b518c00b6ca9cdd6f2842191d0764d434646010231b0757938a2fd983013921c");
   },
   20000,
+);
+
+const { DQIX_STORY_SAVES = "" } = process.env;
+test.skipIf(!DQIX_ROM || !DQIX_STORY_SAVES)(
+  "the Observatory healer offers the greeting while typing and waits for a new press",
+  () => {
+    const save = readFileSync(`${DQIX_STORY_SAVES}/0018548.sav`);
+    const c = new Console(loadProgram(DQIX_ROM, ""), { save, language: 1, bootTime: 1230768000 });
+    for (let i = 0; i < 2400 && !c.game.party_ready(0); i++) c.frame({ buttons: i % 24 < 4 ? BUTTONS.a : 0 });
+    for (let i = 0; i < 60; i++) c.frame({ buttons: 0 });
+    // Stand just south of the healer, then face them and start the real script.
+    const word = (at: number) => c.view.getUint32(at, true);
+    const hero = word(0x020f33d8 + 8) + 68;
+    const healer = word(word(0x021075f4 + 12 + 15 * 4) + 20) + 4;
+    for (const axis of [0, 4, 8])
+      c.view.setUint32(hero + axis, word(healer + axis) + (axis === 8 ? 6000 : 0), true);
+    const talk = new Conversation("healer");
+    let typing = false;
+    for (let i = 0; i < 120; i++) {
+      c.frame({ buttons: i < 8 ? BUTTONS.up : i >= 12 && i < 16 ? BUTTONS.a : 0 });
+      const d = talk.show(c, i);
+      if (d && !d.waiting && d.limit > 0) {
+        typing = true;
+        break;
+      }
+    }
+    expect(typing).toBeTrue();
+    expect(shownBy(c, 120).scene.nativeTyping).toBeTrue();
+    // Insert another cue a few letters ahead. Finishing the text locally
+    // must stop there until the game has run the effect.
+    const window = word(0x0210781c);
+    const ahead = word(window + 0x78) + 3;
+    const at = word(window + 0x4c) + 2 * ahead;
+    const original = c.view.getUint16(at, true);
+    for (const cue of [0xff1c, 0xff4b, 0xff4d, 0xff50]) {
+      c.view.setUint16(at, cue, true);
+      expect(new Conversation("cue").show(c, 120)?.limit).toBe(ahead);
+    }
+    c.view.setUint16(at, original, true);
+    for (let i = 0; i < 100; i++) c.frame({ buttons: 0 });
+    expect(talk.show(c, 220)?.waiting).toBeTrue();
+    expect(shownBy(c, 220).scene.nativeTyping).toBeFalse();
+  },
 );

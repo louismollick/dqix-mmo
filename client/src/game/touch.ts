@@ -2,8 +2,7 @@
  * Playing on a touch screen: the on-screen stick and buttons
  * (ui/TouchControls.tsx) press the DS buttons here, and trackKeys
  * (input.ts) reads them with the keyboard's and the controller's, so the
- * Home World and a Visit both get them. During character creation, GameView also
- * sends touches on the lower screen directly to the local menu.
+ * Home World and a Visit both get them.
  */
 
 const state = { held: 0, pressed: 0, lx: 0, ly: 0 };

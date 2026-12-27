@@ -1,12 +1,12 @@
 /*
  * A phone held upright: the game's page is drawn turned a quarter clockwise
- * (styles.css, .game), so the game stays landscape even with the phone's
+ * (styles.css, #root), so the game stays landscape even with the phone's
  * rotation lock on (iOS has no way for a page to lock it). Its top is along
  * the phone's right edge. Everything inside works in the page's own,
  * unturned pixels; these turn the browser's points and boxes into them.
  */
 
-/** The same query as styles.css's turned .game. */
+/** The same query as styles.css's turned #root. */
 const TURNED = "(orientation: portrait) and (pointer: coarse) and (max-width: 540px)";
 const query = globalThis.matchMedia?.(TURNED);
 

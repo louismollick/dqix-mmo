@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Accounts, openDatabase } from "../src/accounts.ts";
 import { battlePrompt, submitTurn } from "../src/battle.ts";
+import { writeSnapshot } from "../src/checkpoint.ts";
 import { mapRecords } from "../src/collection.ts";
 import { BUTTONS, loadProgram, type Program } from "../src/console.ts";
 import { Game, resetIncompatibleGames } from "../src/game.ts";
@@ -29,7 +30,7 @@ async function ready(ac: Accounts, p: Program, name: string, prepare?: (bytes: U
 }
 
 test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
-  "a build change returns field and mid-battle Heroes to their portable saves",
+  "a server edit preserves complete field and battle checkpoints until the game build changes",
   async () => {
     const db = openDatabase(":memory:");
     try {
@@ -53,10 +54,18 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       for (let i = 0; i < 7200 && !readVitals(battle.game.console, true)?.battle; i++)
         battle.game.advance({ buttons: directions[Math.floor(i / 78) % directions.length] ?? 0 });
       expect(readVitals(battle.game.console, true)?.battle).toBe(true);
+      field.game.checkpoint();
       battle.game.checkpoint();
+      db.query("UPDATE games SET version=?").run(`${p.checkpointVersion}:${"a".repeat(64)}`);
+      resetIncompatibleGames(db, p);
+      for (const { game, save } of [field, battle]) {
+        const restored = await Game.open(db, p, game.hero, save);
+        expect(restored.frame).toBe(game.frame);
+        expect(Buffer.compare(restored.console.state(), game.console.state())).toBe(0);
+      }
       field.game.advance({ buttons: left });
       const next = { ...p, version: "next" };
-      resetIncompatibleGames(db, next.version);
+      resetIncompatibleGames(db, next);
       expect(db.query("SELECT 1 FROM inputs").get()).toBeNull();
       for (const { game, id, save } of [field, battle]) {
         const row = accounts.hero(id, game.hero);
@@ -165,18 +174,44 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       await reopen();
       for (let i = 0; i < 300; i++)
         visit.advance([{ buttons: i > 205 ? BUTTONS.left : 0 }, { buttons: i > 250 ? BUTTONS.up : 0 }]);
+      const checkpoint = initial();
+      visit.checkpoint();
+      db.query("UPDATE games SET version=?").run(`${p.checkpointVersion}:${"b".repeat(64)}`);
+      for (const fault of ["journal", "frame", "restore", "home", "records"]) {
+        db.exec("SAVEPOINT damage");
+        if (fault === "journal") db.query("INSERT INTO inputs VALUES(?,0,'{}')").run(guest);
+        if (fault === "frame") db.query("UPDATE games SET frame=frame+1 WHERE hero=?").run(guest);
+        if (fault === "restore") writeSnapshot(db, guest, new Uint8Array(48));
+        if (fault === "records") db.exec("UPDATE visits SET records=X'00'");
+        if (fault === "home")
+          db.query("UPDATE seats SET home=? WHERE hero=?").run(
+            Bun.zstdCompressSync(new Uint8Array(48)),
+            guest,
+          );
+        resetIncompatibleGames(db, p);
+        expect(db.query("SELECT 1 FROM games").get()).toBeNull();
+        expect(db.query("SELECT 1 FROM visits").get()).toBeNull();
+        db.exec("ROLLBACK TO damage; RELEASE damage");
+      }
+      db.query("UPDATE games SET held=? WHERE hero=?").run('{"buttons":32,"angle":1}', host);
+      db.query("UPDATE games SET held=? WHERE hero=?").run('{"buttons":64}', guest);
+      resetIncompatibleGames(db, p);
+      expect(db.query("SELECT DISTINCT held FROM games").all()).toEqual([{ held: '{"buttons":0}' }]);
+      await reopen(checkpoint);
+      visit.advance([]);
       const before = initial();
+      await reopen(before);
       const copy = openDatabase((await backup(path, join(root, "backup"))).path);
       try {
         // Only the absent guest is incompatible. Both members must go home.
         copy.query("UPDATE games SET version='old' WHERE hero=?").run(guest);
         copy.exec(`CREATE TEMP TRIGGER fail BEFORE DELETE ON games WHEN OLD.hero='${guest}'
           BEGIN SELECT RAISE(ABORT,'disk error'); END`);
-        expect(() => resetIncompatibleGames(copy, p.version)).toThrow("disk error");
+        expect(() => resetIncompatibleGames(copy, p)).toThrow("disk error");
         expect(hostOf(copy, guest)).toBe(host);
         expect(hostOf(copy, host)).toBe(host);
         copy.exec("DROP TRIGGER fail");
-        resetIncompatibleGames(copy, p.version);
+        resetIncompatibleGames(copy, p);
         for (const table of ["visits", "seats", "games", "snapshots", "inputs", "profiles", "backgrounds"])
           expect(copy.query(`SELECT 1 FROM ${table}`).get()).toBeNull();
         const restored = new Accounts(copy);

@@ -194,10 +194,13 @@ export class Session {
       await null;
     }
   }
-  async tap(buttons: number, down = 3, gap = 32) {
+  input(buttons: number) {
     this.xArrival = undefined;
-    this.choices.push(buttons);
-    await this.wire.input(buttons);
+    if (buttons) this.choices.push(buttons);
+    return this.wire.input(buttons);
+  }
+  async tap(buttons: number, down = 3, gap = 32) {
+    await this.input(buttons);
     await this.run(down);
     await this.wire.input(0);
     await this.run(gap);

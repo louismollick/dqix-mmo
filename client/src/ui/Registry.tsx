@@ -81,7 +81,7 @@ export function RegistryPage({ tables }: { tables: Tables }) {
           placeholder="Map or Hero"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          className={`min-w-0 flex-[1_1_160px] ${field}`}
+          className={`typing min-w-0 flex-[1_1_160px] ${field}`}
         />
         <input
           type="number"
@@ -90,7 +90,7 @@ export function RegistryPage({ tables }: { tables: Tables }) {
           placeholder="Lv"
           value={min}
           onChange={(e) => setMin(e.target.value)}
-          className={`w-20 ${field}`}
+          className={`typing w-20 ${field}`}
         />
       </div>
       {error && <p className="error text-ko">{error}</p>}

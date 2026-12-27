@@ -1,7 +1,7 @@
 import { FRAME_MS } from "@dqix/wire/messages";
 
 /** Send every edge, but only the latest pen movement per game tick. */
-export function motion(send: (buttons: number, point?: { x: number; y: number }) => void) {
+export function motion(send: (buttons: number, point?: { x: number; y: number }, angle?: number) => void) {
   type Point = { x: number; y: number };
   let buttons = 0;
   let down = false;
@@ -15,7 +15,7 @@ export function motion(send: (buttons: number, point?: { x: number; y: number })
   };
   return {
     flush,
-    input(next: number, point?: Point, now = performance.now()) {
+    input(next: number, point?: Point, now = performance.now(), angle?: number) {
       if (point && down && buttons === next) {
         pending = point;
         flush(now);
@@ -25,7 +25,7 @@ export function motion(send: (buttons: number, point?: { x: number; y: number })
       down = !!point;
       buttons = next;
       last = now;
-      send(buttons, point);
+      send(buttons, point, angle);
     },
   };
 }

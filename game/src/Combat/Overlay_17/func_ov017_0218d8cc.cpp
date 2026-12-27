@@ -1,10 +1,13 @@
 #include <globaldefs.h>
+#include "host.h"
 #include "GameState/Field3b0.h"
 #include "GameState/GameState.h"
 #include "NitroSDK/Matrix.h"
 #include "Input/Input.h"
 
 
+extern "C" int GetCameraYaw_0202e7f0(void*);
+int fix32ReduceAngle0To2Pi(int);
 extern "C" void func_020968a4(unsigned char* arg0, int* arg1);
 
 struct Struct_ov017_0218d8cc {
@@ -69,7 +72,12 @@ extern "C" ARM void UpdateInputDirection_ov017_0218d8cc(Struct_ov017_0218d8cc_3*
         Vector3fix_Add(&gameResources->inputDirection_4438_, &right, &gameResources->inputDirection_4438_);
     }
 
-    if (gameResources->pArrowSprites_4328_->isTouchActive_224_) {
+    // Door and NPC approach tests read this vector independently of facing.
+    if (gInput.stick && g_keyManager.TestKeysHeld(0xf0)) {
+        int angle = fix32ReduceAngle0To2Pi(gInput.stick - 1 + GetCameraYaw_0202e7f0(camera));
+        gameResources->inputDirection_4438_.x = fix32sin(angle);
+        gameResources->inputDirection_4438_.z = fix32cos(angle);
+    } else if (gameResources->pArrowSprites_4328_->isTouchActive_224_) {
         func_020968a4((unsigned char*)gameResources->pArrowSprites_4328_, &gameResources->inputDirection_4438_.x);
     }
     Vector3fix_Normalize(&gameResources->inputDirection_4438_, &gameResources->inputDirection_4438_);

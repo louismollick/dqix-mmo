@@ -4,6 +4,7 @@ import type { SoundMessage } from "@dqix/sound/messages";
 import { BREAK, type Dialogue, SILENT, SPACE } from "@dqix/wire/dialogue";
 import { FRAME_MS, type MenuAnswer } from "@dqix/wire/messages";
 import { DialoguePlayer, HeldButtons } from "./dialogue.ts";
+import { touchPad } from "./touch.ts";
 
 const first: Dialogue = {
   page: { revision: "one", glyphs: [0, 0, SPACE, 0, BREAK, 0], end: "next" },
@@ -232,4 +233,30 @@ test("a missing page sound cannot silence a later one after confirmation or a dr
     }
     expect(player.sound(sound)).toEqual(sound);
   }
+});
+
+test("a touch during native typing cannot become a press when the last letter arrives", () => {
+  const keys = new HeldButtons();
+  for (const bit of [0, 1]) {
+    const button = 1 << bit;
+    keys.nativeText(true, 10);
+    keys.nativeText(false, 12);
+    touchPad.press(bit);
+    expect(keys.change(touchPad.read().held).buttons).toBe(0);
+    keys.nativeText(false, 16);
+    expect(keys.change(touchPad.read().held | 64).buttons).toBe(64);
+    touchPad.release(bit);
+    keys.change(0);
+    touchPad.press(bit);
+    touchPad.release(bit);
+    expect(keys.change(touchPad.read().pressed).buttons).toBe(button);
+    keys.change(0);
+  }
+});
+
+test("battle text accepts a fresh press immediately after native dialogue", () => {
+  const keys = new HeldButtons();
+  keys.nativeText(true, 10);
+  keys.nativeText(undefined, 11);
+  expect(keys.change(1).buttons).toBe(1);
 });
