@@ -30,6 +30,14 @@ test("a wall cannot slide the Hero back inside a blocking actor", () => {
 test("the corner of a chest blocks a nearly square approach", () => {
   const pose = { x: -3848, y: -1, z: 1378, speed: 393, yaw: 6434, target: 6434, moving: true };
   const room = { blocks: [], exits: [], prompts: [] };
-  const chest = { x: 0, y: 0, z: 0, chest: 0 };
+  const chest = { x: 0, y: 0, z: 0, chest: 0, closed: false };
   expect(step(pose, 80, room, [chest])).toMatchObject({ x: pose.x, z: pose.z });
+});
+
+test("facing a closed chest slows the next step on contact", () => {
+  const pose = { x: 0, y: 0, z: -3423, speed: 393, yaw: 0, target: 0, moving: true };
+  const room = { blocks: [], exits: [], prompts: [] };
+  const chest = { x: 0, y: 0, z: 0, chest: 0, closed: true };
+  expect(step(pose, 128, room, [chest]).speed).toBe(314);
+  expect(step(pose, 128, room, [{ ...chest, closed: false }]).speed).toBe(393);
 });

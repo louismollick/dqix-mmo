@@ -178,7 +178,8 @@ test("field receipts keep their phase, signed pose and local blockers until a cu
     blockers: [
       { x: -299777, y: 14, z: 123456, radius: 4096 },
       { x: 12, y: 0, z: 0, pot: true },
-      { x: 70, y: 1, z: 0, chest: -1 },
+      { x: 70, y: 1, z: 0, chest: -1, closed: false },
+      { x: 71, y: 2, z: 3, chest: 0, closed: true },
     ],
   };
   const first = decoder.decode(encoder.encode(shown, [], 1));
@@ -188,7 +189,7 @@ test("field receipts keep their phase, signed pose and local blockers until a cu
   const next = decoder.decode(encoder.encode(shown, [], 1));
   expect(next.walk?.pieces).toBe(first.walk?.pieces);
   expect(next.walk?.blockers).toEqual([]);
-  expect(first.walk?.blockers.length).toBe(3);
+  expect(first.walk?.blockers.length).toBe(4);
   const invalid = { ...shown, walk: { ...shown.walk, companions: [51] } };
   expect(() => decoder.decode(encoder.encode(invalid, [], 1))).toThrow("Invalid companion drawing");
   shown.walk = undefined;

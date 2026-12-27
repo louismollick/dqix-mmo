@@ -187,8 +187,10 @@ export class Encoder {
       for (const at of shown.walk.companions) out.number(at);
       for (const value of [x, y, z, yaw, target, speed]) out.number((value << 1) ^ (value >> 31));
       // Positive radius for NPCs, zero for pots and negative angles for chests.
+      // Bit 16 of the chest value means the lid is closed.
       for (const p of blockers) {
-        const shape = "radius" in p ? p.radius : "pot" in p ? 0 : -1 - (p.chest & 65535);
+        const shape =
+          "radius" in p ? p.radius : "pot" in p ? 0 : -1 - (p.chest & 65535) - (p.closed ? 65536 : 0);
         for (const value of [p.x - x, p.y - y, p.z - z, shape]) out.number((value << 1) ^ (value >> 31));
       }
     }
@@ -448,7 +450,7 @@ export class Decoder {
               ? { ...p, radius: shape }
               : shape === 0
                 ? { ...p, pot: true }
-                : { ...p, chest: ((-1 - shape) << 16) >> 16 },
+                : { ...p, chest: ((-1 - shape) << 16) >> 16, closed: shape < -65536 },
           );
         }
         continue;

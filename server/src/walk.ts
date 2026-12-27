@@ -201,7 +201,11 @@ export function walking(c: Console, map: string, accepted: number, drawing: Uint
           drawing[j + 50] === d >>> 0
         ) {
           if (blockers.length >= 64) return;
-          blockers.push(chest ? { x: a, y: b, z: d, chest: h(at + 12) } : { x: a, y: b, z: d, pot: true });
+          blockers.push(
+            chest
+              ? { x: a, y: b, z: d, chest: h(at + 12), closed: memory[at + 22] === 1 }
+              : { x: a, y: b, z: d, pot: true },
+          );
           break;
         }
         j += 1 + (cmd >>> 8);

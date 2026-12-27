@@ -15,7 +15,7 @@ import { unfold } from "./unfold.ts";
 
 export type { Point } from "./contact.ts";
 export type Pose = Point & { yaw: number; target: number; speed: number; moving: boolean; stopped?: boolean };
-export type Blocker = Point & ({ radius: number } | { pot: true } | { chest: number });
+export type Blocker = Point & ({ radius: number } | { pot: true } | { chest: number; closed: boolean });
 export type Piece = [
   member: number,
   part: number,
@@ -78,13 +78,13 @@ function features(rom: Rom, map: string) {
 }
 
 type Prompt = Box & { kind: number; facing: number };
-function inside(e: Box, x: number, y: number, z: number) {
+function inside(e: Box, x: number, y: number, z: number, margin = 0) {
   const u = x - e.x,
     v = z - e.z;
   return (
     Math.abs(y - e.y) <= e.dy &&
-    Math.abs(e.cos * u - e.sin * v) <= e.dx &&
-    Math.abs(e.sin * u + e.cos * v) <= e.dz
+    Math.abs(e.cos * u - e.sin * v) <= e.dx + margin &&
+    Math.abs(e.sin * u + e.cos * v) <= e.dz + margin
   );
 }
 
@@ -228,13 +228,13 @@ export function terrain(rom: Rom, map: string, pieces: Piece[]): Terrain {
       : map;
   if (!source) throw Error("Missing map features");
   // An open door keeps its interaction box, but its collision piece
-  // is inactive. Do not slow down again on the way through that box.
+  // is inactive. A hinge can lie up to one radius outside the box.
   const { exits, prompts } = features(rom, source);
   return {
     blocks,
     exits,
     prompts: prompts.filter(
-      (p) => p.kind !== 2 || !pieces.some((t) => t[6] & 1 && inside(p, t[2], p.y, t[4])),
+      (p) => p.kind !== 2 || !pieces.some((t) => t[6] & 1 && inside(p, t[2], p.y, t[4], R)),
     ),
   };
 }
@@ -282,13 +282,35 @@ function chestContact(chest: Point & { chest: number }, x: number, y: number, z:
   };
 }
 
-function resolve({ blocks, exits, tiles }: Terrain, { x, y, z }: Point, actors: Blocker[], previous: Point) {
+function resolve(
+  { blocks, exits, tiles }: Terrain,
+  { x, y, z }: Point,
+  actors: Blocker[],
+  previous: Pose,
+  yaw: number,
+  input: number | undefined,
+) {
+  let pot: Point | undefined,
+    offset = 3217;
+  let chestPrompt: Point | undefined,
+    facing = 3217;
+  let contact: Point | undefined;
   let touched = false,
     normal: number | undefined;
   for (const p of actors) {
     if ("chest" in p) {
+      const u = p.x - previous.x,
+        v = p.z - previous.z;
+      if (p.closed && Math.abs(p.y - previous.y) <= Q && mul(u, u) + mul(v, v) <= 6144) {
+        const angleTo = Math.abs(signed(angle(u, v) - previous.yaw));
+        if (angleTo < facing) {
+          chestPrompt = p;
+          facing = angleTo;
+        }
+      }
       const hit = chestContact(p, x, y, z);
       if (hit) {
+        contact ??= { x, y, z };
         x = hit.x;
         z = hit.z;
         normal = hit.normal;
@@ -298,17 +320,36 @@ function resolve({ blocks, exits, tiles }: Terrain, { x, y, z }: Point, actors: 
     const dx = x - p.x,
       dz = z - p.z,
       d = Math.round(Math.hypot(dx, dz));
-    if ("pot" in p ? d >= Q || Math.abs(y - p.y) >= Q : d > p.radius || Math.abs(y - p.y) >= 8192) continue;
-    touched = true;
+
     if ("pot" in p) {
-      const unit = normalize(dx, 0, dz);
-      x = p.x + unit.x;
-      z = p.z + unit.z;
+      if (d >= 5120 || Math.abs(y - p.y) >= Q) continue;
+      if (d < Q) {
+        touched = true;
+        const unit = normalize(dx, 0, dz);
+        x = p.x + unit.x;
+        z = p.z + unit.z;
+      }
+      const relative = Math.abs(signed(angle(p.x - x, p.z - z) - yaw));
+      if (relative < offset) {
+        pot = p;
+        offset = relative;
+      }
       continue;
     }
+    if (d > p.radius || Math.abs(y - p.y) >= 8192) continue;
+    touched = true;
     const push = div(p.radius, Math.max(R, d));
     x = p.x + mul(dx, push);
     z = p.z + mul(dz, push);
+  }
+  const probe = contact ?? { x, y, z };
+  // The prompt slows the next step only if a wall changed this
+  // probe. A pot's own radial push happens before the wall pass.
+  function slows(end: Point) {
+    const prop = chestPrompt ?? (!contact ? pot : undefined);
+    if (!prop || (probe.x === end.x && probe.y === end.y && probe.z === end.z)) return Q;
+    if (input !== undefined && Math.cos((angle(prop.x - end.x, prop.z - end.z) - input) / Q) < 0) return Q;
+    return chestPrompt ? 3276 : 3153;
   }
   let ground = -Infinity,
     wall = false;
@@ -360,10 +401,16 @@ function resolve({ blocks, exits, tiles }: Terrain, { x, y, z }: Point, actors: 
       return "pot" in p ? Math.abs(y - p.y) < Q && d < Q : Math.abs(y - p.y) < 8192 && d <= p.radius;
     })
   )
-    return { x: previous.x, y: previous.y, z: previous.z, normal: undefined };
+    return { x: previous.x, y: previous.y, z: previous.z, normal: undefined, drag: slows(previous) };
   if ((ground !== -Infinity && ground <= previous.y - R) || exits.some((e) => inside(e, x, y, z))) return;
 
-  return { x: Math.round(x), y, z: Math.round(z), normal: touched ? undefined : normal };
+  return {
+    x: Math.round(x),
+    y,
+    z: Math.round(z),
+    normal: touched ? undefined : normal,
+    drag: slows({ x, y, z }),
+  };
 }
 
 const half = 12868,
@@ -398,7 +445,14 @@ export function step(s: Pose, buttons: number, geom: Terrain, actors: Blocker[],
   const a = (Math.floor((s.target * Q) / turn) * 2 * Math.PI) / Q;
   const travelX = mul(Math.round(Math.sin(a) * Q), speed),
     travelZ = mul(Math.round(Math.cos(a) * Q), speed);
-  const out = resolve(geom, { x: s.x + travelX, y: s.y, z: s.z + travelZ }, actors, s);
+  const out = resolve(
+    geom,
+    { x: s.x + travelX, y: s.y, z: s.z + travelZ },
+    actors,
+    s,
+    yaw,
+    moving ? target : undefined,
+  );
   if (!out) return { ...s, stopped: true };
   const dx = out.x - s.x,
     dy = out.y - s.y,
@@ -432,12 +486,15 @@ export function step(s: Pose, buttons: number, geom: Terrain, actors: Blocker[],
     yaw,
     target,
     moving,
-    speed: s.moving
-      ? current < limit
-        ? current + 80
-        : Math.max(current - 80, limit)
-      : current > 0
-        ? current - 80
-        : 0,
+    speed: mul(
+      out.drag,
+      s.moving
+        ? current < limit
+          ? current + 80
+          : Math.max(current - 80, limit)
+        : current > 0
+          ? current - 80
+          : 0,
+    ),
   };
 }
