@@ -696,9 +696,9 @@ export function advanceMenu(c: Console, command?: MenuCommand, id?: string) {
     // Loading the map can skip an input sample at full black. Once the
     // fade-in starts the list accepts input, even while the map is dim.
     if (session.returning && fade === 16) return 0;
-    // Moving the selection by index skips the grey cursor drawn on the
-    // Items window behind Important Items. Let the window handle Down.
-    const move = step[0] === 3 && step[1] === 1 && route.ticks < 2;
+    // The Items window redraws its cursor only on a button move. From
+    // the first item, Down selects Important Items and Up wraps to Maps.
+    const move = step[0] === 3 && step[1] !== 0 && route.ticks < 2;
     const selected = move && route.ticks ? 1 : c.game.field_pick(step[0], move ? 0 : step[1]);
     if (selected < 0) {
       route.path.shift();
@@ -713,7 +713,7 @@ export function advanceMenu(c: Console, command?: MenuCommand, id?: string) {
     // Release before the next page. Each original window has a tick to
     // rebuild its highlighted row and description before accepting A.
     route.ticks++;
-    if (move) return BUTTONS.down;
+    if (move) return step[1] === 1 ? BUTTONS.down : BUTTONS.up;
     return route.ticks === 5 || route.ticks === 6 ? BUTTONS.a : 0;
   }
   if (session.closing && session.pending) finish("closed");
