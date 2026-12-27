@@ -40,10 +40,9 @@ export type Plan = {
   side: number;
   /** The world was made for the DS's width: its sides stay black. */
   isNarrow: boolean;
-  /** Which windows move right by `side`. */
+  /** Original window bounds in the centred DS picture, for HUD overlap. */
   world: WorldParts;
   flat: FlatParts;
-  movesWindows: boolean;
   /** The world as it is now has to be kept, to be shown behind pages later. */
   keepsWorld: boolean;
 };
@@ -103,7 +102,7 @@ export class Layout {
     const { world, flat } = this.findParts(shown);
     this.pictures++;
     this.findMenu(world, flat, shown);
-    const hasPanels = this.findBattle(shown);
+    this.findBattle(shown);
     const wanted = this.follow(shown);
     const isWorld = this.mode.name === "world";
     const isNarrow = NARROW_MAPS.includes(shown.scene.map);
@@ -115,7 +114,6 @@ export class Layout {
       isNarrow,
       world,
       flat,
-      movesWindows: side > 0 && !(this.isMenu || hasPanels || this.mode.name === "pages" || isNarrow),
       keepsWorld: false,
     };
 
@@ -219,11 +217,10 @@ export class Layout {
 
   /**
    * On the commands' screen of a battle: finds the windows of whoever chooses, or a notice after the battle.
-   * Returns whether the party's panels are there.
    */
-  private findBattle({ main, second, isMainOnTop, scene }: Shown): boolean {
+  private findBattle({ main, second, isMainOnTop, scene }: Shown) {
     this.commands = this.notice = undefined;
-    if (!main.hasWorld || !isMainOnTop || !scene.overlays.includes(OVERLAY.BATTLE)) return false;
+    if (!main.hasWorld || !isMainOnTop || !scene.overlays.includes(OVERLAY.BATTLE)) return;
     const { layers, brushes } = second;
     // The party's names and numbers are sprites. They stay up until the
     // last command window closes, even after the active member is cleared.
@@ -234,7 +231,6 @@ export class Layout {
       const box = bounds((i) => commandLayer(i) && brushes[i] === BRUSH.BORDER);
       if (box && box.w > 100 && box.h > 40) this.notice = box;
     }
-    return panels;
   }
 
   /** Places the pieces. */
@@ -285,7 +281,7 @@ export function battleWindow(width: number, part: Rect, notice = false): Piece {
   };
 }
 
-const NO_PARTS: FlatParts = { moved: [], moves: new Uint8Array(768), background: 0, windows: 0 };
+const NO_PARTS: FlatParts = { boxes: [], background: 0, windows: 0 };
 
 const isFading = ({ main, second }: Shown) => main.fade !== 0 || second.fade !== 0;
 

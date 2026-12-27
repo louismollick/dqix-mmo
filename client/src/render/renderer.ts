@@ -119,9 +119,9 @@ export class Renderer {
     if (!plan) return [];
     const { zoom, x, y } = fit(plan, this.canvas.width, this.canvas.height);
     const rects = plan.pieces.filter((p) => p.from === "second").map((p) => p.to);
-    for (const box of [...plan.world.moved, ...plan.flat.moved])
+    for (const box of [...plan.world.boxes, ...plan.flat.boxes])
       rects.push({
-        x: box.left + plan.side * (plan.movesWindows ? 2 : 1),
+        x: box.left + plan.side,
         y: box.top,
         w: box.right - box.left,
         h: box.bottom - box.top,
@@ -272,7 +272,6 @@ export class Renderer {
         plan.pieces = plan.pieces
           .filter((p) => p.from === "main")
           .map((p) => ({ ...p, from: "held", light: 0.35 }));
-        plan.movesWindows = false;
         placePages(plan, mainFirst);
       }
     }
@@ -350,8 +349,7 @@ export class Renderer {
       if (actor) this.drawActor(plan, actor, angle);
       else if (picture.hasWorld)
         this.drawWorld(plan, preview && !this.fieldMenu ? plan.world.menuButton : undefined, hideMessage);
-      const moves = plan.movesWindows && picture.hasWorld ? plan.flat.moves : undefined;
-      const view = { scale, side: plan.side, isNarrow: plan.isNarrow, moves };
+      const view = { scale, side: plan.side, isNarrow: plan.isNarrow };
       // When X first hides the hint, keep that clean field for two-page
       // menus too, before composing any of the browser windows.
       if (
@@ -432,14 +430,13 @@ export class Renderer {
     const { polygons } = showing;
     const at = memory.tables.changedAt(0, 0x90);
     const control = memory.main.registers.halves[0x60 >> 1];
-    const key = `${showing === this.geometry} ${polygons.version} ${scale} ${plan.side} ${plan.movesWindows} ${control} ${hiddenButton} ${hideMessage}`;
+    const key = `${showing === this.geometry} ${polygons.version} ${scale} ${plan.side} ${control} ${hiddenButton} ${hideMessage}`;
     if (key === this.worldKey && at <= this.worldAt) return;
     this.worldKey = key;
     this.worldAt = memory.now;
-    const moves = plan.movesWindows ? plan.world.moves : undefined;
     this.world.draw(
       polygons,
-      { scale, side: plan.side, moves, hiddenButton, hideMessage, menuButton: plan.world.menuButton },
+      { scale, side: plan.side, hiddenButton, hideMessage, menuButton: plan.world.menuButton },
       this.ghosts,
     );
   }

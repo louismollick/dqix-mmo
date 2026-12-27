@@ -232,8 +232,6 @@ export type WorldView = {
   scale: number;
   /** How many of the DS's pixels are added on each side of its 256. */
   side: number;
-  /** For each polygon, 1 to move it right by `side` (WorldParts.moves); nothing moves if left out. */
-  moves?: Float32Array | undefined;
   /** Rounds corners to whole pixels and reads textures at pixels' corners, as the DS does: only to compare with it. */
   isSnapped?: boolean;
 };
@@ -492,7 +490,6 @@ export class World {
     const floats = new Float32Array(this.data);
     const shorts = new Int16Array(this.data);
     const bytes = new Uint8Array(this.data);
-    const moves = bank === this.textures ? view.moves : undefined;
     const words =
       hasTextures && bank === this.textures ? bank.captions(polygons, view.menuButton) : undefined;
     const { positions, colours, coordinates, corners, attributes, textures, palettes, places } = polygons;
@@ -521,8 +518,7 @@ export class World {
         y = (1 - ((Math.floor(((w - y) * height) / (2 * w)) + 0.49) * 2) / height) * w;
       }
       if (reach === Reach.PANEL && Math.abs(x) >= w - w / 64 - 1) x = Math.sign(x) * w;
-      else if (reach !== Reach.STRETCHED)
-        x = (x * width + w * (2 * (left + (moves?.[i] ?? 0) * view.side) + width - 256)) / total;
+      else if (reach !== Reach.STRETCHED) x = (x * width + w * (2 * left + width - 256)) / total;
       const f = (n * STRIDE) >> 2;
       floats[f] = x;
       floats[f + 1] = (y * height + w * (192 - height - 2 * top)) / 192;
