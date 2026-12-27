@@ -126,6 +126,7 @@ export class Player {
   constructor(
     readonly page: Page,
     readonly name: string,
+    private readonly hasTouch = false,
   ) {
     page.on("pageerror", (e) => this.errors.push(e.message));
     page.on("response", (r) => {
@@ -147,7 +148,7 @@ export class Player {
         } as typeof connect;
       });
     context.setDefaultTimeout(30_000);
-    return new Player(await context.newPage(), name);
+    return new Player(await context.newPage(), name, options.hasTouch);
   }
 
   /** The homepage as a stranger sees it, to the list of Heroes. */
@@ -156,7 +157,9 @@ export class Player {
     await page.goto(url);
     await page.locator("input[type=file]").setInputFiles(DQIX_ROM);
     await page.getByLabel("Preview code").fill(code);
-    await page.getByRole("button", { name: "Sign in" }).click();
+    const submit = page.getByRole("button", { name: "Sign in" });
+    if (E2E_BROWSER === "webkit" && this.hasTouch) await submit.tap();
+    else await submit.click();
     await page.getByText("Adventure log").waitFor();
   }
 
