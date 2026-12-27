@@ -10,6 +10,7 @@ import type { FromPage, ToPage } from "./worker.ts";
 // A fresh game picture proves the server already advanced past creation.
 const query = new URLSearchParams(globalThis.location?.search);
 const perf = query.get("perf");
+export const oldHud = perf !== null && query.get("hud") === "old";
 const answers = new Map<string, MenuAnswer[]>();
 const pending = new Map<string, CreateHero>();
 

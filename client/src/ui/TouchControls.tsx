@@ -1,5 +1,6 @@
-import { type PointerEvent, type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
+import { type PointerEvent, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { DS_BIT, type DsButton } from "../game/input";
+import { oldHud } from "../game/play";
 import { touchMode, touchPad } from "../game/touch";
 import { gamePoint } from "./turn";
 
@@ -55,26 +56,37 @@ export function TouchControls() {
   }, [shown]);
   if (!shown) return null;
   return (
-    <div key={pad} className="touch-controls pointer-events-none absolute inset-0 z-[15] select-none">
+    <div
+      key={pad}
+      className={
+        oldHud
+          ? "touch-controls pointer-events-none absolute inset-0 z-[15] select-none"
+          : "touch-controls contents select-none [&>*]:z-[15]"
+      }
+    >
       <Stick />
       <Button b="l" className="bottom-[164px] left-4 h-[30px] w-11 rounded-[9px] text-[13px]">
         L
       </Button>
-      <Button b="r" className="right-[106px] bottom-[164px] h-[30px] w-11 rounded-[9px] text-[13px]">
-        R
-      </Button>
-      <Button b="a" className="right-6 bottom-10 size-[74px] rounded-full text-2xl">
-        A
-      </Button>
-      <Button b="b" className="right-[110px] bottom-[22px] size-[52px] rounded-full text-lg">
-        B
-      </Button>
-      <Button b="x" className="right-[106px] bottom-[92px] size-[46px] rounded-full text-xs leading-none">
-        X<small className="text-[10px]">Menu</small>
-      </Button>
-      <Button b="y" className="right-12 bottom-[130px] size-[46px] rounded-full text-xs leading-none">
-        Y<small className="text-[10px]">Map</small>
-      </Button>
+      <div
+        className={oldHud ? "contents" : "pointer-events-none absolute right-0 bottom-0 h-[194px] w-[162px]"}
+      >
+        <Button b="r" className="right-[106px] bottom-[164px] h-[30px] w-11 rounded-[9px] text-[13px]">
+          R
+        </Button>
+        <Button b="a" className="right-6 bottom-10 size-[74px] rounded-full text-2xl">
+          A
+        </Button>
+        <Button b="b" className="right-[110px] bottom-[22px] size-[52px] rounded-full text-lg">
+          B
+        </Button>
+        <Button b="x" className="right-[106px] bottom-[92px] size-[46px] rounded-full text-xs leading-none">
+          X<small className="text-[10px]">Menu</small>
+        </Button>
+        <Button b="y" className="right-12 bottom-[130px] size-[46px] rounded-full text-xs leading-none">
+          Y<small className="text-[10px]">Map</small>
+        </Button>
+      </div>
     </div>
   );
 }
@@ -121,6 +133,7 @@ function Stick() {
   const [thumb, setThumb] = useState<{ id: number; x: number; y: number; dx: number; dy: number } | null>(
     null,
   );
+  const knob = useRef<HTMLDivElement>(null);
   useEffect(() => () => touchPad.stick(0, 0), []);
   /** A finger's point in the area (its layout offsets: unturned, like gamePoint's). */
   const inArea = (e: PointerEvent<HTMLElement>) => {
@@ -137,12 +150,14 @@ function Stick() {
       dx = (dx / d) * REACH;
       dy = (dy / d) * REACH;
     }
-    setThumb({ ...thumb, dx, dy });
+    if (oldHud) setThumb({ ...thumb, dx, dy });
+    else if (knob.current) knob.current.style.transform = `translate3d(${dx}px,${dy}px,0)`;
     const push = d < DEAD ? 0 : 32767 / REACH;
     touchPad.stick(Math.round(dx * push), Math.round(dy * push));
   };
   const up = (e: PointerEvent) => {
     if (e.pointerId !== thumb?.id) return;
+    if (knob.current) knob.current.style.transform = "";
     setThumb(null);
     touchPad.stick(0, 0);
   };
@@ -161,7 +176,7 @@ function Stick() {
       onLostPointerCapture={up}
     >
       {thumb ? (
-        <StickDrawn x={thumb.x} y={thumb.y} dx={thumb.dx} dy={thumb.dy} ring={124} knob={54} />
+        <StickDrawn handle={knob} x={thumb.x} y={thumb.y} dx={thumb.dx} dy={thumb.dy} ring={124} knob={54} />
       ) : (
         <StickDrawn rest ring={112} knob={50} />
       )}
@@ -171,6 +186,7 @@ function Stick() {
 
 /** The stick's ring and knob: centred on (x, y) of its area, or at rest in the area's lower left. */
 function StickDrawn(props: {
+  handle?: React.Ref<HTMLDivElement>;
   x?: number;
   y?: number;
   dx?: number;
@@ -184,11 +200,13 @@ function StickDrawn(props: {
   return (
     <div
       className={`pointer-events-none absolute rounded-full border-[2.5px] border-rim/55 bg-[rgb(8_9_18/.25)] ${props.rest ? "stick-rest left-7 bottom-12 opacity-60" : ""}`}
-      style={{ ...place, width: ring, height: ring }}
+      style={{ ...place, width: ring, height: ring, transform: oldHud ? undefined : "translateZ(0)" }}
     >
       <div
+        ref={props.handle}
         className="absolute rounded-full border-[2.5px] border-rim/90 bg-rim/55 shadow-[0_0_0_1px_rgb(0_0_0/.45)]"
         style={{
+          willChange: !props.rest && !oldHud ? "transform" : undefined,
           width: knob,
           height: knob,
           left: (ring - knob) / 2 - 2.5 + dx,

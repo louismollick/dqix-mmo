@@ -1,10 +1,23 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { oldHud } from "../game/play";
 import type { Rect } from "../render/layout.ts";
 import { DIAMETER, type MapImage, PLATE_HEIGHT } from "../render/minimap.ts";
 
-function draw(canvas: HTMLCanvasElement, source: OffscreenCanvas, map: MapImage) {
-  const size = Math.round(canvas.clientWidth * devicePixelRatio);
-  if (!size) return;
+export type MapFeed = { image: MapImage | null; draw?: () => void };
+
+// Compare with what is on the disc, so several small steps can add up.
+function sameDisc(a: MapImage, b: MapImage, size: number) {
+  if (a === b) return true;
+  if (a.others.length !== b.others.length) return false;
+  for (const [i, dot] of a.others.entries()) {
+    const next = b.others[i];
+    if (!next || Math.hypot(dot.x - next.x, dot.y - next.y) * size >= DIAMETER) return false;
+  }
+  for (let i = 0; i < a.terrain.length; i++) if (a.terrain[i] !== b.terrain[i]) return false;
+  return true;
+}
+
+function draw(canvas: HTMLCanvasElement, source: OffscreenCanvas, map: MapImage, size: number) {
   source
     .getContext("2d")
     ?.putImageData(new ImageData(new Uint8ClampedArray(map.terrain.buffer), DIAMETER), 0, 0);
@@ -29,10 +42,11 @@ function draw(canvas: HTMLCanvasElement, source: OffscreenCanvas, map: MapImage)
   dot(size / 2, size / 2, "#fff");
 }
 
-type Props = { map: MapImage | null; windows: readonly Rect[]; talking: boolean };
+type Props = { feed: MapFeed; map: MapImage | null; windows: readonly Rect[]; talking: boolean };
 
-export function Minimap({ map, windows, talking }: Props) {
+export function Minimap({ feed, map, windows, talking }: Props) {
   const disc = useRef<HTMLCanvasElement>(null);
+  const drawn = useRef<MapImage | null>(null);
   const plate = useRef<HTMLCanvasElement>(null);
   const [source] = useState(() => new OffscreenCanvas(DIAMETER, DIAMETER));
   const [on, setOn] = useState(true);
@@ -58,19 +72,34 @@ export function Minimap({ map, windows, talking }: Props) {
         .getContext("2d")
         ?.putImageData(new ImageData(new Uint8ClampedArray(map.plate.buffer), place.width), 0, 0);
     }
+    let size = 0;
+    let visible = false;
+    const paint = () => {
+      const current = feed.image;
+      if (!current || !visible || !size) return;
+      if (!oldHud && drawn.current && canvas.width === size && sameDisc(drawn.current, current, size)) return;
+      draw(canvas, source, current, size);
+      drawn.current = current;
+    };
+    feed.draw = paint;
     const position = () => {
       const covered = (el: HTMLElement) => {
         const { offsetLeft: x, offsetTop: y, offsetWidth: w, offsetHeight: h } = el;
         return windows.some((r) => x < r.x + r.w && r.x < x + w && y < r.y + r.h && r.y < y + h);
       };
-      canvas.classList.toggle("off", !on || covered(canvas));
+      visible = on && !covered(canvas);
+      size = Math.round(canvas.clientWidth * devicePixelRatio);
+      canvas.classList.toggle("off", !visible);
       place.classList.toggle("off", !map.plate || talking || covered(place));
-      if (on) draw(canvas, source, map);
+      paint();
     };
     const observer = new ResizeObserver(position);
     observer.observe(canvas);
-    return () => observer.disconnect();
-  }, [map, windows, talking, on, source]);
+    return () => {
+      observer.disconnect();
+      delete feed.draw;
+    };
+  }, [feed, map, windows, talking, on, source]);
 
   // A warp can remount the map behind an open menu. Keep both canvases hidden
   // until the first ResizeObserver callback checks for overlapping windows.

@@ -1,7 +1,7 @@
 import { type Opening, STALE_CLIENT, stickButtons } from "@dqix/wire/messages";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { openingKeys, stick, trackKeys } from "../game/input.ts";
-import { play } from "../game/play.ts";
+import { oldHud, play } from "../game/play.ts";
 import { reconnect } from "../game/reconnect.ts";
 import { touchPad } from "../game/touch.ts";
 import type { ChatEvent, ToPage } from "../game/worker.ts";
@@ -11,7 +11,7 @@ import { ReaderState } from "../reader/history";
 import { Reader } from "../reader/Reader";
 import { Chat } from "./Chat.tsx";
 import { Controls } from "./Controls.tsx";
-import { Minimap } from "./Minimap.tsx";
+import { type MapFeed, Minimap } from "./Minimap.tsx";
 import { SkipAsk } from "./Skip.tsx";
 import { TouchControls } from "./TouchControls.tsx";
 import { gamePoint, gameRect } from "./turn";
@@ -84,6 +84,7 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
   }, []);
   const failures = useRef(0);
   const badStart = useRef(false);
+  const [maps] = useState<MapFeed>(() => ({ image: null }));
   const [hud, setHud] = useState<Extract<ToPage, { type: "layout" }>>();
   const surface = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -131,7 +132,13 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
         remember(`portrait:${hero}`, m.url);
       }
       if (m.type === "social") receiver.current?.(m.event);
+      if (m.type === "minimap") {
+        maps.image = m.map;
+        if (oldHud) setHud((current) => current && { ...current, map: m.map });
+        else maps.draw?.();
+      }
       if (m.type === "layout") {
+        maps.image = m.map;
         failures.current = 0;
         badStart.current = false;
         opening = m.skip;
@@ -271,7 +278,7 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
       removeEventListener("keydown", game.listen);
       removeEventListener("pointerdown", game.listen);
     };
-  }, [rom, hero, bootLanguage, attempt, ask, reader]);
+  }, [rom, hero, bootLanguage, attempt, ask, reader, maps]);
   useEffect(() => {
     current.current?.setSaver(saver);
   }, [saver, attempt, rom, hero, bootLanguage]);
@@ -304,7 +311,7 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
           capture={() => current.current?.capture() ?? Promise.resolve(null)}
         />
       )}
-      {hud && !message && <Minimap map={hud.map} windows={hud.windows} talking={!hud.party} />}
+      {hud && !message && <Minimap feed={maps} map={hud.map} windows={hud.windows} talking={!hud.party} />}
       <Chat
         key={`chat-${attempt}`}
         hero={hero}

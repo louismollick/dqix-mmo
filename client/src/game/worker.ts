@@ -78,6 +78,7 @@ export type ToPage =
   | { type: "leaveCreation" }
   | { type: "reader"; lines: ReturnType<Renderer["readerText"]> }
   | { type: "portrait"; url: string }
+  | { type: "minimap"; map: MapImage }
   | { type: "social"; event: ChatEvent }
   | {
       type: "layout";
@@ -648,9 +649,12 @@ class Game {
       } as const;
       const key = JSON.stringify(message);
       if (this.#layout !== key || this.#map !== map) {
+        // Scrolling terrain needn't rebuild the HUD or repaint the place name.
+        if (this.#layout === key && map && this.#map?.plate === map.plate)
+          page.postMessage({ type: "minimap", map });
+        else page.postMessage({ ...message, map });
         this.#layout = key;
         this.#map = map;
-        page.postMessage({ ...message, map });
       }
     }
     // A predicted stride can move a visible head between server pictures.
