@@ -84,6 +84,8 @@ export type Use =
 
 export const nativePages = [
   "records",
+  "party",
+  "bag",
   "important",
   "maps",
   "skills",

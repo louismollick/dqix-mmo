@@ -453,15 +453,18 @@ export class BrowserMenu {
       return;
     }
     const target = (kind: "use" | "cast", go: (id: number) => void) => {
-      list(kind, 8, 96, 72, t(1300), names, (i) => {
+      const item = kind === "use";
+      list(kind, item ? 176 : 8, item ? 8 : 96, 72, t(1300), names, (i) => {
         const m = own[i];
         if (m) go(m.id);
       });
       const m = own[row(kind)];
       if (m) {
-        p.window(96, 104, 72, 32);
-        p.text(121, 108, s(201));
-        p.number(152, 121, `${m.hp}/${m.hpMax}`);
+        const x = item ? 176 : 96,
+          y = item ? 96 : 104;
+        p.window(x, y, 72, 32);
+        p.text(x + 25, y + 4, s(201));
+        p.number(x + 56, y + 17, `${m.hp}/${m.hpMax}`);
       }
     };
     const pages = (name: "held" | "list", labels: string[], go: (i: number) => void) => {
@@ -546,7 +549,7 @@ export class BrowserMenu {
     };
     if (has("organise")) {
       const one = own.length === 1;
-      list("organise", 96, 32, 88, t(1900), one ? names : [t(1901), ...names], () => push("sort"));
+      list("organise", 40, 8, 72, t(1900), one ? names : [t(1901), ...names], () => push("sort"));
       const member = own[row("organise") - (one ? 0 : 1)];
       if (page === "sort")
         yes(
@@ -584,7 +587,15 @@ export class BrowserMenu {
         ? { member: owner.id, index: item.index, item: item.item }
         : { member: "bag", item: item.item };
     this.#description(d, item.item);
-    if (page === "held") return;
+    if (page === "held") {
+      const press = this.#press;
+      if (!owner)
+        this.#press = (keys, point) => {
+          if (keys & (4 | 2048)) native({ kind: "nativePage", page: "bag" });
+          else press(keys, point);
+        };
+      return;
+    }
     const done = () => {
       while (this.page && this.page !== "held") this.#pop();
       if (held.length === 1 && owner) this.#pop();
@@ -635,7 +646,7 @@ export class BrowserMenu {
         });
         done();
       };
-      list("transfer", 8, 64, 88, t(1400), [...names, t(1301)], (i) => {
+      list("transfer", 32, 8, 72, t(1300), [...names, t(1301)], (i) => {
         const m = own[i];
         if (!m) move();
         else if (m.held.length === 8 || m === owner) push("replace");
@@ -718,7 +729,7 @@ export class BrowserMenu {
       });
     } else {
       members.forEach((m, i) => {
-        const v = i < 2 ? other : p;
+        const v = i < 2 ? p : other;
         const y = 8 + 88 * (i % 2);
         v.window(8, y, 240, 88);
         v.text(18, y + 6, m.name);
@@ -731,8 +742,12 @@ export class BrowserMenu {
     }
     this.info = other.finish();
     this.#press = (keys, point) => {
-      if (m && (point || keys & 5)) {
-        this.#submit({ kind: "nativeMember", page: "attributes", member: m.id });
+      if (point || keys & 5) {
+        this.#submit(
+          m
+            ? { kind: "nativeMember", page: "attributes", member: m.id }
+            : { kind: "nativePage", page: "party" },
+        );
         return;
       }
       if (keys & 0x331) this.#rows.attributes = wrap(row + (keys & 0x220 ? -1 : 1), members.length + 1);

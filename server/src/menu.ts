@@ -353,6 +353,19 @@ function route(menu: Menu, action: NativeChoice): Step[] | undefined {
   switch (action.page) {
     case "records":
       return menu.records ? [[1, 4]] : undefined;
+    case "party":
+      return [
+        [1, 2],
+        [14, members.length],
+      ];
+    case "bag":
+      return menu.bag.length
+        ? [
+            [1, 0],
+            [3, 0],
+            [4, members.length],
+          ]
+        : undefined;
     case "important":
       return [
         [1, 0],
