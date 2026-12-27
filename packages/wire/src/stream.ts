@@ -14,7 +14,7 @@
  *            the same for the inn’s guests
  *            the Extras that changed, as JSON; or nothing
  */
-import type { Piece } from "@dqix/rom/walk";
+import type { Blocker, Piece } from "@dqix/rom/walk";
 import type { SoundMessage } from "@dqix/sound/messages";
 import {
   type ArtIndex,
@@ -50,7 +50,7 @@ export type Walk = {
   scale: number;
   companions: number[];
   pieces: Piece[];
-  blockers: [x: number, y: number, z: number, radius: number, prop?: boolean][];
+  blockers: Blocker[];
   pose: [
     x: number,
     y: number,
@@ -186,8 +186,11 @@ export class Encoder {
       out.number(shown.walk.companions.length);
       for (const at of shown.walk.companions) out.number(at);
       for (const value of [x, y, z, yaw, target, speed]) out.number((value << 1) ^ (value >> 31));
-      for (const [a, b, c, r, prop] of blockers)
-        for (const value of [a - x, b - y, c - z, prop ? -r : r]) out.number((value << 1) ^ (value >> 31));
+      // Positive radius for NPCs, zero for pots and negative angles for chests.
+      for (const p of blockers) {
+        const shape = "radius" in p ? p.radius : "pot" in p ? 0 : -1 - (p.chest & 65535);
+        for (const value of [p.x - x, p.y - y, p.z - z, shape]) out.number((value << 1) ^ (value >> 31));
+      }
     }
     let missed = false;
     // A restore, another reader or a failed upload
@@ -438,11 +441,15 @@ export class Decoder {
           z = signed();
         pose = [x, y, z, signed(), signed(), signed(), (flags >> 1) & 1, flags & 1, accepted];
         for (let i = 0; i < flags >>> 2; i++) {
-          const a = x + signed(),
-            b = y + signed(),
-            c = z + signed(),
-            r = signed();
-          blockers.push(r < 0 ? [a, b, c, -r, true] : [a, b, c, r]);
+          const p = { x: x + signed(), y: y + signed(), z: z + signed() },
+            shape = signed();
+          blockers.push(
+            shape > 0
+              ? { ...p, radius: shape }
+              : shape === 0
+                ? { ...p, pot: true }
+                : { ...p, chest: ((-1 - shape) << 16) >> 16 },
+          );
         }
         continue;
       }

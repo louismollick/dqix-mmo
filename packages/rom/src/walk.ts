@@ -15,7 +15,7 @@ import { unfold } from "./unfold.ts";
 
 export type { Point } from "./contact.ts";
 export type Pose = Point & { yaw: number; target: number; speed: number; moving: boolean; stopped?: boolean };
-export type Circle = Point & { radius: number; prop?: boolean };
+export type Blocker = Point & ({ radius: number } | { pot: true } | { chest: number });
 export type Piece = [
   member: number,
   part: number,
@@ -33,7 +33,10 @@ export const STEP = 786;
 
 // Map feature records have packed two-bit argument types followed by aligned words.
 function features(rom: Rom, map: string) {
-  const bytes = unfold(rom.file(`data/map/${map}.ambl`))[0]?.()[0];
+  // Some archives put a BTX0 texture before the feature records.
+  const members = unfold(rom.file(`data/map/${map}.ambl`));
+  const first = members[0]?.()[0];
+  const bytes = first && view(first).getUint32(0, true) === 0x30585442 ? members[1]?.()[0] : first;
   if (!bytes) throw Error("Missing map features");
   const data = view(bytes);
   const exits: Box[] = [],
@@ -139,6 +142,11 @@ function mesh(bytes: Uint8Array): Mesh {
     };
     faces.push({ a: point(0), b: point(3), c: point(6), n: point(9, 1) });
   }
+  // Reject unsupported layouts at load time, before a frame queries them.
+  for (let i = 0; i < cells; i++) {
+    const end = v.getUint16(starts + 2 * i, true) + v.getUint8(counts + i);
+    if (indices + end * 2 > bytes.length) throw Error("Invalid collision grid");
+  }
   const cache = new Map<number, Triangle[]>();
   const col = (d: number) => Math.trunc(div(d, size) / Q);
   return {
@@ -219,18 +227,79 @@ export function terrain(rom: Rom, map: string, pieces: Piece[]): Terrain {
       ? [...rom.paths].find(([, id]) => id === pieces[0]?.[7])?.[0].slice(9, -5)
       : map;
   if (!source) throw Error("Missing map features");
-  return { blocks, ...features(rom, source) };
+  // An open door keeps its interaction box, but its collision piece
+  // is inactive. Do not slow down again on the way through that box.
+  const { exits, prompts } = features(rom, source);
+  return {
+    blocks,
+    exits,
+    prompts: prompts.filter(
+      (p) => p.kind !== 2 || !pieces.some((t) => t[6] & 1 && inside(p, t[2], p.y, t[4])),
+    ),
+  };
 }
 
-function resolve({ blocks, exits, tiles }: Terrain, { x, y, z }: Point, actors: Circle[], previous: Point) {
-  let touched = false;
+// Four vertical sides. Half extents measured by approaching the chest
+// along each axis. Build the faces locally so they use the same edge test.
+function chestFaces() {
+  const faces: Triangle[] = [];
+  for (const sign of [-1, 1]) {
+    for (const side of [true, false]) {
+      const x = side ? 1800 * sign : 0,
+        z = side ? 0 : 1375 * sign;
+      const dx = side ? 0 : 1800 * sign,
+        dz = side ? -1375 * sign : 0;
+      const a = { x: x - dx, y: 0, z: z - dz },
+        b = { x: x + dx, y: 0, z: z + dz };
+      const c = { ...a, y: Q },
+        d = { ...b, y: Q };
+      const n = { x: side ? sign * Q : 0, y: 0, z: side ? 0 : sign * Q };
+      faces.push({ a, b, c, n }, { a: d, b: c, c: b, n });
+    }
+  }
+  return faces;
+}
+const chestWalls = chestFaces();
+
+function chestContact(chest: Point & { chest: number }, x: number, y: number, z: number) {
+  const u = x - chest.x,
+    v = z - chest.z;
+  if (Math.abs(y - chest.y) > Q || mul(u, u) + mul(v, v) > Q) return;
+  const a = (25735 - chest.chest) / Q;
+  const s = Math.trunc(Math.fround(Math.sin(a)) * Q),
+    c = Math.trunc(Math.fround(Math.cos(a)) * Q);
+  const local = { x: Math.round((u * c + v * s) / Q), y: y - chest.y, z: Math.round((v * c - u * s) / Q) };
+  const hit = slide(chestWalls, local, local);
+  if (!hit) return;
+  const inv = div(Q, mul(s, s) + mul(c, c)),
+    cos = mul(c, inv),
+    sin = mul(s, inv);
+  return {
+    x: chest.x + Math.round((hit.x * cos - hit.z * sin) / Q),
+    z: chest.z + Math.round((hit.z * cos + hit.x * sin) / Q),
+    normal: angle(hit.normal.x, hit.normal.z),
+  };
+}
+
+function resolve({ blocks, exits, tiles }: Terrain, { x, y, z }: Point, actors: Blocker[], previous: Point) {
+  let touched = false,
+    normal: number | undefined;
   for (const p of actors) {
+    if ("chest" in p) {
+      const hit = chestContact(p, x, y, z);
+      if (hit) {
+        x = hit.x;
+        z = hit.z;
+        normal = hit.normal;
+      }
+      continue;
+    }
     const dx = x - p.x,
       dz = z - p.z,
       d = Math.round(Math.hypot(dx, dz));
-    if (d >= p.radius || Math.abs(y - p.y) >= (p.prop ? Q : 8192)) continue;
+    if ("pot" in p ? d >= Q || Math.abs(y - p.y) >= Q : d > p.radius || Math.abs(y - p.y) >= 8192) continue;
     touched = true;
-    if (p.prop) {
+    if ("pot" in p) {
       const unit = normalize(dx, 0, dz);
       x = p.x + unit.x;
       z = p.z + unit.z;
@@ -241,7 +310,7 @@ function resolve({ blocks, exits, tiles }: Terrain, { x, y, z }: Point, actors: 
     z = p.z + mul(dz, push);
   }
   let ground = -Infinity,
-    normal: number | undefined;
+    wall = false;
   // Only one grotto tile participates, followed by its stairs. In a
   // multi-piece room each wall push changes the next mesh's probe.
   const tile = tiles?.get(Math.trunc((x + 16384) / 32768) + 16 * Math.trunc((z + 16384) / 32768));
@@ -275,6 +344,7 @@ function resolve({ blocks, exits, tiles }: Terrain, { x, y, z }: Point, actors: 
     if (!walls.length) continue;
     const hit = slide(walls, local, previous);
     if (!hit) continue;
+    wall = true;
     x = block.x + cos * hit.x + sin * hit.z;
     z = block.z + cos * hit.z - sin * hit.x;
     // The game turns along the reported mesh normal, even on a rotated tile.
@@ -283,9 +353,11 @@ function resolve({ blocks, exits, tiles }: Terrain, { x, y, z }: Point, actors: 
   // A second overlap after sliding cancels travel for this update.
   if (
     normal !== undefined &&
-    actors.some(
-      (p) => Math.abs(y - p.y) < (p.prop ? Q : 8192) && Math.round(Math.hypot(x - p.x, z - p.z)) < p.radius,
-    )
+    actors.some((p) => {
+      if ("chest" in p) return wall && chestContact(p, x, y, z);
+      const d = Math.round(Math.hypot(x - p.x, z - p.z));
+      return "pot" in p ? Math.abs(y - p.y) < Q && d < Q : Math.abs(y - p.y) < 8192 && d <= p.radius;
+    })
   )
     return { x: previous.x, y: previous.y, z: previous.z, normal: undefined };
   if ((ground !== -Infinity && ground <= previous.y - R) || exits.some((e) => inside(e, x, y, z))) return;
@@ -301,7 +373,7 @@ const wrap = (a: number) => (a < 0 ? a + turn : a > turn ? a - turn : a);
 
 // One 30 Hz movement update. Travel uses the previous target and speed.
 // Buttons sampled on this update set the next target.
-export function step(s: Pose, buttons: number, geom: Terrain, actors: Circle[], camera = 0): Pose {
+export function step(s: Pose, buttons: number, geom: Terrain, actors: Blocker[], camera = 0): Pose {
   if (s.stopped) return s;
   const turnBy = signed(s.target - s.yaw);
   const yaw = Math.abs(turnBy) < 1608 ? s.target : wrap(s.yaw + Math.sign(turnBy) * 1608);

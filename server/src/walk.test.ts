@@ -47,7 +47,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
           if (!a || shownBy(c, 1).scene.map !== map) break;
           const [x, y, z, yaw, target, speed, moving] = a.pose;
           let pose: Pose = { x, y, z, yaw, target, speed, moving: !!moving };
-          const actors = a.blockers.map(([x, y, z, radius]) => ({ x, y, z, radius }));
+          const actors = a.blockers;
           if (actors.length) {
             contacts++;
             expect(walking(c, map, 0, new Uint32Array())?.blockers).toEqual([]);

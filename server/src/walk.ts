@@ -175,19 +175,22 @@ export function walking(c: Console, map: string, accepted: number, drawing: Uint
       Math.abs(y - b) < 8192 &&
       drawn(w(pos), w(pos + 8), !!image, model)
     )
-      blockers.push([a, b, d, radius]);
+      blockers.push({ x: a, y: b, z: d, radius });
   }
-  // Pots and barrels are solid until broken. Require an exact match
-  // with a rendered transform before including the object.
-  const props = w(zone + 0x478),
-    n = memory[zone + 0x476] ?? 0;
-  if (valid(props, n * 0x368))
+  // Props are solid until broken. Require an exact match with
+  // a rendered transform before including the object.
+  for (const chest of [false, true]) {
+    const list = w(zone + (chest ? 0x47c : 0x478)),
+      n = memory[zone + (chest ? 0x477 : 0x476)] ?? 0;
+    const stride = chest ? 36 : 0x368;
+    if (!valid(list, n * stride)) continue;
     for (let i = 0; i < n; i++) {
-      const p = props + i * 0x368;
-      if (memory[p + 2]) continue;
-      const a = w(p + 36),
-        b = w(p + 40),
-        d = w(p + 44);
+      const p = list + i * stride;
+      if (!chest && memory[p + 2]) continue;
+      const at = chest ? p : p + 36;
+      const a = w(at),
+        b = w(at + 4),
+        d = w(at + 8);
       if (Math.hypot(a - x, d - z) > 4096 + 10 * STEP || Math.abs(b - y) > 8192) continue;
       for (let j = 0; j < drawing.length; ) {
         const cmd = drawing[j] ?? 0;
@@ -198,12 +201,13 @@ export function walking(c: Console, map: string, accepted: number, drawing: Uint
           drawing[j + 50] === d >>> 0
         ) {
           if (blockers.length >= 64) return;
-          blockers.push([a, b, d, 4096, true]);
+          blockers.push(chest ? { x: a, y: b, z: d, chest: h(at + 12) } : { x: a, y: b, z: d, pot: true });
           break;
         }
         j += 1 + (cmd >>> 8);
       }
     }
+  }
   return {
     camera: w(camera + 112),
     pieces,

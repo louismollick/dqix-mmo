@@ -25,9 +25,6 @@ const blend = (a: Point, b: Point, t: number) => ({
 function poseOf({ pose: [x, y, z, yaw, target, speed, moving] }: Walk): Pose {
   return { x, y, z, yaw, target, speed, moving: !!moving };
 }
-const blockersOf = (walk: Walk) =>
-  walk.blockers.map(([x, y, z, radius, prop]) => ({ x, y, z, radius, prop: !!prop }));
-
 export class FieldWalk {
   #place?: number;
   #map?: string;
@@ -134,7 +131,7 @@ export class FieldWalk {
       // Compare only consecutive movement updates under the same accepted
       // input. A late acknowledgment must never disable prediction.
       const prior = poseOf(old.walk);
-      const next = step(prior, this.#held, old.ground, blockersOf(old.walk), old.walk.camera);
+      const next = step(prior, this.#held, old.ground, old.walk.blockers, old.walk.camera);
       const error = Math.hypot(next.x - x, next.y - walk.pose[1], next.z - z);
       if (error > STEP / 10) {
         if (++this.#misses >= 3) {
@@ -190,7 +187,7 @@ export class FieldWalk {
   // through both, then interpolate continuously on the display clock.
   #project(a: Anchor, now: number, trail?: Point[]) {
     let pose = poseOf(a.walk);
-    const actors = blockersOf(a.walk);
+    const actors = a.walk.blockers;
     // Spend one tick of the initial lead as the Hero accelerates.
     const lead = 3 + Math.max(0, 1 - (now - this.#pressedAt) / 110);
     const until = Math.max(a.tick, Math.min(a.tick + 32, (now - this.#start) / FRAME_MS + lead));
