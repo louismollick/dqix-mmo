@@ -11,7 +11,8 @@ import { ReaderState } from "../reader/history";
 import { Reader } from "../reader/Reader";
 import { Chat } from "./Chat.tsx";
 import { Controls } from "./Controls.tsx";
-import { Minimap } from "./Minimap.tsx";
+import { hudButton } from "./kit";
+import { type MapFeed, Minimap } from "./Minimap.tsx";
 import { SkipAsk } from "./Skip.tsx";
 import { TouchControls } from "./TouchControls.tsx";
 import { gamePoint, gameRect } from "./turn";
@@ -48,6 +49,29 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
   const [message, setMessage] = useState("Connecting…");
   const [stats, setStats] = useState("");
   const [controls, setControls] = useState(false);
+  const [report, setReport] = useState("");
+  async function reportMoment() {
+    setReport("…");
+    try {
+      const body = await current.current?.capture(true);
+      if (!body) throw Error();
+      const response = await fetch(`/api/heroes/${hero}/moment`, {
+        method: "POST",
+        body,
+        signal: AbortSignal.timeout(15000),
+        headers: {
+          "X-Width": String(innerWidth),
+          "X-Height": String(innerHeight),
+          "X-Ratio": String(devicePixelRatio),
+        },
+      });
+      if (!response.ok) throw Error();
+      setReport("Report saved");
+    } catch {
+      setReport("Couldn’t save report");
+    }
+    setTimeout(() => setReport(""), 3000);
+  }
   const panel = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLDivElement>(null);
   const [saver, setSaver] = useState(() => preference("dqix.saver") === "on");
@@ -84,6 +108,7 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
   }, []);
   const failures = useRef(0);
   const badStart = useRef(false);
+  const [maps] = useState<MapFeed>(() => ({ image: null }));
   const [hud, setHud] = useState<Extract<ToPage, { type: "layout" }>>();
   const surface = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -131,7 +156,12 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
         remember(`portrait:${hero}`, m.url);
       }
       if (m.type === "social") receiver.current?.(m.event);
+      if (m.type === "minimap") {
+        maps.image = m.map;
+        maps.draw?.();
+      }
       if (m.type === "layout") {
+        maps.image = m.map;
         failures.current = 0;
         badStart.current = false;
         opening = m.skip;
@@ -271,7 +301,7 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
       removeEventListener("keydown", game.listen);
       removeEventListener("pointerdown", game.listen);
     };
-  }, [rom, hero, bootLanguage, attempt, ask, reader]);
+  }, [rom, hero, bootLanguage, attempt, ask, reader, maps]);
   useEffect(() => {
     current.current?.setSaver(saver);
   }, [saver, attempt, rom, hero, bootLanguage]);
@@ -304,7 +334,7 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
           capture={() => current.current?.capture() ?? Promise.resolve(null)}
         />
       )}
-      {hud && !message && <Minimap map={hud.map} windows={hud.windows} talking={!hud.party} />}
+      {hud && !message && <Minimap feed={maps} map={hud.map} windows={hud.windows} talking={!hud.party} />}
       <Chat
         key={`chat-${attempt}`}
         hero={hero}
@@ -323,30 +353,62 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
         </pre>
       )}
       <div
-        className={`absolute z-20 gap-4 max-[760px]:gap-2 text-sm max-[760px]:text-xs font-bold text-white *:[text-shadow:0_1px_2px_#000,0_0_4px_#000,0_0_1px_#000] ${toolbar} ${covered ? "hidden" : "flex"}`}
+        className={`absolute z-20 flex items-start gap-4 max-[760px]:gap-2 text-sm max-[760px]:text-xs font-bold text-white *:[text-shadow:0_1px_2px_#000,0_0_4px_#000,0_0_1px_#000] ${covered ? "right-2 top-1" : toolbar}`}
       >
-        {hud?.skip && !message && !asking && (
-          <button type="button" onClick={() => hud.skip && ask(hud.skip)}>
-            Skip
-          </button>
+        {!covered && (
+          <>
+            {hud?.skip && !message && !asking && (
+              <button type="button" onClick={() => hud.skip && ask(hud.skip)}>
+                Skip
+              </button>
+            )}
+            <button type="button" onClick={() => setControls(true)}>
+              Controls
+            </button>
+            {document.fullscreenEnabled && (
+              <button
+                type="button"
+                onClick={() =>
+                  document.fullscreenElement
+                    ? document.exitFullscreen()
+                    : document.documentElement.requestFullscreen()
+                }
+              >
+                Fullscreen
+              </button>
+            )}
+            <button type="button" onClick={() => exit()}>
+              Heroes
+            </button>
+          </>
         )}
-        <button type="button" onClick={() => setControls(true)}>
-          Controls
-        </button>
-        {document.fullscreenEnabled && (
-          <button
-            type="button"
-            onClick={() =>
-              document.fullscreenElement
-                ? document.exitFullscreen()
-                : document.documentElement.requestFullscreen()
-            }
+        <button
+          type="button"
+          aria-label="Something looks wrong"
+          title="Something looks wrong"
+          className={`${hudButton} hover:text-gold`}
+          disabled={!!report}
+          onClick={reportMoment}
+        >
+          <svg
+            aria-hidden
+            width="20"
+            height="20"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinejoin="round"
+            strokeLinecap="round"
           >
-            Fullscreen
-          </button>
-        )}
-        <button type="button" onClick={() => exit()}>
-          Heroes
+            <path d="M3 18V3C8 0 12 6 17 3v9c-5 3-9-3-14 0" />
+          </svg>
+          <span
+            role="status"
+            className="absolute right-0 top-full mt-1 whitespace-nowrap bg-black text-white empty:hidden px-1"
+          >
+            {report}
+          </span>
         </button>
       </div>
       {controls && (

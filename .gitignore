@@ -9,6 +9,7 @@ node_modules/
 dist/
 local/
 *.sqlite*
+*.moments/
 *.state
 *.dsm
 *.dsv

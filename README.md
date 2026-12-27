@@ -44,7 +44,7 @@ The server listens on loopback by default. For a private container network only,
 
 By default there is no server-wide player cap. To limit concurrent Heroes, set `DQIX_SEATS` to an integer of at least 4. Each Visit still holds up to four Heroes. A Visit with one connected Hero still needs space for all its members. An empty Visit takes no running seats. Check `GET /healthz` for HTTP 204 and set `DQIX_METRICS=1` for aggregate server logs every 30 seconds. Watch tick rate, memory, database and WAL sizes, missing images and stopped sessions.
 
-Before staging a deploy, run `bun run check:deploy` with the debug build and all private fixtures. It runs `bun run check` and fails if any test skips. Ordinary checks allow skips. Set `LLVM_BIN`, `DQIX_ROM`, `DQIX_BASE_SAVE`, `DQIX_PARTY_SAVES`, `DQIX_QUESTS`, `DQIX_CARTRIDGE`, `DQIX_MOVIE_INPUT`, `DQIX_MOVIE_SCREENS`, `DQIX_HARVEST_DIR` and `DQIX_STORY_SAVES`.
+Before staging a deploy, run `bun run check:deploy` with the debug build and all private fixtures. It runs `bun run check` and fails if any test skips. Ordinary checks allow skips. Set `LLVM_BIN`, `DQIX_ROM`, `DQIX_BASE_SAVE`, `DQIX_PARTY_SAVES`, `DQIX_QUESTS`, `DQIX_CARTRIDGE`, `DQIX_ORIGINAL_RULES`, `DQIX_MOVIE_INPUT`, `DQIX_MOVIE_SCREENS`, `DQIX_HARVEST_DIR` and `DQIX_STORY_SAVES`.
 
 After building, run `scripts/stage-release.sh /absolute/path/to/new-release` from the repository root. It copies the private runtime and browser build without the ROM, accounts or configuration. Keep the release outside Git. On a Docker host with a separate local ROM, run `DQIX_ROM=/absolute/path/to/game.nds sh /absolute/path/to/new-release/rehearse.sh`. This starts a disposable release with a blank database, one CPU, 2400 MiB of memory and no network access. It signs in a temporary account, checks health, takes a backup and restarts on a restored copy. It verifies the original session before exiting. It never replaces a running service.
 
@@ -100,6 +100,8 @@ bun server/test/visits.ts 3 77 1600 shop
 The driver uses the server's action handlers and Visit transaction with an in-memory database. Round trips range from 0 to 220 ms by seat. The seed advances every 3,600 ticks without resetting the Visit. Halfway through, the server reopens the group and compares every seat byte for byte. The log gives cumulative activity, RSS in MiB and mean milliseconds per tick including recovery. Each interval reports the slowest regular and scheduled checkpoint steps separately, how many steps exceeded one frame and how long recovery took. Every 36,000 ticks it also samples RSS after a forced collection. To reproduce a failure, repeat the full command with the original seed. When the failure replays from the last quiet field, the driver removes groups of optional actions and prints the remaining ticks, seats and presses. Automatic replies continue throughout.
 
 ### Replay and save checks
+
+Set `DQIX_ORIGINAL_RULES` to the private recording directory (locally `~/.cache/dqix-mmo-next/original-rules`). With the debug build, `DQIX_ROM` and `DQIX_BASE_SAVE`, run `bun test server/test/rules.test.ts` to compare enemy setup, combat turns, action runners and field calls with saved results. The recordings contain trusted inputs, RAM snapshots and expected changes. Keep them outside Git. No emulator is needed.
 
 Set `DQIX_ROM` and `DQIX_QUESTS` to run `bun test server/test/quests.test.ts`. Each of the 14 quest types has a private directory with a starting save (`start.sav`), controls (`route.json`) and numbered Quick Saves from the original game (`1.sav` onwards). Absent directories show as skipped tests. Keep all of these files outside Git.
 
@@ -191,6 +193,12 @@ Press T for chat. Nearby lists other Heroes on the map. The field shows up to 19
 At the Quester’s Rest, two solo Heroes in the same room automatically exchange guest cards when both can move, see and hear each other. Check the guestbook at Erinn’s desk. A card can include the first cleared treasure map and a greeting. Birth date, age and home region stay private. The server filters greetings like chat, but disguised personal details can still get through. Cards stay in the recipient’s save. A full guestbook keeps all 30 guests until you make room. Sending a guest home stops that Hero from checking back in automatically.
 
 The server checkpoints every session for exact reconnects. **Download** exports a separate game save. Solo play makes a Quick Save in the first controllable field for a new Hero and about once per minute of play thereafter. After a menu action, it tries again within 60 ticks and retries while the game cannot save. It keeps the church log intact. Menus, battles, Visits and temporarily separated party members can delay the next export, so the file can predate the online position. Collection and the Adventure log title also use this save. Rare and Legendary first discoveries and clears appear in chat when saved, subject to privacy settings. The Adventure log keeps the last field portrait in the current browser only.
+
+### Something looks wrong
+
+Tap the flag beside Heroes to send the game canvas and device details to this server. Each report freezes the latest committed checkpoint and inputs for the Hero or entire Visit. The server keeps the newest 100 in `$DQIX_DB.moments/` beside the database. Keep that directory private and persistent. Uploads are limited to one JPEG per account per minute, 2 MiB and 1,600 pixels per side.
+
+On an isolated local copy with the matching build, ROM and Playwright Chromium, set `DQIX_DB` and `DQIX_ROM`. Run `bun e2e/moments.ts` to list reports and `bun e2e/moments.ts TIME` with a listed millisecond timestamp. It writes the captured JPEG, replay packet and rendered PNG alongside the copy. The server frame can be later than the tap. Browser-only choices and overlays may appear only in the capture.
 
 ### Backups and rollback
 

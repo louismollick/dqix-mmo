@@ -21,7 +21,7 @@ import type { BattleWindows } from "../game/battle-menu.ts";
 import type { Speech } from "../game/dialogue.ts";
 import { readerLines } from "../game/reader-text";
 import type { Dictionary } from "../language";
-import { Composer, type Screen } from "./compose.ts";
+import { Composer, type Screen, Screens } from "./compose.ts";
 import { FlatChip, type FlatPicture } from "./flat.ts";
 import type { GameFont } from "./fonts.ts";
 import { Geometry, type Polygons } from "./geometry.ts";
@@ -54,6 +54,7 @@ export type Options = {
   side?: number;
   /** The most pixels to draw for each of the DS's: 4 on phones, whose screens hide the difference. */
   mostScale: number;
+  smallField?: boolean;
   /** The game's fonts (typefaces.ts): text is drawn sharp. */
   fonts?: readonly GameFont[];
   labels?: Dictionary | undefined;
@@ -64,11 +65,21 @@ export type Options = {
 /** For how many pictures a new size must stay before the 3D is drawn at another scale. */
 const SETTLED = 30;
 
+// A walk is a fresh array even on refreshes between two identical poses.
+// Model resources are resolved from the commands in this same array.
+function sameCommands(a: Uint32Array, b?: Uint32Array) {
+  if (a.length !== b?.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
 export class Renderer {
   readonly memory = new Memory();
   readonly world: World;
   readonly geometry = new Geometry();
   private walkGeometry?: Geometry;
+  private walkCommands?: Uint32Array;
+  private fieldOnScreen: { key: string; held: boolean } | undefined;
   private actor?: GhostModel;
   private outfit?: DisplayGhost;
   private angle = 0;
@@ -89,9 +100,20 @@ export class Renderer {
   private mapOffset: { x: number; y: number } | undefined;
   private readonly fieldMap = new FieldMap();
 
+  // Input, labels and window bounds always use native canvas coordinates.
+  private viewport?: { width: number; height: number; density: number };
+  private bareSince = 0;
+  private get size() {
+    return this.viewport ?? this.canvas;
+  }
+  resize(width: number, height: number, density: number) {
+    this.viewport = { width, height, density };
+    this.bareSince = 0;
+  }
+
   nameplates(labels: Scene["ghosts"]) {
     const plan = this.displayed;
-    const { width, height } = this.canvas;
+    const { width, height } = this.size;
     if (!plan || !labels || !width || !height) return [];
     return this.ghosts.flatMap((model, i) => {
       const id = labels[i];
@@ -106,7 +128,7 @@ export class Renderer {
     const main = this.shown.main.hasWorld
       ? [...this.mainScreen.text, ...this.world.textures.text]
       : this.mainScreen.text;
-    return readerLines(this.displayed, this.canvas.width, this.canvas.height, main, this.secondScreen.text);
+    return readerLines(this.displayed, this.size.width, this.size.height, main, this.secondScreen.text);
   }
 
   minimap() {
@@ -118,7 +140,7 @@ export class Renderer {
   windows(): Rect[] {
     const plan = this.displayed;
     if (!plan) return [];
-    const { zoom, x, y } = fit(plan, this.canvas.width, this.canvas.height);
+    const { zoom, x, y } = fit(plan, this.size.width, this.size.height);
     const rects = plan.pieces.filter((p) => p.from === "second").map((p) => p.to);
     for (const box of [...plan.world.boxes, ...plan.flat.boxes])
       rects.push({
@@ -135,7 +157,7 @@ export class Renderer {
   pen(point: { x: number; y: number }) {
     return (
       this.displayed &&
-      stylus(this.displayed, this.canvas.width, this.canvas.height, this.memory.mainOnTop, point)
+      stylus(this.displayed, this.size.width, this.size.height, this.memory.mainOnTop, point)
     );
   }
 
@@ -153,11 +175,11 @@ export class Renderer {
   private readonly ghosts: GhostModel[] = [];
   private drawing: Drawing | undefined;
   private turning = false;
-  private held: (Screen & { scale: number }) | undefined;
+  private readonly backgrounds = new Screens();
+  private held?: Screen;
   private heldHint = false;
   private scaleWanted = { scale: 0, since: 0 };
   private worldKey = "";
-  private worldAt = 0;
 
   constructor(
     private readonly canvas: HTMLCanvasElement | OffscreenCanvas,
@@ -192,9 +214,13 @@ export class Renderer {
     if (textures !== this.memory.textures) {
       this.memory.textures = textures;
       this.world.textures.bind(textures);
+      this.fieldOnScreen = undefined;
       this.worldKey = "";
     }
-    if (this.world.showGuests(guests)) this.worldKey = "";
+    if (this.world.showGuests(guests)) {
+      this.worldKey = "";
+      this.fieldOnScreen = undefined;
+    }
     while (this.ghosts.length > ghosts.length) {
       this.ghosts.pop()?.textures.dispose();
       this.worldKey = "";
@@ -230,7 +256,7 @@ export class Renderer {
         polygons: this.geometry.polygons,
         scene,
       },
-      this.options.side ?? extraWidth(this.canvas.width, this.canvas.height),
+      this.options.side ?? extraWidth(this.size.width, this.size.height),
       this.showing !== this.geometry ? this.showing.polygons : undefined,
     );
   }
@@ -242,7 +268,10 @@ export class Renderer {
       this.ghosts[i]?.move(offset);
     });
     this.walkGeometry ??= new Geometry();
-    this.walkGeometry.run(picture);
+    if (this.ghosts.length || !sameCommands(picture.drawing, this.walkCommands)) {
+      this.walkGeometry.run(picture);
+      this.walkCommands = picture.drawing;
+    }
     this.showing = this.walkGeometry;
   }
 
@@ -265,9 +294,9 @@ export class Renderer {
     this.stats = { ratio, input: 0, rtt: 0, cpu: [], gpu: [], at: 0 };
   }
 
-  /** Draws the picture on the canvas. A local menu never becomes a held background. */
+  /** Force a fresh back buffer on resize or capture, even if the same picture is on screen. */
   draw(
-    present = true,
+    present: boolean | "force" | "capture" = true,
     preview?: FlatPicture,
     info?: FlatPicture,
     actor?: DisplayGhost,
@@ -277,7 +306,7 @@ export class Renderer {
     battle?: BattleWindows,
   ) {
     const { gl, canvas } = this;
-    if (!this.plan || gl.isContextLost() || !canvas.width || !canvas.height) return;
+    if (!this.plan || gl.isContextLost() || !this.size.width || !this.size.height) return;
     const stats = present ? this.stats : undefined;
     const start = stats ? performance.now() : 0;
     // ?perf samples completion to within a draw. Never wait for the GPU.
@@ -330,8 +359,43 @@ export class Renderer {
       plan = { ...plan, pieces };
     }
     if (present) this.displayed = plan;
-    this.settleScale(fit(plan, canvas.width, canvas.height).zoom);
-    const { scale } = this;
+    this.settleScale(fit(plan, this.size.width, this.size.height).zoom);
+    // Only the bare field may use fewer pixels. Restore full resolution
+    // on the first frame with a window, including text drawn by the 3D chip.
+    const bareField =
+      this.screen === "field" &&
+      this.shown.main.hasWorld &&
+      this.shown.main === this.main.picture &&
+      !this.shown.main.fade &&
+      !plan.isNarrow &&
+      !battle &&
+      !preview &&
+      !actor &&
+      !this.speech &&
+      !this.listCursor &&
+      !this.fieldMenu &&
+      !plan.world.hasOverlay &&
+      plan.flat.worldOnly &&
+      !this.shown.main.letters.length &&
+      plan.pieces.length === 1 &&
+      plan.pieces[0]?.from === "main";
+    // Resize and present in this one draw. A menu or dialogue must never
+    // spend its first frame on a cleared or low-density canvas.
+    if (!bareField || present === "capture") this.bareSince = 0;
+    else if (!this.bareSince) this.bareSince = performance.now();
+    const reduced = this.options.smallField && !!this.bareSince && performance.now() - this.bareSince >= 500;
+    if (present && this.viewport) {
+      const { width, height, density } = this.viewport;
+      const ratio = reduced ? Math.min(1, 2 / density) : 1;
+      const w = Math.round(width * ratio),
+        h = Math.round(height * ratio);
+      if (canvas.width !== w) canvas.width = w;
+      if (canvas.height !== h) canvas.height = h;
+    }
+    const small = !!reduced && this.scale > 3;
+    const scale = small ? 3 : this.scale;
+    const previous = this.fieldOnScreen;
+    this.fieldOnScreen = undefined;
     const uses = (from: string) => plan.pieces.some((piece) => piece.from === from);
 
     let main: Screen | undefined;
@@ -368,9 +432,28 @@ export class Renderer {
         };
       }
       if (actor) this.drawActor(plan, actor, angle);
-      else if (picture.hasWorld)
-        this.drawWorld(plan, preview && !this.fieldMenu ? plan.world.menuButton : undefined, hideMessage);
-      const view = { scale, side: plan.side, isNarrow: plan.isNarrow };
+      else if (picture.hasWorld) {
+        const hiddenButton = preview && !this.fieldMenu ? plan.world.menuButton : undefined;
+        const worldKey = this.worldStamp(plan, scale, hiddenButton, hideMessage);
+        if (bareField && !this.ghosts.length) {
+          const key = `${worldKey} ${picture.version} ${canvas.width} ${canvas.height}`;
+          const same = previous?.key === key;
+          if (typeof present === "boolean" && same && (!plan.keepsWorld || previous.held)) {
+            this.fieldOnScreen = previous;
+            return;
+          }
+          if (present) this.fieldOnScreen = { key, held: plan.keepsWorld || (same && previous.held) };
+        }
+        if (worldKey !== this.worldKey) {
+          this.worldKey = worldKey;
+          this.world.draw(
+            this.showing.polygons,
+            { small, scale, side: plan.side, hiddenButton, hideMessage, menuButton: plan.world.menuButton },
+            this.ghosts,
+          );
+        }
+      }
+      const view = { small, scale, side: plan.side, isNarrow: plan.isNarrow };
       // When X first hides the hint, keep that clean field for two-page
       // menus too, before composing any of the browser windows.
       if (
@@ -403,7 +486,7 @@ export class Renderer {
       if (main) this.mainScreen.text.length = 0;
       else main = this.mainScreen.compose(picture, this.world.texture, view);
       if (plan.keepsWorld && !preview) {
-        this.keep(main);
+        this.keep(main, small);
         this.heldHint = plan.world.menuButton !== undefined;
       }
     }
@@ -424,7 +507,8 @@ export class Renderer {
       const { from } = piece;
       if (from === "held") {
         if (!this.held) return;
-        const { texture, width, scale } = this.held;
+        const { texture, width, height } = this.held;
+        const scale = height / 192;
         const side = (width / scale - 256) / 2;
         return { texture, layers: null, side, scale, part: backgroundCrop(plan.side, side) };
       }
@@ -469,21 +553,11 @@ export class Renderer {
     this.world.drawPortrait(model, { side: plan.side, scale: this.scale });
   }
 
-  /** Draws the 3D, unless nothing it is made of changed. */
-  private drawWorld(plan: Plan, hiddenButton?: number, hideMessage = false) {
-    const { memory, showing, scale } = this;
-    const { polygons } = showing;
+  private worldStamp(plan: Plan, scale: number, hiddenButton?: number, hideMessage = false) {
+    const { memory, showing } = this;
     const at = memory.tables.changedAt(0, 0x90);
     const control = memory.main.registers.halves[0x60 >> 1];
-    const key = `${showing === this.geometry} ${polygons.version} ${scale} ${plan.side} ${control} ${hiddenButton} ${hideMessage}`;
-    if (key === this.worldKey && at <= this.worldAt) return;
-    this.worldKey = key;
-    this.worldAt = memory.now;
-    this.world.draw(
-      polygons,
-      { scale, side: plan.side, hiddenButton, hideMessage, menuButton: plan.world.menuButton },
-      this.ghosts,
-    );
+    return `${showing === this.geometry} ${showing.polygons.version} ${scale} ${plan.side} ${control} ${hiddenButton} ${hideMessage} ${at}`;
   }
 
   /**
@@ -504,18 +578,9 @@ export class Renderer {
   }
 
   /** Keeps the world's picture for later. */
-  private keep({ framebuffer, width, height }: Screen) {
+  private keep({ framebuffer, width, height }: Screen, small = false) {
     const { gl } = this;
-    if (this.held?.width !== width || this.held.height !== height) {
-      gl.deleteTexture(this.held?.texture ?? null);
-      const texture = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, texture);
-      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, width, height);
-      const target = this.held?.framebuffer ?? gl.createFramebuffer();
-      gl.bindFramebuffer(gl.FRAMEBUFFER, target);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
-      this.held = { texture, width, height, framebuffer: target, scale: this.scale };
-    }
+    this.held = this.backgrounds.get(gl, width, height, small);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, framebuffer);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.held.framebuffer);
     gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.NEAREST);

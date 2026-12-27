@@ -1,5 +1,6 @@
+import { Database } from "bun:sqlite";
 import { expect, setSystemTime, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Accounts, openDatabase } from "../src/accounts.ts";
@@ -8,6 +9,7 @@ import { writeSnapshot } from "../src/checkpoint.ts";
 import { mapRecords } from "../src/collection.ts";
 import { BUTTONS, loadProgram, type Program } from "../src/console.ts";
 import { Game, resetIncompatibleGames } from "../src/game.ts";
+import { MAX_REPORTS, Moments, reports } from "../src/moments.ts";
 import { canJoin } from "../src/online.ts";
 import { SLOT } from "../src/save.ts";
 import { hostOf, Visit } from "../src/visit.ts";
@@ -463,4 +465,74 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     }
   },
   120_000,
+);
+
+test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
+  "a guest report replays both seats after the live journal is pruned",
+  async () => {
+    const root = mkdtempSync(join(tmpdir(), "moment-"));
+    try {
+      using db = openDatabase(join(root, "play.sqlite"));
+      const accounts = new Accounts(db);
+      const p = loadProgram(DQIX_ROM);
+      const host = await ready(accounts, p, "f0");
+      const guest = await ready(accounts, p, "1");
+      const visit = Visit.start(host.game, guest.game);
+      for (let i = 0; i < 18; i++)
+        visit.advance([{ buttons: i < 8 ? BUTTONS.left : 0 }, { buttons: BUTTONS.right }]);
+      const before = Array.from(visit.seats, ([slot, g]) => ({ slot, state: g.console.state() }));
+      const pixel = Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+        "base64",
+      );
+      const jpeg = await new Bun.Image(pixel).jpeg().bytes();
+      const moments = new Moments(p.version);
+      const send = (headers: Record<string, string> = {}, body: Uint8Array = jpeg, store = moments) =>
+        store.save(
+          new Request("http://localhost/", {
+            method: "POST",
+            body,
+            headers: {
+              "content-type": "image/jpeg",
+              "x-width": "800",
+              "x-height": "400",
+              "x-ratio": "2",
+              "user-agent": "test",
+              ...headers,
+            },
+          }),
+          guest.id,
+          () => guest,
+        );
+      for (const headers of [
+        { "x-width": "0" },
+        { "x-height": "1.5" },
+        { "x-ratio": "NaN" },
+        { "user-agent": "x".repeat(513) },
+        { "content-type": "image/png" },
+      ])
+        expect(await send(headers)).toBe(400);
+      expect(await send({}, jpeg.slice(0, 20), new Moments(p.version))).toBe(400);
+      const dir = `${db.filename}.moments`;
+      writeFileSync(dir, "unwritable");
+      expect(await send({}, jpeg, new Moments(p.version))).toBe(503);
+      rmSync(dir);
+      mkdirSync(dir);
+      for (let i = 0; i < MAX_REPORTS; i++) writeFileSync(join(dir, `${1000000000000 + i}.sqlite`), "");
+      expect(await send()).toBe(204);
+      expect(await send()).toBe(429);
+      visit.advance([]);
+      visit.checkpoint();
+      const names = await reports(dir);
+      expect(names).toHaveLength(MAX_REPORTS);
+      expect(names[0]).toBe("1000000000001.sqlite");
+      using copy = new Database(join(dir, names.at(-1) ?? ""), { readonly: true });
+      const group = await Visit.open(copy, p, host.game.hero);
+      for (const { slot, state } of before)
+        expect(Buffer.compare(group.seats.get(slot)?.console.state() ?? new Uint8Array(), state)).toBe(0);
+    } finally {
+      rmSync(root, { recursive: true });
+    }
+  },
+  60000,
 );

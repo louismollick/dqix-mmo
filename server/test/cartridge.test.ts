@@ -4,10 +4,11 @@ import { join } from "node:path";
 import { Console, loadProgram, type Program } from "../src/console.ts";
 import { shownBy } from "../src/picture.ts";
 import { readDump } from "./harvest.ts";
+import { ram, relocate, restoreCall } from "./ram.ts";
 import { bootTime } from "./replay.ts";
 
 const { DQIX_ROM = "", DQIX_CARTRIDGE = "" } = process.env;
-const ram = 0x02000000;
+
 const state = 0x020f33d8;
 
 // Trusted DeSmuME main RAM immediately before the ARM call and at its return.
@@ -19,27 +20,9 @@ function replay(program: Program, name: string) {
   const values = args.map((arg) => Number.parseInt(arg, 16));
   const before = readDump(join(DQIX_CARTRIDGE, `${name}.before.gz`));
   const after = readDump(join(DQIX_CARTRIDGE, `${name}.after.gz`));
-  const c = new Console(program, { bootTime });
-  // The loader singleton lives in a C++ static outside DS RAM. Bind it
-  // before restoring the captured queue and its loaded experience table.
-  const loader = c.game as typeof c.game & { _ZN16BackgroundLoader17InitializeOrResetEv(at: number): void };
-  loader._ZN16BackgroundLoader17InitializeOrResetEv(before.readUInt32LE(0x104308));
-  c.memory.set(before, ram);
-  c.memory[0x01ffd364] = 0;
-  c.view.setUint32(c.game.gHost.value + 812, 17, true);
+  const c = restoreCall(program, before);
   const word = (at: number) => c.view.getUint32(at, true);
-  // Keep pointers the game has already changed. Only rebind original
-  // function references from the overlays live at this call.
-  const overlays = routine === "save" ? ["ov002"] : ["ov000", routine === "turn" ? "ov024" : "ov023"];
-  for (const id of ["main", "ov017", ...overlays]) {
-    const module = program.modules.find((m) => m.name === id);
-    if (!module) throw Error(id);
-    const rom = new DataView(module.bytes.buffer, module.bytes.byteOffset, module.bytes.byteLength);
-    for (const [at, index] of program.build.fixups[id] ?? []) {
-      if (word(at) === rom.getUint32(at - module.base, true))
-        c.view.setUint32(at, index < 0 ? 0 : word(c.game.ds_functions.value + 4 * index), true);
-    }
-  }
+  relocate(program, c, routine === "save" ? ["ov002"] : ["ov000", routine === "turn" ? "ov024" : "ov023"]);
   function compare(label: string, at: number, size: number) {
     const offset = at - ram;
     if (offset < 0 || offset + size > after.length) throw Error(`Invalid ${label}`);
