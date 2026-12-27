@@ -251,64 +251,60 @@ test.skipIf(!path)("merchant speech uses unpadded punctuation and dimming preser
   expect(p.picture.letters.at(-1)?.shown).toBe(0x04240e);
 });
 
+function shopControls() {
+  const bytes = readFileSync(path ?? "");
+  const rom = new Rom((at, length) => bytes.subarray(at, at + length));
+  const glyphs = readGlyphs(rom.file("data/pack_lv5/fi_s7.bin"), rom.file("data/pack_lv5/fd_s7.bin"));
+  const sent: MenuRequest[] = [];
+  const sounds: number[] = [];
+  const ui = new BrowserMenu(
+    rom,
+    { family: "Test", weight: 600, glyphs },
+    (m) => sent.push(m),
+    (sound) => sounds.push(sound),
+  );
+  const stock = Array.from({ length: 8 }, (_, i) => ({
+    item: 22000 + i,
+    price: 8,
+    capacity: 99,
+    slot: null,
+    vocations: 0,
+    choices: [],
+  }));
+  const contents = menu();
+  contents.gold = 80;
+  contents.shop = { id: 1, script: 2, stock, sales: { 22000: { price: 4, warning: true } } };
+  const show = () =>
+    ui.receive({
+      type: "menuState",
+      state: { menu: contents, open: true, revision: crypto.randomUUID(), language: 1 },
+    });
+  const hold = (key: number) => {
+    ui.buttons.change(key);
+    ui.input();
+  };
+  const press = (...keys: number[]) => {
+    for (const key of keys) {
+      hold(key);
+      hold(0);
+    }
+  };
+  return { contents, ui, sent, sounds, glyphs, show, hold, press };
+}
+const a = 1,
+  b = 2,
+  down = 128,
+  up = 64,
+  left = 32,
+  right = 16,
+  x = 1024,
+  l = 512,
+  r = 256;
+
 test.skipIf(!path)(
   "merchant controls wrap on a press, stop on repeat and submit only the final choice",
   () => {
-    const bytes = readFileSync(path ?? "");
-    const rom = new Rom((at, length) => bytes.subarray(at, at + length));
-    const glyphs = readGlyphs(rom.file("data/pack_lv5/fi_s7.bin"), rom.file("data/pack_lv5/fd_s7.bin"));
-    const sent: MenuRequest[] = [];
-    const sounds: number[] = [];
-    const ui = new BrowserMenu(
-      rom,
-      { family: "Test", weight: 600, glyphs },
-      (m) => sent.push(m),
-      (sound) => sounds.push(sound),
-    );
-    const stock = Array.from({ length: 8 }, (_, i) => ({
-      item: 22000 + i,
-      price: 8,
-      capacity: 99,
-      slot: null,
-      vocations: 0,
-      choices: [],
-    }));
-    const contents = menu();
-    contents.gold = 80;
-    contents.shop = { id: 1, script: 2, stock, sales: { 22000: { price: 4, warning: true } } };
-    contents.bag.push({
-      item: 22000,
-      count: 1,
-      places: [],
-      drops: [],
-      discardable: true,
-      confirmTwice: false,
-      keepWhenOrganising: false,
-      use: null,
-    });
-    const show = () =>
-      ui.receive({
-        type: "menuState",
-        state: { menu: contents, open: true, revision: crypto.randomUUID(), language: 1 },
-      });
-    const hold = (key: number) => {
-      ui.buttons.change(key);
-      ui.input();
-    };
-    const press = (...keys: number[]) => {
-      for (const key of keys) {
-        hold(key);
-        hold(0);
-      }
-    };
-    const a = 1,
-      b = 2,
-      down = 128,
-      up = 64,
-      left = 32,
-      right = 16,
-      x = 1024,
-      l = 512;
+    const { ui, sent, sounds, show, hold, press } = shopControls();
     const now = performance.now();
     ui.closingDialogue(now - 1000, "missing");
     ui.closingDialogue(now, "missing");
@@ -322,16 +318,19 @@ test.skipIf(!path)(
     expect(sent).toHaveLength(0);
     expect(ui.hideMessage).toBeTrue();
     show();
+    sounds.length = 0;
     press(l, x, a, up, right); // L is ignored here. Next page starts on its first row.
+    expect(sounds).toEqual([324, 324]);
     press(down, right);
     hold(down);
     sounds.length = 0;
     const start = performance.now();
     for (let i = 0; i < 6; i++) ui.frame(start + 400 + i * 170, false);
     hold(0);
-    expect(sounds).toEqual([428, 428, 428, 428]);
+    expect(sounds).toEqual([]);
     press(right, down, a, left, right, up, a, b, a); // Declining the offer returns to stock.
     expect(sent).toHaveLength(0);
+    expect(sounds).toEqual([324, 324, 355, 324]);
     press(a, left, a, l, down, a); // L accepts Yes. Left selects the affordable maximum.
     expect(sent.map((m) => m.action)).toEqual([
       { kind: "buy", item: 22007, count: 10, recipient: 1, equip: [] },
@@ -346,8 +345,41 @@ test.skipIf(!path)(
     expect(leave?.action.kind).toBe("leaveShop");
     if (!leave) throw Error("No exit");
     ui.receive({ type: "actionReply", id: leave.id, state: null });
+  },
+);
+
+test.skipIf(!path)("ordinary merchant pages accept directions and shoulders and show a page marker", () => {
+  const { ui, show, press } = shopControls();
+  for (const key of [left, right, up, down, l, r, b]) {
     show();
-    press(down, a, a, a, up, a, a); // Bag, last copy
+    press(a);
+    expect(ui.picture?.front[181 * 256 + 128]).toBe(0x3e3e3e);
+    press(key);
+    expect(ui.info).toBeDefined();
+  }
+});
+
+test.skipIf(!path)(
+  "a second bag sale keeps Bag selected after backing out, re-entering Sell and selling",
+  () => {
+    const { contents, ui, sent, show, press } = shopControls();
+    if (!contents.shop) throw Error("Missing shop");
+    const item = {
+      item: 22000,
+      places: [],
+      drops: [],
+      discardable: true,
+      confirmTwice: false,
+      keepWhenOrganising: false,
+      use: null,
+    };
+    contents.bag.push({ ...item, count: 1 }, { ...item, item: 22001, count: 1 });
+    contents.members[0]?.held.push({ ...item, index: 0 });
+    contents.shop.sales[22001] = { price: 4, warning: false };
+    show();
+    press(down, a, a, a, up, a, b); // Back from the bag.
+    press(b, b, a, a, a); // Leave Sell and return.
+    press(a, a);
     expect(sent).toHaveLength(0);
     expect(ui.info).toBeDefined();
     press(a);
@@ -357,14 +389,24 @@ test.skipIf(!path)(
     expect(sent.map((m) => m.action)).toEqual([
       { kind: "sell", from: { member: "bag", item: 22000 }, count: 1 },
     ]);
+    const sold = sent.pop();
+    if (!sold) throw Error("No sale");
+    contents.bag.shift();
+    contents.gold += 4;
+    ui.receive({
+      type: "actionReply",
+      id: sold.id,
+      state: { menu: contents, open: true, revision: crypto.randomUUID(), language: 1 },
+    });
+    press(a, a, a, a);
+    expect(sent.map((m) => m.action)).toEqual([
+      { kind: "sell", from: { member: "bag", item: 22001 }, count: 1 },
+    ]);
   },
 );
 
 test.skipIf(!path)("a merchant resets Who after a refusal and shows stats for the pending equipment", () => {
-  const bytes = readFileSync(path ?? "");
-  const rom = new Rom((at, length) => bytes.subarray(at, at + length));
-  const glyphs = readGlyphs(rom.file("data/pack_lv5/fi_s7.bin"), rom.file("data/pack_lv5/fd_s7.bin"));
-  const contents = menu();
+  const { contents, sent, ui, glyphs, show, press } = shopControls();
   const hero = contents.members[0];
   if (!hero) throw Error("Missing Hero");
   hero.total.attack = 16;
@@ -387,34 +429,14 @@ test.skipIf(!path)("a merchant resets Who after a refusal and shows stats for th
       },
     ],
   };
-  const sent: MenuRequest[] = [];
-  const ui = new BrowserMenu(
-    rom,
-    { family: "Test", weight: 600, glyphs },
-    (m) => sent.push(m),
-    () => {},
-  );
-  ui.receive({
-    type: "menuState",
-    state: { menu: contents, open: true, revision: crypto.randomUUID(), language: 1 },
-  });
-  const press = (...keys: number[]) => {
-    for (const key of keys) {
-      ui.buttons.change(key);
-      ui.input();
-      ui.buttons.change(0);
-      ui.input();
-    }
-  };
+  show();
   const stats = () =>
     ui.info?.letters
       .filter((l) => l.y === 109 && l.x >= 110)
       .map((l) => glyphs[l.glyph]?.text)
       .join("");
-  const a = 1,
-    down = 128,
-    up = 64;
   press(a, a, a, up, a, a, a);
+  expect(ui.picture?.letters.find((letter) => letter.y === 39)?.shown).toBe(0x262626);
   const preview = stats();
   expect(preview).toContain("16");
   expect(preview).toContain("22");

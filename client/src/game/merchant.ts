@@ -56,14 +56,11 @@ export class Shop {
     script: number,
     private data: MenuData,
     face: GameFont,
+    private sound: (offset: number) => void,
     private send: (a: Trade) => void,
   ) {
     this.#message = shopText(rom, language, script, data);
     this.#speech = new Panel(rom, face, 1);
-  }
-  get cursor() {
-    if (this.#prompt) return this.#yes;
-    return this.#page === "quantity" ? this.#count : (this.#rows[this.#page] ?? 0);
   }
   get greeting() {
     return !this.#prompt && !this.#return && (this.#page === "root" || this.#page === "sell");
@@ -98,7 +95,9 @@ export class Shop {
       hero = members[0];
     const next = (page: Page) => {
       if (this.#stage === "paid") this.#stage = "quote";
-      if (page === "wear" || page === "recipient" || page === "owners") this.#rows[page] = 0;
+      // Selling keeps the selected inventory between sales, even after
+      // leaving Sell. Only the two purchase questions start over.
+      if (page === "wear" || page === "recipient") this.#rows[page] = 0;
       this.#page = page;
     };
     const prompt = (
@@ -115,6 +114,7 @@ export class Shop {
       });
       this.#yes = 0;
       this.#prompt = { lines, finish, yesNo };
+      if (yesNo && lines.length === 1) this.sound(355);
     };
     const tell = (id: number, go: Page, target?: Member) => prompt(id, () => next(go), false, target);
     const leave = () => {
@@ -337,7 +337,10 @@ export class Shop {
             const offset = name === "stock" ? 0 : index - start;
             const page = wrap(start / size + (keys & 16 ? 1 : -1), Math.ceil(n / size));
             this.#rows[name] = Math.min(page * size + offset, n - 1);
-          } else if (keys & 0x401) go(index);
+          } else if (keys & 0x401) {
+            this.sound(324);
+            go(index);
+          }
         };
       return { index, start };
     };
@@ -483,7 +486,7 @@ export class Shop {
                 16,
                 16,
               );
-            p.text(28, y + 4, item ? d.item(item) : label(18), 110);
+            p.text(28, y + 4, item ? d.item(item) : label(18), 110, item ? undefined : 0x262626);
           });
           this.gearComparison(p, [wearer], selection);
         }
@@ -571,6 +574,7 @@ export class Shop {
       drawText(promptState.lines[0] ?? []);
       const choice = promptState.yesNo && promptState.lines.length <= 1;
       if (choice) p.list(208, 72, 40, [label(4), label(5)], this.#yes, undefined, 16);
+      else for (let i = 0; i < 5; i++) p.rect(123 + i, 181 + i, 10 - 2 * i, 1, 0x3e3e3e);
       this.press = (keys, point, repeat) => {
         if (choice && keys & 192) {
           if (!repeat || this.#yes === (keys & 128 ? 0 : 1)) this.#yes ^= 1;
@@ -580,9 +584,11 @@ export class Shop {
           if (point.x < 208 || point.y < 72 || point.y > 112) return;
           this.#yes = point.y < 92 ? 0 : 1;
         }
-        if (!point && !(keys & (choice ? 0x603 : 0x403))) return;
+        if (repeat || (!point && !(keys & (choice ? 0x603 : 0x7f3)))) return;
+        if (!choice || !(keys & 2)) this.sound(324);
         if (promptState.lines.length > 1) {
           promptState.lines.shift();
+          if (promptState.yesNo && promptState.lines.length === 1) this.sound(355);
           return;
         }
         this.#prompt = undefined;
@@ -615,7 +621,10 @@ export class Shop {
           if (point.y >= 88 && point.x >= 192) return back();
           keys = point.y >= 64 ? 1 : point.y < 46 ? 64 : 128;
         }
-        if (keys & 0x401) return confirm();
+        if (keys & 0x401) {
+          this.sound(324);
+          return confirm();
+        }
         if (keys & 48) this.#count = keys & 32 ? max : 1;
         else if (keys & 192) this.#count = Math.max(1, Math.min(max, this.#count + (keys & 64 ? 1 : -1)));
       };

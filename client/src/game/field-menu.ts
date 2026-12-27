@@ -210,6 +210,7 @@ export class BrowserMenu {
           state.menu.shop.script,
           this.#data,
           this.speech,
+          this.sound,
           (action) => this.#submit(action),
         );
         this.#stack = ["merchant"];
@@ -235,7 +236,6 @@ export class BrowserMenu {
     this.#flush();
     this.#render();
     if (key && this.#shop && this.#greeting) {
-      this.sound(324);
       this.#shop.press(key);
       this.#render();
     }
@@ -276,9 +276,9 @@ export class BrowserMenu {
     this.#repeat = now + 1000 / 6;
     const page = this.page;
     if (!page) return;
-    const before = this.#shop?.cursor ?? this.#index(page);
+    const before = this.#index(page);
     this.#press(key, undefined, true);
-    const after = this.#shop?.cursor ?? this.#index(page);
+    const after = this.#index(page);
     // Initial presses wrap. Repeats stop at either end of a list.
     if (!this.#shop && key & 192 && (key & 128 ? after < before : after > before)) {
       this.#rows[page] = before;
