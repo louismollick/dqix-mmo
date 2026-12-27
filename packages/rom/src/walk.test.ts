@@ -1,0 +1,23 @@
+import { expect, test } from "bun:test";
+import { step, type Terrain } from "./walk.ts";
+
+test("a wall cannot slide the Hero back inside a blocking actor", () => {
+  const floor = {
+    a: { x: -10000, y: 0, z: -10000 },
+    b: { x: 10000, y: 0, z: -10000 },
+    c: { x: 0, y: 0, z: 10000 },
+    n: { x: 0, y: 1, z: 0 },
+  };
+  const wall = {
+    a: { x: 0, y: -4096, z: -10000 },
+    b: { x: 0, y: -4096, z: 10000 },
+    c: { x: 0, y: 8192, z: 0 },
+    n: { x: 1, y: 0, z: 0 },
+  };
+  const pose = { x: 2048, y: 409, z: 0, speed: 393, yaw: 0, target: 0, moving: true };
+  const actors = [{ x: 4900, y: 409, z: 3100, radius: 4096 }];
+  const ground: Terrain = { triangles: [floor, wall], exits: [] };
+  expect(step(pose, 128, ground, [])).toMatchObject({ x: pose.x, z: 786 });
+  expect(step(pose, 128, { triangles: [floor], exits: [] }, actors).x).toBeLessThan(pose.x);
+  expect(step(pose, 128, ground, actors)).toEqual({ ...pose, stopped: true });
+});

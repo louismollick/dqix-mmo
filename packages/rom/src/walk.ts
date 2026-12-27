@@ -159,6 +159,13 @@ function resolve({ triangles, exits }: Terrain, { x, y, z }: Point, actors: Circ
       z += dz * (R / d - 1);
       normal = Math.round(Math.atan2(n.x, n.z) * Q);
     }
+  // Sliding along a wall can put us back inside a blocker. Wait for
+  // the next pose instead of pushing through the gap between them.
+  if (
+    normal !== undefined &&
+    actors.some((p) => Math.abs(y - p.y) < 8192 && Math.hypot(x - p.x, z - p.z) < p.radius - 1)
+  )
+    return;
   if (
     ground <= y - R ||
     exits.some((e) => {
