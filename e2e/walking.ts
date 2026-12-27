@@ -181,3 +181,87 @@ export async function refusedWalk(player: Player) {
     return { steps, returnMs: (moved.at(-1)?.[0] ?? receipt) - receipt, drift };
   });
 }
+
+// Sample both axes in a strip of ground and changes to the center of the
+// Hero's head. This also runs unchanged against the loopback reference.
+async function observeCurves() {
+  const canvas = document.querySelector<HTMLCanvasElement>(".game > canvas");
+  if (!canvas) throw Error("No canvas");
+  const video = document.createElement("video");
+  video.srcObject = canvas.captureStream();
+  video.muted = true;
+  await video.play();
+  const surface = document.createElement("canvas");
+  surface.width = 768;
+  surface.height = 156;
+  const ctx = surface.getContext("2d", { willReadFrequently: true });
+  if (!ctx) throw Error("No pixels");
+  const frames: [at: number, dx: number, dy: number, head: number][] = [];
+  const keys: [number, string, boolean][] = [];
+  let previous: Uint8ClampedArray | undefined;
+  const sample: VideoFrameRequestCallback = (_, { presentationTime }) => {
+    video.requestVideoFrameCallback(sample);
+    ctx.drawImage(video, 256, 192, 768, 156, 0, 0, 768, 156);
+    const p = ctx.getImageData(0, 0, 768, 156).data;
+    if (previous) {
+      let dx = 0,
+        dy = 0,
+        best = Infinity,
+        head = 0;
+      for (let y = 116; y < 148; y += 2)
+        for (let x = 370; x < 398; x += 2) {
+          const i = (768 * y + x) * 4;
+          head += Math.abs((previous[i] ?? 0) - (p[i] ?? 0));
+        }
+      for (let v = -12; v <= 12; v++)
+        for (let u = -24; u <= 24; u++) {
+          const offset = (v * 768 + u) * 4;
+          let error = 0;
+          for (let y = 16; y < 60 && error < best; y += 6)
+            for (let x = 192; x < 576; x += 8) {
+              const i = (768 * y + x) * 4 + 1;
+              error += Math.abs((previous[i] ?? 0) - (p[i - offset] ?? 0));
+            }
+          if (error < best || (error === best && !u && !v)) {
+            best = error;
+            dx = u;
+            dy = v;
+          }
+        }
+      frames.push([presentationTime, dx, dy, head]);
+    }
+    previous = p;
+  };
+  video.requestVideoFrameCallback(sample);
+  window.addEventListener("keydown", (e) => {
+    if (!e.repeat) keys.push([e.timeStamp, e.code, true]);
+  });
+  window.addEventListener("keyup", (e) => keys.push([e.timeStamp, e.code, false]));
+  return () => ({ frames, keys });
+}
+
+export async function curves(player: Player) {
+  const { page } = player;
+  const meter = await page.evaluateHandle(observeCurves);
+  await page.waitForTimeout(300);
+  for (let i = 0; i < 10; i++) {
+    await player.hold(430, i % 2 ? "right" : "left");
+    await page.waitForTimeout(600);
+  }
+  for (let i = 0; i < 12; i++) await player.hold(370, i % 2 ? "right" : "left");
+  await page.waitForTimeout(700);
+  for (let i = 0; i < 6; i++) {
+    await player.hold(370, i % 2 ? "right" : "left", i % 2 ? "down" : "up");
+    await page.waitForTimeout(600);
+  }
+  for (let i = 0; i < 6; i++) {
+    const key = i % 2 ? "ArrowRight" : "ArrowLeft";
+    await page.keyboard.down(key);
+    await page.waitForTimeout(315);
+    await player.press(i % 2 ? "a" : "b", 135);
+    await page.keyboard.up(key);
+    await page.waitForTimeout(600);
+  }
+  if (player.errors.length || !(await player.inField())) throw Error(player.errors.join() || "Lost field");
+  return meter.evaluate((read) => read());
+}

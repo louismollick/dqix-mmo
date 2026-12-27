@@ -2,10 +2,11 @@
 import { DQIX_PARTY_SAVES, DQIX_ROM, E2E_BROWSER, launch, Player, Preview } from "./harness.ts";
 import { observe } from "./observe.ts";
 
-import { refusedWalk, walking, walkStats } from "./walking.ts";
+import { curves, refusedWalk, walking, walkStats } from "./walking.ts";
 
 const refusal = Bun.argv[3] === "refusal";
-const walk = refusal || Bun.argv[3] === "walk";
+const curve = Bun.argv[3] === "curves";
+const walk = curve || refusal || Bun.argv[3] === "walk";
 const rtt = Number(Bun.argv[2] ?? 80);
 const maxRtt = walk ? rtt : Number(Bun.argv[3] ?? rtt);
 if (
@@ -17,7 +18,7 @@ if (
   Bun.argv.length > 4
 )
   throw new Error(
-    "Usage: bun e2e/performance.ts [round-trip ms 0-500] [higher round-trip ms up to 500 | walk | refusal]",
+    "Usage: bun e2e/performance.ts [round-trip ms 0-500] [higher round-trip ms up to 500 | walk | refusal | curves]",
   );
 if (!DQIX_ROM || !DQIX_PARTY_SAVES) throw new Error("Set DQIX_ROM and DQIX_PARTY_SAVES");
 if (E2E_BROWSER !== "chromium") throw new Error("Use Chromium for the canvas benchmark");
@@ -133,6 +134,11 @@ async function run(save: "t0" | "f0") {
 
   await player.press("a");
   await player.press("a", 1500);
+  if (curve) {
+    console.log(JSON.stringify({ save, rtt, ...(await curves(player)) }));
+    await page.context().close();
+    return;
+  }
   if (refusal) {
     console.log(JSON.stringify({ save, rtt, trials: await refusedWalk(player) }));
     await page.context().close();
@@ -290,7 +296,7 @@ async function run(save: "t0" | "f0") {
 
 try {
   await server.start();
-  if (!refusal) await run("t0");
+  if (!curve && !refusal) await run("t0");
   await run("f0");
 } finally {
   try {
