@@ -282,6 +282,7 @@ function read(c: Console, frame: number, revision: (page: number) => string): Di
     else if (code >= 0xff14 && code <= 0xff17) glyphs.push(SILENT);
     else if (
       code === 0xff1a ||
+      code === 0xff1b || // Heal the party before revealing the next letter.
       code === 0xff1e ||
       (code >= 0xff35 && code <= 0xff48) ||
       code === 0xff0f ||

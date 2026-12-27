@@ -522,6 +522,7 @@ class Game {
       memory.now++;
       for (const { address, data, paint } of update.memory) memory.write(address, data, paint);
       this.#dialogue.show(update.scene.dialogue, update.frame, now);
+      this.#menu.buttons.nativeText(update.scene.nativeTyping, update.frame);
       if (update.scene.dialogue?.shopGreeting)
         this.#menu.closingDialogue(now, update.scene.dialogue.page.revision);
       this.#dialogue.tick(now, this.#menu.buttons.held);
