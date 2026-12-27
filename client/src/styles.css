@@ -150,6 +150,10 @@
     -webkit-user-select: none;
     -webkit-touch-callout: none;
   }
+  /* Leave room for HP and MP beside the full-height menu. */
+  [data-menu] .hud-tl {
+    --hud-side: 144px;
+  }
   .game :is(input, textarea) {
     user-select: text;
     -webkit-user-select: text;

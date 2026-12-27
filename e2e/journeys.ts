@@ -531,7 +531,7 @@ test("use phone controls and rotate with a menu open", async () => {
     expect(await page.getByRole("button", { name: "Controls", exact: true }).isVisible()).toBe(false);
     expect(
       await page
-        .locator(".game > canvas")
+        .locator(".game > canvas:first-child")
         .evaluate((el) => el.clientHeight === el.parentElement?.clientHeight),
     ).toBe(true);
   };
@@ -542,7 +542,7 @@ test("use phone controls and rotate with a menu open", async () => {
   await page.waitForFunction(() => document.querySelector(".game")?.clientWidth === 844);
   await checkMenu();
   await p.shot("portrait");
-  for (const key of ["a", "b", "x", "y", "l", "r"]) {
+  for (const key of ["a", "b", "x", "y", "l", "r", "start", "select"]) {
     const button = page.locator(`[data-button=${key}]`);
     await button.tap({ trial: true });
     expect(
