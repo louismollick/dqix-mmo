@@ -182,7 +182,7 @@ type Exports = {
   field_preview(member: number, item: number, includeShieldSkill: number): number;
   field_equip(member: number, slot: number, category: number, item: number): number;
   field_tactics(member: number, tactic: number): void;
-  party_progress(): number;
+  party_progress(leaving: boolean): number;
   party_progress_current(): number;
   party_progress_size(): number;
   party_return(): void;

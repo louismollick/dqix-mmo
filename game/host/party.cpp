@@ -24,6 +24,8 @@ extern "C" {
     int IsQueueEmpty_02046b08(void*);
     unsigned char* func_02053c6c(GameObject*);
     unsigned char* func_0205ec34();
+    unsigned char* GetQuestManager_02094d6c();
+    int AddElapsedPlayTime_020ac4f8(int);
     int RemoveItemFromBagsOrHeldItems_02086d88(void*, int);
     void SetLocalWirelessPlayerName_0202c360(void*, void*);
 }
@@ -119,12 +121,15 @@ extern "C" unsigned char* party_join(int slot, int mask, int joining)
 struct GuestProgress {
     unsigned char stats[0x94], vocations[0x5b], itemsAndSkills[0x112], bonusesAndLevels[0x106];
     unsigned char equipped[11][0x16], battleParams[0x160], namesAndParams[0x2e0];
-    unsigned char items[0x1c8], equipment[0xbd0], sort[8], gold[8];
+    unsigned char items[0x1c8], equipment[0xbd0], sort[8], gold[8], medalsHandedIn[4];
     unsigned char obtained[148];
-    unsigned char monsters[0x4d0], victories[3], grottos[4], species[4], heroDefeatsAndKills[4];
-    unsigned char accolades[0x3c], accoladeCount[4];
-    unsigned char battles[3], wipes[3], killsAndMetalXp[8];
-    unsigned char recentBattlesAndWins[4], recentWipes[2], recentDefeats[4], recentKills[3], recentMetalXp[3];
+    unsigned char monsters[0x4d0], victoriesAndQuests[4], grottos[4], species[4];
+    unsigned char completedQuests[0x1a], completionDates[0x330], alchemy[0x3b4], pals[0x2c4];
+    unsigned char accolades[0x3c], personalCounts[4];
+    unsigned char itemUses[4], actions[0x10], steals[3], stolen[3], escapes[3], escaped[3];
+    unsigned char battles[3], wipes[3], killsAndMetalXp[8], recordFlags[0x1c];
+    unsigned char recentActions[0x14], recentRevocationsAndDefeats[4], recentKills[3], recentMetalXp[3];
+    unsigned char times[8], recentTimes[8];
 };
 static GuestProgress progress;
 static bool hasProgress;
@@ -177,6 +182,7 @@ static void transferProgress(bool returning, GuestProgress& progress)
     copyField(returning, progress.equipment, party + 0x1d4);
     copyField(returning, progress.sort, party + 0x1d4 + 0xc28);
     copyField(returning, progress.gold, party + 0xf68);
+    copyField(returning, progress.medalsHandedIn, party + 0xf74);
 
     // The guest's own battle results include a second set of counters at
     // +0x68. Some share words with unrelated records.
@@ -195,25 +201,54 @@ static void transferProgress(bool returning, GuestProgress& progress)
         }
     };
     copyField(returning, progress.monsters, (unsigned char*)state + 0x75f0);
-    copyField(returning, progress.victories, records + 8);
+    // First completions belong to this Hero. Active quests and their story
+    // flags stay home, as in the original partial restore after wireless play.
+    auto* quests = GetQuestManager_02094d6c();
+    copyField(returning, progress.completedQuests, quests + 0x84);
+    copyField(returning, progress.completionDates, quests + 0x178);
+    copyField(returning, progress.victoriesAndQuests, records + 8);
+    copyField(returning, progress.alchemy, (unsigned char*)state + 0x7ac0);
+    copyField(returning, progress.pals, (unsigned char*)state + 0x71fc);
     packed(progress.grottos, 0xc, 0x0fffffff); // highest regular and legacy levels, clears
     copyField(returning, progress.accolades, (unsigned char*)state + 0x7504);
-    packed(progress.accoladeCount, 0x10, 0x1ff);
+    packed(progress.personalCounts, 0x10, 0xff8001ff); // accolades and recipes, excluding canvassing
     packed(progress.species, 0x14, 0x1ff);
     transferCollection(returning, progress, (BattleRecords_02061c04*)records);
-    copyField(returning, progress.heroDefeatsAndKills, records + 0x24);
+    packed(progress.itemUses, 0x18, 0xfe00);
+    // Coups, enrages, wireless successes, record views, defeats, kills,
+    // co-op coups, gestures and revocations. Steals through wipes use 24 bits.
+    copyField(returning, progress.actions, records + 0x1c);
+    copyField(returning, progress.steals, records + 0x2c);
+    copyField(returning, progress.stolen, records + 0x30);
+    copyField(returning, progress.escapes, records + 0x34);
+    copyField(returning, progress.escaped, records + 0x38);
     copyField(returning, progress.battles, records + 0x3c);
     copyField(returning, progress.wipes, records + 0x40);
     copyField(returning, progress.killsAndMetalXp, records + 0x44);
-    copyField(returning, progress.recentBattlesAndWins, records + 0x78);
-    copyField(returning, progress.recentWipes, records + 0x80);
-    packed(progress.recentDefeats, 0x84, 0xffff << 10);
+    copyField(returning, progress.recordFlags, records + 0x4c);
+    copyField(returning, progress.recentActions, records + 0x70);
+    packed(progress.recentRevocationsAndDefeats, 0x84, 0x3ffffff);
     copyField(returning, progress.recentKills, records + 0x88);
     copyField(returning, progress.recentMetalXp, records + 0x8c);
+    copyField(returning, progress.times, records);
+    copyField(returning, progress.recentTimes, records + 0x68);
     if (returning) RemoveItemFromBagsOrHeldItems_02086d88(party, 0x5612); // Watcher's Wings
 }
 
-extern "C" GuestProgress* party_progress() { return hasProgress ? &progress : nullptr; }
+extern "C" GuestProgress* party_progress(bool leaving)
+{
+    if (!hasProgress) return nullptr;
+    if (leaving) {
+        // Settle both clocks only at departure, even when the last safe
+        // snapshot predates an offline conversation.
+        AddElapsedPlayTime_020ac4f8(1);
+        auto* records = (unsigned char*)GameState::GetInstance() + 0x7540;
+        copyField(false, progress.times, records);
+        copyField(false, progress.recentTimes, records + 0x68);
+    }
+    return &progress;
+}
+
 // A disconnected guest can leave a conversation without answering it.
 // Only discard the dialogue when every personal field still matches the
 // last complete snapshot that would go home with this guest.
@@ -233,6 +268,8 @@ extern "C" int party_progress_size() { return sizeof(progress); }
 extern "C" void party_return()
 {
     transferProgress(true, progress);
+    // Restoring home also rewinds its clock. The totals already include time before joining.
+    GameState::GetInstance()->mainTimestamp_ = GetCurrentTimestamp();
     __builtin_memset(&progress, 0, sizeof(progress));
 }
 

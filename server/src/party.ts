@@ -151,7 +151,7 @@ export class Party {
     this.#records.fill(0, slot * RECORD, (slot + 1) * RECORD);
     this.#home.delete(guest);
     delete guest.receiveParty;
-    const at = guest.game.party_progress();
+    const at = guest.game.party_progress(true);
     const progress = at && guest.memory.slice(at, at + guest.game.party_progress_size());
     // A guest returns to an older map. Never reuse a prompt id on
     // a later Visit, or lose the receipt for the last accepted answer.
