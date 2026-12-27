@@ -30,3 +30,29 @@ test("rapid taps have separate releases even within one frame", () => {
     keys.dispose();
   }
 });
+
+test("returning to a held controller resumes walking without pressing A again", () => {
+  const confirm = { pressed: true };
+  const buttons = Array.from({ length: 16 }, () => ({ pressed: false }));
+  buttons[0] = confirm;
+  buttons[14] = { pressed: true };
+  const original = Object.getOwnPropertyDescriptor(navigator, "getGamepads");
+  Object.defineProperty(navigator, "getGamepads", {
+    configurable: true,
+    value: () => [{ connected: true, mapping: "standard", buttons, axes: [-1, 0] }],
+  });
+  const keys = trackKeys();
+  try {
+    expect(keys.read().keys).toBe(33);
+    dispatchEvent(new Event("blur"));
+    expect(keys.read()).toMatchObject({ keys: 32, sticks: { lx: -32767 } });
+    confirm.pressed = false;
+    expect(keys.read().keys).toBe(32);
+    confirm.pressed = true;
+    expect(keys.read().keys).toBe(33);
+  } finally {
+    keys.dispose();
+    if (original) Object.defineProperty(navigator, "getGamepads", original);
+    else Reflect.deleteProperty(navigator, "getGamepads");
+  }
+});

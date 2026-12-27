@@ -87,6 +87,7 @@ export function trackKeys() {
   /** The bound keys down now, by KeyboardEvent.code (W and ↑ are both held, not just "up"). */
   const held = new Set<string>();
   let padBefore = 0;
+  let blockedPad = 0;
   const ignored = (e: KeyboardEvent) =>
     e.ctrlKey ||
     e.altKey ||
@@ -113,10 +114,17 @@ export function trackKeys() {
   const release = () => {
     held.clear();
   };
+  // GameView sends a release on focus loss. Resume the stick and D-pad,
+  // but don't turn a held action into a second press.
+  const blur = () => {
+    release();
+    blockedPad |= padBefore & ~240;
+  };
   addEventListener("keydown", down);
   addEventListener("keyup", up);
-  addEventListener("blur", release);
+  addEventListener("blur", blur);
   return {
+    blur,
     read() {
       const pad = controller();
       let padKeys = 0;
@@ -129,7 +137,8 @@ export function trackKeys() {
         ly = axis(pad?.axes[1]);
       const useTouch = Math.hypot(touch.lx, touch.ly) > Math.hypot(lx, ly);
       padBefore = padKeys;
-      let keys = padKeys | touch.held | touch.pressed;
+      blockedPad &= padKeys;
+      let keys = (padKeys & ~blockedPad) | touch.held | touch.pressed;
       for (const code of held) keys |= 1 << (KEY_BIT.get(code) ?? 0);
       return {
         keys,
@@ -143,7 +152,7 @@ export function trackKeys() {
     dispose() {
       removeEventListener("keydown", down);
       removeEventListener("keyup", up);
-      removeEventListener("blur", release);
+      removeEventListener("blur", blur);
     },
   };
 }

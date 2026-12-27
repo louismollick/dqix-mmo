@@ -279,6 +279,7 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
     const edges = ["keydown", "keyup", "pointerdown", "pointermove", "pointerup", "pointercancel"];
     for (const edge of edges) addEventListener(edge, sample);
     const visibility = () => {
+      keys.blur();
       release();
       if (!document.hidden && !closed) game.listen();
     };
