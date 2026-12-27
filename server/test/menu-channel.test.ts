@@ -300,7 +300,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       const picture = await second.first;
       expect(picture.memory.length).toBeGreaterThan(0);
       expect(picture.drawing.length).toBeGreaterThan(0);
-      expect(picture.scene.overlays).not.toContain(2);
+      expect(picture.scene.screen).toBe("field");
       for (let i = 0; i < 100 && !second.events.length; i++) await Bun.sleep(10);
       expect(second.events[0]?.state?.open).toBeFalse();
       second.socket.send(JSON.stringify(message));

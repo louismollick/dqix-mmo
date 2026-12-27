@@ -16,7 +16,7 @@ test.skipIf(!DQIX_ROM)("an unknown palette is omitted, retried and never sent as
     memory,
     drawing: new Uint32Array(0),
     drawingNumber: 0,
-    scene: { place: 0, map: "", overlays: [] },
+    scene: { screen: "field" as const, place: 0, map: "" },
     movie: null,
   };
   const palette = memory.subarray(0x05000000, 0x05000800);

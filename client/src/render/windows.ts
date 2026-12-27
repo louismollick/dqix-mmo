@@ -4,13 +4,11 @@
  */
 import { BRUSH, type FlatPicture, HEIGHT, HOW, ON_TOP, WIDTH } from "./flat.ts";
 import { NO_CORNER, type Polygons } from "./geometry.ts";
-import { meshBounds } from "./mesh.ts";
-import { formatOf } from "./textures.ts";
 import { Reach, reachOf } from "./wide.ts";
 
 /** Windows are looked for in squares of 8 x 8 pixels. */
-export const ACROSS = WIDTH / 8;
-export const DOWN = HEIGHT / 8;
+const ACROSS = WIDTH / 8;
+const DOWN = HEIGHT / 8;
 const CELLS = ACROSS * DOWN;
 
 /** In pixels of the DS's screen; the right and bottom edges belong to it. */
@@ -37,11 +35,6 @@ export type WorldParts = {
   /** The normal field's X button, drawn as a single 3D square. */
   menuButton?: number;
   boxes: Box[];
-  /** Per cell, 1 where there is a scene (not windows), and how many those are. */
-  field: Uint8Array;
-  scene: number;
-  /** A picture over the whole screen, or windows as large: a menu's own background. */
-  isMenu: boolean;
   /** How many cells windows cover. */
   windows: number;
 };
@@ -50,31 +43,20 @@ export type WorldParts = {
 export function findWorldParts(polygons: Polygons): WorldParts {
   const parts: WorldParts = {
     boxes: [],
-    field: new Uint8Array(CELLS),
-    scene: 0,
-    isMenu: false,
     windows: 0,
   };
   const pieces: { box: Box; group: Box }[] = [];
   for (let i = 0; i < polygons.count; i++) {
-    const mesh = polygons.meshes[i];
-    const { box, isFlat } = mesh ? { box: meshBounds([mesh]), isFlat: false } : boxOf(polygons, i);
-    if (!box) continue;
-    if (!isFlat) {
-      const [left, top] = [Math.max(0, box.left) >> 3, Math.max(0, box.top) >> 3];
-      const [right, bottom] = [Math.min(255, box.right) >> 3, Math.min(191, box.bottom) >> 3];
-      if (box.right < 0 || box.bottom < 0) continue;
-      for (let y = top; y <= bottom; y++) parts.field.fill(1, y * ACROSS + left, y * ACROSS + right + 1);
-    } else if (wide(box) >= 250 && high(box) >= 150) {
-      if (formatOf(polygons.textures[i] ?? 0) !== 0) parts.isMenu = true;
-    } else if (wide(box) <= 270 && !(wide(box) >= 250 && reachOf(polygons, i) === Reach.STRETCHED)) {
+    if (polygons.meshes[i]) continue;
+    const { box, isFlat } = boxOf(polygons, i);
+    if (!box || !isFlat || (wide(box) >= 250 && high(box) >= 150)) continue;
+    if (wide(box) <= 270 && !(wide(box) >= 250 && reachOf(polygons, i) === Reach.STRETCHED)) {
       if (box.left === 212 && box.right === 244 && Math.round(box.top) === 8 && Math.round(box.bottom) === 40)
         parts.menuButton = i;
       // (a stretched one is a strip of a fade or a sky, not a window)
       pieces.push({ box, group: { ...box } });
     }
   }
-  for (const cell of parts.field) parts.scene += cell;
 
   // pieces that touch are one window
   for (let a = 0; a < pieces.length; a++) {
@@ -107,7 +89,6 @@ export function findWorldParts(polygons: Polygons): WorldParts {
     const [w, h] = [wide(group), high(group)];
     parts.windows += ((w + 1) * (h + 1)) / 64;
     const isWhole = w >= 240 && h >= 150;
-    if (isWhole) parts.isMenu = true;
     // a name or a Yes/No on the dialogue box
     const sitsOn = (box: Box) =>
       w <= 100 &&
@@ -151,34 +132,27 @@ function boxOf(polygons: Polygons, i: number): { box: Box; isFlat: boolean } {
 /** What the 2D over the world is made of. */
 export type FlatParts = {
   boxes: Box[];
-  /** Cells outside the scene that aren't dark: a menu's own background. */
-  background: number;
   /** How many cells windows cover. */
   windows: number;
 };
 
 /** Finds the windows in the 2D picture that has the 3D as one of its layers. */
-export function findFlatParts(picture: FlatPicture, world: WorldParts): FlatParts {
-  const parts: FlatParts = { boxes: [], background: 0, windows: 0 };
+export function findFlatParts(picture: FlatPicture): FlatParts {
+  const parts: FlatParts = { boxes: [], windows: 0 };
   const groups = [new Uint8Array(CELLS), new Uint8Array(CELLS)] as const;
   let isAny = false;
   for (let cell = 0; cell < CELLS; cell++) {
     const from = (cell >> 5) * 8 * WIDTH + (cell & 31) * 8;
     const count = [0, 0];
-    let bright = 0;
     for (let y = 0; y < 8; y++)
       for (let i = from + y * WIDTH; i < from + y * WIDTH + 8; i++) {
         const front = picture.front[i] ?? 0;
         const isWorld = ((front >>> 24) & 3) === HOW.WORLD;
-        const colour = (isWorld ? (picture.back[i] ?? 0) : front) & 0x3f3f3f;
-        // brighter than an eighth in some channel, and not the plain white of a screen that is off
-        if (colour !== 0x3f3f3f && ((colour + 0x373737) & 0x404040) !== 0) bright++;
         if (isWorld) continue;
         const layer = (picture.layers[i] ?? 0) & 15;
         if (layer < 4) count[0] = (count[0] ?? 0) + 1;
         else if (layer === ON_TOP.SPRITE) count[1] = (count[1] ?? 0) + 1;
       }
-    if (!world.field[cell] && bright >= 40) parts.background++;
     groups.forEach((group, g) => {
       if ((count[g] ?? 0) < 2) return;
       group[cell] = 1;

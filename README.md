@@ -56,7 +56,7 @@ bun run e2e
 E2E_BROWSER=webkit bun run e2e
 ```
 
-Each scenario runs a separate loopback server and temporary database. The cases cover creation, solo combat, recovery, chat, a two-player Visit and phone controls. Chromium also checks that a damaged packet reconnects only the affected player. Recovery kills the server with a menu open, then tests the downloaded save in a second account. Set `E2E_SHOTS` to a private directory outside the checkout for local inspection. WebKit and phone-sized windows are useful compatibility checks. Test on hardware before drawing conclusions about phone performance.
+Each scenario runs a separate loopback server and temporary database. The cases cover creation, solo combat, recovery, chat, a two-player Visit and phone controls. Both engines check that a damaged packet reconnects only the affected player. Recovery kills the server with a menu open, then tests the downloaded save in a second account. Set `E2E_SHOTS` to a private directory outside the checkout for local inspection. WebKit and phone-sized windows are useful compatibility checks. Test on hardware before drawing conclusions about phone performance.
 
 The server sends changes to draws, model placements and animation times in one stream, with a full picture on reconnect. The browser reads models and clips from the local ROM, evaluates the joints and materials, and draws cached meshes on the GPU.
 
@@ -87,6 +87,15 @@ With `DQIX_STORY_SAVES` and `DQIX_MOVIE_INPUT` set, `--story` tries X and two se
 - `talk` means dialogue after A, which may include checking an object. `trigger` means dialogue while walking. `interact` is an A attempt when no dialogue was found.
 - `exit` means a map change, including stairs. `walk` is a fallback walk. Field routes finish by checking X, or the cursor if the story led into battle (`/battle`).
 - `scene-…` and `battle` mark separate sessions started inside an event or at a battle prompt. Each segment follows the recorded controls up to the next Quick Save. It samples each event ID once and the first battle prompt, with the approach probes as a fallback. Only events and battles actually reached count. Use `--frame 0` for the opening before the first save.
+
+For Visits, set `DQIX_ROM` and `DQIX_PARTY_SAVES` with the field saves above. Pass the number of seats (2 to 4), initial seed and number of group ticks. Add `shop` for the purchase route.
+
+```sh
+bun server/test/visits.ts 4 4000 432000
+bun server/test/visits.ts 3 77 1600 shop
+```
+
+The driver uses the server's action handlers and Visit transaction with an in-memory database. Round trips range from 0 to 220 ms by seat. The seed advances every 3,600 ticks without resetting the Visit. Halfway through, the server reopens the group and compares every seat byte for byte. The log gives cumulative activity, RSS in MiB and mean milliseconds per tick including recovery. Each interval reports the slowest regular and scheduled checkpoint steps separately, how many steps exceeded one frame and how long recovery took. Every 36,000 ticks it also samples RSS after a forced collection. To reproduce a failure, repeat the full command with the original seed. When the failure replays from the last quiet field, the driver removes groups of optional actions and prints the remaining ticks, seats and presses. Automatic replies continue throughout.
 
 ### Replay and save checks
 

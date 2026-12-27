@@ -18,7 +18,8 @@ export function addWalking(c: Console, shown: Shown, accepted: number, holdingB 
   if (!frame || scene.skip || scene.dialogue || shown.movie || scene.fieldMenu) return;
   // During a B stance the game stops accepting movement. Its camera
   // still needs one drawing to catch up with the owner's planted feet.
-  const stance = holdingB && scene.overlays.includes(17) && !c.game.party_field_ready();
+  const stance =
+    holdingB && c.memory.subarray(0x01ffd364, 0x01ffd36a).includes(17) && !c.game.party_field_ready();
   if (!scene.hero) {
     const hero = localHero(c, scene.vitals, stance);
     if (!hero) return;

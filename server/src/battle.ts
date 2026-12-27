@@ -15,19 +15,6 @@ export type BattleInput = {
 const kinds = ["attack", "spell", "defend", "ability", "item", "coup", "coOp"] as const;
 const openers = ["fight", "misc", "examine", "flee"] as const;
 const blocked = [null, "equipment", "mp", "gold", "target", "charge"] as const;
-const gear = [
-  "torso",
-  "legs",
-  null,
-  null,
-  null,
-  "arms",
-  "feet",
-  "head",
-  "weapon",
-  "shield",
-  "accessory",
-] as const;
 const state = 0x020f33d8;
 type Choices = Omit<BattlePrompt, "revision">;
 const enemySize = 148;
@@ -85,7 +72,6 @@ function read(c: Console, offer: number) {
     const window = byte(row + 8);
     const mask = byte(row + 9);
     const disabled = blocked[byte(row + 10)];
-    const equipment = kind === "item" && gear[amount - 1];
     const move = {
       id: half(row),
       scope: scope(byte(row + 7), window),
@@ -99,12 +85,7 @@ function read(c: Console, offer: number) {
       ...(kind === "ability" || kind === "spell" ? (byte(row + 11) ? { gold: amount } : { mp: amount }) : {}),
     } as const;
     const member = byte(row + 4);
-    if (kind === "item")
-      return {
-        member,
-        kind,
-        move: { ...move, slot: byte(row + 6), ...(equipment && { equipment }) },
-      } as const;
+    if (kind === "item") return { member, kind, move: { ...move, slot: byte(row + 6) } } as const;
     return { member, kind, move } as const;
   });
   const panels = [0, 1, 2, 3].map((i) => ui + 0x958 + i * 0x448);
@@ -126,7 +107,10 @@ function read(c: Console, offer: number) {
       return tactic === 5 ? "forced" : "ai";
     }
     return {
-      ...member,
+      id: member.id,
+      name: member.name,
+      level: member.level,
+      mp: member.mp,
       colour: half(0x02109dcc + 32 * byte(data + 0x56a) + 30),
       control: control(),
       attack: list("attack")[0],

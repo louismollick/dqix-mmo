@@ -223,7 +223,7 @@ type Batch = {
 /** When depth is w, 1/w times this is what is kept: nearer things than this are not drawn. */
 const NEAREST = 0.05;
 
-export type WorldView = {
+type WorldView = {
   /** Omit the field button beneath a locally opened menu. */
   hiddenButton?: number | undefined;
   hideMessage?: boolean;
