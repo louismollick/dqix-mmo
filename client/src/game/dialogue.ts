@@ -1,7 +1,7 @@
 import { kerning } from "@dqix/rom/glyph";
 import type { SoundMessage } from "@dqix/sound/messages";
 import { BREAK, type Dialogue, type Page, SPACE } from "@dqix/wire/dialogue";
-import { type ActionReply, type DialogueAction, FRAME_MS } from "@dqix/wire/messages";
+import { type ActionReply, type ClientMessage, type DialogueAction, FRAME_MS } from "@dqix/wire/messages";
 import type { ShownLetter } from "../render/flat.ts";
 import type { GameFont } from "../render/fonts.ts";
 
@@ -16,6 +16,20 @@ export class HeldButtons {
   private raw = 0;
   private blocked = 0;
   private captured = false;
+
+  // Menus and speech can submit a release while a direction is still
+  // physically held. A new field must resume from the actual wire input.
+  private last: Extract<ClientMessage, { type: "input" }> = { type: "input", number: 0, buttons: 0 };
+  get sent() {
+    return this.last;
+  }
+  get pressed() {
+    return !!(this.last.buttons || this.last.touch);
+  }
+  submit(buttons: number, touch?: Point) {
+    this.last = { type: "input", number: this.last.number + 1, buttons, ...(touch && { touch }) };
+    return this.last;
+  }
 
   change(buttons: number, point?: Point) {
     const mask = buttons | (point ? PEN : 0);

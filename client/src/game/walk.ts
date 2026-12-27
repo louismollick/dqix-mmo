@@ -13,6 +13,7 @@ import { MODEL_CONFIG } from "@dqix/wire/commands";
 import { FRAME_MS } from "@dqix/wire/messages";
 import type { Update, Walk } from "@dqix/wire/stream";
 
+import type { HeldButtons } from "./dialogue.ts";
 import { delta, fieldPicture, position } from "./field.ts";
 
 type Edge = { number: number; buttons: number; at: number; tick: number };
@@ -34,6 +35,13 @@ const blend = (a: Point, b: Point, t: number) => ({
 function poseOf({ pose: [x, y, z, yaw, target, speed, moving] }: Walk): Pose {
   return { x, y, z, yaw, target, speed, moving: !!moving };
 }
+function movement(buttons: number) {
+  buttons &= 242;
+  if ((buttons & 48) === 48) buttons &= ~48;
+  if ((buttons & 192) === 192) buttons &= ~192;
+  return buttons;
+}
+
 export class FieldWalk {
   #place?: number;
   #map?: string;
@@ -42,25 +50,26 @@ export class FieldWalk {
   #previous: Update | undefined;
   #blendAt = 0;
   #pending: Edge[] = [];
-  #held = 0;
+  // Base for replay, before any unacknowledged button changes.
+  #accepted = 0;
   #latency = 6;
   #start = 0;
   #settleBy = 0;
   #pressedAt = -Infinity;
-  #sent = { buttons: 0, number: 0 };
   #brake: { at: number; start: Point; rate: number; end?: Point } | undefined;
   #reversedAt = -Infinity;
   #last: { at: number; point: Point; rate: number } | undefined;
   #pieces: Walk["pieces"] | undefined;
   #ground: Terrain | undefined;
-  constructor(private readonly rom: Rom) {}
+  constructor(
+    private readonly rom: Rom,
+    private readonly controls: HeldButtons,
+  ) {}
 
-  input(buttons: number, number: number, now: number) {
-    buttons &= 242;
-    if ((buttons & 48) === 48) buttons &= ~48;
-    if ((buttons & 192) === 192) buttons &= ~192;
-    const change = buttons ^ this.#sent.buttons;
-    this.#sent = { buttons, number };
+  input(previous: number, now: number) {
+    const { number, buttons: raw } = this.controls.sent;
+    const buttons = movement(raw);
+    const change = buttons ^ movement(previous);
     const a = this.#anchor;
     if (!a || !change) return false;
     // A tap can finish before its press has even been sampled. Keep
@@ -71,11 +80,11 @@ export class FieldWalk {
     if (
       buttons &&
       change & 240 &&
-      (this.#held || this.#pending.length || a.walk.pose[5]) &&
+      (this.#accepted || this.#pending.length || a.walk.pose[5]) &&
       now - this.#pressedAt > 35
     )
       this.#reversedAt = now;
-    if (buttons & 240 && !this.#pending.length && !this.#held && !a.walk.pose[5]) {
+    if (buttons & 240 && !this.#pending.length && !this.#accepted && !a.walk.pose[5]) {
       this.#pressedAt = now;
       this.#last ??= { at: now, point: a.feet, rate: 0 };
       this.#reversedAt = -Infinity;
@@ -101,7 +110,7 @@ export class FieldWalk {
     this.#brake = undefined;
     this.#pressedAt = this.#reversedAt = -Infinity;
     this.#pending = [];
-    this.#held = 0;
+    this.#accepted = 0;
     this.#anchor = undefined;
     this.#last = undefined;
     this.#settleBy = 0;
@@ -125,10 +134,10 @@ export class FieldWalk {
     // A stationary pose after the game sampled our direction means the
     // start was refused. Ease back as soon as we know, before playout.
     if (a.walk.pose[5]) return;
-    if (edge ? edge.number !== input || !edge.buttons : !this.#held) return;
+    if (edge ? edge.number !== input || !edge.buttons : !this.#accepted) return;
     const [, , , , , speed, moving, phase, accepted] = walk.pose;
     if (moving || speed || frame + phase - 1 < accepted) return;
-    this.#held = 0;
+    this.#accepted = 0;
     this.#pending = [];
     this.#settleBy = now + 50;
   }
@@ -177,8 +186,10 @@ export class FieldWalk {
       this.reset();
       this.#start = now - (tick + this.#latency) * FRAME_MS;
       // A held direction need not generate another edge after a cut.
-      if (this.#sent.number <= update.input) this.#held = this.#sent.buttons;
-      else this.#pending.push({ ...this.#sent, at: now, tick: tick + 2 });
+      const { number, buttons: raw } = this.controls.sent;
+      const buttons = movement(raw);
+      if (number <= update.input) this.#accepted = buttons;
+      else this.#pending.push({ number, buttons, at: now, tick: tick + 2 });
     } else if (
       !walk.paused &&
       !old.walk.paused &&
@@ -188,7 +199,7 @@ export class FieldWalk {
       // Compare only consecutive movement updates under the same accepted
       // input. A late acknowledgment must never disable prediction.
       const prior = poseOf(old.walk);
-      const next = step(prior, this.#held, old.ground, old.walk.blockers, old.walk.camera);
+      const next = step(prior, this.#accepted, old.ground, old.walk.blockers, old.walk.camera);
       const error = Math.hypot(next.x - x, next.y - walk.pose[1], next.z - z);
       if (error > STEP / 10) {
         if (++this.#misses >= 3) {
@@ -200,7 +211,7 @@ export class FieldWalk {
     while (this.#pending.length && (this.#pending[0]?.number ?? Infinity) <= update.input) {
       const edge = this.#pending.shift();
       if (!edge) break;
-      this.#held = edge.buttons;
+      this.#accepted = edge.buttons;
       if (edge.at === this.#pressedAt) {
         // A batch after a stall can contain a press the game has already
         // acted on for several ticks. Give that travel its original pace.
@@ -238,7 +249,7 @@ export class FieldWalk {
       feet.x === camera.x &&
       feet.z === camera.z &&
       !this.#pending.length &&
-      !this.#held &&
+      !this.#accepted &&
       this.#last &&
       Math.hypot(this.#last.point.x - x, this.#last.point.z - z) < 2
     )
@@ -256,7 +267,7 @@ export class FieldWalk {
     // between server samples. Facing still responds immediately.
     const lead = Math.max(-1.25, 6 - Math.max(0, now - this.#reversedAt) / 46);
     const until = Math.max(a.tick, Math.min(a.tick + 32, (now - this.#start) / FRAME_MS + lead));
-    let buttons = this.#held;
+    let buttons = this.#accepted;
     let i = 0;
     for (let tick = a.tick + 2; tick <= until + 2; tick += 2) {
       while ((this.#pending[i]?.tick ?? Infinity) <= tick) buttons = this.#pending[i++]?.buttons ?? 0;
@@ -279,7 +290,7 @@ export class FieldWalk {
     // on both 60 and 120 Hz panels. Never count render calls as time.
     const weight = Math.max(0, 0.75 - (now - this.#blendAt) / (2 * FRAME_MS));
     if (!weight) this.#previous = undefined;
-    if (!this.#pending.length && !this.#held && !a.walk.pose[5] && !this.#last) {
+    if (!this.#pending.length && !this.#accepted && !a.walk.pose[5] && !this.#last) {
       if (previous)
         return fieldPicture(a.update, previous, a.hero, a.feet, a.feet, a.walk.pose[3], [], weight);
       return;
@@ -315,10 +326,10 @@ export class FieldWalk {
     const edge = this.#pending.at(-1);
     // When the server stops short, finish the correction in a bounded
     // time even if it sends several more identical pictures.
-    if (edge || this.#held || a.walk.pose[5] || a.walk.pose[6]) this.#settleBy = 0;
+    if (edge || this.#accepted || a.walk.pose[5] || a.walk.pose[6]) this.#settleBy = 0;
     else if (!this.#settleBy) this.#settleBy = now + 80;
     const elapsed = (now - at) / FRAME_MS;
-    if (a.walk.paused || this.#held & 2 || this.#pending.some((e) => e.buttons & 2)) {
+    if (a.walk.paused || this.#accepted & 2 || this.#pending.some((e) => e.buttons & 2)) {
       // Only the camera catches up once the server plants the feet.
       // Never undo a stride to correct the sampling phase.
       const d = delta(want, point);
@@ -368,7 +379,7 @@ export class FieldWalk {
       y: want.y + residual.y * fade,
       z: want.z + residual.z * fade,
     };
-    if (this.#sent.buttons && !this.#settleBy) {
+    if (movement(this.controls.sent.buttons) && !this.#settleBy) {
       // A correction should not cancel the travel on a turn.
       const motion = delta(want, expected);
       const correction = delta(shown, point);

@@ -5,6 +5,7 @@ import { type Pose, STEP, step, terrain } from "@dqix/rom/walk";
 import { ArtReader } from "@dqix/wire/art";
 import { FRAME_MS } from "@dqix/wire/messages";
 import { Decoder, Encoder } from "@dqix/wire/stream";
+import { HeldButtons } from "../../client/src/game/dialogue.ts";
 import { FieldWalk } from "../../client/src/game/walk.ts";
 import { Console, loadProgram } from "./console.ts";
 import { Controls } from "./input.ts";
@@ -127,7 +128,8 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       c.restore(start);
       const encoder = new Encoder(program.art),
         decoder = new Decoder(new ArtReader(program.rom));
-      const walk = new FieldWalk(program.rom);
+      const controls = new HeldButtons();
+      const walk = new FieldWalk(program.rom, controls);
       let moved = false,
         locked = false,
         arrived = false;
@@ -139,12 +141,15 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
         addWalking(c, shown, f < 7 ? 0 : 7);
         const update = decoder.decode(encoder.encode(shown, [], f < 7 ? 0 : 1));
         walk.show(update, f * FRAME_MS);
-        if (f === 1) walk.input(buttons, 1, f * FRAME_MS);
+        if (f === 1) {
+          controls.submit(buttons);
+          walk.input(0, f * FRAME_MS);
+        }
         const preview = walk.draw(f * FRAME_MS);
         if (f === 3) {
           expect(shown.drawing.length).toBeGreaterThan(before.length);
           expect(shownBy(c, f).drawing).toEqual(before);
-          expect(new FieldWalk(program.rom).draw(f * FRAME_MS)).toBeUndefined();
+          expect(new FieldWalk(program.rom, new HeldButtons()).draw(f * FRAME_MS)).toBeUndefined();
         }
         if (!update.walk) {
           expect(preview).toBeUndefined();
@@ -185,9 +190,16 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       new Encoder(program.art).encode(shown, [], 1),
     );
     expect(update.walk?.companions).toHaveLength(3);
-    const walk = new FieldWalk(program.rom);
+    const controls = new HeldButtons();
+    const walk = new FieldWalk(program.rom, controls);
+    controls.submit(0);
     walk.show(update, 0);
-    walk.input(32, 2, 0);
+    const submit = (buttons: number, now: number) => {
+      const previous = controls.sent.buttons;
+      controls.submit(buttons);
+      return walk.input(previous, now);
+    };
+    submit(32, 0);
     const preview = walk.draw(FRAME_MS);
     if (!preview || !update.scene.hero || !update.walk) throw Error("Missing prediction");
     const dx = (at: number) => ((preview.drawing[at + 48] ?? 0) | 0) - ((update.drawing[at + 48] ?? 0) | 0);
@@ -196,9 +208,9 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     for (const at of update.walk.companions) expect(Math.abs(dx(at) - shift)).toBeLessThan(3);
     expect(preview.map.x).toBeLessThan(0);
     // A has no effect on travel. B starts the stance without a cut.
-    expect(walk.input(33, 3, FRAME_MS)).toBeFalse();
-    expect(walk.input(34, 4, FRAME_MS)).toBeTrue();
-    walk.input(32, 5, FRAME_MS);
+    expect(submit(33, FRAME_MS)).toBeFalse();
+    expect(submit(34, FRAME_MS)).toBeTrue();
+    submit(32, FRAME_MS);
     expect(walk.draw(FRAME_MS)?.drawing).toEqual(preview.drawing);
     walk.reset();
     expect(walk.draw(2 * FRAME_MS)).toBeUndefined();
@@ -208,6 +220,22 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     if (!resumed) throw Error("Missing resumed walk");
     const at = update.scene.hero[0] + 48;
     expect(((resumed.drawing[at] ?? 0) | 0) - ((update.drawing[at] ?? 0) | 0)).toBeLessThan(-2 * STEP);
+
+    // Dialogue submits a release while left remains physically down.
+    // The final B must not bring the stance into the returning field.
+    controls.change(32);
+    walk.reset();
+    const release = controls.capture(true);
+    if (release !== 0) throw Error("Missing dialogue release");
+    submit(release, 5 * FRAME_MS);
+    expect(controls.pressed).toBeFalse();
+    controls.change(34);
+    const direction = controls.capture(false);
+    if (direction !== 32) throw Error("Dialogue did not return left alone");
+    submit(direction, 6 * FRAME_MS);
+    expect(controls.sent).toEqual({ type: "input", number: 7, buttons: 32 });
+    walk.show({ ...update, input: 7 }, 7 * FRAME_MS);
+    expect(walk.draw(8 * FRAME_MS)?.drawing).toEqual(resumed.drawing);
   },
 );
 
@@ -270,7 +298,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     if (!update.walk) throw Error("Missing pose");
     // Simulate an unmodelled obstacle that holds the Hero in place.
     update.walk.pose[5] = 393;
-    const field = new FieldWalk(program.rom);
+    const field = new FieldWalk(program.rom, new HeldButtons());
     const preview = (frame: number) => {
       field.show({ ...update, frame }, frame * FRAME_MS);
       return field.draw(frame * FRAME_MS);
@@ -308,7 +336,8 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       return decoder.decode(encoder.encode(shown, [], input));
     });
     for (const delay of [6, 9, 10, 12]) {
-      const walk = new FieldWalk(program.rom);
+      const controls = new HeldButtons();
+      const walk = new FieldWalk(program.rom, controls);
       let last = 0,
         speed = Infinity;
       for (let f = 0; f < 80; f++) {
@@ -316,8 +345,11 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
         const picture = pictures[f],
           receipt = pictures[f + 2];
         if (!picture?.scene.hero || !receipt) throw Error("Missing walk");
-        if (f === 20 - delay) walk.input(32, 1, now);
-        if (f === 46 - delay) walk.input(0, 2, now);
+        if (f === 20 - delay || f === 46 - delay) {
+          const previous = controls.sent.buttons;
+          controls.submit(f === 20 - delay ? 32 : 0);
+          walk.input(previous, now);
+        }
         walk.received(receipt, now);
         walk.show(picture, now);
         const drawing = walk.draw(now)?.drawing ?? picture.drawing;
