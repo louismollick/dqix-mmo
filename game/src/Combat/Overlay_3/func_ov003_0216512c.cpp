@@ -9,9 +9,7 @@ enum { Enum_ov003_0216512c_1142 = 0x476 };
 enum { Enum_ov003_0216512c_1156 = 0x484 };
 enum { Enum_ov003_0216512c_1164 = 0x48c };
 enum { Enum_ov003_0216512c_1187 = 0x4a3 };
-enum { Enum_ov003_0216512c_136 = 0x88 };
 #include "GameState/GameState.h"
-#include "Grotto/Main/GrottoStruct.h"
 
 struct MenuLayout_0207fe44 {
     char unknown_0_[Enum_ov003_0216512c_54];
@@ -35,18 +33,15 @@ struct Struct_ov003_0216512c {
     unsigned char step_4a4_;
 };
 
-extern "C" unsigned char* GetNoticeQueue_020936f8(void);
 extern "C" void func_ov003_021612c0(struct Struct_ov003_0216512c* arg0);
 extern "C" int UpdatePattyMenuYesNoChoice_ov003_02161344(struct Struct_ov003_0216512c* pattyMenu);
 extern "C" void CloseMenuLayoutWindows_0207fe44(struct MenuLayout_0207fe44* menuLayout);
-extern "C" void func_ov017_021cea8c(void);
-extern "C" void VectorizedMemset(void* arg0, int arg1, int arg2);
-extern "C" void StopNoticeQueue_020939fc(unsigned char* noticeQueue);
 extern "C" void SetPattyMenuWindowCursorMark_ov003_02166f80(void* pattyMenu, int windowId, int hasCursorMark);
+
+extern "C" bool gLeaveVisit;
 
 // USA: func_ov003_0216512c
 extern "C" ARM void func_ov003_0216512c(struct Struct_ov003_0216512c* arg0) {
-    unsigned char* var0 = GetNoticeQueue_020936f8();
     if (arg0->step_4a4_ == 0) {
         func_ov003_021612c0(arg0);
         arg0->step_4a4_++;
@@ -57,10 +52,9 @@ extern "C" ARM void func_ov003_0216512c(struct Struct_ov003_0216512c* arg0) {
                 return;
             }
             CloseMenuLayoutWindows_0207fe44(arg0->pMenuLayout_324_);
-            arg0->messageId_484_ = 0x13;
-            arg0->step_4a4_++;
-            arg0->flags_464_ |= 0xc000000;
-            func_ov017_021cea8c();
+            gLeaveVisit = true;
+            arg0->state_4a3_ = 0x10;
+            arg0->step_4a4_ = 0;
             return;
         }
         arg0->activeWindowId_488_ = 0x1b;
@@ -69,15 +63,6 @@ extern "C" ARM void func_ov003_0216512c(struct Struct_ov003_0216512c* arg0) {
         arg0->messageId_484_ = 0x12;
         arg0->nextMessageId_486_ = 1;
         arg0->step_4a4_ = 3;
-    } else if (arg0->step_4a4_ == 2) {
-        GrottoStruct* var2 = GameState::GetInstance()->GetGrottoStruct();
-        VectorizedMemset(var2, 0, Enum_ov003_0216512c_136);
-        var2->unknown_0[0] = 0;
-        var2->unknown_0[1] = 0;
-        arg0->flags_464_ |= 0x82;
-        arg0->state_4a3_ = 6;
-        arg0->step_4a4_ = 0;
-        StopNoticeQueue_020939fc(var0);
     } else if (arg0->step_4a4_ == 3) {
         SetPattyMenuWindowCursorMark_ov003_02166f80(arg0, arg0->activeWindowId_488_, 0);
         arg0->state_4a3_ = 10;

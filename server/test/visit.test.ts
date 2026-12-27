@@ -9,8 +9,9 @@ import { writeSnapshot } from "../src/checkpoint.ts";
 import { mapRecords } from "../src/collection.ts";
 import { BUTTONS, loadProgram, type Program } from "../src/console.ts";
 import { Game, resetIncompatibleGames } from "../src/game.ts";
+import { openMenu, readMenu, submitMenu } from "../src/menu.ts";
 import { MAX_REPORTS, Moments, reports } from "../src/moments.ts";
-import { canJoin } from "../src/online.ts";
+import { canJoin, Online } from "../src/online.ts";
 import { SLOT } from "../src/save.ts";
 import { hostOf, Visit } from "../src/visit.ts";
 import { readVitals } from "../src/vitals.ts";
@@ -29,6 +30,98 @@ async function ready(ac: Accounts, p: Program, name: string, prepare?: (bytes: U
     game.advance({ buttons: i % 60 < 4 ? BUTTONS.a : 0 });
   expect(game.console.game.party_ready(0)).toBe(1);
   return { game, id, save };
+}
+
+for (const route of ["host Pavo", "guest Pavo", "Wings"]) {
+  test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
+    `a confirmed ${route} exit survives a restart and leaves both Heroes free to visit again`,
+    async () => {
+      const db = openDatabase(":memory:");
+      try {
+        const program = loadProgram(DQIX_ROM);
+        const accounts = new Accounts(db);
+        const host = await ready(accounts, program, "1");
+        const guest = await ready(accounts, program, "2");
+        const { right, left, up, down, a, b } = BUTTONS;
+        for (const { game } of [host, guest]) {
+          for (let i = 0; i < 212; i++)
+            game.advance({ buttons: i < 100 || i >= 192 ? 0 : i < 162 ? right : up });
+        }
+        const visit = Visit.start(host.game, guest.game);
+        for (let i = 0; i < 800; i++) visit.advance([]);
+        expect(readMenu(host.game.console)?.bag.some((item) => item.item === 0x5612)).toBeFalse();
+        expect(readMenu(guest.game.console)?.bag.some((item) => item.item === 0x5612)).toBeTrue();
+        if (route === "host Pavo") {
+          visit.join((await ready(accounts, program, "3")).game);
+          for (let i = 0; i < 800; i++) visit.advance([]);
+        }
+        const idle = { buttons: 0 };
+        if (route === "guest Pavo")
+          for (let i = 0; i < 80; i++)
+            visit.advance([{ buttons: i < 35 ? down : 0 }, { buttons: i >= 40 && i < 49 ? left : 0 }]);
+        const actor = route === "host Pavo" ? host.game : guest.game;
+        const c = actor.console;
+        const word = (at: number) => c.view.getUint32(at, true);
+        const task = word(word(0x020f33d8) + 0x3b00);
+        if (route === "Wings") {
+          visit.advance([idle, openMenu]);
+          visit.advance([idle, submitMenu({ kind: "nativeItem", from: { member: "bag", item: 0x5612 } })]);
+        }
+        function pavoButtons(i: number) {
+          if (i < 24) return up;
+          if (i < 40 || (i - 40) % 50 >= 5) return 0;
+          if (i < 45) return a;
+          // Decline the introduction. Only the host needs to move down one row.
+          const menu = word(task + 0x24);
+          if (!menu) return b;
+          return c.view.getInt16(menu + 0x48a, true) === 0xa8 ? down : a;
+        }
+        for (let i = 0; i < 1800; i++) {
+          const buttons = route === "Wings" ? (i > 180 && i % 50 < 5 ? a : 0) : pavoButtons(i);
+          visit.advance(actor === host.game ? [{ buttons }, idle] : [idle, { buttons }]);
+          if (c.memory[c.game.gLeaveVisit.value]) break;
+          if (c.game.party_ready(0))
+            throw Error("The DS restored a Hero before the server could return progress");
+        }
+        expect(c.memory[c.game.gLeaveVisit.value]).toBe(1);
+        // Both players drop before the menu finishes closing.
+        const resumed = await Visit.open(db, program, host.game.hero);
+        const online = new Online(new Map(), accounts);
+        const returning = resumed.seats.get(1);
+        if (!returning) throw Error("Missing guest");
+        for (
+          let i = 0;
+          i < 120 && ![...resumed.seats.values()].every((g) => g.console.game.party_field_ready());
+          i++
+        )
+          resumed.advance([]);
+        // Compare the entire returned Hero, including both clocks and inventory,
+        // with leaving via the web control at the very same frame.
+        const copy = Database.deserialize(db.serialize());
+        try {
+          const manual = await Visit.open(copy, program, host.game.hero);
+          const expected = manual.leave(1).console.state();
+          online.finishExits(resumed);
+          expect(resumed.seats.size).toBe(1);
+          expect(Buffer.compare(returning.console.state(), expected)).toBe(0);
+        } finally {
+          copy.close();
+        }
+        for (let i = 0; i < 1200 && resumed.seats.size; i++) resumed.advance([]);
+        expect(resumed.seats.size).toBe(0);
+        expect(db.query("SELECT 1 FROM seats").get()).toBeNull();
+        async function reopen({ game, save }: typeof host) {
+          const restored = await Game.open(db, program, game.hero, save);
+          expect(restored.console.game.party_ready(0)).toBe(1);
+          return restored;
+        }
+        expect(Visit.start(await reopen(host), await reopen(guest)).seats.size).toBe(2);
+      } finally {
+        db.close();
+      }
+    },
+    30000,
+  );
 }
 
 test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(

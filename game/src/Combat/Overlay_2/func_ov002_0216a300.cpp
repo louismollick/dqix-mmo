@@ -35,7 +35,8 @@ extern "C" void CloseYesNoWindow_020e25e8(struct YesNoWindow_020e25e8 *yesNoWind
 extern "C" char *FindItemData_020dedd0(struct ItemTable_0201099c_10 *itemTable, int itemId);
 extern "C" void RebuildMenuWindowText_ov002_0215b9a4(char *menu, unsigned char windowId, int hasCursorMark);
 extern "C" void CloseTextWindows_0205d6a0(struct TextWindowManager_0205d6a0 *windowManager, int isAll);
-extern "C" void QueueReturnHomeTask_ov017_0219577c(int isWatchersWingsUsed, int isZoneEntryImmediate, int isErrorWindowImmediate);
+extern "C" bool gLeaveVisit;
+extern "C" void CloseItemInfoPanel_ov023_021dca88(void*);
 extern "C" int IsPartyMemberReachable_020dc920(int memberIndex, int isWirelessStatusChecked, int isPairedZoneAllowed, int isBenediction);
 extern "C" void SetItemTransferRequestState_ov002_0216bfd4(char *menu, int requestState);
 extern "C" void SendItemTransferMessage_ov017_021d0198(int messageKind, int giverMemberIndex, int receiverMemberIndex, int itemId);
@@ -156,13 +157,11 @@ extern "C" ARM void UpdateMenuYesNoWindow_ov002_0216a300(char *menu) {
                     if (item != NULL && *(short *) (item + 0x18) == 0x5612) {
                         RebuildMenuWindowText_ov002_0215b9a4(menu, *(int *) (menu + 0x1000 + RG(0xbb8, 0xa80)), 1);
                         CloseTextWindows_0205d6a0((struct TextWindowManager_0205d6a0 *) LST(menu), 0);
-                        *(short *) (menu + RG(0x1c00 + 0x28, 0x1a00 + 0xf0))          = 0x7972;
-                        *(short *) (menu + RG(0x1c00 + 0x2a, 0x1a00 + 0xf2))          = -1;
-                        *(int *) (menu + 0x1000 + RG(0xbb8, 0xa80))           = K(0x26, 0x29);
-                        *(int *) (menu + 0x1000 + RG(0xbbc, 0xa84))           = K(0x2b, 0x2e);
-                        *(int *) (menu + 0x1000 + RG(0xbc0, 0xa88))           = 0;
-                        *(unsigned char *) (menu + 0x1000 + RG(0xc2e, 0xaf6)) = 0;
-                        QueueReturnHomeTask_ov017_0219577c(1, 1, 1);
+                        ResetMessageWindow_02043204(messageWindow);
+                        if (*(unsigned int*)(menu + 0x247c) & 1) CloseItemInfoPanel_ov023_021dca88(menu + 0x50);
+                        gLeaveVisit = true;
+                        *(int *) (menu + 0x1000 + RG(0xbb8, 0xa80)) = K(0x2b, 0x2e);
+                        *(int *) (menu + 0x1000 + RG(0xbc0, 0xa88)) = 0;
                         return;
                     }
                     if (*(unsigned char *) (menu + 0x1000 + RG(0xc30, 0xaf8)) != 0) {

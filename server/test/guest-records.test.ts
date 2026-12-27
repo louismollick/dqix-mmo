@@ -5,6 +5,8 @@ import { Accounts, openDatabase } from "../src/accounts.ts";
 import { readCollection } from "../src/collection.ts";
 import { BUTTONS, loadProgram } from "../src/console.ts";
 import { Game } from "../src/game.ts";
+import { openMenu, submitMenu } from "../src/menu.ts";
+import { Online } from "../src/online.ts";
 import { hasQuickSave } from "../src/save.ts";
 import { Visit } from "../src/visit.ts";
 import { approachBoss, atGrotto, bossReady } from "./grotto.ts";
@@ -239,7 +241,23 @@ for (const encounter of ["field battle", "legacy boss", "legacy boss with both a
         hasWings: false,
         besideAccolades: home.besideAccolades,
       };
-      group.leave(1);
+      if (boss) group.leave(1);
+      else {
+        const online = new Online(new Map(), new Accounts(host.db));
+        const gold = view.getUint32(state + 0x3970, true);
+        for (let i = 0; i < 60; i++) group.advance([]);
+        group.advance([{ buttons: 0 }, openMenu]);
+        group.advance([
+          { buttons: 0 },
+          submitMenu({ kind: "nativeItem", from: { member: "bag", item: 0x5612 } }),
+        ]);
+        for (let i = 0; i < 600 && group.seats.has(1); i++) {
+          group.advance([{ buttons: 0 }, { buttons: i > 100 && i % 40 < 4 ? a : 0 }]);
+          online.finishExits(group);
+        }
+        expect(group.seats.has(1)).toBeFalse();
+        expect(view.getUint32(state + 0x3970, true)).toBe(gold);
+      }
       expect(progress(guest)).toEqual(expected);
       const returned = await Game.open(guest.db, program, guest.hero, save);
       expect(progress(returned)).toEqual(expected);

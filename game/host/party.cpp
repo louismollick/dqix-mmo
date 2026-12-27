@@ -5,6 +5,10 @@
 #include "NitroSDK/Timing.h"
 
 extern "C" {
+    // Pavo and the Wings close their menu, then the server returns the
+    // guest from its own snapshot. Keep the request across a restart.
+    bool gLeaveVisit;
+
     unsigned char* func_0202ae18();
     void* func_0202ae24();
     void ResetLocalWireless_0202aec0(void*);
