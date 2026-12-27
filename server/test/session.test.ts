@@ -142,16 +142,23 @@ test("both touch sampling phases see the first coordinate and two distinct taps"
 });
 
 const { DQIX_ROM = "", DQIX_BASE_SAVE = "" } = process.env;
-test.skipIf(!DQIX_BASE_SAVE)("provisioning rejects truncated saves and impossible party sizes", () => {
+test.skipIf(!DQIX_BASE_SAVE)("provisioning rejects truncated saves and impossible rosters", () => {
   const db = openDatabase(":memory:");
   try {
     const accounts = new Accounts(db);
     const save = readFileSync(DQIX_BASE_SAVE);
     expect(() => accounts.provision(save.subarray(0, -1))).toThrow("invalid save");
-    for (const size of [255, 5, 0]) {
+    for (const [offset, value] of [
+      [7577, 255],
+      [7577, 5],
+      [7577, 0],
+      [7573, 4],
+      [7573, 255],
+      [7574, 0], // Duplicate of the first party member.
+    ] as const) {
       const edited = Buffer.from(save);
       for (const slot of [0, SLOT]) {
-        edited[slot + 7577] = size;
+        edited[slot + offset] = value;
         edited.writeUInt32LE(Bun.hash.crc32(edited.subarray(slot + 136, slot + 28644)), slot + 132);
       }
       expect(() => accounts.provision(edited)).toThrow("invalid save");
