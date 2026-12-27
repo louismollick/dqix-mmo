@@ -6,6 +6,7 @@ import { BrowserMenu } from "../src/game/field-menu.ts";
 import { predict } from "../src/game/menu-choice.ts";
 import { menuData } from "../src/game/menu-data.ts";
 import { readGlyphs } from "../src/render/fonts.ts";
+import { Panel } from "../src/render/panel.ts";
 
 function member(id: number): Member {
   const base = {
@@ -226,6 +227,17 @@ test.skipIf(!path)("held keys, controls, page changes and localized menu refusal
   expect(sent).toHaveLength(0);
   tap(4);
   expect(sent[0]?.action).toMatchObject({ kind: "sortGear", member: 1 });
+});
+
+test.skipIf(!path)("merchant speech uses unpadded punctuation and dimming preserves stat colours", () => {
+  const bytes = readFileSync(path ?? "");
+  const rom = new Rom((at, length) => bytes.subarray(at, at + length));
+  const glyphs = readGlyphs(rom.file("data/pack_lv5/fi_me.bin"), rom.file("data/pack_lv5/fd_me.bin"));
+  const p = new Panel(rom, { family: "Test", weight: 600, glyphs }, 1);
+  expect(p.speech([", : ?"]).map(({ x }) => x)).toEqual([14, 21, 27]);
+  p.number(80, 10, 1, 0x063014);
+  p.dimText();
+  expect(p.picture.letters.at(-1)?.shown).toBe(0x04240e);
 });
 
 test.skipIf(!path)(

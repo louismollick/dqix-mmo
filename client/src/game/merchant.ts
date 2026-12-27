@@ -358,7 +358,10 @@ export class Shop {
     };
     const arrow = (start: number, n: number, size: number, x: number, w: number, y: number) => {
       if (n <= size) return;
-      p.pageArrows(x + 5, x + w - 7, y);
+      for (let i = 0; i < 7; i++) {
+        p.rect(x + 10 - i, y - 3 + i, i + 1, 1, 0x3e3e3e);
+        p.rect(x + w - 11, y - 3 + i, i + 1, 1, 0x3e3e3e);
+      }
       p.text(x + w / 2 - 9, y - 5, `${1 + start / size}/${Math.ceil(n / size)}`);
     };
     this.press = () => {};
@@ -552,16 +555,23 @@ export class Shop {
       p.text(165, 21, label(16));
       p.rect(139, 35, 106, 1, 0x383838);
       p.number(195, 41, this.#count);
-      for (let i = 0; i < 6; i++)
-        for (const dir of [-1, 1]) p.rect(158 - i, 46 + dir * (10 - i), 2 * i + 1, 1, 0x062b3e);
-      p.window(136, 64, 112, 45);
+      const sheet = "data/ani/obj_shop.gp2",
+        language = d.shopSprites;
+      const wide = language === 3,
+        left = wide || language === 0;
+      p.obj(sheet, language, wide ? 128 : 124, 2, 152, 38, 16, 8);
+      p.obj(sheet, language, wide ? 130 : 126, 2, 152, 48, 16, 8);
+      p.window(136, 64, 112, 48);
       p.number(242, 76, String(price * this.#count) + label(3));
-      p.text(142, 95, d.text(4602), 49);
-      p.text(197, 95, label(8), 46);
+      // Each localized button sprite includes its caption, split over two objects.
+      p.obj(sheet, language, 108, 4, left ? 140 : 144, 98, wide ? 32 : 16, 16);
+      p.obj(sheet, language, 104, 4, wide ? 164 : left ? 156 : 160, 98, 32, 8);
+      p.obj(sheet, language, wide ? 120 : 116, 4, left ? 194 : 200, 98, 16, 16);
+      p.obj(sheet, language, wide ? 116 : 112, 4, left ? 210 : 216, 98, 32, 8);
       this.press = (keys, point) => {
         if (keys & 2) return back();
         if (point) {
-          if (point.x < 136 || point.x >= 248 || point.y < 16 || point.y >= 109) return back();
+          if (point.x < 136 || point.x >= 248 || point.y < 16 || point.y >= 112) return back();
           if (point.y >= 88 && point.x >= 192) return back();
           keys = point.y >= 64 ? 1 : point.y < 46 ? 64 : 128;
         }
@@ -621,7 +631,7 @@ export class Shop {
       p.text(55, 123, heading, 99);
       p.rect(10, 136, 148, 1, 0x353535);
     }
-    const x = wear ? 171 : 75;
+    const x = wear ? 171 : 83;
     members.forEach((m, i) => {
       const y = 139 + 12 * i,
         choice = stock.choices.find((c) => c.member === m.id);
@@ -630,14 +640,13 @@ export class Shop {
         p.text(x, y, label(32), 79);
       else if (choice?.preview) {
         p.number(x + 20, y, stat(m.total[key]));
-        p.text(x + 24, y, label(13));
+        p.text(x + 28, y, label(13));
         const value = choice.preview[key];
-        p.text(
-          x + 44,
+        p.number(
+          x + 69,
           y,
           stat(value),
-          32,
-          value > m.total[key] ? 0x143e1d : value < m.total[key] ? 0x10143e : undefined,
+          value > m.total[key] ? 0x063014 : value < m.total[key] ? 0x00003e : undefined,
         );
       } else p.text(x, y, label(12), 79);
     });

@@ -180,6 +180,7 @@ export function menuData(rom: Rom, language: number) {
     },
     summary,
     prompt,
+    shopSprites: [1, 2, 4, 0, 3][language - 1] ?? 1,
     infoSprites: [2, 3, 1, 4, 0][language - 1] ?? 2,
     equippedMark: language === 2 ? 36 : language === 3 ? 37 : 35,
     equipmentBackground: [4, 3, 0, 2, 1][language - 1] ?? 0,

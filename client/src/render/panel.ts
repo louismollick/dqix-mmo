@@ -118,8 +118,9 @@ export class Panel {
     private face = 0,
   ) {
     this.#borders = rom.file(WINDOW_TILES).subarray(16);
+    // Later punctuation variants include padding. Use them only for their explicit codes.
     font.glyphs.forEach((g, i) => {
-      if (g.text) this.#glyphs.set(g.text, i);
+      if (g.text && !this.#glyphs.has(g.text)) this.#glyphs.set(g.text, i);
       this.#glyphs.set(g.code, i);
     });
     const metrics = view(rom.file(this.face ? "data/pack_lv5/fi_me.bin" : "data/pack_lv5/fi_s7.bin"));
@@ -215,7 +216,7 @@ export class Panel {
       previous = 255;
     for (const code of text.match(/<[^>]+>|./g) ?? []) {
       if (code === " ") {
-        x += 3;
+        x += this.face ? 4 : 3;
         previous = 255;
         continue;
       }
@@ -296,7 +297,8 @@ export class Panel {
       }
   }
   dimText() {
-    for (const letter of this.picture.letters) letter.shown = 0x292929;
+    // Each channel holds a doubled 5-bit value. Keep the hue of stat changes.
+    for (const letter of this.picture.letters) letter.shown = ((letter.shown * 3) >>> 2) & 0x3e3e3e;
   }
   cursor(x: number, y: number, inactive = false) {
     for (const d of this.#arrow) this.dot(x + d.x, y + d.y - 3, inactive ? 0x222222 : d.colour);
