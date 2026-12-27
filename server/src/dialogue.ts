@@ -1,7 +1,8 @@
 import { kerning, readFont } from "@dqix/rom/glyph";
 import { BREAK, type Dialogue, type Page, type Prompt, SILENT, SPACE } from "@dqix/wire/dialogue";
-import type { ActionReply, DialogueAction } from "@dqix/wire/messages";
+import type { ActionReply, MenuAnswer } from "@dqix/wire/messages";
 import type { Console, Input, Program } from "./console.ts";
+import { readList } from "./lists.ts";
 import { readVitals } from "./vitals.ts";
 
 const fonts = new WeakMap<Program, ReturnType<typeof metrics>>();
@@ -296,11 +297,13 @@ function read(c: Console, frame: number, revision: (page: number) => string): Di
   }
 }
 
-function same(a: DialogueAction, b: DialogueAction) {
+function same(a: MenuAnswer, b: MenuAnswer) {
   return (
     a.type === b.type &&
     a.revision === b.revision &&
-    (a.type === "advance" || (b.type === "choose" && a.option === b.option))
+    (a.type === "advance" ||
+      (a.type === "pick" && b.type === "pick" && a.row === b.row) ||
+      (a.type === "choose" && b.type === "choose" && a.option === b.option))
   );
 }
 
@@ -308,7 +311,15 @@ function same(a: DialogueAction, b: DialogueAction) {
  * every input and acknowledge only after the solo or group transaction. */
 export class Conversation {
   private current: Dialogue | undefined;
-  private pending: DialogueAction | undefined;
+  private active: ReturnType<typeof readList>;
+  private scope = crypto.randomUUID();
+  private listConsole: Console | undefined;
+  private visiting = false;
+  private attempts = 0;
+  get list() {
+    return this.active?.list;
+  }
+  private pending: MenuAnswer | undefined;
   private key = "";
   private owner = "";
   private console: Console | undefined;
@@ -316,6 +327,18 @@ export class Conversation {
   constructor(private hero: string) {}
 
   show(c: Console, frame: number) {
+    const speech = this.speech(c, frame);
+    if (c !== this.listConsole || !!c.receiveParty !== this.visiting) {
+      this.scope = crypto.randomUUID();
+      this.listConsole = c;
+      this.visiting = !!c.receiveParty;
+    }
+    const previous = this.active;
+    this.active = speech?.prompt ? undefined : readList(c, this.scope);
+    if (previous && !this.active) this.scope = crypto.randomUUID();
+    return speech;
+  }
+  private speech(c: Console, frame: number) {
     const w = c.view.getUint32(0x0210781c, true);
     if (w < 0x02000000 || w + 0x1e30 > 0x02400000 || !c.view.getUint32(w + 0x998, true)) {
       this.key = "";
@@ -354,17 +377,31 @@ export class Conversation {
     this.current = read(c, frame, (page) => `${this.owner}-${page}`);
     return this.current;
   }
-  submit(c: Console, action: DialogueAction): ActionReply | undefined {
+  submit(c: Console, action: MenuAnswer): ActionReply | undefined {
     const reply = { type: "actionReply", id: action.id } as const;
     if (c.answer?.id === action.id) return same(c.answer, action) ? reply : { ...reply, reason: "invalid" };
     if (this.pending)
       return this.pending.id === action.id && same(this.pending, action)
         ? undefined
         : { ...reply, reason: "stale" };
-    if (!this.command(c, action)) return { ...reply, reason: "stale" };
+    this.attempts = 0;
+    if ((action.type === "pick" && !this.list?.pick) || !this.command(c, action))
+      return { ...reply, reason: "stale" };
     this.pending = action;
   }
-  private command(c: Console, a: DialogueAction) {
+  private command(c: Console, a: MenuAnswer) {
+    if (a.type === "pick") {
+      const list = this.list;
+      if (
+        c === this.listConsole &&
+        this.visiting === !!c.receiveParty &&
+        list?.revision === a.revision &&
+        list.rows[a.row] &&
+        this.attempts < 8
+      )
+        return this.active?.generation;
+      return;
+    }
     const d = this.current;
     if (
       c !== this.console ||
@@ -380,8 +417,18 @@ export class Conversation {
     const i = d.prompt.options.findIndex((o) => o.id === a.option);
     if (i >= 0) return i + 4;
   }
-  input(c: Console, keys: Input): Input {
+  input(c: Console, keys: Input, idle = true): Input {
     const action = this.pending;
+    if (action?.type === "pick") {
+      // Let the game apply the queued moves first, including its skip
+      // rules and side effects. Never substitute A on another row.
+      if (!idle) return keys;
+      const revision = this.command(c, action);
+      this.attempts++;
+      if (revision && this.active?.list.cursor === action.row && this.list?.pick)
+        return { buttons: 0, pick: { action, revision, index: this.active.index } };
+      return { buttons: 0 };
+    }
     if (action && c.answer?.id !== action.id && this.current?.waiting) {
       const command = this.command(c, action);
       if (command) return { buttons: 0, dialogue: { page: c.messagePage, command, action } };

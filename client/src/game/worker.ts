@@ -11,7 +11,7 @@ import type {
   ClientMessage,
   CreateHero,
   CreationScreen,
-  DialogueAction,
+  MenuAnswer,
   Opening,
 } from "@dqix/wire/messages";
 import type { SocialAction, SocialEvent } from "@dqix/wire/social";
@@ -27,6 +27,7 @@ import { loadFonts } from "../render/typefaces.ts";
 import { Creator } from "./creation.ts";
 import { DialoguePlayer, HeldButtons } from "./dialogue.ts";
 import { Clock, DrawRate } from "./draw-rate.ts";
+import { ListCursor } from "./list.ts";
 import { FieldMenu, panelTap } from "./menu.ts";
 import { treasureLine } from "./treasure.ts";
 import { FieldWalk } from "./walk.ts";
@@ -48,7 +49,7 @@ export type FromPage =
       sound: MessagePort;
       isPhone: boolean;
       pending: CreateHero | undefined;
-      answers: DialogueAction[];
+      answers: MenuAnswer[];
     }
   | { type: "display"; classic: boolean; touch: boolean; saver: boolean }
   | { type: "size"; width: number; height: number }
@@ -89,7 +90,7 @@ const page = globalThis as unknown as {
     message:
       | ToPage
       | { type: "pending"; action: CreateHero | null }
-      | { type: "answers"; actions: DialogueAction[] },
+      | { type: "answers"; actions: MenuAnswer[] },
   ): void;
   onmessage: unknown;
 };
@@ -140,6 +141,7 @@ class Game {
   readonly #clock = new Clock();
   readonly #dialogue: DialoguePlayer;
   readonly #buttons = new HeldButtons();
+  readonly #list = new ListCursor(this.#buttons);
   readonly #walk: FieldWalk;
   readonly #menu = new FieldMenu();
   #creator: Creator | undefined;
@@ -242,6 +244,7 @@ class Game {
         return;
       }
       if (event.type === "actionReply") {
+        this.#list.reply(event);
         if (this.#dialogue.reply(event) || pending?.id !== event.id) return;
         page.postMessage({ type: "pending", action: null });
         pending = undefined;
@@ -295,7 +298,8 @@ class Game {
     ({ buttons, point } = this.#buttons.change(buttons, point));
     if (this.#creator) return this.#creator.input(buttons, point && this.#renderer.pen(point));
     const now = performance.now();
-    if (this.#dialogue.input(buttons, point && this.#renderer.pen(point), now)) {
+    const touch = point && this.#renderer.pen(point);
+    if (this.#dialogue.input(buttons, touch, now)) {
       if (this.#buttons.pressed) this.#submit(0);
       if (this.#dialogue.tick(now)) {
         this.#renderer.speech = this.#dialogue.speech;
@@ -308,6 +312,17 @@ class Game {
       if (this.#buttons.pressed) this.#submit(0);
       return;
     }
+    const action = this.#list.input(buttons, this.#buttons.sent.number + 1, touch);
+    if (action === "block" || typeof action === "object") {
+      if (this.#buttons.pressed) this.#submit(0);
+      if (action !== "block" && !this.#dialogue.pick(action))
+        this.#list.reply({ type: "actionReply", id: action.id, reason: "stale" });
+      return;
+    }
+    if (action === "move") {
+      this.#renderer.listCursor = this.#list.cursor;
+      this.#renderer.draw();
+    }
     this.#submit(buttons, point);
   }
 
@@ -319,7 +334,10 @@ class Game {
     this.#unanswered.set(input.number, performance.now());
     this.send(input);
     const now = performance.now();
-    const menu = this.#menu.input(buttons, input.number, now, !!point);
+    const menu =
+      this.#list.active && !this.#menu.pending
+        ? undefined
+        : this.#menu.input(buttons, input.number, now, !!point);
     if (menu) {
       this.#showingMenuPreview = true;
       this.#renderer.draw(true, menu);
@@ -375,6 +393,8 @@ class Game {
       this.#dialogue.show(update.scene.dialogue, update.frame, now);
       this.#dialogue.tick(now);
       this.#renderer.speech = this.#dialogue.speech;
+      this.#list.show(update.scene.list, update.input, update.frame);
+      this.#renderer.listCursor = this.#list.cursor;
       this.#renderer.show(update);
       if (this.#renderer.classic || this.#dialogue.ownsInput) this.#walk.reset();
       else this.#walk.show(update, now);

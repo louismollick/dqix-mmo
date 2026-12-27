@@ -14,7 +14,7 @@ import { Rom } from "@dqix/rom/rom";
 import { Loader } from "@dqix/sound/load";
 import { ArtIndex } from "@dqix/wire/art";
 import type { Ghost } from "@dqix/wire/ghost";
-import type { DialogueAction } from "@dqix/wire/messages";
+import type { DialogueAction, MenuAnswer, PickRow } from "@dqix/wire/messages";
 import type { VideoWrites } from "@dqix/wire/stream";
 import { border, letter, smallLetter, WINDOW_TILES } from "@dqix/wire/tiles";
 import { readMap } from "./collection.ts";
@@ -96,6 +96,7 @@ type Exports = {
   memory: WebAssembly.Memory;
   __stack_pointer: WebAssembly.Global<"i32">;
   ds_functions: WebAssembly.Global<"i32">;
+  gList: WebAssembly.Global<"i32">;
   gInput: WebAssembly.Global<"i32">;
   gHost: WebAssembly.Global<"i32">;
   gSaveMemory: WebAssembly.Global<"i32">;
@@ -145,6 +146,7 @@ export const BUTTONS = {
 /** The buttons held (a sum of BUTTONS) and the pen on the lower screen. */
 export type Input = {
   buttons: number;
+  pick?: { action: PickRow; revision: number; index: number };
   dialogue?: { action: DialogueAction; page: number; command: number };
   week?: number;
   touch?: { x: number; y: number } | undefined;
@@ -642,7 +644,7 @@ export class Console {
 
   // Only one answer can be outstanding. The journal reproduces the receipt
   // on the tick the handler actually accepts it, including in a Visit.
-  answer: DialogueAction | undefined;
+  answer: MenuAnswer | undefined;
   get messagePage() {
     return this.view.getUint32(this.game.gInput.value + 36, true);
   }
@@ -665,6 +667,9 @@ export class Console {
     this.view.setUint32(at + 20, input.touch?.y ?? 0, true);
     this.view.setUint32(at + 32, input.dialogue?.command ?? Number(advanceDialogue), true);
     this.view.setUint32(at + 40, input.dialogue?.page ?? 0, true);
+    const list = this.game.gList.value;
+    this.view.setUint32(list + 32, input.pick?.revision ?? 0, true);
+    this.view.setInt32(list + 36, input.pick?.index ?? 0, true);
     this.sound.frame();
     this.view.setUint32(at + 24, this.sound.playing, true);
     let isNew = false;
@@ -677,6 +682,7 @@ export class Console {
       this.#enter(isNew);
       isNew = false;
     } while (this.#next !== "frame");
+    if (input.pick && !this.view.getUint32(list + 32, true)) this.answer = input.pick.action;
     if (input.dialogue && !this.view.getUint32(at + 32, true)) this.answer = input.dialogue.action;
     this.fieldStep = drawing === this.view.getUint32(this.game.gDrawnCount.value, true);
     this.models.prune();

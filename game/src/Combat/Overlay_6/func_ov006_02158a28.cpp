@@ -121,7 +121,8 @@ struct KrakPotMenu_ov006_02157a60 {
 extern "C" ARM unsigned char IsKrakPotConfirmPressed_ov006_02158a28(KrakPotMenu_ov006_02157a60* menu)
 {
     unsigned char isConfirmed = 0;
-    if (g_keyManager.TestKeysPressed(1))
+    extern bool PickLayoutList(short*);
+    if (g_keyManager.TestKeysPressed(1) || PickLayoutList(menu->pCursorTextId_44_))
         isConfirmed = 1;
     if ((menu->unknown_394_ & 2) && g_keyManager.TestKeysPressed(0x400))
         isConfirmed = 1;

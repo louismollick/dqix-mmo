@@ -374,6 +374,7 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
       "--export=__stack_pointer",
       "--export=gHost",
       "--export=gInput",
+      "--export=gList",
       "--export=gSaveMemory",
       "--export=gDrawn",
       "--export=gDrawnCount",

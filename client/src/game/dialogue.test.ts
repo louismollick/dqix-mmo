@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { Driver } from "@dqix/sound/driver";
 import type { SoundMessage } from "@dqix/sound/messages";
 import { BREAK, type Dialogue, SILENT, SPACE } from "@dqix/wire/dialogue";
-import { type DialogueAction, FRAME_MS } from "@dqix/wire/messages";
+import { FRAME_MS, type MenuAnswer } from "@dqix/wire/messages";
 import { DialoguePlayer, HeldButtons } from "./dialogue.ts";
 
 const first: Dialogue = {
@@ -16,8 +16,8 @@ const first: Dialogue = {
   limit: 6,
 };
 function setup() {
-  const actions: DialogueAction[] = [],
-    queue: DialogueAction[] = [];
+  const actions: MenuAnswer[] = [],
+    queue: MenuAnswer[] = [];
   const player = new DialoguePlayer(
     new Uint8Array(16),
     {

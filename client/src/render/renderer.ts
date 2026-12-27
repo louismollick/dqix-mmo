@@ -69,6 +69,7 @@ export class Renderer {
 
   private localText = false;
   speech: Speech | undefined;
+  listCursor: { second: boolean; x: number; y: number; to: number; toX: number } | undefined;
   private mapHero = 0;
   private mapOffset: { x: number; y: number } | undefined;
   private readonly fieldMap = new FieldMap();
@@ -257,8 +258,9 @@ export class Renderer {
 
     let main: Screen | undefined;
     if (uses("main") || plan.keepsWorld) {
-      if (this.main.cursor !== this.speech?.cursor) {
-        this.main.cursor = this.speech?.cursor;
+      const cursor = this.speech?.cursor ?? (this.listCursor?.second ? undefined : this.listCursor);
+      if (this.main.cursor !== cursor) {
+        this.main.cursor = cursor;
         this.main.draw();
       }
       let picture = preview ?? this.shown.main;
@@ -298,8 +300,14 @@ export class Renderer {
       if (plan.keepsWorld && !preview) this.keep(main);
     }
     if (!present) return;
-    if (uses("second") && this.shown.second === this.second.picture)
+    if (uses("second") && this.shown.second === this.second.picture) {
+      const cursor = this.listCursor?.second ? this.listCursor : undefined;
+      if (this.second.cursor !== cursor) {
+        this.second.cursor = cursor;
+        this.second.draw();
+      }
       this.second.prepareLetters(!!this.ink?.book);
+    }
     const second = uses("second")
       ? this.secondScreen.compose(this.shown.second, null, { scale, side: 0, isNarrow: false })
       : undefined;

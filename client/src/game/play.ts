@@ -1,14 +1,14 @@
 /** Starts a game on a canvas of the page. */
 import { startSound } from "@dqix/sound/output";
 import worklet from "@dqix/sound/worklet?worker&url";
-import type { CreateHero, DialogueAction, Opening } from "@dqix/wire/messages";
+import type { CreateHero, MenuAnswer, Opening } from "@dqix/wire/messages";
 import type { SocialAction } from "@dqix/wire/social";
 import { motion } from "./motion.ts";
 import type { FromPage, ToPage } from "./worker.ts";
 
 // Only a submitted action survives replacement of the connection worker.
 // A fresh game picture proves the server already advanced past creation.
-const answers = new Map<string, DialogueAction[]>();
+const answers = new Map<string, MenuAnswer[]>();
 const pending = new Map<string, CreateHero>();
 
 export function play(
@@ -23,7 +23,7 @@ export function play(
   worker.onmessage = ({
     data,
   }: MessageEvent<
-    ToPage | { type: "pending"; action: CreateHero | null } | { type: "answers"; actions: DialogueAction[] }
+    ToPage | { type: "pending"; action: CreateHero | null } | { type: "answers"; actions: MenuAnswer[] }
   >) => {
     if (data.type === "answers") {
       if (data.actions.length) answers.set(address, data.actions);

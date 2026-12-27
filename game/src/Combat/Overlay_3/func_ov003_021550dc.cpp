@@ -30,7 +30,8 @@ struct Struct_ov003_021550dc {
 // USA: IsAbbeyConfirmPressed_ov003_021550dc
 extern "C" ARM unsigned char IsAbbeyConfirmPressed_ov003_021550dc(Struct_ov003_021550dc* abbey) {
     unsigned char isConfirmed = 0;
-    if (g_keyManager.TestKeysPressed(0x401)) {
+    extern bool PickLayoutList(short*);
+    if (g_keyManager.TestKeysPressed(0x401) || PickLayoutList(abbey->pCursorTextId_8_)) {
         isConfirmed = 1;
     }
     if (abbey->pYesNoWindow_1c_ != NULL && IsYesNoWindowOpen_020e28dc(abbey->pYesNoWindow_1c_)) {

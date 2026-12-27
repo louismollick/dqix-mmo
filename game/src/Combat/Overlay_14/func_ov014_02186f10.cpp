@@ -9,7 +9,8 @@ extern "C" void OpenMenuLayoutWindow_020813ec(void* menuLayout, int windowId);
 extern "C" ARM int IsDefeatedMonsterListConfirmPressed_ov014_02186f10(char* defeatedMonsterList) {
     unsigned char isPressed = 0;
 
-    if (g_keyManager.TestKeysPressed(0x401)) {
+    extern bool PickLayoutList(short*);
+    if (g_keyManager.TestKeysPressed(0x401) || PickLayoutList(*(short**)(defeatedMonsterList + 0xd0))) {
         isPressed = 1;
     }
 

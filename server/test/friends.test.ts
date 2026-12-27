@@ -61,6 +61,7 @@ function world() {
           message.type === "createHero" ||
           message.type === "advance" ||
           message.type === "choose" ||
+          message.type === "pick" ||
           message.type === "invalidAction" ||
           message.type === "input" ||
           message.type === "heartbeat" ||

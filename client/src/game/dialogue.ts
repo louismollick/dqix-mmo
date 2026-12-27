@@ -1,7 +1,14 @@
 import { kerning } from "@dqix/rom/glyph";
 import type { SoundMessage } from "@dqix/sound/messages";
 import { BREAK, type Dialogue, type Page, SPACE } from "@dqix/wire/dialogue";
-import { type ActionReply, type ClientMessage, type DialogueAction, FRAME_MS } from "@dqix/wire/messages";
+import {
+  type ActionReply,
+  type ClientMessage,
+  type DialogueAction,
+  FRAME_MS,
+  type MenuAnswer,
+  type PickRow,
+} from "@dqix/wire/messages";
 import type { ShownLetter } from "../render/flat.ts";
 import type { GameFont } from "../render/fonts.ts";
 
@@ -14,6 +21,11 @@ const USED = PEN | 0xc0f; // everything but directions and shoulders
  * windows, but don't carry a confirm, cancel or tap back into the field. */
 export class HeldButtons {
   private raw = 0;
+  // Buttons (and the pen) that went down in the latest change.
+  edges = 0;
+  get tapped() {
+    return !!(this.edges & PEN);
+  }
   private blocked = 0;
   private captured = false;
 
@@ -34,6 +46,7 @@ export class HeldButtons {
   change(buttons: number, point?: Point) {
     const mask = buttons | (point ? PEN : 0);
     const pressed = mask & ~this.raw;
+    this.edges = pressed;
     this.raw = mask;
     this.blocked &= mask;
     if (this.captured) {
@@ -121,9 +134,9 @@ export class DialoguePlayer {
   constructor(
     table: Uint8Array,
     private font: GameFont,
-    private queue: DialogueAction[],
-    private save: (actions: DialogueAction[]) => void,
-    private send: (a: DialogueAction) => void,
+    private queue: MenuAnswer[],
+    private save: (actions: MenuAnswer[]) => void,
+    private send: (a: MenuAnswer) => void,
     private play: (messages: SoundMessage[]) => void,
   ) {
     this.kern = kerning(table);
@@ -186,6 +199,13 @@ export class DialoguePlayer {
     }
     this.flush();
   }
+  pick(action: PickRow) {
+    if (this.queue.length) return false;
+    this.queue.push(action);
+    this.save(this.queue);
+    this.flush();
+    return true;
+  }
   private flush() {
     const a = this.queue[0];
     if (!a || this.sent) return;
@@ -198,6 +218,10 @@ export class DialoguePlayer {
     if (!a || reply.id !== a.id) return false;
     this.sent = false;
     this.queue.shift();
+    if (a.type === "pick") {
+      this.save(this.queue);
+      return true;
+    }
     if (reply.reason) {
       this.queue.length = 0;
       this.answered = "";
