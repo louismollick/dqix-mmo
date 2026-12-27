@@ -46,7 +46,53 @@ type Tactic = (typeof tactics)[number];
 const rows = ["front", "back"] as const;
 type Row = (typeof rows)[number];
 
+function restriction(mask: number) {
+  if (mask & 0x100) return "heroOnly";
+  if (mask & 0x80) return "gender";
+  if (mask & 0x10) return "revocations";
+  if (mask & 2) return "vocation";
+  if (mask & 1) return "skill";
+  return mask & 0x3ff ? "choice" : null;
+}
+
+function preview(c: Console, member: number, item: number) {
+  const at = c.game.field_preview(member, item);
+  if (!at) return null;
+  const half = (offset: number) => c.view.getInt16(at + offset, true);
+  const rate = (offset: number) => c.view.getFloat32(at + offset, true);
+  return {
+    attack: half(0),
+    defence: half(2),
+    deftness: half(4),
+    agility: half(6),
+    magicalMight: half(8),
+    magicalMending: half(10),
+    hp: half(12),
+    mp: half(14),
+    mpAbsorption: rate(16),
+    block: rate(20),
+    evasion: rate(24),
+    critical: rate(28),
+  };
+}
+
+// Do not leave preview calculations on the suspended game thread's stack.
+// Reserve the space above the ROM catalogue, outside the checkpoint ranges.
+function onMenuStack<T>({ game }: Console, run: () => T) {
+  const saved = game.__stack_pointer.value;
+  game.__stack_pointer.value = 0x04080000;
+  try {
+    return run();
+  } finally {
+    game.__stack_pointer.value = saved;
+  }
+}
+
 export function readMenu(c: Console) {
+  return onMenuStack(c, () => snapshot(c));
+}
+
+function snapshot(c: Console) {
   const access = c.game.field_menu();
   if (!access) return null;
   const vitals = readVitals(c);
@@ -86,11 +132,19 @@ export function readMenu(c: Console) {
       },
       experience: word(at + 0x138 + 4 * member.vocation),
       statusFlags: word(word(actor + 0x130)),
-      equipment: categories.map((slot) => ({ slot, item: half(at + 0x488 + 2 * slots[slot]) })),
+      equipment: categories.map((slot) => {
+        const item = half(at + 0x488 + 2 * slots[slot]);
+        return {
+          slot,
+          item: item < 0 ? null : item,
+          cursed: item >= 0 && !!(c.game.field_restrictions(member.id, item) & 0x400),
+        };
+      }),
       tactic: member.hero ? null : (tactics.find((id) => id === word(at + 0x94c)) ?? null),
       row: position ? rows[1] : rows[0],
     });
   }
+  const owners = members.filter((member) => member.selectable);
   return {
     gold: word(party + 0xf6c),
     members,
@@ -103,7 +157,23 @@ export function readMenu(c: Console) {
         word(wardrobe + 0xbd0 + category * 4),
         word(wardrobe + 0xbf0 + category * 4),
         half(wardrobe + 0xc10 + category * 2),
-      ),
+      ).map(({ item, count }) => {
+        let cursed = false;
+        const choices = owners.map(({ id, equipment }) => {
+          const mask = c.game.field_restrictions(id, item);
+          cursed = !!(mask & 0x400);
+          const current = equipment[category];
+          const refusal: MenuRefusal | null =
+            restriction(mask) ?? (current?.cursed ? "cursed" : current?.item === item ? "unchanged" : null);
+          return { member: id, refusal, preview: refusal ? null : preview(c, id, item) };
+        });
+        return {
+          item,
+          count,
+          cursed,
+          choices,
+        };
+      }),
     })),
     tactics: tactics.map((id) => ({ id, gameString: 0x109c + id })),
     rows,
@@ -115,19 +185,55 @@ export function readMenu(c: Console) {
 
 export type Menu = NonNullable<ReturnType<typeof readMenu>>;
 export type MenuAction =
+  | { kind: "equip"; member: number; slot: Slot; item: number }
+  | { kind: "unequip"; member: number; slot: Slot }
   | { kind: "setTactics"; member: number; tactic: Tactic }
   | { kind: "setLineup"; member: number; row: Row };
 
-export type MenuRefusal = "closed" | "member" | "hero" | "choice" | "unchanged";
+export type MenuRefusal =
+  | NonNullable<ReturnType<typeof restriction>>
+  | "cursed"
+  | "full"
+  | "closed"
+  | "member"
+  | "hero"
+  | "choice"
+  | "unchanged";
 
 // Synchronous at a field boundary. In a Visit the caller owns the group
 // checkpoint and must advance and commit all seats together.
 export function applyMenu(c: Console, action: MenuAction): MenuRefusal | null {
-  const menu = readMenu(c);
+  return onMenuStack(c, () => apply(c, action));
+}
+
+function apply(c: Console, action: MenuAction): MenuRefusal | null {
+  const menu = snapshot(c);
   if (!menu) return "closed";
   const member = menu.members.find((m) => m.id === action.member);
   if (!member?.selectable) return "member";
   switch (action.kind) {
+    case "equip":
+    case "unequip": {
+      const current = member.equipment.find((piece) => piece.slot === action.slot);
+      if (!current) return "choice";
+      const category = categories.indexOf(current.slot);
+      if (action.kind === "equip") {
+        const stack = menu.wardrobe[category]?.stacks.find((s) => s.item === action.item);
+        const choice = stack?.choices.find((candidate) => candidate.member === member.id);
+        if (!choice) return "choice";
+        if (choice.refusal) return choice.refusal;
+      } else {
+        if (current.cursed) return "cursed";
+        if (current.item === null) return "unchanged";
+      }
+      const result = c.game.field_equip(
+        member.id,
+        slots[current.slot],
+        category,
+        action.kind === "equip" ? action.item : -1,
+      );
+      return result === 1 ? null : result === -1 ? "full" : "choice";
+    }
     case "setTactics":
       if (member.hero) return "hero";
       if (!tactics.includes(action.tactic)) return "choice";

@@ -161,3 +161,172 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     expect(menu(guest).members.find((m) => m.hero)?.row).toBe(action.row);
   },
 );
+
+function equipmentRoute(member: number, row: number, cell: number, single = false) {
+  const repeat = (key: number, count: number) => Array<number>(count).fill(key);
+  // One extra wait for each overlay transition. Confirming the current
+  // piece twice takes it off. Down enters the four-column equipment grid.
+  return [
+    x,
+    down,
+    a,
+    0,
+    ...(single ? [] : [...repeat(down, member), a, 0]),
+    ...repeat(down, row),
+    a,
+    ...(cell < 0 ? [] : [...repeat(down, 1 + Math.floor(cell / 4)), ...repeat(right, cell % 4)]),
+    a,
+    a,
+    b,
+    b,
+    b,
+    b,
+    0,
+  ];
+}
+
+test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
+  "every equipment slot matches the original grid, preview and save",
+  () => {
+    const start = field(loadProgram(DQIX_ROM, ""), DQIX_BASE_SAVE);
+    const initial = menu(start);
+    const rows = ["weapon", "shield", "head", "torso", "arms", "legs", "feet", "accessory"];
+    for (const [row, slot] of rows.entries()) {
+      const group = initial.wardrobe.find((g) => g.slot === slot);
+      if (!group) throw Error("Missing equipment tab");
+      for (const member of row === 0 ? [0, 1] : [0]) {
+        const owner = initial.members[member];
+        if (!owner) throw Error("Missing party member");
+        const first = group.stacks.findIndex(
+          (s) => !s.cursed && s.choices.some((c) => c.member === owner.id && c.preview),
+        );
+        expect(first).toBeGreaterThanOrEqual(0);
+        expect(first).toBeLessThan(16);
+        for (const cell of [-1, first]) {
+          const c = start.copy();
+          const native = start.copy();
+          const stack = group.stacks[cell];
+          const action: MenuAction = stack
+            ? { kind: "equip", member: owner.id, slot: group.slot, item: stack.item }
+            : { kind: "unequip", member: owner.id, slot: group.slot };
+          expect(applyMenu(c, action)).toBeNull();
+          const after = menu(c).members[member];
+          expect(after?.equipment.find((p) => p.slot === slot)?.item).toBe(stack?.item ?? null);
+          const estimate = stack?.choices.find((candidate) => candidate.member === owner.id)?.preview;
+          if (estimate) {
+            expect(after?.total.attack).toBe(estimate.attack);
+            expect(after?.total.defence).toBe(estimate.defence);
+            expect(after?.hpMax).toBe(estimate.hp);
+            expect(after?.mpMax).toBe(estimate.mp);
+          }
+          keys(equipmentRoute(member, row, cell), (buttons) => {
+            native.frame({ buttons });
+            c.frame({ buttons: 0 });
+          });
+          sameProgress(c, native);
+        }
+      }
+    }
+  },
+  60000,
+);
+
+test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
+  "a refused piece, a held item and a stale choice preserve the party",
+  () => {
+    const c = field(loadProgram(DQIX_ROM, ""), DQIX_BASE_SAVE);
+    const native = c.copy();
+    const initial = menu(c);
+    const hero = initial.members[0];
+    const head = initial.wardrobe.find((w) => w.slot === "head");
+    const piece = head?.stacks[0];
+    const held = hero?.held[0];
+    if (!hero || !piece || !held) throw Error("Expected a restricted piece and an item in hand");
+    const action = { kind: "equip", member: hero.id, slot: "head", item: piece.item } as const;
+    expect(applyMenu(c, action)).toBe("vocation");
+    expect(applyMenu(c, { ...action, item: held.item })).toBe("choice");
+    expect(applyMenu(c, { ...action, item: piece.item + 2 ** 32 })).toBe("choice");
+    keys([...equipmentRoute(0, 2, 0), b, b, 0], (buttons) => {
+      native.frame({ buttons });
+      c.frame({ buttons: 0 });
+    });
+    expect(menu(c)).toEqual(initial);
+    sameProgress(c, native);
+  },
+);
+
+test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
+  "guest equipment reaches both seats and survives a whole Visit restore",
+  () => {
+    const program = loadProgram(DQIX_ROM, "");
+    const host = field(program, join(DQIX_PARTY_SAVES, "f0.sav"));
+    const guest = field(program, join(DQIX_PARTY_SAVES, "f1.sav"));
+    const group = new Party(host);
+    const slot = group.join(guest);
+    for (let i = 0; i < 500; i++) group.frame([]);
+    const native = Party.restore(program, group.checkpoint());
+    const stateBefore = guest.state();
+    const weapon = menu(guest).wardrobe.find((g) => g.slot === "weapon")?.stacks[0];
+    if (!weapon) throw Error("Missing guest weapon");
+    expect(Buffer.compare(stateBefore, guest.state())).toBe(0);
+    const action = { kind: "equip", member: slot, slot: "weapon", item: weapon.item } as const;
+    expect(applyMenu(host, action)).toBe("member");
+    expect(applyMenu(guest, action)).toBeNull();
+    const resumed = Party.restore(program, group.checkpoint());
+    keys(equipmentRoute(0, 0, 0, true), (buttons) => {
+      native.frame([{ buttons: 0 }, { buttons }]);
+      group.frame([]);
+      resumed.frame([]);
+    });
+    for (const [id, c] of group.players) {
+      const original = native.players.get(id);
+      const restored = resumed.players.get(id);
+      if (!original || !restored) throw Error("Missing player");
+      expect(Buffer.compare(c.state(), restored.state())).toBe(0);
+      const after = menu(c);
+      expect(after.members.find((m) => m.id === slot)?.equipment.find((p) => p.slot === "weapon")?.item).toBe(
+        weapon.item,
+      );
+      expect(after).toEqual(menu(original));
+    }
+    const original = native.players.get(slot);
+    if (!original) throw Error("Missing guest");
+    native.leave(slot);
+    group.leave(slot);
+    keys([0, 0, 0], (buttons) => {
+      guest.frame({ buttons });
+      original.frame({ buttons });
+    });
+    sameProgress(guest, original);
+  },
+  30000,
+);
+
+test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)("a cursed piece locks its slot after equipping", () => {
+  const c = field(loadProgram(DQIX_ROM, ""), DQIX_BASE_SAVE);
+  const native = c.copy();
+  const initial = menu(c);
+  const owner = initial.members[2];
+  const head = initial.wardrobe.find((w) => w.slot === "head");
+  if (!owner || !head) throw Error("Missing companion or equipment");
+  const cell = head.stacks.findIndex(
+    (s) => s.cursed && s.choices.some((v) => v.member === owner.id && v.preview),
+  );
+  const piece = head.stacks[cell];
+  if (!piece || cell >= 16) throw Error("Expected an eligible cursed piece on the first page");
+  for (const takeOff of [false, true]) {
+    const member = owner.id;
+    const refusal = takeOff
+      ? applyMenu(c, { kind: "unequip", member, slot: "head" })
+      : applyMenu(c, { kind: "equip", member, slot: "head", item: piece.item });
+    expect(refusal).toBe(takeOff ? "cursed" : null);
+    const route = equipmentRoute(2, 2, takeOff ? -1 : cell);
+    // Acknowledge the curse and the refusal before closing.
+    route.splice(route.indexOf(b), 0, a, 0, a, 0, b, b);
+    keys(route, (buttons) => {
+      native.frame({ buttons });
+      c.frame({ buttons: 0 });
+    });
+    sameProgress(c, native);
+  }
+});

@@ -399,6 +399,9 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
       "--export=party_record",
       "--export=field_menu",
       "--export=field_tactics",
+      "--export=field_restrictions",
+      "--export=field_preview",
+      "--export=field_equip",
       ...(DEBUG ? ["--export-all"] : []), // so a test can call any function
       ...rewriteTargets(CHECKED).map((f) => `--export=${f}`),
       `@${rsp}`,

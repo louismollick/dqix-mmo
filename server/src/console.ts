@@ -11,6 +11,7 @@ import { faces, GLYPH_SIZE, glyphOrigin, glyphTextures, ROWS, readFont, SMALL_GL
 import { LOADED_PALETTES, MENU_INKS, PALETTE_ORIGIN, SPRITE_TEXT } from "@dqix/rom/palettes";
 import { type Module, readProgram } from "@dqix/rom/program";
 import { Rom } from "@dqix/rom/rom";
+import { unfold } from "@dqix/rom/unfold";
 import { Loader } from "@dqix/sound/load";
 import { ArtIndex } from "@dqix/wire/art";
 import type { Ghost } from "@dqix/wire/ghost";
@@ -118,6 +119,9 @@ type Exports = {
   party_suspend(pending: number, owner: number): void;
   party_record(): number;
   field_menu(): number;
+  field_restrictions(member: number, item: number): number;
+  field_preview(member: number, item: number): number;
+  field_equip(member: number, slot: number, category: number, item: number): number;
   field_tactics(member: number, tactic: number): void;
   party_progress(): number;
   party_progress_current(): number;
@@ -278,6 +282,18 @@ export class Console {
               this.#week ?? shopWeek(Number(this.view.getBigUint64(this.game.gInput.value, true)) * 1000),
             );
           this.view.setUint8(block + 0x10c, this.view.getUint8(block + 0x10c) | 0x20);
+        },
+        host_field_items: (to: number, capacity: number, language: number, slots: number) => {
+          // Archive order by firmware language in the USA ROM.
+          const index = [0, 1, 4, 2, 3][language - 1];
+          const overlay = program.modules.find((m) => m.name === "ov005");
+          if (index === undefined || !overlay) return 0;
+          const file = unfold(program.rom.file("data/prm/itemdt.gp2"))[index]?.()[0];
+          if (!file || file.length > capacity) return 0;
+          const at = 0x0215cc0c - overlay.base;
+          this.memory.set(overlay.bytes.subarray(at, at + 8), slots);
+          this.memory.set(file, to);
+          return file.length;
         },
         host_party: (to: number) => this.receiveParty?.(to) ?? 0,
         host_read_rom: (offset: number, to: number, length: number) => {
