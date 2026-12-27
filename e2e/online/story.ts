@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { FRAME_MS } from "../../packages/wire/src/messages.ts";
-import { BUTTONS, type Console } from "../../server/src/console.ts";
+import { BUTTONS, type Console, type Input } from "../../server/src/console.ts";
 import { Conversation } from "../../server/src/dialogue.ts";
 import { event } from "../../server/src/scene.ts";
 import { readVitals } from "../../server/src/vitals.ts";
@@ -14,6 +14,7 @@ import { field, Session } from "./session.ts";
 
 const { a, b, x, up, down, left, right } = BUTTONS;
 const directions = [up, down, left, right, up | left, up | right, down | left, down | right];
+const arrival = (rtt: number) => Math.max(0, Math.ceil(rtt / 2 / FRAME_MS) - 1);
 const place = (c: Console) => c.view.getUint16(0x020fb3f0, true);
 function wait(c: Console, n: number, buttons = 0) {
   for (let i = 0; i < n; i++) c.frame({ buttons });
@@ -22,9 +23,14 @@ function wait(c: Console, n: number, buttons = 0) {
 type Route = { keys: number[]; pause: number };
 type Start = { state: Uint8Array; id: number };
 
+function sceneId(c: Console) {
+  const id = c.memory[0x01ffd364] === 1 && event(c);
+  return id === 0xffff ? 0 : id;
+}
+
 // Probe with ordinary controls, never a warp. Try the recorded walk and
 // eight straight approaches. Take the nearest result in input ticks.
-function find(c: Console, movie: number[]) {
+function find(c: Console, movie: Input[]) {
   const map = place(c),
     initial = c.state();
   const routes: { talk?: Route; exit?: Route; walk?: Route; scene?: Start; battle?: Start } = {};
@@ -47,8 +53,8 @@ function find(c: Console, movie: number[]) {
         return;
       }
       if (readVitals(c, true)?.battle) continue;
-      const script = c.memory[0x01ffd364] === 1 && event(c);
-      if (script && script !== 0xffff && !routes.scene) routes.scene = { state: c.state(), id: script };
+      const script = sceneId(c);
+      if (script && !routes.scene) routes.scene = { state: c.state(), id: script };
       const next = reader.show(c, i)?.waiting
         ? "talk"
         : c.game.party_field_ready() && place(c) !== map
@@ -70,7 +76,8 @@ function find(c: Console, movie: number[]) {
   const path = [];
   for (let i = 0; i < movie.length; i += 2) {
     const mask =
-      ((movie[i] ?? 0) & (up | down | left | right)) | (((movie[i] ?? 0) | (movie[i + 1] ?? 0)) & a);
+      ((movie[i]?.buttons ?? 0) & (up | down | left | right)) |
+      (((movie[i]?.buttons ?? 0) | (movie[i + 1]?.buttons ?? 0)) & a);
     path.push(mask, mask);
   }
   tryPath(path);
@@ -91,7 +98,7 @@ async function play(c: Console, route: Route | undefined, rtt: number) {
       wait(raw, 3, b);
       wait(raw, 70);
     } else {
-      wait(raw, Math.max(0, Math.ceil(rtt / 2 / FRAME_MS) - 1));
+      wait(raw, arrival(rtt));
       let held = 0;
       for (const buttons of route.keys) {
         if (buttons !== held) await s.input(buttons);
@@ -101,14 +108,14 @@ async function play(c: Console, route: Route | undefined, rtt: number) {
       }
       if (held) await s.input(0);
       wait(raw, route.pause + 40);
-      await s.run(route.pause + 40 + Math.max(0, Math.ceil(rtt / 2 / FRAME_MS) - 1));
+      await s.run(route.pause + 40 + arrival(rtt));
     }
     s.check();
     compareProgress(raw, s.c);
     assert.deepEqual(decision(raw), decision(s.c), "Different prompt");
     const result = place(s.c);
     if (route && decision(raw).waiting) assert(s.screen?.dialogue, "Missing dialogue");
-    for (let i = 0; i < 16 && (!s.ready || s.screen?.dialogue); i++) {
+    for (let i = 0; i < 80 && (!s.ready || s.screen?.dialogue); i++) {
       await s.tap(b, 3, 75);
       wait(raw, 3, b);
       wait(raw, 75);
@@ -119,6 +126,65 @@ async function play(c: Console, route: Route | undefined, rtt: number) {
     return result;
   } catch (error) {
     throw Error(`${error} ${s.status}`);
+  } finally {
+    s.game?.db.close();
+  }
+}
+
+// The library contains portable field saves, not live scripts or battles.
+// Resume the recorded walk and sample the events actually reached. A movie
+// input can miss after a Quick Save, so never infer coverage from its index.
+function* encounters(c: Console, movie: Input[], starts: { scene?: Start; battle?: Start }) {
+  const seen = new Set<number>();
+  for (const input of movie) {
+    c.frame(input);
+    if (c.game.battle_prompt()) {
+      starts.battle = { state: c.state(), id: place(c) };
+      break;
+    }
+    const id = sceneId(c);
+    if (id && !seen.has(id)) {
+      seen.add(id);
+      yield { state: c.state(), id };
+    }
+  }
+  if (starts.scene && !seen.has(starts.scene.id)) yield starts.scene;
+}
+
+// In a long scene X may legitimately stay locked. Check the same interval
+// of original playback, and press A if the script stops at a message.
+async function scene(c: Console, rtt: number) {
+  const s = new Session();
+  try {
+    await s.start(c, () => rtt / 2);
+    const raw = c.copy();
+    wait(raw, s.ticks);
+    for (let i = 0; i < 240; i += 20) {
+      if (decision(raw).waiting || raw.game.battle_prompt()) break;
+      wait(raw, 20);
+      await s.run(20);
+    }
+    function compare() {
+      compareProgress(raw, s.c);
+      assert.equal(sceneId(s.c), sceneId(raw), "Different event");
+      assert.deepEqual(decision(raw), decision(s.c), "Different prompt");
+      assert(s.screen, "Missing scene");
+    }
+    compare();
+    if (decision(raw).waiting) {
+      await s.run(24);
+      wait(raw, 24);
+      if (decision(raw).waiting && !raw.game.battle_prompt()) {
+        const delay = arrival(rtt);
+        wait(raw, delay);
+        wait(raw, 3, a);
+        wait(raw, 96);
+        await s.tap(a, 3, 96 + delay);
+        compare();
+      }
+    }
+    if (s.ready && !s.screen?.dialogue) await checkField(s);
+    else s.check();
   } finally {
     s.game?.db.close();
   }
@@ -136,27 +202,25 @@ export async function story(
   const [index = -1, count = 0] = part.split("/").map(Number);
   if (!Number.isInteger(index) || !Number.isInteger(count) || index < 0 || index >= count)
     throw Error("Use --part 0/4 through 3/4 for four processes");
-  const files = readdirSync(dir)
+  const all = readdirSync(dir)
     .filter((f) => /^\d{7}\.sav$/.test(f))
-    .sort()
-    .filter((f, i) => i % count === index && (!only || parseInt(f, 10) === Number(only)));
+    .sort();
+  const files = all.filter((f, i) => i % count === index && (!only || parseInt(f, 10) === Number(only)));
   if (!files.length) throw Error("No matching story saves");
-  const movie: number[] = [];
+  const movie: Input[] = [];
   for await (const input of referenceMovie(process.env.DQIX_MOVIE_INPUT ?? "")) {
-    movie.push(input.buttons);
-    if (movie.length >= parseInt(files.at(-1) ?? "", 10) + 360) break;
+    movie.push(input);
+    if (movie.length >= parseInt(files.at(-1) ?? "", 10) + 6000) break;
   }
-  let failures = 0;
+  const events = routeName === "events" || routeName === "battle" || routeName?.startsWith("scene-");
+  let failures = 0,
+    attempts = 0;
   for (const file of files) {
     const frame = parseInt(file, 10);
     const report: string[] = [];
     async function run(label: string, task: () => Promise<number>) {
-      const field = label !== "battle" && label !== "scene";
-      if (
-        routeName &&
-        !(routeName === "field" ? field : routeName === "events" ? !field : routeName === label)
-      )
-        return;
+      if (routeName && routeName !== "events" && routeName !== "field" && routeName !== label) return;
+      attempts++;
       try {
         report.push(`${label}=${await task()}`);
       } catch (error) {
@@ -167,25 +231,37 @@ export async function story(
     try {
       const c = field(join(dir, file));
       report.push(`map=${place(c)}`);
-      await run("menu", () => play(c, undefined, rtt));
-      for (const seed of [frame * 4, frame * 4 + 1])
-        await run(String(seed), async () => (await mash(c, seed, rtt, jitter)).ticks);
       const raw = c.copy();
-      wait(raw, 24 + Math.max(0, Math.ceil(rtt / 2 / FRAME_MS) - 1));
+      wait(raw, 24 + arrival(rtt));
       const routes = find(raw, movie.slice(frame, frame + 360));
-      for (const name of ["talk", "exit"] as const) {
-        const route = routes[name];
-        if (route) await run(name, () => play(c, route, rtt));
+      if (!events) {
+        await run("menu", () => play(c, undefined, rtt));
+        for (const seed of [frame * 4, frame * 4 + 1])
+          await run(String(seed), async () => (await mash(c, seed, rtt, jitter)).ticks);
+        for (const name of ["talk", "exit"] as const) {
+          const route = routes[name];
+          if (route) await run(name, () => play(c, route, rtt));
+        }
+        if (!routes.exit && routes.walk) await run("walk", () => play(c, routes.walk, rtt));
       }
-      if (!routes.exit && routes.walk) await run("walk", () => play(c, routes.walk, rtt));
-      for (const name of ["scene", "battle"] as const) {
-        const start = routes[name];
-        if (!start) continue;
-        await run(name, async () => {
-          raw.restore(start.state);
-          await mash(raw, frame * 4 + (name === "scene" ? 2 : 3), rtt, jitter);
-          return start.id;
-        });
+      if (!routeName || events) {
+        const next = Number.parseInt(all[all.indexOf(file) + 1] ?? "", 10) || movie.length;
+        const walk = movie.slice(frame, Math.min(next, frame + 6000));
+        for (const start of encounters(c, walk, routes)) {
+          await run(`scene-${start.id.toString(16)}`, async () => {
+            raw.restore(start.state);
+            const map = place(raw);
+            await scene(raw, rtt);
+            return map;
+          });
+        }
+        const battle = routes.battle;
+        if (battle)
+          await run("battle", async () => {
+            raw.restore(battle.state);
+            await mash(raw, frame * 4 + 3, rtt, jitter);
+            return battle.id;
+          });
       }
     } catch (error) {
       failures++;
@@ -194,6 +270,7 @@ export async function story(
     console.log(frame, report.join(" "));
     Bun.gc(true);
   }
-  console.log("saves", files.length, "failures", failures);
+  if (!attempts && !failures && routeName !== "events") throw Error("No matching story route");
+  console.log("saves", files.length, "attempts", attempts, "failures", failures);
   process.exitCode = Number(failures > 0);
 }
