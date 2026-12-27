@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Console, loadProgram, type Program } from "../src/console.ts";
+import { shownBy } from "../src/picture.ts";
 import { readDump } from "./harvest.ts";
 import { bootTime } from "./replay.ts";
 
@@ -230,6 +231,14 @@ test.skipIf(!DQIX_ROM || !DQIX_CARTRIDGE)(
         if (!row?.[2]) throw Error(route);
         const [, place, , fighting, , , , progress, x, y, z, , , gold] = row;
         const resources = word(state);
+        // The inn's last line stays on screen after typing ends. The original
+        // keeps the HP/MP panels tucked away until the message window closes.
+        if (route === "inn" && (i === 548 || i === 580)) {
+          const message = word(0x0210781c);
+          expect(word(message + 0x9a0)).toBe(0);
+          expect(word(message + 0x998)).toBe(Number(i === 548));
+          expect(!!shownBy(c, i).scene.vitals).toBe(i === 580);
+        }
         if (route === "menu" && (i === 409 || i === 509)) {
           // The cartridge shows the equipped weapon and its attack in both cursor modes.
           const menu = word(word(resources + 0x3708) + 0x1c);
