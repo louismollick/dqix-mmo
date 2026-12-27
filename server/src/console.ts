@@ -117,6 +117,8 @@ type Exports = {
   party_recap(advance: number): number;
   party_suspend(pending: number, owner: number): void;
   party_record(): number;
+  field_menu(): number;
+  field_tactics(member: number, tactic: number): void;
   party_progress(): number;
   party_progress_current(): number;
   party_progress_size(): number;
