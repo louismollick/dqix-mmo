@@ -199,7 +199,7 @@ async function observeCurves() {
   surface.height = 156;
   const ctx = surface.getContext("2d", { willReadFrequently: true });
   if (!ctx) throw Error("No pixels");
-  const frames: [at: number, dx: number, dy: number, head: number][] = [];
+  const frames: [at: number, dx: number, dy: number, head: number, stripX: number, stripY: number][] = [];
   const keys: [number, string, boolean][] = [];
   let previous: Uint8ClampedArray | undefined;
   const sample: VideoFrameRequestCallback = (_, { presentationTime }) => {
@@ -231,7 +231,28 @@ async function observeCurves() {
             dy = v;
           }
         }
-      frames.push([presentationTime, dx, dy, head]);
+      // A single walking monster can fill the middle strip. Sample
+      // both sides of the field too and limit the weight of outliers.
+      // Keep the original estimate alongside it for direct comparison.
+      let xShift = 0,
+        yShift = 0;
+      best = Infinity;
+      for (let v = -12; v <= 12; v++)
+        for (let u = -24; u <= 24; u++) {
+          const offset = (v * 768 + u) * 4;
+          let error = 0;
+          for (let y = 16; y < 104 && error < best; y += 8)
+            for (let x = 32; x < 736; x += 10) {
+              const i = (768 * y + x) * 4 + 1;
+              error += Math.min(16, Math.abs((previous[i] ?? 0) - (p[i - offset] ?? 0)));
+            }
+          if (error < best || (error === best && !u && !v)) {
+            best = error;
+            xShift = u;
+            yShift = v;
+          }
+        }
+      frames.push([presentationTime, xShift, yShift, head, dx, dy]);
     }
     previous = p;
   };
@@ -243,25 +264,29 @@ async function observeCurves() {
   return () => ({ frames, keys });
 }
 
-export async function curves(player: Player) {
+export async function curves(player: Player, buttons: boolean) {
   const { page } = player;
   const meter = await page.evaluateHandle(observeCurves);
   await page.waitForTimeout(300);
-  for (let i = 0; i < 20; i++) {
-    await player.hold(430, i % 2 ? "right" : "left");
-    await page.waitForTimeout(600);
+  if (!buttons) {
+    for (let i = 0; i < 20; i++) {
+      await player.hold(430, i % 2 ? "right" : "left");
+      await page.waitForTimeout(600);
+    }
+    for (let i = 0; i < 12; i++) await player.hold(370, i % 2 ? "right" : "left");
+    await page.waitForTimeout(700);
+    for (let i = 0; i < 6; i++) {
+      await player.hold(370, i % 2 ? "right" : "left", i % 2 ? "down" : "up");
+      await page.waitForTimeout(600);
+    }
   }
-  for (let i = 0; i < 12; i++) await player.hold(370, i % 2 ? "right" : "left");
-  await page.waitForTimeout(700);
-  for (let i = 0; i < 6; i++) {
-    await player.hold(370, i % 2 ? "right" : "left", i % 2 ? "down" : "up");
-    await page.waitForTimeout(600);
-  }
-  for (let i = 0; i < 6; i++) {
+  // Alternate left and right for each button separately, so a stance
+  // with shorter travel cannot gradually carry the route off course.
+  for (let i = 0; i < (buttons ? 40 : 6); i++) {
     const key = i % 2 ? "ArrowRight" : "ArrowLeft";
     await page.keyboard.down(key);
     await page.waitForTimeout(315);
-    await player.press(i % 2 ? "a" : "b", 135);
+    await player.press((buttons ? i % 4 >= 2 : i % 2) ? "a" : "b", 135);
     await page.keyboard.up(key);
     await page.waitForTimeout(600);
   }

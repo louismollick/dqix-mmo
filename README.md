@@ -109,6 +109,7 @@ bun e2e/performance.ts 40 160
 bun e2e/performance.ts 112 walk
 bun e2e/performance.ts 0 curves
 bun e2e/performance.ts 112 curves
+bun e2e/performance.ts 112 buttons
 bun e2e/performance.ts 112 refusal
 bun e2e/capacity.ts 4 600
 scripts/bench-load.sh crowd 20 120 --mixed
@@ -118,7 +119,7 @@ scripts/bench-load.sh --large crowd 100 7200 --mixed --ticks
 scripts/bench-load.sh crowd 20 7200 --mixed --ticks --validate
 ```
 
-The `walk` run measures scenery displacement in a strip of the presented Chromium canvas. It reports starts, the longest gap per open walk, braking, reversals, holds through the last moving picture, backward travel and pushes against the town gateposts. The `refusal` run replaces the direction with neutral input in the test socket. It measures how far the client went and the time from receipt to the last visible correction. The `curves` run records per-frame horizontal and vertical displacement and changes in the pixels over the Hero’s head during starts, releases, reversals, diagonals and A/B presses. Compare with the same run on loopback. Missing braking responses count as failures in the percentile and appear as null when they reach it. All three runs use a jitter profile at 112 ms (including rare 400 ms samples). Use 40 and 160 for fixed delays.
+The `walk` run measures scenery displacement in a strip of the presented Chromium canvas. It reports starts, the longest gap per open walk, braking, reversals, holds through the last moving picture, backward travel and pushes against the town gateposts. The `refusal` run replaces the direction with neutral input in the test socket. It measures how far the client went and the time from receipt to the last visible correction. The `curves` run records per-frame horizontal and vertical displacement and changes in the pixels over the Hero’s head during starts, releases, reversals, diagonals and A/B presses. The last two columns retain the narrow strip estimate for comparison when a moving actor obscures the ground. Compare with the same run on loopback. The `buttons` run repeats A and B twenty times each. Missing braking responses count as failures in the percentile and appear as null when they reach it. All four runs use a jitter profile at 112 ms (including rare 400 ms samples). Use 40 and 160 for fixed delays.
 
 The Chromium benchmark samples the game canvas during field play, walking, menus, a map change and a battle. One argument adds a fixed round-trip delay in milliseconds to game messages. Two values alternate every second while preserving message order. Compare starts that require a turn with starts facing the right way. The area around the Hero can change with a turn or the background. Read scenery motion, corrections and minimap changes separately. The wall probe samples at four-pixel intervals. Menu results separate the first opening from repeat openings, cursor changes and closing. A missed first attempt gives a null first opening time even when a retry succeeds. Check missed taps and corrections alongside latency. Capture adds overhead. Packet loss and physical display latency are outside this measurement.
 

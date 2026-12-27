@@ -5,7 +5,8 @@ import { observe } from "./observe.ts";
 import { curves, refusedWalk, walking, walkStats } from "./walking.ts";
 
 const refusal = Bun.argv[3] === "refusal";
-const curve = Bun.argv[3] === "curves";
+const actions = Bun.argv[3] === "buttons";
+const curve = actions || Bun.argv[3] === "curves";
 const walk = curve || refusal || Bun.argv[3] === "walk";
 const rtt = Number(Bun.argv[2] ?? 80);
 const maxRtt = walk ? rtt : Number(Bun.argv[3] ?? rtt);
@@ -18,7 +19,7 @@ if (
   Bun.argv.length > 4
 )
   throw new Error(
-    "Usage: bun e2e/performance.ts [round-trip ms 0-500] [higher round-trip ms up to 500 | walk | refusal | curves]",
+    "Usage: bun e2e/performance.ts [round-trip ms 0-500] [higher round-trip ms up to 500 | walk | refusal | curves | buttons]",
   );
 if (!DQIX_ROM || !DQIX_PARTY_SAVES) throw new Error("Set DQIX_ROM and DQIX_PARTY_SAVES");
 if (E2E_BROWSER !== "chromium") throw new Error("Use Chromium for the canvas benchmark");
@@ -135,7 +136,7 @@ async function run(save: "t0" | "f0") {
   await player.press("a");
   await player.press("a", 1500);
   if (curve) {
-    console.log(JSON.stringify({ save, rtt, ...(await curves(player)) }));
+    console.log(JSON.stringify({ save, rtt, ...(await curves(player, actions)) }));
     await page.context().close();
     return;
   }
