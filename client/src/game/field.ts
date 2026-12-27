@@ -164,6 +164,9 @@ export function fieldPicture(
     return { x: -offset.x, y: -offset.y, z: -offset.z };
   });
   const pixels = (v: number) => Math.trunc((v * (update.walk?.scale ?? 0)) / 16777216);
-  const map = { x: pixels(shown.x) - pixels(camera.x), y: pixels(shown.z) - pixels(camera.z) };
+  // The minimap marker follows the previous movement sample. On the
+  // tick between drawings the feet are one sample ahead of the camera.
+  const mark = update.walk?.pose[7] ? feet : camera;
+  const map = { x: pixels(shown.x) - pixels(mark.x), y: pixels(shown.z) - pixels(mark.z) };
   return { drawing, models: update.models, ghostOffsets, map };
 }

@@ -23,6 +23,7 @@ extern "C" {
     void ChoosePartyCommand(void*, int, int, int);
     int ChoosePanelCommand(void*, int);
     bool PanelNeedsCommand(void*);
+    int IsAnyPartyMemberCommandPending_ov000_0217fb98(void*);
     bool func_ov000_0217fd60(void*, int);
     int PanelSpellCost(void*, int);
     int PanelAbilityCost(void*, int, int*);
@@ -85,12 +86,28 @@ extern "C" int PlannedCoOp(void* menu, bool target) {
     return result;
 }
 
+// A submitted Fight has no selected panel, so only Back can escape if
+// the game still needs local input. Take that path after one second and
+// leave the reopened window to the original controls. A Visit waiting
+// for another console has no pending local panel.
+static constexpr int retryTicks = 30; // The battle menu updates every other frame.
+static int pendingTicks = -1;
+static bool nativeWindow;
+
+bool BattlePlanStalled(void* ui) {
+    return pendingTicks >= 0 && IsAnyPartyMemberCommandPending_ov000_0217fb98(ui)
+        && ++pendingTicks == retryTicks;
+}
+
 extern "C" void ResetBattleOffer() {
+    nativeWindow = pendingTicks == retryTicks;
+    pendingTicks = -1;
     offer.ui = nullptr;
     vote = -1;
 }
 
 static Byte* scene() {
+    if (nativeWindow) return nullptr;
     auto* s = BattleCommandScene();
     if (!s) return nullptr;
     auto* ui = s + 0x3760;
@@ -350,6 +367,7 @@ extern "C" bool battle_submit(unsigned generation, int flee, int a, int b, int c
             }
         }
         FinishPartyCommands(offer.ui);
+        pendingTicks = 0;
     }
     votingMenu = offer.ui;
     vote = flee ? -1 : joint;

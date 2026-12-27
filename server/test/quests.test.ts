@@ -1,9 +1,12 @@
 import { expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { Accounts, openDatabase } from "../src/accounts.ts";
 import { BUTTONS, Console, loadProgram } from "../src/console.ts";
+import { Game } from "../src/game.ts";
 import { hasQuickSave, SLOT } from "../src/save.ts";
 import { readVitals } from "../src/vitals.ts";
+import { checkActions } from "./action-replay.ts";
 import { bootTime } from "./replay.ts";
 
 const { DQIX_ROM, DQIX_QUESTS } = process.env;
@@ -38,23 +41,27 @@ function seed(c: Console, value: number) {
   }
 }
 
-function play(save: Buffer, run: Run) {
+function play(save: Buffer, run: Run, observe?: (c: Console, buttons: number) => void) {
   if (!program) throw Error("Missing quest fixtures");
   if (run.travel) travel(save.subarray(SLOT), run.travel);
   const c = new Console(program, { save, bootTime });
   for (let i = 0; i < 2400 && !c.game.party_ready(0); i++) c.frame({ buttons: i % 24 < 4 ? BUTTONS.a : 0 });
   expect(c.game.party_ready(0)).toBeTruthy();
   const writes = c.saveWrites;
+  function frame(buttons: number) {
+    observe?.(c, buttons);
+    c.frame({ buttons });
+  }
   for (const [step, value] of run.steps) {
     if (typeof step === "number") {
-      for (let i = 0; i < step; i++) c.frame({ buttons: value });
+      for (let i = 0; i < step; i++) frame(value);
     } else if (step === "seed") seed(c, value);
     else {
       for (let i = 0; ; i++) {
         const v = readVitals(c);
         if (v && (step === "command" ? v.battle && v.active >= 0 : !v.battle && c.game.party_ready(0))) break;
         if (i === 20000) throw Error(`Timed out waiting for ${step}`);
-        c.frame({ buttons: i % 45 < 5 ? value : 0 });
+        frame(i % 45 < 5 ? value : 0);
       }
     }
   }
@@ -119,3 +126,49 @@ for (const type of types) {
     120000,
   );
 }
+
+test.skipIf(!program)(
+  "quest buttons and Enhanced actions reach the same next prompt",
+  async () => {
+    if (!program || !DQIX_QUESTS) throw Error("Missing fixtures");
+    const db = openDatabase(":memory:");
+    try {
+      const accounts = new Accounts(db);
+      const hero = accounts.create(accounts.provision().id);
+      if (!hero) throw Error("Missing Hero");
+      const game = await Game.open(db, program, hero.id, null);
+      const replay = checkActions(game);
+      const all = process.env.DQIX_REPLAY_ACTIONS === "all";
+      for (const type of all ? types : ["item", "equipment", "nonlethal", "conditional-battle", "vocation"]) {
+        const dir = join(DQIX_QUESTS, type);
+        const { runs }: { runs: Run[] } = JSON.parse(readFileSync(join(dir, "route.json"), "utf8"));
+        let save = readFileSync(join(dir, "start.sav"));
+        // The second item leg visits a native list after leaving the shop.
+        const selected = all ? runs : runs.slice(0, type === "item" ? 2 : 1);
+        for (const [i, run] of selected.entries()) {
+          try {
+            save = play(save, run, replay.frame);
+            replay.finish();
+          } catch (cause) {
+            throw Error(`Quest ${type}, leg ${i + 1}`, { cause });
+          }
+        }
+      }
+      for (const kind of [
+        "pick",
+        "choose",
+        "advance",
+        "openMenu",
+        "closeMenu",
+        "equip",
+        "buy",
+        "leaveShop",
+        "submitTurn",
+      ] as const)
+        expect(replay.seen.has(kind), kind).toBeTrue();
+    } finally {
+      db.close();
+    }
+  },
+  120000,
+);

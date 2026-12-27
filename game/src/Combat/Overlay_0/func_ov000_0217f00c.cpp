@@ -6,9 +6,16 @@ unsigned char targetListPanelCount_441_;char unknown_442_[6];};
 struct Struct_ov000_021682ec_5 {char unknown_0_[0x6c];signed char unknown_6c_[4];char unknown_70_[4];signed char allyTargetIndices_74_[4],allyTargetCount_78_;char unknown_79_[0x9f];int cursorChange_118_;char unknown_11c_[0x60];int selectedMemberIndex_17c_;char unknown_180_[0x7d8];Struct_ov000_021700dc panels_958_[4];};
 struct TextWindowManager_0205d81c;extern "C" unsigned char* FindTextWindow_0205d81c(TextWindowManager_0205d81c*,int);struct Struct_ov000_02171640;extern "C" int CountPanelSpells_ov000_02171698(Struct_ov000_02171640*);struct Struct_ov000_02171968;extern "C" int CountPanelAbilities_ov000_021719c0(Struct_ov000_02171968*);extern "C" int GetMenuCursorItemCount_0205bafc(void*);extern "C" void SetTextWindowPageNumberShown_02050400(unsigned char*,int);extern "C" void func_ov000_0217f78c(void*);
 extern "C" {void RestartPartyCommandInput_ov000_0217fa60(void*);void ResetToPartyCommandMenu_ov000_02174c14(void*);void func_ov000_0217f304(void*,int,int,void*);int UpdatePartyMemberPanelMenu_ov000_021700dc(void*);void func_ov000_0217edd4(void*,signed char*,signed char*);void func_ov000_0217ee7c(signed char*,signed char*,signed char,int);void OpenPanelMenu_ov000_02176634(void*,void*,int,int,int);int func_ov000_0217c158(void*);void UpdateBattleMenuWindowText_ov000_02177038(void*,void*,int,int,int);}
+extern bool BattlePlanStalled(void*);
 // USA: UpdateSelectedMemberPanelMenu_ov000_0217f00c
 extern "C" ARM void UpdateSelectedMemberPanelMenu_ov000_0217f00c(Struct_ov000_021682ec_5* battleUI,int panelCount,int enemyTargetCount){
- if(battleUI->selectedMemberIndex_17c_<0){if(g_keyManager.TestKeysPressed(0x802)||g_touchInput.pressed_){RestartPartyCommandInput_ov000_0217fa60(battleUI);ResetToPartyCommandMenu_ov000_02174c14(battleUI);}return;}
+ if (battleUI->selectedMemberIndex_17c_ < 0) {
+    if (g_keyManager.TestKeysPressed(0x802) || g_touchInput.pressed_ || BattlePlanStalled(battleUI)) {
+        RestartPartyCommandInput_ov000_0217fa60(battleUI);
+        ResetToPartyCommandMenu_ov000_02174c14(battleUI);
+    }
+    return;
+ }
  for(int i=0;i<4;i++){
   Struct_ov000_021700dc* panel=&battleUI->panels_958_[battleUI->unknown_6c_[i]];if(battleUI->selectedMemberIndex_17c_!=panel->memberIndex_4c_)continue;
   unsigned char* textWindow;func_ov000_0217f304(battleUI,panelCount,enemyTargetCount,panel);int nextWindowId=UpdatePartyMemberPanelMenu_ov000_021700dc(panel);

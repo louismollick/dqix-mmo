@@ -1,10 +1,17 @@
 import { expect, test } from "bun:test";
 import { Rom } from "@dqix/rom/rom";
 import { ArtIndex, ArtReader } from "./art.ts";
-import { Writer } from "./bytes.ts";
+import { Reader, Writer } from "./bytes.ts";
 import { MODEL_CONFIG, validateDrawing } from "./commands.ts";
 import { PALETTES } from "./ghost.ts";
-import { Decoder, Encoder, type Shown } from "./stream.ts";
+import {
+  Decoder,
+  DRAWING_COUNT_OFFSET,
+  Encoder,
+  encodeLook,
+  type ModelDeltas,
+  type Shown,
+} from "./stream.ts";
 
 const blank = (): Shown => ({
   frame: 1,
@@ -36,10 +43,108 @@ test("drawing deltas keep signed limits, repeated commands and fresh pictures ex
 });
 
 test("reject oversized, truncated and invalid drawing changes", () => {
-  expect(() => decode(0, 0xffffffff, 0)).toThrow("Oversized drawing changes");
-  expect(() => decode(0, 3, 1)).toThrow("ends too early");
-  expect(() => decode(0, 2, 1)).toThrow("drawing run");
-  expect(() => decode(0, 2, 0x220)).toThrow("Truncated drawing command");
+  const changes = (count: number, ...words: number[]) => decode(0, count + DRAWING_COUNT_OFFSET, ...words);
+  expect(() => changes(0x40003)).toThrow("Oversized drawing changes");
+  expect(() => changes(2, 1)).toThrow("ends too early");
+  expect(() => changes(1, 1)).toThrow("drawing run");
+  expect(() => changes(1, 0x220)).toThrow("Truncated drawing command");
+  expect(() => decode(0, 1, 0)).toThrow("Missing pose baseline");
+});
+
+function model(camera: number, x: number) {
+  const drawing = new Uint32Array(51);
+  drawing[0] = MODEL_CONFIG;
+  drawing.fill(camera, 1, 29);
+  drawing[38] = 0xc19;
+  drawing[48] = x;
+  return drawing;
+}
+
+test("a lighting change falls back to drawing changes and the next pose uses the new drawing", () => {
+  const rom = new Rom(() => new Uint8Array(512));
+  const encoder = new Encoder(new ArtIndex(rom));
+  const decoder = new Decoder(new ArtReader(rom));
+  const view = blank();
+  view.drawing = model(1, 100);
+  const send = () => {
+    view.drawingNumber++;
+    const packet = encoder.encode(view, [], 0);
+    expect(decoder.decode(packet).drawing).toEqual(view.drawing);
+    const input = new Reader(packet);
+    input.number(); // frame
+    input.number(); // input
+    expect(input.number()).toBe(0); // end of display regions
+    return input.number();
+  };
+  expect(send()).toBeGreaterThan(1);
+  view.drawing[26] = 10;
+  expect(send()).toBe(1);
+  view.drawing[26] = 20;
+  view.drawing[29] = 1;
+  expect(send()).toBeGreaterThan(1);
+  view.drawing[48] = 101;
+  expect(send()).toBe(1);
+});
+
+test("only other Heroes borrow the local camera, even with the same model in the inn", () => {
+  const rom = new Rom(() => new Uint8Array(512));
+  const encoder = new Encoder(new ArtIndex(rom));
+  const decoder = new Decoder(new ArtReader(rom));
+  const view = blank();
+  view.drawing = model(1, 0);
+  view.scene.hero = [0, view.drawing.length];
+  for (const camera of [2, 3, 4]) {
+    const actor = { drawing: model(camera, camera * 10), textures: [] };
+    view.guests = [actor];
+    const deltas: ModelDeltas = new Map();
+    const packet = encoder.encode(view, [], 0, [actor], deltas);
+    const update = decoder.decode(packet);
+    expect(update.ghosts[0]?.drawing).toEqual(model(1, camera * 10));
+    expect(update.guests[0]?.drawing).toEqual(actor.drawing);
+    expect(decoder.look(encodeLook(actor)).drawing).toEqual(actor.drawing);
+    if (camera > 2) {
+      // The shared Hero delta needs only the new position. If the
+      // projection got through it would require all 37 config words.
+      const [delta] = deltas.get(actor)?.values() ?? [];
+      expect(delta?.length).toBeLessThan(8);
+    }
+  }
+});
+
+test("opening and closing a menu keeps a large drawing and its pose offsets", () => {
+  const rom = new Rom(() => new Uint8Array(512));
+  const encoder = new Encoder(new ArtIndex(rom));
+  const decoder = new Decoder(new ArtReader(rom));
+  const view = blank();
+  view.scene.overlays = [3];
+  view.scene.hero = [0, 51];
+  view.drawing = new Uint32Array(51 * 50);
+  for (let i = 0; i < 50; i++) view.drawing.set(model(1, i), i * 51);
+  const first = encoder.encode(view, [], 0);
+  expect(first.length).toBeGreaterThan(2000);
+  const initial = decoder.decode(first);
+  view.hold = true;
+  view.drawingNumber++;
+  view.drawing[48] = 9;
+  const open = encoder.encode(view, [], 0);
+  expect(open.length).toBeLessThan(16);
+  expect(decoder.decode(open).drawing).toBe(initial.drawing);
+  view.hold = false;
+  const close = encoder.encode(view, [], 0);
+  expect(close.length).toBeLessThan(16);
+  expect(decoder.decode(close).drawing).toEqual(view.drawing);
+
+  // Native overlays without a hold still receive drawing updates.
+  for (const overlay of [2, 3]) {
+    view.scene.overlays = [overlay];
+    view.drawingNumber++;
+    view.drawing[48] = overlay;
+    const packet = encoder.encode(view, [], 0);
+    expect(packet.length).toBeLessThan(128);
+    const update = decoder.decode(packet);
+    expect(update.scene).toEqual(view.scene);
+    expect(update.drawing).toEqual(view.drawing);
+  }
 });
 
 test("validate region spans before expanding a fill", () => {

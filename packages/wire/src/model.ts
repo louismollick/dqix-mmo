@@ -23,6 +23,7 @@ export function readModel(
   words: Uint32Array,
   start = 0,
   resource?: (handle: number, ref: ModelResource) => void,
+  clip?: (timeWord: number) => void,
 ) {
   const header = words[start] ?? 0;
   let i = start + 1;
@@ -39,6 +40,7 @@ export function readModel(
     const n = next();
     if (n > (end - i) / 5) throw Error("Invalid clip count");
     return Array.from({ length: n }, () => {
+      clip?.(i + 1);
       const handle = next(),
         time = next() | 0,
         weight = next() | 0,
