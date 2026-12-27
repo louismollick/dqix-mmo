@@ -25,6 +25,11 @@ extern "C" void RebuildMenuWindowText_ov002_0215b9a4(void *menu, int windowId, i
 extern "C" void ReturnToPreviousMenuWindow_ov002_02156e90(void *menu);
 extern char gSoundEffectManager_02108760[];
 
+void SetFieldTactic(unsigned char* member, int tactic)
+{
+    *(int*)(func_02053c6c(member) + 0x94c) = tactic;
+}
+
 // USA: UpdateSetTacticsWindow_ov002_02167eb0
 extern "C" ARM void UpdateSetTacticsWindow_ov002_02167eb0(char *menu) {
     int step = *(int *) (menu + 0x1bc0);
@@ -49,7 +54,7 @@ extern "C" ARM void UpdateSetTacticsWindow_ov002_02167eb0(char *menu) {
         GetParty_02010828(gameState);
         unsigned char *member = (unsigned char *)gameState->GetPartyMemberByIndex(*(signed char *) (menu + 0x1c20));
         if (member == 0) return;
-        *(int *) (func_02053c6c(member) + 0x94c) = *(short *) (menu + 0x1c04);
+        SetFieldTactic(member, *(short *) (menu + 0x1c04));
         *(short *) (menu + 0x1c04)            = -1;
         ReturnToPreviousMenuWindow_ov002_02156e90(menu);
         SetTextWindowPalette_0205deb4((struct TextWindowManager_0205d81c *) (menu + 0xec8), 0x1a, 0);

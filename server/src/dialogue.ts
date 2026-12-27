@@ -334,7 +334,9 @@ export class Conversation {
       this.visiting = !!c.receiveParty;
     }
     const previous = this.active;
-    this.active = speech?.prompt ? undefined : readList(c, this.scope);
+    // X can be running behind the browser. Its controls are private
+    // until the game hands a visible native page back to the player.
+    this.active = speech?.prompt || c.fieldMenu ? undefined : readList(c, this.scope);
     if (previous && !this.active) this.scope = crypto.randomUUID();
     return speech;
   }
@@ -393,6 +395,7 @@ export class Conversation {
     if (a.type === "pick") {
       const list = this.list;
       if (
+        !c.fieldMenu &&
         c === this.listConsole &&
         this.visiting === !!c.receiveParty &&
         list?.revision === a.revision &&

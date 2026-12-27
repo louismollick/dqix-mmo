@@ -17,7 +17,7 @@ bun game/tools/build.ts --debug
 bun run --cwd client build
 ```
 
-The operator supplies a local USA ROM for the server's data tables. Use a fresh database for testing. The server upgrades version 1 databases to version 2 on open. A local copy of the landing illustration is optional. Set `DQIX_ILLUSTRATION` to its absolute path to serve it at runtime.
+The operator supplies a local USA ROM for the server's data tables. Use a fresh database for testing. The server upgrades version 1 and 2 databases to version 3 on open. A local copy of the landing illustration is optional. Set `DQIX_ILLUSTRATION` to its absolute path to serve it at runtime.
 
 ```sh
 umask 077
@@ -139,6 +139,8 @@ In Enhanced view the browser can draw a walk ahead of the server. It reads colli
 
 For an English game, load a local language file under Controls and re-enter the game. Recognised labels and complete dialogue pages use that file. Unrecognised text stays in English. For Japanese, install the four dictionaries under Controls, then open the book in Enhanced display. Lookups and recent dialogue stay in the browser. The reader releases your controls while the online game continues. To add cards to a local AnkiConnect instance, import your Yomitan settings and choose Add to Anki on a word. A card template may include a screenshot of the current page. Remote Anki servers and external audio sources are disabled.
 
+In Enhanced mode, the browser opens the field menu and handles navigation locally. The server validates choices against the current Hero and saves each result with its action ID. A disconnect closes the menu. Visits keep advancing while a menu is open. Pages such as treasure maps, teleport destinations and battle records still run in the game. In Equip and Attributes, M or Y changes character and Q/E or the shoulder buttons rotate the portrait. You can also tap the portrait to turn it. In Attributes, confirm changes category and left/right turn pages. In the equipment grid, press V or Select to sort. In the bag, M or Y also opens sorting.
+
 Character creation runs in the browser. You can tap the choices and keyboard directly. Only the final confirmation submits the Hero. Disconnecting before confirmation discards the draft.
 
 During ordinary conversations, press confirm to finish the current line, then press again to advance. The browser can show the next page immediately when its words are already known. Scripted pauses, sounds and choices still wait for the game.
@@ -149,7 +151,7 @@ Press T for chat. Nearby lists other Heroes on the map. Ghosts show them in the 
 
 At the Quester’s Rest, two solo Heroes in the same room automatically exchange guest cards when both can move, see and hear each other. Check the guestbook at Erinn’s desk. A card can include the first cleared treasure map and a greeting. Birth date, age and home region stay private. The server filters greetings like chat, but disguised personal details can still get through. Cards stay in the recipient’s save. A full guestbook keeps all 30 guests until you make room. Sending a guest home stops that Hero from checking back in automatically.
 
-The server checkpoints every session for exact reconnects. **Download** exports a separate game save. Solo play makes a Quick Save in the first controllable field for a new Hero and about once per minute of play thereafter. It keeps the church log intact. Menus, battles, Visits and temporarily separated party members can delay the next export, so the file can predate the online position. Collection and the Adventure log title also use this save. Rare and Legendary first discoveries and clears appear in chat when saved, subject to privacy settings. The Adventure log keeps the last field portrait in the current browser only.
+The server checkpoints every session for exact reconnects. **Download** exports a separate game save. Solo play makes a Quick Save in the first controllable field for a new Hero and about once per minute of play thereafter. After a menu action, it tries again within 60 ticks and retries while the game cannot save. It keeps the church log intact. Menus, battles, Visits and temporarily separated party members can delay the next export, so the file can predate the online position. Collection and the Adventure log title also use this save. Rare and Legendary first discoveries and clears appear in chat when saved, subject to privacy settings. The Adventure log keeps the last field portrait in the current browser only.
 
 ### Backups and rollback
 
@@ -164,7 +166,7 @@ The backup includes committed WAL changes. Both commands check database integrit
 
 ### Changing server builds
 
-Stop the server and take a backup first. The previous release refuses a version 2 database. To roll back, restore the backup before restarting that release. Startup discards incompatible checkpoints and journals. If one seat is incompatible, the whole Visit ends, including absent members. Each affected Hero resumes from the latest valid Quick Save or church log. Unsaved progress is lost, which can include a long battle or Visit. Until a new Hero has a portable save, the server replays its accepted creation choices in the original language. A Hero still choosing starts over.
+Stop the server and take a backup first. This build upgrades the database to version 3 for action receipts. Earlier releases refuse to open it. To roll back, restore the backup before restarting that release. Startup discards incompatible checkpoints and journals. If one seat is incompatible, the whole Visit ends, including absent members. Each affected Hero resumes from the latest valid Quick Save or church log. Unsaved progress is lost, which can include a long battle or Visit. Until a new Hero has a portable save, the server replays its accepted creation choices in the original language. A Hero still choosing starts over.
 
 See [game terms](CONTEXT.md), [development checks](AGENTS.md) and [decisions](docs/adr).
 

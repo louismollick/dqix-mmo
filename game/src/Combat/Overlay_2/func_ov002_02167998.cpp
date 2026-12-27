@@ -51,6 +51,12 @@ extern "C" void ReturnToPreviousMenuWindow_ov002_02156e90(void *menu);
 extern unsigned char gTacticsHiddenWindowIds_ov002_0216cc98[];
 extern char gSoundEffectManager_02108760[];
 
+void ToggleFieldPosition(unsigned char* member)
+{
+    auto* position = (Struct_ov002_02167998_4*)(*(unsigned char**)(member + 0x134) + 0x3c);
+    position->unknown_3_6_ ^= 1;
+}
+
 // USA: UpdateTacticsWindow_ov002_02167998
 extern "C" ARM void UpdateTacticsWindow_ov002_02167998(char *menu) {
     unsigned char *windowManager = (unsigned char *) OBJ;
@@ -140,11 +146,7 @@ extern "C" ARM void UpdateTacticsWindow_ov002_02167998(char *menu) {
             *(short *) (menu + RG(0x1c04, 0x1acc)) = (signed char) *(int *) (func_02053c6c(member) + RG(0x94c, 0x8b4));
             break;
         case 1: {
-            struct Struct_ov002_02167998_4 *positionField = (struct Struct_ov002_02167998_4 *) (*(unsigned char **) (member + 0x134) + 0x3c);
-            unsigned short position = positionField->unknown_3_6_;
-            position++;
-            position %= 2;
-            positionField->unknown_3_6_ = position;
+            ToggleFieldPosition(member);
             RebuildMenuWindowText_ov002_0215b9a4(menu, *(int *) (menu + RG(0x1bb8, 0x1a80)) & 0xff, 0);
             PlaySoundEffect_0205eaa0((struct Struct_ov002_02157d40_7 *) gSoundEffectManager_02108760, 1, 0);
             break;

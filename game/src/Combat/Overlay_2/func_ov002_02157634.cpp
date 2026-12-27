@@ -124,8 +124,7 @@ extern "C" void BuildItemUseMessage_ov002_02159900(char* menu, char* request, in
 
 enum { Enum_ov002_02157634_6 = 6, Enum_ov002_02157634_7 = 7, Enum_ov002_02157634_20 = 0x14, Enum_ov002_02157634_38 = 0x26, Enum_ov002_02157634_43 = 0x2b };
 
-// USA: UseFieldItem_ov002_02157634
-extern "C" ARM void UseFieldItem_ov002_02157634(struct Struct_ov002_02157634_2* menu) {
+static void useItem(struct Struct_ov002_02157634_2* menu, int* result) {
     struct Struct_ov002_02157634_4 request;
     unsigned char partyOrder[4];
     void* actionContext;
@@ -319,6 +318,10 @@ extern "C" ARM void UseFieldItem_ov002_02157634(struct Struct_ov002_02157634_2* 
                 RemoveItemFromHolder_ov002_0215a7b4((char*)menu, menu->holderIndex_1c20_, menu->itemId_1c22_, menu->itemCursorIndex_1be8_, 1);
             }
         }
+        if (result) {
+            *result = useResult;
+            return;
+        }
         BuildItemUseMessage_ov002_02159900((char*)menu, (char*)&request, useResult);
         if (request.isClosingMenu_38_ != 0) {
             menu->activeWindowId_1bb8_ = Enum_ov002_02157634_38;
@@ -329,4 +332,15 @@ extern "C" ARM void UseFieldItem_ov002_02157634(struct Struct_ov002_02157634_2* 
         menu->nextWindowId_1bbc_ = 5;
     }
     menu->activeWindowId_1bb8_ = openedWindowId;
+}
+
+// USA: UseFieldItem_ov002_02157634
+extern "C" ARM void UseFieldItem_ov002_02157634(struct Struct_ov002_02157634_2* menu) {
+    useItem(menu, nullptr);
+}
+
+int UseSelectedFieldItem(void* task) {
+    int result = 0;
+    useItem((Struct_ov002_02157634_2*)task, &result);
+    return result;
 }

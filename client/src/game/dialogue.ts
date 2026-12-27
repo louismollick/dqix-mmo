@@ -23,6 +23,19 @@ export class HeldButtons {
   private raw = 0;
   // Buttons (and the pen) that went down in the latest change.
   edges = 0;
+  private ignored = 0;
+
+  // A direction already held in the field is not a new menu press.
+  beginMenu() {
+    this.ignored = this.raw;
+    this.capture(true);
+  }
+  get directionHeld() {
+    return !!(this.raw & 240);
+  }
+  get held() {
+    return this.raw & ~this.ignored & ~this.blocked;
+  }
   get tapped() {
     return !!(this.edges & PEN);
   }
@@ -48,6 +61,7 @@ export class HeldButtons {
     const pressed = mask & ~this.raw;
     this.edges = pressed;
     this.raw = mask;
+    this.ignored &= mask;
     this.blocked &= mask;
     if (this.captured) {
       this.blocked |= mask & USED;
@@ -252,6 +266,9 @@ export class DialoguePlayer {
       }),
     };
     return true;
+  }
+  get closing() {
+    return this.page?.end === "close" && this.page.revision === this.answered;
   }
   get ownsInput() {
     const page = this.page;

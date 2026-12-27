@@ -277,8 +277,7 @@ static inline char* inline_ov002_02157d40_5(struct Struct_ov002_02157d40_17* arg
 
 enum Enum_ov002_02157d40 { Enum_ov002_02157d40_m1 = -1, Enum_ov002_02157d40_9004 = 0x232c, Enum_ov002_02157d40_9018 = 0x233a };
 
-// USA: UseFieldAction_ov002_02157d40
-extern "C" ARM void UseFieldAction_ov002_02157d40(struct Struct_ov002_02157634_2* menu) {
+static void useAction(struct Struct_ov002_02157634_2* menu, int* result) {
     struct Struct_ov002_02157d40_21 scratch;
     char* actionTablesOrBuffer;
     struct Struct_ov002_02157d40_19* gameState = (Struct_ov002_02157d40_19*)GameState::GetInstance();
@@ -289,6 +288,13 @@ extern "C" ARM void UseFieldAction_ov002_02157d40(struct Struct_ov002_02157634_2
     struct Struct_ov002_02157634_8* actionData = (struct Struct_ov002_02157634_8*)FindActionData_02079e2c(actionTablesOrBuffer, menu->unknown_1c26_);
     struct Struct_ov002_02157d40_17* member = (struct Struct_ov002_02157d40_17*)(Struct_ov002_02157d40*)GetPartyMemberBaseByIndex_0200ff1c((GameState*)gameState, menu->holderIndex_1c20_);
     int* wireless = (int*)func_0202ae18();
+    auto payCost = [&]() {
+        SpendMP_02048350((struct Struct_ov002_02157d40_8*)member, actionData->mpCost_8_0_);
+        if (IsLocalWirelessOn_0202b7d8(wireless) != 0) {
+            QueuePartyMemberStatusPacket_ov017_021c9e00(menu->holderIndex_1c20_, 0, 0, 1);
+        }
+        if (result) *result = 1;
+    };
     int isCastDone = 0;
     int isClosingMenu;
     bool isChoosingTarget;
@@ -403,6 +409,12 @@ extern "C" ARM void UseFieldAction_ov002_02157d40(struct Struct_ov002_02157634_2
                     menu->step_1bc0_ = 0;
                     return;
                 }
+                // A direct confirmation must not format the spell report
+                // into the root page's live message buffers.
+                if (result) {
+                    if (castResult) payCost();
+                    return;
+                }
                 unsigned char* messageWindow = (unsigned char*)GetMessageWindow_020421a0();
                 ClearMessageParams_02046380(messageWindow);
                 memset(menu->unknown_1bd0_, 0, RG(0x960, 0x800));
@@ -440,10 +452,7 @@ extern "C" ARM void UseFieldAction_ov002_02157d40(struct Struct_ov002_02157634_2
                         AppendText_02042058(menu->unknown_1bd0_, (const char*)((int)((StringList*)((struct Struct_0201099c_3*)(menu->unknown_20_)))->GetString(8)));
                         AppendText_02042058(menu->unknown_1bd0_, (const char*)(actionTablesOrBuffer + RG(0x860, 0x700)));
                     }
-                    SpendMP_02048350((struct Struct_ov002_02157d40_8*)member, actionData->mpCost_8_0_);
-                    if (IsLocalWirelessOn_0202b7d8(wireless) != 0) {
-                        QueuePartyMemberStatusPacket_ov017_021c9e00(menu->holderIndex_1c20_, 0, 0, 1);
-                    }
+                    payCost();
                 } else {
                     struct Struct_ov002_02157d40* currentLeader = (Struct_ov002_02157d40*)((GameState*)gameState)->GetUnknownGameObject();
                     if (currentLeader != 0) {
@@ -694,10 +703,7 @@ extern "C" ARM void UseFieldAction_ov002_02157d40(struct Struct_ov002_02157634_2
                     menu->pendingMessageId_2488_ = 0x232c;
                     menu->unknown_248c_ = 1;
                 }
-                SpendMP_02048350((struct Struct_ov002_02157d40_8*)member, actionData->mpCost_8_0_);
-                if (IsLocalWirelessOn_0202b7d8(wireless) != 0) {
-                    QueuePartyMemberStatusPacket_ov017_021c9e00(menu->holderIndex_1c20_, 0, 0, 1);
-                }
+                payCost();
             } else {
                 menu->hasPendingMessage_248a_ = 1;
                 menu->pendingMessageId_2488_ = 0x232b;
@@ -882,9 +888,18 @@ extern "C" ARM void UseFieldAction_ov002_02157d40(struct Struct_ov002_02157634_2
         menu->step_1bc0_ = 0;
     }
     if (isCastDone != 0) {
-        SpendMP_02048350((struct Struct_ov002_02157d40_8*)member, actionData->mpCost_8_0_);
-        if (IsLocalWirelessOn_0202b7d8(wireless) != 0) {
-            QueuePartyMemberStatusPacket_ov017_021c9e00(menu->holderIndex_1c20_, 0, 0, 1);
-        }
+        payCost();
     }
+}
+
+
+// USA: UseFieldAction_ov002_02157d40
+extern "C" ARM void UseFieldAction_ov002_02157d40(struct Struct_ov002_02157634_2* menu) {
+    useAction(menu, nullptr);
+}
+
+int UseSelectedFieldAction(void* task) {
+    int result = 0;
+    useAction((Struct_ov002_02157634_2*)task, &result);
+    return result;
 }

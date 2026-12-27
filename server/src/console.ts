@@ -11,6 +11,7 @@ import { faces, GLYPH_SIZE, glyphOrigin, glyphTextures, ROWS, readFont, SMALL_GL
 import { LOADED_PALETTES, MENU_INKS, PALETTE_ORIGIN, SPRITE_TEXT } from "@dqix/rom/palettes";
 import { type Module, readProgram } from "@dqix/rom/program";
 import { Rom } from "@dqix/rom/rom";
+import { unfold } from "@dqix/rom/unfold";
 import { Loader } from "@dqix/sound/load";
 import { ArtIndex } from "@dqix/wire/art";
 import type { Ghost } from "@dqix/wire/ghost";
@@ -19,6 +20,7 @@ import type { VideoWrites } from "@dqix/wire/stream";
 import { border, letter, smallLetter, WINDOW_TILES } from "@dqix/wire/tiles";
 import { readMap } from "./collection.ts";
 import { modelOf } from "./ghost.ts";
+import { advanceMenu, type MenuCommand, type MenuRefusal, type MenuSession } from "./menu.ts";
 import { Models } from "./models.ts";
 import { Origins } from "./origins.ts";
 import { hasQuickSave, keepsRoster, resumeSlot, SAVE_SIZE, SLOT, storable, summarize } from "./save.ts";
@@ -117,6 +119,21 @@ type Exports = {
   party_recap(advance: number): number;
   party_suspend(pending: number, owner: number): void;
   party_record(): number;
+  field_menu(): number;
+  field_root(): number;
+  field_pick(page: number, row: number): number;
+  field_actions(member: number): number;
+  field_effect(item: number): number;
+  field_use(holder: number, target: number, id: number, index: number): number;
+  field_lock(command: number): number;
+
+  field_vocations(item: number): number;
+  field_item_flags(item: number): number;
+  field_transfer(from: number, index: number, item: number, to: number, target: number): number;
+  field_restrictions(member: number, item: number): number;
+  field_preview(member: number, item: number): number;
+  field_equip(member: number, slot: number, category: number, item: number): number;
+  field_tactics(member: number, tactic: number): void;
   party_progress(): number;
   party_progress_current(): number;
   party_progress_size(): number;
@@ -148,6 +165,10 @@ export type Input = {
   buttons: number;
   pick?: { action: PickRow; revision: number; index: number };
   dialogue?: { action: DialogueAction; page: number; command: number };
+  menu?: MenuCommand;
+  menuId?: string;
+  /** Runs inside Game.record. JSON omits functions from the replay journal. */
+  commit?: () => boolean | undefined;
   week?: number;
   touch?: { x: number; y: number } | undefined;
 };
@@ -233,6 +254,11 @@ class Halted extends Error {
 }
 
 export class Console {
+  fieldMenu: MenuSession | null = null;
+  fieldTables = 0;
+  readonly manuals = new Map<number, number>();
+  menuResult: MenuRefusal | null | undefined;
+  readonly menuResults: { id: string; reason: MenuRefusal | null }[] = [];
   receiveParty?: (to: number) => number;
   readonly memory: Uint8Array;
   readonly video: VideoWrites;
@@ -276,6 +302,42 @@ export class Console {
               this.#week ?? shopWeek(Number(this.view.getBigUint64(this.game.gInput.value, true)) * 1000),
             );
           this.view.setUint8(block + 0x10c, this.view.getUint8(block + 0x10c) | 0x20);
+        },
+        host_field_items: (
+          to: number,
+          capacity: number,
+          language: number,
+          slots: number,
+          spells: number,
+          skills: number,
+          sizes: number,
+        ) => {
+          // Archive order by firmware language in the USA ROM.
+          const index = [0, 1, 4, 2, 3][language - 1];
+          const overlay = program.modules.find((m) => m.name === "ov005");
+          if (index === undefined || !overlay) return 0;
+          const file = unfold(program.rom.file("data/prm/itemdt.gp2"))[index]?.()[0];
+          if (!file || file.length > capacity) return 0;
+          const at = 0x0215cc0c - overlay.base;
+          this.memory.set(overlay.bytes.subarray(at, at + 8), slots);
+          const spell = program.rom.file("data/prm/spelltable.bin");
+          const skill = program.rom.file("data/prm/skilltable.bin");
+          if (spell.length > 0x1000 || skill.length > 0x4000) return 0;
+          this.memory.set(spell, spells);
+          this.memory.set(skill, skills);
+          this.view.setUint32(sizes, spell.length, true);
+          this.view.setUint32(sizes + 4, skill.length, true);
+          this.memory.set(file, to);
+          // Catalogue::tables follows its two script sizes. Overlay 4
+          // recognises the 26 manuals by item ID, each grants one skill.
+          this.fieldTables = sizes + 8;
+          this.manuals.clear();
+          for (let i = 0; i < this.view.getUint16(to, true); i++) {
+            const row = to + 12 + 32 * i,
+              id = this.view.getUint16(row + 24, true);
+            if (id >= 0x56f9 && id <= 0x5712) this.manuals.set(this.view.getUint16(row + 20, true), id);
+          }
+          return file.length;
         },
         host_party: (to: number) => this.receiveParty?.(to) ?? 0,
         host_read_rom: (offset: number, to: number, length: number) => {
@@ -428,6 +490,7 @@ export class Console {
     const metadata = new TextEncoder().encode(
       JSON.stringify({
         answer: this.answer,
+        fieldMenu: this.fieldMenu,
         sound: this.sound.state,
         origins: this.origins.ranges,
         modelSources: [...this.models.sources],
@@ -459,10 +522,12 @@ export class Console {
     for (const at of this.#pieces()) this.memory.fill(0, at, at + PIECE);
     const count = view.getUint32(8, true);
     const metadataAt = STATE_HEADER + count * (4 + PIECE);
-    const { sound, origins, modelSources, guests, textures, answer } = JSON.parse(
+    const { sound, origins, modelSources, guests, textures, answer, fieldMenu } = JSON.parse(
       new TextDecoder().decode(state.subarray(metadataAt, metadataAt + view.getUint32(12, true))),
     );
     this.answer = answer;
+    this.fieldMenu = fieldMenu;
+    this.menuResult = undefined;
     this.sound.state = sound;
     this.origins.ranges = origins;
     this.textures.restore(textures);
@@ -661,6 +726,9 @@ export class Console {
     const drawing = this.view.getUint32(this.game.gDrawnCount.value, true);
     const at = this.game.gInput.value;
     this.#week = input.week;
+    this.menuResult = undefined;
+    this.menuResults.length = 0;
+    if (this.fieldMenu || input.menu) input = { buttons: advanceMenu(this, input.menu, input.menuId) };
     this.view.setUint32(at + 8, input.buttons, true);
     this.view.setUint32(at + 12, input.touch ? 1 : 0, true);
     this.view.setUint32(at + 16, input.touch?.x ?? 0, true);

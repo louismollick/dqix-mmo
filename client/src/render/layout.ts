@@ -260,11 +260,7 @@ export class Layout {
     if (mode.name === "pages") {
       const black = Math.max(0, -shown.main.fade, -shown.second.fade) / 16;
       if (this.held.isThere) add("held", wideWorld, window, { light: 0.35 * (1 - black) });
-      const scale = Math.min((plan.width - 12) / 512, 184 / 192);
-      const [w, h] = [256 * scale, 192 * scale];
-      const left = (plan.width - 2 * w - 4) / 2;
-      add(screens(true), whole, { x: left, y: (192 - h) / 2, w, h });
-      add(screens(false), whole, { x: left + w + 4, y: (192 - h) / 2, w, h });
+      placePages(plan, shown.isMainOnTop);
       return;
     }
     if (shown.main.hasWorld) add("main", wideWorld, window);
@@ -323,4 +319,19 @@ function bounds(is: (i: number) => boolean): Rect | undefined {
     bottom = i >> 8;
   }
   return right >= 0 ? { x: left, y: top, w: right - left + 1, h: bottom - top + 1 } : undefined;
+}
+
+export function placePages(plan: Plan, mainOnTop: boolean) {
+  const scale = Math.min((plan.width - 12) / 512, 184 / 192);
+  const [w, h] = [256 * scale, 192 * scale];
+  const left = (plan.width - 2 * w - 4) / 2;
+  for (const top of [true, false])
+    plan.pieces.push({
+      from: top === mainOnTop ? "main" : "second",
+      part: { x: 0, y: 0, w: 256, h: 192 },
+      to: { x: top ? left : left + w + 4, y: (192 - h) / 2, w, h },
+      light: 1,
+      solid: 1,
+      only: 0,
+    });
 }

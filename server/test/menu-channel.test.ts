@@ -1,0 +1,333 @@
+import { expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { ArtReader } from "@dqix/wire/art";
+import type { LookReply, MenuLook, MenuRequest, MenuState, MenuUpdate } from "@dqix/wire/menu";
+import type { ActionReply } from "@dqix/wire/messages";
+import { Decoder } from "@dqix/wire/stream";
+import { Accounts, openDatabase } from "../src/accounts.ts";
+import { Receipts } from "../src/actions.ts";
+import { BUTTONS, loadProgram } from "../src/console.ts";
+import { Conversation } from "../src/dialogue.ts";
+import { Game, resetIncompatibleGames } from "../src/game.ts";
+import { parseMessage } from "../src/input.ts";
+import { readList } from "../src/lists.ts";
+import { start } from "../src/main.ts";
+import { mayOpen, readMenu } from "../src/menu.ts";
+import { MenuChannel } from "../src/menu-channel.ts";
+import { Outfits } from "../src/outfits.ts";
+
+const { DQIX_ROM = "", DQIX_BASE_SAVE = "" } = process.env;
+const idle = { buttons: 0 };
+
+function expectHiddenList(game: Game) {
+  const c = game.console;
+  const conversation = new Conversation(game.hero);
+  const native = readList(c, "hidden")?.list;
+  if (!native) throw Error("Expected an underlying list");
+  conversation.show(c, game.frame);
+  expect(conversation.list).toBeUndefined();
+  const revision = native.revision;
+  const pick = { type: "pick", id: `${revision}_test`, revision, row: native.cursor } as const;
+  expect(conversation.submit(c, pick)?.reason).toBe("stale");
+  expect(conversation.input(c, idle).pick).toBeUndefined();
+}
+
+function request(state: MenuState, action: MenuRequest["action"]): MenuRequest {
+  return { type: "menu", action, id: crypto.randomUUID(), revision: state.revision };
+}
+function connect(game: Game) {
+  const events: (ActionReply | MenuUpdate)[] = [];
+  const channel = new MenuChannel(game, (m) => events.push(m));
+  channel.publish();
+  function state() {
+    const value = events.at(-1)?.state;
+    if (!value) throw Error("Missing snapshot");
+    return value;
+  }
+  function tick(room?: string) {
+    game.advance(channel.input(idle, room));
+    channel.publish(room);
+  }
+  function act(message: MenuRequest) {
+    const count = events.length;
+    channel.receive(message);
+    for (let i = 0; i < 150 && events.length === count; i++) tick();
+    const event = events[count];
+    if (event?.type !== "actionReply") throw Error("Missing reply");
+    expect(event.id).toBe(message.id);
+    return event;
+  }
+  return { channel, events, state, tick, act };
+}
+
+test("menu requests accept only typed selections", () => {
+  const message = { type: "menu", id: "id", revision: crypto.randomUUID() };
+  const parse = (action: unknown) => parseMessage(JSON.stringify({ ...message, action }))?.type;
+  const from = { member: "bag", item: 3 };
+  for (const action of [
+    { kind: "transfer", from, to: { member: 3, index: 7, item: null } },
+    { kind: "moveGear", slot: "head", item: 1, cell: 7, to: null },
+    { kind: "sortGear", slot: "weapon", member: 2, by: "equippable" },
+    { kind: "openMenu" },
+    { kind: "equip", member: 0, slot: "arms", item: 1 },
+    { kind: "cast", member: 1, action: 2, target: "party" },
+  ])
+    expect(parse(action)).toBe("menu");
+  for (const action of [
+    { kind: "moveGear", slot: "head", item: 1, cell: 272, to: null },
+    { kind: "sortGear", slot: "shield", member: 2, by: "rarity" },
+    { kind: "sortBag", by: "equippable" },
+    { kind: "unknown", member: 0 },
+    { kind: "healAll", buttons: 4 },
+    { kind: "transfer", from, to: { member: 3, index: 8, item: null } },
+    { kind: "discard", from: { ...from, index: 1 } },
+    { kind: "equip", member: 1, slot: "constructor", item: 1 },
+    { kind: "cast", member: 1, action: 2, target: 4 },
+    { kind: "setLineup", member: 2 ** 32, row: "back" },
+  ])
+    expect(parse(action)).toBe("invalidAction");
+});
+
+test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
+  "menu receipts follow journal rollback, replay, ownership and portable saves",
+  async () => {
+    const accounts = new Accounts(openDatabase(":memory:"));
+    const { db } = accounts;
+    try {
+      const program = loadProgram(DQIX_ROM, "");
+      const save = readFileSync(DQIX_BASE_SAVE);
+      const account = accounts.provision(save);
+      const hero = accounts.list(account.id)[0]?.id;
+      if (!hero) throw Error("Missing hero");
+      const open = () => Game.open(db, program, hero, accounts.hero(account.id, hero)?.save ?? null);
+      const game = await open();
+      for (let i = 0; i < 2200 && !game.console.game.party_ready(0); i++)
+        game.advance({ buttons: i % 24 < 4 ? BUTTONS.a : 0 });
+      for (let i = 0; i < 60; i++) game.advance(idle);
+      const tab = connect(game);
+      for (let i = 0; i < 100; i++) tab.tick();
+      expect(tab.events).toHaveLength(1);
+      const opening = request(tab.state(), { kind: "openMenu" });
+      opening.revision = crypto.randomUUID();
+      expect(tab.act(opening).reason).toBeUndefined();
+      expect(tab.state().open).toBeTrue();
+      const owner = tab.state().menu.members[0];
+      if (!owner) throw Error("Missing member");
+      for (let i = 0; i < 60 && !game.console.fieldMenu?.ready; i++) tab.tick();
+      for (let i = 0; i < 20; i++) tab.tick();
+      expectHiddenList(game);
+      const outfits = new Outfits();
+      const state = tab.state();
+      const beforeLook = game.console.state();
+      const look = {
+        type: "menuLook" as const,
+        id: 1,
+        revision: state.revision,
+        member: owner.id,
+        piece: null,
+      };
+      const models = new Set<string>();
+      for (const member of state.menu.members) {
+        const data = await outfits.request(game, state, { ...look, member: member.id }, () => true);
+        if (!data) throw Error("No portrait");
+        models.add(data);
+      }
+      expect(models.size).toBe(state.menu.members.length);
+      expect(await outfits.request(game, state, look, () => false)).toBeUndefined();
+      expect(
+        outfits.request(game, state, { ...look, piece: { slot: "shield", item: -1 } }, () => true),
+      ).toBeUndefined();
+      for (const slot of ["weapon", "shield"] as const) {
+        const stack = state.menu.wardrobe
+          .find((w) => w.slot === slot)
+          ?.stacks.find((s) => s.choices.some((c) => c.member === owner.id && !c.refusal));
+        if (!stack) throw Error("Missing alternative");
+        const model = await outfits.request(
+          game,
+          state,
+          { ...look, piece: { slot, item: stack.item } },
+          () => true,
+        );
+        if (!model) throw Error("No preview");
+        expect(models.has(model)).toBeFalse();
+      }
+      expect(Buffer.compare(beforeLook, game.console.state())).toBe(0);
+      const change = request(tab.state(), {
+        kind: "setLineup",
+        member: owner.id,
+        row: owner.row === "back" ? "front" : "back",
+      });
+      game.checkpoint();
+      const before = game.frame;
+      db.exec("CREATE TRIGGER crash AFTER INSERT ON receipts BEGIN SELECT RAISE(ABORT,'crash');END;");
+      expect(() => tab.act(change)).toThrow("crash");
+      db.exec("DROP TRIGGER crash");
+      const recovered = await open();
+      expect(recovered.frame).toBe(before);
+      expect(recovered.receipts.find(change.id)).toBeUndefined();
+      expect(readMenu(recovered.console)?.members[0]?.row).toBe(owner.row);
+      const fresh = connect(recovered);
+      expect(fresh.act(change).reason).toBe("stale");
+      const next = request(fresh.state(), change.action);
+      fresh.channel.receive(next);
+      recovered.advance(fresh.channel.input(idle)); // crash after the commit, before publish
+      const resumed = await open();
+      const other = connect(resumed);
+      const answer = other.act(next);
+      expect(answer.reason).toBeUndefined();
+      expect(answer.state?.menu.members[0]?.row).not.toBe(owner.row);
+      expect(other.act(next)).toEqual(answer);
+      expect(readMenu(resumed.console)?.members[0]?.row).not.toBe(owner.row);
+      const active = connect(resumed);
+      const old = request(active.state(), change.action);
+      const revive = request(active.state(), { kind: "healAll" });
+      expect(active.act(revive).reason).toBeUndefined();
+      expect(active.act(old).reason).toBe("stale");
+      const swap = request(active.state(), change.action);
+      active.channel.receive(swap);
+      active.tick("changed-room");
+      expect(active.events.at(-1)).toMatchObject({ reason: "stale" });
+      const closing = connect(resumed);
+      expect(closing.act(request(state, { kind: "closeMenu" })).reason).toBeUndefined();
+      for (let i = 0; i < 180 && (resumed.receipts.dirty() || !mayOpen(resumed.console)); i++)
+        resumed.advance(idle);
+      expect(resumed.receipts.dirty()).toBeFalse();
+      const another = connect(resumed);
+      const lost = request(another.state(), { kind: "openMenu" });
+      expect(another.act(lost).reason).toBeUndefined();
+      resetIncompatibleGames(db, "new");
+      expect(resumed.receipts.find(lost.id)).toBeUndefined();
+      expect(resumed.receipts.find(next.id)).toEqual({ type: "actionReply", id: next.id });
+      expect(another.act(next).state?.revision).toBe(another.state().revision);
+      const updated = await open();
+      for (let i = 0; i < 2000 && !updated.console.game.party_ready(0); i++)
+        updated.advance({ buttons: i % 24 < 4 ? BUTTONS.a : 0 });
+      for (let i = 0; i < 60; i++) updated.advance(idle);
+      expect(readMenu(updated.console)?.members[0]?.row).not.toBe(owner.row);
+      expect(connect(updated).act(lost).state?.open).toBeTrue();
+    } finally {
+      db.close();
+    }
+  },
+  30000,
+);
+
+test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
+  "a replacement socket closes a hidden menu before sending its first full field picture",
+  async () => {
+    const accounts = new Accounts(openDatabase(":memory:"));
+    const program = loadProgram(DQIX_ROM, "");
+    const save = readFileSync(DQIX_BASE_SAVE);
+    const account = accounts.provision(save);
+    const hero = accounts.list(account.id)[0]?.id;
+    if (!hero) throw Error("Missing hero");
+    const game = await Game.open(accounts.db, program, hero, save);
+    for (let i = 0; i < 2200 && !game.console.game.party_ready(0); i++)
+      game.advance({ buttons: i % 24 < 4 ? BUTTONS.a : 0 });
+    for (let i = 0; i < 60; i++) game.advance(idle);
+    game.checkpoint();
+    const site = mkdtempSync(join(tmpdir(), "menu-"));
+    mkdirSync(join(site, "assets"));
+    const server = start(program, accounts, { port: 0, site });
+    const origin = server.url.origin;
+    const cookie = `session=${accounts.signIn(account.code)}`;
+    function tab() {
+      const socket = new WebSocket(`${origin.replace("http", "ws")}/game?hero=${hero}`, {
+        headers: { origin, cookie },
+      });
+      socket.binaryType = "arraybuffer";
+      socket.onopen = () => socket.send(JSON.stringify({ type: "menus" }));
+      const closed = new Promise<number>((resolve) => {
+        socket.onclose = (e) => resolve(e.code);
+      });
+      const events: (ActionReply | MenuUpdate)[] = [];
+      const looks: LookReply[] = [];
+      const decoder = new Decoder(new ArtReader(program.rom));
+      const first = new Promise<ReturnType<Decoder["decode"]>>((resolve, reject) => {
+        socket.onerror = () => reject(Error("socket error"));
+        socket.onmessage = ({ data }) => {
+          if (typeof data === "string") {
+            const message: LookReply | ActionReply | MenuUpdate = JSON.parse(data);
+            if (message.type === "look") looks.push(message);
+            else events.push(message);
+          } else resolve(decoder.decode(new Uint8Array(data)));
+        };
+      });
+      return { socket, first, closed, events, looks };
+    }
+    try {
+      const first = tab();
+      await first.first;
+      for (let i = 0; i < 100 && !first.events.length; i++) await Bun.sleep(10);
+      const state = first.events[0]?.state;
+      if (!state) throw Error("Missing field");
+      const message = request(state, { kind: "openMenu" });
+      first.socket.send(JSON.stringify(message));
+      for (let i = 0; i < 200 && !first.events.at(-1)?.state?.open; i++) await Bun.sleep(10);
+      const opened = first.events.at(-1)?.state;
+      const member = opened?.menu.members[0];
+      if (!opened?.open || !member) throw Error("Missing open menu");
+      for (let id = 1; id <= 24; id++) {
+        const look: MenuLook = {
+          type: "menuLook",
+          id,
+          revision: opened.revision,
+          member: member.id,
+          piece: null,
+        };
+        first.socket.send(JSON.stringify(look));
+      }
+      for (let i = 0; i < 300 && first.looks.at(-1)?.id !== 24; i++) await Bun.sleep(10);
+      expect(first.looks.at(-1)?.id).toBe(24);
+      expect(first.looks.at(-1)?.model).toBeTruthy();
+      expect(first.looks.length).toBeLessThanOrEqual(2);
+      const second = tab();
+      expect(await first.closed).toBe(4002);
+      const picture = await second.first;
+      expect(picture.memory.length).toBeGreaterThan(0);
+      expect(picture.drawing.length).toBeGreaterThan(0);
+      expect(picture.scene.overlays).not.toContain(2);
+      for (let i = 0; i < 100 && !second.events.length; i++) await Bun.sleep(10);
+      expect(second.events[0]?.state?.open).toBeFalse();
+      second.socket.send(JSON.stringify(message));
+      for (let i = 0; i < 100 && second.events.length < 2; i++) await Bun.sleep(10);
+      expect(second.events[1]).toEqual({
+        type: "actionReply",
+        id: message.id,
+        state: second.events[0]?.state ?? null,
+      });
+      second.socket.close();
+      await second.closed;
+    } finally {
+      await server.stop();
+      rmSync(site, { recursive: true });
+      accounts.db.close();
+    }
+  },
+  15000,
+);
+
+test("a save retains the latest hundred receipts and busy retries do not consume them", () => {
+  const accounts = new Accounts(openDatabase(":memory:"));
+  const { db } = accounts;
+  try {
+    const account = accounts.provision();
+    const hero = accounts.create(account.id);
+    if (!hero) throw Error("Missing Hero");
+    const receipts = new Receipts(db, hero.id);
+    db.transaction(() => {
+      for (let i = 0; i < 103; i++) receipts.write({ type: "actionReply", id: String(i) });
+      receipts.write({ type: "actionReply", id: "busy", reason: "busy" });
+      expect(receipts.find("0")).toBeDefined();
+      receipts.saved();
+    })();
+    expect(receipts.find("2")).toBeUndefined();
+    expect(receipts.find("3")).toBeDefined();
+    expect(receipts.find("102")).toBeDefined();
+    expect(receipts.find("busy")).toBeUndefined();
+  } finally {
+    db.close();
+  }
+});

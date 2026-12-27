@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { readSnapshot } from "./checkpoint.ts";
 import type { Input, Program } from "./console.ts";
 import { Game, type GameRecord } from "./game.ts";
+import { closeMenu } from "./menu.ts";
 import { Party } from "./party.ts";
 import { SHOP_END, SHOP_ROWS, shopWeek } from "./shop.ts";
 
@@ -43,6 +44,8 @@ export class Visit {
 
   join(guest: Game) {
     if (guest.db !== this.host.db || hostOf(guest.db, guest.hero)) throw new Error("Hero already visiting");
+    if (guest.console.fieldMenu || [...this.seats.values()].some((seat) => seat.console.fieldMenu))
+      throw Error("Menu open");
     const starting = this.seats.size === 1;
     const slot = this.party.join(guest.console);
     if (starting) {
@@ -98,11 +101,16 @@ export class Visit {
   advance(inputs: readonly Input[]) {
     const changed = this.#restock();
     const before = Array.from(this.seats, ([slot, player]) => ({ slot, player, at: player.beforeFrame() }));
-    this.party.frame(inputs);
+    // An absent seat still advances. Journal its cancellation on the
+    // group clock so recovery cannot complete a disconnected cast.
+    const frame: Input[] = [];
+    for (const { slot, player } of before)
+      frame[slot] = inputs[slot] ?? (player.console.fieldMenu ? closeMenu : idle);
+    this.party.frame(frame);
     return this.host.db.transaction(() => {
       this.#checkRevision();
       const firsts = before.flatMap(
-        ({ slot, player, at }) => player.record(inputs[slot] ?? idle, at, this.host.hero) ?? [],
+        ({ slot, player, at }) => player.record(frame[slot] ?? idle, at, this.host.hero) ?? [],
       );
       if (!this.host.console.receiveParty) {
         this.host.db.query("DELETE FROM visits WHERE host=?").run(this.host.hero);

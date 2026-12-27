@@ -55,6 +55,8 @@ async function fight(p: Player) {
   while (!(await Promise.race([outcome, p.page.waitForTimeout(350)]))) await p.hold(80, "a");
   if ((await (await outcome).jsonValue()) === "field") return false;
   await p.shot("command");
+  // A direction held into the encounter can start us on Misc. Repeats stop at Fight.
+  await p.hold(1050, "up");
   await p.press("a");
   await p.confirmUntil(() => p.inField(), 90);
   return true;
