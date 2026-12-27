@@ -125,6 +125,55 @@ for (const route of ["host Pavo", "guest Pavo", "Wings"]) {
 }
 
 test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
+  "a guest church log keeps the home suite events and Erinn's announcement across a deploy",
+  async () => {
+    const program = loadProgram(DQIX_ROM);
+    for (const pending of [0, 1]) {
+      const db = openDatabase(":memory:");
+      try {
+        const accounts = new Accounts(db);
+        const { game: host } = await ready(accounts, program, "1", (save) =>
+          warp(save, 109, 860, 491, -5652),
+        );
+        const { game: guest } = await ready(accounts, program, "2");
+        const book = guest.console.guestbook;
+        expect(book).toBeGreaterThan(0);
+        // This Hero already used one event. The host still has all of them.
+        guest.console.view.setUint32(book + 0x1b4c, 0xfffffc, true);
+        guest.console.memory[book + 0x1b61] = pending;
+        const visit = Visit.start(host, guest);
+        const { a, up, left, down } = BUTTONS;
+        for (let i = 0; i < 800; i++) visit.advance([]);
+        for (let i = 0; i < 80; i++)
+          visit.advance([{ buttons: i < 35 ? down : 0 }, { buttons: i >= 40 && i < 49 ? left : 0 }]);
+        const writes = guest.console.saveWrites;
+        for (let i = 0; i < 1600; i++) {
+          visit.advance([{ buttons: 0 }, { buttons: i < 22 ? up : i >= 60 && i % 60 < 4 ? a : 0 }]);
+          if (guest.console.saveWrites > writes && guest.console.game.party_field_ready()) break;
+        }
+        expect(guest.console.saveWrites).toBeGreaterThan(writes);
+        visit.leave(1);
+        db.query("UPDATE games SET version='old'").run();
+        resetIncompatibleGames(db, program);
+        const save = db
+          .query<{ save: Uint8Array }, [string]>("SELECT save FROM heroes WHERE id=?")
+          .get(guest.hero)?.save;
+        if (!save) throw Error("Missing guest log");
+        const restored = await Game.open(db, program, guest.hero, save);
+        const c = restored.console;
+        for (let i = 0; i < 2000 && !c.guestbook; i++) restored.advance({ buttons: i % 60 < 4 ? a : 0 });
+        expect(c.guestbook).toBeGreaterThan(0);
+        expect(c.memory[c.guestbook + 0x1b61]).toBe(pending);
+        expect(c.view.getUint32(c.guestbook + 0x1b4c, true)).toBe(0xfffffc);
+      } finally {
+        db.close();
+      }
+    }
+  },
+  30000,
+);
+
+test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
   "saving or cancelling at church returns solo, host and guest to play without a power-off prompt",
   async () => {
     const program = loadProgram(DQIX_ROM);

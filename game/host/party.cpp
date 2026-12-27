@@ -73,6 +73,8 @@ extern "C" bool party_ready(int joining)
     return !state->GetPartyMemberByIndex(joining);
 }
 
+void RememberHomeSuite();
+
 // Skip discovery and the inn. All consoles start the same accepted join
 // with their own role. Overlay 17 still exchanges Heroes and world state.
 extern "C" unsigned char* party_join(int slot, int mask, int joining)
@@ -94,6 +96,7 @@ extern "C" unsigned char* party_join(int slot, int mask, int joining)
         SetLocalWirelessPlayerName_0202c360(wireless, state->GetProtagonist()->baseStats_);
         resources->flags_00 &= ~2;
         if (slot) {
+            RememberHomeSuite();
             state->altTimestamp_ = GetCurrentTimestamp();
             resources->flags_00 |= 0x40; // hold position updates until the Hero moves slots
         } else {

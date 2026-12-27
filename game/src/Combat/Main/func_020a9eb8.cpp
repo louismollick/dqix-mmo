@@ -366,6 +366,18 @@ static inline int inline_020a9eb8(void* arg0, unsigned int arg1) {
 // Nonzero while the save writer targets an in-memory slot.
 extern int data_02108e00;
 
+// Server Visits skip the pre-join save that normally fills the guest's
+// own suite fields. Keep the announcement with them for guest confessions.
+static unsigned char homeSuiteAnnouncement;
+
+void RememberHomeSuite()
+{
+    auto& inn = GetZone3D_02012fe4()->questersRest_840_;
+    inn.ownSuiteGuestBits_1b50_ = inn.suiteGuestBits_1b48_;
+    inn.ownSuiteGuestEventBits_1b54_ = inn.suiteGuestEventBits_1b4c_;
+    homeSuiteAnnouncement = inn.hasNewSuiteGuest_1b61_;
+}
+
 // USA: WriteSaveData_020a9eb8
 extern "C" ARM int WriteSaveData_020a9eb8(Struct_020a9eb8_15* progress, Struct_020a9eb8_13* scratchBuffer, unsigned int saveOptions, int isQuickSave) {
     GameState* gameState;
@@ -577,6 +589,7 @@ extern "C" ARM int WriteSaveData_020a9eb8(Struct_020a9eb8_15* progress, Struct_0
         GameState* gameState = GameState::GetInstance();
         func_0202ae18();
         if (isGuest) {
+            WriteSaveMemory_02075acc((char*)&scratchBuffer->unknown_4c5c_.hasNewSuiteGuest_da6_ - fileOrigin, &homeSuiteAnnouncement, 1, 0);
             WriteSaveMemory_02075acc((char*)&scratchBuffer->storyData_2cac_ - fileOrigin + 0x1fb, flagManager->unknown_1eb_, sizeof(flagManager->unknown_1eb_), 0);
         } else {
             Struct_020a9eb8_6 story;
