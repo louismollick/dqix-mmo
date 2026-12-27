@@ -74,19 +74,28 @@ function wallet({ console: c }: Game) {
   const word = (at: number) => c.view.getUint32(at, true);
   const party = 0x020f33d8 + 0x2a04;
   const hero = word(word(0x020f33d8 + 8 + 4 * heroSlot(c.view)) + 0x150);
-  const items: number[] = [];
-  for (let i = 0; i < c.view.getUint16(party + 8, true); i++) {
-    const id = c.view.getInt16(word(party) + 2 * i, true);
-    if (id > 0 && id !== 0x5612) for (let n = c.view.getUint8(word(party + 4) + i); n; n--) items.push(id);
+  const items = new Map<number, number>();
+  function stacks(ids: number, counts: number, size: number) {
+    for (let i = 0; i < size; i++) {
+      const id = c.view.getInt16(ids + 2 * i, true);
+      if (id > 0 && id !== 0x5612) items.set(id, c.view.getUint8(counts + i));
+    }
   }
+  stacks(word(party), word(party + 4), c.view.getUint16(party + 8, true));
+  const gear = party + 0x1d4;
   for (let i = 0; i < 8; i++) {
+    stacks(
+      word(gear + 0xbd0 + i * 4),
+      word(gear + 0xbf0 + i * 4),
+      c.view.getUint16(gear + 0xc10 + i * 2, true),
+    );
     const id = c.view.getInt16(hero + 0x454 + 2 * i, true);
-    if (id > 0 && id !== 0x5612) items.push(id);
+    if (id > 0 && id !== 0x5612) items.set(id, (items.get(id) ?? 0) + 1);
   }
   return {
     gold: word(party + 0xf6c),
     xp: word(hero + 0x138 + 4 * word(hero + 0x950)),
-    items: items.sort(),
+    items,
   };
 }
 
@@ -98,6 +107,7 @@ class Seat {
   speech: Dialogue | undefined;
   // In a Visit the merchant still uses the original controls.
   purchase: { item: number; price: number; gold: number } | undefined;
+  reward: { gold: number; xp: number; items: number[] } | undefined;
   offline = 0;
   next = 0;
   queue: { at: number; input: number | Action }[] = [];
@@ -159,18 +169,13 @@ class Seat {
       if (d.page.end === "next" || d.page.end === "close") return send({ type: "advance", id, revision });
     }
     if (shop && this.slot === 0) {
-      const c = game.console;
       if (tick === 24) return tap(right | down, 21);
       if (tick < 85) {
         tap(right, 19);
         this.next = at + 85;
         return;
       }
-      const root = c.game.shop_root();
-      if (root && !this.purchase) {
-        const item = c.view.getUint16(root + 0x848, true);
-        this.purchase = { item, price: c.game.shop_price(c.game.shop_item(item)), gold: wallet(game).gold };
-      }
+      if (!this.purchase && !ready(game)) return;
       if (this.purchase && wallet(game).gold < this.purchase.gold) {
         if (!ready(game)) tap(b);
         return;
@@ -278,15 +283,42 @@ async function run() {
         const { game, slot } = s;
         assert.equal(game.frame, (frames[slot] ?? 0) + tick + 1);
         assert(visit.seats.get(slot) === game && game.console.receiveParty);
+        if (shop && !slot) {
+          const c = game.console;
+          const root = c.game.shop_root();
+          if (root && !s.purchase) {
+            const item = c.view.getUint16(root + 0x848, true);
+            s.purchase = { item, price: c.game.shop_price(c.game.shop_item(item)), gold: wallet(game).gold };
+          }
+        }
         if (!s.offline) s.speech = publishPlayer(game, s.player, () => {})?.speech;
         if (!ready(game) || s.offline || s.queue.length) field = false;
         if (readVitals(game.console, true)?.battle) {
           participants |= 1 << slot;
-          if (game.console.game.battle_choosing()) {
-            const word = (at: number) => game.console.view.getUint32(at, true);
-            const scene = word(word(word(0x020f33d8) + 0x3718) + 0x6ac);
-            expected |= game.console.view.getUint8(word(scene + 0x2a0) + 0x34);
+          const { view } = game.console;
+          const word = (at: number) => view.getUint32(at, true);
+          const scene = word(word(word(0x020f33d8) + 0x3718) + 0x6ac);
+          if (game.console.game.battle_choosing()) expected |= view.getUint8(word(scene + 0x2a0) + 0x34);
+          // The original result panel holds each Hero's own share, even
+          // when different encounters overlap in the same Visit.
+          if (word(scene + 0xea8) === 9) {
+            const items = [];
+            if (view.getUint8(scene + 0x5901) & (1 << slot)) {
+              for (let i = 0; i < view.getUint8(scene + 0x5900); i++) {
+                const at = scene + 0x58d0 + 6 * i;
+                items.push(view.getUint16(at, true));
+              }
+            }
+            s.reward = { gold: word(scene + 0x5768), xp: word(scene + 0x5758 + 4 * slot), items };
           }
+        } else if (s.reward) {
+          const before = balances[slot];
+          assert(before);
+          const { gold, xp, items } = s.reward;
+          before.gold += gold;
+          before.xp += xp;
+          for (const id of items) before.items.set(id, (before.items.get(id) ?? 0) + 1);
+          s.reward = undefined;
         }
       }
       if (field) {
@@ -302,13 +334,10 @@ async function run() {
           const buy = seats[slot]?.purchase;
           if (buy && after.gold !== previous.gold) {
             assert.equal(previous.gold, buy.gold);
-            assert.deepEqual(after, {
-              ...previous,
-              gold: previous.gold - buy.price,
-              items: [...previous.items, buy.item].sort(),
-            });
-          } else if (!(participants & (1 << slot))) assert.deepEqual(after, previous);
-          else assert(after.gold >= previous.gold && after.xp >= previous.xp);
+            previous.gold -= buy.price;
+            previous.items.set(buy.item, (previous.items.get(buy.item) ?? 0) + 1);
+          }
+          assert.deepEqual(after, previous);
           balances[slot] = after;
         }
         if (participants) {
