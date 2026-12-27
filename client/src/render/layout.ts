@@ -40,10 +40,9 @@ export type Plan = {
   side: number;
   /** The world was made for the DS's width: its sides stay black. */
   isNarrow: boolean;
-  /** Which windows move right by `side`. */
+  /** Original window bounds in the centred DS picture, for HUD overlap. */
   world: WorldParts;
   flat: FlatParts;
-  movesWindows: boolean;
   /** The world as it is now has to be kept, to be shown behind pages later. */
   keepsWorld: boolean;
 };
@@ -78,7 +77,7 @@ export class Layout {
   update(shown: Shown, side = this.defaultSide): Plan {
     const { world, flat } = this.findParts(shown);
     this.pictures++;
-    const hasPanels = this.findBattle(shown);
+    this.findBattle(shown);
     const screen = shown.scene.screen;
     const isWorld = screen !== "pages" && screen !== "upper" && screen !== "lower" && screen !== "stacked";
     const isNarrow = NARROW_MAPS.includes(shown.scene.map);
@@ -90,7 +89,6 @@ export class Layout {
       isNarrow,
       world,
       flat,
-      movesWindows: side > 0 && isWorld && !hasPanels && !isNarrow,
       keepsWorld: false,
     };
 
@@ -117,7 +115,7 @@ export class Layout {
     if (this.parts?.polygons !== key || this.parts.picture !== main.version) {
       const isNew = this.parts?.polygons !== key;
       const world = isNew || !this.parts ? findWorldParts(polygons) : this.parts.world;
-      const flat = main.hasWorld ? findFlatParts(main, world) : NO_PARTS;
+      const flat = main.hasWorld ? findFlatParts(main) : NO_PARTS;
       this.parts = { world, flat, polygons: key, picture: main.version };
     }
     return this.parts;
@@ -125,11 +123,10 @@ export class Layout {
 
   /**
    * On the commands' screen of a battle: finds the windows of whoever chooses, or a notice after the battle.
-   * Returns whether the party's panels are there.
    */
-  private findBattle({ main, second, isMainOnTop, scene }: Shown): boolean {
+  private findBattle({ main, second, isMainOnTop, scene }: Shown) {
     this.commands = this.notice = undefined;
-    if (!main.hasWorld || !isMainOnTop || scene.screen !== "battle") return false;
+    if (!main.hasWorld || !isMainOnTop || scene.screen !== "battle") return;
     const { layers, brushes } = second;
     // The party's names and numbers are sprites. They stay up until the
     // last command window closes, even after the active member is cleared.
@@ -140,7 +137,6 @@ export class Layout {
       const box = bounds((i) => commandLayer(i) && brushes[i] === BRUSH.BORDER);
       if (box && box.w > 100 && box.h > 40) this.notice = box;
     }
-    return panels;
   }
 
   /** Places the pieces. */
@@ -191,7 +187,7 @@ export function battleWindow(width: number, part: Rect, notice = false): Piece {
   };
 }
 
-const NO_PARTS: FlatParts = { moved: [], moves: new Uint8Array(768), windows: 0 };
+const NO_PARTS: FlatParts = { boxes: [], windows: 0 };
 
 const isFading = ({ main, second }: Shown) => main.fade !== 0 || second.fade !== 0;
 
