@@ -553,8 +553,8 @@ for (const missing of [0, 1] as const) {
           const before = multiplayer(guest.game);
           const group = Visit.start(host.game, guest.game);
           for (let i = 0; i < 600; i++) group.advance([]);
-          // The guest gets one more page at the desk before the menu opens.
-          const pages = prompt ? 2 + missing : 1;
+          // The host hears the special guest announcement before the menu opens.
+          const pages = prompt ? 3 : 1;
           for (let i = 0; i < 150 * pages + 250; i++) {
             const buttons = i < 40 ? up : i <= 150 * pages + 4 && i % 150 < 5 ? a : 0;
             group.advance([{ buttons: missing ? 0 : buttons }, { buttons: missing ? buttons : 0 }]);
