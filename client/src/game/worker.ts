@@ -325,15 +325,8 @@ class Game {
       this.#showingMenuPreview = true;
       this.#renderer.draw(true, menu);
     }
+    this.#walk.input(buttons, this.#inputNumber, now);
     if (this.#menu.pending || point || this.#renderer.classic) this.#walk.reset();
-    else {
-      this.#walk.input(buttons, this.#inputNumber, now);
-      const walk = this.#walk.draw(now);
-      if (walk) {
-        this.#renderer.previewWalk(walk);
-        this.#renderer.draw();
-      }
-    }
   }
 
   send(message: ClientMessage) {

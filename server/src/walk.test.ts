@@ -163,8 +163,19 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     expect(shift).toBeLessThan(0);
     for (const at of update.walk.companions) expect(Math.abs(dx(at) - shift)).toBeLessThan(3);
     expect(preview.map.x).toBeLessThan(0);
+    // A and B do not change the direction. Only a locked picture
+    // (for example the game reacting to B) can end the preview.
+    expect(walk.input(33, 3, FRAME_MS)).toBeFalse();
+    expect(walk.input(34, 4, FRAME_MS)).toBeFalse();
+    expect(walk.draw(FRAME_MS)?.drawing).toEqual(preview.drawing);
     walk.reset();
     expect(walk.draw(2 * FRAME_MS)).toBeUndefined();
+    // Returning to the field while still holding left sends no new press.
+    walk.show({ ...update, input: 4 }, 3 * FRAME_MS);
+    const resumed = walk.draw(4 * FRAME_MS);
+    if (!resumed) throw Error("Missing resumed walk");
+    const at = update.scene.hero[0] + 48;
+    expect(((resumed.drawing[at] ?? 0) | 0) - ((update.drawing[at] ?? 0) | 0)).toBeLessThan(-2 * STEP);
   },
 );
 
@@ -240,5 +251,54 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     expect(preview(9)).toBeUndefined();
     update.scene.place++;
     expect(preview(11)).toBeDefined();
+  },
+);
+
+test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
+  "a release receipt during braking cannot restart or speed up a straight walk",
+  () => {
+    const program = loadProgram(DQIX_ROM);
+    const c = new Console(program, {
+      save: readFileSync(join(DQIX_PARTY_SAVES, "f0.sav")),
+      bootTime: 1760000000,
+      language: 1,
+    });
+    for (let i = 0; i < 2000 && !c.game.party_ready(0); i++) c.frame({ buttons: i % 60 < 4 ? 1 : 0 });
+    for (let i = 0; i < 120; i++) c.frame({ buttons: 0 });
+    if (!c.fieldStep) c.frame({ buttons: 0 });
+    const encoder = new Encoder(program.art),
+      decoder = new Decoder(new ArtReader(program.rom));
+    const pictures = Array.from({ length: 82 }, (_, i) => {
+      const input = i < 20 ? 0 : i < 46 ? 1 : 2;
+      c.frame({ buttons: input === 1 ? 32 : 0 });
+      const shown = shownBy(c, i + 1);
+      addWalking(c, shown, input === 2 ? 47 : input === 1 ? 21 : 0);
+      return decoder.decode(encoder.encode(shown, [], input));
+    });
+    for (const delay of [6, 9, 10, 12]) {
+      const walk = new FieldWalk(program.rom);
+      let last = 0,
+        speed = Infinity;
+      for (let f = 0; f < 80; f++) {
+        const now = f * FRAME_MS;
+        const picture = pictures[f],
+          receipt = pictures[f + 2];
+        if (!picture?.scene.hero || !receipt) throw Error("Missing walk");
+        if (f === 20 - delay) walk.input(32, 1, now);
+        if (f === 46 - delay) walk.input(0, 2, now);
+        walk.received(receipt, now);
+        walk.show(picture, now);
+        const drawing = walk.draw(now)?.drawing ?? picture.drawing;
+        const x = (drawing[picture.scene.hero[0] + 48] ?? 0) | 0;
+        if (f === 45 - delay) expect(last - x).toBeGreaterThan(STEP / 3);
+        if (f >= 46 - delay) {
+          expect(last - x).toBeGreaterThanOrEqual(0);
+          expect(last - x).toBeLessThanOrEqual(speed + 2);
+          speed = last - x;
+        }
+        last = x;
+      }
+      expect(speed).toBe(0);
+    }
   },
 );

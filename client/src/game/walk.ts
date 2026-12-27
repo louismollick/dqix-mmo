@@ -37,46 +37,77 @@ export class FieldWalk {
   #latency = 6;
   #start = 0;
   #settleBy = 0;
-  #pressedAt = 0;
+  #pressedAt = -Infinity;
+  #sent = { buttons: 0, number: 0 };
+  #brake: { at: number; rate: number; end?: Point } | undefined;
+  #reversedAt = -Infinity;
   #last: { at: number; point: Point } | undefined;
   #pieces: Walk["pieces"] | undefined;
   #ground: Terrain | undefined;
   constructor(private readonly rom: Rom) {}
 
   input(buttons: number, number: number, now: number) {
+    buttons &= 240;
+    if ((buttons & 48) === 48) buttons &= ~48;
+    if ((buttons & 192) === 192) buttons &= ~192;
+    const change = buttons !== this.#sent.buttons;
+    this.#sent = { buttons, number };
     const a = this.#anchor;
-    if (!a) return;
-    if (buttons & ~240 || (buttons & 48) === 48 || (buttons & 192) === 192) {
-      this.reset();
-      return;
-    }
+    if (!a || !change) return false;
+    // A tap can finish before its press has even been sampled. Keep
+    // the current pace into the coast instead of jumping to a run.
+    const pace = Math.min(0.39, Math.max(0.08, (now - this.#pressedAt - 56) / 500));
+    this.#brake = buttons ? undefined : { at: now, rate: pace };
+    if (buttons && (this.#held || this.#pending.length || a.walk.pose[5]) && now - this.#pressedAt > 35)
+      this.#reversedAt = now;
     if (!this.#pending.length && !this.#held && !a.walk.pose[5]) {
       this.#pressedAt = now;
+      this.#last ??= { at: now, point: a.feet };
+      this.#reversedAt = -Infinity;
       const arrival = a.tick + 2 * Math.max(1, Math.round(this.#latency / 2));
       this.#start = now - arrival * FRAME_MS;
     }
-    // Round a release down to the last sample. The next direction may
-    // be on its way already and needs a sample of its own.
+    // When changing directions quickly reserve a sample for the
+    // following press. Otherwise use the nearest movement update.
+    const round = buttons || now - this.#reversedAt > 400 ? 1 : 0;
+    const sinceAnchor = (now - this.#start) / FRAME_MS - a.tick;
     const tick = Math.max(
       a.tick + 2,
       (this.#pending.at(-1)?.tick ?? 0) + 2,
-      a.tick + 2 * Math.floor(((now - this.#start) / FRAME_MS - a.tick + Number(!!buttons)) / 2),
+      a.tick + 2 * Math.floor((sinceAnchor + round) / 2),
     );
     this.#pending.push({ number, buttons, at: now, tick });
+    return true;
   }
   reset() {
     this.#previous = undefined;
+    this.#brake = undefined;
+    this.#pressedAt = this.#reversedAt = -Infinity;
     this.#pending = [];
     this.#held = 0;
     this.#anchor = undefined;
     this.#last = undefined;
     this.#settleBy = 0;
   }
-  // A stationary pose after the game sampled our direction means the
-  // start was refused. Ease back as soon as we know, before playout.
   received({ frame, input, walk }: Update, now: number) {
-    if (!walk || !this.#anchor || this.#anchor.walk.pose[5]) return;
+    const a = this.#anchor;
+    if (!walk || !a) return;
     const edge = this.#pending.at(-1);
+    // Do not wait for playout when the server already knows the release.
+    if (
+      this.#brake &&
+      !this.#brake.end &&
+      edge?.buttons === 0 &&
+      input === edge.number &&
+      a.walk.pieces === walk.pieces
+    ) {
+      let end = poseOf(walk);
+      for (let i = 0; i < 8; i++) end = step(end, 0, a.ground, walk.blockers, walk.camera);
+      this.#brake.end = end;
+    }
+    // A stationary pose after the game sampled our direction means the
+    // start was refused. Ease back as soon as we know, before playout.
+    if (a.walk.pose[5]) return;
     if (edge ? edge.number !== input || !edge.buttons : !this.#held) return;
     const [, , , , , speed, moving, phase, accepted] = walk.pose;
     if (moving || speed || frame + phase - 1 < accepted) return;
@@ -128,6 +159,9 @@ export class FieldWalk {
     ) {
       this.reset();
       this.#start = now - (tick + this.#latency) * FRAME_MS;
+      // A held direction need not generate another edge after a cut.
+      if (this.#sent.number <= update.input) this.#held = this.#sent.buttons;
+      else this.#pending.push({ ...this.#sent, at: now, tick: tick + 2 });
     } else if (tick === old.tick + 2 && update.input === old.update.input) {
       // Compare only consecutive movement updates under the same accepted
       // input. A late acknowledgment must never disable prediction.
@@ -145,6 +179,7 @@ export class FieldWalk {
       const edge = this.#pending.shift();
       if (!edge) break;
       this.#held = edge.buttons;
+      if (edge.at === this.#pressedAt) this.#pressedAt = Math.max(this.#pressedAt, now - 145);
       if (edge.number === update.input) {
         // Rebase the local clock on the first update that can sample
         // this edge, even if a picture was dropped before its receipt.
@@ -183,13 +218,13 @@ export class FieldWalk {
       this.#last = undefined;
   }
 
-  // The first travel is two movement updates after the press. Project
-  // through both, then interpolate continuously on the display clock.
+  // An immediate reversal includes a release sample and two updates
+  // turning around. Look through those samples, then give back the
+  // extra lead over the course of the turn.
   #project(a: Anchor, now: number, trail?: Point[]) {
     let pose = poseOf(a.walk);
     const actors = a.walk.blockers;
-    // Spend one tick of the initial lead as the Hero accelerates.
-    const lead = 3 + Math.max(0, 1 - (now - this.#pressedAt) / 110);
+    const lead = 6 * Math.max(0, 1 - Math.max(0, now - this.#reversedAt) / 335);
     const until = Math.max(a.tick, Math.min(a.tick + 32, (now - this.#start) / FRAME_MS + lead));
     let buttons = this.#held;
     let i = 0;
@@ -221,30 +256,74 @@ export class FieldWalk {
     now = Math.max(now, this.#last?.at ?? 0);
     const trail: Point[] = [];
     const want = this.#project(a, now, trail);
-    let shown: Point = want;
-    if (this.#last) {
-      const { at, point } = this.#last;
-      const expected = this.#project(a, at);
-      const residual = delta(point, expected);
-      const edge = this.#pending.at(-1);
-      // When the server stops short, finish the correction in a bounded
-      // time even if it sends several more identical pictures.
-      if (edge || a.walk.pose[5] || a.walk.pose[6]) this.#settleBy = 0;
-      else if (!this.#settleBy) this.#settleBy = now + 80;
-      const remaining = this.#settleBy ? Math.max(1, this.#settleBy - at) : 55;
-      const fade = Math.max(0, 1 - (now - at) / remaining);
-      shown = { x: want.x + residual.x * fade, y: want.y + residual.y * fade, z: want.z + residual.z * fade };
-      // Jitter may bunch a press and release together at the server.
-      // Ease into a run until the first receipt, retaining enough coast
-      // to avoid a standstill while waiting for the release receipt.
-      const distance = Math.hypot(shown.x - point.x, shown.z - point.z);
-      let rate = 0.65;
-      if (edge?.buttons === 0) rate = 0.075 + 0.05 * Math.exp(-(now - edge.at) / 75);
-      else if (edge && this.#pending[0]?.at === this.#pressedAt) rate = 0.085;
-      const max = (STEP * rate * (now - at)) / FRAME_MS;
-      if (!this.#settleBy && distance > max) shown = blend(point, shown, max / distance);
-    }
+    // The game turns before it accelerates.
+    const yaw = now - this.#reversedAt < 200 ? want.yaw : this.#project(a, now + 3 * FRAME_MS).yaw;
+    const shown = this.#present(a, want, now);
     this.#last = { at: now, point: shown };
-    return fieldPicture(a.update, previous, a.hero, a.camera, shown, want.yaw, trail, weight);
+    return fieldPicture(a.update, previous, a.hero, a.camera, shown, yaw, trail, weight);
+  }
+
+  #present(a: Anchor, want: Point, now: number): Point {
+    if (!this.#last) return want;
+    const { at, point } = this.#last;
+    const edge = this.#pending.at(-1);
+    // When the server stops short, finish the correction in a bounded
+    // time even if it sends several more identical pictures.
+    if (edge || this.#held || a.walk.pose[5] || a.walk.pose[6]) this.#settleBy = 0;
+    else if (!this.#settleBy) this.#settleBy = now + 80;
+    const elapsed = (now - at) / FRAME_MS;
+    if (this.#brake) {
+      // Replay to rest. A receipt can move the endpoint, but it may
+      // never make the next braking step faster than the preceding one.
+      const end = (edge && this.#brake.end) || this.#project(a, now + 600);
+      const left = delta(end, point);
+      const distance = Math.hypot(left.x, left.y, left.z);
+      const brake = this.#brake;
+      const remaining = distance / STEP;
+      // Rates are steps per display tick. Reserve a little coast until
+      // the receipt, then use v² = 2ad for the remaining distance.
+      const rate =
+        edge && !brake.end
+          ? Math.max(0.235, 0.34 - (now - brake.at) * 0.00125 + Math.max(0, remaining - 2) * 0.04)
+          : 0.39;
+      brake.rate = Math.min(
+        brake.rate,
+        rate,
+        this.#pending[0]?.at === this.#pressedAt && now - this.#pressedAt > 250 ? 0.08 : Infinity,
+        Math.max(0.15, Math.sqrt(0.075 * remaining)),
+      );
+      return distance ? blend(point, end, Math.min(1, (STEP * brake.rate * elapsed) / distance)) : end;
+    }
+    const expected = this.#project(a, at);
+    const residual = delta(point, expected);
+    const remaining = this.#settleBy ? Math.max(1, this.#settleBy - at) : 55;
+    const fade = Math.max(0, 1 - (now - at) / remaining);
+    let shown = {
+      x: want.x + residual.x * fade,
+      y: want.y + residual.y * fade,
+      z: want.z + residual.z * fade,
+    };
+    if (this.#sent.buttons && !this.#settleBy) {
+      // A correction should not cancel the travel on a turn.
+      const motion = delta(want, expected);
+      const correction = delta(shown, point);
+      const dot = correction.x * motion.x + correction.z * motion.z;
+      if (dot < 0.75 * (motion.x ** 2 + motion.z ** 2)) {
+        shown = {
+          x: point.x + motion.x * 0.75,
+          y: point.y + motion.y * 0.75,
+          z: point.z + motion.z * 0.75,
+        };
+      }
+    }
+    const distance = Math.hypot(shown.x - point.x, shown.z - point.z);
+    const waiting = this.#pending[0]?.at === this.#pressedAt;
+    // Do not outrun a short input if both edges are still in
+    // flight. On longer trips allow for the extra playout time.
+    const initial = Math.min(0.25, Math.max(0.115, (this.#latency - 6) * 0.04));
+    const rate = Math.min(waiting ? initial : 0.61, Math.max(0, (now - this.#pressedAt - 62) / 280));
+    const max = STEP * rate * elapsed;
+    if (!this.#settleBy && distance > max) shown = blend(point, shown, max / distance);
+    return shown;
   }
 }
