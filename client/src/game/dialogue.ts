@@ -95,6 +95,10 @@ export class HeldButtons {
     return { buttons: buttons & ~this.blocked, point: this.blocked & PEN ? undefined : point };
   }
 
+  connecting() {
+    this.blocked |= this.raw & ~240;
+  }
+
   capture(active: boolean) {
     if (this.captured === active) return;
     this.captured = active;

@@ -426,6 +426,7 @@ class Game {
 
   input(buttons: number, point?: { x: number; y: number }, angle?: number) {
     ({ buttons, point } = this.#menu.buttons.change(buttons, point, angle));
+    if (this.#socket.readyState !== WebSocket.OPEN) return this.#menu.buttons.connecting();
     if (this.#creator) return this.#creator.input(buttons, point && this.#renderer.pen(point));
     const now = performance.now();
     const touch = point && this.#renderer.pen(point);
@@ -607,6 +608,10 @@ class Game {
       this.#dialogue.ownsInput || this.#menu.ownsInput || this.#battle.ownsInput,
     );
     if (resume !== undefined && (resume || this.#menu.buttons.pressed)) this.#submit(resume);
+    // A stationary stick can arrive before the replacement socket opens.
+    // Wait for a walkable picture before sending its first direction.
+    const buttons = this.#menu.buttons;
+    if (latest?.walk && !buttons.sent.number && buttons.held & 240) this.#submit(buttons.held & 240);
     const taps = this.#menu.frame(now, this.#renderer.fieldMenu);
     if (taps)
       for (const key of taps) {

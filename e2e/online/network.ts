@@ -59,6 +59,24 @@ export async function network() {
   assert.equal(opening.layout, undefined);
   for (let i = 0; i < 4; i++) opening.advance(4000);
   assert.deepEqual(opening.closed, [4000]);
+  for (const place of ["field", "dialogue", "battle", "shop"]) {
+    const reconnect = new Session();
+    try {
+      await reconnect.start(await start(place));
+      await reconnect.attach(false, 40, { type: "input", buttons: BUTTONS.left | a, angle: 96 });
+      const { held } = reconnect.player.controls;
+      assert.equal(held.buttons, place === "field" ? BUTTONS.left : 0, place);
+      assert.equal(held.angle, place === "field" ? 96 : undefined);
+      if (place === "field") {
+        await reconnect.input(BUTTONS.right | a);
+        await reconnect.run(12);
+        assert.equal(reconnect.player.controls.held.buttons, BUTTONS.right);
+      }
+      assert.deepEqual(reconnect.actions, []);
+    } finally {
+      reconnect.game?.db.close();
+    }
+  }
   await quietCreation();
   let ticks = 0;
   for (const test of ["silent", "sleep", "delay", "receipt", "purchase", "order"]) {

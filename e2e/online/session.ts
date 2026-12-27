@@ -86,7 +86,7 @@ export class Session {
     await this.attach();
   }
   private delay = () => 56;
-  async attach(restart = false, ticks = 24) {
+  async attach(restart = false, ticks = 24, initial?: Parameters<typeof connect>[3]) {
     const { db, hero } = this.game;
     if (restart) {
       const before = this.c;
@@ -102,7 +102,7 @@ export class Session {
       closeMenuOnResume: !!this.c.fieldMenu,
     };
     this.encoder = new Encoder(program.art);
-    this.wire = await connect((s) => this.receive(s), this.delay, this.answers);
+    this.wire = await connect((s) => this.receive(s), this.delay, this.answers, initial);
     const background = this.game.background();
     if (background) this.wire.send(background);
     await this.run(ticks);
