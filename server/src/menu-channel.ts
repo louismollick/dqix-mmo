@@ -86,6 +86,18 @@ export class MenuChannel {
     if (page !== 3 || c.memory[task + 0x2485]) return;
     return { buttons: ++this.#itemsTicks <= 2 ? 0 : BUTTONS.b };
   }
+  private finish(request: MenuRequest | BattleRequest, reason: ActionReply["reason"] | null, room?: string) {
+    const answer: ActionReply = {
+      type: "actionReply",
+      id: request.id,
+      ...(request.type === "menu" && { state: this.refresh(room) }),
+      ...(reason && { reason }),
+    };
+    this.game.receipts.write(answer);
+    this.#answer = answer;
+    if (request.type !== "menu") this.#revision = "";
+    return true;
+  }
   // Returns an ordinary journal input. Only the live writer records the
   // result, once the native task (and any wireless lock) has settled.
   input(keys: Input, room?: string, number = 0): Input {
@@ -120,17 +132,7 @@ export class MenuChannel {
           : { reason: "stale" as const };
       return {
         ...("input" in result ? result.input : { buttons: 0 }),
-        commit: () => {
-          const answer: ActionReply = {
-            type: "actionReply",
-            id: request.id,
-            ...("reason" in result && { reason: result.reason }),
-          };
-          this.game.receipts.write(answer);
-          this.#answer = answer;
-          this.#revision = "";
-          return true;
-        },
+        commit: () => this.finish(request, "reason" in result ? result.reason : null),
       };
     }
     const { id, action, revision } = request;
@@ -160,31 +162,25 @@ export class MenuChannel {
       ...next,
       ...(!stale && first && !opening && !closing && { menuId: id }),
       commit: () => {
-        const result = c.menuResults.find((r) => r.id === id);
-        if (!stale) {
-          if (opening && c.fieldMenu && !c.fieldMenu.ready) return;
-          if (closing && c.fieldMenu) return;
-          if (!opening && !closing && !result) return;
+        let reason: ActionReply["reason"] | null;
+        if (stale) reason = "stale";
+        else if (opening) {
+          if (c.fieldMenu && !c.fieldMenu.ready) return;
+          reason = c.fieldMenu ? null : "closed";
+        } else if (closing) {
+          if (c.fieldMenu) return;
+          reason = null;
+        } else {
+          const result = c.menuResults.find((r) => r.id === id);
+          if (!result) return;
+          reason = result.reason;
         }
-        const reason =
-          stale || interrupted
-            ? "stale"
-            : closing
-              ? null
-              : opening
-                ? c.fieldMenu?.ready
-                  ? null
-                  : "closed"
-                : result?.reason;
+        if (interrupted) reason = "stale";
         if (!reason && action.kind.startsWith("native")) {
           this.#nativeInput = number;
           this.#itemsTicks = action.kind === "nativePage" && action.page === "important" ? 0 : undefined;
         }
-        const state = this.refresh(room);
-        const answer: ActionReply = { type: "actionReply", id, state, ...(reason && { reason }) };
-        this.game.receipts.write(answer);
-        this.#answer = answer;
-        return true;
+        return this.finish(request, reason, room);
       },
     };
   }
