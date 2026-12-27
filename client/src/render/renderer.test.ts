@@ -1,0 +1,71 @@
+import { expect, test } from "bun:test";
+import { FlatPicture } from "./flat.ts";
+import { Polygons } from "./geometry.ts";
+import { Layout, type Shown } from "./layout.ts";
+import { fieldPlan } from "./renderer.ts";
+
+function field(): Shown {
+  const main = new FlatPicture();
+  main.hasWorld = true;
+  main.front.fill(1 << 24);
+  const polygons = new Polygons();
+  polygons.count = 1;
+  polygons.vertexCount = 4;
+  polygons.corners.set([0, 1, 2, 3]);
+  polygons.positions.set([-96, 96, 0, 96, 96, 96, 0, 96, 96, -96, 0, 96, -96, -96, 0, 96]);
+  return {
+    main,
+    second: new FlatPicture(),
+    isMainOnTop: false,
+    polygons,
+    scene: { overlays: [3], place: 1, map: "" },
+    movie: null,
+  };
+}
+
+test("X hides the wing in the held walk even if the server drew more actors", () => {
+  function withWing(extra: number) {
+    const shown = field();
+    const p = shown.polygons;
+    const w = 0x400000;
+    const x = (screen: number) => ((screen - 128) * w) / 128;
+    const y = (screen: number) => Math.round(((96 - screen) * w) / 96);
+    p.positions.set([x(212), y(8), 0, w, x(244), y(8), 0, w, x(244), y(40), 0, w, x(212), y(40), 0, w], 16);
+    p.corners.set([4, 5, 6, 7], 4 * (1 + extra));
+    p.count = 2 + extra;
+    p.vertexCount = 8;
+    return shown;
+  }
+  const layout = new Layout();
+  const server = withWing(4);
+  expect(fieldPlan(layout, server, 43).world.menuButton).toBe(5);
+  expect(fieldPlan(layout, server, 43, withWing(0).polygons).world.menuButton).toBe(1);
+});
+
+test("reconnecting at a shop never saves the greeting as scenery for Buy", () => {
+  const shown = field();
+  const layout = new Layout();
+  shown.scene.dialogue = {
+    shopGreeting: true,
+    page: { revision: "shop", glyphs: [], end: "script" },
+    ahead: [],
+    muted: false,
+    layer: "world",
+    frame: 1,
+    position: 0,
+    limit: 0,
+    waiting: true,
+  };
+  for (let i = 0; i < 20; i++) expect(fieldPlan(layout, shown, 43).keepsWorld).toBeFalse();
+  delete shown.scene.dialogue;
+  expect(Array.from({ length: 10 }, () => fieldPlan(layout, shown, 43).keepsWorld)).toContain(true);
+});
+
+test("the native root returning from a page cannot become the backdrop of Equip", () => {
+  const shown = field();
+  shown.scene.overlays = [2];
+  for (let y = 8; y < 56; y++) shown.main.front.fill(0, y * 256 + 8, y * 256 + 160);
+  const plan = fieldPlan(new Layout(), shown, 43);
+  expect(plan.flat.windows).toBeGreaterThan(0);
+  expect(plan.keepsWorld).toBeFalse();
+});

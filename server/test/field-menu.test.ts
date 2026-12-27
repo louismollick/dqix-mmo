@@ -1224,3 +1224,48 @@ test.skipIf(!cartridge || !DQIX_ROM)(
   },
   120000,
 );
+
+test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
+  "Important Items hands the loaded root back to the browser once",
+  async () => {
+    const db = openDatabase(":memory:");
+    try {
+      const accounts = new Accounts(db);
+      const save = readFileSync(join(DQIX_PARTY_SAVES, "f0.sav"));
+      const { id } = accounts.provision(save);
+      const hero = accounts.list(id)[0]?.id;
+      if (!hero) throw Error("No Hero");
+      const program = loadProgram(DQIX_ROM, "");
+      const game = await Game.open(db, program, hero, save);
+      const c = game.console;
+      for (let i = 0; i < 2400 && !c.game.party_ready(0); i++) game.advance({ buttons: i % 24 < 4 ? a : 0 });
+      for (let i = 0; i < 60; i++) game.advance(idle);
+      const events: (MenuUpdate | ActionReply)[] = [];
+      const channel = new MenuChannel(game, (m) => {
+        if (m.type !== "battlePrompt") events.push(m);
+      });
+      channel.publish();
+      const tick = (buttons = 0, number = 0) => {
+        game.advance(channel.input({ buttons }, undefined, number));
+        channel.publish();
+      };
+      for (const action of [{ kind: "openMenu" }, { kind: "nativePage", page: "important" }] as const) {
+        const revision = events.at(-1)?.state?.revision;
+        if (!revision) throw Error("no offer");
+        channel.receive({ type: "menu", revision, action, id: action.kind });
+        for (let i = 0; i < 60; i++) tick();
+      }
+      expect(c.fieldMenu).toBeNull();
+      for (let i = 0; i < 18; i++) tick(i < 4 ? b : 0, i < 4 ? 1 : 2);
+      expect(c.game.field_root()).toBeLessThan(0);
+      for (let i = 0; i < 20; i++) tick(b, 3);
+      expect(c.game.field_root()).toBeGreaterThan(0);
+      expect(c.fieldMenu?.ready).toBeTrue();
+      expect(events.at(-1)).toMatchObject({ type: "menuState", afterInput: 3, state: { open: true } });
+      const restored = await Game.open(db, program, hero, save);
+      expect(restored.console.fieldMenu).toEqual(c.fieldMenu);
+    } finally {
+      db.close();
+    }
+  },
+);

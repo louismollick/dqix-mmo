@@ -162,7 +162,10 @@ class Game {
   #party: PartyVitals | null = null;
   #map: MapImage | null = null;
   /** When each input that wasn't answered yet was sent. */
-  readonly #unanswered = new Map<number, number>();
+  readonly #unanswered = new Map<
+    number,
+    { at: number; pressed: number; touch?: { x: number; y: number } | undefined }
+  >();
   #feel = { answer: 0, work: 0, pictures: 0, bytes: 0, since: 0 };
 
   constructor(
@@ -263,7 +266,7 @@ class Game {
         if (this.#dialogue.reply(event)) return;
       }
       if (event.type === "menuState" || (event.type === "actionReply" && event.id !== pending?.id)) {
-        this.#menu.receive(event);
+        this.#menu.receive(event, this.#unanswered);
         return;
       }
       if (event.type === "creation") {
@@ -377,7 +380,10 @@ class Game {
       if (this.#menu.dirty) this.#present();
       return;
     }
-    const action = this.#list.input(buttons, this.#menu.buttons.sent.number + 1, touch);
+    // While backing out of a native page, A may already belong to the
+    // next window. Keep it ordered behind B instead of picking a stale row.
+    const leaving = this.#renderer.fieldMenu && [...this.#unanswered.values()].some((e) => e.pressed & 2);
+    const action = leaving ? undefined : this.#list.input(buttons, this.#menu.buttons.sent.number + 1, touch);
     if (action === "block" || typeof action === "object") {
       if (this.#menu.buttons.pressed) this.#submit(0);
       if (action !== "block" && !this.#dialogue.pick(action))
@@ -394,12 +400,16 @@ class Game {
   #submit(buttons: number, point?: { x: number; y: number }) {
     if (this.#socket.readyState !== WebSocket.OPEN) return;
     const touch = point && this.#renderer.pen(point);
-    const previous = this.#menu.buttons.sent.buttons;
+    const previous = this.#menu.buttons.sent;
     const input = this.#menu.buttons.submit(buttons, touch);
-    this.#unanswered.set(input.number, performance.now());
+    this.#unanswered.set(input.number, {
+      at: performance.now(),
+      pressed: buttons & ~previous.buttons,
+      touch: previous.touch ? undefined : touch,
+    });
     this.send(input);
     const now = performance.now();
-    this.#walk.input(previous, now);
+    this.#walk.input(previous.buttons, now);
     if (point) this.#walk.reset();
   }
 
@@ -458,7 +468,7 @@ class Game {
         break;
       // Layout may select an intermediate frame as the clean background
       // behind a menu. Capture it before the next update changes the world.
-      if (latest?.frame && this.#renderer.plan?.keepsWorld) this.#renderer.draw(false);
+      if (latest?.frame && this.#renderer.plan?.keepsWorld && !this.#menu.picture) this.#renderer.draw(false);
       this.#waiting.shift();
       if (update.battle) this.#battle.show(update.battle.prompt);
       latest = update;
@@ -502,7 +512,12 @@ class Game {
       this.#dialogue.ownsInput || this.#menu.ownsInput || this.#battle.ownsInput,
     );
     if (resume !== undefined && (resume || this.#menu.buttons.pressed)) this.#submit(resume);
-    this.#menu.frame(now, this.#renderer.fieldMenu);
+    const taps = this.#menu.frame(now, this.#renderer.fieldMenu);
+    if (taps)
+      for (const key of taps) {
+        this.#submit(key);
+        this.#submit(0);
+      }
     this.#battle.frame(now);
     const menu = this.#menu.picture;
     const walk = !this.#menu.ownsInput && this.#walk.draw(now);
@@ -584,7 +599,7 @@ class Game {
   #answered(input: number) {
     for (const [number, sent] of this.#unanswered) {
       if (number > input) break;
-      this.#feel.answer = performance.now() - sent;
+      this.#feel.answer = performance.now() - sent.at;
       this.#unanswered.delete(number);
     }
   }

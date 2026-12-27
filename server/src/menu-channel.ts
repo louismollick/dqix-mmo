@@ -17,6 +17,7 @@ export class MenuChannel {
   #request: MenuRequest | BattleRequest | undefined;
   #offer: ReturnType<typeof battlePrompt>;
   #idleTicks = 0;
+  #nativeInput: number | undefined;
   #revision = "";
   #started = false;
   #answer: ActionReply | undefined;
@@ -73,11 +74,15 @@ export class MenuChannel {
   }
   // Returns an ordinary journal input. Only the live writer records the
   // result, once the native task (and any wireless lock) has settled.
-  input(keys: Input, room?: string): Input {
+  input(keys: Input, room?: string, number = 0): Input {
     const request = this.#request;
-    // A confirm sent during playback can reach the very first command
-    // tick, before publish has even seen the offer.
     if (!request || this.#answer) {
+      if (this.#nativeInput !== undefined && !this.game.console.fieldMenu) {
+        if (this.game.console.game.field_root() > 0) return { buttons: 0, menu: "resume" };
+        this.#nativeInput = number;
+      }
+      // A confirm sent during playback can reach the very first command
+      // tick, before publish has even seen the offer.
       if (!this.game.console.game.battle_choosing()) this.#idleTicks = 0;
       else if (this.#idleTicks < 60) {
         // Local plans send no raw presses. After a second of neutral input,
@@ -151,6 +156,7 @@ export class MenuChannel {
                   ? null
                   : "closed"
                 : result?.reason;
+        if (!reason && action.kind.startsWith("native")) this.#nativeInput = number;
         const state = this.refresh(room);
         const answer: ActionReply = { type: "actionReply", id, state, ...(reason && { reason }) };
         this.game.receipts.write(answer);
@@ -176,6 +182,14 @@ export class MenuChannel {
     if (this.#started || !this.changed(room)) return;
     const before = this.#state;
     const state = this.refresh(room);
-    if (state || before) this.send({ type: "menuState", state });
+    if (state || before) {
+      const afterInput = this.#nativeInput;
+      this.#nativeInput = undefined;
+      this.send({
+        type: "menuState",
+        state,
+        ...(state?.open && !state.menu.shop && afterInput !== undefined && { afterInput }),
+      });
+    }
   }
 }

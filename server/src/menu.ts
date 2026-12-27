@@ -616,11 +616,12 @@ function use(c: Console, menu: Menu, action: Use): MenuRefusal | null | undefine
   return c.game.field_use(holder, target?.id ?? 0, from.item, index) ? null : "noEffect";
 }
 
-export type MenuCommand = "open" | "close" | MenuAction;
+export type MenuCommand = "resume" | "open" | "close" | MenuAction;
 export type MenuSession = {
   ticks: number;
   ready: boolean;
   closing: boolean;
+  returning?: number;
   pending?: MenuAction;
   pendingId?: string;
   route?: { path: Step[]; ticks: number };
@@ -647,6 +648,11 @@ export function advanceMenu(c: Console, command?: MenuCommand, id?: string) {
     return 0;
   }
   if (!c.fieldMenu) {
+    if (command === "resume" && c.game.field_root() > 0) {
+      // The graphics can trail the prompt. Publish the root before holding it.
+      c.fieldMenu = { ticks: 0, ready: true, closing: false, returning: 6 };
+      return 0;
+    }
     if (command !== "open" || !mayOpen(c)) {
       answer(id, "closed");
       return 0;
@@ -655,6 +661,9 @@ export function advanceMenu(c: Console, command?: MenuCommand, id?: string) {
     return BUTTONS.x;
   }
   const session = c.fieldMenu;
+  // The secondary screen may still be fading from the item details back
+  // to the map. Keep both displays live through the last brightness write.
+  if (session.returning && !(c.view.getUint16(0x0400106c, true) & 31)) session.returning--;
   const root = c.game.field_root();
   if (command === "close" || (session.ready && root <= 0 && !session.route)) session.closing = true;
   if (typeof command === "object") {

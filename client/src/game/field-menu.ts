@@ -85,6 +85,7 @@ export class BrowserMenu {
   #repeat = 0;
   #message = "";
   #native = false;
+  #nativeKeys: number[] = [];
   #closingUntil = 0;
   #greeting = "";
   #deferred = 0;
@@ -150,7 +151,10 @@ export class BrowserMenu {
     this.#pending = { type: "menu", action, id: crypto.randomUUID(), revision: this.#state.revision };
     this.send(this.#pending);
   }
-  receive(event: MenuUpdate | ActionReply) {
+  receive(
+    event: MenuUpdate | ActionReply,
+    unanswered?: ReadonlyMap<number, { pressed: number; touch?: Point | undefined }>,
+  ) {
     const old = this.#state;
     const state = event.state ?? null;
     if (event.type === "actionReply") {
@@ -159,6 +163,7 @@ export class BrowserMenu {
       this.#pending = undefined;
       if (this.#shop) this.#shop.result(event.reason);
       else if (event.reason) {
+        this.#nativeKeys.length = 0;
         this.#queue = [];
         if (this.active) this.#message = this.#data?.text(event.reason === "mp" ? 9007 : 9003) ?? "";
         else if (state?.open) this.#queue.push({ kind: "closeMenu" });
@@ -211,6 +216,12 @@ export class BrowserMenu {
       this.#shop = undefined;
       this.#stack = [];
     }
+    const afterInput = event.type === "menuState" && state?.open ? event.afterInput : undefined;
+    if (afterInput !== undefined) {
+      this.#native = false;
+      this.buttons.beginMenu();
+      this.#stack = ["root"];
+    }
     if (this.#native) return;
     if (
       !state ||
@@ -220,13 +231,23 @@ export class BrowserMenu {
     ) {
       this.#stack = [];
       this.#message = "";
-      if (!state) this.#queue = [];
+      if (!state) {
+        this.#nativeKeys.length = 0;
+        this.#queue = [];
+      }
     }
     const key = state && performance.now() < this.#closingUntil ? this.#deferred : 0;
     if (state) this.#deferred = this.#closingUntil = 0;
     if (key === xButton && !state?.open && !this.#greeting) this.#open();
     this.#flush();
     this.#render();
+    if (afterInput !== undefined && unanswered) {
+      // The game consumed the back that returned to the root. Later edges
+      // already on their way to the server belong to this new menu.
+      for (const [number, { pressed, touch }] of unanswered) {
+        if (number > afterInput && this.active) this.#edge(pressed, touch);
+      }
+    }
     if (key && this.#shop && this.#greeting) {
       this.#shop.press(key);
       this.#render();
@@ -259,6 +280,8 @@ export class BrowserMenu {
       this.#native = false;
       this.#stack = [];
       this.#render();
+      const keys = this.#nativeKeys.splice(0);
+      if (native && !this.#state) return keys;
     }
     if (!this.active) return;
     const held = this.buttons.held;
@@ -279,13 +302,19 @@ export class BrowserMenu {
     this.#render();
   }
   input(point?: Point) {
-    const pressed = this.buttons.edges;
-    const tapped = this.buttons.tapped ? point : undefined;
+    return this.#edge(this.buttons.edges, this.buttons.tapped ? point : undefined);
+  }
+  #edge(pressed: number, tapped?: Point) {
     if (
+      this.#native ||
       this.#pending?.action.kind.startsWith("native") ||
       this.#queue.some((a) => a.kind.startsWith("native"))
-    )
+    ) {
+      // Keep navigation through the handover. Never confirm an unseen choice.
+      const keys = pressed & (back | direction);
+      if (keys && this.#nativeKeys.length < 8) this.#nativeKeys.push(keys);
       return true;
+    }
     if (!this.active) {
       if (this.#waitingForShop) {
         this.#deferred ||= pressed & (accept | back | xButton);
@@ -300,7 +329,7 @@ export class BrowserMenu {
       if (!this.#state || !(pressed & xButton || (tapped && tapped.x >= 210 && tapped.y <= 42)))
         return !!this.#pending;
       this.#open();
-    } else if (this.#native || (!pressed && !tapped)) return true;
+    } else if (!pressed && !tapped) return true;
     else if (this.#message) this.#message = "";
     else if (pressed & back && !this.#shop) {
       if (this.page === "grid") this.sound(624);

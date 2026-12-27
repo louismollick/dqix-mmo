@@ -520,7 +520,7 @@ export function start(
       if (!data.game) return keys;
       const input = data.conversation.input(data.game.console, keys, data.controls.idle);
       if (input.dialogue || input.pick) return input;
-      return data.menus?.input(input, data.visit?.room) ?? input;
+      return data.menus?.input(input, data.visit?.room, data.controls.number) ?? input;
     }
     return closeMenu;
   }
