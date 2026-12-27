@@ -246,6 +246,12 @@ export class World {
   drawCalls = 0;
   vertices = 0;
 
+  private covered = false;
+  get screen() {
+    const { texture, width, height, finished: framebuffer } = this;
+    return this.covered && texture && framebuffer ? { texture, width, height, framebuffer } : undefined;
+  }
+
   private readonly fill;
   private readonly finish;
   private readonly meshFill;
@@ -437,6 +443,9 @@ export class World {
     const edges = guest ? new Uint32Array(8).fill(0x18c8) : halves.subarray(0, 8);
     const fogColour = memory.tables.words[table(0x04000358) >> 2] ?? 0;
     const fogTable = bytes.subarray(table(0x04000360), table(0x04000360) + 32);
+    // Every surviving polygon has positive alpha. If the clear and fog
+    // do too, no pixel can expose the 2D backdrop through a hole.
+    this.covered = clearAlpha > 0 && (!(control & 0x80) || channel(fogColour >> 16, 0) > 0);
     gl.uniform1i(finish.at("hasOutlines"), (control >> 5) & 1);
     gl.uniform1f(finish.at("outline"), outlineWidth(view.scale));
     gl.uniform1i(finish.at("isOutlineSoft"), (control >> 4) & 1);

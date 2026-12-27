@@ -131,6 +131,7 @@ function boxOf(polygons: Polygons, i: number): { box: Box; isFlat: boolean } {
 
 /** What the 2D over the world is made of. */
 export type FlatParts = {
+  worldOnly?: boolean;
   boxes: Box[];
   /** How many cells windows cover. */
   windows: number;
@@ -140,13 +141,15 @@ export type FlatParts = {
 export function findFlatParts(picture: FlatPicture): FlatParts {
   const parts: FlatParts = { boxes: [], windows: 0 };
   const groups = [new Uint8Array(CELLS), new Uint8Array(CELLS)] as const;
-  let isAny = false;
+  let isAny = false,
+    worldOnly = true;
   for (let cell = 0; cell < CELLS; cell++) {
     const from = (cell >> 5) * 8 * WIDTH + (cell & 31) * 8;
     const count = [0, 0];
     for (let y = 0; y < 8; y++)
       for (let i = from + y * WIDTH; i < from + y * WIDTH + 8; i++) {
         const front = picture.front[i] ?? 0;
+        if (front >>> 24 !== HOW.WORLD) worldOnly = false;
         const isWorld = ((front >>> 24) & 3) === HOW.WORLD;
         if (isWorld) continue;
         const layer = (picture.layers[i] ?? 0) & 15;
@@ -159,6 +162,7 @@ export function findFlatParts(picture: FlatPicture): FlatParts {
       isAny = true;
     });
   }
+  if (worldOnly) parts.worldOnly = true;
   if (!isAny) return parts;
 
   const bands = groups.map(dialogueRow);
