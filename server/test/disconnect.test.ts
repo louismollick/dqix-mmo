@@ -3,7 +3,9 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Reader } from "@dqix/wire/bytes";
-import type { SocialAction, SocialEvent } from "@dqix/wire/social";
+import type { MenuRequest, MenuUpdate } from "@dqix/wire/menu";
+import type { ActionReply, ClientMessage } from "@dqix/wire/messages";
+import type { SocialEvent } from "@dqix/wire/social";
 import { Accounts, openDatabase } from "../src/accounts.ts";
 import { BUTTONS, loadProgram } from "../src/console.ts";
 import { Game } from "../src/game.ts";
@@ -11,11 +13,13 @@ import { start } from "../src/main.ts";
 import { resumeSlot } from "../src/save.ts";
 import { hostOf, Visit } from "../src/visit.ts";
 import { readVitals } from "../src/vitals.ts";
-import { approachBoss, atGrotto, bossReady, skillListOpen } from "./grotto.ts";
+import { approachBoss, atGrotto, bossReady, skillListOpen, warp } from "./grotto.ts";
 
 const { DQIX_ROM = "", DQIX_PARTY_SAVES = "" } = process.env;
 const withParty = test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES);
 const { a, up, left, right, down } = BUTTONS;
+
+type ServerEvent = SocialEvent | MenuUpdate | ActionReply;
 
 function world(disk = false) {
   const program = loadProgram(DQIX_ROM);
@@ -49,25 +53,25 @@ function world(disk = false) {
       headers: { origin, cookie: `session=${accounts.signIn(code)}` },
     });
     socket.binaryType = "arraybuffer";
-    const send = (message: SocialAction) => socket.send(JSON.stringify(message));
+    const send = (message: ClientMessage) => socket.send(JSON.stringify(message));
     const closed = new Promise<number>((resolve) => {
       socket.onclose = (event) => resolve(event.code);
     });
-    const events: SocialEvent[] = [];
+    const events: ServerEvent[] = [];
     const frames: number[] = [];
     socket.onopen = () => send({ type: "online" });
     socket.onmessage = ({ data }) => {
       if (typeof data === "string") events.push(JSON.parse(data));
       else frames.push(new Reader(new Uint8Array(data)).number());
     };
-    async function wait(check: (event: SocialEvent) => boolean) {
+    async function wait(check: (event: ServerEvent) => boolean) {
       for (let i = 0; i < 500; i++) {
         const index = events.findIndex(check);
         if (index >= 0) return events.splice(0, index + 1).at(-1);
         if (socket.readyState === WebSocket.CLOSED) throw new Error(`Closed: ${await closed}`);
         await Bun.sleep(10);
       }
-      throw new Error("Missing social event");
+      throw new Error("Missing server event");
     }
     return {
       send,
@@ -172,7 +176,7 @@ withParty(
       expect(group.join(other.game)).toBe(2);
       for (let i = 0; i < 300; i++) group.advance([]);
       await crashAfter(async (url) => {
-        const together = (e: SocialEvent) =>
+        const together = (e: ServerEvent) =>
           e.type === "roster" && e.visit.length === 3 && e.visit.every((m) => m.connected);
         let primary = w.connect(host, url),
           visitor = w.connect(guest, url);
@@ -234,6 +238,78 @@ function rewards({ console: { view } }: Game) {
   const hero = word(word(state + 8 + 4 * word(state + 0x3ac)) + 0x150);
   return { gold: word(state + 0x2a04 + 0xf6c), xp: word(hero + 0x138 + 4 * word(hero + 0x950)) };
 }
+
+withParty(
+  "a guest buys only for their own Hero while the host tries to end the Visit",
+  async () => {
+    const w = world();
+    try {
+      setSystemTime(new Date(1760000000000));
+      const host = await w.ready("f0", (save) => warp(save, 1103, -13598, 1802, 0));
+      const guest = await w.ready("f1");
+      const visit = Visit.start(host.game, guest.game);
+      for (let i = 0; i < 600; i++) visit.advance([]);
+      for (let i = 0; i < 400 && !guest.game.console.game.shop_root(); i++) {
+        const buttons = i < 16 ? right | down : i >= 45 && i < 64 ? right : i > 110 && i % 25 < 4 ? a : 0;
+        visit.advance([{ buttons: 0 }, { buttons }]);
+      }
+      expect(guest.game.console.game.shop_root()).toBeTruthy();
+      setSystemTime();
+      const leader = w.connect(host),
+        buyer = w.connect(guest);
+      await leader.wait((e) => e.type === "roster" && !!e.visit[1]?.connected);
+      buyer.send({ type: "menus" });
+      const offer = await buyer.wait((e) => e.type === "menuState" && !!e.state?.menu.shop);
+      if (offer?.type !== "menuState" || !offer.state) throw Error("Missing guest offer");
+      const { menu, revision } = offer.state;
+      const row = menu.shop?.stock[0];
+      if (!row) throw Error("Missing stock");
+      expect(menu.members.map((m) => m.id)).toEqual([1]);
+      const action = { kind: "buy" as const, item: row.item, count: 1, equip: [] };
+      buyer.send({ type: "menu", revision, id: "other", action: { ...action, recipient: 0 } });
+      const denied = await buyer.wait((e) => e.type === "actionReply" && e.id === "other");
+      if (denied?.type !== "actionReply" || !denied.state) throw Error("Missing refusal");
+      expect(denied.reason).toBe("member");
+      const buy: MenuRequest = {
+        type: "menu",
+        id: "own",
+        revision: denied.state.revision,
+        action: { ...action, recipient: "bag" },
+      };
+      buyer.send(buy);
+      leader.send({ type: "leave" });
+      await leader.wait((e) => e.type === "notice" && e.text.includes("before leaving"));
+      const receipt = await buyer.wait((e) => e.type === "actionReply" && e.id === buy.id);
+      if (receipt?.type !== "actionReply" || !receipt.state) throw Error("Missing receipt");
+      expect(receipt.reason).toBeUndefined();
+      expect(receipt.state.menu.gold).toBe(menu.gold - row.price);
+      expect(hostOf(w.db, guest.hero)).toBe(host.hero);
+      await buyer.close();
+      await leader.wait((e) => e.type === "roster" && e.visit[1]?.connected === false);
+      leader.send({ type: "leave" });
+      // The purchase is newer than the progress that would go home.
+      await leader.wait((e) => e.type === "notice" && e.text.includes("before leaving"));
+      expect(hostOf(w.db, guest.hero)).toBe(host.hero);
+      const back = w.connect(guest);
+      await back.wait((e) => e.type === "roster" && !!e.visit[1]?.connected);
+      back.send({ type: "menus" });
+      await back.wait((e) => e.type === "menuState" && !!e.state?.menu.shop);
+      back.send(buy);
+      const replay = await back.wait((e) => e.type === "actionReply" && e.id === buy.id);
+      if (replay?.type !== "actionReply" || !replay.state) throw Error("Missing retry receipt");
+      expect(replay.reason).toBeUndefined();
+      expect(replay.state.menu.gold).toBe(menu.gold - row.price);
+      const count = (bag: typeof menu.bag) => bag.find((s) => s.item === row.item)?.count ?? 0;
+      expect(count(replay.state.menu.bag)).toBe(count(menu.bag) + 1);
+      await back.close();
+      await leader.close();
+    } finally {
+      setSystemTime();
+      await w.stop();
+    }
+  },
+  15000,
+);
 
 for (const missing of [0, 1] as const) {
   const role = missing ? "guest" : "host";
