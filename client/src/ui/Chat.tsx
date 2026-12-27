@@ -325,6 +325,9 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, card
       </div>
     );
   }
+  // Keep HP and MP visible for targeting, without opening a Hero card over the menu.
+  if (hidden && !open && !expanded)
+    return hud && <Vitals party={hud.party} windows={hud.windows} waitingLabel={hud.waitingLabel} />;
   const overlays = (
     <>
       {hud &&
@@ -374,7 +377,6 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, card
       {card && !asking && showCard(card)}
     </>
   );
-  if (hidden && !open && !expanded) return null;
   if (!touch && compact && !open && !expanded) {
     return (
       <>

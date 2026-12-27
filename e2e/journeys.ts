@@ -462,6 +462,8 @@ test("use phone controls and rotate with a menu open", async () => {
   await page.locator("[data-touch-layout=menu]").waitFor();
   await page.waitForTimeout(350); // Let the menu finish opening before inspecting its layout.
   const checkMenu = async () => {
+    expect(await p.vitals().isVisible()).toBe(true);
+    expect(await p.vitals().getByRole("button").count()).toBe(0);
     expect(await page.getByRole("button", { name: "Chat", exact: true }).isVisible()).toBe(false);
     expect(await page.getByRole("button", { name: "Controls", exact: true }).isVisible()).toBe(false);
     expect(
