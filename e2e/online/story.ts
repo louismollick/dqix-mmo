@@ -42,7 +42,6 @@ function find(c: Console, movie: Input[]) {
     for (let i = 0; i < path.length + 720; i++) {
       const buttons = lost ? 0 : path[i];
       if (buttons === undefined) {
-        if (path.length === 4 && path[0] === a) routes.interact = { keys: path, pause: 55 };
         if (path.length > 4 && path.some((k) => k & (up | down | left | right)))
           routes.walk = { keys: path, pause: 55 };
         return;
@@ -71,7 +70,8 @@ function find(c: Console, movie: Input[]) {
       if (c.game.party_field_ready()) return;
     }
   }
-  tryPath([a, a, a, 0]);
+  routes.interact = { keys: [a, a, a, 0], pause: 55 };
+  tryPath(routes.interact.keys);
   for (const key of directions)
     tryPath(Array.from({ length: 144 }, (_, i) => key | (i % 24 >= 12 && i % 24 < 15 ? a : 0)));
   // Two samples per edge, as in Controls.advance. Only walking and
