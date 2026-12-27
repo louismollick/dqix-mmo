@@ -93,12 +93,9 @@ extern "C" ARM void UpdateInnReceptionMenu_ov003_0216b968(Struct_ov003_0216b968_
             nextState = 3;
             break;
         case 1:
-            nextState = 5;
-            break;
-        case 2:
             nextState = 4;
             break;
-        case 3:
+        case 2:
             nextState = 6;
             break;
         case -2:

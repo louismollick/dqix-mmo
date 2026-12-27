@@ -540,6 +540,7 @@ export function start(
     for (const group of groups) {
       const games = [...group.seats.values()];
       try {
+        online.finishExits(group);
         const inputs = [];
         for (const [slot, game] of group.seats) {
           const s = sockets.get(game.hero);

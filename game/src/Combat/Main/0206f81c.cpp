@@ -155,6 +155,18 @@ struct Struct_0206f81c_11 {
     int unknown_14_;
 };
 
+// Use the original offline shop path even when no weekly sale is configured.
+void QueueDQVC() {
+    auto* resources = (char*)GetGameResources();
+    auto* queue = *(Queue_020469f8**)(resources + 0x36fc);
+    auto* menuTask = *(unsigned char**)(resources + 0x3b4c);
+    ((Struct_0206f81c_10*)((char*)GameState::GetInstance() + 0x26c))->unknown_5d0c_.unknown_0_0_ |= 0x20;
+    ResetMenuTask_ov017_021b2174(menuTask);
+    SetMenuTaskFileName_ov017_021b2ba0((MenuTask_0206f81c_2*)menuTask, gDQVCMenuFileName_020f0b40);
+    SetMenuTaskSetupFunction_ov017_021b2bd0(menuTask, (int)func_ov004_0215e25c, OVERLAY_ID(4));
+    PrependToQueue_020469f8(queue, (QueueNode_020469f8_2*)menuTask);
+}
+
 // USA: RunDeferredTriggerActions_0206f81c
 extern "C" ARM void RunDeferredTriggerActions_0206f81c(void* triggerResult) {
     void* wireless;
@@ -482,15 +494,9 @@ extern "C" ARM void RunDeferredTriggerActions_0206f81c(void* triggerResult) {
                     QueuePattyMenuTask_ov017_021b65e0(var74, 1);
                     break;
                 case 6:
-                    ((struct Struct_0206f81c_10*)((char*)gameState + REGION_VALUE(0xc, 0x26c)))->unknown_5d0c_.unknown_0_0_ |= 0x20;
-                case 5: {
-                    unsigned char* menuTask = *(unsigned char**)((char*)var74 + 0x3000 + REGION_VALUE(0x92c, 0xb4c));
-                    ResetMenuTask_ov017_021b2174(menuTask);
-                    SetMenuTaskFileName_ov017_021b2ba0((MenuTask_0206f81c_2*)menuTask, gDQVCMenuFileName_020f0b40);
-                    SetMenuTaskSetupFunction_ov017_021b2bd0(menuTask, (int)func_ov004_0215e25c, OVERLAY_ID(4));
-                    PrependToQueue_020469f8(var76, (struct QueueNode_020469f8_2*)menuTask);
+                case 5:
+                    QueueDQVC();
                     break;
-                }
                 case 7: {
                     unsigned char* menuTask = *(unsigned char**)((char*)var74 + 0x3000 + REGION_VALUE(0x92c, 0xb4c));
                     ResetMenuTask_ov017_021b2174(menuTask);

@@ -387,6 +387,7 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
       "--export=inn_card",
       "--export=inn_receive",
       "--export=inn_credit",
+      "--export=gLeaveVisit",
       "--export=party_progress",
       "--export=party_progress_current",
       "--export=party_progress_size",

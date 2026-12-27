@@ -76,6 +76,8 @@ struct Struct_ov017_021b8e8c_5 {
     unsigned char isStartSoundSkipped_139_;
 };
 
+extern "C" void* func_0202ae18(void);
+extern "C" int IsLocalWirelessOn_0202b7d8(int* wireless);
 extern "C" int IsLocalWirelessHostDisconnected_ov017_021959b4(void);
 extern "C" void EndTalkTask_ov017_021b8d80(Struct_ov017_021b8e8c_5* talkTask);
 extern "C" unsigned short* GetZone3D_02012fe4(void);
@@ -135,6 +137,8 @@ extern char data_ov017_021d7c90;
 extern char data_ov017_021d7c95;
 extern char data_ov017_021d7cad;
 extern AllocatorUnion gMainHeap_02114e20;
+
+void QueueDQVC();
 
 // USA: UpdateTalkTask_ov017_021b8e8c
 extern "C" ARM void UpdateTalkTask_ov017_021b8e8c(Struct_ov017_021b8e8c_5* talkTask, Queue_02038598_5* queue) {
@@ -253,6 +257,21 @@ extern "C" ARM void UpdateTalkTask_ov017_021b8e8c(Struct_ov017_021b8e8c_5* talkT
         unsigned short npcId = talkTask->pNPCData_114_->npcId_0_;
         int talkCount = func_0206ec1c((int)talkCounts, npcId, talkCounts, 0x80);
         int zoneTalkCount = func_0206ec1c((int)talkCounts, npcId, talkCounts + 0x80, 0x80);
+        // Open the shop before Sellma's farewell, skipping only her
+        // connection prompts. Her quest conversations use other keys.
+        int key = talkTask->scriptKey_124_;
+        if (npcId == 0xd3 && IsQuestersRestZone_020981e4((int)((char*)zone + Enum_ov017_021b8e8c_2112), zoneId) &&
+            (key == 112 || key == 114 || key == 127 || key == 131)) {
+            talkTask->scriptKey_124_ = 130;
+            QueueDQVC();
+        }
+        // For solo players use Pavo's stargazing conversation in place of
+        // the Rapportal introductions. Leave his quest scripts alone.
+        if (npcId == 0x63 && IsQuestersRestZone_020981e4((int)((char*)zone + Enum_ov017_021b8e8c_2112), zoneId) &&
+            (key == 202 || key == 203 || key == 207 || key == 216 || key == 219 || key == 222) &&
+            !IsLocalWirelessOn_0202b7d8((int*)func_0202ae18())) {
+            talkTask->scriptKey_124_ = 217;
+        }
         char* text = (char*)func_ov017_021ba810(fileData, fileSize, npcId, storyStep, talkTask->scriptKey_124_, talkCount, zoneTalkCount);
         if (text == NULL) {
             loader->RemoveTask(talkTask->loadTaskId_120_);

@@ -39,7 +39,6 @@ struct SoundEffectManager_02108760;
 extern "C" void PlaySoundEffect_0205eaa0(SoundEffectManager_02108760 *, int, int);
 struct MenuLayout_0207fe44;
 extern "C" void CloseMenuLayoutWindows_0207fe44(MenuLayout_0207fe44*);
-extern "C" int CountCharactersOutsideParty_ov003_02160b84(void *);
 extern "C" int func_ov003_02160b50(void *);
 extern "C" int IsPattyPavoMenuCancelPressed_ov003_02160a68(Struct_ov003_02154af4_3 *);
 extern "C" int func_ov003_02160854(Struct_ov003_02154af4_3 *);
@@ -98,20 +97,20 @@ extern "C" ARM void UpdateRapportalMenu_ov003_02163fd4(Struct_ov003_02154af4_3 *
                     }
                     break;
                 case 0xa7:
-                    // The port has no local wireless. Visits replace it.
-                    messageIds[0] = 0x3b;
-                    messageIds[1] = 1;
+                    if (*((unsigned char *)GetParty_02010828(GameState::GetInstance()) + 0xf7c) == 4) {
+                        messageIds[0] = 0x14;
+                        messageIds[1] = 1;
+                    } else {
+                        CloseMenuLayoutWindows_0207fe44((MenuLayout_0207fe44*)menuLayout);
+                        pattyMenu->state_4a3_  = 0xd;
+                        pattyMenu->step_4a4_ = 0xb;
+                    }
                     break;
                 case 0xa9:
                     SetPattyMenuWindowCursorMark_ov003_02166f80(pattyMenu, pattyMenu->activeWindowId_488_, 1);
-                    if (CountCharactersOutsideParty_ov003_02160b84(pattyMenu) == 0) {
-                        pattyMenu->state_4a3_  = 0xe;
-                        pattyMenu->step_4a4_ = 0;
-                    } else {
-                        messageIds[0]        = 0x1f;
-                        messageIds[1]        = 1;
-                        pattyMenu->step_4a4_ = 2;
-                    }
+                    // The host can end a Visit with guests still present.
+                    pattyMenu->state_4a3_ = 0xe;
+                    pattyMenu->step_4a4_ = 0;
                     break;
                 case 0xaa:
                     SetPattyMenuWindowCursorMark_ov003_02166f80(pattyMenu, pattyMenu->activeWindowId_488_, 1);

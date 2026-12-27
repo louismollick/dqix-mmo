@@ -314,7 +314,16 @@ export class Online {
       return send(socket, { type: "card", id: action.id, ...card });
     }
     if (action.type === "continue") return this.#continue(socket, action.turn);
-    if (action.type === "leave") return this.#leave(socket);
+    if (action.type === "leave") {
+      if (!data.visit) return;
+      const games = [...data.visit.seats.values()];
+      try {
+        this.#leave(data.visit, data.game);
+      } catch (e) {
+        this.stop(games, e);
+      }
+      return;
+    }
     const from = data.game.player;
     // A sender may disconnect before the first roster tick. Their line must remain reportable.
     if (from) this.#friends.card(from);
@@ -401,22 +410,36 @@ export class Online {
     }
   }
 
-  #leave(socket: Socket) {
-    const group = socket.data.visit;
-    if (!group) return;
-    const games = [...group.seats.values()];
-    const host = group.host === socket.data.game;
-    const leaving = [...group.seats].filter(([slot, g]) => slot && (host || g === socket.data.game));
+  // The confirmation is in the input journal. Finish it at the next safe
+  // field frame, even if the player disconnected while the menu closed.
+  finishExits(group: Visit) {
+    for (const game of group.seats.values()) {
+      const c = game.console;
+      if (!c.memory[c.game.gLeaveVisit.value] || !settled(game)) continue;
+      c.memory[c.game.gLeaveVisit.value] = 0;
+      const count = group.seats.size;
+      this.#leave(group, game);
+      // A refused request also has to stay consumed across a restart.
+      if (group.seats.size === count) group.checkpoint();
+    }
+  }
+
+  #leave(group: Visit, actor: Game) {
+    const socket = this.sockets.get(actor.hero);
+    const tell = (message: string) => {
+      if (socket) notice(socket, message);
+    };
+    const host = group.host === actor;
+    const leaving = [...group.seats].filter(([slot, g]) => slot && (host || g === actor));
     if (!leaving.length) return;
     const busy = "Finish joining, conversations and battles before leaving.";
-    if (host && !settled(group.host)) return notice(socket, busy);
+    if (host && !settled(group.host)) return tell(busy);
     for (const [, guest] of leaving) {
       const c = guest.console;
       if (settled(guest) && c.game.party_progress(false)) continue;
       if (c.fieldMenu || c.game.field_root()) {
         if (host && idleGuestMenu(guest)) continue;
-        return notice(
-          socket,
+        return tell(
           host
             ? `Wait for ${guest.profile?.name ?? "the guest"} to close the menu.`
             : "Close the menu before leaving.",
@@ -431,40 +454,33 @@ export class Online {
         readVitals(c, true)?.battle !== false ||
         !c.game.party_progress_current()
       )
-        return notice(
-          socket,
+        return tell(
           host && c.game.shop_root()
             ? `Wait for ${guest.profile?.name ?? "the guest"} to finish shopping.`
             : busy,
         );
     }
-    try {
-      this.accounts.db.transaction(() => {
-        for (const [slot] of leaving) group.leave(slot);
-      })();
-      if (host) notice(socket, "You ended the Visit.");
-      else {
-        const name = socket.data.game?.profile?.name ?? "A guest";
-        for (const game of group.seats.values()) {
-          const member = this.sockets.get(game.hero);
-          if (member && this.canSee(member, socket)) notice(member, `${name} left the Visit.`);
-        }
+    this.accounts.db.transaction(() => {
+      for (const [slot] of leaving) group.leave(slot);
+    })();
+    if (host) tell("You ended the Visit.");
+    else if (socket) {
+      const name = actor.profile?.name ?? "A guest";
+      for (const game of group.seats.values()) {
+        const member = this.sockets.get(game.hero);
+        if (member && this.canSee(member, socket)) notice(member, `${name} left the Visit.`);
       }
-      for (const [, game] of leaving) {
-        const s = this.sockets.get(game.hero);
-        if (!s) continue;
-        delete s.data.visit;
-        s.data.listen = true;
-        s.data.encoder.invalidateDrawing();
-        notice(
-          s,
-          host
-            ? "The host ended the Visit. You’re back in your own world."
-            : "You’re back in your own world.",
-        );
-      }
-    } catch (e) {
-      this.stop(games, e);
+    }
+    for (const [, game] of leaving) {
+      const s = this.sockets.get(game.hero);
+      if (!s) continue;
+      delete s.data.visit;
+      s.data.listen = true;
+      s.data.encoder.invalidateDrawing();
+      notice(
+        s,
+        host ? "The host ended the Visit. You’re back in your own world." : "You’re back in your own world.",
+      );
     }
   }
 

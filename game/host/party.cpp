@@ -5,6 +5,10 @@
 #include "NitroSDK/Timing.h"
 
 extern "C" {
+    // Pavo and the Wings close their menu, then the server returns the
+    // guest from its own snapshot. Keep the request across a restart.
+    bool gLeaveVisit;
+
     unsigned char* func_0202ae18();
     void* func_0202ae24();
     void ResetLocalWireless_0202aec0(void*);
@@ -142,10 +146,10 @@ static void copyField(bool returning, unsigned char (&field)[N], unsigned char* 
 }
 
 // RecordObtainedItem_0207cc18 sets one flag per discovery. Only count
-// additions to the home collection, skipping the temporary Watcher's Wings.
+// additions to the home collection, including temporary items.
 static void transferCollection(bool returning, GuestProgress& progress, BattleRecords_02061c04* records)
 {
-    constexpr int base = 0xc76, wardrobe = 944, items = 232, wings = 980;
+    constexpr int base = 0xc76, wardrobe = 944, items = 232;
     auto* flags = func_0205ec34() + 0x8c + base / 8;
     if (!returning) {
         __builtin_memcpy(progress.obtained, flags, sizeof(progress.obtained));
@@ -156,7 +160,7 @@ static void transferCollection(bool returning, GuestProgress& progress, BattleRe
     for (int n = 1; n <= wardrobe + items; n++) {
         int bit = base % 8 + n;
         unsigned char mask = 1 << (bit % 8);
-        if (n == wings || !(progress.obtained[bit / 8] & mask) || (flags[bit / 8] & mask)) continue;
+        if (!(progress.obtained[bit / 8] & mask) || (flags[bit / 8] & mask)) continue;
         flags[bit / 8] |= mask;
         if (n <= wardrobe) records->wardrobeCount_16_2_++;
         else records->itemListCount_15_1_++;

@@ -43,6 +43,35 @@ test("Friday rollover refills once, preserving unrelated shop records and reject
 
 const { DQIX_ROM = "", DQIX_PARTY_SAVES = "" } = process.env;
 test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
+  "Sellma opens the stock directly and B returns to the inn",
+  () => {
+    const program = loadProgram(DQIX_ROM);
+    for (const scheduled of [false, true]) {
+      const c = new Console(program, {
+        bootTime: 1760000000,
+        save: readFileSync(join(DQIX_PARTY_SAVES, "1.sav")),
+      });
+      for (let i = 0; i < 2000 && !c.game.party_ready(0); i++)
+        c.frame({ buttons: i >= 600 && i % 200 < 5 ? 1 : 0 });
+      const block = 0x020f33d8 + 0x5e6c;
+      if (scheduled)
+        program.sales = Array.from({ length: 52 }, () =>
+          Array.from({ length: 6 }, (_, i) => [c.view.getUint16(0x020f33d8 + 0x2a10 + 2 * i, true), 1, 37]),
+        );
+      walkToShop((buttons) => c.frame({ buttons }));
+      const writes = c.saveWrites;
+      for (let i = 0; i < 180; i++) c.frame({ buttons: i < 12 ? BUTTONS.a : 0 });
+      expect(c.view.getUint8(block + 0x10c) & 0x20).toBe(0x20);
+      if (scheduled) expect(c.view.getUint32(block + 8, true) >>> 7).toBe(37);
+      for (let i = 0; i < 1800 && !c.game.party_ready(0); i++)
+        c.frame({ buttons: i % 40 < 4 ? BUTTONS.b : 0 });
+      expect(c.game.party_ready(0)).toBe(1);
+      expect(c.saveWrites).toBe(writes);
+    }
+  },
+);
+
+test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
   "Sellma bills once and delivers once after a mid-purchase restart across restock",
   async () => {
     const db = openDatabase(":memory:");
@@ -81,12 +110,12 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       const price = 37 + (shopWeek() % 52);
       const start = count(game),
         gold = view.getUint32(state + 0x3970, true);
-      const { a, down } = BUTTONS;
+      const { a, b } = BUTTONS;
       walkToShop((buttons) => game.advance({ buttons }));
       for (let i = 0; i < 12; i++) game.advance({ buttons: a });
       let resumed: Game | undefined;
       for (let i = 0; i < 3500; i++) {
-        const buttons = i % 60 < 5 ? (i >= 2160 && i < 2220 ? down : a) : 0;
+        const buttons = i % 60 < 5 ? (resumed ? b : a) : 0;
         (resumed ?? game).advance({ buttons });
         if (!resumed && view.getUint32(state + 0x3970, true) !== gold) {
           expect(view.getUint32(state + 0x3970, true)).toBe(gold - price);
@@ -152,8 +181,8 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)("only one Hero pays for the last ite
   for (let i = 0; i < 800; i++) party.frame([]);
   expect([left(host), left(guest)]).toEqual([1, 1]);
   const start = party.checkpoint();
-  // One frame changes whose confirmation reaches the host first.
-  for (const delay of [297, 298]) {
+  // The guest gets a greeting. Delay the host to race the last item one frame apart.
+  for (const delay of [122, 123]) {
     const race = Party.restore(program, start);
     const a = race.players.get(0),
       b = race.players.get(1);
@@ -171,13 +200,13 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)("only one Hero pays for the last ite
                   ? BUTTONS.b
                   : BUTTONS.a,
       });
-      race.frame([press(i), press(i - delay)]);
+      race.frame([press(i - delay), press(i)]);
       if (i > 1700 && a.game.party_field_ready() && b.game.party_field_ready()) break;
     }
     expect([a.game.party_field_ready(), b.game.party_field_ready()]).toEqual([1, 1]);
     expect([left(a), left(b)]).toEqual([0, 0]);
     race.leave(1);
-    expect([gold(host) - gold(a), gold(guest) - gold(b)]).toEqual(delay === 297 ? [0, 37] : [37, 0]);
+    expect([gold(host) - gold(a), gold(guest) - gold(b)]).toEqual(delay === 123 ? [0, 37] : [37, 0]);
     expect(b.memory.slice(block, block + 0x110)).toEqual(home);
   }
 });

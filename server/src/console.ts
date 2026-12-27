@@ -127,6 +127,7 @@ type Exports = {
   ds_functions: WebAssembly.Global<"i32">;
   gList: WebAssembly.Global<"i32">;
   gInput: WebAssembly.Global<"i32">;
+  gLeaveVisit: WebAssembly.Global<"i32">;
   gHost: WebAssembly.Global<"i32">;
   gSaveMemory: WebAssembly.Global<"i32">;
   gDrawn: WebAssembly.Global<"i32">;

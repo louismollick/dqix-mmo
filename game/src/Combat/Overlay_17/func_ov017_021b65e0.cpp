@@ -21,6 +21,10 @@ extern "C" void AppendToQueue_020469b4(struct Queue_0201bdac_2* queue, struct Qu
 extern "C" ARM void QueuePattyMenuTask_ov017_021b65e0(unsigned char* gameResources, int isPavo) {
 	GameState* gameState = GameState::GetInstance();
 	void* wireless = func_0202ae18();
+	// The inn scripts queue Pavo's menu separately from his greeting.
+	if (isPavo && !IsLocalWirelessOn_0202b7d8((int*)wireless)) {
+		return;
+	}
 	bool hasAllPlayerObjects = true;
 	if (isPavo == 0 && IsLocalWirelessOn_0202b7d8((int*)wireless) && IsNotLocalWirelessGuest_0202c508(wireless) != 0) {
 		for (int i = 0; i < 4; i++) {

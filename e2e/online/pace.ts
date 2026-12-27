@@ -312,7 +312,6 @@ export async function pace(name: string, rtt = 112) {
           await dialogue();
           assert(c.saveWrites > writes && s.c.saveWrites > writes);
           assert.equal(Buffer.compare(c.save, s.c.save), 0, "Saved bytes");
-          await dialogue(a, "script");
           await dialogue(a, "close");
         } else {
           await dialogue(down, "script");

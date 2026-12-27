@@ -76,6 +76,11 @@ function visit(guests: string[], walk: number) {
     const guest = load(program, name, i);
     players.push(guest);
     expect(party.join(guest.player)).toBe(i);
+    // The guest brings the Wings discovery home, even when leaving mid-battle.
+    const wings = 0xc76 + 980;
+    const flags = guest.home.flags;
+    const at = 0x8c + (wings >> 3);
+    flags[at] = (flags[at] ?? 0) | (1 << (wings & 7));
     const ready = () =>
       players.every(
         ({ player }) =>

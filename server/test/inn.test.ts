@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ArtReader } from "@dqix/wire/art";
 import { Decoder, Encoder } from "@dqix/wire/stream";
+import { member, strings } from "../../client/src/game/menu-data.ts";
 import { Geometry } from "../../client/src/render/geometry.ts";
 import { Accounts, openDatabase } from "../src/accounts.ts";
 import { BUTTONS, Console, type Language, loadProgram, type Program } from "../src/console.ts";
@@ -25,7 +26,7 @@ function stats(c: Console, book = c.guestbook) {
 }
 
 withInn(
-  "Pavo refuses local invitations in every language without saving or starting a host",
+  "Pavo greets solo heroes in every language without offering wireless or saving",
   () => {
     const program = loadProgram(DQIX_ROM);
     const { right, up, a, b, down } = BUTTONS;
@@ -33,34 +34,29 @@ withInn(
       const c = boot(program, save(1), language);
       const word = (at: number) => c.view.getUint32(at, true);
       const state = 0x020f33d8;
-      const task = word(word(state) + 0x3b00);
-      const menu = () => word(task + 0x24);
-      const cursor = () => menu() && word(menu() + 0x470) && c.view.getInt16(menu() + 0x48a, true);
+      const resources = word(state);
+      const talk = word(resources + 0x3710);
+      const task = word(resources + 0x3b00);
       function hold(buttons: number, frames: number) {
         for (let i = 0; i < frames; i++) c.frame({ buttons });
-      }
-      function backUntil(done: () => boolean) {
-        for (let i = 0; i < 1800 && !done(); i++) c.frame({ buttons: i % 40 < 4 ? b : 0 });
-        expect(done()).toBeTrue();
-        hold(0, 10);
       }
       hold(0, 100);
       hold(right, 62);
       hold(up, 30);
       hold(0, 20);
-      hold(a, 4);
-      backUntil(() => cursor() === 0xa6);
       const writes = c.saveWrites;
-      hold(down, 4);
-      hold(0, 20);
-      expect(cursor()).toBe(0xa7);
-      hold(a, 4);
-      hold(0, 10);
-      // The message loader skips a missing translation before entering step one.
-      expect(c.view.getInt16(menu() + 0x484, true)).toBe(0x3b);
-      expect(c.memory[menu() + 0x4a5]).toBe(1);
-      backUntil(() => cursor() === 0xa7);
-      backUntil(() => !!c.game.party_ready(0));
+      for (let visit = 0; visit < 3; visit++) {
+        hold(a, 4);
+        hold(0, 24);
+        expect(word(talk + 0x124)).toBe(217);
+        expect(word(talk + 0x11c)).toBe(5); // Reading the dialogue.
+        for (let i = 0; i < 900 && !c.game.party_ready(0); i++) {
+          expect(word(task + 0x24)).toBe(0);
+          c.frame({ buttons: i % 40 < 4 ? b : 0 });
+        }
+        expect(c.game.party_ready(0)).toBeTruthy();
+        hold(0, 40);
+      }
       const z = () => word(word(state + 8) + 0x4c);
       const before = z();
       hold(down, 24);
@@ -180,6 +176,14 @@ withInn(
   15000,
 );
 
+withInn("all five inn translations use the same numbered rows for reception", () => {
+  const { rom } = loadProgram(DQIX_ROM);
+  for (let index = 0; index < 5; index++) {
+    const choices = strings(member(rom, "data/bin/menu/str_rkm.gp2", [index], 1))(0x5c);
+    expect(choices.match(/<N=\d+>/g)).toEqual(["<N=0>", "<N=1>", "<N=2>", "<N=3>"]);
+  }
+});
+
 withInn(
   "Erinn's guestbook can reconnect over the inn and release its background on exit",
   async () => {
@@ -201,10 +205,17 @@ withInn(
             ? 64
             : [60, 120, 180, 240, 300, 360, 480].some((x) => f >= x && f < x + 4)
               ? 1
-              : [420, 450].some((x) => f >= x && f < x + 4)
+              : f >= 420 && f < 424
                 ? 128
                 : 0;
         game.advance({ buttons });
+        if (f === 458) {
+          const { view, game: wasm } = game.console;
+          const manager = view.getUint32(wasm.gList.value + 8, true);
+          expect(view.getUint32(manager + 4, true)).toBe(3); // Touch cursor
+          expect(view.getUint32(manager + 0x54, true)).toBe(3); // Button cursor
+          expect(view.getInt32(wasm.gList.value + 24, true)).toBe(1);
+        }
       }
       expect(game.background()).toBeDefined();
       const before = game.console.state();
