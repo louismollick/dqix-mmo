@@ -65,19 +65,29 @@ export class Ink {
     const by = fit ? Math.ceil(LARGE / (fit.size * scale)) : 1;
     canvas.width = CELL.WIDTH * scale * by;
     canvas.height = CELL.HEIGHT * scale * by;
-    if (fit) this.drawText(game, fit, font, shape, scale * by);
-    else this.drawDots(shape, scale);
-    const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+    const bounds = fit ? this.drawText(game, fit, font, shape, scale * by) : undefined;
+    if (!fit) this.drawDots(shape, scale);
     const [width, height] = [CELL.WIDTH * scale, CELL.HEIGHT * scale];
     const cover = new Uint8Array(width * height * 2);
-    for (let y = 0; y < height; y++)
-      for (let x = 0; x < width; x++) {
-        let [ink, all] = [0, 0];
+    // Only read the ink and its outline. Snap out to whole output pixels so
+    // every sample in the box filter stays in the same place.
+    const left = bounds ? Math.max(0, Math.floor(bounds.left / by)) : 0;
+    const top = bounds ? Math.max(0, Math.floor(bounds.top / by)) : 0;
+    const right = bounds ? Math.min(width, Math.ceil(bounds.right / by)) : width;
+    const bottom = bounds ? Math.min(height, Math.ceil(bounds.bottom / by)) : height;
+    if (right <= left || bottom <= top) return { width, height, cover };
+    const stride = (right - left) * by;
+    const { data } = context.getImageData(left * by, top * by, stride, (bottom - top) * by);
+    for (let y = top; y < bottom; y++)
+      for (let x = left; x < right; x++) {
+        let ink = 0,
+          all = 0;
         for (let k = 0; k < by; k++) {
-          const row = ((y * by + k) * canvas.width + x * by) * 4;
+          const row = (((y - top) * by + k) * stride + (x - left) * by) * 4;
           for (let i = row; i < row + by * 4; i += 4) {
             // white on black: red says where the letter is
             const alpha = data[i + 3] ?? 0;
+            if (!alpha) continue;
             ink += ((data[i] ?? 0) * alpha) / 255;
             all += alpha;
           }
@@ -198,6 +208,14 @@ export class Ink {
     context.fillStyle = "#fff";
     context.fillText(text, 0, 0);
     context.setTransform(1, 0, 0, 1, 0, 0);
+    // Round joins extend by half the line width, plus antialiasing.
+    const margin = scale + 2;
+    return {
+      left: x - box.actualBoundingBoxLeft * narrower - margin,
+      right: x + box.actualBoundingBoxRight * narrower + margin,
+      top: y - box.actualBoundingBoxAscent - margin,
+      bottom: y + box.actualBoundingBoxDescent + margin,
+    };
   }
 
   /** The size is between what makes H as tall as the game's and what makes x so. */
