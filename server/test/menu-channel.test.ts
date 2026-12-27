@@ -1,11 +1,16 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { ArtReader } from "@dqix/wire/art";
 import type { MenuRequest, MenuState, MenuUpdate } from "@dqix/wire/menu";
 import type { ActionReply } from "@dqix/wire/messages";
+import { Decoder } from "@dqix/wire/stream";
 import { Accounts, openDatabase } from "../src/accounts.ts";
 import { BUTTONS, loadProgram } from "../src/console.ts";
 import { Game, resetIncompatibleGames } from "../src/game.ts";
 import { parseMessage } from "../src/input.ts";
+import { start } from "../src/main.ts";
 import { closeMenu, mayOpen, readMenu } from "../src/menu.ts";
 import { MenuChannel } from "../src/menu-channel.ts";
 
@@ -52,6 +57,7 @@ test("menu requests accept only typed selections", () => {
   ])
     expect(parse(action)).toBe("menu");
   for (const action of [
+    { kind: "unknown", member: 0 },
     { kind: "healAll", buttons: 4 },
     { kind: "transfer", from, to: { member: 3, index: 8, item: null } },
     { kind: "discard", from: { ...from, index: 1 } },
@@ -141,4 +147,75 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
     }
   },
   30000,
+);
+
+test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
+  "a replacement socket closes a hidden menu before sending its first full field picture",
+  async () => {
+    const accounts = new Accounts(openDatabase(":memory:"));
+    const program = loadProgram(DQIX_ROM, "");
+    const save = readFileSync(DQIX_BASE_SAVE);
+    const account = accounts.provision(save);
+    const hero = accounts.list(account.id)[0]?.id;
+    if (!hero) throw Error("Missing hero");
+    const game = await Game.open(accounts.db, program, hero, save);
+    for (let i = 0; i < 2200 && !game.console.game.party_ready(0); i++)
+      game.advance({ buttons: i % 24 < 4 ? BUTTONS.a : 0 });
+    for (let i = 0; i < 60; i++) game.advance(idle);
+    game.checkpoint();
+    const site = mkdtempSync(join(tmpdir(), "menu-"));
+    mkdirSync(join(site, "assets"));
+    const server = start(program, accounts, { port: 0, site });
+    const origin = server.url.origin;
+    const cookie = "session=" + accounts.signIn(account.code);
+    function tab() {
+      const socket = new WebSocket(origin.replace("http", "ws") + "/game?hero=" + hero, {
+        headers: { origin, cookie },
+      });
+      socket.binaryType = "arraybuffer";
+      socket.onopen = () => socket.send(JSON.stringify({ type: "menus" }));
+      const closed = new Promise<number>((resolve) => {
+        socket.onclose = (e) => resolve(e.code);
+      });
+      const events: (ActionReply | MenuUpdate)[] = [];
+      const decoder = new Decoder(new ArtReader(program.rom));
+      const first = new Promise<ReturnType<Decoder["decode"]>>((resolve, reject) => {
+        socket.onerror = () => reject(Error("socket error"));
+        socket.onmessage = ({ data }) => {
+          if (typeof data === "string") events.push(JSON.parse(data));
+          else resolve(decoder.decode(new Uint8Array(data)));
+        };
+      });
+      return { socket, first, closed, events };
+    }
+    try {
+      const first = tab();
+      await first.first;
+      for (let i = 0; i < 100 && !first.events.length; i++) await Bun.sleep(10);
+      const state = first.events[0]?.state;
+      if (!state) throw Error("Missing field");
+      const message = request(state, { kind: "openMenu" });
+      first.socket.send(JSON.stringify(message));
+      for (let i = 0; i < 200 && !first.events.at(-1)?.state?.open; i++) await Bun.sleep(10);
+      expect(first.events.at(-1)?.state?.open).toBeTrue();
+      const second = tab();
+      expect(await first.closed).toBe(4002);
+      const picture = await second.first;
+      expect(picture.memory.length).toBeGreaterThan(0);
+      expect(picture.drawing.length).toBeGreaterThan(0);
+      expect(picture.scene.overlays).not.toContain(2);
+      for (let i = 0; i < 100 && !second.events.length; i++) await Bun.sleep(10);
+      expect(second.events[0]?.state?.open).toBeFalse();
+      second.socket.send(JSON.stringify(message));
+      for (let i = 0; i < 100 && second.events.length < 2; i++) await Bun.sleep(10);
+      expect(second.events[1]).toEqual(first.events.at(-1));
+      second.socket.close();
+      await second.closed;
+    } finally {
+      await server.stop();
+      rmSync(site, { recursive: true });
+      accounts.db.close();
+    }
+  },
+  15000,
 );

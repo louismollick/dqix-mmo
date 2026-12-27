@@ -164,6 +164,7 @@ export type Input = {
   pick?: { action: PickRow; revision: number; index: number };
   dialogue?: { action: DialogueAction; page: number; command: number };
   menu?: MenuCommand;
+  menuId?: string;
   /** Runs inside Game.record. JSON omits functions from the replay journal. */
   commit?: () => void;
   week?: number;
@@ -253,6 +254,7 @@ class Halted extends Error {
 export class Console {
   fieldMenu: MenuSession | null = null;
   menuResult: MenuRefusal | null | undefined;
+  readonly menuResults: { id: string; reason: MenuRefusal | null }[] = [];
   receiveParty?: (to: number) => number;
   readonly memory: Uint8Array;
   readonly video: VideoWrites;
@@ -712,7 +714,8 @@ export class Console {
     const at = this.game.gInput.value;
     this.#week = input.week;
     this.menuResult = undefined;
-    if (this.fieldMenu || input.menu) input = { buttons: advanceMenu(this, input.menu) };
+    this.menuResults.length = 0;
+    if (this.fieldMenu || input.menu) input = { buttons: advanceMenu(this, input.menu, input.menuId) };
     this.view.setUint32(at + 8, input.buttons, true);
     this.view.setUint32(at + 12, input.touch ? 1 : 0, true);
     this.view.setUint32(at + 16, input.touch?.x ?? 0, true);

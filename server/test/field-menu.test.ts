@@ -757,6 +757,10 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     try {
       const host = await open("f0.sav");
       const guest = await open("f1.sav");
+      guest.advance(openMenu);
+      expect(() => Visit.start(host, guest)).toThrow("Menu open");
+      guest.advance(closeMenu);
+      for (let i = 0; i < 180 && guest.console.fieldMenu; i++) guest.advance(idle);
       const group = Visit.start(host, guest);
       for (let i = 0; i < 500; i++) group.advance([]);
       const hero = menu(guest.console).members.find((m) => m.hero);
@@ -764,15 +768,19 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       if (!hero || !spell) throw Error("Missing caster");
       const cast = submitMenu({ kind: "cast", member: hero.id, action: spell.id, target: hero.id });
       group.advance([idle, openMenu]);
-      group.advance([idle, cast]);
+      group.advance([idle, { ...cast, menuId: "first" }]);
       for (let i = 0; i < 60 && !guest.console.fieldMenu?.waiting; i++) group.advance([idle, idle]);
       expect(guest.console.fieldMenu?.waiting).toBe(1);
+      group.advance([idle, { ...cast, menuId: "second" }]);
+      expect(guest.console.menuResults).toContainEqual({ id: "second", reason: "busy" });
       const resumed = await Visit.open(accounts.db, program, host.hero);
       const c = resumed.seats.get(1)?.console;
       if (!c) throw Error("Missing seat");
       expect(c.fieldMenu).toEqual(guest.console.fieldMenu);
       for (let i = 0; i < 180 && c.fieldMenu; i++) resumed.advance([idle]);
       expect(c.fieldMenu).toBeNull();
+      expect(guest.receipts.find("first")?.reason).toBe("closed");
+      expect(guest.receipts.find("second")?.reason).toBe("busy");
       expect(menu(c).members.find((m) => m.hero)).toEqual(hero);
       expect(applyMenu(c, cast.menu, (input) => resumed.advance([idle, input]))).toBeNull();
       expect(menu(c).members.find((m) => m.hero)?.mp).toBe(hero.mp - spell.cost);

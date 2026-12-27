@@ -44,6 +44,8 @@ export class Visit {
 
   join(guest: Game) {
     if (guest.db !== this.host.db || hostOf(guest.db, guest.hero)) throw new Error("Hero already visiting");
+    if (guest.console.fieldMenu || [...this.seats.values()].some((seat) => seat.console.fieldMenu))
+      throw Error("Menu open");
     const starting = this.seats.size === 1;
     const slot = this.party.join(guest.console);
     if (starting) {

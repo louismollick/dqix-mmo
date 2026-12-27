@@ -332,6 +332,8 @@ function apply(c: Console, action: MenuAction): MenuRefusal | null | undefined {
       if (member.row === action.row) return "unchanged";
       c.game.field_tactics(member.id, -1);
       return null;
+    default:
+      return "choice";
   }
 }
 
@@ -444,6 +446,7 @@ export type MenuSession = {
   ready: boolean;
   closing: boolean;
   pending?: MenuAction;
+  pendingId?: string;
   waiting?: number;
 };
 
@@ -453,10 +456,14 @@ export const openMenu = { buttons: 0, menu: "open" } as const;
 export const closeMenu = { buttons: 0, menu: "close" } as const;
 export const submitMenu = (menu: MenuAction) => ({ buttons: 0, menu });
 
-export function advanceMenu(c: Console, command?: MenuCommand) {
+export function advanceMenu(c: Console, command?: MenuCommand, id?: string) {
+  function answer(key: string | undefined, reason: MenuRefusal | null) {
+    if (key) c.menuResults.push({ id: key, reason });
+    c.menuResult = reason;
+  }
   if (!c.fieldMenu) {
     if (command !== "open" || !mayOpen(c)) {
-      c.menuResult = "closed";
+      answer(id, "closed");
       return 0;
     }
     c.fieldMenu = { ticks: 0, ready: false, closing: false };
@@ -465,7 +472,21 @@ export function advanceMenu(c: Console, command?: MenuCommand) {
   const session = c.fieldMenu;
   const root = c.game.field_root();
   if (command === "close" || (session.ready && root <= 0)) session.closing = true;
-  if (session.closing) delete session.pending;
+  if (typeof command === "object") {
+    if (session.closing) answer(id, "closed");
+    else if (session.pending) answer(id, "busy");
+    else {
+      session.pending = command;
+      if (id) session.pendingId = id;
+    }
+  }
+  function finish(reason: MenuRefusal | null | undefined) {
+    if (reason === undefined) return;
+    answer(session.pendingId, reason);
+    delete session.pending;
+    delete session.pendingId;
+  }
+  if (session.closing && session.pending) finish("closed");
   session.ticks++;
   // Drain a pending request even on disconnect. Releasing before the
   // owner is known could leave a lock behind on the other seats.
@@ -473,11 +494,10 @@ export function advanceMenu(c: Console, command?: MenuCommand) {
     const result = c.game.field_lock(0);
     if (!result && ++session.waiting < 120) return 0;
     const action = session.pending;
-    if (!session.closing && result > 0 && action) c.menuResult = onMenuStack(c, () => apply(c, action));
-    else if (!session.closing) c.menuResult = "busy";
+    if (!session.closing && result > 0 && action) finish(onMenuStack(c, () => apply(c, action)));
+    else if (!session.closing) finish("busy");
     c.game.field_lock(-1);
     delete session.waiting;
-    delete session.pending;
     if (!session.closing) return 0;
     session.ticks = 0;
   }
@@ -486,16 +506,9 @@ export function advanceMenu(c: Console, command?: MenuCommand) {
     (root === 0 && ((session.closing && c.game.field_menu() & 1) || session.ticks >= 30)) ||
     session.ticks >= 120
   ) {
+    finish("closed");
     c.fieldMenu = null;
-    c.menuResult = "closed";
     return 0;
-  }
-  if (typeof command === "object" && !session.closing) {
-    if (session.pending) {
-      c.menuResult = "busy";
-      return 0;
-    }
-    session.pending = command;
   }
   // Field controls are sampled every other game tick. Never send a
   // second press, or let a closing B reach the next prompt.
@@ -505,8 +518,7 @@ export function advanceMenu(c: Console, command?: MenuCommand) {
   session.ticks = 0;
   const action = session.pending;
   if (!action) return 0;
-  c.menuResult = onMenuStack(c, () => apply(c, action));
-  if (c.menuResult !== undefined) delete session.pending;
+  finish(onMenuStack(c, () => apply(c, action)));
   return 0;
 }
 

@@ -73,11 +73,13 @@ export class MenuChannel {
       stale || !first ? { buttons: 0 } : opening ? openMenu : closing ? closeMenu : submitMenu(action);
     return {
       ...next,
+      ...(!stale && first && !opening && !closing && { menuId: id }),
       commit: () => {
+        const result = c.menuResults.find((r) => r.id === id);
         if (!stale) {
           if (opening && c.fieldMenu && !c.fieldMenu.ready) return;
           if (closing && c.fieldMenu) return;
-          if (!opening && !closing && c.menuResult === undefined) return;
+          if (!opening && !closing && !result) return;
         }
         const reason = stale
           ? "stale"
@@ -87,7 +89,7 @@ export class MenuChannel {
               ? c.fieldMenu?.ready
                 ? null
                 : "closed"
-              : c.menuResult;
+              : result?.reason;
         const state = this.refresh(room);
         const answer: ActionReply = { type: "actionReply", id, state, ...(reason && { reason }) };
         this.game.receipts.write(answer);

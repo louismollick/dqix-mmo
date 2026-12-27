@@ -475,6 +475,11 @@ export class Game {
       }
     }
     input.commit?.();
+    // An absent Visit guest has no socket callback. Its cancelled action
+    // still gets a receipt in the same transaction as the close.
+    if (!input.commit)
+      for (const { id, reason } of this.console.menuResults)
+        this.receipts.write({ type: "actionReply", id, ...(reason && { reason }), state: null });
     this.#pressed = pressed;
     if (newSave) return this.#store(save, false);
     // A pick may change the Hero. Mark the next export due in the same

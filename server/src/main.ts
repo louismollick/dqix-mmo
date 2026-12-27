@@ -452,7 +452,6 @@ export function start(
       const keys = data.controls.advance();
       return data.menus?.input(keys, data.visit?.room) ?? keys;
     }
-    delete data.closeMenuOnResume;
     return closeMenu;
   }
 
@@ -528,6 +527,10 @@ export function start(
       const { game, controls } = data;
       if (!game || sockets.get(data.hero) !== socket) continue;
       try {
+        // Empty deltas require the previous field picture. A new tab
+        // has none, so wait for the full picture after the hidden X closes.
+        if (data.closeMenuOnResume && game.console.fieldMenu) continue;
+        delete data.closeMenuOnResume;
         if (data.wantsMenus) {
           data.menus ??= new MenuChannel(game, (message) => {
             if (socket.send(JSON.stringify(message), true) === 0) throw Error("Dropped menu state");
