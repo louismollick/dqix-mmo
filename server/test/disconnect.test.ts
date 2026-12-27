@@ -217,6 +217,7 @@ withParty(
       const back = w.connect(host);
       await back.wait((e) => e.type === "roster" && e.visit.length === 2 && e.visit[1]?.connected === false);
       back.send({ type: "leave" });
+      await back.wait((e) => e.type === "notice" && e.text === "You ended the Visit.");
       await back.wait((e) => e.type === "roster" && !e.visit.length);
       await back.close();
       for (const player of [host, guest, other]) {

@@ -434,13 +434,26 @@ export class Online {
       this.accounts.db.transaction(() => {
         for (const [slot] of leaving) group.leave(slot);
       })();
+      if (host) notice(socket, "You ended the Visit.");
+      else {
+        const name = socket.data.game?.profile?.name ?? "A guest";
+        for (const game of group.seats.values()) {
+          const member = this.sockets.get(game.hero);
+          if (member && this.canSee(member, socket)) notice(member, `${name} left the Visit.`);
+        }
+      }
       for (const [, game] of leaving) {
         const s = this.sockets.get(game.hero);
         if (!s) continue;
         delete s.data.visit;
         s.data.listen = true;
         s.data.encoder.invalidateDrawing();
-        notice(s, "You’re back in your own world.");
+        notice(
+          s,
+          host
+            ? "The host ended the Visit. You’re back in your own world."
+            : "You’re back in your own world.",
+        );
       }
     } catch (e) {
       this.stop(games, e);

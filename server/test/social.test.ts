@@ -380,6 +380,10 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       expect(b.events.some((e) => e.type === "line")).toBe(false);
       await b.wait((e) => e.type === "roster" && e.visit.length === 0);
       await a.wait((e) => e.type === "roster" && e.visit.length === 0);
+      const guestName = after.visit.find((m) => m.id === guest.hero)?.name;
+      expect(
+        a.events.filter((e) => e.type === "notice" && e.text === `${guestName} left the Visit.`),
+      ).toHaveLength(1);
       expect(hostOf(db, guest.hero)).toBeUndefined();
       expect(hostOf(db, host.hero)).toBeUndefined();
       await Promise.all([a.close(), b.close()]);
