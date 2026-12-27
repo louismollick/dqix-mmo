@@ -152,7 +152,12 @@ export class Party {
     delete guest.receiveParty;
     const at = guest.game.party_progress();
     const progress = at && guest.memory.slice(at, at + guest.game.party_progress_size());
+    // A guest returns to an older map. Never reuse a prompt id on
+    // a later Visit, or lose the receipt for the last accepted answer.
+    const { messagePage, answer } = guest;
     guest.restore(home);
+    guest.messagePage = messagePage;
+    guest.answer = answer;
     if (progress) {
       guest.memory.set(progress, at);
       guest.game.party_return();

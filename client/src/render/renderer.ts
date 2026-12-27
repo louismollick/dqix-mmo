@@ -16,6 +16,7 @@ import type { Rom } from "@dqix/rom/rom";
 import type { Drawing } from "@dqix/wire/model/drawing";
 import { OVERLAY, type Scene } from "@dqix/wire/picture";
 import type { Update } from "@dqix/wire/stream";
+import type { Speech } from "../game/dialogue.ts";
 import { readerLines } from "../game/reader-text";
 import type { Dictionary } from "../language";
 import { Composer, type Screen } from "./compose.ts";
@@ -65,6 +66,8 @@ export class Renderer {
   fieldMenu = false;
   showHud = false;
 
+  private localText = false;
+  speech: Speech | undefined;
   private mapHero = 0;
   private readonly fieldMap = new FieldMap();
 
@@ -131,7 +134,8 @@ export class Renderer {
   /** What the two chips show, or the movies in their place. */
   private shown: { main: FlatPicture; second: FlatPicture };
   private readonly ghosts: GhostModel[] = [];
-  private drawing: Uint32Array | undefined;
+  private drawing: Drawing | undefined;
+  private turning = false;
   private held: (Screen & { scale: number }) | undefined;
   private scaleWanted = { scale: 0, since: 0 };
   private worldKey = "";
@@ -178,9 +182,15 @@ export class Renderer {
       this.ghosts[i] ??= new GhostModel(this.gl);
       if (this.ghosts[i].show(ghost)) this.worldKey = "";
     });
-    if (drawing !== this.drawing) {
-      this.drawing = drawing;
-      this.geometry.run({ drawing, models });
+    if (
+      drawing !== this.drawing?.drawing ||
+      this.localText !== !!this.speech ||
+      (this.geometry.hasPageMarker && this.turning !== !!this.speech?.turning)
+    ) {
+      this.localText = !!this.speech;
+      this.turning = !!this.speech?.turning;
+      this.drawing = { drawing, models };
+      this.geometry.run(this.drawing, this.localText, this.turning);
     }
     const { upper, lower } = this.movies.show(movie);
     const isMainOnTop = this.memory.mainOnTop;
@@ -240,8 +250,36 @@ export class Renderer {
 
     let main: Screen | undefined;
     if (uses("main") || plan.keepsWorld) {
-      const picture = preview ?? this.shown.main;
+      if (this.main.cursor !== this.speech?.cursor) {
+        this.main.cursor = this.speech?.cursor;
+        this.main.draw();
+      }
+      let picture = preview ?? this.shown.main;
       if (picture === this.main.picture) this.main.prepareLetters(!!this.ink?.book);
+      if (this.speech && picture === this.main.picture) {
+        if (this.ink) this.ink.prepared = this.speech.prepared;
+        if (this.turning !== this.speech.turning && this.drawing) {
+          this.turning = this.speech.turning;
+          if (this.geometry.hasPageMarker) this.geometry.run(this.drawing, true, this.turning);
+        }
+        let front = picture.bareFront;
+        // Background windows draw the same arrow into four rows of ink.
+        if (this.turning && front[182 * 256 + 128] === 0x3e3e3e) {
+          front = front.slice();
+          for (let row = 0; row < 4; row++) {
+            const mid = (182 + row) * 256 + 128;
+            front.fill(front[mid - 4] ?? 0, mid - 3 + row, mid + 4 - row);
+          }
+        }
+        picture = {
+          ...picture,
+          letters: [...picture.letters.filter((l) => l.font !== 1 || l.y < 126), ...this.speech.letters],
+          front,
+          bareFront: front,
+          back: picture.bareBack,
+          version: -2 * picture.version - 2 - Number(this.turning),
+        };
+      }
       if (picture.hasWorld)
         this.drawWorld(plan, preview && !this.fieldMenu ? plan.world.menuButton : undefined);
       const moves =

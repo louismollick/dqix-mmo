@@ -9,6 +9,7 @@ import { Clerk } from "./clerk.ts";
 import { announcement, type MapFirst, readCollection, registry } from "./collection.ts";
 import { type Language, loadProgram, type Program } from "./console.ts";
 import { creationScreens } from "./creation-screen.ts";
+import { Conversation } from "./dialogue.ts";
 import { Game, resetIncompatibleGames } from "./game.ts";
 import { FieldModels } from "./ghost.ts";
 import { Controls, parseMessage } from "./input.ts";
@@ -25,6 +26,7 @@ type Connection = {
   token: string;
   hero: string;
   controls: Controls;
+  conversation: Conversation;
   encoder: Encoder;
   innTick: number;
   game?: Game;
@@ -218,6 +220,7 @@ export function start(
           token,
           hero,
           controls: new Controls(),
+          conversation: new Conversation(hero),
           encoder: new Encoder(art, () => {
             program.missingArt++;
           }),
@@ -323,6 +326,13 @@ export function start(
           socket.send(
             JSON.stringify({ type: "actionReply", id: message.id, reason: "invalid" } satisfies ActionReply),
           );
+        } else if (message.type === "advance" || message.type === "choose") {
+          const reply =
+            data.game && !data.skipping && !data.creating
+              ? data.conversation.submit(data.game.console, message)
+              : ({ type: "actionReply", id: message.id, reason: "stale" } satisfies ActionReply);
+          if (reply) socket.send(JSON.stringify(reply));
+          else data.controls.release();
         } else if (message.type === "createHero") {
           const game = data.game;
           const active = () => sockets.get(data.hero) === socket && data.game === game;
@@ -418,7 +428,8 @@ export function start(
         const inputs = [];
         for (const [slot, game] of group.seats) {
           const s = sockets.get(game.hero);
-          if (s?.data.game === game) inputs[slot] = s.data.controls.advance();
+          if (s?.data.game === game)
+            inputs[slot] = s.data.conversation.input(game.console, s.data.controls.advance());
         }
         firsts.push(...group.advance(inputs));
       } catch (e) {
@@ -433,7 +444,7 @@ export function start(
       if (!game || visit || sockets.get(game.hero) !== socket) continue;
       try {
         const guests = socket.data.innTick++ % 60 === 0 ? online.guests(socket) : undefined;
-        const news = game.advance(controls.advance(), guests);
+        const news = game.advance(socket.data.conversation.input(game.console, controls.advance()), guests);
         if (news) firsts.push(...news);
       } catch (e) {
         stopped++;
@@ -482,7 +493,10 @@ export function start(
       if (!game || sockets.get(data.hero) !== socket) continue;
       try {
         const sound = game.console.sound;
-        const shown = shownBy(game.console, game.frame, models);
+        const speech = data.conversation.show(game.console, game.frame);
+        const shown = shownBy(game.console, game.frame, models, speech);
+        const reply = data.conversation.committed(game.console);
+        if (reply) socket.send(JSON.stringify(reply));
         const stage = !data.visit && game.skippable;
         if (stage) shown.scene.skip = stage;
         const ghosts = data.online ? models.visible(game.console, otherWorlds(socket)) : [];

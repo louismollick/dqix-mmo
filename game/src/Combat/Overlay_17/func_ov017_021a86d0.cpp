@@ -1,3 +1,4 @@
+#include "host.h"
 #include <globaldefs.h>
 #include "Resource/FontBankLoader.h"
 #include "Combat/Main/CopyRecord0200fbb4.h"
@@ -232,6 +233,7 @@ extern "C" ARM void UpdateStarflightStopMenuTask_ov017_021a86d0(Struct_ov017_021
             choiceList->isEnabled_234_ = 1;
             func_0205c77c((Struct_0205c77c*)choiceList->unknown_4_, 1);
             OpenChoiceList_0205cd28(task->choiceList_2c_);
+            gInput.scriptList = task->choiceList_2c_;
             task->step_8_ = 3;
         }
     } else if (task->step_8_ == 3) {
@@ -245,6 +247,13 @@ extern "C" ARM void UpdateStarflightStopMenuTask_ov017_021a86d0(Struct_ov017_021
         } else if (g_keyManager.TestKeysPressed(2)) {
             choice = -2;
         }
+        if (gInput.answerPage == gInput.messagePage && gInput.scriptList == task->choiceList_2c_ &&
+            gInput.advanceDialogue >= 3 && int(gInput.advanceDialogue) <= 4 + task->stopCount_20_) {
+            choice = gInput.advanceDialogue == 3 ? -2 : int(gInput.advanceDialogue) - 4;
+            if (choice >= 0) PlaySoundEffect_0205eaa0((SoundEffectManager_02108760*)gSoundEffectManager_02108760, 1, 0);
+            gInput.advanceDialogue = 0;
+        }
+        if (choice != -1) gInput.scriptList = nullptr;
         if (task->stopCount_20_ > choice && choice >= 0) {
             task->selectedStopId_10_ = task->stopIds_18_[choice];
             task->step_8_ = 5;

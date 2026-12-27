@@ -1,3 +1,4 @@
+import type { Dialogue } from "./dialogue.ts";
 import type { Opening } from "./messages.ts";
 /**
  * What the game shows at one moment, in the terms the game itself draws in:
@@ -41,6 +42,7 @@ export type Scene = {
   /** The place's number; 0 before a game is running (the title, a new game). */
   place: number;
   vitals?: PartyVitals | null;
+  dialogue?: Dialogue;
   dialogueNames?: string[];
   /** ROM font indices for the active page, including letters still being typed. */
   dialogueGlyphs?: number[];

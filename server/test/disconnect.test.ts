@@ -23,6 +23,8 @@ function world(disk = false) {
   mkdirSync(join(site, "assets"));
   const path = disk ? join(site, "play.sqlite") : ":memory:";
   const db = openDatabase(path);
+  // This process can open a session while the child server commits a frame.
+  if (disk) db.exec("PRAGMA busy_timeout=1000");
   const accounts = new Accounts(db);
   let server: ReturnType<typeof start> | undefined;
   async function ready(name: string, prepare?: (save: Uint8Array) => Buffer) {

@@ -3,19 +3,23 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ArtReader } from "@dqix/wire/art";
+import type { Dialogue, Page } from "@dqix/wire/dialogue";
 import { type CreateHero, choices } from "@dqix/wire/messages";
 import { Decoder, Encoder } from "@dqix/wire/stream";
 import { moveCursor } from "../../client/src/game/creation-cursor.ts";
 import { Accounts, openDatabase } from "../src/accounts.ts";
-import { BUTTONS, type Console, loadProgram } from "../src/console.ts";
+import { BUTTONS, Console, type Language, loadProgram, type Program } from "../src/console.ts";
 import { Creation, fields, finishCreation } from "../src/creation.ts";
 import { creationScreens } from "../src/creation-screen.ts";
+import { Conversation } from "../src/dialogue.ts";
 import { Game, resetIncompatibleGames } from "../src/game.ts";
 import { Controls, parseMessage } from "../src/input.ts";
 import { shownBy } from "../src/picture.ts";
 import { hasQuickSave, SLOT, savedMap, storable } from "../src/save.ts";
 import { finishOpening, opening } from "../src/scene.ts";
+import { Visit } from "../src/visit.ts";
 import { readVitals } from "../src/vitals.ts";
+import { bootTime } from "./replay.ts";
 
 test("preview codes, sessions and Hero ownership", () => {
   const db = openDatabase(":memory:");
@@ -320,6 +324,11 @@ test.skipIf(!DQIX_ROM)(
       const game = await Game.open(db, program, slot.id, null, 1);
       createHero(game);
       while (game.frame < 7742) game.advance({ buttons: game.frame >= 6470 && game.frame < 6474 ? 1 : 0 });
+      const scene = conversation(
+        game.console.copy(),
+        Array.from({ length: 7500 }, (_, i) => (i % 150 < 4 ? 1 : 0)),
+      );
+      expect(scene.pages).toBeGreaterThan(4);
       const resumed = await Game.open(db, program, slot.id, null);
       const picture = shownBy(resumed.console, resumed.frame);
       const packet = new Encoder(program.art).encode(picture, [], 0);
@@ -338,7 +347,7 @@ test.skipIf(!DQIX_ROM)(
       db.close();
     }
   },
-  20000,
+  60000,
 );
 
 // Compare the value fields written by WriteSaveData, excluding time played,
@@ -354,6 +363,7 @@ function progress(c: Console) {
     position: bytes(object + 0x44, 12),
     story: bytes(state + 0x5cb0, 16),
     flags: bytes(0x02108844, 0x333),
+    quests: bytes(0x02109418, 0x178),
     // The title can move the same Hero to a different physical record.
     stats: Array.from({ length: 4 }, (_, i) => state + 0x474 + i * 0x964)
       .filter((at) => c.view.getUint16(at + 0x568, true) === word(state + 0x3ac))
@@ -991,3 +1001,287 @@ test.skipIf(!DQIX_ROM)(
   },
   30000,
 );
+
+// Compare both consoles on the same ticks, including pauses and all
+// intermediate pages. Only replace presses on a recognized native wait.
+function conversation(original: Console, buttons: number[]) {
+  const local = original.copy();
+  const native = new Conversation("hero");
+  const browser = new Conversation("hero");
+  const expected = new Map<string, Page>();
+  let last = 0,
+    held = false,
+    pages = 0,
+    forecasts = 0;
+  const choices: string[] = [];
+  let previous: Dialogue | undefined, previousNative: Dialogue | undefined;
+  for (const [frame, keys] of buttons.entries()) {
+    const d = browser.show(local, frame);
+    const actual = native.show(original, frame);
+    if (d !== previous || actual !== previousNative) {
+      // Moving the local cursor does not update the server's cursor or
+      // restart its clock. Use the recorded selection for the named choice.
+      if (
+        d?.prompt &&
+        actual?.prompt &&
+        previous?.prompt &&
+        previous.page.revision === d.page.revision &&
+        d.prompt.cursor !== actual.prompt.cursor
+      ) {
+        expect(d).toEqual({
+          ...actual,
+          frame: previous.frame,
+          prompt: { ...actual.prompt, cursor: previous.prompt.cursor },
+        });
+      } else expect(d).toEqual(actual);
+      if (d && d.page.revision !== previous?.page.revision) {
+        const window = original.view.getUint32(0x0210781c, true);
+        const rect = original.view.getUint32(window + 0x1e20, true);
+        expect(original.view.getUint32(rect + 8, true)).toBe(2);
+        const predicted = expected.get(d.page.revision);
+        if (predicted) {
+          expect(d.page).toEqual(predicted);
+          forecasts++;
+        }
+        for (const page of d.ahead) expected.set(page.revision, page);
+      }
+    }
+    previous = d;
+    previousNative = actual;
+    if (!keys) held = false;
+    if (!last && (keys === 1 || keys === 2) && d?.waiting) {
+      const offer = d.prompt;
+      const option = keys === 2 ? "cancel" : offer?.options[actual?.prompt?.cursor ?? offer.cursor]?.id;
+      const base = { id: String(frame), revision: d.page.revision };
+      if (offer && option && (keys !== 2 || offer.cancel)) {
+        expect(browser.submit(local, { ...base, type: "choose", option })).toBeUndefined();
+        choices.push(option);
+        held = true;
+      } else if (d.page.end === "next" || d.page.end === "close") {
+        expect(browser.submit(local, { ...base, type: "advance" })).toBeUndefined();
+        pages++;
+        held = true;
+      }
+    }
+    last = keys;
+    original.frame({ buttons: keys });
+    local.frame(browser.input(local, { buttons: held ? 0 : keys }));
+    const answer = browser.committed(local);
+    if (answer?.reason) throw Error(`Refused at ${frame}`);
+    if (original.messagePage !== local.messagePage) throw Error(`Different page on frame ${frame}`);
+    const a = original.view.getUint32(0x0210781c, true),
+      b = local.view.getUint32(0x0210781c, true);
+    if (a && b && original.view.getUint32(a + 0x78, true) !== local.view.getUint32(b + 0x78, true))
+      throw Error(`Different typing position on frame ${frame}`);
+  }
+  expect(progress(local)).toEqual(progress(original));
+  expect(Buffer.compare(local.save, original.save)).toBe(0);
+  return { pages, choices, forecasts };
+}
+
+function field(program: Program, save: Buffer, language: Language = 1) {
+  const c = new Console(program, { bootTime, save, language });
+  for (let i = 0; i < 2400 && !c.game.party_ready(0); i++) c.frame({ buttons: i % 24 < 4 ? 1 : 0 });
+  expect(c.game.party_ready(0)).toBe(1);
+  return c;
+}
+
+const { DQIX_QUESTS, DQIX_PARTY_SAVES } = process.env;
+const talk = (n: number): number[] =>
+  Array.from({ length: n }, (_, i) => (i < 48 ? 0 : i < 66 ? 64 : (i - 66) % 150 < 4 ? 1 : 0));
+
+test.skipIf(!DQIX_ROM || !DQIX_QUESTS)(
+  "a town conversation forecasts only matching pages in every language",
+  () => {
+    const program = loadProgram(DQIX_ROM);
+    const save = readFileSync(join(DQIX_QUESTS ?? "", "travel", "start.sav"));
+    for (const language of [1, 2, 3, 4, 5] as const) {
+      const { choices, forecasts, pages } = conversation(field(program, save, language), talk(1230));
+      expect(choices).toContain("yes");
+      expect(forecasts).toBeGreaterThan(0);
+      expect(pages).toBeGreaterThan(2);
+    }
+  },
+  60000,
+);
+
+test.skipIf(!DQIX_ROM || !DQIX_QUESTS)(
+  "accept and decline the original quest offer",
+  () => {
+    const program = loadProgram(DQIX_ROM);
+    const dir = join(DQIX_QUESTS ?? "", "item");
+    const save = readFileSync(join(dir, "start.sav"));
+    // Return to the giver before the quest was taken. Keep the recorded
+    // party and inventory, clearing the active slots and this quest's flags.
+    const { quest, runs } = JSON.parse(readFileSync(join(dir, "route.json"), "utf8"));
+    const slot = save.subarray(SLOT);
+    slot[0x3074] = 0;
+    slot.fill(0, 0x3078, 0x30f8);
+    const flags = 0x300c + (quest >> 1),
+      known = 0x2d10 + (quest >> 3);
+    slot[flags] = slot.readUInt8(flags) & ~(15 << (4 * (quest % 2)));
+    slot[known] = slot.readUInt8(known) & ~(1 << (quest % 8));
+    slot.writeUInt32LE(0, 0x3114 + 4 * quest);
+    const [map, facing, x, y, z] = runs[1].travel;
+    slot.writeUInt16LE(map, 11476);
+    slot.writeUInt16LE(map, 27104);
+    slot.writeInt16LE(facing, 27106);
+    slot.writeInt32LE(x, 27108);
+    slot.writeInt32LE(y, 27112);
+    slot.writeInt32LE(z, 27116);
+    slot.writeUInt32LE(Bun.hash.crc32(slot.subarray(136, 28644)), 132);
+    const start = field(program, save);
+    for (const decline of [false, true]) {
+      const keys = talk(820);
+      if (decline) keys.fill(128, 470, 474);
+      const { choices } = conversation(start.copy(), keys);
+      expect(choices[0]).toBe(decline ? "decline" : "accept");
+    }
+  },
+  30000,
+);
+
+test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE || !DQIX_PARTY_SAVES)(
+  "church, service prompts and the inn match the recorded buttons",
+  () => {
+    const program = loadProgram(DQIX_ROM);
+    const church = new Console(program, { bootTime, save: readFileSync(DQIX_BASE_SAVE ?? "") });
+    const result = conversation(
+      church,
+      Array.from({ length: 2400 }, (_, i) => (i >= 600 && i % 200 < 6 ? 1 : 0)),
+    );
+    expect(result.choices).toContain("yes");
+    const c = field(program, readFileSync(join(DQIX_PARTY_SAVES ?? "", "2.sav")));
+    const inn = conversation(
+      c,
+      Array.from({ length: 2200 }, (_, i) => (i < 40 ? 64 : i % 150 < 5 ? 1 : 0)),
+    );
+    expect(inn.pages).toBeGreaterThan(3);
+    expect(inn.forecasts).toBeGreaterThan(0);
+  },
+  30000,
+);
+
+test.skipIf(!DQIX_ROM || !DQIX_QUESTS)(
+  "lost dialogue replies replay once through a checkpoint and reject stale choices",
+  async () => {
+    const program = loadProgram(DQIX_ROM);
+    const db = openDatabase(":memory:");
+    try {
+      const save = readFileSync(join(DQIX_QUESTS ?? "", "travel", "start.sav"));
+      const accounts = new Accounts(db);
+      const hero = accounts.list(accounts.provision(save).id)[0]?.id ?? "";
+      const open = () => Game.open(db, program, hero, save);
+      const start = field(program, save);
+      for (const buttons of talk(100)) start.frame({ buttons });
+      (await open()).checkpoint(start.state());
+      let game = await open();
+      let client = new Conversation(hero);
+      const first = client.show(game.console, game.frame);
+      if (!first || first.waiting) throw Error("Expected typing");
+      const advance = { type: "advance", id: "one", revision: first.page.revision } as const;
+      expect(client.submit(game.console, advance)).toBeUndefined();
+      expect(client.submit(game.console, advance)).toBeUndefined();
+      for (let i = 0; i < 120; i++) {
+        game.advance(client.input(game.console, { buttons: 0 }));
+        client.show(game.console, game.frame);
+        if (game.console.answer) break;
+      }
+      expect(game.console.answer).toEqual(advance);
+      game = await open();
+      client = new Conversation(hero);
+      expect(client.submit(game.console, advance)).toEqual({ type: "actionReply", id: "one" });
+      for (let i = 0; i < 80; i++) game.advance({ buttons: 0 });
+      game.checkpoint();
+      game = await open();
+      const choice = client.show(game.console, game.frame);
+      if (!choice?.prompt) throw Error("Expected prompt");
+      const early = { buttons: 1, touch: { x: choice.prompt.x, y: choice.prompt.y + 8 } };
+      expect(client.input(game.console, early)).toEqual({ buttons: 0 });
+      const choose = { type: "choose", option: "no", id: "two", revision: choice.page.revision } as const;
+      const other = new Conversation("other");
+      other.show(game.console, game.frame);
+      expect(other.submit(game.console, choose)?.reason).toBe("stale");
+      expect(client.submit(game.console, { ...choose, option: "unused" })?.reason).toBe("stale");
+      expect(client.submit(game.console, { ...advance, id: "old" })?.reason).toBe("stale");
+      expect(client.submit(game.console, choose)).toBeUndefined();
+      for (let i = 0; i < 4; i++) {
+        game.advance(client.input(game.console, { buttons: 0 }));
+        client.show(game.console, game.frame);
+        if (client.committed(game.console)) break;
+      }
+      game = await open();
+      expect(game.console.answer).toEqual(choose);
+      client = new Conversation(hero);
+      client.show(game.console, game.frame);
+      expect(client.submit(game.console, choose)).toEqual({ type: "actionReply", id: "two" });
+      expect(client.submit(game.console, { ...choose, option: "yes" })?.reason).toBe("invalid");
+      expect(client.submit(game.console, { ...choose, id: "late" })?.reason).toBe("stale");
+    } finally {
+      db.close();
+    }
+  },
+  30000,
+);
+
+test.skipIf(!DQIX_ROM || !DQIX_QUESTS)(
+  "a Visit keeps the answer on the speaking seat through a group restart",
+  async () => {
+    const program = loadProgram(DQIX_ROM),
+      db = openDatabase(":memory:");
+    try {
+      const accounts = new Accounts(db);
+      const save = readFileSync(join(DQIX_QUESTS ?? "", "travel", "start.sav"));
+      const slot = save.subarray(SLOT);
+      slot.set([0, 0, 0, 0, 0, 1], 7572);
+      slot.writeUInt32LE(Bun.hash.crc32(slot.subarray(136, 28644)), 132);
+      const initial = field(program, save).state();
+      async function player() {
+        const id = accounts.list(accounts.provision(save).id)[0]?.id ?? "";
+        const game = await Game.open(db, program, id, save);
+        game.console.restore(initial);
+        return game;
+      }
+      const host = await player(),
+        guest = await player(),
+        group = Visit.start(host, guest);
+      for (let i = 0; i < 180; i++) group.advance([]);
+      for (const buttons of talk(295)) group.advance([{ buttons }]);
+      const owner = new Conversation(host.hero);
+      const other = new Conversation(guest.hero);
+      const d = owner.show(host.console, host.frame);
+      other.show(guest.console, guest.frame);
+      if (!d?.prompt) throw Error("Expected the host's choice");
+      const action = { type: "choose", id: "answer", revision: d.page.revision, option: "cancel" } as const;
+      expect(other.submit(guest.console, action)?.reason).toBe("stale");
+      expect(owner.submit(host.console, action)).toBeUndefined();
+      for (let i = 0; i < 4; i++) {
+        group.advance([owner.input(host.console, { buttons: 0 })]);
+        owner.show(host.console, host.frame);
+        if (owner.committed(host.console)) break;
+      }
+      const resumed = await Visit.open(db, program, host.hero);
+      expect(resumed.host.console.answer).toEqual(action);
+      expect(resumed.seats.get(1)?.console.answer).toBeUndefined();
+      expect(Buffer.compare(resumed.host.console.state(), host.console.state())).toBe(0);
+    } finally {
+      db.close();
+    }
+  },
+  30000,
+);
+
+test("dialogue ids belong to one revision and cannot include raw input", () => {
+  const advance = { type: "advance", revision: "abc-12", id: "abc-12_test" } as const;
+  const choose = { ...advance, type: "choose", option: "stop-3" } as const;
+  for (const valid of [advance, choose]) expect(parseMessage(JSON.stringify(valid))).toEqual(valid);
+  for (const invalid of [
+    { ...advance, revision: "abc-13" },
+    { ...advance, buttons: 1 },
+    { ...choose, option: 2 },
+    { ...choose, option: "" },
+    { ...choose, command: 4 },
+  ]) {
+    expect(parseMessage(JSON.stringify(invalid))).toEqual({ type: "invalidAction", id: advance.id });
+  }
+});

@@ -45,6 +45,31 @@ export function parseMessage(
     return;
   }
   if (!value || typeof value !== "object" || !("type" in value)) return;
+  if (value.type === "advance" || value.type === "choose") {
+    if (!("id" in value) || typeof value.id !== "string" || value.id.length > 64) return;
+    const { id, type } = value;
+    if (
+      /^[a-zA-Z0-9_-]{1,64}$/.test(id) &&
+      "revision" in value &&
+      typeof value.revision === "string" &&
+      value.revision.length <= 64 &&
+      /^[a-z0-9]+-[0-9]+$/.test(value.revision) &&
+      id.startsWith(`${value.revision}_`)
+    ) {
+      const revision = value.revision;
+      if (type === "advance" && Object.keys(value).length === 3) return { type, id, revision };
+      if (
+        type === "choose" &&
+        Object.keys(value).length === 4 &&
+        "option" in value &&
+        typeof value.option === "string" &&
+        value.option.length <= 32 &&
+        /^[a-z0-9-]+$/.test(value.option)
+      )
+        return { type, id, revision, option: value.option };
+    }
+    return { type: "invalidAction", id };
+  }
   if (value.type === "createHero") {
     if (validCreation(value)) return value;
     if ("id" in value && typeof value.id === "string" && value.id.length <= 64)

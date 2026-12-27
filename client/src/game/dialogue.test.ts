@@ -1,0 +1,190 @@
+import { expect, test } from "bun:test";
+import { Driver } from "@dqix/sound/driver";
+import type { SoundMessage } from "@dqix/sound/messages";
+import { BREAK, type Dialogue, SILENT, SPACE } from "@dqix/wire/dialogue";
+import { type DialogueAction, FRAME_MS } from "@dqix/wire/messages";
+import { DialoguePlayer, HeldButtons } from "./dialogue.ts";
+
+const first: Dialogue = {
+  page: { revision: "one", glyphs: [0, 0, SPACE, 0, BREAK, 0], end: "next" },
+  ahead: [{ revision: "two", glyphs: [0, 0], end: "close" }],
+  muted: false,
+  layer: "background",
+  frame: 5,
+  position: 0,
+  waiting: false,
+  limit: 6,
+};
+function setup() {
+  const actions: DialogueAction[] = [],
+    queue: DialogueAction[] = [];
+  const player = new DialoguePlayer(
+    new Uint8Array(16),
+    {
+      glyphs: [{ code: "A", text: "A", width: 4, left: 1, ink: 3, columns: [] }],
+      family: "font",
+      weight: 500,
+    },
+    queue,
+    () => {},
+    (a) => actions.push(a),
+    () => {},
+  );
+  const tap = (buttons = 1, point?: { x: number; y: number }) => {
+    expect(player.input(buttons, point, 40)).toBeTrue();
+    player.tick(40);
+    player.input(0, undefined, 41);
+  };
+  return { player, actions, queue, tap };
+}
+
+test("typing uses the local clock and two quick advances wait for their own page and receipt", () => {
+  const { player, actions, queue, tap } = setup();
+  player.show(first, 5, 0);
+  player.tick(FRAME_MS * 2 + 1);
+  expect(player.speech?.letters).toHaveLength(2);
+  tap();
+  expect(player.speech?.letters.map(({ x, y }) => [x, y])).toEqual([
+    [15, 126],
+    [20, 126],
+    [29, 126],
+    [15, 146],
+  ]);
+  expect(actions).toHaveLength(0);
+  tap();
+  expect(player.speech?.letters).toHaveLength(1);
+  tap();
+  tap();
+  tap();
+  expect(actions).toHaveLength(1);
+  expect(queue.map((a) => a.revision)).toEqual(["one", "two"]);
+  const next = first.ahead[0],
+    sent = actions[0];
+  if (!next || !sent) throw Error();
+  player.reply({ type: "actionReply", id: sent.id });
+  player.show(first, 7, 60);
+  expect(actions).toHaveLength(1);
+  player.show({ ...first, page: next, frame: 8, limit: 2, ahead: [] }, 8, 70);
+  expect(actions.map((a) => a.revision)).toEqual(["one", "two"]);
+});
+
+test("finish never reveals across a native hold, jingle or timer", () => {
+  const { player, tap, actions } = setup();
+  const d: Dialogue = {
+    ...first,
+    page: { revision: "hold", glyphs: [0, SILENT, 0], end: "timer" },
+    ahead: [],
+    limit: 1,
+  };
+  player.show(d, 5, 0);
+  player.tick(0);
+  tap();
+  tap();
+  player.tick(9999);
+  expect(player.speech?.letters).toHaveLength(1);
+  player.show({ ...d, limit: 3, frame: 600, position: 2 }, 600, 10000);
+  player.tick(10020);
+  expect(player.speech?.letters).toHaveLength(2);
+  tap();
+  expect(actions).toHaveLength(0);
+});
+
+test("a local prompt uses its default, wrap and cancel policy, and a second tap chooses by id", () => {
+  const { player, tap, actions } = setup();
+  player.show(
+    {
+      ...first,
+      waiting: true,
+      page: { ...first.page, end: "choice" },
+      prompt: {
+        x: 150,
+        y: 50,
+        width: 80,
+        step: 16,
+        cursor: 1,
+        wrap: true,
+        cancel: false,
+        options: [{ id: "left" }, { id: "right" }],
+      },
+    },
+    6,
+    0,
+  );
+  player.tick(0);
+  expect(player.speech?.cursor?.to).toBe(72);
+  tap(128);
+  expect(player.speech?.cursor?.to).toBe(56);
+  tap(2);
+  const point = { x: 170, y: 80 };
+  tap(0, point);
+  expect(actions).toHaveLength(0);
+  tap(0, point);
+  expect(actions).toMatchObject([{ type: "choose", option: "right" }]);
+});
+
+test("Down held before, with or after the last press resumes when the page closes", () => {
+  for (const sequence of [[128, 129], [129], [1, 129], [1, 129, 128]]) {
+    const { player, actions } = setup();
+    const held = new HeldButtons();
+    player.show({ ...first, page: { ...first.page, end: "close" }, waiting: true, ahead: [] }, 5, 0);
+    player.tick(0);
+    held.capture(player.ownsInput);
+    for (const mask of sequence) {
+      const { buttons, point } = held.change(mask);
+      expect(player.input(buttons, point, 40)).toBeTrue();
+      player.tick(40);
+    }
+    expect(actions).toHaveLength(1);
+    player.show(undefined, 6, 100);
+    expect(held.capture(player.ownsInput)).toBe(128);
+    expect(held.capture(false)).toBeUndefined();
+    expect(held.change(0).buttons).toBe(0);
+    expect(held.change(1).buttons).toBe(1);
+  }
+});
+
+test("releasing a button after opening a window does not press the others again", () => {
+  const { player, actions } = setup();
+  const held = new HeldButtons();
+  const tap = { x: 30, y: 130 };
+  held.change(65, tap);
+  player.show({ ...first, waiting: true }, 5, 0);
+  player.tick(0);
+  expect(held.capture(player.ownsInput)).toBe(0);
+  const { buttons, point } = held.change(64, tap);
+  player.input(buttons, point, 100);
+  expect(actions).toHaveLength(0);
+  held.change(64 | 0x403, tap);
+  expect(held.capture(false)).toBe(64);
+  expect(held.change(0x403, tap)).toEqual({ buttons: 0, point: undefined });
+  held.change(0);
+  expect(held.change(0x403, tap)).toEqual({ buttons: 0x403, point: tap });
+});
+
+test("a missing page sound cannot silence a later one after confirmation or a driver reset", () => {
+  const sound: SoundMessage[] = [
+    { type: "prepare", archive: "se_norm", sequence: 0, offset: 324, bank: 279, player: 15 },
+    { type: "startPrepared", player: 15 },
+  ];
+  for (const mode of ["missing", "same frame", "reset"]) {
+    const { player, tap } = setup();
+    player.show({ ...first, waiting: true }, 5, 0);
+    player.tick(0);
+    tap();
+    if (mode === "reset") {
+      const { state } = new Driver({
+        sequences: new Map(),
+        banks: new Map(),
+        waves: new Map(),
+        streams: new Map(),
+      });
+      expect(player.sound([{ type: "state", state }])).toHaveLength(1);
+    } else {
+      const page = first.ahead[0];
+      if (!page) throw Error();
+      player.show({ ...first, page, ahead: [] }, 6, 60);
+      expect(player.sound(mode === "missing" ? [] : sound)).toEqual([]);
+    }
+    expect(player.sound(sound)).toEqual(sound);
+  }
+});

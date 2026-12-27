@@ -28,7 +28,15 @@ ARM int MessageWindow_02021b84::func_020440cc() {
     unsigned short var0 = 0x403;
     // A verified scene skip dismisses only text. Choice lists (state 6)
     // and the rest of the game still see no buttons or touches.
-    int var1 = gInput.advanceDialogue && messageState_9a0_ <= 3;
+    int var1 = gInput.advanceDialogue == 1 && messageState_9a0_ <= 3;
+    // A named advance belongs only to its manual wait. Never turn it
+    // into an A press that could also reach the next task this tick.
+    if (gInput.advanceDialogue == 2 && gInput.answerPage == gInput.messagePage &&
+        ((messageState_9a0_ == 1 && func_020656d0() == 0xff0d) ||
+         (messageState_9a0_ == 0 && !unknown_19be_ && (func_020656d0() == 0xff01 || func_020656d0() == 0xff02)))) {
+        var1 = 1;
+        gInput.advanceDialogue = 0;
+    }
     if (messageState_9a0_ <= 1 && SuspendedBattleRecap()) var1 = 1;
     if (unknown_19bf_) var0 |= 0x200;
     if (unknown_19cf_) var0 |= 0x100;
