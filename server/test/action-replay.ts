@@ -13,13 +13,14 @@ import type { Game } from "../src/game.ts";
 import { Controls, parseMessage } from "../src/input.ts";
 import { mayOpen } from "../src/menu.ts";
 import { MenuChannel } from "../src/menu-channel.ts";
+import { commitPlayer, isPlayerAction, publishPlayer, receiveAction } from "../src/player.ts";
 import { readVitals } from "../src/vitals.ts";
 
 // One browser attachment, using the same input priority and post-commit
 // publication order as the socket. A receipt alone is not proof of progress.
 export class Replay {
-  private readonly controls = new Controls();
-  private readonly menus: MenuChannel;
+  readonly controls = new Controls();
+  readonly menus: MenuChannel;
   readonly conversation: Conversation;
   battle?: BattlePrompt | null;
   state?: MenuState | null;
@@ -38,36 +39,24 @@ export class Replay {
   }
 
   private publish() {
-    this.menus.publish();
-    this.speech = this.conversation.show(this.game.console, this.game.frame);
-    const reply = this.conversation.committed(this.game.console);
-    if (reply) this.reply = reply;
+    this.speech = publishPlayer(this.game, this, (reply) => {
+      this.reply = reply;
+    })?.speech;
   }
 
   tick(buttons = 0) {
     if (buttons !== this.controls.held.buttons)
       this.controls.queue({ type: "input", buttons, number: this.game.frame + 1 });
-    const keys = this.controls.advance();
-    const input = this.conversation.input(this.game.console, keys, this.controls.idle);
-    this.game.advance(input.dialogue || input.pick ? input : this.menus.input(input));
+    commitPlayer(this.game, this);
     this.publish();
   }
 
   send(request: BattleRequest | MenuRequest | MenuAnswer) {
     const m = parseMessage(JSON.stringify(request));
     this.reply = undefined;
-    if (m?.type === "advance" || m?.type === "choose" || m?.type === "pick") {
-      this.reply = this.conversation.submit(this.game.console, m);
-      if (m.type !== "pick") this.controls.release();
-    } else if (
-      m?.type === "menu" ||
-      m?.type === "submitTurn" ||
-      m?.type === "flee" ||
-      m?.type === "battleMenu"
-    ) {
-      this.controls.release(m.type === "battleMenu");
-      this.menus.receive(m);
-    } else throw Error("Rejected wire message");
+    if (!m || m.type === "invalidAction" || !isPlayerAction(m)) throw Error("Rejected wire message");
+    const reply = receiveAction(this.game, this, m);
+    if (reply) this.reply = reply;
     // An advance can be queued during a scripted pause (391 ticks in
     // the quest recordings). All other commands settle much sooner.
     const limit = m.type === "advance" ? 600 : 180;
@@ -80,7 +69,7 @@ export class Replay {
 }
 
 const state = 0x020f33d8;
-function battleState(c: Console) {
+export function battleState(c: Console) {
   const word = (at: number) => c.view.getUint32(at, true);
   const manager = word(word(state) + 0x3718);
   const scene = word(manager + 0x6ac);
@@ -92,7 +81,7 @@ function battleState(c: Console) {
   };
 }
 
-function progress(c: Console) {
+export function progress(c: Console) {
   const bytes = (at: number, size: number) => c.memory.subarray(at, at + size);
   const party = state + 0x2a04;
   const word = (at: number) => c.view.getUint32(at, true);
