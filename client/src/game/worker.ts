@@ -62,6 +62,7 @@ export type FromPage =
   | { type: "social"; action: SocialAction }
   | { type: "skip"; stage: Opening }
   | { type: "capture"; report: boolean; reply: MessagePort }
+  | { type: "heartbeat" }
   | { type: "listen" };
 
 export type ChatEvent =

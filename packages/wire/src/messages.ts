@@ -7,6 +7,9 @@ import type { Binding } from "./textures.ts";
 /** The tab must load the server's current entry script before reconnecting. */
 export const STALE_CLIENT = 4004;
 
+/** While a control is held, the page renews it with a heartbeat between input changes. */
+export const HOLD_MS = 200;
+
 export type Opening = "before" | "after" | "offering" | "descent";
 
 /** The server answers with binary pictures and, after "online", social events as JSON. */

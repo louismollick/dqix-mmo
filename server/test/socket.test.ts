@@ -101,6 +101,17 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       two.socket.send(JSON.stringify({ type: "input", number: 1, buttons: 2 }));
       for (let i = 0; i < 100 && two.frames.at(-1)?.number !== 1; i++) await Bun.sleep(10);
       expect(two.frames.at(-1)?.number).toBe(1);
+      // A phone can lose the radio without sending a release or closing the socket.
+      const lastButtons = () =>
+        db
+          .query<{ buttons: number }, []>(
+            "SELECT json_extract(pressed, '$.buttons') AS buttons FROM inputs ORDER BY frame DESC LIMIT 1",
+          )
+          .get()?.buttons;
+      expect(lastButtons()).toBe(2);
+      for (let i = 0; i < 100 && lastButtons() !== 0; i++) await Bun.sleep(10);
+      expect(lastButtons()).toBe(0);
+      expect(two.socket.readyState).toBe(WebSocket.OPEN);
       two.socket.close();
       await two.closed;
       const current = () =>

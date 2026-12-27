@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node
 import { Worker } from "node:worker_threads";
 import { treasureTables } from "@dqix/rom/treasure";
 import type { LookReply } from "@dqix/wire/menu";
-import { type ActionReply, type CreationScreen, FRAME_MS, STALE_CLIENT } from "@dqix/wire/messages";
+import { type ActionReply, type CreationScreen, FRAME_MS, HOLD_MS, STALE_CLIENT } from "@dqix/wire/messages";
 import { Encoder, type ModelDeltas } from "@dqix/wire/stream";
 import type { ServerWebSocket } from "bun";
 import { Accounts, externalDatabase, openDatabase, SESSION_SECONDS } from "./accounts.ts";
@@ -584,6 +584,8 @@ export function start(
         continue;
       }
       if (!data.game || data.skipping || data.creating) continue;
+      // A lost release must not keep walking until the socket expires.
+      if (!data.controls.idle && now - data.lastMessage > 3 * HOLD_MS) data.controls.release();
       if (data.wantsMenus && !data.menus) {
         data.menus = new MenuChannel(data.game, (message) => {
           if (socket.send(JSON.stringify(message), true) === 0) throw Error("Dropped menu state");
