@@ -17,7 +17,7 @@ type Props = {
   compact: boolean;
   hidden: boolean;
   hud: Extract<ToPage, { type: "layout" }> | undefined;
-  cardRef: React.RefObject<HTMLDivElement | null>;
+  overlayRef: React.RefObject<HTMLDivElement | null>;
   asking: boolean;
   send: (action: SocialAction) => void;
   subscribe: (fn: (message: ChatEvent) => void) => () => void;
@@ -92,7 +92,7 @@ function ChatLine({
   );
 }
 
-export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, cardRef }: Props) {
+export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, overlayRef }: Props) {
   const [plates, setPlates] = useState<Extract<ChatEvent, { type: "plates" }>["plates"]>([]);
   const [card, setCard] = useState<Card>();
   const pendingCard = useRef<Pick<Card, "id" | "at"> | null>(null);
@@ -320,7 +320,7 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, card
       });
     }
     return (
-      <div ref={cardRef}>
+      <div ref={overlayRef}>
         <HeroCard card={card} items={items} close={closeCard} />
       </div>
     );
@@ -738,7 +738,7 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, card
     <>
       {overlays}
       {createPortal(
-        <div className="turns chat-open fixed inset-0 z-50 overscroll-none bg-black/35">
+        <div ref={overlayRef} className="turns chat-open fixed inset-0 z-50 overscroll-none bg-black/35">
           <button type="button" aria-label="Dismiss chat" className="absolute inset-0" onClick={close} />
           {panel}
         </div>,

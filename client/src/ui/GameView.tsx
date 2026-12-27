@@ -73,13 +73,13 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
     setTimeout(() => setReport(""), 3000);
   }
   const panel = useRef<HTMLDivElement>(null);
-  const card = useRef<HTMLDivElement>(null);
+  const chatOverlay = useRef<HTMLDivElement>(null);
   const [saver, setSaver] = useState(() => preference("dqix.saver") === "on");
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (
         reader.open ||
-        card.current ||
+        chatOverlay.current ||
         e.altKey ||
         e.ctrlKey ||
         e.metaKey ||
@@ -258,7 +258,7 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
         if (!(buttons & 3)) blocked.current = false;
         buttons &= ~3;
       }
-      if (panel.current || card.current || reader.open) inPanel = true;
+      if (panel.current || chatOverlay.current || reader.open) inPanel = true;
       else if (!buttons) inPanel = false;
       const skip = skipKeys(buttons, !!opening);
       if (skip.ask && opening && !inPanel && !question.current && !document.hidden) ask(opening);
@@ -342,7 +342,7 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
         asking={!!asking || controls || reading || !!message}
         hidden={covered}
         hud={message ? undefined : hud}
-        cardRef={card}
+        overlayRef={chatOverlay}
         compact={!!hud?.guestCard || !!hud?.party?.battle || !hud?.party || hud.layout !== "field"}
         subscribe={subscribe}
         send={(action) => current.current?.social(action)}
