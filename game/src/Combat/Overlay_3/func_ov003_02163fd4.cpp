@@ -98,9 +98,14 @@ extern "C" ARM void UpdateRapportalMenu_ov003_02163fd4(Struct_ov003_02154af4_3 *
                     }
                     break;
                 case 0xa7:
-                    // The port has no local wireless. Visits replace it.
-                    messageIds[0] = 0x3b;
-                    messageIds[1] = 1;
+                    if (*((unsigned char *)GetParty_02010828(GameState::GetInstance()) + 0xf7c) == 4) {
+                        messageIds[0] = 0x14;
+                        messageIds[1] = 1;
+                    } else {
+                        CloseMenuLayoutWindows_0207fe44((MenuLayout_0207fe44*)menuLayout);
+                        pattyMenu->state_4a3_  = 0xd;
+                        pattyMenu->step_4a4_ = 0xb;
+                    }
                     break;
                 case 0xa9:
                     SetPattyMenuWindowCursorMark_ov003_02166f80(pattyMenu, pattyMenu->activeWindowId_488_, 1);
