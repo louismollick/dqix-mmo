@@ -1,6 +1,9 @@
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { Sword } from "./Sword";
 
+export const hudButton =
+  "pointer-events-auto relative grid size-[38px] place-items-center rounded-[10px] border-2 border-rim/70 bg-[rgb(8_9_18/.55)]";
+
 export interface MenuItem {
   label: ReactNode;
   onClick: () => void;

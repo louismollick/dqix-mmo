@@ -7,7 +7,7 @@ import type { ChatEvent, ToPage } from "../game/worker.ts";
 import { CHAT_LIMIT, chatLength, parseChat } from "./chat-input.ts";
 import { FriendCode, Privacy, Safety } from "./Friends.tsx";
 import { type Card, HeroCard } from "./HeroCard";
-import type { MenuItem } from "./kit";
+import { hudButton, type MenuItem } from "./kit";
 import { Sword } from "./Sword.tsx";
 import { gamePoint } from "./turn";
 import { Vitals } from "./Vitals";
@@ -409,7 +409,7 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, card
               type="button"
               title="Chat"
               aria-label="Chat"
-              className="pointer-events-auto relative grid size-[38px] place-items-center rounded-[10px] border-2 border-rim/70 bg-[rgb(8_9_18/.55)]"
+              className={hudButton}
               onClick={() => openChat(!ask)}
             >
               <svg aria-hidden width="20" height="18" viewBox="0 0 20 18">

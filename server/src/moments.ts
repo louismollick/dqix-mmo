@@ -35,7 +35,10 @@ function freeze(game: Game, info: string, picture: Uint8Array) {
 }
 
 export class Moments {
-  constructor(private build: string) {}
+  constructor(
+    private build: string,
+    private client?: string,
+  ) {}
   private next = new Map<string, number>();
   private writing = false;
 
@@ -79,8 +82,18 @@ export class Moments {
       const dir = `${game.db.filename}.moments`;
       const time = Date.now();
       const { hero, frame } = game;
-
-      const info = JSON.stringify({ time, hero, frame, map, width, height, ratio, agent, build: this.build });
+      const info = JSON.stringify({
+        time,
+        hero,
+        frame,
+        map,
+        width,
+        height,
+        ratio,
+        agent,
+        build: this.build,
+        client: this.client,
+      });
       const data = freeze(game, info, picture);
       await mkdir(dir, { recursive: true, mode: 0o700 });
       const { bavail, bsize } = await statfs(dir);

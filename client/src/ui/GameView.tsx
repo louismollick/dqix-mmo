@@ -11,6 +11,7 @@ import { ReaderState } from "../reader/history";
 import { Reader } from "../reader/Reader";
 import { Chat } from "./Chat.tsx";
 import { Controls } from "./Controls.tsx";
+import { hudButton } from "./kit";
 import { Minimap } from "./Minimap.tsx";
 import { SkipAsk } from "./Skip.tsx";
 import { TouchControls } from "./TouchControls.tsx";
@@ -346,36 +347,40 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
         </pre>
       )}
       <div
-        className={`absolute z-20 flex items-start gap-4 max-[760px]:gap-2 text-sm max-[760px]:text-xs font-bold text-white *:[text-shadow:0_1px_2px_#000,0_0_4px_#000,0_0_1px_#000] ${covered ? "right-2 top-1 [&>button:not(:last-of-type)]:hidden" : toolbar}`}
+        className={`absolute z-20 flex items-start gap-4 max-[760px]:gap-2 text-sm max-[760px]:text-xs font-bold text-white *:[text-shadow:0_1px_2px_#000,0_0_4px_#000,0_0_1px_#000] ${covered ? "right-2 top-1" : toolbar}`}
       >
-        {hud?.skip && !message && !asking && (
-          <button type="button" onClick={() => hud.skip && ask(hud.skip)}>
-            Skip
-          </button>
+        {!covered && (
+          <>
+            {hud?.skip && !message && !asking && (
+              <button type="button" onClick={() => hud.skip && ask(hud.skip)}>
+                Skip
+              </button>
+            )}
+            <button type="button" onClick={() => setControls(true)}>
+              Controls
+            </button>
+            {document.fullscreenEnabled && (
+              <button
+                type="button"
+                onClick={() =>
+                  document.fullscreenElement
+                    ? document.exitFullscreen()
+                    : document.documentElement.requestFullscreen()
+                }
+              >
+                Fullscreen
+              </button>
+            )}
+            <button type="button" onClick={() => exit()}>
+              Heroes
+            </button>
+          </>
         )}
-        <button type="button" onClick={() => setControls(true)}>
-          Controls
-        </button>
-        {document.fullscreenEnabled && (
-          <button
-            type="button"
-            onClick={() =>
-              document.fullscreenElement
-                ? document.exitFullscreen()
-                : document.documentElement.requestFullscreen()
-            }
-          >
-            Fullscreen
-          </button>
-        )}
-        <button type="button" onClick={() => exit()}>
-          Heroes
-        </button>
         <button
           type="button"
           aria-label="Something looks wrong"
           title="Something looks wrong"
-          className="relative grid size-[38px] place-items-center rounded-[10px] border-2 border-rim/70 bg-[rgb(8_9_18/.55)] hover:text-gold"
+          className={`${hudButton} hover:text-gold`}
           disabled={!!report}
           onClick={reportMoment}
         >

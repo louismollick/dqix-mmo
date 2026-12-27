@@ -97,7 +97,6 @@ export function start(
   if (options.origin !== login?.origin) throw new Error("Authentication origin mismatch");
   if (externalDatabase(accounts.db) !== !!login) throw new Error("Wrong sign-in mode for database");
   resetIncompatibleGames(accounts.db, program);
-  const moments = new Moments(program.version);
   const screens = creationScreens(program);
   const outfits = new Outfits();
   const art = program.art;
@@ -112,6 +111,7 @@ export function start(
   let lastTick = lastReport;
   const index = `${site}/index.html`;
   const build = existsSync(index) && clientEntry(readFileSync(index, "utf8"));
+  const moments = new Moments(program.version, build || undefined);
   const files = new Map([["/", index]]);
   if (options.illustration) files.set("/landing/party.jpg", options.illustration);
   for (const entry of readdirSync(`${site}/assets`, { withFileTypes: true }))
