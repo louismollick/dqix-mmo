@@ -78,12 +78,13 @@ export function fieldStep(
         return [trip.pending];
       }
     }
+  const obstacles = blockers(hero, trip);
   const events = walk(
     hero,
     trip,
     room,
     geom,
-    blockers(hero, trip),
+    obstacles,
     input,
     input.examine && hero.spotSet < 8 ? data.spots(hero.spotSet) : undefined,
     frame,
@@ -100,6 +101,7 @@ export function fieldStep(
     climbing: !!trip.ladder.active,
     power: member.stat("attack") + member.stat("defense"),
   };
+  const chests = obstacles.filter((p) => "chest" in p);
   for (const m of monsters) {
     const s = getSpecies(m.monster),
       group = groups.find((g) => g.id === m.group);
@@ -125,7 +127,7 @@ export function fieldStep(
     m.point.y -= m.fall;
     if (m.point.y < -30 * Q) m.point.y = 30 * Q;
     const walls = m.state !== 2 && m.state !== 3 && m.state !== 12;
-    const hit = resolve(geom, m.point, [], null, m.yaw, undefined, m.point.y, walls, s.body);
+    const hit = resolve(geom, m.point, chests, null, m.yaw, undefined, m.point.y, walls, s.body);
     if (hit) {
       m.point = { x: hit.x, y: hit.y, z: hit.z };
       m.wall = hit.wallNormal ?? null;

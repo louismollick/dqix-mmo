@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { resolve } from "@dqix/rom/walk";
 import { collect, containers, looted, treasure } from "../../src/field/loot.ts";
+import { readSpecies } from "../../src/field/monsters.ts";
 import { breakablePrompt, chestPrompt } from "../../src/field/prompts.ts";
 import { Hero } from "../../src/hero.ts";
 import { itemCount, readItems } from "../../src/items.ts";
@@ -177,6 +179,92 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
             }
       }
     }
+  },
+  60000,
+);
+
+test.skipIf(!save || !process.env.DQIX_ROM)(
+  "roaming monster bodies slide around each placed chest",
+  () => {
+    if (!save) throw Error("Missing field save");
+    const p = program(),
+      c = ready(p, readFileSync(save));
+    const g = c.game as typeof c.game & {
+      UpdateGameObjectCollision_ov017_0219344c(
+        obj: number,
+        wall: number,
+        prev: number,
+        steps: number,
+        npc: number,
+        obstacle: number,
+      ): number;
+    };
+    for (let i = 0; i < 60; i++) c.frame({ buttons: 0 });
+    const v = c.view,
+      w = (p: number) => v.getInt32(p, true),
+      set = (p: number, value: number) => v.setInt32(p, value, true);
+    const zone = 0x20fb3f0,
+      monster = w(state + 8 + 112 * 4),
+      species = [...readSpecies(p.rom).values()];
+    set(zone + 0x82c, 0);
+    set(zone + 0x47c, heap);
+    v.setInt16(monster, 32, true);
+    set(monster + 0x6c, 0);
+    let probe = 0;
+    for (const [map, room] of treasure(p.rom).maps) {
+      const chests = room
+        .filter((c) => c.kind === "blue" || c.kind === "chest")
+        .map((row) => ({ ...row.point, chest: row.orientation, closed: true }));
+      c.memory[zone + 0x477] = chests.length;
+      for (const [i, row] of chests.entries()) {
+        const at = heap + 36 * i;
+        set(at, row.x);
+        set(at + 4, row.y);
+        set(at + 8, row.z);
+        v.setInt16(at + 12, row.chest, true);
+      }
+      for (const row of chests)
+        for (let i = 0; i < 16; i++) {
+          const s = species[probe++ % species.length];
+          if (!s) throw Error("Missing monster");
+          const a = (i * Math.PI) / 8;
+          const pos = {
+            x: row.x + Math.round(3200 * Math.sin(a)),
+            y: row.y,
+            z: row.z + Math.round(3200 * Math.cos(a)),
+          };
+          set(monster + 68, pos.x);
+          set(monster + 72, pos.y);
+          set(monster + 76, pos.z);
+          set(monster + 0x64, s.body.radius);
+          set(monster + 0x68, s.body.height);
+          g.UpdateGameObjectCollision_ov017_0219344c(monster, 0, 0, 0, 0, 0);
+          const hit = resolve(
+            { blocks: [], prompts: [], exits: [] },
+            pos,
+            chests,
+            null,
+            0,
+            undefined,
+            pos.y,
+            true,
+            s.body,
+          );
+          const wall = hit?.wallNormal;
+          expect(
+            [hit?.x, hit?.y, hit?.z, ...(wall ? [wall.x, wall.y, wall.z] : [])],
+            `${map} ${probe} ${i} ${row.chest} ${s.body.radius}`,
+          ).toEqual([
+            w(monster + 68),
+            w(monster + 72),
+            w(monster + 76),
+            ...(v.getUint8(monster + 0xe0) & 64
+              ? [w(monster + 0x108), w(monster + 0x10c), w(monster + 0x110)]
+              : []),
+          ]);
+        }
+    }
+    expect(probe).toBeGreaterThan(0);
   },
   60000,
 );

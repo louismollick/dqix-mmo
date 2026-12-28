@@ -272,42 +272,47 @@ export function terrain(rom: Rom, map: string, pieces: Piece[]): Terrain {
 // along each axis. Build the faces locally so they use the same edge test.
 function chestFaces() {
   const faces: Triangle[] = [];
-  for (const sign of [-1, 1]) {
-    for (const side of [true, false]) {
-      const x = side ? 1800 * sign : 0,
-        z = side ? 0 : 1375 * sign;
-      const dx = side ? 0 : 1800 * sign,
-        dz = side ? -1375 * sign : 0;
-      const a = { x: x - dx, y: 0, z: z - dz },
-        b = { x: x + dx, y: 0, z: z + dz };
-      const c = { ...a, y: Q },
-        d = { ...b, y: Q };
-      const n = { x: side ? sign * Q : 0, y: 0, z: side ? 0 : sign * Q };
-      // Order matters at corners. Test the upper triangle first.
-      faces.push({ a: d, b: c, c: b, n }, { a, b, c, n });
-    }
+  // Walk the perimeter from the front towards the negative X side.
+  for (let i = 0; i < 4; i++) {
+    const side = !!(i & 1),
+      sign = i === 0 || i === 3 ? 1 : -1;
+    const x = side ? 1800 * sign : 0,
+      z = side ? 0 : 1375 * sign;
+    const dx = side ? 0 : 1800 * sign,
+      dz = side ? -1375 * sign : 0;
+    const a = { x: x - dx, y: 0, z: z - dz },
+      b = { x: x + dx, y: 0, z: z + dz };
+    const c = { ...a, y: Q },
+      d = { ...b, y: Q };
+    const n = { x: side ? sign * Q : 0, y: 0, z: side ? 0 : sign * Q };
+    // Order matters at corners. Test the upper triangle first.
+    faces.push({ a: d, b: c, c: b, n }, { a: c, b: a, c: b, n });
   }
   return faces;
 }
 const chestWalls = chestFaces();
 
-function chestContact(chest: Point & { chest: number }, x: number, y: number, z: number) {
+function chestContact(chest: Point & { chest: number }, x: number, y: number, z: number, reach = R) {
   const u = x - chest.x,
     v = z - chest.z;
   if (Math.abs(y - chest.y) > Q || mul(u, u) + mul(v, v) > Q) return;
   const a = (25735 - chest.chest) / Q;
   const s = Math.trunc(Math.fround(Math.sin(a)) * Q),
     c = Math.trunc(Math.fround(Math.cos(a)) * Q);
-  const local = { x: Math.round((u * c + v * s) / Q), y: y - chest.y, z: Math.round((v * c - u * s) / Q) };
-  const hit = slide(chestWalls, local, local);
+  const local = { x: Math.floor((u * c + v * s) / Q), y: y - chest.y, z: Math.floor((v * c - u * s) / Q) };
+  const hit = slide(chestWalls, local, local, reach);
   if (!hit) return;
-  const inv = div(Q, mul(s, s) + mul(c, c)),
-    cos = mul(c, inv),
-    sin = mul(s, inv);
+  // Nitro rounds the determinant once, then truncates each signed
+  // inverse coefficient separately, including the negative sine.
+  const inv = div(Q, Math.round((s * s + c * c) / Q)),
+    cos = Math.floor((c * inv) / Q),
+    sin = Math.floor((s * inv) / Q),
+    negativeSin = Math.floor((-s * inv) / Q);
   return {
-    x: chest.x + Math.round((hit.x * cos - hit.z * sin) / Q),
-    z: chest.z + Math.round((hit.z * cos + hit.x * sin) / Q),
+    x: chest.x + Math.floor((hit.x * cos + hit.z * negativeSin) / Q),
+    z: chest.z + Math.floor((hit.z * cos + hit.x * sin) / Q),
     normal: angle(hit.normal.x, hit.normal.z),
+    wall: hit.normal,
   };
 }
 
@@ -322,6 +327,8 @@ export function resolve(
   collideWalls = true,
   body?: { radius: number; height: number },
 ) {
+  const reach = body ? Math.max(R, body.radius >> 2) : R;
+  let wallNormal: Point | undefined;
   let pot: Point | undefined,
     offset = 3217;
   let chestPrompt: Point | undefined,
@@ -343,12 +350,14 @@ export function resolve(
           }
         }
       }
-      const hit = chestContact(p, x, y, z);
+      if (!collideWalls) continue;
+      const hit = chestContact(p, x, y, z, reach);
       if (hit) {
         contact ??= { x, y, z };
         x = hit.x;
         z = hit.z;
         normal = hit.normal;
+        wallNormal = hit.wall;
       }
       continue;
     }
@@ -387,14 +396,13 @@ export function resolve(
     return chestPrompt ? 3276 : 3153;
   }
 
-  let surface: Surface | undefined, wallNormal: Point | undefined;
+  let surface: Surface | undefined;
   let drop = false,
     ground = startHeight - 40960,
     wall = false;
   // Large roaming monsters widen the search and push sphere. The
   // sphere centre and the step height still use the ordinary foot offset.
   const extent = body ? body.radius >> 1 : R;
-  const reach = body ? Math.max(R, body.radius >> 2) : R;
   // Only one grotto tile participates, followed by its stairs. In a
   // multi-piece room all meshes query the initial box, but each push changes the next sphere.
   const tile = tiles?.get(Math.trunc((x + 16384) / 32768) + 16 * Math.trunc((z + 16384) / 32768));
