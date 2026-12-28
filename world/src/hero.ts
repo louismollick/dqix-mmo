@@ -329,6 +329,9 @@ export class Hero {
     const at = 0x300c + (id >> 1);
     this.view.setUint8(at, packed(this.view.getUint8(at), (id & 1) * 4, 3, stage));
   }
+  get profile() {
+    return this.slot.subarray(0x6964, 0x69e0);
+  }
   get title() {
     return (this.view.getUint16(0x696a, true) >>> 3) & 2047;
   }
