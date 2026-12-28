@@ -48,6 +48,12 @@ export class Member {
   private bytes(at: number, length: number) {
     return new Uint8Array(this.view.buffer, this.view.byteOffset + at, length);
   }
+  get npcKind() {
+    return this.view.getUint8(1) >>> 5;
+  }
+  set npcKind(value: number) {
+    this.view.setUint8(1, packed(this.view.getUint8(1), 5, 7, value));
+  }
   get levels() {
     return this.bytes(2, 13);
   }
@@ -105,8 +111,9 @@ export class Member {
       at = 0x14c + 4 * Math.floor(i / 3);
     this.view.setUint32(at, packed(this.view.getUint32(at, true), 10 * (i % 3), 1023, value), true);
   }
+  // Appearance order has ten entries, including shield and accessory at 8 and 9.
   get equipment() {
-    return new Int16Array(this.view.buffer, this.view.byteOffset + 0x160, 8);
+    return new Int16Array(this.view.buffer, this.view.byteOffset + 0x160, 10);
   }
   get vocationEquipment() {
     return new Int16Array(this.view.buffer, this.view.byteOffset + 0x17c, 96);
