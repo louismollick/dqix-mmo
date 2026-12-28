@@ -63,14 +63,15 @@ function colour(left: number, right: number, ratio: number) {
 }
 
 // FillMissingEntries searches backward through the other three periods.
-// A disabled row can still supply the hardware defaults if none are enabled.
+// It always copies the last row it inspected, even if all four rows
+// are disabled. The reference's fallback runs only on a fourth try.
 function fill(rows: Map<number, number[]>, enabled: (entry: number[]) => boolean) {
   for (let i = 0; i < 4; i++) {
     const current = rows.get(i);
     if (current && enabled(current)) continue;
     for (let j = 1; j <= 3; j++) {
       const row = rows.get((i - j) & 3);
-      if (row && enabled(row)) {
+      if (row && (enabled(row) || j === 3)) {
         rows.set(i, row);
         break;
       }
