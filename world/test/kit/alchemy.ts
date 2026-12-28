@@ -116,6 +116,20 @@ for (const r of recipes.values()) {
 const keys = book + 4096;
 for (let i = 0; i < recipes.size; i++) v.setInt16(keys + i * 2, v.getInt16(table + i * 32, true), true);
 const bags = [...new Map([...items.values()].map((item) => [item.category, item])).values()];
+// Source the two closest rolls around each decision from the reference generator.
+const rng = g._Z11GetBTRandomv();
+const seeds = new Map<number, number>();
+function seedFor(target: number) {
+  let lo = seeds.get(target);
+  if (lo !== undefined) return lo;
+  for (lo = 0; lo < 100000; lo++) {
+    g._Z12SeedRandom32P6Randomjj(rng, 0, lo);
+    const value = g._Z13NextRandomMaxP6Randomi(rng, 10000);
+    seeds.set(value, lo);
+    if (value === target) return lo;
+  }
+  throw Error(`No seed for draw ${target}`);
+}
 const base = c.state();
 let mixtures = 0,
   draws = 0,
@@ -165,7 +179,9 @@ for (const r of recipes.values()) {
     }
     ram.fill(0, states, states + 4 * 471);
     g.GetAlchemyRecipeStates_020ac2d4(0, keys, states, recipes.size);
-    const pot: Pot = { random: { hi: 0, lo: mode === "manual" ? 0 : 1 }, pending: null };
+    const chance = r.variant > 0 ? g.func_ov006_02153f24(book, r.variant) : 0;
+    const lo = chance && limit ? seedFor(chance * 100 + (limit === 98 ? -1 : 0)) : mode === "manual" ? 0 : 1;
+    const pot: Pot = { random: { hi: 0, lo }, pending: null };
     const action =
       mode === "manual" ? { kind: mode, ingredients: r.ingredients } : { kind: mode, recipe: r.id, count };
     const before = h.seal();
@@ -176,10 +192,9 @@ for (const r of recipes.values()) {
 
     let made = r.id;
     if (r.variant > 0) {
-      const rng = g._Z11GetBTRandomv();
-      g._Z12SeedRandom32P6Randomjj(rng, 0, mode === "manual" ? 0 : 1);
+      g._Z12SeedRandom32P6Randomjj(rng, 0, lo);
       const value = g._Z13NextRandomMaxP6Randomi(rng, 10000);
-      const chance = g.func_ov006_02153f24(book, r.variant);
+      if (limit) assert.equal(value, chance * 100 + (limit === 98 ? -1 : 0));
       assert.deepEqual(events[0], { kind: "draw", caller: mode, value, chance });
       if (Math.floor(value / 100) < chance) {
         made = r.variant;

@@ -4,7 +4,7 @@ import { alchemy, learnRecipe, matchRecipe, type Pot, readRecipes, recipeState }
 import { day, readDay } from "../../src/clock.ts";
 import { Hero, slotSize } from "../../src/hero.ts";
 import { addStack, itemCount, restrictions } from "../../src/items.ts";
-import { church, rest } from "../../src/services.ts";
+import { church, inn, rest } from "../../src/services.ts";
 import {
   buy,
   buyOnline,
@@ -127,7 +127,12 @@ for (const item of cursed) {
   m.equipment[slot] = item.id;
   m.status.set(2);
   hero.gold = 9999999;
+  const count = itemCount(hero, item);
+  hero.flags.set(0x113f, false);
   const events = church(hero, rules, { kind: "uncurse", member: 0 });
+  assert.equal(hero.flags.has(0x113f), ![7, 8].includes(slot));
+  assert.equal(itemCount(hero, item), Math.min(99, count + 1));
+  assert.deepEqual(events[1], { kind: "removed", member: 0, item: item.id, returned: count < 99 });
   assert.equal(m.equipment[slot], -1);
   assert(events.some((e) => e.kind === "removed" && e.item === item.id));
 }
@@ -140,9 +145,22 @@ for (const item of catalog) {
   m.equipment.fill(-1);
   m.equipment[9] = 0x4680;
   m.equipment[item.gear.slot] = item.id;
-  assert.equal(wearChoice(hero, items, accessory, 0).award, !(b & (1 << 29)) && !(b & (1 << (27 + m.sex))));
+  const forced = !(b & (1 << 29)) && !(b & (1 << (27 + m.sex)));
+  assert.equal(wearChoice(hero, items, accessory, 0).award, forced);
+  if (!forced) continue;
+  const before = itemCount(hero, item);
+  const counter = {
+    ...first,
+    stock: new Map([[accessory.id, { item: accessory, obtained: accessory.obtained, price: 1 }]]),
+  };
+  hero.gold = 1;
+  const events = buy(hero, counter, { item: accessory.id, count: 1, recipient: "bag", equip: [0] });
+  assert.equal(events.at(-1)?.kind, "equipped");
+  assert.equal(m.equipment[item.gear.slot], -1);
+  assert.equal(itemCount(hero, item), Math.min(99, before + 1));
 }
 const cycle = readDay(p.rom, p.modules);
+assert.throws(() => inn(hero, cycle, 0x20000000), RangeError);
 day(hero, cycle, { kind: "setTime", time: "night" });
 assert.deepEqual(rest(hero, cycle, 1, { kind: "rest", until: "night" }), [
   { kind: "refused", reason: "choice" },
@@ -183,8 +201,19 @@ for (const r of recipes.values()) {
     }
     const before = h.seal();
     assert.equal(alchemy(h, items, recipes, pot, trial)[0]?.kind, "draw");
+    assert.equal(pot.pending?.ticks, 0);
+    assert.deepEqual(alchemy(h, items, recipes, pot, { kind: "tick" }), []);
     assert.deepEqual(alchemy(h, items, recipes, pot, { kind: "cancel" }), [{ kind: "cancelled" }]);
     assert.equal(Buffer.compare(before, h.seal()), 0);
+    assert.equal(pot.pending, null);
+    // If an interrupted action lost its inputs, confirmation must not save.
+    assert.equal(alchemy(h, items, recipes, pot, trial)[0]?.kind, "draw");
+    h.bag.ids.fill(-1);
+    h.equipmentBag.ids.fill(-1);
+    h.held(0).fill(-1);
+    assert.deepEqual(alchemy(h, items, recipes, pot, { kind: "confirm", card }), [
+      { kind: "refused", reason: "missing" },
+    ]);
     assert.equal(pot.pending, null);
     cancelled++;
   }
@@ -196,9 +225,20 @@ console.log({ offers, returns, cursed: cursed.length, cancelled });
 for (const r of recipes.values()) {
   const part = r.ingredients.find((i) => items.get(i.item)?.category === 8 && i.count === 1);
   if (!part || r.variant > 0 || r.base > 0) continue;
+  if (r.ingredients.length > 1)
+    assert.equal(
+      matchRecipe(
+        recipes,
+        r.ingredients.map((i, j) => (j ? i : { ...i, count: i.count * 2 })),
+      ),
+      null,
+    );
   if (r.ingredients.length < 3)
     assert.equal(matchRecipe(recipes, [...r.ingredients, { item: part.item, count: 0 }]), null);
   const h = Hero.read(start);
+  h.alchemy.fill(0);
+  h.records.fill(0);
+  h.records[0x4c] = 0xaa;
   h.bag.ids.fill(-1);
   h.bag.counts.fill(0);
   h.held(0).fill(-1);
@@ -215,6 +255,9 @@ for (const r of recipes.values()) {
   ]);
   for (let i = 0; i < 12; i++) assert.deepEqual(alchemy(h, items, recipes, pot, { kind: "tick" }), []);
   const result = alchemy(h, items, recipes, pot, { kind: "tick" });
+  assert.deepEqual(recipeState(h, r.id), { known: true, made: true });
+  assert.equal(h.records[0x4c], 0xaa);
+  assert.equal(h.records[0x4e], 128);
   assert(result.some((e) => e.kind === "lost" && e.item === part.item && e.recipient === 0));
 }
 for (const shop of shops.values()) {
@@ -229,3 +272,26 @@ for (const shop of shops.values()) {
     assert.equal(h.party(0).equipment[item.gear.slot], item.id);
   }
 }
+
+// A stack at 99 can still be purchased when a free hand is the destination.
+for (const shop of shops.values()) {
+  for (const { item, price } of shop.stock.values()) {
+    if (item.category !== 8) continue;
+    const h = Hero.read(start);
+    h.held(0).fill(0);
+    addStack(h, item, 99 - itemCount(h, item));
+    h.gold = price;
+    assert.equal(capacity(h, item), 8);
+    assert.deepEqual(buy(h, shop, { item: item.id, count: 1, recipient: "bag" }), [
+      { kind: "paid", gold: 0 },
+      { kind: "received", item: item.id, count: 1, recipient: 0 },
+    ]);
+    assert.equal(h.held(0)[0], item.id);
+  }
+}
+
+// An earlier discovery, including the lowest recipe ID, survives learning the entire book.
+const book = Hero.read(start);
+book.alchemy.fill(0);
+for (const r of recipes.values()) learnRecipe(book, r);
+for (const r of recipes.values()) assert.deepEqual(recipeState(book, r.id), { known: true, made: false });
