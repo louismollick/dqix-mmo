@@ -1,7 +1,7 @@
-import { activeQuest, condition, counter, type FieldContext } from "./conditions.ts";
+import { activeQuest, condition, counter, type FieldContext, radians } from "./conditions.ts";
 import { type Choice, type Controls, type Cursor, line, page } from "./dialogue.ts";
 import { Bits, type Hero } from "./hero.ts";
-import { advance, clearFlags, enterMap, offers, refreshQuests } from "./progress.ts";
+import { advance, clearFlags, enterMap, firstClear, offers, refreshQuests } from "./progress.ts";
 import { type Command, required, type triggers } from "./records.ts";
 import { type RewardData, reward, surrender } from "./rewards.ts";
 import { facing as face } from "./stage.ts";
@@ -11,6 +11,8 @@ export type StoryData = {
   field?: FieldContext;
   rewards?: RewardData;
   dayThresholds?: Float32Array;
+  appearanceSlots?: Int16Array;
+  visibilityGroups?: { flag: number; entries: number[] }[];
   trickOrder?: Int16Array;
   rows: ReturnType<typeof triggers>;
   quests: DataView;
@@ -34,7 +36,17 @@ type Travel = {
 type Item = { owner: "bag" | number; slot: number };
 type Service = {
   type: "service";
-  name: "party" | "shop" | "medals" | "realm" | "cancelQuest" | "treasureMap" | "board";
+  name:
+    | "party"
+    | "shop"
+    | "medals"
+    | "realm"
+    | "cancelQuest"
+    | "treasureMap"
+    | "board"
+    | "partyPreset"
+    | "loadCompanion"
+    | "removeCompanions";
   args: number[];
 };
 export type Action =
@@ -58,6 +70,16 @@ export type Scene =
   | { type: "event"; id: number };
 export type Effect =
   | Service
+  | { type: "sceneTask"; task: number; mode: number }
+  | { type: "zoneObject"; id: number; on: boolean }
+  | { type: "lockFeature"; id: number; locked: boolean }
+  | { type: "despawn"; firstMap: number; lastMap: number }
+  | { type: "battleSetting"; script: number; value: number }
+  | { type: "destinations"; mode: number; stops: number[] }
+  | { type: "recover"; revive: boolean; cure: boolean; amount: number; party: boolean }
+  | { type: "npcGroup"; ids: number[] }
+  | { type: "reloadMember"; index: number }
+  | { type: "zoneLevel"; level: number }
   | { type: "door"; operation: "open" | "lock" | "unlock" | "force"; angle: number; id: number; side: number }
   | { type: "time"; period: number; running?: boolean }
   | { type: "wings"; mode: number }
@@ -176,6 +198,9 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
     );
     if (!row) return false;
     trace.push(["match", row.row]);
+    function visible(id: number, on: boolean) {
+      effects.push({ type: "zoneObject", id, on });
+    }
     const queue: Command[] = [];
     for (const cmd of row.actions) {
       run(cmd);
@@ -207,9 +232,9 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
           effects.push({
             type: "door",
             operation: code === 108 ? "lock" : code === 136 ? "unlock" : code === 109 ? "open" : "force",
-            angle: (v << 16) >> 16,
-            id: required(extra[0]),
-            side: required(extra[1]),
+            angle: radians(required(extra[1])),
+            id: v,
+            side: required(extra[0]),
           });
           break;
         case 110:
@@ -246,10 +271,13 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
         case 138:
         case 141:
         case 148:
-        case 155:
         case 214:
         case 225:
         case 226:
+          queue.push(cmd);
+          break;
+        case 155:
+          stepFlags.set(required(extra[0]) >>> 16);
           queue.push(cmd);
           break;
         case 125: {
@@ -353,6 +381,36 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
         case 162:
           hero.flags.set(0x113b, !v);
           break;
+        case 164:
+        case 221:
+          effects.push({ type: "sceneTask", task: 164, mode: Number(code === 221) });
+          break;
+        case 166:
+          hero.party(hero.order.indexOf(0)).spells.set(v);
+          break;
+        case 167: {
+          const on = !!(required(extra[0]) >>> 16);
+          if (v === 0 && hero.map === 0x2010) {
+            visible(2, on);
+            hero.flags.set(0x33e, !on);
+          }
+          if (v === 6 && hero.map === 0x1edd) {
+            for (const id of [3, 4]) effects.push({ type: "lockFeature", id, locked: !on });
+            visible(16, on);
+            hero.flags.set(0x33e + 6, on);
+          }
+          break;
+        }
+        case 169:
+          if (!v && hero.map === 0x1bbd) {
+            const on = !!(required(extra[0]) >>> 16);
+            if (scene.type !== "event") {
+              visible(13, !on);
+              visible(15, on);
+            }
+            hero.flags.set(0x33e + 9, on);
+          }
+          break;
         case 175:
           hero.flags.set(0x1136 + v, false);
           break;
@@ -364,6 +422,9 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
         case 178:
           service("treasureMap", v, ...extra);
           break;
+        case 180:
+          effects.push({ type: "battleSetting", script: v, value: required(extra[0]) >>> 16 });
+          break;
         case 185:
           service("board");
           break;
@@ -373,21 +434,114 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
         case 187:
           hero.storyCounters[5] = 0;
           break;
+        case 199:
+          if (hero.map === 0x1647) {
+            visible(4, !v);
+            hero.flags.set(0x33e + 46, !!v);
+          }
+          break;
         case 202:
           hero.flags.set(0x1198 + v);
+          break;
+        case 203:
+          for (let index = 0; index < hero.order.length; index++) {
+            const member = hero.party(index);
+            if (!member.npcKind || member.stat("hp")) continue;
+            const hp = member.stat("maxHp");
+            member.setStat("hp", v === 0 ? hp : v === 1 ? hp >>> 1 : 1);
+            member.status.set(0, false);
+          }
+          break;
+        case 204:
+          service("removeCompanions");
+          break;
+        case 205:
+          service("loadCompanion", v);
+          break;
+        case 206:
+          hero.flags.set(0x79a);
+          if (context.party !== "guest") effects.push({ type: "despawn", firstMap: 400, lastMap: 499 });
+          break;
+        case 207:
+          hero.flags.set(0x384, !!v);
+          effects.push({ type: "npcGroup", ids: extra.flatMap((n) => [n >>> 16, n & 65535]) });
           break;
         case 212:
           service("realm");
           break;
+        case 213:
+          effects.push({
+            type: "recover",
+            revive: !v,
+            cure: !(required(extra[0]) >>> 16),
+            amount: required(extra[0]) & 65535,
+            party: !extra[1],
+          });
+          break;
+        case 215:
+          effects.push({
+            type: "destinations",
+            mode: (v << 16) >> 16,
+            stops: extra.flatMap((n) => [n >>> 16, n & 65535]),
+          });
+          break;
         case 216:
           if (context.party !== "guest") effects.push({ type: "stop", destination: (v << 16) >> 16 });
+          break;
+        case 218: {
+          if (v >= hero.order.length) break;
+          const member = hero.party(v);
+          for (const slot of required(data.appearanceSlots)) {
+            const id = required(member.equipment[slot]);
+            if (id > 0) {
+              member.status.set(2, false);
+              reward(hero, required(data.rewards), id, 1);
+            }
+            member.equipment[slot] = -1;
+          }
+          effects.push({ type: "reloadMember", index: v });
+          break;
+        }
+        case 219:
+          service("partyPreset", v);
+          break;
+        case 220:
+          if (hero.map === 0x1cea) {
+            const group = v >>> 8,
+              on = !!(v & 255);
+            if (group > 1) break;
+            for (let id = group ? 78 : 55; id <= (group ? 88 : 75); id++) visible(id, on);
+            hero.flags.set(0x33e + (group ? 71 : 72), on);
+          }
+          break;
+        case 222:
+          context.zoneLevel = 0;
+          effects.push({ type: "zoneLevel", level: 0 });
           break;
         case 223:
         case 224:
           hero.flags.set(code === 223 ? 0x799 : 0x798, !!v);
           break;
+        case 227:
+          effects.push({ type: "sceneTask", task: 227, mode: 0 });
+          break;
         case 230:
           hero.flags.set(0xbea + v, !!(required(extra[0]) >>> 16));
+          break;
+        case 231:
+          if (context.party !== "guest") {
+            hero.flags.set(0x796, !!v);
+            firstClear(hero);
+          }
+          break;
+        case 233:
+          if (hero.map === 0x164a || hero.map === 0x21ff) {
+            const start = hero.map === 0x164a ? 0 : 4;
+            for (let i = start; i < start + 4; i++) {
+              const { flag, entries } = required(required(data.visibilityGroups)[i]);
+              for (const id of entries) visible(id, !hero.flags.has(flag));
+            }
+          }
           break;
         case 232:
           effects.push({ type: "placement", npc: v, mode: (required(extra[0]) >>> 16) & 7 });
@@ -455,7 +609,7 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
           effects.push({ type: "selectItem" });
           break;
         case 229:
-          if (!selected || action.type !== "give") throw Error("Missing item");
+          if (!selected || action.type !== "give") break;
           selected.remove();
           effects.push({ type: "removed", item: action.item, id: selected.id });
           break;
@@ -463,6 +617,7 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
           throw Error(`Unsupported action ${code}`);
       }
     }
+    let reload = false;
     let travel: Travel | undefined;
     let position: number[] | undefined, facing: number | undefined;
     function coordinate(bits: number) {
@@ -532,6 +687,7 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
         case 132:
         case 148:
         case 214: {
+          reload = true;
           const before = hero.story;
           for (const index of code === 148 ? [0, 1, 2, 3, 4] : [code === 214 ? v : hero.storyIndex])
             advance(hero, index, extra);
@@ -543,12 +699,13 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
         }
         case 141:
           effects.push({ type: "reloadField" });
-          trigger(20);
+          reload = true;
           break;
         default:
           throw Error(`Unsupported deferred action ${code}`);
       }
     }
+    if (reload) trigger(20);
     if (travel) {
       if (position) travel.position = position;
       if (facing !== undefined) travel.facing = facing;

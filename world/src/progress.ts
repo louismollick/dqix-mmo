@@ -73,3 +73,40 @@ export function advance(hero: Hero, index: number, args: number[]) {
   apply(hero);
   return true;
 }
+
+// The first clear freezes the completion percentages and play clocks in the save.
+export function firstClear(hero: Hero) {
+  const view = new DataView(hero.records.buffer, hero.records.byteOffset + 0x3c);
+  if (view.getUint8(0xab) & 1) return;
+  const word = (at: number) => view.getUint32(at, true);
+  function put(at: number, value: number, mask = 0xffffffff) {
+    view.setUint32(0x90 + at, (word(0x90 + at) & ~mask) | (value & mask), true);
+  }
+  function percentage(value: number, total: number) {
+    return Math.max(Number(value > 0), Math.floor((100 * value) / total));
+  }
+  const members = hero.order.indexOf(0);
+  const maxHp = members < 0 ? 0 : hero.party(members).stat("maxHp");
+  const alchemy = new DataView(hero.alchemy.buffer, hero.alchemy.byteOffset).getUint32(0, true);
+  const collections = word(20);
+  put(0, word(0));
+  put(4, word(4));
+  put(
+    8,
+    (word(8) & 0x1ffff) |
+      (percentage(collections & 511, 307) << 17) |
+      (percentage(word(16) >>> 23, 448) << 24),
+    0x7fffffff,
+  );
+  put(
+    12,
+    (alchemy & 0x1ffff) |
+      (percentage(hero.itemCount, 232) << 17) |
+      (percentage((collections >>> 18) & 2047, 944) << 24),
+    0x7fffffff,
+  );
+  put(16, (word(16) & 511) | (((word(12) >>> 14) & 16383) << 9), 0x7fffff);
+  put(20, (word(8) >>> 24) | (((word(16) >>> 9) & 16383) << 8) | (maxHp << 22));
+  put(24, (word(0x40) & 0xffffff) | 0x1000000, 0x1ffffff);
+  put(28, hero.gold + hero.bank);
+}
