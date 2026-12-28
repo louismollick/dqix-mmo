@@ -66,7 +66,7 @@ export function fieldStep(
     if (!s) throw Error("Missing field monster");
     return s;
   };
-  if (!trip.cooldown && !leader.fall)
+  if (!trip.cooldown && !leader.fall && !trip.ladder.active)
     for (const m of monsters) {
       if (m.state && m.alpha === 31 && touching(m, getSpecies(m.monster), leader)) {
         trip.pending = {
@@ -86,6 +86,7 @@ export function fieldStep(
     blockers(hero, trip),
     input,
     input.examine && hero.spotSet < 8 ? data.spots(hero.spotSet) : undefined,
+    frame,
   );
   idlePeople(trip, ms, ticks, owned);
   trip.cooldown = Math.max(0, trip.cooldown - ticks);
@@ -96,7 +97,7 @@ export function fieldStep(
     hidden: !!trip.repel,
     fallen: member.status.has(0),
     cooldown: trip.cooldown,
-    climbing: false,
+    climbing: !!trip.ladder.active,
     power: member.stat("attack") + member.stat("defense"),
   };
   for (const m of monsters) {

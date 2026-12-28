@@ -13,6 +13,7 @@ import { readEncounters } from "./encounters.ts";
 import { type Companion, companion, walkCompanion } from "./follow.ts";
 import { type GatherClock, gather, gathering, tickSpots } from "./gather.ts";
 import { idle, person } from "./idle.ts";
+import { beginClimb, type ClimbDirection, type Climbing, ladder, ladderClips, stepClimb } from "./ladder.ts";
 import { type Container, collect, containers, type LootRandom, looted, treasure } from "./loot.ts";
 import { type Arrival, contains, mapList, type Place, reduce, zone } from "./map.ts";
 import { type Monster, readSpecies } from "./monsters.ts";
@@ -37,6 +38,7 @@ export function readPlaces(rom: Rom, modules = readProgram(rom)) {
     list: mapList(rom),
     offsets: ledges(rom, modules),
     cycle: readDay(rom, modules),
+    clips: ladderClips(rom, modules),
     treasure: treasure(rom),
     encounters: readEncounters(rom),
     species: readSpecies(rom),
@@ -55,6 +57,7 @@ export function area(data: Places, id: number) {
     name,
     layout,
     path: graph(data.paths(map)),
+    clips: data.clips,
     meshes: collision(data.rom, layout),
     people: readPeople(data.rom, map),
     locals: residents(data.rom, map),
@@ -65,7 +68,7 @@ type Pending =
   | Focus
   | { kind: "battle"; slot: number }
   | { kind: "contact"; slot: number; bias: 0 | 1 | 2; zone: number }
-  | { kind: "travel"; arrival: Arrival }
+  | { kind: "travel"; arrival: Arrival; ladder?: { group: number; ratio: number } }
   | { kind: "door"; targets: number[] };
 export type Trip = {
   tick: number;
@@ -73,6 +76,7 @@ export type Trip = {
   leader: Pose;
   companions: Companion[];
   doors: Doors;
+  ladder: { pushes: number; active: Climbing | null };
   loot: Container[];
   people: ReturnType<typeof townspeople>;
   broken: number[];
@@ -109,6 +113,7 @@ export function arrive(
     leader,
     companions: Array.from(hero.order.slice(1), () => companion(leader)),
     doors: { opened: [], pushes: 0 },
+    ladder: { pushes: 0, active: null },
     loot: containers(data.treasure, room.name, random),
     people: townspeople(hero, data, room, random),
     broken: [],
@@ -182,7 +187,8 @@ export function advanceTime(
   return events;
 }
 
-export type Walk = { yaw: number | null; examine?: boolean };
+// Climbing uses the screen's vertical input, independent of world yaw.
+export type Walk = { yaw: number | null; examine?: boolean; climb?: ClimbDirection };
 type WalkEvent = Pending | { kind: "leave" | "enter"; area: number };
 
 // World yaw is in fixed-point radians. The caller supplies one confirmed 30 Hz
@@ -195,6 +201,7 @@ export function walk(
   actors: Blocker[],
   input: Walk,
   spots?: ReturnType<typeof gathering>,
+  frame = { ticks: 2, ms: 33 },
 ) {
   if (room.id !== trip.place.id) throw Error("Wrong map");
   if (trip.pending) return [];
@@ -203,6 +210,31 @@ export function walk(
     throw RangeError("Invalid world direction");
   const events: WalkEvent[] = [];
   const leader = trip.leader;
+  trip.tick++;
+  if (trip.ladder.active) {
+    const result = stepClimb(
+      room.layout,
+      room.clips,
+      trip.ladder.active,
+      leader,
+      input.climb ?? "hold",
+      frame.ms,
+      frame.ticks,
+    );
+    if (result) {
+      trip.ladder.active = null;
+      if (result.kind === "travel") {
+        trip.pending = result;
+        events.push(result);
+      }
+    }
+    return events;
+  }
+  const route = ladder(room.layout, leader, yaw, trip.ladder);
+  if (route) {
+    trip.ladder.active = beginClimb(route, leader);
+    return events;
+  }
   const talk = talkTarget(trip.people, leader);
   const doors = doorPrompt(room.layout, trip.doors, leader, yaw);
   const trigger = room.layout.features.findLast((f) => f.data.type === "trigger" && contains(f, leader));
@@ -212,7 +244,6 @@ export function walk(
     if (occupied !== null) events.push({ kind: "enter", area: occupied });
     trip.occupied = occupied;
   }
-  trip.tick++;
   if (input.examine && !doors.open) {
     const choice = focus(hero, trip, room.layout, talk, doors.targets, spots);
     if (choice) {
@@ -255,7 +286,7 @@ export function boundary(trip: Trip, scene: Scene | { type: "church" }, visiting
   const phase =
     trip.pending?.kind === "battle"
       ? "battle"
-      : trip.pending || trip.leader.fall || scene.type === "travel"
+      : trip.pending || trip.ladder.active || trip.leader.fall || scene.type === "travel"
         ? "transition"
         : scene.type === "church" || scene.type === "field" || scene.type === "battle"
           ? scene.type

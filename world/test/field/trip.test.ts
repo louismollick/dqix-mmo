@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { stickYaw } from "@dqix/rom/walk";
 import { stickButtons } from "@dqix/wire/messages";
+import { reduce, zone } from "../../src/field/map.ts";
 import {
   area,
   arrive,
@@ -162,4 +163,76 @@ test.skipIf(!directory || !process.env.DQIX_ROM)(
     expect(seen.size).toBe(5);
   },
   120000,
+);
+
+test.skipIf(!directory || !process.env.DQIX_ROM)(
+  "a saved climb retains control until the landing or a single map request",
+  () => {
+    if (!directory) throw Error("Missing field saves");
+    const p = program(),
+      data = readPlaces(p.rom, p.modules);
+    const hero = importCard(readFileSync(join(directory, "p1.sav"))).hero;
+    const seen = new Set<string>();
+    for (const [map, id] of data.list.authored) {
+      const layout = zone(data.rom, data.list, map);
+      if (!layout.features.some((f) => f.kind === 9)) continue;
+      const room = area(data, id);
+      for (const f of room.layout.features) {
+        if (f.data.type !== "ladder") continue;
+        const top = !!(f.data.flags & 1);
+        const yaw = reduce(f.facing + (top ? 12868 : 0));
+        const trip = arrive(
+          hero,
+          data,
+          room,
+          {
+            random: { seed: 0 },
+            spawning: { random: { seed: 1 }, elapsed: 0 },
+            cooldown: 0,
+            repel: null,
+            field: { hi: 0, lo: 0 },
+            clock: { index: 0, seconds: 60 },
+            tick: 0,
+          },
+          { point: f.center, yaw, entry: 0 },
+        );
+        const geom = ground(hero, data, room, trip);
+        trip.ladder.pushes = 2;
+        trip.leader.moving = true;
+        walk(hero, trip, room, geom, [], { yaw });
+        const active = trip.ladder.active;
+        if (!active) throw Error(`No ladder at ${map} end ${f.data.group}`);
+        const exit = room.layout.features[top ? active.route.low : active.route.high]?.data;
+        if (exit?.type !== "ladder") throw Error("Missing ladder exit");
+        let copy = JSON.parse(JSON.stringify(trip)) as typeof trip;
+        for (let i = 0; trip.ladder.active; i++) {
+          if (i > 4000) throw Error("Climb did not terminate");
+          seen.add(trip.ladder.active.step.phase);
+          expect(boundary(trip, { type: "field" }, false).phase).toBe("transition");
+          const input = {
+            yaw: null,
+            climb: i % 19 === 0 ? "hold" : top ? "down" : "up",
+            examine: true,
+          } as const;
+          const events = walk(hero, trip, room, geom, [], input);
+          if (i % 11 === 0) copy = JSON.parse(JSON.stringify(copy));
+          expect(walk(hero, copy, room, geom, [], input)).toEqual(events);
+          expect(copy.leader).toEqual(trip.leader);
+        }
+        expect(copy).toEqual(trip);
+        if (exit.destination) {
+          expect(trip.pending?.kind === "travel" && trip.pending.arrival).toEqual(exit.destination);
+          const held = JSON.stringify(trip);
+          expect(walk(hero, trip, room, geom, [], { yaw })).toEqual([]);
+          expect(JSON.stringify(trip)).toBe(held);
+        } else {
+          const target = top ? active.route.down : active.route.up;
+          expect(trip.pending).toBeNull();
+          expect([trip.leader.x, trip.leader.y, trip.leader.z]).toEqual([target.x, target.y, target.z]);
+        }
+      }
+    }
+    expect([...seen].sort()).toEqual(["climb", "mount", "over", "travel", "walk"]);
+  },
+  60000,
 );
