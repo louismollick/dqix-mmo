@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { slots } from "../../../server/src/menu.ts";
 import { resumeSlot } from "../../../server/src/save.ts";
 import { Hero, slotSize } from "../../src/hero.ts";
 import { giveItem, itemCount, readItems, restrictions, takeItem } from "../../src/items.ts";
@@ -63,7 +64,7 @@ if (import.meta.main) {
     assert.equal(g.GetItemBuyPrice_020de194(row), item.price);
     assert.equal(c.view.getUint16(row + 26, true), item.sale);
     assert.equal((c.view.getUint32(row + 12, true) >>> 12) & 2047, item.obtained);
-    if (item.gear) assert.equal(c.memory[table - 8 + item.category], item.gear.slot);
+    if (item.gear) assert.equal(Object.values(slots)[item.category], item.gear.slot);
     if (item.category > 9) continue;
     const before = itemCount(h, item);
     for (const count of [1, 1, 98]) {

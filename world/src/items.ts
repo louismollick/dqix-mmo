@@ -60,10 +60,13 @@ export function readItems(rom: Rom, modules = readProgram(rom)): Items {
     out = new Map<number, Item>();
   const data = itemFile(rom),
     n = data.getUint16(0, true);
+  // The overlay lists menu positions, not inventory categories.
+  const order = overlay.bytes.subarray(0x0215cd30 - overlay.base, 0x0215cd38 - overlay.base);
   let start = 0;
   const bags = Array.from({ length: 8 }, (_, category) => {
     const end = start + table.getUint16(0x020e8a14 - main.base + 2 * category, true);
-    const slot = overlay.bytes[0x0215cc0c - overlay.base + category];
+    const position = order.indexOf(category);
+    const slot = position < 0 ? undefined : overlay.bytes[0x0215cc0c - overlay.base + position];
     if (slot === undefined || slot >= 10) throw Error("Invalid equipment slot");
     const bag = { start, end, slot };
     start = end;

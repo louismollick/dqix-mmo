@@ -1,6 +1,8 @@
-import { type Rom, view } from "@dqix/rom/rom";
+import type { Rom } from "@dqix/rom/rom";
 import type { Hero } from "./hero.ts";
 import { giveItem, itemFile, itemRow } from "./items.ts";
+
+import { rows } from "./tables.ts";
 
 type Item = { price: number; obtained: number };
 export type Shop = { id: number; stock: ReadonlyMap<number, Item> };
@@ -13,17 +15,11 @@ export type PurchaseEvent =
 // The shop script's row opcode (02072398) has 18 item arguments followed
 // by optional price and kind. This slice handles ordinary consumables only.
 export function readShop(rom: Rom, id: number): Shop {
-  const script = view(rom.file("data/bin/menu/shopdata1.bin"));
-  let at = 16;
-  for (let rows = script.getUint32(0, true); rows > 0; rows--) {
-    const op = script.getUint16(at, true),
-      n = script.getUint8(at + 2);
-    const start = at + ((6 + Math.ceil(n / 4)) & ~3);
-    const arg = (i: number) => script.getInt32(start + i * 4, true);
-    at = start + 4 * n;
+  for (const { op, args, arg } of rows(rom.file("data/bin/menu/shopdata1.bin"))) {
+    const n = args.length;
     if (op !== 103 || arg(0) !== id) continue;
     if (n < 20 || (n > 20 && arg(20) !== 100) || (n > 21 && arg(21) > 5)) throw Error("Unsupported shop");
-    const ids = Array.from({ length: 18 }, (_, i) => arg(i + 2));
+    const ids = args.slice(2, 20);
     const entries = new Map<number, Item>();
     const data = itemFile(rom);
     for (let i = 0; i < data.getUint16(0, true); i++) {
