@@ -1,3 +1,4 @@
+#include "battle-view.h"
 #include <globaldefs.h>
 #define IS_JPN 0
 
@@ -19,6 +20,7 @@ struct Struct_02043124 {
 #define REG_DISPCNT (*(volatile unsigned int*)0x04000000)
 // USA: CloseMessageWindow_02043124
 extern "C" ARM void CloseMessageWindow_02043124(Struct_02043124* window) {
+    BattleView::Record(BattleView::Clear);
     window->unknown_9a0_ = 0;
     window->unknown_998_ = 0;
     if (window->unknown_19cc_) {

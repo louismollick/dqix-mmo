@@ -1,4 +1,5 @@
 #include "Graphics/LightingManager.h"
+#include "battle-view.h"
 #include "World/Zone3D.h"
 #include "NitroSDK/Memory.h"
 #include "NitroSDK/Graphics.h"
@@ -1050,6 +1051,7 @@ void LightingManager::DrawBackgroundGradient()
 
 void LightingManager::BeginFade(fix16_t targetBrightness, unsigned short length)
 {
+    BattleView::Record(BattleView::Lighting, targetBrightness, length);
     if (length == 0 || targetBrightness == lightRGBScale_)
     {
         lightRGBScale_ = targetBrightness;
