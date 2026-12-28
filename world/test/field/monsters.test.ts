@@ -1,7 +1,18 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { mul } from "@dqix/rom/contact";
-import { appear, bias, reach, react, readSpecies, search, touching } from "../../src/field/monsters.ts";
+import {
+  appear,
+  bias,
+  moveMonster,
+  reach,
+  react,
+  readSpecies,
+  search,
+  touching,
+  updateMonster,
+} from "../../src/field/monsters.ts";
+import { graph } from "../../src/field/spawn.ts";
 import { program, ready, state } from "../kit/reference.ts";
 
 const save = process.env.DQIX_BASE_SAVE;
@@ -22,6 +33,10 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
           count: number,
         ): void;
         FindFieldMonsterData_0206ef18(list: number, id: number): number;
+        _ZNK8Object3D17GetInheritedAlphaEv(at: number): number;
+        UpdateFieldMonster_02076b58(at: number): void;
+        _ZNK9GameState12GetTickCountEv(state: number): number;
+        _ZNK9GameState21GetEffectiveDeltaTimeEv(state: number): number;
         func_020795e8(m: number, data: number): void;
         UpdateFieldMonsterSearch_020790ac(m: number): void;
         UpdateFieldMonsterAlertState_02078998(m: number): void;
@@ -52,8 +67,13 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
     set(at + 68, point.x);
     set(at + 72, point.y);
     set(at + 76, point.z);
+    const path = graph(),
+      ticks = g._ZNK9GameState12GetTickCountEv(state),
+      ms = g._ZNK9GameState21GetEffectiveDeltaTimeEv(state);
+    const initial = c.memory.slice(at, at + 0x18c);
     let seen = 0;
     for (const [id, s] of readSpecies(p.rom)) {
+      c.memory.set(initial, at);
       const data = g.FindFieldMonsterData_0206ef18(list, id);
       expect(data).not.toBe(0);
       set(at + 0x184, data);
@@ -77,11 +97,21 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
         h(data + 10),
         h(data + 12),
       ]);
+      const slot = c.memory.slice(at, at + 0x18c);
       for (let i = 0; i < 24; i++) {
+        c.memory.set(slot, at);
         const yaw = i < 12 ? 0 : (id * 821 + i * 73) % 25736,
           scale = i % 2 ? 3750 : 4620;
-        const m = appear({ point, yaw, monster: id, group: 0, node: 0, scale });
+        let m = appear({ point, yaw, monster: id, group: 0, node: 0, scale });
         m.state = 1;
+        m.turn = 808;
+        set(at + 68, point.x);
+        set(at + 72, point.y);
+        set(at + 76, point.z);
+        set(at + 84, yaw);
+        v.setUint8(at + 0x17d, 0);
+        v.setUint8(at + 0xe0, 0);
+        half(at + 0xac, 0);
         m.search = i === 3 ? 1999 : 2000;
         const z =
           [reach(m, s), reach(m, s) + 1, 0x3800, 1000, 1100, 1200, 1300, 1400, 0x7800, 0x77ff, 1000, 999][
@@ -154,6 +184,33 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
               w(at + 0x15c),
               w(at + 0x160),
             ]);
+        }
+        for (let t = 0; t < 70 && m.state !== 1; t++) {
+          if (t === 3) m = JSON.parse(JSON.stringify(m));
+          target.x += 87;
+          set(hero + 68, target.x);
+          g.UpdateFieldMonster_02076b58(at);
+          moveMonster(m, ticks);
+          if (!updateMonster(m, s, target, path, 0, [], random, ms)) {
+            expect(w(at + 0x130)).toBe(1);
+            break;
+          }
+          expect(m.alpha).toBe(g._ZNK8Object3D17GetInheritedAlphaEv(at));
+          expect(
+            [m.state, m.time, m.facing, m.yaw, m.speed, m.point.x, m.point.y, m.point.z, m.lost, m.search],
+            `${key} ${t}`,
+          ).toEqual([
+            w(at + 0x130),
+            w(at + 0x14c),
+            h(at + 0xae),
+            w(at + 84),
+            h(at + 0xb2),
+            w(at + 68),
+            w(at + 72),
+            w(at + 76),
+            !!v.getUint8(at + 0x17b),
+            w(at + 0x154),
+          ]);
         }
       }
     }
