@@ -8,9 +8,10 @@ import { collision, pieces } from "../src/field/collision.ts";
 import { tickSpots } from "../src/field/gather.ts";
 import { mapList, zone } from "../src/field/map.ts";
 import { placementHeight } from "../src/field/placement.ts";
-import { Hero } from "../src/hero.ts";
+import { Hero, slotSize } from "../src/hero.ts";
 import { inventory } from "../src/inventory.ts";
 import { readItems } from "../src/items.ts";
+import { visitWings } from "../src/party.ts";
 import { required } from "../src/records.ts";
 import { reward } from "../src/rewards.ts";
 import { exportCard, importCard } from "../src/save.ts";
@@ -58,6 +59,20 @@ for (const [dir, minimum] of [
   const routes: Route[] = JSON.parse(read("walks.json").toString());
   if (routes.length < minimum) throw Error("Missing quest routes");
   if (dir === process.env.DQIX_REVIEW_TRIAL) {
+    test("a guest returns the borrowed item and keeps the discovery", () => {
+      const guest = Hero.read(read("guest.sav").subarray(slotSize));
+      const visiting = Hero.read(read("visiting1.sav").subarray(slotSize));
+      const home = Hero.read(read("guest1-reference.sav").subarray(slotSize));
+      const [loan] = visitWings(guest, items, "arrive");
+      if (loan?.kind !== "received") throw Error("Missing Visit item");
+      expect(guest.bag).toEqual(visiting.bag);
+      expect(guest.itemCount).toBe(visiting.itemCount);
+      const restored = Hero.read(guest.seal());
+      const [returned] = visitWings(restored, items, "leave");
+      expect(returned).toEqual({ ...loan, kind: "lost" });
+      expect(restored.bag).toEqual(home.bag);
+      expect(restored.itemCount).toBe(home.itemCount);
+    });
     const unedited = routes.filter((r) => r.name.startsWith("real"));
     expect(new Set(unedited.map((r) => r.quest)).size).toBeGreaterThanOrEqual(10);
     for (const route of unedited) {
