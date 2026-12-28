@@ -1,0 +1,83 @@
+import { expect, test } from "bun:test";
+import type { BattleFact } from "@dqix/wire/battle-events";
+import { battlePrompt, type Command, submitTurn } from "../src/battle.ts";
+import { BattleEvents } from "../src/battle-events.ts";
+import { type Console, loadProgram } from "../src/console.ts";
+import { encounter } from "./encounter.ts";
+
+const { DQIX_ROM = "", DQIX_BASE_SAVE, DQIX_QUESTS } = process.env;
+const trial = test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE || !DQIX_QUESTS);
+const word = (c: Console, at: number) => c.view.getUint32(at, true);
+
+function observe(charge = false) {
+  let events: BattleEvents | undefined;
+  const facts: BattleFact[] = [];
+  let tick = 0;
+  const { c } = encounter(loadProgram(DQIX_ROM, ""), (c) => {
+    if (events) facts.push(...events.read(tick++));
+    else events = new BattleEvents(c);
+    if (charge)
+      for (let slot = 0; slot < 4; slot++) {
+        const stats = word(c, word(c, 0x020f33e0 + slot * 4) + 0x138);
+        if (stats) c.view.setUint8(stats + 0x3b, c.view.getUint8(stats + 0x3b) | 8);
+      }
+    events.begin();
+  });
+  const reader = events;
+  if (!reader) throw Error("Missing observation");
+  facts.push(...reader.read(tick++));
+  const prompt = battlePrompt(c);
+  if (!prompt) throw Error("Missing turn");
+  expect(facts[0]?.kind).toBe("begin");
+  const step = (run: () => void) => {
+    reader.begin();
+    run();
+    const batch = reader.read(tick++);
+    facts.push(...batch);
+    return batch;
+  };
+  return { c, step, prompt, facts };
+}
+
+trial(
+  "the original reports a joint action once, with every participant in order",
+  () => {
+    const { c, prompt, step, facts } = observe(true);
+    const choice = prompt.coOp[1];
+    if (!choice) throw Error("Missing joint action");
+    const commands = prompt.order.map(
+      (member): Command => (member === 3 ? { member, kind: "coup", target: 192 } : { member, kind: "coup" }),
+    );
+    const turn = submitTurn(c, prompt, { commands, coOp: { id: choice.id } });
+    if (!("input" in turn)) throw Error(turn.reason);
+    step(() => c.frame(turn.input));
+    for (let i = 0; i < 4000 && !battlePrompt(c); i++) step(() => c.frame({ buttons: 0 }));
+    const joint = facts.filter((f) => f.kind === "act" && f.actors.length > 1);
+    expect(joint).toHaveLength(1);
+    expect(joint[0]).toMatchObject({ actors: prompt.order });
+    expect(facts.map((f) => f.seq)).toEqual(facts.map((_, i) => i));
+  },
+  60000,
+);
+
+trial(
+  "a reinforcement keeps its identity when the target list changes",
+  () => {
+    const { c, step, prompt, facts } = observe();
+    const moves = word(c, word(c, 0x020f33e0 + 192 * 4) + 0x148) + 0x18;
+    for (let i = 0; i < 6; i++) c.view.setUint16(moves + 2 * i, 0xf2, true);
+    const commands = prompt.order.map((member): Command => ({ member, kind: "defend" }));
+    const result = submitTurn(c, prompt, { commands });
+    if (!("input" in result)) throw Error(result.reason);
+    step(() => c.frame(result.input));
+    for (let i = 0; i < 4000 && !battlePrompt(c); i++) step(() => c.frame({ buttons: 0 }));
+    const next = battlePrompt(c);
+    const joins = facts.filter((f) => f.kind === "summon");
+    expect(joins).toHaveLength(1);
+    const actor = joins[0]?.actor;
+    if (!actor) throw Error("Missing reinforcement");
+    expect(actor.id).toBeGreaterThan(199);
+    expect(next?.enemies.map((e) => e.id)).toContain(actor.slot);
+  },
+  60000,
+);

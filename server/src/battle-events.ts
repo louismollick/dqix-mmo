@@ -1,0 +1,286 @@
+import { latin1 } from "@dqix/rom/rom";
+import type { Look } from "@dqix/wire/appearance";
+import type { BattleEvent, BattleFact, BattleRig, Combatant } from "@dqix/wire/battle-events";
+import { slots as equipment } from "@dqix/wire/menu";
+import { slots as indices, lookOf } from "./appearance.ts";
+import type { Console } from "./console.ts";
+import { readVitals } from "./vitals.ts";
+
+// game/host/battle-view.h. Only values captured by the game can select these.
+enum Row {
+  Begin,
+  Action,
+  Actor,
+  Target,
+  Prepared,
+  Hit,
+  Redirect,
+  Popup,
+  Message,
+  Clear,
+  Summon,
+  Withdraw,
+  Experience,
+  Gold,
+  Level,
+  Points,
+  Drop,
+  Finish,
+  Entry,
+  MessageKey,
+}
+
+const state = 0x020f33d8;
+const slots = [0, 1, 2, 3, 192, 193, 194, 195, 196, 197, 198, 199];
+
+function battleScene(view: DataView) {
+  const word = (at: number) => view.getUint32(at, true);
+  return word(word(word(state) + 0x3718) + 0x6ac);
+}
+
+// Resolve the actor's model at formation time. Never send live model handles,
+// material patches, poses, drawing commands or projected target coordinates.
+function rigFor(c: Console, actor: number, party: boolean): BattleRig {
+  const word = (at: number) => c.view.getUint32(at, true);
+  let modelObject = actor;
+  // A called monster enters the queue before it acquires a model. Its
+  // prototype has already been loaded by the scene for this encounter.
+  if (!party && !word(actor + 8)) {
+    const scene = battleScene(c.view);
+    const monster = c.view.getUint16(actor + 2, true);
+    for (let i = 0; i < 4; i++) {
+      const candidate = word(scene + 0xeb8 + 4 * i);
+      if (candidate && c.view.getUint16(candidate + 2, true) === monster) {
+        modelObject = candidate;
+        break;
+      }
+    }
+  }
+  const handle = word(word(modelObject + 8) + 4);
+  const origin = c.origins.overlapping(handle, handle + 1).next().value;
+  if (!origin) throw Error("Missing combatant model origin");
+  const offset = origin.offset + handle - origin.start;
+  const { art, rom } = c.models.program;
+  const model = art.models
+    .get(origin.archive)
+    ?.find((s) => s.start <= offset && offset < s.start + s.data.length);
+  if (!model) throw Error("Missing combatant model");
+  const { file, member, part } = model;
+  if (!party || file !== rom.paths.get("data/pack_lv5/chara_pc.gp2")) return { file, member, part };
+  const at = word(actor + 0x150);
+  const worn: Look["worn"] = {};
+  for (const slot of equipment) {
+    const item = c.view.getInt16(at + 0x488 + indices[slot] * 2, true);
+    if (item >= 0 && slot !== "accessory") worn[slot] = item;
+  }
+  return { look: { ...lookOf(c, at), worn } };
+}
+
+function combatant(c: Console, slot: number, id: number, group?: number): Combatant | undefined {
+  const { view, memory } = c;
+  const word = (at: number) => view.getUint32(at, true);
+  const half = (at: number) => view.getUint16(at, true);
+  const actor = word(state + 8 + 4 * slot);
+  if (!actor || !(word(actor) & 128)) return;
+  const stats = word(actor + 0x138);
+  if (!stats) return;
+  const party = slot < 4;
+  const data = party ? 0 : word(actor + 0x144);
+  const name = party
+    ? (readVitals(c, true)?.members.find((m) => m.id === slot)?.name ?? "")
+    : latin1(memory.subarray(actor + 0x14c, memory.indexOf(0, actor + 0x14c)));
+  return {
+    id,
+    slot,
+    group: group ?? (party ? 0 : view.getUint8(actor + 0x17c)),
+    rig: rigFor(c, actor, party),
+    x: view.getInt32(actor + 0x44, true),
+    z: view.getInt32(actor + 0x4c, true),
+    monster: data ? half(data + 8) : 0,
+    name,
+    hp: half(stats),
+    mp: half(stats + 2),
+    maxHp: half(stats + 4),
+    maxMp: half(stats + 6),
+  };
+}
+
+/** Begin before stepping one console or the whole party. Read after the step
+ * and keep the result private until the transaction has committed. */
+export class BattleEvents {
+  readonly #capture: (active: number) => number;
+  #sequence = 0;
+  #active = false;
+  #line = false;
+  #occupants = new Map<number, number>();
+  #next = 200;
+
+  constructor(private readonly c: Console) {
+    const capture: unknown = Reflect.get(c.game, "battle_events");
+    if (typeof capture !== "function") throw Error("Missing battle observer");
+    this.#capture = (active) => capture(active);
+  }
+
+  begin() {
+    this.#capture(1);
+  }
+
+  read(tick: number): BattleFact[] {
+    const { view, memory } = this.c;
+    const at = this.#capture(0);
+    const size = view.getUint32(at, true);
+    if (size > 16384) throw Error("Battle observation overflow");
+    const facts: BattleFact[] = [];
+    const publish = (event: BattleEvent) => facts.push({ ...event, tick, seq: this.#sequence++ });
+    const id = (slot: number) => this.#occupants.get(slot) ?? slot;
+    let key: number | null = null;
+    const end = at + 4 + size * 4;
+    let cursor = at + 4;
+    while (cursor < end) {
+      const kind: Row = view.getInt32(cursor, true);
+      const n = view.getUint32(cursor + 4, true);
+      const p = cursor + 8;
+      cursor = p + n * 4;
+      if (cursor > end || n < 1) throw Error("Invalid battle observation");
+      if (kind !== Row.Begin && !this.#active) continue;
+      const word = (i: number) => view.getInt32(p + 4 * i, true);
+      const a = word(0);
+      switch (kind) {
+        case Row.Begin: {
+          this.#active = true;
+          this.#line = false;
+          this.#sequence = 0;
+          this.#next = 200;
+          this.#occupants.clear();
+          const actors: Combatant[] = [];
+          for (const slot of slots) {
+            const member = combatant(this.c, slot, slot);
+            if (member) {
+              actors.push(member);
+              this.#occupants.set(slot, slot);
+            }
+          }
+          const place = view.getUint16(0x020fb3f0, true);
+          const scene = battleScene(view);
+          const night = view.getInt32(state + 0x3dc, true) === 0;
+          // The battle stage is separate from the field that triggered the encounter.
+          const map = latin1(memory.subarray(scene + 0xed4, scene + 0xeda));
+          publish({ kind: "begin", map, night, place, seed: (Math.imul(place, 65537) ^ tick) >>> 0, actors });
+          break;
+        }
+        case Row.Action: {
+          const list = (count: number, tag: Row) => {
+            const ids: number[] = [];
+            for (let i = 0; i < count; i++) {
+              if (
+                cursor + 24 > end ||
+                view.getUint32(cursor, true) !== tag ||
+                view.getUint32(cursor + 4, true) !== 4
+              )
+                throw Error("Incomplete combatant list");
+              ids.push(id(view.getUint32(cursor + 8, true)));
+              cursor += 24;
+            }
+            return ids;
+          };
+          publish({
+            kind: "act",
+            action: a,
+            item: word(1),
+            actors: list(word(2), Row.Actor),
+            targets: list(word(3), Row.Target),
+          });
+          break;
+        }
+        case Row.Prepared:
+          // Hidden calculations can precede playback by an entire turn.
+          break;
+        case Row.Redirect:
+        case Row.Hit:
+          publish({
+            kind: kind === Row.Hit ? "hit" : "redirect",
+            source: id(a),
+            intended: id(word(1)),
+            target: id(word(2)),
+            index: word(3),
+            impact: word(4),
+            flags: word(5) >>> 0,
+            effect: word(6) >>> 0,
+            amount: view.getInt16(p + 28, true),
+            hp: view.getUint16(p + 30, true),
+            mp: view.getUint16(p + 32, true),
+            maxHp: view.getUint16(p + 34, true),
+            maxMp: view.getUint16(p + 36, true),
+            status: word(10) >>> 0,
+            state: word(11) >>> 0,
+          });
+          break;
+        case Row.Popup:
+          publish({ kind: "popup", target: id(a), value: word(1), style: word(2), index: word(3) });
+          break;
+        case Row.MessageKey:
+          key = a;
+          break;
+        case Row.Message:
+          if (a < 0 || a > (n - 1) * 4) throw Error("Invalid battle message");
+          publish({ kind: "message", key, text: latin1(memory.subarray(p + 4, p + 4 + a)) });
+          key = null;
+          this.#line = true;
+          break;
+        case Row.Clear:
+          if (this.#line) publish({ kind: "clear" });
+          this.#line = false;
+          break;
+        case Row.Summon: {
+          const actor = combatant(this.c, a, this.#next++, word(2));
+          if (!actor) throw Error("Missing summoned combatant");
+          this.#occupants.set(a, actor.id);
+          publish({ kind: "summon", actor });
+          break;
+        }
+        case Row.Withdraw:
+          if (this.#occupants.has(a)) publish({ kind: "withdraw", id: id(a) });
+          this.#occupants.delete(a);
+          break;
+        case Row.Experience:
+        case Row.Gold:
+        case Row.Level:
+        case Row.Points:
+        case Row.Drop:
+          publish({
+            kind: "award",
+            recipient: id(a),
+            amount: word(1),
+            reward:
+              kind === Row.Experience
+                ? "xp"
+                : kind === Row.Gold
+                  ? "gold"
+                  : kind === Row.Level
+                    ? "level"
+                    : kind === Row.Points
+                      ? "skill"
+                      : "item",
+            ...(kind === Row.Drop && { item: word(2), monster: word(3) }),
+          });
+          break;
+        case Row.Finish: {
+          // A successful flee leaves the ordinary battle outcome unset.
+          const escaped = view.getUint8(battleScene(view) + 0x5950) === 2;
+          publish({
+            kind: "end",
+            outcome: a === 1 ? "victory" : a === 2 ? "defeat" : escaped ? "escaped" : "script",
+          });
+          this.#active = false;
+          break;
+        }
+        case Row.Entry:
+          publish({ kind: "motion", entry: a });
+          break;
+        default:
+          throw Error("Unknown battle observation");
+      }
+    }
+    return facts;
+  }
+}
