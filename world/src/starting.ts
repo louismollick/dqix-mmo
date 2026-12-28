@@ -34,7 +34,10 @@ export function readStarters(rom: Rom, language = 1, modules = readProgram(rom))
     glyphs.set(id, encoded);
   }
   const scale = Array.from({ length: 10 }, (_, i) => bytes.getUint32(0x020e6d98 - main.base + 4 * i, true));
-  return { presets, glyphs, scale };
+  const creator = modules.find((m) => m.name === "ov009");
+  if (!creator) throw Error("Missing creator");
+  const weapon = view(creator.bytes).getInt16(0x0218ab78 - creator.base, true);
+  return { presets, glyphs, scale, weapon };
 }
 
 // The inn starts with one fighter and two spellcasters. The last choice
@@ -90,4 +93,32 @@ export function startingCompanions(data: ReturnType<typeof readStarters>, rules:
     m.setStat("mp", m.stat("maxMp"));
     return m;
   });
+}
+
+// After character confirmation the opening scene assigns the Hero a job
+// and weapon, then the inn roster is rolled. Map and scene state live
+// outside this change, so the caller can install it with Hero.replaceRoster.
+export function startingParty(
+  data: ReturnType<typeof readStarters>,
+  rules: HeroRules,
+  r: FieldRandom,
+  confirmed: Member,
+) {
+  const m = new Member(confirmed.record.slice());
+  m.record[0] = 0;
+  const job = 6;
+  m.vocation = job;
+  m.takenVocations.set(job);
+  const start = levelEntry(rules, job, 1);
+  m.xp[job] = start.xp;
+  m.remainingSkillPoints = start.points;
+  for (const spell of rules.spells) if (spell.job === job && spell.level === 1) m.spells.set(spell.id);
+  m.equipment[7] = data.weapon;
+  refreshStats(m, rules);
+  m.setStat("hp", m.stat("maxHp"));
+  m.setStat("mp", m.stat("maxMp"));
+  return {
+    waiting: startingCompanions(data, rules, r),
+    active: [{ id: 0, member: m, held: new Int16Array(8).fill(-1) }],
+  };
 }
