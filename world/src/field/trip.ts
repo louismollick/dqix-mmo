@@ -1,3 +1,4 @@
+import { radius } from "@dqix/rom/contact";
 import { readProgram } from "@dqix/rom/program";
 import type { Rom } from "@dqix/rom/rom";
 import { type Blocker, type Pose, step, terrain } from "@dqix/rom/walk";
@@ -9,8 +10,10 @@ import { collision, ledges, pieces } from "./collision.ts";
 import { type Doors, doorPrompt, isOpen, openDoor } from "./doors.ts";
 import { type Companion, companion, walkCompanion } from "./follow.ts";
 import { type GatherClock, tickSpots } from "./gather.ts";
+import { idle, person } from "./idle.ts";
 import { type Container, containers, type LootRandom, looted, treasure } from "./loot.ts";
 import { type Arrival, contains, mapList, type Place, reduce, zone } from "./map.ts";
+import { placements, readPeople, residents, roster } from "./people.ts";
 
 export function readPlaces(rom: Rom, modules = readProgram(rom)) {
   return {
@@ -28,7 +31,14 @@ export function area(data: Places, id: number) {
   const map = id >= 0xc546 && id <= 0xc55b ? data.list.maps.get(0xc545) : name;
   if (!map || !name) throw Error(`Unknown zone ${id}`);
   const layout = zone(data.rom, data.list, map);
-  return { id, name, layout, meshes: collision(data.rom, layout) };
+  return {
+    id,
+    name,
+    layout,
+    meshes: collision(data.rom, layout),
+    people: readPeople(data.rom, map),
+    locals: residents(data.rom, map),
+  };
 }
 type Area = ReturnType<typeof area>;
 type Pending = { kind: "travel"; arrival: Arrival } | { kind: "door"; targets: number[] };
@@ -39,6 +49,7 @@ export type Trip = {
   companions: Companion[];
   doors: Doors;
   loot: Container[];
+  people: ReturnType<typeof townspeople>;
   broken: number[];
   occupied: number | null;
   pending: Pending | null;
@@ -70,10 +81,29 @@ export function arrive(
     companions: Array.from(hero.order.slice(1), () => companion(leader)),
     doors: { opened: [], pushes: 0 },
     loot: containers(data.treasure, room.name, random),
+    people: townspeople(hero, data, room, random),
     broken: [],
     occupied: null,
     pending: null,
   };
+}
+
+export function townspeople(hero: Hero, data: Places, room: Area, random: LootRandom) {
+  const present = placements(hero, room.people, room.id, period(hero, data.cycle) === "night");
+  return roster(present, room.locals, room.id).map((local) => ({ ...local, actor: person(local, random) }));
+}
+
+// Scripts take ownership by NPC id. An actor resumes its own patrol on release.
+export function idlePeople(
+  trip: Trip,
+  ms: number,
+  ticks: number,
+  owned: ReadonlySet<number>,
+  paused = false,
+) {
+  for (const local of trip.people) {
+    if (!owned.has(local.npc)) idle(local.actor, local, trip.random, ms, ticks, paused);
+  }
 }
 
 const phases = { night: 0, morning: 1, day: 2, evening: 3 };
@@ -90,6 +120,11 @@ export function ground(hero: Hero, data: Places, room: Area, trip: Trip) {
 
 export function blockers(hero: Hero, trip: Trip) {
   const actors: Blocker[] = [];
+  for (const { actor, type, placement } of trip.people) {
+    if (type === 1 || actor.flags & 0x48000) continue;
+    const [x = 0, y = 0, z = 0, r = radius] = placement.offset;
+    actors.push({ x: actor.point.x + x, y: actor.point.y + y, z: actor.point.z + z, radius: r + radius });
+  }
   for (const c of trip.loot) {
     if (c.kind === "pot" || c.kind === "barrel") {
       if (!trip.broken.includes(c.id)) actors.push({ ...c.point, pot: true });

@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { readDay } from "../../src/clock.ts";
+import { idle, person } from "../../src/field/idle.ts";
 import { mapList } from "../../src/field/map.ts";
 import { peopleFiles, placements, readPeople, residents, roster } from "../../src/field/people.ts";
 import { importCard } from "../../src/save.ts";
@@ -21,6 +22,11 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
       _ZN9GameState11SetDayTimerEf(state: number, t: number): void;
       func_02064e2c(data: number, list: number, heap: number, input: number, length: number): void;
       GetZone3D_02012fe4(): number;
+      InitNPC_020404c0(n: number): void;
+      InitNPCSprite_0203c794(s: number): void;
+      func_02040540(n: number): void;
+      func_0204085c(n: number, x: number, y: number, z: number): void;
+      func_02040c2c(n: number, camera: number, ms: number, ticks: number): void;
       ParseNPCPlacementFile_0206da80(
         list: number,
         chapter: number,
@@ -40,6 +46,8 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
       input = heap + 0x200,
       cycle = readDay(p.rom, p.modules);
     g._ZN13SafeAllocator11CreateTypeAEPvj(heap, heap + 0x40000, 0x50000);
+    for (let i = 0; i < 120; i++) c.frame({ buttons: 0 });
+    const seen = new Set<string>();
     let rooms = 0,
       total = 0;
     for (const [map, id] of mapList(p.rom).authored) {
@@ -74,8 +82,10 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
           }
           const people = placements(hero, rows, id, night),
             key = `${map} ${stage} ${night}`;
+          const slots = new Map<number, number>();
           let at = w(list);
           for (const a of people) {
+            slots.set(a.npc, at);
             const label = `${key} npc ${a.npc}`;
             expect(
               [a.npc, a.order, a.quest, a.animation, a.point.x, a.point.y, a.point.z, a.yaw & 65535],
@@ -117,6 +127,61 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
           let row = w(data);
           for (const npc of roster(people, locals, id)) {
             expect([npc.npc, npc.type, npc.option], key).toEqual([u(row), byte(row + 2), byte(row + 3)]);
+            const p = npc.placement,
+              tag = `${map}.${p.order}`;
+            if (p.movement && !seen.has(tag)) {
+              seen.add(tag);
+              const n = heap + 0xa0000,
+                sprite = n + 0x100,
+                seed = 0x20eef30;
+              const set = (a: number, v: number) => c.view.setInt32(a, v, true);
+              const random = { seed: 0x1234 + p.order };
+              set(seed, random.seed);
+              c.memory.fill(0, n, n + 0x300);
+              g.InitNPC_020404c0(n);
+              const model = npc.type === 2 || npc.type === 5;
+              if (!model) g.InitNPCSprite_0203c794(sprite);
+              set(n + 8, row);
+              set(n + 12, slots.get(p.npc) ?? 0);
+              set(n + (model ? 24 : 20), sprite);
+              const pos = sprite + (model ? 68 : 4);
+              set(pos + 0, p.point.x);
+              set(pos + 4, p.point.y);
+              set(pos + 8, p.point.z);
+              set(sprite + (model ? 200 : 140), p.speed);
+              g.func_0204085c(n, 0, p.yaw, 0);
+              g.func_02040540(n);
+              let a = person(npc, random);
+              for (let i = 0; i < 360; i++) {
+                g.func_02040c2c(n, 0, 33, 2);
+                if (i % 37 === 0) a = JSON.parse(JSON.stringify(a));
+                idle(a, npc, random, 33, 2);
+                expect(
+                  [
+                    a.point.x,
+                    a.point.y,
+                    a.point.z,
+                    a.yaw,
+                    a.facing,
+                    a.wait,
+                    a.idle,
+                    +!!a.target,
+                    random.seed,
+                  ],
+                  `${tag} step ${i}`,
+                ).toEqual([
+                  w(pos + 0),
+                  w(pos + 4),
+                  w(pos + 8),
+                  w(sprite + (model ? 84 : 96)),
+                  w(sprite + (model ? 176 : 100)),
+                  w(n + 4),
+                  w(sprite + (model ? 192 : 136)),
+                  w(sprite + (model ? 172 : 92)) & 1,
+                  c.view.getUint32(seed, true),
+                ]);
+              }
+            }
             row = w(row + 16);
           }
           expect(row, key).toBe(0);
@@ -124,6 +189,7 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
           total += people.length;
         }
     }
+    expect(seen.size).toBeGreaterThan(0);
     expect(rooms).toBeGreaterThan(0);
     expect(total).toBeGreaterThan(0);
   },
