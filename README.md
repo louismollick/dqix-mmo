@@ -108,7 +108,7 @@ export DQIX_FIXTURES="$HOME/.local/share/dqix-mmo-next/fixtures"
 export DQIX_BATTLE_TRIAL="$DQIX_FIXTURES/battle-2"
 export DQIX_STORY_TRIAL="$DQIX_FIXTURES/story"
 export DQIX_JOINED_TRIAL="$DQIX_FIXTURES/joined"
-export DQIX_REVIEW_TRIAL="$DQIX_FIXTURES/joined-review"
+export DQIX_REVIEW_TRIAL="$DQIX_FIXTURES/joined-review-3"
 export DQIX_GROTTO="$DQIX_FIXTURES/grotto"
 bun game/tools/build.ts --debug
 bun run --cwd world rules
