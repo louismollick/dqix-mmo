@@ -206,7 +206,7 @@ export class FieldView {
   readonly #sprites = new Map<string, ReturnType<typeof fieldSprite>>();
   readonly #rigs = new Map<string, Rig>();
   #actions = new Map<string, Action>();
-  #camera?: { tick: number; config: number[]; prompt: number[] };
+  #camera: { tick: number; config: number[]; prompt: number[] } | undefined;
   #map?: FieldMap;
   #models?: FieldModels;
   #name = "";

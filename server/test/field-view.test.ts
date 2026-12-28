@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { view } from "@dqix/rom/rom";
 import { ArtReader } from "@dqix/wire/art";
-import { MODEL_CONFIG, NPC_PIECE, SKY } from "@dqix/wire/commands";
+import { MODEL_CONFIG, NPC_PIECE, SKY, SPRITE } from "@dqix/wire/commands";
 import type { Field } from "@dqix/wire/facts";
-import { BITS, formatOf, heightOf, PALETTES, widthOf } from "@dqix/wire/ghost";
+import { BITS, COLOURS, formatOf, heightOf, PALETTES, widthOf } from "@dqix/wire/ghost";
 import { drawingRange, type ModelDraw } from "@dqix/wire/model/drawing";
 import { dictionary } from "@dqix/wire/model/materials";
 import { Decoder, type DisplayGhost, Encoder } from "@dqix/wire/stream";
@@ -41,8 +41,9 @@ function sprites({ drawing, textures }: DisplayGhost) {
 }
 
 function part({ resources, record }: ModelDraw) {
-  const model = resources.get(record.model)?.slice();
-  if (!model) throw Error("Missing model");
+  const bytes = resources.get(record.model);
+  if (!bytes) throw Error("Missing model");
+  const model = Uint8Array.from(bytes);
   // Only the addresses change. Compare the pixels and palettes those
   // addresses point at separately on each submitted mesh.
   const d = view(model),
@@ -55,7 +56,7 @@ function part({ resources, record }: ModelDraw) {
   const clips = [...record.joints.clips, ...record.materials.clips].map(({ handle, texture, ...clip }) => ({
     ...clip,
     texture: !!texture,
-    bytes: resources.get(handle),
+    bytes: Uint8Array.from(resources.get(handle) ?? []),
   }));
   return { model, clips, flags: record.flags, hook: record.hook };
 }
@@ -72,6 +73,67 @@ function zone(pic: DisplayGhost) {
     if (m?.record.hook === 8) result.push({ part: part(m), config: pic.drawing.slice(root, root + 55) });
   }
   return result;
+}
+
+// MODEL packets inline resources in one implementation and use local
+// handles in the other. Compare the resolved submissions in order, and
+// compare their resulting geometry independently of matrix stack traffic.
+function submissions(pic: DisplayGhost) {
+  const { drawing, textures } = pic;
+  const ordered = [];
+  let root = 0,
+    translation = 0,
+    end = drawing.length;
+  for (let i = 0; i < drawing.length; i += 1 + ((drawing[i] ?? 0) >>> 8)) {
+    const cmd = drawing[i] ?? 0;
+    if (cmd === 0x150) {
+      end = i;
+      break;
+    }
+    if (cmd === MODEL_CONFIG) root = i;
+    else if (cmd === 0x31c) translation = i;
+    else if (cmd === SPRITE) {
+      const size = drawing[i + 3] ?? 0,
+        format = (drawing[i + 4] ?? 0) & 255;
+      const pixels = (8 << (size & 15)) * (8 << ((size >>> 4) & 15));
+      ordered.push({
+        cmd,
+        transform: drawing.slice(translation, translation + 8),
+        piece: drawing.slice(i + 3, i + 8),
+        pixels: Uint8Array.from(
+          textureBytes(textures, drawing[i + 1] ?? 0, (pixels * (BITS[format] ?? 0)) / 8),
+        ),
+        inks: Uint8Array.from(
+          textureBytes(textures, PALETTES + (drawing[i + 2] ?? 0), 2 * (COLOURS[format] ?? 0)),
+        ),
+      });
+    } else if (cmd === NPC_PIECE) {
+      ordered.push({ cmd, config: drawing.slice(root, root + 55), piece: drawing.slice(i + 3, i + 8) });
+    } else {
+      const m = pic.models.get(i);
+      if (m) {
+        const {
+          single,
+          materials: { diffuse, specular, polygon },
+        } = m.record;
+        ordered.push({
+          part: part(m),
+          single,
+          diffuse,
+          specular,
+          polygon,
+          config: drawing.slice(root, root + 55),
+        });
+      } else if ((cmd & 255) >= 0xf1) ordered.push(drawing.slice(i, i + 1 + (cmd >>> 8)));
+    }
+  }
+  const main = { ...drawingRange(pic, 0, end), textures };
+  const geometry = meshes(main).map(({ pixels, inks, ...mesh }) => ({
+    ...mesh,
+    pixels: Uint8Array.from(pixels),
+    inks: Uint8Array.from(inks),
+  }));
+  return { ordered, geometry };
 }
 
 function atmosphere(pic: DisplayGhost, memory: Memory) {
@@ -129,6 +191,19 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE || !DQIX_PARTY_SAVES)(
           reference = new Memory();
         for (const { address, data, paint } of original.memory) reference.write(address, data, paint);
         const pic = scene.render(structuredClone(state), memory, previous);
+        const submitted = submissions(pic);
+        const wanted = submissions(original);
+        expect(isDeepStrictEqual(submitted.ordered, wanted.ordered), `draws ${name} tick ${tick}`).toBe(true);
+        expect(isDeepStrictEqual(submitted.geometry, wanted.geometry), `meshes ${name} tick ${tick}`).toBe(
+          true,
+        );
+        if (!tick) {
+          expect(isDeepStrictEqual(submitted.ordered.toReversed(), wanted.ordered)).toBe(false);
+          const pixels = submitted.geometry.find((m) => m.pixels.length)?.pixels;
+          if (!pixels) throw Error("Missing field texture");
+          pixels[0] = (pixels[0] ?? 0) ^ 1;
+          expect(isDeepStrictEqual(submitted.geometry, wanted.geometry)).toBe(false);
+        }
         const light = atmosphere(original, reference);
         expect(atmosphere(pic, memory)).toEqual(light);
         if (!tick && light.fog.length) {
@@ -156,6 +231,10 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE || !DQIX_PARTY_SAVES)(
           const swapped = structuredClone(state);
           const [a, b] = swapped.actors.filter((a) => a.body.kind === "npc");
           if (!a || !b) throw Error("Need two actors");
+          const hidden = structuredClone(state);
+          delete hidden.prompt;
+          const withoutPrompt = control.render(hidden);
+          expect(isDeepStrictEqual(submissions(withoutPrompt).ordered, wanted.ordered)).toBe(false);
           const reference = sprites(original);
           expect(sprites(scene.render(state))).toEqual(reference);
           [a.body, b.body] = [b.body, a.body];
