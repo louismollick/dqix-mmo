@@ -1,4 +1,4 @@
-import { type Arena, B, member, object } from "./arena.ts";
+import { type Arena, B, member } from "./arena.ts";
 import { required } from "./types.ts";
 
 // Only values survive a wait. The scratch layout and all links are private to a call.
@@ -56,12 +56,18 @@ const actor = fields({
   buffStages: [88, 4],
 });
 const enemy = fields({
-  flags: [0x17c, 1],
+  monster: [2, 2],
+  group: [0x17c, 1],
   dead: [0x17d, 1],
   fled: [0x17e, 1],
   rage: [0x17f, 1],
   rageFlags: [0x180, 4],
-  nextMonster: [0x184, 1],
+  pending: [0x184, 1],
+  nextMonster: [0x186, 2],
+  nextHp: [0x188, 2],
+  nextMp: [0x18a, 2],
+  nextGroup: [0x18c, 1],
+  nextLetter: [0x18d, 1],
 });
 // RecordEnemyDefeat_ov000_021554f4. The quest script can inspect both actors
 // long after either has changed form, lost buffs or left the battle.
@@ -99,7 +105,13 @@ const counters = fields({
   groupCounts: [0x81b1, 1],
   outcome: [0x8e14, 1],
 });
-const group = fields({ sizeAndLiving: [10, 1], nextLetter: [12, 4], turns: [16, 4], actions: [20, 4] });
+const group = fields({
+  monster: [0, 2],
+  sizeAndLiving: [10, 1],
+  nextLetter: [12, 4],
+  turns: [16, 4],
+  actions: [20, 4],
+});
 const kind = fields({ nextLetter: [0, 1], count: [1, 1], monster: [2, 2], usedLetters: [4, 4] });
 const tally = fields({
   monster: [2, 2],
@@ -117,7 +129,7 @@ export function snapshot(z: Arena, allies: number) {
     resists: Array.from(m.subarray(s + 62, s + 84)),
     durations: Array.from(m.subarray(s + 92, s + 127)),
     wear: Array.from(m.subarray(s + 127, s + 162)),
-    enemy: i >= allies ? enemy.get(m, object(i)) : null,
+    enemy: i >= allies ? enemy.get(m, z.enemyAt(i)) : null,
     held: i < allies ? list(8, (j) => m.readInt16LE(member(i) + 0x454 + 2 * j)) : [],
   }));
   const kills = Array.from({ length: m.readUInt8(B + 0x8e07) }, (_, i) => {
@@ -165,16 +177,18 @@ export function restore(z: Arena, r: Round) {
   counters.put(m, B, r);
   m.set(r.questCounters, B + 0x8d5c);
   r.actors.forEach((v, i) => {
+    if (v.enemy) z.enemy(i - z.allies, v.enemy.monster);
     const s = required(z.stats[i]);
     actor.put(m, s, v);
     m.set(v.resists, s + 62);
     m.set(v.durations, s + 92);
     m.set(v.wear, s + 127);
     if (v.enemy) {
-      enemy.put(m, object(i), v.enemy);
+      enemy.put(m, z.enemyAt(i), v.enemy);
       if (v.form) z.form(i, v.form);
     }
   });
+  m[B + 0x81b0] = r.actors.length - z.allies;
   m[B + 0x8e07] = r.kills.length;
   r.kills.forEach((k, i) => {
     const at = B + 0x5c60 + 64 * i;

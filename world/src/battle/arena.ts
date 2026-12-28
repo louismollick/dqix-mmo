@@ -35,7 +35,8 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     Array.from({ length: row.count }, () => ({ monster: row.monster, group })),
   );
   if (!foes.length || foes.length > 8 || e.groups.length > 3) throw Error("Enemy groups");
-  let heap = 0x120000;
+  const scene = 0x11a000;
+  let heap = 0x122000;
   let mem: Buffer;
   const r = (a: number) => mem.readUInt32LE(a);
   const stats = p.members.map((_, i) => object(i) + 0x200);
@@ -83,7 +84,19 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
       return 1;
     },
     SetMotion_02033b88: () => {},
-    GetBattleScene_ov000_02160130: () => 0,
+    // Summons use the scene's free enemy slots and check the available
+    // species. Object motion, names and drawing never enter the rule record.
+    GetBattleScene_ov000_02160130: () => scene,
+    _ZN8Object3D10InitializeEv: (obj) => init(obj, 0x190),
+    _ZN8Object3D10EnableFlagEi: () => {},
+    _ZNK8Object3D9GetRadiusEv: (obj) => mem.readInt16LE(r(obj + 0x144) + 12) * 4,
+    _ZNK8Object3D9GetHeightEv: (obj) => mem.readInt16LE(r(obj + 0x144) + 14),
+    _ZN8Object3D9SetRadiusEi: () => {},
+    _ZN8Object3D9SetHeightEi: () => {},
+    _ZN8Object3D10SetField06Et: (obj, zone) => h(obj + 6, zone),
+    _ZN8Object3D10MakeHiddenEv: () => {},
+    _ZN10AlphaTween5ResetEv: () => {},
+    BuildEnemyName_020488ec: () => {},
     GetBattleUI_ov000_02160f08: () => U,
     FindPartyMemberPanel_ov024_021f69b4: (_, id) => panel(id),
     CountPanelAbilities_ov000_021719c0: (t) => count(t + 0x1a4, 147),
@@ -197,7 +210,8 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     init(obj + 0x300, 12);
     setBit(S + 0x34, m.id);
     w(G + 8 + m.id * 4, obj);
-    h(obj, 0x180);
+    h(obj, p.wallets.length === 1 && m.id !== 0 ? 0x1180 : 0x180);
+    bytes(obj + 0x2d0, [0]);
     h(obj + 4, m.id);
     w(obj + 0x134, t + 0x3c);
     w(obj + 0x138, s);
@@ -240,6 +254,7 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
       if (at === -1) init(d, 44);
       else bytes(d, rules.param.subarray(at, at + 44));
     });
+    w(t + 0xc, m.magicAndCharm & 1023);
     if (m.job) {
       const stats = required(rules.levels(m.job)[m.level - 1]);
       const row = [1, 3, 2, 4, 5, 7, 6, 8, 9].map((index) => required(stats[index]));
@@ -315,14 +330,19 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
   function enemy(j: number, id: number) {
     const i = p.members.length + j,
       obj = object(i),
-      s = required(stats[i]);
+      s = S + 0x158 + j * 0xa4;
+    stats[i] = s;
+    init(obj + 0x17c, 18);
     const md = g.FindMonsterData_0206f4f0(S + 0x678, id),
       mb = g.FindMonsterBattleData_02070fd0(S + 0x684, id);
     if (!md || !mb) throw Error(`Missing monster ${id}`);
     w(G + 8 + (192 + j) * 4, obj);
     h(obj, 0x480);
     bytes(obj + 0xc1, [0]);
-    w(obj + 0x13c, 0);
+    const state = scene + 0x6aa4 + j * 0x70;
+    w(obj + 0x13c, state);
+    init(state, 0x70);
+    mem[state + 0x56] = 1;
     h(obj + 2, id);
     h(obj + 4, 192 + j);
     w(obj + 0x134, mb + 0x2c);
@@ -332,10 +352,42 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     w(B + 0x8de0 + j * 4, 192 + j);
   }
   foes.forEach(({ monster: id, group }, j) => {
-    init(object(p.members.length + j) + 0x17c, 18);
     enemy(j, id);
     mem[object(p.members.length + j) + 0x17c] = group;
   });
+  w(scene + 0x29c, B);
+  w(scene + 0x2a0, S);
+  h(scene + 0xec8, p.zone);
+  init(scene + 0xeb8, 16);
+  // LoadBattleMonsters resolves call-for-help moves, then adds explicit
+  // transformation partners. The original keeps four available species.
+  const species = new Set(e.groups.map((group) => group.monster));
+  for (const id of [...species]) {
+    const row = g.FindMonsterBattleData_02070fd0(S + 0x684, id);
+    for (let i = 0; i < 6; i++) {
+      const move = mem.readUInt16LE(row + 24 + 2 * i);
+      const action = moves.get(move);
+      if (!action || ((r(action + 24) >>> 5) & 127) !== 12) continue;
+      const at = S + 0x750;
+      const n = g.func_ov000_0215fb54(B, move, at);
+      for (let j = 0; j < n; j++) {
+        const next = mem.readInt32LE(at + 4 * j);
+        if (next > 0) species.add(next);
+      }
+    }
+  }
+  for (const id of species) {
+    for (let at = 0x93070; at < 0x930b0; at += 16) {
+      if (r(at) !== id) continue;
+      for (let j = 0; j < r(at + 4); j++) species.add(r(at + 8 + 4 * j));
+    }
+  }
+  [...species].slice(0, 4).forEach((id, i) => {
+    const at = scene + 0xf00 + i * 4;
+    w(scene + 0xeb8 + i * 4, at);
+    h(at + 2, id);
+  });
+  const enemyAt = (i: number) => r(G + 8 + 4 * (192 + i - p.members.length));
   function rollEscape(able: number[]) {
     const indices = S + 0x720;
     able.forEach((v, i) => {
@@ -375,6 +427,7 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     });
     g.ProcessCombatTurn(B, 0);
     g.EndBattleRound_ov000_0215e6e8(B);
+    for (let i = stats.length; i < p.members.length + 8 && enemyAt(i); i++) stats.push(r(enemyAt(i) + 0x138));
   }
   return {
     mem,
@@ -385,7 +438,10 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     G,
     pub,
 
-    form: (i: number, id: number) => w(object(i) + 0x148, g.FindMonsterBattleData_02070fd0(S + 0x684, id)),
+    allies: p.members.length,
+    enemyAt,
+    enemy,
+    form: (i: number, id: number) => w(enemyAt(i) + 0x148, g.FindMonsterBattleData_02070fd0(S + 0x684, id)),
   };
 }
 export type Arena = ReturnType<typeof arena>;

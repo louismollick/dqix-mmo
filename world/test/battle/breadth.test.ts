@@ -1,0 +1,118 @@
+import { expect, test } from "bun:test";
+import { readFileSync as read, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { Rom } from "@dqix/rom/rom";
+import { object, S } from "../../src/battle/arena.ts";
+import { advance, type Battle, choose, resolve, start, wait } from "../../src/battle/battle.ts";
+import type { BattleAction } from "../../src/battle/events.ts";
+import { rules } from "../../src/battle/tables.ts";
+import type { Choice, Encounter } from "../../src/battle/types.ts";
+import { Hero, slotSize } from "../../src/hero.ts";
+import { probe } from "./probe.ts";
+
+type Fight = {
+  encounter: Encounter;
+  turns: {
+    cmd: Choice;
+    events: BattleAction[];
+    stats: string[];
+    draws: [string, string][];
+    outcome: number;
+    gold: number;
+    experience: number;
+  }[];
+};
+const dir = process.env.DQIX_BATTLE_TRIAL;
+if (dir) {
+  const rom = read(process.env.DQIX_ROM ?? "");
+  const p = probe(read(new URL("../../build/rules.wasm", import.meta.url)), true);
+  const lib = rules(
+    new Rom((i, n) => rom.subarray(i, i + n)),
+    p.code,
+    JSON.parse(read(new URL("../../build/rules.json", import.meta.url), "utf8")),
+  );
+  const files = (name: string) => read(join(dir, `${name}.json`), "utf8");
+  const { input }: { input: { heroes: string[]; encounter: Encounter } } = JSON.parse(files("guard"));
+  const heroes = input.heroes.map((s) => Hero.read(Buffer.from(s, "hex")));
+  for (const [name, count, title] of [
+    ["all", 440, "every monster and form"],
+    ["rare", 681, "every command ID"],
+    ["broad", 230, "whole fights from seed through outcome"],
+  ] as const) {
+    test(title, () => {
+      const sample: Fight[] = JSON.parse(files(name));
+      expect(sample.length).toBe(count);
+      const ids = new Set<number>();
+      let random = 0x5ca1ab1e;
+      function checkpoint(b: Battle): Battle {
+        random = (Math.imul(random, 1664525) + 1013904223) >>> 0;
+        return random & 0x80000000 ? JSON.parse(JSON.stringify(b)) : b;
+      }
+      for (const { encounter, turns } of sample) {
+        let b = checkpoint(start(lib, heroes, encounter, p.attach));
+        if (name !== "rare") ids.add(encounter.lead);
+        for (const [i, t] of turns.entries()) {
+          const label = `${encounter.lead}/${encounter.seeds.battle} turn ${i + 1}`;
+          // The reference injects every command, including enemy-only effects, at
+          // the calculation boundary. Only whole fights go through player validation.
+          if (name === "rare" && t.cmd.kind === "ability") {
+            ids.add(t.cmd.id);
+            b = { ...b, choices: [t.cmd] };
+          } else b = choose(b, 0, t.cmd);
+          b = resolve(lib, checkpoint(b), p.attach);
+          expect(p.draws, label).toEqual(t.draws);
+          expect(b.events, label).toEqual(t.events);
+          expect(b.round.outcome, label).toBe(t.outcome);
+          expect(b.round.gold, label).toBe(t.gold);
+          expect(b.round.experience, label).toBe(t.experience);
+          expect(b.round.actors.length, label).toBe(t.stats.length);
+          for (const [j, stats] of t.stats.entries()) {
+            const at = j === 0 ? object(0) + 0x200 : S + 0x158 + (j - 1) * 164;
+            expect(p.mem.toString("hex", at, at + 162), label).toBe(stats);
+          }
+          while (wait(b).kind === "action") b = checkpoint(advance(b));
+        }
+        if (name === "broad") expect(wait(checkpoint(b)).kind).toBe("result");
+      }
+      expect(ids.size).toBe(name === "all" ? 438 : count);
+    }, 120000);
+  }
+  test("a restored turn from every card, rotating all six tactics", () => {
+    const root = join(dir, "..");
+    const cards = ["story-saves", "second-movie/saves", "player-saves"].flatMap((folder) =>
+      readdirSync(join(root, folder))
+        .filter((f) => f.endsWith(".sav"))
+        .sort()
+        .map((f) => join(root, folder, f)),
+    );
+    expect(cards.length).toBe(1250);
+    const tactics = new Set<number>(),
+      sizes = new Set<number>();
+    for (const [i, path] of cards.entries()) {
+      const card = read(path);
+      const offset = card[slotSize + 21] === 1 ? slotSize : 0;
+      const hero = Hero.read(card.subarray(offset, offset + slotSize));
+      sizes.add(hero.order.length);
+      if (hero.order.length > 1 && !hero.party(1).npcKind) hero.party(1).tactic = i % 6;
+      const lead = lib.battle.readUInt16LE(4 + (i % (lib.battle.readUInt32LE() & 4095)) * 132) & 32767;
+      const encounter = {
+        ...input.encounter,
+        lead,
+        groups: [{ monster: lead, count: 1 }],
+        seeds: { battle: (19 + 103 * i).toString(16), public: (5 + i).toString(16), field: i },
+      };
+      let b = start(lib, [hero], encounter, p.attach);
+      const prompt = wait(b);
+      if (prompt.kind !== "choose") throw Error("Expected first turn");
+      for (const m of b.party.members) tactics.add(m.tactic);
+      for (const member of prompt.members) b = choose(b, 0, { member, kind: "attack", target: 192 });
+      const live = resolve(lib, b, p.attach);
+      const draws = p.draws.slice();
+      const restored = resolve(lib, JSON.parse(JSON.stringify(b)), p.attach);
+      expect(restored).toEqual(JSON.parse(JSON.stringify(live)));
+      expect(p.draws).toEqual(draws);
+    }
+    expect(tactics.size).toBe(6);
+    expect(sizes.size).toBe(4);
+  }, 120000);
+}

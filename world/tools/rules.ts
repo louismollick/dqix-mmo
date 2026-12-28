@@ -37,7 +37,7 @@ for (const m of modules) {
   for (const p of m.pointers) {
     if (
       p.isCall ||
-      !((p.from >= 0x20f10b0 && p.from < 0x20f10f0) || (p.from >= 0x21ff000 && p.from < 0x2200100))
+      !((p.from >= 0x20f10b0 && p.from < 0x20f10f0) || (p.from >= 0x21ff000 && p.from < 0x2200124))
     )
       continue;
     const target = m.symbols.find((s) => s.kind === "function" && s.addr === (p.to & ~1));
@@ -129,7 +129,7 @@ const allowed = new Set([
   "_ZN8Object3D10MakeHiddenEv",
   "_ZNK8Object3D9GetHeightEv",
   "_ZNK8Object3D9GetRadiusEv",
-  "FindEnemyModel_ov000_02162d88",
+  "BuildEnemyName_020488ec",
   "ResetItemContext_0207cbe8",
   "SendPartyMemberEquippedItems_ov017_021c3fb4",
   "FindPartyMemberPanel_ov024_021f69b4",
