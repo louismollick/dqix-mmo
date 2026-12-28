@@ -82,6 +82,7 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
       if (!seen.has(id)) {
         seen.add(id);
         expect(list.types.get(id)).toBe(c.view.getUint8(at + 12) & 15);
+        expect(list.teleport.get(id)).toBe(c.view.getUint8(at + 14) & 3);
       }
       c.memory.fill(0, context, context + 28);
       c.view.setInt32(context, at, true);
