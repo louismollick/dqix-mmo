@@ -11,7 +11,19 @@ import type { Choice, Encounter } from "../../src/battle/types.ts";
 import { Hero, slotSize } from "../../src/hero.ts";
 import { probe } from "./probe.ts";
 
+type Fighter = Battle["round"]["actors"][number];
 type Fight = {
+  changes?: {
+    i: number;
+    stats: Partial<
+      Pick<
+        Fighter,
+        "hp" | "mp" | "status" | "timedEffects" | "stance" | "tension" | "statusTypes" | "buffStages"
+      >
+    >;
+    duration?: number;
+    wear?: number;
+  }[];
   encounter: Encounter;
   value?: number;
   turns: {
@@ -63,6 +75,7 @@ if (dir) {
     ["envenom", 681, "every command against envenomation, stance and expiring effects"],
     ["steals", 192, "theft attempts match the original action and item transfer"],
     ["broad", 230, "whole fights from seed through outcome"],
+    ["../battle-gaps/turns", 100, "lethal hits, self-targets, buff limits and status expiration"],
   ] as const) {
     test(title, () => {
       const sample: Fight[] = JSON.parse(files(name));
@@ -74,9 +87,18 @@ if (dir) {
         return random & 0x80000000 ? JSON.parse(JSON.stringify(b)) : b;
       }
       let stolen = 0;
-      for (const { encounter, turns, value } of sample) {
+      for (const { encounter, turns, value, changes } of sample) {
         let b = checkpoint(start(lib, heroes, encounter, p.attach));
-        const injected = name === "rare" || name === "statuses" || name === "envenom";
+        // Change just the inputs varied in the C++ trial. Keep the rest of the
+        // fighter and the action order from the normal battle setup.
+        for (const { i, stats, duration, wear } of changes ?? []) {
+          const fighter = b.round.actors[i];
+          if (!fighter) throw Error("Missing fighter");
+          Object.assign(fighter, stats);
+          if (duration !== undefined) fighter.durations.fill(duration);
+          if (wear !== undefined) fighter.wear.fill(wear);
+        }
+        const injected = !!changes || name === "rare" || name === "statuses" || name === "envenom";
         if (!injected) ids.add(encounter.lead);
         if (name === "statuses" || name === "envenom") {
           const target = b.round.actors[1];
@@ -119,7 +141,7 @@ if (dir) {
         }
         if (name === "broad") expect(wait(checkpoint(b)).kind).toBe("result");
       }
-      expect(ids.size).toBe(name === "all" ? 438 : count);
+      expect(ids.size).toBe(name === "all" ? 438 : name === "../battle-gaps/turns" ? 29 : count);
       if (name === "steals") expect(stolen).toBe(50);
     }, 120000);
   }
