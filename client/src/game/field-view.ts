@@ -217,19 +217,18 @@ export class FieldView {
       : this.rom.paths.has(`data/map/${place.map}.ambl`)
         ? place.map
         : zone.environment.slice(0, -2);
+    // Zone3D selects a new lighting script every four grotto floors,
+    // independently of the shared tile and stair models.
+    const environment = floor ? `${source}0${(floor.level - 1) >> 2}` : zone.environment;
     const prior = place.daylight && this.#places.get(place.daylight.id);
-    const name = [
-      source,
-      zone.environment,
-      daylight(place.time),
-      prior?.environment,
-      place.daylight?.time,
-    ].join("/");
+    const name = [source, environment, daylight(place.time), prior?.environment, place.daylight?.time].join(
+      "/",
+    );
     if (!this.#map || this.#name !== name) {
       this.#map = new FieldMap(
         this.rom,
         source,
-        floor ? `${source}00` : zone.environment,
+        environment,
         place.time,
         prior && place.daylight ? { environment: prior.environment, time: place.daylight.time } : undefined,
       );
