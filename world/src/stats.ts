@@ -82,6 +82,18 @@ export type Stats = Record<(typeof fields)[number] | "hp" | "mp" | "attack" | "d
 
 // The preview and committed calculation differ. The equip screen uses
 // shield proficiency, the merchant and committed stats use wand MP.
+export function outfitStyles(worn: (Item | undefined)[]) {
+  const styles = new Int32Array(6);
+  for (const item of worn) {
+    const data = item?.gear?.data;
+    if (!data) continue;
+    for (let i = 0; i < 6; i++) {
+      const field = data.getUint32(24 + 4 * Math.floor(i / 3), true);
+      styles[i] = (styles[i] ?? 0) + ((field << (22 - 10 * (i % 3))) >> 22);
+    }
+  }
+  return styles;
+}
 function calculate(m: Member, rules: HeroRules, candidate: Item | undefined, equip: boolean, bare = false) {
   const job = m.vocation;
   const { xp: _xp, points: _points, ...base } = levelEntry(rules, job, m.levels[job] ?? 0);
@@ -140,7 +152,7 @@ function calculate(m: Member, rules: HeroRules, candidate: Item | undefined, equ
     evasion = 0,
     critical = 0;
   const rate = (v: number, add: number) => Math.fround(v + Math.fround(add / 10));
-  const styles = new Int32Array(6);
+  const styles = outfitStyles(worn);
   for (const item of worn) {
     const data = item?.gear?.data;
     if (!data) continue;
@@ -149,10 +161,6 @@ function calculate(m: Member, rules: HeroRules, candidate: Item | undefined, equ
       chances = data.getUint32(12, true),
       a = data.getUint32(16, true),
       b = data.getUint32(20, true);
-    for (let i = 0; i < 6; i++) {
-      const field = data.getUint32(24 + 4 * Math.floor(i / 3), true);
-      styles[i] = (styles[i] ?? 0) + ((field << (22 - 10 * (i % 3))) >> 22);
-    }
     attack += (word << 22) >> 22;
     defense += (word << 12) >> 22;
     base.deftness += (a << 22) >> 22;
