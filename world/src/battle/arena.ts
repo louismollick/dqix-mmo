@@ -1,0 +1,368 @@
+import type { entry } from "./entry.ts";
+import type { Party, Rules } from "./tables.ts";
+import type { Choice, Encounter } from "./types.ts";
+export const B = 0x100000,
+  S = 0x109000,
+  A = 0x10a000,
+  U = 0x117000;
+export const object = (i: number) => A + i * 4096;
+export const member = (i: number) => object(i) + 0x400;
+type Exports = Record<(typeof entry)[number], (...args: number[]) => number> & {
+  memory: WebAssembly.Memory;
+  ds_functions: WebAssembly.Global;
+  observer?: WebAssembly.Table;
+  trace?: WebAssembly.Global;
+};
+export type Observe = (g: Exports, mem: Buffer) => (at: number, n: number) => void;
+
+export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, restoring = false) {
+  const { slots, monsters: data, battle, actions, skillRows } = rules;
+  if (
+    e.groups.some(
+      ({ count, monster }) =>
+        !Number.isInteger(count) ||
+        count <= 0 ||
+        count > 8 ||
+        !Number.isInteger(monster) ||
+        monster <= 0 ||
+        monster > 32767,
+    )
+  )
+    throw Error("Invalid enemy");
+  const foes = e.groups.flatMap((row) => Array.from({ length: row.count }, () => row.monster));
+  if (!foes.length || foes.length > 8 || e.groups.length > 3) throw Error("Enemy groups");
+  let heap = 0x120000;
+  let mem: Buffer;
+  const r = (a: number) => mem.readUInt32LE(a);
+  const stats = p.members.map((_, i) => object(i) + 0x200);
+  for (let i = 0; i < foes.length; i++) stats.push(S + 0x158 + i * 0xa4);
+  const panel = (id: number) => U + 0x958 + id * 0x448;
+  const count = (at: number, n: number) =>
+    Array.from({ length: n }, (_, i) => r(at + 4 * i)).filter(Boolean).length;
+  const steals: Party["steals"] = [];
+  const env: Record<string, (...args: number[]) => unknown> = {
+    _ZN13SafeAllocator8AllocateEj: (_, n) => {
+      const a = heap;
+      heap += (n + 3) & ~3;
+      if (n < 0 || heap > mem.length) throw Error("Turn scratch exhausted");
+      return a;
+    },
+    _ZN13SafeAllocator4FreeEPv: () => {},
+    // Only the steal effect uses this context. It ignores the UI result,
+    // but a stolen consumable can be used as early as the following round.
+    ResetItemContext_0207cbe8: (at) => init(at + 0x14, 0x24),
+    CountOwnedItem_02086aec: (_, item) => {
+      let n = p.inventory.reduce((sum, row) => sum + (row.id === item ? row.count : 0), 0);
+      for (const m of p.members)
+        if (p.local.includes(m.id)) {
+          n +=
+            m.held.filter((id) => id === item).length +
+            Number(m.equipment.some((row) => row.active === item));
+        }
+      return n + [...p.steals.filter((s) => !s.held), ...steals].filter((s) => s.item === item).length;
+    },
+    AddItemToPartyMember_0207ccf0: (_, item, count, id, bag, overflow, bagFirst) => {
+      const row = rules.itemRow(item);
+      const i = p.members.findIndex((m) => m.id === id);
+      if (!row || count !== 1 || !bag || overflow || bagFirst || i < 0)
+        throw Error("Unsupported battle item transfer");
+      if ((row.readUInt8(8) & 15) === 8) {
+        for (let slot = 0; slot < 8; slot++) {
+          const at = member(i) + 0x454 + slot * 2;
+          if (mem.readInt16LE(at) > 0) continue;
+          h(at, item);
+          steals.push({ member: id, item, held: true });
+          return 0;
+        }
+      }
+      steals.push({ member: id, item, held: false });
+      return 1;
+    },
+    SetMotion_02033b88: () => {},
+    GetBattleScene_ov000_02160130: () => 0,
+    GetBattleUI_ov000_02160f08: () => U,
+    FindPartyMemberPanel_ov024_021f69b4: (_, id) => panel(id),
+    CountPanelAbilities_ov000_021719c0: (t) => count(t + 0x1a4, 147),
+    CountPanelItems_ov000_02171bc0: (t) => count(t + 0x3f0, 16),
+    CountPanelSpells_ov000_02171698: (t) => count(t + 0x9c, 66),
+    GetPanelItem_ov000_02171b9c: (t, i) => r(t + 0x3f0 + 4 * i),
+    GetPanelAbility_ov000_0217199c: (t, i) => r(t + 0x1a4 + 4 * i),
+    GetPanelSpell_ov000_02171674: (t, i) => r(t + 0x9c + 4 * i),
+    UpdatePanelUsableAbilities_ov000_0217c32c: () => {}, // Already filtered at setup.
+    func_ov000_0217c4e8: (t, i) => (mem[t + 0x88 + (i >> 3)]! >> (i & 7)) & 1,
+    SetPartyMemberPanelMP_ov000_02176150: (t, mp) => h(t + 14, mp),
+  };
+  const imports = Object.fromEntries(
+    WebAssembly.Module.imports(rules.code).map(({ name }) => [
+      name,
+      env[name] ??
+        (() => {
+          throw Error(`Unsupported battle dependency ${name}`);
+        }),
+    ]),
+  );
+  const g = new WebAssembly.Instance(rules.code, { env: imports }).exports as Exports;
+  mem = Buffer.from(g.memory.buffer);
+  const mark = observe?.(g, mem);
+  function w(a: number, v: number) {
+    mark?.(a, 4);
+    mem.writeUInt32LE(v >>> 0, a);
+  }
+  function h(a: number, v: number) {
+    mark?.(a, 2);
+    mem.writeUInt16LE(v & 65535, a);
+  }
+  function bytes(a: number, v: Uint8Array | number[]) {
+    mark?.(a, v.length);
+    mem.set(v, a);
+  }
+  function init(a: number, n: number, value = 0) {
+    mark?.(a, n);
+    mem.fill(value, a, a + n);
+  }
+  const G = g._ZN9GameState11GetInstanceEv();
+  for (const { at, bytes: segment } of rules.data) bytes(at, segment);
+  for (let i = 0; i < slots.length; i += 2) w(slots[i]!, r(Number(g.ds_functions.value) + 4 * slots[i + 1]!));
+  let dest = 0xc1000;
+  function table(at: number, file: Buffer, len: number) {
+    const n = file.readUInt32LE() & 4095,
+      base = dest;
+    w(at, n);
+    w(at + 4, base);
+    bytes(base, file.subarray(4, 4 + len * n));
+    dest += len * n;
+    return base;
+  }
+  const actionTable = g.GetActionTables_020797dc();
+  const moves = new Map<number, number>();
+  for (const [i, index] of [1, 3, 0, 2].entries()) {
+    const file = actions[index!]!,
+      n = file.readUInt32LE() & 4095;
+    const ptr = table(actionTable + i * 12, file, i < 2 ? 60 : 8);
+    if (i < 2) for (let j = 0; j < n; j++) moves.set(r(ptr + j * 60 + 4) & 4095, ptr + j * 60);
+  }
+  table(S + 0x678, data, 28);
+  table(S + 0x684, battle, 132);
+  if (dest >= B) throw Error("Battle tables overflow");
+  const skills = 0x118c00;
+  init(skills, 287 * 12);
+  w(G + 0x572c, skills);
+  w(G + 0x5730, 287);
+  for (const { id, bonus } of skillRows) {
+    h(skills + id * 12, id);
+    w(skills + 4 + id * 12, bonus << 12);
+  }
+  init(0xb0140, 0x1c);
+  w(0xb0200, 0);
+  bytes(G + 0x7540, p.records);
+  bytes(G + 0x75f0, p.monsters);
+  bytes(0x49418, p.quests);
+  w(0x3efec, 0);
+  h(G + 0x8018, p.zone);
+  for (const [at, list] of [
+    [G + 0x571d, p.members.map((x) => x.id)],
+    [G + 0x2a04 + 0xf78, p.local],
+  ] as const) {
+    init(at, 5);
+    bytes(at, list);
+    bytes(at + 4, [list.length]);
+  }
+  init(G + 8, 4 * 200);
+  w(G + 0x3ac, 0);
+  init(B, 0x8eb4);
+  init(S, 0x678);
+  init(S + 0x700, 16);
+  w(B + 0x8e18, S);
+  init(U + 0x958, 0x448 * 4);
+  for (let id = 0; id < 4; id++) w(panel(id) + 0x4c, -1);
+  p.members.forEach((m, i) => {
+    const obj = object(i),
+      s = stats[i]!,
+      t = member(i);
+    init(s, 0xa4);
+    init(obj + 0x300, 12);
+    mem[S + 0x34]! |= 1 << m.id;
+    w(G + 8 + m.id * 4, obj);
+    h(obj, 0x180);
+    h(obj + 4, m.id);
+    w(obj + 0x134, t + 0x3c);
+    w(obj + 0x138, s);
+    w(obj + 0x150, t);
+    w(obj + 0x19c, obj + 0x300);
+    w(obj + 0x130, t + 0x20);
+    bytes(t + 0x20, [m.status]);
+    bytes(obj + 0xc1, [0]);
+    w(t + 8, 0);
+    w(t, m.strength);
+    w(t + 4, m.deftness);
+    w(t + 0x950, m.job);
+    h(t + 0x16c + 2 * m.job, m.level);
+    bytes(t + 0x56b, [m.npc]);
+    bytes(t + 0x94c, [m.tactic]);
+    g.InitModifiableCombatStats_020891cc(s);
+    [m.hp, m.mp, m.maxHp, m.maxMp, m.attack, m.defense, m.agility].forEach((v, j) => {
+      h(s + j * 2, v);
+    });
+    w(s + 16, m.magicAndCharm);
+    bytes(t + 0x68, mem.subarray(s, s + 20));
+    bytes(s + 0x3e, m.resists);
+    mem[s + 0x26] = 1;
+    w(s + 20, m.status);
+    h(s + 34, m.status & 2 ? 1 : 0);
+    init(t + 0x8ec, 36);
+    for (const n of m.learned) mem[t + 0x8ec + (n >> 3)]! |= 1 << (n & 7);
+    m.equipment.forEach(({ item, active, type, data }, j) => {
+      h(t + 0x488 + 2 * j, item);
+      h(t + 0x1ac + 32 * j, active);
+      w(t + 0x19c + 32 * j, type);
+      const d = t + 0x6f0 + 32 * j;
+      w(t + 0x194 + 32 * j, data === undefined ? 0 : d);
+      if (data !== undefined) bytes(d, rules.item.subarray(data, data + 32));
+    });
+    m.params.forEach((at, j) => {
+      const d = t + 0x2f4 + j * 44;
+      if (at === -1) init(d, 44);
+      else bytes(d, rules.param.subarray(at, at + 44));
+    });
+    if (m.job) {
+      const stats = rules.levels(m.job)[m.level - 1]!;
+      const indices = [1, 3, 2, 4, 5, 7, 6, 8, 9];
+      for (let j = 0; j < 9; j += 3)
+        w(
+          t + 0x91c + (j / 3) * 4,
+          stats[indices[j]!]! | (stats[indices[j + 1]!]! << 10) | (stats[indices[j + 2]!]! << 20),
+        );
+      bytes(t + 0x850 + 12 * m.job, m.seed);
+      bytes(t + 0x934, m.resists);
+      h(t + 0x1c, m.hp);
+      h(t + 0x1e, m.mp);
+      init(t + 0xc, 12);
+      g.CalculatePartyMemberStats_02083e28(t, 0);
+      bytes(s + 4, mem.subarray(t + 0x6c, t + 0x7c));
+      bytes(s + 0x3e, mem.subarray(t + 0x7c, t + 0x92));
+    }
+    const q = panel(m.id);
+    w(q + 0x4c, m.id);
+    let ability = 0,
+      spell = 0;
+    for (const { id, usable } of [...m.abilities, ...m.magic.map((id) => ({ id, usable: true }))]) {
+      const a = moves.get(id);
+      if (!a || !(mem[a + 9]! & 8)) continue;
+      const kind = mem[a + 25]! >> 4;
+      if (kind === 1) {
+        if (usable) mem[q + 0x88 + (ability >> 3)]! |= 1 << (ability & 7);
+        w(q + 0x1a4 + 4 * ability++, a);
+      }
+      if (kind === 2) w(q + 0x9c + 4 * spell++, a);
+    }
+    m.held.forEach((id, j) => {
+      h(t + 0x454 + 2 * j, id);
+      const row = rules.itemRow(id);
+      if (row) {
+        const ptr = obj + 0xe00 + 32 * j;
+        bytes(ptr, row);
+        w(q + 0x3f0 + 4 * j, ptr);
+      }
+    });
+  });
+  p.wallets.slice(1).forEach((v, i) => {
+    w(B + 0x8e88 + i * 4, v);
+  });
+  const pub = g._Z11GetBTRandomv();
+  const setSeed = (ptr: number, n: string) => {
+    const v = BigInt(`0x${n}`);
+    g._Z12SeedRandom32P6Randomjj(ptr, Number(v >> 32n), Number(v & 0xffffffffn));
+  };
+  setSeed(pub, e.seeds.public);
+  setSeed(B, e.seeds.battle);
+  h(S, p.zone);
+  w(S + 12, e.script ?? -1);
+  mem[S + 0x35] = e.surprise;
+  const formation = S + 0x700;
+  w(formation, S);
+  h(formation + 10, e.script === null ? e.lead : 0);
+  e.groups.forEach(({ monster, count }, i) => {
+    h(formation + 4 + 2 * i, monster);
+    mem[formation + 12 + i] = count;
+  });
+  g.func_ov000_0215d414(B, formation);
+  if (!restoring) g.func_ov000_0215ed8c(B);
+  mem.fill(255, B + 0x8de0, B + 0x8e07);
+  mem.fill(0, B + 0x8e00, B + 0x8e04);
+  mem.writeFloatLE(1, B + 0x8e3c);
+  mem.writeFloatLE(1, B + 0x8e40);
+  mem[B + 0x8e48] = 255;
+  function enemy(j: number, id: number) {
+    const i = p.members.length + j,
+      obj = object(i),
+      s = stats[i]!;
+    const md = g.FindMonsterData_0206f4f0(S + 0x678, id),
+      mb = g.FindMonsterBattleData_02070fd0(S + 0x684, id);
+    if (!md || !mb) throw Error(`Missing monster ${id}`);
+    w(G + 8 + (192 + j) * 4, obj);
+    h(obj, 0x480);
+    h(obj + 2, id);
+    h(obj + 4, 192 + j);
+    w(obj + 0x134, mb + 0x2c);
+    w(obj + 0x138, s);
+    w(obj + 0x144, md);
+    w(obj + 0x148, mb);
+    w(B + 0x8de0 + j * 4, 192 + j);
+  }
+  foes.forEach((id, j) => {
+    init(object(p.members.length + j) + 0x17c, 18);
+    enemy(j, id);
+  });
+  function rollEscape(able: number[]) {
+    const indices = S + 0x720;
+    able.forEach((v, i) => {
+      h(indices + 2 * i, v);
+    });
+    return !!g.RollFleeSuccess_ov000_0215f7a8(B, indices, able.length);
+  }
+  function turn(choices: Choice[], flee = false) {
+    g.ResetBattleActions_ov000_0215d090(B);
+    for (const s of stats) w(s + 42, -1);
+    for (let j = 0; j < 3; j++) mem[B + 0x81bf + 24 * j] = 0;
+    p.members.forEach((m, i) => {
+      if (flee) {
+        w(object(i) + 0x300, 0);
+        return;
+      }
+      const cmd = choices.find((c) => c.member === m.id);
+      const q = panel(m.id);
+      let action = 1,
+        target = 0;
+      if (cmd) {
+        if (cmd.kind === "defend") action = 3;
+        else {
+          target = cmd.target;
+          if (cmd.kind === "item") {
+            const id = m.held[cmd.slot],
+              row = id === undefined ? undefined : rules.itemRow(id);
+            if (!row) throw Error("Missing held item");
+            action = row.readUInt16LE(22);
+            h(q + 0x22, cmd.slot);
+            h(q + 0x2c, id!);
+          } else if (cmd.kind !== "attack") action = cmd.id;
+        }
+      }
+      if (!moves.has(action)) throw Error("Unknown action");
+      w(object(i) + 0x300, action | (target << 16));
+    });
+    g.ProcessCombatTurn(B, 0);
+    g.EndBattleRound_ov000_0215e6e8(B);
+  }
+  return {
+    mem,
+    stats,
+    turn,
+    rollEscape,
+    steals,
+    G,
+    pub,
+
+    form: (i: number, id: number) => w(object(i) + 0x148, g.FindMonsterBattleData_02070fd0(S + 0x684, id)),
+  };
+}
+export type Arena = ReturnType<typeof arena>;

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { compile, prepareObjects } from "../../game/tools/build.ts";
 import { readConfig } from "../../game/tools/config.ts";
 import { writeDsObject } from "../../game/tools/wasmobj.ts";
+import { entry } from "../src/battle/entry.ts";
 import { sources } from "./sources.ts";
 
 process.env.JOBS ??= "2";
@@ -65,26 +66,6 @@ writeFileSync(
   }),
 );
 const file = join(out, "rules.wasm");
-const entry = [
-  "_Z23CalculatePhysicalDamageiiP6Random",
-  "_Z19GetAttackBaseDamagePiiiS_S_",
-  "__wasm_call_ctors",
-  "CalculatePartyMemberStats_02083e28",
-  "ds_functions",
-  "ProcessCombatTurn",
-  "EndBattleRound_ov000_0215e6e8",
-  "ResetBattleActions_ov000_0215d090",
-  "GetActionTables_020797dc",
-  "_ZN9GameState11GetInstanceEv",
-  "_Z12SeedRandom32P6Randomjj",
-  "InitModifiableCombatStats_020891cc",
-  "FindMonsterData_0206f4f0",
-  "FindMonsterBattleData_02070fd0",
-  "func_ov000_0215d414",
-  "func_ov000_0215ed8c",
-  "_Z11GetBTRandomv",
-  "_Z10NextRandomP6Random",
-];
 function run(tool: string, args: string[]) {
   const r = spawnSync(join(process.env.LLVM_BIN ?? "", tool), args, { encoding: "utf8" });
   if (r.error || r.status !== 0) throw r.error ?? Error(r.stderr);
@@ -92,6 +73,7 @@ function run(tool: string, args: string[]) {
 }
 run("wasm-ld", [
   "--no-entry",
+  "--export=ds_functions",
   "--allow-undefined",
   "--stack-first",
   "-z",
@@ -117,6 +99,8 @@ run("wasm-opt", [
 ]);
 const code = new WebAssembly.Module(readFileSync(file));
 const allowed = new Set([
+  "AddItemToPartyMember_0207ccf0",
+  "CountOwnedItem_02086aec",
   "_ZN10StringListC1Ev",
   "_ZN13SafeAllocator21ResetAllocatorPointerEv",
   "_ZN14AllocatorUnion4FreeEPv",

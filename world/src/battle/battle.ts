@@ -1,0 +1,152 @@
+import type { Hero } from "../hero.ts";
+import { arena, type Observe } from "./arena.ts";
+import { actions, type BattleAction } from "./events.ts";
+import { type Round, restore, snapshot } from "./record.ts";
+import type { Party, Rules } from "./tables.ts";
+import type { BattleResult, Choice, Encounter } from "./types.ts";
+
+export type Battle = {
+  encounter: Encounter;
+  party: Party;
+  round: Round;
+  alive: number[];
+  choices: Choice[];
+  events: BattleAction[];
+  cursor: number;
+  result: BattleResult | null;
+};
+
+export function increment(records: Uint8Array, offset: number, size: number, cap = 2 ** (8 * size) - 1) {
+  const bytes = Buffer.from(records.buffer, records.byteOffset, records.length);
+  bytes.writeUIntLE(Math.min(cap, bytes.readUIntLE(offset, size) + 1), offset, size);
+}
+
+export function start(
+  rules: Rules,
+  heroes: readonly Hero[],
+  encounter: Encounter,
+  observe?: Observe,
+): Battle {
+  const party = rules.party(heroes);
+  const records = Uint8Array.from(party.records);
+  increment(records, 0x3c, 3);
+  increment(records, 0x78, 2);
+  party.records = Array.from(records);
+  const z = arena(rules, party, encounter, observe);
+  return {
+    encounter,
+    party,
+    round: snapshot(z, party.members.length),
+    alive: party.members.map(() => 0),
+    choices: [],
+    events: [],
+    cursor: 0,
+    result: null,
+  };
+}
+
+export function wait(b: Battle) {
+  if (b.cursor < b.events.length) return { kind: "action", event: b.events[b.cursor] } as const;
+  if (b.result) return { kind: "result", result: b.result } as const;
+  const members = b.party.members.filter(
+    (m, i) => m.tactic === 5 && b.round.actors[i]?.hp && !b.choices.some((c) => c.member === m.id),
+  );
+  return { kind: "choose", members: members.map((m) => m.id) } as const;
+}
+
+export function choose(b: Battle, owner: number, c: Choice): Battle {
+  const prompt = wait(b);
+  const m = b.party.members.find((m) => m.id === c.member);
+  if (
+    !m ||
+    prompt.kind !== "choose" ||
+    !prompt.members.includes(m.id) ||
+    owner !== (b.party.wallets.length === 1 ? 0 : m.id)
+  )
+    throw Error("Unexpected command");
+  if (c.kind !== "defend") {
+    const enemy = c.target >= 192 && c.target < 192 + b.round.actors.length - b.party.members.length;
+    if (!Number.isInteger(c.target) || (!enemy && !b.party.members.some((m) => m.id === c.target)))
+      throw Error("Invalid target");
+    switch (c.kind) {
+      case "attack":
+        if (!enemy) throw Error("Invalid attack");
+        break;
+      case "item":
+        if (!Number.isInteger(c.slot) || (m.held[c.slot] ?? -1) < 0) throw Error("Missing item");
+        break;
+      case "spell":
+        if (!m.magic.includes(c.id)) throw Error("Unknown spell");
+        break;
+      case "ability":
+        if (!m.abilities.some((a) => a.id === c.id && a.usable)) throw Error("Unavailable ability");
+        break;
+      default:
+        throw Error("Unknown command");
+    }
+  }
+  return { ...b, choices: [...b.choices, c] };
+}
+
+function rebuild(rules: Rules, b: Battle, observe?: Observe) {
+  const { round, encounter } = b;
+  const seeds = { ...encounter.seeds, public: round.publicSeed, battle: round.battleSeed };
+  const z = arena(rules, b.party, { ...encounter, seeds }, observe, true);
+  restore(z, round);
+  return z;
+}
+function result(b: Battle, turns: number, outcome: BattleResult["outcome"]): BattleResult {
+  return { turns, outcome, lead: b.encounter.lead, script: b.encounter.script };
+}
+
+export function resolve(rules: Rules, b: Battle, observe?: Observe): Battle {
+  const prompt = wait(b);
+  if (prompt.kind !== "choose" || prompt.members.length) throw Error("Not ready");
+  return run(b, rebuild(rules, b, observe), false);
+}
+function run(b: Battle, z: ReturnType<typeof arena>, flee: boolean): Battle {
+  z.turn(b.choices, flee);
+  const round = snapshot(z, b.party.members.length);
+  if (round.outcome > 2) throw Error("Unsupported battle outcome");
+  const alive = b.alive.map((v, i) => v + Number(!!b.round.actors[i]?.hp));
+  const members = b.party.members.map((m, i) => ({ ...m, held: round.actors[i]!.held }));
+  return {
+    ...b,
+    party: {
+      ...b.party,
+      members,
+      records: round.records,
+      monsters: Array.from(z.mem.subarray(z.G + 0x75f0, z.G + 0x7ac0)),
+      steals: [...b.party.steals, ...z.steals],
+    },
+    alive,
+    round,
+    choices: [],
+    events: actions(z.mem),
+    cursor: 0,
+    result: round.outcome ? result(b, round.turns, round.outcome === 1 ? "victory" : "defeat") : null,
+  };
+}
+
+export function advance(b: Battle): Battle {
+  if (wait(b).kind !== "action") throw Error("No action pending");
+  return { ...b, cursor: b.cursor + 1 };
+}
+
+// A failed attempt consumes the party's commands for this round.
+export function flee(rules: Rules, b: Battle, observe?: Observe): Battle {
+  if (wait(b).kind !== "choose" || b.choices.length || b.party.wallets.length !== 1)
+    throw Error("Unexpected flee attempt");
+  const z = rebuild(rules, b, observe);
+  const able = b.party.members.filter((_, i) => !(b.round.actors[i]!.status & 0x80009));
+  const escaped = z.rollEscape(able.map((m) => m.id));
+  const records = z.mem.subarray(z.G + 0x7540, z.G + 0x75f0);
+  increment(records, 0x34, 3);
+  increment(records, 0x74, 2);
+  if (!escaped) return run(b, z, true);
+  if (b.party.members.every((_, i) => b.round.actors[i]?.hp)) {
+    increment(records, 0x38, 3);
+    increment(records, 0x76, 2);
+  }
+  return { ...b, round: snapshot(z, b.party.members.length), result: result(b, b.round.turns, "escaped") };
+}
