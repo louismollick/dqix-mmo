@@ -56,6 +56,7 @@ class Canvas {
     public height: number,
   ) {}
   context = canvasContext();
+  addEventListener() {}
   getContext() {
     return this.context;
   }
