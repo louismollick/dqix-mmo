@@ -1,5 +1,6 @@
 import type { Rom } from "@dqix/rom/rom";
-import { type Contact, fieldRoll } from "../battle/encounter.ts";
+import { battleSeed, type Contact, fieldRoll } from "../battle/encounter.ts";
+import type { Encounter } from "../battle/types.ts";
 import type { Hero } from "../hero.ts";
 import { commands } from "./archive.ts";
 import type { LootRandom } from "./loot.ts";
@@ -123,18 +124,35 @@ export function battleGroup(groups: Group[], night: boolean, mask: number) {
     (g) => ((g.settings & 7) === Number(night) || (g.settings & 7) === 2) && (g.settings >>> 13) & mask & 255,
   );
 }
-export function scripted(data: Encounters, origin: number, lead: number, random: LootRandom) {
+export function special(data: Encounters, origin: number, lead: number): Contact["special"] {
   const bytes = data.battles.get(origin);
-  if (!bytes) return null;
+  if (!bytes) return;
   const row = new DataView(bytes.buffer);
   for (let i = 0; i < row.getUint8(2); i++) {
     const at = 4 + 8 * i;
     if ((row.getUint16(at, true) & 4095) !== lead) continue;
-    if (roll(random, 100) < row.getUint8(at + 5)) return row.getUint8(at + 4);
-    break;
+    const id = row.getUint8(at + 4);
+    return { id, chance: row.getUint8(at + 5), groups: data.scripts.get(id)?.groups };
   }
-  return null;
 }
+
+export function eventBattle(
+  data: Encounters,
+  script: number,
+  seeds: { public: string; field: number; cycles: bigint },
+): Encounter {
+  const groups = data.scripts.get(script)?.groups;
+  const first = groups?.[0];
+  if (!groups || !first) throw Error("Missing event battle");
+  return {
+    lead: first.monster,
+    groups,
+    script,
+    surprise: 0,
+    seeds: { public: seeds.public, field: seeds.field, battle: battleSeed(seeds.cycles) },
+  };
+}
+
 export function contact(
   data: Encounters,
   groups: Group[],
@@ -146,5 +164,14 @@ export function contact(
   const entry = groups.find((g) => g.id === group);
   if (!entry) throw Error("Unknown field encounter group");
   const limit = (entry.settings >>> 10) & 7;
-  return { rows: battleRows(data, groups), lead, group, origin, bias, ...(limit ? { limit } : {}) };
+  const match = special(data, origin, lead);
+  return {
+    rows: battleRows(data, groups),
+    lead,
+    group,
+    origin,
+    bias,
+    ...(limit ? { limit } : {}),
+    ...(match ? { special: match } : {}),
+  };
 }

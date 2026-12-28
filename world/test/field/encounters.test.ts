@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { fieldRoll, scripted } from "../../src/battle/encounter.ts";
 import { readDay } from "../../src/clock.ts";
 import {
   battleGroup,
@@ -9,7 +10,7 @@ import {
   pickGroup,
   pickMonster,
   readEncounters,
-  scripted,
+  special,
 } from "../../src/field/encounters.ts";
 import { mapList } from "../../src/field/map.ts";
 import { program, ready, state } from "../kit/reference.ts";
@@ -111,9 +112,12 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
             if (group) {
               const id = pickMonster(group, random)?.id ?? -1;
               expect(id).toBe(g.func_02073fdc(at));
-              expect(scripted(data, group.id, id, random) ?? -1).toBe(
-                g.RollScriptedBattleId_ov017_021b8a34(rows, group.id, id),
-              );
+              const fixed = scripted(special(data, group.id, id), () => {
+                const draw = fieldRoll(random.seed, 100);
+                random.seed = draw.seed;
+                return draw.value;
+              });
+              expect(fixed?.id ?? -1).toBe(g.RollScriptedBattleId_ov017_021b8a34(rows, group.id, id));
               spawns++;
             }
             expect(random.seed).toBe(w(seed));

@@ -7,11 +7,14 @@ import { advance, clearFlags, enterMap, firstClear, offers, refreshQuests } from
 import { type Command, records, required, type triggers } from "./records.ts";
 import { reward, surrender } from "./rewards.ts";
 import { facing as face } from "./stage.ts";
+import type { HeroRules } from "./stats.ts";
+import { recordGesture } from "./tricks.ts";
 
 export { triggers } from "./records.ts";
 export type StoryData = {
   field?: FieldContext;
   items?: Items;
+  heroRules?: HeroRules;
   dayThresholds?: Float32Array;
   appearanceSlots?: Int16Array;
   visibilityGroups?: { flag: number; entries: number[] }[];
@@ -656,7 +659,11 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
       return Math.trunc(Math.fround(f * 4096 + (f > 0 ? 0.5 : -0.5)));
     }
     function remove(id: number, count: number) {
-      effects.push({ type: "inventory", id, delta: -surrender(hero, required(data.items?.get(id)), count) });
+      effects.push({
+        type: "inventory",
+        id,
+        delta: -surrender(hero, required(data.items?.get(id)), count, data.heroRules),
+      });
     }
     function receive(id: number, count: number) {
       effects.push({ type: "inventory", id, delta: reward(hero, required(data.items?.get(id)), count) });
@@ -748,6 +755,7 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
     }
     if (reload) trigger(20);
     if (travel) {
+      hero.clearNearestNpc();
       if (position) travel.position = position;
       if (facing !== undefined) travel.facing = facing;
       effects.push(travel);
@@ -758,6 +766,7 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
   switch (action.type) {
     case "gesture":
       if (scene.type !== "field") throw Error("Not in field");
+      if (action.sequence.length) recordGesture(hero);
       context.gestures = action.sequence;
       context.entrance = action.area;
       trigger(19);

@@ -1,8 +1,8 @@
-import { encounter, finishFormation } from "../battle/encounter.ts";
+import { encounter } from "../battle/encounter.ts";
 import type { Rules } from "../battle/tables.ts";
 import { period } from "../clock.ts";
 import type { Hero } from "../hero.ts";
-import { battleGroup, contact, encounterGroups, scripted } from "./encounters.ts";
+import { battleGroup, contact, encounterGroups } from "./encounters.ts";
 import type { Places, Trip } from "./trip.ts";
 
 // The returned formation belongs to battle. Keep the occupied slot until
@@ -16,24 +16,12 @@ export function formation(hero: Hero, data: Places, trip: Trip, rules: Rules, cy
   const groups = encounterGroups(data.encounters, trip.place.id, hero.story);
   const mask = data.list.masks.get(zone) ?? 0;
   const group = battleGroup(groups, period(hero, data.cycle) === "night", mask)?.id ?? origin;
-  const random = { ...trip.spawning.random };
-  const script = scripted(data.encounters, origin, lead, random);
-  const party = rules.party([hero]);
-  const seeds = {
+  const hit = contact(data.encounters, groups, lead, group, origin, bias);
+  const battle = encounter(rules, rules.party([hero]), hit, {
     public: ((BigInt(trip.field.hi) << 32n) | BigInt(trip.field.lo)).toString(16),
-    field: random.seed,
+    field: trip.spawning.random.seed,
     cycles,
-  };
-  const fixed = script === null ? undefined : data.encounters.scripts.get(script);
-  const battle = fixed
-    ? finishFormation(
-        rules,
-        party,
-        { lead: 0, bias },
-        fixed.groups.map((g) => ({ ...g })),
-        seeds,
-      )
-    : encounter(rules, party, contact(data.encounters, groups, lead, group, origin, bias), seeds);
+  });
   trip.steps.protectedMap = null;
   trip.pending = { kind: "battle", slot };
   return battle;

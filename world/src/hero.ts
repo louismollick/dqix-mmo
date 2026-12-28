@@ -467,6 +467,30 @@ export class Hero {
   get nearestNpcId() {
     return this.quick ? this.view.getUint8(0x69f5) : null;
   }
+  setNearestNpc(id: number, position: { x: number; y: number; z: number }) {
+    if (!this.quick) throw new Error("No saved position in an adventure log");
+    if (!Number.isInteger(id) || id < 0 || id >= 255) throw new RangeError("Invalid NPC id");
+    this.view.setUint8(0x69f5, id);
+    this.setNearestNpcXZ(position.x, position.z);
+    this.setNearestNpcHeight(position.y);
+  }
+  clearNearestNpc() {
+    if (!this.quick) return;
+    this.view.setUint8(0x69f5, 255);
+    this.slot.fill(0, 0x69f6, 0x69fc);
+  }
+  get nearestNpcPosition() {
+    if (!this.quick || this.nearestNpcId === 255) return null;
+    return {
+      x: this.view.getInt16(0x69f6, true) << 4,
+      y: this.view.getInt16(0x69f8, true) << 4,
+      z: this.view.getInt16(0x69fa, true) << 4,
+    };
+  }
+  setNearestNpcHeight(y: number) {
+    if (!this.quick) throw new Error("No saved position in an adventure log");
+    this.view.setInt16(0x69f8, y >> 4, true);
+  }
   setNearestNpcXZ(x: number, z: number) {
     if (!this.quick) throw new Error("No saved position in an adventure log");
     this.view.setInt16(0x69f6, x >> 4, true);
