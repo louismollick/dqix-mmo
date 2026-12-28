@@ -237,6 +237,25 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
                 ]);
               }
           }
+          // A prior interaction can suppress collision until the Hero walks away.
+          if (actors.length) {
+            const away = { x: 1000 * 4096, y: 0, z: 1000 * 4096, yaw: 0 };
+            const active = actors.slice(0, 32);
+            for (const [i, a] of active.entries()) {
+              a.actor.flags |= 0x40001;
+              set(w(manager + 12 + i * 4), a.actor.flags);
+            }
+            set(leader + 68, away.x);
+            set(leader + 72, away.y);
+            set(leader + 76, away.z);
+            set(leader + 84, away.yaw);
+            expect(talkTarget(actors, away), key).toBeUndefined();
+            expect(g.FindTalkTargetNPC_ov017_021a4e88(1, scriptKey), key).toBe(-1);
+            expect(
+              active.map((a) => a.actor.flags),
+              key,
+            ).toEqual(active.map((_, i) => w(w(manager + 12 + i * 4))));
+          }
           rooms++;
           total += people.length;
         }
