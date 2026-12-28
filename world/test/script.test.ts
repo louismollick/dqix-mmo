@@ -78,3 +78,21 @@ test("scene cues retain values and participants across later slot changes", () =
   });
   expect(() => stageCommand(state, { id: 9999, args: [] })).toThrow("Unsupported event command 9999");
 });
+
+test("stage getters write only the requested components and preserve slot types", () => {
+  const x = { tag: 3, bits: 0 },
+    y = { tag: 3, bits: -1 };
+  const frame = { pc: 0, locals: [integer(0)], stack: [x, float(2)] };
+  const s = { ...stage(), frames: [frame], globals: [float(3)] };
+  const send = (id: number, ...args: Value[]) => stageCommand(s, { id, args: [integer(0), ...args] });
+  send(203);
+  send(206, float(1), float(-1), float(0));
+  send(543, x);
+  expect(frame.locals).toEqual([integer(float(1).bits)]);
+  expect(s.globals).toEqual([float(3)]);
+  send(543, float(0), y);
+  expect(frame.locals).toEqual([integer(float(1).bits)]);
+  expect(s.globals).toEqual([float(-1)]);
+  instruction(new DataView(new Int32Array([0, 0, 12, 5, 0, 0]).buffer), s);
+  expect(frame.locals).toEqual([float(2)]);
+});

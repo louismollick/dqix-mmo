@@ -359,7 +359,7 @@ export function stageCommand(s: Stage & Machine, call: Call): StageEffect | unde
     case 543:
     case 544: {
       const vector = id === 543 ? track().position : track().rotation;
-      for (const [i, v] of vector.entries()) writeRef(s, required(args[1 + i]), float(v / 4096));
+      for (const [i, ref] of args.slice(1).entries()) writeRef(s, ref, float(required(vector[i]) / 4096));
       return;
     }
     case 566: {

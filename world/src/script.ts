@@ -43,10 +43,16 @@ export function enter(file: DataView, s: Machine, entry: number, args: Value[] =
   }
   throw Error(`Missing script entry ${entry}`);
 }
-export function writeRef(s: Machine, ref: Value, value: Value) {
+function store(s: Machine, ref: Value, value: Value, copyTag: boolean) {
   if (ref.tag !== 3) throw Error("Expected script reference");
-  if (ref.bits < 0) s.globals[-ref.bits - 1] = value;
-  else required(s.frames.at(-1)).locals[ref.bits] = value;
+  const slots = ref.bits < 0 ? s.globals : required(s.frames.at(-1)).locals;
+  const index = ref.bits < 0 ? -ref.bits - 1 : ref.bits;
+  slots[index] = copyTag ? value : { tag: slots[index]?.tag ?? 0, bits: value.bits };
+}
+// Native setters write only the payload. Opcode 5 copies the entire tagged value.
+export function writeRef(s: Machine, ref: Value, value: Value) {
+  if (ref.tag !== 3) return;
+  store(s, ref, value, false);
 }
 function compare(op: number, a: number, b: number) {
   switch (op) {
@@ -131,7 +137,7 @@ export function instruction(file: DataView, s: Machine): Call | "wait" | "return
       break;
     case 5: {
       const value = pop();
-      writeRef(s, pop(), value);
+      store(s, pop(), value, true);
       f.stack.push(value);
       break;
     }

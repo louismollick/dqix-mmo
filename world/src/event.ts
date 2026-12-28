@@ -230,12 +230,12 @@ function command(s: EventState, call: Call, hero?: Hero): Output | undefined {
       const actor = s.actors[first];
       if (!actor) {
         write(1, -1);
-        write(2, 2);
+        if (args.length > 2) write(2, 2);
         return;
       }
       if (![0, 1, 9, 10, 11, 12, 13].includes(actor.kind)) {
         write(1, 0);
-        write(2, 0);
+        if (args.length > 2) write(2, 0);
         return;
       }
       const h = required(hero),
@@ -245,14 +245,14 @@ function command(s: EventState, call: Call, hero?: Hero): Output | undefined {
       if (slot < 0) {
         if (!npc) return;
         write(1, kind);
-        write(2, actor.object === 0xce ? 0 : 2);
+        if (args.length > 2) write(2, actor.object === 0xce ? 0 : 2);
         return;
       }
       const member = h.party(slot);
       if (!npc && member.npcKind) kind = member.npcKind + 7;
       else if (!npc && actor.object > 0 && actor.object < 4) kind = 14;
       write(1, kind);
-      write(2, !member.stat("hp") && (npc || member.status.has(0)));
+      if (args.length > 2) write(2, !member.stat("hp") && (npc || member.status.has(0)));
       if (args.length > 3) write(3, npc ? -1 : actor.object);
       return;
     }
