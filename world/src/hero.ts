@@ -115,6 +115,12 @@ export class Member {
   get appearance() {
     return this.bytes(0x160, 0x1c);
   }
+  get sex() {
+    return this.view.getUint8(0x174) & 1;
+  }
+  set sex(value: number) {
+    this.view.setUint8(0x174, packed(this.view.getUint8(0x174), 0, 1, value));
+  }
   get equipment() {
     return new Int16Array(this.view.buffer, this.view.byteOffset + 0x160, 10);
   }
@@ -301,6 +307,12 @@ export class Hero {
   }
   set itemCount(value: number) {
     this.view.setUint32(0x3eac, packed(this.view.getUint32(0x3eac, true), 9, 511, value), true);
+  }
+  get wardrobeCount() {
+    return (this.view.getUint32(0x3eac, true) >>> 18) & 2047;
+  }
+  set wardrobeCount(n: number) {
+    this.view.setUint32(0x3eac, packed(this.view.getUint32(0x3eac, true), 18, 2047, n), true);
   }
   get dayTimer() {
     return this.view.getFloat32(32, true);
