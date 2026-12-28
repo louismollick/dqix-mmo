@@ -202,3 +202,26 @@ export function instruction(file: DataView, s: Machine): Call | "wait" | "return
       throw Error(`Unsupported script opcode ${op}`);
   }
 }
+
+// Battle programs initialize globals before dispatching the numbered quest.
+// Native selection and settlement belong to battle. These entries never suspend.
+export function battleQuests(program: (index: number) => DataView): import("./battle/quests.ts").QuestScript {
+  return (quest, call) => {
+    const file = program(Math.floor(quest / 50) + 1);
+    const state: Machine = { frames: [], globals: [] };
+    for (const entry of [-1, quest]) {
+      enter(file, state, entry);
+      for (let budget = 10000; state.frames.length; budget--) {
+        if (!budget) throw Error(`Quest ${quest} did not return`);
+        const step = instruction(file, state);
+        if (step === "wait") throw Error(`Unexpected wait in quest ${quest}`);
+        if (!step || step === "return") continue;
+        const refs = step.args.filter((arg) => arg.tag === 3);
+        const result = call(step.id, step.args.filter((arg) => arg.tag !== 3).map(numberOf));
+        if (refs.length !== Number(result !== undefined))
+          throw Error(`Unexpected output of quest command ${step.id}`);
+        if (result !== undefined) writeRef(state, required(refs[0]), integer(result));
+      }
+    }
+  };
+}

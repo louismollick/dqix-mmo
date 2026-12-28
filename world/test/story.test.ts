@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { credit } from "../src/battle/quests.ts";
+import type { Round } from "../src/battle/record.ts";
 import type { Choice } from "../src/dialogue.ts";
 import { leaveEvent, startEvent, updateEvent } from "../src/event.ts";
 import { Hero, slotSize } from "../src/hero.ts";
+import { battleQuests } from "../src/script.ts";
 import { type Action, act, type Scene, type StoryData, triggers } from "../src/story.ts";
 
 const dir = process.env.DQIX_STORY_TRIAL;
@@ -188,6 +191,47 @@ describe.skipIf(!dir)("story comparison", () => {
       }
       expect(kinds.size).toBe(85);
     }
+  });
+  test("a gesture in its trigger area completes the objective after the scene", () => {
+    const run: { sequence: number[]; area: number; trickOrder: number[]; trace: Step["trace"] } = JSON.parse(
+      read("objectives.json").toString(),
+    );
+    const { hero } = input("trick-input"),
+      expected = input("trick-output").hero;
+    const story = {
+      rows: triggers(data("trick")),
+      quests: data("orders"),
+      controls: controls(),
+      trickOrder: Int16Array.from(run.trickOrder),
+      talk: () => {
+        throw Error("Unexpected conversation");
+      },
+    };
+    const field = { type: "field" } as const;
+    const gesture = { type: "gesture", sequence: run.sequence, area: run.area } as const;
+    expect(act(hero, story, field, { ...gesture, sequence: [] }, now).scene).toEqual(field);
+    const start = act(hero, story, field, gesture, now);
+    if (start.scene.type !== "event") throw Error("No gesture event");
+    const result = act(hero, story, start.scene, { type: "finish", event: start.scene.id }, now);
+    expect(trace([start, result])).toEqual(run.trace);
+    expect(hero.questState).toEqual(expected.questState);
+    expect(hero.questRecords).toEqual(expected.questRecords);
+    expect(hero.acceptedQuests.bytes).toEqual(expected.acceptedQuests.bytes);
+    expect(hero.flags.bytes).toEqual(expected.flags.bytes);
+  });
+  test("a battle objective one short reaches the cap and emits the quest message once", () => {
+    const { hero } = input("nonlethal-input"),
+      expected = input("nonlethal-output").hero;
+    const round: Round = JSON.parse(read("round.json").toString());
+    const run: { questCounters: number[] } = JSON.parse(read("objectives.json").toString());
+    const program = battleQuests(() => data("objective"));
+    const before = Hero.read(hero.seal());
+    expect(credit(hero, round, program).map((event) => event.kind)).toEqual(["questMessage", "questReady"]);
+    expect(hero.questState).toEqual(expected.questState);
+    expect(credit(Hero.read(hero.seal()), round, program)).toEqual([]);
+    // A second encounter has different counters and the same cap.
+    credit(before, { ...round, questCounters: run.questCounters }, program);
+    expect(before.questState).toEqual(expected.questState);
   });
   test("dialogue choices, exchange, inventory limits and unmasked cards", () => {
     const routes: {
