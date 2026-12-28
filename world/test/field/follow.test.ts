@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { companion, follow } from "../../src/field/follow.ts";
+import { companion, follow, followClimb } from "../../src/field/follow.ts";
 import { program, ready, state } from "../kit/reference.ts";
 
 const saves = process.env.DQIX_PARTY_SAVES;
@@ -14,6 +14,8 @@ test.skipIf(!saves || !process.env.DQIX_ROM)(
     const g = c.game as typeof c.game & {
       FollowPartyMember_020391ac(p: number): void;
       ResetFollowTrail_02039d24(p: number): void;
+      _ZNK9GameState12GetTickCountEv(state: number): number;
+      _ZNK8Object3D17GetInheritedAlphaEv(object: number): number;
     };
     const { view: v, memory: m } = c,
       w = (p: number) => v.getInt32(p, true),
@@ -64,6 +66,49 @@ test.skipIf(!saves || !process.env.DQIX_ROM)(
         ]);
         if (i % 57 === 0) member = JSON.parse(JSON.stringify(member));
       }
+      const ticks = g._ZNK9GameState12GetTickCountEv(state);
+      m[a + 0x26c] = 1;
+      for (let tick = 0; tick < 40; tick++) {
+        const phase = tick < 5 ? "mount" : tick < 30 ? "climb" : tick < 35 ? "over" : "walk";
+        m[a + 0x26d] = { mount: 1, climb: 2, over: 4, walk: 5 }[phase];
+        leader.y += 245;
+        v.setInt32(a + 72, leader.y, true);
+        const { pose } = member;
+        pose.x = leader.x;
+        pose.z = leader.z - 4095 - (tick % 3);
+        v.setInt32(b + 68, pose.x, true);
+        v.setInt32(b + 72, pose.y, true);
+        v.setInt32(b + 76, pose.z, true);
+        g.FollowPartyMember_020391ac(b);
+        followClimb(member, leader, phase, ticks);
+        expect([
+          pose.x,
+          pose.y,
+          pose.z,
+          pose.target,
+          +pose.moving,
+          member.limit,
+          member.fade,
+          member.alpha,
+          member.newest,
+          member.next,
+          +!!member.trail.length,
+        ]).toEqual([
+          w(b + 68),
+          w(b + 72),
+          w(b + 76),
+          h(b + 0xae),
+          v.getUint8(b + 0xbe),
+          h(b + 0xb4),
+          w(b + 0x268),
+          g._ZNK8Object3D17GetInheritedAlphaEv(b),
+          v.getUint8(b + 0x1cb),
+          v.getUint8(b + 0x1cc),
+          v.getUint8(b + 0x1cd),
+        ]);
+        member = JSON.parse(JSON.stringify(member));
+      }
+      m[a + 0x26c] = 0;
     }
   },
   30000,

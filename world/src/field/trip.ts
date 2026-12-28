@@ -10,7 +10,7 @@ import type { Scene } from "../story.ts";
 import { collision, ledges, pieces } from "./collision.ts";
 import { type Doors, doorPrompt, isOpen, openDoor } from "./doors.ts";
 import { readEncounters } from "./encounters.ts";
-import { type Companion, companion, walkCompanion } from "./follow.ts";
+import { approachLadder, type Companion, companion, walkCompanion } from "./follow.ts";
 import { type GatherClock, gather, gathering, tickSpots } from "./gather.ts";
 import { idle, person } from "./idle.ts";
 import { beginClimb, type ClimbDirection, type Climbing, ladder, ladderClips, stepClimb } from "./ladder.ts";
@@ -221,6 +221,8 @@ export function walk(
       frame.ms,
       frame.ticks,
     );
+    for (const member of trip.companions)
+      approachLadder(member, leader, trip.ladder.active.step.phase, frame.ticks, geom);
     if (result) {
       trip.ladder.active = null;
       if (result.kind === "travel") {
@@ -233,6 +235,7 @@ export function walk(
   const route = ladder(room.layout, leader, yaw, trip.ladder);
   if (route) {
     trip.ladder.active = beginClimb(route, leader);
+    for (const member of trip.companions) approachLadder(member, leader, "mount", frame.ticks, geom);
     return events;
   }
   const talk = talkTarget(trip.people, leader);

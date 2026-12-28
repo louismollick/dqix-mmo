@@ -1,11 +1,12 @@
-import { angle, type Point } from "@dqix/rom/contact";
+import { angle, type Point, Q } from "@dqix/rom/contact";
 import { advance, land, type Pose, type Terrain } from "@dqix/rom/walk";
+import type { Climbing } from "./ladder.ts";
 import { reduce } from "./map.ts";
 
 type Footprint = Pick<Point, "x" | "z">;
 const distance = (a: Footprint, b: Footprint) => Math.round(Math.hypot(a.x - b.x, a.z - b.z));
 export function companion(pose: Pose) {
-  return { pose: { ...pose }, limit: 393, newest: 0, next: 0, trail: [] as Footprint[] };
+  return { pose: { ...pose }, limit: 393, fade: 0, alpha: 31, newest: 0, next: 0, trail: [] as Footprint[] };
 }
 export type Companion = ReturnType<typeof companion>;
 
@@ -44,4 +45,43 @@ export function walkCompanion(member: Companion, ahead: Pose, ground: Terrain, d
   member.pose = advance(before, member.limit, 204, 3216);
   follow(member, ahead, deadPair, false, !!before.fall);
   member.pose = land(before, member.pose, ground, [], false);
+}
+
+// All followers target the leader directly while fading, then start a
+// new trail together at the landing, even if they had not caught up.
+export function followClimb(
+  member: Companion,
+  leader: Pose,
+  phase: Climbing["step"]["phase"],
+  ticks: number,
+) {
+  const { pose } = member;
+  if (phase === "travel") return;
+  if (phase === "mount" || phase === "climb") {
+    pose.target = reduce(angle(leader.x - pose.x, leader.z - pose.z));
+    pose.moving = distance(pose, leader) >= Q;
+    if (pose.moving) member.limit = 393;
+    member.alpha = 31 - member.fade;
+    member.fade = Math.min(31, member.fade + Math.trunc(1.5 * ticks));
+    return;
+  }
+  member.fade = member.newest = member.next = member.trail.length = 0;
+  member.alpha = 31;
+  pose.x = leader.x;
+  pose.y = leader.y;
+  pose.z = leader.z;
+  pose.moving = false;
+}
+
+export function approachLadder(
+  member: Companion,
+  leader: Pose,
+  phase: Climbing["step"]["phase"],
+  ticks: number,
+  geom: Terrain,
+) {
+  const before = member.pose;
+  member.pose = advance(before, member.limit, 204, 1608 * ticks);
+  followClimb(member, leader, phase, ticks);
+  if (phase === "mount" || phase === "climb") member.pose = land(before, member.pose, geom, [], false);
 }
