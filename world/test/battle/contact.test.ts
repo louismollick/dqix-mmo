@@ -108,10 +108,10 @@ if (dir) {
       let fight = start(lib, [h], result, p.attach);
       expect(p.draws).toEqual(expected.setup);
       if (c.name === "count") {
-        const escape = flee(lib, fight, p.attach);
-        expect(escape.result?.outcome).toBe("escaped");
+        const attempt = flee(lib, fight, p.attach);
+        expect(attempt.result?.outcome).toBe("escaped");
         const original = Hero.read(read(`${dir}/escape.sav`).subarray(slotSize));
-        const [returned] = settle(lib, escape, [h], () => {}).participants;
+        const [returned] = settle(lib, attempt, [h], () => {}).participants;
         // Lifetime and current chapter each track attempts and successes.
         for (const [at, size] of [
           [0x34, 8],
@@ -152,6 +152,13 @@ if (dir) {
       if (c.name === "count") {
         const original = Hero.read(read(`${dir}/count-end.sav`).subarray(slotSize));
         expect(end.participants[0]?.hero.questState).toEqual(original.questState);
+        // A separate reference run set the inspection flag on the same
+        // tally just before the original updated the monster list.
+        const marked = Hero.read(read(`${dir}/mark.sav`).subarray(slotSize));
+        const defeated = fight.round.defeated.map((d) => ({ ...d, flags: 1 }));
+        const inspected = settle(lib, { ...fight, round: { ...fight.round, defeated } }, [h], script);
+        expect(inspected.participants[0]?.hero.monsters).toEqual(marked.monsters);
+        expect(marked.monsters).not.toEqual(original.monsters);
         // Only one enemy was defeated. The other fled.
         const kill = fight.round.kills.find((k) => !(k.flags & 0x36));
         if (!kill) throw Error("Expected a qualifying kill");
