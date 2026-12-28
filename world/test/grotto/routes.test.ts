@@ -4,6 +4,12 @@ import { join } from "node:path";
 import { angle } from "@dqix/rom/contact";
 import { Rom } from "@dqix/rom/rom";
 import { type Pose, step, terrain } from "@dqix/rom/walk";
+import { mapKey } from "@dqix/wire/collection";
+import { openDatabase } from "../../../server/src/accounts.ts";
+import { recordProgress } from "../../../server/src/collection.ts";
+import { advance, choose, resolve, start as startBattle, wait } from "../../src/battle/battle.ts";
+import { rules } from "../../src/battle/tables.ts";
+import { required } from "../../src/battle/types.ts";
 import { generation, type Reward } from "../../src/grotto/generate.ts";
 import {
   atEntrance,
@@ -25,6 +31,7 @@ import {
   blockers,
   clear,
   enter,
+  finishBoss,
   leave,
   openChest,
   reveal,
@@ -400,5 +407,168 @@ if (dir) {
     }
     expect(environments.size).toBe(5);
     expect(steps).toBeGreaterThan(5000);
+  });
+  test("settle a complete regular and legacy fight, including both experience choices", () => {
+    const table = rules(
+      rom,
+      code,
+      JSON.parse(read(new URL("../../build/rules.json", import.meta.url), "utf8")),
+    );
+    for (const legacy of [false, true]) {
+      const h = importCard(read(join(dir, "party.sav"))).hero;
+      for (let i = 0; i < h.order.length; i++) h.party(i).tactic = 5;
+      const index = count(h);
+      award(
+        lib,
+        h,
+        20n,
+        legacy ? { kind: "legacy", id: 2, level: 1 } : { kind: "regular", quality: 2, seed: 44 },
+      );
+      follow(h, index);
+      const e = lib.entrance(readMap(h, index).location);
+      find(lib, h, e.map, e.point);
+      let trip = enter(lib, h, e.map, e.point, 0, 9);
+      while (trip.area.kind === "floor") {
+        const next = stairs(lib, h, trip.visit, "down", 0, 10);
+        if (!next.visit) throw Error("Left on descent");
+        trip = next;
+      }
+      const { monster, boss } = trip.area;
+      h.map = trip.area.place.id;
+      const seeds = { public: "1234567", battle: "abcdef", field: 2032183 };
+      let b = startBattle(table, [h], {
+        script: 1,
+        lead: monster,
+        boss,
+        groups: [{ monster, count: 1 }],
+        surprise: 0,
+        seeds,
+      });
+      for (let i = 0; i < 100 && !b.result; i++) {
+        const prompt = wait(b);
+        if (prompt.kind === "choose")
+          for (const member of prompt.members) b = choose(b, 0, { member, kind: "attack", target: 192 });
+        b = resolve(table, b);
+        while (wait(b).kind === "action") b = advance(b);
+        b = JSON.parse(JSON.stringify(b));
+      }
+      expect(b.result?.outcome).toBe("victory");
+      const before = h.seal();
+      for (const offer of legacy ? [true, false] : [false]) {
+        const { result, completion, visit } = finishBoss(
+          lib,
+          table,
+          h,
+          trip.visit,
+          b,
+          () => {},
+          offer,
+          23456n,
+        );
+        const { hero, events } = required(result.participants[0]);
+        expect(events.some((e) => e.kind === "experience")).toBe(!offer);
+        expect(readMap(hero, index).state).toBe("cleared");
+        if (legacy)
+          expect(readMap(hero, index)).toMatchObject({
+            level: offer ? 2 : 1,
+            turns: offer ? 0 : b.round.turns,
+          });
+        else expect(completion.reward?.kind).toBe("receivedMap");
+        expect(room(lib, Hero.read(hero.seal()), visit, 0)).toMatchObject({ defeated: true });
+        expect(() => finishBoss(lib, table, hero, visit, b, () => {}, offer, 23456n)).toThrow();
+        expect(h.seal()).toEqual(before);
+      }
+    }
+  });
+  test("zone exits, arrival positions and facing on both stair directions", () => {
+    const exits: [number, number, number[], number][] = JSON.parse(input("exits"));
+    expect(exits.length).toBe(1492);
+    let i = 0;
+    for (let seed = 1; seed <= 48; seed++) {
+      const h = fresh();
+      let result: ReturnType<typeof stairs> = start(h, { kind: "regular", quality: 221, seed });
+      let down = true;
+      while (result.visit) {
+        const { visit, area, point, yaw } = result;
+        if (area.kind === "boss") down = false;
+        result = stairs(lib, h, visit, down ? "down" : "up", 0, i);
+        expect([
+          seed,
+          area.place.id,
+          [point.x, point.y, point.z, yaw],
+          result.visit ? result.area.place.id : result.map,
+        ]).toEqual(required(exits[i++]));
+      }
+    }
+    expect(i).toBe(exits.length);
+  });
+  test("registry matches the save observer across copies, namesakes, duplicate clears and location changes", () => {
+    const db = openDatabase(":memory:");
+    const registry: Registry = {};
+    const observe = (id: string, h: Hero) => {
+      const card = new Uint8Array(65536);
+      card.set(h.seal(), h.quick ? 32768 : 0);
+      const expected = recordProgress(db, id, card).firsts.map(({ map, hero, name, discovery, clear }) => ({
+        key: mapKey(map),
+        owner: { id: hero, name },
+        discovery,
+        clear,
+      }));
+      expect(register(registry, id, h)).toEqual(expected);
+      const rows = db
+        .query<{ key: string; found: string | null; owner: string | null }, []>(
+          "SELECT key,found,owner FROM maps",
+        )
+        .all();
+      expect(rows.length).toBe(Object.keys(registry).length);
+      for (const row of rows) {
+        const entry = required(registry[row.key]);
+        expect(entry.found).toBe(row.found);
+        expect(entry.discoverer?.id ?? null).toBe(row.owner);
+        const clears = db
+          .query<{ id: string; name: string }, [string]>(
+            "SELECT hero AS id,name FROM clears WHERE key=? ORDER BY rowid",
+          )
+          .all(row.key);
+        expect(entry.clears).toEqual(clears);
+      }
+    };
+    try {
+      db.exec("INSERT INTO heroes(id,updated) VALUES ('a',0),('b',0)");
+      const a = fresh(),
+        b = fresh();
+      for (const [i, request] of (
+        [
+          { kind: "regular", seed: 638, quality: 152 },
+          { kind: "legacy", id: 9, level: 15 },
+        ] as const
+      ).entries()) {
+        award(lib, a, 511n, request);
+        observe("a", a);
+        follow(a, i);
+        const e = lib.entrance(readMap(a, i).location);
+        find(lib, a, e.map, e.point);
+        observe("a", a);
+        const { visit } = enter(lib, a, e.map, e.point, 0, 9);
+        visit.number = request.kind === "regular" ? lib.regular(request.seed, request.quality).floors + 1 : 1;
+        clear(lib, a, visit, victory, 119n);
+        share(a, i, b);
+        observe("b", b);
+        follow(b, i);
+        find(lib, b, e.map, e.point);
+        const other = enter(lib, b, e.map, e.point, 0, 9);
+        other.visit.number = visit.number;
+        clear(lib, b, other.visit, victory, 119n);
+        observe("b", b);
+        observe("a", a);
+        observe("a", a);
+      }
+      award(lib, b, 446677n, { kind: "regular", seed: 638, quality: 152 });
+      expect(readMap(b, 2).location).not.toBe(readMap(b, 0).location);
+      observe("b", b);
+      expect(Object.keys(registry)).toHaveLength(2);
+    } finally {
+      db.close();
+    }
   });
 }

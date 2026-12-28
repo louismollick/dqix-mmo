@@ -1,7 +1,11 @@
 import { angle, div, mul, type Point } from "@dqix/rom/contact";
 import { type Blocker, type Pose, step, type Terrain } from "@dqix/rom/walk";
 import { mapKey } from "@dqix/wire/collection";
+import type { Battle } from "../battle/battle.ts";
 import type { Boss } from "../battle/grotto.ts";
+import type { QuestScript } from "../battle/quests.ts";
+import { settle } from "../battle/rewards.ts";
+import type { Rules } from "../battle/tables.ts";
 import { required } from "../battle/types.ts";
 import { receive } from "../field/loot.ts";
 import type { Place } from "../field/map.ts";
@@ -117,7 +121,9 @@ function arrive(lib: Generation, hero: Hero, visit: Visit, time: number, descend
   if (area.kind === "boss") return { visit, area, point: { x: 0, y: 0, z: 0xc000 }, yaw: 0x323d };
   const stair = descending ? area.floor.up : area.floor.down;
   const { x, z, yaw } = stair,
-    point = { ...stair.point };
+    // Ground lookup with no object ignores generated tiles. Raised
+    // stair models still start the arriving Hero at zero height.
+    point = { ...stair.point, y: 0 };
   explored(hero, visit.number).set(x + 16 * z);
   if (yaw === 0x3243) point.z -= 0x1800;
   else if (yaw === 0x1921) point.x += 0x1800;
@@ -257,4 +263,42 @@ export function clear(lib: Generation, hero: Hero, visit: Visit, victory: Victor
           level,
         );
   return { kind: "cleared" as const, level, best, offerExperience, reward };
+}
+
+// Settle on the same copy as the battle services. The Hero and visit supplied
+// by the caller stay unchanged on a rejected choice or quest failure.
+export function finishBoss(
+  lib: Generation,
+  rules: Rules,
+  hero: Hero,
+  visit: Visit,
+  battle: Battle,
+  run: QuestScript,
+  offerExperience: boolean,
+  cycles: bigint,
+) {
+  const area = room(lib, hero, visit, hero.dayTimer);
+  const boss = battle.encounter.boss;
+  if (
+    area.kind !== "boss" ||
+    area.defeated ||
+    !boss ||
+    boss.kind !== area.boss.kind ||
+    boss.id !== area.boss.id ||
+    (boss.kind === "legacy" && area.boss.kind === "legacy" && boss.level !== area.boss.level) ||
+    battle.result?.outcome !== "victory" ||
+    !battle.round.defeated.some((d) => d.monster === area.monster)
+  )
+    throw Error("Wrong grotto victory");
+  const result = settle(rules, battle, [hero], run, offerExperience);
+  const host = required(result.participants[0]),
+    next = { ...visit };
+  const completion = clear(
+    lib,
+    host.hero,
+    next,
+    { turns: battle.result.turns, discovered: result.discovered, map: result.map, offerExperience },
+    cycles,
+  );
+  return { result, visit: next, completion };
 }

@@ -120,7 +120,13 @@ export function find(lib: Generation, hero: Hero, map: number, point: Point) {
 }
 
 type Owner = { id: string; name: string };
-type Entry = { map: TreasureMap; fresh: string[]; discoverer: Owner | null; clears: Owner[] };
+type Entry = {
+  map: TreasureMap;
+  found: string | null;
+  fresh: string[];
+  discoverer: Owner | null;
+  clears: Owner[];
+};
 export type Registry = Record<string, Entry>;
 export function register(registry: Registry, id: string, hero: Hero) {
   const name = text(protagonist(hero).nameGlyphs);
@@ -130,8 +136,9 @@ export function register(registry: Registry, id: string, hero: Hero) {
   const maps = Array.from({ length: count(hero) }, (_, i) => readMap(hero, i));
   for (const map of maps) {
     const key = mapKey(map);
-    registry[key] ??= { map, fresh: [], discoverer: null, clears: [] };
+    registry[key] ??= { map, found: null, fresh: [], discoverer: null, clears: [] };
     const entry = registry[key];
+    entry.found ??= map.discoveredBy;
     const discovery =
       map.kind === "regular" &&
       map.state !== "undiscovered" &&
