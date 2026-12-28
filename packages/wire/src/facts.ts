@@ -83,11 +83,13 @@ export type FieldActor = Point & {
     start: number;
     speed: number;
     gesture?: number;
+    phase?: "enter" | "loop" | "exit";
+    rate?: number;
   };
   body:
     | { kind: "hero" | "companion" | "guest" | "visitor" | "ghost"; look: Look }
-    | { kind: "npc"; style: string }
-    | { kind: "monster"; species: number; variant?: number }
+    | { kind: "npc"; style: string; scale?: number }
+    | { kind: "monster"; species: number; variant?: number; scale: number }
     | { kind: "ride" | "object"; model: number };
 };
 
@@ -104,33 +106,36 @@ export type Field = {
   place: {
     id: number;
     map: string;
+    minimap: string;
     entry?: number;
     weather?: number;
     // Only disclosed cells. The browser never derives unexplored contents from a seed.
     floor?: {
-      instance: string;
+      instance?: string;
       level: number;
       environment: number;
       cells: { index: number; variant: number; rotation: number }[];
-      stairs: { up?: Point; down?: Point };
-      revealed: number[];
+      stairs: (Point & { up: boolean; group: number; yaw: number })[];
+      revealed: { index: number; variant: number }[];
     };
     time: number;
     props: Placement[];
     chests: (Point & { id: number; yaw: number; lid: number; blue: boolean; closed: boolean })[];
   };
+  ship?: Point & { yaw: number; scale: number; aboard: boolean };
   actors: FieldActor[];
   leader: string;
   travel?: number;
   /** Authoritative control yaw, independent of the browser camera. */
   steering: number;
-  prompt?: { kind: number; target: string };
+  prompt?: { kind: number; icon: number; target: string };
   contacts?: {
     pieces: Piece[];
     pose: Pose;
     blockers: Blocker[];
     accepted: number;
     step: boolean;
+    paused: boolean;
   };
 };
 

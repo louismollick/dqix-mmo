@@ -2,7 +2,7 @@ import { mul, normalize, type Point, Q } from "@dqix/rom/contact";
 import { type Rom, view } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
 import { MODEL_CONFIG, NPC_PIECE, SPRITE } from "@dqix/wire/commands";
-import type { Field, FieldActor } from "@dqix/wire/field";
+import type { Field, FieldActor } from "@dqix/wire/facts";
 import { PALETTES } from "@dqix/wire/ghost";
 import { MODEL } from "@dqix/wire/model";
 import type { ModelDraw } from "@dqix/wire/model/drawing";
@@ -82,6 +82,14 @@ function camera(leader: FieldActor, steering: number, orbit: number, map: FieldM
     0xbfff0000,
   ];
   return { config, right, up, front, eye };
+}
+
+function outfitAction({ kind, phase, gesture }: FieldActor["activity"]) {
+  if (kind === "gesture" && gesture !== undefined) return gesture;
+  if (kind === "climb")
+    return phase === "enter" ? "hasigo_in" : phase === "exit" ? "hasigo_out" : "hasigo_loop";
+  if (kind === "run" || kind === "walk") return kind;
+  return "stand";
 }
 
 const unit = { x: Q, y: Q, z: Q };
@@ -184,8 +192,13 @@ export class FieldView {
       for (const i of [27, 28, 29, 30]) if (!map.models.has(`chest${i}`)) map.embedded(`chest${i}`, icon(i));
     const ship = field.ship && this.#models?.object("s201");
     const creatures = actors.flatMap((a) => {
-      if (a.body.kind !== "monster") return [];
-      const model = this.#models?.monster(a.body.species);
+      const model =
+        a.body.kind === "monster"
+          ? this.#models?.monster(a.body.species)
+          : a.body.kind === "npc" && a.body.scale !== undefined
+            ? this.#models?.object(a.body.style)
+            : undefined;
+      if (!("scale" in a.body) || a.body.scale === undefined) return [];
       return model ? [{ a, model, scale: a.body.scale }] : [];
     });
     const textures = map.textures.slice();
@@ -277,8 +290,8 @@ export class FieldView {
         draw(map.models.get(`${stair.group}/0`), 0, 8);
       }
       for (const tile of floor.cells) {
-        root({ x: (tile.index & 15) * 0x8000, y: 0, z: (tile.index >> 4) * 0x8000 }, tile.yaw);
-        draw(map.models.get(`${tile.group}/0`), 0, 8);
+        root({ x: (tile.index & 15) * 0x8000, y: 0, z: (tile.index >> 4) * 0x8000 }, tile.rotation);
+        draw(map.models.get(`${tile.variant}/0`), 0, 8);
       }
     }
     for (const prop of place.props) {
@@ -299,7 +312,7 @@ export class FieldView {
         bytes,
       });
     for (const a of actors) {
-      if (a.body.kind !== "npc") continue;
+      if (a.body.kind !== "npc" || a.body.scale !== undefined) continue;
       const { style } = a.body;
       const path = `data/ani/${style}.spr`;
       if (!this.rom.paths.has(path)) continue;
@@ -391,21 +404,15 @@ export class FieldView {
       draw(ship.body, 0, 0);
       if (field.ship.aboard) hero[1] = words.length;
     }
-    for (const a of actors) {
+    // Place non-party roots before the local party. Walking interpolates
+    // adjacent party parts together even when another visitor overlaps.
+    const dressOrder = actors.toSorted(
+      (a, b) => Number(a.body.kind === "companion") - Number(b.body.kind === "companion"),
+    );
+    for (const a of dressOrder) {
       if (!("look" in a.body) || field.ship?.aboard) continue;
       const { look } = a.body;
-      const action =
-        a.activity.kind === "climb"
-          ? a.activity.phase === "enter"
-            ? "hasigo_in"
-            : a.activity.phase === "exit"
-              ? "hasigo_out"
-              : "hasigo_loop"
-          : a.activity.kind === "run"
-            ? "run"
-            : a.activity.kind === "walk"
-              ? "walk"
-              : "stand";
+      const action = outfitAction(a.activity);
       const key = JSON.stringify([look, action, image, palette]);
       let rig = this.#rigs.get(key);
       if (!rig) {
@@ -540,33 +547,7 @@ export class FieldView {
     };
     if (field.contacts) overlay(45, 212, 40, -Q);
     const minimap = this.#minimap.show(place, leader);
-    const contact = field.contacts;
-    let walk: Walk | undefined;
-    if (contact) {
-      const { pose, step, accepted, blockers, pieces, paused } = contact;
-      walk = {
-        blockers,
-        pieces,
-        camera: steering,
-        scale: minimap?.scale ?? 0,
-        companions: actors.flatMap((a) => {
-          const at = roots.get(a.id);
-          return a.body.kind === "companion" && at !== undefined ? [at] : [];
-        }),
-        pose: [
-          pose.x,
-          pose.y,
-          pose.z,
-          pose.yaw,
-          pose.target,
-          pose.speed,
-          Number(pose.moving),
-          Number(step),
-          accepted,
-        ],
-        ...(paused && { paused: true }),
-      };
-    }
+    const walk = fieldWalk(field, roots, minimap?.scale ?? 0);
     const prompt = field.prompt;
     if (prompt) {
       const target = actors.find((a) => a.id === prompt.target),
@@ -593,4 +574,40 @@ export class FieldView {
       name: this.#names.get(place.id) ?? "",
     };
   }
+}
+
+// Contacts acknowledge input one tick before the next picture. The client
+// can refresh them on that tick without rebuilding any model or sprite.
+export function fieldWalk(
+  field: Field,
+  roots: ReadonlyMap<string, number>,
+  scale: number,
+  prompt?: Walk["prompt"],
+): Walk | undefined {
+  const contact = field.contacts;
+  if (!contact) return;
+  const { pose, step, accepted, blockers, pieces, paused } = contact;
+  return {
+    blockers,
+    pieces,
+    camera: field.steering,
+    scale,
+    companions: field.actors.flatMap((a) => {
+      const at = roots.get(a.id);
+      return a.body.kind === "companion" && at !== undefined ? [at] : [];
+    }),
+    pose: [
+      pose.x,
+      pose.y,
+      pose.z,
+      pose.yaw,
+      pose.target,
+      pose.speed,
+      Number(pose.moving),
+      Number(step),
+      accepted,
+    ],
+    ...(paused && { paused: true }),
+    ...(prompt && { prompt }),
+  };
 }

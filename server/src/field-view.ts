@@ -1,9 +1,9 @@
 import { latin1 } from "@dqix/rom/rom";
 import { type Blocker, STEP } from "@dqix/rom/walk";
 import type { Look } from "@dqix/wire/appearance";
-import type { Field, FieldActor, Placement } from "@dqix/wire/field";
+import type { Field, FieldActor, Placement } from "@dqix/wire/facts";
 import { slots } from "@dqix/wire/menu";
-import { slots as indices, lookOf } from "./appearance.ts";
+import { appearanceAt, slots as indices } from "./appearance.ts";
 import type { Console } from "./console.ts";
 import { nearestBy } from "./ghost.ts";
 import { heroSlot, readVitals } from "./vitals.ts";
@@ -13,6 +13,28 @@ const zone = 0x020fb3f0,
   state = 0x020f33d8,
   order = 0x020f8af5;
 const valid = (at: number, n: number) => at >= 0x02000000 && at + n <= 0x02400000;
+
+function outfit(view: DataView, at: number, colour: number): Look {
+  const worn: Look["worn"] = {};
+  for (const k of slots) {
+    const item = view.getInt16(at + 2 * indices[k], true);
+    if (item >= 0) worn[k] = item;
+  }
+  return { ...appearanceAt(view, at, colour), worn };
+}
+
+// The inn holds a compact appearance beside the guest's private card.
+// Only resolve the occupied slot that the zone actually spawned.
+function innVisitor(c: Console, npc: number) {
+  const book = c.guestbook;
+  if (!book || npc < 1 || npc > 63) return;
+  for (let i = 0; i < 30; i++) {
+    const p = book + i * 0xe8;
+    if ((c.view.getUint8(p + 15) & 63) === npc && c.view.getUint32(p + 16, true) & 3) {
+      return outfit(c.view, p + 0x1a, c.view.getUint8(p + 0x4f));
+    }
+  }
+}
 
 function partyActor(c: Console, tick: number, id: number, slot: number, n: number): FieldActor | undefined {
   const { view } = c;
@@ -31,11 +53,9 @@ function partyActor(c: Console, tick: number, id: number, slot: number, n: numbe
     return;
   const member = w(p + 0x150);
   if (!valid(member, 0x56b)) return;
-  const worn: Look["worn"] = {};
-  for (const k of slots) {
-    const item = h(member + 0x488 + 2 * indices[k]);
-    if (item >= 0) worn[k] = item;
-  }
+  const gestureIndex = b(p + 0x17d);
+  const gesture =
+    view.getInt8(p + 0x17c) > 0 && gestureIndex < 4 ? view.getInt8(p + 0x178 + gestureIndex) : -1;
   const move = b(p + 24);
   const phase = (["enter", "loop", "exit"] as const)[move - 3];
   const kind = move === 0 ? "idle" : move === 1 ? "run" : move === 2 ? "walk" : phase ? "climb" : "script";
@@ -51,9 +71,10 @@ function partyActor(c: Console, tick: number, id: number, slot: number, n: numbe
     z: w(p + 76),
     yaw: w(p + 84),
     height: w(p + 104),
-    body: { kind: n === slot ? "hero" : "companion", look: { ...lookOf(c, member), worn } },
+    body: { kind: n === slot ? "hero" : "companion", look: outfit(view, member + 0x488, b(member + 0x56a)) },
     activity: {
-      kind,
+      kind: gesture >= 0 ? "gesture" : kind,
+      ...(gesture >= 0 && { gesture }),
       ...(phase && { phase }),
       rate,
       start: step > 0 ? tick - w(p + 28) / step : tick,
@@ -64,7 +85,12 @@ function partyActor(c: Console, tick: number, id: number, slot: number, n: numbe
 
 // Read only the active viewer's zone and roster after a committed field step.
 // A missing or partially loaded object cannot disclose its previous occupant.
-export function readField(c: Console, tick: number, accepted: number): Field | undefined {
+export function readField(
+  c: Console,
+  tick: number,
+  accepted: number,
+  visitSeats?: ReadonlySet<number>,
+): Field | undefined {
   const { view, memory } = c;
   const w = (p: number) => view.getInt32(p, true),
     h = (p: number) => view.getInt16(p, true),
@@ -95,7 +121,11 @@ export function readField(c: Console, tick: number, accepted: number): Field | u
     const n = b(order + i);
     if (n >= 4) continue;
     const actor = partyActor(c, tick, id, slot, n);
-    if (actor) actors.push(actor);
+    if (actor) {
+      if (n !== slot && visitSeats?.has(n) && "look" in actor.body)
+        actor.body = { kind: "guest", look: actor.body.look };
+      actors.push(actor);
+    }
   }
   if (!actors.some((a) => a.id === leader)) return;
   const props: Placement[] = [];
@@ -138,7 +168,7 @@ export function readField(c: Console, tick: number, accepted: number): Field | u
       const tile = tiles + i * 72,
         group = w(tile);
       if (!valid(group, 72) || !valid(w(group + 68), 4) || h(w(group + 68) + 2) & 4) continue;
-      floor.cells.push({ index: i, group: w(group), yaw: w(tile + 56) });
+      floor.cells.push({ index: i, variant: w(group), rotation: w(tile + 56) });
     }
     let g = w(zone + 0x41c);
     for (let i = 0; i < 6 && valid(g, 88); i++, g = w(g + 84)) {
@@ -194,14 +224,17 @@ export function readField(c: Console, tick: number, accepted: number): Field | u
     if (!valid(info, 12) || b(info + 2) === 1 || !valid(placement, 100)) continue;
     if (image ? !valid(image, 150) : !valid(model, 0xd5) || b(model + 0xd4) & 1) continue;
     const style = text(info + 4, 8);
-    if (!style) continue;
+    const guest = b(info + 2) === 4 ? innVisitor(c, h(info)) : undefined;
+    if (b(info + 2) === 4 ? !guest : !style) continue;
     const at = image ? image + 4 : model + 68;
     if (floor && !local(at)) continue;
     const pos = point(at);
     actors.push({
       ...pos,
       id: `npc/${i}`,
-      body: { kind: "npc", style },
+      body: guest
+        ? { kind: "visitor", look: guest }
+        : { kind: "npc", style, ...(!image && { scale: h(model + 92) }) },
       height: 0x1800 + w(placement + 96),
       yaw: image ? w(image + 96) : w(model + 84),
       activity: { kind: image && b(image + 149) ? "walk" : "idle", start: 0, speed: 0 },
@@ -328,7 +361,8 @@ export function readField(c: Console, tick: number, accepted: number): Field | u
     ...(ship && { ship }),
     leader,
     steering: w(camera + 112),
-    ...(b(resources + 0x36b5) !== 18 &&
+    ...(view.getInt8(hero + 0x17c) <= 0 &&
+      b(resources + 0x36b5) !== 18 &&
       actors.some((a) => a.id === anchor) && {
         prompt: { kind, icon: b(resources + 0x36b5), target: anchor },
       }),

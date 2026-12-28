@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { ArtReader } from "@dqix/wire/art";
 import { MODEL_CONFIG, NPC_PIECE } from "@dqix/wire/commands";
-import type { Field } from "@dqix/wire/field";
+import type { Field } from "@dqix/wire/facts";
 import { BITS, formatOf, heightOf, PALETTES, widthOf } from "@dqix/wire/ghost";
 import { drawingRange } from "@dqix/wire/model/drawing";
 import { Decoder, type DisplayGhost, Encoder } from "@dqix/wire/stream";
