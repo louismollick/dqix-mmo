@@ -12,7 +12,7 @@ const cartridge = process.env.DQIX_CARTRIDGE;
 if (!cartridge) throw Error("Set DQIX_CARTRIDGE");
 const p = program(),
   rules = readHeroRules(p.rom);
-const c = ready(p, readFileSync(join(cartridge, "field/shop/input.sav")));
+const c = ready(p, readFileSync(join(cartridge, "field/inn/input.sav")));
 for (let i = 0; i < 240 && !(c.game.field_menu() & 1); i++) c.frame({ buttons: 0 });
 c.frame({ buttons: 0, menu: "open" });
 for (let i = 0; i < 120 && !c.fieldMenu?.ready; i++) c.frame({ buttons: 0 });
@@ -46,6 +46,21 @@ for (const item of rules.items.values())
   if (item.gear) assert(g.AddEquipmentToBag_0207c378(party + 0x1d4, item.id, 1, item.category));
 const start = card(),
   h = Hero.read(start.subarray(slotSize));
+const beforeGear = readMenu(c);
+assert(beforeGear);
+let restrictions = 0;
+for (const group of beforeGear.wardrobe)
+  for (const stack of group.stacks)
+    for (const choice of stack.choices) {
+      if (!choice.refusal) continue;
+      assert.deepEqual(
+        inventory(h, rules, { kind: "equip", member: choice.member, slot: group.slot, item: stack.item }),
+        [{ kind: "refused", reason: choice.refusal }],
+      );
+      restrictions++;
+    }
+assert(restrictions > 0);
+check(start, h, "refused equipment");
 let steps = 0,
   refusals = 0,
   equipped = 0;
@@ -123,4 +138,4 @@ for (const item of rules.items.values())
     check(save, hero, `equip ${slot} #${equipped}`);
     equipped++;
   }
-console.log({ steps, refusals, equipped });
+console.log({ steps, refusals, equipped, restrictions });

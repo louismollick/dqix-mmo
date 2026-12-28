@@ -39,7 +39,7 @@ export function owner(h: Hero, id: number) {
   const i = h.order.indexOf(id);
   return i < 0 || h.party(i).npcKind ? undefined : { member: h.party(i), held: h.held(i) };
 }
-function room(h: Hero, item: Item) {
+export function room(h: Hero, item: Item) {
   const { ids, counts } = storage(h, item),
     i = ids.indexOf(item.id);
   return i < 0 ? (ids.some((id) => id < 0) ? 99 : 0) : 99 - (counts[i] ?? 0);

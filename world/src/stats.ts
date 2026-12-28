@@ -82,13 +82,13 @@ export type Stats = Record<(typeof fields)[number] | "hp" | "mp" | "attack" | "d
 
 // The preview and committed calculation differ. The equip screen uses
 // shield proficiency, the merchant and committed stats use wand MP.
-function calculate(m: Member, rules: HeroRules, candidate: Item | undefined, equip: boolean) {
+function calculate(m: Member, rules: HeroRules, candidate: Item | undefined, equip: boolean, bare = false) {
   const job = m.vocation;
   const { xp: _xp, points: _points, ...base } = levelEntry(rules, job, m.levels[job] ?? 0);
   const seed = new DataView(m.seedBonuses.buffer, m.seedBonuses.byteOffset + job * 12, 12);
   for (const [i, key] of fields.entries())
     base[key] += (seed.getUint32(4 * Math.floor(i / 3), true) >>> (10 * (i % 3))) & 1023;
-  const worn = Array.from(m.equipment, (id) => rules.items.get(id));
+  const worn = bare ? [] : Array.from(m.equipment, (id) => rules.items.get(id));
   if (candidate?.gear) worn[candidate.gear.slot] = candidate;
   const weapon = worn[7];
   const tree = weapon ? 1 + ((weapon.flags >>> 4) & 31) : 14;
@@ -178,6 +178,9 @@ function calculate(m: Member, rules: HeroRules, candidate: Item | undefined, equ
     mp: Math.min(m.stat("mp"), base.maxMp),
   };
   return { stats, mpAbsorption, block: Math.fround(block + shield), evasion, critical };
+}
+export function baseStats(member: Member, rules: HeroRules) {
+  return calculate(member, rules, undefined, false, true).stats;
 }
 export function derivedStats(member: Member, rules: HeroRules) {
   return calculate(member, rules, undefined, false).stats;

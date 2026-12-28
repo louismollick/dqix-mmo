@@ -102,3 +102,13 @@ for (const [job, trees] of jobs.entries()) {
   }
 }
 console.log({ gains, spells, allocations, skills });
+for (const invalid of [-1, 0x100000000, 0.5, NaN])
+  assert.deepEqual(gainExperience(h, rules, 0, invalid), [{ kind: "refused", reason: "choice" }]);
+for (const id of [-1, 4])
+  assert.deepEqual(gainExperience(h, rules, id, 1), [{ kind: "refused", reason: "member" }]);
+for (const n of [0, 0xffffffff]) {
+  const final = levelEntry(rules, m.vocation, 99).xp;
+  m.xp[m.vocation] = final;
+  m.levels[m.vocation] = 99;
+  assert.deepEqual(gainExperience(h, rules, 0, n), [{ kind: "experience", member: 0, xp: 0 }]);
+}
