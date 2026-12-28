@@ -9,7 +9,7 @@ import type { ModelDraw } from "@dqix/wire/model/drawing";
 import type { DisplayGhost, Walk } from "@dqix/wire/stream";
 import type { Memory } from "../render/memory.ts";
 import { Appearances, type Rig } from "./appearance.ts";
-import { animateScenery, type FieldClip } from "./field-clips.ts";
+import { animateFieldClips, type FieldClip } from "./field-clips.ts";
 import { daylight, FieldMap, mapDirectory, materials, placeNames } from "./field-map.ts";
 import { FieldModels } from "./field-model.ts";
 import { fieldShadows } from "./field-shadow.ts";
@@ -412,7 +412,7 @@ export class FieldView {
         materials: { model: 1, diffuse: 0x7fff, specular: 0x4210c210, polygon: 0x1f008f, clips: [] },
         end: at + 2,
       };
-      if (clips) animateScenery(record, resources, clips, place.elapsed);
+      if (clips) animateFieldClips(record, resources, clips, motion ? time : place.elapsed);
       models.set(at, { resources, record });
     }
     function fade(data: Uint8Array | undefined, alpha: number | undefined) {
@@ -585,7 +585,8 @@ export class FieldView {
       roots.set(a.id, words.length);
       placeModel(matrix, size);
       const action = model.actions[a.activity.motion ?? 0];
-      const motion = model.motions.get(action?.name ?? "stand");
+      const name = action?.name ?? "stand";
+      const motion = model.motions.get(name);
       words.push(0x113, 0);
       const body = words.length;
       draw(
@@ -601,6 +602,9 @@ export class FieldView {
               a.body.kind === "npc" ? action?.start : 0,
             )
           : 0,
+        false,
+        undefined,
+        model.clips.get(name),
       );
       if (!a.floating && a.body.kind === "npc") shade(a, Q);
       else if (!a.floating) {

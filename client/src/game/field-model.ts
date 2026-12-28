@@ -2,6 +2,7 @@ import { latin1, type Rom, view } from "@dqix/rom/rom";
 import { namedArchive, unfold } from "@dqix/rom/unfold";
 import { attachments, firstEntry } from "./appearance.ts";
 import { commands } from "./bcfg.ts";
+import { type FieldClip, fieldClip } from "./field-clips.ts";
 import type { FieldMap } from "./field-map.ts";
 
 // Field and battle models can differ. The local monster directory supplies
@@ -27,6 +28,7 @@ function readModel(map: FieldMap, key: string, file: Uint8Array) {
   const actions: { name: string; start: number; rate: number }[] = [];
   let root = "waist";
   const motions = new Map<string, Uint8Array>();
+  const materials: { name: string; bytes: Uint8Array }[] = [];
   for (const entry of unfold(file)) {
     for (const data of entry()) {
       const type = latin1(data.subarray(0, 4));
@@ -48,17 +50,25 @@ function readModel(map: FieldMap, key: string, file: Uint8Array) {
         });
       }
       if (type === "BMD0") body = map.embedded(key, data);
-      if (type === "BCA0") {
+      if (type === "BCA0" || type === "BTA0" || type === "BMA0") {
         const d = view(data),
           dict = d.getUint32(16, true) + 8;
         const table = dict + d.getUint16(dict + 6, true);
         const p = table + d.getUint16(table + 2, true);
-        motions.set(latin1(data.subarray(p, p + 16)).split("\0")[0] ?? "", firstEntry(data));
+        const name = latin1(data.subarray(p, p + 16)).split("\0")[0] ?? "";
+        if (type === "BCA0") motions.set(name, firstEntry(data));
+        else materials.push({ name, bytes: firstEntry(data) });
       }
     }
   }
   if (!body) throw Error("Missing field model");
-  return { body, motions, actions, slot: attachments(body).get(root) };
+  const clips = new Map<string, FieldClip[]>();
+  for (const { name, bytes } of materials) {
+    const group = clips.get(name) ?? [];
+    group.push(fieldClip(body, bytes));
+    clips.set(name, group);
+  }
+  return { body, motions, actions, clips, slot: attachments(body).get(root) };
 }
 
 export class FieldModels {

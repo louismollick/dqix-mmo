@@ -42,7 +42,7 @@ export function fieldClip(model: Uint8Array, bytes: Uint8Array, texture?: Uint8A
   return { bytes, tracks, joint, texture: pattern ? texture : undefined, frames: d.getUint16(4, true) };
 }
 
-export function animateScenery(
+export function animateFieldClips(
   record: ModelRecord,
   resources: Map<number, Uint8Array>,
   clips: FieldClip[],
