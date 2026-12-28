@@ -1,62 +1,252 @@
 import type { Rom } from "@dqix/rom/rom";
-import type { Hero } from "./hero.ts";
-import { giveItem, itemFile, itemRow } from "./items.ts";
-
+import { type MenuRefusal, slots, type Trade } from "@dqix/wire/menu";
+import type { Hero, Member } from "./hero.ts";
+import { type InventoryEvent, owner, room } from "./inventory.ts";
+import {
+  addStack,
+  type Delivery,
+  giveItem,
+  type Item,
+  type Items,
+  itemCount,
+  readItems,
+  recordObtained,
+  removeHeld,
+  removeStack,
+  restrictions,
+} from "./items.ts";
 import { rows } from "./tables.ts";
 
-type Item = { price: number; obtained: number };
-export type Shop = { id: number; stock: ReadonlyMap<number, Item> };
-export type Buy = { item: number; count: number; recipient: number | "bag" };
+type Offer = { item: Item; price: number };
+export type Shop = {
+  id: number;
+  script: number;
+  kind: number;
+  percent: number;
+  items: Items;
+  stock: ReadonlyMap<number, Offer>;
+};
+export type Buy = Omit<Extract<Trade, { kind: "buy" }>, "kind" | "equip"> & { equip?: readonly number[] };
 export type PurchaseEvent =
-  | { kind: "refused"; reason: "choice" | "full" | "gold" | "member" }
+  | { kind: "refused"; reason: MenuRefusal }
   | { kind: "paid"; gold: number }
-  | { kind: "received"; item: number; count: number; recipient: number | "bag" };
+  | Extract<InventoryEvent, { kind: "equipped" }>
+  | Delivery<"received">;
+export type SaleEvent =
+  | { kind: "refused"; reason: MenuRefusal }
+  | { kind: "credited"; gold: number }
+  | Delivery<"lost">;
 
 // The shop script's row opcode (02072398) has 18 item arguments followed
-// by optional price and kind. This slice handles ordinary consumables only.
-export function readShop(rom: Rom, id: number): Shop {
+// by optional price and kind. Price rounding happens before multiplication.
+export function readShops(rom: Rom, items = readItems(rom)) {
+  const shops = new Map<number, Shop>();
   for (const { op, args, arg } of rows(rom.file("data/bin/menu/shopdata1.bin"))) {
-    const n = args.length;
-    if (op !== 103 || arg(0) !== id) continue;
-    if (n < 20 || (n > 20 && arg(20) !== 100) || (n > 21 && arg(21) > 5)) throw Error("Unsupported shop");
-    const ids = args.slice(2, 20);
-    const entries = new Map<number, Item>();
-    const data = itemFile(rom);
-    for (let i = 0; i < data.getUint16(0, true); i++) {
-      const row = itemRow(data, i);
-      if (row.category === 8 && ids.includes(row.id))
-        entries.set(row.id, { price: row.price, obtained: row.obtained });
+    if (op !== 103) continue;
+    const id = arg(0),
+      percent = args[20] ?? 100;
+    const stock = new Map<number, Offer>();
+    for (const key of args.slice(2, 20)) {
+      if (key <= 0) continue;
+      const item = items.get(key);
+      if (!item || item.category > 8) throw Error("Invalid shop stock");
+      stock.set(key, { item, price: Math.floor((item.price * percent) / 100) });
     }
-    const stock = new Map<number, Item>();
-    for (const id of ids) {
-      const entry = entries.get(id);
-      if (entry) stock.set(id, entry);
-    }
-    return { id, stock };
+    shops.set(id, { id, script: arg(1) - 1, kind: args[21] ?? 0, percent, stock, items });
   }
-  throw Error("Unknown shop");
+  return shops;
+}
+export function readShop(rom: Rom, id: number): Shop {
+  const shop = readShops(rom).get(id);
+  if (!shop) throw Error("Unknown shop");
+  return shop;
 }
 
-export function buy(hero: Hero, shop: Shop, { item, count, recipient }: Buy): PurchaseEvent[] {
-  const row = shop.stock.get(item);
-  if (!row || !Number.isInteger(count) || count <= 0) return [{ kind: "refused", reason: "choice" }];
-  const { ids, counts } = hero.bag;
-  const existing = ids.indexOf(item);
-  const slot = existing < 0 ? ids.findIndex((id) => id < 0) : existing;
-  const have = counts[existing] ?? 0;
-  // The shop grants eight slots per eligible owner, then subtracts the
-  // occupied hands of the entire party (021784bc, 02086d20).
-  let room = slot < 0 ? 0 : 99 - have;
-  for (const i of hero.order.keys()) {
-    for (const id of hero.held(i)) if (id > 0) room--;
-    if (!hero.party(i).npcKind) room += 8;
+export function capacity(h: Hero, item: Item) {
+  let n = room(h, item);
+  // 021784bc grants eight slots per eligible owner, then subtracts the
+  // occupied hands of the entire party, including temporary companions.
+  if (item.category === 8)
+    for (const i of h.order.keys()) {
+      for (const held of h.held(i)) if (held > 0) n--;
+      if (!h.party(i).npcKind) n += 8;
+    }
+  return n;
+}
+
+function incompatible(m: Member, items: Items) {
+  const pieces: Item[] = [];
+  if (m.equipment[9] === 0x4680)
+    for (const id of m.equipment) {
+      const piece = items.get(id);
+      if (!piece?.gear || piece.category === 7) continue;
+      const flags = piece.gear.data.getUint32(4, true);
+      if (!(flags & ((1 << 29) | (1 << (27 + m.sex))))) pieces.push(piece);
+    }
+  return pieces.sort((a, b) => a.category - b.category);
+}
+export function wearChoice(h: Hero, items: Items, item: Item, id: number) {
+  const m = owner(h, id)?.member;
+  if (!m || !item.gear) return { refusal: "member", award: false } as const;
+  const old = items.get(m.equipment[item.gear.slot] ?? -1);
+  const refusal = restrictions(m, id, item) ? "vocation" : old && old.flags & (1 << 18) ? "cursed" : null;
+  return { refusal, award: item.category === 7 && incompatible(m, items).length > 0 } as const;
+}
+
+// EquipBoughtItem puts each replaced piece straight into the wardrobe.
+// Passing through the inventory's equip action would change bag order,
+// refresh stats too soon, and incorrectly reject repeat recipients.
+function wear(h: Hero, items: Items, item: Item, id: number, events: PurchaseEvent[]) {
+  const m = owner(h, id)?.member,
+    slot = slots[item.category];
+  if (!m || !item.gear || !slot) throw Error("Invalid shop recipient");
+  const at = item.gear.slot,
+    old = items.get(m.equipment[at] ?? -1);
+  if (old) addStack(h, old, 1);
+  if (old === item) {
+    events.push({ kind: "received", item: item.id, count: 1, recipient: "bag" });
+    return;
   }
-  if (count > room) return [{ kind: "refused", reason: "full" }];
-  const price = row.price * count;
-  if (price > hero.gold) return [{ kind: "refused", reason: "gold" }];
-  const delivery = giveItem(hero, { id: item, category: 8, obtained: row.obtained }, count, recipient, true);
-  if (delivery[0]?.kind === "refused") return delivery;
-  hero.gold -= price;
-  if (shop.id === 0x20 && item === 0x55f0) hero.flags.set(0x1139);
-  return [{ kind: "paid", gold: hero.gold }, ...delivery];
+  const forced = item.category === 7 ? incompatible(m, items) : [];
+  m.equipment[at] = item.id;
+  if (at !== 7 && at !== 8) h.flags.set(0x113f);
+  events.push({ kind: "equipped", member: id, slot, item: item.id, previous: old?.id ?? null });
+  for (const piece of forced) {
+    const key = slots[piece.category];
+    if (!piece.gear || !key) throw Error("Invalid worn item");
+    m.equipment[piece.gear.slot] = -1;
+    addStack(h, piece, 1);
+    events.push({ kind: "equipped", member: id, slot: key, item: null, previous: piece.id });
+  }
+}
+export function buy(hero: Hero, shop: Shop, action: Buy): PurchaseEvent[] {
+  const offer = shop.stock.get(action.item);
+  if (!offer) return [{ kind: "refused", reason: "choice" }];
+  const events = purchase(hero, shop.items, offer, action);
+  if (events[0]?.kind === "paid" && shop.id === 0x20 && action.item === 0x55f0) hero.flags.set(0x1139);
+  return events;
+}
+function purchase(
+  h: Hero,
+  items: Items,
+  { item, price }: Offer,
+  { count, recipient, equip = [] }: Buy,
+): PurchaseEvent[] {
+  if (!Number.isInteger(count) || count <= 0) return [{ kind: "refused", reason: "choice" }];
+  if (count > capacity(h, item)) return [{ kind: "refused", reason: "full" }];
+  const cost = price * count;
+  if (cost > h.gold) return [{ kind: "refused", reason: "gold" }];
+  if ((item.gear ? recipient !== "bag" : equip.length !== 0) || equip.length > count)
+    return [{ kind: "refused", reason: "choice" }];
+  if (recipient !== "bag" && !owner(h, recipient)) return [{ kind: "refused", reason: "member" }];
+  for (const id of equip) {
+    const { refusal } = wearChoice(h, items, item, id);
+    if (refusal) return [{ kind: "refused", reason: refusal }];
+  }
+  h.gold -= cost;
+  const events: PurchaseEvent[] = [{ kind: "paid", gold: h.gold }];
+  if (equip.length) recordObtained(h, item);
+  for (const id of equip) wear(h, items, item, id, events);
+  if (count > equip.length) events.push(...giveItem(h, item, count - equip.length, recipient, true));
+  return events;
+}
+
+export function sale(item: Item) {
+  const flag = (item.flags >>> 12) & 3;
+  return item.category <= 8 && (flag === 1 || flag === 2) ? { price: item.sale, warning: flag === 2 } : null;
+}
+export function sell(h: Hero, shop: Shop, { from, count }: Extract<Trade, { kind: "sell" }>): SaleEvent[] {
+  if (!Number.isInteger(count) || count <= 0) return [{ kind: "refused", reason: "choice" }];
+  const item = shop.items.get(from.item),
+    quote = item && sale(item);
+  if (!item || !quote) return [{ kind: "refused", reason: "protected" }];
+  const held = typeof from.member === "number" ? owner(h, from.member)?.held : undefined;
+  if (
+    typeof from.member === "number"
+      ? count !== 1 || item.category !== 8 || held?.[from.index] !== item.id
+      : from.member !== (item.gear ? "wardrobe" : "bag") || itemCount(h, item) < count
+  )
+    return [{ kind: "refused", reason: "choice" }];
+  const total = count * quote.price;
+  if (h.gold + total > 9999999) return [{ kind: "refused", reason: "limit" }];
+  h.gold += total;
+  if (held && "index" in from) removeHeld(held, from.index);
+  else removeStack(h, item, count);
+  return [
+    { kind: "credited", gold: h.gold },
+    { kind: "lost", item: item.id, count, recipient: typeof from.member === "number" ? from.member : "bag" },
+  ];
+}
+
+// The operator supplies a validated schedule. The six saved rows survive
+// reconnects, including sold-out rows, until the 08:00 UTC rollover.
+type Schedule = readonly (readonly (readonly [id: number, count: number, price: number])[])[];
+const epoch = Date.UTC(2010, 6, 16, 8),
+  dayMs = 86400000;
+function expiry(v: DataView) {
+  const d = v.getUint32(0xf4, true);
+  return d ? Date.UTC(d & 4095, ((d >>> 12) & 15) - 1, (d >>> 16) & 31, (d >>> 21) & 31, d >>> 26) : 0;
+}
+export function onlineStock(h: Hero) {
+  const v = h.onlineShop;
+  return Array.from({ length: 6 }, (_, index) => {
+    const at = 4 + 40 * index,
+      bits = v.getUint32(at + 4, true);
+    return { item: v.getInt16(at, true), count: bits & 127, price: bits >>> 7 };
+  });
+}
+export function restock(h: Hero, sales: Schedule, now: number, player: Uint8Array) {
+  const day = Math.floor((now - epoch) / dayMs),
+    week = Math.floor(day / 7),
+    sale = sales[week % sales.length];
+  if (!sale || sale.length < 6) throw Error("Missing sale");
+  const v = h.onlineShop,
+    until = epoch + (day + 1) * dayMs,
+    ahead = expiry(v) - until;
+  if (ahead >= 0 && ahead <= dayMs) return [];
+  const key = player.toHex();
+  const rank = (item: number) => Bun.hash.xxHash32(`${week} ${key} ${item}`);
+  const ordered = sale.toSorted(([a], [b]) => rank(a) - rank(b));
+  for (let i = 0; i < 6; i++) {
+    const row = ordered[((day % 7) * 6 + i) % ordered.length];
+    if (!row) throw Error("Missing sale item");
+    const [id, count, price] = row,
+      at = 4 + 40 * i;
+    new Uint8Array(v.buffer, v.byteOffset + at, 40).fill(0);
+    v.setInt16(at, id, true);
+    v.setUint32(at + 4, (price << 7) | count, true);
+  }
+  const date = new Date(until);
+  v.setUint32(
+    0xf4,
+    date.getUTCFullYear() |
+      ((date.getUTCMonth() + 1) << 12) |
+      (date.getUTCDate() << 16) |
+      (date.getUTCHours() << 21),
+    true,
+  );
+  return [{ kind: "restocked" as const, until, stock: onlineStock(h) }];
+}
+export function buyOnline(
+  h: Hero,
+  items: Items,
+  now: number,
+  action: Buy,
+): (PurchaseEvent | { kind: "stock"; item: number; remaining: number; message: number })[] {
+  const v = h.onlineShop,
+    rows = onlineStock(h),
+    i = rows.findIndex((r) => r.item === action.item),
+    row = rows[i],
+    item = items.get(action.item);
+  if (!Number.isFinite(now) || now >= expiry(v)) return [{ kind: "refused", reason: "closed" }];
+  if (!item || item.category > 8 || !row || action.count > row.count)
+    return [{ kind: "refused", reason: "choice" }];
+  const events = purchase(h, items, { item, price: row.price }, action);
+  if (events[0]?.kind !== "paid") return events;
+  const remaining = row.count - action.count;
+  v.setUint32(8 + 40 * i, (row.price << 7) | remaining, true);
+  return [
+    { kind: "stock", item: item.id, remaining, message: row.price * action.count >= 50000 ? 0x2366 : 0x2364 },
+    ...events,
+  ];
 }

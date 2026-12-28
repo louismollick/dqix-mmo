@@ -142,7 +142,7 @@ const stock = new Map<number, number>();
 for (let i = 0; i < c.view.getUint8(root + 0x835); i++) {
   const item = c.view.getUint16(root + 0x848 + 2 * i, true);
   const entry = c.game.shop_item(item);
-  if ((c.view.getUint8(entry + 8) & 15) === 8) stock.set(item, c.game.shop_price(entry));
+  stock.set(item, c.game.shop_price(entry));
 }
 assert.deepEqual(
   Array.from(shop.stock, ([id, row]) => [id, row.price]),

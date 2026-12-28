@@ -350,6 +350,9 @@ export class Hero {
   get alchemy() {
     return this.slot.subarray(0x3aa8, 0x3e5c);
   }
+  get onlineShop() {
+    return new DataView(this.slot.buffer, this.slot.byteOffset + 0x6cc0, 0x110);
+  }
   get records() {
     return this.slot.subarray(0x3e5c, 0x3f48);
   }
