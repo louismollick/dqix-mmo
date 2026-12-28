@@ -11,6 +11,7 @@ export type BattlePlayback = {
   tick: number;
   seed: number;
   actors: Fighter[];
+  ground: Fact<"begin">["ground"];
   reveal?: number;
   orbit?: Fact<"orbit"> & { choice: number };
   idle?: {
@@ -100,6 +101,7 @@ export class BattlePlayer {
         next: 1,
         tick,
         seed: fact.seed,
+        ground: fact.ground,
         actors: fact.actors.map((actor) => ({ ...actor, since: tick })),
         popups: [],
         awards: [],

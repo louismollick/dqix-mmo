@@ -187,6 +187,7 @@ export class BattleEvents {
           // The battle stage is separate from the field that triggered the encounter.
           const map = latin1(memory.subarray(scene + 0xed4, scene + 0xeda));
           const language = view.getUint32(this.c.game.gInput.value + 28, true);
+          const flags = view.getUint32(view.getUint32(state, true) + 4, true);
           publish({
             kind: "begin",
             map,
@@ -195,6 +196,12 @@ export class BattleEvents {
             place,
             seed: (Math.imul(place, 65537) ^ tick) >>> 0,
             spawnMs: view.getUint32(state + 0x3b4, true),
+            ...(!(flags & 0x200400) && {
+              ground: {
+                color: view.getUint16(0x020fb3f0 + 0x38, true),
+                alpha: view.getUint32(0x020fb3f0 + 0x3c, true),
+              },
+            }),
             actors,
           });
           break;

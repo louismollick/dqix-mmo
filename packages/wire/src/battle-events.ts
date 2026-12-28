@@ -52,6 +52,8 @@ export type BattleEvent =
       seed: number;
       /** Duration of the spawn update, before the stage clock starts. */
       spawnMs: number;
+      /** The encounter inherits the field's ground lighting unless shadows are disabled. */
+      ground?: { color: number; alpha: number };
       actors: Combatant[];
     }
   /** Effective game time per update. Repeat the rate to rebase after a delayed frame. */
