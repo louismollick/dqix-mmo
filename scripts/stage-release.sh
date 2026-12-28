@@ -26,6 +26,9 @@ for package in rom sound wire; do
   cp -R "packages/$package/src" "packages/$package/package.json" "$target/packages/$package/"
   ln -s "../../packages/$package" "$target/node_modules/@dqix/$package"
 done
+# The live replay version includes every server and wire source, even unused files.
+# Keep the separate room protocol out of releases until the server switches.
+rm -r "$target/server/src/next" "$target/packages/wire/src/room.ts"
 cp -RL server/node_modules/openid-client server/node_modules/jose "$target/node_modules/"
 cp -RL server/node_modules/openid-client/../oauth4webapi "$target/node_modules/"
 cp scripts/rehearse.sh "$target/"
