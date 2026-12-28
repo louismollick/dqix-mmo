@@ -139,7 +139,7 @@ function reference(c: ReturnType<typeof ready>, rom: Rom) {
 }
 
 test.skipIf(!save || !process.env.DQIX_ROM)(
-  "all map meshes at all times and single steps at spawns, exits, doors and stairs",
+  "all map meshes at all times and single steps at spawns, exits, doors and cupboards",
   () => {
     if (!save) throw Error("Missing field save");
     const p = program(),
@@ -155,7 +155,9 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
       const points = [
         z.start.point,
         ...z.exits.map((e) => e.center),
-        ...z.features.filter((f) => f.data.type === "door" || f.data.type === "stairs").map((f) => f.center),
+        ...z.features
+          .filter((f) => f.data.type === "door" || f.data.type === "cupboard")
+          .map((f) => f.center),
       ];
       for (const point of points) {
         const previous = { ...point, yaw: 0, target: 0, moving: false, speed: 0 };

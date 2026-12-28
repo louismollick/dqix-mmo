@@ -96,7 +96,7 @@ function details(list: Maps, kind: number, r: Command) {
       } as const;
     }
     case 5:
-      return { type: "stairs", group: r.number(0), entry: r.number(1), id: r.number(2) } as const;
+      return { type: "cupboard", group: r.number(0), entry: r.number(1), id: r.number(2) } as const;
     case 9: {
       const flags = r.number(3),
         destination = flags & 2 ? arrival(list, r, 4) : null;

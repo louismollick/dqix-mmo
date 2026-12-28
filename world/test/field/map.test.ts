@@ -40,7 +40,7 @@ function featureBytes(f: Feature) {
     h(0, d.id);
     words[11] = +d.alternate;
   }
-  if (d.type === "stairs") {
+  if (d.type === "cupboard") {
     h(0, d.id);
     h(44, d.group);
     h(46, d.entry);
