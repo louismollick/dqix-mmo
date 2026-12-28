@@ -1,12 +1,28 @@
 import { scriptFlag } from "./conditions.ts";
 import type { Hero } from "./hero.ts";
 import { records, required } from "./records.ts";
-import { type Call, enter, instruction, integer, type Machine, numberOf, writeRef } from "./script.ts";
+import { type Call, enter, float, instruction, integer, type Machine, numberOf, writeRef } from "./script.ts";
 import { advanceActors, type Stage, type StageEffect, stage, stageCommand } from "./stage.ts";
 
+type Destination = { map: number; position: number[]; facing: number; entry: number };
 export type EventContext = {
   animationLengths?: Record<number, number>;
   floor?: number;
+  buttons?: number;
+  touchReleasedAfter?: number;
+  dayThresholds?: number[];
+  jingleLengths?: Record<number, number>;
+  modelLoadTicks?: number;
+  saveTicks?: number;
+  realm?: boolean;
+  entry?: { index: number; angle: number };
+  partyInfo?: [number, number, number, number];
+  partyChoice?: number;
+  companion?: { object: number; kind: number };
+  grottoExit?: Destination;
+  menuResult?: number;
+  signal?: number;
+  mode?: number;
   seed?: string;
   argument?: number;
   protagonist?: number;
@@ -29,6 +45,24 @@ export type EventState = Machine &
     gesture?: number;
     soundHandles: boolean[];
     jingle?: number;
+    jingleTicks?: number;
+    loadRemaining?: number;
+    saveRemaining?: number;
+    camera: number[];
+    queuedEvent?: number;
+    nextEvent?: number;
+    hiddenEquipment: Record<number, number>;
+    destination?: Destination;
+    musicPaused?: boolean;
+    dayRunning?: boolean;
+    npcHidden?: boolean;
+    controlDisabled?: boolean;
+    zoneVisible?: boolean;
+    zoneEffect?: number;
+    zoneMode?: number;
+    grottoActive?: boolean;
+    doors: Record<string, { open: boolean; flags: number }>;
+    released: number[];
     saveVisibility: boolean;
     task?: number[];
   };
@@ -59,6 +93,10 @@ export function startEvent(
     saveVisibility: false,
     message: null,
     closing: 0,
+    camera: [0, 0, 0, 0],
+    hiddenEquipment: {},
+    released: [],
+    doors: {},
     tick: 0,
   };
   enter(file, state, required(state.entries.shift()));
@@ -83,6 +121,14 @@ function command(s: EventState, call: Call, hero?: Hero): Output | undefined {
     s.flags04 = on ? s.flags04 | mask : s.flags04 & ~mask;
   };
   switch (id) {
+    case 0: {
+      const buttons = required(s.buttons);
+      write(0, [1, 2, 1024, 2048].filter((mask) => buttons & mask).length);
+      return;
+    }
+    case 2:
+      write(0, s.touchReleasedAfter !== undefined && s.touchReleasedAfter >= 0 && s.touchReleasedAfter < 10);
+      return;
     case 3:
       s.mapHidden = !first;
       break;
@@ -93,6 +139,30 @@ function command(s: EventState, call: Call, hero?: Hero): Output | undefined {
     case 9:
       s.changingZone = id === 8;
       return;
+    case 300:
+      s.camera.fill(0);
+      break;
+    case 301:
+      write(
+        0,
+        s.camera.some((t) => t > 0),
+      );
+      return;
+    case 304:
+    case 305:
+    case 306:
+    case 311:
+    case 317:
+    case 321:
+    case 322:
+    case 326:
+    case 328: {
+      const duration = n(id === 328 ? 0 : id === 304 || id === 322 ? 6 : 3);
+      const channel = id === 305 ? 1 : id === 306 ? 2 : id === 311 || id === 317 || id === 326 ? 3 : 0;
+      s.camera[channel] = required(s.camera[channel]) + duration;
+      if (id === 322) s.camera[3] = required(s.camera[3]) + duration;
+      break;
+    }
     case 400:
       s.message = first;
       return { type: "message", id: first };
@@ -112,6 +182,82 @@ function command(s: EventState, call: Call, hero?: Hero): Output | undefined {
     case 537:
       write(0, required(s.protagonist));
       return;
+    case 538:
+      s.queuedEvent = first;
+      return;
+    case 540:
+    case 584:
+    case 585:
+    case 586:
+    case 563:
+    case 843: {
+      const key = `${first}/${n(1)}`,
+        open = id !== 563 && id !== 843;
+      const previous = s.doors[key]?.flags ?? 0;
+      s.doors[key] = {
+        open,
+        flags: open ? previous | 0x200 | (id === 540 ? 0 : (id - 583) << 7) : previous & ~0x200,
+      };
+      break;
+    }
+    case 553:
+      if (s.entry && s.entry.index >= 0) {
+        write(0, s.entry.index);
+        writeRef(s, required(args[1]), float(s.entry.angle));
+      }
+      return;
+    case 557:
+      s.controlDisabled = true;
+      return;
+    case 562:
+      for (let i = 0; i < args.length; i++) write(i, required(required(s.partyInfo)[i]));
+      return;
+    case 579:
+      s.dayRunning = !first;
+      return;
+    case 581:
+      s.npcHidden = !first;
+      break;
+    case 582:
+      s.npcHidden = false;
+      s.released = [];
+      break;
+    case 591:
+      s.zoneVisible = !!first;
+      break;
+    case 596: {
+      const actor = s.actors[first];
+      if (!actor) {
+        write(1, -1);
+        write(2, 2);
+        return;
+      }
+      if (![0, 1, 9, 10, 11, 12, 13].includes(actor.kind)) {
+        write(1, 0);
+        write(2, 0);
+        return;
+      }
+      const h = required(hero),
+        slot = h.order.indexOf(actor.object);
+      const npc = actor.kind === 10;
+      let kind = npc ? required(s.companion).kind + 2 : actor.object === 0 ? 1 : 2;
+      if (slot < 0) {
+        if (!npc) return;
+        write(1, kind);
+        write(2, actor.object === 0xce ? 0 : 2);
+        return;
+      }
+      const member = h.party(slot);
+      if (!npc && member.npcKind) kind = member.npcKind + 7;
+      else if (!npc && actor.object > 0 && actor.object < 4) kind = 14;
+      write(1, kind);
+      write(2, !member.stat("hp") && (npc || member.status.has(0)));
+      if (args.length > 3) write(3, npc ? -1 : actor.object);
+      return;
+    }
+    case 599:
+      s.zoneEffect = first;
+      break;
     case 547:
     case 583:
       s.task = args.map(numberOf);
@@ -166,6 +312,113 @@ function command(s: EventState, call: Call, hero?: Hero): Output | undefined {
     case 720:
     case 737:
       s.jingle = first;
+      s.jingleTicks = s.jingleLengths?.[first] ?? -1;
+      break;
+    case 725:
+      if (s.jingleTicks === -1) throw Error("Event command 725 requires jingle timing");
+      write(0, !!s.jingleTicks);
+      return;
+    case 735:
+      s.musicPaused = !first;
+      break;
+    case 800:
+    case 827: {
+      const h = required(hero);
+      const slot = id === 800 ? h.order.indexOf(0) : 0;
+      if (slot >= 0) write(0, !(required(h.party(slot).appearance[20]) & 1));
+      return;
+    }
+    case 802:
+      if (s.actors[first]) s.released.push(first);
+      return;
+    case 805:
+      s.zoneMode = first;
+      return;
+    case 806:
+      s.grottoActive = true;
+      return;
+    case 807: {
+      const fixed = args.slice(1, 5).map((v) => Math.trunc(numberOf(v) * 4096));
+      s.destination = {
+        map: first,
+        position: fixed.slice(0, 3),
+        facing: required(fixed[3]),
+        entry: args[5]?.bits ?? -1,
+      };
+      break;
+    }
+    case 808:
+      if (first >= 0 && first < 4) required(hero).dayTimer = required(required(s.dayThresholds)[first]);
+      break;
+    case 810:
+      if (s.queuedEvent) {
+        s.nextEvent = s.queuedEvent;
+        delete s.queuedEvent;
+      }
+      return;
+    case 811:
+      s.flags00 |= 0x1000;
+      break;
+    case 812:
+      s.flags00 &= ~0x1000;
+      break;
+    case 815:
+      write(0, 0);
+      return;
+    case 816:
+    case 819:
+      if (id === 819 && !required(s.realm)) return;
+      s.task = [];
+      return { type: "task", kind: id, args: [] };
+    case 823:
+      if (required(s.realm)) write(0, 1);
+      return;
+    case 828: {
+      const h = required(hero),
+        member = h.order.indexOf(first);
+      if (member < 0) return;
+      const slot = n(1),
+        equipment = h.party(member).equipment,
+        key = first * 16 + slot;
+      if (!args[2]?.bits) {
+        s.hiddenEquipment[key] = required(equipment[slot]);
+        equipment[slot] = -1;
+      } else if (required(equipment[slot]) < 0 && s.hiddenEquipment[key] !== undefined) {
+        equipment[slot] = required(s.hiddenEquipment[key]);
+        delete s.hiddenEquipment[key];
+      }
+      s.flags00 &= ~0x10;
+      s.loadRemaining = s.modelLoadTicks ?? -1;
+      break;
+    }
+    case 829:
+      if (s.loadRemaining === -1) throw Error("Event command 829 requires model load timing");
+      write(0, !(s.flags00 & 0x10) && !!s.loadRemaining);
+      if (!s.loadRemaining) s.flags00 |= 0x10;
+      return;
+    case 830:
+      required(hero).flags.set(0x1142);
+      s.saveRemaining = s.saveTicks ?? -1;
+      break;
+    case 831:
+      if (s.saveRemaining === -1) throw Error("Event command 831 requires save timing");
+      if (s.saveRemaining !== undefined) write(0, s.saveRemaining > 0);
+      return;
+    case 834:
+      write(0, !!s.queuedEvent);
+      return;
+    case 836:
+      write(0, required(s.signal));
+      s.signal = 0;
+      return;
+    case 837:
+      write(0, required(s.mode));
+      return;
+    case 838:
+      write(0, required(s.menuResult));
+      return;
+    case 842:
+      s.destination = required(s.grottoExit);
       break;
     case 801:
       write(0, !!s.wireless);
@@ -208,22 +461,12 @@ function command(s: EventState, call: Call, hero?: Hero): Output | undefined {
     case 201:
     case 223:
     case 238:
-    case 300:
     case 302:
     case 303:
-    case 304:
-    case 305:
-    case 306:
     case 310:
-    case 311:
-    case 317:
-    case 321:
-    case 322:
     case 324:
     case 325:
-    case 326:
     case 327:
-    case 328:
     // Window, environment and visibility
     case 409:
     case 410:
@@ -309,7 +552,14 @@ export function updateEvent(
     s.closing = 5;
   }
   if (!s.frames.length) throw Error("Event ended");
-  if (s.tick) advanceActors(s);
+  if (s.tick) {
+    advanceActors(s);
+    s.camera = s.camera.map((v) => Math.max(0, v - 1));
+    for (const key of ["loadRemaining", "saveRemaining", "jingleTicks"] as const) {
+      const value = s[key];
+      if (value !== undefined && value > 0) s[key] = value - 1;
+    }
+  }
   const pcs: number[] = [],
     calls: Call[] = [],
     effects: Output[] = [];

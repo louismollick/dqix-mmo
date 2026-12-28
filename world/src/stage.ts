@@ -29,6 +29,9 @@ export type Stage = {
   sprites: Record<number, number>;
   animationLengths?: Record<number, number>;
   floor?: number;
+  leader?: number;
+  partyChoice?: number;
+  companion?: { object: number; kind: number };
 };
 export function stage(): Stage {
   return {
@@ -362,7 +365,19 @@ export function stageCommand(s: Stage & Machine, call: Call): StageEffect | unde
     case 566: {
       const index = n(first >= 2 && first <= 7 ? 2 : 1);
       const npc = first === 5 ? n(1) : null;
-      s.actors[index] = actor({ kind: first, object: index, npc });
+      const object =
+        first === 0
+          ? 0
+          : first === 1
+            ? required(s.leader)
+            : first === 9
+              ? required(s.partyChoice ?? s.leader)
+              : first === 10
+                ? required(s.companion).object
+                : first >= 11 && first <= 13
+                  ? 14 - first
+                  : index;
+      s.actors[index] = actor({ kind: first, object, npc });
       s.setup.push(call);
       return { type: "stage", actor: index, npc };
     }
