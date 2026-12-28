@@ -15,6 +15,7 @@ export type Actor = { object: number; npc: number | null; point: Point; yaw: num
 export function mapList(rom: Rom) {
   const list = unfold(rom.file("data/map/maplist9.bin"))[0]?.()[0];
   if (!list) throw Error("Missing map list");
+  const masks = new Map<number, number>();
   const groups = new Map<number, number>(),
     names = new Map<string, number>(),
     maps = new Map<number, string>();
@@ -22,6 +23,8 @@ export function mapList(rom: Rom) {
     if (row.op !== 103) continue;
     const id = row.number(0),
       name = row.text(4);
+    const bit = row.number(18) & 15;
+    if (!masks.has(id)) masks.set(id, bit === 8 ? 0 : 1 << bit);
     if (!groups.has(id)) groups.set(id, row.number(1) & 0x7fff);
     if (!names.has(name)) names.set(name, id);
     if (!maps.has(id)) maps.set(id, name);
@@ -36,7 +39,7 @@ export function mapList(rom: Rom) {
     authored.set(stem, id);
     maps.set(id, stem);
   }
-  return { maps, authored, names, groups };
+  return { maps, authored, names, groups, masks };
 }
 type Maps = ReturnType<typeof mapList>;
 

@@ -2,12 +2,15 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { readDay } from "../../src/clock.ts";
 import {
+  battleGroup,
   battleRows,
   encounterGroups,
   pickGroup,
   pickMonster,
   readEncounters,
+  scripted,
 } from "../../src/field/encounters.ts";
+import { mapList } from "../../src/field/map.ts";
 import { program, ready, state } from "../kit/reference.ts";
 
 const save = process.env.DQIX_BASE_SAVE;
@@ -38,6 +41,9 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
       ): void;
       _ZN9GameState11SetDayTimerEf(state: number, t: number): void;
       PickFieldEncounterGroup_02073ec4(mask: number, groups: number): number;
+      func_02099a68(list: number, map: number): number;
+      func_0209bdc8(groups: number, period: number, mask: number): number;
+      RollScriptedBattleId_ov017_021b8a34(rows: number, group: number, lead: number): number;
       func_02073fdc(group: number): number;
     };
     const groups = 0x800000,
@@ -52,6 +58,8 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
     c.memory.set(b, battle);
     const u = (p: number) => c.view.getUint16(p, true),
       w = (p: number) => c.view.getUint32(p, true);
+    for (const [map, mask] of mapList(p.rom).masks)
+      expect(mask, String(map)).toBe(g.func_02099a68(state + 0x468, map));
     let spawns = 0;
     for (const [zone, sections] of data.zones) {
       for (const time of new Set([101, 1901, ...sections.flatMap((s) => [s.start, s.end])])) {
@@ -77,11 +85,17 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
           const random = { seed: zone + time };
           c.view.setInt32(seed, random.seed, true);
           for (const mask of [0, 1, 2, 4, 8, 16, 32, 64, 128, 255]) {
+            const override = g.func_0209bdc8(groups, night ? 0 : 2, mask);
+            expect(battleGroup(list, night, mask)?.id).toBe(override ? u(override) : undefined);
             const group = pickGroup(list, mask, night, random),
               at = g.PickFieldEncounterGroup_02073ec4(mask, groups);
             expect(group?.id).toBe(at ? u(at) : undefined);
             if (group) {
-              expect(pickMonster(group, random)?.id ?? -1).toBe(g.func_02073fdc(at));
+              const id = pickMonster(group, random)?.id ?? -1;
+              expect(id).toBe(g.func_02073fdc(at));
+              expect(scripted(data, group.id, id, random) ?? -1).toBe(
+                g.RollScriptedBattleId_ov017_021b8a34(rows, group.id, id),
+              );
               spawns++;
             }
             expect(random.seed).toBe(w(seed));

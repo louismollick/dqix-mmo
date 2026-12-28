@@ -105,6 +105,25 @@ export function pickMonster(group: Group, random: LootRandom) {
     if (value < 0) return m;
   }
 }
+// Ground determines the formation, but scripted encounters roll against
+// the monster's original group even after it has moved out of that area.
+export function battleGroup(groups: Group[], night: boolean, mask: number) {
+  return groups.find(
+    (g) => ((g.settings & 7) === Number(night) || (g.settings & 7) === 2) && (g.settings >>> 13) & mask & 255,
+  );
+}
+export function scripted(data: Encounters, origin: number, lead: number, random: LootRandom) {
+  const bytes = data.battles.get(origin);
+  if (!bytes) return null;
+  const row = new DataView(bytes.buffer);
+  for (let i = 0; i < row.getUint8(2); i++) {
+    const at = 4 + 8 * i;
+    if ((row.getUint16(at, true) & 4095) !== lead) continue;
+    if (roll(random, 100) < row.getUint8(at + 5)) return row.getUint8(at + 4);
+    break;
+  }
+  return null;
+}
 export function contact(
   data: Encounters,
   groups: Group[],
