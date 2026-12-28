@@ -128,7 +128,9 @@ export class Appearances {
     this.#archive = namedArchive(rom.file("data/pack_lv5/chara_pd.gp2"));
     this.#colours = characterColours(rom);
   }
-  resolve(look: Look) {
+  resolve(look: Look, field?: { archive: ReturnType<typeof namedArchive>; motion: Uint8Array }) {
+    const archive = field?.archive ?? this.#archive;
+    const prefix = field ? "p" : "d";
     const { worn, gender, skin, eyes, hairColour } = look;
     const item = (id: number) => this.#item(id, gender);
     const body = item(worn.torso ?? 1000);
@@ -153,12 +155,12 @@ export class Appearances {
     };
     const part = (piece: ReturnType<typeof item>, suffix = "") => {
       const { kind, number } = piece;
-      const key = `d_${kind}${digits(number, 3)}`;
-      const file = this.#archive(`${key + suffix}.nsbmd`);
+      const key = `${prefix}_${kind}${digits(number, 3)}`;
+      const file = archive(`${key + suffix}.nsbmd`);
       if (!file) return;
       const hair = kind === "h";
-      const colour = hair ? `d_h${digits(number + hairColour, 3)}a` : key;
-      const source = hair ? this.#archive(`${colour}.nsbtx`) : file;
+      const colour = hair ? `${prefix}_h${digits(number + hairColour, 3)}a` : key;
+      const source = hair ? archive(`${colour}.nsbtx`) : file;
       if (!source) throw Error("Missing outfit texture file");
       const tex = source.subarray(view(source).getUint32(hair ? 16 : 20, true));
       const d = view(tex);
@@ -188,10 +190,13 @@ export class Appearances {
     };
     const torso = part(body);
     if (!torso) throw Error("Missing body");
-    const motion = this.#archive(
-      `md${digits(body.motion, 2)}${digits(weapon?.motion ?? 0, 2)}${gender ? "w" : "m"}.nsbca`,
-    );
-    if (!motion) throw Error("Missing outfit motion");
+    const motion = field
+      ? undefined
+      : this.#archive(
+          `md${digits(body.motion, 2)}${digits(weapon?.motion ?? 0, 2)}${gender ? "w" : "m"}.nsbca`,
+        );
+    const pose = field?.motion ?? (motion && firstEntry(motion));
+    if (!pose) throw Error("Missing outfit motion");
     const cut = hairCut(helmet?.number, look);
     const parts = {
       torso,
@@ -209,7 +214,7 @@ export class Appearances {
       parts,
       textures,
       slots: attachments(torso),
-      motion: firstEntry(motion),
+      motion: pose,
       paired: weapon?.paired,
       width: Math.round((look.width * look.height) / 4096),
       height: look.height,

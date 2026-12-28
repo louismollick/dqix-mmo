@@ -166,6 +166,7 @@ function attack(parts: Uint8Array[]) {
 
 export class BattleAssets {
   readonly #looks;
+  readonly #field;
   readonly #party;
   readonly #motions;
   readonly #defaults: Instruction[];
@@ -177,6 +178,7 @@ export class BattleAssets {
   #coffin?: Kit;
   constructor(private readonly rom: Rom) {
     this.#looks = new Appearances(rom);
+    this.#field = namedArchive(rom.file("data/pack_lv5/chara_pc.gp2"));
     this.#party = namedArchive(rom.file("data/pack_lv5/chara_mp.gp2"));
     this.#motions = motionClasses(rom);
     const common = unfold(rom.file("data/bin/actdef.nsarc"))[0]?.()[0];
@@ -237,7 +239,14 @@ export class BattleAssets {
         const file = this.#party(`${name}.chr`);
         return file ? unfold(file).flatMap((open) => open()) : [];
       });
-      kit = { body: this.#looks.resolve(rig.look), clips: clips(files), actions: attack(files) };
+      const motions = clips(files);
+      const stand = motions.get("stand");
+      if (!stand) throw Error("Missing party stance");
+      kit = {
+        body: this.#looks.resolve(rig.look, { archive: this.#field, motion: stand.bytes }),
+        clips: motions,
+        actions: attack(files),
+      };
     } else {
       const dir = unfold(this.rom.file(rig.file));
       const parts = dir[rig.member]?.();

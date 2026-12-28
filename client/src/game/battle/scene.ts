@@ -1,8 +1,8 @@
 import { type Rom, view } from "@dqix/rom/rom";
 import { MODEL_CONFIG } from "@dqix/wire/commands";
 import { MODEL } from "@dqix/wire/model";
+import type { ModelDraw } from "@dqix/wire/model/drawing";
 import type { DisplayGhost } from "@dqix/wire/stream";
-import { portrait } from "../portrait.ts";
 import { BattleAssets, type Kit } from "./assets.ts";
 import { timeline } from "./bact.ts";
 import { dimensions, formation, lineupCamera, perspective, quantize } from "./lineup.ts";
@@ -80,24 +80,6 @@ function draw(
   const time =
     pose.time ??
     (frames ? fixed(animation === "death" ? Math.min(elapsed, frames - 1) : elapsed % frames) : 0);
-  if ("parts" in body) {
-    const display = portrait({ ...body, motion: clip?.bytes ?? body.motion }, "body", angle, time);
-    const words = display.drawing;
-    for (let i = 0; i < words.length; ) {
-      const command = words[i] ?? 0;
-      if (command === MODEL_CONFIG) {
-        words.set(camera, i + 1);
-        words.set(light.lights, i + 29);
-      }
-      const model = display.models.get(i);
-      if (model) model.record.materials.diffuse = light.diffuse;
-      if (command === 0x113) words[i + 1] = 0;
-      if (command === 0xc19) words.set([fixed(x), pose.y ?? 0, fixed(z)], i + 10);
-      if (command === 0x31b && words[i - 13] === 0xc19) words.set([width, height, width], i + 1);
-      i += 1 + (command >>> 8);
-    }
-    return display;
-  }
   const c = fixed(Math.cos(angle)),
     s = fixed(Math.sin(angle));
   // Status objects also rotate half a turn around Z.
@@ -125,69 +107,101 @@ function draw(
     height,
     width,
   ];
-  // The map and combatants save different root matrices for their joints.
-  if (stage || pass === "actor" || pass === "status") words.push(0x113, stage ? 1 : 0);
-  const at = words.length;
-  words.push(MODEL, 0x150, 1);
-  const resources = new Map<number, Uint8Array>([[1, body.model]]);
-  if (clip) resources.set(2, clip.bytes);
-  const layers = body.layers.flatMap((layer, i) => {
-    if (animation && layer.key !== animation) return [];
-    const handle = 4 + i;
-    resources.set(handle, layer.bytes);
-    if (layer.pattern) resources.set(3, body.tex);
-    return [
-      {
-        handle,
-        time: (stage ? age : fixed(age * 0.5)) % (Math.max(1, layer.frames) * 4096),
-        texture: layer.pattern ? 3 : 0,
-        weight: 4096,
-        tracks: layer.tracks,
-      },
-    ];
-  });
-  return {
-    drawing: Uint32Array.from(words),
-    textures: body.textures,
-    models: new Map([
-      [
-        at,
-        {
-          resources,
-          record: {
-            model: 1,
-            flags: stage?.first ? 1 : 0,
-            single: pass === "shadow" ? { material: 0, mesh: 0 } : undefined,
-            hook: stage ? 8 : 0,
-            refresh: true,
-            upright: [0, 4096, 0],
-            joints: {
-              model: 1,
-              clips: clip
-                ? [
-                    {
-                      handle: 2,
-                      time,
-                      weight: 4096,
-                      texture: 0,
-                      tracks: Uint16Array.from({ length: clip.bytes[6] ?? 0 }, (_, i) => 256 + i),
-                    },
-                  ]
-                : [],
-            },
-            materials: {
-              model: 1,
-              diffuse: light.diffuse,
-              specular: 0x4210c210,
-              polygon: 0x1f008f,
-              clips: layers,
-            },
-            end: at + 1,
-          },
+  const models = new Map<number, ModelDraw>();
+  function submit(bytes: Uint8Array, animated: boolean, flags: number) {
+    const at = words.length;
+    words.push(MODEL);
+    const resources = new Map<number, Uint8Array>([[1, bytes]]);
+    const joints = animated ? clip : undefined;
+    if (joints) resources.set(2, joints.bytes);
+    const layers =
+      "parts" in body
+        ? []
+        : body.layers.flatMap((layer, i) => {
+            if (animation && layer.key !== animation) return [];
+            const handle = 4 + i;
+            resources.set(handle, layer.bytes);
+            if (layer.pattern) resources.set(3, body.tex);
+            return [
+              {
+                handle,
+                time: (stage ? age : fixed(age * 0.5)) % (Math.max(1, layer.frames) * 4096),
+                texture: layer.pattern ? 3 : 0,
+                weight: 4096,
+                tracks: layer.tracks,
+              },
+            ];
+          });
+    models.set(at, {
+      resources,
+      record: {
+        model: 1,
+        flags,
+        single: pass === "shadow" ? { material: 0, mesh: 0 } : undefined,
+        hook: stage ? 8 : 0,
+        refresh: true,
+        upright: [0, 4096, 0],
+        joints: {
+          model: 1,
+          clips: joints
+            ? [
+                {
+                  handle: 2,
+                  time,
+                  weight: 4096,
+                  texture: 0,
+                  tracks: Uint16Array.from({ length: joints.bytes[6] ?? 0 }, (_, i) => 256 + i),
+                },
+              ]
+            : [],
         },
-      ],
-    ]),
-  };
+        materials: {
+          model: 1,
+          diffuse: light.diffuse,
+          specular: 0x4210c210,
+          polygon: 0x1f008f,
+          clips: layers,
+        },
+        end: at + 1,
+      },
+    });
+  }
+  if ("parts" in body) {
+    const { parts, slots } = body;
+    const root = words.slice();
+    words.push(0x113, 0);
+    submit(parts.torso, true, 1);
+    const attach = (name: string) => {
+      const slot = slots.get(name);
+      if (slot === undefined) return false;
+      words.push(0x114, slot);
+      return true;
+    };
+    const xScale = Math.round(4096 ** 2 / body.width),
+      yScale = Math.round(4096 ** 2 / body.height);
+    attach("waist");
+    if (attach("head")) {
+      const half = body.height - ((body.height - 4096) >> 1);
+      const x = Math.round((xScale * half) / 4096);
+      words.push(0x31b, x, Math.round((yScale * half) / 4096), x);
+      for (const part of [parts.face, parts.hair, parts.helmet]) if (part) submit(part, false, 1);
+    }
+    if (attach("arm1L") && parts.shield) submit(parts.shield, false, 1);
+    if (parts.weapon && attach("arm1R")) {
+      words.push(0x31c, -0x2666, -0x666, 0, 0x31b, xScale, yScale, xScale);
+      submit(parts.weapon, false, 1);
+    }
+    if (parts.legs) {
+      words.push(...root);
+      submit(parts.legs, true, 0);
+    }
+  } else {
+    // The map and combatants save different root matrices for their joints.
+    if (stage || pass === "actor" || pass === "status") words.push(0x113, stage ? 1 : 0);
+    submit(body.model, true, stage?.first ? 1 : 0);
+  }
+  words.push(0x150, 1);
+  return { drawing: Uint32Array.from(words), textures: body.textures, models };
 }
 
 /** All scene geometry, animation tracks and camera transforms are local. */
