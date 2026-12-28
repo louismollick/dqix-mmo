@@ -1,14 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { view } from "@dqix/rom/rom";
-import { namedArchive, unfold } from "@dqix/rom/unfold";
 import { advanceMenu } from "../../../server/src/menu.ts";
-import { readFacilities } from "../../src/facilities.ts";
 import { Hero, slotSize } from "../../src/hero.ts";
 import { buy, readShops, sell } from "../../src/shop.ts";
-import { act, type StoryData, triggers } from "../../src/story.ts";
-import { party, play, program, ready, restore } from "./reference.ts";
+import { act } from "../../src/story.ts";
+import { counterStory, party, play, program, ready, restore } from "./reference.ts";
 
 const directory = process.env.DQIX_CARTRIDGE;
 if (!directory) throw Error("Set DQIX_CARTRIDGE");
@@ -21,22 +18,7 @@ const p = program(),
   shops = readShops(p.rom);
 // This route ends at a merchant in the second chapter. Let the original
 // trigger and conversation select the shop again after every cold reload.
-const dir = process.env.DQIX_STORY_TRIAL;
-assert(dir);
-const talk = namedArchive(p.rom.file("data/scenario/M01B0.gp2"));
-const trigger = unfold(p.rom.file("data/scenario/triggerM01.bin"))[0]?.()[0];
-assert(trigger);
-const story: StoryData = {
-  facilities: readFacilities(p.modules),
-  rows: triggers(view(trigger)),
-  controls: JSON.parse(readFileSync(join(dir, "controls.json"), "utf8")),
-  quests: view(readFileSync(join(dir, "orders.bin"))),
-  talk(npc) {
-    const file = talk(`${String(npc).padStart(3, "0")}_en.bin`);
-    assert(file);
-    return view(file);
-  },
-};
+const story = counterStory(p, "M01B0");
 const now = { year: 2009, month: 1, day: 1, hour: 0, minute: 0 };
 let steps = 0;
 function visit(save: Uint8Array, first: boolean) {

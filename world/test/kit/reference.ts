@@ -1,8 +1,13 @@
+import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { view } from "@dqix/rom/rom";
+import { namedArchive, unfold } from "@dqix/rom/unfold";
 import { Console, loadProgram, type Program } from "../../../server/src/console.ts";
+import { readFacilities } from "../../src/facilities.ts";
 import type { Hero } from "../../src/hero.ts";
 import type { SaveState } from "../../src/save.ts";
+import { type StoryData, triggers } from "../../src/story.ts";
 import { instrument, observe } from "./instrument.ts";
 
 export function program() {
@@ -118,5 +123,24 @@ export function atCounter(hero: Hero, name: "church" | "alchemy"): SaveState {
     visit: "solo",
     controlled: false,
     visible: hero.order.length,
+  };
+}
+
+export function counterStory(p: Program, chapter: string): StoryData {
+  const dir = process.env.DQIX_STORY_TRIAL;
+  assert(dir);
+  const talk = namedArchive(p.rom.file(`data/scenario/${chapter}.gp2`));
+  const trigger = unfold(p.rom.file(`data/scenario/trigger${chapter.slice(0, 3)}.bin`))[0]?.()[0];
+  assert(trigger);
+  return {
+    facilities: readFacilities(p.modules),
+    rows: triggers(view(trigger)),
+    controls: JSON.parse(readFileSync(join(dir, "controls.json"), "utf8")),
+    quests: view(readFileSync(join(dir, "orders.bin"))),
+    talk(npc) {
+      const file = talk(`${String(npc).padStart(3, "0")}_en.bin`);
+      assert(file);
+      return view(file);
+    },
   };
 }

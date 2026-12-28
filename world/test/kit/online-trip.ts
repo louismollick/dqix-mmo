@@ -1,19 +1,20 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { SHOP, shopDay } from "../../../server/src/shop.ts";
 import { addPlayTime } from "../../src/clock.ts";
 import { Hero, slotSize } from "../../src/hero.ts";
 import { readItems } from "../../src/items.ts";
 import { buyOnline, onlineMenu, onlineStock, restock } from "../../src/shop.ts";
+import { act } from "../../src/story.ts";
 import { observe } from "./instrument.ts";
 import { menuTrace } from "./menu-script.ts";
-import { party, probe, ready } from "./reference.ts";
+import { counterStory, party, probe, ready } from "./reference.ts";
 
-const directory = process.env.DQIX_CARTRIDGE;
-assert(directory);
+const directory = process.env.DQIX_FIXTURES ?? join(homedir(), ".local/share/dqix-mmo-next/fixtures");
 const source = probe(
-  /^StartScriptEntry_|^ResumeScript_|^CallScriptNative_|^QueueMenuScriptEntry_|^OpenDQVCScreen_|^CloseDQVCScreen_/,
+  /QueueDQVC|^func_ov017_021ba810|^AppendText_02042058|^StartScriptEntry_|^ResumeScript_|^CallScriptNative_|^QueueMenuScriptEntry_|^OpenDQVCScreen_|^CloseDQVCScreen_/,
 );
 const p = source.p,
   items = readItems(p.rom, p.modules);
@@ -23,12 +24,16 @@ const sales = Array.from({ length: 52 }, (_, i) =>
 );
 p.sales = sales;
 const friday = Date.UTC(2025, 0, 3, 8);
-const input = readFileSync(join(directory, "field/shop/input.sav"));
+// This quick save faces the online merchant. Both visits begin with
+// a normal talk input and end only after the farewell releases control.
+const input = readFileSync(join(directory, "player-saves/four-gladiators.sav"));
+const story = counterStory(p, "R01Q0");
+const npc = 211;
+const script = story.talk(npc);
 function visit(save: Uint8Array, boot: number, previous?: ReturnType<typeof onlineMenu>) {
   const purchase = !previous;
   const c = ready(p, save, boot / 1000);
   const g = c.game as typeof c.game & {
-    _Z9QueueDQVCv(): void;
     trace: WebAssembly.Global;
     observer: WebAssembly.Table;
   };
@@ -43,9 +48,17 @@ function visit(save: Uint8Array, boot: number, previous?: ReturnType<typeof onli
   const before = c.portable(null);
   assert(before);
   const h = Hero.read(before.subarray(slotSize));
+  const calendar = { year: 2025, month: 1, day: 3, hour: purchase ? 7 : 8, minute: purchase ? 59 : 0 };
+  const talk = act(h, story, { type: "field" }, { type: "talk", npc }, calendar);
+  const scene = talk.scene;
+  assert(scene.type === "service" && scene.name === "onlineShop" && scene.farewell);
+  assert.deepEqual(talk.effects, [{ type: "resetDialogue", npc }, scene]);
   const start = playSeconds();
   const entries: number[] = [];
   let tick = 0,
+    queued = 0,
+    file = 0,
+    farewell = -1,
     opened = 0,
     paid = 0,
     closed = 0;
@@ -54,7 +67,24 @@ function visit(save: Uint8Array, boot: number, previous?: ReturnType<typeof onli
     if (kind === -2 || kind === -3) trace.step(source.names[i] ?? "", a, b, n, kind);
     if (kind !== -2) return;
     const name = source.names[i];
-    if (name?.startsWith("OpenDQVCScreen_")) opened = now();
+    if (name?.includes("QueueDQVC")) queued = tick;
+    if (name?.startsWith("func_ov017_021ba810") && n === npc) {
+      assert(queued);
+      assert.equal(
+        Buffer.compare(
+          c.memory.subarray(a, a + b),
+          new Uint8Array(script.buffer, script.byteOffset, script.byteLength),
+        ),
+        0,
+      );
+      file = a;
+    }
+    if (file && name?.startsWith("AppendText_02042058") && b >= file && b < file + script.byteLength)
+      farewell = b - file;
+    if (name?.startsWith("OpenDQVCScreen_")) {
+      assert(queued && tick > queued && farewell >= 0);
+      opened = now();
+    }
     if (name?.startsWith("CloseDQVCScreen_")) closed = tick;
     if (name?.startsWith("QueueMenuScriptEntry_")) {
       entries.push(b);
@@ -62,7 +92,6 @@ function visit(save: Uint8Array, boot: number, previous?: ReturnType<typeof onli
     }
   });
   g.trace.value = 1;
-  g._Z9QueueDQVCv();
   for (tick = 1; tick <= 2400; tick++) {
     const cancel = purchase ? entries.includes(0x2384) : entries.includes(0x387);
     c.frame({ buttons: tick % 15 === 0 ? (cancel ? 2 : 1) : 0, day: shopDay(now()) });
@@ -103,6 +132,23 @@ function visit(save: Uint8Array, boot: number, previous?: ReturnType<typeof onli
     assert.deepEqual(entries, [2, 0x2486 + menu.members.length, 0x387, 0x384]);
     assert.deepEqual(buyOnline(h, items, previous, action), [{ kind: "refused", reason: "closed" }]);
   }
+  const returned = act(
+    h,
+    story,
+    structuredClone(scene),
+    { type: "return", service: "onlineShop" },
+    { ...calendar, hour: 8, minute: 0 },
+  );
+  assert.deepEqual(returned.effects, [{ type: "message", npc, key: 130, offset: farewell }]);
+  assert(returned.scene.type === "dialogue");
+  const done = act(
+    h,
+    story,
+    returned.scene,
+    { type: "reply", choice: "continue" },
+    { ...calendar, hour: 8, minute: 0 },
+  );
+  assert.equal(done.scene.type, "field");
   addPlayTime(h, playSeconds() - start);
   const expected = before.slice();
   expected.set(h.seal(), slotSize);
