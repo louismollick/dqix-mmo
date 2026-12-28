@@ -384,7 +384,7 @@ export class FieldView {
         materials: { model: 1, diffuse: 0x7fff, specular: 0x4210c210, polygon: 0x1f008f, clips: [] },
         end: at + 2,
       };
-      if (clips) animateFieldClips(record, resources, clips, motion ? time : place.elapsed);
+      if (clips) animateFieldClips(record, resources, clips, place.elapsed, motion ? time : undefined);
       models.set(at, { resources, record });
     }
     function fade(data: Uint8Array | undefined, alpha: number | undefined) {

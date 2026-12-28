@@ -47,6 +47,7 @@ export function animateFieldClips(
   resources: Map<number, Uint8Array>,
   clips: FieldClip[],
   elapsed: number,
+  actionTime?: number,
 ) {
   for (const { bytes, tracks, joint, texture, frames } of clips) {
     const handle = resources.size + 1;
@@ -55,7 +56,9 @@ export function animateFieldClips(
     const target = joint ? record.joints : record.materials;
     target.clips.push({
       handle,
-      time: elapsed % (frames * Q),
+      // An Object3D shares its action timer across all clips. A short
+      // material track can hold its last frame until the action ends.
+      time: actionTime ?? elapsed % (frames * Q),
       weight: Q,
       texture: texture ? handle + 1 : 0,
       tracks,
