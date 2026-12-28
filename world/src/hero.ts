@@ -134,6 +134,18 @@ export class Member {
   get vocationEquipment() {
     return new Int16Array(this.view.buffer, this.view.byteOffset + 0x17c, 96);
   }
+  get record() {
+    return this.bytes(0, 0x23c);
+  }
+  get standbyId() {
+    return this.view.getUint8(0) & 63;
+  }
+  get preset() {
+    return this.view.getUint8(0x13f) & 7;
+  }
+  get colour() {
+    return this.view.getUint8(1) & 15;
+  }
 }
 
 export class Hero {
@@ -179,6 +191,23 @@ export class Hero {
     this.slot[7572] = standby;
     this.slot.set(order, 7573);
     this.slot[7577] = order.length;
+  }
+  get extraStandbySlots() {
+    return Math.min(4, this.view.getUint32(0x2cc0, true));
+  }
+  // The card stores standbys first, followed by active members in
+  // formation order. Held items follow the same formation independently.
+  replaceRoster(waiting: Member[], active: { id: number; member: Member; held: Int16Array }[]) {
+    const order = Uint8Array.from(active, (x) => x.id);
+    this.validateRoster(waiting.length, order);
+    const records = [...waiting, ...active.map((x) => x.member)].map((m) => m.record.slice());
+    const held = active.map((x) => x.held.slice());
+    this.slot.fill(0, 136, 7572);
+    this.slot.fill(0, 7573, 7577);
+    this.slot.fill(0, 7578, 7650);
+    this.setRoster(waiting.length, order);
+    for (const [i, record] of records.entries()) this.slot.set(record, 136 + 572 * i);
+    for (const [i, items] of held.entries()) this.held(i).set(items);
   }
   get standbyCount() {
     return this.view.getUint8(7572);
