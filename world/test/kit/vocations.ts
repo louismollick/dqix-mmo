@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { Hero, slotSize } from "../../src/hero.ts";
 import { readHeroRules } from "../../src/stats.ts";
 import { abbeyAction, readAbbey, vocations } from "../../src/vocations.ts";
-import { flags, member, program, ready, state } from "./reference.ts";
+import { flags, member, program, quests, ready, state } from "./reference.ts";
 
 const cartridge = process.env.DQIX_CARTRIDGE;
 if (!cartridge) throw Error("Set DQIX_CARTRIDGE");
@@ -16,10 +16,9 @@ for (let i = 0; i < 240 && !(c.game.field_menu() & 1); i++) c.frame({ buttons: 0
 const g = c.game as typeof c.game & {
   AddItem_0207d300(ctx: number, id: number, count: number, alive: number): number;
   ReadLevelEntries_02082490(out: number, file: number, size: number, level: number, xp: number): number;
+  UpdateAbbeyVocationChange_ov003_0215704c(abbey: number): void;
   ApplyVocationChange_ov003_0215582c(abbey: number): void;
   ApplyAbbeyRevocation_ov003_02155e38(abbey: number): void;
-  CalculatePartyMemberStats_02083e28(at: number, zero: number): void;
-  func_ov003_02155740(abbey: number): void;
   BuildAbbeyVocationList_ov003_02156054(abbey: number): void;
 };
 const overlay = p.modules.find((m) => m.name === "ov003");
@@ -54,7 +53,11 @@ for (const memberId of [0, 3])
       } else if (c.view.getUint32(at + 0x950, true) === job) continue;
       c.view.setUint16(at + 0x1c, 3, true);
       c.view.setUint16(at + 0x1e, 2, true);
-      c.view.setUint16(state + 0x569c + 6, 701 << 3, true);
+      c.view.setUint16(state + 0x569c + 6, (mode === "portable" ? 800 : 701) << 3, true);
+      c.memory[quests] = 3;
+      for (let i = 0; i < 3; i++) c.memory[quests + 6 + 16 * i] = i + 1;
+      for (const offset of [0x64, 0xc0])
+        c.view.setUint32(state + 0x7504 + offset, mode === "remembered" ? 0xffffffff : 0x432100ff, true);
       for (const bit of [0x113f + job, 0x118b + job]) {
         const offset = flags + 0x8c + (bit >> 3);
         c.memory[offset] = (c.memory[offset] ?? 0) | (1 << (bit & 7));
@@ -104,8 +107,10 @@ for (const memberId of [0, 3])
         revocations++;
       } else {
         g.ApplyVocationChange_ov003_0215582c(abbey);
-        g.CalculatePartyMemberStats_02083e28(at, 0);
-        g.func_ov003_02155740(abbey);
+        // End the animation and settle the gauges and tracked quests together.
+        c.memory[abbey + 0x1f9] = 9;
+        c.memory[abbey + 0x280 + 0x40] = 1;
+        g.UpdateAbbeyVocationChange_ov003_0215704c(abbey);
         changes++;
       }
       const expected = start.slice(),

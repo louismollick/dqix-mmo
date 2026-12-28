@@ -74,6 +74,30 @@ for (const scene of ["inn", "shop"]) {
         diff.push([i.toString(16), church.card[i], expected[i]]);
     throw Error(JSON.stringify({ scene, diff }));
   }
+  // A return at exactly the log's time is allowed, an older one is not.
+  for (const [map, facing, ok] of [
+    [-1, 0, false],
+    [65536, 0, false],
+    [0, -32768, true],
+    [65535, 32767, true],
+    [1, 32768, false],
+    [1, -32769, false],
+  ] as const) {
+    const back = exportCard(church.card, hero, field, {
+      kind: "quick",
+      spot: { ...request.spot, map, facing },
+    });
+    assert.equal(back.kind, ok ? "saved" : "refused");
+    if (back.kind === "saved") {
+      const next = importCard(back.card).hero;
+      assert.equal(next.map, map);
+      assert.equal(next.position?.facing, facing);
+    }
+  }
+  const earlier = importCard(church.card).hero;
+  assert(earlier.playTime > 0);
+  earlier.playTime--;
+  assert.deepEqual(exportCard(church.card, earlier, field, request), { kind: "refused", reason: "older" });
   const broken = church.card.slice();
   broken[136] = (broken[136] ?? 0) ^ 1;
   assert(importCard(broken).mirrorOnly);

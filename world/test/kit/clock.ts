@@ -6,6 +6,7 @@ import { state } from "./reference.ts";
 const { p, c, h } = field(),
   cycle = readDay(p.rom, p.modules);
 const g = c.game as typeof c.game & {
+  _ZN9GameState18CalculateDeltaTimeEy(state: number, us: bigint): void;
   _ZN9GameState15AdvanceDayTimerEv(state: number): void;
   _ZN9GameState11SetDayTimerEf(state: number, t: number): void;
   _ZNK9GameState11GetDayTimerEv(state: number): number;
@@ -28,9 +29,10 @@ for (const time of [...Object.values(cycle), 0, 1.5 * cycle.length, 3 * cycle.le
     );
     const running = i % 5 !== 0;
     g._ZN9GameState18SetDayTimerRunningEi(state, +running);
-    c.view.setUint32(state + 0x3c4, i % 4, true);
+    c.view.setUint32(state + 0x3c8, i % 8, true);
+    g._ZN9GameState18CalculateDeltaTimeEy(state, 16666n);
     g._ZN9GameState15AdvanceDayTimerEv(state);
-    day(h, cycle, { kind: "tick", ticks: i % 4, running });
+    day(h, cycle, { kind: "tick", ticks: i % 8, running });
     ticks++;
   }
 }
@@ -48,4 +50,12 @@ for (const seconds of [0, 1, 59, 60, 3599, 3600, 1234567, 9999 * 3600, 1])
     assert.equal(Buffer.compare(c.memory.subarray(at, at + h.records.length), h.records), 0);
     steps++;
   }
+for (const seconds of [0, 1, 65536 * 3600 - 1]) {
+  h.playTime = seconds;
+  assert.equal(h.playTime, seconds);
+}
+for (const seconds of [-1, 0.5, 65536 * 3600])
+  assert.throws(() => {
+    h.playTime = seconds;
+  }, RangeError);
 console.log({ ticks, steps });

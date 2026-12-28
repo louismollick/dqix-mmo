@@ -60,7 +60,10 @@ for (const id of table.keys()) {
   const first = g.AwardAccolades_ov023_021ed724(entries, ids, 1);
   assert.deepEqual(award(h, table, [id, id]), [{ kind: "accolade", id, first: !!first }]);
   equal();
+  const bits = id & 255;
+  h.profile[3] = bits;
   assert.equal(chooseTitle(h, table, id).kind, "title");
+  assert.equal(h.profile[3], (bits | 32) & 191);
   assert.equal(h.title, id);
   awards++;
   titles++;

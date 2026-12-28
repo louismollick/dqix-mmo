@@ -1,5 +1,4 @@
 import { type Rom, view } from "@dqix/rom/rom";
-import { unfold } from "@dqix/rom/unfold";
 import {
   type InventoryAction,
   type MenuAction,
@@ -20,6 +19,7 @@ import {
   storage,
 } from "./items.ts";
 import { type HeroRules, refreshStats } from "./stats.ts";
+import { localized } from "./tables.ts";
 
 type GearAction = Extract<MenuAction, { kind: "equip" | "unequip" }>;
 type Arrange = Extract<MenuAction, { kind: "moveGear" | "discardGear" | "sortGear" | "sortBag" }>;
@@ -138,9 +138,7 @@ function transfer(
 }
 
 export function readSort(rom: Rom, language: number) {
-  const index = [3, 2, 0, 4, 1][language - 1];
-  const file = unfold(rom.file("data/prm/itemsort.gp2"))[index ?? 3]?.()[0];
-  if (!file) throw Error("Missing sort order");
+  const file = localized(rom, "data/prm/itemsort", language);
   const data = view(file),
     result = new Map<number, { name: number; type: number }>();
   for (let at = 48; at + 20 <= data.getUint32(4, true); at += 28) {

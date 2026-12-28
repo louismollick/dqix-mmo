@@ -1,4 +1,15 @@
-import { view } from "@dqix/rom/rom";
+import { type Rom, view } from "@dqix/rom/rom";
+import { namedArchive } from "@dqix/rom/unfold";
+
+// GP2 member order varies with the file name, even for the same language.
+export function localized(rom: Rom, stem: string, language: number, extension = "bin") {
+  const code = ["en", "fr", "de", "it", "es"][language - 1];
+  if (!code) throw RangeError("Invalid language");
+  const name = stem.slice(stem.lastIndexOf("/") + 1);
+  const bytes = namedArchive(rom.file(`${stem}.gp2`))(`${name}_${code}.${extension}`);
+  if (!bytes) throw Error(`Missing localized table ${stem}`);
+  return bytes;
+}
 
 // Static parameter scripts have four two-bit type tags per byte and
 // word-aligned, 32-bit literal arguments. No script VM or on-disk cache.

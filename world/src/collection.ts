@@ -1,12 +1,11 @@
 import { type Rom, view } from "@dqix/rom/rom";
-import { unfold } from "@dqix/rom/unfold";
+
 import { Bits, type Hero } from "./hero.ts";
 import type { Items } from "./items.ts";
-import { rows } from "./tables.ts";
+import { localized, rows } from "./tables.ts";
 
-export function readAccolades(rom: Rom, language = 0) {
-  const bytes = unfold(rom.file("data/bin/ttldata.gp2"))[language]?.()[0];
-  if (!bytes) throw Error("Missing accolade catalogue");
+export function readAccolades(rom: Rom, language = 1) {
+  const bytes = localized(rom, "data/bin/ttldata", language);
   const result = new Map<number, { male: number; female: number; category: number; plate: number }>();
   for (const { op, arg } of rows(bytes))
     if (op === 103) result.set(arg(0), { male: arg(1), female: arg(2), category: arg(3), plate: arg(4) });
