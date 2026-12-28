@@ -22,6 +22,38 @@ function* spans(rates: Idle["rates"], tick: number) {
   }
 }
 
+// Party members start in their weapon stance, play the entrance once, then
+// crossfade its last pose into the first frame of the stance.
+export function partyEntrance(idle: Idle, tick: number, delay: number, clips: Kit["clips"]) {
+  const stand = clips.get("stand");
+  const start = clips.get("start");
+  if (!stand || !start) return;
+  const end = (view(start.bytes).getUint16(4, true) - 1) * 4096;
+  const loop = (view(stand.bytes).getUint16(4, true) - 1) * 4096;
+  const advance = (speed: number, ms: number) => mul(Math.trunc(speed * 4096), Math.trunc((ms * 4096) / 17));
+  let time = advance(stand.speed, idle.firstMs);
+  let blend = 0,
+    hold = true;
+  for (const { count, ms } of spans(idle.rates, tick)) {
+    for (let i = 0; i < count; i++) {
+      if (delay >= 0) {
+        time = delay-- ? time + advance(stand.speed, ms) : 0;
+      } else if (time < end && !blend) {
+        time = Math.min(end, time + advance(start.speed, ms));
+      } else if (blend < 200) {
+        blend += ms;
+        if (blend >= 200) time = 0;
+      } else if (hold) {
+        hold = false;
+      } else if (loop > 0) {
+        time = (time + advance(stand.speed, ms)) % loop;
+      }
+    }
+  }
+  if (delay >= 0 || blend >= 200) return { animation: "stand", time };
+  return { animation: "start", time, standWeight: Math.floor((blend * 4096) / 200) };
+}
+
 // The entrance is advanced even while the opening camera faces the party.
 // Blends freeze the clip clock, then the first update holds frame zero.
 export function enemyIdle(idle: Idle, tick: number, id: number, clips: Kit["clips"], appear: boolean) {

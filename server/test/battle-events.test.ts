@@ -305,6 +305,7 @@ trial(
       const player = new BattlePlayer(undefined, (_, count, reason) => {
         draws.push(reason);
         if (reason === "shuffle") return count - 1;
+        if (reason === "party") return 0;
         expect(count).toBe(3);
         return shot;
       });
@@ -325,7 +326,11 @@ trial(
       expect(scene.frame(state, tick)[0]?.drawing.drawing.slice(1, 29)).toEqual(camera);
       expect(scene.frame(saved, tick)[0]?.drawing.drawing.slice(1, 29)).toEqual(camera);
       const enemies = state.actors.filter((actor) => actor.slot >= 192);
-      expect(draws).toEqual([...Array(Math.floor(enemies.length / 2)).fill("shuffle"), "orbit"]);
+      expect(draws).toEqual([
+        ...Array(Math.floor(enemies.length / 2)).fill("shuffle"),
+        "orbit",
+        ...Array(party.length > 1 ? party.length : 0).fill("party"),
+      ]);
     }
     expect(cameras.size).toBe(3);
   },

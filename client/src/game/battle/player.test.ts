@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { BattleEvent, BattleHit, Combatant } from "@dqix/wire/battle-events";
 import { instructions, timeline } from "./bact.ts";
-import { enemyIdle } from "./opening.ts";
+import { enemyIdle, partyEntrance } from "./opening.ts";
 import { animationTime, BattlePlayer, brightness } from "./player.ts";
 import { pick } from "./targets.ts";
 
@@ -117,6 +117,29 @@ test("BACT pointers stay inside their string pool, impact cues wait for the obse
   program.push({ op: 20, args: [1, "file"] }, { op: 61, args: [] }, { op: 66, args: [1] });
   expect(timeline(program, undefined)).toEqual([{ at: 0, motion: "abc" }]);
   expect(timeline(program, 72).at(-1)).toMatchObject({ at: 72, effect: "file" });
+});
+
+test("the opening shuffles the party into cumulative delays once, then blends back to idle", () => {
+  const rolls = [0, 3, 1, 7, 4];
+  const player = new BattlePlayer(undefined, () => rolls.shift() ?? -1);
+  player.accept({ ...start, spawnMs: 17, actors: [0, 1, 2, 3].map(actor), tick: 0, seq: 0 });
+  player.accept({ kind: "orbit", scale: 4096, initial: [0, 0, 0, 0, 0, 0], tick: 2, seq: 1 });
+  player.accept({ kind: "tempo", milliseconds: 17, tick: 2, seq: 2 });
+  const { idle, orbit } = structuredClone(player.state) ?? {};
+  if (!idle || !orbit) throw Error("Missing party introduction");
+  expect(rolls).toEqual([]);
+  expect(orbit.delays).toEqual([1, 10, 20, 6]);
+  const bytes = Uint8Array.of(0, 0, 0, 0, 3, 0);
+  const clips = new Map([
+    ["stand", { bytes, speed: 0.25 }],
+    ["start", { bytes, speed: 1 }],
+  ]);
+  const pose = (age: number) => partyEntrance(idle, 2 + age, 1, clips);
+  expect(pose(1)).toEqual({ animation: "stand", time: 2048 });
+  expect(pose(3)).toMatchObject({ animation: "start", time: 0 });
+  expect(pose(9)).toEqual({ animation: "start", time: 8192, standWeight: 348 });
+  expect(pose(33)).toEqual({ animation: "stand", time: 0 });
+  expect(pose(35)).toEqual({ animation: "stand", time: 1024 });
 });
 
 test("returning to commands staggers the idle cycle before the next visible update", () => {

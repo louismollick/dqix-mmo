@@ -13,7 +13,7 @@ export type BattlePlayback = {
   actors: Fighter[];
   ground: Fact<"begin">["ground"];
   reveal?: number;
-  orbit?: Fact<"orbit"> & { choice: number };
+  orbit?: Fact<"orbit"> & { choice: number; delays: number[] };
   idle?: {
     initial: boolean;
     firstMs: number;
@@ -65,10 +65,11 @@ function advance(seed: number) {
 export class BattlePlayer {
   constructor(
     public state?: BattlePlayback,
-    private readonly choose: (seed: number, count: number, reason: "shuffle" | "orbit") => number = (
-      seed,
-      count,
-    ) => Math.floor((seed / 2 ** 32) * count),
+    private readonly choose: (
+      seed: number,
+      count: number,
+      reason: "shuffle" | "orbit" | "party",
+    ) => number = (seed, count) => Math.floor((seed / 2 ** 32) * count),
   ) {}
 
   private stagger(s: BattlePlayback, actors: Combatant[], firstMs: number, tick?: number) {
@@ -127,10 +128,33 @@ export class BattlePlayer {
           step: fact.milliseconds,
         };
         break;
-      case "orbit":
+      case "orbit": {
         s.seed = advance(s.seed);
-        s.orbit = { ...fact, choice: this.choose(s.seed, 3, "orbit") };
+        const choice = this.choose(s.seed, 3, "orbit");
+        const order = s.actors
+          .filter((a) => a.slot < 4)
+          .map((a) => a.slot)
+          .sort();
+        const roll = (count: number) => {
+          s.seed = advance(s.seed);
+          return this.choose(s.seed, count, "party");
+        };
+        // The script builds cumulative delays, then shuffles the actors
+        // assigned to them. The first update decrements even a zero delay.
+        const waits = [0];
+        for (let i = 1; i < order.length; i++) waits.push(get(waits, i - 1) + 3 + roll(8));
+        if (order.length > 1) {
+          const end = 2 + roll(9);
+          for (let i = 1; i < end; i++) {
+            const j = i % order.length;
+            [order[0], order[j]] = [get(order, j), get(order, 0)];
+          }
+        }
+        const delays = [0, 0, 0, 0];
+        for (const [i, slot] of order.entries()) delays[slot] = Math.max(1, get(waits, i));
+        s.orbit = { ...fact, choice, delays };
         break;
+      }
       case "lighting":
         s.fade = {
           // The old fade has already run for this update. Its last sample

@@ -6,7 +6,7 @@ import { portrait } from "../portrait.ts";
 import { BattleAssets, type Kit } from "./assets.ts";
 import { timeline } from "./bact.ts";
 import { dimensions, formation, lineupCamera, perspective, quantize } from "./lineup.ts";
-import { enemyIdle, Opening, shadowPoint } from "./opening.ts";
+import { enemyIdle, Opening, partyEntrance, shadowPoint } from "./opening.ts";
 import { animationTime, type BattlePlayback, brightness, type Fighter } from "./player.ts";
 import { dim, type Lighting, sky, visibleLayer } from "./stage.ts";
 
@@ -343,10 +343,14 @@ export class BattleScene {
         animation = gesture?.motion ?? (melee ? "attack1a" : "stand");
         elapsed = age - (gesture?.at ?? 0);
       }
+      const entrance =
+        intro && state.orbit && state.idle
+          ? partyEntrance(state.idle, tick, state.orbit.delays[actor.slot] ?? 0, kit.clips)
+          : undefined;
       const idle =
         state.idle && (lineup || !action) && enemy && !dead
           ? enemyIdle(state.idle, tick, actor.id, kit.clips, !!actor.appear)
-          : undefined;
+          : entrance;
       const angle =
         command && x !== undefined
           ? command.facing(x)
@@ -362,6 +366,18 @@ export class BattleScene {
         light,
         "actor",
       );
+      if (entrance?.standWeight) {
+        const stand = kit.clips.get("stand");
+        if (!stand) throw Error("Missing party stance");
+        for (const model of drawing.models.values()) {
+          const clips = model.record.joints.clips;
+          const start = clips[0];
+          if (!start) continue;
+          model.resources = new Map(model.resources).set(3, stand.bytes);
+          start.weight = 4096 - entrance.standWeight;
+          clips.push({ ...start, handle: 3, time: 0, weight: entrance.standWeight });
+        }
+      }
       pieces.push({ actor, drawing });
       const status = actor.last?.status ?? 0;
       const confused = lineup && enemy && !dead && (status & 0x39) === 0x20;
