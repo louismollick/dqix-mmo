@@ -401,6 +401,12 @@ export class Hero {
   set quick(quick: boolean) {
     this.slot[20] = +quick;
   }
+  get realm() {
+    return this.view.getUint8(0x2ce3);
+  }
+  set realm(value: number) {
+    this.view.setUint8(0x2ce3, value);
+  }
   get returnMap() {
     return this.view.getUint16(11476, true);
   }

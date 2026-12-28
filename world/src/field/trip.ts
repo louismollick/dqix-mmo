@@ -29,6 +29,7 @@ import { placements, readPeople, residents, roster } from "./people.ts";
 import { type Focus, focus, talkTarget } from "./prompts.ts";
 import type { Repel } from "./repel.ts";
 import { graph, nearest, readPaths, type SpawnState, trackNode } from "./spawn.ts";
+import { readTravel } from "./travel.ts";
 
 export function readPlaces(rom: Rom, modules = readProgram(rom)) {
   const spots = new Map<number, ReturnType<typeof gathering>>();
@@ -48,6 +49,7 @@ export function readPlaces(rom: Rom, modules = readProgram(rom)) {
     cycle: readDay(rom, modules),
     clips: ladderClips(rom, modules),
     treasure: treasure(rom),
+    travel: readTravel(rom),
     encounters: readEncounters(rom),
     species: readSpecies(rom),
     paths: readPaths(rom),
@@ -81,7 +83,6 @@ type Pending =
 export type Trip = {
   tick: number;
   place: Place;
-  realm: number;
   enteredFrom: number;
   leader: Pose;
   companions: Companion[];
@@ -109,8 +110,9 @@ export function arrive(
   hero: Hero,
   data: Places,
   room: Area,
-  state: Pick<Trip, "random" | "field" | "clock" | "tick" | "spawning" | "repel" | "cooldown"> &
-    Partial<Pick<Trip, "realm" | "enteredFrom">>,
+  state: Pick<Trip, "random" | "field" | "clock" | "tick" | "spawning" | "repel" | "cooldown"> & {
+    enteredFrom?: number;
+  },
   start?: Start,
 ): Trip {
   const { point, yaw } = start ?? room.layout.start;
@@ -122,7 +124,6 @@ export function arrive(
     random,
     field,
     clock,
-    realm: state.realm ?? 0,
     // Evac remembers the last type-zero area, even across several floors.
     enteredFrom: data.list.types.get(room.id) === 0 ? room.id : (state.enteredFrom ?? 0),
     place: { id: room.id, map: room.layout.map, entry: start?.entry ?? 0, time: hero.dayTimer },

@@ -189,8 +189,8 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
       c.memory[state + 0x63dc] = realm;
       c.memory.fill(0x55, entry, entry + 0x70);
       c.memory.copyWithin(expected, entry, entry + 0x70);
-      const trip = { realm },
-        landing = temple(trip);
+      const hero = { realm },
+        landing = temple(hero);
       if (landing) {
         g.InitZoneEntry_02070378(expected);
         // The native copy leaves both padding bytes untouched.
@@ -206,7 +206,7 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
       expect(g.SendPartyToTemple_ov017_0219ff58(c.view.getInt32(state, true), 1, 0, 0)).toBe(
         Number(!!landing),
       );
-      expect(c.memory[state + 0x63dc]).toBe(trip.realm);
+      expect(c.memory[state + 0x63dc]).toBe(hero.realm);
       expect(c.memory.slice(entry, entry + 0x70)).toEqual(c.memory.slice(expected, expected + 0x70));
     }
   },
