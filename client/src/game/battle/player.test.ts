@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { BattleEvent, BattleHit, Combatant } from "@dqix/wire/battle-events";
-import { instructions, timeline } from "./bact.ts";
+import { instructions, shotDelay, timeline } from "./bact.ts";
 import { enemyIdle, partyEntrance } from "./opening.ts";
 import { animationTime, BattlePlayer, brightness } from "./player.ts";
 import { pick } from "./targets.ts";
@@ -117,6 +117,32 @@ test("BACT pointers stay inside their string pool, impact cues wait for the obse
   program.push({ op: 20, args: [1, "file"] }, { op: 61, args: [] }, { op: 66, args: [1] });
   expect(timeline(program, undefined)).toEqual([{ at: 0, motion: "abc" }]);
   expect(timeline(program, 72).at(-1)).toMatchObject({ at: 72, effect: "file" });
+});
+
+test("the first shot waits for queued files but ignores cameras after the result", () => {
+  const shot = { op: 12, args: [5] };
+  const load = { op: 18, args: ["file"] };
+  const wait = { op: 19, args: [] };
+  expect(shotDelay([shot])).toBe(1);
+  expect(shotDelay([load, load, wait, shot])).toBe(2);
+  expect(shotDelay([shot, load, wait])).toBe(1);
+  expect(shotDelay([{ op: 7, args: [] }, shot])).toBe(0);
+  expect(shotDelay([{ op: 12, args: [10] }])).toBe(0);
+  expect(shotDelay([{ op: 32, args: [] }])).toBe(1);
+});
+
+test("only the first action after commands retains the lineup while its script loads", () => {
+  const player = new BattlePlayer();
+  player.accept({ ...start, tick: 0, seq: 0 });
+  player.accept({ kind: "lineup", turn: 0, enemies: [192], tick: 2, seq: 1 });
+  player.accept({ ...action, tick: 4, seq: 2 });
+  const resumed = new BattlePlayer(JSON.parse(JSON.stringify(player.state)));
+  resumed.accept({ kind: "motion", entry: 1, tick: 6, seq: 3 });
+  expect(resumed.state?.staging?.tick).toBe(2);
+  expect(resumed.state?.idle?.order).toEqual([192]);
+  resumed.accept({ ...action, tick: 8, seq: 4 });
+  expect(resumed.state?.staging).toBeUndefined();
+  expect(resumed.state?.idle).toBeUndefined();
 });
 
 test("the opening shuffles the party into cumulative delays once, then blends back to idle", () => {

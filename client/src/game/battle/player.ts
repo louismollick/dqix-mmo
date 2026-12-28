@@ -24,6 +24,7 @@ export type BattlePlayback = {
   clock?: { tick: number; elapsed: number; milliseconds: number; step: number };
   fade?: { tick: number; prior: number; start: number; from: number; to: number; duration: number };
   lineup?: Fact<"lineup">;
+  staging?: Fact<"lineup">;
   action?: Fact<"act">;
   motion?: Fact<"motion">;
   line?: Fact<"message">;
@@ -178,15 +179,20 @@ export class BattlePlayer {
         s.reveal = tick;
         break;
       case "lineup": {
+        delete s.staging;
         const enemies = fact.enemies.map(find);
         if (fact.turn && s.clock) this.stagger(s, enemies, s.clock.step, tick);
         s.lineup = fact;
         break;
       }
       case "act":
+        if (s.lineup) s.staging = s.lineup;
+        else {
+          delete s.staging;
+          delete s.idle;
+        }
         delete s.lineup;
         delete s.orbit;
-        delete s.idle;
         for (const id of fact.actors) find(id);
         s.action = fact;
         delete s.motion;
@@ -223,6 +229,8 @@ export class BattlePlayer {
         break;
       case "withdraw":
         if (s.lineup) s.lineup = { ...s.lineup, enemies: s.lineup.enemies.filter((id) => id !== fact.id) };
+        if (s.staging)
+          s.staging = { ...s.staging, enemies: s.staging.enemies.filter((id) => id !== fact.id) };
         find(fact.id);
         s.actors = s.actors.filter((a) => a.id !== fact.id);
         break;

@@ -4,7 +4,7 @@ import { MODEL } from "@dqix/wire/model";
 import type { ModelDraw } from "@dqix/wire/model/drawing";
 import type { DisplayGhost } from "@dqix/wire/stream";
 import { BattleAssets, type Kit } from "./assets.ts";
-import { timeline } from "./bact.ts";
+import { shotDelay, timeline } from "./bact.ts";
 import { dimensions, formation, lineupCamera, perspective, quantize } from "./lineup.ts";
 import { enemyIdle, Opening, partyEntrance, shadowPoint } from "./opening.ts";
 import { animationTime, type BattlePlayback, brightness, type Fighter } from "./player.ts";
@@ -236,12 +236,19 @@ export class BattleScene {
     const victory = state.awards[0];
     const active = since < 46;
     const running = source && motion && !victory && age < 210 && (!impact || active);
-    const cues = running
-      ? timeline(
-          this.#assets.action(this.#assets.actor(source.rig), motion.entry),
-          impact ? impact.tick - motion.tick : undefined,
-        ).filter((c) => c.at <= age)
-      : [];
+    const program = running ? this.#assets.action(this.#assets.actor(source.rig), motion.entry) : [];
+    // A turn's first action can load a separate entry before staging the
+    // camera. Its first rendered update reaches the screen one tick later.
+    const holding = state.staging && !victory && (!motion || age <= 2 * shotDelay(program));
+    const lineup = holding
+      ? state.staging
+      : state.lineup && tick > state.lineup.tick
+        ? state.lineup
+        : undefined;
+    const cues =
+      running && !lineup
+        ? timeline(program, impact ? impact.tick - motion.tick : undefined).filter((c) => c.at <= age)
+        : [];
     const shot = cues.findLast((c) => c.camera !== undefined)?.camera;
     const gesture = cues.findLast((c) => c.motion);
     const melee = motion?.entry === 1;
@@ -278,8 +285,7 @@ export class BattleScene {
         : victory
           ? Math.max(9, partyWidth * 2.4)
           : 17;
-    const lineup = state.lineup && tick > state.lineup.tick ? state.lineup : undefined;
-    const formationNow = lineup ? formation(state, this.#sizes) : undefined;
+    const formationNow = lineup ? formation(state, this.#sizes, lineup.enemies) : undefined;
     const command =
       lineup && formationNow
         ? lineupCamera(formationNow, lineup, Math.ceil((tick - lineup.tick) / 2))

@@ -79,9 +79,8 @@ export function dimensions(rom: Rom) {
   return sizes;
 }
 
-export function formation(state: BattlePlayback, sizes: Map<number, Size>) {
+export function formation(state: BattlePlayback, sizes: Map<number, Size>, order: readonly number[]) {
   const places = new Map<number, number>();
-  const order = state.lineup?.enemies ?? [];
   let width = 0,
     height = 0;
   const widths = order.map((id) => {

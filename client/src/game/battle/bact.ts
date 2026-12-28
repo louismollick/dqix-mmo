@@ -48,6 +48,29 @@ export type Cue = {
   anchor?: number;
 };
 
+// StageBattleAction frames the actor and target immediately unless the
+// script owns the opening shot. Script execution begins one update later.
+export function shotDelay(program: Instruction[]) {
+  const shot = program.findIndex(({ op }) => op === 12);
+  const result = program.findIndex(({ op }) => op === 7 || op === 61);
+  if (result >= 0 && shot > result) return 0;
+  const scripted =
+    (shot >= 0 && program[shot]?.args[0] !== 10) || program.some(({ op }) => op === 32 || op === 34);
+  if (!scripted) return 0;
+  let updates = 1;
+  let loading = false;
+  for (const { op } of program) {
+    if (op === 12 || op === 32 || op === 34) break;
+    if (op === 18) loading = true;
+    // Files queued together are ready on the next loader update.
+    if (op === 19 && loading) {
+      updates++;
+      loading = false;
+    }
+  }
+  return updates;
+}
+
 /** A visual timeline only. A wait on a result is resolved by the observed
  * impact tick, never by applying an action locally. */
 export function timeline(program: Instruction[], impact: number | undefined) {
