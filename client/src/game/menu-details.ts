@@ -229,7 +229,7 @@ export function description(
   sources?: Pick<Menu["bag"][number], "places" | "drops"> | "shop",
 ) {
   p.background(m ? "data/ani/bgii21.gp2" : "data/ani/bgii22.gp2", m ? d.gearInfo : d.itemInfo);
-  p.window(32, 8, 112, 16);
+  p.window(32, 8, 112, 16, 0x080c10);
   const name = d.item(item);
   // The name window excludes the last advance's trailing pixel.
   p.text(32 + Math.max(0, (113 - p.width(name)) >> 1), 11, name, 112);

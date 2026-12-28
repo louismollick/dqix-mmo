@@ -122,6 +122,7 @@ export class Panel {
   }
   readonly #sprites = new Map<string, Sprite>();
   readonly #arrow: Sprite = [];
+  readonly #inactive: Sprite = [];
   constructor(
     private rom: Rom,
     private font: GameFont,
@@ -138,13 +139,17 @@ export class Panel {
     if (!sheet) throw Error("Missing menu arrow");
     const v = view(sheet);
     for (let i = 0; i < 256; i++) {
+      const x = ((i >> 6) & 1) * 8 + (i & 7);
+      const y = (i >> 7) * 8 + ((i >> 3) & 7);
       const c = ((sheet[1504 + 4 * 32 + (i >> 1)] ?? 0) >> ((i & 1) * 4)) & 15;
-      if (c)
-        this.#arrow.push({
-          x: ((i >> 6) & 1) * 8 + (i & 7),
-          y: (i >> 7) * 8 + ((i >> 3) & 7),
-          colour: colour(v, 8760 + 2 * c),
-        });
+      if (c) this.#arrow.push({ x, y, colour: colour(v, 8760 + 2 * c) });
+      // The inactive mark is stamped from four window tiles, two pixels
+      // inside the moving cursor's origin, with a darker outline.
+      const grey = ((this.#borders[16 * 32 + (i >> 1)] ?? 0) >> ((i & 1) * 4)) & 15;
+      if (grey) {
+        const shade = grey === 8 ? 0x202020 : grey === 6 ? 0x282828 : grey === 4 ? 0x181818 : 0x080808;
+        this.#inactive.push({ x: x + 2, y, colour: shade });
+      }
     }
   }
 
@@ -323,7 +328,7 @@ export class Panel {
     for (const letter of this.picture.letters) letter.shown = ((letter.shown * 3) >>> 2) & 0x3e3e3e;
   }
   cursor(x: number, y: number, inactive = false) {
-    for (const d of this.#arrow) this.dot(x + d.x, y + d.y - 3, inactive ? 0x222222 : d.colour);
+    for (const d of inactive ? this.#inactive : this.#arrow) this.dot(x + d.x, y + d.y - 3, d.colour);
   }
   readonly #archives = new Map<string, Uint8Array[]>();
   private blocks(path: string, index: number) {
