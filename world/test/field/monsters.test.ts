@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { mul } from "@dqix/rom/contact";
+import { unfold } from "@dqix/rom/unfold";
 import {
   appear,
   bias,
@@ -32,6 +33,8 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
           ids: number,
           count: number,
         ): void;
+        func_0206f01c(table: number, heap: number, input: number, size: number): void;
+        FindMonsterData_0206f4f0(table: number, id: number): number;
         FindFieldMonsterData_0206ef18(list: number, id: number): number;
         _ZNK8Object3D17GetInheritedAlphaEv(at: number): number;
         UpdateFieldMonster_02076b58(at: number): void;
@@ -58,6 +61,11 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
     c.memory.set(raw, input);
     g._ZN13SafeAllocator11CreateTypeAEPvj(heap, heap + 0x50000, 0x50000);
     g.RunFieldMonsterDataScript_0206ee80(list, heap, input, raw.length, 0, 0);
+    const bodies = list + 0x100;
+    const definitions = unfold(p.rom.file("data/prm/mon_data.gp2"))[1]?.()[0];
+    if (!definitions) throw Error("Missing monster table");
+    c.memory.set(definitions, input + 0x20000);
+    g.func_0206f01c(bodies, heap, input + 0x20000, definitions.length);
     const hero = w(state + 8 + 4 * w(state + 0x3ac)),
       at = w(state + 8 + 4 * 112),
       stats = w(hero + 0x134);
@@ -73,6 +81,12 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
     const initial = c.memory.slice(at, at + 0x18c);
     let seen = 0;
     for (const [id, s] of readSpecies(p.rom)) {
+      const body = g.FindMonsterData_0206f4f0(bodies, id);
+      expect(body).not.toBe(0);
+      expect(s.body).toEqual({
+        radius: v.getInt16(body + 12, true) << 2,
+        height: v.getInt16(body + 14, true),
+      });
       c.memory.set(initial, at);
       const data = g.FindFieldMonsterData_0206ef18(list, id);
       expect(data).not.toBe(0);

@@ -1,5 +1,6 @@
 import { add, atan2, div, mul, normalize, type Point, Q, scale, sub } from "@dqix/rom/contact";
-import type { Rom } from "@dqix/rom/rom";
+import { type Rom, view } from "@dqix/rom/rom";
+import { unfold } from "@dqix/rom/unfold";
 import { signed } from "@dqix/rom/walk";
 import { commands } from "./archive.ts";
 import { draw, type LootRandom } from "./loot.ts";
@@ -15,17 +16,34 @@ export type Species = {
   level: number;
   effect: number;
   size: number;
+  body: { radius: number; height: number };
   attack: number;
   defense: number;
 };
 export function readSpecies(rom: Rom) {
+  // The field script controls reach and behaviour. The collision volume
+  // comes from the common monster definition, independent of spawn scale.
+  const table = unfold(rom.file("data/prm/mon_data.gp2"))[1]?.()[0];
+  if (!table) throw Error("Missing monster definitions");
+  const rows = view(table),
+    bodies = new Map<number, Species["body"]>();
+  for (let i = 0; i < (rows.getUint16(0, true) & 4095); i++) {
+    const at = 4 + 28 * i;
+    bodies.set(rows.getInt16(at + 8, true), {
+      radius: rows.getInt16(at + 12, true) << 2,
+      height: rows.getInt16(at + 14, true),
+    });
+  }
   const monsters = new Map<number, Species>();
   for (const r of commands(rom.file("data/prm/fld_mondata.bin"))) {
     if (r.op !== 101) continue;
     const n = r.number,
       bits = n(3),
       speed = (bits >>> 3) & 7;
+    const body = bodies.get(n(0));
+    if (!body) throw Error("Missing monster body");
     monsters.set(n(0), {
+      body,
       level: n(1) & 255,
       effect: (n(2) << 24) >> 24,
       move: speed ? bits & 7 : 0,
