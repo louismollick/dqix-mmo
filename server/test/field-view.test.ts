@@ -12,6 +12,7 @@ import { dictionary } from "@dqix/wire/model/materials";
 import { Decoder, type DisplayGhost, Encoder } from "@dqix/wire/stream";
 import { textureBytes } from "@dqix/wire/textures";
 import { FieldView } from "../../client/src/game/field-view.ts";
+import { Geometry } from "../../client/src/render/geometry.ts";
 import { Memory } from "../../client/src/render/memory.ts";
 import { BUTTONS, Console, loadProgram } from "../src/console.ts";
 import { fieldGhosts, observeField, readField } from "../src/field-view.ts";
@@ -139,7 +140,20 @@ function submissions(pic: DisplayGhost) {
     }
   }
   const main = { ...drawingRange(pic, 0, end), textures };
-  const geometry = meshes(main).map(({ pixels, inks, ...mesh }) => ({
+  // Sprite vertices use additional fixed-point matrix commands after
+  // MODEL_CONFIG. Equal texture data alone cannot detect a shifted quad.
+  const polygons = new Geometry().run(main);
+  const { count, vertexCount } = polygons;
+  ordered.push({
+    positions: polygons.positions.slice(0, 4 * vertexCount),
+    colours: polygons.colours.slice(0, 4 * vertexCount),
+    uv: polygons.coordinates.slice(0, 2 * vertexCount),
+    corners: polygons.corners.slice(0, 4 * count),
+    attributes: polygons.attributes.slice(0, count),
+    places: polygons.places.slice(0, count),
+    viewports: polygons.viewports,
+  });
+  const geometry = meshes(main, polygons).map(({ pixels, inks, ...mesh }) => ({
     ...mesh,
     pixels: Uint8Array.from(pixels),
     inks: Uint8Array.from(inks),

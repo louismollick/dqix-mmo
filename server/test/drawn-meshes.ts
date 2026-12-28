@@ -4,10 +4,9 @@ import { textureBytes } from "@dqix/wire/textures";
 import { Geometry } from "../../client/src/render/geometry.ts";
 // Compare what the GPU receives. The two allocators choose different texture
 // addresses, so dereference them before comparing every mesh and material.
-export function meshes(actor: DisplayGhost) {
-  return new Geometry()
-    .run(actor)
-    .meshes.filter((m) => m !== undefined)
+export function meshes(actor: DisplayGhost, polygons = new Geometry().run(actor)) {
+  return polygons.meshes
+    .filter((m) => m !== undefined)
     .map(({ image, palette, ...draw }) => {
       const f = formatOf(image);
       const size = (widthOf(image) * heightOf(image) * (BITS[f] ?? 0)) / 8;
