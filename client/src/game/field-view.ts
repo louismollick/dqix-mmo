@@ -22,7 +22,7 @@ function turn(yaw: number) {
   return { c: Math.round(Math.cos(angle) * Q), s: Math.round(Math.sin(angle) * Q) };
 }
 const dot = (a: Point, b: Point) => Math.round((a.x * b.x + a.y * b.y + a.z * b.z) / Q);
-function camera(leader: FieldActor, steering: number, orbit: number, map: FieldMap) {
+function camera(leader: Point & { height: number }, steering: number, orbit: number, map: FieldMap) {
   const region = map.regions.find((r) => r.inside(leader));
   const height =
     region?.height ?? (orbit === 0 ? 0x7999 : orbit === 1 ? 0x6000 : orbit === 2 ? 0x8b33 : 0xc666);
@@ -275,8 +275,13 @@ export class FieldView {
       previous?.place.id === place.id && previous.tick + 1 === tick && previous.leader === leader.id
         ? previous.actors.find((a) => a.id === leader.id)
         : undefined;
-    const focus =
-      last && Math.hypot(last.x - leader.x, last.y - leader.y, last.z - leader.z) < Q ? last : leader;
+    // At sea the camera targets the ship (object 0xc9). Its position
+    // has already been updated when the follow camera runs.
+    const focus = field.ship?.aboard
+      ? { ...field.ship, height: Q }
+      : last && Math.hypot(last.x - leader.x, last.y - leader.y, last.z - leader.z) < Q
+        ? last
+        : leader;
     const { config, right, up, front } = camera(focus, steering, zone.orbit, map);
     // UpdateInteractionPrompt projects before the next view is installed.
     const promptCamera =
