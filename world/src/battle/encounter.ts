@@ -25,7 +25,7 @@ export function encounter(
   seeds: { public: string; field: number; cycles: bigint },
   observe?: Observe,
 ): Encounter {
-  const { rows, lead, group, origin, limit, bias } = contact;
+  const { rows, lead, group, origin, limit } = contact;
   if (rows.length !== 6 * 76 || (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > 7)))
     throw Error("Invalid encounter table");
   const g = instance(rules);
@@ -56,6 +56,22 @@ export function encounter(
     monster: m.readUInt16LE(out + i * 2),
     count: m.readUInt16LE(out + 6 + i * 2),
   })).filter((r) => r.count);
+  return finishFormation(rules, party, contact, groups, {
+    ...seeds,
+    public: m.readBigUInt64LE(pub).toString(16),
+  });
+}
+
+// A zone can replace a random formation with a fixed one. That skips the
+// formation draws, but contact still rolls for surprise.
+export function finishFormation(
+  rules: Rules,
+  party: Party,
+  contact: Pick<Contact, "lead" | "bias" | "joining">,
+  groups: Encounter["groups"],
+  seeds: { public: string; field: number; cycles: bigint },
+): Encounter {
+  const { lead, bias } = contact;
   let field = seeds.field;
   function roll() {
     const draw = fieldRoll(field, 100);
@@ -81,7 +97,7 @@ export function encounter(
     script: null,
     seeds: {
       field,
-      public: m.readBigUInt64LE(pub).toString(16),
+      public: seeds.public,
       battle: ((seeds.cycles + 64n) >> 6n).toString(16),
     },
   };

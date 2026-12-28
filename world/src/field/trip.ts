@@ -50,6 +50,7 @@ export function area(data: Places, id: number) {
 }
 export type Area = ReturnType<typeof area>;
 type Pending =
+  | { kind: "battle"; slot: number }
   | { kind: "contact"; slot: number; bias: 0 | 1 | 2; zone: number }
   | { kind: "travel"; arrival: Arrival }
   | { kind: "door"; targets: number[] };
@@ -229,10 +230,12 @@ export function answerDoor(trip: Trip, room: Area, decision: Parameters<typeof o
 
 export function boundary(trip: Trip, scene: Scene | { type: "church" }, visiting: boolean) {
   const phase =
-    trip.pending || trip.leader.fall || scene.type === "travel"
-      ? "transition"
-      : scene.type === "church" || scene.type === "field" || scene.type === "battle"
-        ? scene.type
-        : "scene";
+    trip.pending?.kind === "battle"
+      ? "battle"
+      : trip.pending || trip.leader.fall || scene.type === "travel"
+        ? "transition"
+        : scene.type === "church" || scene.type === "field" || scene.type === "battle"
+          ? scene.type
+          : "scene";
   return { phase, visiting, visible: 1 + trip.companions.length } as const;
 }
