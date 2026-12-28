@@ -66,6 +66,7 @@ const actions = {
   sortGear: { kind: "sortGear", member: 0, slot: "head", by: "equippable" },
   moveGear: { kind: "moveGear", slot: "head", item: 1, cell: 0, to: null },
   discardGear: { kind: "discardGear", slot: "head", item: 1 },
+  itemCategory: { kind: "itemCategory", page: "important" },
   nativePage: { kind: "nativePage", page: "records" },
   nativeColour: { kind: "nativeColour", member: 0 },
   nativeSpell: { kind: "nativeSpell", member: 0, action: 1 },

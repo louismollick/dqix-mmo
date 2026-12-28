@@ -1386,6 +1386,10 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     tap(a);
     tap(down);
     tap(a);
+    const chosen = requests[1];
+    if (chosen?.action.kind !== "itemCategory") throw Error("Missing category");
+    const updated = { ...original, lastItems: chosen.action.page };
+    ui.receive({ type: "actionReply", id: chosen.id, state: { ...state, open: true, menu: updated } });
     const d = menuData(rom, 1);
     const panel = new Panel(rom, font);
     expect(original.important.length).toBeGreaterThan(1);
@@ -1408,7 +1412,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     tap(b);
     expect(ui.active).toBeFalse();
     expect(mayOpen(c)).toBeTrue();
-    expect(requests.map((m) => m.action.kind)).toEqual(["openMenu", "closeMenu"]);
+    expect(requests.map((m) => m.action.kind)).toEqual(["openMenu", "itemCategory", "closeMenu"]);
   },
 );
 

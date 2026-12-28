@@ -110,6 +110,8 @@ test("menu requests accept only typed selections", () => {
     { kind: "sell", from, count: -1 },
     { kind: "sell", from: { member: "wardrobe", item: 3, index: 0 }, count: 1 },
     { kind: "leaveShop", count: 1 },
+    { kind: "itemCategory", page: "maps" },
+    { kind: "nativePage", page: "important" },
     { kind: "healAll", buttons: 4 },
     { kind: "transfer", from, to: { member: 3, index: 8, item: null } },
     { kind: "discard", from: { ...from, index: 1 } },

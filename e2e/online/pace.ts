@@ -246,7 +246,7 @@ export async function pace(name: string, rtt = 112) {
           "Important Items",
           () => s.screen?.layout === "pages" && !!s.c.fieldMenu?.ready && decision(c).cursor !== undefined,
         );
-        assert.deepEqual(s.actions, ["openMenu"]);
+        assert.deepEqual(s.actions, ["openMenu", "itemCategory"]);
         assert(!s.player.conversation.list);
         compareProgress(c, s.c);
         if (name === "burst") {

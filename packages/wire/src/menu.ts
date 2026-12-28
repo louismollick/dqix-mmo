@@ -86,6 +86,7 @@ export type Menu = {
   gold: number;
   members: Member[];
   bag: (Stack & Item)[];
+  lastItems: "everyday" | "important" | "maps";
   important: (Stack & Pick<Item, "places" | "drops">)[];
   wardrobe: {
     slot: Slot;
@@ -125,6 +126,7 @@ export type NativeChoice =
   | { kind: "nativeItem"; from: Source };
 export type MenuAction =
   | Trade
+  | { kind: "itemCategory"; page: "everyday" | "important" }
   | { kind: "sortBag"; by: "type" | "name" }
   | { kind: "sortGear"; member: number; slot: Slot; by: "type" | "name" | "equippable" }
   | { kind: "moveGear"; slot: Slot; item: number; cell: number; to: number | null }

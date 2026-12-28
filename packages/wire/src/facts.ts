@@ -296,6 +296,7 @@ export function validMenu(m: Partial<Menu>): m is Menu {
     !!m.tactics &&
     !!m.members &&
     !!m.bag &&
+    (m.lastItems === "everyday" || m.lastItems === "important" || m.lastItems === "maps") &&
     !!m.important &&
     m.important.length <= 94 &&
     list(

@@ -75,6 +75,7 @@ function menu(): Menu {
     minutes: 0,
     gold: 0,
     tactics: [],
+    lastItems: "everyday",
     important: [],
     maps: false,
     records: true,
@@ -566,7 +567,7 @@ test.skipIf(!path)("Up from Everyday Items selects the last available category",
     if (maps) expect(sent[1]?.action).toEqual({ kind: "nativePage", page: "maps" });
     else {
       expect(ui.page).toBe("important");
-      expect(sent).toHaveLength(1);
+      expect(sent[1]?.action).toEqual({ kind: "itemCategory", page: "important" });
     }
   }
 });

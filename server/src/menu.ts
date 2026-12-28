@@ -75,6 +75,16 @@ function menuAccess(c: Console) {
   return (c.fieldMenu ? access & 16 && !c.fieldMenu.closing : access & 1) ? access : 0;
 }
 
+// UpdateItemCategoryWindow records the last confirmed row on the local Hero,
+// even when the bag is empty. The window itself always opens on the first row.
+function itemCategory(view: DataView) {
+  const hero = heroSlot(view);
+  if (hero >= 4) return;
+  const actor = view.getUint32(state + 8 + 4 * hero, true);
+  const member = actor && view.getUint32(actor + 0x150, true);
+  if (member && view.getUint16(member + 0x568, true) === hero) return member + 0x95a;
+}
+
 function snapshot(c: Console): Menu | null {
   const access = menuAccess(c);
   if (!access) return null;
@@ -193,7 +203,10 @@ function snapshot(c: Console): Menu | null {
       confirmTwice: discard === 2,
     };
   }
+  const category = itemCategory(view);
+  const last = category && half(category);
   const menu: Menu = {
+    lastItems: last === 1 ? "important" : last === 2 ? "maps" : "everyday",
     bank: word(party + 0xf68),
     medals: word(party + 0xf74),
     minutes: half(state + 0x7540) * 60 + view.getUint8(state + 0x7542),
@@ -365,6 +378,12 @@ function apply(c: Console, action: MenuAction): MenuRefusal | null | undefined {
     if (!path) return "choice";
     c.fieldMenu.route = { path, ticks: 0 };
     return;
+  }
+  if (action.kind === "itemCategory") {
+    const at = itemCategory(c.view);
+    if (!at) return "member";
+    c.view.setInt16(at, action.page === "important" ? 1 : 0, true);
+    return null;
   }
   if (action.kind === "cast" || action.kind === "use" || action.kind === "healAll")
     return use(c, menu, action);

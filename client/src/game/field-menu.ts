@@ -765,8 +765,10 @@ export class BrowserMenu {
       t(1000),
       entries(menu.maps ? 3 : 2, (i) => t(1002 + i)),
       (i) => {
+        if (i === 2) return native({ kind: "nativePage", page: "maps" });
+        const category = i ? "important" : "everyday";
+        if (category !== menu.lastItems) this.#submit({ kind: "itemCategory", page: category });
         if (!i) push("holders");
-        else if (i === 2) native({ kind: "nativePage", page: "maps" });
         else if (menu.important.length) push("important");
         else this.#message = t(9109);
       },
