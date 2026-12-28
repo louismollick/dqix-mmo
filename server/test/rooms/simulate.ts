@@ -1,0 +1,335 @@
+import type { Database } from "bun:sqlite";
+import assert from "node:assert/strict";
+import type { RoomMessage, RoomRequest } from "@dqix/wire/room";
+import { RoomClient } from "../../../client/src/room.ts";
+import { Accounts, openDatabase } from "../../src/accounts.ts";
+import { type Peer, Sessions } from "../../src/next/session.ts";
+import { Rooms } from "../../src/next/store.ts";
+import { SLOT } from "../../src/save.ts";
+import { buy, card, portable, preview, shop } from "./fixture.ts";
+
+// Compare every stored byte across process death. Canonicalize fresh UUIDs in
+// first-use order so another run can reproduce the trace without fixing secrets.
+export function digest(db: Database) {
+  const keys = new Map<string, string>();
+  const data = [
+    "SELECT * FROM rooms ORDER BY rowid",
+    "SELECT * FROM room_seats ORDER BY hero",
+    "SELECT * FROM room_receipts ORDER BY hero,id",
+    "SELECT id,save,backup,updated FROM heroes ORDER BY id",
+  ].map((sql) =>
+    db
+      .query(sql)
+      .values()
+      .map((row) =>
+        row.map((v) =>
+          v instanceof Uint8Array ? Buffer.from(Bun.zstdCompressSync(v)).toString("base64") : v,
+        ),
+      ),
+  );
+  return JSON.stringify(data).replace(/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/g, (id) => {
+    if (!keys.has(id)) keys.set(id, String(keys.size));
+    return keys.get(id) ?? "";
+  });
+}
+
+export function simulate(path: string, seed: number, crash = 0) {
+  const db = openDatabase(path);
+  const trace: { before: string; after: string }[] = [];
+  class Recorder extends Rooms {
+    override write<T>(commit: () => T) {
+      const before = digest(db);
+      const result = super.write(() => {
+        const value = commit();
+        if (digest(db) !== before && crash === -(trace.length + 1)) process.kill(process.pid, "SIGKILL");
+        return value;
+      });
+      const after = digest(db);
+      if (before !== after) {
+        trace.push({ before, after });
+        if (crash === trace.length) process.kill(process.pid, "SIGKILL");
+      }
+      return result;
+    }
+  }
+
+  let tick = 1;
+  const timers = new Map<() => void, number>();
+  const time = {
+    now: () => tick,
+    at(due: number, wake: () => void) {
+      timers.set(wake, due);
+      return () => {
+        timers.delete(wake);
+      };
+    },
+  };
+  const rooms = new Recorder(db, shop, portable);
+  let server = new Sessions(rooms, time);
+  const stats = { drops: 0, doubles: 0, packets: 0, reconnects: 0 };
+  const random = (n: number) => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return (seed >>> 8) % n;
+  };
+  const packets: { delay: number; run: () => void }[] = [];
+  function send(run: () => void, drop = false, twice = false) {
+    if (drop) {
+      stats.drops++;
+      return;
+    }
+    packets.push({ delay: random(10), run });
+    if (twice) {
+      stats.doubles++;
+      packets.push({ delay: random(10), run });
+    }
+  }
+  function drain() {
+    for (let i = 0; packets.length && i < 100; i++) {
+      stats.packets++;
+      packets
+        .sort((a, b) => a.delay - b.delay)
+        .shift()
+        ?.run();
+    }
+    assert.equal(packets.length, 0);
+  }
+  function player(hero: string, x: number) {
+    const credentials = preview(new Accounts(db), hero, x);
+
+    const received: string[] = [];
+    let cursor = 0,
+      revision = "",
+      closed = false;
+    const client = new RoomClient(hero, (m) => {
+      if (m.type === "receipt") received.push(m.id);
+      if (m.type === "snapshot") {
+        assert.equal(m.you, hero);
+        if (revision === m.revision) assert.ok(m.cursor >= cursor);
+        revision = m.revision;
+        cursor = m.cursor;
+      }
+      if (m.type === "event") {
+        assert.equal(m.revision, revision);
+        assert.equal(m.cursor, ++cursor);
+        if (m.kind === "purchase") assert.equal(m.hero, hero);
+      }
+    });
+    let peer: Peer;
+    let dropNext = false,
+      dropReplies = 0;
+    function connect() {
+      closed = false;
+      const link: Peer = {
+        ...credentials,
+        close() {
+          closed = true;
+        },
+        send(text) {
+          assert.equal(db.inTransaction, false, "published before commit");
+          const m: RoomMessage = JSON.parse(text);
+          if (m.type === "receipt") assert.deepEqual(rooms.receipt(hero, m.id), m);
+          if (m.type === "event" && m.kind === "purchase") {
+            assert.equal(m.hero, hero);
+            if (m.cursor === 3) assert.deepEqual(m.result, [{ kind: "refused", reason: "gold" }]);
+            else {
+              assert.ok(m.result[1]?.kind === "received");
+              assert.deepEqual(m.result, [
+                { kind: "paid", gold: m.inventory.gold },
+                {
+                  kind: "received",
+                  item: 7,
+                  count: m.cursor <= 2 ? m.inventory.bag[0]?.[1] : 1,
+                  recipient: "bag",
+                },
+              ]);
+            }
+          }
+          if (m.type === "event" || m.type === "snapshot") {
+            const saved = db
+              .query<{ cursor: number }, [string]>("SELECT cursor FROM rooms WHERE revision=?")
+              .get(m.revision);
+            assert.ok(saved && saved.cursor >= m.cursor);
+          }
+          const drop = m.type === "receipt" && dropReplies > 0;
+          if (drop) dropReplies--;
+          send(() => receive(text), drop, m.type === "event" && random(2) === 0);
+        },
+      };
+      peer = link;
+      const receive = client.attach({
+        send(text) {
+          send(() => server.receive(link, text), dropNext, true);
+          dropNext = false;
+        },
+        close() {
+          closed = true;
+        },
+      });
+      server.connect(link);
+    }
+    function reconnect() {
+      stats.reconnects++;
+      server.disconnect(peer);
+      connect();
+      drain();
+    }
+    function act(request: RoomRequest, lose = false) {
+      const previous = received.length;
+      dropNext = lose;
+      dropReplies = lose ? 2 : 0;
+      client.act(request);
+      drain();
+      if (lose) {
+        assert.ok(client.pending);
+        client.retry();
+        drain();
+        assert.ok(client.pending);
+      }
+      if (closed || client.pending) reconnect();
+      assert.equal(client.pending, undefined);
+      assert.deepEqual(received.slice(previous), [request.id]);
+    }
+    function check(count: number, position: number, number: number, heroes: string[]) {
+      const view = client.view;
+      assert.ok(view && !closed);
+      assert.equal(view.cursor, number);
+      assert.equal(view.revision, revision);
+      assert.deepEqual(
+        view.seats.map((s) => s.hero),
+        heroes,
+      );
+      assert.equal(view.seats.find((s) => s.hero === hero)?.x, position);
+      assert.deepEqual(view.inventory, {
+        gold: 100 + x - 3 * count,
+        bag: count ? [[7, count]] : [],
+        held: [Array(8).fill(-1)],
+      });
+      const row = db
+        .query<{ slot: Uint8Array; save: Uint8Array; cursor: number; place: string; room: string }, [string]>(
+          "SELECT slot,save,cursor,place,room FROM room_seats JOIN heroes ON hero=id JOIN rooms ON room=revision WHERE hero=?",
+        )
+        .get(hero);
+      assert.ok(row);
+      assert.equal(row.cursor, number);
+      assert.equal(row.room, revision);
+      assert.equal(JSON.parse(row.place).x, position);
+      const expected = card(x, count);
+      assert.equal(Buffer.compare(row.slot, expected.subarray(SLOT)), 0);
+      assert.equal(Buffer.compare(row.save, expected), 0);
+    }
+    connect();
+    drain();
+    return {
+      hero,
+      act,
+      reconnect,
+      check,
+      get peer() {
+        return peer;
+      },
+      get revision() {
+        return revision;
+      },
+    };
+  }
+  try {
+    const host = player("host", 10),
+      guest = player("guest", 20);
+    const both = ["host", "guest"];
+    host.check(0, 10, 0, ["host"]);
+    guest.check(0, 20, 0, ["guest"]);
+    server.join(host.hero, guest.hero);
+    drain();
+    const visit = host.revision;
+    host.check(0, 10, 0, both);
+    guest.check(0, 10, 0, both);
+    const old = guest.peer;
+    guest.reconnect();
+    server.receive(old, JSON.stringify(buy(visit, "late")));
+    assert.equal(rooms.receipt(guest.hero, "late"), undefined);
+    const n = 1 + random(4);
+    host.act(buy(visit, "repeat", n), true);
+    host.check(n, 10, 1, both);
+    guest.check(0, 10, 1, both);
+    guest.act(buy(visit, "repeat", 2));
+    guest.check(2, 10, 2, both);
+    host.check(n, 10, 2, both);
+    const receipt = rooms.receipt(host.hero, "repeat");
+    assert.deepEqual(receipt, { type: "receipt", id: "repeat", revision: visit, cursor: 1 });
+    guest.act(buy(visit, "expensive", 55));
+    assert.equal(rooms.receipt(guest.hero, "expensive")?.reason, "gold");
+    guest.check(2, 10, 3, both);
+    host.check(n, 10, 3, both);
+    guest.act({ type: "walk", revision: visit, id: "walk", direction: -1, steps: 2 });
+    guest.check(2, 10, 4, both);
+    for (let i = 1; i <= 2; i++) {
+      server.stop();
+      server = new Sessions(rooms, time);
+      assert.equal(timers.size, 1);
+      if (i === 1) {
+        host.reconnect();
+        guest.reconnect();
+      }
+      tick += 100;
+      for (const [wake, due] of timers)
+        if (due <= tick) {
+          timers.delete(wake);
+          wake();
+        }
+      drain();
+      if (i === 2) {
+        host.reconnect();
+        guest.reconnect();
+      }
+      guest.check(2, 10 - i, 4 + i, both);
+      host.check(n, 10, 4 + i, both);
+    }
+    assert.equal(timers.size, 0);
+    // One choice from each Hero in a single transaction, with both exports.
+    server.decide(
+      visit,
+      both.map((hero) => ({ hero, request: buy(visit, "joint") })),
+    );
+    drain();
+    host.reconnect();
+    guest.reconnect();
+    host.check(n + 1, 10, 8, both);
+    guest.check(3, 8, 8, both);
+    server.leave(guest.hero);
+    drain();
+    host.check(n + 1, 10, 0, ["host"]);
+    guest.check(3, 20, 0, ["guest"]);
+    server.receive(guest.peer, JSON.stringify(buy(visit, "late")));
+    drain();
+    assert.equal(rooms.receipt(guest.hero, "late")?.reason, "stale");
+    host.act(buy(host.revision, "repeat", 5));
+    assert.deepEqual(rooms.receipt(host.hero, "repeat"), receipt);
+    host.check(n + 1, 10, 0, ["host"]);
+    guest.check(3, 20, 0, ["guest"]);
+    server.join(host.hero, guest.hero);
+    drain();
+    const incompatible = host.revision;
+    server.stop();
+    db.exec("UPDATE rooms SET version=99");
+    server = new Sessions(rooms, time);
+    guest.reconnect();
+    host.reconnect();
+    assert.notEqual(host.revision, incompatible);
+    assert.notEqual(guest.revision, incompatible);
+    host.check(n + 1, 10, 0, ["host"]);
+    guest.check(3, 20, 0, ["guest"]);
+    assert.deepEqual(rooms.receipt(host.hero, "repeat"), receipt);
+    assert.equal(db.query<{ n: number }, []>("SELECT count(*) n FROM room_receipts").get()?.n, 7);
+    return { trace, stats };
+  } finally {
+    server.stop();
+    db.close();
+  }
+}
+
+if (import.meta.main) {
+  const [, , path, seed, crash] = process.argv;
+  if (!path) throw Error("Missing database path");
+  const { trace, stats } = simulate(path, Number(seed), Number(crash));
+  console.log({ commits: trace.length, stats });
+}
