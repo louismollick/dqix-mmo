@@ -20,7 +20,15 @@ import { shownBy } from "../src/picture.ts";
 import { meshes } from "./drawn-meshes.ts";
 import { bootTime } from "./replay.ts";
 
-const { DQIX_ROM = "", DQIX_BASE_SAVE = "", DQIX_CARTRIDGE = "", DQIX_PARTY_SAVES = "" } = process.env;
+import { boarding, hold, startTravel } from "./travel.ts";
+
+const {
+  DQIX_STORY_SAVES = "",
+  DQIX_ROM = "",
+  DQIX_BASE_SAVE = "",
+  DQIX_CARTRIDGE = "",
+  DQIX_PARTY_SAVES = "",
+} = process.env;
 
 function sprites({ drawing, textures }: DisplayGhost) {
   const result = [];
@@ -354,6 +362,49 @@ test.skipIf(!DQIX_ROM || !DQIX_CARTRIDGE)(
         else state.steering += 1024;
         expect(isDeepStrictEqual(submissions(view.render(state, undefined, previous)), expected)).toBe(false);
       }
+    }
+  },
+  30000,
+);
+
+test.skipIf(!DQIX_ROM || !DQIX_STORY_SAVES)(
+  "a sailing view preserves wake origins and primes newly visible scenery just once",
+  () => {
+    const program = loadProgram(DQIX_ROM),
+      art = new ArtReader(program.rom);
+    const { c, advance } = startTravel(
+      program,
+      join(DQIX_STORY_SAVES, `${boarding.save}.sav`),
+      boarding.seed,
+      observeField,
+    );
+    const route = [...boarding.route, ...hold(180, 0), ...hold(150, BUTTONS.up)];
+    const scene = new FieldView(program.rom);
+    let previous: Field | undefined;
+    // Use the movement replay's 24-frame lead-in. Join at sea, then
+    // follow the coast until a previously clipped model enters view.
+    for (let i = -24; i < 1320; i += 2) {
+      advance(route[i] ?? 0);
+      const state = readField(c, i / 2, 0, previous);
+      advance(route[i + 1] ?? 0);
+      if (i >= 1200) {
+        const wake = state?.ship?.wake[0];
+        if (!state || !wake) throw Error(`Missing wake at ${i}`);
+        const original = new Decoder(art).decode(new Encoder(program.art).encode(shownBy(c, 1), [], 0));
+        const reference = new Memory(),
+          memory = new Memory();
+        for (const { address, data, paint } of original.memory) reference.write(address, data, paint);
+        const pic = scene.render(state, memory, previous);
+        const expected = submissions(original);
+        expect(isDeepStrictEqual(submissions(pic), expected), `sailing at ${i}`).toBe(true);
+        expect(atmosphere(pic, memory)).toEqual(atmosphere(original, reference));
+        wake.start--;
+        expect(isDeepStrictEqual(submissions(scene.render(state, undefined, previous)), expected)).toBe(
+          false,
+        );
+        wake.start++;
+      }
+      previous = state;
     }
   },
   30000,

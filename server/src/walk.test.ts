@@ -7,6 +7,7 @@ import { FRAME_MS } from "@dqix/wire/messages";
 import { Decoder, Encoder } from "@dqix/wire/stream";
 import { HeldButtons } from "../../client/src/game/dialogue.ts";
 import { FieldWalk } from "../../client/src/game/walk.ts";
+import { boarding, chase, hold, startTravel } from "../test/travel.ts";
 import { BUTTONS, Console, loadProgram } from "./console.ts";
 import { Controls } from "./input.ts";
 import { shownBy } from "./picture.ts";
@@ -557,22 +558,10 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
 );
 
 const { DQIX_STORY_SAVES = "" } = process.env;
-const { left, right, up, a } = BUTTONS;
-const hold = (ticks: number, buttons: number) => Array<number>(ticks).fill(buttons);
-const chase = [...hold(70, left), ...hold(610, up | left)];
+const { left, right, up } = BUTTONS;
 function* replayTravel(save: string, route: number[], seed?: number) {
   const program = loadProgram(DQIX_ROM);
-  const c = new Console(program, {
-    save: readFileSync(save),
-    bootTime: 1760000000,
-    language: 1,
-  });
-  for (let i = 0; i < 2000 && !c.game.party_ready(0); i++) c.frame({ buttons: i % 60 < 4 ? a : 0 });
-  for (let i = 0; i < 120; i++) c.frame({ buttons: 0 });
-  if (seed !== undefined) {
-    c.view.setBigUint64(0x02108ddc, BigInt(seed), true);
-    c.view.setUint32(0x020eef30, seed, true);
-  }
+  const { c } = startTravel(program, save, seed);
   const encoder = new Encoder(program.art);
   const decoder = new Decoder(new ArtReader(program.rom));
   const runs = [0, 6, 18].map((delay) => {
@@ -620,9 +609,7 @@ for (const { event, save, route, approach, seed } of [
   { event: "monster contact", save: "0666219", route: [...chase, ...hold(29, up)], approach: 594 },
   {
     event: "boarding",
-    seed: 1, // Keep wandering monsters off the route to the ship.
-    save: "0666219",
-    route: [...chase, ...hold(101, up), ...hold(181, up | left), ...hold(80, up), ...hold(3, up | a)],
+    ...boarding,
     approach: 984,
   },
   {
