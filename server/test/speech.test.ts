@@ -36,7 +36,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES || !DQIX_QUESTS)(
         c.frame({ buttons: i % 150 < 4 ? 1 : 0 });
         const d = talk.show(c, i);
         if (!d?.waiting || (named ? !d.page.speaker : !d.prompt || i - d.frame < 10)) continue;
-        const shown = shownBy(c, i, undefined, d);
+        const shown = shownBy(c, i, undefined, { dialogue: d });
         const decoder = new Decoder(new ArtReader(rom));
         const update = decoder.decode(new Encoder(program.art).encode(shown, [], 0));
         const page = update.scene.dialogue;

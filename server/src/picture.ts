@@ -168,9 +168,11 @@ export function shownBy(
   game: Console,
   frame: number,
   fields = new FieldModels(),
-  dialogue?: Dialogue,
-  caption?: Dialogue,
+  // Only a published picture has a conversation. Raw reference captures
+  // include all banks, even materials no active draw currently selects.
+  conversation?: { dialogue: Dialogue | undefined; caption?: Dialogue | undefined },
 ): Shown {
+  const { dialogue, caption } = conversation ?? {};
   const { memory, view } = game;
   const at = view.getUint32(game.game.gDrawn.value, true);
   const field = fields.get(game);
@@ -178,7 +180,9 @@ export function shownBy(
   const raw = new Uint32Array(memory.buffer, at + 4, view.getUint32(at, true));
   const display = dialogue ?? caption;
   const fieldPage = display?.layer === "world" ? fieldSpeech(raw, display) : undefined;
-  const flat = flatSpeech(game, display?.layer === "world" ? fieldPage?.dialogue : display, frame);
+  const flat = conversation
+    ? flatSpeech(game, display?.layer === "world" ? fieldPage?.dialogue : display, frame)
+    : { covers: [], dialogue: undefined };
   const visible = fieldPage?.body ?? caption?.waiting;
   const notice = caption && flat.dialogue;
   const scene = sceneOf(
@@ -196,7 +200,7 @@ export function shownBy(
     video: game.video,
     covers: flat.covers,
     guests: game.guests,
-    bindings: game.textures.bindings(!!fieldPage || !nativeLetters(raw)),
+    bindings: game.textures.bindings(!!conversation && (!!fieldPage || !nativeLetters(raw))),
     origins: game.origins.ranges,
     memory,
     drawing: fieldPage?.drawing ?? raw,
