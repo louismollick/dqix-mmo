@@ -339,9 +339,7 @@ export class FieldMap {
     return model;
   }
   shadow(file: Uint8Array) {
-    const model = this.embedded("shadow", file);
-    materials(model, (d, m) => d.setUint8(m + 14, 21));
-    return model;
+    return this.embedded("shadow", file);
   }
   private texture(key: string, data: Uint8Array, offset: number) {
     const tex = data.slice(view(data).getUint32(offset, true)),

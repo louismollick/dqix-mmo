@@ -10,11 +10,62 @@ import { heroSlot, readVitals } from "./vitals.ts";
 import { contactPieces, nearTransition } from "./walk.ts";
 
 const zone = 0x020fb3f0,
-  state = 0x020f33d8,
-  order = 0x020f8af5;
+  state = 0x020f33d8;
 const valid = (at: number, n: number) => at >= 0x02000000 && at + n <= 0x02400000;
 
 const zones = new WeakMap<Console, { group: number; elapsed: number }>();
+
+// Build activity origins from updates, including the first partially loaded
+// frame and 50 ms steps. The first update after a blend only clears a hold.
+// An observer joining mid-loop need not read a rendered animation timer.
+type ActivityClock = { action: number; held: boolean; elapsed: number };
+const clocks = new WeakMap<Console, Map<number, ActivityClock>>();
+
+function observeActivities(c: Console) {
+  const view = c.view,
+    w = (p: number) => view.getInt32(p, true);
+  const delta = w(state + 0x3c0);
+  let current = clocks.get(c);
+  if (!current) {
+    current = new Map();
+    clocks.set(c, current);
+  }
+  const resources = w(state);
+  const advance = (p: number) => {
+    if (!valid(p, 112) || !w(p + 8)) return;
+    const action = w(p + 20);
+    if (!valid(action, 28)) {
+      current.delete(p);
+      return;
+    }
+    const last = current.get(p);
+    const held = !!(w(p + 56) || view.getUint8(p + 64) & 2);
+    const same = last?.action === action;
+    let elapsed = same ? last.elapsed : 0;
+    if (!(same ? last.held : held) && !(w(p + 108) & 0x41000))
+      elapsed += Math.round((delta * w(action + 24)) / 4096);
+    current.set(p, { action, elapsed, held });
+  };
+  for (let n = 0; n < 4; n++) advance(w(state + 8 + n * 4));
+  if (!valid(resources, 0x433c)) return;
+  advance(w(resources + 0x4334));
+  const active = w(resources + 0x36f8);
+  if (!valid(active, 4)) return;
+  const first = 0x70 + 12 * (view.getUint16(active + 2, true) & 3);
+  for (let n = first; n < first + 12; n++) advance(w(state + 8 + n * 4));
+}
+
+function origin(c: Console, p: number, tick: number, rate: number) {
+  const clock = clocks.get(c)?.get(p);
+  const step = Math.round((7951 * rate) / 4096);
+  return clock && step > 0 ? tick - clock.elapsed / step : tick;
+}
+
+function opacity(p: number, view: DataView) {
+  const flags = view.getUint16(p + 64, true);
+  const value = Math.trunc((((flags >> 3) & 31) * ((flags >> 8) & 31)) / 31);
+  return value === 31 ? {} : { opacity: value };
+}
 
 // Observe after each reference frame, including loading. CalculateDeltaTime
 // consumes currentNumTicks on an update. Repeated display frames, including
@@ -22,6 +73,7 @@ const zones = new WeakMap<Console, { group: number; elapsed: number }>();
 export function observeField(c: Console) {
   const v = c.view,
     group = v.getUint32(zone + 0x41c, true);
+  if (!v.getUint32(state + 0x3c8, true)) observeActivities(c);
   if (!group || v.getUint8(zone + 0x424) || !v.getUint32(zone + 0x428, true)) {
     zones.delete(c);
     return;
@@ -76,12 +128,18 @@ function partyActor(c: Console, tick: number, id: number, slot: number, n: numbe
   const move = b(p + 24);
   const phase = (["enter", "loop", "exit"] as const)[move - 3];
   const kind = move === 0 ? "idle" : move === 1 ? "run" : move === 2 ? "walk" : phase ? "climb" : "script";
-  // Recover the origin of the current action for an observer joining in
-  // progress. Time is in field steps, including the fractional first step.
   const action = w(p + 20);
   const rate = valid(action, 28) ? w(action + 24) : 0;
-  const step = Math.round((w(state + 0x3c0) * rate) / 4096);
+  const resources = w(state);
+  const primary = n === 0 && valid(resources, 0x433c);
+  const wings = primary && w(resources + 0x4334);
   return {
+    ...(primary && w(resources + 0x4338) && { halo: true as const }),
+    ...(wings &&
+      valid(wings, 32) && {
+        wings: { flying: !(w(p + 0x18c) & 64), start: origin(c, wings, tick, 409) },
+      }),
+    ...opacity(p, view),
     id: `party/${n}`,
     x: w(p + 68),
     y: w(p + 72),
@@ -95,7 +153,7 @@ function partyActor(c: Console, tick: number, id: number, slot: number, n: numbe
       ...(gesture >= 0 && { gesture }),
       ...(phase && { phase }),
       ...(gesture >= 0 && { rate }),
-      start: step > 0 ? tick - w(p + 28) / step : tick,
+      start: origin(c, p, tick, rate),
       speed: h(p + 178),
     },
   };
@@ -136,9 +194,8 @@ export function readField(
   const leader = `party/${slot}`;
   const hero = w(state + 8 + slot * 4);
   if (!valid(hero, 0x154)) return;
-  for (let i = 0; i < Math.min(4, b(order + 4)); i++) {
-    const n = b(order + i);
-    if (n >= 4) continue;
+  // DrawPartyMembers visits object slots, independently of marching order.
+  for (let n = 0; n < 4; n++) {
     const actor = partyActor(c, tick, id, slot, n);
     if (actor) {
       // A late join needs the original activity origin once. Keep it across
@@ -262,9 +319,11 @@ export function readField(
     if (b(info + 2) === 4 ? !guest : !style) continue;
     const at = image ? image + 4 : model + 68;
     if (floor && !local(at)) continue;
-    const pos = point(at);
+    const pos = point(at),
+      halo = w(p + 16);
     actors.push({
       ...pos,
+      ...(valid(halo, 88) && { halo: { ...point(halo + 68), yaw: w(halo + 84) } }),
       id: `npc/${i}`,
       body: guest
         ? { kind: "visitor", look: guest }
@@ -315,10 +374,10 @@ export function readField(
       const pos = point(p + 68),
         action = w(p + 20),
         rate = valid(action, 28) ? w(action + 24) : 0;
-      const step = Math.round((w(state + 0x3c0) * rate) / 4096);
       const move = b(p + 24);
       candidates.push({
         ...pos,
+        ...opacity(p, view),
         id: `monster/${i}`,
         yaw: w(p + 84),
         height: w(p + 104),
@@ -327,7 +386,7 @@ export function readField(
           kind: move === 0 ? "idle" : move === 1 ? "run" : "script",
           rate,
           speed: h(p + 178),
-          start: step > 0 ? tick - w(p + 28) / step : tick,
+          start: origin(c, p, tick, rate),
         },
       });
       if (w(hero + 72) + w(hero + 104) < pos.y || pos.y + w(p + 104) < w(hero + 72)) continue;
@@ -390,6 +449,7 @@ export function readField(
       id,
       map,
       minimap: text(zone + 0x26, 8),
+      shadowAlpha: w(zone + 60),
       sky: !(w(resources + 4) & 0x800),
       elapsed: zones.get(c)?.elapsed ?? 0,
       time: view.getFloat32(state + 0x3cc, true),

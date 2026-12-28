@@ -80,6 +80,8 @@ export type FieldActor = Point & {
   height: number;
   opacity?: number;
   floating?: boolean;
+  halo?: true | (Point & { yaw: number });
+  wings?: { flying: boolean; start: number };
   activity: {
     kind: "idle" | "run" | "walk" | "climb" | "ride" | "gesture" | "script";
     start: number;
@@ -111,6 +113,7 @@ export type Field = {
     map: string;
     minimap: string;
     sky: boolean;
+    shadowAlpha: number;
     /** Active zone time, in 17 ms units with twelve fractional bits. */
     elapsed: number;
     entry?: number;

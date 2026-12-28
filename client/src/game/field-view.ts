@@ -278,6 +278,8 @@ export class FieldView {
     if (place.chests.length)
       for (const i of [27, 28, 29, 30]) if (!map.models.has(`chest${i}`)) map.embedded(`chest${i}`, icon(i));
     const ship = field.ship && this.#models?.object("s201");
+    const halo = actors.some((a) => a.halo) && this.#models?.object("s069");
+    const wings = actors.some((a) => a.wings) && this.#models?.object("s023");
     const creatures = actors.flatMap((a) => {
       const model =
         a.body.kind === "monster"
@@ -364,9 +366,15 @@ export class FieldView {
       if (clips) animateScenery(record, resources, clips, place.elapsed);
       models.set(at, { resources, record });
     }
-    function shade(a: Point, size: number) {
+    function fade(data: Uint8Array | undefined, alpha: number | undefined) {
+      if (!data || alpha === undefined || alpha === 31) return data;
+      const copy = Uint8Array.from(data);
+      materials(copy, (d, m) => d.setUint8(m + 14, (d.getUint8(m + 14) & 224) | alpha));
+      return copy;
+    }
+    function shade(a: Point, size: number, opacity = 31) {
       root(a, 0, { x: size, y: size, z: size });
-      draw(shadow, 0, 0, undefined, 0, true);
+      draw(fade(shadow, Math.trunc((place.shadowAlpha * opacity) / 31)), 0, 0, undefined, 0, true);
     }
     const margins: { matrix: Int32Array; scale: Point; data: Uint8Array }[] = [];
     const scenery = (
@@ -380,10 +388,8 @@ export class FieldView {
       const clips = map.clips.get(data);
       const visibility = visible(data, matrix, scale);
       if (visibility === "outside") return;
-      if (alpha !== undefined && alpha !== 31) {
-        data = data.slice();
-        materials(data, (d, m) => d.setUint8(m + 14, (d.getUint8(m + 14) & 224) | alpha));
-      }
+      data = fade(data, alpha);
+      if (!data) return;
       if (visibility === "margin") {
         if (!single && !floor && !clips) margins.push({ data, matrix, scale });
         return;
@@ -433,6 +439,15 @@ export class FieldView {
         bytes,
       });
     for (const a of actors) {
+      if (halo && a.halo && a.halo !== true) {
+        const size = { x: 266, y: 266, z: 266 };
+        const matrix = transform(a.halo, a.halo.yaw);
+        if (visible(halo.body, matrix, size) === "inside") {
+          placeModel(matrix, size);
+          words.push(0x113, 0);
+          draw(halo.body, 0, 0);
+        }
+      }
       if (a.body.kind !== "npc" || a.body.scale !== undefined) continue;
       const { style } = a.body;
       const path = `data/ani/${style}.spr`;
@@ -512,13 +527,13 @@ export class FieldView {
       );
       words.push(0x113, 0);
       draw(
-        model.body,
+        fade(model.body, a.opacity),
         0,
         0,
         motion,
         motion ? motionTime(motion, tick - a.activity.start, a.activity.rate ?? 409) : 0,
       );
-      if (!a.floating) shade(a, scale * 15);
+      if (!a.floating) shade(a, scale * 15, a.opacity);
     }
     if (
       field.ship &&
@@ -543,7 +558,7 @@ export class FieldView {
     // Place non-party roots before the local party. Walking interpolates
     // adjacent party parts together even when another visitor overlaps.
     const dressOrder = actors.toSorted(
-      (a, b) => Number(a.body.kind === "companion") - Number(b.body.kind === "companion"),
+      (a, b) => Number(a.id.startsWith("party/")) - Number(b.id.startsWith("party/")),
     );
     const actions = new Map<string, Action>();
     for (const a of dressOrder) {
@@ -576,7 +591,7 @@ export class FieldView {
       root(a, a.yaw, scale);
       words.push(0x113, 0);
       const body = words.length;
-      draw(parts.torso, 1, 0, motion, time, false, blend);
+      draw(fade(parts.torso, a.opacity), 1, 0, motion, time, false, blend);
       const attach = (name: string) => {
         const slot = slots.get(name);
         if (slot === undefined) return false;
@@ -588,10 +603,11 @@ export class FieldView {
           vertical = Math.round((Q * Q) / height);
         const head = height - ((height - Q) >> 1);
         words.push(0x31b, mul(inverse, head), mul(vertical, head), mul(inverse, head));
-        draw(parts.face, 1, 0);
-        draw(parts.hair, 1, 0);
-        draw(parts.helmet, 1, 0);
-        if (parts.shield && attach("arm1L")) draw(parts.shield, 1, 0);
+        draw(fade(parts.face, a.opacity), 1, 0);
+        draw(fade(parts.hair, a.opacity), 1, 0);
+        draw(fade(parts.helmet, a.opacity), 1, 0);
+        if (parts.shield && attach("arm1L")) draw(fade(parts.shield, a.opacity), 1, 0);
+        if (a.halo === true && halo && attach("head")) draw(halo.body, 0, 0);
         const category = rig.category;
         if (parts.weapon && category !== undefined && category < this.#weapons.getUint32(0, true)) {
           // Each weapon family has a resting position and an in-hand pose.
@@ -607,15 +623,23 @@ export class FieldView {
           if (yaw.s || yaw.c !== Q) words.push(0x91a, yaw.c, 0, -yaw.s, 0, Q, 0, yaw.s, 0, yaw.c);
           if (pitch.s || pitch.c !== Q) words.push(0x91a, Q, 0, 0, 0, pitch.c, pitch.s, 0, -pitch.s, pitch.c);
           words.push(0x31b, inverse, vertical, inverse);
-          draw(parts.weapon, 1, 0);
+          draw(fade(parts.weapon, a.opacity), 1, 0);
+        }
+        if (a.wings && wings && attach("chest")) {
+          const motion = wings.motions.get(a.wings.flying ? "run" : "stand");
+          draw(wings.body, 0, 0, motion, motion ? motionTime(motion, tick - a.wings.start, 409) : 0);
         }
       }
       if (parts.legs) {
         root(a, a.yaw, scale);
-        draw(parts.legs, 0, 0, motion, time, false, blend);
+        draw(fade(parts.legs, a.opacity), 0, 0, motion, time, false, blend);
       }
       if (!a.floating && a.activity.kind !== "climb")
-        shade(shadowSource(models.get(body), slots.get("waist"), transform(a, a.yaw), scale, a), 3686);
+        shade(
+          shadowSource(models.get(body), slots.get("waist"), transform(a, a.yaw), scale, a),
+          3686,
+          a.opacity,
+        );
       if (a === leader) hero[1] = words.length;
     }
     this.#actions = actions;
