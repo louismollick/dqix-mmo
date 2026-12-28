@@ -50,9 +50,13 @@ function hit(t: Triangle, start: Point, back: Point) {
   return mul(along, div(Q, d));
 }
 
-const down = { x: 0, y: 47104, z: 0 };
-export function floorHeight(t: Triangle, p: Point) {
-  const start = { x: p.x, y: p.y + 6144, z: p.z };
+// Ground placement casts from one unit above the point. A stride starts
+// half a unit higher, changing the fixed-point rounding of the hit.
+const walkRay = { x: 0, y: 47104, z: 0 };
+const placementRay = { x: 0, y: 45056, z: 0 };
+export function floorHeight(t: Triangle, p: Point, mode: "walk" | "placement" = "walk") {
+  const down = mode === "walk" ? walkRay : placementRay;
+  const start = { x: p.x, y: p.y + (down.y - 40960), z: p.z };
   const fraction = hit(t, start, down);
   if (fraction === undefined || fraction < 0) return;
   const normal = cross(sub(t.b, t.a), sub(t.c, t.a));

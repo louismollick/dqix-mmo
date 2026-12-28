@@ -1,0 +1,161 @@
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { Rom, view } from "@dqix/rom/rom";
+import { terrain } from "@dqix/rom/walk";
+import { addPlayTime } from "../src/clock.ts";
+import type { Choice } from "../src/dialogue.ts";
+import { collision, pieces } from "../src/field/collision.ts";
+import { tickSpots } from "../src/field/gather.ts";
+import { mapList, zone } from "../src/field/map.ts";
+import { placementHeight } from "../src/field/placement.ts";
+import { Hero } from "../src/hero.ts";
+import { inventory } from "../src/inventory.ts";
+import { readItems } from "../src/items.ts";
+import { required } from "../src/records.ts";
+import { reward } from "../src/rewards.ts";
+import { exportCard, importCard } from "../src/save.ts";
+import { readHeroRules } from "../src/stats.ts";
+import { type Action, act, type Scene, type StoryData, triggers } from "../src/story.ts";
+import { readTricks } from "../src/tricks.ts";
+
+type Input =
+  | { kind: "talk"; answers: Choice[] }
+  | { kind: "receive"; items: number[] }
+  | { kind: "gesture"; area: number; slot: number }
+  | Extract<Parameters<typeof inventory>[2], { kind: "equip" }>
+  | { kind: "reload" };
+type Route = {
+  name: string;
+  quest: number;
+  npc: number;
+  target: [number, number, number];
+  prior: number[];
+  steps: {
+    label: string;
+    action: Input;
+    minute: number;
+    elapsed: number;
+    gather: number[];
+    trace: ReturnType<typeof act>["trace"];
+  }[];
+};
+
+const dir = process.env.DQIX_JOINED_TRIAL;
+if (dir) {
+  const read = (name: string) => readFileSync(`${dir}/${name}`);
+  const bytes = readFileSync(process.env.DQIX_ROM ?? "");
+  const rom = new Rom((i, n) => bytes.subarray(i, i + n));
+  const list = mapList(rom),
+    items = readItems(rom),
+    rules = readHeroRules(rom, items);
+  const controls = JSON.parse(read("controls.json").toString()),
+    quests = view(read("orders.bin"));
+  const routes: Route[] = JSON.parse(read("walks.json").toString());
+  if (routes.length < 10) throw Error("Missing quest routes");
+  for (const route of routes)
+    test(`${route.name} from refusal to completion and cold reload`, () => {
+      const { name, quest, npc, target } = route;
+      const story: StoryData = {
+        field: { timeOfDay: 0, npcPosition: target },
+        items,
+        quests,
+        controls,
+        rows: triggers(view(read(`${name}-rows.bin`))),
+        talk: () => view(read(`${name}-talk.bin`)),
+        trickOrder: Int16Array.from(readTricks(rom)),
+      };
+      let card: Uint8Array = read(`${name}-input.sav`),
+        hero = importCard(card).hero;
+      let scene: Scene = { type: "field" };
+      const clock = { index: 0, seconds: 60 };
+      // The offer save is taken mid-pass. Advance only the clock for work
+      // already included in the starting card. No later pass rolls on these maps.
+      const prior = Hero.read(hero.seal()),
+        random = { seed: 0 };
+      for (const ms of route.prior) tickSpots(prior, clock, random, ms, 0);
+      const noRoll = {
+        get seed(): number {
+          throw Error("Unexpected gathering roll");
+        },
+      };
+      for (const { action, label, minute, elapsed, gather, trace } of route.steps) {
+        const seen: typeof trace = [];
+        function apply(a: Action): Scene {
+          const result = act(hero, story, scene, a, { year: 2009, month: 1, day: 1, hour: 0, minute });
+          seen.push(...result.trace);
+          hero = Hero.read(hero.seal());
+          scene = JSON.parse(JSON.stringify(result.scene));
+          return scene;
+        }
+        switch (action.kind) {
+          case "reload": {
+            expect(hero.questStage(quest)).toBe(3);
+            hero = importCard(card).hero;
+            apply({ type: "reload" });
+            clock.index = 0;
+            clock.seconds = 60;
+            const map = required(list.maps.get(hero.map)),
+              point = hero.nearestNpcPosition;
+            const ground = terrain(rom, map, pieces(collision(rom, zone(rom, list, map)), 0));
+            if (point) hero.setNearestNpcHeight(placementHeight(ground, point));
+            break;
+          }
+          case "receive":
+            for (const id of action.items) expect(reward(hero, required(items.get(id)), 1)).toBe(1);
+            break;
+          case "equip":
+            expect(inventory(hero, rules, action)[0]?.kind).toBe("equipped");
+            break;
+          case "gesture": {
+            const event = apply({
+              type: "gesture",
+              sequence: [required(hero.tricks[action.slot])],
+              area: action.area,
+            });
+            if (event.type !== "event") throw Error("Gesture missed");
+            apply({ type: "finish", event: event.id });
+            break;
+          }
+          case "talk": {
+            const answers = action.answers.slice();
+            let s = apply({ type: "talk", npc });
+            for (let i = 0; i < 100 && s.type === "dialogue"; i++) {
+              const { prompt, ticks } = s.cursor;
+              s = apply(
+                prompt === "time"
+                  ? { type: "wait", ticks: Math.min(ticks, 60) }
+                  : {
+                      type: "reply",
+                      choice:
+                        prompt === "accept" || prompt === "yesNo" ? required(answers.shift()) : "continue",
+                    },
+              );
+            }
+            expect(answers).toHaveLength(0);
+            break;
+          }
+        }
+        expect(scene.type).toBe("field");
+        expect(seen).toEqual(trace);
+        for (const ms of gather) tickSpots(hero, clock, noRoll, ms, 0);
+        addPlayTime(hero, elapsed);
+        const spot = hero.position;
+        if (!spot) throw Error("Missing quick save");
+        const result = exportCard(
+          card,
+          hero,
+          { phase: "field", visiting: false, visible: hero.order.length },
+          { kind: "quick", spot: { ...spot, map: hero.map } },
+        );
+        if (result.kind !== "saved") throw Error(result.reason);
+        card = result.card;
+        const expected = read(`${name}-${label}.sav`);
+        expect(card.length).toBe(65536);
+        expect(expected.length).toBe(card.length);
+        expect({ label, firstDifference: card.findIndex((v, i) => v !== expected[i]) }).toEqual({
+          label,
+          firstDifference: -1,
+        });
+      }
+    });
+}
