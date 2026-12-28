@@ -354,6 +354,13 @@ export class Hero {
   get onlineShop() {
     return new DataView(this.slot.buffer, this.slot.byteOffset + 0x6cc0, 0x110);
   }
+  get treasureMaps() {
+    return this.slot.subarray(0x5e8c, 0x5e8e + 99 * 28);
+  }
+  // The quick-save area also holds guest records outside a grotto.
+  get grottoResume() {
+    return this.slot.subarray(0x6dd0, 0x6dd0 + 0x20e);
+  }
   get records() {
     return this.slot.subarray(0x3e5c, 0x3f48);
   }

@@ -73,6 +73,14 @@ export function exportCard(card: Uint8Array, hero: Hero, state: SaveState, reque
     saved.quick = false;
     saved.returnMap = map;
   }
+  // The card retains the selected map only when resuming inside a grotto.
+  if (map < 40001 || map > 41505) {
+    const maps = saved.treasureMaps;
+    for (let i = 0; i < Math.min(99, maps[0] ?? 0); i++) {
+      const offset = 2 + i * 28;
+      maps[offset] = (maps[offset] ?? 0) & ~32;
+    }
+  }
   // The portable writer changes only the body. UpdateSaveProgress reads
   // 0x6fe4 bytes into scratch, then writes that length starting 16 bytes
   // later. In the field the extra 16 bytes after scratch are zero.

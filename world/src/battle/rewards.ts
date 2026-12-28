@@ -141,12 +141,16 @@ export function settle(
   b: Battle,
   heroes: readonly Hero[],
   run: QuestScript,
-  spending?: Spending,
+  decision?: Spending | { offerExperience: boolean },
 ) {
   if (!b.result || wait(b).kind !== "result" || heroes.length !== b.party.wallets.length)
     throw Error("Not ready to settle");
   const victory = b.result.outcome === "victory" && !unwinnable(b),
     defeat = b.result.outcome === "defeat";
+  const spending = decision && "choices" in decision ? decision : undefined;
+  const offerExperience = decision && "offerExperience" in decision && decision.offerExperience;
+  if (offerExperience && (!victory || b.encounter.boss?.kind !== "legacy" || b.encounter.boss.level >= 99))
+    throw Error("Cannot offer experience");
   const treasure = victory
     ? loot(rules, b, b.encounter.seeds.field)
     : {
@@ -233,7 +237,7 @@ export function settle(
         member.setStat("mp", a.maxMp);
       }
       hero.held(partyIndex).set(a.held);
-      if (victory && !m.npc)
+      if (victory && !m.npc && !offerExperience)
         gains.push({ member: required(hero.order[partyIndex]), xp: required(awards[i]) });
     });
     // The result panel gives XP to all members before handling levels and
