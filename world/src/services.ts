@@ -238,3 +238,11 @@ export function church(h: Hero, rules: HeroRules, a: Prayer): ChurchEvent[] {
   }
   return events;
 }
+
+// The ordinary solo confession ends at the farewell on either answer.
+// At the write cue the caller supplies the card and current play time to church().
+export function confession(confirm: boolean) {
+  return confirm
+    ? ([1010, 100, { jingle: 60 }, "write", "stopJingle", 1011, 1090] as const)
+    : ([1010, 1012, 1090] as const);
+}
