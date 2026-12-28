@@ -179,7 +179,7 @@ assert(portable);
 const active = Array.from({ length: 4 }, (_, id) => ({
   id,
   member: h.party(0),
-  held: new Int16Array(8).fill(id === 0 ? item : -1),
+  held: new Int16Array(8).fill(id === 0 ? item : id === 2 ? 0 : -1),
 }));
 h.replaceRoster([], active);
 h.party(1).npcKind = 1;

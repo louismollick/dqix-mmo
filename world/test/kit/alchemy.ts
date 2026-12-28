@@ -5,6 +5,7 @@ import {
   learnRecipe,
   matchRecipe,
   type Pot,
+  type Recipe,
   readRecipes,
   recipeChance,
   recipeState,
@@ -55,6 +56,7 @@ v.setUint32(book, list, true);
 v.setUint32(book + 32, states, true);
 v.setUint16(book + 36, 471, true);
 const native = new Map<number, number>();
+let matches = 0;
 for (let i = 0; i < recipes.size; i++) {
   const at = table + 32 * i,
     id = v.getInt16(at, true);
@@ -68,18 +70,24 @@ for (let i = 0; i < recipes.size; i++) {
   assert.equal(recipe.typeOrder, v.getInt16(at + 24, true));
   assert.equal(recipe.category, (v.getUint32(at + 12, true) >>> 20) & 255);
   assert.equal(recipe.subcategory, (v.getUint32(at + 16, true) >>> 23) & 255);
-  const ingredients = recipe.ingredients.toReversed();
-  ram.fill(0, ids, result + 1);
-  for (const [j, part] of ingredients.entries()) {
-    v.setInt16(ids + 2 * j, part.item, true);
-    v.setUint8(counts + j, part.count);
+  for (let n = 1; n <= 9; n++) {
+    const ingredients: Recipe["ingredients"] = recipe.ingredients
+      .toReversed()
+      .map((part) => ({ ...part, count: part.count * n }));
+    if (ingredients.some((part) => part.count > 9)) break;
+    ram.fill(0, ids, result + 1);
+    for (const [j, part] of ingredients.entries()) {
+      v.setInt16(ids + 2 * j, part.item, true);
+      v.setUint8(counts + j, part.count);
+    }
+    const found = g.func_ov006_0215fd60(menu, ids, counts, result);
+    assert(found);
+    assert.deepEqual(matchRecipe(recipes, ingredients), {
+      recipe: v.getInt16(found, true),
+      count: v.getUint8(result),
+    });
+    matches++;
   }
-  const found = g.func_ov006_0215fd60(menu, ids, counts, result);
-  assert(found);
-  assert.deepEqual(matchRecipe(recipes, ingredients), {
-    recipe: v.getInt16(found, true),
-    count: v.getUint8(result),
-  });
 }
 // Both routes enter the same timed state, then run two setup frames
 // before the result is applied at the start of step 102.
@@ -248,4 +256,4 @@ for (const r of recipes.values()) {
     mixtures++;
   }
 }
-console.log({ chances, mixtures, draws, miracles });
+console.log({ matches, chances, mixtures, draws, miracles });
