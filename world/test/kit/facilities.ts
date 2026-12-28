@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { view } from "@dqix/rom/rom";
-import { unfold } from "@dqix/rom/unfold";
+import { namedArchive, unfold } from "@dqix/rom/unfold";
 import { line } from "../../src/dialogue.ts";
 import { facilities, readFacilities } from "../../src/facilities.ts";
 import { records, required } from "../../src/records.ts";
@@ -40,6 +40,14 @@ const data: StoryData = {
 const now = { year: 2009, month: 1, day: 1, hour: 0, minute: 0 };
 const leader = c.view.getUint32(g._ZN9GameState20GetGameObjectByIndexEi(state, 0) + 0x130, true);
 assert(leader);
+function talk(npc: number, key: number, mode?: number) {
+  const action =
+    mode === undefined
+      ? { code: 118, value: npc, extra: [key << 16] }
+      : { code: 145, value: mode, extra: [] };
+  data.rows = [{ row: 1, map: h.map, min: 0, max: 999999, kind: 0, conditions: [], actions: [action] }];
+  return act(h, data, { type: "field" }, { type: "talk", npc }, now);
+}
 const seen = new Set<number>();
 let scripts = 0,
   lines = 0,
@@ -103,18 +111,7 @@ for (const name of p.rom.paths.keys()) {
           timeOfDay,
           party: guest ? "guest" : host ? "host" : "solo",
         };
-        data.rows = [
-          {
-            row: 1,
-            map: h.map,
-            min: 0,
-            max: 999999,
-            kind: 0,
-            conditions: [],
-            actions: [{ code: 118, value: npc, extra: [key << 16] }],
-          },
-        ];
-        const result = act(h, data, { type: "field" }, { type: "talk", npc }, now);
+        const result = talk(npc, key);
         const scene = result.scene;
         assert(scene.type === "service" && scene.counter, `${name} ${at} ${key}`);
         assert.deepEqual(scene.counter, { npc, key, offset: at, tags: actual });
@@ -136,4 +133,41 @@ for (const name of p.rom.paths.keys()) {
 assert.equal(scripts, 3560);
 assert.equal(lines, 10540);
 assert.equal(seen.size, 8);
-console.log({ scripts, lines, priority, services: seen.size });
+// This shop has no facility tag. Check the dialogue override against
+// every chapter archive that offers the connection conversation.
+const npc = 0xd3;
+h.map = 0xc3b5;
+h.story = { ...h.story, step: 1 };
+data.field = { timeOfDay: 1 };
+c.view.setInt32(0x020fefec, 0, true);
+c.view.setInt32(state + 0x3dc, 1, true);
+c.view.setInt32(leader + 4, 1, true);
+h.party(h.order.indexOf(0)).setStat("hp", 1);
+let farewells = 0;
+for (const name of p.rom.paths.keys()) {
+  if (!/^data\/scenario\/R01[A-Z]0\.gp2$/.test(name)) continue;
+  const read = namedArchive(p.rom.file(name));
+  for (const language of ["en", "fr", "de", "it", "es"]) {
+    const bytes = read(`${npc}_${language}.bin`);
+    if (!bytes) continue;
+    const script = view(bytes);
+    if (!Array.from(records(script)).some((row) => row.args.at(-2) === 130)) continue;
+    data.talk = () => script;
+    c.memory.set(bytes, file);
+    const farewell = g.func_ov017_021ba810(file, bytes.length, npc, 1, 130, 0, 0);
+    assert(farewell);
+    for (const key of [112, 114, 127, 131]) {
+      const { scene } = talk(npc, key);
+      assert(scene.type === "service" && scene.name === "onlineShop");
+      const closed = act(h, data, structuredClone(scene), { type: "return", service: "onlineShop" }, now);
+      assert.deepEqual(closed.effects, [{ type: "message", npc, key: 130, offset: farewell - file }]);
+      farewells++;
+    }
+  }
+}
+assert(farewells);
+for (const mode of [5, 6]) {
+  const { scene } = talk(npc, 0, mode);
+  assert(scene.type === "service" && scene.name === "onlineShop" && !scene.farewell);
+}
+console.log({ scripts, lines, priority, services: seen.size, farewells });
