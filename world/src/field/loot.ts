@@ -22,7 +22,7 @@ export type Container = {
   loot: Outcome;
 };
 type Distribution = Map<number, (Outcome & { weight: number })[]>;
-function distribution(data: Uint8Array) {
+export function distribution(data: Uint8Array) {
   const ranks: Distribution = new Map();
   for (const row of commands(data)) {
     if (row.op !== 105) continue;
@@ -35,7 +35,7 @@ function distribution(data: Uint8Array) {
   }
   return ranks;
 }
-function sample(ranks: Distribution, rank: number, random: LootRandom): Outcome {
+export function sample(ranks: Distribution, rank: number, random: LootRandom): Outcome {
   const outcomes = ranks.get(rank);
   if (outcomes) {
     // func_02032370 uses division on (rand() - 1), including a zero draw.

@@ -3,7 +3,13 @@ import type { Rom } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
 import { archive, type Command, commands } from "./archive.ts";
 
-export type Place = { id: number; map: string; entry: number; time: number };
+export type Place = {
+  id: number;
+  map: string;
+  entry: number;
+  time: number;
+  floor?: { seed: number; quality: number; number: number };
+};
 export type Actor = { object: number; npc: number | null; point: Point; yaw: number };
 
 export function mapList(rom: Rom) {
