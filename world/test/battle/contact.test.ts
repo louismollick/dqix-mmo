@@ -1,10 +1,14 @@
 import { expect, test } from "bun:test";
 import { readFileSync as read } from "node:fs";
-import { Rom } from "@dqix/rom/rom";
+import { Rom, view } from "@dqix/rom/rom";
+import { advance, choose, resolve, start, wait } from "../../src/battle/battle.ts";
 import { type Contact, encounter } from "../../src/battle/encounter.ts";
+import { settle } from "../../src/battle/rewards.ts";
 import { rules } from "../../src/battle/tables.ts";
 import { contact, encounterGroups, readEncounters } from "../../src/field/encounters.ts";
+import { draw } from "../../src/field/loot.ts";
 import { Hero, slotSize } from "../../src/hero.ts";
+import { battleQuests } from "../../src/script.ts";
 import { probe } from "./probe.ts";
 
 type Case = {
@@ -64,5 +68,40 @@ if (dir) {
         surprise: result.surprise,
         public: result.seeds.public,
       }).toEqual(c.formation);
+      if (c.name !== "quest") return;
+
+      const expected: {
+        setup: Case["picker"];
+        turn: Case["picker"];
+        ambient: Case["field"];
+        drops: number[];
+        quest: string[];
+      } = JSON.parse(read(`${dir}/quest-turn.json`, "utf8"));
+      let fight = start(lib, [h], result, p.attach);
+      expect(p.draws).toEqual(expected.setup);
+      fight = choose(fight, 0, { member: 0, kind: "attack", target: 192 });
+      fight = resolve(lib, fight, p.attach);
+      expect(p.draws).toEqual(expected.turn);
+      while (wait(fight).kind === "action") fight = advance(fight);
+
+      // Field spawns and presentation still run in parallel before loot.
+      const random = { seed: result.seeds.field };
+      for (const [seed, caller] of expected.ambient) {
+        expect([
+          "LoadPartyLineupScene_ov026_021dc440",
+          "func_02073fdc",
+          "PickFieldEncounterGroup_02073ec4",
+          "UpdateCamera_0202e0a4",
+          "UpdateFieldMonsterSpawn_020733d8",
+        ]).toContain(caller);
+        draw(random);
+        expect(random.seed).toBe(seed);
+      }
+      fight.encounter.seeds.field = random.seed;
+      const script = battleQuests((n) => view(rom.file(`data/scenario/quest_btl_${n}.stb`)));
+      const end = settle(lib, fight, [h], script);
+      expect(end.rolls).toEqual(expected.drops);
+      expect(end.publicRolls).toEqual(expected.quest);
+      expect(end.participants[0]?.events.map((event) => event.kind)).toContain("questReady");
     });
 }
