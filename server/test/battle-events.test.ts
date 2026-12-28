@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { BattleFact } from "@dqix/wire/battle-events";
 import { MODEL_CONFIG, SKY } from "@dqix/wire/commands";
-import { MODEL, readModel } from "@dqix/wire/model";
+import { MODEL, type ModelRecord, readModel } from "@dqix/wire/model";
 import { BattleAssets } from "../../client/src/game/battle/assets.ts";
 import { BattlePlayer } from "../../client/src/game/battle/player.ts";
 import { BattleScene } from "../../client/src/game/battle/scene.ts";
@@ -11,7 +11,7 @@ import { battlePrompt, type Command, submitTurn } from "../src/battle.ts";
 import { BattleEvents } from "../src/battle-events.ts";
 import { type Console, loadProgram } from "../src/console.ts";
 import { shownBy } from "../src/picture.ts";
-import { encounter } from "./encounter.ts";
+import { firstPrompt } from "./encounter.ts";
 
 const { DQIX_ROM = "", DQIX_BASE_SAVE, DQIX_QUESTS } = process.env;
 const trial = test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE || !DQIX_QUESTS);
@@ -21,7 +21,7 @@ function observe(charge = false) {
   let events: BattleEvents | undefined;
   const facts: BattleFact[] = [];
   let tick = 0;
-  const { c } = encounter(loadProgram(DQIX_ROM, ""), (c) => {
+  const { c } = firstPrompt(loadProgram(DQIX_ROM, ""), (c) => {
     if (events) facts.push(...events.read(tick++));
     else events = new BattleEvents(c);
     if (charge)
@@ -44,6 +44,7 @@ function observe(charge = false) {
     facts.push(...batch);
     return batch;
   };
+  for (let i = 0; i < 12; i++) step(() => c.frame({ buttons: 0 }));
   return { c, step, prompt, facts, currentTick: () => tick - 1 };
 }
 
@@ -93,14 +94,14 @@ trial(
 trial(
   "pointing at an enemy on either screen submits the combatant the original hits",
   () => {
-    const { c, step, prompt, facts } = observe();
+    const { c, step, prompt, facts, currentTick } = observe();
     const player = new BattlePlayer();
     for (const fact of facts) player.accept(fact);
     const state = player.state;
     if (!state) throw Error("Missing formation");
     const scene = new BattleScene(c.models.program.rom);
     const offered = prompt.enemies.map((enemy) => enemy.id);
-    const pieces = scene.frame(state, state.tick);
+    const pieces = scene.frame(state, currentTick());
     let picked: number | undefined;
     for (const viewport of [battleViewport(390, 844), battleViewport(1280, 720)]) {
       const targets = pieces.flatMap(({ actor, drawing }) => {
@@ -178,6 +179,9 @@ trial(
       const tick = currentTick();
       const original = shownBy(c, tick).drawing;
       const configs: Uint32Array<ArrayBuffer>[] = [];
+      const timing = (record: ModelRecord) =>
+        [record.joints, record.materials].map((source) => source.clips.map(({ time }) => time));
+      const times: ReturnType<typeof timing>[] = [];
       const sky: Uint32Array<ArrayBuffer>[] = [];
       let at = 0;
       for (let i = 0; i < original.length; ) {
@@ -189,7 +193,10 @@ trial(
           const record = readModel(original, i, (id, ref) => {
             if (ref.file === map) handles.add(id);
           });
-          if (handles.has(record.model)) configs.push(original.slice(at, at + 38));
+          if (handles.has(record.model)) {
+            configs.push(original.slice(at, at + 38));
+            times.push(timing(record));
+          }
         }
         i += 1 + (command >>> 8);
       }
@@ -198,7 +205,11 @@ trial(
       if (!stage) throw Error("No stage");
       const firstActor = local.findIndex((x) => x.actor);
       expect(configs.length).toBeGreaterThan(0);
-      expect(local.slice(0, firstActor).map((x) => x.drawing.drawing.slice(0, 38))).toEqual(configs);
+      const layers = local.slice(0, firstActor);
+      expect(layers.map((x) => x.drawing.drawing.slice(0, 38))).toEqual(configs);
+      expect(layers.flatMap((x) => Array.from(x.drawing.models.values(), (m) => timing(m.record)))).toEqual(
+        times,
+      );
       expect(stage.sky ? [local.at(-1)?.drawing.drawing.slice(-4)] : []).toEqual(sky);
       expect(stage.fog.color).toBe(word(c, 0x04000358));
       expect(stage.fog.offset).toBe(word(c, 0x0400035c) & 32767);

@@ -11,7 +11,9 @@ export type BattlePlayback = {
   seed: number;
   actors: Fighter[];
   reveal?: number;
-  clock?: { tick: number; elapsed: number; step: number };
+  orbit?: Fact<"orbit">;
+  clock?: { tick: number; elapsed: number; milliseconds: number; step: number };
+  fade?: { tick: number; prior: number; start: number; from: number; to: number; duration: number };
   lineup?: Fact<"lineup">;
   action?: Fact<"act">;
   motion?: Fact<"motion">;
@@ -24,9 +26,25 @@ export type BattlePlayback = {
 
 // A game update reaches the display on the following tick and is held
 // for two ticks. Keep the fractional animation frame between speed changes.
-export function animationTime({ clock }: BattlePlayback, tick: number) {
+function time({ clock }: BattlePlayback, tick: number, animation: boolean) {
   if (!clock) return 0;
-  return clock.elapsed + Math.max(0, Math.ceil((tick - clock.tick) / 2)) * clock.step;
+  const updates = Math.max(0, Math.ceil((tick - clock.tick) / 2));
+  if (animation) return clock.elapsed + updates * Math.trunc((clock.step * 4096) / 17);
+  return clock.milliseconds + updates * clock.step;
+}
+
+export function animationTime(state: BattlePlayback, tick: number) {
+  return time(state, tick, true);
+}
+
+export function brightness(state: BattlePlayback, tick: number) {
+  const { fade } = state;
+  if (!fade) return 4096;
+  if (tick <= fade.tick) return fade.prior;
+  const passed = Math.max(0, time(state, tick, false) - fade.start);
+  if (passed >= fade.duration) return fade.to;
+  const fraction = Math.fround(passed / fade.duration);
+  return Math.trunc(Math.fround(fade.from + Math.fround(fraction * (fade.to - fade.from))));
 }
 
 // One camera choice per action, independent of the number of frames drawn.
@@ -69,7 +87,23 @@ export class BattlePlayer {
           tick,
           // A delayed update can hold the previous picture for an extra tick.
           elapsed: animationTime(s, tick - 1),
-          step: Math.trunc((fact.milliseconds * 4096) / 17),
+          milliseconds: time(s, tick - 1, false),
+          step: fact.milliseconds,
+        };
+        break;
+      case "orbit":
+        s.orbit = fact;
+        break;
+      case "lighting":
+        s.fade = {
+          // The old fade has already run for this update. Its last sample
+          // reaches the screen one tick later, before the new timer advances.
+          tick,
+          prior: brightness(s, tick),
+          start: time(s, tick + 1, false),
+          from: brightness(s, tick + 1),
+          to: fact.level,
+          duration: fact.duration,
         };
         break;
       case "reveal":

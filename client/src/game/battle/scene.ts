@@ -6,8 +6,8 @@ import { portrait } from "../portrait.ts";
 import { BattleAssets, type Kit } from "./assets.ts";
 import { timeline } from "./bact.ts";
 import { dimensions, formation, lineupCamera, perspective } from "./lineup.ts";
-import { animationTime, type BattlePlayback, type Fighter } from "./player.ts";
-import { type Lighting, sky } from "./stage.ts";
+import { animationTime, type BattlePlayback, brightness, type Fighter } from "./player.ts";
+import { dim, type Lighting, sky } from "./stage.ts";
 
 type Point = { x: number; z: number };
 type Pose = Point & { y?: number; angle: number; scale: number; animation: string; age: number };
@@ -279,7 +279,8 @@ export class BattleScene {
             shake,
             oversized && !victory ? 2.45 : opening ? 1.02 : 1.15,
           );
-    const { light } = this.#stage;
+    const scale = brightness(state, tick);
+    const light = dim(this.#stage.light, scale);
     const pieces: Piece[] = this.#stage.pieces.map((kit) => ({
       drawing: draw(
         kit,
@@ -364,7 +365,7 @@ export class BattleScene {
           ),
         });
     }
-    if (light.sky) pieces.push({ drawing: sky(light, cameraWords) });
+    if (light.sky) pieces.push({ drawing: sky(light, cameraWords, scale) });
     return pieces;
   }
 }

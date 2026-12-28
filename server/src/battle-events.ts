@@ -28,6 +28,8 @@ enum Row {
   Finish,
   Entry,
   MessageKey,
+  Lighting,
+  Orbit,
 }
 
 const state = 0x020f33d8;
@@ -236,6 +238,12 @@ export class BattleEvents {
           break;
         case Row.Popup:
           publish({ kind: "popup", target: id(a), value: word(1), style: word(2), index: word(3) });
+          break;
+        case Row.Lighting:
+          publish({ kind: "lighting", level: a, duration: word(1) });
+          break;
+        case Row.Orbit:
+          publish({ kind: "orbit", scale: a });
           break;
         case Row.MessageKey:
           key = a;

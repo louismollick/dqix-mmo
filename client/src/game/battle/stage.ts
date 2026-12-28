@@ -112,6 +112,18 @@ export function lighting(rom: Rom, map: string, period: number) {
 
 export type Lighting = ReturnType<typeof lighting>;
 
+// Only the two map lights follow LightingManager's RGB transition.
+// Keep the two high selector bits of each packed light command.
+export function dim(light: Lighting, scale: number): Lighting {
+  if (scale === 4096) return light;
+  const lights = light.lights.map((word, i) => {
+    if (i !== 4 && i !== 5) return word;
+    const channel = (shift: number) => Math.trunc((((word >>> shift) & 31) * scale) / 4096) << shift;
+    return (word & 0xc0000000) | channel(0) | channel(5) | channel(10);
+  });
+  return { ...light, lights };
+}
+
 // Project a point 2048 units down the camera's horizontal ray. The gradient
 // centre is quantized to a screen row before the map's offset is added.
 export function sky(light: Lighting, camera: number[], scale = 4096): DisplayGhost {

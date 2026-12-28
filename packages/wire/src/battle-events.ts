@@ -52,6 +52,8 @@ export type BattleEvent =
   /** Effective game time per update. Only sent at startup and when it changes. */
   | { kind: "tempo"; milliseconds: number }
   | { kind: "reveal" }
+  | { kind: "orbit"; scale: number }
+  | { kind: "lighting"; level: number; duration: number }
   | {
       kind: "lineup";
       turn: number;

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { BattleEvent, BattleHit, Combatant } from "@dqix/wire/battle-events";
 import { instructions, timeline } from "./bact.ts";
-import { animationTime, BattlePlayer } from "./player.ts";
+import { animationTime, BattlePlayer, brightness } from "./player.ts";
 import { pick } from "./targets.ts";
 
 function actor(id: number): Combatant {
@@ -131,4 +131,22 @@ test("stage animation holds a repeated frame and keeps fractional time across sp
   player.accept({ kind: "tempo", tick: 9, milliseconds: 3, seq: 3 });
   expect(frame(10)).toBe(28671);
   expect(animationTime(structuredClone(state), 10)).toBe(28671);
+});
+
+test("an interrupted fade continues from the old light level through slow motion", () => {
+  const player = new BattlePlayer();
+  player.accept({ ...start, tick: 0, seq: 0 });
+  player.accept({ kind: "tempo", tick: 2, milliseconds: 33, seq: 1 });
+  player.accept({ kind: "lighting", tick: 4, level: 0, duration: 132, seq: 2 });
+  const state = player.state;
+  if (!state) throw Error("Missing stage clock");
+  expect(brightness(state, 4)).toBe(4096);
+  expect(brightness(state, 5)).toBe(4096);
+  expect(brightness(state, 7)).toBe(3072);
+  player.accept({ kind: "tempo", tick: 8, milliseconds: 3, seq: 3 });
+  player.accept({ kind: "lighting", tick: 8, level: 4096, duration: 6, seq: 4 });
+  expect(brightness(state, 8)).toBe(3072);
+  expect(brightness(state, 9)).toBe(2978);
+  expect(brightness(state, 11)).toBe(3537);
+  expect(brightness(state, 13)).toBe(4096);
 });
