@@ -6,6 +6,7 @@ import type { Choice } from "../src/dialogue.ts";
 import { leaveEvent, startEvent, updateEvent } from "../src/event.ts";
 import { Hero, slotSize } from "../src/hero.ts";
 import { battleQuests } from "../src/script.ts";
+import { animationTicks } from "../src/stage.ts";
 import { type Action, act, type Scene, type StoryData, triggers } from "../src/story.ts";
 
 const dir = process.env.DQIX_STORY_TRIAL;
@@ -380,17 +381,30 @@ describe.skipIf(!dir)("story comparison", () => {
   test("boss scenes resume at every yield including the battle introduction", () => {
     const runs: {
       id: number;
+      continuations: number[];
+      animations: Record<number, string>;
       ticks: (Pick<ReturnType<typeof updateEvent>, "pcs" | "calls"> & { dismiss: boolean })[];
     }[] = JSON.parse(read("scripts.json").toString());
     expect(runs.length).toBeGreaterThan(0);
     for (const run of runs) {
       const file = data(`script-${run.id}`);
+      const { hero } = input("boss");
+      const animationLengths: Record<number, number> = {};
+      for (const [offset, config] of Object.entries(run.animations)) {
+        let at = file.getUint32(8, true) + Number(offset);
+        let name = "";
+        while (file.getUint8(at)) name += String.fromCharCode(file.getUint8(at++));
+        animationLengths[Number(offset)] = animationTicks(data(config), name, 33);
+      }
       let state = startEvent(run.id, data("boss-list"), file, {
-        animationLengths: JSON.parse(read(`lengths-${run.id}.json`).toString()),
+        animationLengths,
+        continuations: run.continuations,
+        // One scheduler update then the four steps of a normal equipment reload.
+        modelLoadTicks: 5,
       });
       for (const [tick, expected] of run.ticks.entries()) {
         const input = state.task ? "resume" : expected.dismiss ? "dismiss" : "tick";
-        const step = updateEvent(file, state, input);
+        const step = updateEvent(file, state, input, hero);
         expect(step.tick).toBe(tick);
         expect(step.pcs).toEqual(expected.pcs);
         expect(step.calls).toEqual(expected.calls);

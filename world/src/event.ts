@@ -8,6 +8,7 @@ import { advanceActors, type Stage, type StageEffect, stage, stageCommand } from
 type Destination = { map: number; position: number[]; facing: number; entry: number };
 export type EventContext = {
   animationLengths?: Record<number, number>;
+  continuations?: number[];
   floor?: number;
   buttons?: number;
   touchReleasedAfter?: number;
@@ -548,9 +549,11 @@ export function updateEvent(
   }
   if (input === "dismiss") {
     if (s.message === null) throw Error("No open message");
-    // Window dismissal starts a five-tick close. The event resumes every two ticks.
     if (s.closing) throw Error("Already closing");
-    s.closing = 5;
+    // A continuation clears the busy flag without closing the window.
+    // The final page starts a five-tick close. The script runs every two ticks.
+    if (s.continuations?.includes(s.message)) s.message = null;
+    else s.closing = 5;
   }
   if (!s.frames.length) throw Error("Event ended");
   if (s.tick) {

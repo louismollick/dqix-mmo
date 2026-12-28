@@ -1,5 +1,5 @@
 import { follow, type Path } from "./motion.ts";
-import { required } from "./records.ts";
+import { records, required } from "./records.ts";
 import { type Call, float, integer, type Machine, numberOf, writeRef } from "./script.ts";
 
 type Channel = "position" | "rotation" | "scale" | "alpha" | "radius";
@@ -118,6 +118,23 @@ function advance(a: Actor, key: Channel) {
     break;
   }
 }
+// A named BCFG clip can cover only part of the underlying animation. The
+// initial pose is held for one update, then Object3D advances in fixed point.
+export function animationTicks(file: DataView, name: string, milliseconds: number) {
+  const delta = Math.trunc(Math.fround(Math.min(50, milliseconds) / 17) * 4096);
+  for (const { op, args } of records(file)) {
+    if (op !== 102) continue;
+    let at = file.getUint32(4, true) + required(args[0]);
+    let key = "";
+    while (file.getUint8(at)) key += String.fromCharCode(file.getUint8(at++));
+    if (key !== name) continue;
+    const fixed = (i: number) => Math.trunc(4096 * numberOf({ tag: 1, bits: required(args[i]) }));
+    const stride = Math.round((fixed(3) * delta) / 4096);
+    if (stride <= 0) throw Error("Invalid animation step");
+    return Math.max(1, Math.ceil((fixed(2) - fixed(1)) / stride));
+  }
+  throw Error("Missing animation clip");
+}
 function animate(s: Stage, a: Actor) {
   if (a.playing !== undefined && a.playing > 0) a.playing--;
   while (a.animations.length) {
@@ -138,8 +155,9 @@ function animate(s: Stage, a: Actor) {
       }
       if (id !== 213) {
         const frames = s.animationLengths?.[required(args[1]).bits];
-        const speed = args[3] ? numberOf(args[3]) : 1;
-        a.playing = frames === undefined || speed <= 0 ? -1 : Math.ceil(frames / speed);
+        // The native queues a speed but the model setter receives only the name and flags.
+        const once = (args[2]?.bits ?? 0) & 1;
+        a.playing = once ? (frames ?? -1) : -2;
         a.started = true;
         return;
       }
@@ -287,8 +305,10 @@ export function stageCommand(s: Stage & Machine, call: Call): StageEffect | unde
       const index = object(first);
       delete s.models[index];
       delete s.archives[index];
-      for (const [key, p] of Object.entries(s.slots)) if (p.object === index) delete s.slots[Number(key)];
-      for (const [key, p] of Object.entries(s.actors)) if (p.object === index) delete s.actors[Number(key)];
+      for (const [key, p] of Object.entries(s.slots))
+        if (p.kind === 1 && p.object === index) delete s.slots[Number(key)];
+      for (const [key, p] of Object.entries(s.actors))
+        if (p.kind === 1 && p.object === index) delete s.actors[Number(key)];
       break;
     }
     case 221: {
@@ -332,6 +352,8 @@ export function stageCommand(s: Stage & Machine, call: Call): StageEffect | unde
       track().parent = { object: required(s.slots[n(1)]).object, joint: args[2]?.bits ?? null };
       break;
     case 236:
+      // Cleanup scripts can detach a model they already destroyed.
+      if (!s.slots[first]) return;
       delete track().parent;
       break;
     case 502:
