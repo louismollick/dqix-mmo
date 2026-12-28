@@ -252,6 +252,31 @@ function partyActor(c: Console, tick: number, id: number, slot: number, n: numbe
   };
 }
 
+// The one-line floor banner and unboxed pickup text do not own input.
+// Read only the released portion of the message, never the next page.
+function fieldNotice(c: Console, window: number, floor: boolean): Field["notice"] {
+  if (!valid(window, 0x1e30)) return;
+  const w = (at: number) => c.view.getUint32(window + at, true);
+  const b = (at: number) => c.view.getUint8(window + at);
+  if (!w(0x998) || b(0x19cc) || b(0x19dc) !== 1 || b(0x19d1)) return;
+  const banner = floor && b(0x19b1) && b(0x19b8) && w(0x1864) === 20;
+  const pickup = !b(0x19b1) && !b(0x19b8) && w(0x1864) === 16;
+  if (!banner && !pickup) return;
+  const at = w(0x4c),
+    end = w(0x78);
+  if (!end || end > w(0x6c) || end > 320 || !valid(at, 2 * end)) return;
+  const { letters } = c.models.program;
+  let text = "";
+  for (let i = Math.max(w(0x74), w(0x88)); i < end; i++) {
+    const code = c.view.getUint16(at + 2 * i, true);
+    if (code < 128) text += letters[b(0x9cf + 28 * code)] ?? "";
+    else if (code === 0xff19) text += " ";
+    else if (code === 0xff1a || code === 0xff1d || (code >= 0xff01 && code <= 0xff0d)) break;
+    else return;
+  }
+  if (text) return { kind: banner ? "floor" : "pickup", text };
+}
+
 // Read only the active viewer's zone and roster after a committed field step.
 // A missing or partially loaded object cannot disclose its previous occupant.
 export function readField(
@@ -545,6 +570,7 @@ export function readField(
   // Field overlay availability is independent of movement prediction.
   // A message or a queued task can own input even on a walkable surface.
   const window = w(0x0210781c);
+  const notice = fieldNotice(c, window, !!floor);
   const queued = (offset: number) => {
     const task = w(resources + offset);
     return valid(task, 3) && !!b(task + 2);
@@ -604,6 +630,7 @@ export function readField(
     },
     actors,
     ...(ship && { ship }),
+    ...(notice && { notice }),
     leader,
     steering: w(camera + 112),
     menu,
