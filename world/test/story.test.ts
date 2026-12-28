@@ -139,10 +139,12 @@ const now = { year: 2009, month: 1, day: 1, hour: 0, minute: 0 };
 describe.skipIf(!dir)("story trial", () => {
   const review = process.env.DQIX_REVIEW_TRIAL;
   if (review) {
+    const trickOrder = Int16Array.from(JSON.parse(readFileSync(`${review}/tricks.json`, "utf8")));
     const edge = (name: string) => Hero.read(readFileSync(`${review}/edge-${name}.sav`).subarray(slotSize));
     const trigger = (hero: Hero, code: number, values: number[]) => {
       // The reference invokes RunTriggerAction directly with the same operands.
       const story: StoryData = {
+        trickOrder,
         rows: [
           {
             row: 1,
@@ -170,6 +172,11 @@ describe.skipIf(!dir)("story trial", () => {
       expect(hero.questState).toEqual(original.questState);
       expect(hero.acceptedQuests.bytes).toEqual(original.acceptedQuests.bytes);
       expect(hero.flags.bytes).toEqual(original.flags.bytes);
+    });
+    test("the first unlockable and final party tricks both set their flags", () => {
+      const hero = edge("order");
+      trigger(hero, 142, [required(trickOrder[17]), required(trickOrder.at(-1))]);
+      expect(hero.flags.bytes).toEqual(edge("trick").flags.bytes);
     });
   }
   test("refuse, accept, cold load, wrong item, retry, hand in and cold load", () => {
