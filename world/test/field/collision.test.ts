@@ -8,6 +8,7 @@ import { archive } from "../../src/field/archive.ts";
 import { collision, ledges, pieces, snap } from "../../src/field/collision.ts";
 import { companion, walkCompanion } from "../../src/field/follow.ts";
 import { mapList, zone } from "../../src/field/map.ts";
+import { readSpecies, type Species } from "../../src/field/monsters.ts";
 import { graph, readPaths } from "../../src/field/spawn.ts";
 import { program, ready, state } from "../kit/reference.ts";
 
@@ -127,10 +128,15 @@ function reference(c: ReturnType<typeof ready>, rom: Rom) {
     }
     return result;
   }
-  function contact(previous: Point, next: Point) {
+  function contact(previous: Point | null, next: Point, shape?: Species["body"]) {
     m.set(body, object);
+    if (shape) {
+      v.setInt16(object, 32, true);
+      set(object + 0x64, shape.radius);
+      set(object + 0x68, shape.height);
+    }
     for (const [at, p] of [
-      [data, previous],
+      [data, previous ?? next],
       [object + 68, next],
     ] as const) {
       set(at, p.x);
@@ -138,7 +144,7 @@ function reference(c: ReturnType<typeof ready>, rom: Rom) {
       set(at + 8, p.z);
     }
     m.fill(0, object + 0x114, object + 0x11c);
-    g.UpdateGameObjectCollision_ov017_0219344c(object, 1, data, 1, 0, 0);
+    g.UpdateGameObjectCollision_ov017_0219344c(object, +!!previous, previous ? data : 0, +!!previous, 0, 0);
     return [w(object + 68), w(object + 72), w(object + 76), w(object + 0x114) >>> 0, w(object + 0x118) >>> 0];
   }
   function height(p: Point) {
@@ -158,6 +164,8 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
       ref = reference(ready(p, readFileSync(save)), p.rom),
       list = mapList(p.rom),
       paths = readPaths(p.rom);
+    const species = [...readSpecies(p.rom).values()];
+    let probe = 0;
     for (const [map, id] of list.authored) {
       const z = zone(p.rom, list, map),
         meshes = collision(p.rom, z);
@@ -190,6 +198,17 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
             [actual?.x, actual?.y, actual?.z, ...(actual?.surface ?? [0, 0])],
             `${map} at ${JSON.stringify(next)}`,
           ).toEqual(ref.contact(previous, next));
+          const monster = species[probe++ % species.length];
+          if (!monster) throw Error("Missing monster");
+          // Roaming monsters don't supply a fallback. Also probe the
+          // same shape with a previous position to exercise corner stops.
+          for (const prior of [null, previous]) {
+            const hit = resolve(geom, next, [], prior, 0, undefined, next.y, true, monster.body);
+            expect(
+              [hit?.x, hit?.y, hit?.z, ...(hit?.surface ?? [0, 0])],
+              `${map} ${probe} ${JSON.stringify(monster.body)} at ${JSON.stringify(next)}`,
+            ).toEqual(ref.contact(prior, next, monster.body));
+          }
         }
       }
     }

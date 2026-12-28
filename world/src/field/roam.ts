@@ -124,9 +124,8 @@ export function fieldStep(
     if ((before === 2 || before === 6) && m.state === 1) m.point.y = snap(geom, m.point);
     m.point.y -= m.fall;
     if (m.point.y < -30 * Q) m.point.y = 30 * Q;
-    const pose = { ...m.point, yaw: m.yaw, speed: m.speed, target: m.facing, moving: !!m.speed };
     const walls = m.state !== 2 && m.state !== 3 && m.state !== 12;
-    const hit = resolve(geom, m.point, [], pose, m.yaw, undefined, m.point.y, walls);
+    const hit = resolve(geom, m.point, [], null, m.yaw, undefined, m.point.y, walls, s.body);
     if (hit) {
       m.point = { x: hit.x, y: hit.y, z: hit.z };
       m.wall = hit.wallNormal ?? null;

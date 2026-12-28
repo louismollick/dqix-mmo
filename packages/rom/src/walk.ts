@@ -117,7 +117,7 @@ function approach(s: Pose, prompts: Prompt[], direction: number | undefined) {
   return speed;
 }
 
-type Mesh = { query: (x: number, z: number) => Triangle[]; unit: number };
+type Mesh = { query: (x: number, z: number, extent?: number) => Triangle[]; unit: number };
 type Block = Point & Mesh & { sin: number; cos: number };
 export type Terrain = {
   ledges?: { x: number; z: number }[];
@@ -175,10 +175,14 @@ function mesh(bytes: Uint8Array): Mesh {
   const col = (d: number) => Math.trunc(div(d, size) / Q);
   return {
     unit,
-    query(x, z) {
-      const row = col(Math.floor(z / unit) - h(12)),
+    query(x, z, extent = R) {
+      // The grid lookup takes the midpoint *after* quantizing both ends
+      // of the box. Odd monster widths can select a different first cell.
+      const mid = (v: number) =>
+        Math.trunc((Math.floor((v + extent) / unit) + Math.floor((v - extent) / unit)) / 2);
+      const row = col(mid(z) - h(12)),
         odd = row & 1;
-      const column = col(Math.floor(x / unit) - h(8) + (odd ? size >> 1 : 0));
+      const column = col(mid(x) - h(8) + (odd ? size >> 1 : 0));
       if (cells > 7 && (row < 0 || row >= height || column < 0 || column >= width + odd)) return [];
       const key = cells <= 7 ? 0 : row * width + column + (row >> 1);
       const previous = cache.get(key);
@@ -311,11 +315,12 @@ export function resolve(
   { blocks, tiles, ledges }: Terrain,
   { x, y, z }: Point,
   actors: Blocker[],
-  previous: Pose,
+  previous: Pose | null,
   yaw: number,
   input: number | undefined,
   startHeight = y,
   collideWalls = true,
+  body?: { radius: number; height: number },
 ) {
   let pot: Point | undefined,
     offset = 3217;
@@ -327,13 +332,15 @@ export function resolve(
   for (const p of actors) {
     if ("boss" in p) continue;
     if ("chest" in p) {
-      const u = p.x - previous.x,
-        v = p.z - previous.z;
-      if (p.closed && Math.abs(p.y - previous.y) <= Q && mul(u, u) + mul(v, v) <= 6144) {
-        const angleTo = Math.abs(signed(angle(u, v) - previous.yaw));
-        if (angleTo < facing) {
-          chestPrompt = p;
-          facing = angleTo;
+      if (previous) {
+        const u = p.x - previous.x,
+          v = p.z - previous.z;
+        if (p.closed && Math.abs(p.y - previous.y) <= Q && mul(u, u) + mul(v, v) <= 6144) {
+          const angleTo = Math.abs(signed(angle(u, v) - previous.yaw));
+          if (angleTo < facing) {
+            chestPrompt = p;
+            facing = angleTo;
+          }
         }
       }
       const hit = chestContact(p, x, y, z);
@@ -384,6 +391,10 @@ export function resolve(
   let drop = false,
     ground = startHeight - 40960,
     wall = false;
+  // Large roaming monsters widen the search and push sphere. The
+  // sphere centre and the step height still use the ordinary foot offset.
+  const extent = body ? body.radius >> 1 : R;
+  const reach = body ? Math.max(R, body.radius >> 2) : R;
   // Only one grotto tile participates, followed by its stairs. In a
   // multi-piece room all meshes query the initial box, but each push changes the next sphere.
   const tile = tiles?.get(Math.trunc((x + 16384) / 32768) + 16 * Math.trunc((z + 16384) / 32768));
@@ -398,14 +409,14 @@ export function resolve(
     const walls: Triangle[] = [];
     const floors: Triangle[] = [];
     const box = tiles ? local : { x: probe.x - block.x, y: probe.y - block.y, z: probe.z - block.z };
-    for (const t of block.query(box.x, box.z)) {
+    for (const t of block.query(box.x, box.z, extent)) {
       const { a, b, c, n } = t;
       if (
-        Math.min(a.x, b.x, c.x) > box.x + R ||
-        Math.max(a.x, b.x, c.x) + unit <= box.x - R ||
-        Math.min(a.z, b.z, c.z) > box.z + R ||
-        Math.max(a.z, b.z, c.z) + unit <= box.z - R ||
-        Math.min(a.y, b.y, c.y) > box.y + 6144 ||
+        Math.min(a.x, b.x, c.x) > box.x + extent ||
+        Math.max(a.x, b.x, c.x) + unit <= box.x - extent ||
+        Math.min(a.z, b.z, c.z) > box.z + extent ||
+        Math.max(a.z, b.z, c.z) + unit <= box.z - extent ||
+        Math.min(a.y, b.y, c.y) > box.y + (body?.height ?? 6144) ||
         Math.max(a.y, b.y, c.y) + unit <= box.y - 40960
       )
         continue;
@@ -431,7 +442,7 @@ export function resolve(
       }
     }
     if (!collideWalls || !walls.length) continue;
-    const hit = slide(walls, local, previous);
+    const hit = slide(walls, local, previous, reach);
     if (!hit) continue;
     wall = true;
     x = block.x + cos * hit.x + sin * hit.z;
@@ -442,6 +453,7 @@ export function resolve(
   }
   // A second overlap after sliding cancels travel for this update.
   if (
+    previous &&
     normal !== undefined &&
     actors.some((p) => {
       if ("boss" in p) return false;

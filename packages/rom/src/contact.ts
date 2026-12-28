@@ -104,37 +104,49 @@ function closest({ a, b, c }: Triangle, p: Point) {
   return p;
 }
 
-export function slide(walls: Triangle[], p: Point, previous: Point) {
+export function slide(walls: Triangle[], p: Point, previous: Point | null, reach = radius) {
   const start = { ...p, y: p.y + radius };
-  let center = start;
+  let center = start,
+    priorCenter = start;
   let normal: Point | undefined, prior: Point | undefined;
   for (const edge of [false, true]) {
     for (const t of walls) {
-      const offset = scale(t.n, -radius),
+      const offset = scale(t.n, -reach),
         fraction = hit(t, center, { x: -offset.x, y: -offset.y, z: -offset.z });
       if (fraction === undefined) continue;
       const before = center;
       if (!edge && fraction >= 0) {
-        center = add(add(center, scale(offset, fraction)), scale(t.n, radius));
+        center = add(add(center, scale(offset, fraction)), scale(t.n, reach));
         normal = t.n;
       } else if (edge && fraction < 0) {
         const near = closest(t, center),
           v = sub(center, near);
         const d = mul(v.x, v.x) + mul(v.y, v.y) + mul(v.z, v.z);
-        if (d >= radius / 2) continue;
+        if (d >= mul(reach, reach)) continue;
         // A zero-length push still steers the next stride along this wall.
-        center = d ? add(near, scale(v, div(radius, Math.round(Math.sqrt(d * Q))))) : near;
+        center = d ? add(near, scale(v, div(reach, Math.round(Math.sqrt(d * Q))))) : near;
         normal ??= t.n;
       } else continue;
-      if (prior) {
+      if (prior && previous) {
         const cos = dot(t.n, prior);
         if (cos > 2048 && cos < 4055) {
+          // A corner can undo the stride. Compare to the centre before
+          // the preceding push, which may have crossed the desired path.
           const origin = { ...previous, y: start.y },
-            travel = sub(start, origin);
-          if (dot(sub(before, origin), travel) < 0 || dot(sub(center, origin), travel) < 0)
+            travel = sub(start, origin),
+            past = sub(priorCenter, origin),
+            current = sub(center, origin);
+          const change = sub(center, priorCenter);
+          const gap = Math.round(Math.hypot(change.x, change.y, change.z));
+          if (
+            gap > 4 &&
+            dot(past, current) < gap * 0x4cc &&
+            (dot(past, travel) < 0 || dot(current, travel) < 0)
+          )
             return { x: previous.x, z: previous.z, normal };
         }
       }
+      priorCenter = before;
       prior = t.n;
     }
   }
