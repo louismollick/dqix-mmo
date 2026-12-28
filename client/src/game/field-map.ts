@@ -398,9 +398,9 @@ export class FieldMap {
     add(image, d.getUint32(20, true), pixels);
     add(palette + PALETTES, d.getUint32(56, true), inks);
     this.image += pixels;
-    // A short final palette can still be sampled as a full 256-colour
-    // bank. Keep the next texture set out of the unused entries.
-    this.palette += (inks + 511) & ~511;
+    // A 256-colour lookup can start at the last 16-byte slot, even
+    // when the palette set itself ends on a 512-byte boundary.
+    if (inks) this.palette += ((inks + 15) & ~15) + 512 - 16;
     return { image, palette, tex };
   }
 }
