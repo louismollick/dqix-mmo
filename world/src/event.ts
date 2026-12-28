@@ -1,40 +1,60 @@
+import { scriptFlag } from "./conditions.ts";
 import type { Hero } from "./hero.ts";
 import { records, required } from "./records.ts";
-import {
-  type Call,
-  enter,
-  type Frame,
-  instruction,
-  integer,
-  type Machine,
-  numberOf,
-  type Value,
-} from "./script.ts";
+import { type Call, enter, instruction, integer, type Machine, numberOf, writeRef } from "./script.ts";
+import { advanceActors, type Stage, type StageEffect, stage, stageCommand } from "./stage.ts";
 
-type Motion = { target: number[]; remaining: number; delta: number[] };
-type Actor = { npc: number | null; position: number[]; rotation: number[]; move?: Motion; turn?: Motion };
-export type EventState = Machine & {
-  entries: number[];
-  actors: Record<number, Actor>;
-  message: number | null;
-  closing: number;
-  tick: number;
+export type EventContext = {
+  seed?: string;
+  argument?: number;
+  protagonist?: number;
+  leader?: number;
+  lighting?: number;
+  wireless?: "host" | "guest";
 };
-
+export type EventState = Machine &
+  Stage &
+  EventContext & {
+    entries: number[];
+    message: number | null;
+    closing: number;
+    choice?: number;
+    tick: number;
+    flags00: number;
+    flags04: number;
+    mapHidden: boolean;
+    changingZone: boolean;
+    gesture?: number;
+    soundHandles: boolean[];
+    jingle?: number;
+    saveVisibility: boolean;
+    task?: number[];
+  };
 type Output =
+  | StageEffect
   | { type: "wait"; ticks: number }
   | { type: "message"; id: number }
-  | { type: "place" | "move" | "turn"; actor: number; target: number[]; duration: number }
-  | { type: "stage"; actor: number; npc: number | null }
-  | { type: "presentation"; command: Call };
-export function startEvent(id: number, list: DataView, file: DataView): EventState {
+  | { type: "task"; kind: number; args: number[] };
+export function startEvent(
+  id: number,
+  list: DataView,
+  file: DataView,
+  context: EventContext = {},
+): EventState {
   const row = Array.from(records(list)).find((r) => r.op === 102 && r.args[5] === id);
   if (!row || file.getUint32(0, true) !== 0x324253) throw Error("Missing event");
   const state: EventState = {
     frames: [],
     globals: [],
     entries: [required(row.args[10]), required(row.args[9]), required(row.args[11])],
-    actors: {},
+    ...stage(),
+    ...context,
+    flags00: 0,
+    flags04: 0,
+    mapHidden: false,
+    changingZone: false,
+    soundHandles: Array(16).fill(false),
+    saveVisibility: false,
     message: null,
     closing: 0,
     tick: 0,
@@ -42,99 +62,240 @@ export function startEvent(id: number, list: DataView, file: DataView): EventSta
   enter(file, state, required(state.entries.shift()));
   return state;
 }
-function fixed(v: Value) {
-  return Math.trunc(numberOf(v) * 4096);
+
+function random(s: EventState, min: number, max: number) {
+  const width = max - min + 1;
+  if (width <= 0) return min;
+  const seed = BigInt.asUintN(64, BigInt(required(s.seed)) * 0x5d588b656c078965n + 0x269ec3n);
+  s.seed = seed.toString();
+  const fraction = Math.fround(Number(seed >> 32n) / 0xffffffff);
+  return min + Math.min(width - 1, Math.trunc(Math.fround(width * fraction)));
 }
-function command(s: EventState, f: Frame, call: Call): Output | undefined {
+function command(s: EventState, call: Call, hero?: Hero): Output | undefined {
   const { id, args } = call;
   const first = args[0]?.bits ?? 0;
+  const n = (i: number) => required(args[i]).bits;
+  const write = (index: number, v: number | boolean) =>
+    writeRef(s, required(args[index]), integer(Number(v)));
+  const flags = (mask: number, on: boolean) => {
+    s.flags04 = on ? s.flags04 | mask : s.flags04 & ~mask;
+  };
   switch (id) {
-    case 566: {
-      if (first !== 0 && first !== 5) throw Error("Unsupported actor");
-      const npc = first === 5 ? required(args[1]).bits : null,
-        actor = first === 5 ? required(args[2]).bits : required(args[1]).bits;
-      s.actors[actor] = { npc, position: [0, 0, 0], rotation: [0, 0, 0] };
-      return { type: "stage", actor, npc };
-    }
-    case 206:
-    case 207:
-    case 208:
-    case 209: {
-      const actor = s.actors[first];
-      if (!actor) throw Error("Missing actor");
-      const target = args.slice(1, 4).map(fixed),
-        duration = args[4]?.bits ?? 0;
-      if (id === 206) actor.position = target;
-      if (id === 208) actor.rotation = target;
-      if (id === 207 || id === 209) {
-        if (duration <= 0) throw Error("Unsupported duration");
-        const direction = id === 209 && args[5]?.bits ? -1 : 1;
-        const origin = id === 207 ? actor.position : actor.rotation;
-        const delta = target.map((v, i) => {
-          let d = direction * (v - required(origin[i]));
-          if (id === 209 && d < 0) d += 0x6487;
-          return direction * 2 * Math.round(d / (2 * duration));
-        });
-        actor[id === 207 ? "move" : "turn"] = { target, remaining: duration, delta };
-      }
-
-      return { type: id === 206 ? "place" : id === 207 ? "move" : "turn", actor: first, target, duration };
-    }
+    case 3:
+      s.mapHidden = !first;
+      break;
+    case 7:
+      write(2, random(s, first, n(1)));
+      return;
+    case 8:
+    case 9:
+      s.changingZone = id === 8;
+      return;
     case 400:
       s.message = first;
       return { type: "message", id: first };
+    case 401:
+      s.message = null;
+      s.closing = 0;
+      break;
     case 405:
-      if (args[0]?.tag !== 3) throw Error("Expected message output");
-      f.locals[first] = integer(Number(s.message !== null));
+      write(0, s.message !== null);
+      return;
+    case 512:
+      flags(first, !!n(1));
+      return;
+    case 536:
+      flags(first === 0 ? 8 : first === 1 ? 0x400 : 0, !n(1));
+      return;
+    case 537:
+      write(0, required(s.protagonist));
+      return;
+    case 547:
+    case 583:
+      s.task = args.map(numberOf);
+      return { type: "task", kind: id, args: s.task };
+    case 558:
+      write(0, required(s.choice));
+      return;
+    case 559:
+      s.gesture = first & 255;
+      return;
+    case 560:
+      write(0, s.wireless !== "guest");
       return;
     case 595:
-      // The solo field event has no incoming event-task argument.
-      f.locals[first] = integer(0);
+      write(0, s.argument ?? 0);
       return;
+    case 597:
+      write(0, required(s.lighting));
+      return;
+    case 598:
+      write(0, required(s.leader));
+      return;
+    case 600:
+    case 602:
+    case 603: {
+      const h = required(hero);
+      write(1, (id === 602 ? h.stepFlags : h.flags).has(id === 603 ? scriptFlag(first) : first));
+      return;
+    }
+    // These five handlers return without reading any operands.
+    case 706:
+    case 707:
+    case 708:
+    case 709:
+    case 724:
+      return;
+    case 712:
+    case 728:
+    case 732: {
+      if (args.length > 1) {
+        const handle = s.soundHandles.indexOf(false);
+        if (handle < 0) throw Error("Event sound handles exhausted");
+        s.soundHandles[handle] = true;
+        write(1, handle);
+      }
+      break;
+    }
+    case 723:
+    case 729:
+      if (first >= 0 && first < 16) s.soundHandles[first] = false;
+      break;
+    case 720:
+    case 737:
+      s.jingle = first;
+      break;
+    case 801:
+      write(0, !!s.wireless);
+      return;
+    case 825:
+      write(0, required(hero).story.chapter >= 19);
+      return;
+    case 833:
+      flags(0x800, !first);
+      return;
+    case 840:
+      write(0, 2);
+      return;
+    case 841:
+      s.flags00 = first ? s.flags00 | 0x4000 : s.flags00 & ~0x4000;
+      return;
+    case 844:
+      s.saveVisibility = true;
+      break;
+    // Screen and lighting
+    case 100:
     case 101:
+    case 102:
+    case 103:
+    case 105:
+    case 106:
+    case 107:
+    case 109:
+    case 110:
+    case 112:
+    case 114:
+    case 116:
+    case 117:
+    case 118:
+    case 119:
     case 120:
     case 121:
-    case 210:
+    case 122:
+    // Models and camera
+    case 201:
+    case 223:
+    case 238:
     case 300:
+    case 302:
     case 303:
+    case 304:
+    case 305:
+    case 306:
     case 310:
+    case 311:
+    case 317:
     case 321:
+    case 322:
+    case 324:
+    case 325:
+    case 326:
+    case 327:
+    case 328:
+    // Window, environment and visibility
+    case 409:
+    case 410:
+    case 411:
+    case 413:
+    case 414:
+    case 417:
+    case 418:
+    case 420:
+    case 421:
+    case 509:
+    case 531:
     case 532:
+    case 541:
+    case 542:
     case 545:
     case 546:
+    case 548:
+    case 549:
+    case 550:
+    case 552:
+    case 554:
+    case 561:
     case 570:
     case 571:
+    case 572:
+    case 574:
+    case 575:
+    case 576:
+    case 577:
+    case 578:
+    case 580:
+    case 588:
+    case 589:
+    // Sound and effects
+    case 713:
+    case 714:
+    case 715:
+    case 721:
+    case 726:
     case 727:
+    case 730:
     case 731:
-      return { type: "presentation", command: call };
+    case 733:
+    case 734:
+    case 736:
+    case 738:
+    case 803:
+    case 804:
+    case 809:
+    case 820:
+    case 821:
+    case 822:
+    case 824:
+    case 826:
+    case 832:
+    case 839:
+      break;
     default:
-      throw Error(`Unsupported event command ${id}`);
+      return stageCommand(s, call);
   }
+  return { type: "presentation", command: call };
 }
-function advanceActors(s: EventState) {
-  for (const actor of Object.values(s.actors)) {
-    // A sprite reads back its facing with the low byte cleared, even during a turn.
-    if (actor.npc !== null) actor.rotation = [0, required(actor.rotation[1]) & ~255, 0];
-    for (const kind of ["move", "turn"] as const) {
-      const motion = actor[kind];
-      if (!motion) continue;
-      const key = kind === "move" ? "position" : "rotation";
-      if (--motion.remaining === 0) {
-        actor[key] = motion.target;
-        delete actor[kind];
-      } else {
-        actor[key] = actor[key].map((n, i) => {
-          const v = n + required(motion.delta[i]);
-          if (kind === "move") return v;
-          return v <= 0 ? v + 0x6487 : v > 0x6487 ? v - 0x6487 : v;
-        });
-      }
-    }
-  }
-}
-
 // One script update. Command arguments, PC and yield boundaries are also the comparison surface.
-export function updateEvent(file: DataView, s: EventState, input: "tick" | "dismiss") {
+export function updateEvent(
+  file: DataView,
+  s: EventState,
+  input: "tick" | "dismiss" | "resume",
+  hero?: Hero,
+) {
+  if (s.task) {
+    if (input !== "resume") throw Error("Event task pending");
+    delete s.task;
+  } else if (input === "resume") throw Error("No event task");
   if (s.closing > 0) {
     s.closing = Math.max(0, s.closing - 2);
     if (!s.closing) s.message = null;
@@ -159,7 +320,7 @@ export function updateEvent(file: DataView, s: EventState, input: "tick" | "dism
       if (s.entries.length) {
         enter(file, s, required(s.entries.shift()));
         // Loading and main can share an update. Cleanup starts on the next update.
-        if (s.entries.length) continue;
+        if (s.entries.length && !s.flags) continue;
       }
       return { tick, pcs, calls, effects };
     }
@@ -169,7 +330,7 @@ export function updateEvent(file: DataView, s: EventState, input: "tick" | "dism
     }
     if (step) {
       calls.push(step);
-      const effect = command(s, f, step);
+      const effect = command(s, step, hero);
       if (effect) effects.push(effect);
     }
   }

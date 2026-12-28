@@ -173,6 +173,26 @@ describe.skipIf(!dir)("story comparison", () => {
       expect(kinds.size).toBe(85);
     }
   });
+  test("boss scenes resume at every yield including the battle introduction", () => {
+    const runs: {
+      id: number;
+      ticks: (Pick<ReturnType<typeof updateEvent>, "pcs" | "calls"> & { dismiss: boolean })[];
+    }[] = JSON.parse(read("scripts.json").toString());
+    expect(runs.length).toBeGreaterThan(0);
+    for (const run of runs) {
+      const file = data(`script-${run.id}`);
+      let state = startEvent(run.id, data("boss-list"), file);
+      for (const [tick, expected] of run.ticks.entries()) {
+        const input = state.task ? "resume" : expected.dismiss ? "dismiss" : "tick";
+        const step = updateEvent(file, state, input);
+        expect(step.tick).toBe(tick);
+        expect(step.pcs).toEqual(expected.pcs);
+        expect(step.calls).toEqual(expected.calls);
+        state = JSON.parse(JSON.stringify(state));
+      }
+      expect(state.frames.length).toBe(0);
+    }
+  });
   test("a scripted victory restores the field and advances progress once", () => {
     const run: {
       npc: number;

@@ -1,0 +1,209 @@
+import { required } from "./records.ts";
+import { type Call, float, integer, type Machine, numberOf, writeRef } from "./script.ts";
+
+type Channel = "position" | "rotation" | "scale" | "alpha" | "radius";
+type Motion = { target: number[]; remaining: number; reverse: boolean; delta?: number[] };
+type Participant = { kind: number; object: number; npc: number | null };
+type Actor = Participant &
+  Record<Channel, number[]> & {
+    queues: Partial<Record<Channel, Motion[]>>;
+    animations: Call[];
+    parent?: { object: number; joint: number | null };
+  };
+export type Stage = {
+  actors: Record<number, Actor>;
+  slots: Record<number, Participant>;
+  models: Record<number, number>;
+  archives: Record<number, number[]>;
+  loads: number[];
+  pending: boolean;
+  flags: number;
+  setup: Call[];
+};
+export function stage(): Stage {
+  return { actors: {}, slots: {}, models: {}, archives: {}, loads: [], pending: false, flags: 0, setup: [] };
+}
+function actor(p: Participant): Actor {
+  return {
+    ...p,
+    position: [0, 0, 0],
+    rotation: [0, 0, 0],
+    scale: [4096, 4096, 4096],
+    alpha: [31],
+    radius: [4096],
+    queues: {},
+    animations: [],
+  };
+}
+function object(index: number) {
+  return index < 0 ? 159 - index : index;
+}
+function move(a: Actor, key: Channel, target: number[], remaining: number, reverse = false) {
+  a.queues[key] ??= [];
+  const queue = a.queues[key];
+  if (!remaining && !queue.length) a[key] = target;
+  else queue.push({ target, remaining, reverse });
+}
+function advance(a: Actor, key: Channel) {
+  const queue = a.queues[key];
+  if (!queue) return;
+  while (queue.length) {
+    const m = required(queue[0]);
+    if (m.remaining <= 0) {
+      a[key] = m.target;
+      queue.shift();
+      continue;
+    }
+    const direction = m.reverse ? -1 : 1;
+    m.delta ??= m.target.map((v, i) => {
+      let d = direction * (v - required(a[key][i]));
+      if (key === "rotation" && d < 0) d += 0x6487;
+      return direction * 2 * Math.round(d / (2 * m.remaining));
+    });
+    if (--m.remaining === 0) {
+      a[key] = m.target;
+      queue.shift();
+    } else
+      a[key] = a[key].map((n, i) => {
+        const v = n + required(m.delta?.[i]);
+        if (key !== "rotation") return v;
+        return v <= 0 ? v + 0x6487 : v > 0x6487 ? v - 0x6487 : v;
+      });
+    break;
+  }
+}
+export function advanceActors(s: Stage) {
+  s.pending = false;
+  for (const a of Object.values(s.actors)) {
+    // Sprites read back their facing with the low byte cleared, even during a turn.
+    if (a.npc !== null) a.rotation = [0, required(a.rotation[1]) & ~255, 0];
+    for (const key of ["position", "rotation", "scale", "alpha", "radius"] as const) advance(a, key);
+  }
+}
+export type StageEffect =
+  | { type: "place" | "move" | "turn"; actor: number; target: number[]; duration: number }
+  | { type: "stage"; actor: number; npc: number | null }
+  | { type: "presentation"; command: Call };
+export function stageCommand(s: Stage & Machine, call: Call): StageEffect | undefined {
+  const { id, args } = call;
+  const n = (i: number) => required(args[i]).bits;
+  const first = args[0]?.bits ?? 0;
+  const track = () => required(s.actors[first]);
+  const point = () => args.slice(1, 4).map((v) => Math.trunc(numberOf(v) * 4096));
+  switch (id) {
+    case 200:
+    case 233:
+      s.models[object(n(1))] = first;
+      break;
+    case 202: {
+      const kind = n(2),
+        index = object(n(1));
+      s.slots[first] = { kind, object: index, npc: kind === 2 || kind === 6 ? index : null };
+      break;
+    }
+    case 203:
+      s.actors[first] = actor({ kind: -1, object: -1, npc: null });
+      break;
+    case 205:
+      Object.assign(track(), required(s.slots[n(1)]));
+      break;
+    case 204: {
+      const a = track();
+      if (a.animations.length) throw Error("Event command 204 requires animation timing");
+      writeRef(s, required(args[1]), integer(Number(Object.values(a.queues).some((q) => q.length))));
+      return;
+    }
+    case 206:
+    case 207:
+    case 208:
+    case 209: {
+      const target = point(),
+        duration = args[4]?.bits ?? 0;
+      move(track(), id < 208 ? "position" : "rotation", target, duration, id === 209 && !!args[5]?.bits);
+      return { type: id === 206 ? "place" : id === 207 ? "move" : "turn", actor: first, target, duration };
+    }
+    case 210:
+    case 213:
+    case 218:
+    case 222:
+    case 224:
+      track().animations.push(call);
+      break;
+    case 211:
+      move(track(), "scale", point(), args[4]?.bits ?? 0);
+      break;
+    case 212: {
+      const index = object(first);
+      delete s.models[index];
+      delete s.archives[index];
+      for (const [key, p] of Object.entries(s.slots)) if (p.object === index) delete s.slots[Number(key)];
+      for (const [key, p] of Object.entries(s.actors)) if (p.object === index) delete s.actors[Number(key)];
+      break;
+    }
+    case 219:
+    case 220:
+      move(track(), "alpha", [n(1)], id === 219 ? 0 : n(2));
+      break;
+    case 226:
+    case 227:
+      move(track(), "radius", [Math.trunc(numberOf(required(args[1])) * 4096)], id === 226 ? 0 : n(2));
+      break;
+    case 229: {
+      const index = object(n(1));
+      s.archives[index] ??= [];
+      s.archives[index].push(first);
+      break;
+    }
+    case 230:
+      delete s.archives[object(first)];
+      break;
+    case 235:
+      required(s.slots[first]);
+      track().parent = { object: required(s.slots[n(1)]).object, joint: args[2]?.bits ?? null };
+      break;
+    case 236:
+      delete track().parent;
+      break;
+    case 502:
+    case 503:
+    case 567:
+    case 569:
+    case 587:
+      s.setup.push(call);
+      break;
+    case 506:
+    case 845: {
+      if (id === 506) s.loads = [];
+      const files = args.slice(0, Math.max(0, args.length - s.loads.length)).map((v) => v.bits);
+      s.loads.push(...files);
+      s.pending = files.length > 0 || s.pending;
+      break;
+    }
+    case 507:
+      writeRef(s, required(args[0]), integer(Number(s.pending)));
+      return;
+    case 508:
+      s.loads = [];
+      s.pending = false;
+      break;
+    case 543:
+    case 544: {
+      const vector = id === 543 ? track().position : track().rotation;
+      for (const [i, v] of vector.entries()) writeRef(s, required(args[1 + i]), float(v / 4096));
+      return;
+    }
+    case 566: {
+      const index = n(first >= 2 && first <= 7 ? 2 : 1);
+      const npc = first === 5 ? n(1) : null;
+      s.actors[index] = actor({ kind: first, object: index, npc });
+      s.setup.push(call);
+      return { type: "stage", actor: index, npc };
+    }
+    case 568:
+      for (const v of args) s.flags |= v.bits;
+      break;
+    default:
+      throw Error(`Unsupported event command ${id}`);
+  }
+  return { type: "presentation", command: call };
+}
