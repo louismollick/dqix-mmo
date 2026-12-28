@@ -1,0 +1,342 @@
+import { type Rom, view } from "@dqix/rom/rom";
+import { MODEL_CONFIG } from "@dqix/wire/commands";
+import { MODEL } from "@dqix/wire/model";
+import type { DisplayGhost } from "@dqix/wire/stream";
+import { portrait } from "../portrait.ts";
+import { BattleAssets, type Kit } from "./assets.ts";
+import { timeline } from "./bact.ts";
+import type { BattlePlayback, Fighter } from "./player.ts";
+
+type Point = { x: number; z: number };
+type Pose = Point & { angle: number; scale: number; animation: string; age: number };
+export type Piece = {
+  drawing: DisplayGhost;
+  actor?: Fighter;
+  shadow?: { x: number; y: number; radius: number } | undefined;
+};
+
+const fixed = (n: number) => Math.round(n * 4096);
+const origin = { x: 0, z: 0 };
+const position = (actor?: Fighter) => (actor ? { x: actor.x / 4096, z: actor.z / 4096 } : origin);
+const interpolate = (a: Point, b: Point, t: number) => ({
+  x: a.x + (b.x - a.x) * t,
+  z: a.z + (b.z - a.z) * t,
+});
+
+function camera(focus: Point, distance: number, yaw: number, tilt: number, shake: number, height: number) {
+  const c = Math.cos(yaw),
+    s = Math.sin(yaw),
+    u = Math.cos(tilt),
+    v = Math.sin(tilt);
+  const x = focus.x * c - focus.z * s,
+    z = focus.x * s + focus.z * c;
+  // Perspective and the inverse of the orbit around the subject.
+  return [
+    1.95,
+    0,
+    0,
+    0,
+    0,
+    2.6,
+    0,
+    0,
+    0,
+    0,
+    -1.005,
+    -1,
+    0,
+    0,
+    -0.5,
+    0,
+    c,
+    -s * v,
+    s * u,
+    0,
+    u,
+    v,
+    -s,
+    -c * v,
+    c * u,
+    -x + shake,
+    z * v - height * u,
+    -distance - z * u - height * v,
+  ].map(fixed);
+}
+
+// A flying monster's shadow stays on the floor when its pose moves.
+function footprint(camera: number[], point: Point) {
+  const component = (i: number) =>
+    (camera[25 + i] ?? 0) + point.x * (camera[16 + i] ?? 0) + point.z * (camera[22 + i] ?? 0);
+  const depth = -component(2);
+  if (depth <= 4096) return;
+  const scale = (96 * (camera[5] ?? 0)) / depth;
+  return {
+    x: 128 + (component(0) * scale) / 4096,
+    y: 96 - (component(1) * scale) / 4096,
+    radius: scale * 0.58,
+  };
+}
+
+function draw(kit: Kit, camera: number[], pose: Pose): DisplayGhost {
+  const { body, clips } = kit;
+  const { x, z, angle, scale, age, animation } = pose;
+  const clip = clips.get(animation) ?? clips.get("stand") ?? clips.values().next().value;
+  const frames = clip ? view(clip.bytes).getUint16(4, true) : 0;
+  const elapsed = Math.max(0, age) * (clip?.speed ?? 0.25);
+  const time = frames ? fixed(animation === "death" ? Math.min(elapsed, frames - 1) : elapsed % frames) : 0;
+  if ("parts" in body) {
+    const display = portrait({ ...body, motion: clip?.bytes ?? body.motion }, "body", angle, time);
+    const words = display.drawing;
+    for (let i = 0; i < words.length; ) {
+      const command = words[i] ?? 0;
+      if (command === MODEL_CONFIG) words.set(camera, i + 1);
+      if (command === 0xc19) words.set([fixed(x), 0, fixed(z)], i + 10);
+      if (command === 0x31b && words[i - 13] === 0xc19)
+        words.set(
+          [
+            fixed((scale * body.width) / 4096),
+            fixed((scale * body.height) / 4096),
+            fixed((scale * body.width) / 4096),
+          ],
+          i + 1,
+        );
+      i += 1 + (command >>> 8);
+    }
+    return display;
+  }
+  const c = fixed(Math.cos(angle)),
+    s = fixed(Math.sin(angle)),
+    size = fixed(scale);
+  const words = [
+    MODEL_CONFIG,
+    ...camera,
+    0x2d8b62d8,
+    0x40000200,
+    0x800001ff,
+    0xc0080000,
+    0x7fff,
+    0x4000001f,
+    0x800003e0,
+    0xc0007c00,
+    0xbfff0000,
+    0xc19,
+    c,
+    0,
+    -s,
+    0,
+    4096,
+    0,
+    s,
+    0,
+    c,
+    fixed(x),
+    0,
+    fixed(z),
+    0x31b,
+    size,
+    size,
+    size,
+    0x113,
+    1,
+  ];
+  const at = words.length;
+  words.push(MODEL, 0x150, 1);
+  const resources = new Map<number, Uint8Array>([[1, body.model]]);
+  if (clip) resources.set(2, clip.bytes);
+  const layers = body.layers.flatMap((layer, i) => {
+    if (animation && layer.key !== animation) return [];
+    const handle = 4 + i;
+    resources.set(handle, layer.bytes);
+    if (layer.pattern) resources.set(3, body.tex);
+    return [
+      {
+        handle,
+        time: fixed((age * 0.5) % Math.max(1, layer.frames)),
+        texture: layer.pattern ? 3 : 0,
+        weight: 4096,
+        tracks: layer.tracks,
+      },
+    ];
+  });
+  return {
+    drawing: Uint32Array.from(words),
+    textures: body.textures,
+    models: new Map([
+      [
+        at,
+        {
+          resources,
+          record: {
+            model: 1,
+            flags: 0,
+            single: undefined,
+            hook: 0,
+            refresh: true,
+            upright: [0, 4096, 0],
+            joints: {
+              model: 1,
+              clips: clip
+                ? [
+                    {
+                      handle: 2,
+                      time,
+                      weight: 4096,
+                      texture: 0,
+                      tracks: Uint16Array.from({ length: clip.bytes[6] ?? 0 }, (_, i) => 256 + i),
+                    },
+                  ]
+                : [],
+            },
+            materials: {
+              model: 1,
+              diffuse: 0x4210c210,
+              specular: 0x4210c210,
+              polygon: 0x1f008f,
+              clips: layers,
+            },
+            end: at + 1,
+          },
+        },
+      ],
+    ]),
+  };
+}
+
+/** All scene geometry, animation tracks and camera transforms are local. */
+export class BattleScene {
+  readonly #assets;
+  #stage: Kit[] = [];
+  #map = "";
+  constructor(rom: Rom) {
+    this.#assets = new BattleAssets(rom);
+  }
+
+  frame(state: BattlePlayback, tick: number): Piece[] {
+    const map = state.map + Number(state.night);
+    if (this.#map !== map) {
+      this.#stage = this.#assets.stage(state.map, state.night);
+      this.#map = map;
+    }
+    const { actors, action, motion, impact, seed } = state;
+    const find = (id?: number) => actors.find((actor) => actor.id === id);
+    const source = find(action?.actors[0]);
+    const target = find(impact?.target ?? action?.targets[0]);
+    const age = tick - (motion?.tick ?? action?.tick ?? tick);
+    const since = impact ? tick - impact.tick : Infinity;
+    const victory = state.awards[0];
+    const active = since < 46;
+    const running = source && motion && !victory && age < 210 && (!impact || active);
+    const cues = running
+      ? timeline(
+          this.#assets.action(this.#assets.actor(source.rig), motion.entry),
+          impact ? impact.tick - motion.tick : undefined,
+        ).filter((c) => c.at <= age)
+      : [];
+    const shot = cues.findLast((c) => c.camera !== undefined)?.camera;
+    const gesture = cues.findLast((c) => c.motion);
+    const melee = motion?.entry === 1;
+    const rush = melee && running ? Math.min(1, age / 22, Math.max(0, 1 - (since - 12) / 28)) : 0;
+    const toward = interpolate(position(source), position(target), rush * 0.78);
+    const enemies = actors.filter((a) => a.slot >= 192 && a.hp);
+    const spread = Math.max(0, ...enemies.map((a) => Math.abs(a.x / 4096)));
+    const opening = !action && !victory;
+    const oversized = enemies.some((enemy) => {
+      const { body } = this.#assets.actor(enemy.rig);
+      return "model" in body && view(body.model).getUint32(28, true) >= 8 * 4096;
+    });
+    const close = active && !melee && source !== target;
+    const focus = opening
+      ? { x: 0, z: -4.5 }
+      : running
+        ? interpolate(toward, position(target), close ? 1 : shot === 11 ? 0.75 : 0.4)
+        : { x: 0, z: victory ? 4.5 : -1 };
+    const yaw = running
+      ? (seed & 1 ? 1 : -1) * (0.55 + (seed / 4294967296) * 0.65) + (source.slot >= 192 ? Math.PI : 0)
+      : victory
+        ? Math.PI
+        : 0;
+    const shake = since < 9 && impact?.amount ? Math.sin(since * 3) * 0.065 : 0;
+    const partyWidth = Math.max(0, ...actors.filter((a) => a.slot < 4).map((a) => Math.abs(a.x / 4096)));
+    const distance = opening
+      ? Math.max(6.5, 4.2 + spread * 1.9)
+      : running
+        ? close
+          ? 7
+          : melee
+            ? 8
+            : 11
+        : victory
+          ? Math.max(9, partyWidth * 2.4)
+          : 17;
+    const cameraWords = camera(
+      focus,
+      oversized && !victory ? distance + 7 : distance,
+      yaw,
+      opening ? 0.03 : running ? 0.14 : 0.24,
+      shake,
+      oversized && !victory ? 2.45 : opening ? 1.02 : 1.15,
+    );
+    const pieces: Piece[] = this.#stage.map((kit) => ({
+      drawing: draw(kit, cameraWords, { ...origin, angle: 0, scale: 1, animation: "", age: tick }),
+    }));
+    for (const actor of actors) {
+      const enemy = actor.slot >= 192;
+      const kit = this.#assets.actor(actor.rig);
+      const acting = running && action?.actors.includes(actor.id);
+      const point = acting ? interpolate(position(actor), position(target), rush * 0.78) : position(actor);
+      // Keep the caster in the foreground on the impact shot. This is a
+      // stage position only, never written back to the formation.
+      if (acting && close && !enemy && gesture?.motion === "magic" && !oversized) {
+        point.x = focus.x + Math.sin(yaw) * 2.4 + Math.cos(yaw);
+        point.z = focus.z + Math.cos(yaw) * 2.4 - Math.sin(yaw);
+      }
+      const reaction = actor.last ? tick - actor.last.tick : Infinity;
+      const dead = actor.hp === 0;
+      if (dead && enemy && reaction > 45) continue;
+      let animation = "stand",
+        elapsed = tick - actor.since;
+      if (dead && reaction < 32) {
+        animation = "damage";
+        elapsed = reaction;
+      } else if (dead) {
+        animation = "death";
+        elapsed = reaction === Infinity ? 100 : reaction - 32;
+      } else if (victory && !enemy) {
+        animation = "smile";
+        elapsed = tick - victory.tick;
+      } else if (reaction < 22 && actor.last?.amount) {
+        animation = "damage";
+        elapsed = reaction;
+      } else if (acting) {
+        animation = gesture?.motion ?? (melee ? "attack1a" : "stand");
+        elapsed = age - (gesture?.at ?? 0);
+      }
+      const angle =
+        acting && target && target !== actor
+          ? Math.atan2(target.x / 4096 - point.x, target.z / 4096 - point.z)
+          : enemy
+            ? 0
+            : Math.PI;
+      pieces.push({
+        actor,
+        shadow: footprint(cameraWords, point),
+        drawing: draw(kit, cameraWords, { ...point, angle, animation, age: elapsed, scale: 1 / 16 }),
+      });
+    }
+    for (const cue of cues) {
+      if (!cue.effect || age - cue.at >= 72) continue;
+      const effect = this.#assets.effect(cue.effect);
+      if (effect)
+        pieces.push({
+          drawing: draw(effect, cameraWords, {
+            ...(cue.anchor === 26 ? toward : position(target)),
+            angle: yaw,
+            scale: 1 / 16,
+            animation: "",
+            age: age - cue.at,
+          }),
+        });
+    }
+    return pieces;
+  }
+}

@@ -39,7 +39,15 @@ export type BattleHit = {
 };
 
 export type BattleEvent =
-  | { kind: "begin"; place: number; map: string; night: boolean; seed: number; actors: Combatant[] }
+  | {
+      kind: "begin";
+      place: number;
+      map: string;
+      night: boolean;
+      language: number;
+      seed: number;
+      actors: Combatant[];
+    }
   | { kind: "act"; action: number; item: number; actors: number[]; targets: number[] }
   | { kind: "motion"; entry: number }
   | BattleHit

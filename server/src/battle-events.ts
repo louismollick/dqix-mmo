@@ -165,7 +165,16 @@ export class BattleEvents {
           const night = view.getInt32(state + 0x3dc, true) === 0;
           // The battle stage is separate from the field that triggered the encounter.
           const map = latin1(memory.subarray(scene + 0xed4, scene + 0xeda));
-          publish({ kind: "begin", map, night, place, seed: (Math.imul(place, 65537) ^ tick) >>> 0, actors });
+          const language = view.getUint32(this.c.game.gInput.value + 28, true);
+          publish({
+            kind: "begin",
+            map,
+            night,
+            language,
+            place,
+            seed: (Math.imul(place, 65537) ^ tick) >>> 0,
+            actors,
+          });
           break;
         }
         case Row.Action: {

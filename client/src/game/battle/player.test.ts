@@ -1,0 +1,118 @@
+import { expect, test } from "bun:test";
+import type { BattleEvent, BattleHit, Combatant } from "@dqix/wire/battle-events";
+import { instructions, timeline } from "./bact.ts";
+import { BattlePlayer } from "./player.ts";
+import { pick } from "./targets.ts";
+
+function actor(id: number): Combatant {
+  return {
+    id,
+    slot: id,
+    x: 0,
+    z: 0,
+    monster: 0,
+    group: 0,
+    rig: { file: 0, member: 0, part: 0 },
+    name: "",
+    hp: 40,
+    mp: 8,
+    maxHp: 40,
+    maxMp: 8,
+  };
+}
+const start: BattleEvent = {
+  kind: "begin",
+  map: "test",
+  night: false,
+  language: 1,
+  place: 0,
+  seed: 12,
+  actors: [actor(0), actor(1), actor(192)],
+};
+const hit: BattleHit = {
+  kind: "hit",
+  source: 0,
+  intended: 192,
+  target: 0,
+  index: 0,
+  impact: 0,
+  flags: 0,
+  effect: 0,
+  amount: 10,
+  hp: 30,
+  mp: 8,
+  maxHp: 40,
+  maxMp: 8,
+  status: 0,
+  state: 0,
+};
+const action: BattleEvent = { kind: "act", actors: [0, 1], targets: [192], action: 1, item: -1 };
+const popup: BattleEvent = { kind: "popup", value: 10, target: 0, style: 0, index: 0 };
+
+test("reflection, equal hits and interrupted lines survive a resume between hits", () => {
+  const events: BattleEvent[] = [
+    start,
+    action,
+    { ...hit, kind: "redirect" },
+    hit,
+    popup,
+    { kind: "message", text: "first", key: 1 },
+    { ...hit, hp: 20, index: 1 },
+    { ...popup, index: 1 },
+    { kind: "message", text: "second", key: 2 },
+  ];
+  const facts = events.map((event, seq) => ({ ...event, tick: Math.min(seq, 2), seq }));
+  const live = new BattlePlayer();
+  let resumed = new BattlePlayer();
+  for (const fact of facts) {
+    live.accept(fact);
+    resumed.accept(fact);
+    if (fact.kind === "redirect") expect(live.state?.actors[0]?.hp).toBe(40);
+    if (fact.seq === 5) resumed = new BattlePlayer(JSON.parse(JSON.stringify(resumed.state)));
+  }
+  expect(live.state).toEqual(resumed.state);
+  expect(live.state?.actors.map((a) => a.hp)).toEqual([20, 40, 40]);
+  expect(live.state?.popups.map((p) => p.value)).toEqual([10, 10]);
+  expect(live.state?.line?.text).toBe("second");
+  expect(() => live.accept({ ...hit, seq: 8, tick: 2 })).toThrow();
+  expect(() => live.accept({ ...hit, seq: 10, tick: 2 })).toThrow();
+  expect(() => live.accept({ ...hit, seq: 9, tick: 1 })).toThrow();
+  live.accept({ kind: "clear", seq: 9, tick: 2 });
+  expect(live.state?.line).toBeUndefined();
+});
+
+test("a replacement selects the same slot but never inherits the occupant's result", () => {
+  const player = new BattlePlayer();
+  const events: BattleEvent[] = [
+    start,
+    { kind: "withdraw", id: 192 },
+    { kind: "summon", actor: { ...actor(192), id: 200 } },
+  ];
+  for (const [seq, event] of events.entries()) player.accept({ ...event, seq, tick: seq });
+  expect(() => player.accept({ ...hit, target: 192, seq: 3, tick: 3 })).toThrow();
+  player.accept({ ...hit, target: 200, seq: 3, tick: 3 });
+  expect(player.state?.actors.at(-1)).toMatchObject({ id: 200, slot: 192, hp: 30 });
+});
+
+test("picking follows the offered slot even when projected order changes", () => {
+  const targets = [
+    { x: 20, y: 33, width: 28, height: 45, slot: 193, id: 200 },
+    { x: 85, y: 32, width: 28, height: 40, slot: 192, id: 192 },
+  ];
+  expect(pick(targets, 20, 33, [192, 193])).toBe(193);
+  expect(pick(targets, 20, 33, [192])).toBeUndefined();
+  expect(pick(targets, 85, 32, [192, 193])).toBe(192);
+});
+
+test("BACT pointers stay inside their string pool, impact cues wait for the observed result", () => {
+  const data = new Uint8Array(32);
+  data.set([1, 0, 0, 0, 28, 0, 0, 0, 4], 0);
+  data.set([3, 0, 2, 1, 7, 0, 0, 0, 0, 0, 0, 0, 97, 98, 99, 0], 16);
+  const program = instructions(data);
+  expect(program).toEqual([{ op: 3, args: [7, "abc"] }]);
+  data[24] = 4;
+  expect(() => instructions(data)).toThrow();
+  program.push({ op: 20, args: [1, "file"] }, { op: 61, args: [] }, { op: 66, args: [1] });
+  expect(timeline(program, undefined)).toEqual([{ at: 0, motion: "abc" }]);
+  expect(timeline(program, 72).at(-1)).toMatchObject({ at: 72, effect: "file" });
+});

@@ -1,5 +1,9 @@
 import { expect, test } from "bun:test";
 import type { BattleFact } from "@dqix/wire/battle-events";
+import { BattlePlayer } from "../../client/src/game/battle/player.ts";
+import { BattleScene } from "../../client/src/game/battle/scene.ts";
+import { battleViewport, pick, projectTarget } from "../../client/src/game/battle/targets.ts";
+import { Geometry } from "../../client/src/render/geometry.ts";
 import { battlePrompt, type Command, submitTurn } from "../src/battle.ts";
 import { BattleEvents } from "../src/battle-events.ts";
 import { type Console, loadProgram } from "../src/console.ts";
@@ -78,6 +82,46 @@ trial(
     if (!actor) throw Error("Missing reinforcement");
     expect(actor.id).toBeGreaterThan(199);
     expect(next?.enemies.map((e) => e.id)).toContain(actor.slot);
+  },
+  60000,
+);
+
+trial(
+  "pointing at an enemy on either screen submits the combatant the original hits",
+  () => {
+    const { c, step, prompt, facts } = observe();
+    const player = new BattlePlayer();
+    for (const fact of facts) player.accept(fact);
+    const state = player.state;
+    if (!state) throw Error("Missing formation");
+    const scene = new BattleScene(c.models.program.rom);
+    const offered = prompt.enemies.map((enemy) => enemy.id);
+    const pieces = scene.frame(state, state.tick);
+    let picked: number | undefined;
+    for (const viewport of [battleViewport(390, 844), battleViewport(1280, 720)]) {
+      const targets = pieces.flatMap(({ actor, drawing }) => {
+        if (!actor || !offered.includes(actor.slot)) return [];
+        const target = projectTarget(new Geometry().run(drawing), actor, viewport);
+        return target ? [target] : [];
+      });
+      expect(targets.length).toBe(offered.length);
+      for (const target of targets) {
+        const id = pick(targets, target.x, target.y, offered);
+        expect(id).toBe(target.slot);
+        if (id === offered[1]) picked = id;
+      }
+    }
+    if (picked === undefined) throw Error("No second target");
+    const target = picked;
+    const commands = prompt.order.map(
+      (member): Command => (member === 2 ? { member, kind: "attack", target } : { member, kind: "defend" }),
+    );
+    const result = submitTurn(c, prompt, { commands });
+    if (!("input" in result)) throw Error(result.reason);
+    step(() => c.frame(result.input));
+    for (let i = 0; i < 4000 && !battlePrompt(c); i++) step(() => c.frame({ buttons: 0 }));
+    const hit = facts.find((f) => f.kind === "hit" && f.source === 2 && f.target >= 192);
+    expect(hit).toMatchObject({ intended: target, target });
   },
   60000,
 );
