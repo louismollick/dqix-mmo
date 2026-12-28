@@ -136,6 +136,11 @@ if (dir) {
           for (const [j, stats] of t.stats.entries()) {
             const at = j === 0 ? object(0) + 0x200 : S + 0x158 + (j - 1) * 164;
             expect(p.mem.toString("hex", at, at + 162), label).toBe(stats);
+            const recorded = Buffer.from(stats, "hex");
+            const actor = b.round.actors[j];
+            expect(actor?.stance, label).toBe(recorded.readUInt8(33));
+            expect(actor?.rageTarget, label).toBe(recorded.readInt16LE(46));
+            expect(actor?.buffStages, label).toBe(recorded.readUInt32LE(88));
           }
           while (wait(b).kind === "action") b = checkpoint(advance(b));
         }

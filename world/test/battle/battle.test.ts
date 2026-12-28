@@ -156,6 +156,7 @@ if (dir)
             expect(d.action).toBe(raw.readUInt16LE(at + 20));
             expect(d.attacker).toBe(raw.readInt16LE(at + 18));
             expect(d.monster).toBe(raw.readUInt16LE(at + 16));
+            expect(d.hpRatio).toBe(raw.readFloatLE(at + 32));
           }
           for (const tActor of t.after.actors) {
             const i =
@@ -175,6 +176,8 @@ if (dir)
             ]);
             expect(a.durations).toEqual(Array.from(raw.subarray(92, 127)));
             if (a.enemy) {
+              expect(a.enemy.rage).toBe(decode(tActor.actor).readUInt8(0x17f));
+              expect(a.enemy.rageFlags).toBe(decode(tActor.actor).readUInt32LE(0x180));
               expect(a.enemy.dead).toBe(decode(tActor.actor).readUInt8(0x17d));
               expect(a.enemy.monster).toBe(decode(tActor.actor).readUInt16LE(2));
             } else
