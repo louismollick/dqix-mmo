@@ -97,6 +97,7 @@ const counters = fields({
   turns: [0x8e20, 4],
   fleeAttempts: [0x8e1c, 4],
   experience: [0x8e28, 4],
+  metalExperience: [0x8e34, 4],
   gold: [0x8e2c, 4],
   lastDefeated: [0x8e04, -2],
   lastKill: [0x8e06, -1],

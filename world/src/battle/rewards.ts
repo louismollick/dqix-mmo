@@ -16,9 +16,9 @@ function total(base: number, multiplier: number) {
 }
 
 // CalculateExperienceShare_ov023_021f4098 rounds after each single-precision operation.
-export function experience(rules: Rules, b: Battle) {
+export function experience(rules: Rules, b: Battle, base = b.round.experience) {
   const f = Math.fround;
-  const scaled = total(b.round.experience, b.round.experienceMultiplier);
+  const scaled = total(base, b.round.experienceMultiplier);
   const xp = f(scaled * f(1 + f((b.party.wallets.length - 1) / 10)));
   const adjustment = rules.adjustment(Math.trunc(xp));
   const weights = b.party.members.map((m, i) => (m.npc ? 0 : (m.level + adjustment) * required(b.alive[i])));
@@ -145,6 +145,11 @@ export function settle(rules: Rules, b: Battle, heroes: readonly Hero[], run: Qu
       };
   const { drops } = treasure;
   const awards = experience(rules, b);
+  // Metal XP is a separate share for the records on each console, never a second level gain.
+  const metal =
+    victory && b.round.metalExperience && b.encounter.boss?.kind !== "legacy"
+      ? experience(rules, b, b.round.metalExperience)
+      : null;
   const participants = heroes.map((source, seat) => {
     const hero = Hero.read(source.seal()),
       events: Reward[] = [];
@@ -171,7 +176,12 @@ export function settle(rules: Rules, b: Battle, heroes: readonly Hero[], run: Qu
       hero.gold = Math.floor(hero.gold / 2);
     }
     if (victory) {
-      increment(records, 8, 3, 99999);
+      if (metal) {
+        const share = required(metal[seat]);
+        increment(records, 0x48, 4, share);
+        increment(records, 0x8c, 3, share);
+      }
+      increment(records, 8, 3, 1, 99999);
       increment(records, 0x7a, 2);
       for (const d of b.round.defeated) {
         const event = bestiary(hero, d, drops);

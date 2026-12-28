@@ -114,6 +114,7 @@ if (dir) {
       [B + 0x8e14, 1],
       [B + 0x8e1c, 8],
       [B + 0x8e28, 8],
+      [B + 0x8e34, 4],
       [B + 0x8e3c, 8],
       [B + 0x8e4a, 6],
     ] as const;
@@ -363,6 +364,56 @@ if (dir) {
     expect(experience(lib, next)).toEqual([46]);
     expect(required(settle(lib, next, heroes, noQuests).participants[0]).gold).toBe(19);
   });
+  test("a joint boost survives a reload through the original XP, gold and metal records", () => {
+    const expected: { xp: number[]; gold: number; records: [[number], [number]] } = JSON.parse(
+      read(`${dir}/../battle-gaps/metal.json`, "utf8"),
+    );
+    let { b, heroes } = begin("fin2");
+    // Match the reference prestate after earlier metal defeats, with one enemy left.
+    b.round.metalExperience = b.round.experience = 4096;
+    b.round.gold = 13;
+    b.round.battleSeed = (190889).toString(16);
+    required(b.round.actors[4]).hp = 1;
+    for (const [i, m] of b.party.members.entries()) {
+      required(b.round.actors[i]).actionFlags |= 1 << 27;
+      b = choose(b, 0, { member: m.id, kind: "coup", id: m.coup, target: 192 });
+    }
+    b = drain(resolve(lib, joint(b, 0, required(b.party.members[0]).joint, 192), p.attach));
+    b = JSON.parse(JSON.stringify(b));
+    for (const { id } of b.party.members) b = choose(b, 0, { member: id, kind: "attack", target: 192 });
+    b = drain(resolve(lib, b, p.attach));
+    expect(b.result?.outcome).toBe("victory");
+    expect(experience(lib, b)).toEqual(expected.xp);
+    const result = required(settle(lib, b, heroes, noQuests).participants[0]);
+    expect(result.gold).toBe(expected.gold);
+    const records = Buffer.from(result.hero.records).subarray(60);
+    expect(records.readUInt32LE(0x48)).toBe(expected.records[0][0]);
+    expect(records.readUIntLE(0x8c, 3)).toBe(expected.records[1][0]);
+  });
+  test("each guest records only their metal XP share, capped at each counter width", () => {
+    const { b, heroes } = begin("guest");
+    b.round.metalExperience = 4096;
+    b.round.experience = 5000;
+    b.alive = [1, 2, 3, 4];
+    b.round.turns = 4;
+    b.result = { outcome: "victory", turns: 4, lead: b.encounter.lead, script: null };
+    const last = required(heroes[3]).records;
+    last.fill(255, 60 + 0x48, 60 + 0x4c);
+    last.fill(255, 60 + 0x8c, 60 + 0x8f);
+    const shares = experience(lib, b, b.round.metalExperience);
+    const { participants } = settle(lib, b, heroes, noQuests);
+    for (const [i, { hero }] of participants.entries()) {
+      for (const [at, n] of [
+        [0x48, 4],
+        [0x8c, 3],
+      ] as const) {
+        const before = Buffer.from(required(heroes[i]).records).readUIntLE(60 + at, n);
+        expect(Buffer.from(hero.records).readUIntLE(60 + at, n)).toBe(
+          Math.min(2 ** (8 * n) - 1, before + required(shares[i])),
+        );
+      }
+    }
+  });
   test("a skill seed survives a wait and caps the recipient before settlement", () => {
     for (const points of [12, 2599, 2600]) {
       const { b, heroes } = begin("guard");
@@ -374,7 +425,8 @@ if (dir) {
       const turn = drain(resolve(lib, initial, p.attach));
       const expected = Math.min(points + 2, 2600);
       expect(required(turn.party.members[0]).remainingSkillPoints).toBe(expected);
-      const restored: Battle = JSON.parse(JSON.stringify(turn));
+      const restored = drain(resolve(lib, choose(JSON.parse(JSON.stringify(turn)), 0, defend), p.attach));
+      expect(required(restored.party.members[0]).remainingSkillPoints).toBe(expected);
       restored.result = { outcome: "escaped", turns: 1, lead: b.encounter.lead, script: null };
       const result = settle(lib, restored, heroes, noQuests);
       expect(required(result.participants[0]).hero.party(0).remainingSkillPoints).toBe(expected);
