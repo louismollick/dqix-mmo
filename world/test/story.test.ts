@@ -11,6 +11,7 @@ import { readFacilities } from "../src/facilities.ts";
 import { Hero, slotSize } from "../src/hero.ts";
 import { inventory } from "../src/inventory.ts";
 import { giveItem, readItems } from "../src/items.ts";
+import { advance } from "../src/progress.ts";
 import { required } from "../src/records.ts";
 import * as vm from "../src/script.ts";
 import { battleQuests } from "../src/script.ts";
@@ -177,6 +178,13 @@ describe.skipIf(!dir)("story trial", () => {
       const hero = edge("order");
       trigger(hero, 142, [required(trickOrder[17]), required(trickOrder.at(-1))]);
       expect(hero.flags.bytes).toEqual(edge("trick").flags.bytes);
+    });
+    test("a chapter change resets both banks of flags while preserving the other stories", () => {
+      const hero = edge("flags"),
+        original = edge("chapter");
+      expect(advance(hero, hero.storyIndex, [hero.story.chapter + 1, 1, 0])).toBeTrue();
+      expect(hero.storyRecords).toEqual(original.storyRecords);
+      expect(hero.story).toEqual(original.story);
     });
   }
   test("refuse, accept, cold load, wrong item, retry, hand in and cold load", () => {
