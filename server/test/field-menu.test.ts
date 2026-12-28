@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ArtReader } from "@dqix/wire/art";
-import type { MenuRefusal, MenuRequest } from "@dqix/wire/menu";
+import type { Menu, MenuRefusal, MenuRequest } from "@dqix/wire/menu";
 import { REGIONS } from "@dqix/wire/picture";
 import { Decoder, Encoder } from "@dqix/wire/stream";
 import { BrowserMenu } from "../../client/src/game/field-menu.ts";
@@ -1413,6 +1413,76 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     expect(ui.active).toBeFalse();
     expect(mayOpen(c)).toBeTrue();
     expect(requests.map((m) => m.action.kind)).toEqual(["openMenu", "itemCategory", "closeMenu"]);
+  },
+);
+
+test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
+  "a short last page keeps the selected item, restricts arrow taps and drops stale details",
+  () => {
+    const program = loadProgram(DQIX_ROM, "");
+    const original = menu(field(program, DQIX_BASE_SAVE));
+    const { rom } = program;
+    const glyphs = readGlyphs(rom.file("data/pack_lv5/fi_s7.bin"), rom.file("data/pack_lv5/fd_s7.bin"));
+    const font = { family: "Test", weight: 600, glyphs };
+    const d = menuData(rom, 1);
+    const panel = new Panel(rom, font);
+    // Exercise a partial second page without depending on quest progression.
+    const rows = original.bag.slice(0, 11);
+    expect(rows).toHaveLength(11);
+    const requests: MenuRequest[] = [];
+    const ui = new BrowserMenu(
+      rom,
+      font,
+      (m) => requests.push(m),
+      () => {},
+    );
+    const offer = (important: Menu["important"], open = true) => ({
+      menu: { ...original, lastItems: "important" as const, important },
+      open,
+      language: 1,
+      revision: crypto.randomUUID(),
+    });
+    const tap = (key: number, x?: number, y?: number) => {
+      input(ui, key, x === undefined || y === undefined ? undefined : { x, y });
+      input(ui, 0);
+    };
+    const check = (i: number) => {
+      const row = rows[i];
+      if (!row) throw Error("Missing row");
+      expect(ui.info?.letters).toEqual(description(panel, d, row.item, undefined, undefined, 0, row).letters);
+    };
+    ui.receive({ type: "menuState", state: offer(rows, false) });
+    tap(x);
+    ui.receive({ type: "actionReply", id: requests[0]?.id ?? "", state: offer(rows) });
+    tap(a);
+    tap(down);
+    tap(a);
+    check(0);
+    tap(up);
+    check(7);
+    tap(right);
+    check(10);
+    tap(down);
+    check(8);
+    tap(0, 110, 29);
+    check(9);
+    tap(0, 110, 68);
+    check(9);
+    tap(0, 175, 125);
+    check(9);
+    tap(0, 100, 125);
+    check(1);
+    tap(0, 230, 125);
+    check(9);
+    ui.receive({ type: "menuState", state: offer(rows.slice(1)) });
+    check(9);
+    ui.receive({ type: "menuState", state: offer([]) });
+    expect(ui.page).toBe("items");
+    expect(ui.info).toBeUndefined();
+    tap(a);
+    expect(ui.page).toBe("items");
+    expect(ui.picture?.letters.some((letter) => letter.y >= 144)).toBeTrue();
+    expect(requests.map((m) => m.action.kind)).toEqual(["openMenu"]);
   },
 );
 

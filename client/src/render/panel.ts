@@ -229,7 +229,9 @@ export class Panel {
       const id = this.#glyphs.get(code);
       const glyph = id === undefined ? undefined : this.font.glyphs[id];
       if (!glyph || id === undefined) continue;
-      x += this.#kern.get(previous + 256 * id) ?? 0;
+      // The small font measures with kerning, but its tile painter advances
+      // by the glyph width alone. The message font kerns both passes.
+      if (!paint || this.face) x += this.#kern.get(previous + 256 * id) ?? 0;
       if (glyph.ink) paint?.(id, x + glyph.left);
       x += glyph.width + 1;
       previous = id;
@@ -408,19 +410,20 @@ export class Panel {
     title?: string,
     step = 14,
     inactive = false,
+    inset = 5,
   ) {
     this.window(x, y, w, Math.ceil((labels.length * step + 6 + (title ? 25 : 0)) / 8) * 8);
     const ink = inactive ? 0x262626 : WHITE;
     if (title) {
-      this.text(x + 12, y + 5, title, w - 17, ink);
-      this.rect(x + 2, y + 22, w - 4, 1, WHITE);
+      this.text(x + 12, y + inset, title, w - 17, ink);
+      this.rect(x + 2, y + inset + 17, w - 4, 1, WHITE);
       y += 23;
     }
     labels.forEach((label, i) => {
       const text = typeof label === "string" ? label : label.text;
       const colour = inactive || typeof label === "string" ? ink : label.ink;
-      this.text(x + 12, y + 5 + i * step, text, w - 16, colour);
+      this.text(x + 12, y + inset + i * step, text, w - 16, colour);
     });
-    if (selected >= 0) this.cursor(x - 4, y + 5 + step * selected, inactive);
+    if (selected >= 0) this.cursor(x - 4, y + inset + step * selected, inactive);
   }
 }

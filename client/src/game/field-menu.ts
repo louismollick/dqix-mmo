@@ -222,6 +222,14 @@ export class BrowserMenu {
         this.#native = true;
       }
     }
+    if (this.page === "important" && state && old) {
+      const selected = old.menu.important[this.#index("important")];
+      if (!state.menu.important.length) this.#pop();
+      else if (selected) {
+        const next = state.menu.important.findIndex((entry) => entry.item === selected.item);
+        if (next >= 0) this.#rows.important = next;
+      }
+    }
     this.#state = state;
     if (state && old?.language !== state.language) this.#data = menuData(this.rom, state.language);
     if (state?.menu.shop && this.#data) {
@@ -437,6 +445,7 @@ export class BrowserMenu {
       step = 13,
       size = n,
       side?: (dx: number, repeat: boolean) => void,
+      labels?: string[],
     ) => {
       const i = Math.min(row(name), Math.max(0, n - 1));
       this.#rows[name] = i;
@@ -465,11 +474,19 @@ export class BrowserMenu {
           if (point.x < x - 6 || point.x >= x + width || point.y < y) return;
           const line = Math.floor((point.y - y) / step);
           if (line >= size) {
-            if (size < n && line === size) this.#press(point.x < x + width / 2 ? 32 : 16);
+            // Only the two corner tiles at either end of the footer turn pages.
+            if (size < n && point.y < y + step * size + 16 && point.x >= x) {
+              if (point.x < x + 16) this.#press(32);
+              else if (point.x >= x + width - 16) this.#press(16);
+            }
             return;
           }
           const target = i - (i % size) + line;
           if (target >= n) return;
+          if (labels) {
+            const dx = point.x - x - 12;
+            if ((point.y - y) % step >= 12 || dx < 0 || dx >= p.width(labels[target] ?? "")) return;
+          }
           if (target === i) confirm();
           else this.#rows[name] = target;
         } else if (dx && side) side(dx, repeat);
@@ -495,11 +512,11 @@ export class BrowserMenu {
       step = 13,
     ) => {
       pick(name, labels.length, x, y + (title ? 25 : 3), w, go, step);
-      p.list(x, y, w, labels, row(name), title, step, name !== page);
+      p.list(x, y, w, labels, row(name), title, step, name !== page, name === "items" ? 7 : 5);
     };
     const gold = () => {
       p.window(168, 168, 80, 16);
-      p.number(242, 170, menu.gold + d.label(35));
+      p.number(241, 170, menu.gold + d.label(35));
     };
     if (page === "root" || page === "items" || has("attributes") || has("equip")) {
       gold();
@@ -701,20 +718,25 @@ export class BrowserMenu {
         p.number(x + 56, y + 17, `${m.hp}/${m.hpMax}`);
       }
     };
+    const categories = entries(menu.maps ? 3 : 2, (i) => t(1002 + i));
+    // The category window is sized to its localized labels in whole tiles.
+    const categoryWidth = Math.ceil((Math.max(...categories.map((s) => p.width(s))) + 16) / 8) * 8;
     const pages = (name: "held" | "list" | "important", labels: string[], go?: (i: number) => void) => {
       const w = name === "list" ? 128 : 144;
+      const x = name === "important" ? 8 + categoryWidth : 96;
       const preview = name === "held" && has("transfer");
-      if (!preview) pick(name, labels.length, 96, 15, w, go, 13, 8);
+      if (!preview) pick(name, labels.length, x, 16, w, go, 13, 8, undefined, labels);
       const index = preview ? 0 : row(name),
         start = index - (index % 8);
-      p.window(96, 8, w, 128);
+      p.window(x, 8, w, 128);
       labels.slice(start, start + 8).forEach((label, i) => {
-        p.text(108, 16 + i * 13, label, w - 22, name === page ? undefined : dim);
+        p.text(x + 12, 16 + i * 13, label, w - 22, name === page ? undefined : dim);
       });
-      if (has(name) && !preview) p.cursor(92, 16 + (index % 8) * 13, page !== name);
+      if (has(name) && !preview) p.cursor(x - 4, 16 + (index % 8) * 13, page !== name);
       if (labels.length > 8) {
-        p.pageArrows(101, 82 + w, 126);
-        p.text(89 + w / 2, 121, `${1 + start / 8}/${Math.ceil(labels.length / 8)}`);
+        p.pageArrows(x + 5, x + w - 14, 126);
+        const count = `${1 + start / 8}/${Math.ceil(labels.length / 8)}`;
+        p.text(x + ((w + 1 - p.width(count)) >> 1), 123, count);
       }
     };
     if (has("spells")) {
@@ -761,9 +783,9 @@ export class BrowserMenu {
       "items",
       8,
       8,
-      88,
+      categoryWidth,
       t(1000),
-      entries(menu.maps ? 3 : 2, (i) => t(1002 + i)),
+      categories,
       (i) => {
         if (i === 2) return native({ kind: "nativePage", page: "maps" });
         const category = i ? "important" : "everyday";
@@ -783,7 +805,7 @@ export class BrowserMenu {
       const index = row("important");
       const start = index - (index % 8);
       menu.important.slice(start, start + 8).forEach((h, i) => {
-        p.number(233, 16 + i * 13, h.count);
+        p.number(8 + categoryWidth + 139, 16 + i * 13, h.count);
       });
       const stack = menu.important[index];
       if (stack) this.info = description(this.#other, d, stack.item, undefined, undefined, 0, stack);
@@ -834,7 +856,7 @@ export class BrowserMenu {
     if (!previewOwner) {
       const offset = has("transfer") ? 0 : row("held") - (row("held") % 8);
       menu.bag.slice(offset, offset + 8).forEach((h, i) => {
-        p.number(233, 16 + i * 13, h.count);
+        p.number(235, 16 + i * 13, h.count);
       });
     }
     if (page === "holders") return;

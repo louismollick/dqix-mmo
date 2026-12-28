@@ -229,9 +229,10 @@ export function description(
   sources?: Pick<Menu["bag"][number], "places" | "drops"> | "shop",
 ) {
   p.background(m ? "data/ani/bgii21.gp2" : "data/ani/bgii22.gp2", m ? d.gearInfo : d.itemInfo);
-  p.window(30, 8, 113, 16);
+  p.window(32, 8, 112, 16);
   const name = d.item(item);
-  p.text(36 + Math.max(0, (102 - p.width(name)) >> 1), 11, name, 102);
+  // The name window excludes the last advance's trailing pixel.
+  p.text(32 + Math.max(0, (113 - p.width(name)) >> 1), 11, name, 112);
   if (item !== null) {
     const { stars, tile } = d.kind(item);
     p.obj("data/ani/oiir.gp2", d.infoSprites, tile, 1, 16, 8, 16, 16);
@@ -243,24 +244,26 @@ export function description(
         p.vocation(job, 196 + (i % 2) * 20, 56 + Math.floor(i / 2) * 20, !!(vocations & (4096 << (job - 1))));
     }
     p.icon(d.icon(item), 39, 63);
-    p.wrap(64, 39, 103, 4, d.itemDescription(item), 0x060b10);
+    p.wrap(63, 37, 105, 4, d.itemDescription(item), 0x060b10, 14);
   }
   if (!m) {
     if (item !== null) {
       const { buy, sell } = d.prices(item);
       [buy, sell].forEach((price, i) => {
         const value = price ? price + d.label(35) : d.label(36 + i);
-        p.text(184 + Math.max(0, (60 - p.width(value)) >> 1), 46 + i * 33, value, 60, 0x060b10);
+        const y = 44 + i * 32;
+        if (price) p.number(242, y, value, 0x060b10);
+        else p.text(190, y, value, 64, 0x060b10);
       });
     }
     if (sources === "shop") return p.finish();
-    p.text(21, 109, d.label(38));
-    p.text(21, 151, d.label(39));
+    p.text(20, 108, d.label(38));
+    p.text(20, 152, d.label(39));
     if (sources) {
       const places = sources.places.map(d.place),
         drops = sources.drops.map(d.drop);
-      for (let i = 0; i < 3; i++) p.text(121, 109 + 11 * i, places[i] || d.label(31), 100);
-      for (let i = 0; i < 2; i++) p.text(121, 151 + 11 * i, drops[i] || d.label(31), 100);
+      for (let i = 0; i < 3; i++) p.text(120, 108 + 11 * i, places[i] || d.label(31), 100);
+      for (let i = 0; i < 2; i++) p.text(120, 152 + 11 * i, drops[i] || d.label(31), 100);
       if (places.length > 3) p.text(223, 131, d.label(30), 18);
       if (drops.length > 2) p.text(223, 162, d.label(30), 18);
     }
