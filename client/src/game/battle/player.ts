@@ -10,6 +10,7 @@ export type BattlePlayback = {
   tick: number;
   seed: number;
   actors: Fighter[];
+  lineup?: Fact<"lineup">;
   action?: Fact<"act">;
   motion?: Fact<"motion">;
   line?: Fact<"message">;
@@ -54,7 +55,12 @@ export class BattlePlayer {
       return actor;
     };
     switch (fact.kind) {
+      case "lineup":
+        for (const id of fact.enemies) find(id);
+        s.lineup = fact;
+        break;
       case "act":
+        delete s.lineup;
         for (const id of fact.actors) find(id);
         s.action = fact;
         delete s.motion;
@@ -90,6 +96,7 @@ export class BattlePlayer {
         s.actors.push({ ...fact.actor, since: tick });
         break;
       case "withdraw":
+        if (s.lineup) s.lineup = { ...s.lineup, enemies: s.lineup.enemies.filter((id) => id !== fact.id) };
         find(fact.id);
         s.actors = s.actors.filter((a) => a.id !== fact.id);
         break;

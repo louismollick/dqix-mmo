@@ -5,11 +5,12 @@ import type { DisplayGhost } from "@dqix/wire/stream";
 import { portrait } from "../portrait.ts";
 import { BattleAssets, type Kit } from "./assets.ts";
 import { timeline } from "./bact.ts";
+import { dimensions, formation, lineupCamera, perspective } from "./lineup.ts";
 import type { BattlePlayback, Fighter } from "./player.ts";
 import { type Lighting, sky } from "./stage.ts";
 
 type Point = { x: number; z: number };
-type Pose = Point & { angle: number; scale: number; animation: string; age: number };
+type Pose = Point & { y?: number; angle: number; scale: number; animation: string; age: number };
 export type Piece = {
   drawing: DisplayGhost;
   actor?: Fighter;
@@ -33,35 +34,22 @@ function camera(focus: Point, distance: number, yaw: number, tilt: number, shake
     z = focus.x * s + focus.z * c;
   // Perspective and the inverse of the orbit around the subject.
   return [
-    11584 / 4096,
-    0,
-    0,
-    0,
-    0,
-    15444 / 4096,
-    0,
-    0,
-    0,
-    0,
-    -4117 / 4096,
-    -1,
-    0,
-    0,
-    -8213 / 4096,
-    0,
-    c,
-    -s * v,
-    s * u,
-    0,
-    u,
-    v,
-    -s,
-    -c * v,
-    c * u,
-    -x + shake,
-    z * v - height * u,
-    -distance - z * u - height * v,
-  ].map(fixed);
+    ...perspective(15),
+    ...[
+      c,
+      -s * v,
+      s * u,
+      0,
+      u,
+      v,
+      -s,
+      -c * v,
+      c * u,
+      -x + shake,
+      z * v - height * u,
+      -distance - z * u - height * v,
+    ].map(fixed),
+  ];
 }
 
 // A flying monster's shadow stays on the floor when its pose moves.
@@ -129,7 +117,7 @@ function draw(kit: Kit, camera: number[], pose: Pose, light: Lighting, stage = f
     0,
     c,
     fixed(x),
-    0,
+    pose.y ?? 0,
     fixed(z),
     0x31b,
     size,
@@ -204,6 +192,7 @@ function draw(kit: Kit, camera: number[], pose: Pose, light: Lighting, stage = f
 /** All scene geometry, animation tracks and camera transforms are local. */
 export class BattleScene {
   readonly #assets;
+  readonly #sizes;
   #stage?: ReturnType<BattleAssets["stage"]>;
   get lighting() {
     return this.#stage?.light;
@@ -211,6 +200,7 @@ export class BattleScene {
   #map = "";
   constructor(rom: Rom) {
     this.#assets = new BattleAssets(rom);
+    this.#sizes = dimensions(rom);
   }
 
   frame(state: BattlePlayback, tick: number): Piece[] {
@@ -270,14 +260,19 @@ export class BattleScene {
         : victory
           ? Math.max(9, partyWidth * 2.4)
           : 17;
-    const cameraWords = camera(
-      focus,
-      oversized && !victory ? distance + 7 : distance,
-      yaw,
-      opening ? 0.03 : running ? 0.14 : 0.24,
-      shake,
-      oversized && !victory ? 2.45 : opening ? 1.02 : 1.15,
-    );
+    const lineup = state.lineup && tick > state.lineup.tick ? state.lineup : undefined;
+    const formationNow = lineup ? formation(state, this.#sizes) : undefined;
+    const cameraWords =
+      lineup && formationNow
+        ? lineupCamera(formationNow, lineup, Math.ceil((tick - lineup.tick) / 2))
+        : camera(
+            focus,
+            oversized && !victory ? distance + 7 : distance,
+            yaw,
+            opening ? 0.03 : running ? 0.14 : 0.24,
+            shake,
+            oversized && !victory ? 2.45 : opening ? 1.02 : 1.15,
+          );
     const { light } = this.#stage;
     const pieces: Piece[] = this.#stage.pieces.map((kit) => ({
       drawing: draw(
@@ -290,9 +285,16 @@ export class BattleScene {
     }));
     for (const actor of actors) {
       const enemy = actor.slot >= 192;
+      if (lineup && !enemy) continue;
       const kit = this.#assets.actor(actor.rig);
-      const acting = running && action?.actors.includes(actor.id);
-      const point = acting ? interpolate(position(actor), position(target), rush * 0.78) : position(actor);
+      const acting = !lineup && running && action?.actors.includes(actor.id);
+      const x = formationNow?.places.get(actor.id);
+      const point =
+        x !== undefined
+          ? { x: x / 4096, z: -0x2800 / 4096 }
+          : acting
+            ? interpolate(position(actor), position(target), rush * 0.78)
+            : position(actor);
       // Keep the caster in the foreground on the impact shot. This is a
       // stage position only, never written back to the formation.
       if (acting && close && !enemy && gesture?.motion === "magic" && !oversized) {
@@ -329,7 +331,12 @@ export class BattleScene {
       pieces.push({
         actor,
         shadow: footprint(cameraWords, point),
-        drawing: draw(kit, cameraWords, { ...point, angle, animation, age: elapsed, scale: 1 / 16 }, light),
+        drawing: draw(
+          kit,
+          cameraWords,
+          { ...point, y: lineup ? 0xcc : 0, angle, animation, age: elapsed, scale: 1 / 16 },
+          light,
+        ),
       });
     }
     for (const cue of cues) {

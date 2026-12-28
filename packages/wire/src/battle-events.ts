@@ -9,6 +9,7 @@ export type Combatant = {
   slot: number;
   group: number;
   monster: number;
+  narrow?: boolean;
   rig: BattleRig;
   /** Initial formation in world coordinates, fixed-point with 12 fractional bits. */
   x: number;
@@ -47,6 +48,13 @@ export type BattleEvent =
       language: number;
       seed: number;
       actors: Combatant[];
+    }
+  | {
+      kind: "lineup";
+      turn: number;
+      enemies: number[];
+      /** Authored preset for this encounter and turn, before orbit and easing. */
+      preset?: [number, number, number, number, number, number];
     }
   | { kind: "act"; action: number; item: number; actors: number[]; targets: number[] }
   | { kind: "motion"; entry: number }

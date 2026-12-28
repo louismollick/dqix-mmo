@@ -86,6 +86,7 @@ function combatant(c: Console, slot: number, id: number, group?: number): Combat
   if (!stats) return;
   const party = slot < 4;
   const data = party ? 0 : word(actor + 0x144);
+  const monster = data ? half(data + 8) : 0;
   const name = party
     ? (readVitals(c, true)?.members.find((m) => m.id === slot)?.name ?? "")
     : latin1(memory.subarray(actor + 0x14c, memory.indexOf(0, actor + 0x14c)));
@@ -96,7 +97,9 @@ function combatant(c: Console, slot: number, id: number, group?: number): Combat
     rig: rigFor(c, actor, party),
     x: view.getInt32(actor + 0x44, true),
     z: view.getInt32(actor + 0x4c, true),
-    monster: data ? half(data + 8) : 0,
+    monster,
+    ...(!party &&
+      ((monster >= 0xbd && monster <= 0xbf) || monster === 0x110 || monster === 0x155) && { narrow: true }),
     name,
     hp: half(stats),
     mp: half(stats + 2),
@@ -111,6 +114,7 @@ export class BattleEvents {
   readonly #capture: (active: number) => number;
   #sequence = 0;
   #active = false;
+  #lineup = false;
   #line = false;
   #occupants = new Map<number, number>();
   #next = 200;
@@ -148,6 +152,7 @@ export class BattleEvents {
       switch (kind) {
         case Row.Begin: {
           this.#active = true;
+          this.#lineup = false;
           this.#line = false;
           this.#sequence = 0;
           this.#next = 200;
@@ -290,6 +295,30 @@ export class BattleEvents {
         default:
           throw Error("Unknown battle observation");
       }
+    }
+    if (this.#active) {
+      const scene = battleScene(view);
+      const word = (offset: number) => view.getInt32(scene + offset, true);
+      // The command phase begins before the opening shot has finished. The
+      // switch to lineup mode is the public cue for the next command window.
+      const lineup = word(0xea8) === 7 && memory[scene + 0xc18 + 0x220] === 2;
+      if (lineup && !this.#lineup) {
+        const battle = word(0x29c);
+        const enemies = [];
+        for (let i = 0; i < 8; i++) {
+          const slot = view.getUint8(battle + 0x8de0 + i * 4);
+          if (this.#occupants.has(slot)) enemies.push(id(slot));
+        }
+        publish({
+          kind: "lineup",
+          turn: view.getUint32(battle + 0x8e20, true),
+          enemies,
+          ...(word(0x77f0) !== -1 && {
+            preset: [word(0x77f4), word(0x77f8), word(0x77fc), word(0x7800), word(0x7804), word(0x7808)],
+          }),
+        });
+      }
+      this.#lineup = lineup;
     }
     return facts;
   }

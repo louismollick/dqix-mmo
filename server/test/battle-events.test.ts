@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import type { BattleFact } from "@dqix/wire/battle-events";
+import { MODEL_CONFIG, SKY } from "@dqix/wire/commands";
+import { MODEL, readModel } from "@dqix/wire/model";
 import { BattleAssets } from "../../client/src/game/battle/assets.ts";
 import { BattlePlayer } from "../../client/src/game/battle/player.ts";
 import { BattleScene } from "../../client/src/game/battle/scene.ts";
@@ -8,6 +10,7 @@ import { Geometry } from "../../client/src/render/geometry.ts";
 import { battlePrompt, type Command, submitTurn } from "../src/battle.ts";
 import { BattleEvents } from "../src/battle-events.ts";
 import { type Console, loadProgram } from "../src/console.ts";
+import { shownBy } from "../src/picture.ts";
 import { encounter } from "./encounter.ts";
 
 const { DQIX_ROM = "", DQIX_BASE_SAVE, DQIX_QUESTS } = process.env;
@@ -41,7 +44,7 @@ function observe(charge = false) {
     facts.push(...batch);
     return batch;
   };
-  return { c, step, prompt, facts };
+  return { c, step, prompt, facts, currentTick: () => tick - 1 };
 }
 
 trial(
@@ -155,6 +158,52 @@ test.skipIf(!DQIX_ROM)(
       count++;
     }
     expect(count).toBeGreaterThan(0);
+  },
+  60000,
+);
+
+trial(
+  "the command camera and stage lights match every visible map model after the opening orbit",
+  () => {
+    const { c, facts, step, currentTick } = observe();
+    const player = new BattlePlayer();
+    for (const fact of facts) player.accept(fact);
+    const state = player.state;
+    if (!state?.lineup) throw Error("Missing command line-up");
+    const scene = new BattleScene(c.models.program.rom);
+    const map = c.models.program.rom.paths.get(`data/map/${state.map}.amdj`);
+    for (let i = 0; i < 240; i++) step(() => c.frame({ buttons: 0 }));
+    for (let i = 0; i < 6; i++) {
+      step(() => c.frame({ buttons: 0 }));
+      const tick = currentTick();
+      const original = shownBy(c, tick).drawing;
+      const configs: Uint32Array<ArrayBuffer>[] = [];
+      const sky: Uint32Array<ArrayBuffer>[] = [];
+      let at = 0;
+      for (let i = 0; i < original.length; ) {
+        const command = original[i] ?? 0;
+        if (command === MODEL_CONFIG) at = i;
+        if (command === SKY) sky.push(original.slice(i, i + 4));
+        if ((command & 255) === MODEL) {
+          const handles = new Set<number>();
+          const record = readModel(original, i, (id, ref) => {
+            if (ref.file === map) handles.add(id);
+          });
+          if (handles.has(record.model)) configs.push(original.slice(at, at + 38));
+        }
+        i += 1 + (command >>> 8);
+      }
+      const local = scene.frame(state, tick);
+      const stage = scene.lighting;
+      if (!stage) throw Error("No stage");
+      const firstActor = local.findIndex((x) => x.actor);
+      expect(configs.length).toBeGreaterThan(0);
+      expect(local.slice(0, firstActor).map((x) => x.drawing.drawing.slice(0, 38))).toEqual(configs);
+      expect(stage.sky ? [local.at(-1)?.drawing.drawing.slice(-4)] : []).toEqual(sky);
+      expect(stage.fog.color).toBe(word(c, 0x04000358));
+      expect(stage.fog.offset).toBe(word(c, 0x0400035c) & 32767);
+      expect(stage.fog.density).toEqual(new Uint32Array(c.memory.buffer, 0x04000360, 8).slice());
+    }
   },
   60000,
 );
