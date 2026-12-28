@@ -1,10 +1,11 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { collect, containers, looted, treasure } from "../../src/field/loot.ts";
+import { breakablePrompt, chestPrompt } from "../../src/field/prompts.ts";
 import { Hero } from "../../src/hero.ts";
 import { itemCount, readItems } from "../../src/items.ts";
 import { importCard } from "../../src/save.ts";
-import { program, ready } from "../kit/reference.ts";
+import { program, ready, state } from "../kit/reference.ts";
 
 const save = process.env.DQIX_BASE_SAVE;
 const heap = 0x800000,
@@ -115,4 +116,67 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
     }
   },
   30000,
+);
+
+test.skipIf(!save || !process.env.DQIX_ROM)(
+  "chest, pot and barrel targeting at every placed container",
+  () => {
+    if (!save) throw Error("Missing field save");
+    const p = program(),
+      card = readFileSync(save),
+      c = ready(p, card),
+      hero = importCard(card).hero;
+    const g = c.game as typeof c.game & {
+      ResetInteractionPrompt_ov017_0219a674(prompt: number): void;
+      SubmitChestPrompt_ov017_02197e2c(resources: number): void;
+      UpdatePotOrBarrelContact_ov017_0218dfd8(object: number): void;
+    };
+    for (let i = 0; i < 120; i++) c.frame({ buttons: 0 });
+    hero.flags.bytes.fill(0);
+    const v = c.view,
+      w = (p: number) => v.getInt32(p, true),
+      h = (p: number) => v.getInt16(p, true),
+      set = (p: number, x: number) => v.setInt32(p, x, true);
+    const resources = w(state),
+      prompt = resources + 0x36b4,
+      leader = w(state + 8 + 4 * w(state + 0x3ac)),
+      zone = 0x20fb3f0;
+    for (const [map, room] of treasure(p.rom).maps) {
+      for (const chest of [true, false]) {
+        const rows = room.filter((c) =>
+          chest ? c.kind === "chest" || c.kind === "blue" : c.kind === "pot" || c.kind === "barrel",
+        );
+        if (!rows.length) continue;
+        const stride = chest ? 36 : 0x368;
+        c.memory.fill(0, heap, heap + stride * rows.length);
+        set(zone + (chest ? 0x47c : 0x478), heap);
+        c.memory[zone + (chest ? 0x477 : 0x476)] = rows.length;
+        for (const [i, row] of rows.entries()) {
+          const at = heap + stride * i + (chest ? 0 : 36);
+          set(at, row.point.x);
+          set(at + 4, row.point.y);
+          set(at + 8, row.point.z);
+          if (chest) c.memory[at + 22] = 1;
+        }
+        for (const row of rows)
+          for (const dz of [3000, 4096, 5016, 5017, 5119, 5120])
+            for (const yaw of [0, 3216, 3217, 12868, 22520]) {
+              const pose = { ...row.point, z: row.point.z - dz, yaw };
+              set(leader + 68, pose.x);
+              set(leader + 72, pose.y);
+              set(leader + 76, pose.z);
+              set(leader + 84, yaw);
+              g.ResetInteractionPrompt_ov017_0219a674(prompt);
+              if (chest) g.SubmitChestPrompt_ov017_02197e2c(resources);
+              else g.UpdatePotOrBarrelContact_ov017_0218dfd8(leader);
+              const action = chest ? chestPrompt(hero, rows, pose) : breakablePrompt(rows, [], pose);
+              const key = [map, row.kind, row.id, dz, yaw].join(" ");
+              expect(action ? [rows.indexOf(action.container), action.offset] : null, key).toEqual(
+                c.memory[prompt] === 15 ? null : [h(prompt + 2), h(prompt + 16)],
+              );
+            }
+      }
+    }
+  },
+  60000,
 );

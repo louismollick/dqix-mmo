@@ -4,6 +4,7 @@ import { add, type Point, sub } from "@dqix/rom/contact";
 import { archive } from "../../src/field/archive.ts";
 import { doorPrompt, openDoor } from "../../src/field/doors.ts";
 import { contains, type Exit, type Feature, mapList, rotate, zone } from "../../src/field/map.ts";
+import { furniture } from "../../src/field/prompts.ts";
 import { program, ready, state } from "../kit/reference.ts";
 
 const save = process.env.DQIX_BASE_SAVE;
@@ -113,6 +114,8 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
       RunZoneFeatureScript_0201e1d0(data: number, length: number, context: number, heap: number): void;
       _ZN9GameState20GetUnknownGameObjectEv(state: number): number;
       ResetInteractionPrompt_ov017_0219a674(prompt: number): void;
+      func_ov017_021983e0(resources: number): void;
+      func_ov017_021984f4(resources: number): void;
       UpdateDoorInteraction_ov017_02197a64(resources: number): void;
       IsInsideZoneFeature_02094b9c(feature: number, position: number): number;
       IsPointInRotatedBoundingBox_020321e0(
@@ -161,6 +164,28 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
         prompt = resources + 0x36b4;
       c.view.setInt32(0x20fb3f0 + 0x6c + 0x44, w(context + 0x44), true);
       const leader = g._ZN9GameState20GetUnknownGameObjectEv(state);
+      for (const kind of [5, 8]) {
+        const offset = 0x3c + 4 * kind;
+        c.view.setInt32(0x20fb3f0 + 0x6c + offset, w(context + offset), true);
+      }
+      for (const f of z.features) {
+        if (f.kind !== 5 && f.kind !== 8) continue;
+        for (let yaw = 0; yaw < 25736; yaw += 1608) {
+          const pose = { ...f.center, x: f.center.x + 1, z: f.center.z - 1, yaw };
+          words(leader + 68, 3).set(xyz(pose));
+          words(leader + 84, 1)[0] = yaw;
+          g.ResetInteractionPrompt_ov017_0219a674(prompt);
+          g.func_ov017_021983e0(resources);
+          g.func_ov017_021984f4(resources);
+          const action = furniture(z, pose);
+          expect(
+            action ? [z.features.indexOf(action.feature), action.offset] : null,
+            `${map} ${yaw}`,
+          ).toEqual(
+            c.memory[prompt] === 15 ? null : [(w(prompt + 8) - w(context + 36)) / 116, h(prompt + 16)],
+          );
+        }
+      }
       for (const f of z.features) {
         if (f.data.type !== "door") continue;
         for (let yaw = 0; yaw < 25736; yaw += 1608) {
