@@ -4,6 +4,7 @@ import type { Hero } from "../hero.ts";
 import type { Container } from "./loot.ts";
 import { looted } from "./loot.ts";
 import { contains, reduce, type Zone } from "./map.ts";
+import type { Trip } from "./trip.ts";
 
 type Facing = Point & { yaw: number };
 function angle(from: Facing, to: Point) {
@@ -73,4 +74,49 @@ export function furniture(zone: Zone, at: Facing) {
     }
   }
   if (choice) return { feature: choice, offset };
+}
+
+// A talk area can target an actor on the other side of a counter. Its
+// script key need not be the same as the actor's ordinary conversation.
+export function talkTarget(people: Trip["people"], at: Facing, optional = true) {
+  let best = 12868,
+    outside = 12868,
+    limit = 7168;
+  let found: { index: number; npc: number; key: number; offset: number } | undefined;
+  for (const [index, { actor, placement: p, type }] of people.entries()) {
+    if (index >= 32) break;
+    if (actor.flags & 0x8000) continue;
+    const disabled = actor.flags & 0x40000;
+    actor.flags &= ~0x40001;
+    const [x = 0, y = 0, z = 0, radius] = p.offset;
+    const dx = actor.point.x + x - at.x,
+      dy = actor.point.y + y - at.y,
+      dz = actor.point.z + z - at.z;
+    if (radius !== undefined) limit = radius + 5120;
+    const range = radius === undefined ? 6144 : radius + Q;
+    const area = p.trigger.find(
+      ([x1 = 0, z1 = 0, x2 = 0, z2 = 0]) => at.x < x1 && at.x > x2 && at.z < z1 && at.z > z2,
+    );
+    if (!area && (Math.abs(dx) > range || Math.abs(dz) > range)) continue;
+    actor.flags |= disabled | 1;
+    actor.target = null;
+    if (p.option) {
+      const linked = people.find((other) => other.npc === p.option && !(other.actor.flags & 0x8000));
+      if (linked) {
+        linked.actor.flags |= 0x20001;
+        linked.actor.target = null;
+      }
+    }
+    if (actor.flags & 0x200) continue;
+    const offset = Math.abs(angle(at, actor.point));
+    if (offset > best) continue;
+    if (!area) {
+      if (!optional || type === 1 || Math.round(Math.hypot(dx, dy, dz)) >= limit || offset >= outside)
+        continue;
+      outside = offset;
+    }
+    best = offset;
+    found = { index, npc: p.npc, key: (area?.[4] ?? 0) & 65535, offset };
+  }
+  return found;
 }

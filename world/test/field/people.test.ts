@@ -4,6 +4,7 @@ import { readDay } from "../../src/clock.ts";
 import { idle, person } from "../../src/field/idle.ts";
 import { mapList } from "../../src/field/map.ts";
 import { peopleFiles, placements, readPeople, residents, roster } from "../../src/field/people.ts";
+import { talkTarget } from "../../src/field/prompts.ts";
 import { importCard } from "../../src/save.ts";
 import { flags, program, ready, state } from "../kit/reference.ts";
 
@@ -22,6 +23,7 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
       _ZN9GameState11SetDayTimerEf(state: number, t: number): void;
       func_02064e2c(data: number, list: number, heap: number, input: number, length: number): void;
       GetZone3D_02012fe4(): number;
+      FindTalkTargetNPC_ov017_021a4e88(optional: number, key: number): number;
       InitNPC_020404c0(n: number): void;
       InitNPCSprite_0203c794(s: number): void;
       func_02040540(n: number): void;
@@ -125,7 +127,30 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
             g.func_02064e2c(data, list, heap, input, file.length);
           }
           let row = w(data);
-          for (const npc of roster(people, locals, id)) {
+          const actors = roster(people, locals, id).map((local) => ({
+            ...local,
+            actor: person(local, { seed: 1 }),
+          }));
+          const manager = 0x21075f4,
+            leader = w(state + 8 + 4 * w(state + 0x3ac)),
+            scriptKey = heap + 0x180;
+          const set = (a: number, v: number) => c.view.setInt32(a, v, true);
+          c.memory.fill(0, manager + 12, manager + 12 + 32 * 4);
+          for (const [index, npc] of actors.entries()) {
+            if (index < 32) {
+              const slot = heap + 0xb0000 + index * 512,
+                body = slot + 128;
+              c.memory.fill(0, slot, slot + 512);
+              set(manager + 12 + index * 4, slot);
+              set(slot, npc.actor.flags);
+              set(slot + 8, row);
+              set(slot + 12, slots.get(npc.npc) ?? 0);
+              set(slot + 20, body);
+              const { x, y, z } = npc.actor.point;
+              set(body + 4, x);
+              set(body + 8, y);
+              set(body + 12, z);
+            }
             expect([npc.npc, npc.type, npc.option], key).toEqual([u(row), byte(row + 2), byte(row + 3)]);
             const p = npc.placement,
               tag = `${map}.${p.order}`;
@@ -185,6 +210,33 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
             row = w(row + 16);
           }
           expect(row, key).toBe(0);
+          for (const local of actors) {
+            const samples = [
+              ...local.placement.trigger.map(([x = 0, z = 0, u = 0, v = 0]) => ({
+                x: (x + u) >> 1,
+                z: (z + v) >> 1,
+              })),
+              ...[4096, 6144, 6145].map((d) => ({ x: local.actor.point.x, z: local.actor.point.z - d })),
+            ];
+            for (const pt of samples)
+              for (const yaw of [0, 9530]) {
+                const at = { ...pt, y: local.actor.point.y, yaw };
+                set(leader + 68, at.x);
+                set(leader + 72, at.y);
+                set(leader + 76, at.z);
+                set(leader + 84, yaw);
+                const choice = talkTarget(actors, at);
+                const actual = g.FindTalkTargetNPC_ov017_021a4e88(1, scriptKey);
+                expect(
+                  actors.slice(0, 32).map((a) => a.actor.flags),
+                  key,
+                ).toEqual(actors.slice(0, 32).map((_, i) => w(w(manager + 12 + i * 4))));
+                expect([choice?.index ?? -1, choice?.key ?? 0], `${key} ${local.npc} ${yaw}`).toEqual([
+                  actual,
+                  actual < 0 ? 0 : u(scriptKey),
+                ]);
+              }
+          }
           rooms++;
           total += people.length;
         }
