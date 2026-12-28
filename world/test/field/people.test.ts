@@ -1,0 +1,131 @@
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { readDay } from "../../src/clock.ts";
+import { mapList } from "../../src/field/map.ts";
+import { peopleFiles, placements, readPeople, residents, roster } from "../../src/field/people.ts";
+import { importCard } from "../../src/save.ts";
+import { flags, program, ready, state } from "../kit/reference.ts";
+
+const save = process.env.DQIX_BASE_SAVE;
+test.skipIf(!save || !process.env.DQIX_ROM)(
+  "the reference places townspeople by room, time, chapter, flags and quests",
+  () => {
+    if (!save) throw Error("Missing field save");
+    const p = program(),
+      card = readFileSync(save),
+      c = ready(p, card),
+      hero = importCard(card).hero;
+    const g = c.game as typeof c.game & {
+      _ZN13SafeAllocator11CreateTypeAEPvj(heap: number, start: number, size: number): void;
+      _ZN13SafeAllocator5ResetEv(heap: number): void;
+      _ZN9GameState11SetDayTimerEf(state: number, t: number): void;
+      func_02064e2c(data: number, list: number, heap: number, input: number, length: number): void;
+      GetZone3D_02012fe4(): number;
+      ParseNPCPlacementFile_0206da80(
+        list: number,
+        chapter: number,
+        step: number,
+        sub: number,
+        id: number,
+        heap: number,
+        input: number,
+        size: number,
+      ): number;
+    };
+    const w = (p: number) => c.view.getInt32(p, true),
+      byte = (a: number) => c.view.getUint8(a),
+      u = (a: number) => c.view.getUint16(a, true);
+    const heap = 0x800000,
+      list = heap + 0x100,
+      input = heap + 0x200,
+      cycle = readDay(p.rom, p.modules);
+    g._ZN13SafeAllocator11CreateTypeAEPvj(heap, heap + 0x40000, 0x50000);
+    let rooms = 0,
+      total = 0;
+    for (const [map, id] of mapList(p.rom).authored) {
+      const files = peopleFiles(p.rom, map)
+        .filter((f) => f.name.endsWith("place.bin"))
+        .map((f) => f.read());
+      if (!files.length) continue;
+      const rows = readPeople(p.rom, map),
+        locals = residents(p.rom, map),
+        defs = peopleFiles(p.rom, map)
+          .filter((f) => f.name.endsWith("npc.bin"))
+          .map((f) => f.read());
+      c.view.setUint16(g.GetZone3D_02012fe4(), id, true);
+      for (const [stage, chapter, step, subStep] of [
+        [0, 1, 1, 1],
+        [1, 3, 6, 3],
+        [2, 12, 1, 1],
+        [3, 19, 1, 1],
+      ] as const)
+        for (const night of [true, false]) {
+          hero.story = { chapter, step, subStep, progress: 0 };
+          g._ZN9GameState11SetDayTimerEf(state, night ? 0 : cycle.day);
+          hero.flags.bytes.fill(stage % 2 ? 255 : 0);
+          c.memory.set(hero.flags.bytes, flags + 0x8c);
+          const quests = stage * 17 + 0x88;
+          for (let i = 0; i < 204; i++) hero.setQuest(i, { stage, cancelled: false, unlocked: true });
+          c.memory.fill(quests, flags + 0x2cc, flags + 0x2cc + 102);
+          g._ZN13SafeAllocator5ResetEv(heap);
+          for (const file of files) {
+            c.memory.set(file, input);
+            g.ParseNPCPlacementFile_0206da80(list, chapter, step, subStep, id, heap, input, file.length);
+          }
+          const people = placements(hero, rows, id, night),
+            key = `${map} ${stage} ${night}`;
+          let at = w(list);
+          for (const a of people) {
+            const label = `${key} npc ${a.npc}`;
+            expect(
+              [a.npc, a.order, a.quest, a.animation, a.point.x, a.point.y, a.point.z, a.yaw & 65535],
+              label,
+            ).toEqual([
+              byte(at),
+              u(at + 68),
+              c.view.getInt16(at + 70, true),
+              byte(at + 30),
+              w(at + 16),
+              w(at + 20),
+              w(at + 24),
+              u(at + 28),
+            ]);
+            expect(
+              [a.flags, a.speed, a.angleOffset, a.mode, a.range, a.movement, ...a.bounds],
+              label,
+            ).toEqual([
+              w(at + 12),
+              w(at + 56),
+              w(at + 60),
+              (byte(at + 10) >> 3) & 7,
+              w(at + 96),
+              byte(at + 31),
+              w(at + 36),
+              w(at + 40),
+              w(at + 44),
+              w(at + 48),
+            ]);
+            at = w(at + 104);
+          }
+          expect(at, key).toBe(0);
+          const data = list + 4;
+          c.view.setUint32(data, 0, true);
+          for (const file of defs) {
+            c.memory.set(file, input);
+            g.func_02064e2c(data, list, heap, input, file.length);
+          }
+          let row = w(data);
+          for (const npc of roster(people, locals, id)) {
+            expect([npc.npc, npc.type, npc.option], key).toEqual([u(row), byte(row + 2), byte(row + 3)]);
+            row = w(row + 16);
+          }
+          expect(row, key).toBe(0);
+          rooms++;
+          total += people.length;
+        }
+    }
+    expect(rooms).toBeGreaterThan(0);
+    expect(total).toBeGreaterThan(0);
+  },
+  60000,
+);
