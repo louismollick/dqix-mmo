@@ -1,7 +1,11 @@
 import { expect, test } from "bun:test";
+import { ArtReader } from "@dqix/wire/art";
 import type { BattleFact } from "@dqix/wire/battle-events";
 import { MODEL_CONFIG, SKY } from "@dqix/wire/commands";
+import { BITS, COLOURS, formatOf, heightOf, PALETTES, widthOf } from "@dqix/wire/ghost";
 import { MODEL, type ModelRecord, readModel } from "@dqix/wire/model";
+import { type Drawing, ModelResources } from "@dqix/wire/model/drawing";
+import { TextureReader, type Textures, textureBytes } from "@dqix/wire/textures";
 import { BattleAssets } from "../../client/src/game/battle/assets.ts";
 import { BattlePlayer } from "../../client/src/game/battle/player.ts";
 import { BattleScene } from "../../client/src/game/battle/scene.ts";
@@ -164,6 +168,27 @@ test.skipIf(!DQIX_ROM)(
   60000,
 );
 
+// The original packs everything into shared banks. Each local piece binds its
+// own bank, so compare the referenced bytes in place of the two addresses.
+function meshes(drawing: Drawing, textures: Textures) {
+  return new Geometry().run(drawing).meshes.flatMap((draw) => {
+    if (!draw) return [];
+    const { image, palette, ...mesh } = draw;
+    const format = formatOf(image);
+    if (format === 5) throw Error("Compressed textures need a second bank");
+    const length = (widthOf(image) * heightOf(image) * (BITS[format] ?? 0)) >> 3;
+    const colours = PALETTES + (palette << (format === 2 ? 3 : 4));
+    return [
+      {
+        ...mesh,
+        params: image >>> 16,
+        dots: textureBytes(textures, (image & 65535) * 8, length),
+        colours: textureBytes(textures, colours, 2 * (COLOURS[format] ?? 0)),
+      },
+    ];
+  });
+}
+
 trial(
   "the command camera, stage lights and enemy idle time match after the opening orbit",
   () => {
@@ -173,6 +198,9 @@ trial(
     const state = player.state;
     if (!state?.lineup) throw Error("Missing command line-up");
     const scene = new BattleScene(c.models.program.rom);
+    const art = new ArtReader(c.models.program.rom);
+    const models = new ModelResources(art);
+    const textures = new TextureReader(art);
     const map = c.models.program.rom.paths.get(`data/map/${state.map}.amdj`);
     const enemy = state.actors.find((a) => a.slot >= 192)?.rig;
     if (!enemy || !("file" in enemy)) throw Error("Missing enemy rig");
@@ -180,7 +208,7 @@ trial(
     for (let i = 0; i < 6; i++) {
       step(() => c.frame({ buttons: 0 }));
       const tick = currentTick();
-      const original = shownBy(c, tick).drawing;
+      const { drawing: original, bindings = [] } = shownBy(c, tick);
       const configs: Uint32Array<ArrayBuffer>[] = [];
       const timing = (record: ModelRecord) =>
         [record.joints, record.materials].map((source) => source.clips.map(({ time }) => time));
@@ -209,6 +237,12 @@ trial(
         i += 1 + (command >>> 8);
       }
       const local = scene.frame(state, tick);
+      const reference = meshes(
+        { drawing: original, models: models.resolve(original) },
+        bindings.map((b) => textures.resolve(b)),
+      );
+      expect(reference.length).toBeGreaterThan(0);
+      expect(local.flatMap(({ drawing }) => meshes(drawing, drawing.textures))).toEqual(reference);
       const stage = scene.lighting;
       if (!stage) throw Error("No stage");
       const firstActor = local.findIndex((x) => x.actor);
