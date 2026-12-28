@@ -118,8 +118,9 @@ test("opening and closing a menu keeps a large drawing and its pose offsets", ()
   view.drawingNumber++;
   view.drawing[48] = 9;
   const open = encoder.encode(view, [], 0);
-  expect(open.length).toBeLessThan(16);
-  expect(decoder.decode(open).drawing).toBe(initial.drawing);
+  expect(open).toHaveLength(3);
+  expect(decoder.tick(open)).toEqual({ hold: true, frame: view.frame, input: 0, sound: [] });
+  expect(initial.drawing[48]).toBe(0);
   view.hold = false;
   const close = encoder.encode(view, [], 0);
   expect(close.length).toBeLessThan(16);
