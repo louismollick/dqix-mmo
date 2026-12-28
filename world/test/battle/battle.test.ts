@@ -258,22 +258,22 @@ if (dir)
           expect(participants.map(({ events, gold }) => ({ events, gold }))).toEqual(required(settlement[k]));
         // Original quicksaves bracket settlement. Only the leader's level and XP
         // were staged after the final turn, before the original split the XP.
-        if (review && settlement && k === "fin2") {
-          const key = "cap99";
-          const card = read(`${review}/${key}-start.sav`);
-          const source = Hero.read(card.subarray(slotSize));
-          const leader = source.party(0);
-          const variant = reload(finished);
-          required(variant.party.members[0]).level = required(leader.levels[leader.vocation]);
-          const choices: NonNullable<Fixture["input"]["allocations"]> = JSON.parse(
-            read(`${review}/${key}.json`, "utf8"),
-          ).choices;
-          const result = settle(lib, variant, [source], quest, { month: 1, day: 1, choices });
-          const { hero, events, gold } = required(result.participants[0]);
-          expect([{ events, gold }]).toEqual(required(settlement[key]));
-          const original = Hero.read(read(`${review}/${key}-settled.sav`).subarray(slotSize));
-          expect(earned(hero).bytes).toEqual(earned(original).bytes);
-        }
+        if (review && settlement && k === "fin2")
+          for (const key of ["cap99", "cap39"]) {
+            const card = read(`${review}/${key}-start.sav`);
+            const source = Hero.read(card.subarray(slotSize));
+            const leader = source.party(0);
+            const variant = reload(finished);
+            required(variant.party.members[0]).level = required(leader.levels[leader.vocation]);
+            const choices: NonNullable<Fixture["input"]["allocations"]> = JSON.parse(
+              read(`${review}/${key}.json`, "utf8"),
+            ).choices;
+            const result = settle(lib, variant, [source], quest, { month: 1, day: 1, choices });
+            const { hero, events, gold } = required(result.participants[0]);
+            expect([{ events, gold }]).toEqual(required(settlement[key]));
+            const original = Hero.read(read(`${review}/${key}-settled.sav`).subarray(slotSize));
+            expect(earned(hero).bytes).toEqual(earned(original).bytes);
+          }
         expect(heroes.map((h) => h.seal())).toEqual(previous);
         for (const [seat, { hero }] of participants.entries()) {
           const actual = Hero.read(hero.seal()),

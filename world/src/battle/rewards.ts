@@ -255,17 +255,15 @@ export function settle(
       });
     const selections = spending?.choices.filter((choice) => choice.seat === seat) ?? [];
     for (const { member, changes } of levels) {
-      for (const change of changes) {
-        events.push(change);
-        if (change.kind !== "level") continue;
-        const choices = selections.filter((choice) => choice.member === member);
-        if (!choices.length) continue;
-        const result = allocate(hero, rules.hero, rules.vocations, member, choices);
-        if (result[0]?.kind !== "allocated") throw Error("Invalid skill allocation");
-        events.push(...result);
-        spent += choices.length;
-        titles(rules.skillTitles);
-      }
+      events.push(...changes);
+      if (changes[0]?.kind !== "level") continue;
+      const choices = selections.filter((choice) => choice.member === member);
+      if (!choices.length) continue;
+      const result = allocate(hero, rules.hero, rules.vocations, member, choices);
+      if (result[0]?.kind !== "allocated") throw Error("Invalid skill allocation");
+      events.push(...result);
+      spent += choices.length;
+      titles(rules.skillTitles);
     }
     for (const steal of b.party.steals) {
       if (heroes.length > 1 && seat !== steal.member) continue;
