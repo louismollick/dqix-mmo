@@ -31,7 +31,7 @@ export function compare(
   project: (before: Uint8Array) => void,
   list: Exception[],
 ) {
-  const expected = trace.before.slice();
+  const expected = new Uint8Array(trace.before);
   project(expected);
   const skips = exceptions(list);
   let changed = 0;
