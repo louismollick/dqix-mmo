@@ -53,7 +53,7 @@ for (const memberId of [0, 3])
       } else if (c.view.getUint32(at + 0x950, true) === job) continue;
       c.view.setUint16(at + 0x1c, 3, true);
       c.view.setUint16(at + 0x1e, 2, true);
-      c.view.setUint16(state + 0x569c + 6, (mode === "portable" ? 800 : 701) << 3, true);
+      c.view.setUint16(state + 0x569c + 6, (mode === "portable" ? 800 : 700) << 3, true);
       c.memory[quests] = 3;
       for (let i = 0; i < 3; i++) c.memory[quests + 6 + 16 * i] = i + 1;
       for (const offset of [0x64, 0xc0])

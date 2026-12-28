@@ -179,4 +179,33 @@ for (const item of rules.items.values())
     }
     equipped++;
   }
-console.log({ steps, refusals, equipped, restrictions });
+// Removing the accessory that waived sex restrictions returns the now
+// incompatible pieces too. The category slots are not in menu order.
+const award = rules.items.get(0x4680);
+assert(award?.gear);
+const accessory = slots[award.category];
+assert(accessory);
+let forced = 0;
+for (const item of rules.items.values()) {
+  if (!item.gear || item.category === 7 || item.flags & (1 << 18)) continue;
+  const flags = item.gear.data.getUint32(4, true);
+  if (flags & (1 << 29)) continue;
+  for (const sex of [0, 1]) {
+    if (flags & (1 << (27 + sex)) || !(flags & (1 << (28 - sex)))) continue;
+    c.memory.set(baseline, 0x02000000);
+    c.memory[at + 0x49c] = ((c.memory[at + 0x49c] ?? 0) & 254) | sex;
+    g.AddEquipmentToBag_0207c378(party + 0x1d4, award.id, 1, award.category);
+    assert.equal(g.field_equip(0, award.gear.slot, award.category, award.id), 1);
+    g.AddEquipmentToBag_0207c378(party + 0x1d4, item.id, 1, item.category);
+    assert.equal(g.field_equip(0, item.gear.slot, item.category, item.id), 1);
+    const save = card(),
+      hero = Hero.read(save.subarray(slotSize));
+    const events = inventory(hero, rules, { kind: "unequip", member: 0, slot: accessory });
+    assert.equal(g.field_equip(0, award.gear.slot, award.category, -1), 1);
+    assert(events.some((e) => e.kind === "equipped" && e.previous === item.id));
+    check(save, hero, "forced removal");
+    forced++;
+  }
+}
+assert(forced > 0);
+console.log({ steps, refusals, equipped, restrictions, forced });

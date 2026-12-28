@@ -6,6 +6,7 @@ import { member, state } from "./reference.ts";
 
 const { c, p, h, items } = field();
 const g = c.game as typeof c.game & {
+  func_02084e4c(member: number, before: number, amount: number, cap: number): number;
   GetVocationSkill_020dd11c(job: number, index: number): number;
   LearnNewSkillEntries_0209a678(table: number, actor: number, output: number): number;
   LearnVocationSpellsAboveLevel_0209aa54(
@@ -35,6 +36,18 @@ for (const [job, trees] of jobs.entries()) {
   c.memory.set(bytes, file);
   m.vocation = job;
   c.view.setUint32(at + 0x950, job, true);
+  for (const initial of [0, 2598, 2599, 2600]) {
+    const max = levelEntry(rules, job, 99).xp;
+    m.levels[job] = 1;
+    m.xp[job] = 0;
+    m.remainingSkillPoints = initial;
+    const gain = gainExperience(h, rules, 0, max);
+    g.ReadLevelEntries_02082490(output, file, bytes.length, 1, max);
+    const points = g.func_02084e4c(at, initial, c.view.getUint16(output + 44, true) >>> 7, 2600);
+    assert.deepEqual(gain[1], { kind: "level", member: 0, level: 99, points });
+    assert.equal(m.remainingSkillPoints, initial + points);
+    assert.deepEqual(gainExperience(h, rules, 0, 1), [{ kind: "experience", member: 0, xp: 0 }]);
+  }
   m.levels[job] = 1;
   m.xp[job] = 0;
   m.remainingSkillPoints = 0;

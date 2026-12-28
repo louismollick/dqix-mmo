@@ -101,6 +101,7 @@ if (import.meta.main) {
       for (const mode of [0, 1, 2, 3]) {
         m.vocation = job;
         m.sex = sex;
+        assert.equal(m.sex, sex);
         m.revocations[job] = mode;
         m.skills.bytes.fill(mode === 1 ? 255 : 0);
         m.equipment[9] = mode === 2 ? 0x4680 : -1;
