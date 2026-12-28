@@ -29,6 +29,7 @@ import { placements, readPeople, residents, roster } from "./people.ts";
 import { type Focus, focus, talkTarget } from "./prompts.ts";
 import type { Repel } from "./repel.ts";
 import { graph, nearest, readPaths, type SpawnState, trackNode } from "./spawn.ts";
+import { readWalking, walking } from "./steps.ts";
 import { readTravel } from "./travel.ts";
 import type { PlaceChoice } from "./use.ts";
 
@@ -51,6 +52,7 @@ export function readPlaces(rom: Rom, modules = readProgram(rom)) {
     clips: ladderClips(rom, modules),
     treasure: treasure(rom),
     travel: readTravel(rom),
+    walking: readWalking(rom, modules),
     encounters: readEncounters(rom),
     species: readSpecies(rom),
     paths: readPaths(rom),
@@ -86,6 +88,7 @@ export type Trip = {
   tick: number;
   place: Place;
   enteredFrom: number;
+  steps: ReturnType<typeof walking>;
   leader: Pose;
   companions: Companion[];
   doors: Doors;
@@ -114,6 +117,7 @@ export function arrive(
   room: Area,
   state: Pick<Trip, "random" | "field" | "clock" | "tick" | "spawning" | "repel" | "cooldown"> & {
     enteredFrom?: number;
+    steps?: Trip["steps"];
   },
   start?: Start,
 ): Trip {
@@ -128,6 +132,7 @@ export function arrive(
     clock,
     // Evac remembers the last type-zero area, even across several floors.
     enteredFrom: data.list.types.get(room.id) === 0 ? room.id : (state.enteredFrom ?? 0),
+    steps: state.steps ?? walking(),
     place: { id: room.id, map: room.layout.map, entry: start?.entry ?? 0, time: hero.dayTimer },
     leader,
     companions: Array.from(hero.order.slice(1), () => companion(leader)),
