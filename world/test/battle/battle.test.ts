@@ -108,7 +108,8 @@ function project(p: ReturnType<typeof probe>, before: Image, after: Image, b: Ba
 }
 
 const dir = process.env.DQIX_BATTLE_TRIAL;
-if (dir)
+if (!dir) test.skip("standalone battle recordings", () => {});
+else
   describe("standalone battle rules", () => {
     const rom = read(process.env.DQIX_ROM ?? "");
     const wasm = read(new URL("../../build/rules.wasm", import.meta.url));

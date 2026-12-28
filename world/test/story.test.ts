@@ -139,7 +139,8 @@ function compareCard(before: Buffer, hero: Hero, name: string, field: "quest" | 
 const now = { year: 2009, month: 1, day: 1, hour: 0, minute: 0 };
 describe.skipIf(!dir)("story trial", () => {
   const review = process.env.DQIX_REVIEW_TRIAL;
-  if (review) {
+  if (!review) test.skip("story review recordings", () => {});
+  else {
     const trickOrder = Int16Array.from(JSON.parse(readFileSync(`${review}/tricks.json`, "utf8")));
     const edge = (name: string) => Hero.read(readFileSync(`${review}/edge-${name}.sav`).subarray(slotSize));
     const trigger = (hero: Hero, code: number, values: number[]) => {

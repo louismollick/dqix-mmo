@@ -12,7 +12,8 @@ import { type Encounter, required } from "../../src/battle/types.ts";
 import { Hero } from "../../src/hero.ts";
 
 const dir = process.env.DQIX_BATTLE_TRIAL;
-if (dir) {
+if (!dir) test.skip("battle restore recordings", () => {});
+else {
   const bytes = read(process.env.DQIX_ROM ?? "");
   const rom = new Rom((i, n) => bytes.subarray(i, i + n));
   const lib = rules(

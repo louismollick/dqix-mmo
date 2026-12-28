@@ -27,7 +27,8 @@ type Case = {
 };
 
 const dir = process.env.DQIX_REVIEW_TRIAL;
-if (dir) {
+if (!dir) test.skip("battle contact recordings", () => {});
+else {
   const romBytes = read(process.env.DQIX_ROM ?? "");
   const rom = new Rom((i, n) => romBytes.subarray(i, i + n));
   const data = readEncounters(rom);

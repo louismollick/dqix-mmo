@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+[ "$#" -eq 0 ] || { echo "Deploy checks require all private comparisons" >&2; exit 1; }
 
 fixtures="${DQIX_FIXTURES:-$HOME/.local/share/dqix-mmo-next/fixtures}"
 export DQIX_BATTLE_TRIAL="${DQIX_BATTLE_TRIAL:-$fixtures/battle-2}"

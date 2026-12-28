@@ -33,7 +33,8 @@ function drain(b: Battle) {
   return b;
 }
 const noQuests = () => {};
-if (dir) {
+if (!dir) test.skip("battle room recordings", () => {});
+else {
   const rom = read(process.env.DQIX_ROM ?? "");
   const p = probe(read(new URL("../../build/rules.wasm", import.meta.url)), true);
   const lib = rules(

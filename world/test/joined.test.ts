@@ -52,7 +52,10 @@ for (const [dir, minimum] of [
   [process.env.DQIX_JOINED_TRIAL, 12],
   [review, 12],
 ] as const) {
-  if (!dir) continue;
+  if (!dir) {
+    test.skip("joined quest recordings", () => {});
+    continue;
+  }
   const read = (name: string) => readFileSync(`${dir}/${name}`);
   const bytes = readFileSync(process.env.DQIX_ROM ?? "");
   const rom = new Rom((i, n) => bytes.subarray(i, i + n));

@@ -8,4 +8,4 @@
   bun game/tools/build.ts --checked --debug
   DQIX_BUILD="$PWD/game/build/checked" bun test --timeout 600000
   ```
-- Tests skip silently when their private fixtures (`DQIX_*`, see the README) are missing. Check the skipped count.
+- Run `bun run check` with private inputs (see the README). Only use `bun run check --public` to skip private comparisons.

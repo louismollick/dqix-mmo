@@ -49,7 +49,8 @@ import { field } from "../kit/items.ts";
 import { state } from "../kit/reference.ts";
 
 const dir = process.env.DQIX_GROTTO;
-if (dir) {
+if (!dir) test.skip("grotto routes recordings", () => {});
+else {
   const bytes = read(process.env.DQIX_ROM ?? "");
   const rom = new Rom((i, n) => bytes.subarray(i, i + n));
   const code = new WebAssembly.Module(read(new URL("../../build/rules.wasm", import.meta.url)));
