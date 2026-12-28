@@ -162,14 +162,15 @@ export class BattleEvents {
           }
           const place = view.getUint16(0x020fb3f0, true);
           const scene = battleScene(view);
-          const night = view.getInt32(state + 0x3dc, true) === 0;
+          // Formation uses the encounter's period even if the field clock advances.
+          const period = view.getUint8(view.getUint32(scene + 0x2a0, true) + 5);
           // The battle stage is separate from the field that triggered the encounter.
           const map = latin1(memory.subarray(scene + 0xed4, scene + 0xeda));
           const language = view.getUint32(this.c.game.gInput.value + 28, true);
           publish({
             kind: "begin",
             map,
-            night,
+            period,
             language,
             place,
             seed: (Math.imul(place, 65537) ^ tick) >>> 0,

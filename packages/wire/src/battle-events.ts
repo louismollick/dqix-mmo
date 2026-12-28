@@ -43,7 +43,7 @@ export type BattleEvent =
       kind: "begin";
       place: number;
       map: string;
-      night: boolean;
+      period: number;
       language: number;
       seed: number;
       actors: Combatant[];

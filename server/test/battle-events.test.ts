@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import type { BattleFact } from "@dqix/wire/battle-events";
+import { BattleAssets } from "../../client/src/game/battle/assets.ts";
 import { BattlePlayer } from "../../client/src/game/battle/player.ts";
 import { BattleScene } from "../../client/src/game/battle/scene.ts";
 import { battleViewport, pick, projectTarget } from "../../client/src/game/battle/targets.ts";
@@ -122,6 +123,38 @@ trial(
     for (let i = 0; i < 4000 && !battlePrompt(c); i++) step(() => c.frame({ buttons: 0 }));
     const hit = facts.find((f) => f.kind === "hit" && f.source === 2 && f.target >= 192);
     expect(hit).toMatchObject({ intended: target, target });
+  },
+  60000,
+);
+
+test.skipIf(!DQIX_ROM)(
+  "every battle map resolves its authored layers and lighting in every period",
+  () => {
+    const { rom } = loadProgram(DQIX_ROM, "");
+    const assets = new BattleAssets(rom);
+    let count = 0;
+    for (const path of rom.paths.keys()) {
+      const map = /^data\/map\/(B\d\dM\d\d)\.amdj$/.exec(path)?.[1];
+      if (!map) continue;
+      for (let period = 0; period < 4; period++) {
+        const { light, pieces } = assets.stage(map, period);
+        expect(pieces.length).toBeGreaterThan(0);
+        expect(light.fog.density.length).toBe(8);
+        expect(
+          [
+            light.outer,
+            light.inner,
+            light.ambient,
+            light.edge,
+            light.diffuse,
+            light.fog.offset,
+            ...light.lights,
+          ].every(Number.isInteger),
+        ).toBe(true);
+      }
+      count++;
+    }
+    expect(count).toBeGreaterThan(0);
   },
   60000,
 );

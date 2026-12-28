@@ -23,7 +23,7 @@ function actor(id: number): Combatant {
 const start: BattleEvent = {
   kind: "begin",
   map: "test",
-  night: false,
+  period: 2,
   language: 1,
   place: 0,
   seed: 12,

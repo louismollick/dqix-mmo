@@ -36,7 +36,6 @@ export class BattleView {
     this.#gl = gl;
     this.#scene = new BattleScene(rom);
     const memory = this.#memory;
-    memory.main.registers.halves[0x60 >> 1] = 0x29;
     memory.tables.halves[0x24 >> 1] = 0x7fff;
     this.#world = new World(gl, memory);
   }
@@ -62,7 +61,16 @@ export class BattleView {
       }
       return model;
     });
-    this.#memory.tables.words[0x20 >> 2] = 0x001f0000 | (state.night ? 0x40a1 : 0x6f2e);
+    const light = this.#scene.lighting;
+    if (!light) throw Error("Missing stage lighting");
+    const { fog } = light;
+    const { main, tables } = this.#memory;
+    main.registers.halves[0x60 >> 1] = 0x39 | fog.control;
+    tables.halves.fill(light.edge, 0, 8);
+    tables.words[0x20 >> 2] = 0x00100000 | light.outer;
+    tables.words[0x28 >> 2] = fog.color;
+    tables.halves[0x2c >> 1] = fog.offset;
+    tables.words.set(fog.density, 0x30 >> 2);
     this.#world.draw(this.#empty, { scale, side }, models);
     const screen = this.#world.screen;
     if (!screen) throw Error("Incomplete battle scene");
@@ -88,10 +96,6 @@ export class BattleView {
     ctx.beginPath();
     ctx.rect(x, y, columns * zoom, 192 * zoom);
     ctx.clip();
-    if (state.night) {
-      ctx.fillStyle = "rgba(13,36,95,0.28)";
-      ctx.fillRect(x, y, columns * zoom, 192 * zoom);
-    }
     for (const { shadow } of pieces) {
       if (!shadow) continue;
       ctx.save();

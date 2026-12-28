@@ -4,7 +4,7 @@ type Fact<K extends BattleFact["kind"]> = Extract<BattleFact, { kind: K }>;
 export type Fighter = Combatant & { since: number; last?: Fact<"hit" | "redirect"> };
 export type BattlePlayback = {
   map: string;
-  night: boolean;
+  period: number;
   language: number;
   next: number;
   tick: number;
@@ -35,7 +35,7 @@ export class BattlePlayer {
       if (seq !== 0) throw Error("Missing start of battle");
       this.state = {
         map: fact.map,
-        night: fact.night,
+        period: fact.period,
         language: fact.language,
         next: 1,
         tick,

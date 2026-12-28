@@ -6,6 +6,7 @@ import { portrait } from "../portrait.ts";
 import { BattleAssets, type Kit } from "./assets.ts";
 import { timeline } from "./bact.ts";
 import type { BattlePlayback, Fighter } from "./player.ts";
+import { type Lighting, sky } from "./stage.ts";
 
 type Point = { x: number; z: number };
 type Pose = Point & { angle: number; scale: number; animation: string; age: number };
@@ -32,21 +33,21 @@ function camera(focus: Point, distance: number, yaw: number, tilt: number, shake
     z = focus.x * s + focus.z * c;
   // Perspective and the inverse of the orbit around the subject.
   return [
-    1.95,
+    11584 / 4096,
     0,
     0,
     0,
     0,
-    2.6,
+    15444 / 4096,
     0,
     0,
     0,
     0,
-    -1.005,
+    -4117 / 4096,
     -1,
     0,
     0,
-    -0.5,
+    -8213 / 4096,
     0,
     c,
     -s * v,
@@ -77,7 +78,7 @@ function footprint(camera: number[], point: Point) {
   };
 }
 
-function draw(kit: Kit, camera: number[], pose: Pose): DisplayGhost {
+function draw(kit: Kit, camera: number[], pose: Pose, light: Lighting, stage = false): DisplayGhost {
   const { body, clips } = kit;
   const { x, z, angle, scale, age, animation } = pose;
   const clip = clips.get(animation) ?? clips.get("stand") ?? clips.values().next().value;
@@ -89,7 +90,12 @@ function draw(kit: Kit, camera: number[], pose: Pose): DisplayGhost {
     const words = display.drawing;
     for (let i = 0; i < words.length; ) {
       const command = words[i] ?? 0;
-      if (command === MODEL_CONFIG) words.set(camera, i + 1);
+      if (command === MODEL_CONFIG) {
+        words.set(camera, i + 1);
+        words.set(light.lights, i + 29);
+      }
+      const model = display.models.get(i);
+      if (model) model.record.materials.diffuse = light.diffuse;
       if (command === 0xc19) words.set([fixed(x), 0, fixed(z)], i + 10);
       if (command === 0x31b && words[i - 13] === 0xc19)
         words.set(
@@ -110,14 +116,7 @@ function draw(kit: Kit, camera: number[], pose: Pose): DisplayGhost {
   const words = [
     MODEL_CONFIG,
     ...camera,
-    0x2d8b62d8,
-    0x40000200,
-    0x800001ff,
-    0xc0080000,
-    0x7fff,
-    0x4000001f,
-    0x800003e0,
-    0xc0007c00,
+    ...light.lights,
     0xbfff0000,
     0xc19,
     c,
@@ -170,7 +169,7 @@ function draw(kit: Kit, camera: number[], pose: Pose): DisplayGhost {
             model: 1,
             flags: 0,
             single: undefined,
-            hook: 0,
+            hook: stage ? 8 : 0,
             refresh: true,
             upright: [0, 4096, 0],
             joints: {
@@ -189,7 +188,7 @@ function draw(kit: Kit, camera: number[], pose: Pose): DisplayGhost {
             },
             materials: {
               model: 1,
-              diffuse: 0x4210c210,
+              diffuse: light.diffuse,
               specular: 0x4210c210,
               polygon: 0x1f008f,
               clips: layers,
@@ -205,16 +204,19 @@ function draw(kit: Kit, camera: number[], pose: Pose): DisplayGhost {
 /** All scene geometry, animation tracks and camera transforms are local. */
 export class BattleScene {
   readonly #assets;
-  #stage: Kit[] = [];
+  #stage?: ReturnType<BattleAssets["stage"]>;
+  get lighting() {
+    return this.#stage?.light;
+  }
   #map = "";
   constructor(rom: Rom) {
     this.#assets = new BattleAssets(rom);
   }
 
   frame(state: BattlePlayback, tick: number): Piece[] {
-    const map = state.map + Number(state.night);
-    if (this.#map !== map) {
-      this.#stage = this.#assets.stage(state.map, state.night);
+    const map = state.map + state.period;
+    if (!this.#stage || this.#map !== map) {
+      this.#stage = this.#assets.stage(state.map, state.period);
       this.#map = map;
     }
     const { actors, action, motion, impact, seed } = state;
@@ -276,8 +278,15 @@ export class BattleScene {
       shake,
       oversized && !victory ? 2.45 : opening ? 1.02 : 1.15,
     );
-    const pieces: Piece[] = this.#stage.map((kit) => ({
-      drawing: draw(kit, cameraWords, { ...origin, angle: 0, scale: 1, animation: "", age: tick }),
+    const { light } = this.#stage;
+    const pieces: Piece[] = this.#stage.pieces.map((kit) => ({
+      drawing: draw(
+        kit,
+        cameraWords,
+        { ...origin, angle: 0, scale: 1, animation: "", age: tick },
+        light,
+        true,
+      ),
     }));
     for (const actor of actors) {
       const enemy = actor.slot >= 192;
@@ -320,7 +329,7 @@ export class BattleScene {
       pieces.push({
         actor,
         shadow: footprint(cameraWords, point),
-        drawing: draw(kit, cameraWords, { ...point, angle, animation, age: elapsed, scale: 1 / 16 }),
+        drawing: draw(kit, cameraWords, { ...point, angle, animation, age: elapsed, scale: 1 / 16 }, light),
       });
     }
     for (const cue of cues) {
@@ -328,15 +337,21 @@ export class BattleScene {
       const effect = this.#assets.effect(cue.effect);
       if (effect)
         pieces.push({
-          drawing: draw(effect, cameraWords, {
-            ...(cue.anchor === 26 ? toward : position(target)),
-            angle: yaw,
-            scale: 1 / 16,
-            animation: "",
-            age: age - cue.at,
-          }),
+          drawing: draw(
+            effect,
+            cameraWords,
+            {
+              ...(cue.anchor === 26 ? toward : position(target)),
+              angle: yaw,
+              scale: 1 / 16,
+              animation: "",
+              age: age - cue.at,
+            },
+            light,
+          ),
         });
     }
+    if (light.sky) pieces.push({ drawing: sky(light, cameraWords) });
     return pieces;
   }
 }

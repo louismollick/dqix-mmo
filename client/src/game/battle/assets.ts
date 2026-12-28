@@ -6,6 +6,7 @@ import { dictionary, name, textureSet } from "@dqix/wire/model/materials";
 import type { Textures } from "@dqix/wire/textures";
 import { Appearances, type Rig } from "../appearance.ts";
 import { type Instruction, instructions } from "./bact.ts";
+import { archive, layers, lighting } from "./stage.ts";
 
 const magic = (bytes: Uint8Array) => latin1(bytes.subarray(0, 4));
 
@@ -24,7 +25,13 @@ function first(file: Uint8Array) {
 
 // Each stage piece or creature has its own texture bank, so offsets in
 // the image and palette dictionaries are relative to zero.
-function bind(file: Uint8Array, texture: Uint8Array, key: string, parts: Uint8Array[] = []) {
+function bind(
+  file: Uint8Array,
+  texture: Uint8Array,
+  key: string,
+  parts: Uint8Array[] = [],
+  ambient?: number,
+) {
   const tex = texture.subarray(view(texture).getUint32(texture === file ? 20 : 16, true));
   const set = textureSet(tex);
   const entry = first(file).data;
@@ -32,6 +39,11 @@ function bind(file: Uint8Array, texture: Uint8Array, key: string, parts: Uint8Ar
   const d = view(bytes),
     at = d.getUint32(8, true);
   const materials = dictionary(d, at + 4, (q) => at + d.getUint32(q, true));
+  if (ambient !== undefined) {
+    for (const m of materials) d.setUint16(m + 6, ambient | (d.getUint16(m + 6, true) & 0x8000), true);
+  }
+  // An absent pairing leaves the original material intact. The SDK keeps
+  // attaching the other images and palettes in the same texture set.
   for (const palette of [false, true]) {
     const dict = at + d.getUint16(at + (palette ? 2 : 0), true);
     const table = dict + d.getUint16(dict + 6, true);
@@ -46,11 +58,11 @@ function bind(file: Uint8Array, texture: Uint8Array, key: string, parts: Uint8Ar
         const params = d.getUint32(m + 20, true);
         if (palette) {
           const offset = set.palettes.get(id);
-          if (offset === undefined) throw Error(`Missing battle palette ${key}:${id}`);
+          if (offset === undefined) continue;
           d.setUint16(m + 28, (offset & 65535) >>> (formatOf(params) === 2 ? 0 : 1), true);
         } else {
           const image = set.images.get(id);
-          if (!image) throw Error(`Missing battle texture ${key}:${id}`);
+          if (!image) continue;
           d.setUint32(m + 20, image.params | params, true);
         }
       }
@@ -169,16 +181,8 @@ export class BattleAssets {
       ...(common ? instructions(common) : []),
       ...instructions(rom.file("data/bin/defaultaction.bact")),
     ];
-    for (const archive of ["actspl", "actskl", "actetc"]) {
-      const file = rom.file(`data/skill/${archive}.nsarc`),
-        d = view(file);
-      const fat = d.getUint16(12, true),
-        root = fat + d.getUint32(fat + 4, true) + 8;
-      let at = root + d.getUint32(root, true);
-      for (const open of unfold(file)) {
-        const length = d.getUint8(at++);
-        const name = latin1(file.subarray(at, at + length));
-        at += length;
+    for (const group of ["actspl", "actskl", "actetc"]) {
+      for (const { name, open } of archive(rom.file(`data/skill/${group}.nsarc`))) {
         const id = /^sp(\d+)\.bact$/.exec(name)?.[1];
         if (id) this.#skills.set(Number(id), open);
       }
@@ -224,38 +228,29 @@ export class BattleAssets {
     this.#bodies.set(key, kit);
     return kit;
   }
-  stage(map: string, night = false) {
+  stage(map: string, period: number) {
     const path = `data/map/${map}`;
+    const light = lighting(this.rom, map, period);
     const texture = unfold(this.rom.file(`${path}.ambl`))
       .flatMap((open) => open())
       .find((b) => magic(b) === "BTX0");
     if (!texture) throw Error("Missing stage textures");
     const parts = unfold(this.rom.file(`${path}.amdj`)).flatMap((open) => open());
-    const pieces: Kit[] = [];
-    const images = textureSet(texture.subarray(view(texture).getUint32(16, true))).images;
-    for (const file of parts) {
-      if (magic(file) !== "BMD0") continue;
-      const key = first(file).key;
-      if (key.at(-2) === (night ? "L" : "N")) continue;
-      // Some optional scenery belongs to another texture set.
-      const d = view(first(file).data),
-        at = d.getUint32(8, true);
-      const dict = at + d.getUint16(at, true),
-        table = dict + d.getUint16(dict + 6, true);
-      const start = table + d.getUint16(table + 2, true);
-      if (!dictionary(d, dict, () => true).every((_, i) => images.has(name(d, start + 16 * i)))) continue;
-      pieces.push({
-        body: bind(
-          file,
-          texture,
-          `${map}/${key}`,
-          parts.filter((p) => magic(p) === "BTA0" && first(p).key === key),
-        ),
-        clips: new Map(),
+    const script = parts.find((part) => !/^B..0$/.test(magic(part)));
+    if (!script) throw Error("Missing stage script");
+    const pieces = layers(script, period).map((key) => {
+      const file = parts.find((p) => magic(p) === "BMD0" && first(p).key === key);
+      if (!file) throw Error("Missing stage model");
+      const tracks = parts.filter(
+        (p) => ["BCA0", "BTA0", "BMA0", "BTP0"].includes(magic(p)) && first(p).key === key,
+      );
+      return {
+        body: bind(file, texture, `${map}/${key}`, tracks, light.ambient),
+        clips: clips(tracks),
         actions: [],
-      });
-    }
-    return pieces;
+      };
+    });
+    return { pieces, light };
   }
   effect(path: string) {
     if (!this.#effects.has(path)) {
