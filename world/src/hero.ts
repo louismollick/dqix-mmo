@@ -347,6 +347,9 @@ export class Hero {
   get quick() {
     return this.slot[20] === 1;
   }
+  set quick(quick: boolean) {
+    this.slot[20] = +quick;
+  }
   get returnMap() {
     return this.view.getUint16(11476, true);
   }
