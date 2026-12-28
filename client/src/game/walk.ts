@@ -398,7 +398,7 @@ export class FieldWalk {
     const want = this.#project(a, now, trail);
     // The game turns before it accelerates.
     const yaw = now - this.#reversedAt < 200 ? want.yaw : this.#project(a, now + 4 * FRAME_MS).yaw;
-    const shown = a.walk.paused ? want : this.#present(a, want, now);
+    const shown = a.walk.paused ? this.#approach(a, want, now) : this.#present(a, want, now);
     const last = this.#last;
     const rate =
       last && now > last.at
@@ -415,6 +415,25 @@ export class FieldWalk {
       if (distance > limit) this.#last.easing = blend(from, shown, limit / distance);
     }
     return fieldPicture(a.update, previous, a.hero, a.camera, this.#last.easing ?? shown, yaw, trail, weight);
+  }
+
+  // Near a handoff, follow the two-tick server stride. While the preview
+  // is ahead, spend at most four fifths of each stride closing the gap.
+  #approach(a: Anchor, pose: Point, now: number) {
+    if (!a.walk.pose[5] || this.#accepted.buttons & 2) return pose;
+    const phase = a.walk.pose[7];
+    const from = phase ? a.feet : a.camera;
+    // The pose advances one tick before its drawing. Sample halfway
+    // through each display tick, stopping at the pose if pictures stall.
+    const progress = (time: number) => Math.min(1, (1.5 - phase + (time - a.at) / FRAME_MS) / 2);
+    const target = blend(from, pose, progress(now));
+    if (!this.#last) return target;
+    const stride = delta(pose, from);
+    const { point, at } = this.#last;
+    const gap = delta(target, point);
+    if (gap.x * stride.x + gap.z * stride.z >= 0) return target;
+    const travel = 0.2 * (progress(now) - progress(at));
+    return { x: point.x + stride.x * travel, y: point.y + stride.y * travel, z: point.z + stride.z * travel };
   }
 
   #present(a: Anchor, want: Point, now: number): Point {
