@@ -728,6 +728,7 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
     }
     if (reload) trigger(20);
     if (travel) {
+      hero.clearNearestNpc();
       if (position) travel.position = position;
       if (facing !== undefined) travel.facing = facing;
       effects.push(travel);

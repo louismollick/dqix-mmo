@@ -464,6 +464,7 @@ describe.skipIf(!dir)("story comparison", () => {
     }
   });
   test("boss scenes resume at every yield including the battle introduction", () => {
+    const rules = readHeroRules(rom());
     const runs: {
       id: number;
       continuations: number[];
@@ -473,7 +474,11 @@ describe.skipIf(!dir)("story comparison", () => {
     expect(runs.length).toBeGreaterThan(0);
     for (const run of runs) {
       const file = data(`script-${run.id}`);
-      const { hero } = input("boss");
+      const review = process.env.DQIX_REVIEW_TRIAL;
+      const arrival = review && run.id === 29300;
+      const hero = arrival
+        ? Hero.read(readFileSync(`${review}/chapter-14300.sav`).subarray(slotSize))
+        : input("boss").hero;
       const animationLengths: Record<number, number> = {};
       for (const [offset, config] of Object.entries(run.animations)) {
         let at = file.getUint32(8, true) + Number(offset);
@@ -489,13 +494,18 @@ describe.skipIf(!dir)("story comparison", () => {
       });
       for (const [tick, expected] of run.ticks.entries()) {
         const input = state.task ? "resume" : expected.dismiss ? "dismiss" : "tick";
-        const step = updateEvent(file, state, input, hero);
+        const step = updateEvent(file, state, input, hero, undefined, rules);
         expect(step.tick).toBe(tick);
         expect(step.pcs).toEqual(expected.pcs);
         expect(step.calls).toEqual(expected.calls);
         state = JSON.parse(JSON.stringify(state));
       }
       expect(state.frames.length).toBe(0);
+      if (arrival) {
+        const after = Hero.read(readFileSync(`${review}/chapter-19143.sav`).subarray(slotSize));
+        expect(hero.order).toEqual(after.order);
+        for (const i of hero.order.keys()) expect(hero.party(i).record).toEqual(after.party(i).record);
+      }
     }
   });
   test("a scripted victory restores the field and advances progress once", () => {
@@ -552,6 +562,7 @@ describe.skipIf(!dir)("story comparison", () => {
       now,
     );
     expect(victory.scene.type).toBe("travel");
+    expect(hero.nearestNpcId).toBe(255);
     expect(hero.story.progress).toBe(follow.progress);
     expect(Buffer.from(hero.storyRecords).toString("hex")).toBe(follow.after);
     const arrived = act(

@@ -14,6 +14,7 @@ import {
   writeRef,
 } from "./script.ts";
 import { advanceActors, type Stage, type StageEffect, stage, stageCommand } from "./stage.ts";
+import { type HeroRules, refreshStats } from "./stats.ts";
 
 type Destination = { map: number; position: number[]; facing: number; entry: number };
 export type EventContext = {
@@ -120,7 +121,7 @@ function random(s: EventState, min: number, max: number) {
   s.seed = roll.seed.toString();
   return min + roll.value;
 }
-function command(s: EventState, call: Call, hero?: Hero): Output | undefined {
+function command(s: EventState, call: Call, hero?: Hero, rules?: HeroRules): Output | undefined {
   const { id, args } = call;
   const first = args[0]?.bits ?? 0;
   const n = (i: number) => required(args[i]).bits;
@@ -398,6 +399,7 @@ function command(s: EventState, call: Call, hero?: Hero): Output | undefined {
         equipment[slot] = required(s.hiddenEquipment[key]);
         delete s.hiddenEquipment[key];
       }
+      refreshStats(h.party(member), required(rules));
       s.flags00 &= ~0x10;
       s.loadRemaining = s.modelLoadTicks ?? -1;
       break;
@@ -549,6 +551,7 @@ export function updateEvent(
   input: "tick" | "dismiss" | "resume",
   hero?: Hero,
   elapsedTimerTicks?: number,
+  rules?: HeroRules,
 ) {
   if (s.staffRollTicks !== undefined) {
     if (elapsedTimerTicks === undefined || !Number.isSafeInteger(elapsedTimerTicks) || elapsedTimerTicks < 0)
@@ -603,7 +606,7 @@ export function updateEvent(
     }
     if (step) {
       calls.push(step);
-      const effect = command(s, step, hero);
+      const effect = command(s, step, hero, rules);
       if (effect) {
         effects.push(effect);
         if (effect.type !== "task") cues.push(cue(file, s, step));
@@ -616,14 +619,14 @@ export function updateEvent(
 // Field collision resolves height after the scripted placement.
 export function leaveEvent(hero: Hero, state: EventState) {
   if (state.frames.length || state.entries.length) throw Error("Event still running");
-  const leader = Object.values(state.actors).find((actor) => actor.npc === null);
+  const leader = Object.values(state.actors).find((actor) => actor.npc === null && actor.object === 0);
   if (!leader || !hero.position) throw Error("Missing leader");
   const nearest = Object.values(state.actors).find((actor) => actor.npc === hero.nearestNpcId);
-  if (!nearest) throw Error("Nearest NPC outside this scene");
-  hero.setNearestNpcXZ(required(nearest.position[0]), required(nearest.position[2]));
+  if (nearest) hero.setNearestNpcXZ(required(nearest.position[0]), required(nearest.position[2]));
   hero.setPosition({
     ...hero.position,
     x: required(leader.position[0]),
+    y: required(leader.position[1]),
     z: required(leader.position[2]),
     facing: required(leader.rotation[1]),
   });

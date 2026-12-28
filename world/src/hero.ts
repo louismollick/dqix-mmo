@@ -425,6 +425,11 @@ export class Hero {
     this.setNearestNpcXZ(position.x, position.z);
     this.setNearestNpcHeight(position.y);
   }
+  clearNearestNpc() {
+    if (!this.quick) return;
+    this.view.setUint8(0x69f5, 255);
+    this.slot.fill(0, 0x69f6, 0x69fc);
+  }
   get nearestNpcPosition() {
     if (!this.quick || this.nearestNpcId === 255) return null;
     return {
