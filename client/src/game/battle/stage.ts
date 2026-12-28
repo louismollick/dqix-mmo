@@ -208,6 +208,7 @@ export function sky(light: Lighting, camera: number[], scale = 4096): DisplayGho
       w,
       0x110,
       2,
+      0x15, // Reset the model matrix when this drawing slot previously held an actor.
       SKY,
       light.outer | (light.inner << 16),
       scale,

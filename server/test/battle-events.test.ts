@@ -5,6 +5,7 @@ import { MODEL, type ModelRecord, readModel } from "@dqix/wire/model";
 import { BattleAssets } from "../../client/src/game/battle/assets.ts";
 import { BattlePlayer } from "../../client/src/game/battle/player.ts";
 import { BattleScene } from "../../client/src/game/battle/scene.ts";
+import { sky } from "../../client/src/game/battle/stage.ts";
 import { battleViewport, pick, projectTarget } from "../../client/src/game/battle/targets.ts";
 import { Geometry } from "../../client/src/render/geometry.ts";
 import { battlePrompt, type Command, submitTurn } from "../src/battle.ts";
@@ -218,6 +219,24 @@ trial(
   },
   60000,
 );
+
+trial("the sky spans the same area when it reuses an actor's drawing slot", () => {
+  const { c, facts, currentTick } = observe();
+  const player = new BattlePlayer();
+  for (const fact of facts) player.accept(fact);
+  if (!player.state) throw Error("Missing battle");
+  const scene = new BattleScene(c.models.program.rom);
+  const actor = scene.frame(player.state, currentTick() + 10).find((p) => p.actor);
+  if (!actor || !scene.lighting) throw Error("Missing actor or stage lighting");
+  const gradient = sky(scene.lighting, Array.from(actor.drawing.drawing.slice(1, 29)));
+  const reused = new Geometry();
+  reused.run(actor.drawing);
+  const vertices = (geometry: Geometry) => {
+    const { positions, vertexCount } = geometry.run(gradient);
+    return positions.slice(0, 4 * vertexCount);
+  };
+  expect(vertices(reused)).toEqual(vertices(new Geometry()));
+});
 
 trial(
   "each opening shot uses one presentation draw and survives a seek between camera updates",
