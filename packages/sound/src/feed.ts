@@ -1,6 +1,6 @@
 /**
  * The end of the sound that has the ROM: runs in the worker that reads it,
- * and sends the audio worklet the server's messages, each with the parts of
+ * and sends the audio worklet the local driver's requests, each with the parts of
  * the ROM it needs.
  */
 import type { Rom } from "@dqix/rom/rom";

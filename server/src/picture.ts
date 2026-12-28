@@ -1,6 +1,8 @@
+import { filmStart } from "@dqix/rom/film";
 import { latin1 } from "@dqix/rom/rom";
 import type { Dialogue } from "@dqix/wire/dialogue";
-import type { Movie, Scene } from "@dqix/wire/picture";
+import type { MovieStart } from "@dqix/wire/movies";
+import type { Scene } from "@dqix/wire/picture";
 import type { Shown } from "@dqix/wire/stream";
 import type { PartyVitals } from "@dqix/wire/vitals";
 import type { Console } from "./console.ts";
@@ -48,7 +50,7 @@ export function dialogueGlyphs(view: DataView, window = openMessage(view)) {
 // loaded for an entire walk outside, long before there is a BattleScene.
 function screen(
   c: Console,
-  movie: Movie | null,
+  movie: MovieStart | null,
   vitals: PartyVitals | null,
   menu: boolean,
   talking: boolean,
@@ -92,7 +94,7 @@ function screen(
 function sceneOf(
   console: Console,
   vitals: PartyVitals | null,
-  movie: Movie | null,
+  movie: MovieStart | null,
   dialogue?: Dialogue,
 ): Scene {
   const { memory, view, game } = console;
@@ -125,19 +127,18 @@ function sceneOf(
 }
 
 /** Reads the host's gMovie (game/host/host.h). */
-function movieOf({ memory, view, game }: Console): Movie | null {
+function movieOf({ memory, view, game, movieClock }: Console, tick: number): MovieStart | null {
   const at = game.gMovie.value;
   const [upper, lower] = [textAt(memory, at, 0x50), textAt(memory, at + 0x50, 0x50)];
   if (!upper && !lower) return null;
+  const requested = memory[0x020f33d8 + 0x63d6];
+  const blank = Number(view.getBigUint64(game.gHost.value + 8, true)) - 560190;
   return {
+    ...filmStart(tick, blank, movieClock),
     upper,
     lower,
-    frame: view.getInt32(at + 0xa0, true),
-    subtitle: {
-      text: textAt(memory, at + 0xac, 0x200),
-      visible: view.getInt32(at + 0xa8, true),
-      isLower: view.getInt32(at + 0xa4, true) !== 0,
-    },
+    script: requested === 4 ? "str_jop" : requested === 8 ? "str_jvs" : null,
+    language: view.getUint32(game.gInput.value + 28, true),
   };
 }
 
@@ -158,7 +159,7 @@ export function shownBy(
   const { memory, view } = game;
   const at = view.getUint32(game.game.gDrawn.value, true);
   const field = fields.get(game);
-  const movie = movieOf(game);
+  const movie = movieOf(game, frame);
   const scene = sceneOf(game, field.vitals, movie, dialogue);
   const hero = field.hero;
   if (hero) scene.hero = [hero.begin, hero.end];

@@ -16,6 +16,7 @@
  *            the Extras that changed, as JSON; or nothing
  */
 import type { Blocker, Piece } from "@dqix/rom/walk";
+import { type AudioCue, Playback } from "@dqix/sound/cues";
 import type { SoundMessage } from "@dqix/sound/messages";
 import {
   type ArtIndex,
@@ -30,7 +31,7 @@ import { Reader, Writer } from "./bytes.ts";
 import { MODEL_CONFIG, validateDrawing } from "./commands.ts";
 import type { Ghost } from "./ghost.ts";
 import { type Drawing, ModelResources } from "./model/drawing.ts";
-import type { MovieCue } from "./movies.ts";
+import type { MovieCue, MovieStart } from "./movies.ts";
 import { MAX_DRAWING, type Movie, REGIONS, type Scene } from "./picture.ts";
 import { readPose, writePose } from "./pose.ts";
 import { type Binding, TextureReader, type Textures, writeTextures } from "./textures.ts";
@@ -75,7 +76,7 @@ type Extras = {
 
   scene?: Scene;
   movie?: MovieCue | null;
-  sound?: SoundMessage[];
+  audio?: AudioCue[];
 };
 
 /** A console accumulates writes until a picture is encoded. Only the last
@@ -99,7 +100,7 @@ export type Shown = {
   drawing: Uint32Array;
   drawingNumber: number;
   scene: Scene;
-  movie: Movie | null;
+  movie: MovieStart | null;
 };
 
 function writeDrawing(out: Writer, drawing: Uint32Array, old: Uint32Array, projected: boolean) {
@@ -181,7 +182,7 @@ export class Encoder {
    * Ghosts are immutable snapshots. Keep their order stable for smaller deltas. */
   encode(
     shown: Shown,
-    sound: SoundMessage[],
+    audio: AudioCue[],
     input: number,
     ghosts: readonly Ghost[] = [],
     deltas?: ModelDeltas,
@@ -197,7 +198,7 @@ export class Encoder {
       out.number(0);
       this.#actors(this.#ghosts, this.#ghosts, true);
       this.#actors(this.#guests, this.#guests, false);
-      if (sound.length) out.text(JSON.stringify({ sound }));
+      if (audio.length) out.text(JSON.stringify({ audio }));
       return out.bytes;
     }
     if (shown.walk) {
@@ -360,7 +361,7 @@ export class Encoder {
     const [sceneText, movieText] = [JSON.stringify(scene), JSON.stringify(movie)];
     if (sceneText !== this.#extras) extras.scene = scene;
     if (movieText !== this.#movie) extras.movie = movie && this.#art.movies.cue(movie);
-    if (sound.length) extras.sound = sound;
+    if (audio.length) extras.audio = audio;
     this.#extras = sceneText;
     this.#movie = movieText;
     if (Object.keys(extras).length) out.text(JSON.stringify(extras));
@@ -451,7 +452,8 @@ export class Decoder {
   #camera?: Uint32Array;
   #guests: DisplayGhost[] = [];
   #scene: Scene = { screen: "field", map: "", place: 0 };
-  #movie: Movie | null = null;
+  #movie: MovieCue | null = null;
+  readonly #playback = new Playback();
   #startsAfresh = false;
   #pieces: Piece[] = [];
 
@@ -563,9 +565,11 @@ export class Decoder {
       return old && model === old ? old : this.#display(model);
     });
     const extras: Extras = from.isDone ? {} : JSON.parse(from.text());
+    if ("sound" in extras || (extras.movie && ("frame" in extras.movie || "subtitle" in extras.movie)))
+      throw Error("Unexpected legacy media");
     if (extras.pieces) this.#pieces = extras.pieces;
     if (extras.scene) this.#scene = extras.scene;
-    if (extras.movie !== undefined) this.#movie = extras.movie && this.#art.movies.resolve(extras.movie);
+    if (extras.movie !== undefined) this.#movie = extras.movie;
     if (this.#scene.hero) {
       const [begin, end] = this.#scene.hero;
       if (
@@ -595,7 +599,7 @@ export class Decoder {
       ghosts: this.#projected,
       guests: this.#guests,
       scene,
-      movie: this.#movie,
+      movie: this.#movie && this.#art.movies.resolve(this.#movie, frame),
       ...(pose && {
         walk: {
           pose,
@@ -608,7 +612,7 @@ export class Decoder {
           ...(paused && { paused: true as const }),
         },
       }),
-      sound: extras.sound ?? [],
+      sound: this.#playback.read(extras.audio ?? [], frame),
     };
   }
 
