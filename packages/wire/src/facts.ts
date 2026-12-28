@@ -130,6 +130,8 @@ export type Field = {
       instance?: string;
       level: number;
       environment: number;
+      /** First outside column, only when the edge is in view. */
+      eastEdge?: number;
       cells: { index: number; variant: number; rotation: number }[];
       stairs: (Point & { up: boolean; group: number; yaw: number })[];
       revealed: { index: number; variant: number }[];

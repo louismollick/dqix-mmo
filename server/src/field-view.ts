@@ -352,6 +352,10 @@ export function readField(
     const col = cell(w(hero + 68)),
       row = cell(w(hero + 76)),
       radius = environment === 5 ? 4 : 2;
+    if (environment === 5) {
+      const width = w(zone + 0x23ec + 0x258);
+      if (col + radius >= width) floor.eastEdge = width;
+    }
     for (let i = 0; i < 256; i++) {
       const revealed = !!(b(mask + (i >> 3)) & (1 << (i & 7)));
       if (revealed) {
@@ -379,7 +383,7 @@ export function readField(
       if (i < 4) continue;
       const at = floorMap + (i === 4 ? 56 : 108);
       if (!local(at) || !valid(w(g + 68), 4) || h(w(g + 68) + 2) & 4) continue;
-      floor.stairs.push({ ...point(at), up: i === 4, group: w(g), yaw: w(at + 12) });
+      floor.stairs.unshift({ ...point(at), up: i === 4, group: w(g), yaw: w(at + 12) });
     }
   } else
     for (let group = w(zone + 0x41c), count = 0; group; group = w(group + 84)) {

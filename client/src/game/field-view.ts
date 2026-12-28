@@ -468,14 +468,29 @@ export class FieldView {
       for (const stair of floor.stairs) {
         scenery(map.models.get(`${stair.group}/0`), transform(stair, stair.yaw));
       }
+      const ground = map.models.get(`${map.groupOrder[11]}/0`);
+      let rotation = 0;
       for (const tile of floor.cells) {
-        scenery(
-          map.models.get(`${tile.variant}/0`),
-          transform(
-            { x: (tile.index & 15) * 0x8000, y: 0, z: (tile.index >> 4) * 0x8000 },
-            Math.round(tile.rotation / 0x1922) * 0x1922,
-          ),
-        );
+        const pos = { x: (tile.index & 15) * 0x8000, y: 0, z: (tile.index >> 4) * 0x8000 };
+        rotation = Math.round(tile.rotation / 0x1922) * 0x1922;
+        scenery(map.models.get(`${tile.variant}/0`), transform(pos, rotation));
+        if (floor.environment === 4) scenery(ground, transform(pos, 0));
+      }
+      if (floor.environment === 5) {
+        // DrawZone emits the north, west and east strips separately,
+        // reusing the last tile's rotation even at overlapping corners.
+        const outside = map.models.get(`${map.groupOrder[12]}/0`);
+        const col = Math.trunc((leader.x + 0x4000) / 0x8000);
+        const row = Math.trunc((leader.z + 0x4000) / 0x8000);
+        const strip = (left: number, top: number, right: number, bottom: number) => {
+          for (let z = top; z < bottom; z++)
+            for (let x = left; x < right; x++)
+              scenery(outside, transform({ x: x * 0x8000, y: 0, z: z * 0x8000 }, rotation));
+        };
+        strip(col - 4, row - 4, col + 5, 0);
+        strip(col - 4, row - 4, 0, row + 2);
+        if (floor.eastEdge !== undefined)
+          strip(floor.eastEdge, Math.max(0, row - 4), col + 5, Math.min(16, row + 2));
       }
     }
     for (const prop of place.props) {

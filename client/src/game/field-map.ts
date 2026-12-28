@@ -244,6 +244,7 @@ export class FieldMap {
   readonly regions: ReturnType<typeof cameraRegions> = [];
   readonly textures: Textures[number][] = [];
   readonly models = new Map<string, Uint8Array>();
+  readonly groupOrder: number[];
   readonly embeddedTextures = new WeakMap<Uint8Array, Uint8Array>();
   readonly clips = new Map<Uint8Array, FieldClip[]>();
   // Reserve the fixed field HUD texture and palette banks for messages.
@@ -281,6 +282,14 @@ export class FieldMap {
         const file = open();
         if (file) sets.set(key.slice(0, -6), this.texture(key, file, 16));
       }
+    }
+    // FinishZoneAMDJLoad prepends model groups in archive order. Grotto
+    // scenery looks up the extra ground models by list index, not by ID.
+    this.groupOrder = [];
+    for (const key of files.keys()) {
+      if (!key.endsWith(".bmdj")) continue;
+      const group = groups.get(key.slice(0, -5));
+      if (group !== undefined) this.groupOrder.unshift(group);
     }
     for (const [stem, group] of groups) {
       const file = files.get(`${stem}.bmdj`)?.();
