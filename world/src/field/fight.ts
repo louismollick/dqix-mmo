@@ -34,6 +34,7 @@ export function formation(hero: Hero, data: Places, trip: Trip, rules: Rules, cy
         seeds,
       )
     : encounter(rules, party, contact(data.encounters, groups, lead, group, origin, bias), seeds);
+  trip.steps.protectedMap = null;
   trip.pending = { kind: "battle", slot };
   return battle;
 }

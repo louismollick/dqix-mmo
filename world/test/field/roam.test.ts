@@ -73,8 +73,10 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
       expect(step(trip, 241)[0]?.kind).toBe("contact");
       expect(trip.leader).toEqual(before);
       expect(step(trip, 242)).toEqual([]);
+      trip.steps.protectedMap = id;
       const copy = JSON.parse(JSON.stringify(trip));
       const picked = formation(hero, data, trip, lib, 100000000n);
+      expect(trip.steps.protectedMap).toBeNull();
       expect(formation(hero, data, copy, lib, 100000000n)).toEqual(picked);
       expect(() => formation(hero, data, trip, lib, 100000000n)).toThrow();
       const battle = start(lib, [hero], picked);

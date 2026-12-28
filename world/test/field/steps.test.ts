@@ -13,6 +13,7 @@ test.skipIf(!process.env.DQIX_ROM || !process.env.DQIX_CARTRIDGE)(
       v = c.view;
     const g = c.game as typeof c.game & {
       func_0208af78(effects: number): void;
+      func_0208b494(effects: number): void;
       func_0208b088(effects: number): number;
       CountWalkingHPRecoveryEquipment_020852a4(member: number): number;
       CountWalkingMPRecoveryEquipment_02085318(member: number): number;
@@ -75,6 +76,7 @@ test.skipIf(!process.env.DQIX_ROM || !process.env.DQIX_CARTRIDGE)(
       const worn = new Int16Array(c.memory.buffer, record + 0x488, 10);
       worn.fill(-1);
       if (sample && mode) worn[7] = sample[0];
+      v.setUint16(0x20fb3f0, room.id, true);
       const before = card(),
         hero = Hero.read(before.subarray(slotSize));
       expect(hero.party(order.indexOf(0)).equipment).toEqual(worn);
@@ -92,6 +94,15 @@ test.skipIf(!process.env.DQIX_ROM || !process.env.DQIX_CARTRIDGE)(
         const moving = t % 37 > 2 && t % 37 !== 4 && t % 37 !== 7 && t % 37 !== 11;
         trip.place.id = t >= 360 && t < 420 ? disabled : enabled;
         c.memory[at + 0x9c] = Number(trip.place.id === enabled);
+        v.setUint16(0x20fb3f0, trip.place.id, true);
+        if (t === 213) {
+          g.func_0208b494(at);
+          trip.steps.protectedMap = trip.place.id;
+        }
+        if (t === 240) {
+          c.memory[at + 0xa8] = 7;
+          trip.steps.trigger = 7;
+        }
         trip.leader.speed = moving ? 212 : 0;
         for (const [i, id] of order.entries()) {
           const obj = w(state + 8 + 4 * id);
@@ -109,6 +120,10 @@ test.skipIf(!process.env.DQIX_ROM || !process.env.DQIX_CARTRIDGE)(
         expected.set(steps.hp, 0x94);
         expected.set(steps.mp, 0x98);
         expected[0x20] = Number(trip.place.id === disabled);
+        expected[0xa8] = steps.trigger;
+        const counters = new DataView(expected.buffer, expected.byteOffset);
+        counters.setInt32(0xac, steps.protectedMap ?? -1, true);
+        counters.setInt32(0xb0, Number(steps.protectedMap !== null), true);
         for (const [i, h] of steps.hazards.entries()) {
           const offset = i === 0 ? 4 : 0x24 + 28 * (i - 1);
           expected.set(
@@ -132,6 +147,7 @@ test.skipIf(!process.env.DQIX_ROM || !process.env.DQIX_CARTRIDGE)(
         }
         if (t % 13 === 0) trip.steps = JSON.parse(JSON.stringify(steps));
       }
+      v.setUint16(0x20fb3f0, room.id, true);
       before.set(hero.seal(), slotSize);
       expect(Buffer.compare(before, card())).toBe(0);
     }

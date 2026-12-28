@@ -8,7 +8,7 @@ import type { Places, Trip } from "./trip.ts";
 export type PlaceChoice = Extract<NativeChoice, { kind: "nativeItem" | "nativeSpell" }>;
 type Effect =
   | FieldEvent
-  | { kind: "hidden" | "ceiling" }
+  | { kind: "hidden" | "ceiling" | "safePassage" }
   | Extract<NonNullable<Trip["pending"]>, { kind: "travel" | "zoom" }>;
 const refused = (reason: MenuRefusal): Effect[] => [{ kind: "refused", reason }];
 
@@ -38,7 +38,7 @@ export function usePlace(
   stamp: number,
 ): Effect[] {
   if (trip.pending || trip.ladder.active || trip.leader.fall) return refused("busy");
-  const prepared = prepare(hero, field, choice, [54, 82, 84]);
+  const prepared = prepare(hero, field, choice, [54, 82, 84, 85]);
   if (typeof prepared === "string") return refused(prepared);
   const events: FieldEvent[] = [];
   if (prepared.a.effect === 82) {
@@ -55,6 +55,11 @@ export function usePlace(
     const landing = temple(hero) ?? exit;
     prepared.pay(events);
     return [travel(trip, landing), ...events];
+  }
+  if (prepared.a.effect === 85) {
+    trip.steps.protectedMap = trip.place.id;
+    prepared.pay(events);
+    return [{ kind: "safePassage" }, ...events];
   }
   if (!canHide(data.list, trip.place.id)) return refused("noEffect");
   trip.repel = { source: choice.kind === "nativeItem" ? "item" : "skill", since: stamp };

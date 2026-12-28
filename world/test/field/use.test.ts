@@ -38,6 +38,7 @@ function openMenu() {
     _Z19GetCurrentTimestampv(): bigint;
     AddItemToBag_020a095c(party: number, id: number, count: number): number;
     UseFieldAction_ov002_02157d40(menu: number): void;
+    func_0208b494(effects: number): void;
     UpdateTeleportDestinationListWindow_ov002_02165b44(menu: number): void;
     UseFieldItem_ov002_02157634(menu: number): void;
   };
@@ -247,4 +248,34 @@ test.skipIf(!cartridge || !process.env.DQIX_ROM)(
     }
   },
   30000,
+);
+
+test.skipIf(!cartridge || !process.env.DQIX_ROM)(
+  "Safe Passage charges on cast and protects only the current map",
+  () => {
+    const { data, field, baseline, g, card, source, at } = openMenu();
+    for (const mp of [0, 1, 2, 9]) {
+      const c = baseline.copy(),
+        v = c.view,
+        game = c.game as typeof g;
+      v.setUint16(at + 0x1e, mp, true);
+      const before = card(c),
+        hero = Hero.read(before.subarray(slotSize));
+      const trip = arrive(hero, data, area(data, hero.map), initial());
+      const result = usePlace(hero, field, data, trip, { kind: "nativeSpell", member: 0, action: 0xce }, 0);
+      c.memory[source + 0x1c20] = 0;
+      v.setInt32(source + 0x1bb8, 0x11, true);
+      v.setUint16(source + 0x1c26, 0xce, true);
+      game.UseFieldAction_ov002_02157d40(source);
+      // The effect task runs this after closing the menu.
+      const queued = v.getInt32(source + 0x1bbc, true) === 0x2b;
+      if (queued) game.func_0208b494(0x02108f0c);
+      expect(result[0]?.kind === "safePassage").toBe(queued);
+      expect(trip.steps.protectedMap).toBe(
+        v.getInt32(0x02108f0c + 0xb0, true) ? v.getInt32(0x02108f0c + 0xac, true) : null,
+      );
+      before.set(hero.seal(), slotSize);
+      expect(Buffer.compare(before, card(c))).toBe(0);
+    }
+  },
 );
