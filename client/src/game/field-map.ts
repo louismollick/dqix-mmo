@@ -1,4 +1,4 @@
-import { normalize } from "@dqix/rom/contact";
+import { normalize, type Point, Q } from "@dqix/rom/contact";
 import { latin1, type Rom, view } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
 import { PALETTES } from "@dqix/wire/ghost";
@@ -9,9 +9,9 @@ import { bindMaterials, firstEntry } from "./appearance.ts";
 
 // A Level-5 command has two type bits per argument, then aligned words.
 // Read strings from its own pool, never the executable's zone table.
-function commands(
+export function commands(
   bytes: Uint8Array,
-  visit: (op: number, arg: (i: number) => number, text: (i: number) => string) => void,
+  visit: (op: number, arg: (i: number) => number, text: (i: number) => string, count: number) => void,
 ) {
   const d = view(bytes),
     pool = d.getUint32(4, true);
@@ -28,7 +28,7 @@ function commands(
       const start = pool + arg(i);
       return latin1(bytes.subarray(start, bytes.indexOf(0, start)));
     };
-    visit(d.getUint16(at, true), arg, text);
+    visit(d.getUint16(at, true), arg, text, count);
     at = args + 4 * count;
   }
 }
@@ -167,7 +167,42 @@ function tintMesh(bytes: Uint8Array, tint: (word: number) => number) {
   }
 }
 
+function materials(model: Uint8Array, visit: (d: DataView, at: number) => void) {
+  const d = view(model),
+    at = d.getUint32(8, true);
+  dictionary(d, at + 4, (q) => visit(d, at + d.getUint32(q, true)));
+}
+
+// Region bounds are in world units. The following command contains the
+// local view for that region. A map can contain several overlapping views.
+function cameraRegions(file: Uint8Array) {
+  const regions: { inside: (p: Point) => boolean; height: number; distance: number }[] = [];
+  let inside: ((p: Point) => boolean) | undefined;
+  commands(file, (op, arg) => {
+    if (op === 115 && arg(0) === 4) {
+      const x = arg(1) * Q,
+        y = arg(2) * Q,
+        z = arg(3) * Q;
+      const dx = (arg(4) * Q) / 2,
+        dy = (arg(5) * Q) / 2,
+        dz = (arg(6) * Q) / 2;
+      const s = Math.sin(arg(7)),
+        c = Math.cos(arg(7));
+      inside = (p) =>
+        Math.abs(p.y - y) <= dy &&
+        Math.abs((p.x - x) * c - (p.z - z) * s) <= dx &&
+        Math.abs((p.x - x) * s + (p.z - z) * c) <= dz;
+    } else {
+      if (inside && op === 116 && arg(0) === 4 && arg(11) > arg(10))
+        regions.push({ inside, height: Math.trunc(arg(10) * Q), distance: Math.trunc(arg(11) * Q) });
+      inside = undefined;
+    }
+  });
+  return regions;
+}
+
 export class FieldMap {
+  readonly regions: ReturnType<typeof cameraRegions> = [];
   readonly textures: Textures[number][] = [];
   readonly models = new Map<string, Uint8Array>();
   image = 0;
@@ -175,13 +210,18 @@ export class FieldMap {
   readonly light;
   constructor(rom: Rom, map: string, environment: string, time: number) {
     this.light = lighting(rom, environment, time);
-    const files = archive(rom.file(`data/map/${map}.amdj`));
+    const ambient = this.light?.at?.(time)?.ambient;
+    const path = `data/map/${map}`;
+    const files = rom.paths.has(`${path}.amdj`)
+      ? archive(rom.file(`${path}.amdj`))
+      : new Map([...archive(rom.file(`${path}a.amdj`)), ...archive(rom.file(`${path}b.amdj`))]);
     const features = archive(rom.file(`data/map/${map}.ambl`));
     const groups = new Map<string, number>();
     const sets = new Map<string, ReturnType<FieldMap["texture"]>>();
     for (const [key, open] of features) {
       if (key.endsWith(".bmbl")) {
         const file = open();
+        if (file) this.regions.push(...cameraRegions(file));
         if (file)
           commands(file, (op, arg, text) => {
             if (op === 101) groups.set(text(4), arg(0));
@@ -197,12 +237,12 @@ export class FieldMap {
       if (!file) continue;
       const resources = new Map<number, string>();
       const unlit = new Set<number>();
-      const shared: ReturnType<FieldMap["texture"]>[] = [];
+      const shared = Array.from(sets.values());
       const bound = new Map<string, Uint8Array>();
       commands(file, (op, arg, text) => {
         if (op === 112) {
           const set = sets.get(text(0));
-          if (set) shared.push(set);
+          if (set && shared.at(-1) !== set) shared.push(set);
         }
         if (op === 108 && arg(2) & 32) unlit.add(arg(0));
         if (op === 108) resources.set(arg(0), text(1).replace(/\.imd$/i, ""));
@@ -218,11 +258,27 @@ export class FieldMap {
           const sources = data[14] === 2 ? [this.texture(key, data, 20)] : shared;
           for (const set of sources) bindMaterials(model, set.tex, set.image, set.palette, true);
           if (this.light?.tint && !unlit.has(arg(1))) tintMesh(model, this.light.tint);
+          if (ambient !== undefined) materials(model, (d, m) => d.setUint16(m + 6, ambient, true));
           bound.set(key, model);
         }
         this.models.set(`${group}/${arg(0)}`, model);
       });
     }
+  }
+  embedded(key: string, file: Uint8Array) {
+    const cached = this.models.get(key);
+    if (cached) return cached;
+    const entry = firstEntry(file);
+    const model = entry.slice(0, view(entry).getUint32(0, true));
+    const set = this.texture(key, file, 20);
+    bindMaterials(model, set.tex, set.image, set.palette);
+    this.models.set(key, model);
+    return model;
+  }
+  shadow(file: Uint8Array) {
+    const model = this.embedded("shadow", file);
+    materials(model, (d, m) => d.setUint8(m + 14, 21));
+    return model;
   }
   private texture(key: string, data: Uint8Array, offset: number) {
     const tex = data.subarray(view(data).getUint32(offset, true)),

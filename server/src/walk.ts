@@ -314,22 +314,8 @@ export function walking(c: Console, map: string, accepted: number, drawing: Uint
       }
     }
   }
-  // Ladders take control automatically. Leave room for the full lead
-  // even when a held direction carries the Hero straight into a climb.
-  function nearTransition(type: 9 | 10) {
-    if (type === 10 && h(zone + 0x2786) !== h(zone)) return false;
-    const margin = type === 9 ? 7 * STEP : approach;
-    let p = w(zone + 0x6c + 0x3c + 4 * type);
-    for (let i = 0; i < 256 && valid(p, 116); i++, p = w(p + 112)) {
-      if (w(p + 40) & 8 || (type === 10 && h(p + 44) !== h(zone + 0x2784))) continue;
-      if (Math.abs(y - w(p + 12)) > w(p + 24)) continue;
-      const radius = Math.sqrt(w(p + 36) * 4096);
-      if (Math.hypot(x - w(p + 8), z - w(p + 16)) <= radius + margin) return true;
-    }
-    return false;
-  }
   return {
-    ...((nearbyMonster || nearTransition(9) || nearTransition(10)) && { paused: true }),
+    ...((nearbyMonster || nearTransition(c, x, y, z)) && { paused: true }),
     ...(prompt && { prompt }),
     camera: w(camera + 112),
     pieces,
@@ -348,4 +334,24 @@ export function walking(c: Console, map: string, accepted: number, drawing: Uint
       accepted,
     ],
   };
+}
+
+export function nearTransition(c: Console, x: number, y: number, z: number) {
+  const w = (p: number) => c.view.getInt32(p, true),
+    h = (p: number) => c.view.getInt16(p, true);
+  // Ladders take control automatically. Leave room for the full lead
+  // even when a held direction carries the Hero straight into a climb.
+  function near(type: 9 | 10) {
+    if (type === 10 && h(zone + 0x2786) !== h(zone)) return false;
+    const margin = type === 9 ? 7 * STEP : approach;
+    let p = w(zone + 0x6c + 0x3c + 4 * type);
+    for (let i = 0; i < 256 && valid(p, 116); i++, p = w(p + 112)) {
+      if (w(p + 40) & 8 || (type === 10 && h(p + 44) !== h(zone + 0x2784))) continue;
+      if (Math.abs(y - w(p + 12)) > w(p + 24)) continue;
+      const radius = Math.sqrt(w(p + 36) * 4096);
+      if (Math.hypot(x - w(p + 8), z - w(p + 16)) <= radius + margin) return true;
+    }
+    return false;
+  }
+  return near(9) || near(10);
 }

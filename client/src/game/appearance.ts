@@ -267,7 +267,10 @@ function fieldMotion(
   weapon: string,
   action: string,
 ) {
-  const file = archive(`${gender}p02${weapon}n.chr`) ?? archive(`${gender}p0200n.chr`);
+  const pack = action === "stand" || action === "run" ? "n" : "ne";
+  // Secondary actions use a shared rig for both body types.
+  const variant = pack === "ne" ? "m" : gender;
+  const file = archive(`${variant}p02${weapon}${pack}.chr`) ?? archive(`${variant}p0200${pack}.chr`);
   if (!file) return;
   for (const entry of unfold(file)) {
     const bytes = entry()[0];

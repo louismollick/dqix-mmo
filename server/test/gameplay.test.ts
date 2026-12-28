@@ -289,7 +289,7 @@ postgame(
       const floor = field?.place.floor;
       if (!floor) throw Error("Missing generated floor");
       const bits = new Uint8Array(32);
-      for (const i of floor.revealed) bits[i >> 3] = (bits[i >> 3] ?? 0) | (1 << (i & 7));
+      for (const { index: i } of floor.revealed) bits[i >> 3] = (bits[i >> 3] ?? 0) | (1 << (i & 7));
       expect(bits).toEqual(explored());
       expect(floor.cells.length).toBeGreaterThan(0);
       expect(floor.cells.length).toBeLessThanOrEqual(floor.environment === 5 ? 54 : 20);

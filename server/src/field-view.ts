@@ -1,5 +1,5 @@
 import { latin1 } from "@dqix/rom/rom";
-import type { Blocker } from "@dqix/rom/walk";
+import { type Blocker, STEP } from "@dqix/rom/walk";
 import type { Look } from "@dqix/wire/appearance";
 import type { Field, FieldActor, Placement } from "@dqix/wire/field";
 import { slots } from "@dqix/wire/menu";
@@ -7,12 +7,60 @@ import { slots as indices, lookOf } from "./appearance.ts";
 import type { Console } from "./console.ts";
 import { nearestBy } from "./ghost.ts";
 import { heroSlot, readVitals } from "./vitals.ts";
-import { contactPieces } from "./walk.ts";
+import { contactPieces, nearTransition } from "./walk.ts";
 
 const zone = 0x020fb3f0,
   state = 0x020f33d8,
   order = 0x020f8af5;
 const valid = (at: number, n: number) => at >= 0x02000000 && at + n <= 0x02400000;
+
+function partyActor(c: Console, tick: number, id: number, slot: number, n: number): FieldActor | undefined {
+  const { view } = c;
+  const w = (p: number) => view.getInt32(p, true),
+    h = (p: number) => view.getInt16(p, true),
+    b = (p: number) => view.getUint8(p);
+  const p = w(state + 8 + 4 * n);
+  if (
+    !valid(p, 0x1cf) ||
+    !w(p + 8) ||
+    w(p + 108) & 0x201 ||
+    ((h(p + 64) >> 3) & 31) * ((h(p + 64) >> 8) & 31) < 31 ||
+    b(p + 0x1ce) & 4 ||
+    view.getUint16(p + 6, true) !== id
+  )
+    return;
+  const member = w(p + 0x150);
+  if (!valid(member, 0x56b)) return;
+  const worn: Look["worn"] = {};
+  for (const k of slots) {
+    const item = h(member + 0x488 + 2 * indices[k]);
+    if (item >= 0) worn[k] = item;
+  }
+  const move = b(p + 24);
+  const phase = (["enter", "loop", "exit"] as const)[move - 3];
+  const kind = move === 0 ? "idle" : move === 1 ? "run" : move === 2 ? "walk" : phase ? "climb" : "script";
+  // Recover the origin of the current action for an observer joining in
+  // progress. Time is in field steps, including the fractional first step.
+  const action = w(p + 20);
+  const rate = valid(action, 28) ? w(action + 24) : 0;
+  const step = Math.round((w(state + 0x3c0) * rate) / 4096);
+  return {
+    id: `party/${n}`,
+    x: w(p + 68),
+    y: w(p + 72),
+    z: w(p + 76),
+    yaw: w(p + 84),
+    height: w(p + 104),
+    body: { kind: n === slot ? "hero" : "companion", look: { ...lookOf(c, member), worn } },
+    activity: {
+      kind,
+      ...(phase && { phase }),
+      rate,
+      start: step > 0 ? tick - w(p + 28) / step : tick,
+      speed: h(p + 178),
+    },
+  };
+}
 
 // Read only the active viewer's zone and roster after a committed field step.
 // A missing or partially loaded object cannot disclose its previous occupant.
@@ -46,36 +94,8 @@ export function readField(c: Console, tick: number, accepted: number): Field | u
   for (let i = 0; i < Math.min(4, b(order + 4)); i++) {
     const n = b(order + i);
     if (n >= 4) continue;
-    const p = w(state + 8 + 4 * n);
-    if (
-      !valid(p, 0x1cf) ||
-      !w(p + 8) ||
-      w(p + 108) & 0x201 ||
-      b(p + 0x1ce) & 4 ||
-      view.getUint16(p + 6, true) !== id
-    )
-      continue;
-    const member = w(p + 0x150);
-    if (!valid(member, 0x56b)) continue;
-    const worn: Look["worn"] = {};
-    for (const k of slots) {
-      const item = h(member + 0x488 + 2 * indices[k]);
-      if (item >= 0) worn[k] = item;
-    }
-    const kind = b(p + 24) === 0 ? "idle" : b(p + 24) === 1 ? "run" : "script";
-    // Recover the origin of the current action for an observer joining in
-    // progress. Time is in field steps, including the fractional first step.
-    const action = w(p + 20);
-    const rate = valid(action, 28) ? w(action + 24) : 0;
-    const step = Math.round((w(state + 0x3c0) * rate) / 4096);
-    actors.push({
-      id: `party/${n}`,
-      ...point(p + 68),
-      yaw: w(p + 84),
-      height: w(p + 104),
-      body: { kind: n === slot ? "hero" : "companion", look: { ...lookOf(c, member), worn } },
-      activity: { kind, start: step > 0 ? tick - w(p + 28) / step : tick, speed: h(p + 178) },
-    });
+    const actor = partyActor(c, tick, id, slot, n);
+    if (actor) actors.push(actor);
   }
   if (!actors.some((a) => a.id === leader)) return;
   const props: Placement[] = [];
@@ -89,6 +109,8 @@ export function readField(c: Console, tick: number, accepted: number): Field | u
     const tiles = w(zone + 0x420),
       floorMap = zone + 0x25b4;
     if (level < 1 || level > 16 || !valid(tiles, 256 * 72) || environment < 1 || environment > 5) return;
+    const adjacency = w(floorMap + 4);
+    if (!valid(adjacency, 256)) return;
     const mask = state + 0x6fcc + 32 * (level - 1);
     floor = { level, environment, cells: [], revealed: [], stairs: [] };
     // The local view includes walls around the leader. The minimap has a
@@ -98,7 +120,19 @@ export function readField(c: Console, tick: number, accepted: number): Field | u
       radius = environment === 5 ? 4 : 2;
     for (let i = 0; i < 256; i++) {
       const revealed = !!(b(mask + (i >> 3)) & (1 << (i & 7)));
-      if (revealed) floor.revealed.push(i);
+      if (revealed) {
+        // Resolve only the explored cell's shape. The adjacency graph and
+        // every unseen branch stay with the owner on the server.
+        let variant = 0;
+        for (let j = 0; j < 47; j++) {
+          const row = 0x020e7090 + 2 * j;
+          if (b(row) === b(adjacency + i)) {
+            variant = b(row + 1);
+            break;
+          }
+        }
+        floor.revealed.push({ index: i, variant });
+      }
       if (Math.abs((i & 15) - col) > radius || i >> 4 < row - radius || i >> 4 > row + 1) continue;
       nearby.add(i);
       const tile = tiles + i * 72,
@@ -182,10 +216,92 @@ export function readField(c: Console, tick: number, accepted: number): Field | u
       radius,
     });
   }
+  for (let i = 0; i < b(zone + 0x476); i++) {
+    const p = w(zone + 0x478) + 0x368 * i;
+    if (!valid(p, 48) || b(p + 2) || (floor && !local(p + 36))) continue;
+    const at = point(p + 36);
+    if (
+      Math.hypot(at.x - w(hero + 68), at.z - w(hero + 76)) <= 4096 + 10 * STEP &&
+      Math.abs(at.y - w(hero + 72)) < 8192
+    )
+      blockers.push({ ...at, pot: true });
+  }
+  let encounter = false;
+  const active = w(resources + 0x36f8);
+  if (valid(active, 4) && view.getUint16(active, true) === id) {
+    const first = 0x70 + 12 * (h(active + 2) & 3);
+    const candidates: FieldActor[] = [];
+    for (let i = first; i < first + 12; i++) {
+      const p = w(state + 8 + 4 * i);
+      if (
+        !valid(p, 0x188) ||
+        !w(p + 8) ||
+        h(p + 2) < 0 ||
+        b(p + 190) === 2 ||
+        w(p + 108) & 1 ||
+        view.getUint16(p + 6, true) !== id ||
+        (floor && !local(p + 68))
+      )
+        continue;
+      const pos = point(p + 68),
+        action = w(p + 20),
+        rate = valid(action, 28) ? w(action + 24) : 0;
+      const step = Math.round((w(state + 0x3c0) * rate) / 4096);
+      const move = b(p + 24);
+      candidates.push({
+        ...pos,
+        id: `monster/${i}`,
+        yaw: w(p + 84),
+        height: w(p + 104),
+        body: { kind: "monster", species: h(p + 2), scale: h(p + 92) },
+        activity: {
+          kind: move === 0 ? "idle" : move === 1 ? "run" : "script",
+          rate,
+          speed: h(p + 178),
+          start: step > 0 ? tick - w(p + 28) / step : tick,
+        },
+      });
+      if (w(hero + 72) + w(hero + 104) < pos.y || pos.y + w(p + 104) < w(hero + 72)) continue;
+      const flags = b(p + 0x17d),
+        data = w(p + 0x184);
+      const radius = (w(hero + 100) >> 1) + (valid(data, 10) ? h(data + 8) >> 1 : 2048);
+      const distance = Math.hypot(pos.x - w(hero + 68), pos.z - w(hero + 76));
+      if (flags & 6) blockers.push({ ...pos, boss: radius });
+      else if (!(flags & 1) && distance <= radius + 4 * STEP) encounter = true;
+    }
+    const distance = (a: FieldActor) =>
+      Math.hypot(a.x - w(hero + 68), a.y - w(hero + 72), a.z - w(hero + 76));
+    const limit =
+      7 -
+      Array.from({ length: 4 }, (_, i) => w(state + 8 + 4 * i)).filter(
+        (p) => valid(p, 8) && view.getUint16(p + 6, true) === id,
+      ).length;
+    actors.push(
+      ...candidates
+        .reverse()
+        .sort((a, b) => distance(a) - distance(b))
+        .slice(0, limit),
+    );
+  }
+  const boat = w(state + 0x32c);
+  const ship =
+    valid(boat, 112) && w(boat + 8) && !(w(boat + 108) & 1)
+      ? { ...point(boat + 68), yaw: w(boat + 84), scale: h(boat + 92), aboard: id === 10000 }
+      : undefined;
   const kind = b(resources + 0x36b4),
     target = h(resources + 0x36b6);
-  const anchor = kind === 0 ? `npc/${target}` : [9, 10, 13].includes(kind) ? `party/${target}` : leader;
-  let pieces = c.game.party_field_ready() ? contactPieces(c, map) : undefined;
+  const anchor =
+    kind === 0
+      ? `npc/${target}`
+      : kind === 9
+        ? `monster/${target}`
+        : [10, 13].includes(kind)
+          ? `party/${target}`
+          : leader;
+  let pieces =
+    c.game.party_field_ready() && h(hero + 180) === 393 && h(hero + 182) === 40
+      ? contactPieces(c, map)
+      : undefined;
   if (floor && pieces) {
     const stairs = floor.stairs.some((s) => s.up);
     pieces = pieces.filter((p) => (p[8] === 256 ? stairs : p[8] !== undefined && nearby.has(p[8])));
@@ -199,13 +315,33 @@ export function readField(c: Console, tick: number, accepted: number): Field | u
   };
   return {
     tick,
-    place: { id, map, time: view.getFloat32(state + 0x3cc, true), props, chests, ...(floor && { floor }) },
+    place: {
+      id,
+      map,
+      minimap: text(zone + 0x26, 8),
+      time: view.getFloat32(state + 0x3cc, true),
+      props,
+      chests,
+      ...(floor && { floor }),
+    },
     actors,
+    ...(ship && { ship }),
     leader,
     steering: w(camera + 112),
     ...(b(resources + 0x36b5) !== 18 &&
-      actors.some((a) => a.id === anchor) && { prompt: { kind, target: anchor } }),
-    ...(pieces?.length && { contacts: { pieces, pose, blockers, accepted, step: c.fieldStep } }),
+      actors.some((a) => a.id === anchor) && {
+        prompt: { kind, icon: b(resources + 0x36b5), target: anchor },
+      }),
+    ...(pieces?.length && {
+      contacts: {
+        pieces,
+        pose,
+        blockers,
+        accepted,
+        step: c.fieldStep,
+        paused: encounter || !!ship?.aboard || nearTransition(c, pose.x, pose.y, pose.z),
+      },
+    }),
   };
 }
 
@@ -224,8 +360,9 @@ export function fieldGhosts(
   if (!origin || !eligible(viewer)) return ghosts;
   for (const { console: c, hero } of others) {
     if (c === viewer || c.view.getUint16(zone, true) !== field.place.id || !eligible(c)) continue;
-    const remote = readField(c, field.tick, 0);
-    const actor = remote?.actors.find((a) => a.id === remote.leader);
+    const slot = heroSlot(c.view);
+    if (slot >= 4 || c.memory[zone + 0x424]) continue;
+    const actor = partyActor(c, field.tick, field.place.id, slot, slot);
     if (actor?.body.kind === "hero")
       ghosts.push({ ...actor, id: `ghost/${hero}`, body: { kind: "ghost", look: actor.body.look } });
   }

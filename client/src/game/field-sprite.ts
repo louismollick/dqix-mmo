@@ -63,5 +63,5 @@ export function fieldSprite(bytes: Uint8Array) {
     }
     return frames[anim.index[i] ?? 0];
   }
-  return { format, palette, pose };
+  return { format, palette, pose, frames };
 }

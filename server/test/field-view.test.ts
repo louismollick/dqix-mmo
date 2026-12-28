@@ -11,7 +11,7 @@ import { Decoder, type DisplayGhost, Encoder } from "@dqix/wire/stream";
 import { textureBytes } from "@dqix/wire/textures";
 import { FieldView } from "../../client/src/game/field-view.ts";
 import { BUTTONS, Console, loadProgram } from "../src/console.ts";
-import { readField } from "../src/field-view.ts";
+import { fieldGhosts, readField } from "../src/field-view.ts";
 import { shownBy } from "../src/picture.ts";
 import { meshes } from "./drawn-meshes.ts";
 
@@ -91,4 +91,38 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE || !DQIX_PARTY_SAVES)(
     }
   },
   30000,
+);
+
+test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
+  "a field keeps nineteen public Heroes and replaces just the departing slot",
+  () => {
+    const program = loadProgram(DQIX_ROM);
+    function arrive() {
+      const c = new Console(program, {
+        bootTime: 1760000000,
+        save: readFileSync(join(DQIX_PARTY_SAVES, "t0.sav")),
+      });
+      for (let i = 0; i < 2400 && !c.game.party_ready(0); i++)
+        c.frame({ buttons: i % 24 < 4 ? BUTTONS.a : 0 });
+      for (let i = 0; i < 60; i++) c.frame({ buttons: 0 });
+      return c;
+    }
+    const viewer = arrive(),
+      other = arrive();
+    const state = readField(viewer, 60, 0);
+    if (!state) throw Error("Missing town");
+    // All candidates wear the same clothes. Identity must survive assigning
+    // textures and replacing a single departed neighbour.
+    const candidates = Array.from({ length: 21 }, (_, i) => ({ console: other, hero: String(i) }));
+    const first = fieldGhosts(viewer, state, candidates);
+    const ids = first.map((a) => a.id);
+    expect(ids).toHaveLength(19);
+    const second = fieldGhosts(viewer, state, candidates.filter((a) => a.hero !== "7").reverse(), ids);
+    expect(second.map((a) => a.id)).toEqual(ids.with(7, "ghost/20"));
+    const scene = new FieldView(program.rom).render({ ...state, actors: [...state.actors, ...second] });
+    for (const a of second) expect(scene.roots.has(a.id)).toBe(true);
+    other.memory[0x02109da4] = 0;
+    expect(fieldGhosts(viewer, state, candidates)).toEqual([]);
+  },
+  15000,
 );

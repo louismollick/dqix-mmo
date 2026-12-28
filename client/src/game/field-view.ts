@@ -1,29 +1,39 @@
 import { mul, normalize, type Point, Q } from "@dqix/rom/contact";
 import { type Rom, view } from "@dqix/rom/rom";
-import { MODEL_CONFIG, NPC_PIECE } from "@dqix/wire/commands";
+import { unfold } from "@dqix/rom/unfold";
+import { MODEL_CONFIG, NPC_PIECE, SPRITE } from "@dqix/wire/commands";
 import type { Field, FieldActor } from "@dqix/wire/field";
 import { PALETTES } from "@dqix/wire/ghost";
 import { MODEL } from "@dqix/wire/model";
 import type { ModelDraw } from "@dqix/wire/model/drawing";
-import type { DisplayGhost } from "@dqix/wire/stream";
+import type { DisplayGhost, Walk } from "@dqix/wire/stream";
 import type { Memory } from "../render/memory.ts";
 import { Appearances, type Rig } from "./appearance.ts";
+import { head } from "./field.ts";
 import { daylight, FieldMap, mapDirectory, placeNames } from "./field-map.ts";
+import { FieldModels } from "./field-model.ts";
 import { fieldSprite } from "./field-sprite.ts";
+import { Minimap } from "./minimap.ts";
 
 function turn(yaw: number) {
   const angle = (((Math.trunc((yaw << 16) / 0x6488) & 65535) >> 4) * Math.PI) / 2048;
   return { c: Math.round(Math.cos(angle) * Q), s: Math.round(Math.sin(angle) * Q) };
 }
 const dot = (a: Point, b: Point) => Math.round((a.x * b.x + a.y * b.y + a.z * b.z) / Q);
-function camera(leader: FieldActor, steering: number, orbit: number) {
-  const height = orbit === 0 ? 0x7999 : orbit === 1 ? 0x6000 : orbit === 2 ? 0x8b33 : 0xc666;
-  const distance = orbit === 0 ? 0xe000 : orbit === 1 ? 0xb000 : 0xe666;
+function camera(leader: FieldActor, steering: number, orbit: number, map: FieldMap) {
+  const region = map.regions.find((r) => r.inside(leader));
+  const height =
+    region?.height ?? (orbit === 0 ? 0x7999 : orbit === 1 ? 0x6000 : orbit === 2 ? 0x8b33 : 0xc666);
+  const distance = region?.distance ?? (orbit === 0 ? 0xe000 : orbit === 1 ? 0xb000 : 0xe666);
   const radius = Math.round(Math.sqrt((mul(distance, distance) - mul(height, height)) * Q));
   const { s, c } = turn(steering);
   const dx = mul(s, radius),
     dz = mul(c, radius);
-  const eye = { x: leader.x + dx, y: leader.y + height + (leader.height >> 1), z: leader.z + dz };
+  const eye = {
+    x: leader.x + dx,
+    y: leader.y + height + (orbit >= 2 ? Q / 2 : leader.height >> 1),
+    z: leader.z + dz,
+  };
   const front = normalize(dx, height, dz),
     right = normalize(front.z, 0, -front.x);
   const up = {
@@ -33,12 +43,12 @@ function camera(leader: FieldActor, steering: number, orbit: number) {
   };
   const config = [
     MODEL_CONFIG,
-    11584,
+    orbit >= 2 ? 6654 : 11584,
     0,
     0,
     0,
     0,
-    15444,
+    orbit >= 2 ? 8872 : 15444,
     0,
     0,
     0,
@@ -77,6 +87,8 @@ function camera(leader: FieldActor, steering: number, orbit: number) {
 const unit = { x: Q, y: Q, z: Q };
 
 export class FieldView {
+  readonly #icons;
+  readonly #minimap;
   readonly #places;
   readonly #names;
   readonly #weapons;
@@ -84,12 +96,15 @@ export class FieldView {
   readonly #sprites = new Map<string, ReturnType<typeof fieldSprite>>();
   readonly #rigs = new Map<string, Rig>();
   #map?: FieldMap;
+  #models?: FieldModels;
   #name = "";
   constructor(
     private rom: Rom,
     language = 1,
   ) {
+    this.#icons = unfold(rom.file("data/bin/icon.nsarc"));
     this.#names = placeNames(rom, language);
+    this.#minimap = new Minimap(rom);
     this.#places = mapDirectory(rom);
     this.#weapons = view(rom.file("data/bin/wpnpos.bin"));
     this.#looks = new Appearances(rom, true);
@@ -98,7 +113,13 @@ export class FieldView {
     field: Field,
     memory?: Memory,
     previous?: Field,
-  ): DisplayGhost & { roots: Map<string, number>; hero: [number, number]; name: string } {
+  ): DisplayGhost & {
+    roots: Map<string, number>;
+    hero: [number, number];
+    name: string;
+    minimap: ReturnType<Minimap["show"]>;
+    walk: Walk | undefined;
+  } {
     const { actors, place, steering, tick } = field;
     const leader = actors.find((a) => a.id === field.leader);
     if (!leader) throw Error("Missing field leader");
@@ -107,12 +128,13 @@ export class FieldView {
     const { floor } = place;
     const source = floor
       ? `Z0${floor.environment}M01`
-      : this.rom.paths.has(`data/map/${zone.map}.amdj`)
+      : this.rom.paths.has(`data/map/${zone.map}.ambl`)
         ? zone.map
         : zone.environment.slice(0, -2);
     const name = source + daylight(place.time);
     if (!this.#map || this.#name !== name) {
       this.#map = new FieldMap(this.rom, source, floor ? `${source}00` : zone.environment, place.time);
+      this.#models = new FieldModels(this.rom, this.#map);
       this.#name = name;
       this.#rigs.clear();
       this.#sprites.clear();
@@ -126,7 +148,7 @@ export class FieldView {
         : undefined;
     const focus =
       last && Math.hypot(last.x - leader.x, last.y - leader.y, last.z - leader.z) < Q ? last : leader;
-    const { config, right, up, front } = camera(focus, steering, zone.orbit);
+    const { config, right, up, front } = camera(focus, steering, zone.orbit, map);
     const lighting = map.light?.at?.(place.time);
     if (memory) {
       memory.write(0x04000304, Uint8Array.of(2, 0x82));
@@ -152,6 +174,20 @@ export class FieldView {
     const words: number[] = [],
       models = new Map<number, ModelDraw>(),
       roots = new Map<string, number>();
+    const icon = (i: number) => {
+      const file = this.#icons[i]?.()[0];
+      if (!file) throw Error("Missing field icon");
+      return file;
+    };
+    const shadow = map.models.get("shadow") ?? map.shadow(icon(23));
+    if (place.chests.length)
+      for (const i of [27, 28, 29, 30]) if (!map.models.has(`chest${i}`)) map.embedded(`chest${i}`, icon(i));
+    const ship = field.ship && this.#models?.object("s201");
+    const creatures = actors.flatMap((a) => {
+      if (a.body.kind !== "monster") return [];
+      const model = this.#models?.monster(a.body.species);
+      return model ? [{ a, model, scale: a.body.scale }] : [];
+    });
     const textures = map.textures.slice();
     let image = map.image,
       palette = map.palette;
@@ -179,7 +215,14 @@ export class FieldView {
       );
     };
     let id = 0;
-    function draw(data: Uint8Array | undefined, flags: number, hook: number, motion?: Uint8Array, time = 0) {
+    function draw(
+      data: Uint8Array | undefined,
+      flags: number,
+      hook: number,
+      motion?: Uint8Array,
+      time = 0,
+      single = false,
+    ) {
       if (!data) return;
       const at = words.length,
         resources = new Map([[1, data]]);
@@ -192,7 +235,7 @@ export class FieldView {
           flags,
           hook,
           refresh: true,
-          single: undefined,
+          single: single ? { material: 0, mesh: 0 } : undefined,
           upright: [right.y, up.y, front.y],
           joints: {
             model: 1,
@@ -212,6 +255,21 @@ export class FieldView {
           end: at + 2,
         },
       });
+    }
+    function shade(a: Point, size: number) {
+      root({ ...a, y: a.y + 102 }, 0, { x: size, y: size, z: size });
+      draw(shadow, 0, 0, undefined, 0, true);
+    }
+    for (const chest of place.chests) {
+      const base = chest.blue ? 29 : 27;
+      roots.set(`chest/${chest.id}`, words.length);
+      root(chest, chest.yaw);
+      draw(map.models.get(`chest${base}`), 0, 0, undefined, 0, true);
+      const { s, c } = turn(chest.yaw);
+      const lid = turn(chest.lid);
+      root({ x: chest.x - mul(s, 1388), y: chest.y + 1675, z: chest.z - mul(c, 1388) }, chest.yaw);
+      words.push(0x91a, Q, 0, 0, 0, lid.c, lid.s, 0, -lid.s, lid.c);
+      draw(map.models.get(`chest${base + 1}`), 0, 0, undefined, 0, true);
     }
     if (floor) {
       for (const stair of floor.stairs) {
@@ -304,16 +362,54 @@ export class FieldView {
       }
       palette += sprite.palette.length;
       words.push(0x112, 1);
+      shade(a, Q);
     }
     const hero: [number, number] = [0, 0];
+    const elapsed = (a: FieldActor, motion: Uint8Array) => {
+      const period = (view(motion).getUint16(4, true) - 1) * Q;
+      const step = mul(7951, a.activity.rate ?? 409);
+      return period > 0 ? Math.round((tick - a.activity.start) * step) % period : 0;
+    };
+    for (const { a, model, scale } of creatures) {
+      roots.set(a.id, words.length);
+      root(a, a.yaw, { x: scale, y: scale, z: scale });
+      const motion = model.motions.get(
+        a.activity.kind === "run" ? "run" : a.activity.kind === "script" ? "appear" : "stand",
+      );
+      words.push(0x113, 0);
+      draw(model.body, 0, 0, motion, motion ? elapsed(a, motion) : 0);
+      shade(a, scale * 15);
+    }
+    if (field.ship && ship) {
+      const { scale, yaw } = field.ship;
+      if (field.ship.aboard) {
+        hero[0] = words.length;
+        roots.set(leader.id, words.length);
+      }
+      root(field.ship, yaw, { x: scale, y: scale, z: scale });
+      words.push(0x113, 0);
+      draw(ship.body, 0, 0);
+      if (field.ship.aboard) hero[1] = words.length;
+    }
     for (const a of actors) {
-      if (!("look" in a.body)) continue;
-      const { look } = a.body,
-        run = a.activity.kind === "run";
-      const key = JSON.stringify([look, run, image, palette]);
+      if (!("look" in a.body) || field.ship?.aboard) continue;
+      const { look } = a.body;
+      const action =
+        a.activity.kind === "climb"
+          ? a.activity.phase === "enter"
+            ? "hasigo_in"
+            : a.activity.phase === "exit"
+              ? "hasigo_out"
+              : "hasigo_loop"
+          : a.activity.kind === "run"
+            ? "run"
+            : a.activity.kind === "walk"
+              ? "walk"
+              : "stand";
+      const key = JSON.stringify([look, action, image, palette]);
       let rig = this.#rigs.get(key);
       if (!rig) {
-        rig = this.#looks.resolve(look, run ? "run" : "stand", image, palette);
+        rig = this.#looks.resolve(look, action, image, palette);
         if (this.#rigs.size >= 32) this.#rigs.clear();
         this.#rigs.set(key, rig);
       }
@@ -323,8 +419,7 @@ export class FieldView {
         else image = t.end;
       }
       const { parts, slots, motion, width, height } = rig;
-      const period = (view(motion).getUint16(4, true) - 1) * Q;
-      const time = Math.round((tick - a.activity.start) * mul(7951, run ? 1638 : 409)) % period;
+      const time = elapsed(a, motion);
       const scale = {
         x: Math.trunc(width * 0.065),
         y: Math.trunc(height * 0.065),
@@ -372,7 +467,117 @@ export class FieldView {
         root(a, a.yaw, scale);
         draw(parts.legs, 0, 0, motion, time);
       }
+      if (a.activity.kind !== "climb") shade(a, 3686);
       if (a === leader) hero[1] = words.length;
+    }
+    // Switch to the orthographic field overlay. Sprite offsets stay local,
+    // so the walking preview can reproject a prompt as its target moves.
+    words.push(
+      0x110,
+      2,
+      0xc17,
+      Q,
+      0,
+      0,
+      0,
+      Q,
+      0,
+      0,
+      0,
+      Q,
+      0,
+      0,
+      0,
+      0x110,
+      0,
+      0x1016,
+      32768,
+      0,
+      0,
+      0,
+      0,
+      -43691,
+      0,
+      0,
+      0,
+      0,
+      -Q,
+      0,
+      -4194304,
+      4194304,
+      0,
+      4194304,
+      0x110,
+      2,
+    );
+    const overlay = (index: number, x: number, y: number, z: number) => {
+      const key = `icon/${index}`;
+      let sprite = this.#sprites.get(key);
+      if (!sprite) {
+        sprite = fieldSprite(icon(index));
+        this.#sprites.set(key, sprite);
+      }
+      const frame = sprite.frames[0];
+      if (!frame) return;
+      words.push(0x11, 0x31c, Math.round(x) * Q, Math.round(y) * Q, z, 0x31b, Q, -Q, Q);
+      add(PALETTES + palette, sprite.palette, key);
+      for (const p of frame.pieces) {
+        add(image, p.pixels, `${key}/${p.pixels.byteOffset}`);
+        words.push(
+          SPRITE,
+          image,
+          palette,
+          p.w | (p.h << 4) | (p.x << 16) | ((frame.height - p.y - (8 << p.h)) << 24),
+          sprite.format | 65536,
+          0,
+          31,
+          32767,
+        );
+        image += p.pixels.length;
+      }
+      palette += sprite.palette.length;
+      words.push(0x112, 1);
+    };
+    if (field.contacts) overlay(45, 212, 40, -Q);
+    const minimap = this.#minimap.show(place, leader);
+    const contact = field.contacts;
+    let walk: Walk | undefined;
+    if (contact) {
+      const { pose, step, accepted, blockers, pieces, paused } = contact;
+      walk = {
+        blockers,
+        pieces,
+        camera: steering,
+        scale: minimap?.scale ?? 0,
+        companions: actors.flatMap((a) => {
+          const at = roots.get(a.id);
+          return a.body.kind === "companion" && at !== undefined ? [at] : [];
+        }),
+        pose: [
+          pose.x,
+          pose.y,
+          pose.z,
+          pose.yaw,
+          pose.target,
+          pose.speed,
+          Number(pose.moving),
+          Number(step),
+          accepted,
+        ],
+        ...(paused && { paused: true }),
+      };
+    }
+    const prompt = field.prompt;
+    if (prompt) {
+      const target = actors.find((a) => a.id === prompt.target),
+        body = roots.get(prompt.target);
+      if (target && body !== undefined) {
+        const top = prompt.kind === 10 || prompt.kind === 13 ? 0x1800 : target.height;
+        const height = target.y + top - (words[body + 49] ?? 0);
+        const point = head(words, hero[0], body, height);
+        if (point && walk) walk.prompt = { body, height, sprite: words.length + 1 };
+        if (point) overlay(prompt.icon === 2 ? 18 : prompt.icon === 3 ? 22 : 21, point.x - 12, point.y, 0);
+      }
     }
     if (image > PALETTES || palette > 0x20000) throw Error("Field texture memory exhausted");
     textures.sort((a, b) => a.start - b.start);
@@ -383,6 +588,8 @@ export class FieldView {
       textures,
       roots,
       hero,
+      walk,
+      minimap,
       name: this.#names.get(place.id) ?? "",
     };
   }
