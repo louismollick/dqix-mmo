@@ -1,4 +1,4 @@
-import { add, angle, div, type Point, Q, scale, sub } from "@dqix/rom/contact";
+import { add, atan2, div, type Point, Q, scale, sub } from "@dqix/rom/contact";
 import { draw, type LootRandom } from "./loot.ts";
 import { reduce, rotate } from "./map.ts";
 import type { Placement, roster } from "./people.ts";
@@ -92,7 +92,7 @@ export function idle(a: Person, local: Local, r: LootRandom, ms: number, ticks: 
         a.target = { ...target };
         if (!(a.flags & 4)) {
           const facing = scale(delta, div(Q, d));
-          const yaw = angle(facing.x, facing.z);
+          const yaw = atan2(facing.x, facing.z);
           a.facing = model(local) ? reduce(yaw) : yaw & ~255;
         }
       }

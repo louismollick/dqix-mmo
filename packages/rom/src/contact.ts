@@ -18,11 +18,15 @@ const cross = (a: Point, b: Point) => ({
 });
 export function normalize(x: number, y: number, z: number) {
   const squared = x * x + y * y + z * z;
-  const k = squared ? (Math.floor(Math.sqrt(4 * squared)) * 2048) / squared : 0;
+  // Nitro rounds down the reciprocal before multiplying by twice the length.
+  const k = squared ? (Math.floor(2 ** 56 / squared) * Math.floor(Math.sqrt(4 * squared))) / 2 ** 45 : 0;
   return { x: Math.round(x * k), y: Math.round(y * k), z: Math.round(z * k) };
 }
 export function angle(dx: number, dz: number) {
   const { x, z } = normalize(dx, 0, dz);
+  return atan2(x, z);
+}
+export function atan2(x: number, z: number) {
   const ax = Math.abs(x),
     az = Math.abs(z);
   if (!ax && !az) return 0;
