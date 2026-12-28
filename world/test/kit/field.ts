@@ -18,6 +18,9 @@ c.frame({ buttons: 0, menu: "open" });
 for (let i = 0; i < 120 && !c.fieldMenu?.ready; i++) c.frame({ buttons: 0 });
 assert(c.fieldMenu?.ready);
 const g = c.game as typeof c.game & {
+  ReadLevelEntries_02082490(out: number, file: number, size: number, level: number, xp: number): number;
+  SetLevelStats_02083cbc(at: number, row: number, resistance: number): void;
+  AddEquipmentToBag_0207c378(bag: number, id: number, count: number, category: number): number;
   AddItemToBag_020a095c(bag: number, id: number, count: number): number;
 };
 const card = () => {
@@ -129,8 +132,32 @@ for (const a of field.actions.values()) {
       casts++;
     }
 }
+for (const item of rules.items.values()) {
+  if (!item.gear || !(item.flags & (1 << 18))) continue;
+  c.memory.set(baseline, 0x02000000);
+  c.view.setUint32(at + 0x950, 0, true);
+  c.view.setUint16(at + 0x16c, 1, true);
+  const level = p.rom.file("data/prm/level0.bin");
+  c.memory.set(level, 0x810000);
+  g.ReadLevelEntries_02082490(0x812000, 0x810000, level.length, 1, 0);
+  g.SetLevelStats_02083cbc(at, 0x812000, 0x812000 + 60);
+  c.memory.fill(255, at + 0x8ec, at + 0x919);
+  c.view.setUint16(at + 0x1e, 30, true);
+  g.AddEquipmentToBag_0207c378(party + 0x1d4, item.id, 1, item.category);
+  assert.equal(g.field_equip(0, item.gear.slot, item.category, item.id), 1);
+  c.view.setUint32(at + 0x18, 4, true);
+  const start = card(),
+    h = Hero.read(start.subarray(slotSize)),
+    r = random();
+  const events = fieldUse(h, field, r, { kind: "cast", member: 0, action: 0xd1, target: 0 });
+  assert.equal(events[0]?.kind, "cured");
+  assert.equal(g.field_use(0, 0, 0xd1, -1), 1);
+  assert.deepEqual(r, random());
+  check(start, h, "curse");
+  casts++;
+}
 for (const id of [0x26, 0x27])
-  for (let n = 0; n < 24; n++) {
+  for (let n = 0; n < 100; n++) {
     c.memory.set(baseline, 0x02000000);
     c.view.setUint32(at + 0x950, 0, true);
     c.view.setUint16(at + 0x16c, 1, true);

@@ -227,7 +227,7 @@ export function fieldUse(
             addStack(h, piece, 1);
             m.equipment[piece.gear.slot] = -1;
           }
-        refreshStats(m, rules);
+        // Removing curses returns the gear but leaves cached stats until the next refresh.
         events.push({ kind: "cured", member, status: "curse" });
       }
     } else {

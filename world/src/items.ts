@@ -147,6 +147,7 @@ export function recordObtained(hero: Hero, item: Pick<Item, "category" | "obtain
 }
 
 export function addStack(h: Hero, item: StoredItem, count: number) {
+  if (!Number.isSafeInteger(count) || count <= 0) return 0;
   const { ids, counts } = storage(h, item);
   const found = ids.indexOf(item.id),
     i = found < 0 ? ids.findIndex((id) => id < 0) : found;
@@ -202,6 +203,7 @@ export function giveItem(
 // Removal compacts ordinary and important bags from the emptied cell.
 // Equipment retains the hole until the player explicitly sorts that category.
 export function removeStack(h: Hero, item: StoredItem, count: number) {
+  if (!Number.isSafeInteger(count) || count <= 0) return 0;
   const { ids, counts } = storage(h, item),
     i = ids.indexOf(item.id);
   if (i < 0) return 0;

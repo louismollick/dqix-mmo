@@ -84,6 +84,18 @@ if (import.meta.main) {
     }
     inventory();
   }
+  // Emptying a stack in the middle must clear the old tail too.
+  const movable = [...items.values()].filter((i) => i.category === 8 && !itemCount(h, i)).slice(0, 4);
+  for (const item of movable) {
+    giveItem(h, item, 1);
+    g.AddItemToBagThenHeldItems_0207cf30(context, item.id, 1, 0);
+    inventory();
+  }
+  for (const item of movable) {
+    takeItem(h, item, 1);
+    assert.equal(g.RemoveItemFromBagsOrHeldItems_02086d88(party, item.id), 1);
+    inventory();
+  }
   for (let job = 0; job <= 12; job++)
     for (const sex of [0, 1])
       for (const mode of [0, 1, 2, 3]) {

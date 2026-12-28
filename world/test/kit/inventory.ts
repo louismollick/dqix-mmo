@@ -44,6 +44,13 @@ const stacks = Array.from(rules.items.values()).filter((i) => i.category === 8);
 for (const item of stacks.slice(0, 12)) g.AddItemToBag_020a095c(party, item.id, 2);
 for (const item of rules.items.values())
   if (item.gear) assert(g.AddEquipmentToBag_0207c378(party + 0x1d4, item.id, 1, item.category));
+// Organise checks the entire batch before moving the first copy.
+const nearFull = stacks.find(
+  (item, i) => i > 20 && !(item.flags & (1 << 20)) && !readMenu(c)?.bag.some((x) => x.item === item.id),
+);
+assert(nearFull);
+g.AddItemToBag_020a095c(party, nearFull.id, 98);
+for (const id of [1, 2]) c.view.setInt16(member(c, id) + 0x454, nearFull.id, true);
 const start = card(),
   h = Hero.read(start.subarray(slotSize));
 const beforeGear = readMenu(c);
@@ -73,6 +80,18 @@ function step(action: Parameters<typeof inventory>[2]) {
   check(start, h, action.kind);
   steps++;
 }
+step({ kind: "organise", member: "all" });
+assert.equal(c.menuResult, "full");
+step({
+  kind: "transfer",
+  from: { member: "bag", item: nearFull.id },
+  to: { member: 1, index: 0, item: nearFull.id },
+});
+step({
+  kind: "transfer",
+  from: { member: "bag", item: nearFull.id },
+  to: { member: 0, index: 0, item: h.held(0)[0] ?? null },
+});
 for (const by of ["name", "type"] as const) step({ kind: "sortBag", by });
 for (const slot of slots) {
   for (const by of ["type", "name", "equippable"] as const) step({ kind: "sortGear", member: 0, slot, by });
@@ -84,6 +103,7 @@ for (const slot of slots) {
   step({ kind: "moveGear", item: first.item, slot, cell: second.cell, to: second.item });
   step({ kind: "discardGear", slot, item: first.item });
 }
+step({ kind: "organise", member: 0 });
 for (const item of stacks.slice(0, 6)) {
   step({ kind: "transfer", from: { member: "bag", item: item.id }, to: { member: 0, index: 7, item: null } });
   step({ kind: "transfer", from: { member: "bag", item: item.id }, to: "bag" });
@@ -92,6 +112,8 @@ const held = h.held(0),
   a = held[0],
   b = held[1];
 assert(a && b);
+step({ kind: "transfer", from: { member: "bag", item: b }, to: { member: 0, index: 0, item: a } });
+step({ kind: "transfer", from: { member: "bag", item: a }, to: { member: 0, index: 0, item: b } });
 step({ kind: "transfer", from: { member: 0, index: 0, item: a }, to: { member: 0, index: 1, item: b } });
 step({ kind: "transfer", from: { member: 0, index: 1, item: a }, to: "bag" });
 step({ kind: "discard", from: { member: 0, index: 0, item: b } });
