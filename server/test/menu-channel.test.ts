@@ -6,7 +6,7 @@ import { ArtReader } from "@dqix/wire/art";
 import type { MenuFact } from "@dqix/wire/facts";
 import type { MenuRequest, MenuState } from "@dqix/wire/menu";
 import type { ActionReply } from "@dqix/wire/messages";
-import { Decoder } from "@dqix/wire/stream";
+import { Decoder, Encoder } from "@dqix/wire/stream";
 import { MenuLooks } from "../../client/src/game/menu-look.ts";
 import { MenuStream, type MenuUpdate } from "../../client/src/game/menu-stream.ts";
 import { Accounts, openDatabase } from "../src/accounts.ts";
@@ -14,13 +14,13 @@ import { Receipts } from "../src/actions.ts";
 import { BUTTONS, loadProgram } from "../src/console.ts";
 import { Conversation } from "../src/dialogue.ts";
 import { Game, resetIncompatibleGames } from "../src/game.ts";
+import { FieldModels } from "../src/ghost.ts";
 import { Controls, parseMessage } from "../src/input.ts";
 import { readList } from "../src/lists.ts";
 import { start } from "../src/main.ts";
 import { mayOpen, readMenu } from "../src/menu.ts";
 import { MenuChannel } from "../src/menu-channel.ts";
-
-import { receiveAction } from "../src/player.ts";
+import { publishPlayer, receiveAction } from "../src/player.ts";
 
 const { DQIX_ROM = "", DQIX_BASE_SAVE = "" } = process.env;
 const idle = { buttons: 0 };
@@ -432,6 +432,31 @@ test.skipIf(!shopFixture || !DQIX_ROM)(
       for (let i = 0; i < 18; i++) game.advance(idle);
       const tab = connect(game);
       expectHiddenList(game);
+      // A fresh tab receives the greeting and the offer. The two main text
+      // planes and cursor belong to the browser until the farewell starts.
+      const encoder = new Encoder(program.art);
+      const decoder = new Decoder(new ArtReader(program.rom));
+      const models = new FieldModels();
+      const player = { controls: new Controls(), conversation, menus: tab.channel };
+      const shown = publishPlayer(game, player, () => {}, models)?.shown;
+      if (!shown) throw Error("Missing merchant scene");
+      expect(shown.scene.dialogue?.shopGreeting).toBeTrue();
+      expect(shown.scene.list).toBeUndefined();
+      expect(shown.covers).toContainEqual({ at: 0x07000000, size: 64, objects: true });
+      const picture = decoder.decode(encoder.encode(shown, [], 0));
+      const mainTiles = picture.memory
+        .flatMap((m) => m.paint ?? [])
+        .filter((p) => p.address >= 0x06000000 && p.address < 0x06004000);
+      expect(mainTiles).toHaveLength(0);
+      expect(game.console.memory.subarray(0x600e800, 0x600f800).some(Boolean)).toBeTrue();
+      for (const { address, data } of picture.memory) {
+        const first = Math.max(0, 0x600e800 - address);
+        const last = Math.min(data.byteLength, 0x600f800 - address);
+        if (first < last)
+          expect(
+            new Uint8Array(data.buffer, data.byteOffset + first, last - first).some(Boolean),
+          ).toBeFalse();
+      }
       tab.refuse({ kind: "openMenu" }, { kind: "closeMenu" }, { kind: "healAll" });
       const { gold, shop, bag } = tab.state().menu;
       const row = shop?.stock[0];

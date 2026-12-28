@@ -70,7 +70,13 @@ export function publishPlayer(
   data.menus?.publish(data.visit?.room);
   const speech = data.conversation.show(game.console, game.frame);
   const caption = models && !speech ? data.conversation.caption(game.console, game.frame) : undefined;
-  const shown = models && shownBy(game.console, game.frame, models, { dialogue: speech, caption });
+  const shown =
+    models &&
+    shownBy(game.console, game.frame, models, {
+      dialogue: speech,
+      caption,
+      merchant: data.menus?.merchant ?? false,
+    });
   if (speech && shown && !shown.scene.dialogue) data.conversation.nativeWindow();
   if (shown && data.conversation.list) shown.scene.list = data.conversation.list;
   const reply = data.conversation.committed(game.console);

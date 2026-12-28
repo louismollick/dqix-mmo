@@ -29,6 +29,10 @@ export class MenuChannel {
     private send: Send,
   ) {}
 
+  get merchant() {
+    return !!this.#state?.menu.shop;
+  }
+
   receive(request: MenuRequest | BattleRequest) {
     const previous = this.game.receipts.find(request.id);
     if (previous) {

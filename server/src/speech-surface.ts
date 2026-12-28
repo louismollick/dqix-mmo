@@ -69,8 +69,25 @@ const closing = new WeakMap<Console, Dialogue["prompt"]>();
 // the same tile slots. Do not send those stamped letters on the next tick.
 // Keep the exact source identity, never the address alone.
 const retired = new WeakMap<Console, Map<number, Origin>>();
-export function flatSpeech(c: Console, d: Dialogue | undefined, frame: number) {
+const merchants = new WeakSet<Console>();
+export function flatSpeech(c: Console, d: Dialogue | undefined, frame: number, merchant = false) {
   const scene = planes(c, d, frame);
+  // A published merchant owns both main text planes and the first cursor
+  // group. LeaveShop withdraws the offer two ticks before the old maps clear.
+  // Keep the field and map, and never cover an unsupported exchange.
+  if (merchant) merchants.add(c);
+  else if (!d?.shopGreeting) merchants.delete(c);
+  if (
+    merchants.has(c) &&
+    c.view.getUint32(0x04000008, true) === 0x1d020003 &&
+    c.view.getUint32(0x0400000c, true) === 0x1f081e01
+  ) {
+    scene.covers.push(
+      { at: 0x06000000, size: 0x4000 },
+      { at: 0x0600e800, size: 0x1000 },
+      { at: 0x07000000, size: 8 * 8, objects: true },
+    );
+  }
   if (!scene.covers.length && !retired.has(c)) return scene;
   const old = retired.get(c) ?? new Map<number, Origin>();
   const { covers } = scene;

@@ -170,7 +170,7 @@ export function shownBy(
   fields = new FieldModels(),
   // Only a published picture has a conversation. Raw reference captures
   // include all banks, even materials no active draw currently selects.
-  conversation?: { dialogue: Dialogue | undefined; caption?: Dialogue | undefined },
+  conversation?: { dialogue: Dialogue | undefined; caption?: Dialogue | undefined; merchant?: boolean },
 ): Shown {
   const { dialogue, caption } = conversation ?? {};
   const { memory, view } = game;
@@ -181,7 +181,12 @@ export function shownBy(
   const display = dialogue ?? caption;
   const fieldPage = display?.layer === "world" ? fieldSpeech(raw, display) : undefined;
   const flat = conversation
-    ? flatSpeech(game, display?.layer === "world" ? fieldPage?.dialogue : display, frame)
+    ? flatSpeech(
+        game,
+        display?.layer === "world" ? fieldPage?.dialogue : display,
+        frame,
+        conversation.merchant,
+      )
     : { covers: [], dialogue: undefined };
   const visible = fieldPage?.body ?? caption?.waiting;
   const notice = caption && flat.dialogue;
