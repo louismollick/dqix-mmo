@@ -325,16 +325,18 @@ export class FieldView {
     function transform(p: Point, yaw: number, tilt = 0) {
       const { c, s } = turn(yaw),
         lid = turn(tilt);
+      // Mat3x3_Multiply and ApplyToVector shift the signed product
+      // directly. Rounding instead moves a rotated lid by one unit.
       return Int32Array.of(
         c,
         0,
         -s,
-        mul(lid.s, s),
+        Math.floor((lid.s * s) / Q),
         lid.c,
-        mul(lid.s, c),
-        mul(lid.c, s),
+        Math.floor((lid.s * c) / Q),
+        Math.floor((lid.c * s) / Q),
         -lid.s,
-        mul(lid.c, c),
+        Math.floor((lid.c * c) / Q),
         p.x,
         p.y,
         p.z,
@@ -431,7 +433,11 @@ export class FieldView {
       scenery(map.models.get(`chest${base}`), transform(chest, chest.yaw), unit, undefined, true);
       if (words.length > at) roots.set(`chest/${chest.id}`, at);
       const { s, c } = turn(chest.yaw);
-      const hinge = { x: chest.x - mul(s, 1388), y: chest.y + 1675, z: chest.z - mul(c, 1388) };
+      const hinge = {
+        x: chest.x + Math.floor((-1388 * s) / Q),
+        y: chest.y + 1675,
+        z: chest.z + Math.floor((-1388 * c) / Q),
+      };
       scenery(
         map.models.get(`chest${base + 1}`),
         transform(hinge, chest.yaw, chest.lid),
