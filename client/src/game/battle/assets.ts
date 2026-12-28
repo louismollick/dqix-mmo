@@ -143,9 +143,8 @@ function section(code: Instruction[], id: number) {
   return code.slice(start + 1, end < 0 ? undefined : end);
 }
 
-// Costume previews carry a different idle clip. Battle movement uses the
-// weapon's motion class from the visible part directory.
-function weaponMotions(rom: Rom) {
+// Battle clip names combine the torso and weapon motion classes.
+function motionClasses(rom: Rom) {
   const file = unfold(rom.file("data/prm/itemdt.gp2"))[0]?.()[0];
   if (!file) throw Error("Missing item directory");
   const d = view(file),
@@ -178,7 +177,7 @@ export class BattleAssets {
   constructor(private readonly rom: Rom) {
     this.#looks = new Appearances(rom);
     this.#party = namedArchive(rom.file("data/pack_lv5/chara_mp.gp2"));
-    this.#motions = weaponMotions(rom);
+    this.#motions = motionClasses(rom);
     const common = unfold(rom.file("data/bin/actdef.nsarc"))[0]?.()[0];
     this.#defaults = [
       ...(common ? instructions(common) : []),
@@ -225,10 +224,16 @@ export class BattleAssets {
     if (cached) return cached;
     let kit: Kit;
     if ("look" in rig) {
-      const weapon = this.#motions.get(rig.look.worn.weapon ?? -1) ?? 0;
-      const prefix = `mp02${String(weapon).padStart(2, "0")}`;
-      const files = ["b", "be", rig.look.gender ? "bw" : "bm", "f", "s"].flatMap((suffix) => {
-        const file = this.#party(`${prefix + suffix}.chr`);
+      const { gender, worn } = rig.look;
+      const motion = (id: number) => String(this.#motions.get(id) ?? 0).padStart(2, "0");
+      const prefix = `p${motion(worn.torso ?? 1000)}${motion(worn.weapon ?? -1)}`;
+      // Only the stand/run package changes its prefix for female rigs.
+      const names = [
+        `${gender ? "w" : "m"}${prefix}f`,
+        ...["b", "be", gender ? "bw" : "bm", "s"].map((suffix) => `m${prefix}${suffix}`),
+      ];
+      const files = names.flatMap((name) => {
+        const file = this.#party(`${name}.chr`);
         return file ? unfold(file).flatMap((open) => open()) : [];
       });
       kit = { body: this.#looks.resolve(rig.look), clips: clips(files), actions: attack(files) };
@@ -238,6 +243,15 @@ export class BattleAssets {
       const model = parts?.[rig.part];
       if (!model || !parts) throw Error("Missing combatant");
       const files = parts.length === 1 ? dir.flatMap((open) => open()) : parts;
+      // Story companions keep their entrance in a separate archive.
+      if (parts.length === 1) {
+        for (const [path, id] of this.rom.paths) {
+          if (id !== rig.file || !/^data\/chara_sub\/.+f\.chr$/.test(path)) continue;
+          const entry = this.rom.paths.get(path.replace(/f\.chr$/, "s.chr"));
+          if (entry !== undefined) files.push(...unfold(this.rom.file(entry)).flatMap((open) => open()));
+          break;
+        }
+      }
 
       const body = bind(model, model, key, files);
       const config = files.find((b) => b.length >= 18 && view(b).getUint16(16, true) === 100);
