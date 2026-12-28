@@ -58,6 +58,7 @@ export class FieldWalk {
   #misses = 0;
   #matches = 0;
   #anchor: Anchor | undefined;
+  #locked = false;
   #previous: Update | undefined;
   #blendAt = 0;
   #pending: Edge[] = [];
@@ -131,6 +132,7 @@ export class FieldWalk {
     return true;
   }
   reset() {
+    this.#locked = false;
     this.#previous = undefined;
     this.#brake = undefined;
     this.#pressedAt = this.#reversedAt = -Infinity;
@@ -215,6 +217,7 @@ export class FieldWalk {
       drawing[hero + 38] !== 0xc19
     ) {
       this.reset();
+      this.#locked = true;
       return;
     }
     if (this.#pieces !== walk.pieces) {
@@ -240,6 +243,7 @@ export class FieldWalk {
       Math.abs(signed(old.walk.camera - walk.camera)) > 1024 ||
       Math.hypot(x - old.feet.x, z - old.feet.z) > 8192
     ) {
+      const locked = this.#locked;
       this.reset();
       if (resume && Math.hypot(resume.x - feet.x, resume.z - feet.z) < 8192) {
         this.#last = { at: now, point: resume, easing: resume, rate: 0 };
@@ -247,6 +251,9 @@ export class FieldWalk {
         // still show the stop, a fraction of a stride behind the preview.
         if (this.controls.sent.buttons & 240) this.#pressedAt = now;
       }
+      // A ladder can return control mid-stride. Build the lead from
+      // the drawn feet instead of applying it all on the first frame.
+      if (locked && speed) this.#last = { at: now, point: feet, rate: 0 };
       this.#start = now - (tick + this.#latency) * FRAME_MS;
       // A held direction need not generate another edge after a cut.
       const { number, buttons: raw, angle } = this.controls.sent;

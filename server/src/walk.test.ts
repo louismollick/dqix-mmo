@@ -486,6 +486,17 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       const x = (field.draw(now)?.drawing[at] ?? 0) | 0;
       expect(Math.abs(x - update.walk.pose[0])).toBeLessThan(4 * STEP);
     }
+    // A held direction can already be at speed when a ladder returns
+    // control. Start at the drawn feet, then build the preview lead.
+    const exit = pictures[42];
+    if (!exit?.scene.hero) throw Error("Missing exit stride");
+    const feet = exit.scene.hero[0] + 48;
+    field.show({ ...exit, walk: undefined }, 2000);
+    field.show(exit, 2000 + FRAME_MS);
+    const first = field.draw(2000 + FRAME_MS);
+    expect(first?.drawing[feet]).toBe(exit.drawing[feet]);
+    const next = field.draw(2000 + 2 * FRAME_MS);
+    expect((next?.drawing[feet] ?? 0) | 0).toBeLessThan((exit.drawing[feet] ?? 0) | 0);
     // The final case starts normally, then loses pictures for 20 ticks
     // with a late release in flight. Deliver the batch in order.
     for (const [pressDelay, delay, stall, resume] of [
