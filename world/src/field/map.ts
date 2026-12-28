@@ -103,6 +103,8 @@ function details(list: Maps, kind: number, r: Command) {
         offset: flags & 32 ? r.fixed(destination ? 23 : 6) : 0,
       } as const;
     }
+    case 3:
+      return { type: "trigger", id: r.number(0) & 255 } as const;
     case 5:
       return { type: "cupboard", group: r.number(0), entry: r.number(1), id: r.number(2) } as const;
     case 9: {

@@ -41,6 +41,7 @@ function featureBytes(f: Feature) {
     h(0, d.id);
     words[11] = +d.alternate;
   }
+  if (d.type === "trigger") v.setUint8(44, d.id);
   if (d.type === "cupboard") {
     h(0, d.id);
     h(44, d.group);

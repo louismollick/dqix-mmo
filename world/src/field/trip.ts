@@ -1,0 +1,184 @@
+import { readProgram } from "@dqix/rom/program";
+import type { Rom } from "@dqix/rom/rom";
+import { type Blocker, type Pose, step, terrain } from "@dqix/rom/walk";
+import { day, period, readDay } from "../clock.ts";
+import type { Hero } from "../hero.ts";
+import type { FieldRandom } from "../random.ts";
+import type { Scene } from "../story.ts";
+import { collision, ledges, pieces } from "./collision.ts";
+import { type Doors, doorPrompt, isOpen, openDoor } from "./doors.ts";
+import { type Companion, companion, walkCompanion } from "./follow.ts";
+import { type GatherClock, tickSpots } from "./gather.ts";
+import { type Container, containers, type LootRandom, looted, treasure } from "./loot.ts";
+import { type Arrival, contains, mapList, type Place, reduce, zone } from "./map.ts";
+
+export function readPlaces(rom: Rom, modules = readProgram(rom)) {
+  return {
+    rom,
+    list: mapList(rom),
+    offsets: ledges(rom, modules),
+    cycle: readDay(rom, modules),
+    treasure: treasure(rom),
+  };
+}
+type Places = ReturnType<typeof readPlaces>;
+export function area(data: Places, id: number) {
+  const name = data.list.maps.get(id);
+  // The inn's private rooms share geometry but use individual treasure files.
+  const map = id >= 0xc546 && id <= 0xc55b ? data.list.maps.get(0xc545) : name;
+  if (!map || !name) throw Error(`Unknown zone ${id}`);
+  const layout = zone(data.rom, data.list, map);
+  return { id, name, layout, meshes: collision(data.rom, layout) };
+}
+type Area = ReturnType<typeof area>;
+type Pending = { kind: "travel"; arrival: Arrival } | { kind: "door"; targets: number[] };
+export type Trip = {
+  tick: number;
+  place: Place;
+  leader: Pose;
+  companions: Companion[];
+  doors: Doors;
+  loot: Container[];
+  broken: number[];
+  occupied: number | null;
+  pending: Pending | null;
+  random: LootRandom;
+  field: FieldRandom;
+  clock: GatherClock;
+};
+type Start = Pick<Arrival, "point" | "yaw" | "entry">;
+
+// A map change starts another room. Restoring a trip must skip this entirely:
+// the rolls, the minute pass in progress and every footprint are already saved.
+export function arrive(
+  hero: Hero,
+  data: Places,
+  room: Area,
+  state: Pick<Trip, "random" | "field" | "clock" | "tick">,
+  start?: Start,
+): Trip {
+  const { point, yaw } = start ?? room.layout.start;
+  const leader = { ...point, yaw: reduce(yaw), target: reduce(yaw), speed: 0, moving: false };
+  const { tick, random, field, clock } = state;
+  return {
+    tick,
+    random,
+    field,
+    clock,
+    place: { id: room.id, map: room.layout.map, entry: start?.entry ?? 0, time: hero.dayTimer },
+    leader,
+    companions: Array.from(hero.order.slice(1), () => companion(leader)),
+    doors: { opened: [], pushes: 0 },
+    loot: containers(data.treasure, room.name, random),
+    broken: [],
+    occupied: null,
+    pending: null,
+  };
+}
+
+const phases = { night: 0, morning: 1, day: 2, evening: 3 };
+export function ground(hero: Hero, data: Places, room: Area, trip: Trip) {
+  if (room.id !== trip.place.id) throw Error("Wrong map");
+  const parts = pieces(room.meshes, phases[period(hero, data.cycle)]);
+  for (const [i, piece] of parts.entries()) {
+    const mesh = room.meshes[i];
+    if (mesh && isOpen(trip.doors, mesh)) piece[6] |= 1;
+  }
+  // The browser stops prediction on an exit. Here we resolve the actual destination.
+  return { ...terrain(data.rom, room.layout.map, parts), exits: [], ledges: data.offsets };
+}
+
+export function blockers(hero: Hero, trip: Trip) {
+  const actors: Blocker[] = [];
+  for (const c of trip.loot) {
+    if (c.kind === "pot" || c.kind === "barrel") {
+      if (!trip.broken.includes(c.id)) actors.push({ ...c.point, pot: true });
+    } else if (c.kind !== "cupboard")
+      actors.push({ ...c.point, chest: c.orientation, closed: !looted(hero, c) });
+  }
+  return actors;
+}
+
+export function advanceTime(
+  hero: Hero,
+  data: Places,
+  trip: Trip,
+  ticks: number,
+  elapsedMs: number,
+  running: boolean,
+  guests: number,
+) {
+  const events = day(hero, data.cycle, { kind: "tick", ticks, running });
+  trip.place.time = hero.dayTimer;
+  tickSpots(hero, trip.clock, trip.random, elapsedMs, guests);
+  return events;
+}
+
+export type Walk = { yaw: number | null; examine?: boolean };
+type WalkEvent = Pending | { kind: "leave" | "enter"; area: number };
+
+// World yaw is in fixed-point radians. The caller supplies one confirmed 30 Hz
+// update, including an explicit release when the stick goes neutral.
+export function walk(
+  hero: Hero,
+  trip: Trip,
+  room: Area,
+  geom: ReturnType<typeof ground>,
+  actors: Blocker[],
+  input: Walk,
+) {
+  if (room.id !== trip.place.id) throw Error("Wrong map");
+  if (trip.pending) return [];
+  const { yaw } = input;
+  if (yaw !== null && (!Number.isInteger(yaw) || yaw < 0 || yaw > 25736))
+    throw RangeError("Invalid world direction");
+  const events: WalkEvent[] = [];
+  const leader = trip.leader;
+  const doors = doorPrompt(room.layout, trip.doors, leader, yaw);
+  const trigger = room.layout.features.findLast((f) => f.data.type === "trigger" && contains(f, leader));
+  const occupied = trigger?.data.type === "trigger" ? trigger.data.id : null;
+  if (occupied !== trip.occupied) {
+    if (trip.occupied !== null) events.push({ kind: "leave", area: trip.occupied });
+    if (occupied !== null) events.push({ kind: "enter", area: occupied });
+    trip.occupied = occupied;
+  }
+  trip.tick++;
+  if (doors.targets.length && (doors.open || input.examine)) {
+    trip.pending = { kind: "door", targets: doors.targets };
+    events.push(trip.pending);
+    return events;
+  }
+  trip.leader = step(leader, yaw === null ? 0 : 128, geom, actors, yaw ?? 0, 0);
+  let ahead = trip.leader;
+  for (const [i, member] of trip.companions.entries()) {
+    walkCompanion(member, ahead, geom, hero.party(i).status.has(0) && hero.party(i + 1).status.has(0));
+    ahead = member.pose;
+  }
+  if (!trip.leader.fall) {
+    const exit = room.layout.exits.find((e) => (e.kind !== 1 || input.examine) && contains(e, trip.leader));
+    if (exit) {
+      trip.pending = { kind: "travel", arrival: exit.destination };
+      events.push(trip.pending);
+    }
+  }
+  return events;
+}
+
+export function answerDoor(trip: Trip, room: Area, decision: Parameters<typeof openDoor>[3]) {
+  if (room.id !== trip.place.id || trip.pending?.kind !== "door") throw Error("No door requested");
+  const events = trip.pending.targets.flatMap<ReturnType<typeof openDoor>[number]>((i) =>
+    openDoor(room.layout, trip.doors, i, decision),
+  );
+  trip.pending = events.find((e) => e.kind === "travel") ?? null;
+  return events;
+}
+
+export function boundary(trip: Trip, scene: Scene | { type: "church" }, visiting: boolean) {
+  const phase =
+    trip.pending || trip.leader.fall || scene.type === "travel"
+      ? "transition"
+      : scene.type === "church" || scene.type === "field" || scene.type === "battle"
+        ? scene.type
+        : "scene";
+  return { phase, visiting, visible: 1 + trip.companions.length } as const;
+}
