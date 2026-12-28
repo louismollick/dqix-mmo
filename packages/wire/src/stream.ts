@@ -30,7 +30,7 @@ import { Reader, Writer } from "./bytes.ts";
 import { MODEL_CONFIG, validateDrawing } from "./commands.ts";
 import type { Ghost } from "./ghost.ts";
 import { type Drawing, ModelResources } from "./model/drawing.ts";
-import type { MovieCue } from "./movies.ts";
+import type { MovieCue, MovieStart } from "./movies.ts";
 import { MAX_DRAWING, type Movie, REGIONS, type Scene } from "./picture.ts";
 import { readPose, writePose } from "./pose.ts";
 import { type Binding, TextureReader, type Textures, writeTextures } from "./textures.ts";
@@ -99,7 +99,7 @@ export type Shown = {
   drawing: Uint32Array;
   drawingNumber: number;
   scene: Scene;
-  movie: Movie | null;
+  movie: MovieStart | null;
 };
 
 function writeDrawing(out: Writer, drawing: Uint32Array, old: Uint32Array, projected: boolean) {
@@ -451,7 +451,7 @@ export class Decoder {
   #camera?: Uint32Array;
   #guests: DisplayGhost[] = [];
   #scene: Scene = { screen: "field", map: "", place: 0 };
-  #movie: Movie | null = null;
+  #movie: MovieCue | null = null;
   #startsAfresh = false;
   #pieces: Piece[] = [];
 
@@ -565,7 +565,7 @@ export class Decoder {
     const extras: Extras = from.isDone ? {} : JSON.parse(from.text());
     if (extras.pieces) this.#pieces = extras.pieces;
     if (extras.scene) this.#scene = extras.scene;
-    if (extras.movie !== undefined) this.#movie = extras.movie && this.#art.movies.resolve(extras.movie);
+    if (extras.movie !== undefined) this.#movie = extras.movie;
     if (this.#scene.hero) {
       const [begin, end] = this.#scene.hero;
       if (
@@ -595,7 +595,7 @@ export class Decoder {
       ghosts: this.#projected,
       guests: this.#guests,
       scene,
-      movie: this.#movie,
+      movie: this.#movie && this.#art.movies.resolve(this.#movie, frame),
       ...(pose && {
         walk: {
           pose,

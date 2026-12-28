@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
+import { filmHeader, filmUntil } from "@dqix/rom/film";
+import { latin1 } from "@dqix/rom/rom";
 import { ArtReader } from "@dqix/wire/art";
-import { Movies } from "@dqix/wire/movies";
+import type { Movie } from "@dqix/wire/picture";
 import { Decoder, Encoder } from "@dqix/wire/stream";
 import { BUTTONS, Console, type Language, loadProgram } from "../src/console.ts";
 import { shownBy } from "../src/picture.ts";
@@ -8,72 +10,93 @@ import { shownBy } from "../src/picture.ts";
 const { DQIX_ROM = "" } = process.env;
 const request = 0x020f33d8 + 0x63d6;
 
+// Independent reference. The live server no longer reads these positions or letters.
+function original({ memory, game, view }: Console): Movie | null {
+  const at = game.gMovie.value;
+  const text = (offset: number) => latin1(memory.subarray(at + offset, memory.indexOf(0, at + offset)));
+  const upper = text(0),
+    lower = text(80);
+  if (!upper && !lower) return null;
+  return {
+    upper,
+    lower,
+    frame: view.getInt32(at + 160, true),
+    subtitle: {
+      text: text(172),
+      visible: view.getInt32(at + 168, true),
+      isLower: !!view.getInt32(at + 164, true),
+    },
+  };
+}
+
 test.skipIf(!DQIX_ROM)(
-  "both subtitled movies resolve from local numeric cues in every language",
+  "a single movie start drives both screens, line breaks, reveal and completion in every language",
   () => {
     const p = loadProgram(DQIX_ROM);
-    const server = new Movies(p.rom);
-    const client = new Movies(p.rom);
     const languages: Language[] = [1, 2, 3, 4, 5];
     for (const language of languages) {
       for (const id of [4, 8]) {
         const c = new Console(p, { bootTime: 1760000000, language });
-        let previous = "";
-        let visible = 0;
-        let count = 0;
-        for (let frame = 0; frame < 15000; frame++) {
+        const encoder = new Encoder(p.art),
+          decoder = new Decoder(new ArtReader(p.rom));
+        let end = 0,
+          lines = 0,
+          ended = false;
+        for (let frame = 1; frame <= 15000; frame++) {
           c.frame({ buttons: 0 });
-          // Substitute the request before the title opens its movie player.
-          if (!count && c.memory[request] === 1) c.memory[request] = id;
-          const movie = shownBy(c, frame).movie;
-          if (!movie) {
-            if (count) break;
-            continue;
+          if (!end && c.memory[request] === 1) c.memory[request] = id;
+          const before = original(c);
+          if (!before && !end) continue;
+          const shown = shownBy(c, frame);
+          const packet = encoder.encode(shown, [], 0);
+          const movie = decoder.decode(packet).movie;
+          if (!Bun.deepEquals(movie, before)) throw Error(`Movie ${id}, language ${language}, tick ${frame}`);
+          if (!before) {
+            expect(end).toBe(frame);
+            ended = true;
+            break;
           }
-          const { text } = movie.subtitle;
-          visible = previous === text ? Math.min(visible + 4, text.length) : 0;
-          expect(movie.subtitle.visible).toBe(visible);
-          if (previous === text) continue;
-          previous = text;
-          if (!text) continue;
-          count++;
-          const cue = server.cue(movie);
-          expect(cue.subtitle.line).toBeGreaterThan(0);
-          expect(cue.subtitle).not.toHaveProperty("text");
-          expect(client.resolve(cue)).toEqual(movie);
-          expect(() =>
-            server.cue({ ...movie, subtitle: { ...movie.subtitle, text: "unknown cue" } }),
-          ).toThrow();
+          if (!end) {
+            if (!shown.movie) throw Error("No movie start");
+            end = filmUntil(filmHeader(p.rom, before.upper || before.lower), shown.movie);
+            expect(shown.movie.from).toBe(frame);
+          } else if (Buffer.from(packet).includes('"movie":')) throw Error("Repeated movie cue");
+          if (before.subtitle.text && !before.subtitle.visible) lines++;
         }
-        expect(count).toBe(id === 4 ? 5 : 23);
+        expect(ended).toBe(true);
+        expect(lines).toBe(id === 4 ? 5 : 23);
       }
     }
   },
-  15000,
+  30000,
 );
 
-test.skipIf(!DQIX_ROM)("a reconnect resumes a partially shown subtitle and Start clears it", () => {
-  const p = loadProgram(DQIX_ROM);
-  const c = new Console(p, { bootTime: 1760000000, language: 1 });
-  for (let frame = 1; frame <= 2000; frame++) {
-    c.frame({ buttons: 0 });
-    if (c.memory[request] === 1) c.memory[request] = 8;
-    if (shownBy(c, frame).movie?.subtitle.visible !== 4) continue;
+test.skipIf(!DQIX_ROM)(
+  "a reconnect seeks into a subtitle, skips delayed frames and clears it on Start",
+  () => {
+    const p = loadProgram(DQIX_ROM);
+    const c = new Console(p, { bootTime: 1760000000, language: 1 });
+    for (let frame = 1; frame <= 2000; frame++) {
+      c.frame({ buttons: 0 });
+      if (c.memory[request] === 1) c.memory[request] = 8;
+      if (original(c)?.subtitle.visible !== 4) continue;
 
-    const restored = c.copy();
-    const encoder = new Encoder(p.art);
-    const decoder = new Decoder(new ArtReader(p.rom));
-    for (let i = 0; i <= 30; i++) {
-      if (i) {
-        const buttons = i === 30 ? BUTTONS.start : 0;
-        restored.frame({ buttons });
-        c.frame({ buttons });
+      const restored = c.copy();
+      const encoder = new Encoder(p.art);
+      const decoder = new Decoder(new ArtReader(p.rom));
+      for (let i = 0; i <= 30; i++) {
+        if (i) {
+          const buttons = i === 30 ? BUTTONS.start : 0;
+          restored.frame({ buttons });
+          c.frame({ buttons });
+        }
+        if (i > 2 && i < 21) continue;
+        const packet = encoder.encode(shownBy(restored, frame + i), [], 0);
+        expect(decoder.decode(packet).movie).toEqual(original(c));
       }
-      const packet = encoder.encode(shownBy(restored, frame + i), [], 0);
-      expect(decoder.decode(packet).movie).toEqual(shownBy(c, frame + i).movie);
+      expect(original(restored)).toBeNull();
+      return;
     }
-    expect(shownBy(restored, frame + 30).movie).toBeNull();
-    return;
-  }
-  throw new Error("Missing first subtitle");
-});
+    throw new Error("Missing first subtitle");
+  },
+);

@@ -1,6 +1,6 @@
 /**
  * The game's movies, played from the player's ROM. The game itself only says which files the two screens show
- * and which frame it is at.
+ * and when playback began.
  */
 import { Movie } from "@dqix/movie/movie";
 import type { Rom } from "@dqix/rom/rom";

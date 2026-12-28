@@ -321,6 +321,8 @@ export class Console {
   readonly game: Exports;
   /** What the game plays: `sound.messages` are for the client, after every frame. */
   readonly sound: Sound;
+  /** Bus clock when PlayMovie read the current file header. */
+  movieClock = 0;
   readonly models: Models;
   readonly origins = new Origins();
   readonly textures = new TextureSets(this);
@@ -397,6 +399,8 @@ export class Console {
         host_party: (to: number) => this.receiveParty?.(to) ?? 0,
         host_read_rom: (offset: number, to: number, length: number) => {
           this.memory.set(program.rom.read(offset, length), to);
+          if (length === 24 && this.view.getUint32(to, false) === 0x4d4f4453)
+            this.movieClock = Number(this.view.getBigUint64(this.game.gHost.value, true));
           // ROM reads bypass the compiled memory instructions.
           if (length) this.video.pages.fill(1, to >>> 16, ((to + length - 1) >>> 16) + 1);
           this.origins.read(to, length, offset);
@@ -547,6 +551,7 @@ export class Console {
         answer: this.answer,
         fieldMenu: this.fieldMenu,
         sound: this.sound.state,
+        movieClock: this.movieClock,
         origins: this.origins.ranges,
         modelSources: [...this.models.sources],
         textures: this.textures.physical,
@@ -578,13 +583,14 @@ export class Console {
     for (const at of this.#pieces()) this.memory.fill(0, at, at + PIECE);
     const count = view.getUint32(8, true);
     const metadataAt = STATE_HEADER + count * (4 + PIECE);
-    const { sound, origins, modelSources, guests, textures, answer, fieldMenu } = JSON.parse(
+    const { sound, movieClock, origins, modelSources, guests, textures, answer, fieldMenu } = JSON.parse(
       new TextDecoder().decode(state.subarray(metadataAt, metadataAt + view.getUint32(12, true))),
     );
     this.answer = answer;
     this.fieldMenu = fieldMenu;
     this.menuResult = undefined;
     this.sound.state = sound;
+    this.movieClock = movieClock;
     this.origins.ranges = origins;
     this.textures.restore(textures);
     this.models.margin.clear();
