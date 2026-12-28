@@ -1,6 +1,6 @@
-import { add, div, mul, normalize, type Point, Q } from "@dqix/rom/contact";
+import { add, atan2, div, mul, normalize, type Point, Q, scale, sub } from "@dqix/rom/contact";
 import type { Pose } from "@dqix/rom/walk";
-import { contains, rotate, type Zone } from "./map.ts";
+import { contains, reduce, rotate, type Zone } from "./map.ts";
 
 const unit = (yaw: number) => {
   const d = rotate({ x: 0, y: 0, z: Q }, yaw);
@@ -68,4 +68,31 @@ export function climb(zone: Zone, l: Ladder, height: number, direction: ClimbDir
   if (feature.destination) return { phase: "travel", point, exit } as const;
   if (top) return { phase: "over", point: { ...point, y: upper.y } } as const;
   return { phase: "walk", point, target: l.down } as const;
+}
+
+export function approach(l: Ladder, point: Point) {
+  const d = sub(l.top ? { ...l.upper, y: l.upper.y + Q } : l.bottom, point);
+  const dir = normalize(d.x, d.y, d.z);
+  return reduce(atan2(dir.x, dir.z));
+}
+
+// At the foot the clip advances twice more *after* sampling progress.
+// It may already have stopped even if progress is still short of Q.
+export function mount(l: Ladder, from: Point, progress: number, stopped: boolean) {
+  const target = l.top ? { ...l.upper, y: l.upper.y - 163 } : { ...l.bottom, y: l.bottom.y + 81 };
+  if (stopped) return { phase: "climb", point: target } as const;
+  return { phase: "mount", point: add(from, scale(sub(target, from), progress)) } as const;
+}
+
+export function climbOver(l: Ladder, from: Point, progress: number, stopped: boolean) {
+  const point = { x: from.x, y: from.y + (progress ? mul(l.up.y - from.y, 409) : 0), z: from.z };
+  if (stopped) return { phase: "walk", point, target: l.up } as const;
+  return { phase: "over", point } as const;
+}
+
+export function walkOff(from: Point, target: Point, speed: number) {
+  const delta = sub(target, from);
+  const distance = Math.round(Math.hypot(delta.x, delta.y, delta.z));
+  if (distance < speed) return { done: true, point: { x: target.x, y: target.y, z: target.z } };
+  return { done: false, point: add(from, scale(delta, div(speed, distance))) };
 }

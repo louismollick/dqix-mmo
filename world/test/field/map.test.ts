@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { add, type Point, sub } from "@dqix/rom/contact";
 import { archive } from "../../src/field/archive.ts";
 import { doorPrompt, openDoor } from "../../src/field/doors.ts";
-import { climb, ladder } from "../../src/field/ladder.ts";
+import { approach, climb, climbOver, ladder, mount, walkOff } from "../../src/field/ladder.ts";
 import { contains, type Exit, type Feature, mapList, rotate, zone } from "../../src/field/map.ts";
 import { furniture } from "../../src/field/prompts.ts";
 import { program, ready, state } from "../kit/reference.ts";
@@ -119,6 +119,7 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
       func_ov017_021984f4(resources: number): void;
       g_keyManager: WebAssembly.Global<"i32">;
       UpdateLadderAction_02038598(leader: number): void;
+      MoveGameObjectTowardStepTarget_02033e38(leader: number): void;
       ResetLadderAction_02038508(action: number): void;
       TryStartLadderClimb_ov017_021975e4(resources: number): void;
       UpdateDoorInteraction_ov017_02197a64(resources: number): void;
@@ -214,6 +215,27 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
                 (w(action + 88) - w(context + 36)) / 116,
                 (w(action + 92) - w(context + 36)) / 116,
               ]);
+              // Supply the same clip samples to both interpreters, including
+              // a stop before the last frame for the accelerated bottom entry.
+              const clip = (progress: number, stopped: boolean) => {
+                words(leader + 0x24, 1)[0] = progress;
+                words(leader + 0x6c, 1)[0] = w(leader + 0x6c) | 0x1000;
+                c.memory[leader + 0x40] = (c.view.getUint8(leader + 0x40) & ~1) | Number(stopped);
+                g.UpdateLadderAction_02038598(leader);
+              };
+              const from = add(f.center, { x: 501, y: -7, z: yaw - 12000 });
+              words(leader + 68, 3).set(xyz(from));
+              g.UpdateLadderAction_02038598(leader);
+              expect([c.view.getUint8(action + 1), h(leader + 0xae)]).toEqual([1, approach(start, from)]);
+              for (const progress of [0, 1, 983, 3073, 4095]) {
+                const stopped = progress === 4095;
+                const m = mount(start, from, progress, stopped);
+                clip(progress, stopped);
+                expect([...xyz(m.point), m.phase === "mount" ? 1 : 2]).toEqual([
+                  ...words(leader + 68, 3),
+                  c.view.getUint8(action + 1),
+                ]);
+              }
               for (const dir of ["up", "down"] as const) {
                 let position = dir === "up" ? start.bottom : start.upper;
                 words(leader + 68, 3).set(xyz(position));
@@ -234,7 +256,39 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
                   ]);
                   if (next.phase === "travel")
                     expect(next.exit).toBe((w(action + 96) - w(context + 36)) / 116);
-                  if (next.phase === "walk") expect(xyz(next.target)).toEqual([...words(leader + 0xc8, 3)]);
+                  if (next.phase === "walk" || next.phase === "over") {
+                    let end = next.point;
+                    if (next.phase === "over") {
+                      for (const progress of [0, 0, 17, 1285, 2451, 3939, 4096]) {
+                        const stopped = progress === 4096;
+                        const m = climbOver(start, end, progress, stopped);
+                        clip(progress, stopped);
+                        expect([...xyz(m.point), m.phase === "over" ? 4 : 5]).toEqual([
+                          ...words(leader + 68, 3),
+                          c.view.getUint8(action + 1),
+                        ]);
+                        end = m.point;
+                      }
+                    }
+                    const target = next.phase === "walk" ? next.target : start.up;
+                    expect([...xyz(target), target.yaw]).toEqual([
+                      ...words(leader + 0xc8, 3),
+                      h(leader + 0xae),
+                    ]);
+                    const speed = h(leader + 0xc6);
+                    if (speed <= 0) throw Error("No ladder exit stride");
+                    for (let i = 0; ; i++) {
+                      const step = walkOff(end, target, speed);
+                      g.MoveGameObjectTowardStepTarget_02033e38(leader);
+                      expect([...xyz(step.point), step.done ? 0 : speed]).toEqual([
+                        ...words(leader + 68, 3),
+                        h(leader + 0xc6),
+                      ]);
+                      if (step.done) break;
+                      end = step.point;
+                      if (i > 1000) throw Error("Ladder exit did not terminate");
+                    }
+                  }
                   if (next.phase !== "climb") break;
                   position = next.point;
                   if (tick > 4000) throw Error("Ladder climb did not terminate");
