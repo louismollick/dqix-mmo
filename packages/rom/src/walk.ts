@@ -1,12 +1,14 @@
 import {
   angle,
   div,
+  floorContact,
   floorHeight,
   mul,
   normalize,
   type Point,
   Q,
   radius as R,
+  type Surface,
   slide,
   type Triangle,
 } from "./contact.ts";
@@ -21,6 +23,8 @@ export type Pose = Point & {
   moving: boolean;
   paused?: boolean;
   stopped?: boolean;
+  fall?: number;
+  surface?: Surface | undefined;
 };
 export type Blocker = Point &
   ({ radius: number } | { boss: number } | { pot: true } | { chest: number; closed: boolean });
@@ -113,9 +117,15 @@ function approach(s: Pose, prompts: Prompt[], direction: number | undefined) {
   return speed;
 }
 
-type Mesh = { query: (x: number, z: number) => Triangle[]; unit: number };
+type Mesh = { query: (x: number, z: number, extent?: number) => Triangle[]; unit: number };
 type Block = Point & Mesh & { sin: number; cos: number };
-export type Terrain = { blocks: Block[]; tiles?: Map<number, Block>; exits: Box[]; prompts: Prompt[] };
+export type Terrain = {
+  ledges?: { x: number; z: number }[];
+  blocks: Block[];
+  tiles?: Map<number, Block>;
+  exits: Box[];
+  prompts: Prompt[];
+};
 
 // Staggered rows in the ROM already index nearby triangles. Visit the
 // center hexagon, its vertical neighbors and then its sides, in order.
@@ -141,16 +151,20 @@ function mesh(bytes: Uint8Array): Mesh {
     !cells ||
     counts + cells > starts ||
     starts + cells * 2 > indices ||
-    indices > bytes.length
+    indices > bytes.length ||
+    u(52) > 128 ||
+    u(56) + 8 * u(52) > bytes.length
   )
     throw Error("Unsupported collision mesh");
+  const surfaces = Array.from({ length: u(52) }, (_, i) => [u(u(56) + 8 * i), u(u(56) + 8 * i + 4)] as const);
   const faces: Triangle[] = [];
   for (let i = 0; i < count; i++) {
     const point = (j: number, s = unit) => {
       const at = 60 + 28 * i + j * 2;
       return { x: h(at) * s, y: h(at + 2) * s, z: h(at + 4) * s };
     };
-    faces.push({ a: point(0), b: point(3), c: point(6), n: point(9, 1) });
+    const surface = surfaces[v.getUint8(60 + 28 * i + 27) >>> 1];
+    faces.push({ surface, a: point(0), b: point(3), c: point(6), n: point(9, 1) });
   }
   // Reject unsupported layouts at load time, before a frame queries them.
   for (let i = 0; i < cells; i++) {
@@ -161,10 +175,14 @@ function mesh(bytes: Uint8Array): Mesh {
   const col = (d: number) => Math.trunc(div(d, size) / Q);
   return {
     unit,
-    query(x, z) {
-      const row = col(Math.floor(z / unit) - h(12)),
+    query(x, z, extent = R) {
+      // The grid lookup takes the midpoint *after* quantizing both ends
+      // of the box. Odd monster widths can select a different first cell.
+      const mid = (v: number) =>
+        Math.trunc((Math.floor((v + extent) / unit) + Math.floor((v - extent) / unit)) / 2);
+      const row = col(mid(z) - h(12)),
         odd = row & 1;
-      const column = col(Math.floor(x / unit) - h(8) + (odd ? size >> 1 : 0));
+      const column = col(mid(x) - h(8) + (odd ? size >> 1 : 0));
       if (cells > 7 && (row < 0 || row >= height || column < 0 || column >= width + odd)) return [];
       const key = cells <= 7 ? 0 : row * width + column + (row >> 1);
       const previous = cache.get(key);
@@ -182,8 +200,9 @@ function mesh(bytes: Uint8Array): Mesh {
       else {
         visit(key);
         if (row > 0) {
-          if (!odd || column < width) visit(key - width);
+          if (!odd) visit(key - width);
           if (!odd || column > 0) visit(key - width - 1);
+          if (odd && column < width) visit(key - width);
         }
         if (row + 1 < height) {
           if (!odd || column > 0) visit(key + width);
@@ -233,7 +252,7 @@ export function terrain(rom: Rom, map: string, pieces: Piece[]): Terrain {
   if (!blocks.length) throw Error("No active collision mesh");
   // A private floor may reuse another map's collision and features.
   const source =
-    main === undefined && pieces[0]?.[7] !== undefined
+    !rom.paths.has(`data/map/${map}.ambl`) && pieces[0]?.[7] !== undefined
       ? [...rom.paths].find(([, id]) => id === pieces[0]?.[7])?.[0].slice(9, -5)
       : map;
   if (!source) throw Error("Missing map features");
@@ -253,53 +272,63 @@ export function terrain(rom: Rom, map: string, pieces: Piece[]): Terrain {
 // along each axis. Build the faces locally so they use the same edge test.
 function chestFaces() {
   const faces: Triangle[] = [];
-  for (const sign of [-1, 1]) {
-    for (const side of [true, false]) {
-      const x = side ? 1800 * sign : 0,
-        z = side ? 0 : 1375 * sign;
-      const dx = side ? 0 : 1800 * sign,
-        dz = side ? -1375 * sign : 0;
-      const a = { x: x - dx, y: 0, z: z - dz },
-        b = { x: x + dx, y: 0, z: z + dz };
-      const c = { ...a, y: Q },
-        d = { ...b, y: Q };
-      const n = { x: side ? sign * Q : 0, y: 0, z: side ? 0 : sign * Q };
-      // Order matters at corners. Test the upper triangle first.
-      faces.push({ a: d, b: c, c: b, n }, { a, b, c, n });
-    }
+  // Walk the perimeter from the front towards the negative X side.
+  for (let i = 0; i < 4; i++) {
+    const side = !!(i & 1),
+      sign = i === 0 || i === 3 ? 1 : -1;
+    const x = side ? 1800 * sign : 0,
+      z = side ? 0 : 1375 * sign;
+    const dx = side ? 0 : 1800 * sign,
+      dz = side ? -1375 * sign : 0;
+    const a = { x: x - dx, y: 0, z: z - dz },
+      b = { x: x + dx, y: 0, z: z + dz };
+    const c = { ...a, y: Q },
+      d = { ...b, y: Q };
+    const n = { x: side ? sign * Q : 0, y: 0, z: side ? 0 : sign * Q };
+    // Order matters at corners. Test the upper triangle first.
+    faces.push({ a: d, b: c, c: b, n }, { a: c, b: a, c: b, n });
   }
   return faces;
 }
 const chestWalls = chestFaces();
 
-function chestContact(chest: Point & { chest: number }, x: number, y: number, z: number) {
+function chestContact(chest: Point & { chest: number }, x: number, y: number, z: number, reach = R) {
   const u = x - chest.x,
     v = z - chest.z;
   if (Math.abs(y - chest.y) > Q || mul(u, u) + mul(v, v) > Q) return;
   const a = (25735 - chest.chest) / Q;
   const s = Math.trunc(Math.fround(Math.sin(a)) * Q),
     c = Math.trunc(Math.fround(Math.cos(a)) * Q);
-  const local = { x: Math.round((u * c + v * s) / Q), y: y - chest.y, z: Math.round((v * c - u * s) / Q) };
-  const hit = slide(chestWalls, local, local);
+  const local = { x: Math.floor((u * c + v * s) / Q), y: y - chest.y, z: Math.floor((v * c - u * s) / Q) };
+  const hit = slide(chestWalls, local, local, reach);
   if (!hit) return;
-  const inv = div(Q, mul(s, s) + mul(c, c)),
-    cos = mul(c, inv),
-    sin = mul(s, inv);
+  // Nitro rounds the determinant once, then truncates each signed
+  // inverse coefficient separately, including the negative sine.
+  const inv = div(Q, Math.round((s * s + c * c) / Q)),
+    cos = Math.floor((c * inv) / Q),
+    sin = Math.floor((s * inv) / Q),
+    negativeSin = Math.floor((-s * inv) / Q);
   return {
-    x: chest.x + Math.round((hit.x * cos - hit.z * sin) / Q),
-    z: chest.z + Math.round((hit.z * cos + hit.x * sin) / Q),
+    x: chest.x + Math.floor((hit.x * cos + hit.z * negativeSin) / Q),
+    z: chest.z + Math.floor((hit.z * cos + hit.x * sin) / Q),
     normal: angle(hit.normal.x, hit.normal.z),
+    wall: hit.normal,
   };
 }
 
-function resolve(
-  { blocks, exits, tiles }: Terrain,
+export function resolve(
+  { blocks, tiles, ledges }: Terrain,
   { x, y, z }: Point,
   actors: Blocker[],
-  previous: Pose,
+  previous: Pose | null,
   yaw: number,
   input: number | undefined,
+  startHeight = y,
+  collideWalls = true,
+  body?: { radius: number; height: number },
 ) {
+  const reach = body ? Math.max(R, body.radius >> 2) : R;
+  let wallNormal: Point | undefined;
   let pot: Point | undefined,
     offset = 3217;
   let chestPrompt: Point | undefined,
@@ -310,21 +339,25 @@ function resolve(
   for (const p of actors) {
     if ("boss" in p) continue;
     if ("chest" in p) {
-      const u = p.x - previous.x,
-        v = p.z - previous.z;
-      if (p.closed && Math.abs(p.y - previous.y) <= Q && mul(u, u) + mul(v, v) <= 6144) {
-        const angleTo = Math.abs(signed(angle(u, v) - previous.yaw));
-        if (angleTo < facing) {
-          chestPrompt = p;
-          facing = angleTo;
+      if (previous) {
+        const u = p.x - previous.x,
+          v = p.z - previous.z;
+        if (p.closed && Math.abs(p.y - previous.y) <= Q && mul(u, u) + mul(v, v) <= 6144) {
+          const angleTo = Math.abs(signed(angle(u, v) - previous.yaw));
+          if (angleTo < facing) {
+            chestPrompt = p;
+            facing = angleTo;
+          }
         }
       }
-      const hit = chestContact(p, x, y, z);
+      if (!collideWalls) continue;
+      const hit = chestContact(p, x, y, z, reach);
       if (hit) {
         contact ??= { x, y, z };
         x = hit.x;
         z = hit.z;
         normal = hit.normal;
+        wallNormal = hit.wall;
       }
       continue;
     }
@@ -362,10 +395,16 @@ function resolve(
     if (input !== undefined && Math.cos((angle(prop.x - end.x, prop.z - end.z) - input) / Q) < 0) return Q;
     return chestPrompt ? 3276 : 3153;
   }
-  let ground = -Infinity,
+
+  let surface: Surface | undefined;
+  let drop = false,
+    ground = startHeight - 40960,
     wall = false;
+  // Large roaming monsters widen the search and push sphere. The
+  // sphere centre and the step height still use the ordinary foot offset.
+  const extent = body ? body.radius >> 1 : R;
   // Only one grotto tile participates, followed by its stairs. In a
-  // multi-piece room each wall push changes the next mesh's probe.
+  // multi-piece room all meshes query the initial box, but each push changes the next sphere.
   const tile = tiles?.get(Math.trunc((x + 16384) / 32768) + 16 * Math.trunc((z + 16384) / 32768));
   if (tiles && !tile) return;
   for (const block of tile ? [tile, ...blocks] : blocks) {
@@ -376,35 +415,53 @@ function resolve(
       z: (z - block.z) * cos + (x - block.x) * sin,
     };
     const walls: Triangle[] = [];
-    for (const t of block.query(local.x, local.z)) {
+    const floors: Triangle[] = [];
+    const box = tiles ? local : { x: probe.x - block.x, y: probe.y - block.y, z: probe.z - block.z };
+    for (const t of block.query(box.x, box.z, extent)) {
       const { a, b, c, n } = t;
       if (
-        Math.min(a.x, b.x, c.x) > local.x + R ||
-        Math.max(a.x, b.x, c.x) + unit <= local.x - R ||
-        Math.min(a.z, b.z, c.z) > local.z + R ||
-        Math.max(a.z, b.z, c.z) + unit <= local.z - R ||
-        Math.min(a.y, b.y, c.y) > local.y + 6144 ||
-        Math.max(a.y, b.y, c.y) + unit <= local.y - 40960
+        Math.min(a.x, b.x, c.x) > box.x + extent ||
+        Math.max(a.x, b.x, c.x) + unit <= box.x - extent ||
+        Math.min(a.z, b.z, c.z) > box.z + extent ||
+        Math.max(a.z, b.z, c.z) + unit <= box.z - extent ||
+        Math.min(a.y, b.y, c.y) > box.y + (body?.height ?? 6144) ||
+        Math.max(a.y, b.y, c.y) + unit <= box.y - 40960
       )
         continue;
-      if (n.y > R) {
-        const height = floorHeight(t, local);
-        if (height !== undefined && height + block.y - previous.y < Q)
-          ground = Math.max(ground, height + block.y);
-      } else walls.push(t);
+      (n.y > R ? floors : walls).push(t);
     }
-    if (ground > previous.y - R) y = Math.abs(previous.y - ground) > 40 ? ground : previous.y;
-    if (!walls.length) continue;
-    const hit = slide(walls, local, previous);
+    // The highest face wins before the step-height check, even under a low ceiling.
+    const floor = floorContact(floors, local);
+    const highest = (floor?.height ?? -Infinity) + block.y;
+    if (highest > ground) {
+      if (startHeight - highest >= R) {
+        const supported = ledges?.some(({ x, z }) => {
+          const h = floorHeight(floors, local, x, z);
+          if (h === undefined) return false;
+          const d = startHeight - h - block.y;
+          return d > 0 && d < R;
+        });
+        if (!supported) drop = true;
+      } else if (highest - startHeight < Q) {
+        ground = highest;
+        if (!tile || block === tile) surface = floor?.surface;
+        drop = false;
+        y = Math.abs(startHeight - ground) > 40 ? ground : startHeight;
+      }
+    }
+    if (!collideWalls || !walls.length) continue;
+    const hit = slide(walls, local, previous, reach);
     if (!hit) continue;
     wall = true;
     x = block.x + cos * hit.x + sin * hit.z;
     z = block.z + cos * hit.z - sin * hit.x;
     // The game turns along the reported mesh normal, even on a rotated tile.
     normal = angle(hit.normal.x, hit.normal.z);
+    wallNormal = hit.normal;
   }
   // A second overlap after sliding cancels travel for this update.
   if (
+    previous &&
     normal !== undefined &&
     actors.some((p) => {
       if ("boss" in p) return false;
@@ -414,12 +471,14 @@ function resolve(
     })
   )
     return { x: previous.x, y: previous.y, z: previous.z, normal: undefined, drag: slows(previous) };
-  if ((ground !== -Infinity && ground <= previous.y - R) || exits.some((e) => inside(e, x, y, z))) return;
 
   return {
     x: Math.round(x),
     y,
     z: Math.round(z),
+    drop,
+    surface,
+    wallNormal,
     normal: touched ? undefined : normal,
     drag: slows({ x, y, z }),
   };
@@ -448,6 +507,7 @@ export function step(
   actors: Blocker[],
   camera = 0,
   stick?: number,
+  onStride?: (point: Point) => void,
 ): Pose {
   if (s.stopped) return s;
   // B lets the current stride land, holds the Hero still while down,
@@ -464,30 +524,94 @@ export function step(
     const n = normalize(dx, dy, dz);
     s = { ...s, x: p.x + mul(n.x, p.boss), y: p.y + mul(n.y, p.boss), z: p.z + mul(n.z, p.boss) };
   }
+  const moving = !s.fall && !(buttons & 2) && !!(buttons & 240);
+  const target = moving
+    ? wrap(camera + (stick === undefined ? buttonYaw(buttons) : stickYaw(stick)))
+    : s.target;
+  const current = approach(s, geom.prompts, moving ? target : undefined);
+  const stride = advance({ ...s, speed: current }, limit, SPEED_CHANGE, 1608);
+  stride.moving = moving;
+  stride.target = target;
+  // The field updates its path node before terrain and wall pushes.
+  onStride?.(stride);
+  const landed = land(s, stride, geom, actors, true);
+  if (!(buttons & 2) || landed.stopped || landed.fall) return landed;
+  return { ...landed, speed: 0, paused: true };
+}
+
+// Motion uses the previous target. The next one comes from either the
+// controller or the companion's trail before field collision is resolved.
+export function advance(
+  s: Pose,
+  limit: number,
+  acceleration: number,
+  turnRate: number,
+  ticks = 2,
+  direction: "target" | "facing" = "target",
+): Pose {
   const turnBy = signed(s.target - s.yaw);
   // Zero and a full turn are the same heading. Keep the recorded
   // representation while aligned, including on an idle update.
   const yaw =
-    turnBy === 0 ? s.yaw : Math.abs(turnBy) < 1608 ? s.target : wrap(s.yaw + Math.sign(turnBy) * 1608);
-  const moving = !(buttons & 2) && !!(buttons & 240);
-  let target = moving
-    ? wrap(camera + (stick === undefined ? buttonYaw(buttons) : stickYaw(stick)))
-    : s.target;
-  const current = approach(s, geom.prompts, moving ? target : undefined);
+    turnBy === 0
+      ? s.yaw
+      : Math.abs(turnBy) < turnRate
+        ? s.target
+        : wrap(s.yaw + Math.sign(turnBy) * turnRate);
   const speed =
-    2 * Math.min(Math.max(0, current), mul(limit, Q - div(Math.abs(signed(s.target - yaw)), half)));
-  const a = (Math.floor((s.target * Q) / turn) * 2 * Math.PI) / Q;
+    ticks * Math.min(Math.max(0, s.speed), mul(limit, Q - div(Math.abs(signed(s.target - yaw)), half)));
+  const heading = direction === "facing" ? yaw : s.target;
+  const a = (Math.floor((heading * Q) / turn) * 2 * Math.PI) / Q;
   const travelX = mul(Math.round(Math.sin(a) * Q), speed),
     travelZ = mul(Math.round(Math.cos(a) * Q), speed);
-  const out = resolve(
+  let height = s.y - (s.fall ?? 0);
+  if (height < -204800) height = 204800;
+  const next = s.moving
+    ? s.speed < limit
+      ? s.speed + acceleration
+      : Math.max(s.speed - acceleration, limit)
+    : s.speed > 0
+      ? s.speed - acceleration
+      : 0;
+  return { ...s, x: s.x + travelX, y: height, z: s.z + travelZ, yaw, speed: next };
+}
+
+export function land(s: Pose, stride: Pose, geom: Terrain, actors: Blocker[], leader: boolean): Pose {
+  const { yaw, moving, y: height } = stride;
+  let target = stride.target;
+  const travelX = stride.x - s.x,
+    travelZ = stride.z - s.z;
+  const moved = Math.round(Math.hypot(travelX, travelZ, height - s.y));
+  // Only the leader resolves long strides in two rounded half steps.
+  const split = leader && moved > 819;
+  const delta = { x: travelX, y: height - s.y, z: travelZ };
+  if (split) for (const k of ["x", "y", "z"] as const) delta[k] = Math.round(delta[k] / 2);
+  const mid = { x: s.x + delta.x, y: s.y + delta.y, z: s.z + delta.z };
+  let out = resolve(
     geom,
-    { x: s.x + travelX, y: s.y, z: s.z + travelZ },
+    mid,
     actors,
-    s,
+    split ? { ...s, ...mid } : s,
     yaw,
     moving ? target : undefined,
+    height,
+    leader,
   );
-  if (!out) return { ...s, stopped: true };
+  const first = out?.surface;
+  if (split && out) {
+    const end = { x: out.x + delta.x, y: out.y + delta.y, z: out.z + delta.z };
+    out = resolve(
+      geom,
+      end,
+      actors,
+      { ...s, x: out.x, y: out.y, z: out.z },
+      yaw,
+      moving ? target : undefined,
+      height,
+    );
+  }
+  if (!out || (out.drop && !geom.ledges) || geom.exits.some((e) => inside(e, out.x, out.y, out.z)))
+    return { ...s, stopped: true };
   const dx = out.x - s.x,
     dy = out.y - s.y,
     dz = out.z - s.z;
@@ -499,7 +623,6 @@ export function step(
       if (Math.abs(signed(tangent - angle(dx, dz))) <= 643) target = wrap(tangent);
     }
   }
-  const moved = Math.round(Math.hypot(travelX, travelZ));
   let x = out.x,
     y = out.y,
     z = out.z;
@@ -513,23 +636,18 @@ export function step(
     y = s.y + mul(unit.y, moved);
     z = s.z + mul(unit.z, moved);
   }
-  if (buttons & 2) return { x, y, z, yaw, target, moving: false, speed: 0, paused: true };
-  return {
-    x,
-    y,
-    z,
-    yaw,
-    target,
-    moving,
-    speed: mul(
-      out.drag,
-      s.moving
-        ? current < limit
-          ? current + SPEED_CHANGE
-          : Math.max(current - SPEED_CHANGE, limit)
-        : current > 0
-          ? current - SPEED_CHANGE
-          : 0,
-    ),
-  };
+  const surface = out.surface ?? first ?? s.surface;
+  if (out.drop)
+    return {
+      x,
+      y,
+      z,
+      yaw,
+      target,
+      moving: false,
+      surface,
+      speed: leader ? 0 : stride.speed,
+      fall: Math.min(Q, (s.fall ?? 0) + 81),
+    };
+  return { x, y, z, yaw, target, moving, surface, speed: mul(out.drag, stride.speed) };
 }

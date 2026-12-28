@@ -12,6 +12,7 @@
   "scripts": {
     "deep": "bun tools/deep.ts",
     "rules": "bun tools/rules.ts",
+    "grotto:check": "bun run rules && DQIX_GROTTO=\"${DQIX_GROTTO:-$HOME/.local/share/dqix-mmo-next/fixtures/grotto}\" bun test ./test/grotto",
     "battle:check": "bun run rules && DQIX_BATTLE_TRIAL=\"${DQIX_BATTLE_TRIAL:-$HOME/.local/share/dqix-mmo-next/fixtures/battle-2}\" bun test ./test/battle",
     "typecheck": "tsc -p ."
   }

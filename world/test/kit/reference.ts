@@ -52,10 +52,10 @@ export function play(c: Console, controls: Iterable<Parameters<Console["frame"]>
   return ticks;
 }
 
-export function probe(watch: RegExp) {
+export function probe(watch: RegExp, allArguments = false) {
   const p = program();
   const build = process.env.DQIX_BUILD ?? join(import.meta.dir, "../../../game/build");
-  const trace = instrument(readFileSync(join(build, "game.wasm")), watch);
+  const trace = instrument(readFileSync(join(build, "game.wasm")), watch, allArguments);
   p.code = trace.code;
   return { p, ...trace };
 }

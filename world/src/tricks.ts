@@ -23,3 +23,15 @@ export function assignTrick(h: Hero, order: number[], slot: number, trick: numbe
   h.tricks[slot] = trick;
   return { kind: "trick" as const, slot, trick };
 }
+
+// The field menu counts a whole sequence once, even when it fires no trigger.
+export function recordGesture(hero: Hero) {
+  const data = view(hero.records);
+  for (const [at, shift] of [
+    [0x64, 12],
+    [0xb8, 0],
+  ] as const) {
+    const word = data.getUint32(at, true);
+    if (((word >>> shift) & 1023) < 1023) data.setUint32(at, word + (1 << shift), true);
+  }
+}

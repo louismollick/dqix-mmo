@@ -1,0 +1,281 @@
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { stickYaw } from "@dqix/rom/walk";
+import { stickButtons } from "@dqix/wire/messages";
+import { reduce, zone } from "../../src/field/map.ts";
+import { stepEffects } from "../../src/field/steps.ts";
+import {
+  area,
+  arrive,
+  blockers,
+  boundary,
+  ground,
+  readPlaces,
+  searchPlace,
+  walk,
+} from "../../src/field/trip.ts";
+import { Hero } from "../../src/hero.ts";
+import { canSave, importCard } from "../../src/save.ts";
+import { member, program, ready, state } from "../kit/reference.ts";
+
+const directory = process.env.DQIX_PARTY_SAVES;
+test.skipIf(!directory || !process.env.DQIX_ROM)(
+  "a cold field entry and a full turn with the entire party survive a restore on every stride",
+  () => {
+    if (!directory) throw Error("Missing field saves");
+    const p = program(),
+      data = readPlaces(p.rom, p.modules);
+    for (const poisoned of [false, true])
+      for (const name of ["p1", "f0", "t0"]) {
+        const save = readFileSync(join(directory, `${name}.sav`)),
+          hero = importCard(save).hero,
+          c = ready(p, save),
+          room = area(data, hero.map);
+        let trip = arrive(hero, data, room, {
+          random: { seed: 0 },
+          spawning: { random: { seed: 1 }, elapsed: 0 },
+          cooldown: 0,
+          repel: null,
+          field: { hi: 0, lo: 0 },
+          clock: { index: 0, seconds: 60 },
+          tick: 0,
+        });
+        const geom = ground(hero, data, room, trip),
+          contacts = blockers(hero, trip);
+        const w = (a: number) => c.view.getInt32(a, true),
+          h = (a: number) => c.view.getInt16(a, true);
+        const effects = 0x02108f0c;
+        // Install status before warm-up. Loading the status display can suspend the field.
+        if (poisoned)
+          for (const [j, id] of hero.order.entries()) {
+            const status = w(w(state + 8 + 4 * id) + 0x130);
+            c.view.setInt32(status, w(status) | 2, true);
+            hero.party(j).status.set(1);
+          }
+        for (let i = 0; i < 120; i++) c.frame({ buttons: 0 });
+        expect(trip.enteredFrom).toBe(c.view.getUint16(member(c, 0) + 0x566, true));
+        if (!c.fieldStep) c.frame({ buttons: 0 });
+        for (let i = 0; i < 60; i++) walk(hero, trip, room, geom, contacts, { yaw: null });
+        expect(canSave(hero, boundary(trip, { type: "field" }, "solo"), "quick")).toBeTrue();
+        expect(canSave(hero, boundary(trip, { type: "field" }, "guest"), "quick")).toBeFalse();
+        expect(canSave(hero, boundary(trip, { type: "event", id: 0 }, "solo"), "quick")).toBeFalse();
+        expect(
+          canSave(hero, boundary(trip, { type: "service", name: "church", args: [] }, "solo"), "church"),
+        ).toBeTrue();
+        expect(canSave(hero, boundary(trip, { type: "battle", script: 1 }, "solo"), "quick")).toBeFalse();
+        for (let i = 0; i < 260; i++) {
+          const angle = i < 128 ? (96 + i) % 128 : undefined,
+            buttons = angle === undefined ? 0 : stickButtons(angle);
+          c.frame({ buttons, angle });
+          c.frame({ buttons, angle });
+          trip = JSON.parse(JSON.stringify(trip));
+          stepEffects(hero, data, trip);
+          walk(hero, trip, room, geom, contacts, { yaw: angle === undefined ? null : stickYaw(angle) });
+          for (const [j, obj] of hero.order.entries()) {
+            const at = w(state + 8 + 4 * obj),
+              pose = j ? trip.companions[j - 1]?.pose : trip.leader;
+            if (!pose) throw Error("Missing party member");
+            const poison = trip.steps.hazards[0]?.counters[obj];
+            expect(
+              [poison?.elapsed, poison?.run, hero.party(j).stat("hp")],
+              `${name} tick ${i} poison member ${j}`,
+            ).toEqual([c.memory[effects + 11 + obj], c.memory[effects + 28 + obj], h(w(at + 0x130) + 4)]);
+            if (!j && room.path.nodes.length)
+              expect(trip.node, `${name} tick ${i} location`).toBe(h(at + 0xb8));
+            expect(
+              [
+                pose.x,
+                pose.y,
+                pose.z,
+                pose.yaw,
+                pose.target,
+                pose.speed,
+                Number(pose.moving),
+                pose.fall ?? 0,
+              ],
+              `${name} tick ${i} member ${j}`,
+            ).toEqual([
+              w(at + 68),
+              w(at + 72),
+              w(at + 76),
+              w(at + 84),
+              h(at + 174),
+              h(at + 178),
+              c.view.getUint8(at + 190),
+              h(at + 172),
+            ]);
+          }
+          if (trip.pending) break;
+        }
+        if (name === "t0") {
+          expect(trip.pending?.kind).toBe("travel");
+          expect(canSave(hero, boundary(trip, { type: "field" }, "solo"), "quick")).toBeFalse();
+          const checkpoint = JSON.stringify(trip);
+          expect(walk(hero, trip, room, geom, contacts, { yaw: 0 })).toEqual([]);
+          expect(JSON.stringify(trip)).toBe(checkpoint);
+          const entry = (
+            c.game as typeof c.game & { GetZoneEntry_0200fd0c(state: number): number }
+          ).GetZoneEntry_0200fd0c(state);
+          if (trip.pending?.kind !== "travel") throw Error("Missing exit");
+          const a = trip.pending.arrival;
+          expect([a.map, a.point.x, a.point.y, a.point.z, a.yaw]).toEqual([
+            c.view.getUint16(entry, true),
+            w(entry + 16),
+            w(entry + 20),
+            w(entry + 24),
+            h(entry + 28),
+          ]);
+        } else expect(trip.pending).toBeNull();
+      }
+  },
+  30000,
+);
+
+test.skipIf(!directory || !process.env.DQIX_ROM)(
+  "a held search replays once and cannot pay twice after a restore",
+  () => {
+    if (!directory) throw Error("Missing field saves");
+    const p = program(),
+      data = readPlaces(p.rom, p.modules);
+    const save = readFileSync(join(directory, "p1.sav")),
+      hero = importCard(save).hero;
+    hero.flags.bytes.fill(0);
+    hero.importantBag.ids[0] = 0x561c;
+    hero.importantBag.counts[0] = 1;
+    const seen = new Set<string>();
+    for (const [map, id] of data.list.authored) {
+      if (!data.treasure.maps.get(map)?.some((c) => !seen.has(c.kind))) continue;
+      const room = area(data, id);
+      if (!room.meshes.length) continue;
+      const trip = arrive(hero, data, room, {
+        random: { seed: 0 },
+        field: { hi: 0, lo: 1 },
+        clock: { index: 0, seconds: 60 },
+        tick: 0,
+        spawning: { random: { seed: 1 }, elapsed: 0 },
+        repel: null,
+        cooldown: 0,
+      });
+      const geom = ground(hero, data, room, trip);
+      for (const c of trip.loot) {
+        if (seen.has(c.kind)) continue;
+        const cupboard = room.layout.features.find(
+          (f) => f.data.type === "cupboard" && f.data.id === c.orientation,
+        );
+        if (c.kind === "cupboard" && !cupboard) continue;
+        const point =
+          c.kind === "cupboard" && cupboard ? cupboard.center : { ...c.point, z: c.point.z - 4200 };
+        const copy = JSON.parse(JSON.stringify(trip));
+        Object.assign(copy.leader, point, { yaw: 0 });
+        walk(hero, copy, room, geom, blockers(hero, copy), { yaw: null, examine: true });
+        const action = copy.pending;
+        if (
+          c.kind === "cupboard"
+            ? action?.kind !== "cupboard" || action.id !== c.orientation
+            : action?.kind !== "container" || action.index !== trip.loot.indexOf(c)
+        )
+          continue;
+        const restored = JSON.parse(JSON.stringify(copy)),
+          other = Hero.read(hero.seal());
+        const events = searchPlace(hero, data, copy);
+        expect(events[0]?.kind, map).toBe("opened");
+        expect(searchPlace(other, data, restored)).toEqual(events);
+        expect(other.seal()).toEqual(hero.seal());
+        expect(() => searchPlace(hero, data, copy)).toThrow();
+        copy.pending = action;
+        const before = hero.seal();
+        expect(searchPlace(hero, data, copy)[0]?.kind).toBe("searched");
+        expect(hero.seal()).toEqual(before);
+        seen.add(c.kind);
+      }
+      if (seen.size === 5) break;
+    }
+    expect(seen.size).toBe(5);
+  },
+  120000,
+);
+
+test.skipIf(!directory || !process.env.DQIX_ROM)(
+  "a saved climb retains control until the landing or a single map request",
+  () => {
+    if (!directory) throw Error("Missing field saves");
+    const p = program(),
+      data = readPlaces(p.rom, p.modules);
+    const hero = importCard(readFileSync(join(directory, "p1.sav"))).hero;
+    const seen = new Set<string>();
+    for (const [map, id] of data.list.authored) {
+      const layout = zone(data.rom, data.list, map);
+      if (!layout.features.some((f) => f.kind === 9)) continue;
+      const room = area(data, id);
+      for (const f of room.layout.features) {
+        if (f.data.type !== "ladder") continue;
+        const top = !!(f.data.flags & 1);
+        const yaw = reduce(f.facing + (top ? 12868 : 0));
+        const trip = arrive(
+          hero,
+          data,
+          room,
+          {
+            random: { seed: 0 },
+            spawning: { random: { seed: 1 }, elapsed: 0 },
+            cooldown: 0,
+            repel: null,
+            field: { hi: 0, lo: 0 },
+            clock: { index: 0, seconds: 60 },
+            tick: 0,
+          },
+          { point: f.center, yaw, entry: 0 },
+        );
+        const geom = ground(hero, data, room, trip);
+        trip.ladder.pushes = 2;
+        trip.leader.moving = true;
+        walk(hero, trip, room, geom, [], { yaw });
+        const active = trip.ladder.active;
+        if (!active) throw Error(`No ladder at ${map} end ${f.data.group}`);
+        const exit = room.layout.features[top ? active.route.low : active.route.high]?.data;
+        if (exit?.type !== "ladder") throw Error("Missing ladder exit");
+        let copy = JSON.parse(JSON.stringify(trip)) as typeof trip;
+        for (let i = 0; trip.ladder.active; i++) {
+          if (i > 4000) throw Error("Climb did not terminate");
+          seen.add(trip.ladder.active.step.phase);
+          expect(boundary(trip, { type: "field" }, "solo").controlled).toBeFalse();
+          const input = {
+            yaw: null,
+            climb: i % 19 === 0 ? "hold" : top ? "down" : "up",
+            examine: true,
+          } as const;
+          const events = walk(hero, trip, room, geom, [], input);
+          if (i % 11 === 0) copy = JSON.parse(JSON.stringify(copy));
+          expect(walk(hero, copy, room, geom, [], input)).toEqual(events);
+          expect(copy.leader).toEqual(trip.leader);
+        }
+        expect(copy).toEqual(trip);
+        if (exit.destination) {
+          if (trip.pending?.kind !== "travel") throw Error("Missing ladder travel");
+          const { ladder, ...destination } = trip.pending.arrival;
+          expect(destination).toEqual(exit.destination);
+          expect(ladder).toEqual({
+            group: exit.flags & 4 ? exit.option : 9999,
+            ratio: exit.flags & 4 ? exit.facing : 0,
+          });
+          const dest = area(data, destination.map);
+          const next = arrive(hero, data, dest, trip, trip.pending.arrival);
+          const continuation = dest.layout.features.some(
+            (f) => f.data.type === "ladder" && f.data.group === ladder?.group,
+          );
+          expect(next.ladder.active?.step.phase ?? null).toBe(continuation ? "climb" : null);
+          const held = JSON.stringify(trip);
+          expect(walk(hero, trip, room, geom, [], { yaw })).toEqual([]);
+          expect(JSON.stringify(trip)).toBe(held);
+        } else {
+          const target = top ? active.route.down : active.route.up;
+          expect(trip.pending).toBeNull();
+          expect([trip.leader.x, trip.leader.y, trip.leader.z]).toEqual([target.x, target.y, target.z]);
+        }
+      }
+    }
+    expect([...seen].sort()).toEqual(["climb", "mount", "over", "travel", "walk"]);
+  },
+  60000,
+);

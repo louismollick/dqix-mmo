@@ -11,6 +11,8 @@ import { readFacilities } from "../src/facilities.ts";
 import { Hero, slotSize } from "../src/hero.ts";
 import { inventory } from "../src/inventory.ts";
 import { giveItem, readItems } from "../src/items.ts";
+import { advance } from "../src/progress.ts";
+import { required } from "../src/records.ts";
 import * as vm from "../src/script.ts";
 import { battleQuests } from "../src/script.ts";
 import { readSelection, selectAccolades } from "../src/selection.ts";
@@ -136,6 +138,66 @@ function compareCard(before: Buffer, hero: Hero, name: string, field: "quest" | 
 }
 const now = { year: 2009, month: 1, day: 1, hour: 0, minute: 0 };
 describe.skipIf(!dir)("story trial", () => {
+  const review = process.env.DQIX_REVIEW_TRIAL;
+  if (review) {
+    const trickOrder = Int16Array.from(JSON.parse(readFileSync(`${review}/tricks.json`, "utf8")));
+    const edge = (name: string) => Hero.read(readFileSync(`${review}/edge-${name}.sav`).subarray(slotSize));
+    const trigger = (hero: Hero, code: number, values: number[]) => {
+      // The reference invokes RunTriggerAction directly with the same operands.
+      const story: StoryData = {
+        trickOrder,
+        rows: [
+          {
+            row: 1,
+            map: hero.map,
+            min: 0,
+            max: 999999,
+            kind: 0,
+            conditions: [],
+            actions: values.map((value) => ({ code, value, extra: [] })),
+          },
+        ],
+        quests: data("orders"),
+        controls: controls(),
+        facilities: readFacilities(readProgram(rom())),
+        talk: () => {
+          throw Error("Unexpected conversation");
+        },
+      };
+      act(hero, story, { type: "field" }, { type: "talk", npc: 0 }, now);
+    };
+    test("accepting a lower quest number inserts it before the active quest", () => {
+      const hero = edge("before"),
+        original = edge("order");
+      trigger(hero, 125, [1]);
+      expect(hero.questState).toEqual(original.questState);
+      expect(hero.acceptedQuests.bytes).toEqual(original.acceptedQuests.bytes);
+      expect(hero.flags.bytes).toEqual(original.flags.bytes);
+    });
+    test("the first unlockable and final party tricks both set their flags", () => {
+      const hero = edge("order");
+      trigger(hero, 142, [required(trickOrder[17]), required(trickOrder.at(-1))]);
+      expect(hero.flags.bytes).toEqual(edge("trick").flags.bytes);
+    });
+    test("a chapter change resets both banks of flags while preserving the other stories", () => {
+      const hero = edge("flags"),
+        original = edge("chapter");
+      expect(advance(hero, hero.storyIndex, [hero.story.chapter + 1, 1, 0])).toBeTrue();
+      expect(hero.storyRecords).toEqual(original.storyRecords);
+      expect(hero.story).toEqual(original.story);
+    });
+    test("first-clear wealth includes money in the bank", () => {
+      const hero = edge("trick"),
+        original = edge("wealth");
+      expect(hero.bank).toBeGreaterThan(0);
+      // The quicksave writer adds elapsed time on a copy. The first-clear
+      // snapshot uses the live record clock before that save.
+      hero.records.set(readFileSync(`${review}/clear-before.bin`), 60);
+      trigger(hero, 231, [1]);
+      expect(hero.records.slice(60)).toEqual(new Uint8Array(readFileSync(`${review}/clear-after.bin`)));
+      expect(hero.flags.bytes).toEqual(original.flags.bytes);
+    });
+  }
   test("refuse, accept, cold load, wrong item, retry, hand in and cold load", () => {
     const run: {
       npc: number;
@@ -470,6 +532,7 @@ describe.skipIf(!dir)("story comparison", () => {
     }
   });
   test("boss scenes resume at every yield including the battle introduction", () => {
+    const rules = readHeroRules(rom());
     const runs: {
       id: number;
       continuations: number[];
@@ -477,9 +540,18 @@ describe.skipIf(!dir)("story comparison", () => {
       ticks: (Pick<ReturnType<typeof updateEvent>, "pcs" | "calls"> & { dismiss: boolean })[];
     }[] = JSON.parse(read("scripts.json").toString());
     expect(runs.length).toBeGreaterThan(0);
+    const review = process.env.DQIX_REVIEW_TRIAL;
+    type Tick = ReturnType<typeof updateEvent>;
+    const cues: Record<number, Tick["cues"][]> | undefined =
+      review && JSON.parse(readFileSync(`${review}/cues.json`, "utf8"));
+    const effects: Record<number, Tick["effects"][]> | undefined =
+      review && JSON.parse(readFileSync(`${review}/sceneeffects.json`, "utf8"));
     for (const run of runs) {
       const file = data(`script-${run.id}`);
-      const { hero } = input("boss");
+      const arrival = review && run.id === 29300;
+      const hero = arrival
+        ? Hero.read(readFileSync(`${review}/chapter-14300.sav`).subarray(slotSize))
+        : input("boss").hero;
       const animationLengths: Record<number, number> = {};
       for (const [offset, config] of Object.entries(run.animations)) {
         let at = file.getUint32(8, true) + Number(offset);
@@ -495,13 +567,22 @@ describe.skipIf(!dir)("story comparison", () => {
       });
       for (const [tick, expected] of run.ticks.entries()) {
         const input = state.task ? "resume" : expected.dismiss ? "dismiss" : "tick";
-        const step = updateEvent(file, state, input, hero);
+        const step = updateEvent(file, state, input, hero, undefined, rules);
         expect(step.tick).toBe(tick);
         expect(step.pcs).toEqual(expected.pcs);
         expect(step.calls).toEqual(expected.calls);
+        if (cues && effects) {
+          expect(step.cues).toEqual(required(cues[run.id]?.[tick]));
+          expect(step.effects).toEqual(required(effects[run.id]?.[tick]));
+        }
         state = JSON.parse(JSON.stringify(state));
       }
       expect(state.frames.length).toBe(0);
+      if (arrival) {
+        const after = Hero.read(readFileSync(`${review}/chapter-19143.sav`).subarray(slotSize));
+        expect(hero.order).toEqual(after.order);
+        for (const i of hero.order.keys()) expect(hero.party(i).record).toEqual(after.party(i).record);
+      }
     }
   });
   test("a scripted victory restores the field and advances progress once", () => {
@@ -559,6 +640,7 @@ describe.skipIf(!dir)("story comparison", () => {
       now,
     );
     expect(victory.scene.type).toBe("travel");
+    expect(hero.nearestNpcId).toBe(255);
     expect(hero.story.progress).toBe(follow.progress);
     expect(Buffer.from(hero.storyRecords).toString("hex")).toBe(follow.after);
     const arrived = act(

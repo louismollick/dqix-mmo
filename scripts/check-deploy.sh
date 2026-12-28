@@ -4,6 +4,9 @@ set -eu
 fixtures="${DQIX_FIXTURES:-$HOME/.local/share/dqix-mmo-next/fixtures}"
 export DQIX_BATTLE_TRIAL="${DQIX_BATTLE_TRIAL:-$fixtures/battle-2}"
 export DQIX_STORY_TRIAL="${DQIX_STORY_TRIAL:-$fixtures/story}"
+export DQIX_JOINED_TRIAL="${DQIX_JOINED_TRIAL:-$fixtures/joined}"
+export DQIX_REVIEW_TRIAL="${DQIX_REVIEW_TRIAL:-$fixtures/joined-review-3}"
+export DQIX_GROTTO="${DQIX_GROTTO:-$fixtures/grotto}"
 bun run --cwd world rules
 bun server/test/baseline.ts
 report=$(mktemp)
