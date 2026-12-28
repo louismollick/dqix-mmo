@@ -27,6 +27,7 @@ const start: BattleEvent = {
   language: 1,
   place: 0,
   seed: 12,
+  spawnMs: 33,
   actors: [actor(0), actor(1), actor(192)],
 };
 const hit: BattleHit = {

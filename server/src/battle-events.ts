@@ -166,17 +166,24 @@ export class BattleEvents {
           this.#next = 200;
           this.#occupants.clear();
           const actors: Combatant[] = [];
+          const scene = battleScene(view);
+          const setup = view.getUint32(scene + 0x2a0, true);
+          const scripted = view.getUint32(setup + 0x2c, true) !== 0;
           for (const slot of slots) {
             const member = combatant(this.c, slot, slot);
             if (member) {
+              if (!scripted && slot >= 192) {
+                const enemy = view.getUint32(state + 8 + 4 * slot, true);
+                const status = view.getUint32(enemy + 0x13c, true);
+                if (!status || !(view.getUint32(status + 0x20, true) & 0x80)) member.appear = true;
+              }
               actors.push(member);
               this.#occupants.set(slot, slot);
             }
           }
           const place = view.getUint16(0x020fb3f0, true);
-          const scene = battleScene(view);
           // Formation uses the encounter's period even if the field clock advances.
-          const period = view.getUint8(view.getUint32(scene + 0x2a0, true) + 5);
+          const period = view.getUint8(setup + 5);
           // The battle stage is separate from the field that triggered the encounter.
           const map = latin1(memory.subarray(scene + 0xed4, scene + 0xeda));
           const language = view.getUint32(this.c.game.gInput.value + 28, true);
@@ -187,6 +194,7 @@ export class BattleEvents {
             language,
             place,
             seed: (Math.imul(place, 65537) ^ tick) >>> 0,
+            spawnMs: view.getUint32(state + 0x3b4, true),
             actors,
           });
           break;

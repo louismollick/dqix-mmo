@@ -11,6 +11,8 @@ export type Combatant = {
   monster: number;
   narrow?: boolean;
   backRow?: boolean;
+  /** Mobile enemies in an ordinary encounter play an entrance before idling. */
+  appear?: boolean;
   rig: BattleRig;
   /** Initial formation in world coordinates, fixed-point with 12 fractional bits. */
   x: number;
@@ -48,6 +50,8 @@ export type BattleEvent =
       period: number;
       language: number;
       seed: number;
+      /** Duration of the spawn update, before the stage clock starts. */
+      spawnMs: number;
       actors: Combatant[];
     }
   /** Effective game time per update. Only sent at startup and when it changes. */
