@@ -23,7 +23,7 @@ const moves = ["idle", "run", "walk"] as const;
 type ActivityClock = {
   move: number;
   rate: number;
-  transition?: { from: (typeof moves)[number]; duration: number; age: number };
+  transition: { from: (typeof moves)[number]; duration: number; age: number } | undefined;
   model: number;
   action: number;
   held: boolean;
