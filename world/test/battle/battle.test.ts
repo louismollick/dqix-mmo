@@ -7,6 +7,7 @@ import { actions } from "../../src/battle/events.ts";
 import { experience, loot, settle } from "../../src/battle/rewards.ts";
 import { rules } from "../../src/battle/tables.ts";
 import type { Choice, Encounter } from "../../src/battle/types.ts";
+import { required } from "../../src/battle/types.ts";
 import { Hero } from "../../src/hero.ts";
 import { next, probe } from "./probe.ts";
 
@@ -30,7 +31,7 @@ type Fixture = {
 };
 const decode = (s: string) => Buffer.from(s, "hex");
 function equal(a: Buffer, b: Buffer, what: string) {
-  if (a.length !== b.length) throw Error("Size of " + what);
+  if (a.length !== b.length) throw Error(`Size of ${what}`);
   const i = a.findIndex((v, i) => v !== b[i]);
   if (i !== -1) throw Error(`${what} +${i.toString(16)}: ${a[i]} expected ${b[i]}`);
 }
@@ -73,7 +74,7 @@ function project(p: ReturnType<typeof probe>, before: Image, after: Image, b: Ba
     const obj = object(i),
       stats = mem.readUInt32LE(obj + 0x138);
     equal(mem.subarray(stats, stats + 162), decode(t.stats), "stats");
-    const prev = before.actors[j]!;
+    const prev = required(before.actors[j]);
     if (t.id < 192) {
       const data = decode(prev.member);
       data.set(mem.subarray(stats, stats + 162), 0x94);
@@ -97,7 +98,7 @@ if (dir)
       const heroes = input.heroes.map((s) => Hero.read(decode(s)));
       const begin = () => start(lib, heroes, input.encounter, p.attach);
       const command = (b: Battle, c: Choice) => choose(b, heroes.length === 1 ? 0 : c.member, c);
-      test(k + " from encounter through last turn", () => {
+      test(`${k} from encounter through last turn`, () => {
         let b = begin();
         expect(p.draws).toEqual(expected.public);
         for (const [i, t] of expected.turns.entries()) {
@@ -110,7 +111,7 @@ if (dir)
             const pre = Buffer.from(p.mem.subarray(stats, stats + 162));
             equal(pre, decode(a.stats), "before stats");
           }
-          for (const c of input.commands[i]!) b = reload(command(b, c));
+          for (const c of required(input.commands[i])) b = reload(command(b, c));
           const after = resolve(lib, b, p.attach);
           expect(p.draws).toEqual(t.draws);
           project(p, t.before, t.after, b);
@@ -124,7 +125,7 @@ if (dir)
         }
         expect(b.result?.outcome).toBe("victory");
         expect(b.round.gold).toBe(expected.gold);
-        expect(experience(lib, b)).toEqual(b.party.members.map((m) => expected.xp[m.id]!));
+        expect(experience(lib, b)).toEqual(b.party.members.map((m) => required(expected.xp[m.id])));
         // Isolate the reward calculation. This does not test the field generator
         // while the battle is running.
         expect(loot(lib, b, expected.dropSeed).rolls).toEqual(expected.dropDraws);
@@ -145,7 +146,7 @@ if (dir)
         expect(heroes.map((h) => h.seal())).toEqual(previous);
         for (const [seat, { hero }] of participants.entries()) {
           const actual = Hero.read(hero.seal()),
-            home = Hero.read(decode(expected.home[seat]!));
+            home = Hero.read(decode(required(expected.home[seat])));
           expect(actual.gold).toBe(home.gold);
           for (const [i] of actual.order.entries()) {
             const m = actual.party(i),
@@ -181,7 +182,7 @@ if (dir)
         ).toThrow("rejected");
         expect(heroes.map((h) => h.seal())).toEqual(previous);
       });
-      test(k + " without presentation draws, with and without JSON restore", () => {
+      test(`${k} without presentation draws, with and without JSON restore`, () => {
         let b = begin(),
           live = start(plain, heroes, input.encounter);
         let seed = b.round.battleSeed;
@@ -224,13 +225,13 @@ if (dir)
       if (k === "guard")
         test("refuse stale and foreign choices, detect a corrupted save and an omitted input", () => {
           const b = begin(),
-            c = input.commands[0]![0]!;
+            c = required(required(input.commands[0])[0]);
           expect(() => choose(b, 1, c)).toThrow();
           expect(() => command(command(b, c), c)).toThrow();
           const changed = reload(command(b, c));
           changed.round.battleSeed = "0";
           resolve(lib, changed, p.attach);
-          expect(p.draws).not.toEqual(expected.turns[0]!.draws);
+          expect(p.draws).not.toEqual(required(expected.turns[0]).draws);
           expect(() =>
             start(lib, heroes, input.encounter, (g, m) => {
               const mark = p.attach(g, m);

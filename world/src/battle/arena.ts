@@ -1,6 +1,7 @@
 import type { entry } from "./entry.ts";
 import type { Party, Rules } from "./tables.ts";
 import type { Choice, Encounter } from "./types.ts";
+import { required } from "./types.ts";
 export const B = 0x100000,
   S = 0x109000,
   A = 0x10a000,
@@ -89,7 +90,7 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     GetPanelAbility_ov000_0217199c: (t, i) => r(t + 0x1a4 + 4 * i),
     GetPanelSpell_ov000_02171674: (t, i) => r(t + 0x9c + 4 * i),
     UpdatePanelUsableAbilities_ov000_0217c32c: () => {}, // Already filtered at setup.
-    func_ov000_0217c4e8: (t, i) => (mem[t + 0x88 + (i >> 3)]! >> (i & 7)) & 1,
+    func_ov000_0217c4e8: (t, i) => (mem.readUInt8(t + 0x88 + (i >> 3)) >> (i & 7)) & 1,
     SetPartyMemberPanelMP_ov000_02176150: (t, mp) => h(t + 14, mp),
   };
   const imports = Object.fromEntries(
@@ -104,6 +105,10 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
   const g = new WebAssembly.Instance(rules.code, { env: imports }).exports as Exports;
   mem = Buffer.from(g.memory.buffer);
   const mark = observe?.(g, mem);
+  function setBit(a: number, bit: number) {
+    const at = a + (bit >> 3);
+    bytes(at, [mem.readUInt8(at) | (1 << (bit & 7))]);
+  }
   function w(a: number, v: number) {
     mark?.(a, 4);
     mem.writeUInt32LE(v >>> 0, a);
@@ -122,7 +127,8 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
   }
   const G = g._ZN9GameState11GetInstanceEv();
   for (const { at, bytes: segment } of rules.data) bytes(at, segment);
-  for (let i = 0; i < slots.length; i += 2) w(slots[i]!, r(Number(g.ds_functions.value) + 4 * slots[i + 1]!));
+  for (let i = 0; i < slots.length; i += 2)
+    w(required(slots[i]), r(Number(g.ds_functions.value) + 4 * required(slots[i + 1])));
   let dest = 0xc1000;
   function table(at: number, file: Buffer, len: number) {
     const n = file.readUInt32LE() & 4095,
@@ -135,8 +141,8 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
   }
   const actionTable = g.GetActionTables_020797dc();
   const moves = new Map<number, number>();
-  for (const [i, index] of [1, 3, 0, 2].entries()) {
-    const file = actions[index!]!,
+  for (const [i, index] of ([1, 3, 0, 2] as const).entries()) {
+    const file = required(actions[index]),
       n = file.readUInt32LE() & 4095;
     const ptr = table(actionTable + i * 12, file, i < 2 ? 60 : 8);
     if (i < 2) for (let j = 0; j < n; j++) moves.set(r(ptr + j * 60 + 4) & 4095, ptr + j * 60);
@@ -177,11 +183,11 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
   for (let id = 0; id < 4; id++) w(panel(id) + 0x4c, -1);
   p.members.forEach((m, i) => {
     const obj = object(i),
-      s = stats[i]!,
+      s = required(stats[i]),
       t = member(i);
     init(s, 0xa4);
     init(obj + 0x300, 12);
-    mem[S + 0x34]! |= 1 << m.id;
+    setBit(S + 0x34, m.id);
     w(G + 8 + m.id * 4, obj);
     h(obj, 0x180);
     h(obj + 4, m.id);
@@ -210,7 +216,7 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     w(s + 20, m.status);
     h(s + 34, m.status & 2 ? 1 : 0);
     init(t + 0x8ec, 36);
-    for (const n of m.learned) mem[t + 0x8ec + (n >> 3)]! |= 1 << (n & 7);
+    for (const n of m.learned) setBit(t + 0x8ec, n);
     m.equipment.forEach(({ item, active, type, data }, j) => {
       h(t + 0x488 + 2 * j, item);
       h(t + 0x1ac + 32 * j, active);
@@ -225,12 +231,12 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
       else bytes(d, rules.param.subarray(at, at + 44));
     });
     if (m.job) {
-      const stats = rules.levels(m.job)[m.level - 1]!;
-      const indices = [1, 3, 2, 4, 5, 7, 6, 8, 9];
+      const stats = required(rules.levels(m.job)[m.level - 1]);
+      const row = [1, 3, 2, 4, 5, 7, 6, 8, 9].map((index) => required(stats[index]));
       for (let j = 0; j < 9; j += 3)
         w(
           t + 0x91c + (j / 3) * 4,
-          stats[indices[j]!]! | (stats[indices[j + 1]!]! << 10) | (stats[indices[j + 2]!]! << 20),
+          required(row[j]) | (required(row[j + 1]) << 10) | (required(row[j + 2]) << 20),
         );
       bytes(t + 0x850 + 12 * m.job, m.seed);
       bytes(t + 0x934, m.resists);
@@ -247,10 +253,10 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
       spell = 0;
     for (const { id, usable } of [...m.abilities, ...m.magic.map((id) => ({ id, usable: true }))]) {
       const a = moves.get(id);
-      if (!a || !(mem[a + 9]! & 8)) continue;
-      const kind = mem[a + 25]! >> 4;
+      if (!a || !(mem.readUInt8(a + 9) & 8)) continue;
+      const kind = mem.readUInt8(a + 25) >> 4;
       if (kind === 1) {
-        if (usable) mem[q + 0x88 + (ability >> 3)]! |= 1 << (ability & 7);
+        if (usable) setBit(q + 0x88, ability);
         w(q + 0x1a4 + 4 * ability++, a);
       }
       if (kind === 2) w(q + 0x9c + 4 * spell++, a);
@@ -295,7 +301,7 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
   function enemy(j: number, id: number) {
     const i = p.members.length + j,
       obj = object(i),
-      s = stats[i]!;
+      s = required(stats[i]);
     const md = g.FindMonsterData_0206f4f0(S + 0x678, id),
       mb = g.FindMonsterBattleData_02070fd0(S + 0x684, id);
     if (!md || !mb) throw Error(`Missing monster ${id}`);
@@ -340,10 +346,10 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
           if (cmd.kind === "item") {
             const id = m.held[cmd.slot],
               row = id === undefined ? undefined : rules.itemRow(id);
-            if (!row) throw Error("Missing held item");
+            if (!row || id === undefined) throw Error("Missing held item");
             action = row.readUInt16LE(22);
             h(q + 0x22, cmd.slot);
-            h(q + 0x2c, id!);
+            h(q + 0x2c, id);
           } else if (cmd.kind !== "attack") action = cmd.id;
         }
       }

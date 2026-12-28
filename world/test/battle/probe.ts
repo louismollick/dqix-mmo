@@ -2,7 +2,7 @@ import { B, type Observe } from "../../src/battle/arena.ts";
 import { initializedData, instrument, observe } from "../kit/instrument.ts";
 
 export function next(seed: string) {
-  return BigInt.asUintN(64, BigInt("0x" + seed) * 0x5d588b656c078965n + 0x269ec3n).toString(16);
+  return BigInt.asUintN(64, BigInt(`0x${seed}`) * 0x5d588b656c078965n + 0x269ec3n).toString(16);
 }
 export function probe(wasm: Buffer) {
   const { names, code } = instrument(wasm, /^ProcessCombatTurn$/);

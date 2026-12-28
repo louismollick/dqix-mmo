@@ -1,5 +1,6 @@
 import type { Hero } from "../hero.ts";
 import type { Round } from "./record.ts";
+import { required } from "./types.ts";
 
 // The story machine runs the SB2 entry. Battle owns the native calls it
 // makes. A returned number goes into the command's output reference.
@@ -14,7 +15,7 @@ export function credit(hero: Hero, round: Round, run: QuestScript) {
   const state = hero.questState,
     rows = new DataView(state.buffer, state.byteOffset + 4, 128);
   const events: QuestEvent[] = [];
-  for (let i = 0; i < state[0]!; i++) {
+  for (let i = 0; i < required(state[0]); i++) {
     const at = i * 16,
       bits = rows.getUint32(at, true);
     if (!(bits & 0x10000) || bits & 0x8000) continue;

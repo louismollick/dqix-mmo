@@ -18,3 +18,9 @@ export type Choice = { member: number } & (
   | { kind: "spell" | "ability"; id: number; target: number }
   | { kind: "item"; slot: number; target: number }
 );
+
+// A missing table cell or participant is an error even when zero is legal.
+export function required<T>(value: T | undefined): T {
+  if (value === undefined) throw Error("Missing battle input");
+  return value;
+}

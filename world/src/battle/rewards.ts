@@ -2,16 +2,17 @@ import { Hero } from "../hero.ts";
 import { type Battle, increment, wait } from "./battle.ts";
 import type { Round } from "./record.ts";
 import type { Rules } from "./tables.ts";
+import { required } from "./types.ts";
 
 // CalculateExperienceShare_ov023_021f4098 rounds after each single-precision operation.
 export function experience(rules: Rules, b: Battle) {
   const f = Math.fround;
   const xp = f(b.round.experience * f(1 + f((b.party.wallets.length - 1) / 10)));
   const adjustment = rules.adjustment(Math.trunc(xp));
-  const weights = b.party.members.map((m, i) => (m.npc ? 0 : (m.level + adjustment) * b.alive[i]!));
+  const weights = b.party.members.map((m, i) => (m.npc ? 0 : (m.level + adjustment) * required(b.alive[i])));
   const sum = weights.reduce((a, b) => a + b, 0) || 1;
   return b.party.members.map((m, i) => {
-    const share = f(xp * f(weights[i]! / sum));
+    const share = f(xp * f(required(weights[i]) / sum));
     const bonus = m.params.some((at) => at >= 0 && rules.param.readUInt32LE(at) & 65536);
     return Math.ceil(bonus ? f(share * f(1.05)) : share);
   });
@@ -23,7 +24,7 @@ export function loot(rules: Rules, b: Battle, seed: number) {
   const rolls: number[] = [];
   // Roll once per kind, rare first. A successful rare roll skips the common one.
   const thieves = b.party.members.filter(
-    (m, i) => b.round.actors[i]?.hp && 2 * b.alive[i]! >= b.round.turns && m.learned.includes(0xa4),
+    (m, i) => b.round.actors[i]?.hp && 2 * required(b.alive[i]) >= b.round.turns && m.learned.includes(0xa4),
   );
   for (const m of [null, ...thieves]) {
     for (const d of b.round.defeated) {
@@ -47,7 +48,7 @@ function bestiary(h: Hero, d: Round["defeated"][number], drops: Drop[]) {
   if (d.listEntry < 1 || d.listEntry > 308) return;
   const list = new Uint32Array(h.monsters.buffer, h.monsters.byteOffset, 308);
   const index = d.listEntry - 1,
-    previous = list[index]!,
+    previous = required(list[index]),
     count = previous & 1023;
   if (!count && d.count) {
     const at = new DataView(h.records.buffer, h.records.byteOffset + 60);
@@ -114,7 +115,7 @@ export function settle<Event>(rules: Rules, b: Battle, heroes: readonly Hero[], 
       if (heroes.length > 1 && i !== seat) return;
       const partyIndex = heroes.length > 1 ? 0 : i,
         member = hero.party(partyIndex);
-      const a = b.round.actors[i]!;
+      const a = required(b.round.actors[i]);
       member.tactic = m.tactic;
       // Manuals grant skills while held. The original copies the refreshed
       // skills back even if this member did not use a command.
@@ -129,7 +130,8 @@ export function settle<Event>(rules: Rules, b: Battle, heroes: readonly Hero[], 
         member.setStat("mp", a.maxMp);
       }
       hero.held(partyIndex).set(a.held);
-      if (victory && !m.npc) events.push(...services.experience(hero, hero.order[partyIndex]!, awards[i]!));
+      if (victory && !m.npc)
+        events.push(...services.experience(hero, required(hero.order[partyIndex]), required(awards[i])));
     });
     for (const steal of b.party.steals) {
       if (heroes.length === 1 || seat === steal.member)
@@ -137,7 +139,7 @@ export function settle<Event>(rules: Rules, b: Battle, heroes: readonly Hero[], 
     }
     if (victory) {
       hero.gold = Math.min(9999999, hero.gold + b.round.gold);
-      for (const d of drops) events.push(...services.give(hero, d.item, hero.order[0]!));
+      for (const d of drops) events.push(...services.give(hero, d.item, required(hero.order[0])));
       events.push(...services.credit(hero, b.round));
     }
     return { hero, events, gold: hero.gold - source.gold };

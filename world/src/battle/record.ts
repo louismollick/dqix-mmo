@@ -1,4 +1,5 @@
 import { type Arena, B, member, object } from "./arena.ts";
+import { required } from "./types.ts";
 
 // Only values survive a wait. The scratch layout and all links are private to a call.
 // A negative width denotes a signed field.
@@ -8,14 +9,14 @@ function fields<T extends Layout>(layout: T) {
   function get(m: Buffer, at: number) {
     const values = {} as Values<T>;
     for (const name in layout) {
-      const [offset, width] = layout[name]!;
+      const [offset, width] = required<[number, number]>(layout[name]);
       values[name] = width < 0 ? m.readIntLE(at + offset, -width) : m.readUIntLE(at + offset, width);
     }
     return values;
   }
   function put(m: Buffer, at: number, values: Values<T>) {
     for (const name in layout) {
-      const [offset, width] = layout[name]!;
+      const [offset, width] = required<[number, number]>(layout[name]);
       if (width < 0) m.writeIntLE(values[name], at + offset, -width);
       else m.writeUIntLE(values[name], at + offset, width);
     }
@@ -164,7 +165,7 @@ export function restore(z: Arena, r: Round) {
   counters.put(m, B, r);
   m.set(r.questCounters, B + 0x8d5c);
   r.actors.forEach((v, i) => {
-    const s = z.stats[i]!;
+    const s = required(z.stats[i]);
     actor.put(m, s, v);
     m.set(v.resists, s + 62);
     m.set(v.durations, s + 92);

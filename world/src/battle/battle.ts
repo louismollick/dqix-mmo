@@ -4,6 +4,7 @@ import { actions, type BattleAction } from "./events.ts";
 import { type Round, restore, snapshot } from "./record.ts";
 import type { Party, Rules } from "./tables.ts";
 import type { BattleResult, Choice, Encounter } from "./types.ts";
+import { required } from "./types.ts";
 
 export type Battle = {
   encounter: Encounter;
@@ -109,7 +110,7 @@ function run(b: Battle, z: ReturnType<typeof arena>, flee: boolean): Battle {
   const round = snapshot(z, b.party.members.length);
   if (round.outcome > 2) throw Error("Unsupported battle outcome");
   const alive = b.alive.map((v, i) => v + Number(!!b.round.actors[i]?.hp));
-  const members = b.party.members.map((m, i) => ({ ...m, held: round.actors[i]!.held }));
+  const members = b.party.members.map((m, i) => ({ ...m, held: required(round.actors[i]).held }));
   return {
     ...b,
     party: {
@@ -138,7 +139,7 @@ export function flee(rules: Rules, b: Battle, observe?: Observe): Battle {
   if (wait(b).kind !== "choose" || b.choices.length || b.party.wallets.length !== 1)
     throw Error("Unexpected flee attempt");
   const z = rebuild(rules, b, observe);
-  const able = b.party.members.filter((_, i) => !(b.round.actors[i]!.status & 0x80009));
+  const able = b.party.members.filter((_, i) => !(required(b.round.actors[i]).status & 0x80009));
   const escaped = z.rollEscape(able.map((m) => m.id));
   const records = z.mem.subarray(z.G + 0x7540, z.G + 0x75f0);
   increment(records, 0x34, 3);
