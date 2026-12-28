@@ -90,5 +90,7 @@ export function faint(hero: Hero, data: Travel, halveGold: boolean, map = hero.r
   // Return travel searches the entire table, including hidden Zoom destinations.
   const home = map === 0x16a9 || map === 0x119a ? 0x708 : map;
   const ship = hero.flags.has(0x2b) ? (data.destinations.find((d) => d.home === home)?.ship ?? null) : null;
-  return { map, revived, lost: before - hero.gold, ship, starflight: map === 0x119a };
+  const starflight = map === 0x119a;
+  hero.returnRides(ship, starflight);
+  return { map, revived, lost: before - hero.gold, ship, starflight };
 }

@@ -1,6 +1,7 @@
 // Offsets are slot-relative (WriteSaveData_020a9eb8). The server runs little endian.
 // Keep even the unused bytes. A slot may be one half of a card with two valid returns.
 export const slotSize = 0x8000;
+type Port = { map: number; feature: number; x: number; z: number };
 const seals = [
   [16, 20, 36],
   [36, 40, 132],
@@ -402,11 +403,21 @@ export class Hero {
     this.slot[20] = +quick;
   }
   // Zoom moves only the horizontal position and the mooring reference.
-  moveShip(port: { map: number; feature: number; x: number; z: number }) {
+  moveShip(port: Port) {
     this.view.setUint16(0x2ce4, port.map, true);
     this.view.setUint16(0x2ce6, port.feature, true);
     this.view.setInt32(0x2ce8, port.x, true);
     this.view.setInt32(0x2cf0, port.z, true);
+  }
+  returnRides(port: Port | null, starflight: boolean) {
+    if (port) {
+      this.moveShip(port);
+      this.slot[0x2cfc] = 0;
+    }
+    if (starflight) {
+      this.slot[0x2cfd] = 1;
+      this.slot[0x2cfe] = 0;
+    }
   }
   get realm() {
     return this.view.getUint8(0x2ce3);

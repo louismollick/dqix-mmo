@@ -166,6 +166,28 @@ test.skipIf(!process.env.DQIX_CARTRIDGE || !process.env.DQIX_ROM)(
         const diff = after.findIndex((b, i) => b !== before[i]);
         expect(diff, `halve ${halve} mask ${mask}`).toBe(-1);
       }
+    const zone = 0x20fb3f0;
+    const homes = new Set([...data.destinations.map((d) => d.home), 0x119a, 0x16a9, 0x7fff]);
+    for (const map of homes)
+      for (const ship of [0, 1]) {
+        if (!map) continue;
+        c.memory.set(ram);
+        g.SetFlag_0206df6c(flags, flags + 0x8c, 0x2b, ship);
+        c.memory[zone + 0x2788] = 1;
+        c.view.setInt16(zone + 0x27b4, 4, true);
+        c.view.setInt16(zone + 0x27b6, 2, true);
+        const before = card(),
+          hero = Hero.read(before.subarray(slotSize));
+        const result = faint(hero, data, false, map);
+        g.ReviveDeadPartyAtReturnZone_02010604(state, 0, 0, map);
+        expect(result.map).toBe(c.view.getUint16(g.GetZoneEntry_0200fd0c(state), true));
+        before.set(hero.seal(), slotSize);
+        const after = card();
+        expect(
+          after.findIndex((b, i) => b !== before[i]),
+          `home ${map} ship ${ship}`,
+        ).toBe(-1);
+      }
   },
   30000,
 );
