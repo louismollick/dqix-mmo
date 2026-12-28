@@ -1,7 +1,7 @@
-import { add, type Point } from "@dqix/rom/contact";
+import { add, floorContact, type Point, Q, sub } from "@dqix/rom/contact";
 import { readProgram } from "@dqix/rom/program";
 import { type Rom, view } from "@dqix/rom/rom";
-import type { Piece } from "@dqix/rom/walk";
+import type { Piece, Terrain } from "@dqix/rom/walk";
 import { archive, commands } from "./archive.ts";
 import { reduce, rotate, type Zone } from "./map.ts";
 
@@ -96,4 +96,17 @@ export function ledges(rom: Rom, modules = readProgram(rom)) {
     x: data.getInt32(start + i * 4, true),
     z: data.getInt32(start + 32 + i * 4, true),
   }));
+}
+
+// Spawns use a shorter ray than a moving object. Each placement starts from
+// the previous one's hit. Unlike a walking step, this query ignores rotation.
+export function snap(geom: Terrain, p: Point) {
+  let y = p.y;
+  for (const block of geom.blocks) {
+    const local = sub({ ...p, y }, block);
+    const faces = block.query(local.x, local.z).filter((t) => t.n.y > Q / 2);
+    const floor = floorContact(faces, local, 0, 0, Q);
+    if (floor) y = floor.height;
+  }
+  return y;
 }

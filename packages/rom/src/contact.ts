@@ -61,14 +61,13 @@ function hit(t: Triangle, start: Point, back: Point, floor?: { height: number })
   return mul(along, inv);
 }
 
-const down = { x: 0, y: 47104, z: 0 };
 export function floorHeight(triangles: Triangle[], p: Point, dx = 0, dz = 0) {
   return floorContact(triangles, p, dx, dz)?.height;
 }
-export function floorContact(triangles: Triangle[], p: Point, dx = 0, dz = 0) {
+export function floorContact(triangles: Triangle[], p: Point, dx = 0, dz = 0, rise = 6144) {
   // The ledge probes offset the top twice in Z and leave the bottom Z alone.
-  const start = { x: p.x + dx, y: p.y + 6144, z: p.z + 2 * dz };
-  const ray = dz ? { ...down, z: 2 * dz } : down;
+  const start = { x: p.x + dx, y: p.y + rise, z: p.z + 2 * dz };
+  const ray = { x: 0, y: 40960 + rise, z: 2 * dz };
   let best: Triangle | undefined,
     height = -Infinity;
   // Rank by rounded barycentric height. Intersect only the winning plane.

@@ -5,9 +5,10 @@ import { join } from "node:path";
 import { latin1, type Rom } from "@dqix/rom/rom";
 import { type Piece, type Point, type Pose, resolve, STEP, step, stickYaw, terrain } from "@dqix/rom/walk";
 import { archive } from "../../src/field/archive.ts";
-import { collision, ledges, pieces } from "../../src/field/collision.ts";
+import { collision, ledges, pieces, snap } from "../../src/field/collision.ts";
 import { companion, walkCompanion } from "../../src/field/follow.ts";
 import { mapList, zone } from "../../src/field/map.ts";
+import { graph, readPaths } from "../../src/field/spawn.ts";
 import { program, ready, state } from "../kit/reference.ts";
 
 const save = process.env.DQIX_BASE_SAVE;
@@ -42,6 +43,7 @@ function reference(c: ReturnType<typeof ready>, rom: Rom) {
     func_02015134(scene: number, slot: number, entry: number): number;
     func_020177d4(scene: number, group: number, heap: number): void;
     func_020181fc(scene: number): void;
+    GetGroundHeight_02018fbc(scene: number, position: number): number;
     UpdateGameObjectCollision_ov017_0219344c(
       obj: number,
       wall: number,
@@ -139,7 +141,13 @@ function reference(c: ReturnType<typeof ready>, rom: Rom) {
     g.UpdateGameObjectCollision_ov017_0219344c(object, 1, data, 1, 0, 0);
     return [w(object + 68), w(object + 72), w(object + 76), w(object + 0x114) >>> 0, w(object + 0x118) >>> 0];
   }
-  return { load, contact };
+  function height(p: Point) {
+    set(data, p.x);
+    set(data + 4, p.y);
+    set(data + 8, p.z);
+    return g.GetGroundHeight_02018fbc(live, data);
+  }
+  return { load, contact, height };
 }
 
 test.skipIf(!save || !process.env.DQIX_ROM)(
@@ -148,7 +156,8 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
     if (!save) throw Error("Missing field save");
     const p = program(),
       ref = reference(ready(p, readFileSync(save)), p.rom),
-      list = mapList(p.rom);
+      list = mapList(p.rom),
+      paths = readPaths(p.rom);
     for (const [map, id] of list.authored) {
       const z = zone(p.rom, list, map),
         meshes = collision(p.rom, z);
@@ -163,6 +172,9 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
           .filter((f) => f.data.type === "door" || f.data.type === "cupboard")
           .map((f) => f.center),
       ];
+      for (const pt of [...points, ...graph(paths(map)).nodes.map((n) => n.point)]) {
+        expect(snap(geom, pt), `${map} ${JSON.stringify(pt)}`).toBe(ref.height(pt));
+      }
       for (const point of points) {
         const previous = { ...point, yaw: 0, target: 0, moving: false, speed: 0 };
         for (const [dx, dz] of [
