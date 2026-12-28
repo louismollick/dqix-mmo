@@ -26,7 +26,7 @@ import { advanceMenu, type MenuCommand, type MenuRefusal, type MenuSession } fro
 import { Models } from "./models.ts";
 import { Origins } from "./origins.ts";
 import { hasQuickSave, keepsRoster, resumeSlot, SAVE_SIZE, SLOT, storable, summarize } from "./save.ts";
-import { readSales, type Sales, SHOP, shopWeek, stock } from "./shop.ts";
+import { readSales, type Sales, SHOP, shopDay, stock } from "./shop.ts";
 import { Sound } from "./sound.ts";
 import { TextureSets } from "./textures.ts";
 import { readVitals } from "./vitals.ts";
@@ -221,7 +221,7 @@ export type Input = {
   commit?: () => boolean | undefined;
   turn?: BattleInput;
   battleMenu?: { generation: number; page: "misc" | "examine" };
-  week?: number;
+  day?: number;
   touch?: { x: number; y: number } | undefined;
 };
 
@@ -328,7 +328,7 @@ export class Console {
   guests: readonly Ghost[] = [];
   /** The slot that runs, or ran when the frame ended. */
   #slot = 0;
-  #week: number | undefined;
+  #day: number | undefined;
   #isRewinding = false;
   #next: Next | undefined;
 
@@ -353,7 +353,8 @@ export class Console {
               this.view,
               block,
               program.sales,
-              this.#week ?? shopWeek(Number(this.view.getBigUint64(this.game.gInput.value, true)) * 1000),
+              this.#day ?? shopDay(Number(this.view.getBigUint64(this.game.gInput.value, true)) * 1000),
+              this.playerId,
             );
           this.view.setUint8(block + 0x10c, this.view.getUint8(block + 0x10c) | 0x20);
         },
@@ -748,8 +749,8 @@ export class Console {
   }
 
   /** The initial world exchange includes the host’s shop, even before anyone has visited it. */
-  stockVisit(week: number) {
-    return !!this.#program.sales && stock(this.view, SHOP, this.#program.sales, week);
+  stockVisit(day: number) {
+    return !!this.#program.sales && stock(this.view, SHOP, this.#program.sales, day, this.playerId);
   }
 
   // Only one answer can be outstanding. The journal reproduces the receipt
@@ -770,7 +771,7 @@ export class Console {
   frame(input: Input, advanceDialogue = false) {
     const drawing = this.view.getUint32(this.game.gDrawnCount.value, true);
     const at = this.game.gInput.value;
-    this.#week = input.week;
+    this.#day = input.day;
     this.menuResult = undefined;
     this.menuResults.length = 0;
     if (this.fieldMenu || input.menu) input = { buttons: advanceMenu(this, input.menu, input.menuId) };

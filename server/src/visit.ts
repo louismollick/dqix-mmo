@@ -4,7 +4,7 @@ import { BUTTONS, type Input, type Program } from "./console.ts";
 import { Game, type GameRecord } from "./game.ts";
 import { closeMenu } from "./menu.ts";
 import { Party } from "./party.ts";
-import { SHOP_END, SHOP_ROWS, shopWeek } from "./shop.ts";
+import { SHOP_END, SHOP_ROWS, shopDay } from "./shop.ts";
 import { jointVoteState } from "./vitals.ts";
 
 type Seat = GameRecord & { hero: string; slot: number; home: Uint8Array | null; save: Uint8Array | null };
@@ -19,7 +19,7 @@ export function hostOf(db: Database, hero: string) {
 export class Visit {
   // A new audience for chat after each change of membership or server restart.
   room = crypto.randomUUID();
-  #week = -1;
+  #day = -1;
   #revision = "";
   readonly seats = new Map<number, Game>();
   private constructor(
@@ -50,8 +50,8 @@ export class Visit {
     const starting = this.seats.size === 1;
     const slot = this.party.join(guest.console);
     if (starting) {
-      this.#week = shopWeek();
-      this.host.console.stockVisit(this.#week);
+      this.#day = shopDay();
+      this.host.console.stockVisit(this.#day);
     }
     this.seats.set(slot, guest);
     this.room = crypto.randomUUID();
@@ -115,12 +115,12 @@ export class Visit {
   // Rollover is a group checkpoint, just like joining. Wait until no one
   // has an open menu or a pending purchase. Keep each guest's home shop.
   #restock() {
-    const week = shopWeek();
-    if (week <= this.#week) return false;
+    const day = shopDay();
+    if (day <= this.#day) return false;
     for (const seat of this.seats.values()) if (!seat.console.game.party_field_ready()) return false;
-    this.#week = week;
+    this.#day = day;
     const host = this.host.console;
-    if (!host.stockVisit(week)) return false;
+    if (!host.stockVisit(day)) return false;
     const rows = host.memory.subarray(SHOP_ROWS, SHOP_END);
     for (const seat of this.seats.values()) if (seat !== this.host) seat.console.memory.set(rows, SHOP_ROWS);
     return true;

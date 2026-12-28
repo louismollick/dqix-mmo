@@ -1,8 +1,8 @@
-/** Same Friday, 08:00 UTC calendar as the previous site. */
+/** The original service's calendar: new stock daily at 08:00 UTC, a new sale each Friday. */
 const epoch = Date.UTC(2010, 6, 16, 8);
-const weekMs = 7 * 86400000;
-export const shopWeek = (now = Date.now()) => Math.floor((now - epoch) / weekMs);
-export const restock = (week: number) => epoch + (week + 1) * weekMs;
+const dayMs = 86400000;
+export const shopDay = (now = Date.now()) => Math.floor((now - epoch) / dayMs);
+export const restock = (day: number) => epoch + (day + 1) * dayMs;
 
 type Item = [id: number, count: number, price: number];
 export type Sales = Item[][];
@@ -40,24 +40,33 @@ function expiry(date: number) {
   return Date.UTC(date & 4095, ((date >>> 12) & 15) - 1, (date >>> 16) & 31, (date >>> 21) & 31, date >>> 26);
 }
 
+/** Each player has their own order for a week's sale, the same whenever it is asked for. */
+function shuffled(sale: Item[], week: number, player: Uint8Array) {
+  const place = ([item]: Item) => Bun.hash.xxHash32(`${week} ${player.toHex()} ${item}`);
+  return sale.toSorted((a, b) => place(a) - place(b));
+}
+
 /** Populate the six native rows. Keep purchases, pending sales and news intact.
  * The end date belongs to the portable save and survives leaving and rebooting. */
-export function stock(view: DataView, block: number, sales: Sales, week: number) {
+export function stock(view: DataView, block: number, sales: Sales, day: number, player: Uint8Array) {
+  const week = Math.floor(day / 7);
   const sale = sales[week % sales.length];
   if (!sale) throw new Error("No stock for this week");
   // Compare calendar times, not packed words. Year is in the low bits.
-  if (expiry(view.getUint32(block + 0xf4, true)) >= restock(week)) return false;
-  const until = new Date(restock(week));
+  // A later date than tomorrow's is left from when the stock lasted a week.
+  const ahead = expiry(view.getUint32(block + 0xf4, true)) - restock(day);
+  if (ahead >= 0 && ahead <= dayMs) return false;
+  const until = new Date(restock(day));
   const date =
     until.getUTCFullYear() |
     ((until.getUTCMonth() + 1) << 12) |
     (until.getUTCDate() << 16) |
     (until.getUTCHours() << 21);
-  // Rotate through each sale's pool on successive years, without consuming
-  // game RNG or letting a reconnect reroll the stock.
-  const start = Math.floor(week / sales.length) * 6;
+  // Six new items a day show the whole sale within its week (the largest has
+  // 37), without consuming game RNG or letting a reconnect reroll the stock.
+  const items = shuffled(sale, week, player);
   for (let i = 0; i < 6; i++) {
-    const row = sale[(start + i) % sale.length];
+    const row = items[((day % 7) * 6 + i) % items.length];
     if (!row) throw new Error("Missing sale item");
     const [item, count, price] = row;
     const at = block + 4 + 40 * i;

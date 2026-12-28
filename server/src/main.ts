@@ -29,7 +29,7 @@ import {
   receiveAction,
 } from "./player.ts";
 import { summarize } from "./save.ts";
-import { restock, shopWeek } from "./shop.ts";
+import { restock, shopDay } from "./shop.ts";
 import { identityProvider, type SignIn, sessionCookie } from "./signin.ts";
 import type { Visit } from "./visit.ts";
 import { fieldBody } from "./vitals.ts";
@@ -226,7 +226,7 @@ export function start(
           const response = json(accounts.list(account));
           // During a restart an old tab may no longer be able to fetch its worker.
           if (build) response.headers.set("X-Client-Build", build);
-          if (program.sales) response.headers.set("X-Dqvc-Restock", String(restock(shopWeek())));
+          if (program.sales) response.headers.set("X-Dqvc-Restock", String(restock(shopDay())));
           return response;
         }
         if (request.method === "POST") {
