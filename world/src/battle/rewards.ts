@@ -165,6 +165,12 @@ export function settle(rules: Rules, b: Battle, heroes: readonly Hero[], run: Qu
       hero.gold = Math.floor(hero.gold / 2);
     }
     if (victory) {
+      // ProcessBattleTurn sets the ending flag and return zone before the
+      // victory script runs. The script may set a different return zone.
+      if (b.encounter.script === 0x19) {
+        hero.flags.set(3);
+        hero.returnMap = 0x6d;
+      }
       increment(records, 8, 3, 99999);
       increment(records, 0x7a, 2);
       for (const d of b.round.defeated) {

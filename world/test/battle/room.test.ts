@@ -48,6 +48,20 @@ if (dir) {
     const heroes = input.heroes.slice(0, seats).map((s) => Hero.read(Buffer.from(s, "hex")));
     return { b: start(lib, heroes, { ...input.encounter, ...changes }, p.attach), heroes };
   }
+  test("the ending battle sets the return point only on victory", () => {
+    const { b, heroes } = begin("fin2", { script: 25 });
+    const h = required(heroes[0]);
+    h.flags.set(3, false);
+    h.returnMap = 1;
+    for (const outcome of ["escaped", "defeat", "victory"] as const) {
+      b.result = { script: 25, lead: b.encounter.lead, outcome, turns: 1 };
+      const { hero } = required(settle(lib, b, heroes, noQuests).participants[0]);
+      expect(hero.flags.has(3)).toBe(outcome === "victory");
+      expect(hero.returnMap).toBe(outcome === "victory" ? 109 : 1);
+    }
+    expect(h.flags.has(3)).toBe(false);
+    expect(h.returnMap).toBe(1);
+  });
   test("party order, actor identity and member data match each command seat", () => {
     for (const name of ["fin2", "guest", "ivor", "guard"]) {
       const { b } = begin(name);
