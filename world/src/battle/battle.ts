@@ -11,6 +11,7 @@ export type Battle = {
   party: Party;
   round: Round;
   alive: number[];
+  suspended: number[];
   choices: Choice[];
   events: BattleAction[];
   cursor: number;
@@ -39,6 +40,7 @@ export function start(
     party,
     round: snapshot(z, party.members.length),
     alive: party.members.map(() => 0),
+    suspended: [],
     choices: [],
     events: [],
     cursor: 0,
@@ -46,11 +48,23 @@ export function start(
   };
 }
 
+// Only the protagonist participates in the two forced story losses.
+export function unwinnable(b: Battle) {
+  const first = b.round.kinds[0]?.monster;
+  return first === 0x320 || first === 0x321;
+}
 export function wait(b: Battle) {
   if (b.cursor < b.events.length) return { kind: "action", event: b.events[b.cursor] } as const;
   if (b.result) return { kind: "result", result: b.result } as const;
+  if (b.encounter.surprise === 2 && !b.round.turns)
+    return { kind: "choose", members: [] as number[] } as const;
   const members = b.party.members.filter(
-    (m, i) => m.tactic === 5 && b.round.actors[i]?.hp && !b.choices.some((c) => c.member === m.id),
+    (m, i) =>
+      m.tactic === 5 &&
+      (!unwinnable(b) || m.id === 0) &&
+      !b.suspended.includes(m.id) &&
+      b.round.actors[i]?.hp &&
+      !b.choices.some((c) => c.member === m.id),
   );
   return { kind: "choose", members: members.map((m) => m.id) } as const;
 }
@@ -76,6 +90,11 @@ export function choose(b: Battle, owner: number, c: Choice): Battle {
       case "item":
         if (!Number.isInteger(c.slot) || (m.held[c.slot] ?? -1) < 0) throw Error("Missing item");
         break;
+      case "coup": {
+        const actor = required(b.round.actors[b.party.members.indexOf(m)]);
+        if (!(actor.actionFlags & (1 << 27)) || c.id !== m.coup) throw Error("Unavailable coup");
+        break;
+      }
       case "spell":
         if (!m.magic.includes(c.id)) throw Error("Unknown spell");
         break;
@@ -87,6 +106,37 @@ export function choose(b: Battle, owner: number, c: Choice): Battle {
     }
   }
   return { ...b, choices: [...b.choices, c] };
+}
+
+// Called after the room has agreed on the missing commands. Suspended
+// players remain targets and participate in end-of-round effects.
+export function suspend(b: Battle): Battle {
+  const prompt = wait(b);
+  if (
+    b.party.wallets.length < 2 ||
+    b.encounter.script !== null ||
+    prompt.kind !== "choose" ||
+    !prompt.members.length
+  )
+    throw Error("Cannot suspend");
+  return { ...b, suspended: [...prompt.members] };
+}
+
+export function joint(b: Battle, owner: number, id: number, target: number): Battle {
+  if (
+    owner !== 0 ||
+    wait(b).kind !== "choose" ||
+    b.choices.length !== 4 ||
+    !b.choices.every(
+      (c) => c.kind === "coup" && c.id === b.party.members.find((m) => m.id === c.member)?.coup,
+    ) ||
+    !b.party.members.some((m) => m.joint === id) ||
+    (b.encounter.script !== null && id === 0x20a) ||
+    !Number.isInteger(target) ||
+    (target !== 0 && (target < 192 || target >= 192 + b.round.actors.length - 4))
+  )
+    throw Error("Unavailable joint action");
+  return { ...b, choices: b.choices.map(({ member }) => ({ kind: "coup", member, id, target })) };
 }
 
 function rebuild(rules: Rules, b: Battle, observe?: Observe) {
@@ -106,8 +156,17 @@ export function resolve(rules: Rules, b: Battle, observe?: Observe): Battle {
   return run(b, rebuild(rules, b, observe), false);
 }
 function run(b: Battle, z: ReturnType<typeof arena>, flee: boolean): Battle {
-  z.turn(b.choices, flee);
+  z.turn(b.choices, flee, b.suspended);
   const round = snapshot(z, b.party.members.length);
+  // The scene reports success to the script without running victory rewards.
+  if (unwinnable(b) && (round.outcome || round.turns === 2)) {
+    const actor = required(round.actors[b.party.members.findIndex((m) => m.id === 0)]);
+    if (!actor.hp) {
+      actor.hp = 1;
+      actor.status &= 4;
+    }
+    round.outcome = 1;
+  }
   if (round.outcome > 2) throw Error("Unsupported battle outcome");
   const alive = b.alive.map((v, i) => v + Number(!!b.round.actors[i]?.hp));
   const members = b.party.members.map((m, i) => ({ ...m, held: required(round.actors[i]).held }));
@@ -125,6 +184,7 @@ function run(b: Battle, z: ReturnType<typeof arena>, flee: boolean): Battle {
     },
     alive,
     round,
+    suspended: [],
     choices: [],
     events: actions(z.mem),
     cursor: 0,
@@ -139,7 +199,12 @@ export function advance(b: Battle): Battle {
 
 // A failed attempt consumes the party's commands for this round.
 export function flee(rules: Rules, b: Battle, observe?: Observe): Battle {
-  if (wait(b).kind !== "choose" || b.choices.length || b.party.wallets.length !== 1)
+  if (
+    wait(b).kind !== "choose" ||
+    b.choices.length ||
+    b.party.wallets.length !== 1 ||
+    (b.encounter.surprise === 2 && !b.round.turns)
+  )
     throw Error("Unexpected flee attempt");
   const z = rebuild(rules, b, observe);
   const able = b.party.members.filter((_, i) => !(required(b.round.actors[i]).status & 0x80009));

@@ -129,6 +129,51 @@ if (dir)
           expect(p.draws).toEqual(t.draws);
           project(p, t.before, t.after, b);
           expect(after.events).toEqual(actions(decode(t.after.battle), 0, t.after.address));
+          const raw = decode(t.after.battle),
+            round = after.round;
+          expect(round.records).toEqual(Array.from(p.records));
+          expect(round.turns).toBe(raw.readUInt32LE(0x8e20));
+          expect(round.lastDefeated).toBe(raw.readInt16LE(0x8e04));
+          expect(round.battleSeed).toBe(raw.readBigUInt64LE().toString(16));
+          expect(round.publicSeed).toBe(b.round.publicSeed);
+          for (const [j, g] of round.groups.entries())
+            expect(g.sizeAndLiving).toBe(raw.readUInt8(0x81be + j * 24));
+          for (const [j, d] of round.defeated.entries()) {
+            const at = 0x8d66 + j * 10;
+            expect(d.count).toBe((raw.readUInt16LE(at) >>> 3) & 2047);
+            expect(d.listEntry).toBe(raw.readUInt16LE(at + 4));
+          }
+          for (const [j, d] of round.kills.entries()) {
+            const at = 0x5c60 + j * 64;
+            expect(d.action).toBe(raw.readUInt16LE(at + 20));
+            expect(d.attacker).toBe(raw.readInt16LE(at + 18));
+            expect(d.monster).toBe(raw.readUInt16LE(at + 16));
+          }
+          for (const tActor of t.after.actors) {
+            const i =
+              tActor.id < 192
+                ? b.party.members.findIndex((m) => m.id === tActor.id)
+                : b.party.members.length + tActor.id - 192;
+            const a = required(round.actors[i]),
+              raw = decode(tActor.stats);
+            expect([a.hp, a.mp, a.attack, a.agility, a.status, a.effectFlags, a.letter]).toEqual([
+              raw.readUInt16LE(),
+              raw.readUInt16LE(2),
+              raw.readUInt16LE(8),
+              raw.readUInt16LE(12),
+              raw.readUInt32LE(20),
+              raw.readUInt32LE(28),
+              raw.readUInt8(37),
+            ]);
+            expect(a.durations).toEqual(Array.from(raw.subarray(92, 127)));
+            if (a.enemy) {
+              expect(a.enemy.dead).toBe(decode(tActor.actor).readUInt8(0x17d));
+              expect(a.enemy.monster).toBe(decode(tActor.actor).readUInt16LE(2));
+            } else
+              expect(a.held).toEqual(
+                Array.from({ length: 8 }, (_, j) => decode(tActor.member).readInt16LE(0x454 + 2 * j)),
+              );
+          }
           b = after;
           while (wait(b).kind === "action") b = reload(advance(b));
           for (const [draw, caller] of t.camera) {
@@ -138,6 +183,12 @@ if (dir)
           }
         }
         expect(b.result?.outcome).toBe("victory");
+        expect(b.result).toEqual({
+          outcome: "victory",
+          turns: expected.turns.length,
+          lead: input.encounter.lead,
+          script: input.encounter.script,
+        });
         expect(b.round.gold).toBe(expected.gold);
         expect(experience(lib, b)).toEqual(b.party.members.map((m) => required(expected.xp[m.id])));
         // Field spawning and effects run concurrently on the cartridge. Reproduce

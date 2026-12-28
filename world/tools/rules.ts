@@ -56,8 +56,8 @@ for (const name of usedData) {
   const a = name.match(/^data_(?:ov\d+_)?([0-9a-f]{8})$/)?.[1];
   if (a && !symbols.has(name)) symbols.set(name, relocate(Number.parseInt(a, 16)));
 }
-// The standalone turn has no suspended players or host. The latter must
-// never be dereferenced (left uninitialized for the probe).
+// The turn supplies the suspended player mask. Host state stays uninitialized
+// so any accidental access to it is caught by the comparison probe.
 symbols.set("suspendedHeroes", 0xb0200);
 symbols.set("gHost", 0xb0300);
 for (const n of usedData) if (!symbols.has(n) && !dataDefs.has(n)) throw Error(`Missing data ${n}`);

@@ -402,12 +402,13 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     });
     return !!g.RollFleeSuccess_ov000_0215f7a8(B, indices, able.length);
   }
-  function turn(choices: Choice[], flee = false) {
+  function turn(choices: Choice[], flee = false, suspended: number[] = []) {
+    for (const id of suspended) setBit(0xb0200, id);
     g.ResetBattleActions_ov000_0215d090(B);
     for (const s of stats) w(s + 42, -1);
     for (let j = 0; j < 3; j++) mem[B + 0x81bf + 24 * j] = 0;
     p.members.forEach((m, i) => {
-      if (flee) {
+      if (flee || suspended.includes(m.id)) {
         w(object(i) + 0x300, 0);
         return;
       }

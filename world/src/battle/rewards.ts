@@ -1,5 +1,5 @@
 import { Hero } from "../hero.ts";
-import { type Battle, increment, wait } from "./battle.ts";
+import { type Battle, increment, unwinnable, wait } from "./battle.ts";
 import type { Round } from "./record.ts";
 import type { Rules } from "./tables.ts";
 import { required } from "./types.ts";
@@ -76,7 +76,7 @@ export type Services<Event> = {
 export function settle<Event>(rules: Rules, b: Battle, heroes: readonly Hero[], services: Services<Event>) {
   if (!b.result || wait(b).kind !== "result" || heroes.length !== b.party.wallets.length)
     throw Error("Not ready to settle");
-  const victory = b.result.outcome === "victory",
+  const victory = b.result.outcome === "victory" && !unwinnable(b),
     defeat = b.result.outcome === "defeat";
   const { drops, seed, rolls } = victory
     ? loot(rules, b, b.encounter.seeds.field)

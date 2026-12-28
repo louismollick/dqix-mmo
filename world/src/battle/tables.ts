@@ -43,7 +43,7 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
   const exempt = 0x21d6438 - field.base;
   const noSurprise = new Set(field.bytes.subarray(exempt, exempt + 3));
   const combat = required(modules.find((m) => m.name === "ov000"));
-  const coups = Buffer.from(combat.bytes).subarray(0x2183658 - combat.base);
+  const coups = Buffer.from(combat.bytes);
   function readMember(hero: Hero, i: number, id: number) {
     const m = hero.party(i),
       npc = m.npcKind,
@@ -108,7 +108,8 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
       abilities,
       magic,
       spellIds,
-      coup: coups.readUInt16LE(job * 2),
+      coup: coups.readUInt16LE(0x2183658 - combat.base + job * 2),
+      joint: coups.readUInt16LE(0x218342a - combat.base + job * 2),
       xp: required(m.xp[job]),
       id,
       job,
