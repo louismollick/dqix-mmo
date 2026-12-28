@@ -597,25 +597,23 @@ export class FieldView {
         shade(shadowSource(models.get(body), model.slot, matrix, size, a), shadowScale, a.opacity);
       }
     }
-    if (
-      field.ship &&
-      ship &&
-      (field.ship.aboard ||
-        visible(ship.body, transform(field.ship, field.ship.yaw), {
-          x: field.ship.scale,
-          y: field.ship.scale,
-          z: field.ship.scale,
-        }) === "inside")
-    ) {
-      const { scale, yaw } = field.ship;
-      if (field.ship.aboard) {
-        hero[0] = words.length;
-        roots.set(leader.id, words.length);
+    if (field.ship && ship) {
+      // UpdateShip advances sway in binary angle units. Only the hull
+      // follows the wave, leaving the camera and contact point level.
+      const { scale, yaw, sway, aboard } = field.ship;
+      const wave = Math.round(Q * Math.cos(((sway >> 4) * Math.PI) / 2048)) >> 4;
+      const matrix = transform({ ...field.ship, y: field.ship.y + wave }, yaw);
+      const size = { x: scale, y: scale, z: scale };
+      if (aboard || visible(ship.body, matrix, size) === "inside") {
+        if (aboard) {
+          hero[0] = words.length;
+          roots.set(leader.id, words.length);
+        }
+        placeModel(matrix, size);
+        words.push(0x113, 0);
+        draw(ship.body, 0, 0);
+        if (aboard) hero[1] = words.length;
       }
-      root(field.ship, yaw, { x: scale, y: scale, z: scale });
-      words.push(0x113, 0);
-      draw(ship.body, 0, 0);
-      if (field.ship.aboard) hero[1] = words.length;
     }
     // Place non-party roots before the local party. Walking interpolates
     // adjacent party parts together even when another visitor overlaps.

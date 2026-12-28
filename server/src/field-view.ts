@@ -511,8 +511,14 @@ export function readField(
   }
   const boat = w(state + 0x32c);
   const ship =
-    valid(boat, 112) && w(boat + 8) && !(w(boat + 108) & 1)
-      ? { ...point(boat + 68), yaw: w(boat + 84), scale: h(boat + 92), aboard: id === 10000 }
+    valid(boat, 0x13e) && w(boat + 8) && !(w(boat + 108) & 1)
+      ? {
+          ...point(boat + 68),
+          yaw: w(boat + 84),
+          scale: h(boat + 92),
+          sway: view.getUint16(boat + 0x13c, true),
+          aboard: id === 10000,
+        }
       : undefined;
   // Field overlay availability is independent of movement prediction.
   // A message or a queued task can own input even on a walkable surface.

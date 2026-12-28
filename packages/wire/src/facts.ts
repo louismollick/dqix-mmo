@@ -138,7 +138,7 @@ export type Field = {
     props: Placement[];
     chests: (Point & { id: number; yaw: number; lid: number; blue: boolean; closed: boolean })[];
   };
-  ship?: Point & { yaw: number; scale: number; aboard: boolean };
+  ship?: Point & { yaw: number; scale: number; sway: number; aboard: boolean };
   actors: FieldActor[];
   leader: string;
   travel?: number;
