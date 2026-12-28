@@ -226,7 +226,7 @@ export function description(
   m?: Member,
   choice?: Menu["wardrobe"][number]["stacks"][number]["choices"][number],
   vocations = 0,
-  sources?: Menu["bag"][number] | Member["held"][number] | "shop",
+  sources?: Pick<Menu["bag"][number], "places" | "drops"> | "shop",
 ) {
   p.background(m ? "data/ani/bgii21.gp2" : "data/ani/bgii22.gp2", m ? d.gearInfo : d.itemInfo);
   p.window(30, 8, 113, 16);

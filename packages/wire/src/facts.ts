@@ -52,7 +52,6 @@ export type MenuFact = {
   reply?: ActionReply;
   // Only later presses belong to the browser on return from a native page.
   afterInput?: number;
-  items?: boolean;
 } & ({ revision: null } | { revision: string; open: boolean; language: number; changes: MenuChanges });
 
 export type Hold = { hold: true; frame: number; input: number; sound: SoundMessage[] };
@@ -297,6 +296,22 @@ export function validMenu(m: Partial<Menu>): m is Menu {
     !!m.tactics &&
     !!m.members &&
     !!m.bag &&
+    !!m.important &&
+    m.important.length <= 94 &&
+    list(
+      m.important,
+      (b) =>
+        !!b &&
+        int(b.item) &&
+        b.item > 0 &&
+        b.item <= 0x7fff &&
+        int(b.count) &&
+        b.count > 0 &&
+        b.count <= 99 &&
+        ints(b.places) &&
+        ints(b.drops),
+    ) &&
+    new Set(m.important.map((b) => b.item)).size === m.important.length &&
     !!m.wardrobe &&
     list(m.tactics, (t) => tactics.includes(t.id) && int(t.gameString)) &&
     list(m.members, member) &&
@@ -343,14 +358,8 @@ export function validEnvelope(f: MenuFact) {
         typeof f.changes === "object" &&
         !!f.changes &&
         !Array.isArray(f.changes))) &&
-    ((f.afterInput === undefined && f.items === undefined) ||
-      (f.afterInput !== undefined &&
-        int(f.afterInput) &&
-        f.afterInput >= 0 &&
-        bool(f.items) &&
-        !f.reply &&
-        f.revision !== null &&
-        f.open)) &&
+    (f.afterInput === undefined ||
+      (int(f.afterInput) && f.afterInput >= 0 && !f.reply && f.revision !== null && f.open)) &&
     (f.reply === undefined ||
       (f.reply.type === "actionReply" &&
         typeof f.reply.id === "string" &&

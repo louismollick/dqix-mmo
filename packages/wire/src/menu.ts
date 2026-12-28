@@ -86,6 +86,7 @@ export type Menu = {
   gold: number;
   members: Member[];
   bag: (Stack & Item)[];
+  important: (Stack & Pick<Item, "places" | "drops">)[];
   wardrobe: {
     slot: Slot;
     capacity: number;
@@ -116,16 +117,7 @@ export type Use =
   | { kind: "use"; from: Source; target: number | "party" }
   | { kind: "healAll" };
 
-export const nativePages = [
-  "records",
-  "important",
-  "maps",
-  "skills",
-  "tricks",
-  "profile",
-  "volume",
-  "call",
-] as const;
+export const nativePages = ["records", "maps", "skills", "tricks", "profile", "volume", "call"] as const;
 export type NativeChoice =
   | { kind: "nativePage"; page: (typeof nativePages)[number] }
   | { kind: "nativeColour"; member: number }

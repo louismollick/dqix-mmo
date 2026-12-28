@@ -13,7 +13,7 @@ import { type Menu, type MenuState, slots } from "@dqix/wire/menu";
 import type { ActionReply } from "@dqix/wire/messages";
 
 export type MenuUpdate =
-  | { type: "menuState"; state: MenuState | null; afterInput?: number; items?: boolean }
+  | { type: "menuState"; state: MenuState | null; afterInput?: number }
   | (ActionReply & { state: MenuState | null });
 
 function unpackGear([item, count, cell, vocations, discard, cursed, choices]: PackedGear): Gear {
@@ -98,7 +98,7 @@ export class MenuStream {
     return {
       type: "menuState",
       state,
-      ...(f.afterInput !== undefined && { afterInput: f.afterInput, items: !!f.items }),
+      ...(f.afterInput !== undefined && { afterInput: f.afterInput }),
     };
   }
 }

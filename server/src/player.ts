@@ -45,8 +45,6 @@ export function receiveAction(game: Game, data: Player, action: MenuAnswer | Men
 
 export function nextInput(game: Game, data: Player): Input {
   if (data.closeMenuOnResume) return closeMenu;
-  const back = data.menus?.backToRoot();
-  if (back) return back;
   const keys = data.controls.advance();
   const input = data.conversation.input(game.console, keys, data.controls.idle);
   if (input.dialogue || input.pick) return input;

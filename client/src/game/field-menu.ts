@@ -28,6 +28,7 @@ export type Page =
   | "merchant"
   | "root"
   | "items"
+  | "important"
   | "holders"
   | "held"
   | "item"
@@ -250,7 +251,7 @@ export class BrowserMenu {
     if (afterInput !== undefined) {
       this.#native = false;
       this.buttons.beginMenu();
-      this.#stack = event.type === "menuState" && event.items ? ["root", "items"] : ["root"];
+      this.#stack = ["root"];
     }
     if (this.#native) return;
     if (
@@ -331,11 +332,8 @@ export class BrowserMenu {
       this.#pending?.action.kind.startsWith("native") ||
       this.#queue.some((a) => a.kind.startsWith("native"))
     ) {
-      // X after B navigates the returning Items menu. Do not send a
-      // confirm to an unseen native prompt.
-      const returning =
-        this.page === "items" && this.#index("items") === 1 && this.#nativeKeys.includes(back);
-      const keys = pressed & (back | direction | (returning ? xButton : 0));
+      // Never confirm an unseen native prompt.
+      const keys = pressed & (back | direction);
       if (keys && this.#nativeKeys.length < 8) this.#nativeKeys.push(keys);
       return true;
     }
@@ -435,7 +433,7 @@ export class BrowserMenu {
       x: number,
       y: number,
       width: number,
-      go: (i: number) => void,
+      go: ((i: number) => void) | undefined,
       step = 13,
       size = n,
       side?: (dx: number, repeat: boolean) => void,
@@ -444,6 +442,7 @@ export class BrowserMenu {
       this.#rows[name] = i;
       if (name !== page || !n) return;
       const confirm = () => {
+        if (!go) return;
         this.sound(324);
         go(i);
       };
@@ -702,7 +701,7 @@ export class BrowserMenu {
         p.number(x + 56, y + 17, `${m.hp}/${m.hpMax}`);
       }
     };
-    const pages = (name: "held" | "list", labels: string[], go: (i: number) => void) => {
+    const pages = (name: "held" | "list" | "important", labels: string[], go?: (i: number) => void) => {
       const w = name === "list" ? 128 : 144;
       const preview = name === "held" && has("transfer");
       if (!preview) pick(name, labels.length, 96, 15, w, go, 13, 8);
@@ -767,11 +766,27 @@ export class BrowserMenu {
       entries(menu.maps ? 3 : 2, (i) => t(1002 + i)),
       (i) => {
         if (!i) push("holders");
-        else native({ kind: "nativePage", page: i === 1 ? "important" : "maps" });
+        else if (i === 2) native({ kind: "nativePage", page: "maps" });
+        else if (menu.important.length) push("important");
+        else this.#message = t(9109);
       },
       16,
     );
     if (page === "items") return;
+    if (page === "important") {
+      pages(
+        "important",
+        menu.important.map((h) => d.item(h.item)),
+      );
+      const index = row("important");
+      const start = index - (index % 8);
+      menu.important.slice(start, start + 8).forEach((h, i) => {
+        p.number(233, 16 + i * 13, h.count);
+      });
+      const stack = menu.important[index];
+      if (stack) this.info = description(this.#other, d, stack.item, undefined, undefined, 0, stack);
+      return;
+    }
     list("holders", 8, 32, 88, t(1100), [...names, t(1101), t(1102)], (i) => {
       if (i > own.length) push("organise");
       else if ((own[i]?.held ?? menu.bag).length) push("held");

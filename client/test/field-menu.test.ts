@@ -75,6 +75,7 @@ function menu(): Menu {
     minutes: 0,
     gold: 0,
     tactics: [],
+    important: [],
     maps: false,
     records: true,
     skills: true,
@@ -480,7 +481,7 @@ test.skipIf(!path)("a native page only hands back presses the game has not consu
       (m) => sent.push(m),
       () => {},
     );
-    const state = { menu: menu(), open: true, revision: crypto.randomUUID(), language: 1 };
+    const state = { menu: { ...menu(), maps: true }, open: true, revision: crypto.randomUUID(), language: 1 };
     const press = (buttons: number) => {
       ui.buttons.change(buttons);
       ui.input();
@@ -493,9 +494,9 @@ test.skipIf(!path)("a native page only hands back presses the game has not consu
     tap(1024);
     ui.receive({ type: "actionReply", id: sent[0]?.id ?? "", state });
     tap(1);
-    tap(128);
+    tap(64);
     tap(1);
-    expect(sent[1]?.action).toEqual({ kind: "nativePage", page: "important" });
+    expect(sent[1]?.action).toEqual({ kind: "nativePage", page: "maps" });
     // A held cancel makes one edge. A fresh press before the first
     // native picture also belongs to that page.
     press(2);
@@ -507,14 +508,13 @@ test.skipIf(!path)("a native page only hands back presses the game has not consu
     expect(ui.frame(1, true)).toEqual([2, 2]);
     expect(ui.frame(2, true)).toBeUndefined();
     expect(ui.ownsInput).toBeFalse();
-    // The game consumed the first B and returned to Items. The second
-    // B and any later taps are already on the wire when it hands back.
+    // The game consumed both cancels before returning to the root.
     const pending = new Map<number, { pressed: number }>();
     for (const key of [b, b, ...extra]) {
       pending.set(pending.size + 1, { pressed: key });
       pending.set(pending.size + 1, { pressed: 0 });
     }
-    ui.receive({ type: "menuState", state, afterInput: 1, items: true }, pending);
+    ui.receive({ type: "menuState", state, afterInput: 3 }, pending);
     press(b); // still held, no new edge
     expect(ui.page).toBe(expected);
     const closes = sent.filter((m) => m.action.kind === "closeMenu");
@@ -560,9 +560,14 @@ test.skipIf(!path)("Up from Everyday Items selects the last available category",
   for (const maps of [false, true]) {
     const { contents, press, sent, ui, state } = fieldControls();
     contents.maps = maps;
+    contents.important = [{ item: 1, count: 1, places: [], drops: [] }];
     press(a, up, a);
     ui.receive({ type: "actionReply", id: sent[0]?.id ?? "", state: { ...state, open: true } });
-    expect(sent[1]?.action).toEqual({ kind: "nativePage", page: maps ? "maps" : "important" });
+    if (maps) expect(sent[1]?.action).toEqual({ kind: "nativePage", page: "maps" });
+    else {
+      expect(ui.page).toBe("important");
+      expect(sent).toHaveLength(1);
+    }
   }
 });
 
