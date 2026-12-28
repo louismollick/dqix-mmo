@@ -1,4 +1,4 @@
-import { add, normalize, type Point, Q } from "@dqix/rom/contact";
+import { add, div, mul, normalize, type Point, Q } from "@dqix/rom/contact";
 import type { Pose } from "@dqix/rom/walk";
 import { contains, rotate, type Zone } from "./map.ts";
 
@@ -44,4 +44,28 @@ export function ladder(zone: Zone, leader: Pose, input: number | null, state: { 
       high: zone.features.indexOf(high),
     };
   }
+}
+
+export type Ladder = NonNullable<ReturnType<typeof ladder>>;
+export type ClimbDirection = "up" | "down" | "hold";
+
+// The lateral coordinates use the unbounded height, even on the last
+// step where the local top dismount clamps the vertical coordinate.
+export function climb(zone: Zone, l: Ladder, height: number, direction: ClimbDirection) {
+  const { bottom, upper } = l;
+  const y = height + (direction === "up" ? 245 : direction === "down" ? -245 : 0),
+    ratio = div(y - bottom.y, upper.y - bottom.y);
+  const point = {
+    x: bottom.x + mul(upper.x - bottom.x, ratio),
+    y,
+    z: bottom.z + mul(upper.z - bottom.z, ratio),
+  };
+  const top = y > upper.y;
+  if (!top && y >= bottom.y) return { phase: "climb", point } as const;
+  const exit = top ? l.high : l.low;
+  const feature = zone.features[exit]?.data;
+  if (feature?.type !== "ladder") throw Error("Missing ladder exit");
+  if (feature.destination) return { phase: "travel", point, exit } as const;
+  if (top) return { phase: "over", point: { ...point, y: upper.y } } as const;
+  return { phase: "walk", point, target: l.down } as const;
 }

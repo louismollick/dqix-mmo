@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { add, type Point, sub } from "@dqix/rom/contact";
 import { archive } from "../../src/field/archive.ts";
 import { doorPrompt, openDoor } from "../../src/field/doors.ts";
-import { ladder } from "../../src/field/ladder.ts";
+import { climb, ladder } from "../../src/field/ladder.ts";
 import { contains, type Exit, type Feature, mapList, rotate, zone } from "../../src/field/map.ts";
 import { furniture } from "../../src/field/prompts.ts";
 import { program, ready, state } from "../kit/reference.ts";
@@ -117,6 +117,8 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
       ResetInteractionPrompt_ov017_0219a674(prompt: number): void;
       func_ov017_021983e0(resources: number): void;
       func_ov017_021984f4(resources: number): void;
+      g_keyManager: WebAssembly.Global<"i32">;
+      UpdateLadderAction_02038598(leader: number): void;
       ResetLadderAction_02038508(action: number): void;
       TryStartLadderClimb_ov017_021975e4(resources: number): void;
       UpdateDoorInteraction_ov017_02197a64(resources: number): void;
@@ -212,6 +214,33 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
                 (w(action + 88) - w(context + 36)) / 116,
                 (w(action + 92) - w(context + 36)) / 116,
               ]);
+              for (const dir of ["up", "down"] as const) {
+                let position = dir === "up" ? start.bottom : start.upper;
+                words(leader + 68, 3).set(xyz(position));
+                c.memory[action + 1] = 2;
+                for (let tick = 0; ; tick++) {
+                  const input = tick % 11 === 0 ? "hold" : dir;
+                  c.view.setInt16(
+                    g.g_keyManager.value,
+                    input === "hold" ? 0 : input === "up" ? 64 : 128,
+                    true,
+                  );
+                  const next = climb(z, start, position.y, input);
+                  g.UpdateLadderAction_02038598(leader);
+                  const phase = { climb: 2, over: 4, walk: 5, travel: 6 }[next.phase];
+                  expect([...xyz(next.point), phase], `${map} ${input} tick ${tick}`).toEqual([
+                    ...words(leader + 68, 3),
+                    c.view.getUint8(action + 1),
+                  ]);
+                  if (next.phase === "travel")
+                    expect(next.exit).toBe((w(action + 96) - w(context + 36)) / 116);
+                  if (next.phase === "walk") expect(xyz(next.target)).toEqual([...words(leader + 0xc8, 3)]);
+                  if (next.phase !== "climb") break;
+                  position = next.point;
+                  if (tick > 4000) throw Error("Ladder climb did not terminate");
+                }
+              }
+              c.view.setInt16(g.g_keyManager.value, 0, true);
               g.ResetLadderAction_02038508(action);
               break;
             }
