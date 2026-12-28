@@ -46,6 +46,7 @@ if (dir) {
       if (c.travel !== null) h.map = c.travel;
       const { lead, origin, group, bias } = c.contact;
       const hit = contact(data, encounterGroups(data, h.map, h.story), lead, group, origin, bias);
+      if (c.name === "guard") expect(hit.limit).toBe(JSON.parse(read(`${dir}/limit.json`, "utf8")));
       const field: Case["field"] = [];
       const result = encounter(
         lib,
