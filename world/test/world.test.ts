@@ -41,6 +41,7 @@ test("a sealed slot owns its bytes and preserves neighboring packed values", () 
   h.flags.set(23);
   h.flags.set(22, false);
   h.setPosition({ x: -34, y: 67, z: -23, facing: -50 });
+  h.setNearestNpc(42, { x: -34, y: 67, z: -23 });
   h.playTime = 250001;
   const out = h.seal(),
     copy = Hero.read(out);
@@ -49,6 +50,9 @@ test("a sealed slot owns its bytes and preserves neighboring packed values", () 
   expect(copy.party(0).stat("mp")).toBe(900);
   expect(copy.party(0).equipment[9]).toBe(51);
   expect(copy.position).toEqual({ x: -34, y: 67, z: -23, facing: -50 });
+  expect(copy.nearestNpcId).toBe(42);
+  expect(copy.nearestNpcPosition).toEqual({ x: -48, y: 64, z: -32 });
+  expect(() => copy.setNearestNpc(255, { x: 0, y: 0, z: 0 })).toThrow();
   expect(copy.playTime).toBe(250001);
   expect(copy.quest(2)).toEqual({ stage: 1, cancelled: true, unlocked: false });
   expect(copy.story).toEqual(h.story);
