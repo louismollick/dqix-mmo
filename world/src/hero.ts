@@ -1,6 +1,7 @@
 // Offsets are slot-relative (WriteSaveData_020a9eb8). The server runs little endian.
 // Keep even the unused bytes. A slot may be one half of a card with two valid returns.
 export const slotSize = 0x8000;
+type Port = { map: number; feature: number; x: number; z: number };
 const seals = [
   [16, 20, 36],
   [36, 40, 132],
@@ -368,6 +369,16 @@ export class Hero {
   set wardrobeCount(n: number) {
     this.view.setUint32(0x3eac, packed(this.view.getUint32(0x3eac, true), 18, 2047, n), true);
   }
+  get spotSet() {
+    return this.view.getUint8(0x3444);
+  }
+  set spotSet(value: number) {
+    if (!Number.isInteger(value) || value < 0 || value > 8) throw RangeError("spot set");
+    this.view.setUint8(0x3444, value);
+  }
+  get spots() {
+    return new Uint32Array(this.slot.buffer, 0x3448, 100);
+  }
   get dayTimer() {
     return this.view.getFloat32(32, true);
   }
@@ -390,6 +401,54 @@ export class Hero {
   }
   set quick(quick: boolean) {
     this.slot[20] = +quick;
+  }
+  get seaSteps() {
+    return this.view.getInt32(0x2cf8, true);
+  }
+  set seaSteps(value: number) {
+    this.view.setInt32(0x2cf8, value, true);
+  }
+  get ship() {
+    return {
+      map: this.view.getUint16(0x2ce4, true),
+      feature: this.view.getInt16(0x2ce6, true),
+      point: {
+        x: this.view.getInt32(0x2ce8, true),
+        y: this.view.getInt32(0x2cec, true),
+        z: this.view.getInt32(0x2cf0, true),
+      },
+      yaw: this.view.getInt32(0x2cf4, true),
+      atSea: !!this.view.getUint8(0x2cfc),
+    };
+  }
+  sailTo(point: { x: number; y: number; z: number }, target: number) {
+    this.view.setInt32(0x2ce8, point.x, true);
+    this.view.setInt32(0x2cec, point.y, true);
+    this.view.setInt32(0x2cf0, point.z, true);
+    this.view.setInt32(0x2cf4, target, true);
+  }
+  // Zoom moves only the horizontal position and the mooring reference.
+  moveShip(port: Port) {
+    this.view.setUint16(0x2ce4, port.map, true);
+    this.view.setUint16(0x2ce6, port.feature, true);
+    this.view.setInt32(0x2ce8, port.x, true);
+    this.view.setInt32(0x2cf0, port.z, true);
+  }
+  returnRides(port: Port | null, starflight: boolean) {
+    if (port) {
+      this.moveShip(port);
+      this.slot[0x2cfc] = 0;
+    }
+    if (starflight) {
+      this.slot[0x2cfd] = 1;
+      this.slot[0x2cfe] = 0;
+    }
+  }
+  get realm() {
+    return this.view.getUint8(0x2ce3);
+  }
+  set realm(value: number) {
+    this.view.setUint8(0x2ce3, value);
   }
   get returnMap() {
     return this.view.getUint16(11476, true);

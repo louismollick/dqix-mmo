@@ -1,0 +1,60 @@
+import { normalize, type Point, Q } from "@dqix/rom/contact";
+import type { Pose } from "@dqix/rom/walk";
+import { type Arrival, contains, rotate, type Zone } from "./map.ts";
+
+export type Door = { group: number; entry: number };
+export type Doors = { opened: Door[]; pushes: number };
+export function isOpen(doors: Doors, door: Door) {
+  return doors.opened.some((d) => d.group === door.group && d.entry === door.entry);
+}
+function direction(yaw: number) {
+  const { x, z } = rotate({ x: 0, y: 0, z: Q }, yaw);
+  return normalize(x, 0, z);
+}
+const dot = (a: Point, b: Point) => Math.round((a.x * b.x + a.z * b.z) / Q);
+
+// Both leaves share one push count. A fourth push triggers the same action as examine.
+export function doorPrompt(zone: Zone, doors: Doors, leader: Pose, input: number | null) {
+  const targets: number[] = [];
+  let pushed = false,
+    open = false;
+  const facing = direction(input ?? leader.yaw);
+  for (let i = zone.features.length - 1; i >= 0 && targets.length < 2; i--) {
+    const f = zone.features[i];
+    if (f?.data.type !== "door" || f.data.flags & 5 || isOpen(doors, f.data) || !contains(f, leader))
+      continue;
+    const axis = direction(f.facing),
+      alignment = dot(axis, facing);
+    if (f.data.flags & 16) {
+      const offset = normalize(leader.x - f.center.x, 0, leader.z - f.center.z);
+      if (dot(axis, offset) > 0 ? alignment >= 0 : alignment <= 0) continue;
+    } else if (alignment > 0) continue;
+    targets.push(i);
+    if (doors.pushes > 2) {
+      if (!pushed) open = true;
+    } else if (leader.moving && Math.abs(alignment) > 2908) {
+      if (!pushed) doors.pushes++;
+      pushed = true;
+    } else doors.pushes = 0;
+  }
+  return { targets, open };
+}
+
+// Trigger 0x11 runs before the door moves. The script can block this attempt or
+// change the arrival. Matching features on the opposite side share the same hinge.
+export function openDoor(zone: Zone, doors: Doors, index: number, decision: "locked" | "open" | Arrival) {
+  const door = zone.features[index]?.data;
+  if (door?.type !== "door") throw RangeError("Not a door");
+  if (door.flags & 5 || isOpen(doors, door)) return [];
+  const { group, entry, sound } = door;
+  if (decision === "locked") {
+    doors.pushes = 0;
+    return [{ kind: "lockedDoor" as const, group, entry }];
+  }
+  doors.opened.push({ group, entry });
+  const event = { kind: "openDoor" as const, group, entry, sound };
+  if (door.destination?.map)
+    return [event, { kind: "travel" as const, arrival: decision === "open" ? door.destination : decision }];
+  doors.pushes = 0;
+  return [event];
+}

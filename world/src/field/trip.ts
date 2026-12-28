@@ -1,0 +1,358 @@
+import { type Point, radius } from "@dqix/rom/contact";
+import { readProgram } from "@dqix/rom/program";
+import type { Rom } from "@dqix/rom/rom";
+import { type Blocker, type Pose, step, terrain } from "@dqix/rom/walk";
+import { day, period, readDay } from "../clock.ts";
+import type { Hero } from "../hero.ts";
+import { readItems } from "../items.ts";
+import type { FieldRandom } from "../random.ts";
+import type { SaveState } from "../save.ts";
+import { collision, ledges, pieces } from "./collision.ts";
+import { type Doors, doorPrompt, isOpen, openDoor } from "./doors.ts";
+import { readEncounters } from "./encounters.ts";
+import { approachLadder, type Companion, companion, walkCompanion } from "./follow.ts";
+import { type GatherClock, gather, gathering, tickSpots } from "./gather.ts";
+import { idle, person } from "./idle.ts";
+import {
+  beginClimb,
+  type ClimbDirection,
+  type Climbing,
+  ladder,
+  ladderClips,
+  resumeClimb,
+  stepClimb,
+} from "./ladder.ts";
+import { type Container, collect, containers, type LootRandom, looted, treasure } from "./loot.ts";
+import { type Arrival, contains, mapList, type Place, reduce, zone } from "./map.ts";
+import { type Monster, readSpecies } from "./monsters.ts";
+import { placements, readPeople, residents, roster } from "./people.ts";
+import { type Focus, focus, talkTarget } from "./prompts.ts";
+import type { Repel } from "./repel.ts";
+import { voyage } from "./ship.ts";
+import { graph, nearest, readPaths, type SpawnState, trackNode } from "./spawn.ts";
+import { readWalking, walking } from "./steps.ts";
+import { readTravel } from "./travel.ts";
+import type { PlaceChoice } from "./use.ts";
+
+export function readPlaces(rom: Rom, modules = readProgram(rom)) {
+  const spots = new Map<number, ReturnType<typeof gathering>>();
+  return {
+    items: readItems(rom, modules),
+    spots(set: number) {
+      let data = spots.get(set);
+      if (!data) {
+        data = gathering(rom, set, modules);
+        spots.set(set, data);
+      }
+      return data;
+    },
+    rom,
+    list: mapList(rom),
+    offsets: ledges(rom, modules),
+    cycle: readDay(rom, modules),
+    clips: ladderClips(rom, modules),
+    treasure: treasure(rom),
+    travel: readTravel(rom),
+    walking: readWalking(rom, modules),
+    encounters: readEncounters(rom),
+    species: readSpecies(rom),
+    paths: readPaths(rom),
+  };
+}
+export type Places = ReturnType<typeof readPlaces>;
+export function area(data: Places, id: number) {
+  const name = data.list.maps.get(id);
+  // The inn's private rooms share geometry but use individual treasure files.
+  const map = id >= 0xc546 && id <= 0xc55b ? data.list.maps.get(0xc545) : name;
+  if (!map || !name) throw Error(`Unknown zone ${id}`);
+  const layout = zone(data.rom, data.list, map);
+  return {
+    id,
+    name,
+    layout,
+    path: graph(data.paths(map)),
+    clips: data.clips,
+    meshes: collision(data.rom, layout),
+    people: readPeople(data.rom, map),
+    locals: residents(data.rom, map),
+  };
+}
+export type Area = ReturnType<typeof area>;
+type Pending =
+  | Focus
+  | { kind: "zoom"; choice: PlaceChoice }
+  | { kind: "battle"; slot: number }
+  | { kind: "contact"; slot: number; bias: 0 | 1 | 2; zone: number }
+  | { kind: "travel"; arrival: Arrival }
+  | { kind: "door"; targets: number[] };
+export type Trip = {
+  tick: number;
+  place: Place;
+  enteredFrom: number;
+  steps: ReturnType<typeof walking>;
+  ship: ReturnType<typeof voyage> | null;
+  leader: Pose;
+  companions: Companion[];
+  doors: Doors;
+  ladder: { pushes: number; active: Climbing | null };
+  loot: Container[];
+  people: ReturnType<typeof townspeople>;
+  broken: number[];
+  monsters: (Monster & { slot: number; wall: Point | null })[];
+  spawning: SpawnState;
+  node: number;
+  repel: Repel | null;
+  cooldown: number;
+  occupied: number | null;
+  pending: Pending | null;
+  random: LootRandom;
+  field: FieldRandom;
+  clock: GatherClock;
+};
+type Start = Pick<Arrival, "point" | "yaw" | "entry" | "ladder">;
+
+// A map change starts another room. Restoring a trip must skip this entirely:
+// the rolls, the minute pass in progress and every footprint are already saved.
+export function arrive(
+  hero: Hero,
+  data: Places,
+  room: Area,
+  state: Pick<Trip, "random" | "field" | "clock" | "tick" | "spawning" | "repel" | "cooldown"> & {
+    enteredFrom?: number;
+    steps?: Trip["steps"];
+  },
+  start?: Start,
+): Trip {
+  const { point, yaw } = start ?? room.layout.start;
+  const leader = { ...point, yaw: reduce(yaw), target: reduce(yaw), speed: 0, moving: false };
+  const { tick, random, field, clock } = state;
+  const active = start?.ladder ? resumeClimb(room.layout, leader, start.ladder) : null;
+  return {
+    tick,
+    random,
+    field,
+    clock,
+    // Evac remembers the last type-zero area, even across several floors.
+    enteredFrom: data.list.types.get(room.id) === 0 ? room.id : (state.enteredFrom ?? 0),
+    steps: state.steps ?? walking(),
+    ship: room.id === 0x2710 ? voyage(hero) : null,
+    place: { id: room.id, map: room.layout.map, entry: start?.entry ?? 0, time: hero.dayTimer },
+    leader,
+    companions: Array.from(hero.order.slice(1), () => companion(leader)),
+    doors: { opened: [], pushes: 0 },
+    ladder: { pushes: 0, active },
+    loot: containers(data.treasure, room.name, random),
+    people: townspeople(hero, data, room, random),
+    broken: [],
+    monsters: [],
+    spawning: { random: state.spawning.random, elapsed: 0 },
+    node: nearest(room.path, leader),
+    repel: state.repel,
+    cooldown: state.cooldown,
+    occupied: null,
+    pending: null,
+  };
+}
+
+export function townspeople(hero: Hero, data: Places, room: Area, random: LootRandom) {
+  const present = placements(hero, room.people, room.id, period(hero, data.cycle) === "night");
+  return roster(present, room.locals, room.id).map((local) => ({ ...local, actor: person(local, random) }));
+}
+
+// Scripts take ownership by NPC id. An actor resumes its own patrol on release.
+export function idlePeople(
+  trip: Trip,
+  ms: number,
+  ticks: number,
+  owned: ReadonlySet<number>,
+  paused = false,
+) {
+  for (const local of trip.people) {
+    if (!owned.has(local.npc)) idle(local.actor, local, trip.random, ms, ticks, paused);
+  }
+}
+
+const phases = { night: 0, morning: 1, day: 2, evening: 3 };
+export function ground(hero: Hero, data: Places, room: Area, trip: Trip) {
+  if (room.id !== trip.place.id) throw Error("Wrong map");
+  const parts = pieces(room.meshes, phases[period(hero, data.cycle)]);
+  for (const [i, piece] of parts.entries()) {
+    const mesh = room.meshes[i];
+    if (mesh && isOpen(trip.doors, mesh)) piece[6] |= 1;
+  }
+  // The browser stops prediction on an exit. Here we resolve the actual destination.
+  return { ...terrain(data.rom, room.layout.map, parts), exits: [], ledges: data.offsets };
+}
+
+export function blockers(hero: Hero, trip: Trip) {
+  const actors: Blocker[] = [];
+  for (const { actor, type, placement } of trip.people) {
+    if (type === 1 || actor.flags & 0x48000) continue;
+    const [x = 0, y = 0, z = 0, r = radius] = placement.offset;
+    actors.push({ x: actor.point.x + x, y: actor.point.y + y, z: actor.point.z + z, radius: r + radius });
+  }
+  for (const c of trip.loot) {
+    if (c.kind === "pot" || c.kind === "barrel") {
+      if (!trip.broken.includes(c.id)) actors.push({ ...c.point, pot: true });
+    } else if (c.kind !== "cupboard")
+      actors.push({ ...c.point, chest: c.orientation, closed: !looted(hero, c) });
+  }
+  return actors;
+}
+
+export function advanceTime(
+  hero: Hero,
+  data: Places,
+  trip: Trip,
+  ticks: number,
+  elapsedMs: number,
+  running: boolean,
+  guests: number,
+) {
+  const events = day(hero, data.cycle, { kind: "tick", ticks, running });
+  trip.place.time = hero.dayTimer;
+  tickSpots(hero, trip.clock, trip.random, elapsedMs, guests);
+  return events;
+}
+
+// Climbing uses the screen's vertical input, independent of world yaw.
+export type Walk = { yaw: number | null; examine?: boolean; climb?: ClimbDirection };
+type WalkEvent = Pending | { kind: "leave" | "enter"; area: number };
+
+// World yaw is in fixed-point radians. The caller supplies one confirmed 30 Hz
+// update, including an explicit release when the stick goes neutral.
+export function walk(
+  hero: Hero,
+  trip: Trip,
+  room: Area,
+  geom: ReturnType<typeof ground>,
+  actors: Blocker[],
+  input: Walk,
+  spots?: ReturnType<typeof gathering>,
+  frame = { ticks: 2, ms: 33 },
+) {
+  if (room.id !== trip.place.id) throw Error("Wrong map");
+  if (trip.pending) return [];
+  const { yaw } = input;
+  if (yaw !== null && (!Number.isInteger(yaw) || yaw < 0 || yaw > 25736))
+    throw RangeError("Invalid world direction");
+  const events: WalkEvent[] = [];
+  const leader = trip.leader;
+  trip.tick++;
+  if (trip.ladder.active) {
+    trip.node = trackNode(room.path, leader);
+    const result = stepClimb(
+      room.layout,
+      room.clips,
+      trip.ladder.active,
+      leader,
+      input.climb ?? "hold",
+      frame.ms,
+      frame.ticks,
+    );
+    for (const member of trip.companions)
+      approachLadder(member, leader, trip.ladder.active.step.phase, frame.ticks, geom);
+    if (result) {
+      trip.ladder.active = null;
+      if (result.kind === "travel") {
+        trip.pending = result;
+        events.push(result);
+      }
+    }
+    return events;
+  }
+  const route = ladder(room.layout, leader, yaw, trip.ladder);
+  if (route) {
+    trip.ladder.active = beginClimb(route, leader);
+    for (const member of trip.companions) approachLadder(member, leader, "mount", frame.ticks, geom);
+    return events;
+  }
+  const talk = talkTarget(trip.people, leader);
+  const doors = doorPrompt(room.layout, trip.doors, leader, yaw);
+  const trigger = room.layout.features.findLast((f) => f.data.type === "trigger" && contains(f, leader));
+  const occupied = trigger?.data.type === "trigger" ? trigger.data.id : null;
+  if (occupied !== trip.occupied) {
+    if (trip.occupied !== null) events.push({ kind: "leave", area: trip.occupied });
+    if (occupied !== null) events.push({ kind: "enter", area: occupied });
+    trip.occupied = occupied;
+  }
+  if (input.examine && !doors.open) {
+    const choice = focus(hero, trip, room.layout, talk, doors.targets, spots);
+    if (choice) {
+      trip.pending = choice;
+      events.push(choice);
+      return events;
+    }
+  }
+  if (doors.targets.length && (doors.open || input.examine)) {
+    trip.pending = { kind: "door", targets: doors.targets };
+    events.push(trip.pending);
+    return events;
+  }
+  trip.leader = step(leader, yaw === null ? 0 : 128, geom, actors, yaw ?? 0, 0, (point) => {
+    trip.node = trackNode(room.path, point);
+  });
+  let ahead = trip.leader;
+  for (const [i, member] of trip.companions.entries()) {
+    walkCompanion(member, ahead, geom, hero.party(i).status.has(0) && hero.party(i + 1).status.has(0));
+    ahead = member.pose;
+  }
+  if (!trip.leader.fall) {
+    const exit = room.layout.exits.find((e) => (e.kind !== 1 || input.examine) && contains(e, trip.leader));
+    if (exit) {
+      trip.pending = { kind: "travel", arrival: exit.destination };
+      events.push(trip.pending);
+    }
+  }
+  return events;
+}
+
+export function answerDoor(trip: Trip, room: Area, decision: Parameters<typeof openDoor>[3]) {
+  if (room.id !== trip.place.id || trip.pending?.kind !== "door") throw Error("No door requested");
+  const events = trip.pending.targets.flatMap<ReturnType<typeof openDoor>[number]>((i) =>
+    openDoor(room.layout, trip.doors, i, decision),
+  );
+  trip.pending = events.find((e) => e.kind === "travel") ?? null;
+  return events;
+}
+
+export function boundary(trip: Trip, scene: SaveState["scene"], visit: SaveState["visit"]): SaveState {
+  const busy = trip.pending || trip.ladder.active || trip.leader.fall || scene.type === "travel";
+  return {
+    map: busy ? null : trip.place.id,
+    scene,
+    fight: trip.pending?.kind === "battle" || scene.type === "battle",
+    visit,
+    controlled: !busy && scene.type === "field",
+    visible: 1 + trip.companions.length,
+  };
+}
+
+// Resolve only the saved prompt. A repeated confirmation cannot select a
+// different object or repeat a reward after a restore.
+export function searchPlace(hero: Hero, data: Places, trip: Trip) {
+  const p = trip.pending;
+  if (!p) throw Error("No search requested");
+  if (p.kind === "gather") {
+    const events = gather(
+      hero,
+      data.spots(hero.spotSet),
+      trip.place.map,
+      trip.leader,
+      trip.field,
+      data.items,
+    );
+    trip.pending = null;
+    return events;
+  }
+  if (p.kind !== "container" && p.kind !== "cupboard") throw Error("No container requested");
+  const c =
+    p.kind === "container"
+      ? trip.loot[p.index]
+      : trip.loot.find((c) => c.kind === "cupboard" && c.orientation === p.id);
+  if (!c && p.kind === "container") throw Error("Missing container");
+  const events = c ? collect(hero, c, data.items) : [{ kind: "empty" as const }];
+  if (c && (c.kind === "pot" || c.kind === "barrel") && !trip.broken.includes(c.id)) trip.broken.push(c.id);
+  trip.pending = null;
+  return events;
+}

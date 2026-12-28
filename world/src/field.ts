@@ -1,6 +1,6 @@
 import { type Rom, view } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
-import type { MenuRefusal, Use } from "@dqix/wire/menu";
+import type { MenuRefusal, Source, Use } from "@dqix/wire/menu";
 import type { Hero, Member } from "./hero.ts";
 import { room } from "./inventory.ts";
 import { addStack, itemCount, itemFile, itemRow, removeHeld, removeStack } from "./items.ts";
@@ -160,17 +160,19 @@ export function fieldActions(m: Member, field: Field) {
     if (field.actions.get(s.field)?.ability && m.skills.has(s.id)) ids.add(s.field);
   return ids;
 }
-export function fieldUse(
+// The field menu checks ownership and available MP before asking for a
+// target or destination. Pay only once the chosen effect succeeds.
+export function prepareUse(
   h: Hero,
   field: Field,
-  r: FieldRandom,
-  request: Exclude<Use, { kind: "healAll" }>,
-): FieldEvent[] {
+  request: { kind: "use"; from: Source } | { kind: "cast"; member: number; action: number },
+  effects: readonly number[],
+) {
   const { rules } = field,
     from = request.kind === "use" ? request.from : undefined;
   const holder = request.kind === "use" ? request.from.member : request.member;
   const i = h.order.indexOf(holder === "bag" ? 0 : holder);
-  if (i < 0 || h.party(i).npcKind) return refuse("member");
+  if (i < 0 || h.party(i).npcKind) return "member" as const;
   const caster = h.party(i);
   const a = request.kind === "use" ? field.items.get(request.from.item) : field.actions.get(request.action);
   const item = from && rules.items.get(from.item);
@@ -179,15 +181,47 @@ export function fieldUse(
       item?.category !== 8 ||
       (from.member === "bag" ? !itemCount(h, item) : h.held(i)[from.index] !== from.item)
     )
-      return refuse("choice");
-    if (!a || ![2, 7, 18, 26, 29, 79, 80].includes(a.effect)) return refuse("native");
+      return "choice" as const;
+    if (!a || !effects.includes(a.effect)) return "native" as const;
   } else {
-    if (!a || !fieldActions(caster, field).has(a.id)) return refuse("choice");
-    if (![2, 7, 18, 43, 87].includes(a.effect)) return refuse("native");
+    if (!a || !fieldActions(caster, field).has(a.id)) return "choice" as const;
+    if (!effects.includes(a.effect)) return "native" as const;
   }
-  if (holder !== "bag" && caster.status.has(0)) return refuse("dead");
+  if (holder !== "bag" && caster.status.has(0)) return "dead" as const;
   const cost = caster.skills.has(0x106) ? Math.ceil(a.cost * 0.75) : a.cost;
-  if (caster.stat("mp") < cost) return refuse("mp");
+  if (caster.stat("mp") < cost) return "mp" as const;
+  function pay(events: FieldEvent[]) {
+    if (item && from && item.flags & (1 << 19)) {
+      if (from.member === "bag") removeStack(h, item, 1);
+      else removeHeld(h.held(i), from.index);
+      if (item.flags >>> 31) {
+        const b = h.records[0x55] ?? 0;
+        h.records[0x55] = (b & 1) | (Math.min(100, (b >>> 1) + 1) << 1);
+      }
+      events.push({ kind: "consumed", member: holder, item: item.id });
+    } else if (holder !== "bag" && cost) {
+      caster.setStat("mp", caster.stat("mp") - cost);
+      events.push({ kind: "spent", member: holder, mp: cost });
+    }
+  }
+  return { a, holder, caster, pay };
+}
+
+export function fieldUse(
+  h: Hero,
+  field: Field,
+  r: FieldRandom,
+  request: Exclude<Use, { kind: "healAll" }>,
+): FieldEvent[] {
+  const prepared = prepareUse(
+    h,
+    field,
+    request,
+    request.kind === "use" ? [2, 7, 18, 26, 29, 79, 80] : [2, 7, 18, 43, 87],
+  );
+  if (typeof prepared === "string") return refuse(prepared);
+  const { a, holder, caster, pay } = prepared;
+  const { rules } = field;
   const target = request.target;
   if (a.party !== (target === "party")) return refuse("target");
   if ((a.id === 0xa2 || a.id === 0xa4) && target !== holder) return refuse("target");
@@ -247,17 +281,6 @@ export function fieldUse(
     }
   }
   if (!events.length) return refuse("noEffect");
-  if (item && from && item.flags & (1 << 19)) {
-    if (from.member === "bag") removeStack(h, item, 1);
-    else removeHeld(h.held(i), from.index);
-    if (item.flags >>> 31) {
-      const b = h.records[0x55] ?? 0;
-      h.records[0x55] = (b & 1) | (Math.min(100, (b >>> 1) + 1) << 1);
-    }
-    events.push({ kind: "consumed", member: holder, item: item.id });
-  } else if (holder !== "bag" && cost) {
-    caster.setStat("mp", caster.stat("mp") - cost);
-    events.push({ kind: "spent", member: holder, mp: cost });
-  }
+  pay(events);
   return events;
 }
