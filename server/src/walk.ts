@@ -7,6 +7,8 @@ import type { Console } from "./console.ts";
 import { localHero } from "./ghost.ts";
 import { heroSlot, readVitals } from "./vitals.ts";
 
+// Start returning the lead four strides outside a possible encounter or mooring.
+const approach = 4 * STEP;
 const zone = 0x020fb3f0,
   state = 0x020f33d8;
 const valid = (p: number, n: number) => p >= 0x2000000 && p + n <= 0x2400000;
@@ -259,8 +261,9 @@ export function walking(c: Console, map: string, accepted: number, drawing: Uint
       const data = w(p + 0x184);
       if (data && !valid(data, 10)) continue;
       const radius = (w(hero + 100) >> 1) + (data ? h(data + 8) >> 1 : 2048);
-      if (radius <= 0 || Math.hypot(x - a, z - d) > radius + 10 * STEP) continue;
       const flags = memory[p + 0x17d] ?? 0;
+      const margin = flags & 6 ? 10 * STEP : approach;
+      if (radius <= 0 || Math.hypot(x - a, z - d) > radius + margin) continue;
       if (flags & 6) {
         if (drawn(a, d, false, p)) blockers.push({ x: a, y: b, z: d, boss: radius });
       } else if (!(flags & 1) && drawn(a, d, false, p, 2 * STEP)) {
@@ -299,17 +302,17 @@ export function walking(c: Console, map: string, accepted: number, drawing: Uint
       }
     }
   }
-  // Ladders and the current mooring can take control before another
-  // picture arrives. Use the same feature lists as the field and allow
-  // ten strides outside the trigger for the game to catch up.
+  // Ladders take control automatically. Leave room for the full lead
+  // even when a held direction carries the Hero straight into a climb.
   function nearTransition(type: 9 | 10) {
     if (type === 10 && h(zone + 0x2786) !== h(zone)) return false;
+    const margin = type === 9 ? 7 * STEP : approach;
     let p = w(zone + 0x6c + 0x3c + 4 * type);
     for (let i = 0; i < 256 && valid(p, 116); i++, p = w(p + 112)) {
       if (w(p + 40) & 8 || (type === 10 && h(p + 44) !== h(zone + 0x2784))) continue;
       if (Math.abs(y - w(p + 12)) > w(p + 24)) continue;
       const radius = Math.sqrt(w(p + 36) * 4096);
-      if (Math.hypot(x - w(p + 8), z - w(p + 16)) <= radius + 10 * STEP) return true;
+      if (Math.hypot(x - w(p + 8), z - w(p + 16)) <= radius + margin) return true;
     }
     return false;
   }
