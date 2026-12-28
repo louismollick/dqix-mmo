@@ -5,7 +5,7 @@ import { day, readDay } from "../src/clock.ts";
 import { Hero } from "../src/hero.ts";
 import { addStack, readItems } from "../src/items.ts";
 import { required } from "../src/records.ts";
-import { importCard } from "../src/save.ts";
+import { exportCard, importCard } from "../src/save.ts";
 import { advanceStay, bookRoom, church, teller, wake } from "../src/services.ts";
 import { buy, readShops } from "../src/shop.ts";
 import { readHeroRules } from "../src/stats.ts";
@@ -98,33 +98,44 @@ else {
     for (const recipe of recipes.values()) {
       const variant = recipe.variant > 0;
       if (recipe.base > 0 || (!deep && kinds.has(variant))) continue;
-      const h = fresh();
-      for (const part of recipe.ingredients)
-        expect(addStack(h, required(items.get(part.item)), part.count)).toBe(part.count);
-      learnRecipe(h, recipe);
-      const live: Pot = { random: { hi: 17, lo: 233 }, pending: null };
-      let other = Hero.read(h.seal()),
-        saved = restore(live);
-      function act(action: Parameters<typeof alchemy>[4]) {
-        other = Hero.read(other.seal());
-        saved = restore(saved);
-        const events = alchemy(h, items, recipes, live, action);
-        expect(alchemy(other, items, recipes, saved, action)).toEqual(events);
-        expect(saved).toEqual(live);
-        expect(other.seal()).toEqual(h.seal());
-        return events;
-      }
-      const start = { kind: "recipe", recipe: recipe.id, count: 1 } as const;
-      act(start);
-      if (variant) {
-        expect(act({ kind: "cancel" })[0]?.kind).toBe("cancelled");
+      // The second draw after cancelling loses with 233 and wins with 709.
+      for (const lo of variant && !kinds.has(variant) ? [233, 709] : [233]) {
+        const h = fresh();
+        for (const part of recipe.ingredients)
+          expect(addStack(h, required(items.get(part.item)), part.count)).toBe(part.count);
+        learnRecipe(h, recipe);
+        const live: Pot = { random: { hi: 17, lo }, pending: null };
+        let other = Hero.read(h.seal()),
+          saved = restore(live);
+        function act(action: Parameters<typeof alchemy>[4]) {
+          other = Hero.read(other.seal());
+          saved = restore(saved);
+          const events = alchemy(h, items, recipes, live, action);
+          expect(alchemy(other, items, recipes, saved, action)).toEqual(events);
+          expect(saved).toEqual(live);
+          expect(other.seal()).toEqual(h.seal());
+          return events;
+        }
+        const start = { kind: "recipe", recipe: recipe.id, count: 1 } as const;
         act(start);
-        const result = act({ kind: "confirm", card, boundary: atCounter(h, "alchemy") });
-        expect(result.some((e) => e.kind === "saved")).toBeTrue();
+        if (variant) {
+          expect(act({ kind: "cancel" })[0]?.kind).toBe("cancelled");
+          act(start);
+          const boundary = atCounter(h, "alchemy");
+          const result = act({ kind: "confirm", card, boundary });
+          if (!kinds.has(variant))
+            expect(result[0]).toMatchObject({
+              kind: "made",
+              recipe: lo === 709 ? recipe.variant : recipe.id,
+            });
+          const expected = exportCard(card, h, boundary, { kind: "alchemy" });
+          if (expected.kind !== "saved") throw Error("Cannot save the finished mixture");
+          expect(result.find((e) => e.kind === "saved")).toEqual(expected);
+        }
+        for (let tick = 0; tick < 12; tick++) expect(act({ kind: "tick" })).toEqual([]);
+        expect(act({ kind: "tick" }).at(-1)?.kind).toBe("reveal");
+        expect(act({ kind: "tick" })).toEqual([{ kind: "refused", reason: "idle" }]);
       }
-      for (let tick = 0; tick < 12; tick++) expect(act({ kind: "tick" })).toEqual([]);
-      expect(act({ kind: "tick" }).at(-1)?.kind).toBe("reveal");
-      expect(act({ kind: "tick" })).toEqual([{ kind: "refused", reason: "idle" }]);
       kinds.add(variant);
     }
     expect(kinds.size).toBe(2);

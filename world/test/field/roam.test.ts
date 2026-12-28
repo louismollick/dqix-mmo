@@ -4,6 +4,7 @@ import { start } from "../../src/battle/battle.ts";
 import { rules } from "../../src/battle/tables.ts";
 import { snap } from "../../src/field/collision.ts";
 import { formation, leaveFight } from "../../src/field/fight.ts";
+import { canHide } from "../../src/field/repel.ts";
 import { fieldStep } from "../../src/field/roam.ts";
 import { area, arrive, ground, readPlaces } from "../../src/field/trip.ts";
 import { Hero } from "../../src/hero.ts";
@@ -24,7 +25,8 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
       new WebAssembly.Module(readFileSync(new URL("../../build/rules.wasm", import.meta.url))),
       JSON.parse(readFileSync(new URL("../../build/rules.json", import.meta.url), "utf8")),
     );
-    let tested = 0;
+    let tested = 0,
+      checkedRepel = false;
     for (const [map, id] of data.list.authored) {
       if (!data.encounters.zones.has(id) || !data.paths(map) || !data.list.monsterZones.has(id)) continue;
       const room = area(data, id),
@@ -48,7 +50,7 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
       const geom = ground(hero, data, room, trip);
       trip.leader.y = snap(geom, trip.leader);
       trip.spawning.elapsed = 10000;
-      const step = (t: typeof trip, i: number, player = hero) =>
+      const step = (t: typeof trip, i: number, player = hero, stamp = i * 17500) =>
         fieldStep(
           player,
           data,
@@ -56,9 +58,24 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
           t,
           geom,
           { yaw: null },
-          { ms: 33, trueMs: 33, ticks: 2, stamp: i * 17500 },
+          { ms: 33, trueMs: 33, ticks: 2, stamp },
           new Set(),
         );
+      if (!checkedRepel && canHide(data.list, id)) {
+        const hidden = restore(trip);
+        const since = 17500;
+        const end = since + Math.ceil((300 * 0x1ff6210) / 64);
+        hidden.repel = { source: "item", since };
+        step(hidden, 0, hero, end - 17500);
+        const resumed = restore(hidden);
+        const player = Hero.read(hero.seal());
+        for (const stamp of [end - 1, end]) {
+          expect(step(resumed, 0, player, stamp)).toEqual(step(hidden, 0, hero, stamp));
+          expect(resumed).toEqual(hidden);
+          expect(resumed.repel).toEqual(stamp < end ? { source: "item", since } : null);
+        }
+        checkedRepel = true;
+      }
       for (let i = 0; i < 60 && !trip.pending; i++) step(trip, i);
       if (trip.pending || !trip.monsters.length) continue;
       let restored = restore(trip),
@@ -104,6 +121,7 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
       expect(trip.cooldown).toBe(150);
       if (++tested === 10) break;
     }
+    expect(checkedRepel).toBeTrue();
     expect(tested).toBe(10);
   },
   120000,
