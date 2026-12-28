@@ -243,9 +243,22 @@ export class FieldView {
       : this.rom.paths.has(`data/map/${place.map}.ambl`)
         ? place.map
         : zone.environment.slice(0, -2);
-    const name = source + daylight(place.time);
+    const prior = place.daylight && this.#places.get(place.daylight.id);
+    const name = [
+      source,
+      zone.environment,
+      daylight(place.time),
+      prior?.environment,
+      place.daylight?.time,
+    ].join("/");
     if (!this.#map || this.#name !== name) {
-      this.#map = new FieldMap(this.rom, source, floor ? `${source}00` : zone.environment, place.time);
+      this.#map = new FieldMap(
+        this.rom,
+        source,
+        floor ? `${source}00` : zone.environment,
+        place.time,
+        prior && place.daylight ? { environment: prior.environment, time: place.daylight.time } : undefined,
+      );
       this.#models = new FieldModels(this.rom, this.#map);
       this.#name = name;
       this.#rigs.clear();

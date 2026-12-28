@@ -115,6 +115,8 @@ export type Field = {
     minimap: string;
     sky: boolean;
     shadowAlpha: number;
+    /** Last outdoor daylight sample, retained by indoor lighting. */
+    daylight?: { id: number; time: number };
     /** Active zone time, in 17 ms units with twelve fractional bits. */
     elapsed: number;
     entry?: number;

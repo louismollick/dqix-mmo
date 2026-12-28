@@ -13,6 +13,7 @@ const zone = 0x020fb3f0,
   state = 0x020f33d8;
 const valid = (at: number, n: number) => at >= 0x02000000 && at + n <= 0x02400000;
 
+const daylight = new WeakMap<Console, { id: number; time: number }>();
 const zones = new WeakMap<Console, { group: number; elapsed: number }>();
 
 // Build activity origins from updates, including the first partially loaded
@@ -106,6 +107,10 @@ export function observeField(c: Console) {
     sprites.delete(c);
     return;
   }
+  // RecomputeAdvancedLighting leaves ambient colour untouched indoors.
+  // Remember the previous source, so a late join can resolve it locally.
+  if (v.getInt32(zone + 0x410, true) === 2)
+    daylight.set(c, { id: v.getUint16(zone, true), time: v.getFloat32(state + 0x3cc, true) });
   observeSprites(c);
   const clock = zones.get(c);
   if (clock?.group !== group) zones.set(c, { group, elapsed: 0 });
@@ -456,6 +461,7 @@ export function readField(
       ? { ...point(boat + 68), yaw: w(boat + 84), scale: h(boat + 92), aboard: id === 10000 }
       : undefined;
   const prompt = prompts.get(c);
+  const source = daylight.get(c);
   const kind = b(resources + 0x36b4),
     target = h(resources + 0x36b6);
   const anchor =
@@ -488,6 +494,7 @@ export function readField(
       map,
       minimap: text(zone + 0x26, 8),
       shadowAlpha: w(zone + 60),
+      ...(source && source.id !== id && { daylight: source }),
       sky: !(w(resources + 4) & 0x800),
       elapsed: zones.get(c)?.elapsed ?? 0,
       time: view.getFloat32(state + 0x3cc, true),

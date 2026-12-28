@@ -247,9 +247,17 @@ export class FieldMap {
   image = 0;
   palette = 0;
   readonly light;
-  constructor(rom: Rom, map: string, environment: string, time: number) {
+  constructor(
+    rom: Rom,
+    map: string,
+    environment: string,
+    time: number,
+    prior?: { environment: string; time: number },
+  ) {
     this.light = lighting(rom, environment, time);
-    const ambient = this.light?.at?.(time)?.ambient;
+    const ambient =
+      this.light?.at?.(time)?.ambient ??
+      (prior && lighting(rom, prior.environment, prior.time)?.at?.(prior.time)?.ambient);
     const path = `data/map/${map}`;
     const files = rom.paths.has(`${path}.amdj`)
       ? archive(rom.file(`${path}.amdj`))
