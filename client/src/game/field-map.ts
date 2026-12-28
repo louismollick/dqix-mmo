@@ -359,10 +359,23 @@ export class FieldMap {
     this.models.set(key, model);
     return model;
   }
+  chest(index: number, file: Uint8Array, blue: Uint8Array) {
+    // DrawChests swaps only the palette. The other archive's model
+    // has different UVs and is discarded after loading its colours.
+    const image = this.image;
+    const palette = this.palette;
+    this.texture(`chest${index + 2}`, blue, 20, true);
+    const model = this.embedded(`chest${index}`, file);
+    const tex = this.embeddedTextures.get(model);
+    if (!tex) throw Error("Missing chest texture");
+    const alternate = model.slice();
+    bindMaterials(alternate, tex, image, palette);
+    this.models.set(`chest${index + 2}`, alternate);
+  }
   shadow(file: Uint8Array) {
     return this.embedded("shadow", file);
   }
-  private texture(key: string, data: Uint8Array, offset: number) {
+  private texture(key: string, data: Uint8Array, offset: number, paletteOnly = false) {
     const tex = Uint8Array.from(data.subarray(view(data).getUint32(offset, true))),
       d = view(tex);
     const { image, palette } = this;
@@ -380,7 +393,7 @@ export class FieldMap {
         glyphs: [],
       });
     };
-    const pixels = 8 * d.getUint16(12, true),
+    const pixels = paletteOnly ? 0 : 8 * d.getUint16(12, true),
       inks = 8 * d.getUint16(48, true);
     add(image, d.getUint32(20, true), pixels);
     add(palette + PALETTES, d.getUint32(56, true), inks);

@@ -293,8 +293,9 @@ export class FieldView {
       return file;
     };
     const shadow = map.models.get("shadow") ?? map.shadow(icon(23));
-    if (place.chests.length)
-      for (const i of [27, 28, 29, 30]) if (!map.models.has(`chest${i}`)) map.embedded(`chest${i}`, icon(i));
+    if (place.chests.length && !map.models.has("chest27")) {
+      for (const i of [27, 28]) map.chest(i, icon(i), icon(i + 2));
+    }
     const ship = field.ship && this.#models?.object("s201");
     const waves = field.ship?.wake.length ? this.#models?.wake() : undefined;
     const halo = actors.some((a) => a.halo) && this.#models?.object("s069");
