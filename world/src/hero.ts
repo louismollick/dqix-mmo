@@ -301,6 +301,9 @@ export class Hero {
   get flags() {
     return new Bits(this.slot.subarray(0x2dcc, 0x3000));
   }
+  get storyCounters() {
+    return new Int16Array(this.slot.buffer, 0x3000, 6);
+  }
   get acceptedQuests() {
     return new Bits(this.slot.subarray(0x2d10, 0x2d2a));
   }
@@ -397,6 +400,15 @@ export class Hero {
   set map(value: number) {
     if (this.quick) this.view.setUint16(27104, value, true);
     else this.returnMap = value;
+  }
+  // Quick saves also retain the nearest NPC's coordinates at 1/16 precision.
+  get nearestNpcId() {
+    return this.quick ? this.view.getUint8(0x69f5) : null;
+  }
+  setNearestNpcXZ(x: number, z: number) {
+    if (!this.quick) throw new Error("No saved position in an adventure log");
+    this.view.setInt16(0x69f6, x >> 4, true);
+    this.view.setInt16(0x69fa, z >> 4, true);
   }
   get position() {
     if (!this.quick) return null;

@@ -1,0 +1,150 @@
+import { expect, test } from "bun:test";
+import { startEvent, updateEvent } from "../src/event.ts";
+import { discarded, float, instruction, integer, type Machine, numberOf, type Value } from "../src/script.ts";
+
+function run(op: number, values: ReturnType<typeof integer>[], x = 0, y = 0) {
+  const file = new DataView(new Int32Array([0, 0, 12, op, x, y]).buffer);
+  const frame = { pc: 0, locals: [integer(0)], stack: values };
+  const state: Machine = { frames: [frame], globals: [] };
+  const result = instruction(file, state);
+  return { result, pc: frame.pc, stack: frame.stack };
+}
+test("script arithmetic preserves integer overflow and binary32 precision", () => {
+  expect(run(8, [integer(0x70000001), integer(0x70000001)]).stack).toEqual([integer(-536870911)]);
+  expect(run(9, [integer(-5), integer(2)]).stack).toEqual([integer(-2)]);
+  expect(run(9, [integer(-5), float(2)]).stack).toEqual([float(-2.5)]);
+  expect(run(10, [integer(-5), integer(2)]).stack).toEqual([integer(-1)]);
+  expect(run(6, [integer(16777217), float(-16777216)]).stack).toEqual([float(0)]);
+  expect(run(11, [float(0)]).stack).toEqual([float(-0)]);
+  expect(numberOf(float(-0))).toBe(-0);
+  expect(run(25, [integer(8), integer(2)]).stack).toEqual([integer(10)]);
+  expect(run(26, [integer(0)]).stack).toEqual([integer(1)]);
+  expect(run(29, [float(0)]).stack).toEqual([float(0)]);
+  expect(run(30, [float(0)]).stack).toEqual([float(1)]);
+});
+test("only integer zero is false and a taken branch can leave its result on the stack", () => {
+  expect(run(18, [float(0)], 60, 1)).toEqual({ pc: 60, stack: [integer(1)], result: undefined });
+  expect(run(17, [integer(0)], 48, 1)).toEqual({ pc: 48, stack: [integer(0)], result: undefined });
+  expect(run(17, [float(0)], 48, 1).pc).toBe(12);
+  expect(run(14, [float(2), integer(3)], 42).stack).toEqual([integer(1)]);
+  expect(() => run(26, [float(0)])).toThrow("Expected integer");
+});
+
+import { advanceActors, stage, stageCommand } from "../src/stage.ts";
+
+test("actor paths and animation delays survive a restored queue", () => {
+  let state = { ...stage(), frames: [], globals: [] };
+  const command = (id: number, ...args: Value[]) => stageCommand(state, { id, args: [integer(0), ...args] });
+  command(203);
+  command(214);
+  command(215, integer(10));
+  for (const x of [0, 5, 10]) command(216, float(x), float(0), float(0));
+  command(217);
+  command(218, integer(3));
+  command(222);
+  const positions: number[] = [];
+  for (let i = 0; i < 16; i++) {
+    advanceActors(state);
+    state = JSON.parse(JSON.stringify(state));
+    const a = state.actors[0];
+    if (!a) throw Error("Lost actor");
+    positions.push(a.position[0] ?? -1);
+    expect(a.animations.length).toBe(i < 3 ? 2 : 0);
+  }
+  expect(positions[0]).toBe(0);
+  expect(positions.at(-1)).toBe(40960);
+  expect(positions).toEqual(positions.slice().sort((a, b) => a - b));
+  expect(positions[4]).toBeGreaterThan(0);
+  expect(positions[4]).toBeLessThan(40960);
+});
+
+import { cue } from "../src/cue.ts";
+
+test("scene cues retain values and participants across later slot changes", () => {
+  const file = new DataView(new ArrayBuffer(32));
+  file.setInt32(8, 16, true);
+  file.setUint8(20, 65);
+  const state = { ...stage(), frames: [], globals: [integer(9)] };
+  state.slots[2] = { kind: 2, object: 4, npc: 6 };
+  const result = cue(file, state, {
+    id: 210,
+    args: [integer(2), { tag: 2, bits: 4 }, float(0.5), { tag: 3, bits: -1 }],
+  });
+  state.slots[2].npc = 7;
+  state.globals[0] = integer(10);
+  expect(result).toEqual({
+    command: 210,
+    participants: [{ slot: 2, kind: 2, object: 4, npc: 6 }],
+    args: [2, "A", 0.5, 9],
+  });
+  expect(() => stageCommand(state, { id: 9999, args: [] })).toThrow("Unsupported event command 9999");
+});
+
+test("stage getters write only the requested components and preserve slot types", () => {
+  const x = { tag: 3, bits: 0 },
+    y = { tag: 3, bits: -1 };
+  const frame = { pc: 0, locals: [integer(0)], stack: [x, float(2)] };
+  const s = { ...stage(), frames: [frame], globals: [float(3)] };
+  const send = (id: number, ...args: Value[]) => stageCommand(s, { id, args: [integer(0), ...args] });
+  send(203);
+  send(206, float(1), float(-1), float(0));
+  send(543, x);
+  expect(frame.locals).toEqual([integer(float(1).bits)]);
+  expect(s.globals).toEqual([float(3)]);
+  send(543, float(0), y);
+  expect(frame.locals).toEqual([integer(float(1).bits)]);
+  expect(s.globals).toEqual([float(-1)]);
+  instruction(new DataView(new Int32Array([0, 0, 12, 5, 0, 0]).buffer), s);
+  expect(frame.locals).toEqual([float(2)]);
+});
+
+test("an omitted native parameter can read a previously popped operand after a wait", () => {
+  const code = new DataView(
+    new Int32Array([0, 0, 12, 21, 3, 0, 23, 0, 0, 3, 1, 1, 3, 1, 2, 21, 2, 0]).buffer,
+  );
+  const s: Machine = {
+    globals: [],
+    frames: [{ pc: 0, locals: [], stack: [integer(1), integer(2), integer(13)] }],
+  };
+  instruction(code, s);
+  expect(instruction(code, s)).toBe("wait");
+  const restored = JSON.parse(JSON.stringify(s));
+  instruction(code, restored);
+  instruction(code, restored);
+  expect(instruction(code, restored)).toEqual({ id: 1, args: [integer(2)] });
+  expect(discarded(restored, 2)).toBe(13);
+});
+
+test("setup keeps the cast separate from object slots and omits absent party members", () => {
+  const s = { ...stage(), frames: [], globals: [] };
+  const send = (id: number, ...args: number[]) =>
+    stageCommand(s, { id, args: args.map(integer) }, Uint8Array.of(0, 3));
+  send(566, 11, 12);
+  send(566, 12, 13);
+  expect(s.cast[12]?.object).toBe(3);
+  expect(s.cast[13]).toBeUndefined();
+  send(202, 12, -1, 1);
+  send(203, 12);
+  send(205, 12, 12);
+  expect(s.actors[12]?.object).toBe(160);
+  expect(s.cast[12]?.object).toBe(3);
+});
+
+test("staff roll keeps elapsed timer ticks through waits and writes whole milliseconds", () => {
+  const list = new DataView(
+    new Int32Array([1, 72, 0, 0, 102 | (12 << 16), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, -1, -1]).buffer,
+  );
+  const call = (id: number, ...args: number[]) => [3, 1, id, ...args, 21, 1 + args.length / 3, 0, 23, 0, 0];
+  const file = new DataView(
+    new Int32Array([0x324253, 20, 36, 0, 0, 0, 0, 1, 0, ...call(811), ...call(838, 2, 0, 1), ...call(812)])
+      .buffer,
+  );
+  const state = startEvent(0, list, file);
+  updateEvent(file, state, "tick");
+  const restored = JSON.parse(JSON.stringify(state)) as typeof state;
+  expect(() => updateEvent(file, restored, "tick")).toThrow("elapsed timer ticks");
+  updateEvent(file, restored, "tick", undefined, 1234567);
+  expect(restored.frames[0]?.locals).toEqual([integer(2357)]);
+  updateEvent(file, restored, "tick", undefined, 1);
+  expect(restored.staffRollTicks).toBeUndefined();
+});

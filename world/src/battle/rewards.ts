@@ -220,7 +220,14 @@ export function settle(rules: Rules, b: Battle, heroes: readonly Hero[], run: Qu
         for (const d of drops) {
           events.push(...receive(hero, required(rules.hero.items.get(d.item)), d.thief, heroes.length > 1));
         }
-      events.push(...credit(hero, b.round, run));
+      // Loot and quest scripts share the public generator. Keep the input round replayable.
+      const quest = credit(hero, { ...b.round, publicSeed: treasure.publicSeed }, run, rules.hero.items);
+      for (const event of quest) {
+        if (event.kind !== "questRoll") continue;
+        treasure.publicSeed = event.seed;
+        treasure.publicRolls.push(event.seed);
+      }
+      events.push(...quest);
     }
     return { hero, events, gold: hero.gold - source.gold };
   });

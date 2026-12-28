@@ -372,6 +372,29 @@ if (dir) {
     expect(hero.party(0).xp[job]).toBe(next.xp);
     expect(source.seal()).toEqual(before);
   });
+  test("quest rolls and important items settle on the copied Hero", () => {
+    const { b, heroes } = begin("ivor"),
+      source = required(heroes[0]);
+    b.result = { outcome: "victory", script: null, lead: b.encounter.lead, turns: 1 };
+    source.questState.fill(0);
+    source.questState[0] = 1;
+    new DataView(source.questState.buffer, source.questState.byteOffset).setUint32(4, 0x10001, true);
+    const item = required(
+      [...lib.hero.items.values()].find((i) => i.category === 9 && !source.importantBag.ids.includes(i.id)),
+    );
+    const seed = b.round.publicSeed;
+    const result = settle(lib, b, heroes, (_, call) => {
+      call(19, [99]);
+      call(38, [item.id, 1]);
+    });
+    const { hero, events } = required(result.participants[0]);
+    expect(hero.importantBag.ids.includes(item.id)).toBeTrue();
+    expect(source.importantBag.ids.includes(item.id)).toBeFalse();
+    expect(b.round.publicSeed).toBe(seed);
+    expect(result.publicSeed).not.toBe(seed);
+    expect(result.publicRolls).toEqual([result.publicSeed]);
+    expect(events.find((e) => e.kind === "questRoll")?.seed).toBe(result.publicSeed);
+  });
   test("quest theft pays once on victory and guest theft belongs to the acting guest", () => {
     const row = Buffer.from(required(lib.data[2]).bytes).subarray(0x9b8),
       quest = row.readUInt16LE(),
