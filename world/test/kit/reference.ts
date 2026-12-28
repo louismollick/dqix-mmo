@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Console, loadProgram, type Program } from "../../../server/src/console.ts";
+import type { Hero } from "../../src/hero.ts";
+import type { SaveState } from "../../src/save.ts";
 import { instrument, observe } from "./instrument.ts";
 
 export function program() {
@@ -106,4 +108,15 @@ export function record<T>(source: ReturnType<typeof probe>, c: Console, action: 
     game.trace.value = 0;
     game.observer.set(0, null);
   }
+}
+
+export function atCounter(hero: Hero, name: "church" | "alchemy"): SaveState {
+  return {
+    map: hero.map,
+    scene: { type: "service", name, args: [] },
+    fight: false,
+    visit: "solo",
+    controlled: false,
+    visible: hero.order.length,
+  };
 }

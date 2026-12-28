@@ -20,6 +20,7 @@ import {
 import { readHeroRules } from "../../src/stats.ts";
 import { readAbbey } from "../../src/vocations.ts";
 import { field } from "./items.ts";
+import { atCounter } from "./reference.ts";
 
 const { p, c, items } = field();
 const rules = readHeroRules(p.rom, items);
@@ -100,7 +101,7 @@ assert.deepEqual(church(h, rules, { kind: "resurrect", member: 0 })[1], {
 });
 const data = readAbbey(p.rom, p.modules);
 refused(() => church(h, rules, { kind: "abbey", data, action: { kind: "revocate", member: 3 } }), "member");
-const boundary = { phase: "church", visiting: false, visible: h.order.length } as const;
+const boundary = atCounter(h, "church");
 const saved = church(h, rules, { kind: "church", map: h.returnMap, card, boundary })[0];
 assert(saved?.kind === "saved");
 assert.equal(importCard(saved.card).hero.gold, h.gold);
@@ -162,11 +163,20 @@ const mix = { kind: "manual", ingredients: risky.ingredients } as const;
 pot.random = { hi: 0, lo: 0 };
 assert.equal(alchemy(h, items, recipes, pot, mix)[0]?.kind, "draw");
 refused(
-  () => alchemy(h, items, recipes, pot, { kind: "confirm", card: card.subarray(0, slotSize) }),
+  () =>
+    alchemy(h, items, recipes, pot, {
+      kind: "confirm",
+      boundary: atCounter(h, "alchemy"),
+      card: card.subarray(0, slotSize),
+    }),
   "choice",
 );
+refused(
+  () => alchemy(h, items, recipes, pot, { kind: "confirm", card, boundary: atCounter(h, "church") }),
+  "busy",
+);
 assert.equal(pot.pending?.phase, "confirm");
-const made = alchemy(h, items, recipes, pot, { kind: "confirm", card });
+const made = alchemy(h, items, recipes, pot, { kind: "confirm", card, boundary: atCounter(h, "alchemy") });
 assert.deepEqual(made[0], { kind: "made", recipe: risky.variant, count: 1, first: true });
 assert(made.some((e) => e.kind === "saved"));
 assert.equal(new DataView(h.records.buffer, h.records.byteOffset).getUint32(0x4c, true) >>> 23, 1);

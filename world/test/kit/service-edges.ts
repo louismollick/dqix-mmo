@@ -20,6 +20,7 @@ import {
 import { readHeroRules } from "../../src/stats.ts";
 import { rows } from "../../src/tables.ts";
 import { field } from "./items.ts";
+import { atCounter } from "./reference.ts";
 
 const { p, c, items } = field();
 const catalog = [...items.values()],
@@ -222,9 +223,10 @@ for (const r of recipes.values()) {
     h.bag.ids.fill(-1);
     h.equipmentBag.ids.fill(-1);
     h.held(0).fill(-1);
-    assert.deepEqual(alchemy(h, items, recipes, pot, { kind: "confirm", card }), [
-      { kind: "refused", reason: "missing" },
-    ]);
+    assert.deepEqual(
+      alchemy(h, items, recipes, pot, { kind: "confirm", card, boundary: atCounter(h, "alchemy") }),
+      [{ kind: "refused", reason: "missing" }],
+    );
     assert.equal(pot.pending, null);
     cancelled++;
   }

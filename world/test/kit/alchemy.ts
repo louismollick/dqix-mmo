@@ -13,7 +13,7 @@ import {
 import { Hero, slotSize } from "../../src/hero.ts";
 import { addStack, itemCount } from "../../src/items.ts";
 import { field } from "./items.ts";
-import { member, party, state } from "./reference.ts";
+import { atCounter, member, party, state } from "./reference.ts";
 
 const { c, p, items } = field();
 const recipes = readRecipes(p.rom);
@@ -228,7 +228,11 @@ for (const r of recipes.values()) {
     const first = !recipeState(h, made).made;
     const award = { kind: "made", recipe: made, count, first };
     if (r.variant > 0) {
-      const decision = alchemy(h, items, recipes, pot, { kind: "confirm", card });
+      const decision = alchemy(h, items, recipes, pot, {
+        kind: "confirm",
+        card,
+        boundary: atCounter(h, "alchemy"),
+      });
       assert.deepEqual(decision[0], award);
       const save = decision.find((e) => e.kind === "saved");
       assert(save);

@@ -11,7 +11,7 @@ import {
   takeItem,
 } from "./items.ts";
 import { type FieldRandom, next } from "./random.ts";
-import { exportCard } from "./save.ts";
+import { canSave, exportCard, type SaveState } from "./save.ts";
 import { rows } from "./tables.ts";
 
 type Ingredient = { item: number; count: number };
@@ -151,7 +151,11 @@ export type Pot = {
   random: FieldRandom;
   pending: null | (Batch & { result: number; phase: "confirm" | "mix" | "reveal"; ticks: number });
 };
-type Action = Start | { kind: "tick" } | { kind: "cancel" } | { kind: "confirm"; card: Uint8Array };
+type Action =
+  | Start
+  | { kind: "tick" }
+  | { kind: "cancel" }
+  | { kind: "confirm"; card: Uint8Array; boundary: SaveState };
 type Event =
   | ItemEvent
   | { kind: "refused"; reason: "unknown" | "busy" | "recipe" | "idle" }
@@ -255,18 +259,13 @@ export function alchemy(h: Hero, items: Items, recipes: Recipes, pot: Pot, a: Ac
       return [{ kind: "cancelled" }];
     }
     if (a.card.length !== 65536) return [{ kind: "refused", reason: "choice" }];
+    if (!canSave(h, a.boundary, "alchemy")) return [{ kind: "refused", reason: "busy" }];
     const events = finish(h, items, recipes, r, result, count);
     if (events[0]?.kind === "refused") {
       pot.pending = null;
       return events;
     }
-    // Save option 8 forces the return map for the local alchemy counter.
-    const saved = exportCard(
-      a.card,
-      h,
-      { phase: "church", visiting: false, visible: h.order.length },
-      { kind: "church", map: 0x6d },
-    );
+    const saved = exportCard(a.card, h, a.boundary, { kind: "alchemy" });
     pot.pending = { ...pending, phase: "reveal", ticks: 13 };
     return [...events, saved, { kind: "mix", ticks: 13 }];
   }
