@@ -21,6 +21,9 @@ test.skipIf(!directory || !process.env.DQIX_ROM)(
         room = area(data, hero.map);
       let trip = arrive(hero, data, room, {
         random: { seed: 0 },
+        spawning: { random: { seed: 1 }, elapsed: 0 },
+        cooldown: 0,
+        repel: null,
         field: { hi: 0, lo: 0 },
         clock: { index: 0, seconds: 60 },
         tick: 0,

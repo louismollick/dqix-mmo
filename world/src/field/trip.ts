@@ -1,4 +1,4 @@
-import { radius } from "@dqix/rom/contact";
+import { type Point, radius } from "@dqix/rom/contact";
 import { readProgram } from "@dqix/rom/program";
 import type { Rom } from "@dqix/rom/rom";
 import { type Blocker, type Pose, step, terrain } from "@dqix/rom/walk";
@@ -8,12 +8,16 @@ import type { FieldRandom } from "../random.ts";
 import type { Scene } from "../story.ts";
 import { collision, ledges, pieces } from "./collision.ts";
 import { type Doors, doorPrompt, isOpen, openDoor } from "./doors.ts";
+import { readEncounters } from "./encounters.ts";
 import { type Companion, companion, walkCompanion } from "./follow.ts";
 import { type GatherClock, tickSpots } from "./gather.ts";
 import { idle, person } from "./idle.ts";
 import { type Container, containers, type LootRandom, looted, treasure } from "./loot.ts";
 import { type Arrival, contains, mapList, type Place, reduce, zone } from "./map.ts";
+import { type Monster, readSpecies } from "./monsters.ts";
 import { placements, readPeople, residents, roster } from "./people.ts";
+import type { Repel } from "./repel.ts";
+import { graph, readPaths, type SpawnState } from "./spawn.ts";
 
 export function readPlaces(rom: Rom, modules = readProgram(rom)) {
   return {
@@ -22,9 +26,12 @@ export function readPlaces(rom: Rom, modules = readProgram(rom)) {
     offsets: ledges(rom, modules),
     cycle: readDay(rom, modules),
     treasure: treasure(rom),
+    encounters: readEncounters(rom),
+    species: readSpecies(rom),
+    paths: readPaths(rom),
   };
 }
-type Places = ReturnType<typeof readPlaces>;
+export type Places = ReturnType<typeof readPlaces>;
 export function area(data: Places, id: number) {
   const name = data.list.maps.get(id);
   // The inn's private rooms share geometry but use individual treasure files.
@@ -35,13 +42,17 @@ export function area(data: Places, id: number) {
     id,
     name,
     layout,
+    path: graph(data.paths(map)),
     meshes: collision(data.rom, layout),
     people: readPeople(data.rom, map),
     locals: residents(data.rom, map),
   };
 }
-type Area = ReturnType<typeof area>;
-type Pending = { kind: "travel"; arrival: Arrival } | { kind: "door"; targets: number[] };
+export type Area = ReturnType<typeof area>;
+type Pending =
+  | { kind: "contact"; slot: number; bias: 0 | 1 | 2; zone: number }
+  | { kind: "travel"; arrival: Arrival }
+  | { kind: "door"; targets: number[] };
 export type Trip = {
   tick: number;
   place: Place;
@@ -51,6 +62,10 @@ export type Trip = {
   loot: Container[];
   people: ReturnType<typeof townspeople>;
   broken: number[];
+  monsters: (Monster & { slot: number; wall: Point | null })[];
+  spawning: SpawnState;
+  repel: Repel | null;
+  cooldown: number;
   occupied: number | null;
   pending: Pending | null;
   random: LootRandom;
@@ -65,7 +80,7 @@ export function arrive(
   hero: Hero,
   data: Places,
   room: Area,
-  state: Pick<Trip, "random" | "field" | "clock" | "tick">,
+  state: Pick<Trip, "random" | "field" | "clock" | "tick" | "spawning" | "repel" | "cooldown">,
   start?: Start,
 ): Trip {
   const { point, yaw } = start ?? room.layout.start;
@@ -83,6 +98,10 @@ export function arrive(
     loot: containers(data.treasure, room.name, random),
     people: townspeople(hero, data, room, random),
     broken: [],
+    monsters: [],
+    spawning: { random: state.spawning.random, elapsed: 0 },
+    repel: state.repel,
+    cooldown: state.cooldown,
     occupied: null,
     pending: null,
   };
