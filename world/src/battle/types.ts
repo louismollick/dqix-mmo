@@ -1,3 +1,4 @@
+import type { ZoneMonster } from "./monster.ts";
 export type BattleResult = {
   outcome: "victory" | "defeat" | "escaped";
   script: number | null;
@@ -6,6 +7,8 @@ export type BattleResult = {
 };
 export type Encounter = {
   lead: number;
+  overrides?: ZoneMonster[];
+  fixedStats?: boolean;
   groups: { monster: number; count: number }[];
   script: number | null;
   surprise: 0 | 1 | 2;

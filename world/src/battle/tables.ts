@@ -3,6 +3,7 @@ import type { Rom } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
 import type { Hero } from "../hero.ts";
 import { regions } from "./entry.ts";
+import type { ZoneMonster } from "./monster.ts";
 import { required } from "./types.ts";
 
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
@@ -101,6 +102,7 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
       status: required(m.status.bytes[0]),
       abilities,
       magic,
+      spellIds,
       xp: required(m.xp[job]),
       id,
       job,
@@ -173,11 +175,12 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
   }
   const rewards = required(modules.find((m) => m.name === "ov023"));
   const rates = Buffer.from(rewards.bytes).subarray(0x21fd888 - rewards.base);
-  function drops(monster: number) {
+  function drops(monster: number, overrides?: ZoneMonster[]) {
     for (let i = 4; i < battle.length; i += 132)
       if ((battle.readUInt16LE(i) & 32767) === monster) {
         return ([2, 1] as const).map((slot) => {
-          const index = battle.readUInt8(i + 1 + slot);
+          const row = overrides?.findLast((v) => v.monster === monster);
+          const index = row ? (slot === 1 ? row.common : row.rare) : battle.readUInt8(i + 1 + slot);
           return {
             slot,
             index,

@@ -1,4 +1,5 @@
 import type { entry } from "./entry.ts";
+import { adjustMonster } from "./monster.ts";
 import type { Party, Rules } from "./tables.ts";
 import type { Choice, Encounter } from "./types.ts";
 import { required } from "./types.ts";
@@ -30,7 +31,9 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     )
   )
     throw Error("Invalid enemy");
-  const foes = e.groups.flatMap((row) => Array.from({ length: row.count }, () => row.monster));
+  const foes = e.groups.flatMap((row, group) =>
+    Array.from({ length: row.count }, () => ({ monster: row.monster, group })),
+  );
   if (!foes.length || foes.length > 8 || e.groups.length > 3) throw Error("Enemy groups");
   let heap = 0x120000;
   let mem: Buffer;
@@ -149,6 +152,10 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
   }
   table(S + 0x678, data, 28);
   table(S + 0x684, battle, 132);
+  for (const entry of e.overrides ?? []) {
+    const at = g.FindMonsterBattleData_02070fd0(S + 0x684, entry.monster);
+    if (at) adjustMonster(mem.subarray(at, at + 132), entry);
+  }
   if (dest >= B) throw Error("Battle tables overflow");
   const skills = 0x118c00;
   init(skills, 287 * 12);
@@ -175,6 +182,7 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
   }
   init(G + 8, 4 * 200);
   w(G + 0x3ac, 0);
+  w(G + 0x2a04 + 0xf6c, required(p.wallets[0]));
   init(B, 0x8eb4);
   init(S, 0x678);
   init(S + 0x700, 16);
@@ -216,6 +224,8 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     w(s + 20, m.status);
     h(s + 34, m.status & 2 ? 1 : 0);
     init(t + 0x8ec, 36);
+    init(t + 0x910, 9);
+    for (const n of m.spellIds) setBit(t + 0x910, n);
     for (const n of m.learned) setBit(t + 0x8ec, n);
     m.equipment.forEach(({ item, active, type, data }, j) => {
       h(t + 0x488 + 2 * j, item);
@@ -292,7 +302,11 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     mem[formation + 12 + i] = count;
   });
   g.func_ov000_0215d414(B, formation);
-  if (!restoring) g.func_ov000_0215ed8c(B);
+  if (!restoring) {
+    if (e.fixedStats) w(S + 12, 0);
+    g.func_ov000_0215ed8c(B);
+    if (e.fixedStats) w(S + 12, e.script ?? -1);
+  }
   mem.fill(255, B + 0x8de0, B + 0x8e07);
   mem.fill(0, B + 0x8e00, B + 0x8e04);
   mem.writeFloatLE(1, B + 0x8e3c);
@@ -307,6 +321,8 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     if (!md || !mb) throw Error(`Missing monster ${id}`);
     w(G + 8 + (192 + j) * 4, obj);
     h(obj, 0x480);
+    bytes(obj + 0xc1, [0]);
+    w(obj + 0x13c, 0);
     h(obj + 2, id);
     h(obj + 4, 192 + j);
     w(obj + 0x134, mb + 0x2c);
@@ -315,9 +331,10 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     w(obj + 0x148, mb);
     w(B + 0x8de0 + j * 4, 192 + j);
   }
-  foes.forEach((id, j) => {
+  foes.forEach(({ monster: id, group }, j) => {
     init(object(p.members.length + j) + 0x17c, 18);
     enemy(j, id);
+    mem[object(p.members.length + j) + 0x17c] = group;
   });
   function rollEscape(able: number[]) {
     const indices = S + 0x720;

@@ -1,5 +1,5 @@
 import type { Hero } from "../hero.ts";
-import { arena, type Observe } from "./arena.ts";
+import { arena, B, type Observe } from "./arena.ts";
 import { actions, type BattleAction } from "./events.ts";
 import { type Round, restore, snapshot } from "./record.ts";
 import type { Party, Rules } from "./tables.ts";
@@ -116,6 +116,9 @@ function run(b: Battle, z: ReturnType<typeof arena>, flee: boolean): Battle {
     party: {
       ...b.party,
       members,
+      wallets: b.party.wallets.map((_, seat) =>
+        z.mem.readUInt32LE(seat ? B + 0x8e84 + seat * 4 : z.G + 0x2a04 + 0xf6c),
+      ),
       records: round.records,
       monsters: Array.from(z.mem.subarray(z.G + 0x75f0, z.G + 0x7ac0)),
       steals: [...b.party.steals, ...z.steals],

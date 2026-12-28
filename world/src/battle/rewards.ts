@@ -29,7 +29,7 @@ export function loot(rules: Rules, b: Battle, seed: number) {
   for (const m of [null, ...thieves]) {
     for (const d of b.round.defeated) {
       if (d.count === d.unrewarded) continue;
-      for (const { item, rate, index, slot } of rules.drops(d.monster)) {
+      for (const { item, rate, index, slot } of rules.drops(d.monster, b.encounter.overrides)) {
         if (rate <= 0 || (m && index === 0)) continue;
         const guaranteed = slot === 2 ? d.rareGuaranteed : d.commonGuaranteed;
         const denominator = m ? Math.trunc((rate * 100) / m.level) : guaranteed ? 1 : rate;
@@ -85,6 +85,7 @@ export function settle<Event>(rules: Rules, b: Battle, heroes: readonly Hero[], 
   const participants = heroes.map((source, seat) => {
     const hero = Hero.read(source.seal()),
       events: Event[] = [];
+    hero.gold = required(b.party.wallets[seat]);
     const records = hero.records.subarray(60);
     if (!seat) {
       records.set(b.round.records);
