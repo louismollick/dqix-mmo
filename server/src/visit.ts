@@ -139,7 +139,9 @@ export class Visit {
       else if (player.frame % 8 < 4) frame[slot] = { buttons: BUTTONS.a };
     }
     this.party.frame(frame);
-    return this.host.db.transaction(() => {
+    // Lock before the first read. If another process wrote between a read and
+    // our first write, SQLite would refuse the frame and end the Visit.
+    const commit = this.host.db.transaction(() => {
       this.#checkRevision();
       const firsts = before.flatMap(
         ({ slot, player, at }) => player.record(frame[slot] ?? idle, at, this.host.hero) ?? [],
@@ -150,7 +152,8 @@ export class Visit {
         this.seats.clear();
       } else if (changed || this.host.frame % 3600 === this.host.phase % 3600) this.save();
       return firsts;
-    })();
+    });
+    return commit.immediate();
   }
 
   // A membership edit or one-off decision changes the checkpoint without

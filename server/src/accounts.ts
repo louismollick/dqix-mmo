@@ -119,7 +119,10 @@ export function openDatabase(path: string, mode: "live" | "external" = "live") {
       `);
       if (externalDatabase(db) !== (mode === "external")) throw new Error("Wrong sign-in mode for database");
     }).immediate();
-    db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON");
+    // The account tool can write while the server is playing. Wait for it.
+    db.exec(
+      "PRAGMA busy_timeout=1000; PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON",
+    );
     return db;
   } catch (error) {
     db.close();
