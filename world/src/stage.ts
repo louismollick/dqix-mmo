@@ -1,13 +1,20 @@
+import { follow, type Path } from "./motion.ts";
 import { required } from "./records.ts";
 import { type Call, float, integer, type Machine, numberOf, writeRef } from "./script.ts";
 
 type Channel = "position" | "rotation" | "scale" | "alpha" | "radius";
-type Motion = { target: number[]; remaining: number; reverse: boolean; delta?: number[] };
-type Participant = { kind: number; object: number; npc: number | null };
+type Motion = { target: number[]; remaining: number; reverse: boolean; delta?: number[]; path?: Path };
+export type Participant = { kind: number; object: number; npc: number | null };
 type Actor = Participant &
   Record<Channel, number[]> & {
     queues: Partial<Record<Channel, Motion[]>>;
     animations: Call[];
+    playing?: number;
+    started?: boolean;
+    delay?: number;
+    path?: Path;
+    weapon?: boolean;
+    attached?: number;
     parent?: { object: number; joint: number | null };
   };
 export type Stage = {
@@ -19,9 +26,22 @@ export type Stage = {
   pending: boolean;
   flags: number;
   setup: Call[];
+  sprites: Record<number, number>;
+  animationLengths?: Record<number, number>;
+  floor?: number;
 };
 export function stage(): Stage {
-  return { actors: {}, slots: {}, models: {}, archives: {}, loads: [], pending: false, flags: 0, setup: [] };
+  return {
+    sprites: {},
+    actors: {},
+    slots: {},
+    models: {},
+    archives: {},
+    loads: [],
+    pending: false,
+    flags: 0,
+    setup: [],
+  };
 }
 function actor(p: Participant): Actor {
   return {
@@ -60,6 +80,18 @@ function advance(a: Actor, key: Channel) {
   if (!queue) return;
   while (queue.length) {
     const m = required(queue[0]);
+    if (m.path) {
+      const current = follow(m.path, a.position);
+      if (!current) {
+        queue.shift();
+        continue;
+      }
+      const dx = required(current[0]) - required(a.position[0]),
+        dz = required(current[2]) - required(a.position[2]);
+      if (dx || dz) a.rotation[1] = facing(dx, dz) || 0x6487;
+      a.position = current;
+      break;
+    }
     if (m.remaining <= 0) {
       a[key] = m.target;
       queue.shift();
@@ -83,9 +115,39 @@ function advance(a: Actor, key: Channel) {
     break;
   }
 }
+function animate(s: Stage, a: Actor) {
+  if (a.playing !== undefined && a.playing > 0) a.playing--;
+  while (a.animations.length) {
+    const { id, args } = required(a.animations[0]);
+    if (id === 218) {
+      a.delay ??= required(args[1]).bits;
+      if (a.delay > 0) {
+        a.delay--;
+        return;
+      }
+      delete a.delay;
+    } else if (id === 222) a.playing = 0;
+    else if (a.started) delete a.started;
+    else {
+      if (id === 213 || id === 224) {
+        if (a.playing === -1) throw Error(`Event command ${id} requires animation timing`);
+        if (a.playing) return;
+      }
+      if (id !== 213) {
+        const frames = s.animationLengths?.[required(args[1]).bits];
+        const speed = args[3] ? numberOf(args[3]) : 1;
+        a.playing = frames === undefined || speed <= 0 ? -1 : Math.ceil(frames / speed);
+        a.started = true;
+        return;
+      }
+    }
+    a.animations.shift();
+  }
+}
 export function advanceActors(s: Stage) {
   s.pending = false;
   for (const a of Object.values(s.actors)) {
+    animate(s, a);
     // Sprites read back their facing with the low byte cleared, even during a turn.
     if (a.npc !== null) a.rotation = [0, required(a.rotation[1]) & ~255, 0];
     for (const key of ["position", "rotation", "scale", "alpha", "radius"] as const) advance(a, key);
@@ -120,8 +182,12 @@ export function stageCommand(s: Stage & Machine, call: Call): StageEffect | unde
       break;
     case 204: {
       const a = track();
-      if (a.animations.length) throw Error("Event command 204 requires animation timing");
-      writeRef(s, required(args[1]), integer(Number(Object.values(a.queues).some((q) => q.length))));
+
+      writeRef(
+        s,
+        required(args[1]),
+        integer(Number(!!a.animations.length || Object.values(a.queues).some((q) => q.length))),
+      );
       return;
     }
     case 206:
@@ -133,6 +199,77 @@ export function stageCommand(s: Stage & Machine, call: Call): StageEffect | unde
       move(track(), id < 208 ? "position" : "rotation", target, duration, id === 209 && !!args[5]?.bits);
       return { type: id === 206 ? "place" : id === 207 ? "move" : "turn", actor: first, target, duration };
     }
+    case 214:
+      track().path = { points: [], duration: 0 };
+      break;
+    case 215:
+      required(track().path).duration = n(1);
+      break;
+    case 216: {
+      const path = required(track().path);
+      if (path.points.length < 16) path.points.push(point());
+      break;
+    }
+    case 217: {
+      const a = track(),
+        path = required(a.path);
+      a.queues.position ??= [];
+      a.queues.position.push({
+        target: required(path.points.at(-1)),
+        remaining: 0,
+        reverse: false,
+        path: structuredClone(path),
+      });
+      break;
+    }
+    case 228: {
+      const dest = object(n(1)),
+        src = object(first);
+      s.models[dest] = s.models[src] ?? src;
+      if (s.archives[src]) s.archives[dest] = required(s.archives[src]).slice();
+      break;
+    }
+    case 232: {
+      if (s.floor === undefined) throw Error("Event command 232 requires ground height");
+      const x = numberOf(required(args[1])),
+        z = numberOf(required(args[2]));
+      move(track(), "position", [Math.trunc(x * 4096), s.floor, Math.trunc(z * 4096)], n(3));
+      break;
+    }
+    case 234: {
+      const a = track();
+      if (a.playing === -1) throw Error("Event command 234 requires animation timing");
+      writeRef(s, required(args[1]), integer(Number(![0, 1, 4, 5, 6].includes(a.kind) || !!a.playing)));
+      return;
+    }
+    case 239:
+      track().attached = required(s.slots[n(1)]).object;
+      break;
+    case 240:
+      delete track().attached;
+      break;
+    case 521: {
+      let slot = 0;
+      while (slot < 32 && s.sprites[slot] !== undefined) slot++;
+      if (slot === 32) throw Error("Event command 521 exhausted sprites");
+      s.sprites[slot] = first;
+      writeRef(s, required(args[1]), integer(slot));
+      break;
+    }
+    case 522:
+      delete s.sprites[first];
+      break;
+    case 551:
+      s.models[object(first)] = object(first);
+      break;
+    case 556:
+      track().weapon = !!n(1);
+      break;
+    case 573:
+      delete s.sprites[required(s.slots[first]).object];
+      delete s.slots[first];
+      delete s.actors[first];
+      break;
     case 210:
     case 213:
     case 218:

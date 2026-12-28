@@ -5,6 +5,8 @@ import { type Call, enter, instruction, integer, type Machine, numberOf, writeRe
 import { advanceActors, type Stage, type StageEffect, stage, stageCommand } from "./stage.ts";
 
 export type EventContext = {
+  animationLengths?: Record<number, number>;
+  floor?: number;
   seed?: string;
   argument?: number;
   protagonist?: number;

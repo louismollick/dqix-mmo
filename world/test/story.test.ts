@@ -268,7 +268,9 @@ describe.skipIf(!dir)("story comparison", () => {
     expect(runs.length).toBeGreaterThan(0);
     for (const run of runs) {
       const file = data(`script-${run.id}`);
-      let state = startEvent(run.id, data("boss-list"), file);
+      let state = startEvent(run.id, data("boss-list"), file, {
+        animationLengths: JSON.parse(read(`lengths-${run.id}.json`).toString()),
+      });
       for (const [tick, expected] of run.ticks.entries()) {
         const input = state.task ? "resume" : expected.dismiss ? "dismiss" : "tick";
         const step = updateEvent(file, state, input);

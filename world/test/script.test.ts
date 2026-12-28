@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { float, instruction, integer, type Machine, numberOf } from "../src/script.ts";
+import { float, instruction, integer, type Machine, numberOf, type Value } from "../src/script.ts";
 
 function run(op: number, values: ReturnType<typeof integer>[], x = 0, y = 0) {
   const file = new DataView(new Int32Array([0, 0, 12, op, x, y]).buffer);
@@ -27,4 +27,32 @@ test("only integer zero is false and a taken branch can leave its result on the 
   expect(run(17, [float(0)], 48, 1).pc).toBe(12);
   expect(run(14, [float(2), integer(3)], 42).stack).toEqual([integer(1)]);
   expect(() => run(26, [float(0)])).toThrow("Expected integer");
+});
+
+import { advanceActors, stage, stageCommand } from "../src/stage.ts";
+
+test("actor paths and animation delays survive a restored queue", () => {
+  let state = { ...stage(), frames: [], globals: [] };
+  const command = (id: number, ...args: Value[]) => stageCommand(state, { id, args: [integer(0), ...args] });
+  command(203);
+  command(214);
+  command(215, integer(10));
+  for (const x of [0, 5, 10]) command(216, float(x), float(0), float(0));
+  command(217);
+  command(218, integer(3));
+  command(222);
+  const positions: number[] = [];
+  for (let i = 0; i < 16; i++) {
+    advanceActors(state);
+    state = JSON.parse(JSON.stringify(state));
+    const a = state.actors[0];
+    if (!a) throw Error("Lost actor");
+    positions.push(a.position[0] ?? -1);
+    expect(a.animations.length).toBe(i < 3 ? 2 : 0);
+  }
+  expect(positions[0]).toBe(0);
+  expect(positions.at(-1)).toBe(40960);
+  expect(positions).toEqual(positions.slice().sort((a, b) => a - b));
+  expect(positions[4]).toBeGreaterThan(0);
+  expect(positions[4]).toBeLessThan(40960);
 });
