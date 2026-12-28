@@ -191,6 +191,12 @@ export type Dialogue = {
   position: number;
   limit: number;
   waiting: boolean;
+  opening?: true;
+  more?: true;
+  pending?: true;
+  unfolding?: true;
+  leaving?: Prompt;
+  pointer?: number;
   shopGreeting?: boolean;
   prompt?: Prompt;
 };
@@ -376,32 +382,44 @@ export function validDialogue(d: Dialogue) {
     int(d.frame) &&
     d.frame >= 0 &&
     int(d.position) &&
-    d.position >= 0 &&
+    d.position >= -320 &&
+    d.position <= 320 &&
     int(d.limit) &&
     d.limit >= 0 &&
     d.limit <= 320 &&
     bool(d.waiting) &&
+    (d.opening === undefined || d.opening === true) &&
+    (d.more === undefined || d.more === true) &&
     (d.shopGreeting === undefined || bool(d.shopGreeting)) &&
-    (p === undefined ||
-      (!!p &&
-        bool(p.cancel) &&
-        bool(p.wrap) &&
-        (p.service === undefined || p.service === true) &&
-        list(
-          p.options,
-          (o) =>
-            !!o &&
-            typeof o.id === "string" &&
-            o.id.length > 0 &&
-            o.id.length <= 128 &&
-            o.id !== "cancel" &&
-            typeof o.label === "string" &&
-            o.label.length <= 2048,
-        ) &&
-        p.options.length >= 2 &&
-        p.options.length <= 6 &&
-        int(p.cursor) &&
-        p.cursor >= 0 &&
-        p.cursor < p.options.length))
+    (d.pending === undefined || d.pending === true) &&
+    (d.unfolding === undefined || d.unfolding === true) &&
+    (d.pointer === undefined || (int(d.pointer) && d.pointer >= 0 && d.pointer < 6)) &&
+    validPrompt(d.leaving) &&
+    validPrompt(p)
+  );
+}
+function validPrompt(p: Prompt | undefined) {
+  return (
+    p === undefined ||
+    (!!p &&
+      bool(p.cancel) &&
+      bool(p.wrap) &&
+      (p.service === undefined || p.service === true) &&
+      list(
+        p.options,
+        (o) =>
+          !!o &&
+          typeof o.id === "string" &&
+          o.id.length > 0 &&
+          o.id.length <= 128 &&
+          o.id !== "cancel" &&
+          typeof o.label === "string" &&
+          o.label.length <= 2048,
+      ) &&
+      p.options.length >= 2 &&
+      p.options.length <= 6 &&
+      int(p.cursor) &&
+      p.cursor >= 0 &&
+      p.cursor < p.options.length)
   );
 }

@@ -119,12 +119,9 @@ export class Geometry {
   private depth = 0;
   private viewport: [number, number, number, number] = [0, 0, 256, 192];
   private isViewportNew = true;
-  hasPageMarker = false;
-  run({ drawing, models }: Drawing, localText = false, turning = false): Polygons {
+  run({ drawing, models }: Drawing, speech?: Uint32Array): Polygons {
     this.polygons.clear();
-    this.hasPageMarker = false;
     this.isViewportNew = true;
-    let choice: { left: number; top: number; right: number; bottom: number } | undefined;
     for (let i = 0; i < drawing.length; ) {
       const word = drawing[i] ?? 0;
       if ((word & 0xff) === MODEL) {
@@ -133,34 +130,14 @@ export class Geometry {
         this.resources = model.resources;
         this.player.draw(model.record, this.drawPart);
       } else {
-        // A choice window can precede both sets of letters. Keep only
-        // glyphs inside it, even when it overlaps the message area.
-        if (localText && word === WINDOW) {
-          const left = ((drawing[i + 1] ?? 0) | 0) / 4096;
-          const top = ((drawing[i + 2] ?? 0) | 0) / 4096;
-          const width = (drawing[i + 3] ?? 0) / 4096;
-          const height = (drawing[i + 4] ?? 0) / 4096;
-          choice = width < 224 ? { left, top, right: left + width, bottom: top + height } : undefined;
+        if (speech && i === drawing.length - 2 && word === 0x150) {
+          for (let j = 0; j < speech.length; ) {
+            const entry = speech[j] ?? 0;
+            this.entry(entry, speech, j);
+            j += 1 + (entry >>> 8);
+          }
         }
-        let line = false;
-        if (localText && word === GLYPH) {
-          const x = (drawing[i + 1] ?? 0) | 0;
-          const y = (drawing[i + 2] ?? 0) | 0;
-          line =
-            y >= 126 &&
-            !(choice && x >= choice.left && x < choice.right && y >= choice.top && y < choice.bottom);
-        }
-        // The only non-text part of the window replaced on advance is
-        // its blinking, white "next page" triangle.
-        const marker =
-          localText &&
-          word === TRIANGLE &&
-          drawing[i + 1] === 0x3e1f00c0 &&
-          drawing[i + 2] === 0x7fff &&
-          drawing[i + 6] === 0xfffff000 &&
-          drawing[i + 9] === 4096;
-        if (marker) this.hasPageMarker = true;
-        if (!line && !(marker && turning)) this.entry(word, drawing, i);
+        this.entry(word, drawing, i);
       }
       i += 1 + (word >>> 8);
     }

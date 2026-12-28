@@ -7,6 +7,7 @@ import type { Shown } from "@dqix/wire/stream";
 import type { PartyVitals } from "@dqix/wire/vitals";
 import type { Console } from "./console.ts";
 import { FieldModels } from "./ghost.ts";
+import { fieldSpeech, flatSpeech } from "./speech-surface.ts";
 import { heroSlot, readVitals } from "./vitals.ts";
 
 /** Where the game keeps the numbers of the overlays loaded now: a byte for each place, above 0x3f for none. */
@@ -160,19 +161,23 @@ export function shownBy(
   const at = view.getUint32(game.game.gDrawn.value, true);
   const field = fields.get(game);
   const movie = movieOf(game, frame);
-  const scene = sceneOf(game, field.vitals, movie, dialogue);
+  const raw = new Uint32Array(memory.buffer, at + 4, view.getUint32(at, true));
+  const fieldPage = dialogue?.layer === "world" ? fieldSpeech(raw, dialogue) : undefined;
+  const flat = flatSpeech(game, dialogue?.layer === "world" ? fieldPage?.dialogue : dialogue, frame);
+  const scene = sceneOf(game, field.vitals, movie, flat.dialogue);
   const hero = field.hero;
   if (hero) scene.hero = [hero.begin, hero.end];
   return {
     frame,
     ...(game.fieldMenu && (!game.fieldMenu.returning || game.fieldMenu.route) && { hold: true }),
     video: game.video,
+    covers: flat.covers,
     guests: game.guests,
-    bindings: game.textures.bindings(),
+    bindings: game.textures.bindings(!!fieldPage),
     origins: game.origins.ranges,
     memory,
-    drawing: new Uint32Array(memory.buffer, at + 4, view.getUint32(at, true)),
-    drawingNumber: view.getUint32(game.game.gDrawnCount.value, true),
+    drawing: fieldPage?.drawing ?? raw,
+    drawingNumber: view.getUint32(game.game.gDrawnCount.value, true) + (fieldPage ? 0x100000000 : 0),
     scene,
     movie,
   };

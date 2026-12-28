@@ -36,6 +36,7 @@ import { Movies } from "./movies.ts";
 import { nameplate } from "./portrait.ts";
 import { type Cut, fit, Presenter } from "./present.ts";
 import { backgroundCrop, extraWidth, stylus } from "./screens.ts";
+import { SpeechArt } from "./speech.ts";
 import { findFlatParts, findWorldParts } from "./windows.ts";
 import { World } from "./world.ts";
 
@@ -99,7 +100,8 @@ export class Renderer {
   screen: Scene["screen"] = "field";
   showHud = false;
 
-  private localText = false;
+  private readonly art: SpeechArt | undefined;
+  private commands: Uint32Array | undefined;
   private waiting: string | undefined;
   speech: Speech | undefined;
   listCursor: { second: boolean; x: number; y: number; to: number; toX: number } | undefined;
@@ -199,6 +201,7 @@ export class Renderer {
   private readonly ghosts: GhostModel[] = [];
   private drawing: Drawing | undefined;
   private turning = false;
+  private dialogue: Scene["dialogue"];
   private readonly backgrounds = new Screens();
   private held?: Screen;
   private heldHint = false;
@@ -216,6 +219,7 @@ export class Renderer {
     const ink = fonts && new Ink(fonts, options.labels);
     const drawer = ink && new LetterDrawer(gl, ink);
     this.ink = ink;
+    if (options.fonts?.[1]) this.art = new SpeechArt(options.rom, options.fonts[1]);
     this.world = new World(gl, this.memory, ink);
     this.main = new FlatChip(this.memory, this.memory.main, fonts);
     this.second = new FlatChip(this.memory, this.memory.second, fonts);
@@ -235,6 +239,7 @@ export class Renderer {
     }
     this.mapHero = scene.mapHero ?? 0;
     this.ink?.language(scene);
+    textures = this.art?.field(scene.dialogue, textures) ?? textures;
     if (textures !== this.memory.textures) {
       this.memory.textures = textures;
       this.world.textures.bind(textures);
@@ -253,15 +258,14 @@ export class Renderer {
       this.ghosts[i] ??= new GhostModel(this.gl);
       if (this.ghosts[i].show(ghost)) this.worldKey = "";
     });
-    if (
-      drawing !== this.drawing?.drawing ||
-      this.localText !== !!this.speech ||
-      (this.geometry.hasPageMarker && this.turning !== !!this.speech?.turning)
-    ) {
-      this.localText = !!this.speech;
-      this.turning = !!this.speech?.turning;
+    this.turning = !!this.speech?.turning;
+    this.dialogue = scene.dialogue;
+    this.main.speech = this.art?.flat(this.dialogue, this.turning);
+    const commands = this.art?.commands(this.turning);
+    if (drawing !== this.drawing?.drawing || commands !== this.commands) {
+      this.commands = commands;
       this.drawing = { drawing, models };
-      this.geometry.run(this.drawing, this.localText, this.turning);
+      this.geometry.run(this.drawing, commands);
     }
     const { upper, lower } = this.movies.show(movie);
     const isMainOnTop = this.memory.mainOnTop;
@@ -426,7 +430,9 @@ export class Renderer {
     let main: Screen | undefined;
     if (uses("main") || plan.keepsWorld) {
       const cursor = this.speech?.cursor ?? (this.listCursor?.second ? undefined : this.listCursor);
-      if (this.main.cursor !== cursor) {
+      const turning = !!this.speech?.turning;
+      if (this.main.cursor !== cursor || this.turning !== turning) {
+        this.main.speech = this.art?.flat(this.dialogue, turning);
         this.main.cursor = cursor;
         this.main.draw();
       }
@@ -436,20 +442,14 @@ export class Renderer {
         if (this.ink) this.ink.prepared = this.speech.prepared;
         if (this.turning !== this.speech.turning && this.drawing) {
           this.turning = this.speech.turning;
-          if (this.geometry.hasPageMarker) this.geometry.run(this.drawing, true, this.turning);
+          const commands = this.art?.commands(this.turning);
+          if (this.commands !== commands) this.geometry.run(this.drawing, commands);
+          this.commands = commands;
         }
-        let front = picture.bareFront;
-        // Background windows draw the same arrow into four rows of ink.
-        if (this.turning && front[182 * 256 + 128] === 0x3e3e3e) {
-          front = front.slice();
-          for (let row = 0; row < 4; row++) {
-            const mid = (182 + row) * 256 + 128;
-            front.fill(front[mid - 4] ?? 0, mid - 3 + row, mid + 4 - row);
-          }
-        }
+        const front = picture.bareFront;
         picture = {
           ...picture,
-          letters: [...picture.letters.filter((l) => l.font !== 1 || l.y < 126), ...this.speech.letters],
+          letters: [...picture.letters, ...this.speech.letters],
           front,
           bareFront: front,
           back: picture.bareBack,
