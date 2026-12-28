@@ -1,0 +1,143 @@
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { mapList } from "../../src/field/map.ts";
+import { evac, faint, readTravel, zoom, zoomList } from "../../src/field/travel.ts";
+import { Hero, slotSize } from "../../src/hero.ts";
+import { importCard } from "../../src/save.ts";
+import { field } from "../kit/items.ts";
+import { flags, program, ready, state } from "../kit/reference.ts";
+
+const save = process.env.DQIX_BASE_SAVE;
+test.skipIf(!save || !process.env.DQIX_ROM)(
+  "Zoom, return ports and Evac across the full map list",
+  () => {
+    if (!save) throw Error("Missing field save");
+    const p = program(),
+      card = readFileSync(save),
+      c = ready(p, card),
+      hero = importCard(card).hero;
+    const g = c.game as typeof c.game & {
+      _ZN13SafeAllocator11CreateTypeAEPvj(heap: number, start: number, size: number): void;
+      func_020a8170(list: number): void;
+      func_020a818c(list: number, heap: number): void;
+      func_020a8304(list: number): void;
+      func_020a83fc(list: number, id: number): number;
+      func_02011584(state: number): number;
+      SetFlag_0206df6c(flags: number, base: number, index: number, on: number): void;
+      _ZN6Script10InitializeEv(at: number): void;
+      _ZN6Script15SetOpcodeLookupEPNS_17OpcodeLookupEntryE(at: number, lookup: number): void;
+      _ZN6Script4LoadEPKvj(at: number, data: number, size: number): void;
+      _ZN6Script7ExecuteEv(at: number): void;
+    };
+    const data = readTravel(p.rom),
+      list = mapList(p.rom),
+      heap = 0x800000,
+      dests = heap + 0x100;
+    const w = (a: number) => c.view.getInt32(a, true),
+      u = (a: number) => c.view.getUint16(a, true),
+      h = (a: number) => c.view.getInt16(a, true);
+    const point = (a: number) => ({ x: w(a), y: w(a + 4), z: w(a + 8) });
+    const ship = (a: number) => ({ map: u(a + 26), feature: u(a + 28), x: w(a + 32), z: w(a + 36) });
+    g._ZN13SafeAllocator11CreateTypeAEPvj(heap, heap + 0x1000, 0x8000);
+    g.func_020a8170(dests);
+    g.func_020a818c(dests, heap);
+    expect(data.destinations.length).toBe(u(dests + 6));
+    hero.flags.set(0x2b);
+    for (const mask of [0, 0x55555, 0xaaaaa, 0xfffff]) {
+      for (let i = 0; i < 18; i++) {
+        hero.flags.set(0x200 + i, !!(mask & (1 << i)));
+        g.SetFlag_0206df6c(flags, flags + 0x8c, 0x200 + i, (mask >> i) & 1);
+      }
+      g.func_020a8304(dests);
+      const unlocked = zoomList(hero, data);
+      expect(unlocked.length).toBe(u(dests + 12));
+      let a = w(dests + 8);
+      for (const d of unlocked) {
+        expect([d.id, d.option, d.home]).toEqual([c.view.getUint8(a), c.view.getUint8(a + 2), u(a + 24)]);
+        expect(zoom(hero, data, d.id)).toEqual({
+          landing: { map: u(a + 8), yaw: h(a + 10), point: point(a + 12) },
+          ship: ship(a),
+        });
+        a = w(a + 40);
+      }
+      expect(a).toBe(0);
+      for (const id of list.maps.keys()) {
+        const row = g.func_020a83fc(dests, id);
+        expect(faint(hero, data, false, id).ship).toEqual(row ? ship(row) : null);
+      }
+    }
+    hero.flags.set(0x113a, false);
+    const raw = p.rom.file("data/map/riremito.bin"),
+      runner = heap + 0x10000,
+      input = runner + 0x1000,
+      context = 0x21d83b0;
+    const maps = g.func_02011584(state);
+    c.memory.set(raw, input);
+    let exits = 0;
+    for (let i = 0; i < w(maps + 4); i++) {
+      const at = w(maps) + i * 16,
+        id = u(at);
+      c.memory.fill(0, context, context + 28);
+      c.view.setInt32(context, at, true);
+      g._ZN6Script10InitializeEv(runner);
+      g._ZN6Script15SetOpcodeLookupEPNS_17OpcodeLookupEntryE(runner, 0x21d78a4);
+      g._ZN6Script4LoadEPKvj(runner, input, raw.length);
+      g._ZN6Script7ExecuteEv(runner);
+      const map = u(context + 8);
+      expect(evac(hero, data, list, id, 0), String(id)).toEqual(
+        map ? { map, yaw: h(context + 24), point: point(context + 12) } : null,
+      );
+      if (map) exits++;
+    }
+    expect(exits).toBeGreaterThan(0);
+  },
+  30000,
+);
+
+test.skipIf(!process.env.DQIX_CARTRIDGE || !process.env.DQIX_ROM)(
+  "fainting changes only dead members, gold and the story lock",
+  () => {
+    const { p, c, h } = field(),
+      data = readTravel(p.rom);
+    const g = c.game as typeof c.game & {
+      ReviveDeadPartyAtReturnZone_02010604(state: number, battle: number, halve: number, map: number): void;
+      GetZoneEntry_0200fd0c(state: number): number;
+      SetFlag_0206df6c(flags: number, base: number, index: number, on: number): void;
+    };
+    const w = (a: number) => c.view.getInt32(a, true);
+    function card() {
+      const out = p.writeQuickSave(c.memory);
+      if (!out) throw Error("No card");
+      return out;
+    }
+    for (let i = 0; i < 120; i++) c.frame({ buttons: 0 });
+    const ram = c.memory.slice();
+    for (const halve of [0, 1])
+      for (let mask = 0; mask < 1 << h.order.length; mask++) {
+        c.memory.set(ram);
+        for (const [i, id] of h.order.entries()) {
+          const status = w(w(state + 8 + 4 * id) + 0x130);
+          c.view.setInt32(status, ((mask >> i) & 1) | 2 | (i % 2 ? 4 : 0), true);
+          c.view.setInt16(status + 4, mask & (1 << i) ? 0 : 1, true);
+          c.view.setInt16(status + 6, 0, true);
+        }
+        c.view.setUint32(state + 0x3970, 12345, true);
+        if (halve) {
+          c.view.setInt32(state + 0x5cb0, 16, true);
+          c.view.setInt32(state + 0x5cb4, 2, true);
+          c.view.setInt32(state + 0x5cb8, 1, true);
+        }
+        g.SetFlag_0206df6c(flags, flags + 0x8c, 0x113a, 1);
+        const before = card(),
+          hero = Hero.read(before.subarray(slotSize));
+        const result = faint(hero, data, !!halve);
+        g.ReviveDeadPartyAtReturnZone_02010604(state, 0, halve, 0);
+        expect(result.map).toBe(c.view.getUint16(g.GetZoneEntry_0200fd0c(state), true));
+        before.set(hero.seal(), slotSize);
+        const after = card();
+        const diff = after.findIndex((b, i) => b !== before[i]);
+        expect(diff, `halve ${halve} mask ${mask}`).toBe(-1);
+      }
+  },
+  30000,
+);
