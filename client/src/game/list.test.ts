@@ -45,6 +45,15 @@ test("a burst moves relative to the predicted row and confirms once", () => {
   expect(input(2, 11)).toBeUndefined();
 });
 
+test("a fresh Down and A together let the bank move before confirming", () => {
+  const { c, input } = driver();
+  c.show(list, 0, 1);
+  expect(input(128 | 1, 1)).toBeUndefined();
+  input(0, 2);
+  // The next press belongs to the amount window, even before it arrives.
+  expect(input(1, 3)).toBeUndefined();
+});
+
 test("confirming before releasing the direction picks the displayed row", () => {
   const { c, input } = driver();
   c.show(list, 0, 1);

@@ -212,7 +212,17 @@ withSaves("a Ghost keeps the moving Hero's gear and projects every vertex into t
   const snapshot = () => new FieldModels().visible(viewer, [player(other)])[0];
   const before = snapshot();
   expect(snapshot()).toBe(before);
-  const texture = before?.textures[0];
+  const words = fieldHero(other)?.words;
+  if (!words || !before) throw Error("Missing Hero");
+  // Moving the body changes the snapshot, but keeps all texture references.
+  const x = words[48] ?? 0;
+  words[48] = x + 1;
+  const moved = snapshot();
+  expect(moved?.drawing).toEqual(words);
+  expect(moved?.textures).toBe(before.textures);
+  expect(before.drawing[48]).toBe(x);
+  words[48] = x;
+  const texture = before.textures[0];
   if (!texture) throw Error("Missing texture");
   const key = texture.start;
   const reader = new TextureReader(new ArtReader(program.rom));
@@ -236,8 +246,6 @@ withSaves("a Ghost keeps the moving Hero's gear and projects every vertex into t
   expect(read(after)).toBe(byte ^ 1);
   expect(snapshot()).toBe(after);
 
-  const words = fieldHero(other)?.words;
-  if (!words) throw Error("Missing Hero");
   // The recorded model captures mesh changes at draw time. Later re-use of
   // the source allocation must never change a queued snapshot.
   let models = 0;

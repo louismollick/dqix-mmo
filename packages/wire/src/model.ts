@@ -33,13 +33,11 @@ export function readModel(
     if (i >= end) throw Error("Short MODEL");
     return words[i++] ?? 0;
   }
-  function defaults() {
-    return { diffuse: next(), specular: next(), polygon: next() };
-  }
   function clips() {
     const n = next();
     if (n > (end - i) / 5) throw Error("Invalid clip count");
-    return Array.from({ length: n }, () => {
+    const result = [];
+    for (let j = 0; j < n; j++) {
       clip?.(i + 1);
       const handle = next(),
         time = next() | 0,
@@ -49,8 +47,9 @@ export function readModel(
       if (count > 255 || count > 2 * (end - i)) throw Error("Invalid track count");
       const tracks = new Uint16Array(words.buffer, words.byteOffset + i * 4, count);
       i += (count + 1) >> 1;
-      return { handle, time, weight, texture, tracks };
-    });
+      result.push({ handle, time, weight, texture, tracks });
+    }
+    return result;
   }
   const model = next(),
     flags = next();
@@ -60,7 +59,7 @@ export function readModel(
     refresh = !!next();
   const upright = [next() | 0, next() | 0, next() | 0];
   const joints = { model: next(), clips: clips() };
-  const materials = { model: next(), ...defaults(), clips: clips() };
+  const materials = { model: next(), diffuse: next(), specular: next(), polygon: next(), clips: clips() };
   while (i < end) {
     const handle = next(),
       file = next(),

@@ -7,6 +7,8 @@ import type { Console } from "./console.ts";
 import { localHero } from "./ghost.ts";
 import { heroSlot, readVitals } from "./vitals.ts";
 
+// Start returning the lead four strides outside a possible encounter or mooring.
+const approach = 4 * STEP;
 const zone = 0x020fb3f0,
   state = 0x020f33d8;
 const valid = (p: number, n: number) => p >= 0x2000000 && p + n <= 0x2400000;
@@ -180,7 +182,7 @@ export function walking(c: Console, map: string, accepted: number, drawing: Uint
   const blockers: Walk["blockers"] = [];
   // A placement can remain active when its sprite has disappeared.
   // Only describe a body already submitted in this viewer's drawing.
-  const drawn = (x: number, z: number, sprite: boolean, model: number) => {
+  const drawn = (x: number, z: number, sprite: boolean, model: number, tolerance = 512) => {
     // Sprites and models can stand on top of each other. A model's
     // shadow or a nearby Hero cannot make a missing sprite visible.
     if (!sprite && (!valid(model, 12) || !valid(w(model + 8), 8))) return;
@@ -189,8 +191,8 @@ export function walking(c: Console, map: string, accepted: number, drawing: Uint
     return bodies.find(
       ({ at, handle: id }) =>
         id === handle &&
-        Math.abs(((drawing[at + 48] ?? 0) | 0) - x) < 512 &&
-        Math.abs(((drawing[at + 50] ?? 0) | 0) - z) < 512,
+        Math.abs(((drawing[at + 48] ?? 0) | 0) - x) < tolerance &&
+        Math.abs(((drawing[at + 50] ?? 0) | 0) - z) < tolerance,
     );
   };
   // UpdateInteractionPrompt attaches most icons (doors, treasure, etc.)
@@ -245,12 +247,13 @@ export function walking(c: Console, map: string, accepted: number, drawing: Uint
   // Prompt bosses push the leader away. Ordinary wandering monsters
   // start encounters instead. Only the active group's drawn bodies
   // can be blockers, never monsters loaded for another zone.
+  let nearbyMonster = false;
   const active = w(w(state) + 0x36f8);
   if (valid(active, 4)) {
     const first = 0x70 + 12 * (h(active + 2) & 3);
     for (let i = first; i < first + 12; i++) {
       const p = w(state + 8 + 4 * i);
-      if (!valid(p, 0x188) || memory[p + 190] === 2 || !((memory[p + 0x17d] ?? 0) & 6)) continue;
+      if (!valid(p, 0x188) || memory[p + 190] === 2) continue;
       const a = w(p + 68),
         b = w(p + 72),
         d = w(p + 76);
@@ -258,8 +261,16 @@ export function walking(c: Console, map: string, accepted: number, drawing: Uint
       const data = w(p + 0x184);
       if (data && !valid(data, 10)) continue;
       const radius = (w(hero + 100) >> 1) + (data ? h(data + 8) >> 1 : 2048);
-      if (radius > 0 && Math.hypot(x - a, z - d) <= radius + 10 * STEP && drawn(a, d, false, p))
-        blockers.push({ x: a, y: b, z: d, boss: radius });
+      const flags = memory[p + 0x17d] ?? 0;
+      const margin = flags & 6 ? 10 * STEP : approach;
+      if (radius <= 0 || Math.hypot(x - a, z - d) > radius + margin) continue;
+      if (flags & 6) {
+        if (drawn(a, d, false, p)) blockers.push({ x: a, y: b, z: d, boss: radius });
+      } else if (!(flags & 1) && drawn(a, d, false, p, 2 * STEP)) {
+        // A chasing monster can move more than one stride between
+        // drawings. Give back the lead before contact locks the field.
+        nearbyMonster = true;
+      }
     }
   }
   // Props are solid until broken. Require an exact match with
@@ -291,7 +302,22 @@ export function walking(c: Console, map: string, accepted: number, drawing: Uint
       }
     }
   }
+  // Ladders take control automatically. Leave room for the full lead
+  // even when a held direction carries the Hero straight into a climb.
+  function nearTransition(type: 9 | 10) {
+    if (type === 10 && h(zone + 0x2786) !== h(zone)) return false;
+    const margin = type === 9 ? 7 * STEP : approach;
+    let p = w(zone + 0x6c + 0x3c + 4 * type);
+    for (let i = 0; i < 256 && valid(p, 116); i++, p = w(p + 112)) {
+      if (w(p + 40) & 8 || (type === 10 && h(p + 44) !== h(zone + 0x2784))) continue;
+      if (Math.abs(y - w(p + 12)) > w(p + 24)) continue;
+      const radius = Math.sqrt(w(p + 36) * 4096);
+      if (Math.hypot(x - w(p + 8), z - w(p + 16)) <= radius + margin) return true;
+    }
+    return false;
+  }
   return {
+    ...((nearbyMonster || nearTransition(9) || nearTransition(10)) && { paused: true }),
     ...(prompt && { prompt }),
     camera: w(camera + 112),
     pieces,

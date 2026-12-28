@@ -347,13 +347,16 @@ export class DialoguePlayer {
         }
       } else if (buttons & 192) {
         this.cursor = stepRow(this.cursor, buttons & 64 ? -1 : 1, options.length, !wrap);
-        if (!prompt.service) {
-          this.repeat = new MenuRepeat();
-          this.repeat.start(now);
-        }
         this.touched = -1;
         this.visible = -1;
-        return true;
+        // A message choice confirms the new row in the same poll.
+        // Service windows only accept cancel alongside a move.
+        if (!(buttons & 2) && !(page.end === "choice" && buttons & confirm)) {
+          if (prompt.service) return true;
+          this.repeat = new MenuRepeat();
+          this.repeat.start(now);
+          return true;
+        }
       } else if (!(buttons & (confirm | 2))) return true;
       const option = options[this.cursor];
       if (!option || (buttons & 2 && !prompt.cancel)) return true;

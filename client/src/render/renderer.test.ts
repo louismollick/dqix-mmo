@@ -4,6 +4,13 @@ import { Polygons } from "./geometry.ts";
 import { Layout, type Shown } from "./layout.ts";
 import { fieldPlan } from "./renderer.ts";
 import { stylus } from "./screens.ts";
+import { meshClip } from "./world.ts";
+
+test("the pot's room is clipped to its inset, but the field can fill widescreen", () => {
+  const view = { side: 32, scale: 3 };
+  expect(meshClip([20, 120, 60, 50], view)).toEqual([156, 66, 180, 150]);
+  expect(meshClip([0, 0, 256, 192], view)).toBeUndefined();
+});
 
 function field(): Shown {
   const main = new FlatPicture();
