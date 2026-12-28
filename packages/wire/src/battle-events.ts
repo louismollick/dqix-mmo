@@ -54,7 +54,7 @@ export type BattleEvent =
       spawnMs: number;
       actors: Combatant[];
     }
-  /** Effective game time per update. Only sent at startup and when it changes. */
+  /** Effective game time per update. Repeat the rate to rebase after a delayed frame. */
   | { kind: "tempo"; milliseconds: number }
   | { kind: "reveal" }
   | { kind: "orbit"; scale: number; initial: [number, number, number, number, number, number] }

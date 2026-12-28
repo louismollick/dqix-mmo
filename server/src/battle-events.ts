@@ -118,7 +118,7 @@ export class BattleEvents {
   readonly #capture: (active: number) => number;
   #sequence = 0;
   #active = false;
-  #tempo: number | undefined;
+  #tempo: { tick: number; milliseconds: number } | undefined;
   #revealed = false;
   #lineup = false;
   #line = false;
@@ -336,8 +336,18 @@ export class BattleEvents {
       const step = word(0xeac);
       if (this.#tempo !== undefined || (command && step !== 0)) {
         const milliseconds = view.getUint32(state + 0x3b4, true);
-        if (milliseconds !== this.#tempo) {
-          this.#tempo = milliseconds;
+        // A Visit can wait an extra VBlank between simulation and presentation.
+        // During that wait the tick counter has advanced but the frame loop
+        // has not yet enabled the pending brightness change. Rebase the clock
+        // now, before the next update reports its longer duration.
+        const resources = view.getUint32(state, true);
+        const delayed =
+          this.#tempo &&
+          (tick - this.#tempo.tick) % 2 === 1 &&
+          view.getUint32(state + 0x3c8, true) > 0 &&
+          !memory[resources + 0x28];
+        if (milliseconds !== this.#tempo?.milliseconds || delayed) {
+          this.#tempo = { tick, milliseconds };
           publish({ kind: "tempo", milliseconds });
         }
       }

@@ -134,6 +134,18 @@ test("stage animation holds a repeated frame and keeps fractional time across sp
   expect(animationTime(structuredClone(state), 10)).toBe(28671);
 });
 
+test("a late display keeps the previous frame until the rebased clock advances", () => {
+  const player = new BattlePlayer();
+  player.accept({ ...start, tick: 0, seq: 0 });
+  player.accept({ kind: "tempo", tick: 2, milliseconds: 33, seq: 1 });
+  player.accept({ kind: "tempo", tick: 5, milliseconds: 33, seq: 2 });
+  const state = player.state;
+  if (!state) throw Error("Missing stage clock");
+  expect([5, 6, 7].map((tick) => animationTime(state, tick))).toEqual([7951, 15902, 15902]);
+  player.accept({ kind: "tempo", tick: 7, milliseconds: 50, seq: 3 });
+  expect(animationTime(state, 8)).toBe(27949);
+});
+
 test("an interrupted fade continues from the old light level through slow motion", () => {
   const player = new BattlePlayer();
   player.accept({ ...start, tick: 0, seq: 0 });
