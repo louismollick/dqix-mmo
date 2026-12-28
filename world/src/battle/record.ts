@@ -93,6 +93,7 @@ const kill = fields({
   attackerBuffs: [44, 4],
 });
 const counters = fields({
+  enemyCount: [0x81b0, 1],
   turns: [0x8e20, 4],
   fleeAttempts: [0x8e1c, 4],
   experience: [0x8e28, 4],
@@ -188,7 +189,6 @@ export function restore(z: Arena, r: Round) {
       if (v.form) z.form(i, v.form);
     }
   });
-  m[B + 0x81b0] = r.actors.length - z.allies;
   m[B + 0x8e07] = r.kills.length;
   r.kills.forEach((k, i) => {
     const at = B + 0x5c60 + 64 * i;

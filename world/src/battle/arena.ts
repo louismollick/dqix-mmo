@@ -217,7 +217,9 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     w(obj + 0x138, s);
     w(obj + 0x150, t);
     w(obj + 0x19c, obj + 0x300);
-    w(obj + 0x130, t + 0x20);
+    w(obj + 0x130, t + 0x18);
+    init(t + 0x18, 0x24);
+    bytes(t + 0x21, m.resists);
     bytes(t + 0x20, [m.status]);
     bytes(obj + 0xc1, [0]);
     w(t + 8, 0);
@@ -432,6 +434,7 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
   return {
     mem,
     stats,
+    moves,
     turn,
     rollEscape,
     steals,
