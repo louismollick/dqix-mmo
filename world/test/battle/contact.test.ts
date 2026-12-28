@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync as read } from "node:fs";
 import { Rom, view } from "@dqix/rom/rom";
-import { advance, choose, resolve, start, wait } from "../../src/battle/battle.ts";
+import { advance, choose, flee, resolve, start, wait } from "../../src/battle/battle.ts";
 import { type Contact, encounter } from "../../src/battle/encounter.ts";
 import { settle } from "../../src/battle/rewards.ts";
 import { rules } from "../../src/battle/tables.ts";
@@ -107,6 +107,22 @@ if (dir) {
       } = JSON.parse(read(`${dir}/${c.name}-turn.json`, "utf8"));
       let fight = start(lib, [h], result, p.attach);
       expect(p.draws).toEqual(expected.setup);
+      if (c.name === "count") {
+        const escape = flee(lib, fight, p.attach);
+        expect(escape.result?.outcome).toBe("escaped");
+        const original = Hero.read(read(`${dir}/escape.sav`).subarray(slotSize));
+        const [returned] = settle(lib, escape, [h], () => {}).participants;
+        // Lifetime and current chapter each track attempts and successes.
+        for (const [at, size] of [
+          [0x34, 8],
+          [0x74, 4],
+        ] as const) {
+          const start = 60 + at;
+          expect(returned?.hero.records.slice(start, start + size)).toEqual(
+            original.records.slice(start, start + size),
+          );
+        }
+      }
       fight = choose(fight, 0, { member: 0, kind: "attack", target: 192 });
       fight = resolve(lib, fight, p.attach);
       expect(p.draws).toEqual(expected.turn);
