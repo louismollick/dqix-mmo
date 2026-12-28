@@ -44,7 +44,7 @@ The server listens on loopback by default. For a private container network only,
 
 By default there is no server-wide player cap. To limit concurrent Heroes, set `DQIX_SEATS` to an integer of at least 4. Each Visit still holds up to four Heroes. A Visit with one connected Hero still needs space for all its members. An empty Visit takes no running seats. Check `GET /healthz` for HTTP 204 and set `DQIX_METRICS=1` for aggregate server logs every 30 seconds. Watch tick rate, memory, database and WAL sizes, missing images and stopped sessions.
 
-Run `bun run check` after building the debug game and world rules and setting the [world recordings](#world-comparisons) and other private inputs below. It checks every recording before starting. Use `bun run check --public` to skip private comparisons. Before staging a deploy, run `bun run check:deploy` to also verify the story baseline and require zero skips.
+Run `bun run check` after building the debug game and world rules and setting the [world recordings](#world-comparisons) and other private inputs below. It checks every recording before starting. Use `bun run check --public` to skip private comparisons. Before staging, run `bun run check:deploy` on a clean checkout. It rebuilds the world rules, verifies the story baseline, runs every test file across three processes with zero skips and writes `game/build/checked-release`. Staging requires the same clean Git tree and game files. Rebuild the client with the release key before staging.
 
 For a new recording, use a new versioned directory, point its environment variable there and update the digest reported by `bun server/test/inputs.ts` in that file.
 
@@ -119,7 +119,7 @@ bun run --cwd world rules
 bun run --cwd world deep
 ```
 
-The deep runner uses the cartridge, original-rules, story-saves, second-movie/saves and player-saves directories under `DQIX_FIXTURES`. It runs the comparison kit and world tests and fails if inputs are missing. `scripts/check-deploy.sh` builds the world rules first and uses the same default trial directories for the regular tests.
+The deep runner uses the cartridge, original-rules, story-saves, second-movie/saves and player-saves directories under `DQIX_FIXTURES`. It runs the comparison kit and world tests and fails if inputs are missing. `scripts/check-deploy.sh` builds the world rules first and requires the trial variables above.
 
 ### Replay and save checks
 
