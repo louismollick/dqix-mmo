@@ -3,7 +3,17 @@ import { readFileSync } from "node:fs";
 import { add, type Point, sub } from "@dqix/rom/contact";
 import { archive } from "../../src/field/archive.ts";
 import { doorPrompt, openDoor } from "../../src/field/doors.ts";
-import { approach, climb, climbOver, ladder, mount, walkOff } from "../../src/field/ladder.ts";
+import {
+  approach,
+  beginClimb,
+  climb,
+  climbOver,
+  ladder,
+  ladderClips,
+  mount,
+  stepClimb,
+  walkOff,
+} from "../../src/field/ladder.ts";
 import { contains, type Exit, type Feature, mapList, rotate, zone } from "../../src/field/map.ts";
 import { furniture } from "../../src/field/prompts.ts";
 import { program, ready, state } from "../kit/reference.ts";
@@ -119,6 +129,10 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
       func_ov017_021984f4(resources: number): void;
       g_keyManager: WebAssembly.Global<"i32">;
       UpdateLadderAction_02038598(leader: number): void;
+      UpdateGameObjectTurn_02033710(leader: number): void;
+      _ZNK9GameState12GetTickCountEv(state: number): number;
+      _ZNK9GameState21GetEffectiveDeltaTimeEv(state: number): number;
+      _ZN8Object3D17AdvanceAnimationsEv(leader: number): void;
       MoveGameObjectTowardStepTarget_02033e38(leader: number): void;
       ResetLadderAction_02038508(action: number): void;
       TryStartLadderClimb_ov017_021975e4(resources: number): void;
@@ -140,6 +154,9 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
     g._ZN13SafeAllocator11CreateTypeAEPvj(heap, heap + 0x30000, 0x50000);
     const begin = g._ZN13SafeAllocator8AllocateEj(heap, 0);
     for (let i = 0; i < 60; i++) c.frame({ buttons: 0 });
+    const clips = ladderClips(p.rom, p.modules),
+      ms = g._ZNK9GameState21GetEffectiveDeltaTimeEv(state),
+      ticks = g._ZNK9GameState12GetTickCountEv(state);
     for (const path of paths) {
       const map = path.slice(9, -5),
         bytes = archive(p.rom, path)
@@ -293,6 +310,46 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
                   position = next.point;
                   if (tick > 4000) throw Error("Ladder climb did not terminate");
                 }
+              }
+              c.view.setInt16(g.g_keyManager.value, 0, true);
+              // Now traverse continuously with the real model clock from
+              // a fresh approach, restoring only the TS record each tick.
+              words(leader + 68, 3).set(xyz(from));
+              words(leader + 84, 1)[0] = yaw;
+              words(leader + 0x38, 1)[0] = 0;
+              words(leader + 0x6c, 1)[0] = w(leader + 0x6c) & ~0x1000;
+              c.memory[action + 1] = 0;
+              c.view.setInt16(leader + 0xc6, 0, true);
+              g.UpdateLadderAction_02038598(leader);
+              const hero = { ...pose, ...from };
+              let active = beginClimb(start, hero);
+              for (let tick = 0; ; tick++) {
+                active = JSON.parse(JSON.stringify(active));
+                const direction = tick % 13 === 0 ? "hold" : start.top ? "down" : "up";
+                c.view.setInt16(
+                  g.g_keyManager.value,
+                  direction === "hold" ? 0 : direction === "up" ? 64 : 128,
+                  true,
+                );
+                g._ZN8Object3D17AdvanceAnimationsEv(leader);
+                g.UpdateGameObjectTurn_02033710(leader);
+                g.MoveGameObjectTowardStepTarget_02033e38(leader);
+                g.UpdateLadderAction_02038598(leader);
+                const result = stepClimb(z, clips, active, hero, direction, ms, ticks);
+                const phase = result
+                  ? 0
+                  : { mount: 1, climb: 2, over: 4, walk: 5, travel: 6 }[active.step.phase];
+                expect(
+                  [...xyz(hero), hero.yaw, hero.target, phase],
+                  `${map} ${tick} ${active.step.phase} ${ticks} ${ms}`,
+                ).toEqual([
+                  ...words(leader + 68, 3),
+                  w(leader + 84),
+                  h(leader + 0xae),
+                  c.view.getUint8(action + 1),
+                ]);
+                if (result || active.step.phase === "travel") break;
+                if (tick > 4000) throw Error("Ladder replay did not terminate");
               }
               c.view.setInt16(g.g_keyManager.value, 0, true);
               g.ResetLadderAction_02038508(action);

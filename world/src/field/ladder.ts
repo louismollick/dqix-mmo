@@ -2,7 +2,7 @@ import { add, atan2, div, mul, normalize, type Point, Q, scale, sub } from "@dqi
 import { readProgram } from "@dqix/rom/program";
 import { latin1, type Rom, view } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
-import type { Pose } from "@dqix/rom/walk";
+import { type Pose, STEP, signed } from "@dqix/rom/walk";
 import { commands } from "./archive.ts";
 import { contains, reduce, rotate, type Zone } from "./map.ts";
 
@@ -151,4 +151,76 @@ export function advanceClip(clock: ReturnType<typeof clipClock>, clip: Clip, ms:
     step();
   }
   return { progress, stopped: clock.time === clip.duration };
+}
+
+type ClimbStep =
+  | { phase: "mount"; from: Point; clock: ReturnType<typeof clipClock> }
+  | { phase: "climb" }
+  | { phase: "over"; clock: ReturnType<typeof clipClock> }
+  | { phase: "travel"; exit: number }
+  | { phase: "walk"; target: Point & { yaw: number } };
+export type Climbing = { route: Ladder; step: ClimbStep };
+
+export function beginClimb(route: Ladder, leader: Pose, blend = 200): Climbing {
+  const { x, y, z } = leader;
+  leader.moving = false;
+  leader.speed = 0;
+  leader.target = approach(route, leader);
+  return { route, step: { phase: "mount", from: { x, y, z }, clock: clipClock(blend) } };
+}
+
+// One game update while the action owns the leader. A cross-map exit
+// holds the feature until the next update can submit the travel request.
+export function stepClimb(
+  zone: Zone,
+  clips: ReturnType<typeof ladderClips>,
+  action: Climbing,
+  leader: Pose,
+  direction: ClimbDirection,
+  ms: number,
+  ticks: number,
+) {
+  const { route, step } = action;
+  const delta = signed(leader.target - leader.yaw);
+  const limit = 804 * ticks;
+  leader.yaw = reduce(leader.yaw + Math.max(-limit, Math.min(limit, delta)));
+  if (step.phase === "travel") {
+    const exit = zone.features[step.exit]?.data;
+    if (exit?.type !== "ladder" || !exit.destination) throw Error("Missing ladder destination");
+    return {
+      kind: "travel",
+      arrival: exit.destination,
+      ladder: { group: exit.flags & 4 ? exit.option : 9999, ratio: exit.flags & 4 ? exit.facing : 0 },
+    } as const;
+  }
+  if (step.phase === "walk") {
+    const result = walkOff(leader, step.target, STEP / 2);
+    Object.assign(leader, result.point);
+    if (result.done) {
+      leader.moving = false;
+      return { kind: "landed" } as const;
+    }
+    return;
+  }
+  if (step.phase === "mount") {
+    const sample = advanceClip(step.clock, clips.mount, ms, !route.top);
+    const next = mount(route, step.from, sample.progress, sample.stopped);
+    Object.assign(leader, next.point);
+    leader.target = reduce(route.facing);
+    if (next.phase === "climb") action.step = { phase: "climb" };
+    return;
+  }
+  if (step.phase === "climb") leader.target = leader.yaw = reduce(route.facing);
+  const sample = step.phase === "over" ? advanceClip(step.clock, clips.over, ms, false) : null;
+  const next = sample
+    ? climbOver(route, leader, sample.progress, sample.stopped)
+    : climb(zone, route, leader.y, direction);
+  Object.assign(leader, next.point);
+  if (next.phase === "over" && step.phase === "climb") action.step = { phase: "over", clock: clipClock() };
+  if (next.phase === "travel") action.step = { phase: "travel", exit: next.exit };
+  if (next.phase === "walk") {
+    action.step = { phase: "walk", target: next.target };
+    leader.target = reduce(next.target.yaw);
+    leader.moving = true;
+  }
 }
