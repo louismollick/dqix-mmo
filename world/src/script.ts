@@ -4,7 +4,12 @@ import { required } from "./records.ts";
 // are offsets. Negative reference numbers address globals, starting at -1.
 export type Value = { tag: number; bits: number };
 export type Frame = { pc: number; locals: Value[]; stack: Value[] };
-export type Machine = { frames: Frame[]; globals: Value[]; result?: Value; released?: Record<number, Value> };
+export type Machine = {
+  frames: Frame[];
+  globals: Value[];
+  result?: Value;
+  releasedOperands?: Record<number, Value>;
+};
 export type Call = { id: number; args: Value[] };
 export const integer = (bits: number): Value => ({ tag: 0, bits: bits | 0 });
 export function float(value: number): Value {
@@ -103,7 +108,7 @@ function top(s: Machine) {
   return s.frames.reduce((height, f) => height + f.locals.length + f.stack.length, 0);
 }
 export function discarded(s: Machine, offset: number) {
-  const v = s.released?.[top(s) + offset] ?? integer(0);
+  const v = s.releasedOperands?.[top(s) + offset] ?? integer(0);
   // A stale pointer used as a boolean is always non-null.
   if (v.tag === 2 || v.tag === 3) return 1;
   return Math.trunc(numberOf(v));
@@ -126,14 +131,14 @@ export function instruction(file: DataView, s: Machine): Call | "wait" | "return
   f.pc += 12;
   const release = (values: Value[]) => {
     const base = top(s);
-    s.released ??= {};
-    for (const [index, v] of values.entries()) s.released[base + index] = v;
+    s.releasedOperands ??= {};
+    for (const [index, v] of values.entries()) s.releasedOperands[base + index] = v;
     return values;
   };
   const pop = () => {
     const v = required(f.stack.pop());
-    s.released ??= {};
-    s.released[top(s)] = v;
+    s.releasedOperands ??= {};
+    s.releasedOperands[top(s)] = v;
     return v;
   };
   const take = (n: number) => {

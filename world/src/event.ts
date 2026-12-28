@@ -235,7 +235,7 @@ function command(s: EventState, call: Call, hero?: Hero): Output | undefined {
       s.zoneVisible = !!first;
       break;
     case 596: {
-      const actor = s.actors[first];
+      const actor = s.cast[first];
       if (!actor) {
         write(1, -1);
         if (args.length > 2) write(2, 2);
@@ -535,7 +535,7 @@ function command(s: EventState, call: Call, hero?: Hero): Output | undefined {
     case 839:
       break;
     default:
-      return stageCommand(s, call);
+      return stageCommand(s, call, id === 566 ? hero?.order : undefined);
   }
   return { type: "presentation", command: call };
 }

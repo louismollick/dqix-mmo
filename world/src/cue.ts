@@ -31,6 +31,10 @@ export function cue(file: DataView, s: Stage & Machine, call: Call): Cue {
     const p = s.actors[slot] ?? s.slots[slot];
     if (p) participants.push({ slot, kind: p.kind, npc: p.npc, object: p.object });
   }
+  if (id === 566) {
+    const kind = required(args[0]).bits;
+    participant(kind >= 2 && kind <= 7 ? 2 : 1);
+  }
   if ((id >= 205 && id <= 227 && id !== 212) || [232, 235, 236, 238, 239, 240, 556, 570, 571].includes(id)) {
     participant(0);
     if (id === 221 || id === 235 || id === 239) participant(1);

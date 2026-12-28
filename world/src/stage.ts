@@ -18,6 +18,9 @@ type Actor = Participant &
     parent?: { object: number; joint: number | null };
   };
 export type Stage = {
+  // Setup assigns participants before the runtime binds objects to motion tracks.
+  cast: Record<number, Participant>;
+  nextObject: number;
   actors: Record<number, Actor>;
   slots: Record<number, Participant>;
   models: Record<number, number>;
@@ -36,6 +39,8 @@ export type Stage = {
 export function stage(): Stage {
   return {
     sprites: {},
+    cast: {},
+    nextObject: 160,
     actors: {},
     slots: {},
     models: {},
@@ -178,7 +183,7 @@ export type StageEffect =
   | { type: "place" | "move" | "turn"; actor: number; target: number[]; duration: number }
   | { type: "stage"; actor: number; npc: number | null }
   | { type: "presentation"; command: Call };
-export function stageCommand(s: Stage & Machine, call: Call): StageEffect | undefined {
+export function stageCommand(s: Stage & Machine, call: Call, party?: Uint8Array): StageEffect | undefined {
   const { id, args } = call;
   const n = (i: number) => required(args[i]).bits;
   const first = args[0]?.bits ?? 0;
@@ -288,6 +293,7 @@ export function stageCommand(s: Stage & Machine, call: Call): StageEffect | unde
       track().weapon = !!n(1);
       break;
     case 573:
+      if (s.slots[first]?.kind !== 2 && s.slots[first]?.kind !== 6) return;
       delete s.sprites[required(s.slots[first]).object];
       delete s.slots[first];
       delete s.actors[first];
@@ -357,9 +363,15 @@ export function stageCommand(s: Stage & Machine, call: Call): StageEffect | unde
       if (!s.slots[first]) return;
       delete track().parent;
       break;
+    case 567: {
+      const index = n(1);
+      s.archives[index] ??= [];
+      s.archives[index].push(first);
+      s.setup.push(call);
+      break;
+    }
     case 502:
     case 503:
-    case 567:
     case 569:
     case 587:
       s.setup.push(call);
@@ -388,19 +400,24 @@ export function stageCommand(s: Stage & Machine, call: Call): StageEffect | unde
     case 566: {
       const index = n(first >= 2 && first <= 7 ? 2 : 1);
       const npc = first === 5 ? n(1) : null;
-      const object =
-        first === 0
-          ? 0
-          : first === 1
-            ? required(s.leader)
-            : first === 9
-              ? required(s.partyChoice ?? s.leader)
-              : first === 10
-                ? required(s.companion).object
-                : first >= 11 && first <= 13
-                  ? 14 - first
-                  : index;
-      s.actors[index] = actor({ kind: first, object, npc });
+      if (s.nextObject > 191) return;
+      let object = 0;
+      if (first === 1) object = required(s.leader);
+      else if (first === 9) {
+        const chosen = s.partyChoice;
+        object = chosen !== undefined && party?.includes(chosen) ? chosen : required(s.leader);
+      } else if (first === 10) {
+        if (!s.companion) return;
+        object = s.companion.object;
+      } else if (first >= 11 && first <= 13) {
+        object = 14 - first;
+        if (!required(party).includes(object)) return;
+      } else if ([2, 4, 6, 7, 8].includes(first)) object = s.nextObject++;
+      else if (first !== 0 && first !== 3 && first !== 5)
+        throw Error(`Event command 566 actor kind ${first}`);
+      const member = { kind: first, object, npc };
+      s.cast[index] ??= member;
+      s.actors[index] = actor(member);
       s.setup.push(call);
       return { type: "stage", actor: index, npc };
     }

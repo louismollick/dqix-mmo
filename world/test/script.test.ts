@@ -113,3 +113,18 @@ test("an omitted native parameter can read a previously popped operand after a w
   expect(instruction(code, restored)).toEqual({ id: 1, args: [integer(2)] });
   expect(discarded(restored, 2)).toBe(13);
 });
+
+test("setup keeps the cast separate from object slots and omits absent party members", () => {
+  const s = { ...stage(), frames: [], globals: [] };
+  const send = (id: number, ...args: number[]) =>
+    stageCommand(s, { id, args: args.map(integer) }, Uint8Array.of(0, 3));
+  send(566, 11, 12);
+  send(566, 12, 13);
+  expect(s.cast[12]?.object).toBe(3);
+  expect(s.cast[13]).toBeUndefined();
+  send(202, 12, -1, 1);
+  send(203, 12);
+  send(205, 12, 12);
+  expect(s.actors[12]?.object).toBe(160);
+  expect(s.cast[12]?.object).toBe(3);
+});
