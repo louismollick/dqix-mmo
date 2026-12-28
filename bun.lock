@@ -87,6 +87,7 @@
       "name": "@dqix/world",
       "dependencies": {
         "@dqix/rom": "workspace:*",
+        "@dqix/wire": "workspace:*",
       },
     },
   },

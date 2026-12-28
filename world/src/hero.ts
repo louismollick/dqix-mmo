@@ -33,6 +33,7 @@ const stats = {
   maxMp: 10,
   attack: 11,
   defense: 12,
+  style: 13,
 };
 type Stat = keyof typeof stats;
 function packed(word: number, shift: number, mask: number, value: number) {
@@ -47,6 +48,12 @@ export class Member {
   }
   private bytes(at: number, length: number) {
     return new Uint8Array(this.view.buffer, this.view.byteOffset + at, length);
+  }
+  get backRow() {
+    return !!(this.view.getUint8(1) & 16);
+  }
+  set backRow(value: boolean) {
+    this.view.setUint8(1, packed(this.view.getUint8(1), 4, 1, +value));
   }
   get npcKind() {
     return this.view.getUint8(1) >>> 5;
@@ -115,11 +122,29 @@ export class Member {
   get appearance() {
     return this.bytes(0x160, 0x1c);
   }
+  get sex() {
+    return this.view.getUint8(0x174) & 1;
+  }
+  set sex(value: number) {
+    this.view.setUint8(0x174, packed(this.view.getUint8(0x174), 0, 1, value));
+  }
   get equipment() {
     return new Int16Array(this.view.buffer, this.view.byteOffset + 0x160, 10);
   }
   get vocationEquipment() {
     return new Int16Array(this.view.buffer, this.view.byteOffset + 0x17c, 96);
+  }
+  get record() {
+    return this.bytes(0, 0x23c);
+  }
+  get standbyId() {
+    return this.view.getUint8(0) & 63;
+  }
+  get preset() {
+    return this.view.getUint8(0x13f) & 7;
+  }
+  get colour() {
+    return this.view.getUint8(1) & 15;
   }
 }
 
@@ -167,6 +192,23 @@ export class Hero {
     this.slot.set(order, 7573);
     this.slot[7577] = order.length;
   }
+  get extraStandbySlots() {
+    return Math.min(4, this.view.getUint32(0x2cc0, true));
+  }
+  // The card stores standbys first, followed by active members in
+  // formation order. Held items follow the same formation independently.
+  replaceRoster(waiting: Member[], active: { id: number; member: Member; held: Int16Array }[]) {
+    const order = Uint8Array.from(active, (x) => x.id);
+    this.validateRoster(waiting.length, order);
+    const records = [...waiting, ...active.map((x) => x.member)].map((m) => m.record.slice());
+    const held = active.map((x) => x.held.slice());
+    this.slot.fill(0, 136, 7572);
+    this.slot.fill(0, 7573, 7577);
+    this.slot.fill(0, 7578, 7650);
+    this.setRoster(waiting.length, order);
+    for (const [i, record] of records.entries()) this.slot.set(record, 136 + 572 * i);
+    for (const [i, items] of held.entries()) this.held(i).set(items);
+  }
   get standbyCount() {
     return this.view.getUint8(7572);
   }
@@ -203,6 +245,9 @@ export class Hero {
   }
   get importantBag() {
     return this.inventory(0x2b9c, 0x2c58, 94);
+  }
+  get tricks() {
+    return new Int8Array(this.slot.buffer, this.slot.byteOffset + 0x2ccc, 7);
   }
   get gold() {
     return this.view.getUint32(0x2cb8, true);
@@ -287,6 +332,15 @@ export class Hero {
     const at = 0x300c + (id >> 1);
     this.view.setUint8(at, packed(this.view.getUint8(at), (id & 1) * 4, 3, stage));
   }
+  get profile() {
+    return this.slot.subarray(0x6964, 0x69e0);
+  }
+  get title() {
+    return (this.view.getUint16(0x696a, true) >>> 3) & 2047;
+  }
+  set title(value: number) {
+    this.view.setUint16(0x696a, packed(this.view.getUint16(0x696a, true), 3, 2047, value), true);
+  }
   get monsters() {
     return this.slot.subarray(0x35d8, 0x3aa8);
   }
@@ -301,6 +355,12 @@ export class Hero {
   }
   set itemCount(value: number) {
     this.view.setUint32(0x3eac, packed(this.view.getUint32(0x3eac, true), 9, 511, value), true);
+  }
+  get wardrobeCount() {
+    return (this.view.getUint32(0x3eac, true) >>> 18) & 2047;
+  }
+  set wardrobeCount(n: number) {
+    this.view.setUint32(0x3eac, packed(this.view.getUint32(0x3eac, true), 18, 2047, n), true);
   }
   get dayTimer() {
     return this.view.getFloat32(32, true);
@@ -321,6 +381,9 @@ export class Hero {
   }
   get quick() {
     return this.slot[20] === 1;
+  }
+  set quick(quick: boolean) {
+    this.slot[20] = +quick;
   }
   get returnMap() {
     return this.view.getUint16(11476, true);

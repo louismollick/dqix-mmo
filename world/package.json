@@ -6,7 +6,8 @@
     "./*": "./src/*.ts"
   },
   "dependencies": {
-    "@dqix/rom": "workspace:*"
+    "@dqix/rom": "workspace:*",
+    "@dqix/wire": "workspace:*"
   },
   "scripts": {
     "rules": "bun tools/rules.ts",

@@ -7,10 +7,10 @@ import { join } from "node:path";
 const faults = [
   {
     name: "omit the collection increment",
-    file: "shop.ts",
+    file: "items.ts",
     gate: "shop.ts",
     from: "hero.itemCount = Math.min(500, hero.itemCount + 1);",
-    to: "",
+    to: "{}",
     caught: /unexplained byte 0x20fa92d in memcpy/,
   },
   {

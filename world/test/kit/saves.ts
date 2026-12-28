@@ -29,6 +29,7 @@ function checkMember(c: Console, m: Member, at: number, saved: number, lead: boo
   const u16 = (offset: number) => v.getUint16(at + offset, true);
   const u32 = (offset: number) => v.getUint32(at + offset, true);
   const same = (offset: number, value: ArrayBufferView) => equal(c, at + offset, value);
+  assert.equal(m.sex, v.getUint8(at + 0x49c) & 1);
   assert.equal(m.npcKind, v.getUint8(at + 0x56b) & 15);
   assert.equal(m.vocation, u32(0x950));
   assert.equal(lead ? 5 : m.tactic, u32(0x94c));
@@ -74,9 +75,10 @@ function checkMember(c: Console, m: Member, at: number, saved: number, lead: boo
     m.stat("attack"),
     m.stat("defense"),
   ]);
+  v.setUint32(temp + 12, m.stat("style"), true);
   g.BuildPattyMember_020830cc(temp, out);
   for (let i = 0; i < 5; i++) {
-    const mask = i === 4 ? 1023 : 0x3fffffff;
+    const mask = i === 4 ? 0xfffff : 0x3fffffff;
     assert.equal(
       v.getUint32(out + 0x14c + 4 * i, true) & mask,
       v.getUint32(saved + 0x14c + 4 * i, true) & mask,
@@ -89,6 +91,26 @@ function equal(c: Console, at: number, value: ArrayBufferView) {
   const i = bytes.findIndex((b, i) => b !== c.memory[at + i]);
   if (i >= 0)
     throw Error(`difference at 0x${(at + i).toString(16)}: ${bytes[i]} vs reference ${c.memory[at + i]}`);
+}
+
+export function checkBags(c: Console, h: Hero) {
+  const v = c.view;
+  for (const [base, bag] of [
+    [party, h.bag],
+    [party + 0xe04, h.importantBag],
+  ] as const) {
+    equal(c, v.getUint32(base, true), bag.ids);
+    equal(c, v.getUint32(base + 4, true), bag.counts);
+  }
+  const equipment = party + 0x1d4;
+  let start = 0;
+  for (let i = 0; i < 8; i++) {
+    const end = start + v.getUint16(equipment + 0xc10 + 2 * i, true);
+    equal(c, v.getUint32(equipment + 0xbd0 + 4 * i, true), h.equipmentBag.ids.subarray(start, end));
+    equal(c, v.getUint32(equipment + 0xbf0 + 4 * i, true), h.equipmentBag.counts.subarray(start, end));
+    start = end;
+  }
+  assert.equal(start, h.equipmentBag.ids.length);
 }
 
 export function decode(c: Console, h: Hero, slot: Uint8Array) {
@@ -118,22 +140,7 @@ export function decode(c: Console, h: Hero, slot: Uint8Array) {
   }
   g._Z19UnlockResourceMutexv();
   v.setUint32(0x02108e00, 0, true);
-  for (const [base, bag] of [
-    [party, h.bag],
-    [party + 0xe04, h.importantBag],
-  ] as const) {
-    equal(c, v.getUint32(base, true), bag.ids);
-    equal(c, v.getUint32(base + 4, true), bag.counts);
-  }
-  const equipment = party + 0x1d4;
-  let start = 0;
-  for (let i = 0; i < 8; i++) {
-    const end = start + v.getUint16(equipment + 0xc10 + 2 * i, true);
-    equal(c, v.getUint32(equipment + 0xbd0 + 4 * i, true), h.equipmentBag.ids.subarray(start, end));
-    equal(c, v.getUint32(equipment + 0xbf0 + 4 * i, true), h.equipmentBag.counts.subarray(start, end));
-    start = end;
-  }
-  assert.equal(start, h.equipmentBag.ids.length);
+  checkBags(c, h);
   assert.equal(h.gold, v.getUint32(party + 0xf6c, true), "loaded gold");
   assert.equal(h.bank, v.getUint32(party + 0xf68, true));
   assert.equal(h.returnMap, v.getUint32(party + 0x2c94, true));
@@ -158,6 +165,7 @@ export function decode(c: Console, h: Hero, slot: Uint8Array) {
   equal(c, state + 0x75f0, h.monsters);
   equal(c, state + 0x7ac0, h.alchemy);
   equal(c, state + 0x7504, h.records);
+  assert.equal(h.wardrobeCount, (v.getUint32(state + 0x7554, true) >>> 18) & 2047);
   assert.equal(h.itemCount, (v.getUint32(state + 0x7554, true) >>> 9) & 511);
   const time = state + 0x7540;
   assert.equal(h.playTime, v.getUint16(time, true) * 3600 + v.getUint8(time + 2) * 60 + v.getUint8(time + 3));
@@ -205,6 +213,7 @@ function roundTrip(slot: Uint8Array) {
       "maxMp",
       "attack",
       "defense",
+      "style",
     ] as const)
       m.setStat(name, source.stat(name));
   }
