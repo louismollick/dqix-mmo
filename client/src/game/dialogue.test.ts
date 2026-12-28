@@ -152,6 +152,39 @@ test("the left shoulder confirms a service choice once while the reply is pendin
   expect(actions).toMatchObject([{ type: "choose", option: "no" }]);
 });
 
+test("a direction and a button in one poll answer the pot and cancel at church", () => {
+  for (const service of [false, true]) {
+    const { player, actions, tap } = setup();
+    player.show(
+      {
+        ...first,
+        waiting: true,
+        page: { ...first.page, end: service ? "script" : "choice" },
+        prompt: {
+          x: 150,
+          y: 50,
+          width: 80,
+          step: 16,
+          cursor: 0,
+          wrap: true,
+          cancel: true,
+          ...(service && { service: true }),
+          options: [{ id: "yes" }, { id: "no" }],
+        },
+      },
+      6,
+      0,
+    );
+    tap(128 | 1);
+    if (service) {
+      expect(actions).toHaveLength(0);
+      expect(player.speech?.cursor?.to).toBe(72);
+      tap(64 | 2);
+    }
+    expect(actions).toMatchObject([{ type: "choose", option: service ? "cancel" : "no" }]);
+  }
+});
+
 test("held dialogue choices wrap once, stop at the edge and leave service prompts alone", () => {
   for (const service of [false, true]) {
     const { player, actions } = setup();
