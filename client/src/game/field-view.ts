@@ -153,9 +153,9 @@ function blendWeight(age: number) {
   return weight;
 }
 
-function motionTime(motion: Uint8Array, age: number, rate: number) {
+function motionTime(motion: Uint8Array, age: number, rate: number, start = 0) {
   const period = (view(motion).getUint16(4, true) - 1) * Q;
-  return period > 0 ? Math.round(Math.max(0, age) * mul(7951, rate)) % period : 0;
+  return period > 0 ? (start + Math.round(Math.max(0, age) * mul(7951, rate))) % period : 0;
 }
 
 function poseFor(a: FieldActor, rig: Rig, tick: number, last?: Action): Action {
@@ -588,9 +588,17 @@ export class FieldView {
         0,
         0,
         motion,
-        motion ? motionTime(motion, tick - a.activity.start, action?.rate ?? 409) : 0,
+        motion
+          ? motionTime(
+              motion,
+              tick - a.activity.start,
+              action?.rate ?? 409,
+              a.body.kind === "npc" ? action?.start : 0,
+            )
+          : 0,
       );
-      if (!a.floating) {
+      if (!a.floating && a.body.kind === "npc") shade(a, Q);
+      else if (!a.floating) {
         const shadowScale =
           "shadow" in model && typeof model.shadow === "number" ? mul(model.shadow, scale * 15) : Q;
         shade(shadowSource(models.get(body), model.slot, matrix, size, a), shadowScale, a.opacity);

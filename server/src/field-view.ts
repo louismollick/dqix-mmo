@@ -78,6 +78,10 @@ function observeActivities(c: Console) {
     current.set(p, { action, elapsed, held });
   };
   for (let n = 0; n < 4; n++) advance(w(state + 8 + n * 4));
+  for (let i = 0; i < 32; i++) {
+    const npc = w(0x021075f4 + 12 + i * 4);
+    if (valid(npc, 28) && !w(npc + 20)) advance(w(npc + 24), true);
+  }
   if (!valid(resources, 0x433c)) return;
   advance(w(resources + 0x4334));
   const active = w(resources + 0x36f8);
@@ -366,6 +370,8 @@ export function readField(
     const pos = point(at),
       halo = w(p + 16);
     const since = image ? sprites.get(c)?.get(image)?.since : undefined;
+    const action = !image && w(model + 20);
+    const start = action && valid(action, 28) ? origin(c, model, tick, w(action + 24)) : tick;
     const walking = image && w(image + 92) & 9;
     const compact = image && b(image + 149);
     actors.push({
@@ -381,9 +387,9 @@ export function readField(
       yaw: image ? w(image + 96) : w(model + 84),
       activity: {
         kind: walking && !compact ? "walk" : "idle",
-        start: since === undefined ? tick : tick - ((w(0x02114e50) - since) >>> 0),
+        start: since === undefined ? start : tick - ((w(0x02114e50) - since) >>> 0),
         speed: 0,
-        ...(image && { rate: view.getFloat32(image + 64, true) }),
+        ...(image ? { rate: view.getFloat32(image + 64, true) } : { motion: b(model + 24) }),
       },
     });
     const circle = w(placement + 92);

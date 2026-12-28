@@ -24,7 +24,7 @@ function speciesNames(rom: Rom) {
 
 function readModel(map: FieldMap, key: string, file: Uint8Array) {
   let body: Uint8Array | undefined;
-  const actions: { name: string; rate: number }[] = [];
+  const actions: { name: string; start: number; rate: number }[] = [];
   let root = "waist";
   const motions = new Map<string, Uint8Array>();
   for (const entry of unfold(file)) {
@@ -38,7 +38,12 @@ function readModel(map: FieldMap, key: string, file: Uint8Array) {
         view(data).getUint32(4, true) <= data.length
       ) {
         commands(data, (op, arg, text) => {
-          if (op === 102) actions.push({ name: text(0), rate: Math.trunc(arg(3) * 4096) });
+          if (op === 102)
+            actions.push({
+              name: text(0),
+              start: Math.trunc(arg(1) * 4096),
+              rate: Math.trunc(arg(3) * 4096),
+            });
           if (op === 113) root = text(0);
         });
       }
