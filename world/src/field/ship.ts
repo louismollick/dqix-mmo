@@ -1,17 +1,46 @@
 import { normalize, type Point, Q, sub } from "@dqix/rom/contact";
+import { advance, type Pose } from "@dqix/rom/walk";
 import type { Hero } from "../hero.ts";
-import { rotate } from "./map.ts";
+import { reduce, rotate } from "./map.ts";
 
 export function voyage(hero: Hero) {
   const { point, yaw } = hero.ship;
+  const pose: Pose = { ...point, yaw, target: yaw, speed: 0, moving: false };
   return {
     previous: point,
     distance: 0,
     pushes: 0,
-    pose: { ...point, yaw, target: yaw, speed: 0, moving: false },
+    pose,
   };
 }
 type Voyage = ReturnType<typeof voyage>;
+
+// Unlike the walking party, the bow follows the actual turn, not the
+// requested heading. Wrapping must not count as sailing across the map.
+export function steer(hero: Hero, ship: Voyage, yaw: number | null, ticks: number) {
+  const pose = advance(ship.pose, 0x106, 10 * ticks, 0xc9 * ticks, ticks, "facing");
+  pose.moving = yaw !== null;
+  if (yaw !== null) pose.target = reduce(yaw);
+  let wrap = 0;
+  if (pose.x >= 0x90000) {
+    pose.x -= 0x120000;
+    wrap |= 1;
+  } else if (pose.x < -0x90000) {
+    pose.x += 0x120000;
+    wrap |= 2;
+  }
+  if (pose.z >= 0x70000) {
+    pose.z -= 0xe0000;
+    wrap |= 4;
+  } else if (pose.z < -0x70000) {
+    pose.z += 0xe0000;
+    wrap |= 8;
+  }
+  if (wrap) ship.previous = { x: pose.x, y: pose.y, z: pose.z };
+  ship.pose = pose;
+  hero.sailTo(pose, pose.target);
+  return wrap;
+}
 
 // The ship counts a step only after three units, but subtracts one unit
 // per step. The fractional distance belongs to the running ship, while

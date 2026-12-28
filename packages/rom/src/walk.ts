@@ -541,7 +541,14 @@ export function step(
 
 // Motion uses the previous target. The next one comes from either the
 // controller or the companion's trail before field collision is resolved.
-export function advance(s: Pose, limit: number, acceleration: number, turnRate: number): Pose {
+export function advance(
+  s: Pose,
+  limit: number,
+  acceleration: number,
+  turnRate: number,
+  ticks = 2,
+  direction: "target" | "facing" = "target",
+): Pose {
   const turnBy = signed(s.target - s.yaw);
   // Zero and a full turn are the same heading. Keep the recorded
   // representation while aligned, including on an idle update.
@@ -552,8 +559,9 @@ export function advance(s: Pose, limit: number, acceleration: number, turnRate: 
         ? s.target
         : wrap(s.yaw + Math.sign(turnBy) * turnRate);
   const speed =
-    2 * Math.min(Math.max(0, s.speed), mul(limit, Q - div(Math.abs(signed(s.target - yaw)), half)));
-  const a = (Math.floor((s.target * Q) / turn) * 2 * Math.PI) / Q;
+    ticks * Math.min(Math.max(0, s.speed), mul(limit, Q - div(Math.abs(signed(s.target - yaw)), half)));
+  const heading = direction === "facing" ? yaw : s.target;
+  const a = (Math.floor((heading * Q) / turn) * 2 * Math.PI) / Q;
   const travelX = mul(Math.round(Math.sin(a) * Q), speed),
     travelZ = mul(Math.round(Math.cos(a) * Q), speed);
   let height = s.y - (s.fall ?? 0);

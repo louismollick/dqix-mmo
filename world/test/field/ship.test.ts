@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { Q } from "@dqix/rom/contact";
-import { approachShore, sailed, voyage } from "../../src/field/ship.ts";
+import { approachShore, sailed, steer, voyage } from "../../src/field/ship.ts";
 import { Hero, slotSize } from "../../src/hero.ts";
 import { field } from "../kit/items.ts";
 import { state } from "../kit/reference.ts";
@@ -82,5 +82,84 @@ test.skipIf(!process.env.DQIX_ROM || !process.env.DQIX_CARTRIDGE)(
       if (hit) landings++;
     }
     expect(landings).toBeGreaterThan(0);
+  },
+);
+
+test.skipIf(!process.env.DQIX_ROM || !process.env.DQIX_CARTRIDGE)(
+  "ship turns continue along the bow and wrap at both chart boundaries",
+  () => {
+    const { p, c } = field(),
+      v = c.view;
+    const g = c.game as typeof c.game & {
+      InitShip_020a75a0(at: number): void;
+      UpdateShip_020a75ec(at: number): void;
+      _ZNK9GameState12GetTickCountEv(state: number): number;
+    };
+    const at = 0x800000,
+      zone = 0x20fb3f0;
+    const w = (p: number) => v.getInt32(p, true),
+      put = (p: number, n: number) => v.setInt32(p, n, true),
+      h = (p: number) => v.getInt16(p, true),
+      short = (p: number, n: number) => v.setInt16(p, n, true);
+    const ticks = g._ZNK9GameState12GetTickCountEv(state);
+    short(zone, 10000);
+    g.InitShip_020a75a0(at);
+    short(at + 0xb0, 0xc9);
+    short(at + 0xb4, 0x106);
+    short(at + 0xb6, 10);
+    c.memory[at + 0xe0] = 0;
+    put(at, w(at) & ~0x180);
+    const before = p.writeQuickSave(c.memory);
+    if (!before) throw Error("Missing card");
+    const hero = Hero.read(before.subarray(slotSize));
+    let ship = voyage(hero);
+    put(at + 0x44, ship.pose.x);
+    put(at + 0x48, ship.pose.y);
+    put(at + 0x4c, ship.pose.z);
+    put(at + 0x54, ship.pose.yaw);
+    short(at + 0xae, ship.pose.target);
+    short(at + 0xb2, 0);
+    c.memory[at + 0xbe] = 0;
+    let flags = 0;
+    for (let i = 0; i < 2048; i++) {
+      const yaw = (i * 71) % 25736;
+      const pose = ship.pose;
+      // Exercise chart edges first, then sail uninterrupted on each side.
+      if (i % 512 === 0) {
+        pose.x = i % 1024 === 0 ? 0x90000 + 1024 : -0x90001 - 1024;
+        pose.z = i < 1024 ? 0x70000 + 1024 : -0x70001 - 1024;
+        put(at + 0x44, pose.x);
+        put(at + 0x4c, pose.z);
+      }
+      g.UpdateShip_020a75ec(at);
+      // Apply the world-space choice after movement, in place of camera-relative input.
+      const input = i % 90 < 69 ? yaw : null;
+      c.memory[at + 0xbe] = Number(input !== null);
+      if (input !== null) {
+        short(at + 0xae, input);
+        put(zone + 0x2780, input);
+      }
+      const wrap = steer(hero, ship, input, ticks);
+      flags |= wrap;
+      const { x, y, z, speed } = ship.pose;
+      expect([x, y, z, ship.pose.yaw, speed, wrap], String(i)).toEqual([
+        w(at + 0x44),
+        w(at + 0x48),
+        w(at + 0x4c),
+        w(at + 0x54),
+        h(at + 0xb2),
+        w(at + 0x130),
+      ]);
+      if (wrap) expect(ship.previous).toEqual({ x: w(at + 0x144), y: w(at + 0x148), z: w(at + 0x14c) });
+      if (i % 13 === 0) ship = JSON.parse(JSON.stringify(ship));
+    }
+    expect(flags).toBe(15);
+    const position = hero.position;
+    if (!position) throw Error("Missing quick position");
+    hero.setPosition({ ...ship.pose, facing: position.facing });
+    before.set(hero.seal(), slotSize);
+    const after = p.writeQuickSave(c.memory);
+    if (!after) throw Error("Missing card");
+    expect(Buffer.compare(before, after)).toBe(0);
   },
 );

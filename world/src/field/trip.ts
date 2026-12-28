@@ -28,6 +28,7 @@ import { type Monster, readSpecies } from "./monsters.ts";
 import { placements, readPeople, residents, roster } from "./people.ts";
 import { type Focus, focus, talkTarget } from "./prompts.ts";
 import type { Repel } from "./repel.ts";
+import { voyage } from "./ship.ts";
 import { graph, nearest, readPaths, type SpawnState, trackNode } from "./spawn.ts";
 import { readWalking, walking } from "./steps.ts";
 import { readTravel } from "./travel.ts";
@@ -89,6 +90,7 @@ export type Trip = {
   place: Place;
   enteredFrom: number;
   steps: ReturnType<typeof walking>;
+  ship: ReturnType<typeof voyage> | null;
   leader: Pose;
   companions: Companion[];
   doors: Doors;
@@ -133,6 +135,7 @@ export function arrive(
     // Evac remembers the last type-zero area, even across several floors.
     enteredFrom: data.list.types.get(room.id) === 0 ? room.id : (state.enteredFrom ?? 0),
     steps: state.steps ?? walking(),
+    ship: room.id === 0x2710 ? voyage(hero) : null,
     place: { id: room.id, map: room.layout.map, entry: start?.entry ?? 0, time: hero.dayTimer },
     leader,
     companions: Array.from(hero.order.slice(1), () => companion(leader)),
