@@ -6,6 +6,7 @@ import { latin1, type Rom } from "@dqix/rom/rom";
 import { type Piece, type Point, type Pose, resolve, STEP, step, stickYaw, terrain } from "@dqix/rom/walk";
 import { archive } from "../../src/field/archive.ts";
 import { collision, ledges, pieces } from "../../src/field/collision.ts";
+import { companion, walkCompanion } from "../../src/field/follow.ts";
 import { mapList, zone } from "../../src/field/map.ts";
 import { program, ready, state } from "../kit/reference.ts";
 
@@ -184,14 +185,16 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
 
 type Route = Point & { frame: number; id: number; stick: number; inputs: number[] };
 
-test.skipIf(!save || !process.env.DQIX_ROM)(
+const party = process.env.DQIX_PARTY_SAVES;
+test.skipIf(!party || !process.env.DQIX_ROM)(
   "continuous terrain walks from both recordings match MoveFieldPartyMember every update",
   () => {
-    if (!save) throw Error("Missing field save");
+    if (!party) throw Error("Missing field save");
     const p = program(),
-      c = ready(p, readFileSync(save)),
+      c = ready(p, readFileSync(join(party, "p1.sav"))),
       g = c.game as typeof c.game & {
         g_keyManager: WebAssembly.Global<"i32">;
+        ResetFollowTrail_02039d24(member: number): void;
         MoveFieldPartyMember_ov017_0218e210(index: number, collision: number): void;
       };
     for (let i = 0; i < 60; i++) c.frame({ buttons: 0 });
@@ -205,7 +208,10 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
       set = (at: number, n: number) => v.setInt32(at, n, true);
     const leader = w(state + 8 + 4 * w(state + 0x3ac)),
       resources = w(state),
-      clean = m.slice(leader, leader + 0x300);
+      follower = w(state + 20),
+      clean = m.slice(leader, leader + 0x300),
+      other = m.slice(follower, follower + 0x300);
+    expect(m[follower + 0x1c8]).toBe(h(leader + 4));
     // Compare the movement phase in isolation. No NPCs, pots, chests or prompt
     // phase on either side. Directions from the two movies are already world-relative.
     m[live + 0x476] = 0;
@@ -224,33 +230,56 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
         const geom = { ...terrain(p.rom, map, meshes), exits: [], prompts: [], ledges: offsets };
         const yaw = stickYaw(stick);
         let pose: Pose = { x, y, z, yaw, target: yaw, moving: true, speed: STEP / 2 };
-        m.set(clean, leader);
-        set(leader + 68, x);
-        set(leader + 72, y);
-        set(leader + 76, z);
-        set(leader + 84, yaw);
-        v.setInt16(leader + 174, yaw, true);
-        v.setInt16(leader + 178, STEP / 2, true);
-        m[leader + 190] = 1;
+        let member = companion({ ...pose, moving: false, speed: 0 });
+        for (const [object, body, position] of [
+          [leader, clean, pose],
+          [follower, other, member.pose],
+        ] as const) {
+          m.set(body, object);
+          set(object + 68, x);
+          set(object + 72, y);
+          set(object + 76, z);
+          set(object + 84, yaw);
+          v.setInt16(object + 174, yaw, true);
+          v.setInt16(object + 178, position.speed, true);
+          m[object + 190] = m[object + 192] = Number(position.moving);
+        }
+        g.ResetFollowTrail_02039d24(follower);
         for (const [tick, input] of inputs.entries()) {
           set(g.gInput.value + 56, stickYaw(input) + 1);
           // Enabling control on landing is deferred until the next movement phase.
           if (m[leader + 0x253]) m[leader + 0x252] = 1;
           g.MoveFieldPartyMember_ov017_0218e210(h(leader + 4), 1);
           pose = step(pose, 128, geom, [], 0, input);
-          expect(
-            [pose.x, pose.y, pose.z, pose.yaw, pose.target, pose.speed, Number(pose.moving), pose.fall ?? 0],
-            `${map} movie ${movie} from ${frame} + ${tick}`,
-          ).toEqual([
-            w(leader + 68),
-            w(leader + 72),
-            w(leader + 76),
-            w(leader + 84),
-            h(leader + 174),
-            h(leader + 178),
-            v.getUint8(leader + 190),
-            h(leader + 172),
-          ]);
+          g.MoveFieldPartyMember_ov017_0218e210(h(follower + 4), 1);
+          walkCompanion(member, pose, geom, false);
+          for (const [body, at] of [
+            [pose, leader],
+            [member.pose, follower],
+          ] as const)
+            expect(
+              [
+                body.x,
+                body.y,
+                body.z,
+                body.yaw,
+                body.target,
+                body.speed,
+                Number(body.moving),
+                body.fall ?? 0,
+              ],
+              `${map} movie ${movie} from ${frame} + ${tick} object ${h(at + 4)}`,
+            ).toEqual([
+              w(at + 68),
+              w(at + 72),
+              w(at + 76),
+              w(at + 84),
+              h(at + 174),
+              h(at + 178),
+              v.getUint8(at + 190),
+              h(at + 172),
+            ]);
+          if (tick % 67 === 0) member = JSON.parse(JSON.stringify(member));
           updates++;
         }
       }

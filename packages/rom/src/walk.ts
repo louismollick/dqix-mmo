@@ -308,6 +308,7 @@ export function resolve(
   yaw: number,
   input: number | undefined,
   startHeight = y,
+  collideWalls = true,
 ) {
   let pot: Point | undefined,
     offset = 3217;
@@ -419,7 +420,7 @@ export function resolve(
         y = Math.abs(startHeight - ground) > 40 ? ground : startHeight;
       }
     }
-    if (!walls.length) continue;
+    if (!collideWalls || !walls.length) continue;
     const hit = slide(walls, local, previous);
     if (!hit) continue;
     wall = true;
@@ -489,25 +490,56 @@ export function step(
     const n = normalize(dx, dy, dz);
     s = { ...s, x: p.x + mul(n.x, p.boss), y: p.y + mul(n.y, p.boss), z: p.z + mul(n.z, p.boss) };
   }
+  const moving = !s.fall && !(buttons & 2) && !!(buttons & 240);
+  const target = moving
+    ? wrap(camera + (stick === undefined ? buttonYaw(buttons) : stickYaw(stick)))
+    : s.target;
+  const current = approach(s, geom.prompts, moving ? target : undefined);
+  const stride = advance({ ...s, speed: current }, limit, SPEED_CHANGE, 1608);
+  stride.moving = moving;
+  stride.target = target;
+  const landed = land(s, stride, geom, actors, true);
+  if (!(buttons & 2) || landed.stopped || landed.fall) return landed;
+  return { ...landed, speed: 0, paused: true };
+}
+
+// Motion uses the previous target. The next one comes from either the
+// controller or the companion's trail before field collision is resolved.
+export function advance(s: Pose, limit: number, acceleration: number, turnRate: number): Pose {
   const turnBy = signed(s.target - s.yaw);
   // Zero and a full turn are the same heading. Keep the recorded
   // representation while aligned, including on an idle update.
   const yaw =
-    turnBy === 0 ? s.yaw : Math.abs(turnBy) < 1608 ? s.target : wrap(s.yaw + Math.sign(turnBy) * 1608);
-  const moving = !s.fall && !(buttons & 2) && !!(buttons & 240);
-  let target = moving
-    ? wrap(camera + (stick === undefined ? buttonYaw(buttons) : stickYaw(stick)))
-    : s.target;
-  const current = approach(s, geom.prompts, moving ? target : undefined);
+    turnBy === 0
+      ? s.yaw
+      : Math.abs(turnBy) < turnRate
+        ? s.target
+        : wrap(s.yaw + Math.sign(turnBy) * turnRate);
   const speed =
-    2 * Math.min(Math.max(0, current), mul(limit, Q - div(Math.abs(signed(s.target - yaw)), half)));
+    2 * Math.min(Math.max(0, s.speed), mul(limit, Q - div(Math.abs(signed(s.target - yaw)), half)));
   const a = (Math.floor((s.target * Q) / turn) * 2 * Math.PI) / Q;
   const travelX = mul(Math.round(Math.sin(a) * Q), speed),
     travelZ = mul(Math.round(Math.cos(a) * Q), speed);
   let height = s.y - (s.fall ?? 0);
   if (height < -204800) height = 204800;
+  const next = s.moving
+    ? s.speed < limit
+      ? s.speed + acceleration
+      : Math.max(s.speed - acceleration, limit)
+    : s.speed > 0
+      ? s.speed - acceleration
+      : 0;
+  return { ...s, x: s.x + travelX, y: height, z: s.z + travelZ, yaw, speed: next };
+}
+
+export function land(s: Pose, stride: Pose, geom: Terrain, actors: Blocker[], leader: boolean): Pose {
+  const { yaw, moving, y: height } = stride;
+  let target = stride.target;
+  const travelX = stride.x - s.x,
+    travelZ = stride.z - s.z;
   const moved = Math.round(Math.hypot(travelX, travelZ, height - s.y));
-  const split = moved > 819;
+  // Only the leader resolves long strides in two rounded half steps.
+  const split = leader && moved > 819;
   const delta = { x: travelX, y: height - s.y, z: travelZ };
   if (split) for (const k of ["x", "y", "z"] as const) delta[k] = Math.round(delta[k] / 2);
   const mid = { x: s.x + delta.x, y: s.y + delta.y, z: s.z + delta.z };
@@ -519,6 +551,7 @@ export function step(
     yaw,
     moving ? target : undefined,
     height,
+    leader,
   );
   if (split && out) {
     const end = { x: out.x + delta.x, y: out.y + delta.y, z: out.z + delta.z };
@@ -559,24 +592,15 @@ export function step(
     z = s.z + mul(unit.z, moved);
   }
   if (out.drop)
-    return { x, y, z, yaw, target, moving: false, speed: 0, fall: Math.min(Q, (s.fall ?? 0) + 81) };
-  if (buttons & 2) return { x, y, z, yaw, target, moving: false, speed: 0, paused: true };
-  return {
-    x,
-    y,
-    z,
-    yaw,
-    target,
-    moving,
-    speed: mul(
-      out.drag,
-      s.moving
-        ? current < limit
-          ? current + SPEED_CHANGE
-          : Math.max(current - SPEED_CHANGE, limit)
-        : current > 0
-          ? current - SPEED_CHANGE
-          : 0,
-    ),
-  };
+    return {
+      x,
+      y,
+      z,
+      yaw,
+      target,
+      moving: false,
+      speed: leader ? 0 : stride.speed,
+      fall: Math.min(Q, (s.fall ?? 0) + 81),
+    };
+  return { x, y, z, yaw, target, moving, speed: mul(out.drag, stride.speed) };
 }

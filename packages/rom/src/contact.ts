@@ -29,7 +29,7 @@ export function angle(dx: number, dz: number) {
   const ratio = (div(Math.min(ax, az), Math.max(ax, az)) >> 5) / 128;
   const acute = Math.round(Q * Math.atan(ratio));
   const a = ax > az ? 6434 - acute : acute;
-  return (x < 0 ? -1 : 1) * (z < 0 ? 12868 - a : a);
+  return ((x < 0 ? -1 : 1) * (z < 0 ? 12868 - a : a)) | 0;
 }
 
 // Intersect a directed segment with a one-sided triangle. A plane hit

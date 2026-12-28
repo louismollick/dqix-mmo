@@ -1,5 +1,5 @@
 import { angle, type Point } from "@dqix/rom/contact";
-import type { Pose } from "@dqix/rom/walk";
+import { advance, land, type Pose, type Terrain } from "@dqix/rom/walk";
 import { reduce } from "./map.ts";
 
 type Footprint = Pick<Point, "x" | "z">;
@@ -37,4 +37,11 @@ export function follow(member: Companion, ahead: Pose, deadPair: boolean, busy =
   if (falling) pose.target = pose.yaw = ahead.yaw;
   else pose.target = reduce(angle(target.x - pose.x, target.z - pose.z));
   if (distance(target, pose) <= 2048 && left) member.next = (member.next + 1) % 16;
+}
+
+export function walkCompanion(member: Companion, ahead: Pose, ground: Terrain, deadPair: boolean) {
+  const before = member.pose;
+  member.pose = advance(before, member.limit, 204, 3216);
+  follow(member, ahead, deadPair, false, !!before.fall);
+  member.pose = land(before, member.pose, ground, [], false);
 }
