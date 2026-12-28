@@ -148,6 +148,9 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
   const active = new DataView(recordsBytes.buffer, recordsBytes.byteOffset + 4, 128);
   const selected = action.type === "give" ? pick(hero, action.item) : null;
   const npc = action.type === "talk" ? action.npc : scene.type === "dialogue" ? scene.npc : -1;
+  // FindTalkTargetNPC supplies the key of the area the player is standing
+  // in. Both the trigger conditions and the fallback line receive it.
+  const talkKey = action.type === "talk" ? (data.field?.message ?? 0) : 0;
   const quests = offers(data.quests, hero);
   const context: FieldContext = {
     ...data.field,
@@ -155,7 +158,7 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
     target: action.type === "battleResult" ? (action.result.script ?? 0) : 0,
     event: action.type === "finish" ? action.event : 0,
     map: hero.map,
-    message: scene.type === "dialogue" ? scene.key : 0,
+    message: scene.type === "dialogue" ? scene.key : talkKey,
     choice: scene.type === "dialogue" && (scene.answer === "decline" || scene.answer === "no") ? 1 : 0,
     item: selected?.id ?? 0,
     month: now.month,
@@ -803,7 +806,7 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
         hero.setPosition({ ...p, facing: face(x - p.x, z - p.z) });
       }
       refreshQuests(hero, quests, context, npc);
-      if (!trigger(0)) message(npc, 0);
+      if (!trigger(0)) message(npc, talkKey);
       break;
     case "wait": {
       if (scene.type !== "dialogue" || scene.cursor.prompt !== "time") throw Error("No timed wait");

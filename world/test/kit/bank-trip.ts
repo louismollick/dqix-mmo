@@ -37,19 +37,9 @@ function visit(card: Uint8Array, choice: "deposit" | "withdraw" | "leave" | "can
   const before = c.portable(null);
   assert(before);
   const h = Hero.read(before.subarray(slotSize));
-  // Send the bank dialogue key directly. The field encounter that chooses
-  // this speaker is separate from the native counter task.
-  story.rows = [
-    {
-      row: 1,
-      map: h.map,
-      min: 0,
-      max: 999999,
-      kind: 0,
-      conditions: [],
-      actions: [{ code: 118, value: npc, extra: [80 << 16] }],
-    },
-  ];
+  // Supply the field's talk-area key. Run the full trigger list before
+  // the fallback line and let its tag choose the native counter.
+  story.field = { message: 80 };
   const { scene } = act(h, story, { type: "field" }, { type: "talk", npc }, now);
   assert(scene.type === "service" && scene.name === "bank" && scene.counter);
   const tags = 0x810000,

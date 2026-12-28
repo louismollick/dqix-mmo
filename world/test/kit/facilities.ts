@@ -41,11 +41,21 @@ const now = { year: 2009, month: 1, day: 1, hour: 0, minute: 0 };
 const leader = c.view.getUint32(g._ZN9GameState20GetGameObjectByIndexEi(state, 0) + 0x130, true);
 assert(leader);
 function talk(npc: number, key: number, mode?: number) {
-  const action =
+  data.field = { ...data.field, message: key };
+  data.rows =
     mode === undefined
-      ? { code: 118, value: npc, extra: [key << 16] }
-      : { code: 145, value: mode, extra: [] };
-  data.rows = [{ row: 1, map: h.map, min: 0, max: 999999, kind: 0, conditions: [], actions: [action] }];
+      ? []
+      : [
+          {
+            row: 1,
+            map: h.map,
+            min: 0,
+            max: 999999,
+            kind: 0,
+            conditions: [],
+            actions: [{ code: 145, value: mode, extra: [] }],
+          },
+        ];
   return act(h, data, { type: "field" }, { type: "talk", npc }, now);
 }
 const seen = new Set<number>();
@@ -79,7 +89,7 @@ for (const name of p.rom.paths.keys()) {
         if (!n) continue;
         lines++;
         // Select against the entire dialogue, including any higher-priority
-        // quest, night and wireless rows. The story trigger supplies the key.
+        // quest, night and wireless rows. The field supplies the talk-area key.
         const hp = op >= 5 ? 0 : 1;
         c.view.setInt32(leader + 4, hp, true);
         h.party(h.order.indexOf(0)).setStat("hp", hp);
