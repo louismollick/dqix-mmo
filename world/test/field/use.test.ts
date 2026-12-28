@@ -154,8 +154,30 @@ test.skipIf(!cartridge || !process.env.DQIX_ROM)(
     for (const d of data.travel.destinations) g.SetFlag_0206df6c(flags, flags + 0x8c, 0x200 + d.id, 1);
     const choiceItem = { kind: "nativeItem", from: { member: "bag", item: 0x5603 } } as const;
     const choiceSpell = { kind: "nativeSpell", member: 0, action: 0xca } as const;
-    for (const mode of [0, 1, 2]) {
-      const id = [...data.list.authored.values()].find((id) => data.list.teleport.get(id) === mode);
+    // The spell diverts before even building a destination list.
+    {
+      const c = baseline.copy(),
+        game = c.game as typeof g,
+        v = c.view;
+      c.memory[state + 0x63dc] = 1;
+      const start = card(c),
+        hero = Hero.read(start.subarray(slotSize));
+      const trip = arrive(hero, data, area(data, hero.map), initial());
+      const result = usePlace(hero, field, data, trip, choiceSpell, 0);
+      c.memory[source + 0x1c20] = 0;
+      v.setInt32(source + 0x1bb8, 0x11, true);
+      v.setUint16(source + 0x1c26, choiceSpell.action, true);
+      game.UseFieldAction_ov002_02157d40(source);
+      const event = result[0];
+      if (event?.kind !== "travel") throw Error("Expected temple");
+      expect(event.arrival.map).toBe(v.getUint16(state + 0x3f8, true));
+      start.set(hero.seal(), slotSize);
+      expect(Buffer.compare(start, card(c))).toBe(0);
+    }
+    for (const mode of [0, 1, 2, "locked"] as const) {
+      const id = [...data.list.authored.values()].find(
+        (id) => data.list.teleport.get(id) === (mode === "locked" ? 2 : mode),
+      );
       if (id === undefined) throw Error("Missing Zoom mode");
       const room = area(data, id);
       for (const choice of [choiceSpell, choiceItem])
@@ -164,7 +186,7 @@ test.skipIf(!cartridge || !process.env.DQIX_ROM)(
             v = c.view,
             game = c.game as typeof g;
           game.SetFlag_0206df6c(flags, flags + 0x8c, 0x2b, ship);
-          game.SetFlag_0206df6c(flags, flags + 0x8c, 0x113a, 0);
+          game.SetFlag_0206df6c(flags, flags + 0x8c, 0x113a, Number(mode === "locked"));
           v.setUint16(zone, id, true);
           v.setUint16(zone + 4, data.list.groups.get(id) ?? 0, true);
           v.setInt32(zone + 8, game.func_02099950(state + 0x468, id), true);
@@ -185,7 +207,7 @@ test.skipIf(!cartridge || !process.env.DQIX_ROM)(
           v.setUint32(0x02114e30, 1, true);
           game.UpdateTeleportDestinationListWindow_ov002_02165b44(source);
           expect(v.getInt32(source + 0x1bbc, true)).toBe(
-            mode ? 0x2b : choice.kind === "nativeItem" ? 5 : 0x11,
+            mode === 1 || mode === 2 ? 0x2b : choice.kind === "nativeItem" ? 5 : 0x11,
           );
           expect(page()).toBe(0x26);
           const hero = Hero.read(start.subarray(slotSize)),
