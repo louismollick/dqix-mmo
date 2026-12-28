@@ -1,5 +1,9 @@
 import { add, atan2, div, mul, normalize, type Point, Q, scale, sub } from "@dqix/rom/contact";
+import { readProgram } from "@dqix/rom/program";
+import { latin1, type Rom, view } from "@dqix/rom/rom";
+import { unfold } from "@dqix/rom/unfold";
 import type { Pose } from "@dqix/rom/walk";
+import { commands } from "./archive.ts";
 import { contains, reduce, rotate, type Zone } from "./map.ts";
 
 const unit = (yaw: number) => {
@@ -95,4 +99,56 @@ export function walkOff(from: Point, target: Point, speed: number) {
   const distance = Math.round(Math.hypot(delta.x, delta.y, delta.z));
   if (distance < speed) return { done: true, point: { x: target.x, y: target.y, z: target.z } };
   return { done: false, point: add(from, scale(delta, div(speed, distance))) };
+}
+
+type Clip = { duration: number; rate: number };
+export function ladderClips(rom: Rom, modules = readProgram(rom)) {
+  // All Hero models share the ladder timing. Read one field animation
+  // package and look up its clips using the names used by the action.
+  const parts = unfold(rom.file("data/pack_lv5/chara_pc.gp2"))[65]?.();
+  const config = parts?.[4];
+  const main = modules.find((m) => m.name === "main");
+  if (!parts || !config || !main) throw Error("Missing Hero animation package");
+  const clip = (address: number): Clip => {
+    const at = address - main.base;
+    const name = latin1(main.bytes.subarray(at, main.bytes.indexOf(0, at)));
+    // Animation3D takes the rate from BCFG, but the duration from
+    // the joint clip. The configured interval can include an extra frame.
+    for (const part of parts) {
+      if (latin1(part.subarray(0, 4)) !== "BCA0") continue;
+      const v = view(part),
+        block = v.getUint32(16, true),
+        dict = block + 8;
+      const entry = dict + v.getUint16(dict + 6, true);
+      const key = entry + v.getUint16(entry + 2, true);
+      if (latin1(part.subarray(key, part.indexOf(0, key))) !== name) continue;
+      const anim = block + v.getUint32(entry + 4, true);
+      for (const row of commands(config))
+        if (row.op === 102 && row.text(0) === name)
+          return { duration: (v.getUint16(anim + 4, true) - 1) * Q, rate: row.fixed(3) };
+    }
+    throw Error("Missing ladder animation");
+  };
+  return { mount: clip(0x20efb44), over: clip(0x20efb5a) };
+}
+
+// The first update displays the initial pose. A preceding blend, if
+// any, consumes whole updates before the clip's own clock starts.
+export function clipClock(blend = 0) {
+  return { blend, time: -1 };
+}
+export function advanceClip(clock: ReturnType<typeof clipClock>, clip: Clip, ms: number, fast: boolean) {
+  const delta = Math.trunc(Math.fround(ms / 17) * Q);
+  const step = () => {
+    if (clock.blend > 0) clock.blend = Math.max(0, clock.blend - ms);
+    else if (clock.time < 0) clock.time = 0;
+    else clock.time = Math.min(clip.duration, clock.time + mul(clip.rate, delta));
+  };
+  step();
+  const progress = div(Math.max(0, clock.time), clip.duration);
+  if (fast) {
+    step();
+    step();
+  }
+  return { progress, stopped: clock.time === clip.duration };
 }
