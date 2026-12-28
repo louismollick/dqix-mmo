@@ -199,9 +199,9 @@ trial(
             if (ref.file === map) handles.add(id);
             if (ref.file === enemy.file) enemies.add(id);
           });
+          if (enemies.has(record.model) || handles.has(record.model)) configs.push(original.slice(at, i));
           if (enemies.has(record.model)) idle.push(record.joints.clips.map((clip) => clip.time));
           if (handles.has(record.model)) {
-            configs.push(original.slice(at, at + 38));
             times.push(timing(record));
           }
         }
@@ -221,7 +221,11 @@ trial(
             Array.from(drawing.models.values(), ({ record }) => record.joints.clips.map((clip) => clip.time)),
           ),
       ).toEqual(idle);
-      expect(layers.map((x) => x.drawing.drawing.slice(0, 38))).toEqual(configs);
+      expect(
+        local.flatMap(({ drawing }) =>
+          Array.from(drawing.models.keys(), (at) => drawing.drawing.slice(0, at)),
+        ),
+      ).toEqual(configs);
       expect(layers.flatMap((x) => Array.from(x.drawing.models.values(), (m) => timing(m.record)))).toEqual(
         times,
       );

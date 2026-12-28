@@ -79,8 +79,9 @@ function draw(
   camera: number[],
   pose: Pose,
   light: Lighting,
-  stage?: { first: boolean },
+  pass: "actor" | "effect" | { first: boolean },
 ): DisplayGhost {
+  const stage = typeof pass === "object" ? pass : undefined;
   const { body, clips } = kit;
   const { x, z, angle, scale, age, animation } = pose;
   const clip = clips.get(animation) ?? clips.get("stand") ?? clips.values().next().value;
@@ -100,6 +101,7 @@ function draw(
       }
       const model = display.models.get(i);
       if (model) model.record.materials.diffuse = light.diffuse;
+      if (command === 0x113) words[i + 1] = 0;
       if (command === 0xc19) words.set([fixed(x), pose.y ?? 0, fixed(z)], i + 10);
       if (command === 0x31b && words[i - 13] === 0xc19)
         words.set(
@@ -140,7 +142,8 @@ function draw(
     size,
     size,
   ];
-  if (!stage) words.push(0x113, 1);
+  // The map and combatants save different root matrices for their joints.
+  if (pass !== "effect") words.push(0x113, stage ? 1 : 0);
   const at = words.length;
   words.push(MODEL, 0x150, 1);
   const resources = new Map<number, Uint8Array>([[1, body.model]]);
@@ -372,6 +375,7 @@ export class BattleScene {
           cameraWords,
           { ...point, y: 0xcc, angle, animation, age: elapsed, scale: 0x10a / 4096, ...idle },
           light,
+          "actor",
         ),
       });
     }
@@ -391,6 +395,7 @@ export class BattleScene {
               age: age - cue.at,
             },
             light,
+            "effect",
           ),
         });
     }
