@@ -81,6 +81,18 @@ if (dir) {
       }
     }
   });
+  test("a leader command flag reaches companions and stays out of other guest groups", () => {
+    for (const name of ["fin2", "guest"]) {
+      const { b } = begin(name);
+      const z = arena(lib, b.party, b.encounter, p.attach);
+      // ProcessCombatTurn distributes bit zero to the initiating member's group.
+      z.mem[object(0) + 0x304] = 1;
+      z.turn(b.party.members.map(({ id }) => ({ kind: "defend", member: id })));
+      expect(b.party.members.map((_, i) => z.mem.readUInt8(object(i) + 0x304) & 1)).toEqual(
+        name === "fin2" ? [1, 1, 1, 1] : [1, 0, 0, 0],
+      );
+    }
+  });
   test("nonzero actor, group, kill and reward fields survive a JSON wait byte for byte", () => {
     const { b } = begin("guard");
     const z = arena(lib, b.party, b.encounter, p.attach);

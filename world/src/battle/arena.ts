@@ -245,7 +245,8 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     init(obj + 0x300, 12);
     setBit(S + 0x34, m.id);
     w(G + 8 + m.id * 4, obj);
-    h(obj, p.wallets.length === 1 && m.id !== 0 ? 0x1180 : 0x180);
+    // Leader groups use the party bit (0x800) as well as the combatant bit.
+    h(obj, p.wallets.length === 1 && m.id !== 0 ? 0x1980 : 0x980);
     bytes(obj + 0x2d0, [0]);
     h(obj + 4, m.id);
     w(obj + 0x134, t + 0x3c);
