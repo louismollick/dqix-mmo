@@ -368,8 +368,8 @@ else {
     const environments = new Set<number>();
     let steps = 0;
     for (const seed of [44, 131, 480, 3104, 6391]) {
-      const h = fresh();
-      let down = true;
+      let h = fresh(),
+        down = true;
       environments.add(lib.regular(seed, 2).environment);
       let arrival: ReturnType<typeof stairs> = start(h, { kind: "regular", quality: 2, seed });
       const compare = deep || seed === 44;
@@ -418,7 +418,10 @@ else {
               }
               pose = moved.pose;
               steps++;
-              if (!compare && steps % 60 === 0) pose = restore(pose);
+              if (!compare && steps % 60 === 0) {
+                h = Hero.read(h.seal());
+                pose = restore(pose);
+              }
               if (moved.exit === (down ? "down" : "up")) {
                 touched = true;
                 break;
