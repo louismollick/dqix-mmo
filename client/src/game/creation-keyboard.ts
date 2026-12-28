@@ -1,6 +1,7 @@
+import { kerning } from "@dqix/rom/glyph";
 import { latin1, type Rom, view } from "@dqix/rom/rom";
 
-export function keyboard(rom: Rom, font: readonly { code: string }[]) {
+export function keyboard(rom: Rom, font: readonly { code: string; width: number }[]) {
   const bytes = rom.file("data/bin/keyboard_cm.bin"),
     d = view(bytes);
   const word = (at: number) => d.getInt32(at, true);
@@ -46,6 +47,23 @@ export function keyboard(rom: Rom, font: readonly { code: string }[]) {
     );
     return { layout, rows };
   });
-  return { keys, keyboards };
+  const kern = kerning(rom.file("data/pack_lv5/fi_s7.bin"));
+  const spacing = (ids: number[], i: number) => kern.get((ids[i - 1] ?? 255) + 256 * (ids[i] ?? 0)) ?? 0;
+  function advance(id: number) {
+    const glyph = font[id];
+    if (!glyph) throw Error("Missing name glyph");
+    return glyph.width + 1;
+  }
+  function width(ids: number[]) {
+    return ids.reduce((n, id, i) => n + spacing(ids, i) + advance(id), -1);
+  }
+  function type(name: number[], id: number) {
+    const next = [...name.slice(0, 7), id];
+    // Before the last slot the original checks the new glyph separately.
+    // The eighth slot measures the entire name, including the last pair.
+    const size = next.length === 8 ? width(next) : width(name) + advance(id);
+    return size < 48 ? next : undefined;
+  }
+  return { keys, keyboards, spacing, width, type };
 }
 export type Key = ReturnType<typeof keyboard>["keys"][number];

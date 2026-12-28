@@ -82,32 +82,11 @@ export class Creation {
       return {
         x: view.getInt16(key, true),
         y: view.getInt16(key + 2, true),
-        width: view.getUint16(0x0217f3b2 + 4 * view.getUint8(key + 14), true),
         layout: view.getUint8(key + 12),
         action: view.getUint8(key + 13),
         glyph: glyph(key + 4),
         upper: glyph(key + 8),
       };
-    });
-  }
-  // The keyboard has a separate cursor grid for each layout. Use indices
-  // into the same list of keys that touch input uses.
-  keyboards() {
-    const list = this.word(this.keyboard + 4);
-    const { view } = this.c;
-    const ids = new Map<number, number>();
-    for (let i = 0; i < view.getUint16(list + 6, true); i++)
-      ids.set(view.getInt16(this.word(list) + 20 * i + 16, true), i);
-    return Array.from({ length: view.getUint16(list + 14, true) }, (_, i) => {
-      const grid = this.word(list + 8) + 8 * i;
-      const cols = view.getUint8(grid + 1);
-      const rows = Array.from({ length: view.getUint8(grid + 2) }, (_, y) =>
-        Array.from({ length: cols }, (_, x) => {
-          const id = view.getInt16(this.word(grid + 4) + 2 * (y * cols + x), true);
-          return id < 0 ? id : (ids.get(id) ?? -1);
-        }),
-      );
-      return { layout: view.getUint8(grid), rows };
     });
   }
   async press(buttons: number, frames: number, touch?: { x: number; y: number }) {

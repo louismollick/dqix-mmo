@@ -43,7 +43,7 @@ function background(
   const bg = chip.backgrounds;
   const layer = chip === memory.main ? 0x8000 : 0x10000;
   tiles(bg, sheet, block(files, base).subarray(16));
-  tiles(bg, sheet + "/selection", block(files, highlight).subarray(16), layer);
+  tiles(bg, `${sheet}/selection`, block(files, highlight).subarray(16), layer);
   memory.palettes.bytes.set(block(files, palette).subarray(12), chip.half);
   function paint(index: number, x = 0, y = 0, upper = false, start = 0, rows?: number) {
     const data = view(block(files, index));
@@ -100,11 +100,13 @@ type Page = {
 };
 export class CreationPage {
   readonly text;
+  readonly answerX;
   readonly #files = new Map<string, Uint8Array[]>();
   constructor(
     private rom: Rom,
     private language: number,
   ) {
+    this.answerX = [224, 222, 218, 229, 229][language - 1] ?? 224;
     this.text = strings(member(rom, "data/bin/menu/str_cm.gp2", [2, 1, 3, 0, 4], language));
   }
   private files(path: string, order: number[] = []) {
@@ -179,7 +181,7 @@ export class CreationPage {
         bottom[0x2a] = 8;
         bg.paint(7, 0, 14, true);
         bg.paint(8, 24, 9, true);
-        button(2, [208, 206, 202, 213, 213][this.language - 1] ?? 208, no ? 93 : 77);
+        button(2, this.answerX - 16, no ? 93 : 77);
       } else bg.tint(key.x / 8, key.y / 8, key.width / 8, 2, 0);
     }
     if (confirm) return;

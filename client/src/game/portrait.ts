@@ -67,65 +67,15 @@ export function portrait(
     if (!data) return;
     const c = Math.round(4096 * Math.cos(angle)),
       s = Math.round(4096 * Math.sin(angle));
-    words.push(
-      MODEL_CONFIG,
-      11584,
-      0,
-      0,
-      0,
-      0,
-      15444,
-      0,
-      0,
-      0,
-      0,
-      -4117,
-      -4096,
-      0,
-      0,
-      -8213,
-      0,
-      4096,
-      0,
-      0,
-      0,
-      4096,
-      0,
-      0,
-      0,
-      4096,
-      -eye[0],
-      -eye[1],
-      -eye[2],
-      0x2d8b62d8,
-      0x40000200,
-      0x800001ff,
-      0xc0080000,
-      0x7fff,
-      0x4000001f,
-      0x800003e0,
-      0xc0007c00,
-      0xbfff0000,
-      0xc19,
-      c,
-      0,
-      -s,
-      0,
-      4096,
-      0,
-      s,
-      0,
-      c,
-      0,
-      0,
-      0,
-      0x31b,
-      width,
-      height,
-      width,
-      0x113,
-      1,
-    );
+    words.push(MODEL_CONFIG);
+    // Perspective, then the view transform. All matrix entries use 12 fractional bits.
+    words.push(11584, 0, 0, 0, 0, 15444, 0, 0, 0, 0, -4117, -4096, 0, 0, -8213, 0);
+    words.push(4096, 0, 0, 0, 4096, 0, 0, 0, 4096, -eye[0], -eye[1], -eye[2]);
+    // Directions and colours for the four lights, then the full viewport.
+    words.push(0x2d8b62d8, 0x40000200, 0x800001ff, 0xc0080000);
+    words.push(0x7fff, 0x4000001f, 0x800003e0, 0xc0007c00, 0xbfff0000);
+    words.push(0xc19, c, 0, -s, 0, 4096, 0, s, 0, c, 0, 0, 0);
+    words.push(0x31b, width, height, width, 0x113, 1);
     draw(data, true);
   }
   function attach(bone: string) {

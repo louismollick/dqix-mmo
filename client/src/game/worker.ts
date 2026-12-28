@@ -306,6 +306,7 @@ class Game {
           event,
           rom,
           font,
+          speech,
           this.#renderer,
           cue,
           (action) => {

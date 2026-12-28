@@ -1,7 +1,3 @@
-import { lookOf, slots } from "./appearance.ts";
-
-export { slots } from "./appearance.ts";
-
 import { view as dataView } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
 import type {
@@ -14,11 +10,13 @@ import type {
   Use,
 } from "@dqix/wire/menu";
 import { slots as categories, isTrade, lineupRows as rows, tactics } from "@dqix/wire/menu";
+import { lookOf, slots } from "./appearance.ts";
 import { discoveries } from "./item-sources.ts";
 import { attributes, preview } from "./menu-attributes.ts";
 import { merchant, trade } from "./merchant.ts";
 
 export type { Menu, MenuAction, MenuRefusal, Slot } from "@dqix/wire/menu";
+export { slots } from "./appearance.ts";
 
 import { BUTTONS, type Console } from "./console.ts";
 import { heroSlot, readVitals } from "./vitals.ts";

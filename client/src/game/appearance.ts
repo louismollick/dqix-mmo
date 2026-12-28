@@ -153,12 +153,12 @@ export class Appearances {
     };
     const part = (piece: ReturnType<typeof item>, suffix = "") => {
       const { kind, number } = piece;
-      const key = "d_" + kind + digits(number, 3);
-      const file = this.#archive(key + suffix + ".nsbmd");
+      const key = `d_${kind}${digits(number, 3)}`;
+      const file = this.#archive(`${key + suffix}.nsbmd`);
       if (!file) return;
       const hair = kind === "h";
-      const colour = hair ? "d_h" + digits(number + hairColour, 3) + "a" : key;
-      const source = hair ? this.#archive(colour + ".nsbtx") : file;
+      const colour = hair ? `d_h${digits(number + hairColour, 3)}a` : key;
+      const source = hair ? this.#archive(`${colour}.nsbtx`) : file;
       if (!source) throw Error("Missing outfit texture file");
       const tex = source.subarray(view(source).getUint32(hair ? 16 : 20, true));
       const d = view(tex);
@@ -189,7 +189,7 @@ export class Appearances {
     const torso = part(body);
     if (!torso) throw Error("Missing body");
     const motion = this.#archive(
-      "md" + digits(body.motion, 2) + digits(weapon?.motion ?? 0, 2) + (gender ? "w" : "m") + ".nsbca",
+      `md${digits(body.motion, 2)}${digits(weapon?.motion ?? 0, 2)}${gender ? "w" : "m"}.nsbca`,
     );
     if (!motion) throw Error("Missing outfit motion");
     const cut = hairCut(helmet?.number, look);

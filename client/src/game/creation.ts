@@ -1,7 +1,4 @@
-import { kerning } from "@dqix/rom/glyph";
-import { latin1, type Rom, view } from "@dqix/rom/rom";
-import { unfold } from "@dqix/rom/unfold";
-
+import type { Rom } from "@dqix/rom/rom";
 import {
   type Appearance,
   type CreateHero,
@@ -45,19 +42,18 @@ export class Creator {
   #last = performance.now();
   #repeat = 0;
   #pending = false;
-
   #model: ReturnType<typeof preview> | undefined;
-  readonly #kern;
   readonly #appearances;
   readonly #page;
   readonly #labels;
+  readonly #answers;
   readonly #keyboard;
   readonly #drafts;
   constructor(
     private sheet: CreationScreen,
-
-    private rom: Rom,
+    rom: Rom,
     private font: GameFont,
+    speech: GameFont,
     private renderer: Renderer,
     private cue: (offset: number) => void,
     private send: (action: CreateHero) => void,
@@ -66,8 +62,11 @@ export class Creator {
     this.#appearances = new Appearances(rom);
     this.#page = new CreationPage(rom, sheet.language);
     this.#labels = new Panel(rom, font);
+    // The question is printed on the background. The choices use the message font.
+    const answers = new Panel(rom, speech, 1);
+    for (const i of [0, 1]) answers.text(this.#page.answerX, 80 + 16 * i, this.#page.text(18010 + i));
+    this.#answers = answers.picture.letters.map((l) => ({ ...l, place: 3 }));
     this.#keyboard = keyboard(rom, font.glyphs);
-    this.#kern = kerning(rom.file("data/pack_lv5/fi_s7.bin"));
     this.#drafts = sheet.defaults.map((p) => ({
       choice: { ...p.initial },
       name: [] as number[],
@@ -233,21 +232,9 @@ export class Creator {
 
   // Select chooses from the localized name list for this gender.
   private randomName() {
-    const data = item(
-      unfold(this.rom.file("data/bin/menu/str_cm.gp2")),
-      [2, 1, 3, 0, 4][this.sheet.language - 1] ?? 2,
-    )()[0];
-    if (!data) return;
-    const table = view(data);
-    const count = table.getUint32(0, true) & 4095;
     const base = 20000 + 1000 * this.#gender;
-    const names: number[] = [];
-    for (let i = 0; i < count; i++) {
-      const id = table.getUint32(4 + 8 * i, true);
-      if (id >= base && id < base + 1000) names.push(4 + count * 8 + table.getUint32(8 + 8 * i, true));
-    }
-    const start = item(names, Math.floor(Math.random() * names.length));
-    const text = latin1(data.subarray(start, data.indexOf(0, start)));
+    const names = Array.from({ length: 1000 }, (_, i) => this.#page.text(base + i)).filter(Boolean);
+    const text = item(names, Math.floor(Math.random() * names.length));
     this.draft.name = (text.match(/<[^>]+>|./g) ?? []).map((code) =>
       this.font.glyphs.findIndex((g) => g.code === code),
     );
@@ -281,12 +268,8 @@ export class Creator {
       case 0: {
         const glyph = (this.#layout === 2) !== this.#shift && key.upper >= 0 ? key.upper : key.glyph;
         if (glyph < 0) return;
-        const next = [...name.slice(0, 7), glyph];
-        // The game checks the width of the existing string plus the
-        // new glyph, except for the last slot where it measures all eight.
-        const width =
-          next.length === 8 ? this.width(next) : this.width(name) + item(this.font.glyphs, glyph).width + 1;
-        if (width < 48) {
+        const next = this.#keyboard.type(name, glyph);
+        if (next) {
           this.draft.name = next;
           this.#shift = false;
           if (next.length === 8) this.#key = this.keys.find((k) => k.action === 6) ?? key;
@@ -295,16 +278,9 @@ export class Creator {
     }
   }
 
-  private width(ids: number[]) {
-    return ids.reduce(
-      (n, id, i) =>
-        n + item(this.font.glyphs, id).width + 1 + (this.#kern.get((ids[i - 1] ?? 255) + 256 * id) ?? 0),
-      -1,
-    );
-  }
   private letters(sample: ShownLetter, ids: number[], left: number) {
     return ids.flatMap((glyph, i) => {
-      left += this.#kern.get((ids[i - 1] ?? 255) + 256 * glyph) ?? 0;
+      left += this.#keyboard.spacing(ids, i);
       const shape = this.font.glyphs[glyph];
       if (!shape) return [];
       const x = left + shape.left;
@@ -359,17 +335,18 @@ export class Creator {
     main.letters = main.letters.filter((l) => l.place !== 4);
     main.letters.push(...labels.picture.letters.map((l) => ({ ...l, place: 4 })));
     if (this.draft.furthest === 7)
-      main.letters.push(...this.letters(sample, name, right - 1 - this.width(name)));
+      main.letters.push(...this.letters(sample, name, right - 1 - this.#keyboard.width(name)));
     if (this.#step >= 7) {
       const placeholder = this.font.glyphs.findIndex((g) => g.code === "*");
       const ids = [...name, ...Array<number>(8 - name.length).fill(placeholder)];
       second.version++;
       second.letters = second.letters.filter((l) => l.place !== 3);
+      if (this.#step === 8) second.letters.push(...this.#answers);
       second.letters.push(
         ...this.letters(
           { ...sample, place: 3, y: 34, shown: this.#step === 8 ? 0x1e1e1e : sample.shown },
           ids,
-          Math.round(128 - this.width(ids) / 2),
+          Math.round(128 - this.#keyboard.width(ids) / 2),
         ),
       );
     }
