@@ -23,7 +23,6 @@ export type FieldContext = {
   gesture?: number;
   gestures?: number[];
   areas?: [number, number, number, number][];
-  profile?: number;
   gearMarks?: number;
   styles?: number[];
   zoneFloor?: number;
@@ -227,7 +226,7 @@ export function condition(hero: Hero, c: FieldContext, cmd: Command): number {
     case 42:
       return yes(leader.vocation === v);
     case 43:
-      return yes(required(c.profile) === v);
+      return yes(hero.title === v);
     case 44:
       // Also used by quest prerequisites, independently of zone triggers.
       return yes(hero.order.some((_, i) => alive(i) && required(hero.party(i).skillPoints[v]) >= x));

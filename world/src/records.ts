@@ -1,3 +1,5 @@
+import { rows } from "./tables.ts";
+
 export function required<T>(value: T | undefined): T {
   if (value === undefined) throw Error("Missing script operand");
   return value;
@@ -5,16 +7,11 @@ export function required<T>(value: T | undefined): T {
 
 // Packed Script records. String operands are offsets from the end of the record area.
 export function* records(file: DataView) {
-  let at = 16;
-  for (let row = 1; row <= file.getUint32(0, true); row++) {
-    const op = file.getUint16(at, true),
-      n = file.getUint8(at + 2);
-    at += (3 + Math.ceil(n / 4) + 3) & ~3;
-    const args = Array.from({ length: n }, (_, i) => file.getInt32(at + i * 4, true));
-    at += 4 * n;
-    if (at > file.getUint32(4, true)) throw Error("Truncated script");
-    yield { row, op, args };
-  }
+  const end = file.getUint32(4, true);
+  if (end > file.byteLength) throw Error("Truncated script");
+  let row = 0;
+  for (const { op, args } of rows(new Uint8Array(file.buffer, file.byteOffset, end)))
+    yield { row: ++row, op, args };
 }
 
 // Number of extra words consumed by ParseConditionsAndActions, before expansion.

@@ -3,12 +3,17 @@ import { readFileSync } from "node:fs";
 import { Rom, view } from "@dqix/rom/rom";
 import { credit, type QuestBattle } from "../src/battle/quests.ts";
 import type { Round } from "../src/battle/record.ts";
+import { award, chooseTitle, earned, readAccolades } from "../src/collection.ts";
 import type { Choice } from "../src/dialogue.ts";
 import { leaveEvent, startEvent, updateEvent } from "../src/event.ts";
 import { Hero, slotSize } from "../src/hero.ts";
-import { readItems } from "../src/items.ts";
+import { inventory } from "../src/inventory.ts";
+import { giveItem, readItems } from "../src/items.ts";
+import * as vm from "../src/script.ts";
 import { battleQuests } from "../src/script.ts";
+import { readSelection, selectAccolades } from "../src/selection.ts";
 import { animationTicks } from "../src/stage.ts";
+import { readHeroRules } from "../src/stats.ts";
 import { type Action, act, type Scene, type StoryData, triggers } from "../src/story.ts";
 
 const dir = process.env.DQIX_STORY_TRIAL;
@@ -333,6 +338,51 @@ describe.skipIf(!dir)("story comparison", () => {
       expect(after).toBe(seed);
     }
   });
+  test("field objectives respond to receiving an item, equipping gear and selecting a new title", () => {
+    const {
+      item,
+      gear,
+      title,
+    }: { item: number; gear: Extract<Parameters<typeof inventory>[2], { kind: "equip" }>; title: number } =
+      JSON.parse(read("changes.json").toString());
+    const cartridge = rom(),
+      items = readItems(cartridge),
+      rules = readHeroRules(cartridge, items);
+    const single = input("objective-single-input");
+    const gift = items.get(item);
+    if (!gift) throw Error("Missing gift");
+    const check = (hero: Hero, code: number, value: number, extra: number[] = []) =>
+      !!condition(hero, {}, { code, value, extra });
+    expect(check(single.hero, 18, item)).toBe(false);
+    giveItem(single.hero, gift, 1);
+    expect(check(single.hero, 18, item)).toBe(true);
+    single.before.set(single.hero.seal(), slotSize);
+    expect(single.before.equals(read("objective-single-output.sav"))).toBe(true);
+
+    const equipped = input("objective-equipment-input").hero,
+      outfit = input("objective-equipment-output").hero;
+    const wearing = () => check(equipped, 50, 0, [0, gear.item, 0, 0]);
+    expect(wearing()).toBe(false);
+    expect(inventory(equipped, rules, gear)[0]?.kind).toBe("equipped");
+    expect(wearing()).toBe(true);
+    expect(equipped.equipmentBag).toEqual(outfit.equipmentBag);
+    expect(equipped.party(0).record).toEqual(outfit.party(0).record);
+
+    const hero = input("objective-title-input").hero,
+      expected = input("objective-title-output").hero;
+    const table = readAccolades(cartridge);
+    expect(check(hero, 43, title)).toBe(false);
+    expect(chooseTitle(hero, table, title).kind).toBe("refused");
+    const ids = selectAccolades(hero, rules, now, readSelection(cartridge).general, vm, {
+      frames: [],
+      globals: [],
+    });
+    award(hero, table, ids);
+    expect(chooseTitle(hero, table, title).kind).toBe("title");
+    expect(check(hero, 43, title)).toBe(true);
+    expect(earned(hero).bytes).toEqual(earned(expected).bytes);
+    expect(hero.title).toBe(expected.title);
+  });
   test("dialogue choices, exchange, inventory limits and unmasked cards", () => {
     const routes: {
       name: string;
@@ -356,7 +406,6 @@ describe.skipIf(!dir)("story comparison", () => {
         field: {
           timeOfDay,
           npcPosition: target,
-          profile: (before.readUInt32LE(slotSize + 0x6968) >>> 19) & 2047,
         },
         items,
         controls: controls(),
