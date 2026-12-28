@@ -60,6 +60,8 @@ export type BattleEvent =
   | { kind: "tempo"; milliseconds: number }
   | { kind: "reveal" }
   | { kind: "orbit"; scale: number; initial: [number, number, number, number, number, number] }
+  /** One bit per party slot. A guest may change rows during the opening. */
+  | { kind: "rows"; back: number }
   | { kind: "lighting"; level: number; duration: number }
   | {
       kind: "lineup";

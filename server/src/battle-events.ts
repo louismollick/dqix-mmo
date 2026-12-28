@@ -121,6 +121,7 @@ export class BattleEvents {
   #tempo: { tick: number; milliseconds: number } | undefined;
   #revealed = false;
   #lineup = false;
+  #backRows: number | undefined;
   #line = false;
   #occupants = new Map<number, number>();
   #next = 200;
@@ -161,6 +162,7 @@ export class BattleEvents {
           this.#tempo = undefined;
           this.#revealed = false;
           this.#lineup = false;
+          this.#backRows = 0;
           this.#line = false;
           this.#sequence = 0;
           this.#next = 200;
@@ -178,6 +180,7 @@ export class BattleEvents {
                 if (!status || !(view.getUint32(status + 0x20, true) & 0x80)) member.appear = true;
               }
               actors.push(member);
+              if (member.backRow) this.#backRows |= 1 << slot;
               this.#occupants.set(slot, slot);
             }
           }
@@ -365,6 +368,20 @@ export class BattleEvents {
         publish({ kind: "reveal" });
       }
       const lineup = command && memory[scene + 0xc18 + 0x220] === 2;
+      if (lineup) this.#backRows = undefined;
+      if (this.#backRows !== undefined) {
+        let back = 0;
+        for (let slot = 0; slot < 4; slot++) {
+          if (!this.#occupants.has(slot)) continue;
+          const actor = view.getUint32(state + 8 + 4 * slot, true);
+          const base = actor && view.getUint32(actor + 0x134, true);
+          if (base && view.getUint8(base + 0x3f) & 0x40) back |= 1 << slot;
+        }
+        if (back !== this.#backRows) {
+          this.#backRows = back;
+          publish({ kind: "rows", back });
+        }
+      }
       if (lineup && !this.#lineup) {
         const battle = word(0x29c);
         const enemies = [];

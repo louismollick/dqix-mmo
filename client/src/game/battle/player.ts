@@ -14,6 +14,7 @@ export type BattlePlayback = {
   ground: Fact<"begin">["ground"];
   reveal?: number;
   orbit?: Fact<"orbit"> & { choice: number; delays: number[] };
+  rows?: Fact<"rows"> & { previous: number };
   idle?: {
     initial: boolean;
     firstMs: number;
@@ -153,6 +154,12 @@ export class BattlePlayer {
         const delays = [0, 0, 0, 0];
         for (const [i, slot] of order.entries()) delays[slot] = Math.max(1, get(waits, i));
         s.orbit = { ...fact, choice, delays };
+        break;
+      }
+      case "rows": {
+        const previous =
+          s.rows?.back ?? s.actors.reduce((mask, a) => (a.backRow ? mask | (1 << a.slot) : mask), 0);
+        s.rows = { ...fact, previous };
         break;
       }
       case "lighting":

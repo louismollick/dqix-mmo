@@ -276,7 +276,7 @@ export class BattleScene {
         : undefined;
     const intro =
       !lineup && state.orbit && state.idle
-        ? this.#opening.sample(state.orbit, state.idle.rates, tick, actors)
+        ? this.#opening.sample(state.orbit, state.idle.rates, tick, state)
         : undefined;
     const cameraWords =
       command?.camera ??

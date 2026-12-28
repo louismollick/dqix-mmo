@@ -198,7 +198,7 @@ export class Opening {
   #cue?: Orbit;
   #views: View[] = [];
   constructor(private readonly assets: BattleAssets) {}
-  sample(cue: Orbit, rates: Idle["rates"], tick: number, actors: BattlePlayback["actors"]) {
+  sample(cue: Orbit, rates: Idle["rates"], tick: number, { actors, rows }: BattlePlayback) {
     this.#camera ??= this.assets.opening();
     const camera = this.#camera;
     const shot = get(camera.shots, cue.choice);
@@ -226,7 +226,9 @@ export class Opening {
     const positions = new Map<number, { x: number; z: number }>();
     for (const actor of actors) {
       if (actor.slot >= 4) continue;
-      const [x, , z] = joint(actor.backRow ? ++back : ++front);
+      // The update reaches the screen on the following tick.
+      const rear = rows ? (tick > rows.tick ? rows.back : rows.previous) & (1 << actor.slot) : actor.backRow;
+      const [x, , z] = joint(rear ? ++back : ++front);
       sum += mul(x, 266);
       positions.set(actor.id, { x: mul(x, 266), z: mul(z, 266) });
     }

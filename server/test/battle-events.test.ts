@@ -325,6 +325,15 @@ trial(
       scene.frame(state, tick + 10);
       expect(scene.frame(state, tick)[0]?.drawing.drawing.slice(1, 29)).toEqual(camera);
       expect(scene.frame(saved, tick)[0]?.drawing.drawing.slice(1, 29)).toEqual(camera);
+      const leader = party[0];
+      if (!leader) throw Error("Missing leader");
+      const depth = (at: number) =>
+        scene.frame(state, at).find((p) => p.actor?.id === leader.id)?.drawing.drawing[50];
+      const before = depth(tick);
+      expect(before).toBeDefined();
+      player.accept({ kind: "rows", back: leader.backRow ? 0 : 1 << leader.slot, tick, seq: state.next });
+      expect(depth(tick)).toBe(before);
+      expect(depth(tick + 1)).not.toBe(before);
       const enemies = state.actors.filter((actor) => actor.slot >= 192);
       expect(draws).toEqual([
         ...Array(Math.floor(enemies.length / 2)).fill("shuffle"),
