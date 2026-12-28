@@ -312,7 +312,7 @@ export class FieldView {
     let image = map.image,
       palette = map.palette;
     const visible = fieldVisibility(config),
-      shadowSource = fieldShadows(config);
+      { rotation: inverseView, sourcePoint: shadowSource } = fieldShadows(config);
     function transform(p: Point, yaw: number, tilt = 0) {
       const { c, s } = turn(yaw),
         lid = turn(tilt);
@@ -523,15 +523,7 @@ export class FieldView {
         -pivot,
         0,
         0x91a,
-        right.x,
-        right.y,
-        right.z,
-        up.x,
-        up.y,
-        up.z,
-        front.x,
-        front.y,
-        front.z,
+        ...inverseView,
         0x31c,
         0,
         pivot,

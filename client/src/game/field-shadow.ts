@@ -43,7 +43,7 @@ export function fieldShadows(config: number[]) {
   // while keeping the actor's ground height.
   let source: ModelDraw | undefined;
   const player = new ModelPlayer((id) => source?.resources.get(id));
-  return (
+  const sourcePoint = (
     body: ModelDraw | undefined,
     slot: number | undefined,
     transform: Int32Array,
@@ -61,4 +61,5 @@ export function fieldShadows(config: number[]) {
     const p = m.slots[slot]?.position;
     return p ? { x: axis(p, 0) - x, y: ground.y, z: axis(p, 2) - z } : ground;
   };
+  return { rotation, sourcePoint };
 }
