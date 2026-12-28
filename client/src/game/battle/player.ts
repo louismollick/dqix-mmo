@@ -13,7 +13,12 @@ export type BattlePlayback = {
   actors: Fighter[];
   reveal?: number;
   orbit?: Fact<"orbit"> & { choice: number };
-  entrance?: { spawnMs: number; order: number[]; rates: Fact<"tempo">[] };
+  idle?: {
+    initial: boolean;
+    firstMs: number;
+    order: number[];
+    rates: { tick: number; milliseconds: number }[];
+  };
   clock?: { tick: number; elapsed: number; milliseconds: number; step: number };
   fade?: { tick: number; prior: number; start: number; from: number; to: number; duration: number };
   lineup?: Fact<"lineup">;
@@ -65,33 +70,41 @@ export class BattlePlayer {
     ) => Math.floor((seed / 2 ** 32) * count),
   ) {}
 
+  private stagger(s: BattlePlayback, actors: Combatant[], firstMs: number, tick?: number) {
+    // The animation order includes defeated enemies until they leave the group.
+    const order = actors
+      .filter((a) => a.slot >= 192)
+      .sort((a, b) => a.group - b.group)
+      .map((a) => a.id);
+    for (let i = 0; i < Math.floor(order.length / 2); i++) {
+      s.seed = advance(s.seed);
+      const j = this.choose(s.seed, order.length, "shuffle");
+      [order[i], order[j]] = [get(order, j), get(order, i)];
+    }
+    s.idle = {
+      initial: tick === undefined,
+      firstMs,
+      order,
+      rates: tick === undefined ? [] : [{ tick, milliseconds: firstMs }],
+    };
+  }
+
   accept(fact: BattleFact) {
     const { tick, seq } = fact;
     if (fact.kind === "begin") {
       if (seq !== 0) throw Error("Missing start of battle");
-      const order = fact.actors
-        .filter((a) => a.slot >= 192)
-        .sort((a, b) => a.group - b.group)
-        .map((a) => a.id);
-      let seed = fact.seed;
-      // The entrance swaps only the first half, each with a draw over the full group.
-      for (let i = 0; i < Math.floor(order.length / 2); i++) {
-        seed = advance(seed);
-        const j = this.choose(seed, order.length, "shuffle");
-        [order[i], order[j]] = [get(order, j), get(order, i)];
-      }
       this.state = {
         map: fact.map,
         period: fact.period,
         language: fact.language,
         next: 1,
         tick,
-        seed,
-        entrance: { spawnMs: fact.spawnMs, order, rates: [] },
+        seed: fact.seed,
         actors: fact.actors.map((actor) => ({ ...actor, since: tick })),
         popups: [],
         awards: [],
       };
+      this.stagger(this.state, fact.actors, fact.spawnMs);
       return;
     }
     const s = this.state;
@@ -103,7 +116,7 @@ export class BattlePlayer {
     };
     switch (fact.kind) {
       case "tempo":
-        s.entrance?.rates.push(fact);
+        s.idle?.rates.push(fact);
         s.clock = {
           tick,
           // A delayed update can hold the previous picture for an extra tick.
@@ -131,14 +144,16 @@ export class BattlePlayer {
       case "reveal":
         s.reveal = tick;
         break;
-      case "lineup":
-        for (const id of fact.enemies) find(id);
+      case "lineup": {
+        const enemies = fact.enemies.map(find);
+        if (fact.turn && s.clock) this.stagger(s, enemies, s.clock.step, tick);
         s.lineup = fact;
         break;
+      }
       case "act":
         delete s.lineup;
         delete s.orbit;
-        delete s.entrance;
+        delete s.idle;
         for (const id of fact.actors) find(id);
         s.action = fact;
         delete s.motion;

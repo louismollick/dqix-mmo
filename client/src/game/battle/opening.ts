@@ -6,12 +6,12 @@ import { lookAt, orbitEye, perspective, type Vector, type View } from "./lineup.
 import type { BattlePlayback } from "./player.ts";
 
 type Orbit = NonNullable<BattlePlayback["orbit"]>;
-type Entrance = NonNullable<BattlePlayback["entrance"]>;
+type Idle = NonNullable<BattlePlayback["idle"]>;
 type Camera = ReturnType<BattleAssets["opening"]>;
 const fixed = (x: number) => Math.floor(x / 4096);
 const mul = (a: number, b: number) => Math.round((a * b) / 4096);
 
-function* spans(rates: Entrance["rates"], tick: number) {
+function* spans(rates: Idle["rates"], tick: number) {
   for (const [i, rate] of rates.entries()) {
     if (tick <= rate.tick) return;
     const next = rates[i + 1];
@@ -23,25 +23,22 @@ function* spans(rates: Entrance["rates"], tick: number) {
 
 // The entrance is advanced even while the opening camera faces the party.
 // Blends freeze the clip clock, then the first update holds frame zero.
-export function enemyEntrance(
-  entrance: Entrance,
-  tick: number,
-  id: number,
-  clips: Kit["clips"],
-  appear: boolean,
-) {
+export function enemyIdle(idle: Idle, tick: number, id: number, clips: Kit["clips"], appear: boolean) {
   const stand = clips.get("stand");
   if (!stand) return;
-  const arrival = appear ? clips.get("appear") : undefined;
-  const rank = entrance.order.indexOf(id);
-  let delay = arrival && rank >= 0 ? 5 + Math.floor(16 / entrance.order.length) * rank : 0;
+  const arrival = idle.initial && appear ? clips.get("appear") : undefined;
+  const rank = idle.order.indexOf(id);
+  let delay = arrival && rank >= 0 ? 5 + Math.floor(16 / idle.order.length) * rank : 0;
   const duration = (clip: typeof stand) => (view(clip.bytes).getUint16(4, true) - 1) * 4096;
   const loop = duration(stand);
   const end = arrival ? duration(arrival) : 0;
-  let blend = 200,
-    hold = true,
+  // Later lineups distribute the standing cycle over the shuffled group.
+  // Turning advances it once, in addition to the ordinary update.
+  const phase = !idle.initial && rank >= 0 ? Math.floor(4096 / idle.order.length) * rank : 0;
+  let blend = idle.initial ? 200 : 0,
+    hold = idle.initial,
     entering = false,
-    time = 0;
+    time = mul(loop, phase);
   const advance = (ms: number, count: number) => {
     const dt = Math.trunc((ms * 4096) / 17);
     const idleStep = mul(Math.trunc(stand.speed * 4096), dt);
@@ -69,8 +66,8 @@ export function enemyEntrance(
       count--;
     }
   };
-  advance(entrance.spawnMs, 1);
-  for (const { ms, count } of spans(entrance.rates, tick)) advance(ms, count);
+  advance(idle.firstMs, 1);
+  for (const { ms, count } of spans(idle.rates, tick)) advance(ms, count);
   return { animation: entering ? "appear" : "stand", time };
 }
 
@@ -151,7 +148,7 @@ export class Opening {
   #cue?: Orbit;
   #views: View[] = [];
   constructor(private readonly assets: BattleAssets) {}
-  sample(cue: Orbit, rates: Entrance["rates"], tick: number, actors: BattlePlayback["actors"]) {
+  sample(cue: Orbit, rates: Idle["rates"], tick: number, actors: BattlePlayback["actors"]) {
     this.#camera ??= this.assets.opening();
     const camera = this.#camera;
     const shot = get(camera.shots, cue.choice);

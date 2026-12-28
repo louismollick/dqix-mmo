@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import type { BattleEvent, BattleHit, Combatant } from "@dqix/wire/battle-events";
 import { instructions, timeline } from "./bact.ts";
+import { enemyIdle } from "./opening.ts";
 import { animationTime, BattlePlayer, brightness } from "./player.ts";
 import { pick } from "./targets.ts";
 
@@ -116,6 +117,26 @@ test("BACT pointers stay inside their string pool, impact cues wait for the obse
   program.push({ op: 20, args: [1, "file"] }, { op: 61, args: [] }, { op: 66, args: [1] });
   expect(timeline(program, undefined)).toEqual([{ at: 0, motion: "abc" }]);
   expect(timeline(program, 72).at(-1)).toMatchObject({ at: 72, effect: "file" });
+});
+
+test("returning to commands staggers the idle cycle before the next visible update", () => {
+  const draws: string[] = [];
+  const player = new BattlePlayer(undefined, (_, count, reason) => {
+    draws.push(reason);
+    return count - 1;
+  });
+  player.accept({ ...start, actors: [actor(0), actor(1), actor(192), actor(193)], tick: 0, seq: 0 });
+  player.accept({ kind: "tempo", tick: 2, milliseconds: 17, seq: 1 });
+  player.accept({ ...action, tick: 4, seq: 2 });
+  player.accept({ kind: "lineup", turn: 1, enemies: [192, 193], tick: 8, seq: 3 });
+  const idle = player.state?.idle;
+  if (!idle) throw Error("Missing lineup");
+  const clips = new Map([["stand", { bytes: Uint8Array.of(0, 0, 0, 0, 7, 0), speed: 0.25 }]]);
+  const frame = (tick: number) => [192, 193].map((id) => enemyIdle(idle, tick, id, clips, true)?.time);
+  expect(frame(9)).toEqual([14336, 2048]);
+  expect(frame(11)).toEqual([15360, 3072]);
+  expect(frame(10)).toEqual(frame(9));
+  expect(draws).toEqual(["shuffle", "shuffle"]);
 });
 
 test("stage animation holds a repeated frame and keeps fractional time across speed changes", () => {

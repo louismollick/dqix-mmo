@@ -6,7 +6,7 @@ import { portrait } from "../portrait.ts";
 import { BattleAssets, type Kit } from "./assets.ts";
 import { timeline } from "./bact.ts";
 import { dimensions, formation, lineupCamera, perspective } from "./lineup.ts";
-import { enemyEntrance, Opening } from "./opening.ts";
+import { enemyIdle, Opening } from "./opening.ts";
 import { animationTime, type BattlePlayback, brightness, type Fighter } from "./player.ts";
 import { dim, type Lighting, sky, visibleLayer } from "./stage.ts";
 
@@ -288,8 +288,8 @@ export class BattleScene {
         ? lineupCamera(formationNow, lineup, Math.ceil((tick - lineup.tick) / 2))
         : undefined;
     const intro =
-      !lineup && state.orbit && state.entrance
-        ? this.#opening.sample(state.orbit, state.entrance.rates, tick, actors)
+      !lineup && state.orbit && state.idle
+        ? this.#opening.sample(state.orbit, state.idle.rates, tick, actors)
         : undefined;
     const cameraWords =
       command?.camera ??
@@ -356,8 +356,8 @@ export class BattleScene {
         elapsed = age - (gesture?.at ?? 0);
       }
       const idle =
-        state.entrance && enemy && !dead
-          ? enemyEntrance(state.entrance, tick, actor.id, kit.clips, !!actor.appear)
+        state.idle && (lineup || !action) && enemy && !dead
+          ? enemyIdle(state.idle, tick, actor.id, kit.clips, !!actor.appear)
           : undefined;
       const angle =
         command && x !== undefined
