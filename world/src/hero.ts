@@ -246,6 +246,9 @@ export class Hero {
   get importantBag() {
     return this.inventory(0x2b9c, 0x2c58, 94);
   }
+  get tricks() {
+    return new Int8Array(this.slot.buffer, this.slot.byteOffset + 0x2ccc, 7);
+  }
   get gold() {
     return this.view.getUint32(0x2cb8, true);
   }

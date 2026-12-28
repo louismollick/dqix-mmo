@@ -13,6 +13,7 @@ const p = program(),
 const c = ready(p, readFileSync(join(cartridge, "field/inn/input.sav")));
 for (let i = 0; i < 60; i++) c.frame({ buttons: 0 });
 const g = c.game as typeof c.game & {
+  UpdateCallUpPattyMember_ov003_021669f0(menu: number): number;
   SetOwnPartyOrder_02011468(state: number, count: number, ids: number): void;
   func_ov003_02166f40(menu: number): void;
   func_ov003_021668fc(menu: number): void;
@@ -24,8 +25,8 @@ const card = () => {
   assert(save);
   return save;
 };
-const start = card(),
-  h = Hero.read(start.subarray(slotSize));
+const start = card();
+let h = Hero.read(start.subarray(slotSize));
 let steps = 0;
 function check(name: string) {
   const expected = start.slice(),
@@ -89,6 +90,35 @@ for (const memberId of [1, 2, 3]) {
   assert(ov);
   c.memory.set(ov.bytes, ov.base);
   c.view.setUint16(menu + 0x480, event.standby, true);
+  // Let the reference choose a free seat, then skip the brightness tween.
+  const snapshot = c.state();
+  const waiting = h.seal();
+  c.memory[menu + 0x4bc] = 0;
+  assert.equal(g.UpdateCallUpPattyMember_ov003_021669f0(menu), 0);
+  const seat = c.view.getInt8(menu + 0x4a2);
+  c.restore(snapshot);
+  c.memory[menu + 0x4a2] = seat;
+  c.memory[menu + 0x4bc] = 1;
+  let frames = 0;
+  while (!g.UpdateCallUpPattyMember_ov003_021669f0(menu) && frames++ < 100) c.frame({ buttons: 0 });
+  assert(frames < 100);
+  // Let an independent idle control supply the concurrent field timers.
+  // Never read from the outcome of joining to construct the expected save.
+  const called = c.state();
+  c.restore(snapshot);
+  for (let i = 0; i < frames; i++) c.frame({ buttons: 0 });
+  const idle = card();
+  for (let i = 136; i < slotSize; i++)
+    if (waiting[i] !== idle[slotSize + i])
+      assert(i >= 0x3400 && i < 0x35d8, `Unexpected change while idle ${i.toString(16)}`);
+  h = Hero.read(idle.subarray(slotSize));
+  c.restore(called);
+  assert.deepEqual(partyAction(h, rules, { kind: "call", standby: event.standby }), [
+    { kind: "called", member: seat, standby: event.standby },
+  ]);
+  check("call");
+  c.restore(snapshot);
+  h = Hero.read(waiting);
   g.func_ov003_021668fc(menu);
   assert.equal(partyAction(h, rules, { kind: "dismiss", standby: event.standby }).at(-1)?.kind, "dismissed");
   check("dismiss");
