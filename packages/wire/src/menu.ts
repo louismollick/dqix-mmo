@@ -86,6 +86,8 @@ export type Menu = {
   gold: number;
   members: Member[];
   bag: (Stack & Item)[];
+  lastItems: "everyday" | "important" | "maps";
+  important: (Stack & Pick<Item, "places" | "drops">)[];
   wardrobe: {
     slot: Slot;
     capacity: number;
@@ -116,16 +118,7 @@ export type Use =
   | { kind: "use"; from: Source; target: number | "party" }
   | { kind: "healAll" };
 
-export const nativePages = [
-  "records",
-  "important",
-  "maps",
-  "skills",
-  "tricks",
-  "profile",
-  "volume",
-  "call",
-] as const;
+export const nativePages = ["records", "maps", "skills", "tricks", "profile", "volume", "call"] as const;
 export type NativeChoice =
   | { kind: "nativePage"; page: (typeof nativePages)[number] }
   | { kind: "nativeColour"; member: number }
@@ -133,6 +126,7 @@ export type NativeChoice =
   | { kind: "nativeItem"; from: Source };
 export type MenuAction =
   | Trade
+  | { kind: "itemCategory"; page: "everyday" | "important" }
   | { kind: "sortBag"; by: "type" | "name" }
   | { kind: "sortGear"; member: number; slot: Slot; by: "type" | "name" | "equippable" }
   | { kind: "moveGear"; slot: Slot; item: number; cell: number; to: number | null }

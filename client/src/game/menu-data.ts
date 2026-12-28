@@ -124,7 +124,8 @@ export function menuData(rom: Rom, language: number) {
   };
   const prices = (id: number) => {
     const at = items.get(id);
-    if (!at) return { buy: 0, sell: 0 };
+    // The info panel never quotes a price for an important item.
+    if (!at || (v.getUint8(at + 8) & 15) === 9) return { buy: 0, sell: 0 };
     const sell = v.getUint16(at + 26, true);
     const buy = v.getUint16(at + 28, true);
     const derived = [sell * 2, sell * 2 + 1, sell * 2 - 1, sell * 10, sell * 100];

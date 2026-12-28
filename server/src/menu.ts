@@ -25,6 +25,7 @@ const state = 0x020f33d8;
 const party = state + 0x2a04;
 // GetTreasureMapCount reads the first byte of the live list, including buried maps.
 const maps = state + 0x64f4;
+const important = party + 0xe04;
 const wardrobe = party + 0x1d4;
 
 export function mayOpen(c: Console) {
@@ -72,6 +73,16 @@ function menuAccess(c: Console) {
   if (!c.fieldMenu && c.game.shop_root()) return 32;
   const access = c.game.field_menu();
   return (c.fieldMenu ? access & 16 && !c.fieldMenu.closing : access & 1) ? access : 0;
+}
+
+// UpdateItemCategoryWindow records the last confirmed row on the local Hero,
+// even when the bag is empty. The window itself always opens on the first row.
+function itemCategory(view: DataView) {
+  const hero = heroSlot(view);
+  if (hero >= 4) return;
+  const actor = view.getUint32(state + 8 + 4 * hero, true);
+  const member = actor && view.getUint32(actor + 0x150, true);
+  if (member && view.getUint16(member + 0x568, true) === hero) return member + 0x95a;
 }
 
 function snapshot(c: Console): Menu | null {
@@ -192,7 +203,10 @@ function snapshot(c: Console): Menu | null {
       confirmTwice: discard === 2,
     };
   }
+  const category = itemCategory(view);
+  const last = category && half(category);
   const menu: Menu = {
+    lastItems: last === 1 ? "important" : last === 2 ? "maps" : "everyday",
     bank: word(party + 0xf68),
     medals: word(party + 0xf74),
     minutes: half(state + 0x7540) * 60 + view.getUint8(state + 0x7542),
@@ -205,6 +219,13 @@ function snapshot(c: Console): Menu | null {
         actions: member.actions.map((a) => ({ ...a, ...options(a.scope, member, a.cost) })),
       };
     }),
+    important: stacks(view, word(important), word(important + 4), half(important + 8)).map(
+      ({ item, count }) => ({
+        item,
+        count,
+        ...sources(item),
+      }),
+    ),
     bag: stacks(view, word(party), word(party + 4), half(party + 8)).map(({ item, count }) => ({
       item,
       count,
@@ -317,11 +338,6 @@ function route(menu: Menu, action: NativeChoice): Step[] | undefined {
   switch (action.page) {
     case "records":
       return menu.records ? [[1, 4]] : undefined;
-    case "important":
-      return [
-        [1, 0],
-        [3, 1],
-      ];
     case "maps":
       if (!menu.maps) return;
       return [
@@ -362,6 +378,12 @@ function apply(c: Console, action: MenuAction): MenuRefusal | null | undefined {
     if (!path) return "choice";
     c.fieldMenu.route = { path, ticks: 0 };
     return;
+  }
+  if (action.kind === "itemCategory") {
+    const at = itemCategory(c.view);
+    if (!at) return "member";
+    c.view.setInt16(at, action.page === "important" ? 1 : 0, true);
+    return null;
   }
   if (action.kind === "cast" || action.kind === "use" || action.kind === "healAll")
     return use(c, menu, action);
@@ -655,7 +677,7 @@ export function advanceMenu(c: Console, command?: MenuCommand, id?: string) {
     // fade-in starts the list accepts input, even while the map is dim.
     if (session.returning && fade === 16) return 0;
     // The Items window redraws its cursor only on a button move. From
-    // the first item, Down selects Important Items and Up wraps to Maps.
+    // the first item, Up wraps to Maps.
     const move = step[0] === 3 && step[1] !== 0 && route.ticks < 2;
     const selected = move && route.ticks ? 1 : c.game.field_pick(step[0], move ? 0 : step[1]);
     if (selected < 0) {
@@ -671,7 +693,7 @@ export function advanceMenu(c: Console, command?: MenuCommand, id?: string) {
     // Release before the next page. Each original window has a tick to
     // rebuild its highlighted row and description before accepting A.
     route.ticks++;
-    if (move) return step[1] === 1 ? BUTTONS.down : BUTTONS.up;
+    if (move) return BUTTONS.up;
     return route.ticks === 5 || route.ticks === 6 ? BUTTONS.a : 0;
   }
   if (session.closing && session.pending) finish("closed");

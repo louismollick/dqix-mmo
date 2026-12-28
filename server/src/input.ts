@@ -130,6 +130,8 @@ function validMenu(value: object): value is MenuRequest {
             "item" in from &&
             integer(from.item, 32768)))
       );
+    case "itemCategory":
+      return fields === 2 && (page === "everyday" || page === "important");
     case "nativePage":
       return fields === 2 && nativePages.some((p) => p === page);
     case "nativeColour":

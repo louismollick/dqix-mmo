@@ -34,6 +34,8 @@ test("the full quantity must fit the bag and both gold limits before a trade", (
       gold: 1000,
       medals: 0,
       minutes: 0,
+      lastItems: "everyday",
+      important: [],
       maps: false,
       records: false,
       skills: false,

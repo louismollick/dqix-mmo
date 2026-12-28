@@ -122,6 +122,7 @@ export class Panel {
   }
   readonly #sprites = new Map<string, Sprite>();
   readonly #arrow: Sprite = [];
+  readonly #inactive: Sprite = [];
   constructor(
     private rom: Rom,
     private font: GameFont,
@@ -138,13 +139,17 @@ export class Panel {
     if (!sheet) throw Error("Missing menu arrow");
     const v = view(sheet);
     for (let i = 0; i < 256; i++) {
+      const x = ((i >> 6) & 1) * 8 + (i & 7);
+      const y = (i >> 7) * 8 + ((i >> 3) & 7);
       const c = ((sheet[1504 + 4 * 32 + (i >> 1)] ?? 0) >> ((i & 1) * 4)) & 15;
-      if (c)
-        this.#arrow.push({
-          x: ((i >> 6) & 1) * 8 + (i & 7),
-          y: (i >> 7) * 8 + ((i >> 3) & 7),
-          colour: colour(v, 8760 + 2 * c),
-        });
+      if (c) this.#arrow.push({ x, y, colour: colour(v, 8760 + 2 * c) });
+      // The inactive mark is stamped from four window tiles, two pixels
+      // inside the moving cursor's origin, with a darker outline.
+      const grey = ((this.#borders[16 * 32 + (i >> 1)] ?? 0) >> ((i & 1) * 4)) & 15;
+      if (grey) {
+        const shade = grey === 8 ? 0x202020 : grey === 6 ? 0x282828 : grey === 4 ? 0x181818 : 0x080808;
+        this.#inactive.push({ x: x + 2, y, colour: shade });
+      }
     }
   }
 
@@ -229,7 +234,9 @@ export class Panel {
       const id = this.#glyphs.get(code);
       const glyph = id === undefined ? undefined : this.font.glyphs[id];
       if (!glyph || id === undefined) continue;
-      x += this.#kern.get(previous + 256 * id) ?? 0;
+      // The small font measures with kerning, but its tile painter advances
+      // by the glyph width alone. The message font kerns both passes.
+      if (!paint || this.face) x += this.#kern.get(previous + 256 * id) ?? 0;
       if (glyph.ink) paint?.(id, x + glyph.left);
       x += glyph.width + 1;
       previous = id;
@@ -321,7 +328,7 @@ export class Panel {
     for (const letter of this.picture.letters) letter.shown = ((letter.shown * 3) >>> 2) & 0x3e3e3e;
   }
   cursor(x: number, y: number, inactive = false) {
-    for (const d of this.#arrow) this.dot(x + d.x, y + d.y - 3, inactive ? 0x222222 : d.colour);
+    for (const d of inactive ? this.#inactive : this.#arrow) this.dot(x + d.x, y + d.y - 3, d.colour);
   }
   readonly #archives = new Map<string, Uint8Array[]>();
   private blocks(path: string, index: number) {
@@ -408,19 +415,20 @@ export class Panel {
     title?: string,
     step = 14,
     inactive = false,
+    inset = 5,
   ) {
     this.window(x, y, w, Math.ceil((labels.length * step + 6 + (title ? 25 : 0)) / 8) * 8);
     const ink = inactive ? 0x262626 : WHITE;
     if (title) {
-      this.text(x + 12, y + 5, title, w - 17, ink);
-      this.rect(x + 2, y + 22, w - 4, 1, WHITE);
+      this.text(x + 12, y + inset, title, w - 17, ink);
+      this.rect(x + 2, y + inset + 17, w - 4, 1, WHITE);
       y += 23;
     }
     labels.forEach((label, i) => {
       const text = typeof label === "string" ? label : label.text;
       const colour = inactive || typeof label === "string" ? ink : label.ink;
-      this.text(x + 12, y + 5 + i * step, text, w - 16, colour);
+      this.text(x + 12, y + inset + i * step, text, w - 16, colour);
     });
-    if (selected >= 0) this.cursor(x - 4, y + 5 + step * selected, inactive);
+    if (selected >= 0) this.cursor(x - 4, y + inset + step * selected, inactive);
   }
 }

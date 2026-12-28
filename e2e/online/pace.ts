@@ -244,11 +244,11 @@ export async function pace(name: string, rtt = 112) {
         await menu(x, a, down, a);
         await meet(
           "Important Items",
-          () =>
-            s.screen?.layout === "pages" && !!s.player.conversation.list && decision(c).cursor !== undefined,
+          () => s.screen?.layout === "pages" && !!s.c.fieldMenu?.ready && decision(c).cursor !== undefined,
         );
-        assert(s.actions.includes("nativePage"));
-        compare();
+        assert.deepEqual(s.actions, ["openMenu", "itemCategory"]);
+        assert(!s.player.conversation.list);
+        compareProgress(c, s.c);
         if (name === "burst") {
           for (const k of [b, b, b, x]) await s.tap(k, 3, 3);
           await s.run(150);

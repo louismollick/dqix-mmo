@@ -3,7 +3,7 @@ import type { MenuFact } from "@dqix/wire/facts";
 import { isTrade, type MenuRequest, type MenuState } from "@dqix/wire/menu";
 import type { ActionReply } from "@dqix/wire/messages";
 import { battleInput, battlePrompt } from "./battle.ts";
-import { BUTTONS, type Input } from "./console.ts";
+import type { Input } from "./console.ts";
 import type { Game } from "./game.ts";
 import { closeMenu, menuRevision, openMenu, readMenu, submitMenu } from "./menu.ts";
 import { menuChanges } from "./menu-offer.ts";
@@ -21,7 +21,6 @@ export class MenuChannel {
   #offer: ReturnType<typeof battlePrompt>;
   #idleTicks = 0;
   #nativeInput: number | undefined;
-  #itemsTicks: number | undefined;
   #revision = "";
   #started = false;
   #answer: ActionReply | undefined;
@@ -29,6 +28,10 @@ export class MenuChannel {
     private game: Game,
     private send: Send,
   ) {}
+
+  get merchant() {
+    return !!this.#state?.menu.shop;
+  }
 
   receive(request: MenuRequest | BattleRequest) {
     const previous = this.game.receipts.find(request.id);
@@ -66,19 +69,6 @@ export class MenuChannel {
         }
       : null;
     return this.#state;
-  }
-  // When Important Items returns to the Items list, the browser already
-  // knows that list. Park the game at its root before consuming more input.
-  backToRoot(): Input | undefined {
-    if (this.#itemsTicks === undefined || this.#itemsTicks >= 4) return;
-    const c = this.game.console;
-    if (c.game.field_root() !== -2) return;
-    const task = c.view.getUint32(0x021d83ac, true);
-    const page = c.view.getUint32(task + 0x1bb8, true);
-    // The first tick on Important Items still builds its list.
-    if (page === 10 && !c.view.getUint32(task + 0x1bc0, true)) return { buttons: 0 };
-    if (page !== 3 || c.memory[task + 0x2485]) return;
-    return { buttons: ++this.#itemsTicks <= 2 ? 0 : BUTTONS.b };
   }
   private finish(request: MenuRequest | BattleRequest, reason: ActionReply["reason"] | null) {
     const answer: ActionReply = {
@@ -183,10 +173,7 @@ export class MenuChannel {
           reason = result.reason;
         }
         if (interrupted) reason = "stale";
-        if (!reason && action.kind.startsWith("native")) {
-          this.#nativeInput = number;
-          this.#itemsTicks = action.kind === "nativePage" && action.page === "important" ? 0 : undefined;
-        }
+        if (!reason && action.kind.startsWith("native")) this.#nativeInput = number;
         return this.finish(request, reason);
       },
     };
@@ -214,17 +201,13 @@ export class MenuChannel {
     const state = changed || (menuReply && menuReply.reason !== "stale") ? this.refresh(room) : before;
     if (!before && !state && !menuReply) return;
     const afterInput = this.#nativeInput;
-    const items = !!this.#itemsTicks;
-    if (!menuReply) {
-      this.#itemsTicks = undefined;
-      this.#nativeInput = undefined;
-    }
+    if (!menuReply) this.#nativeInput = undefined;
     this.send({
       type: "menuOffer",
       sequence: ++this.#sequence,
       previous: before?.revision ?? null,
       ...(menuReply && { reply: menuReply }),
-      ...(!menuReply && state?.open && !state.menu.shop && afterInput !== undefined && { afterInput, items }),
+      ...(!menuReply && state?.open && !state.menu.shop && afterInput !== undefined && { afterInput }),
       ...(state
         ? {
             revision: state.revision,

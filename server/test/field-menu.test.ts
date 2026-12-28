@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ArtReader } from "@dqix/wire/art";
-import type { MenuRefusal, MenuRequest } from "@dqix/wire/menu";
+import type { Menu, MenuRefusal, MenuRequest } from "@dqix/wire/menu";
 import { REGIONS } from "@dqix/wire/picture";
 import { Decoder, Encoder } from "@dqix/wire/stream";
 import { BrowserMenu } from "../../client/src/game/field-menu.ts";
@@ -1129,7 +1129,6 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
     const choices: [MenuAction, number][] = [
       [{ kind: "nativeColour", member: member.id }, 28],
       [{ kind: "nativePage", page: "records" }, 43],
-      [{ kind: "nativePage", page: "important" }, 10],
       [{ kind: "nativePage", page: "maps" }, 43],
       [{ kind: "nativePage", page: "skills" }, 31],
       [{ kind: "nativePage", page: "tricks" }, 33],
@@ -1359,70 +1358,131 @@ test.skipIf(!cartridge || !DQIX_ROM)(
 );
 
 test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
-  "Important Items hands the loaded root back to the browser once",
-  async () => {
-    const db = openDatabase(":memory:");
-    try {
-      const accounts = new Accounts(db);
-      const save = readFileSync(join(DQIX_PARTY_SAVES, "f0.sav"));
-      const { id } = accounts.provision(save);
-      const hero = accounts.list(id)[0]?.id;
-      if (!hero) throw Error("No Hero");
-      const program = loadProgram(DQIX_ROM, "");
-      const game = await Game.open(db, program, hero, save);
-      const c = game.console;
-      for (let i = 0; i < 2400 && !c.game.party_ready(0); i++) game.advance({ buttons: i % 24 < 4 ? a : 0 });
-      for (let i = 0; i < 60; i++) game.advance(idle);
-      const events: MenuUpdate[] = [];
-      const stream = new MenuStream();
-      const channel = new MenuChannel(game, (m) => {
-        if (m.type !== "battlePrompt") events.push(stream.receive(m));
-      });
-      channel.publish();
-      const tick = (buttons = 0, number = 0) => {
-        game.advance(channel.backToRoot() ?? channel.input({ buttons }, undefined, number));
-        channel.publish();
-      };
-      for (const action of [{ kind: "openMenu" }, { kind: "nativePage", page: "important" }] as const) {
-        const revision = events.at(-1)?.state?.revision;
-        if (!revision) throw Error("no offer");
-        channel.receive({ type: "menu", revision, action, id: action.kind });
-        for (let i = 0; i < 60; i++) tick();
-      }
-      expect(c.fieldMenu).toBeNull();
-      expect(shownBy(c, game.frame).scene.screen).toBe("pages");
-      // One B returns to Items. The game waits at the root while the
-      // browser shows the Items list and handles the next press.
-      for (let i = 0; i < 20; i++) tick(i < 4 ? b : 0, i < 4 ? 1 : 2);
-      expect(c.game.field_root()).toBeGreaterThan(0);
-      expect(c.fieldMenu?.ready).toBeTrue();
-      expect(shownBy(c, game.frame).scene.screen).toBe("menu");
-      expect(events.at(-1)).toMatchObject({
-        type: "menuState",
-        afterInput: 1,
-        items: true,
-        state: { open: true },
-      });
-      const restored = await Game.open(db, program, hero, save);
-      expect(restored.console.fieldMenu).toEqual(c.fieldMenu);
-      // The Items list accepts A while the upper screen is still fading.
-      const revision = events.at(-1)?.state?.revision;
-      if (!revision) throw Error("missing returned menu");
-      channel.receive({
-        type: "menu",
-        revision,
-        id: "reopen",
-        action: { kind: "nativePage", page: "important" },
-      });
-      const fading = () => c.view.getUint16(0x0400106c, true) & 31;
-      for (let i = 0; i < 60 && c.fieldMenu && fading(); i++) tick();
-      expect(fading()).toBeGreaterThan(0);
-      expect(c.fieldMenu).toBeNull();
-      expect(events.at(-1)).toMatchObject({ type: "actionReply", id: "reopen", state: null });
-      expect(c.game.field_root()).toBe(-2);
-    } finally {
-      db.close();
+  "Important Items uses the same rows and descriptions as the original without leaving the local menu",
+  () => {
+    const program = loadProgram(DQIX_ROM, "");
+    const c = field(program, join(DQIX_PARTY_SAVES, "f0.sav"));
+    const original = menu(c);
+    const { rom } = program;
+    const glyphs = readGlyphs(rom.file("data/pack_lv5/fi_s7.bin"), rom.file("data/pack_lv5/fd_s7.bin"));
+    const font = { family: "Test", weight: 600, glyphs };
+    const requests: MenuRequest[] = [];
+    const ui = new BrowserMenu(
+      rom,
+      font,
+      (m) => requests.push(m),
+      () => {},
+    );
+    const state = { menu: original, open: false, language: 1, revision: crypto.randomUUID() };
+    ui.receive({ type: "menuState", state });
+    const tap = (key: number) => {
+      input(ui, key);
+      input(ui, 0);
+      keys([key], (buttons) => c.frame({ buttons }));
+    };
+    tap(x);
+    const root = c.game.field_root();
+    ui.receive({ type: "actionReply", id: requests[0]?.id ?? "", state: { ...state, open: true } });
+    tap(a);
+    tap(down);
+    tap(a);
+    const chosen = requests[1];
+    if (chosen?.action.kind !== "itemCategory") throw Error("Missing category");
+    const updated = { ...original, lastItems: chosen.action.page };
+    ui.receive({ type: "actionReply", id: chosen.id, state: { ...state, open: true, menu: updated } });
+    const d = menuData(rom, 1);
+    const panel = new Panel(rom, font);
+    expect(original.important.length).toBeGreaterThan(1);
+    expect(readList(c, "")?.list.rows).toHaveLength(original.important.length);
+    for (const entry of original.important) {
+      expect(ui.page).toBe("important");
+      expect(c.view.getInt16(root + 0x1c22, true)).toBe(entry.item);
+      expect(ui.info?.letters).toEqual(
+        description(panel, d, entry.item, undefined, undefined, 0, entry).letters,
+      );
+      tap(down);
     }
+    tap(a);
+    expect(ui.page).toBe("important");
+    tap(b);
+    expect(ui.page).toBe("items");
+    expect(ui.info).toBeUndefined();
+    tap(b);
+    expect(ui.page).toBe("root");
+    tap(b);
+    expect(ui.active).toBeFalse();
+    expect(mayOpen(c)).toBeTrue();
+    expect(requests.map((m) => m.action.kind)).toEqual(["openMenu", "itemCategory", "closeMenu"]);
+  },
+);
+
+test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
+  "a short last page keeps the selected item, restricts arrow taps and drops stale details",
+  () => {
+    const program = loadProgram(DQIX_ROM, "");
+    const original = menu(field(program, DQIX_BASE_SAVE));
+    const { rom } = program;
+    const glyphs = readGlyphs(rom.file("data/pack_lv5/fi_s7.bin"), rom.file("data/pack_lv5/fd_s7.bin"));
+    const font = { family: "Test", weight: 600, glyphs };
+    const d = menuData(rom, 1);
+    const panel = new Panel(rom, font);
+    // Exercise a partial second page without depending on quest progression.
+    const rows = original.bag.slice(0, 11);
+    expect(rows).toHaveLength(11);
+    const requests: MenuRequest[] = [];
+    const ui = new BrowserMenu(
+      rom,
+      font,
+      (m) => requests.push(m),
+      () => {},
+    );
+    const offer = (important: Menu["important"], open = true) => ({
+      menu: { ...original, lastItems: "important" as const, important },
+      open,
+      language: 1,
+      revision: crypto.randomUUID(),
+    });
+    const tap = (key: number, x?: number, y?: number) => {
+      input(ui, key, x === undefined || y === undefined ? undefined : { x, y });
+      input(ui, 0);
+    };
+    const check = (i: number) => {
+      const row = rows[i];
+      if (!row) throw Error("Missing row");
+      expect(ui.info?.letters).toEqual(description(panel, d, row.item, undefined, undefined, 0, row).letters);
+    };
+    ui.receive({ type: "menuState", state: offer(rows, false) });
+    tap(x);
+    ui.receive({ type: "actionReply", id: requests[0]?.id ?? "", state: offer(rows) });
+    tap(a);
+    tap(down);
+    tap(a);
+    check(0);
+    tap(up);
+    check(7);
+    tap(right);
+    check(10);
+    tap(down);
+    check(8);
+    tap(0, 110, 29);
+    check(9);
+    tap(0, 110, 68);
+    check(9);
+    tap(0, 175, 125);
+    check(9);
+    tap(0, 100, 125);
+    check(1);
+    tap(0, 230, 125);
+    check(9);
+    ui.receive({ type: "menuState", state: offer(rows.slice(1)) });
+    check(9);
+    ui.receive({ type: "menuState", state: offer([]) });
+    expect(ui.page).toBe("items");
+    expect(ui.info).toBeUndefined();
+    tap(a);
+    expect(ui.page).toBe("items");
+    expect(ui.picture?.letters.some((letter) => letter.y >= 144)).toBeTrue();
+    expect(requests.map((m) => m.action.kind)).toEqual(["openMenu"]);
   },
 );
 
@@ -1448,9 +1508,8 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
   "reopening X immediately after Important Items cannot hold a half-faded map",
   () => {
     const c = field(loadProgram(DQIX_ROM, ""), join(DQIX_PARTY_SAVES, "f0.sav"));
-    c.frame(openMenu);
-    c.frame(submitMenu({ kind: "nativePage", page: "important" }));
-    for (let i = 0; i < 80; i++) c.frame(idle);
+    // A player can still reach the original list before the browser adopts X.
+    keys([x, a, down, a], (buttons) => c.frame({ buttons }));
     for (const buttons of [b, b, 0, 0, 0, 0, b, b]) c.frame({ buttons });
     for (let i = 0; i < 10 && c.game.field_root() <= 0; i++) c.frame(idle);
     c.frame({ buttons: 0, menu: "resume" });

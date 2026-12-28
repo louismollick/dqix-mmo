@@ -4,6 +4,10 @@ import { FRAME_MS } from "@dqix/wire/messages";
 // Only predict changes visible in the selected rows. Healing, replacement
 // previews, restrictions and final ordering all come from the next reply.
 export function predict(menu: Menu, action: MenuAction) {
+  if (action.kind === "itemCategory") {
+    menu.lastItems = action.page;
+    return;
+  }
   const members = menu.members;
   if (action.kind === "moveGear" || action.kind === "discardGear") {
     const stacks = menu.wardrobe.find((w) => w.slot === action.slot)?.stacks;

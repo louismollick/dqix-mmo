@@ -45,8 +45,6 @@ export function receiveAction(game: Game, data: Player, action: MenuAnswer | Men
 
 export function nextInput(game: Game, data: Player): Input {
   if (data.closeMenuOnResume) return closeMenu;
-  const back = data.menus?.backToRoot();
-  if (back) return back;
   const keys = data.controls.advance();
   const input = data.conversation.input(game.console, keys, data.controls.idle);
   if (input.dialogue || input.pick) return input;
@@ -72,7 +70,13 @@ export function publishPlayer(
   data.menus?.publish(data.visit?.room);
   const speech = data.conversation.show(game.console, game.frame);
   const caption = models && !speech ? data.conversation.caption(game.console, game.frame) : undefined;
-  const shown = models && shownBy(game.console, game.frame, models, { dialogue: speech, caption });
+  const shown =
+    models &&
+    shownBy(game.console, game.frame, models, {
+      dialogue: speech,
+      caption,
+      merchant: data.menus?.merchant ?? false,
+    });
   if (speech && shown && !shown.scene.dialogue) data.conversation.nativeWindow();
   if (shown && data.conversation.list) shown.scene.list = data.conversation.list;
   const reply = data.conversation.committed(game.console);
