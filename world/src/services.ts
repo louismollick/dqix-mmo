@@ -8,15 +8,19 @@ import { abbeyAction } from "./vocations.ts";
 type Refusal = { kind: "refused"; reason: "choice" | "member" | "gold" | "limit" | "noEffect" | "balance" };
 type Paid = { kind: "paid"; gold: number };
 type Transfer = { kind: "deposit" | "withdraw"; amount: number };
+// Opening refusals take priority over the amount checks.
+function unavailable(h: Hero, kind: Transfer["kind"]) {
+  if (kind === "deposit") return h.bank >= 999999000 ? "limit" : h.gold < 1000 ? "gold" : null;
+  return !h.bank ? "balance" : h.gold >= 9999000 ? "limit" : null;
+}
 export function bank(
   h: Hero,
   { kind, amount }: Transfer,
 ): (Refusal | { kind: Transfer["kind"]; amount: number; gold: number; balance: number })[] {
   if (!Number.isSafeInteger(amount) || amount <= 0 || amount % 1000)
     return [{ kind: "refused", reason: "choice" }];
-  // The teller checks whether the counter can open before accepting digits (02168d3c).
-  if (kind === "deposit" && h.bank >= 999999000) return [{ kind: "refused", reason: "limit" }];
-  if (kind === "withdraw" && h.bank && h.gold >= 9999000) return [{ kind: "refused", reason: "limit" }];
+  const reason = unavailable(h, kind);
+  if (reason) return [{ kind: "refused", reason }];
   const delta = kind === "deposit" ? amount : -amount;
   if (delta > h.gold) return [{ kind: "refused", reason: "gold" }];
   if (-delta > h.bank) return [{ kind: "refused", reason: "balance" }];
@@ -24,6 +28,75 @@ export function bank(
   h.gold -= delta;
   h.bank += delta;
   return [{ kind, amount, gold: h.gold, balance: h.bank }];
+}
+
+type TellerAction =
+  | { kind: "greet" | "leave" | "cancel" }
+  | { kind: "choose"; transfer: Transfer["kind"] }
+  | Transfer;
+type TellerEvent =
+  | { kind: "message"; key: number; value?: number | "hero" }
+  | { kind: "purse"; gold: number }
+  | { kind: "menu" }
+  | { kind: "amount"; transfer: Transfer["kind"]; maximum: number }
+  | { kind: "close" }
+  | ReturnType<typeof bank>[number];
+
+// A teller page can contain several localized messages. A new menu, amount
+// request or close follows the page after the player advances it.
+export function teller(h: Hero, action: TellerAction): TellerEvent[] {
+  const events: TellerEvent[] = [];
+  function message(key: number, value?: number | "hero") {
+    events.push(value === undefined ? { kind: "message", key } : { kind: "message", key, value });
+  }
+  function balance() {
+    if (h.bank) message(1091, h.bank);
+    else message(1090, "hero");
+  }
+  if (action.kind === "greet") {
+    message(1000, "hero");
+    if (h.bank) message(1002, h.bank);
+    else message(1001);
+    events.push({ kind: "purse", gold: h.gold }, { kind: "menu" });
+    return events;
+  }
+  if (action.kind === "leave" || action.kind === "cancel") {
+    if (action.kind === "cancel") message(1030);
+    balance();
+  } else if (action.kind === "choose") {
+    const kind = action.transfer;
+    const prompt = kind === "deposit" ? 1010 : 1020;
+    const reason = unavailable(h, kind);
+    if (!reason) {
+      const thousands = Math.floor(h.gold / 1000);
+      const maximum = kind === "deposit" ? thousands : Math.min(Math.floor(h.bank / 1000), 9999 - thousands);
+      message(prompt, kind === "withdraw" ? h.bank : undefined);
+      events.push({ kind: "amount", transfer: kind, maximum: maximum * 1000 });
+      return events;
+    }
+    events.push({ kind: "refused", reason });
+    message(prompt + (reason === "limit" ? (kind === "deposit" ? 5 : 4) : 3));
+    balance();
+  } else if ("amount" in action) {
+    const result = bank(h, action)[0];
+    if (!result) throw Error("Missing bank result");
+    events.push(result);
+    const prompt = action.kind === "deposit" ? 1010 : 1020;
+    if (result.kind === "refused") {
+      if (result.reason !== "limit") {
+        message(prompt + 2);
+        return [...events, ...teller(h, { kind: "choose", transfer: action.kind })];
+      }
+      message(prompt + 4, 999999000 - h.bank);
+      balance();
+    } else {
+      message(prompt + 1, action.amount);
+      balance();
+      events.push({ kind: "purse", gold: h.gold });
+    }
+  }
+  events.push({ kind: "close" });
+  return events;
 }
 
 type Cycle = ReturnType<typeof readDay>;
