@@ -1,5 +1,5 @@
 import { Hero } from "./hero.ts";
-import { type Buy, buy, type PurchaseEvent, type Shop } from "./shop.ts";
+import { type Buy, roomPurchase, type Shop } from "./shop.ts";
 
 export const walkMs = 100;
 type Place = { map: number; x: number };
@@ -15,7 +15,7 @@ export type Choice = { hero: string } & (
   | { kind: "walk"; direction: -1 | 1; steps: number }
 );
 export type RoomEvent = { hero: string } & (
-  | { kind: "purchase"; result: PurchaseEvent[] }
+  | { kind: "purchase"; result: ReturnType<typeof roomPurchase> }
   | { kind: "walking" }
   | { kind: "moved"; x: number }
 );
@@ -65,7 +65,7 @@ export function step(room: Room, actions: readonly Choice[], tick: number) {
       events.push({ kind: "walking", hero });
     } else {
       const h = Hero.read(seat.slot);
-      const result = buy(h, action.shop, action.order);
+      const result = roomPurchase(h, action.shop, action.order);
       if (result[0]?.kind === "paid") seat.slot = h.seal();
       events.push({ kind: "purchase", hero, result });
     }

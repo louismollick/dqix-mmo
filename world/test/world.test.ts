@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { Hero, slotSize } from "../src/hero.ts";
-import { buy, type Shop } from "../src/shop.ts";
+import { buy, type Merchant } from "../src/shop.ts";
 import { account, compare } from "./kit/compare.ts";
 
 // Synthetic slot, including unused bytes and adjacent packed fields.
@@ -77,13 +77,13 @@ test("a sealed slot owns its bytes and preserves neighboring packed values", () 
 test("ordinary stock, funds and recipient checks are atomic, overflow fills free hands", () => {
   const h = Hero.read(slot());
   const item = { id: 10, category: 8, obtained: 5, flags: 0, model: 0, sale: 1, price: 3 };
-  const shop: Shop = {
+  const shop: Merchant = {
     id: 1,
     script: 0,
     kind: 0,
     percent: 100,
     items: new Map([[10, item]]),
-    stock: new Map([[10, { price: 3, item }]]),
+    stock: new Map([[10, { price: 3, item, obtained: item.obtained }]]),
   };
   const action = { item: 10, count: 1, recipient: "bag" } as const;
   h.bag.ids.fill(-1);
