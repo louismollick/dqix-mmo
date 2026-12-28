@@ -120,6 +120,8 @@ function visit(save: Uint8Array, choice: "day" | "night" | "leave") {
       waits++;
     }
     const result = wake(h, cycle, stay);
+    assert.equal(result.events[0]?.kind, "paid");
+    assert.throws(() => wake(h, cycle, structuredClone(stay)), /already settled/);
     assert.deepEqual(lines, [greeting.key, plan.key, result.key]);
     assert.deepEqual(changes, [h.gold]);
     assert.deepEqual(numbers, [greeting.guests, greeting.price, gold + greeting.price, h.gold]);

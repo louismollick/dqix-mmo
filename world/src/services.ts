@@ -125,7 +125,16 @@ export function bookRoom(h: Hero, cycle: Cycle, pricePerGuest: number, until: Re
   if (!quote.guests.length || (!quote.canStayUntilNight && until === "night"))
     return { kind: "refused" as const, greeting, reason: "choice", key: null };
   if (h.gold < quote.price) return { kind: "refused" as const, greeting, reason: "gold", key: 1020 };
-  return { kind: "sleep" as const, greeting, key: 1010, pricePerGuest, until, cue: 55, ticks: 180 };
+  return {
+    kind: "sleep" as const,
+    greeting,
+    key: 1010,
+    pricePerGuest,
+    until,
+    cue: 55,
+    ticks: 180,
+    finished: false,
+  };
 }
 type Stay = Extract<ReturnType<typeof bookRoom>, { kind: "sleep" }>;
 export function advanceStay(stay: Stay, ticks: number) {
@@ -134,9 +143,11 @@ export function advanceStay(stay: Stay, ticks: number) {
   return stay.ticks === 0;
 }
 export function wake(h: Hero, cycle: Cycle, stay: Stay) {
+  if (stay.finished) throw Error("Stay already settled");
   if (stay.ticks) throw Error("Still asleep");
   const events = rest(h, cycle, stay.pricePerGuest, { kind: "rest", until: stay.until });
-  return { events, key: 1011 };
+  stay.finished = true;
+  return { events, key: events[0]?.kind === "paid" ? 1011 : null };
 }
 
 export function rest(h: Hero, cycle: Cycle, pricePerGuest: number, { until }: Rest): InnEvent[] {
