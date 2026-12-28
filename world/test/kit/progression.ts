@@ -38,6 +38,7 @@ for (const [job, trees] of jobs.entries()) {
   m.levels[job] = 1;
   m.xp[job] = 0;
   m.remainingSkillPoints = 0;
+  let unspent = 0;
   m.spells.bytes.fill(0);
   c.memory.fill(0, at + 0x910, at + 0x919);
   for (let level = 2; level <= 99; level++) {
@@ -50,6 +51,8 @@ for (const [job, trees] of jobs.entries()) {
     assert.equal(hit, level);
     assert.equal(m.levels[job], hit);
     assert.equal(m.xp[job], xp);
+    unspent += c.view.getUint16(output + 44, true) >>> 7;
+    assert.equal(m.remainingSkillPoints, unspent);
     assert.deepEqual(events[1], {
       kind: "level",
       member: 0,

@@ -6,7 +6,7 @@ import { advanceMenu, readMenu } from "../../../server/src/menu.ts";
 import { Hero, slotSize } from "../../src/hero.ts";
 import { inventory, readSort } from "../../src/inventory.ts";
 import { readHeroRules } from "../../src/stats.ts";
-import { member, party, program, ready } from "./reference.ts";
+import { flags, member, party, program, ready } from "./reference.ts";
 
 const cartridge = process.env.DQIX_CARTRIDGE;
 if (!cartridge) throw Error("Set DQIX_CARTRIDGE");
@@ -123,6 +123,8 @@ const debug = g as typeof g & {
 c.memory.set(level, file);
 debug.ReadLevelEntries_02082490(out, file, level.length, 1, 0);
 debug.SetLevelStats_02083cbc(at, out, out + 60);
+const dirty = flags + 0x8c + (0x113f >> 3);
+c.memory[dirty] = (c.memory[dirty] ?? 0) & 127;
 const baseline = c.memory.slice(0x02000000, 0x02400000);
 for (const item of rules.items.values())
   if (item.gear) {

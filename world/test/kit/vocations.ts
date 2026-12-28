@@ -37,7 +37,7 @@ let changes = 0,
   revocations = 0;
 for (const memberId of [0, 3])
   for (let job = 1; job <= 12; job++)
-    for (const mode of ["change", "portable", "first", "revocate", "cap"]) {
+    for (const mode of ["change", "remembered", "portable", "first", "revocate", "cap"]) {
       c.memory.set(baseline, 0x02000000);
       c.memory.set(overlay.bytes, overlay.base);
       c.memory.fill(0, abbey, abbey + 0x800);
@@ -62,6 +62,13 @@ for (const memberId of [0, 3])
       const bit = 0x118b + job,
         offset = flags + 0x8c + (bit >> 3);
       if (mode === "first") c.memory[offset] = (c.memory[offset] ?? 0) & ~(1 << (bit & 7));
+      if (mode === "remembered") {
+        const saved = at + 0x4a4 + 16 * (job - 1);
+        for (const [i, slot] of data.slots.entries())
+          c.view.setInt16(saved + 2 * i, c.view.getInt16(at + 0x488 + 2 * slot, true), true);
+      }
+      const dirty = flags + 0x8c + (0x113f >> 3);
+      c.memory[dirty] = (c.memory[dirty] ?? 0) & 127;
       const start = card(),
         h = Hero.read(start.subarray(slotSize));
       g.BuildAbbeyVocationList_ov003_02156054(abbey);
