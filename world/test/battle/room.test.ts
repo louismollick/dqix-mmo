@@ -333,6 +333,24 @@ if (dir) {
     expect(guest.status.has(1)).toBeTrue();
     expect(guest.stat("mp")).toBe(17);
   });
+  test("a skill seed survives a wait and caps the recipient before settlement", () => {
+    for (const points of [12, 2599, 2600]) {
+      const { b, heroes } = begin("guard");
+      const source = required(heroes[0]);
+      source.party(0).remainingSkillPoints = points;
+      const initial = start(lib, heroes, b.encounter, p.attach);
+      // Exercise the same self-targeted effect as the reference at command dispatch.
+      initial.choices = [{ kind: "ability", member: 0, target: 0, id: 427 }];
+      const turn = drain(resolve(lib, initial, p.attach));
+      const expected = Math.min(points + 2, 2600);
+      expect(required(turn.party.members[0]).remainingSkillPoints).toBe(expected);
+      const restored: Battle = JSON.parse(JSON.stringify(turn));
+      restored.result = { outcome: "escaped", turns: 1, lead: b.encounter.lead, script: null };
+      const result = settle(lib, restored, heroes, noQuests);
+      expect(required(result.participants[0]).hero.party(0).remainingSkillPoints).toBe(expected);
+      expect(source.party(0).remainingSkillPoints).toBe(points);
+    }
+  });
   test("victory grants level thresholds and skill points atomically with quest credit", () => {
     const { b, heroes } = begin("ivor"),
       source = required(heroes[0]),

@@ -262,6 +262,7 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     w(t, m.strength);
     w(t + 4, m.deftness);
     w(t + 0x950, m.job);
+    h(t + 0x564, m.remainingSkillPoints);
     h(t + 0x16c + 2 * m.job, m.level);
     bytes(t + 0x56b, [m.npc]);
     bytes(t + 0x94c, [m.tactic]);

@@ -182,6 +182,7 @@ function run(b: Battle, z: ReturnType<typeof arena>, flee: boolean): Battle {
     return {
       ...m,
       held: required(round.actors[i]).held,
+      remainingSkillPoints: z.mem.readUInt16LE(member(i) + 0x564),
       seed: m.job ? Array.from(z.mem.subarray(at, at + 12)) : m.seed,
     };
   });

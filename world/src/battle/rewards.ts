@@ -178,6 +178,7 @@ export function settle(rules: Rules, b: Battle, heroes: readonly Hero[], run: Qu
         member = hero.party(partyIndex);
       const a = required(b.round.actors[i]);
       member.tactic = m.tactic;
+      member.remainingSkillPoints = m.remainingSkillPoints;
       member.seedBonuses.set(m.seed, m.job * 12);
       // Manuals grant skills while held. The original copies the refreshed
       // skills back even if this member did not use a command.
