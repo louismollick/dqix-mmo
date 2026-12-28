@@ -1,0 +1,154 @@
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { add, type Point, sub } from "@dqix/rom/contact";
+import { archive } from "../../src/field/archive.ts";
+import { contains, type Exit, type Feature, mapList, rotate, zone } from "../../src/field/map.ts";
+import { program, ready } from "../kit/reference.ts";
+
+const save = process.env.DQIX_BASE_SAVE;
+const heap = 0x800000,
+  context = heap + 0x100,
+  point = heap + 0x200,
+  script = heap + 0x10000;
+const xyz = (p: Point) => [p.x, p.y, p.z];
+function exitBytes(e: Exit) {
+  const a = e.destination;
+  return new Int32Array([
+    e.kind,
+    ...xyz(add(e.center, e.half)),
+    ...xyz(sub(e.center, e.half)),
+    a.map,
+    ...xyz(a.point),
+    ...a.companions.flatMap(xyz),
+    (e.angle << 16) | (a.yaw & 65535),
+    e.maxDistanceSq,
+    ...xyz(e.center),
+    a.entry,
+    a.option,
+    e.option,
+  ]);
+}
+function featureBytes(f: Feature) {
+  const d = f.data,
+    words = new Int32Array(28),
+    v = new DataView(words.buffer);
+  const h = (at: number, n: number) => v.setInt16(at, n, true);
+  words.set([0, f.kind, ...xyz(f.center), ...xyz(f.size), 0, f.maxDistanceSq]);
+  h(32, f.facing);
+  h(34, f.angle);
+  if (d.type === "marker") {
+    h(0, d.id);
+    words[11] = +d.alternate;
+  }
+  if (d.type === "stairs") {
+    h(0, d.id);
+    h(44, d.group);
+    h(46, d.entry);
+  }
+  if (d.type === "mooring") {
+    h(44, d.id);
+    h(46, d.yaw);
+    words.set([...xyz(d.point), d.distance], 12);
+    if (d.landing) {
+      words.set(xyz(d.landing.point), 16);
+      h(76, d.landing.yaw);
+    }
+  }
+  if (d.type === "door" || d.type === "ladder") {
+    const ladder = d.type === "ladder";
+    if (ladder) {
+      h(44, d.group);
+      h(46, d.entry);
+      v.setUint8(48, d.direction);
+      v.setUint8(49, d.flags);
+      h(108, d.facing);
+      h(110, d.option);
+    } else {
+      v.setUint8(44, d.group);
+      v.setUint8(45, d.entry);
+      h(46, (d.flags << 4) | d.sound);
+      words[27] = d.offset;
+    }
+    const a = d.destination;
+    if (a) {
+      const offset = ladder ? 50 : 48;
+      h(offset, a.map);
+      h(offset + 2, a.entry);
+      h(offset + 4, a.option);
+      words.set([...xyz(a.point), ...a.companions.flatMap(xyz)], 14);
+      h(104, a.yaw);
+      h(106, d.angle);
+    }
+  }
+  // Other features include camera interpolation. Only compare the common header there.
+  return d.type === "other" ? words.subarray(0, 11) : words;
+}
+function* boundaries(e: Exit) {
+  yield e.center;
+  for (const axis of ["x", "y", "z"] as const)
+    for (const sign of [-1, 1])
+      for (const offset of [-1, 0, 1]) {
+        const v = { x: 0, y: 0, z: 0 };
+        v[axis] = sign * (e.half[axis] + offset);
+        yield add(e.center, rotate(v, e.angle));
+      }
+}
+
+test.skipIf(!save || !process.env.DQIX_ROM)(
+  "all authored maps agree with the cartridge feature interpreter and exit tests",
+  () => {
+    if (!save) throw Error("Missing field save");
+    const p = program(),
+      c = ready(p, readFileSync(save)),
+      list = mapList(p.rom);
+    const g = c.game as typeof c.game & {
+      _ZN13SafeAllocator11CreateTypeAEPvj(heap: number, start: number, size: number): void;
+      func_0201e248(context: number): void;
+      RunZoneFeatureScript_0201e1d0(data: number, length: number, context: number, heap: number): void;
+      IsPointInRotatedBoundingBox_020321e0(
+        point: number,
+        box: number,
+        angle: number,
+        center: number,
+        radius: number,
+      ): number;
+    };
+    const w = (at: number) => c.view.getInt32(at, true),
+      h = (at: number) => c.view.getInt16(at, true);
+    const words = (at: number, count: number) => new Int32Array(c.memory.buffer as ArrayBuffer, at, count);
+    const paths = [...p.rom.paths.keys()].filter((k) => /^data\/map\/(?!ats_)[^/]+\.ambl$/.test(k));
+    expect(list.authored.size).toBe(paths.length);
+    for (const path of paths) {
+      const map = path.slice(9, -5),
+        bytes = archive(p.rom, path)
+          .find((f) => f.name.endsWith(".bmbl"))
+          ?.read();
+      if (!bytes || bytes.length > 0x20000) throw Error(path);
+      // Each loader run starts with empty storage, including untouched alignment padding.
+      c.memory.fill(0, heap, heap + 0x80000);
+      g._ZN13SafeAllocator11CreateTypeAEPvj(heap, heap + 0x30000, 0x50000);
+      g.func_0201e248(context);
+      c.memory.set(bytes, script);
+      g.RunZoneFeatureScript_0201e1d0(script, bytes.length, context, heap);
+      const z = zone(p.rom, list, map);
+      expect(xyz(z.start.point), map).toEqual([...words(context + 112, 3)]);
+      expect(z.start.yaw, map).toBe(h(context + 124));
+      expect(z.exits.length, map).toBe(w(context + 28));
+      expect(z.features.length, map).toBe(w(context + 40));
+      for (const [i, e] of z.exits.entries()) {
+        const at = w(context + 24) + i * 112;
+        expect(exitBytes(e), `${map} exit ${i}`).toEqual(words(at, 28));
+        for (const sample of boundaries(e)) {
+          words(point, 3).set(xyz(sample));
+          const hit = g.IsPointInRotatedBoundingBox_020321e0(point, at + 4, h(at + 82), at + 88, w(at + 84));
+          expect(contains(e, sample), `${map} exit ${i} at ${xyz(sample)}`).toBe(!!hit);
+        }
+      }
+      for (const [i, f] of z.features.entries()) {
+        const record = featureBytes(f);
+        expect(record, `${map} ${f.data.type} ${i}`).toEqual(words(w(context + 36) + i * 116, record.length));
+      }
+    }
+  },
+  30000,
+);
