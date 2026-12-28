@@ -186,6 +186,17 @@ describe.skipIf(!dir)("story trial", () => {
       expect(hero.storyRecords).toEqual(original.storyRecords);
       expect(hero.story).toEqual(original.story);
     });
+    test("first-clear wealth includes money in the bank", () => {
+      const hero = edge("trick"),
+        original = edge("wealth");
+      expect(hero.bank).toBeGreaterThan(0);
+      // The quicksave writer adds elapsed time on a copy. The first-clear
+      // snapshot uses the live record clock before that save.
+      hero.records.set(readFileSync(`${review}/clear-before.bin`), 60);
+      trigger(hero, 231, [1]);
+      expect(hero.records.slice(60)).toEqual(new Uint8Array(readFileSync(`${review}/clear-after.bin`)));
+      expect(hero.flags.bytes).toEqual(original.flags.bytes);
+    });
   }
   test("refuse, accept, cold load, wrong item, retry, hand in and cold load", () => {
     const run: {
