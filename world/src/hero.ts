@@ -401,6 +401,13 @@ export class Hero {
   set quick(quick: boolean) {
     this.slot[20] = +quick;
   }
+  // Zoom moves only the horizontal position and the mooring reference.
+  moveShip(port: { map: number; feature: number; x: number; z: number }) {
+    this.view.setUint16(0x2ce4, port.map, true);
+    this.view.setUint16(0x2ce6, port.feature, true);
+    this.view.setInt32(0x2ce8, port.x, true);
+    this.view.setInt32(0x2cf0, port.z, true);
+  }
   get realm() {
     return this.view.getUint8(0x2ce3);
   }

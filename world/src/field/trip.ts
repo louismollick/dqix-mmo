@@ -30,6 +30,7 @@ import { type Focus, focus, talkTarget } from "./prompts.ts";
 import type { Repel } from "./repel.ts";
 import { graph, nearest, readPaths, type SpawnState, trackNode } from "./spawn.ts";
 import { readTravel } from "./travel.ts";
+import type { PlaceChoice } from "./use.ts";
 
 export function readPlaces(rom: Rom, modules = readProgram(rom)) {
   const spots = new Map<number, ReturnType<typeof gathering>>();
@@ -76,6 +77,7 @@ export function area(data: Places, id: number) {
 export type Area = ReturnType<typeof area>;
 type Pending =
   | Focus
+  | { kind: "zoom"; choice: PlaceChoice }
   | { kind: "battle"; slot: number }
   | { kind: "contact"; slot: number; bias: 0 | 1 | 2; zone: number }
   | { kind: "travel"; arrival: Arrival }
