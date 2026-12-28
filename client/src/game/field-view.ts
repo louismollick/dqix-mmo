@@ -13,6 +13,7 @@ import { Appearances, type Rig } from "./appearance.ts";
 import { animateFieldClips, type FieldClip } from "./field-clips.ts";
 import { daylight, FieldMap, mapDirectory, materials, placeNames } from "./field-map.ts";
 import { FieldModels } from "./field-model.ts";
+import { fieldNotices } from "./field-notice.ts";
 import { fieldShadows } from "./field-shadow.ts";
 import { fieldSprite } from "./field-sprite.ts";
 import { fieldVisibility } from "./field-visibility.ts";
@@ -178,6 +179,7 @@ export class FieldView {
   readonly #sprites = new Map<string, ReturnType<typeof fieldSprite>>();
   readonly #rigs = new Map<string, Rig>();
   #camera: { tick: number; config: number[]; prompt: number[] } | undefined;
+  #notices?: ReturnType<typeof fieldNotices>;
   #map?: FieldMap;
   #models?: FieldModels;
   #name = "";
@@ -826,6 +828,10 @@ export class FieldView {
             tick - prompt.start,
           );
       }
+    }
+    if (field.notice) {
+      this.#notices ??= fieldNotices(this.rom);
+      this.#notices(field.notice, words, icon, add);
     }
     if (image > PALETTES || palette > 0x20000) throw Error("Field texture memory exhausted");
     textures.sort((a, b) => a.start - b.start);

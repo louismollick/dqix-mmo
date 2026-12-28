@@ -245,8 +245,9 @@ export class FieldMap {
   readonly models = new Map<string, Uint8Array>();
   readonly embeddedTextures = new WeakMap<Uint8Array, Uint8Array>();
   readonly clips = new Map<Uint8Array, FieldClip[]>();
-  image = 0;
-  palette = 0;
+  // Reserve the fixed field HUD texture and palette banks for messages.
+  image = 0x17800;
+  palette = 0x3b00;
   readonly light;
   constructor(
     rom: Rom,
