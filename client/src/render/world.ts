@@ -238,6 +238,13 @@ type WorldView = {
   isSnapped?: boolean;
 };
 
+// Full-screen models extend into the wings. Inset models such as the alchemy
+// pot must stay inside their viewport, measured from the bottom in WebGL.
+export function meshClip([left, top, width, height]: MeshDraw["viewport"], { side, scale }: WorldView) {
+  if (width === 256 && height === 192) return;
+  return [(left + side) * scale, (192 - top - height) * scale, width * scale, height * scale] as const;
+}
+
 export class World {
   private readonly outputs = new Screens();
   private output?: Screen;
@@ -431,7 +438,7 @@ export class World {
       gl.activeTexture(gl.TEXTURE0);
       gl.enable(gl.DEPTH_TEST);
       gl.enable(gl.STENCIL_TEST);
-      this.drawBatches((control & 8) !== 0, view.scale >= 2, clearAlpha > 0);
+      this.drawBatches((control & 8) !== 0, view, clearAlpha > 0);
       gl.disable(gl.STENCIL_TEST);
       gl.disable(gl.DEPTH_TEST);
       gl.disable(gl.BLEND);
@@ -644,7 +651,7 @@ export class World {
     this.vertices = n;
   }
 
-  private drawBatches(blends: boolean, isSharp: boolean, isAllFilled: boolean) {
+  private drawBatches(blends: boolean, view: WorldView, isAllFilled: boolean) {
     const { gl } = this;
     let fill = this.fill; // render leaves the immediate program and its array bound
     const draw = (batch: Batch) => {
@@ -656,8 +663,14 @@ export class World {
       let total = 0;
       for (const mesh of batch.meshes) {
         const count = this.meshBuffers.bind(mesh, !!batch.image, batch.isLines);
+        const clip = meshClip(mesh.viewport, view);
+        if (clip) {
+          gl.enable(gl.SCISSOR_TEST);
+          gl.scissor(...clip);
+        }
         if (batch.isLines) gl.drawElements(gl.LINES, count, gl.UNSIGNED_INT, 0);
         else gl.drawArrays(gl.TRIANGLES, 0, count);
+        if (clip) gl.disable(gl.SCISSOR_TEST);
         this.drawCalls++;
         total += count;
       }
@@ -697,7 +710,7 @@ export class World {
         atlas ? image & 255 : -1,
         (image >> 8) & 255,
       );
-      gl.uniform1i(fill.at("isSmooth"), !atlas && isSharp && hasLevels(image) ? 1 : 0);
+      gl.uniform1i(fill.at("isSmooth"), !atlas && view.scale >= 2 && hasLevels(image) ? 1 : 0);
       gl.uniform1i(fill.at("part"), 0);
       gl.depthMask(batch.setsDepth);
       gl.depthFunc(batch.sameDepth ? gl.LEQUAL : gl.LESS);
