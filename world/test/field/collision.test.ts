@@ -132,6 +132,7 @@ function reference(c: ReturnType<typeof ready>, rom: Rom) {
     m.set(body, object);
     if (shape) {
       v.setInt16(object, 32, true);
+      v.setInt16(object + 4, 112, true);
       set(object + 0x64, shape.radius);
       set(object + 0x68, shape.height);
     }
@@ -145,7 +146,17 @@ function reference(c: ReturnType<typeof ready>, rom: Rom) {
     }
     m.fill(0, object + 0x114, object + 0x11c);
     g.UpdateGameObjectCollision_ov017_0219344c(object, +!!previous, previous ? data : 0, +!!previous, 0, 0);
-    return [w(object + 68), w(object + 72), w(object + 76), w(object + 0x114) >>> 0, w(object + 0x118) >>> 0];
+    const wall =
+      v.getUint8(object + 0xe0) & 64 ? [w(object + 0x108), w(object + 0x10c), w(object + 0x110)] : [];
+    return [
+      w(object + 68),
+      w(object + 72),
+      w(object + 76),
+      w(object + 0x114) >>> 0,
+      w(object + 0x118) >>> 0,
+      h(object + 0xac),
+      ...wall,
+    ];
   }
   function height(p: Point) {
     set(data, p.x);
@@ -166,13 +177,26 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
       paths = readPaths(p.rom);
     const species = [...readSpecies(p.rom).values()];
     let probe = 0;
+    const offsets = ledges(p.rom, p.modules);
+    const result = (hit: ReturnType<typeof resolve>) => {
+      if (!hit) throw Error("No contact");
+      const n = hit.wallNormal;
+      return [
+        hit.x,
+        hit.y,
+        hit.z,
+        ...(hit.surface ?? [0, 0]),
+        hit.drop ? 81 : 0,
+        ...(n ? [n.x, n.y, n.z] : []),
+      ];
+    };
     for (const [map, id] of list.authored) {
       const z = zone(p.rom, list, map),
         meshes = collision(p.rom, z);
       for (let phase = 3; phase >= 0; phase--)
         expect(pieces(meshes, phase), `${map} phase ${phase}`).toEqual(ref.load(map, id, phase));
       if (!meshes.length) continue;
-      const geom = terrain(p.rom, map, pieces(meshes, 0));
+      const geom = { ...terrain(p.rom, map, pieces(meshes, 0)), ledges: offsets };
       const points = [
         z.start.point,
         ...z.exits.map((e) => e.center),
@@ -194,10 +218,7 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
         ] as const) {
           const next = { x: point.x + dx, y: point.y, z: point.z + dz };
           const actual = resolve(geom, next, [], previous, 0, undefined);
-          expect(
-            [actual?.x, actual?.y, actual?.z, ...(actual?.surface ?? [0, 0])],
-            `${map} at ${JSON.stringify(next)}`,
-          ).toEqual(ref.contact(previous, next));
+          expect(result(actual), `${map} at ${JSON.stringify(next)}`).toEqual(ref.contact(previous, next));
           const monster = species[probe++ % species.length];
           if (!monster) throw Error("Missing monster");
           // Roaming monsters don't supply a fallback. Also probe the
@@ -205,7 +226,7 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
           for (const prior of [null, previous]) {
             const hit = resolve(geom, next, [], prior, 0, undefined, next.y, true, monster.body);
             expect(
-              [hit?.x, hit?.y, hit?.z, ...(hit?.surface ?? [0, 0])],
+              result(hit),
               `${map} ${probe} ${JSON.stringify(monster.body)} at ${JSON.stringify(next)}`,
             ).toEqual(ref.contact(prior, next, monster.body));
           }
