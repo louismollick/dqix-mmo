@@ -32,7 +32,6 @@ export type EventContext = {
   partyChoice?: number;
   companion?: { object: number; kind: number };
   grottoExit?: Destination;
-  menuResult?: number;
   signal?: number;
   mode?: number;
   seed?: string;
@@ -50,6 +49,7 @@ export type EventState = Machine &
     closing: number;
     choice?: number;
     tick: number;
+    staffRollTicks?: number;
     flags00: number;
     flags04: number;
     mapHidden: boolean;
@@ -338,7 +338,7 @@ function command(s: EventState, call: Call, hero?: Hero): Output | undefined {
       return;
     }
     case 802:
-      if (s.actors[first]) s.released.push(first);
+      if (s.cast[first] && !s.released.includes(first)) s.released.push(first);
       return;
     case 805:
       s.zoneMode = first;
@@ -366,9 +366,11 @@ function command(s: EventState, call: Call, hero?: Hero): Output | undefined {
       }
       return;
     case 811:
+      s.staffRollTicks = 0;
       s.flags00 |= 0x1000;
       break;
     case 812:
+      delete s.staffRollTicks;
       s.flags00 &= ~0x1000;
       break;
     case 815:
@@ -424,7 +426,8 @@ function command(s: EventState, call: Call, hero?: Hero): Output | undefined {
       write(0, required(s.mode));
       return;
     case 838:
-      write(0, required(s.menuResult));
+      // Staff roll reads the hardware timer (one tick per 64 cycles) in milliseconds.
+      write(0, Math.floor((required(s.staffRollTicks) * 64) / 0x82ea));
       return;
     case 842:
       s.destination = required(s.grottoExit);
@@ -545,7 +548,13 @@ export function updateEvent(
   s: EventState,
   input: "tick" | "dismiss" | "resume",
   hero?: Hero,
+  elapsedTimerTicks?: number,
 ) {
+  if (s.staffRollTicks !== undefined) {
+    if (elapsedTimerTicks === undefined || !Number.isSafeInteger(elapsedTimerTicks) || elapsedTimerTicks < 0)
+      throw Error("Staff roll requires elapsed timer ticks");
+    s.staffRollTicks += elapsedTimerTicks;
+  }
   if (s.task) {
     if (input !== "resume") throw Error("Event task pending");
     delete s.task;

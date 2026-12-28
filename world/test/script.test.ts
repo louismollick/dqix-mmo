@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { startEvent, updateEvent } from "../src/event.ts";
 import { discarded, float, instruction, integer, type Machine, numberOf, type Value } from "../src/script.ts";
 
 function run(op: number, values: ReturnType<typeof integer>[], x = 0, y = 0) {
@@ -127,4 +128,23 @@ test("setup keeps the cast separate from object slots and omits absent party mem
   send(205, 12, 12);
   expect(s.actors[12]?.object).toBe(160);
   expect(s.cast[12]?.object).toBe(3);
+});
+
+test("staff roll keeps elapsed timer ticks through waits and writes whole milliseconds", () => {
+  const list = new DataView(
+    new Int32Array([1, 72, 0, 0, 102 | (12 << 16), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, -1, -1]).buffer,
+  );
+  const call = (id: number, ...args: number[]) => [3, 1, id, ...args, 21, 1 + args.length / 3, 0, 23, 0, 0];
+  const file = new DataView(
+    new Int32Array([0x324253, 20, 36, 0, 0, 0, 0, 1, 0, ...call(811), ...call(838, 2, 0, 1), ...call(812)])
+      .buffer,
+  );
+  const state = startEvent(0, list, file);
+  updateEvent(file, state, "tick");
+  const restored = JSON.parse(JSON.stringify(state)) as typeof state;
+  expect(() => updateEvent(file, restored, "tick")).toThrow("elapsed timer ticks");
+  updateEvent(file, restored, "tick", undefined, 1234567);
+  expect(restored.frames[0]?.locals).toEqual([integer(2357)]);
+  updateEvent(file, restored, "tick", undefined, 1);
+  expect(restored.staffRollTicks).toBeUndefined();
 });
