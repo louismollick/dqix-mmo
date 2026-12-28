@@ -6,7 +6,7 @@ import { portrait } from "../portrait.ts";
 import { BattleAssets, type Kit } from "./assets.ts";
 import { timeline } from "./bact.ts";
 import { dimensions, formation, lineupCamera, perspective } from "./lineup.ts";
-import type { BattlePlayback, Fighter } from "./player.ts";
+import { animationTime, type BattlePlayback, type Fighter } from "./player.ts";
 import { type Lighting, sky } from "./stage.ts";
 
 type Point = { x: number; z: number };
@@ -66,12 +66,18 @@ function footprint(camera: number[], point: Point) {
   };
 }
 
-function draw(kit: Kit, camera: number[], pose: Pose, light: Lighting, stage = false): DisplayGhost {
+function draw(
+  kit: Kit,
+  camera: number[],
+  pose: Pose,
+  light: Lighting,
+  stage?: { first: boolean },
+): DisplayGhost {
   const { body, clips } = kit;
   const { x, z, angle, scale, age, animation } = pose;
   const clip = clips.get(animation) ?? clips.get("stand") ?? clips.values().next().value;
   const frames = clip ? view(clip.bytes).getUint16(4, true) : 0;
-  const elapsed = Math.max(0, age) * (clip?.speed ?? 0.25);
+  const elapsed = stage ? age / 4096 : Math.max(0, age) * (clip?.speed ?? 0.25);
   const time = frames ? fixed(animation === "death" ? Math.min(elapsed, frames - 1) : elapsed % frames) : 0;
   if ("parts" in body) {
     const display = portrait({ ...body, motion: clip?.bytes ?? body.motion }, "body", angle, time);
@@ -123,9 +129,8 @@ function draw(kit: Kit, camera: number[], pose: Pose, light: Lighting, stage = f
     size,
     size,
     size,
-    0x113,
-    1,
   ];
+  if (!stage) words.push(0x113, 1);
   const at = words.length;
   words.push(MODEL, 0x150, 1);
   const resources = new Map<number, Uint8Array>([[1, body.model]]);
@@ -138,7 +143,7 @@ function draw(kit: Kit, camera: number[], pose: Pose, light: Lighting, stage = f
     return [
       {
         handle,
-        time: fixed((age * 0.5) % Math.max(1, layer.frames)),
+        time: (stage ? age : fixed(age * 0.5)) % (Math.max(1, layer.frames) * 4096),
         texture: layer.pattern ? 3 : 0,
         weight: 4096,
         tracks: layer.tracks,
@@ -155,7 +160,7 @@ function draw(kit: Kit, camera: number[], pose: Pose, light: Lighting, stage = f
           resources,
           record: {
             model: 1,
-            flags: 0,
+            flags: stage?.first ? 1 : 0,
             single: undefined,
             hook: stage ? 8 : 0,
             refresh: true,
@@ -209,6 +214,7 @@ export class BattleScene {
       this.#stage = this.#assets.stage(state.map, state.period);
       this.#map = map;
     }
+    if (state.reveal === undefined || tick <= state.reveal) return [];
     const { actors, action, motion, impact, seed } = state;
     const find = (id?: number) => actors.find((actor) => actor.id === id);
     const source = find(action?.actors[0]);
@@ -278,9 +284,9 @@ export class BattleScene {
       drawing: draw(
         kit,
         cameraWords,
-        { ...origin, angle: 0, scale: 1, animation: "", age: tick },
+        { ...origin, angle: 0, scale: 1, animation: "", age: animationTime(state, tick) },
         light,
-        true,
+        { first: state.clock?.elapsed === 0 && tick <= state.clock.tick + 2 },
       ),
     }));
     for (const actor of actors) {

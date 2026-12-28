@@ -49,6 +49,9 @@ export type BattleEvent =
       seed: number;
       actors: Combatant[];
     }
+  /** Effective game time per update. Only sent at startup and when it changes. */
+  | { kind: "tempo"; milliseconds: number }
+  | { kind: "reveal" }
   | {
       kind: "lineup";
       turn: number;

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { BattleEvent, BattleHit, Combatant } from "@dqix/wire/battle-events";
 import { instructions, timeline } from "./bact.ts";
-import { BattlePlayer } from "./player.ts";
+import { animationTime, BattlePlayer } from "./player.ts";
 import { pick } from "./targets.ts";
 
 function actor(id: number): Combatant {
@@ -115,4 +115,20 @@ test("BACT pointers stay inside their string pool, impact cues wait for the obse
   program.push({ op: 20, args: [1, "file"] }, { op: 61, args: [] }, { op: 66, args: [1] });
   expect(timeline(program, undefined)).toEqual([{ at: 0, motion: "abc" }]);
   expect(timeline(program, 72).at(-1)).toMatchObject({ at: 72, effect: "file" });
+});
+
+test("stage animation holds a repeated frame and keeps fractional time across speed changes", () => {
+  const player = new BattlePlayer();
+  player.accept({ ...start, tick: 0, seq: 0 });
+  player.accept({ kind: "tempo", tick: 2, milliseconds: 33, seq: 1 });
+  const state = player.state;
+  if (!state) throw Error("Missing stage clock");
+  const frame = (tick: number) => animationTime(state, tick);
+  expect([2, 3, 4, 5].map(frame)).toEqual([0, 7951, 7951, 15902]);
+  player.accept({ kind: "tempo", tick: 7, milliseconds: 50, seq: 2 });
+  expect(frame(7)).toBe(15902);
+  expect(frame(8)).toBe(27949);
+  player.accept({ kind: "tempo", tick: 9, milliseconds: 3, seq: 3 });
+  expect(frame(10)).toBe(28671);
+  expect(animationTime(structuredClone(state), 10)).toBe(28671);
 });

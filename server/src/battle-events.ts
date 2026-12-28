@@ -114,6 +114,8 @@ export class BattleEvents {
   readonly #capture: (active: number) => number;
   #sequence = 0;
   #active = false;
+  #tempo: number | undefined;
+  #revealed = false;
   #lineup = false;
   #line = false;
   #occupants = new Map<number, number>();
@@ -152,6 +154,8 @@ export class BattleEvents {
       switch (kind) {
         case Row.Begin: {
           this.#active = true;
+          this.#tempo = undefined;
+          this.#revealed = false;
           this.#lineup = false;
           this.#line = false;
           this.#sequence = 0;
@@ -301,7 +305,22 @@ export class BattleEvents {
       const word = (offset: number) => view.getInt32(scene + offset, true);
       // The command phase begins before the opening shot has finished. The
       // switch to lineup mode is the public cue for the next command window.
-      const lineup = word(0xea8) === 7 && memory[scene + 0xc18 + 0x220] === 2;
+      const command = word(0xea8) === 7;
+      const step = word(0xeac);
+      if (this.#tempo !== undefined || (command && step !== 0)) {
+        const milliseconds = view.getUint32(state + 0x3b4, true);
+        if (milliseconds !== this.#tempo) {
+          this.#tempo = milliseconds;
+          publish({ kind: "tempo", milliseconds });
+        }
+      }
+      // A scripted encounter can skip the party orbit. Its stage stays
+      // behind the transition until the opening message starts.
+      if (!this.#revealed && command && (step === 7 || (step === 4 && !memory[scene + 0xeb5]))) {
+        this.#revealed = true;
+        publish({ kind: "reveal" });
+      }
+      const lineup = command && memory[scene + 0xc18 + 0x220] === 2;
       if (lineup && !this.#lineup) {
         const battle = word(0x29c);
         const enemies = [];

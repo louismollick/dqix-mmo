@@ -10,6 +10,8 @@ export type BattlePlayback = {
   tick: number;
   seed: number;
   actors: Fighter[];
+  reveal?: number;
+  clock?: { tick: number; elapsed: number; step: number };
   lineup?: Fact<"lineup">;
   action?: Fact<"act">;
   motion?: Fact<"motion">;
@@ -19,6 +21,13 @@ export type BattlePlayback = {
   awards: Fact<"award">[];
   end?: Fact<"end">;
 };
+
+// A game update reaches the display on the following tick and is held
+// for two ticks. Keep the fractional animation frame between speed changes.
+export function animationTime({ clock }: BattlePlayback, tick: number) {
+  if (!clock) return 0;
+  return clock.elapsed + Math.max(0, Math.ceil((tick - clock.tick) / 2)) * clock.step;
+}
 
 // One camera choice per action, independent of the number of frames drawn.
 function advance(seed: number) {
@@ -55,6 +64,17 @@ export class BattlePlayer {
       return actor;
     };
     switch (fact.kind) {
+      case "tempo":
+        s.clock = {
+          tick,
+          // A delayed update can hold the previous picture for an extra tick.
+          elapsed: animationTime(s, tick - 1),
+          step: Math.trunc((fact.milliseconds * 4096) / 17),
+        };
+        break;
+      case "reveal":
+        s.reveal = tick;
+        break;
       case "lineup":
         for (const id of fact.enemies) find(id);
         s.lineup = fact;
