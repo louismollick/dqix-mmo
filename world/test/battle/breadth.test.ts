@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { Rom } from "@dqix/rom/rom";
 import { object, S } from "../../src/battle/arena.ts";
 import { advance, type Battle, choose, resolve, start, wait } from "../../src/battle/battle.ts";
+import { type Contact, encounter } from "../../src/battle/encounter.ts";
 import type { BattleAction } from "../../src/battle/events.ts";
 import { rules } from "../../src/battle/tables.ts";
 import type { Choice, Encounter } from "../../src/battle/types.ts";
@@ -34,6 +35,26 @@ if (dir) {
   const files = (name: string) => read(join(dir, `${name}.json`), "utf8");
   const { input }: { input: { heroes: string[]; encounter: Encounter } } = JSON.parse(files("guard"));
   const heroes = input.heroes.map((s) => Hero.read(Buffer.from(s, "hex")));
+  test("formation, limits, surprise and clock-derived battle seeds", () => {
+    const sample: {
+      contact: Omit<Contact, "rows"> & { rows: string };
+      seeds: { public: string; field: number; cycles: string };
+      expected: Encounter;
+    }[] = JSON.parse(files("formations"));
+    const party = lib.party(heroes);
+    expect(sample.length).toBe(384);
+    for (const { contact, seeds, expected } of sample) {
+      expect(
+        encounter(
+          lib,
+          party,
+          { ...contact, rows: Buffer.from(contact.rows, "hex") },
+          { ...seeds, cycles: BigInt(seeds.cycles) },
+          p.attach,
+        ),
+      ).toEqual(expected);
+    }
+  });
   for (const [name, count, title] of [
     ["all", 440, "every monster and form"],
     ["rare", 681, "every command ID"],

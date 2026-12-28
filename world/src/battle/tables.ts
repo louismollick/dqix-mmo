@@ -39,6 +39,11 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
   const skillRows = skillCommands
     .filter((t) => t.op === 102 && t.args[5])
     .map((t) => ({ id: required(t.args[0]), bonus: required(t.args[5]) }));
+  const field = required(modules.find((m) => m.name === "ov017"));
+  const exempt = 0x21d6438 - field.base;
+  const noSurprise = new Set(field.bytes.subarray(exempt, exempt + 3));
+  const combat = required(modules.find((m) => m.name === "ov000"));
+  const coups = Buffer.from(combat.bytes).subarray(0x2183658 - combat.base);
   function readMember(hero: Hero, i: number, id: number) {
     const m = hero.party(i),
       npc = m.npcKind,
@@ -103,6 +108,7 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
       abilities,
       magic,
       spellIds,
+      coup: coups.readUInt16LE(job * 2),
       xp: required(m.xp[job]),
       id,
       job,
@@ -192,6 +198,7 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
     throw Error("Missing drop data");
   }
   return {
+    noSurprise,
     adjustment,
     drops,
     code,

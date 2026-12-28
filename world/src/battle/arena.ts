@@ -17,6 +17,19 @@ type Exports = Record<(typeof entry)[number], (...args: number[]) => number> & {
 };
 export type Observe = (g: Exports, mem: Buffer) => (at: number, n: number) => void;
 
+export function instance(rules: Rules, env: Record<string, (...args: number[]) => unknown> = {}) {
+  const imports = Object.fromEntries(
+    WebAssembly.Module.imports(rules.code).map(({ name }) => [
+      name,
+      env[name] ??
+        (() => {
+          throw Error(`Unsupported battle dependency ${name}`);
+        }),
+    ]),
+  );
+  return new WebAssembly.Instance(rules.code, { env: imports }).exports as Exports;
+}
+
 export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, restoring = false) {
   const { slots, monsters: data, battle, actions, skillRows } = rules;
   if (
@@ -109,16 +122,7 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     func_ov000_0217c4e8: (t, i) => (mem.readUInt8(t + 0x88 + (i >> 3)) >> (i & 7)) & 1,
     SetPartyMemberPanelMP_ov000_02176150: (t, mp) => h(t + 14, mp),
   };
-  const imports = Object.fromEntries(
-    WebAssembly.Module.imports(rules.code).map(({ name }) => [
-      name,
-      env[name] ??
-        (() => {
-          throw Error(`Unsupported battle dependency ${name}`);
-        }),
-    ]),
-  );
-  const g = new WebAssembly.Instance(rules.code, { env: imports }).exports as Exports;
+  const g = instance(rules, env);
   mem = Buffer.from(g.memory.buffer);
   const mark = observe?.(g, mem);
   function setBit(a: number, bit: number) {
@@ -220,6 +224,7 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     w(obj + 0x130, t + 0x18);
     init(t + 0x18, 0x24);
     bytes(t + 0x21, m.resists);
+    w(t + 0x18, m.status);
     bytes(t + 0x20, [m.status]);
     bytes(obj + 0xc1, [0]);
     w(t + 8, 0);
