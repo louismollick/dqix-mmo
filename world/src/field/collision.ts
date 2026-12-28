@@ -1,5 +1,6 @@
 import { add, type Point } from "@dqix/rom/contact";
-import type { Rom } from "@dqix/rom/rom";
+import { readProgram } from "@dqix/rom/program";
+import { type Rom, view } from "@dqix/rom/rom";
 import type { Piece } from "@dqix/rom/walk";
 import { archive, commands } from "./archive.ts";
 import { reduce, rotate, type Zone } from "./map.ts";
@@ -82,4 +83,17 @@ export function pieces(meshes: Collision[], phase: number): Piece[] {
     if (file !== undefined) piece.push(file);
     return piece;
   });
+}
+
+// A floor well below the leader only causes a fall if the eight surrounding
+// probes find no ledge. Prediction stops at this boundary without the probes.
+export function ledges(rom: Rom, modules = readProgram(rom)) {
+  const field = modules.find((m) => m.name === "ov017");
+  if (!field) throw Error("Missing field overlay");
+  const data = view(field.bytes),
+    start = 0x021d62d8 - field.base;
+  return Array.from({ length: 8 }, (_, i) => ({
+    x: data.getInt32(start + i * 4, true),
+    z: data.getInt32(start + 32 + i * 4, true),
+  }));
 }

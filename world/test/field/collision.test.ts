@@ -1,9 +1,11 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { latin1, type Rom } from "@dqix/rom/rom";
-import { type Piece, type Point, resolve, STEP, terrain } from "@dqix/rom/walk";
+import { type Piece, type Point, type Pose, resolve, STEP, step, stickYaw, terrain } from "@dqix/rom/walk";
 import { archive } from "../../src/field/archive.ts";
-import { collision, pieces } from "../../src/field/collision.ts";
+import { collision, ledges, pieces } from "../../src/field/collision.ts";
 import { mapList, zone } from "../../src/field/map.ts";
 import { program, ready, state } from "../kit/reference.ts";
 
@@ -178,4 +180,82 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
     }
   },
   30000,
+);
+
+type Route = Point & { frame: number; id: number; stick: number; inputs: number[] };
+
+test.skipIf(!save || !process.env.DQIX_ROM)(
+  "continuous terrain walks from both recordings match MoveFieldPartyMember every update",
+  () => {
+    if (!save) throw Error("Missing field save");
+    const p = program(),
+      c = ready(p, readFileSync(save)),
+      g = c.game as typeof c.game & {
+        g_keyManager: WebAssembly.Global<"i32">;
+        MoveFieldPartyMember_ov017_0218e210(index: number, collision: number): void;
+      };
+    for (let i = 0; i < 60; i++) c.frame({ buttons: 0 });
+    if (!c.fieldStep) c.frame({ buttons: 0 });
+    const ref = reference(c, p.rom),
+      list = mapList(p.rom),
+      offsets = ledges(p.rom, p.modules);
+    const { view: v, memory: m } = c,
+      w = (at: number) => v.getInt32(at, true),
+      h = (at: number) => v.getInt16(at, true),
+      set = (at: number, n: number) => v.setInt32(at, n, true);
+    const leader = w(state + 8 + 4 * w(state + 0x3ac)),
+      resources = w(state),
+      clean = m.slice(leader, leader + 0x300);
+    // Compare the movement phase in isolation. No NPCs, pots, chests or prompt
+    // phase on either side. Directions from the two movies are already world-relative.
+    m[live + 0x476] = 0;
+    set(w(state + 0x3b0) + 112, 0);
+    set(resources, w(resources) | 0x100);
+    set(g.g_keyManager.value, 128);
+    for (const movie of [1, 2]) {
+      const file = join(homedir(), ".local/share/dqix-mmo-next/fixtures/field", `walk${movie}.json`);
+      const routes: Route[] = JSON.parse(readFileSync(file, "utf8"));
+      let updates = 0;
+      for (const { frame, id, x, y, z, stick, inputs } of routes) {
+        const map = list.maps.get(id);
+        if (!map) throw Error("Missing route map");
+        const meshes = pieces(collision(p.rom, zone(p.rom, list, map)), 0);
+        expect(meshes).toEqual(ref.load(map, id, 0));
+        const geom = { ...terrain(p.rom, map, meshes), exits: [], prompts: [], ledges: offsets };
+        const yaw = stickYaw(stick);
+        let pose: Pose = { x, y, z, yaw, target: yaw, moving: true, speed: STEP / 2 };
+        m.set(clean, leader);
+        set(leader + 68, x);
+        set(leader + 72, y);
+        set(leader + 76, z);
+        set(leader + 84, yaw);
+        v.setInt16(leader + 174, yaw, true);
+        v.setInt16(leader + 178, STEP / 2, true);
+        m[leader + 190] = 1;
+        for (const [tick, input] of inputs.entries()) {
+          set(g.gInput.value + 56, stickYaw(input) + 1);
+          // Enabling control on landing is deferred until the next movement phase.
+          if (m[leader + 0x253]) m[leader + 0x252] = 1;
+          g.MoveFieldPartyMember_ov017_0218e210(h(leader + 4), 1);
+          pose = step(pose, 128, geom, [], 0, input);
+          expect(
+            [pose.x, pose.y, pose.z, pose.yaw, pose.target, pose.speed, Number(pose.moving), pose.fall ?? 0],
+            `${map} movie ${movie} from ${frame} + ${tick}`,
+          ).toEqual([
+            w(leader + 68),
+            w(leader + 72),
+            w(leader + 76),
+            w(leader + 84),
+            h(leader + 174),
+            h(leader + 178),
+            v.getUint8(leader + 190),
+            h(leader + 172),
+          ]);
+          updates++;
+        }
+      }
+      expect(updates).toBe(movie === 1 ? 106194 : 107785);
+    }
+  },
+  60000,
 );

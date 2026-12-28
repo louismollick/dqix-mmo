@@ -21,6 +21,7 @@ export type Pose = Point & {
   moving: boolean;
   paused?: boolean;
   stopped?: boolean;
+  fall?: number;
 };
 export type Blocker = Point &
   ({ radius: number } | { boss: number } | { pot: true } | { chest: number; closed: boolean });
@@ -115,7 +116,13 @@ function approach(s: Pose, prompts: Prompt[], direction: number | undefined) {
 
 type Mesh = { query: (x: number, z: number) => Triangle[]; unit: number };
 type Block = Point & Mesh & { sin: number; cos: number };
-export type Terrain = { blocks: Block[]; tiles?: Map<number, Block>; exits: Box[]; prompts: Prompt[] };
+export type Terrain = {
+  ledges?: { x: number; z: number }[];
+  blocks: Block[];
+  tiles?: Map<number, Block>;
+  exits: Box[];
+  prompts: Prompt[];
+};
 
 // Staggered rows in the ROM already index nearby triangles. Visit the
 // center hexagon, its vertical neighbors and then its sides, in order.
@@ -294,12 +301,13 @@ function chestContact(chest: Point & { chest: number }, x: number, y: number, z:
 }
 
 export function resolve(
-  { blocks, tiles }: Terrain,
+  { blocks, tiles, ledges }: Terrain,
   { x, y, z }: Point,
   actors: Blocker[],
   previous: Pose,
   yaw: number,
   input: number | undefined,
+  startHeight = y,
 ) {
   let pot: Point | undefined,
     offset = 3217;
@@ -363,7 +371,9 @@ export function resolve(
     if (input !== undefined && Math.cos((angle(prop.x - end.x, prop.z - end.z) - input) / Q) < 0) return Q;
     return chestPrompt ? 3276 : 3153;
   }
-  let ground = -Infinity,
+
+  let drop = false,
+    ground = startHeight - 40960,
     wall = false;
   // Only one grotto tile participates, followed by its stairs. In a
   // multi-piece room all meshes query the initial box, but each push changes the next sphere.
@@ -377,7 +387,7 @@ export function resolve(
       z: (z - block.z) * cos + (x - block.x) * sin,
     };
     const walls: Triangle[] = [];
-    let highest = -Infinity;
+    const floors: Triangle[] = [];
     const box = tiles ? local : { x: probe.x - block.x, y: probe.y - block.y, z: probe.z - block.z };
     for (const t of block.query(box.x, box.z)) {
       const { a, b, c, n } = t;
@@ -390,14 +400,25 @@ export function resolve(
         Math.max(a.y, b.y, c.y) + unit <= box.y - 40960
       )
         continue;
-      if (n.y > R) {
-        const height = floorHeight(t, local);
-        if (height !== undefined) highest = Math.max(highest, height + block.y);
-      } else walls.push(t);
+      (n.y > R ? floors : walls).push(t);
     }
     // The highest face wins before the step-height check, even under a low ceiling.
-    if (highest - previous.y < Q) ground = Math.max(ground, highest);
-    if (ground > previous.y - R) y = Math.abs(previous.y - ground) > 40 ? ground : previous.y;
+    const highest = (floorHeight(floors, local) ?? -Infinity) + block.y;
+    if (highest > ground) {
+      if (startHeight - highest >= R) {
+        const supported = ledges?.some(({ x, z }) => {
+          const h = floorHeight(floors, local, x, z);
+          if (h === undefined) return false;
+          const d = startHeight - h - block.y;
+          return d > 0 && d < R;
+        });
+        if (!supported) drop = true;
+      } else if (highest - startHeight < Q) {
+        ground = highest;
+        drop = false;
+        y = Math.abs(startHeight - ground) > 40 ? ground : startHeight;
+      }
+    }
     if (!walls.length) continue;
     const hit = slide(walls, local, previous);
     if (!hit) continue;
@@ -423,7 +444,7 @@ export function resolve(
     x: Math.round(x),
     y,
     z: Math.round(z),
-    drop: ground !== -Infinity && ground <= previous.y - R,
+    drop,
     normal: touched ? undefined : normal,
     drag: slows({ x, y, z }),
   };
@@ -473,7 +494,7 @@ export function step(
   // representation while aligned, including on an idle update.
   const yaw =
     turnBy === 0 ? s.yaw : Math.abs(turnBy) < 1608 ? s.target : wrap(s.yaw + Math.sign(turnBy) * 1608);
-  const moving = !(buttons & 2) && !!(buttons & 240);
+  const moving = !s.fall && !(buttons & 2) && !!(buttons & 240);
   let target = moving
     ? wrap(camera + (stick === undefined ? buttonYaw(buttons) : stickYaw(stick)))
     : s.target;
@@ -483,15 +504,35 @@ export function step(
   const a = (Math.floor((s.target * Q) / turn) * 2 * Math.PI) / Q;
   const travelX = mul(Math.round(Math.sin(a) * Q), speed),
     travelZ = mul(Math.round(Math.cos(a) * Q), speed);
-  const out = resolve(
+  let height = s.y - (s.fall ?? 0);
+  if (height < -204800) height = 204800;
+  const moved = Math.round(Math.hypot(travelX, travelZ, height - s.y));
+  const split = moved > 819;
+  const delta = { x: travelX, y: height - s.y, z: travelZ };
+  if (split) for (const k of ["x", "y", "z"] as const) delta[k] = Math.round(delta[k] / 2);
+  const mid = { x: s.x + delta.x, y: s.y + delta.y, z: s.z + delta.z };
+  let out = resolve(
     geom,
-    { x: s.x + travelX, y: s.y, z: s.z + travelZ },
+    mid,
     actors,
-    s,
+    split ? { ...s, ...mid } : s,
     yaw,
     moving ? target : undefined,
+    height,
   );
-  if (!out || out.drop || geom.exits.some((e) => inside(e, out.x, out.y, out.z)))
+  if (split && out) {
+    const end = { x: out.x + delta.x, y: out.y + delta.y, z: out.z + delta.z };
+    out = resolve(
+      geom,
+      end,
+      actors,
+      { ...s, x: out.x, y: out.y, z: out.z },
+      yaw,
+      moving ? target : undefined,
+      height,
+    );
+  }
+  if (!out || (out.drop && !geom.ledges) || geom.exits.some((e) => inside(e, out.x, out.y, out.z)))
     return { ...s, stopped: true };
   const dx = out.x - s.x,
     dy = out.y - s.y,
@@ -504,7 +545,6 @@ export function step(
       if (Math.abs(signed(tangent - angle(dx, dz))) <= 643) target = wrap(tangent);
     }
   }
-  const moved = Math.round(Math.hypot(travelX, travelZ));
   let x = out.x,
     y = out.y,
     z = out.z;
@@ -518,6 +558,8 @@ export function step(
     y = s.y + mul(unit.y, moved);
     z = s.z + mul(unit.z, moved);
   }
+  if (out.drop)
+    return { x, y, z, yaw, target, moving: false, speed: 0, fall: Math.min(Q, (s.fall ?? 0) + 81) };
   if (buttons & 2) return { x, y, z, yaw, target, moving: false, speed: 0, paused: true };
   return {
     x,

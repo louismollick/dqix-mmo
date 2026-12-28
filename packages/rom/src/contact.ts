@@ -34,7 +34,7 @@ export function angle(dx: number, dz: number) {
 
 // Intersect a directed segment with a one-sided triangle. A plane hit
 // outside the face needs an edge test in the second wall pass.
-function hit(t: Triangle, start: Point, back: Point) {
+function hit(t: Triangle, start: Point, back: Point, floor?: { height: number }) {
   const u = sub(t.b, t.a),
     v = sub(t.c, t.a),
     normal = cross(u, v);
@@ -47,17 +47,34 @@ function hit(t: Triangle, start: Point, back: Point) {
     b = dot(v, axis),
     c = -dot(u, axis);
   if (b < 0 || c < 0 || b + c > d) return -1;
-  return mul(along, div(Q, d));
+  const inv = div(Q, d);
+  if (floor) {
+    const second = mul(b, inv),
+      third = mul(c, inv);
+    floor.height = mul(t.a.y, Q - second - third) + mul(t.b.y, second) + mul(t.c.y, third);
+  }
+  return mul(along, inv);
 }
 
 const down = { x: 0, y: 47104, z: 0 };
-export function floorHeight(t: Triangle, p: Point) {
-  const start = { x: p.x, y: p.y + 6144, z: p.z };
-  const fraction = hit(t, start, down);
-  if (fraction === undefined || fraction < 0) return;
-  const normal = cross(sub(t.b, t.a), sub(t.c, t.a));
-  const k = div(dot(normal, t.a) - dot(normal, start), dot(normal, { x: 0, y: -down.y, z: 0 }));
-  if (k >= 0 && k <= Q) return start.y + mul(-down.y, k) + 409;
+export function floorHeight(triangles: Triangle[], p: Point, dx = 0, dz = 0) {
+  // The ledge probes offset the top twice in Z and leave the bottom Z alone.
+  const start = { x: p.x + dx, y: p.y + 6144, z: p.z + 2 * dz };
+  const ray = dz ? { ...down, z: 2 * dz } : down;
+  let best: Triangle | undefined,
+    height = -Infinity;
+  // Rank by rounded barycentric height. Intersect only the winning plane.
+  const floor = { height: 0 };
+  for (const t of triangles) {
+    const fraction = hit(t, start, ray, floor);
+    if (fraction === undefined || fraction < 0 || floor.height <= height) continue;
+    best = t;
+    height = floor.height;
+  }
+  if (!best) return;
+  const normal = cross(sub(best.b, best.a), sub(best.c, best.a));
+  const k = div(dot(normal, best.a) - dot(normal, start), dot(normal, { x: 0, y: -ray.y, z: -ray.z }));
+  if (k >= 0 && k <= Q) return start.y + mul(-ray.y, k) + 409;
 }
 
 // Closest point on a triangle boundary, using the Voronoi regions of
@@ -97,8 +114,9 @@ export function slide(walls: Triangle[], p: Point, previous: Point) {
         const near = closest(t, center),
           v = sub(center, near);
         const d = mul(v.x, v.x) + mul(v.y, v.y) + mul(v.z, v.z);
-        if (!d || d >= radius / 2) continue;
-        center = add(near, scale(v, div(radius, Math.round(Math.sqrt(d * Q)))));
+        if (d >= radius / 2) continue;
+        // A zero-length push still steers the next stride along this wall.
+        center = d ? add(near, scale(v, div(radius, Math.round(Math.sqrt(d * Q))))) : near;
         normal ??= t.n;
       } else continue;
       if (prior) {
