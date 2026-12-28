@@ -8,7 +8,7 @@ import { timeline } from "./bact.ts";
 import { dimensions, formation, lineupCamera, perspective, quantize } from "./lineup.ts";
 import { enemyIdle, Opening, partyEntrance, shadowPoint } from "./opening.ts";
 import { animationTime, type BattlePlayback, brightness, type Fighter } from "./player.ts";
-import { dim, type Lighting, sky, visibleLayer } from "./stage.ts";
+import { dim, type Lighting, sky, visibleModel } from "./stage.ts";
 
 type Point = { x: number; z: number };
 type Pose = Point & {
@@ -302,7 +302,7 @@ export class BattleScene {
     const scale = brightness(state, tick);
     const light = dim(this.#stage.light, scale);
     const pieces: Piece[] = this.#stage.pieces
-      .filter((kit) => visibleLayer(kit.body.model, cameraWords))
+      .filter((kit) => visibleModel(kit.body.model, cameraWords))
       .map((kit) => ({
         drawing: draw(
           kit,
@@ -390,6 +390,8 @@ export class BattleScene {
         light,
         "actor",
       );
+      if (intro && "parts" in kit.body && !visibleModel(kit.body.parts.torso, cameraWords, drawing.drawing))
+        continue;
       if (entrance?.standWeight) {
         const stand = kit.clips.get("stand");
         if (!stand) throw Error("Missing party stance");

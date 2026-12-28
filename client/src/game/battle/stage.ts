@@ -2,6 +2,7 @@ import { latin1, type Rom, view } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
 import { SKY } from "@dqix/wire/commands";
 import { get, normalize } from "@dqix/wire/model/joints";
+import { Matrices } from "@dqix/wire/model/matrices";
 import type { DisplayGhost } from "@dqix/wire/stream";
 import { instructions } from "./bact.ts";
 
@@ -127,13 +128,22 @@ export function dim(light: Lighting, scale: number): Lighting {
 // The host tests the eight corners before applying materials. Map layers
 // have an identity placement. The horizontal clip extent is twice the DS
 // extent so the wider field of view can retain scenery at the sides.
-export function visibleLayer(model: Uint8Array, camera: number[]) {
+export function visibleModel(model: Uint8Array, camera: number[], placement?: Uint32Array) {
+  let basis: ArrayLike<number> = camera.slice(16);
+  if (placement) {
+    // The configuration is followed by the root transform and body scale.
+    const matrices = new Matrices();
+    matrices.current.position.set(basis);
+    matrices.command(placement, 38);
+    matrices.command(placement, 51);
+    basis = matrices.current.position;
+  }
   const d = view(model);
   const scale = d.getInt32(56, true);
   const clip: number[] = [];
   for (let row = 0; row < 4; row++) {
     const component = (column: number) => {
-      const n = get(camera, 16 + 3 * row + column);
+      const n = get(basis, 3 * row + column);
       return row === 3 ? n : Math.floor((scale * n) / 4096);
     };
     const x = component(0),
