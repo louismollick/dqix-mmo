@@ -55,8 +55,10 @@ function bounds(row: Command, i: number) {
   return { center, size, half, angle: i ? reduce(angle) : angle, maxDistanceSq: distance(half) };
 }
 type Bounds = ReturnType<typeof bounds>;
-export function contains(box: Bounds, point: Point) {
+export function contains(box: Feature | Exit, point: Point) {
   const v = sub(point, box.center);
+  if ("data" in box && box.size.z <= 0)
+    return v.y >= 0 && v.y <= box.size.y && distance(v) <= mul(box.size.x, box.size.x);
   if (box.angle && distance(v) > box.maxDistanceSq) return false;
   const { x, y, z } = rotate(v, -box.angle);
   return Math.abs(x) <= box.half.x && Math.abs(y) <= box.half.y && Math.abs(z) <= box.half.z;

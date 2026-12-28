@@ -83,13 +83,15 @@ function featureBytes(f: Feature) {
   // Other features include camera interpolation. Only compare the common header there.
   return d.type === "other" ? words.subarray(0, 11) : words;
 }
-function* boundaries(e: Exit) {
+function* boundaries(e: Exit | Feature) {
   yield e.center;
   for (const axis of ["x", "y", "z"] as const)
     for (const sign of [-1, 1])
       for (const offset of [-1, 0, 1]) {
         const v = { x: 0, y: 0, z: 0 };
-        v[axis] = sign * (e.half[axis] + offset);
+        const cylinder = "data" in e && e.size.z <= 0;
+        const edge = cylinder ? (axis === "y" ? (sign > 0 ? e.size.y : 0) : e.size.x) : e.half[axis];
+        v[axis] = sign * (edge + offset);
         yield add(e.center, rotate(v, e.angle));
       }
 }
@@ -107,6 +109,7 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
       _ZN13SafeAllocator8AllocateEj(heap: number, size: number): number;
       func_0201e248(context: number): void;
       RunZoneFeatureScript_0201e1d0(data: number, length: number, context: number, heap: number): void;
+      IsInsideZoneFeature_02094b9c(feature: number, position: number): number;
       IsPointInRotatedBoundingBox_020321e0(
         point: number,
         box: number,
@@ -150,7 +153,13 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
       }
       for (const [i, f] of z.features.entries()) {
         const record = featureBytes(f);
-        expect(record, `${map} ${f.data.type} ${i}`).toEqual(words(w(context + 36) + i * 116, record.length));
+        const at = w(context + 36) + i * 116;
+        expect(record, `${map} ${f.data.type} ${i}`).toEqual(words(at, record.length));
+        for (const sample of boundaries(f)) {
+          words(point, 3).set(xyz(sample));
+          const hit = g.IsInsideZoneFeature_02094b9c(at, point);
+          expect(contains(f, sample), `${map} feature ${i} at ${xyz(sample)}`).toBe(!!hit);
+        }
       }
     }
   },
