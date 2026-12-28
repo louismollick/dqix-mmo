@@ -10,10 +10,11 @@ import { textureBytes } from "@dqix/wire/textures";
 import { Appearances } from "../../client/src/game/appearance.ts";
 import { keyboard } from "../../client/src/game/creation-keyboard.ts";
 import { creationLook } from "../../client/src/game/creation-model.ts";
-import { grid } from "../../client/src/game/creation-page.ts";
+import { CreationPage, grid } from "../../client/src/game/creation-page.ts";
 import { MenuLooks } from "../../client/src/game/menu-look.ts";
 import { portrait } from "../../client/src/game/portrait.ts";
 import { Geometry } from "../../client/src/render/geometry.ts";
+import { Memory } from "../../client/src/render/memory.ts";
 import { Console, loadProgram } from "../src/console.ts";
 import { Creation, fields } from "../src/creation.ts";
 import { creationScreen } from "../src/creation-screen.ts";
@@ -45,6 +46,23 @@ function meshes(actor: DisplayGhost) {
       };
     });
 }
+
+test.skipIf(!DQIX_ROM)("the creator and confirmation arrows animate without changing the page", () => {
+  const { rom } = loadProgram(DQIX_ROM);
+  const page = new CreationPage(rom, 1);
+  const memory = new Memory();
+  const key = keyboard(rom, []).keys[0];
+  if (!key) throw Error("Missing keyboard");
+  for (const step of [0, 8]) {
+    page.draw(memory, { step, gender: 0, index: 0, furthest: 7, tab: -1, key, layout: 1, no: false });
+    const first = memory.spriteLists.halves.slice();
+    expect(page.animate(7)).toBe(false);
+    expect(page.animate(8)).toBe(true);
+    expect(memory.spriteLists.halves.filter((word, i) => word !== first[i])).toHaveLength(1);
+    expect(page.animate(48)).toBe(true);
+    expect(memory.spriteLists.halves).toEqual(first);
+  }
+});
 
 test.skipIf(!DQIX_ROM)(
   "local choices match the creator's settled drawing and the confirmed reveal",

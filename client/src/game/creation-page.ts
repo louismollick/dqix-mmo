@@ -74,6 +74,7 @@ function cells(memory: Memory, chip: Chip, files: Uint8Array[], sheet: string) {
   let slot = chip.half / 2;
   // NCER cells contain relative OAM entries, including wrapped negative offsets.
   return (cell: number, x: number, y: number, ink?: number) => {
+    const first = slot;
     const at = 48 + cell * 8;
     let piece = 48 + count * 8 + table.getUint32(at + 4, true);
     for (let i = 0; i < table.getUint16(at, true); i++, piece += 6) {
@@ -85,6 +86,30 @@ function cells(memory: Memory, chip: Chip, files: Uint8Array[], sheet: string) {
       list[slot + 2] = ink === undefined ? c : (c & 4095) | (ink << 12);
       slot += 4;
     }
+    return first;
+  };
+}
+
+// Both cursors use a single looping NANR sequence of one-sprite cells.
+// Update only the tile attribute so blinking never reloads a page or rig.
+function arrow(memory: Memory, files: Uint8Array[], sub: boolean, slot: number) {
+  const cell = view(block(files, sub ? 6 : 2)),
+    animation = view(block(files, sub ? 7 : 3));
+  const frames = 24 + animation.getUint32(32, true);
+  const values = 24 + animation.getUint32(36, true);
+  const pieces = 48 + 8 * cell.getUint16(24, true);
+  const cycle: number[] = [];
+  for (let i = 0; i < animation.getUint16(26, true); i++) {
+    const at = frames + 8 * i;
+    const index = animation.getUint16(values + animation.getUint32(at, true), true);
+    const tile = cell.getUint16(pieces + cell.getUint32(52 + 8 * index, true) + 4, true);
+    for (let n = animation.getUint16(at + 4, true); n > 0; n--) cycle.push(tile);
+  }
+  return (tick: number) => {
+    const tile = cycle[tick % cycle.length];
+    if (tile === undefined || memory.spriteLists.halves[slot + 2] === tile) return false;
+    memory.spriteLists.write((slot + 2) * 2, Uint8Array.of(tile, tile >> 8), ++memory.now);
+    return true;
   };
 }
 
@@ -99,6 +124,7 @@ type Page = {
   no: boolean;
 };
 export class CreationPage {
+  animate: (tick: number) => boolean = () => false;
   readonly text;
   readonly answerX;
   readonly #files = new Map<string, Uint8Array[]>();
@@ -144,7 +170,7 @@ export class CreationPage {
     if (!confirm) {
       const x = this.language === 4 ? 14 : 15;
       summary.paint(5, x, 6 + step * 2, true, 1 + step * 2, step === 7 ? 1 : 2);
-      cursor(2, x * 8 - 12, 43 + step * 16);
+      this.animate = arrow(memory, sprites, false, cursor(0, x * 8 - 12, 43 + step * 16));
       button(6, 21, 169);
       button(7, 14, 169);
       button(8, 59, 169);
@@ -181,7 +207,7 @@ export class CreationPage {
         bottom[0x2a] = 8;
         bg.paint(7, 0, 14, true);
         bg.paint(8, 24, 9, true);
-        button(2, this.answerX - 16, no ? 93 : 77);
+        this.animate = arrow(memory, sprites, true, button(0, this.answerX - 16, no ? 93 : 77));
       } else bg.tint(key.x / 8, key.y / 8, key.width / 8, 2, 0);
     }
     if (confirm) return;
