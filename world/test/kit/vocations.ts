@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { Hero, slotSize } from "../../src/hero.ts";
 import { readHeroRules } from "../../src/stats.ts";
 import { abbeyAction, readAbbey, vocations } from "../../src/vocations.ts";
-import { flags, member, program, quests, ready, state } from "./reference.ts";
+import { flags, member, party, program, quests, ready, state } from "./reference.ts";
 
 const cartridge = process.env.DQIX_CARTRIDGE;
 if (!cartridge) throw Error("Set DQIX_CARTRIDGE");
@@ -14,6 +14,7 @@ const p = program(),
 const c = ready(p, readFileSync(join(cartridge, "field/inn/input.sav")));
 for (let i = 0; i < 240 && !(c.game.field_menu() & 1); i++) c.frame({ buttons: 0 });
 const g = c.game as typeof c.game & {
+  AddEquipmentToBag_0207c378(bag: number, id: number, count: number, category: number): number;
   AddItem_0207d300(ctx: number, id: number, count: number, alive: number): number;
   ReadLevelEntries_02082490(out: number, file: number, size: number, level: number, xp: number): number;
   UpdateAbbeyVocationChange_ov003_0215704c(abbey: number): void;
@@ -36,7 +37,7 @@ let changes = 0,
   revocations = 0;
 for (const memberId of [0, 3])
   for (let job = 1; job <= 12; job++)
-    for (const mode of ["change", "remembered", "portable", "first", "revocate", "cap"]) {
+    for (const mode of ["change", "remembered", "missing", "portable", "first", "revocate", "cap"]) {
       c.memory.set(baseline, 0x02000000);
       c.memory.set(overlay.bytes, overlay.base);
       c.memory.fill(0, abbey, abbey + 0x800);
@@ -69,6 +70,22 @@ for (const memberId of [0, 3])
         const saved = at + 0x4a4 + 16 * (job - 1);
         for (const [i, slot] of data.slots.entries())
           c.view.setInt16(saved + 2 * i, c.view.getInt16(at + 0x488 + 2 * slot, true), true);
+      }
+      if (mode === "missing") {
+        // A remembered outfit used the accessory, but it has since left the bag.
+        c.memory.copyWithin(abbey + 0x178, 0x0402000c, 0x0402000c + 0x40);
+        const saved = at + 0x4a4 + 16 * (job - 1),
+          sex = (c.memory[at + 0x49c] ?? 0) & 1;
+        const piece = Array.from(rules.items.values()).find(
+          (item) =>
+            item.gear &&
+            item.gear.slot === 6 &&
+            !(item.gear.data.getUint32(4, true) & ((1 << (27 + sex)) | (1 << 29))),
+        );
+        assert(piece);
+        g.AddEquipmentToBag_0207c378(party + 0x1d4, piece.id, 1, piece.category);
+        c.view.setInt16(saved + 2 * data.slots.indexOf(6), piece.id, true);
+        c.view.setInt16(saved + 14, 0x4680, true);
       }
       const dirty = flags + 0x8c + (0x113f >> 3);
       c.memory[dirty] = (c.memory[dirty] ?? 0) & 127;
