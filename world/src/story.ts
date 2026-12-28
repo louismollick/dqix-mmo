@@ -1,15 +1,16 @@
 import { activeQuest, condition, counter, type FieldContext, radians } from "./conditions.ts";
 import { type Choice, type Controls, type Cursor, line, page } from "./dialogue.ts";
 import { Bits, type Hero } from "./hero.ts";
+import type { Items } from "./items.ts";
 import { advance, clearFlags, enterMap, firstClear, offers, refreshQuests } from "./progress.ts";
 import { type Command, records, required, type triggers } from "./records.ts";
-import { type RewardData, reward, surrender } from "./rewards.ts";
+import { reward, surrender } from "./rewards.ts";
 import { facing as face } from "./stage.ts";
 
 export { triggers } from "./records.ts";
 export type StoryData = {
   field?: FieldContext;
-  rewards?: RewardData;
+  items?: Items;
   dayThresholds?: Float32Array;
   appearanceSlots?: Int16Array;
   visibilityGroups?: { flag: number; entries: number[] }[];
@@ -498,7 +499,7 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
             const id = required(member.equipment[slot]);
             if (id > 0) {
               member.status.set(2, false);
-              reward(hero, required(data.rewards), id, 1);
+              reward(hero, required(data.items?.get(id)), 1);
             }
             member.equipment[slot] = -1;
           }
@@ -628,10 +629,10 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
       return Math.trunc(Math.fround(f * 4096 + (f > 0 ? 0.5 : -0.5)));
     }
     function remove(id: number, count: number) {
-      effects.push({ type: "inventory", id, delta: -surrender(hero, id, count) });
+      effects.push({ type: "inventory", id, delta: -surrender(hero, required(data.items?.get(id)), count) });
     }
     function receive(id: number, count: number) {
-      effects.push({ type: "inventory", id, delta: reward(hero, required(data.rewards), id, count) });
+      effects.push({ type: "inventory", id, delta: reward(hero, required(data.items?.get(id)), count) });
     }
     for (const { code, value: v, extra } of queue) {
       trace.push(["drain", code]);

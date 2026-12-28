@@ -1,15 +1,21 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { Rom } from "@dqix/rom/rom";
 import { credit } from "../src/battle/quests.ts";
 import type { Round } from "../src/battle/record.ts";
 import type { Choice } from "../src/dialogue.ts";
 import { leaveEvent, startEvent, updateEvent } from "../src/event.ts";
 import { Hero, slotSize } from "../src/hero.ts";
+import { readItems } from "../src/items.ts";
 import { battleQuests } from "../src/script.ts";
 import { animationTicks } from "../src/stage.ts";
 import { type Action, act, type Scene, type StoryData, triggers } from "../src/story.ts";
 
 const dir = process.env.DQIX_STORY_TRIAL;
+function rom() {
+  const b = readFileSync(process.env.DQIX_ROM ?? "");
+  return new Rom((at, length) => b.subarray(at, at + length));
+}
 function read(name: string) {
   return readFileSync(`${dir}/${name}`);
 }
@@ -305,10 +311,7 @@ describe.skipIf(!dir)("story comparison", () => {
       choices: Choice[];
       trace: Step["trace"];
     }[] = JSON.parse(read("test-handins.json").toString());
-    const rewards = {
-      items: data("items"),
-      capacities: new Int16Array(Uint8Array.from(read("capacities.bin")).buffer),
-    };
+    const items = readItems(rom());
     const boots: Boot[] = JSON.parse(read("reloads.json").toString());
     expect(routes.length).toBeGreaterThan(0);
     for (const { name, npc, first, last, target, timeOfDay, choices, trace: expected } of routes) {
@@ -322,7 +325,7 @@ describe.skipIf(!dir)("story comparison", () => {
           npcPosition: target,
           profile: (before.readUInt32LE(slotSize + 0x6968) >>> 19) & 2047,
         },
-        rewards,
+        items,
         controls: controls(),
       };
       const steps: Step[] = [];
