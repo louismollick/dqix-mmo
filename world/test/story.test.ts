@@ -338,6 +338,7 @@ describe.skipIf(!dir)("story comparison", () => {
     const { hero } = input("boss");
     const story = {
       rows: triggers(data("boss")),
+      events: data("boss-list"),
       quests: data("orders"),
       controls: controls(),
       talk: () => {
@@ -357,5 +358,39 @@ describe.skipIf(!dir)("story comparison", () => {
     expect(hero.story.progress).toBe(run.progress);
     expect(Buffer.from(hero.storyRecords).toString("hex")).toBe(run.after);
     expect(() => act(hero, story, result.scene, action, now)).toThrow("Unexpected battle result");
+    const follow: {
+      before: string;
+      after: string;
+      npc: number;
+      map: number;
+      script: number;
+      progress: number;
+      trace: Step["trace"];
+    } = JSON.parse(read("second.json").toString());
+    const again = act(hero, story, result.scene, { type: "talk", npc: follow.npc }, now);
+    if (again.scene.type !== "event") throw Error("No next event");
+    const fight = act(hero, story, again.scene, { type: "finish", event: again.scene.id }, now);
+    expect(fight.scene).toEqual({ type: "battle", script: follow.script });
+    expect(Buffer.from(hero.storyRecords).toString("hex")).toBe(follow.before);
+    const victory = act(
+      hero,
+      story,
+      fight.scene,
+      { type: "battleResult", result: { ...run.result, script: follow.script } },
+      now,
+    );
+    expect(victory.scene.type).toBe("travel");
+    expect(hero.story.progress).toBe(follow.progress);
+    expect(Buffer.from(hero.storyRecords).toString("hex")).toBe(follow.after);
+    const arrived = act(
+      hero,
+      story,
+      JSON.parse(JSON.stringify(victory.scene)),
+      { type: "arrive", map: follow.map },
+      now,
+    );
+    expect(arrived.scene.type).toBe("event");
+    expect(hero.map).toBe(follow.map);
+    expect(trace([again, fight, victory, arrived])).toEqual(follow.trace);
   });
 });

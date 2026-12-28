@@ -2,7 +2,7 @@ import { activeQuest, condition, counter, type FieldContext, radians } from "./c
 import { type Choice, type Controls, type Cursor, line, page } from "./dialogue.ts";
 import { Bits, type Hero } from "./hero.ts";
 import { advance, clearFlags, enterMap, firstClear, offers, refreshQuests } from "./progress.ts";
-import { type Command, required, type triggers } from "./records.ts";
+import { type Command, records, required, type triggers } from "./records.ts";
 import { type RewardData, reward, surrender } from "./rewards.ts";
 import { facing as face } from "./stage.ts";
 
@@ -16,6 +16,7 @@ export type StoryData = {
   trickOrder?: Int16Array;
   rows: ReturnType<typeof triggers>;
   quests: DataView;
+  events?: DataView;
   talk: (npc: number) => DataView;
   controls: Controls;
 };
@@ -31,6 +32,7 @@ type Travel = {
   entry: number;
   mode: number;
   position?: number[];
+  event?: number;
   facing?: number;
 };
 type Item = { owner: "bag" | number; slot: number };
@@ -58,7 +60,7 @@ export type Action =
   | { type: "give"; item: Item }
   | { type: "finish"; event: number }
   | { type: "battleResult"; result: BattleResult }
-  | { type: "arrive"; map: number; position: NonNullable<Hero["position"]> }
+  | { type: "arrive"; map: number; position?: NonNullable<Hero["position"]> }
   | { type: "reload" };
 export type Scene =
   | Service
@@ -660,10 +662,20 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
           message(v, required(extra[0]) >>> 16);
           break;
         case 119:
-        case 155:
+        case 155: {
+          const event =
+            data.events &&
+            Array.from(records(data.events)).find(
+              (row) => row.op === 102 && row.args[5] === v && row.args[22] === hero.map,
+            );
+          if (event && event.args[4] !== hero.map) {
+            travel = { type: "travel", map: required(event.args[4]), mode: code, entry: 0, event: v };
+            break;
+          }
           next = { type: "event", id: v };
           effects.push({ type: "start", id: v });
           break;
+        }
         case 120:
           next = { type: "battle", script: v };
           effects.push(next);
@@ -733,12 +745,24 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
     }
     case "arrive":
       if (scene.type !== "travel" || scene.map !== action.map) throw Error("Wrong destination");
+      if (scene.event === undefined && !action.position) throw Error("Missing field position");
+      trigger(6);
+      trigger(30);
       enterMap(hero, scene.map);
-      hero.setPosition(action.position);
+      if (action.position) hero.setPosition(action.position);
       context.map = scene.map;
       context.entrance = scene.entry;
-      refreshQuests(hero, offers(data.quests, hero), context);
-      trigger(3);
+      trigger(20);
+      if (scene.event !== undefined) {
+        context.event = scene.event;
+        next = { type: "event", id: scene.event };
+        effects.push({ type: "start", id: scene.event });
+        trigger(10);
+      } else {
+        refreshQuests(hero, offers(data.quests, hero), context);
+        trigger(3);
+        trigger(5);
+      }
       break;
     case "reload":
       if (scene.type !== "field") throw Error("Not in field");
