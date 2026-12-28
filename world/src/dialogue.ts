@@ -16,8 +16,11 @@ export function line(hero: Hero, file: DataView, context: FieldContext, key: num
     if (op >= 5) {
       if (context.party === "guest" || hero.party(hero.order.indexOf(0)).stat("hp") > 0) continue;
     } else if (fallen) continue;
+    // The native match register is signed char. Quest IDs above 127
+    // still select text but cannot prevent a later ordinary line winning.
+    const matched = quest !== null && quest < 128;
     if (op === 2 || op === 6) {
-      if (quest !== null && quest !== a) {
+      if (quest !== null && matched && quest !== a) {
         const old = hero.questStage(quest),
           stage = hero.questStage(a);
         if (stage !== 1 && stage !== 2 && !(old === 3 && stage === 3 && quest <= a)) continue;
@@ -26,7 +29,7 @@ export function line(hero: Hero, file: DataView, context: FieldContext, key: num
         if (!hero.quest(a).unlocked || hero.questStage(a) !== 0) continue;
       } else if (!questMatches(hero, a, b, context.party === "guest")) continue;
     } else {
-      if (op < 5 && quest !== null) continue;
+      if (op < 5 && matched) continue;
       if (op === 1 && wireless) continue;
       if (op === 3 && context.party !== "host") continue;
       if (op === 4 && context.party !== "guest") continue;
@@ -55,7 +58,7 @@ export function line(hero: Hero, file: DataView, context: FieldContext, key: num
     }
     if (op === 3 || op === 4) wireless = true;
     if (op === 5) fallen = true;
-    if (op === 2 || op === 6) quest = a;
+    quest = op === 2 || op === 6 ? a : null;
     offset = file.getUint32(4, true) + required(args.at(-1));
   }
   if (offset === undefined) throw Error(`No matching dialogue for key ${key}`);
