@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync as read } from "node:fs";
 import { Rom, view } from "@dqix/rom/rom";
-import { advance, choose, resolve, start, wait } from "../../src/battle/battle.ts";
+import { advance, choose, flee, resolve, start, wait } from "../../src/battle/battle.ts";
 import { type Contact, encounter } from "../../src/battle/encounter.ts";
 import { settle } from "../../src/battle/rewards.ts";
 import { rules } from "../../src/battle/tables.ts";
@@ -38,7 +38,7 @@ if (dir) {
     JSON.parse(read(new URL("../../build/rules.json", import.meta.url), "utf8")),
   );
   const cases: Case[] = JSON.parse(read(`${dir}/contacts.json`, "utf8"));
-  if (cases.length !== 6) throw Error("Missing contact cases");
+  if (cases.length !== 7) throw Error("Missing contact cases");
   for (const c of cases)
     test(`${c.name} rolls surprise and selects its formation from contact`, () => {
       // The visiting party fights on the host's map, using the local Hero's deftness.
@@ -46,6 +46,7 @@ if (dir) {
       if (c.travel !== null) h.map = c.travel;
       const { lead, origin, group, bias } = c.contact;
       const hit = contact(data, encounterGroups(data, h.map, h.story), lead, group, origin, bias);
+      if (c.name === "guard") expect(hit.limit).toBe(JSON.parse(read(`${dir}/limit.json`, "utf8")));
       const field: Case["field"] = [];
       const result = encounter(
         lib,
@@ -68,25 +69,34 @@ if (dir) {
         surprise: result.surprise,
         public: result.seeds.public,
       }).toEqual(c.formation);
-      if (c.name !== "quest") return;
+      if (c.name !== "quest" && c.name !== "count") return;
 
-      // Fixed encounters retain the contact rolls but skip the public picker.
-      // The reference leaves the lead slot at zero on this path.
-      const fixed = { id: 1, chance: 100, groups: [{ monster: lead, count: 1 }] };
-      const draws: number[] = [];
-      const replacement = encounter(
-        lib,
-        lib.party([h]),
-        { ...hit, special: fixed },
-        { ...c.seeds, cycles: BigInt(c.seeds.cycles) },
-        undefined,
-        (_, seed) => draws.push(seed),
-      );
-      expect(draws).toEqual(c.field.map(([seed]) => seed));
-      expect(replacement.groups).toEqual(fixed.groups);
-      expect(replacement.lead).toBe(0);
-      expect(replacement.surprise).toBe(result.surprise);
-      expect(replacement.seeds.public).toBe(c.seeds.public);
+      if (c.name === "count") {
+        // The original contact was staged to select a three-group script.
+        // On success the public picker never runs and the lead stays zero.
+        const fixed: { id: number; chance: number; formation: Case["formation"] } = JSON.parse(
+          read(`${dir}/fixed.json`, "utf8"),
+        );
+        const draws: number[] = [];
+        const replacement = encounter(
+          lib,
+          lib.party([h]),
+          {
+            ...hit,
+            special: { id: fixed.id, chance: fixed.chance, groups: data.scripts.get(fixed.id)?.groups },
+          },
+          { ...c.seeds, cycles: BigInt(c.seeds.cycles) },
+          undefined,
+          (_, seed) => draws.push(seed),
+        );
+        expect(draws).toEqual(c.field.map(([seed]) => seed));
+        expect({
+          lead: replacement.lead,
+          groups: replacement.groups,
+          surprise: replacement.surprise,
+          public: replacement.seeds.public,
+        }).toEqual(fixed.formation);
+      }
 
       const expected: {
         setup: Case["picker"];
@@ -94,9 +104,25 @@ if (dir) {
         ambient: Case["field"];
         drops: number[];
         quest: string[];
-      } = JSON.parse(read(`${dir}/quest-turn.json`, "utf8"));
+      } = JSON.parse(read(`${dir}/${c.name}-turn.json`, "utf8"));
       let fight = start(lib, [h], result, p.attach);
       expect(p.draws).toEqual(expected.setup);
+      if (c.name === "count") {
+        const attempt = flee(lib, fight, p.attach);
+        expect(attempt.result?.outcome).toBe("escaped");
+        const original = Hero.read(read(`${dir}/escape.sav`).subarray(slotSize));
+        const [returned] = settle(lib, attempt, [h], () => {}).participants;
+        // Lifetime and current chapter each track attempts and successes.
+        for (const [at, size] of [
+          [0x34, 8],
+          [0x74, 4],
+        ] as const) {
+          const start = 60 + at;
+          expect(returned?.hero.records.slice(start, start + size)).toEqual(
+            original.records.slice(start, start + size),
+          );
+        }
+      }
       fight = choose(fight, 0, { member: 0, kind: "attack", target: 192 });
       fight = resolve(lib, fight, p.attach);
       expect(p.draws).toEqual(expected.turn);
@@ -111,6 +137,7 @@ if (dir) {
           "PickFieldEncounterGroup_02073ec4",
           "UpdateCamera_0202e0a4",
           "UpdateFieldMonsterSpawn_020733d8",
+          "func_ov000_021663a0",
         ]).toContain(caller);
         draw(random);
         expect(random.seed).toBe(seed);
@@ -121,7 +148,26 @@ if (dir) {
       expect(end.rolls).toEqual(expected.drops);
       expect(end.publicRolls).toEqual(expected.quest);
       const reference = JSON.parse(read(`${dir}/settlement.json`, "utf8"));
-      expect(end.participants.map(({ events, gold }) => ({ events, gold }))).toEqual(reference.quest);
+      expect(end.participants.map(({ events, gold }) => ({ events, gold }))).toEqual(reference[c.name]);
+      if (c.name === "count") {
+        const original = Hero.read(read(`${dir}/count-end.sav`).subarray(slotSize));
+        expect(end.participants[0]?.hero.questState).toEqual(original.questState);
+        // A separate reference run set the inspection flag on the same
+        // tally just before the original updated the monster list.
+        const marked = Hero.read(read(`${dir}/mark.sav`).subarray(slotSize));
+        const defeated = fight.round.defeated.map((d) => ({ ...d, flags: 1 }));
+        const inspected = settle(lib, { ...fight, round: { ...fight.round, defeated } }, [h], script);
+        expect(inspected.participants[0]?.hero.monsters).toEqual(marked.monsters);
+        expect(marked.monsters).not.toEqual(original.monsters);
+        // Only one enemy was defeated. The other fled.
+        const kill = fight.round.kills.find((k) => !(k.flags & 0x36));
+        if (!kill) throw Error("Expected a qualifying kill");
+        for (const kills of [fight.round.kills.filter((k) => k !== kill), [...fight.round.kills, kill]]) {
+          const changed = { ...fight, round: { ...fight.round, kills } };
+          const control = settle(lib, changed, [h], script);
+          expect(control.participants[0]?.hero.questState).not.toEqual(original.questState);
+        }
+      }
     });
 
   test("the second scripted victory preserves every party member through settlement", () => {

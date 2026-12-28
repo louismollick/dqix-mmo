@@ -24,7 +24,7 @@ type Script<S> = {
 export function selectAccolades<S extends { frames: unknown[] }>(
   h: Hero,
   rules: HeroRules,
-  context: Context,
+  context: Context | undefined,
   file: DataView,
   vm: Script<S>,
   s: S,
@@ -84,6 +84,7 @@ export function selectAccolades<S extends { frames: unknown[] }>(
       case 117:
         return [h.bank];
       case 118: {
+        if (!context) throw Error("Missing date for birthday check");
         const birthday = view(h.profile).getUint32(0, true);
         return [+(((birthday >>> 12) & 15) === context.month && ((birthday >>> 16) & 31) === context.day)];
       }
@@ -141,9 +142,9 @@ export function selectAccolades<S extends { frames: unknown[] }>(
       case 251:
         return [monster(h, a).defeats];
       case 252:
-        return [context.completedGrotto === 1 ? word(12) & 127 : 0];
+        return [context?.completedGrotto === 1 ? word(12) & 127 : 0];
       case 253:
-        return [context.completedGrotto === 2 ? (word(12) >>> 7) & 127 : 0];
+        return [context?.completedGrotto === 2 ? (word(12) >>> 7) & 127 : 0];
       default:
         throw Error(`Unknown accolade predicate ${id}`);
     }

@@ -11,6 +11,7 @@ import { readFacilities } from "../src/facilities.ts";
 import { Hero, slotSize } from "../src/hero.ts";
 import { inventory } from "../src/inventory.ts";
 import { giveItem, readItems } from "../src/items.ts";
+import { advance } from "../src/progress.ts";
 import { required } from "../src/records.ts";
 import * as vm from "../src/script.ts";
 import { battleQuests } from "../src/script.ts";
@@ -137,6 +138,66 @@ function compareCard(before: Buffer, hero: Hero, name: string, field: "quest" | 
 }
 const now = { year: 2009, month: 1, day: 1, hour: 0, minute: 0 };
 describe.skipIf(!dir)("story trial", () => {
+  const review = process.env.DQIX_REVIEW_TRIAL;
+  if (review) {
+    const trickOrder = Int16Array.from(JSON.parse(readFileSync(`${review}/tricks.json`, "utf8")));
+    const edge = (name: string) => Hero.read(readFileSync(`${review}/edge-${name}.sav`).subarray(slotSize));
+    const trigger = (hero: Hero, code: number, values: number[]) => {
+      // The reference invokes RunTriggerAction directly with the same operands.
+      const story: StoryData = {
+        trickOrder,
+        rows: [
+          {
+            row: 1,
+            map: hero.map,
+            min: 0,
+            max: 999999,
+            kind: 0,
+            conditions: [],
+            actions: values.map((value) => ({ code, value, extra: [] })),
+          },
+        ],
+        quests: data("orders"),
+        controls: controls(),
+        facilities: readFacilities(readProgram(rom())),
+        talk: () => {
+          throw Error("Unexpected conversation");
+        },
+      };
+      act(hero, story, { type: "field" }, { type: "talk", npc: 0 }, now);
+    };
+    test("accepting a lower quest number inserts it before the active quest", () => {
+      const hero = edge("before"),
+        original = edge("order");
+      trigger(hero, 125, [1]);
+      expect(hero.questState).toEqual(original.questState);
+      expect(hero.acceptedQuests.bytes).toEqual(original.acceptedQuests.bytes);
+      expect(hero.flags.bytes).toEqual(original.flags.bytes);
+    });
+    test("the first unlockable and final party tricks both set their flags", () => {
+      const hero = edge("order");
+      trigger(hero, 142, [required(trickOrder[17]), required(trickOrder.at(-1))]);
+      expect(hero.flags.bytes).toEqual(edge("trick").flags.bytes);
+    });
+    test("a chapter change resets both banks of flags while preserving the other stories", () => {
+      const hero = edge("flags"),
+        original = edge("chapter");
+      expect(advance(hero, hero.storyIndex, [hero.story.chapter + 1, 1, 0])).toBeTrue();
+      expect(hero.storyRecords).toEqual(original.storyRecords);
+      expect(hero.story).toEqual(original.story);
+    });
+    test("first-clear wealth includes money in the bank", () => {
+      const hero = edge("trick"),
+        original = edge("wealth");
+      expect(hero.bank).toBeGreaterThan(0);
+      // The quicksave writer adds elapsed time on a copy. The first-clear
+      // snapshot uses the live record clock before that save.
+      hero.records.set(readFileSync(`${review}/clear-before.bin`), 60);
+      trigger(hero, 231, [1]);
+      expect(hero.records.slice(60)).toEqual(new Uint8Array(readFileSync(`${review}/clear-after.bin`)));
+      expect(hero.flags.bytes).toEqual(original.flags.bytes);
+    });
+  }
   test("refuse, accept, cold load, wrong item, retry, hand in and cold load", () => {
     const run: {
       npc: number;

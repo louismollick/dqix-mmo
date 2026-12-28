@@ -173,6 +173,10 @@ export function settle(
   const participants = heroes.map((source, seat) => {
     const hero = Hero.read(source.seal()),
       events: Reward[] = [];
+    function titles(script: DataView) {
+      const ids = selectAccolades(hero, rules.hero, spending, script, vm, { frames: [], globals: [] });
+      events.push(...award(hero, rules.accolades, ids));
+    }
     hero.gold = required(b.party.wallets[seat]);
     const records = hero.records.subarray(60);
     if (!seat) {
@@ -251,16 +255,15 @@ export function settle(
       });
     const selections = spending?.choices.filter((choice) => choice.seat === seat) ?? [];
     for (const { member, changes } of levels) {
-      for (const change of changes) {
-        events.push(change);
-        if (change.kind !== "level") continue;
-        const choices = selections.filter((choice) => choice.member === member);
-        if (!choices.length) continue;
-        const result = allocate(hero, rules.hero, rules.vocations, member, choices);
-        if (result[0]?.kind !== "allocated") throw Error("Invalid skill allocation");
-        events.push(...result);
-        spent += choices.length;
-      }
+      events.push(...changes);
+      if (changes[0]?.kind !== "level") continue;
+      const choices = selections.filter((choice) => choice.member === member);
+      if (!choices.length) continue;
+      const result = allocate(hero, rules.hero, rules.vocations, member, choices);
+      if (result[0]?.kind !== "allocated") throw Error("Invalid skill allocation");
+      events.push(...result);
+      spent += choices.length;
+      titles(rules.skillTitles);
     }
     for (const steal of b.party.steals) {
       if (heroes.length > 1 && seat !== steal.member) continue;
@@ -285,21 +288,18 @@ export function settle(
         for (const d of drops) {
           events.push(...receive(hero, required(rules.hero.items.get(d.item)), d.thief, heroes.length > 1));
         }
-      // Loot and quest scripts share the public generator. Keep the input round replayable.
-      const quest = credit(hero, { ...b.round, publicSeed: treasure.publicSeed }, run, rules.hero.items);
+      // UpdateBattleEndQuestPhase handles quest theft above the wireless
+      // guest check. Only the host then runs scripts on the shared generator.
+      const quest = seat
+        ? []
+        : credit(hero, { ...b.round, publicSeed: treasure.publicSeed }, run, rules.hero.items);
       for (const event of quest) {
         if (event.kind !== "questRoll") continue;
         treasure.publicSeed = event.seed;
         treasure.publicRolls.push(event.seed);
       }
       events.push(...quest);
-      if (spending && selections.length) {
-        const ids = selectAccolades(hero, rules.hero, spending, rules.skillTitles, vm, {
-          frames: [],
-          globals: [],
-        });
-        events.push(...award(hero, rules.accolades, ids));
-      }
+      titles(rules.battleTitles);
     }
     // Give the field its destination without changing the saved church or reusing quick-save coordinates.
     const override = b.encounter.script !== null && b.encounter.defeatMap;
