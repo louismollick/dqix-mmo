@@ -219,7 +219,7 @@ export function readField(
     !valid(entry, 12) ||
     camera < 0x02000000 ||
     camera + 116 > view.byteLength ||
-    !valid(resources, 0x36c4) ||
+    !valid(resources, 0x3bbc) ||
     b(zone + 0x424)
   )
     return;
@@ -460,6 +460,24 @@ export function readField(
     valid(boat, 112) && w(boat + 8) && !(w(boat + 108) & 1)
       ? { ...point(boat + 68), yaw: w(boat + 84), scale: h(boat + 92), aboard: id === 10000 }
       : undefined;
+  // Field overlay availability is independent of movement prediction.
+  // A message or a queued task can own input even on a walkable surface.
+  const window = w(0x0210781c);
+  const queued = (offset: number) => {
+    const task = w(resources + offset);
+    return valid(task, 3) && !!b(task + 2);
+  };
+  const queue = w(resources + 0x36fc);
+  const head = valid(queue, 4) ? w(queue) : 0;
+  const menu =
+    !(valid(head, 1) && b(head) === 4) &&
+    !(valid(window, 0x99c) && w(window + 0x998)) &&
+    !b(state + 0x3fa) &&
+    !(h(hero + 0xc4) & 0x7fff) &&
+    !(valid(hero, 0x26d) && b(hero + 0x26c)) &&
+    !queued(0x3710) &&
+    !queued(0x3720) &&
+    ![10, 20, 1, 16, 7, 11, 27, 4, 47, 9, 6, 42, 29, 30, 21, 43].some((i) => queued(0x3afc + 4 * i));
   const prompt = prompts.get(c);
   const source = daylight.get(c);
   const kind = b(resources + 0x36b4),
@@ -506,8 +524,11 @@ export function readField(
     ...(ship && { ship }),
     leader,
     steering: w(camera + 112),
+    menu,
     ...(view.getInt8(hero + 0x17c) <= 0 &&
-      b(resources + 0x36b5) !== 18 &&
+      !head &&
+      !(kind === 0 && w(resources + 4) & 8) &&
+      b(resources + 0x36b5) < 17 &&
       actors.some((a) => a.id === anchor) && {
         prompt: {
           kind,

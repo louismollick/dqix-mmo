@@ -779,7 +779,7 @@ export class FieldView {
       palette += sprite.palette.length;
       words.push(0x112, 1);
     };
-    if (field.contacts) overlay(45, 212, 40, -Q);
+    if (field.menu) overlay(45, 212, 40, -Q);
     const minimap = this.#minimap.show(place, leader);
     const walk = fieldWalk(field, roots, minimap?.scale ?? 0);
     const prompt = field.prompt;

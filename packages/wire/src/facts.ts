@@ -140,6 +140,7 @@ export type Field = {
   travel?: number;
   /** Authoritative control yaw, independent of the browser camera. */
   steering: number;
+  menu: boolean;
   prompt?: { kind: number; icon: number; target: string; start: number };
   contacts?: {
     pieces: Piece[];
