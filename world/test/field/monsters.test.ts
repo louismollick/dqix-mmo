@@ -37,6 +37,8 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
         FindMonsterData_0206f4f0(table: number, id: number): number;
         FindFieldMonsterData_0206ef18(list: number, id: number): number;
         _ZNK8Object3D17GetInheritedAlphaEv(at: number): number;
+        _ZN8Object3D11MakeVisibleEv(at: number): void;
+        _ZNK8Object3D9IsVisibleEv(at: number): number;
         UpdateFieldMonster_02076b58(at: number): void;
         _ZNK9GameState12GetTickCountEv(state: number): number;
         _ZNK9GameState21GetEffectiveDeltaTimeEv(state: number): number;
@@ -79,7 +81,8 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
       ticks = g._ZNK9GameState12GetTickCountEv(state),
       ms = g._ZNK9GameState21GetEffectiveDeltaTimeEv(state);
     const initial = c.memory.slice(at, at + 0x18c);
-    let seen = 0;
+    let seen = 0,
+      fled = 0;
     for (const [id, s] of readSpecies(p.rom)) {
       const body = g.FindMonsterData_0206f4f0(bodies, id);
       expect(body).not.toBe(0);
@@ -199,6 +202,7 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
               w(at + 0x160),
             ]);
         }
+        g._ZN8Object3D11MakeVisibleEv(at);
         for (let t = 0; t < 70 && m.state !== 1; t++) {
           if (t === 3) m = JSON.parse(JSON.stringify(m));
           target.x += 87;
@@ -206,9 +210,13 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
           g.UpdateFieldMonster_02076b58(at);
           moveMonster(m, ticks);
           if (!updateMonster(m, s, target, path, 0, [], random, ms)) {
-            expect(w(at + 0x130)).toBe(1);
+            expect([w(at + 0x130), h(at + 0x164), h(at + 0x168), g._ZNK8Object3D9IsVisibleEv(at)]).toEqual([
+              1, 0, 0, 0,
+            ]);
+            fled++;
             break;
           }
+          if (m.state === 7) expect(g._ZNK8Object3D9IsVisibleEv(at)).toBeTruthy();
           expect(m.alpha).toBe(g._ZNK8Object3D17GetInheritedAlphaEv(at));
           expect(
             [m.state, m.time, m.facing, m.yaw, m.speed, m.point.x, m.point.y, m.point.z, m.lost, m.search],
@@ -229,6 +237,7 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
       }
     }
     expect(seen).toBeGreaterThan(100);
+    expect(fled).toBeGreaterThan(0);
   },
   120000,
 );
