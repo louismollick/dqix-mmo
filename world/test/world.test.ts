@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
+import { approachVisitor, touchVisitors, visitTarget, walkingPoison } from "../src/field/stride.ts";
 import { Hero, slotSize } from "../src/hero.ts";
 import { buy, type Merchant } from "../src/shop.ts";
+import { recordGesture } from "../src/tricks.ts";
 import { account, compare } from "./kit/compare.ts";
 
 // Synthetic slot, including unused bytes and adjacent packed fields.
@@ -167,4 +169,50 @@ test("memory comparison catches missing and extra changes, and rejects stale exc
   expect(compare(trace, after, () => {}, rules).changed).toBe(1);
   expect(() => account(trace.writes, () => true, rules)).toThrow("unused");
   expect(() => account(trace.writes, () => false, [])).toThrow("unexplained");
+});
+
+test("walking poison counts moving updates by member and cannot kill", () => {
+  const h = Hero.read(slot());
+  h.setRoster(1, Uint8Array.of(3, 0));
+  for (const i of [0, 1]) {
+    h.party(i).status.set(1);
+    h.party(i).setStat("hp", 3);
+  }
+  h.party(1).status.set(0);
+  const timers: number[] = [];
+  expect(walkingPoison(h, timers)).toEqual([{ kind: "poison", member: 3, amount: 1 }]);
+  expect(timers[3]).toBe(80);
+  const restored = Hero.read(h.seal());
+  for (let i = 0; i < 80; i++) expect(walkingPoison(restored, timers)).toEqual([]);
+  expect(walkingPoison(restored, timers)).toEqual([{ kind: "poison", member: 3, amount: 1 }]);
+  expect(walkingPoison(restored, [])).toEqual([]);
+  restored.party(1).status.set(0, false);
+  expect(walkingPoison(restored, [], true)).toEqual([{ kind: "poison", member: 0, amount: 2 }]);
+  expect(restored.party(1).stat("hp")).toBe(1);
+});
+
+test("a Visit interpolates quantized peer updates and brakes on first contact", () => {
+  const leader = { x: 0, y: 0, z: 0, speed: 160, yaw: 0, target: 0, moving: true };
+  const target = visitTarget({ x: -1, y: 0, z: 127 });
+  expect(target).toEqual({ x: -128, y: 0, z: 0 });
+  const peer = approachVisitor({ ...leader, x: 3968, speed: 0 }, target, 2);
+  expect(peer).toEqual({ x: 3808, y: 0, z: 0, speed: 80 });
+  const mask = touchVisitors(leader, [null, peer], 0);
+  expect(mask).toBe(2);
+  expect(leader.speed).toBe(0);
+  leader.speed = 80;
+  expect(touchVisitors(leader, [null, peer], mask)).toBe(mask);
+  expect(leader.speed).toBe(80);
+  expect(approachVisitor({ ...leader, x: 4096 }, target, 2)).toEqual({ ...target, speed: 0 });
+});
+
+test("gestures saturate both ten-bit counts independently and preserve nearby fields", () => {
+  const h = Hero.read(slot());
+  const words = new DataView(h.records.buffer, h.records.byteOffset);
+  words.setUint32(0x64, 0xffffefff, true);
+  words.setUint32(0xb8, 0xdeadbbff, true);
+  recordGesture(h);
+  recordGesture(h);
+  expect(words.getUint32(0x64, true)).toBe(0xffffffff);
+  expect(words.getUint32(0xb8, true)).toBe(0xdeadbbff);
 });

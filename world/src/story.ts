@@ -6,6 +6,7 @@ import { advance, clearFlags, enterMap, firstClear, offers, refreshQuests } from
 import { type Command, records, required, type triggers } from "./records.ts";
 import { reward, surrender } from "./rewards.ts";
 import { facing as face } from "./stage.ts";
+import { recordGesture } from "./tricks.ts";
 
 export { triggers } from "./records.ts";
 export type StoryData = {
@@ -731,6 +732,7 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
   switch (action.type) {
     case "gesture":
       if (scene.type !== "field") throw Error("Not in field");
+      if (action.sequence.length) recordGesture(hero);
       context.gestures = action.sequence;
       context.entrance = action.area;
       trigger(19);
