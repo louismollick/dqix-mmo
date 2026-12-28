@@ -1,6 +1,10 @@
 #!/bin/sh
 set -eu
 
+fixtures="${DQIX_FIXTURES:-$HOME/.local/share/dqix-mmo-next/fixtures}"
+export DQIX_BATTLE_TRIAL="${DQIX_BATTLE_TRIAL:-$fixtures/battle-2}"
+export DQIX_STORY_TRIAL="${DQIX_STORY_TRIAL:-$fixtures/story}"
+bun run --cwd world rules
 bun server/test/baseline.ts
 report=$(mktemp)
 trap 'rm -f "$report"' EXIT

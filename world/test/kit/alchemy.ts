@@ -12,8 +12,9 @@ import {
 } from "../../src/alchemy.ts";
 import { Hero, slotSize } from "../../src/hero.ts";
 import { addStack, itemCount } from "../../src/items.ts";
+import { rows } from "../../src/tables.ts";
 import { field } from "./items.ts";
-import { member, party, state } from "./reference.ts";
+import { atCounter, member, party, state, writeLog } from "./reference.ts";
 
 const { c, p, items } = field();
 const recipes = readRecipes(p.rom);
@@ -55,6 +56,38 @@ assert.equal(v.getUint16(list + 10, true), recipes.size);
 v.setUint32(book, list, true);
 v.setUint32(book + 32, states, true);
 v.setUint16(book + 36, 471, true);
+// Project every packed recipe, including each unused ingredient slot,
+// the default filter flags and the null link. The chance selector and
+// filter bit are numeric script operands, not fields on a Hero.
+const packed = new DataView(new ArrayBuffer(32 * recipes.size));
+let index = 0;
+for (const { op, arg } of rows(script)) {
+  if (op !== 103) continue;
+  const r = recipes.get(arg(0));
+  assert(r);
+  const at = 32 * index++;
+  packed.setInt16(at, r.id, true);
+  packed.setInt16(at + 2, r.result, true);
+  let counts = arg(8) << 12;
+  for (let j = 0; j < 3; j++) {
+    const ingredient = r.ingredients[j];
+    packed.setInt16(at + 4 + 2 * j, ingredient?.item ?? arg(2 + 2 * j), true);
+    counts |= (ingredient?.count ?? arg(3 + 2 * j)) << (4 * j);
+  }
+  packed.setUint16(at + 10, counts, true);
+  packed.setUint32(at + 12, r.min | (r.max << 10) | (r.category << 20), true);
+  packed.setUint32(at + 16, r.low | (r.high << 10) | (arg(13) << 20) | (r.subcategory << 23), true);
+  packed.setInt16(at + 20, r.variant, true);
+  packed.setInt16(at + 22, r.base, true);
+  packed.setInt16(at + 24, r.typeOrder, true);
+  packed.setInt16(at + 26, r.nameOrder, true);
+}
+assert.equal(index, recipes.size);
+const predicted = new Uint8Array(packed.buffer);
+assert.equal(
+  predicted.findIndex((byte, i) => ram[table + i] !== byte),
+  -1,
+);
 const native = new Map<number, number>();
 let matches = 0;
 for (let i = 0; i < recipes.size; i++) {
@@ -63,13 +96,7 @@ for (let i = 0; i < recipes.size; i++) {
   native.set(id, at);
   const recipe = recipes.get(id);
   assert(recipe);
-  assert.equal(recipe.result, v.getInt16(at + 2, true));
-  assert.equal(recipe.variant, v.getInt16(at + 20, true));
-  assert.equal(recipe.base, v.getInt16(at + 22, true));
-  assert.equal(recipe.nameOrder, v.getInt16(at + 26, true));
-  assert.equal(recipe.typeOrder, v.getInt16(at + 24, true));
-  assert.equal(recipe.category, (v.getUint32(at + 12, true) >>> 20) & 255);
-  assert.equal(recipe.subcategory, (v.getUint32(at + 16, true) >>> 23) & 255);
+  assert.equal(recipe.id, id);
   for (let n = 1; n <= 9; n++) {
     const ingredients: Recipe["ingredients"] = recipe.ingredients
       .toReversed()
@@ -228,7 +255,11 @@ for (const r of recipes.values()) {
     const first = !recipeState(h, made).made;
     const award = { kind: "made", recipe: made, count, first };
     if (r.variant > 0) {
-      const decision = alchemy(h, items, recipes, pot, { kind: "confirm", card });
+      const decision = alchemy(h, items, recipes, pot, {
+        kind: "confirm",
+        card,
+        boundary: atCounter(h, "alchemy"),
+      });
       assert.deepEqual(decision[0], award);
       const save = decision.find((e) => e.kind === "saved");
       assert(save);
@@ -240,17 +271,16 @@ for (const r of recipes.values()) {
     assert.deepEqual(done.at(-1), { kind: "reveal", item: id, count });
     assert(recipeState(h, made).made);
     c.save.set(card);
-    const progress = 0x870000,
-      scratch = 0x880000,
-      dest = g.gSaveMemory.value + slotSize;
-    v.setUint32(progress + 4, dest, true);
-    v.setUint32(0x2108e00, dest, true);
-    assert.equal(g.WriteSaveData_020a9eb8(progress, scratch, saved ? 8 : 0, saved ? 0 : 1), 1);
-    const expected = card.slice();
-    if (saved) {
-      for (const at of [16, slotSize + 16])
-        expected.set(c.save.subarray(slotSize + 16, slotSize + 0x6ff4), at);
-    } else expected.set(c.save.subarray(slotSize), slotSize);
+    if (saved) writeLog(c, 8);
+    else {
+      const progress = 0x870000,
+        scratch = 0x880000,
+        dest = g.gSaveMemory.value + slotSize;
+      v.setUint32(progress + 4, dest, true);
+      v.setUint32(0x2108e00, dest, true);
+      assert.equal(g.WriteSaveData_020a9eb8(progress, scratch, 0, 1), 1);
+    }
+    const expected = c.save;
     const predicted = saved ?? card.slice();
     if (!saved) predicted.set(h.seal(), slotSize);
     if (Buffer.compare(predicted, expected)) {

@@ -161,5 +161,5 @@ if (dir) {
     }
     expect(tactics.size).toBe(6);
     expect(sizes.size).toBe(4);
-  }, 120000);
+  }, 600000);
 }

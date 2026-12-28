@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { advanceMenu } from "../../../server/src/menu.ts";
 import { Hero, slotSize } from "../../src/hero.ts";
 import { buy, readShops, sell } from "../../src/shop.ts";
-import { party, play, program, ready, restore } from "./reference.ts";
+import { act } from "../../src/story.ts";
+import { counterStory, party, play, program, ready, restore } from "./reference.ts";
 
 const directory = process.env.DQIX_CARTRIDGE;
 if (!directory) throw Error("Set DQIX_CARTRIDGE");
@@ -15,13 +16,26 @@ const controls = readFileSync(join(path, "controls"), "utf8")
   .map((line) => ({ buttons: Number(line.split(" ")[0]) & 4095 }));
 const p = program(),
   shops = readShops(p.rom);
+// This route ends at a merchant in the second chapter. Let the original
+// trigger and conversation select the shop again after every cold reload.
+const story = counterStory(p, "M01B0");
+const now = { year: 2009, month: 1, day: 1, hour: 0, minute: 0 };
 let steps = 0;
 function visit(save: Uint8Array, first: boolean) {
+  const entering = Hero.read(save.subarray(slotSize));
+  const result = act(entering, story, { type: "field" }, { type: "talk", npc: 19 }, now);
+  const scene = result.scene;
+  assert(scene.type === "service" && scene.name === "shop" && scene.counter);
+  assert.deepEqual(result.effects, [scene]);
+  assert.equal(Buffer.compare(entering.seal(), save.subarray(slotSize)), 0);
   const c = ready(p, save);
   play(c, first ? controls : controls.slice(160), () => !!c.game.shop_root());
   const root = c.game.shop_root();
   assert(root);
-  const shop = shops.get(c.view.getUint16(root + 0x1034, true));
+  const id = scene.args[0];
+  assert(id !== undefined);
+  assert.equal(id, c.view.getUint16(root + 0x1034, true));
+  const shop = shops.get(id);
   assert(shop);
   const card = () => {
     const copy = restore(p, c.state());
@@ -76,6 +90,9 @@ function visit(save: Uint8Array, first: boolean) {
   assert(c.menuResult);
   assert.deepEqual(sell(h, shop, rejected), [{ kind: "refused", reason: c.menuResult }]);
   compare();
+  const closed = act(h, story, structuredClone(scene), { type: "return", service: "shop" }, now);
+  assert.equal(closed.scene.type, "field");
+  assert.equal(Buffer.compare(h.seal(), expected.subarray(slotSize)), 0);
   return expected;
 }
 export function trips() {

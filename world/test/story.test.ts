@@ -1,11 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { readProgram } from "@dqix/rom/program";
 import { Rom, view } from "@dqix/rom/rom";
 import { credit, type QuestBattle } from "../src/battle/quests.ts";
 import type { Round } from "../src/battle/record.ts";
 import { award, chooseTitle, earned, readAccolades } from "../src/collection.ts";
 import type { Choice } from "../src/dialogue.ts";
 import { leaveEvent, startEvent, updateEvent } from "../src/event.ts";
+import { readFacilities } from "../src/facilities.ts";
 import { Hero, slotSize } from "../src/hero.ts";
 import { inventory } from "../src/inventory.ts";
 import { giveItem, readItems } from "../src/items.ts";
@@ -152,6 +154,7 @@ describe.skipIf(!dir)("story trial", () => {
       rows: triggers(data("quest")),
       quests: data("orders"),
       controls: controls(),
+      facilities: readFacilities(readProgram(rom())),
       talk: (npc: number) => {
         expect(npc).toBe(run.npc);
         return data("talk");
@@ -208,6 +211,7 @@ describe.skipIf(!dir)("story trial", () => {
         rows: triggers(data("scene")),
         quests: data("orders"),
         controls: controls(),
+        facilities: readFacilities(readProgram(rom())),
         talk: () => {
           throw Error("Unexpected conversation");
         },
@@ -274,6 +278,7 @@ describe.skipIf(!dir)("story comparison", () => {
       rows: triggers(data("trick")),
       quests: data("orders"),
       controls: controls(),
+      facilities: readFacilities(readProgram(rom())),
       trickOrder: Int16Array.from(run.trickOrder),
       talk: () => {
         throw Error("Unexpected conversation");
@@ -409,6 +414,7 @@ describe.skipIf(!dir)("story comparison", () => {
         },
         items,
         controls: controls(),
+        facilities: readFacilities(readProgram(rom())),
       };
       const steps: Step[] = [];
       let scene: Scene = { type: "field" };
@@ -513,6 +519,7 @@ describe.skipIf(!dir)("story comparison", () => {
       events: data("boss-list"),
       quests: data("orders"),
       controls: controls(),
+      facilities: readFacilities(readProgram(rom())),
       talk: () => {
         throw Error("Unexpected conversation");
       },

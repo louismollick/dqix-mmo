@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { slots } from "../../../server/src/menu.ts";
 import { resumeSlot } from "../../../server/src/save.ts";
 import { Hero, slotSize } from "../../src/hero.ts";
-import { giveItem, itemCount, readItems, restrictions, takeItem } from "../../src/items.ts";
+import { giveItem, itemCount, itemFile, readItems, restrictions, takeItem } from "../../src/items.ts";
 import { flags, member, party, program, ready, state } from "./reference.ts";
 import { checkBags, decode } from "./saves.ts";
 
@@ -26,7 +26,7 @@ export function field() {
   return { h, p, c, items, table };
 }
 if (import.meta.main) {
-  const { h, c, items, table } = field();
+  const { h, c, p, items, table } = field();
   const g = c.game as typeof c.game & {
     FindItemData_020dedd0(table: number, id: number): number;
     GetItemBuyPrice_020de194(row: number): number;
@@ -48,6 +48,28 @@ if (import.meta.main) {
     const bytes = new Uint8Array(values.buffer, values.byteOffset, values.byteLength);
     assert.equal(Buffer.compare(c.memory.subarray(base, base + bytes.length), bytes), 0, base.toString(16));
   };
+  // Loading fixes the two offsets in each row to live pointers and
+  // overrides two display indices. Compare all bytes including the
+  // unused name pointer slots and the equipment records they precede.
+  const source = itemFile(p.rom);
+  const loaded = c.view.getUint32(table + 12, true);
+  const names = c.view.getUint32(table + 16, true);
+  const main = p.modules.find((m) => m.name === "main");
+  assert(main);
+  const overrides = new Int16Array(main.bytes.buffer, main.bytes.byteOffset + 0x020ee794 - main.base, 2);
+  const expected = new Uint8Array(source.buffer, source.byteOffset + 12, source.byteLength - 12).slice();
+  const packed = new DataView(expected.buffer);
+  for (let i = 0; i < items.size; i++) {
+    const at = i * 32;
+    const equipment = packed.getInt32(at, true),
+      name = packed.getInt32(at + 4, true);
+    packed.setUint32(at, equipment === -1 ? 0 : loaded + (items.size + equipment) * 32, true);
+    packed.setUint32(at + 4, !names || name === -1 ? 0 : names + name, true);
+    const id = packed.getInt16(at + 24, true);
+    assert(items.has(id));
+    if (overrides.includes(id)) packed.setInt16(at + 22, 0xfc, true);
+  }
+  same(loaded, expected);
   const inventory = () => {
     checkBags(c, h);
     same(flags + 0x8c, h.flags.bytes);
