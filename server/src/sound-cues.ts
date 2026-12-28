@@ -43,12 +43,8 @@ function side(mask: number) {
 export class SoundCues {
   #fades: Fade[] = [];
 
-  reset() {
-    this.#fades = [];
-  }
-
   seek(state: SoundState, tick: number): AudioCue[] {
-    this.reset();
+    this.#fades = [];
     return [seek(state, tick)];
   }
 

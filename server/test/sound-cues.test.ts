@@ -42,6 +42,24 @@ describe.skipIf(!DQIX_ROM)("sound cues", () => {
     30000,
   );
 
+  test("a restore between published frames cancels a fade the listener still expects", () => {
+    const { view, sound } = new Console(program, { bootTime });
+    const saved = sound.state;
+    const listener = new Playback();
+    // The first step of a four-step fade on player zero.
+    const at = 0x0210f3e4 + 0x1c;
+    for (const [i, value] of [127 << 8, 0, 1, 4].entries()) view.setInt32(at + i * 4, value, true);
+    sound.command(6, Int32Array.of(0, 6, -100));
+    const start = sound.publish(10, view);
+    expect(start[0]?.kind).toBe("fade");
+    listener.read(start, 10);
+    sound.state = saved;
+    for (let tick = 11; tick <= 18; tick++) {
+      sound.frame();
+      expect(listener.read(sound.publish(tick, view), tick)).toEqual([]);
+    }
+  });
+
   // Render into local arrays only. Nothing here opens an output device.
   function samples(messages: SoundMessage[]) {
     const loader = new Loader(rom, true);

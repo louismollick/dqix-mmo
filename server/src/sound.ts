@@ -21,8 +21,9 @@ export class Sound extends SoundClock {
 
   override set state(value: SoundState) {
     super.state = value;
+    // The listener's pending fades survive a private restore. Cancel them
+    // only when we publish a seek or the next change it cannot predict.
     this.messages = [{ type: "state", state: value.driver }];
-    this.#cues.reset();
   }
 
   override frame() {
