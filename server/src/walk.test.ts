@@ -560,10 +560,67 @@ const { DQIX_STORY_SAVES = "" } = process.env;
 const { left, right, up, a } = BUTTONS;
 const hold = (ticks: number, buttons: number) => Array<number>(ticks).fill(buttons);
 const chase = [...hold(70, left), ...hold(610, up | left)];
-for (const { event, save, route, approach } of [
+function* replayTravel(save: string, route: number[], seed?: number) {
+  const program = loadProgram(DQIX_ROM);
+  const c = new Console(program, {
+    save: readFileSync(save),
+    bootTime: 1760000000,
+    language: 1,
+  });
+  for (let i = 0; i < 2000 && !c.game.party_ready(0); i++) c.frame({ buttons: i % 60 < 4 ? a : 0 });
+  for (let i = 0; i < 120; i++) c.frame({ buttons: 0 });
+  if (seed !== undefined) {
+    c.view.setBigUint64(0x02108ddc, BigInt(seed), true);
+    c.view.setUint32(0x020eef30, seed, true);
+  }
+  const encoder = new Encoder(program.art);
+  const decoder = new Decoder(new ArtReader(program.rom));
+  const runs = [0, 6, 18].map((delay) => {
+    const controls = new HeldButtons();
+    return { delay, controls, walk: new FieldWalk(program.rom, controls), x: 0, z: 0 };
+  });
+  let accepted = 0,
+    input = 0;
+  // Start early enough to submit the first press even at 300 ms.
+  for (let i = -24; i < route.length; i++) {
+    const buttons = route[i] ?? 0;
+    const frame = i + 25;
+    if (buttons !== (route[i - 1] ?? 0)) {
+      accepted = frame;
+      input++;
+    }
+    c.frame({ buttons });
+    const shown = shownBy(c, frame);
+    addWalking(c, shown, accepted);
+    const update = decoder.decode(encoder.encode(shown, [], input));
+    const feet = c.view.getUint32(c.game.DrawnHero(), true) + 48;
+    for (const run of runs) {
+      const { delay, controls, walk } = run;
+      const now = (frame + delay) * FRAME_MS;
+      const next = route[i + delay] ?? buttons;
+      const previous = controls.sent.buttons;
+      if (next !== previous) {
+        controls.submit(next);
+        walk.input(previous, now);
+      }
+      walk.received(update, now);
+      walk.show(update, now);
+      const preview = walk.draw(now);
+      const drawing = preview?.drawing ?? update.drawing;
+      const x = (drawing[feet] ?? 0) | 0;
+      const z = (drawing[feet + 2] ?? 0) | 0;
+      yield { i, delay, update, x, z, previous: { x: run.x, z: run.z } };
+      run.x = x;
+      run.z = z;
+    }
+  }
+}
+
+for (const { event, save, route, approach, seed } of [
   { event: "monster contact", save: "0666219", route: [...chase, ...hold(29, up)], approach: 594 },
   {
     event: "boarding",
+    seed: 1, // Keep wandering monsters off the route to the ship.
     save: "0666219",
     route: [...chase, ...hold(101, up), ...hold(181, up | left), ...hold(80, up), ...hold(3, up | a)],
     approach: 984,
@@ -584,68 +641,43 @@ for (const { event, save, route, approach } of [
   test.skipIf(!DQIX_ROM || !DQIX_STORY_SAVES)(
     `the Hero keeps moving into ${event} without snapping back`,
     () => {
-      const program = loadProgram(DQIX_ROM);
-      const c = new Console(program, {
-        save: readFileSync(join(DQIX_STORY_SAVES, `${save}.sav`)),
-        bootTime: 1760000000,
-        language: 1,
-      });
-      for (let i = 0; i < 2000 && !c.game.party_ready(0); i++) c.frame({ buttons: i % 60 < 4 ? a : 0 });
-      for (let i = 0; i < 120; i++) c.frame({ buttons: 0 });
-      if (event === "boarding") {
-        // Keep the wandering monsters off the route to the ship.
-        c.view.setBigUint64(0x02108ddc, 1n, true);
-        c.view.setUint32(0x020eef30, 1, true);
-      }
-      const encoder = new Encoder(program.art);
-      const decoder = new Decoder(new ArtReader(program.rom));
-      const runs = [0, 6, 18].map((delay) => {
-        const controls = new HeldButtons();
-        return { delay, controls, walk: new FieldWalk(program.rom, controls), x: 0, z: 0 };
-      });
-      let accepted = 0,
-        input = 0;
-      // Start early enough to submit the first press even at 300 ms.
-      for (let i = -24; i < route.length; i++) {
-        const buttons = route[i] ?? 0;
-        const frame = i + 25;
-        if (buttons !== (route[i - 1] ?? 0)) {
-          accepted = frame;
-          input++;
+      const path = join(DQIX_STORY_SAVES, `${save}.sav`);
+      for (const { i, update, x, z, previous } of replayTravel(path, route, seed)) {
+        // The server starts travelling on tick four, even at zero latency.
+        if (i >= 4) expect(x !== previous.x || z !== previous.z).toBeTrue();
+        // All three approaches run north. Count every display tick,
+        // including the last picture where the game takes over.
+        if (i >= approach) {
+          expect(!!update.walk).toBe(i < route.length - 1);
+          expect(z).toBeLessThan(previous.z);
+          expect(Math.hypot(previous.x - x, previous.z - z)).toBeLessThanOrEqual(STEP);
         }
-        c.frame({ buttons });
-        const shown = shownBy(c, frame);
-        addWalking(c, shown, accepted);
-        const update = decoder.decode(encoder.encode(shown, [], input));
-        const feet = c.view.getUint32(c.game.DrawnHero(), true) + 48;
-        for (const run of runs) {
-          const { delay, controls, walk } = run;
-          const now = (frame + delay) * FRAME_MS;
-          const next = route[i + delay] ?? buttons;
-          const previous = controls.sent.buttons;
-          if (next !== previous) {
-            controls.submit(next);
-            walk.input(previous, now);
-          }
-          walk.received(update, now);
-          walk.show(update, now);
-          const preview = walk.draw(now);
-          const drawing = preview?.drawing ?? update.drawing;
-          const x = (drawing[feet] ?? 0) | 0;
-          const z = (drawing[feet + 2] ?? 0) | 0;
-          // The server starts travelling on tick four, even at zero latency.
-          if (i >= 4) expect(x !== run.x || z !== run.z).toBeTrue();
-          // All three approaches run north. Count every display tick,
-          // including the last picture where the game takes over.
-          if (i >= approach) {
-            expect(!!update.walk).toBe(i < route.length - 1);
-            expect(z).toBeLessThan(run.z);
-            expect(Math.hypot(run.x - x, run.z - z)).toBeLessThanOrEqual(STEP);
-          }
-          run.x = x;
-          run.z = z;
-        }
+        // A chase turns from northwest to north. Correct the leftover
+        // westward lead without snapping sideways into the new path.
+        if (event === "monster contact" && i >= 682) expect(Math.abs(previous.x - x)).toBeLessThan(STEP / 8);
       }
     },
   );
 }
+
+test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
+  "weaving past a wandering monster keeps every stride going left",
+  () => {
+    const route = hold(98, left);
+    for (let i = 0; i < 6; i++) route.push(...hold(8, left | up), ...hold(8, left | BUTTONS.down));
+    let changes = 0,
+      near = false;
+    for (const { i, delay, update, x, previous } of replayTravel(
+      join(DQIX_PARTY_SAVES, "f0.sav"),
+      route,
+      9,
+    )) {
+      if (!delay && !!update.walk?.paused !== near) {
+        near = !near;
+        changes++;
+      }
+      if (i >= 100 && i + delay < route.length) expect(x).toBeLessThan(previous.x);
+    }
+    expect(changes).toBeGreaterThanOrEqual(4);
+  },
+);

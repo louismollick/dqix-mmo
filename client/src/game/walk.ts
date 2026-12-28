@@ -23,6 +23,7 @@ type Field = { update: Update; feet: Point; camera: Point };
 type Anchor = Field & {
   at: number;
   walk: Walk;
+  paused: boolean;
   tick: number;
   hero: number;
   ground: Terrain;
@@ -332,8 +333,13 @@ export class FieldWalk {
         this.#blendAt = now;
       }
     } else this.#previous = undefined;
+    // Finish turning or braking before changing the lead. Switching
+    // mid-turn cuts across the path when a monster moves in and out.
+    const changing = this.#pending.length || this.#turnLead(now) || (this.#brake && speed);
+    const paused =
+      this.#anchor && changing && !(this.#accepted.buttons & 2) ? this.#anchor.paused : !!walk.paused;
     const view = fieldView(update, feet, this.#anchor);
-    this.#anchor = { ...view, at: now, walk, tick, hero, ground: this.#ground };
+    this.#anchor = { ...view, at: now, walk, paused, tick, hero, ground: this.#ground };
     if (
       !moving &&
       !speed &&
@@ -351,13 +357,17 @@ export class FieldWalk {
   // An immediate reversal includes a release sample and two updates
   // turning around. Look through those samples, then give back the
   // extra lead over the course of the turn.
+  #turnLead(now: number) {
+    return Math.max(0, 7.25 - Math.max(0, now - this.#reversedAt) / 46);
+  }
+
   #project(a: Anchor, now: number, trail?: Point[]) {
     let pose = poseOf(a.walk);
-    if (a.walk.paused) return pose;
+    if (a.paused) return pose;
     const actors = a.walk.blockers;
     // Leave just over half a step for the timing of a release
     // between server samples. Facing still responds immediately.
-    const lead = Math.max(-1.25, 6 - Math.max(0, now - this.#reversedAt) / 46);
+    const lead = this.#turnLead(now) - 1.25;
     const until = Math.max(a.tick, Math.min(a.tick + 32, (now - this.#start) / FRAME_MS + lead));
     let direction = this.#accepted;
     let i = 0;
@@ -402,7 +412,7 @@ export class FieldWalk {
     const want = this.#project(a, now, trail);
     // The game turns before it accelerates.
     const yaw = now - this.#reversedAt < 200 ? want.yaw : this.#project(a, now + 4 * FRAME_MS).yaw;
-    const shown = a.walk.paused ? this.#approach(a, want, now) : this.#present(a, want, now);
+    const shown = a.paused ? this.#approach(a, want, now) : this.#present(a, want, now);
     const last = this.#last;
     const rate =
       last && now > last.at
@@ -410,8 +420,8 @@ export class FieldWalk {
         : (last?.rate ?? 0);
     // A latency spike can put the predicted stride past the B stance.
     // Resume from the planted feet, never from that speculative stride.
-    this.#last = { at: now, point: shown, rate: a.walk.paused ? 0 : rate };
-    if (last && (a.walk.paused || last.easing)) {
+    this.#last = { at: now, point: shown, rate: a.paused ? 0 : rate };
+    if (last && (a.paused || last.easing)) {
       // Keep the visual correction out of the replay and its velocity.
       const from = last.easing ?? last.point;
       const distance = Math.hypot(shown.x - from.x, shown.z - from.z);
@@ -434,9 +444,19 @@ export class FieldWalk {
     const stride = delta(pose, from);
     const { point, at } = this.#last;
     const gap = delta(target, point);
-    if (gap.x * stride.x + gap.z * stride.z >= 0) return target;
-    const travel = 0.2 * (progress(now) - progress(at));
-    return { x: point.x + stride.x * travel, y: point.y + stride.y * travel, z: point.z + stride.z * travel };
+    const lengthSquared = stride.x ** 2 + stride.z ** 2;
+    if (!lengthSquared) return target;
+    // A turn can put the rest of the lead beside the new path. Pay
+    // that back gradually too, without losing the forward movement.
+    const minimum = 0.2 * (progress(now) - progress(at));
+    const forward = Math.max(minimum, (gap.x * stride.x + gap.z * stride.z) / lengthSquared);
+    const across = (gap.z * stride.x - gap.x * stride.z) / lengthSquared;
+    const side = Math.max(-minimum, Math.min(minimum, across));
+    return {
+      x: point.x + stride.x * forward - stride.z * side,
+      y: target.y,
+      z: point.z + stride.z * forward + stride.x * side,
+    };
   }
 
   #present(a: Anchor, want: Point, now: number): Point {
