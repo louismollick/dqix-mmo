@@ -176,6 +176,29 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
 );
 
 test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
+  "the local walk goes on while the line of a pickup is still on screen",
+  () => {
+    const c = new Console(loadProgram(DQIX_ROM), {
+      save: readFileSync(join(DQIX_PARTY_SAVES, "t0.sav")),
+      bootTime: 1760000000,
+      language: 1,
+    });
+    for (let i = 0; i < 2000 && !c.game.party_ready(0); i++) c.frame({ buttons: i % 60 < 4 ? 1 : 0 });
+    for (let i = 0; i < 120; i++) c.frame({ buttons: 0 });
+    // The window stays open after the game has handed the controls back.
+    const window = c.view.getUint32(0x0210781c, true);
+    c.view.setUint32(window + 0x998, 1, true);
+    c.view.setUint32(window + 0x9a0, 1, true);
+    const shown = shownBy(c, 1);
+    expect(c.game.party_field_ready()).toBe(1);
+    expect([shown.scene.vitals, shown.scene.hero]).toEqual([null, undefined]);
+    addWalking(c, shown, 0);
+    expect(shown.scene.hero).toBeDefined();
+    expect(shown.walk?.pose).toHaveLength(9);
+  },
+);
+
+test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
   "only drawn companions advance with the local Hero and reset together on reconnect",
   () => {
     const program = loadProgram(DQIX_ROM);

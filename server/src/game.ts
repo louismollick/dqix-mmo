@@ -13,7 +13,7 @@ import { Party } from "./party.ts";
 import { shownBy } from "./picture.ts";
 import { hasAdventureLog, hasQuickSave, resumeSlot, SLOT, storable, summarize } from "./save.ts";
 import { finishOpening, opening } from "./scene.ts";
-import { shopWeek } from "./shop.ts";
+import { shopDay } from "./shop.ts";
 import { readVitals } from "./vitals.ts";
 
 export type GameRecord = {
@@ -378,9 +378,9 @@ export class Game {
         }
       }
     }
-    // Record the server calendar alongside held keys. A replay across Friday's
-    // rollover must see the stock that was on offer when Sellma opened.
-    input = { ...input, week: shopWeek() };
+    // Record the server calendar alongside held keys. A replay across the
+    // daily restock must see the stock that was on offer when Sellma opened.
+    input = { ...input, day: shopDay() };
     const before = this.beforeFrame();
     this.console.frame(input);
     return this.db.transaction(() => {

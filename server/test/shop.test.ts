@@ -5,13 +5,16 @@ import { Accounts, openDatabase } from "../src/accounts.ts";
 import { BUTTONS, Console, loadProgram } from "../src/console.ts";
 import { Game } from "../src/game.ts";
 import { Party } from "../src/party.ts";
-import { readSales, restock, shopWeek, stock } from "../src/shop.ts";
+import { readSales, restock, shopDay, stock } from "../src/shop.ts";
 
-test("Friday rollover refills once, preserving unrelated shop records and rejecting invalid sales", () => {
+const player = Uint8Array.of(1, 2, 3, 4, 5, 6);
+
+test("the daily rollover refills once, preserving unrelated shop records and rejecting invalid sales", () => {
   const friday = Date.UTC(2026, 11, 25, 8);
-  const week = shopWeek(friday);
-  expect(shopWeek(friday - 1)).toBe(week - 1);
-  expect(restock(week - 1)).toBe(friday);
+  const day = shopDay(friday);
+  expect(day % 7).toBe(0);
+  expect(shopDay(friday - 1)).toBe(day - 1);
+  expect(restock(day - 1)).toBe(friday);
   const sale = Array.from({ length: 6 }, (_, i) => [i + 1, 3, 200]);
   const schedule = (rows: number[][]) => JSON.stringify(Array(52).fill(rows));
   for (const bad of [
@@ -25,20 +28,54 @@ test("Friday rollover refills once, preserving unrelated shop records and reject
   const sales = readSales(schedule(sale));
   const view = new DataView(new ArrayBuffer(0x110));
   view.setUint32(0xf8, 12345, true);
-  stock(view, 0, sales, week - 1);
+  stock(view, 0, sales, day - 1, player);
   view.setUint8(8, 0);
-  stock(view, 0, sales, week - 1);
+  stock(view, 0, sales, day - 1, player);
   expect(view.getUint32(8, true) & 127).toBe(0);
-  stock(view, 0, sales, week);
+  stock(view, 0, sales, day, player);
   expect(view.getUint32(8, true) & 127).toBe(3);
   expect(view.getUint32(8, true) >>> 7).toBe(200);
   expect(view.getUint32(0xf8, true)).toBe(12345);
   view.setUint8(8, 0);
-  expect(stock(view, 0, sales, week - 1)).toBe(false);
-  expect(stock(view, 0, sales, week)).toBe(false);
+  expect(stock(view, 0, sales, day - 1, player)).toBe(false);
+  expect(stock(view, 0, sales, day, player)).toBe(false);
   expect(view.getUint32(8, true) & 127).toBe(0);
-  expect(stock(view, 0, sales, week + 1)).toBe(true);
+  expect(stock(view, 0, sales, day + 1, player)).toBe(true);
   expect(view.getUint32(8, true) & 127).toBe(3);
+  // Stock saved while it still lasted until Friday gives way at once.
+  stock(view, 0, sales, day + 6, player);
+  view.setUint8(8, 0);
+  expect(stock(view, 0, sales, day + 1, player)).toBe(true);
+  expect(view.getUint32(8, true) & 127).toBe(3);
+});
+
+test("each player sees the whole sale within its week, in their own order", () => {
+  const sizes = [12, 37];
+  const sales = readSales(
+    JSON.stringify(
+      Array.from({ length: 52 }, (_, w) =>
+        Array.from({ length: sizes[w % 2] ?? 0 }, (_, i) => [100 * (w + 1) + i, 1, 50]),
+      ),
+    ),
+  );
+  const items = (day: number, player: Uint8Array) => {
+    const view = new DataView(new ArrayBuffer(0x110));
+    stock(view, 0, sales, day, player);
+    return Array.from({ length: 6 }, (_, i) => view.getInt16(4 + 40 * i, true));
+  };
+  const friday = shopDay(Date.UTC(2026, 11, 25, 8));
+  const other = Uint8Array.of(1, 2, 3, 4, 5, 7);
+  for (const start of [friday, friday + 7]) {
+    const sale = sales[(start / 7) % 52]?.map(([item]) => item) ?? [];
+    const week = Array.from({ length: 7 }, (_, d) => items(start + d, player));
+    for (const today of week) expect(new Set(today).size).toBe(6);
+    expect(new Set(week.flat())).toEqual(new Set(sale));
+    expect(items(start, player)).toEqual(week[0] ?? []);
+    expect(week[1]).not.toEqual(week[0]);
+    expect(items(start, other)).not.toEqual(week[0]);
+  }
+  // Another year brings the same sale in another order.
+  expect(items(friday + 364, player)).not.toEqual(items(friday, player));
 });
 
 const { DQIX_ROM = "", DQIX_PARTY_SAVES = "" } = process.env;
@@ -90,7 +127,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
         block = state + 0x5e6c,
         bag = state + 0x2a04;
       const { view } = game.console;
-      const item = view.getUint16(bag + 12, true);
+      let item = 0;
       const count = (g: Game) => {
         const v = g.console.view;
         const word = (a: number) => v.getUint32(a, true),
@@ -102,12 +139,16 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
         for (let i = 0; i < 8; i++) if (half(worn + 2 * i) === item) n++;
         return n;
       };
-      // Six items already known to the test Hero. Vary price per week so an
+      // Six items already known to the test Hero. Vary price per sale so an
       // unjournalled change of calendar on replay is observable.
       program.sales = Array.from({ length: 52 }, (_, j) =>
         Array.from({ length: 6 }, (_, i) => [view.getUint16(bag + 12 + 2 * i, true), 2, 37 + j]),
       );
-      const price = 37 + (shopWeek() % 52);
+      const price = 37 + (Math.floor(shopDay() / 7) % 52);
+      // The first row depends on the player's own order.
+      const shelf = new DataView(new ArrayBuffer(0xf8));
+      stock(shelf, 0, program.sales, shopDay(), game.console.playerId);
+      item = shelf.getUint16(4, true);
       const start = count(game),
         gold = view.getUint32(state + 0x3970, true);
       const { a, b } = BUTTONS;
@@ -121,7 +162,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
           expect(view.getUint32(state + 0x3970, true)).toBe(gold - price);
           expect(view.getUint32(block + 8, true) & 127).toBe(1);
           expect(count(game)).toBe(start);
-          setSystemTime(new Date(restock(shopWeek()) + 1000));
+          setSystemTime(new Date(restock(shopDay()) + 1000));
           resumed = await Game.open(db, program, hero, save);
           expect(Buffer.compare(resumed.console.state(), game.console.state())).toBe(0);
         }
@@ -177,7 +218,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)("only one Hero pays for the last ite
   );
   const party = new Party(host);
   party.join(guest);
-  host.stockVisit(shopWeek());
+  host.stockVisit(shopDay());
   for (let i = 0; i < 800; i++) party.frame([]);
   expect([left(host), left(guest)]).toEqual([1, 1]);
   const start = party.checkpoint();
