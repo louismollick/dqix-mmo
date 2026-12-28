@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { earned, readAccolades } from "../../src/collection";
+import * as vm from "../../src/script.ts";
 import { readSelection, selectAccolades } from "../../src/selection";
 import { outfitStyles, readHeroRules } from "../../src/stats";
 import { readAbbey } from "../../src/vocations";
@@ -298,3 +299,5 @@ export function checkSelection<S extends { frames: unknown[] }>(
     abbey: missing.length,
   };
 }
+
+if (import.meta.main) console.log(checkSelection<vm.Machine>(vm, () => ({ frames: [], globals: [] })));
