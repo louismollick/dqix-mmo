@@ -36,8 +36,11 @@ type Fixture = {
   };
 };
 const concurrent = new Set([
-  "func_02032370",
-  "func_0203232c",
+  "PickFieldEncounterGroup_02073ec4",
+  "func_02073fdc",
+  "LoadPartyLineupScene_ov026_021dc440",
+  "TurnEnemiesTowardCamera_ov026_021daec8",
+  "func_ov000_021663a0",
   "func_02078e60",
   "UpdateFieldMonsterSpawn_020733d8",
   "UpdateCamera_0202e0a4",
@@ -116,6 +119,13 @@ if (dir)
     type Result = Pick<ReturnType<typeof settle>["participants"][number], "events" | "gold">;
     const settlement: Record<string, Result[]> | undefined =
       review && JSON.parse(read(`${review}/settlement.json`, "utf8"));
+    // The old standalone traces stopped at a shared random helper. The review
+    // traces resolve its callers and separately prove selection from contact.
+    const callers: Record<string, string[]> | undefined =
+      review && JSON.parse(read(`${review}/field-callers.json`, "utf8"));
+    const contacts: { name: string; field: [number, string][] }[] = review
+      ? JSON.parse(read(`${review}/contacts.json`, "utf8"))
+      : [];
     const quest = battleQuests((n) => view(cartridge.file(`data/scenario/quest_btl_${n}.stb`)));
     const plain = { ...lib, code: new WebAssembly.Module(wasm) };
     for (const k of ["ivor", "guard", "leaf", "toxic", "fin2", "guest"]) {
@@ -206,19 +216,34 @@ if (dir)
         });
         expect(b.round.gold).toBe(expected.gold);
         expect(experience(lib, b)).toEqual(b.party.members.map((m) => required(expected.xp[m.id])));
-        // Field spawning and effects run concurrently on the cartridge. Reproduce
-        // their draws, never a captured seed. Each loot draw must come from the rules.
+        // These unit fixtures start with a selected encounter. Check the
+        // entire generator sequence, including the draws before the turn.
+        const sources = callers && required(callers[k]);
+        const selection = contacts.find((c) => c.name === k)?.field ?? [];
+        const selected: typeof selection = [];
+        if (sources) expect(sources.length).toBe(expected.field.length);
         let field = input.encounter.seeds.field;
-        const trace: Fixture["expected"]["field"] = [];
-        for (const [, caller, phase] of expected.field) {
+        const trace: [number, string][] = [];
+        for (const [i, [, , phase]] of expected.field.entries()) {
           if (phase === "loot") break;
-          if (!concurrent.has(caller)) throw Error(`Unexpected field draw by ${caller}`);
           field = Number((BigInt(field) * 1103515245n + 12345n) & 0xffffffffn);
-          trace.push([field, caller, "other"]);
+          trace.push([field, "other"]);
+          if (!sources) continue;
+          const caller = required(sources[i]);
+          if (
+            caller === "RollSurpriseSide_ov017_021970a0" ||
+            caller === "RollScriptedBattleId_ov017_021b8a34"
+          )
+            selected.push([field, caller]);
+          else if (!concurrent.has(caller)) throw Error(`Unexpected field draw by ${caller}`);
         }
+        expect(selected).toEqual(selection);
         const rolled = loot(lib, b, field);
-        for (const state of rolled.rolls) trace.push([state, "func_02032370", "loot"]);
-        expect(trace).toEqual(expected.field);
+        for (const state of rolled.rolls) {
+          if (sources) expect(sources[trace.length]).toBe("RollBattleDrops_ov023_021f454c");
+          trace.push([state, "loot"]);
+        }
+        expect(trace).toEqual(expected.field.map(([seed, , phase]) => [seed, phase]));
         expect(rolled.rolls).toEqual(expected.dropDraws);
         // Replay the other field users before settling, as above.
         const previous = heroes.map((h) => h.seal());
