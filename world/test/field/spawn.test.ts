@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { readDay } from "../../src/clock.ts";
 import { encounterGroups, readEncounters } from "../../src/field/encounters.ts";
 import { mapList } from "../../src/field/map.ts";
+import { appear, moveMonster, readSpecies, updateMonster } from "../../src/field/monsters.ts";
 import { graph, readPaths, spawn } from "../../src/field/spawn.ts";
 import { observe } from "../kit/instrument.ts";
 import { flags, probe, ready, state } from "../kit/reference.ts";
@@ -33,6 +34,12 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
       ResetNodeGraph_020280b0(graph: number): void;
       LoadNodeGraph_02028104(graph: number, heap: number, input: number, length: number): void;
       func_02028214(graph: number, heap: number): void;
+      _ZNK9GameState12GetTickCountEv(state: number): number;
+      _ZNK9GameState21GetEffectiveDeltaTimeEv(state: number): number;
+      _ZNK8Object3D17GetInheritedAlphaEv(at: number): number;
+      _ZN8Object3D17SetInheritedAlphaEi(at: number, alpha: number): void;
+      UpdateFieldMonster_02076b58(obj: number): void;
+      InitFieldMonster_02076a8c(obj: number): void;
       UpdateFieldMonsterSpawn_020733d8(zone: number, arg: number): void;
     };
     for (let i = 0; i < 120; i++) c.frame({ buttons: 0 });
@@ -72,6 +79,9 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
       if (kind === -4) actual?.push(a, w(b), w(b + 4), w(b + 8), d);
       if (kind === -5) actual?.push(a);
     });
+    const ms = g._ZNK9GameState21GetEffectiveDeltaTimeEv(state),
+      ticks = g._ZNK9GameState12GetTickCountEv(state);
+    const species = readSpecies(p.rom);
     for (const [map, id] of mapList(p.rom).authored) {
       const raw = paths(map);
       if (!raw) continue;
@@ -158,6 +168,94 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
           probes++;
         }
       }
+      const group = list[0],
+        node = path.nodes.find((n) => n.links.length);
+      if (!group || !node) continue;
+      // Give the original an active zone and the same graph with no live mesh.
+      // Ground collision is compared separately. No Hero is visible to search.
+      const active = 0x20fdd44,
+        at = w(state + 8 + 4 * 112);
+      c.memory.set(c.memory.slice(zone, zone + 0x124), active);
+      v.setUint8(hero + 0xbe, 0);
+      for (let j = 112; j < 124; j++) {
+        const obj = w(state + 8 + 4 * j);
+        set(obj + 108, w(obj + 108) | 1);
+      }
+      const target = {
+        ...node.point,
+        yaw: 0,
+        moving: false,
+        hidden: false,
+        cooldown: 0,
+        climbing: false,
+        fallen: false,
+        power: 0,
+      };
+      for (const move of [1, 2, 3]) {
+        const s = [...species.values()].find((s) => s.move === move);
+        if (!s) throw Error("No patrol type");
+        const random = { seed: id + move };
+        set(seed, random.seed);
+        g.InitFieldMonster_02076a8c(at);
+        g._ZN8Object3D17SetInheritedAlphaEi(at, 31);
+        v.setUint16(at + 4, 112, true);
+        v.setUint16(at + 6, id, true);
+        v.setUint8(at + 0x138, move);
+        v.setUint8(at + 0x139, s.speed);
+        v.setUint8(at + 0x13a, 0);
+        v.setUint16(at + 0x164, node.id, true);
+        v.setUint16(at + 0xb8, path.nodes.indexOf(node), true);
+        v.setUint16(at + 0x168, group.id, true);
+        set(at + 0x14c, 3980);
+        let m = appear({
+          point: { ...node.point, z: node.point.z - 10000 },
+          yaw: 0,
+          monster: 1,
+          group: group.id,
+          node: node.id,
+          scale: 4096,
+        });
+        m.state = 1;
+        m.time = 3980;
+        set(at + 68, m.point.x);
+        set(at + 72, m.point.y);
+        set(at + 76, m.point.z);
+        for (let i = 0; i < 320; i++) {
+          g.UpdateFieldMonster_02076b58(at);
+          moveMonster(m, ticks);
+          updateMonster(m, s, target, path, (group.settings >>> 13) & 255, [], random, ms);
+          expect(
+            [
+              m.state,
+              m.time,
+              m.facing,
+              m.yaw,
+              m.speed,
+              m.point.x,
+              m.point.y,
+              m.point.z,
+              m.node,
+              m.alpha,
+              random.seed,
+            ],
+            `${map} ${move} ${i}`,
+          ).toEqual([
+            w(at + 0x130),
+            w(at + 0x14c),
+            v.getUint16(at + 0xae, true),
+            w(at + 84),
+            v.getUint16(at + 0xb2, true),
+            w(at + 68),
+            w(at + 72),
+            w(at + 76),
+            v.getUint16(at + 0x164, true),
+            g._ZNK8Object3D17GetInheritedAlphaEv(at),
+            v.getUint32(seed, true),
+          ]);
+          if (i % 71 === 0) m = JSON.parse(JSON.stringify(m));
+        }
+      }
+      c.memory.fill(0, active, active + 0x124);
     }
     expect(probes).toBeGreaterThan(spawns);
     expect(spawns).toBeGreaterThan(0);
