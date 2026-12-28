@@ -1,0 +1,147 @@
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { leaveEvent, startEvent, updateEvent } from "../src/event.ts";
+import { Hero, slotSize } from "../src/hero.ts";
+import { type Action, act, type Scene, triggers } from "../src/story.ts";
+
+const dir = process.env.DQIX_STORY_TRIAL;
+function read(name: string) {
+  return readFileSync(`${dir}/${name}`);
+}
+function data(name: string) {
+  const b = read(`${name}.bin`);
+  return new DataView(b.buffer, b.byteOffset, b.length);
+}
+function input(name: string) {
+  const before = read(`${name}.sav`);
+  return { before, hero: Hero.read(before.subarray(slotSize)) };
+}
+type Step = ReturnType<typeof act>;
+function trace(steps: Step[]) {
+  return steps.flatMap((step) => step.trace);
+}
+// Raw ranges captured from the running game after each change. Keep the rest of the
+// previous image, including padding, inactive quest slots and every untouched bit.
+function memory(hero: Hero) {
+  const b = hero.seal();
+  return Buffer.concat([
+    b.subarray(0x2d40, 0x3073),
+    b.subarray(0x3074, 0x3114),
+    b.subarray(0x3114, 0x3444),
+    b.subarray(0x2d10, 0x2d2a),
+    b.subarray(0x1de4, 0x1fb8),
+    b.subarray(0x2cb8, 0x2cbc),
+  ]);
+}
+function compareCard(before: Buffer, hero: Hero, name: string, field: "quest" | "event") {
+  const after = read(`${name}.sav`),
+    actual = Buffer.from(before);
+  actual.set(hero.seal(), slotSize);
+  // World clocks, gathering timers, field height and realignment on the reload approach
+  // run outside the story trial. Mask in the comparison copy only, then check CRC too.
+  const ignored = [
+    ...Array.from({ length: 100 }, (_, i) => [0x3448 + 4 * i, 0x3449 + 4 * i]),
+    [0x3e9a, 0x3e9c],
+    [0x3f02, 0x3f04],
+  ];
+  if (field === "event") ignored.push([0x69e8, 0x69ec]);
+  else if (name !== "accept" && name !== "refuse") ignored.push([0x69e8, 0x69f0]);
+  for (const [lo = 0, hi = 0] of ignored) after.copy(actual, slotSize + lo, slotSize + lo, slotSize + hi);
+  actual.writeUInt32LE(Bun.hash.crc32(actual.subarray(slotSize + 136, slotSize + 28644)), slotSize + 132);
+  const diffs = Array.from(actual.keys())
+    .filter((i) => actual[i] !== after[i])
+    .map((i) => (i - slotSize).toString(16));
+  expect(diffs).toEqual([]);
+}
+const now = { year: 2009, month: 1, day: 1, hour: 0, minute: 0 };
+describe.skipIf(!dir)("story trial", () => {
+  test("refuse, accept, cold load, wrong item, retry, hand in and cold load", () => {
+    const run: {
+      npc: number;
+      quest: number;
+      route: {
+        name: string;
+        trace: ReturnType<typeof trace>;
+        effects: Step["effects"];
+        steps: { action: Action; minute: number; memory: string }[];
+      }[];
+    } = JSON.parse(read("quest.json").toString());
+    const start = input("start");
+    let hero = start.hero;
+    let scene: Scene = { type: "field" };
+    const story = {
+      rows: triggers(data("quest")),
+      quests: data("orders"),
+      acceptTag: read("question.bin").toString(),
+      talk: (npc: number) => {
+        expect(npc).toBe(run.npc);
+        return data("talk");
+      },
+    };
+    for (const leg of run.route) {
+      const steps: Step[] = [];
+      for (const { action, minute, memory: expected } of leg.steps) {
+        const result: Step = act(hero, story, scene, action, { ...now, minute });
+        steps.push(result);
+        scene = JSON.parse(JSON.stringify(result.scene));
+        hero = Hero.read(hero.seal());
+        const actual = memory(hero),
+          bytes = Buffer.from(expected, "hex");
+        expect(actual.length).toBe(bytes.length);
+        expect(Array.from(actual.keys()).filter((i) => actual[i] !== bytes[i])).toEqual([]);
+      }
+      expect(trace(steps)).toEqual(leg.trace);
+      expect(steps.flatMap((s) => s.effects)).toEqual(leg.effects);
+      expect(scene.type).toBe("field");
+      compareCard(start.before, hero, leg.name, "quest");
+      if (leg.name === "finish") expect(hero.questStage(run.quest)).toBe(3);
+    }
+    expect(hero.questStage(run.quest)).toBe(1);
+  });
+  for (const pace of [126, 196])
+    test(`cutscene with dialogue input at pace ${pace}`, () => {
+      const run: {
+        npc: number;
+        dismiss: number;
+        ticks: {
+          effects: ReturnType<typeof updateEvent>["effects"];
+          pcs: number[];
+          calls: ReturnType<typeof updateEvent>["calls"];
+          actors: number[][] | null;
+        }[];
+        trace: ReturnType<typeof trace>;
+        effects: Step["effects"];
+      } = JSON.parse(read(`event${pace}.json`).toString());
+      const { before, hero } = input("scene-start");
+      const story = {
+        rows: triggers(data("scene")),
+        quests: data("orders"),
+        acceptTag: read("question.bin").toString(),
+        talk: () => {
+          throw Error("Unexpected conversation");
+        },
+      };
+      const first = act(hero, story, { type: "field" }, { type: "talk", npc: run.npc }, now);
+      if (first.scene.type !== "event") throw Error("No event");
+      const file = data("program");
+      let s = startEvent(first.scene.id, data("list"), file);
+      for (const [tick, expected] of run.ticks.entries()) {
+        const step = updateEvent(file, s, tick === run.dismiss ? "dismiss" : "tick");
+        expect(step.tick).toBe(tick);
+        expect(step.pcs).toEqual(expected.pcs);
+        expect(step.calls).toEqual(expected.calls);
+        expect(step.effects).toEqual(expected.effects);
+        if (expected.actors)
+          expect(
+            Object.entries(s.actors).map(([id, a]) => [Number(id), ...a.position, ...a.rotation]),
+          ).toEqual(expected.actors);
+        s = JSON.parse(JSON.stringify(s));
+      }
+      expect(s.frames.length).toBe(0);
+      const last = act(hero, story, first.scene, { type: "finish", event: first.scene.id }, now);
+      expect(trace([first, last])).toEqual(run.trace);
+      expect([...first.effects, ...last.effects]).toEqual(run.effects);
+      leaveEvent(hero, s);
+      compareCard(before, hero, `scene-end${pace}`, "event");
+    });
+});
