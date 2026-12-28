@@ -6,6 +6,7 @@ import type { Field, FieldActor } from "@dqix/wire/facts";
 import { PALETTES } from "@dqix/wire/ghost";
 import { MODEL } from "@dqix/wire/model";
 import type { ModelDraw } from "@dqix/wire/model/drawing";
+import { ModelPlayer } from "@dqix/wire/model/player";
 import type { DisplayGhost, Walk } from "@dqix/wire/stream";
 import type { Memory } from "../render/memory.ts";
 import { Appearances, type Rig } from "./appearance.ts";
@@ -368,6 +369,9 @@ export class FieldView {
     function root(p: Point, yaw: number, scale = unit) {
       placeModel(transform(p, yaw), scale);
     }
+    let upright: number[] | undefined;
+    let billboard: ModelDraw | undefined;
+    const player = new ModelPlayer((id) => billboard?.resources.get(id));
     let id = 0;
     function draw(
       data: Uint8Array | undefined,
@@ -397,9 +401,9 @@ export class FieldView {
         model: 1,
         flags,
         hook,
-        refresh: !margin,
+        refresh: !margin && !upright,
         single: single ? { material: 0, mesh: 0 } : undefined,
-        upright: margin ? [0, Q, 0] : [right.y, up.y, front.y],
+        upright: margin ? [0, Q, 0] : (upright ?? [right.y, up.y, front.y]),
         joints: {
           model: 1,
           clips: motion
@@ -445,7 +449,20 @@ export class FieldView {
       }
       placeModel(matrix, scale);
       words.push(0x113, 1);
+      const at = words.length;
       draw(data, 0, single ? 0 : 8, undefined, 0, single, undefined, clips);
+      // The first upright hook normalizes its own transformed joint.
+      // Later billboards reuse that fixed-point result for the whole pass.
+      if (!single && !upright) {
+        billboard = models.get(at);
+        if (!billboard) return;
+        const m = player.matrices;
+        m.current.position.set(config.slice(17, 29));
+        m.current.normal.set(m.current.position);
+        m.multiply(matrix, true, true);
+        m.scale(scale.x, scale.y, scale.z);
+        upright = player.billboardAxis(billboard.record);
+      }
     };
     for (const chest of place.chests.toSorted((a, b) => Number(a.blue) - Number(b.blue))) {
       const base = chest.blue ? 29 : 27;
