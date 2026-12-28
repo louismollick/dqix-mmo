@@ -173,6 +173,10 @@ export function settle(
   const participants = heroes.map((source, seat) => {
     const hero = Hero.read(source.seal()),
       events: Reward[] = [];
+    function titles(script: DataView) {
+      const ids = selectAccolades(hero, rules.hero, spending, script, vm, { frames: [], globals: [] });
+      events.push(...award(hero, rules.accolades, ids));
+    }
     hero.gold = required(b.party.wallets[seat]);
     const records = hero.records.subarray(60);
     if (!seat) {
@@ -260,13 +264,7 @@ export function settle(
         if (result[0]?.kind !== "allocated") throw Error("Invalid skill allocation");
         events.push(...result);
         spent += choices.length;
-        if (spending) {
-          const ids = selectAccolades(hero, rules.hero, spending, rules.skillTitles, vm, {
-            frames: [],
-            globals: [],
-          });
-          events.push(...award(hero, rules.accolades, ids));
-        }
+        titles(rules.skillTitles);
       }
     }
     for (const steal of b.party.steals) {
@@ -300,6 +298,7 @@ export function settle(
         treasure.publicRolls.push(event.seed);
       }
       events.push(...quest);
+      titles(rules.battleTitles);
     }
     // Give the field its destination without changing the saved church or reusing quick-save coordinates.
     const override = b.encounter.script !== null && b.encounter.defeatMap;

@@ -173,6 +173,7 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
       }
     throw Error("Missing drop data");
   }
+  const titles = readSelection(rom);
   return {
     boss: grottoTables(rom),
     noSurprise,
@@ -189,7 +190,8 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
     hero: heroRules,
     vocations: readVocations(rom, modules),
     accolades: readAccolades(rom),
-    skillTitles: readSelection(rom).skills,
+    skillTitles: titles.skills,
+    battleTitles: titles.battle,
     itemRow,
   };
 }
