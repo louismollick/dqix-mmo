@@ -19,7 +19,7 @@ import { type Action, act, type Scene, type StoryData, triggers } from "../src/s
 import { readTricks } from "../src/tricks.ts";
 
 type Input =
-  | { kind: "talk"; answers: Choice[] }
+  | { kind: "talk"; answers: Choice[]; item?: Extract<Action, { type: "give" }>["item"] }
   | { kind: "receive"; items: number[] }
   | { kind: "gesture"; area: number; slot: number }
   | Extract<Parameters<typeof inventory>[2], { kind: "equip" }>
@@ -37,12 +37,13 @@ type Route = {
     elapsed: number;
     gather: number[];
     trace: ReturnType<typeof act>["trace"];
+    effects?: ReturnType<typeof act>["effects"];
   }[];
 };
 
 for (const [dir, minimum] of [
   [process.env.DQIX_JOINED_TRIAL, 12],
-  [process.env.DQIX_REVIEW_TRIAL, 1],
+  [process.env.DQIX_REVIEW_TRIAL, 2],
 ] as const) {
   if (!dir) continue;
   const read = (name: string) => readFileSync(`${dir}/${name}`);
@@ -82,11 +83,13 @@ for (const [dir, minimum] of [
           throw Error("Unexpected gathering roll");
         },
       };
-      for (const { action: inputs, label, minute, elapsed, gather, trace } of route.steps) {
+      for (const { action: inputs, label, minute, elapsed, gather, trace, effects } of route.steps) {
         const seen: typeof trace = [];
+        const emitted: ReturnType<typeof act>["effects"] = [];
         function apply(a: Action): Scene {
           const result = act(hero, story, scene, a, { year: 2009, month: 1, day: 1, hour: 0, minute });
           seen.push(...result.trace);
+          emitted.push(...result.effects);
           hero = Hero.read(hero.seal());
           scene = JSON.parse(JSON.stringify(result.scene));
           return scene;
@@ -124,7 +127,14 @@ for (const [dir, minimum] of [
             case "talk": {
               const answers = action.answers.slice();
               let s = apply({ type: "talk", npc });
-              for (let i = 0; i < 100 && s.type === "dialogue"; i++) {
+              let selection = action.item;
+              for (let i = 0; i < 100; i++) {
+                if (s.type === "item") {
+                  s = apply({ type: "give", item: required(selection) });
+                  selection = undefined;
+                  continue;
+                }
+                if (s.type !== "dialogue") break;
                 const { prompt, ticks } = s.cursor;
                 s = apply(
                   prompt === "time"
@@ -137,12 +147,14 @@ for (const [dir, minimum] of [
                 );
               }
               expect(answers).toHaveLength(0);
+              expect(selection).toBeUndefined();
               break;
             }
           }
         }
         expect(scene.type).toBe("field");
         expect(seen).toEqual(trace);
+        if (effects) expect(emitted).toEqual(effects);
         for (const ms of gather) tickSpots(hero, clock, noRoll, ms, 0);
         addPlayTime(hero, elapsed);
         const spot = hero.position;
