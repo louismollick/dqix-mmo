@@ -6,12 +6,19 @@ import { portrait } from "../portrait.ts";
 import { BattleAssets, type Kit } from "./assets.ts";
 import { timeline } from "./bact.ts";
 import { dimensions, formation, lineupCamera, perspective } from "./lineup.ts";
-import { Opening } from "./opening.ts";
+import { enemyEntrance, Opening } from "./opening.ts";
 import { animationTime, type BattlePlayback, brightness, type Fighter } from "./player.ts";
 import { dim, type Lighting, sky, visibleLayer } from "./stage.ts";
 
 type Point = { x: number; z: number };
-type Pose = Point & { y?: number; angle: number; scale: number; animation: string; age: number };
+type Pose = Point & {
+  y?: number;
+  angle: number;
+  scale: number;
+  animation: string;
+  age: number;
+  time?: number;
+};
 export type Piece = {
   drawing: DisplayGhost;
   actor?: Fighter;
@@ -79,7 +86,9 @@ function draw(
   const clip = clips.get(animation) ?? clips.get("stand") ?? clips.values().next().value;
   const frames = clip ? view(clip.bytes).getUint16(4, true) : 0;
   const elapsed = stage ? age / 4096 : Math.max(0, age) * (clip?.speed ?? 0.25);
-  const time = frames ? fixed(animation === "death" ? Math.min(elapsed, frames - 1) : elapsed % frames) : 0;
+  const time =
+    pose.time ??
+    (frames ? fixed(animation === "death" ? Math.min(elapsed, frames - 1) : elapsed % frames) : 0);
   if ("parts" in body) {
     const display = portrait({ ...body, motion: clip?.bytes ?? body.motion }, "body", angle, time);
     const words = display.drawing;
@@ -275,7 +284,10 @@ export class BattleScene {
       lineup && formationNow
         ? lineupCamera(formationNow, lineup, Math.ceil((tick - lineup.tick) / 2))
         : undefined;
-    const intro = !lineup && state.orbit ? this.#opening.sample(state.orbit, tick, actors) : undefined;
+    const intro =
+      !lineup && state.orbit && state.entrance
+        ? this.#opening.sample(state.orbit, state.entrance.rates, tick, actors)
+        : undefined;
     const cameraWords =
       command?.camera ??
       intro?.camera ??
@@ -340,6 +352,10 @@ export class BattleScene {
         animation = gesture?.motion ?? (melee ? "attack1a" : "stand");
         elapsed = age - (gesture?.at ?? 0);
       }
+      const idle =
+        state.entrance && enemy && !dead
+          ? enemyEntrance(state.entrance, tick, actor.id, kit.clips, !!actor.appear)
+          : undefined;
       const angle =
         command && x !== undefined
           ? command.facing(x)
@@ -354,7 +370,7 @@ export class BattleScene {
         drawing: draw(
           kit,
           cameraWords,
-          { ...point, y: 0xcc, angle, animation, age: elapsed, scale: 0x10a / 4096 },
+          { ...point, y: 0xcc, angle, animation, age: elapsed, scale: 0x10a / 4096, ...idle },
           light,
         ),
       });

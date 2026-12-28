@@ -1,4 +1,5 @@
 import type { BattleFact, Combatant } from "@dqix/wire/battle-events";
+import { get } from "@dqix/wire/model/joints";
 
 type Fact<K extends BattleFact["kind"]> = Extract<BattleFact, { kind: K }>;
 export type Fighter = Combatant & { since: number; last?: Fact<"hit" | "redirect"> };
@@ -11,7 +12,8 @@ export type BattlePlayback = {
   seed: number;
   actors: Fighter[];
   reveal?: number;
-  orbit?: Fact<"orbit"> & { choice: number; rates: Fact<"tempo">[] };
+  orbit?: Fact<"orbit"> & { choice: number };
+  entrance?: { spawnMs: number; order: number[]; rates: Fact<"tempo">[] };
   clock?: { tick: number; elapsed: number; milliseconds: number; step: number };
   fade?: { tick: number; prior: number; start: number; from: number; to: number; duration: number };
   lineup?: Fact<"lineup">;
@@ -57,20 +59,35 @@ function advance(seed: number) {
 export class BattlePlayer {
   constructor(
     public state?: BattlePlayback,
-    private readonly choose = (seed: number, count: number) => Math.floor((seed / 2 ** 32) * count),
+    private readonly choose: (seed: number, count: number, reason: "shuffle" | "orbit") => number = (
+      seed,
+      count,
+    ) => Math.floor((seed / 2 ** 32) * count),
   ) {}
 
   accept(fact: BattleFact) {
     const { tick, seq } = fact;
     if (fact.kind === "begin") {
       if (seq !== 0) throw Error("Missing start of battle");
+      const order = fact.actors
+        .filter((a) => a.slot >= 192)
+        .sort((a, b) => a.group - b.group)
+        .map((a) => a.id);
+      let seed = fact.seed;
+      // The entrance swaps only the first half, each with a draw over the full group.
+      for (let i = 0; i < Math.floor(order.length / 2); i++) {
+        seed = advance(seed);
+        const j = this.choose(seed, order.length, "shuffle");
+        [order[i], order[j]] = [get(order, j), get(order, i)];
+      }
       this.state = {
         map: fact.map,
         period: fact.period,
         language: fact.language,
         next: 1,
         tick,
-        seed: fact.seed,
+        seed,
+        entrance: { spawnMs: fact.spawnMs, order, rates: [] },
         actors: fact.actors.map((actor) => ({ ...actor, since: tick })),
         popups: [],
         awards: [],
@@ -86,7 +103,7 @@ export class BattlePlayer {
     };
     switch (fact.kind) {
       case "tempo":
-        if (s.orbit && !s.lineup) s.orbit.rates.push(fact);
+        s.entrance?.rates.push(fact);
         s.clock = {
           tick,
           // A delayed update can hold the previous picture for an extra tick.
@@ -97,7 +114,7 @@ export class BattlePlayer {
         break;
       case "orbit":
         s.seed = advance(s.seed);
-        s.orbit = { ...fact, choice: this.choose(s.seed, 3), rates: [] };
+        s.orbit = { ...fact, choice: this.choose(s.seed, 3, "orbit") };
         break;
       case "lighting":
         s.fade = {
@@ -121,6 +138,7 @@ export class BattlePlayer {
       case "act":
         delete s.lineup;
         delete s.orbit;
+        delete s.entrance;
         for (const id of fact.actors) find(id);
         s.action = fact;
         delete s.motion;

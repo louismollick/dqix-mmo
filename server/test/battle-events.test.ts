@@ -165,7 +165,7 @@ test.skipIf(!DQIX_ROM)(
 );
 
 trial(
-  "the command camera and stage lights match every visible map model after the opening orbit",
+  "the command camera, stage lights and enemy idle time match after the opening orbit",
   () => {
     const { c, facts, step, currentTick } = observe();
     const player = new BattlePlayer();
@@ -174,6 +174,8 @@ trial(
     if (!state?.lineup) throw Error("Missing command line-up");
     const scene = new BattleScene(c.models.program.rom);
     const map = c.models.program.rom.paths.get(`data/map/${state.map}.amdj`);
+    const enemy = state.actors.find((a) => a.slot >= 192)?.rig;
+    if (!enemy || !("file" in enemy)) throw Error("Missing enemy rig");
     for (let i = 0; i < 240; i++) step(() => c.frame({ buttons: 0 }));
     for (let i = 0; i < 6; i++) {
       step(() => c.frame({ buttons: 0 }));
@@ -183,6 +185,7 @@ trial(
       const timing = (record: ModelRecord) =>
         [record.joints, record.materials].map((source) => source.clips.map(({ time }) => time));
       const times: ReturnType<typeof timing>[] = [];
+      const idle: number[][] = [];
       const sky: Uint32Array<ArrayBuffer>[] = [];
       let at = 0;
       for (let i = 0; i < original.length; ) {
@@ -191,9 +194,12 @@ trial(
         if (command === SKY) sky.push(original.slice(i, i + 4));
         if ((command & 255) === MODEL) {
           const handles = new Set<number>();
+          const enemies = new Set<number>();
           const record = readModel(original, i, (id, ref) => {
             if (ref.file === map) handles.add(id);
+            if (ref.file === enemy.file) enemies.add(id);
           });
+          if (enemies.has(record.model)) idle.push(record.joints.clips.map((clip) => clip.time));
           if (handles.has(record.model)) {
             configs.push(original.slice(at, at + 38));
             times.push(timing(record));
@@ -207,6 +213,14 @@ trial(
       const firstActor = local.findIndex((x) => x.actor);
       expect(configs.length).toBeGreaterThan(0);
       const layers = local.slice(0, firstActor);
+      expect(idle.length).toBeGreaterThan(0);
+      expect(
+        local
+          .filter(({ actor }) => actor && actor.slot >= 192)
+          .flatMap(({ drawing }) =>
+            Array.from(drawing.models.values(), ({ record }) => record.joints.clips.map((clip) => clip.time)),
+          ),
+      ).toEqual(idle);
       expect(layers.map((x) => x.drawing.drawing.slice(0, 38))).toEqual(configs);
       expect(layers.flatMap((x) => Array.from(x.drawing.models.values(), (m) => timing(m.record)))).toEqual(
         times,
@@ -239,7 +253,7 @@ trial("the sky spans the same area when it reuses an actor's drawing slot", () =
 });
 
 trial(
-  "each opening shot uses one presentation draw and survives a seek between camera updates",
+  "entrance order and opening shot draw once and survive a seek between camera updates",
   () => {
     const { c, facts } = observe();
     const scene = new BattleScene(c.models.program.rom);
@@ -248,10 +262,11 @@ trial(
     if (!orbit) throw Error("Missing opening orbit");
     const tick = orbit.tick + 31;
     for (let shot = 0; shot < 3; shot++) {
-      let draws = 0;
-      const player = new BattlePlayer(undefined, (_, count) => {
+      const draws: string[] = [];
+      const player = new BattlePlayer(undefined, (_, count, reason) => {
+        draws.push(reason);
+        if (reason === "shuffle") return count - 1;
         expect(count).toBe(3);
-        draws++;
         return shot;
       });
       for (const fact of facts) {
@@ -270,7 +285,8 @@ trial(
       scene.frame(state, tick + 10);
       expect(scene.frame(state, tick)[0]?.drawing.drawing.slice(1, 29)).toEqual(camera);
       expect(scene.frame(saved, tick)[0]?.drawing.drawing.slice(1, 29)).toEqual(camera);
-      expect(draws).toBe(1);
+      const enemies = state.actors.filter((actor) => actor.slot >= 192);
+      expect(draws).toEqual([...Array(Math.floor(enemies.length / 2)).fill("shuffle"), "orbit"]);
     }
     expect(cameras.size).toBe(3);
   },

@@ -1,13 +1,78 @@
+import { view } from "@dqix/rom/rom";
 import { get } from "@dqix/wire/model/joints";
 import { ModelPlayer } from "@dqix/wire/model/player";
-import type { BattleAssets } from "./assets.ts";
+import type { BattleAssets, Kit } from "./assets.ts";
 import { lookAt, orbitEye, perspective, type Vector, type View } from "./lineup.ts";
 import type { BattlePlayback } from "./player.ts";
 
 type Orbit = NonNullable<BattlePlayback["orbit"]>;
+type Entrance = NonNullable<BattlePlayback["entrance"]>;
 type Camera = ReturnType<BattleAssets["opening"]>;
 const fixed = (x: number) => Math.floor(x / 4096);
 const mul = (a: number, b: number) => Math.round((a * b) / 4096);
+
+function* spans(rates: Entrance["rates"], tick: number) {
+  for (const [i, rate] of rates.entries()) {
+    if (tick <= rate.tick) return;
+    const next = rates[i + 1];
+    const count =
+      next && next.tick <= tick ? Math.floor((next.tick - rate.tick) / 2) : Math.ceil((tick - rate.tick) / 2);
+    yield { count, ms: rate.milliseconds };
+  }
+}
+
+// The entrance is advanced even while the opening camera faces the party.
+// Blends freeze the clip clock, then the first update holds frame zero.
+export function enemyEntrance(
+  entrance: Entrance,
+  tick: number,
+  id: number,
+  clips: Kit["clips"],
+  appear: boolean,
+) {
+  const stand = clips.get("stand");
+  if (!stand) return;
+  const arrival = appear ? clips.get("appear") : undefined;
+  const rank = entrance.order.indexOf(id);
+  let delay = arrival && rank >= 0 ? 5 + Math.floor(16 / entrance.order.length) * rank : 0;
+  const duration = (clip: typeof stand) => (view(clip.bytes).getUint16(4, true) - 1) * 4096;
+  const loop = duration(stand);
+  const end = arrival ? duration(arrival) : 0;
+  let blend = 200,
+    hold = true,
+    entering = false,
+    time = 0;
+  const advance = (ms: number, count: number) => {
+    const dt = Math.trunc((ms * 4096) / 17);
+    const idleStep = mul(Math.trunc(stand.speed * 4096), dt);
+    const step = arrival ? mul(Math.trunc(arrival.speed * 4096), dt) : 0;
+    while (count > 0) {
+      if (entering && time >= end) {
+        entering = false;
+        time = 0;
+        blend = 200;
+        hold = true;
+      }
+      if (blend > 0) blend = Math.max(0, blend - ms);
+      else if (hold) hold = false;
+      else if (entering) time = Math.min(end, time + step);
+      else if (!delay) {
+        // A long wait for input only needs one multiply per speed change.
+        time = loop > 0 ? (time + idleStep * count) % loop : 0;
+        return;
+      }
+      if (delay && --delay === 0) {
+        entering = true;
+        time = 0;
+        hold = true;
+      }
+      count--;
+    }
+  };
+  advance(entrance.spawnMs, 1);
+  for (const { ms, count } of spans(entrance.rates, tick)) advance(ms, count);
+  return { animation: entering ? "appear" : "stand", time };
+}
 
 function transform(m: number[], x: number, y: number, z: number): Vector {
   const component = (i: number) =>
@@ -86,7 +151,7 @@ export class Opening {
   #cue?: Orbit;
   #views: View[] = [];
   constructor(private readonly assets: BattleAssets) {}
-  sample(cue: Orbit, tick: number, actors: BattlePlayback["actors"]) {
+  sample(cue: Orbit, rates: Entrance["rates"], tick: number, actors: BattlePlayback["actors"]) {
     this.#camera ??= this.assets.opening();
     const camera = this.#camera;
     const shot = get(camera.shots, cue.choice);
@@ -97,19 +162,13 @@ export class Opening {
     }
     let at = 0,
       time = shot.start * 4096;
-    for (const [i, rate] of cue.rates.entries()) {
-      const next = cue.rates[i + 1];
-      const count =
-        next && next.tick <= tick
-          ? Math.floor((next.tick - rate.tick) / 2)
-          : Math.ceil((tick - rate.tick) / 2);
-      const step = mul(Math.trunc(shot.speed * 4096), Math.trunc((rate.milliseconds * 4096) / 17));
+    for (const { count, ms } of spans(rates, tick)) {
+      const step = mul(Math.trunc(shot.speed * 4096), Math.trunc((ms * 4096) / 17));
       for (let k = 0; k < count; k++) {
         if (at) time = Math.min(shot.end * 4096, time + step);
         if (!this.#views[at + 1]) this.#views.push(track(camera, get(this.#views, at), time, cue.scale));
         at++;
       }
-      if (!next || next.tick > tick) break;
     }
     // The position rig stores four back-row bones, then four front-row
     // bones. The party is centred on the mean of the occupied bones.
