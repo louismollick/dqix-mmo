@@ -2,8 +2,9 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { add, type Point, sub } from "@dqix/rom/contact";
 import { archive } from "../../src/field/archive.ts";
+import { doorPrompt, openDoor } from "../../src/field/doors.ts";
 import { contains, type Exit, type Feature, mapList, rotate, zone } from "../../src/field/map.ts";
-import { program, ready } from "../kit/reference.ts";
+import { program, ready, state } from "../kit/reference.ts";
 
 const save = process.env.DQIX_BASE_SAVE;
 const heap = 0x800000,
@@ -109,6 +110,9 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
       _ZN13SafeAllocator8AllocateEj(heap: number, size: number): number;
       func_0201e248(context: number): void;
       RunZoneFeatureScript_0201e1d0(data: number, length: number, context: number, heap: number): void;
+      _ZN9GameState20GetUnknownGameObjectEv(state: number): number;
+      ResetInteractionPrompt_ov017_0219a674(prompt: number): void;
+      UpdateDoorInteraction_ov017_02197a64(resources: number): void;
       IsInsideZoneFeature_02094b9c(feature: number, position: number): number;
       IsPointInRotatedBoundingBox_020321e0(
         point: number,
@@ -125,6 +129,7 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
     expect(list.authored.size).toBe(paths.length);
     g._ZN13SafeAllocator11CreateTypeAEPvj(heap, heap + 0x30000, 0x50000);
     const begin = g._ZN13SafeAllocator8AllocateEj(heap, 0);
+    for (let i = 0; i < 60; i++) c.frame({ buttons: 0 });
     for (const path of paths) {
       const map = path.slice(9, -5),
         bytes = archive(p.rom, path)
@@ -149,6 +154,43 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
           words(point, 3).set(xyz(sample));
           const hit = g.IsPointInRotatedBoundingBox_020321e0(point, at + 4, h(at + 82), at + 88, w(at + 84));
           expect(contains(e, sample), `${map} exit ${i} at ${xyz(sample)}`).toBe(!!hit);
+        }
+      }
+      const resources = w(state),
+        prompt = resources + 0x36b4;
+      c.view.setInt32(0x20fb3f0 + 0x6c + 0x44, w(context + 0x44), true);
+      const leader = g._ZN9GameState20GetUnknownGameObjectEv(state);
+      for (const f of z.features) {
+        if (f.data.type !== "door") continue;
+        for (let yaw = 0; yaw < 25736; yaw += 1608) {
+          const pose = {
+            ...f.center,
+            x: f.center.x + 1,
+            z: f.center.z - 1,
+            yaw,
+            target: yaw,
+            moving: true,
+            speed: 0,
+          };
+          words(leader + 68, 3).set(xyz(pose));
+          words(leader + 84, 1)[0] = yaw;
+          c.memory[leader + 0xbe] = 1;
+          c.view.setInt16(resources + 0x42ec, 0, true);
+          g.ResetInteractionPrompt_ov017_0219a674(prompt);
+          g.UpdateDoorInteraction_ov017_02197a64(resources);
+          const doors = { opened: [], pushes: 0 };
+          const result = doorPrompt(z, doors, pose, null);
+          const found = Array.from(
+            { length: c.memory[prompt + 4] ?? 0 },
+            (_, i) => (w(prompt + 8 + i * 4) - w(context + 36)) / 116,
+          );
+          expect(result.targets, `${map} door ${f.data.entry} yaw ${yaw}`).toEqual(found);
+          expect(doors.pushes).toBe(h(resources + 0x42ec));
+          for (const index of result.targets) {
+            expect(openDoor(z, doors, index, "locked")[0]?.kind).toBe("lockedDoor");
+            expect(openDoor(z, doors, index, "open")[0]?.kind).toBe("openDoor");
+            expect(openDoor(z, doors, index, "open")).toEqual([]);
+          }
         }
       }
       for (const [i, f] of z.features.entries()) {
