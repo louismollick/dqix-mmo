@@ -1,3 +1,5 @@
+import type { Boss } from "./grotto.ts";
+import type { ZoneMonster } from "./monster.ts";
 export type BattleResult = {
   outcome: "victory" | "defeat" | "escaped";
   script: number | null;
@@ -6,6 +8,9 @@ export type BattleResult = {
 };
 export type Encounter = {
   lead: number;
+  overrides?: ZoneMonster[];
+  fixedStats?: boolean;
+  boss?: Boss;
   groups: { monster: number; count: number }[];
   script: number | null;
   surprise: 0 | 1 | 2;
@@ -15,6 +20,7 @@ export type Encounter = {
 export type Choice = { member: number } & (
   | { kind: "attack"; target: number }
   | { kind: "defend" }
+  | { kind: "coup"; id: number; target: number }
   | { kind: "spell" | "ability"; id: number; target: number }
   | { kind: "item"; slot: number; target: number }
 );

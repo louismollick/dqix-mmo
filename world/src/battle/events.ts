@@ -6,9 +6,9 @@ export function actions(mem: Buffer, base = B, address = base) {
   const byte = (p: number) => mem.readUInt8(p);
   const short = (p: number) => mem.readUInt16LE(p);
   const word = (p: number) => mem.readUInt32LE(p);
-  function chain(at: number, next: number) {
+  function chain(at: number, next: number, count = Infinity) {
     const list: number[] = [];
-    for (let link = word(at); link; link = word(base + link - address + next)) {
+    for (let link = word(at); link && list.length < count; link = word(base + link - address + next)) {
       const index = link - address;
       if (index < 0x20 || index >= 0x8e98 || list.length >= 360) throw Error("Invalid battle link");
       list.push(base + index);
@@ -37,7 +37,9 @@ export function actions(mem: Buffer, base = B, address = base) {
       results: results(p + 16),
       extra: results(p + 20),
     }));
-    const targets = chain(at + 20, 32).map((p) => ({
+    // A follow-up can copy a single target with its original next pointer
+    // intact (0215b278). Its target count bounds the list in that case.
+    const targets = chain(at + 20, 32, byte(at + 9)).map((p) => ({
       id: short(p + 14),
       results: results(p),
       extra: results(p + 4),
@@ -47,6 +49,7 @@ export function actions(mem: Buffer, base = B, address = base) {
       throw Error("Incomplete battle action");
     return {
       action: short(at),
+      ...(short(at) === 0xa5 && short(at + 4) > 0 ? { stolenItem: short(at + 4) } : {}),
       item: mem.readInt16LE(at + 6),
       flags: byte(at + 11),
       actors,

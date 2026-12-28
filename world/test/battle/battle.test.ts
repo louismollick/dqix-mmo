@@ -9,6 +9,7 @@ import { rules } from "../../src/battle/tables.ts";
 import type { Choice, Encounter } from "../../src/battle/types.ts";
 import { required } from "../../src/battle/types.ts";
 import { Hero } from "../../src/hero.ts";
+import { allocate, readVocations } from "../../src/progression.ts";
 import { next, probe } from "./probe.ts";
 
 type Image = {
@@ -18,17 +19,35 @@ type Image = {
   actors: { id: number; stats: string; actor: string; member: string }[];
 };
 type Fixture = {
-  input: { heroes: string[]; encounter: Encounter; commands: Choice[][] };
+  input: {
+    heroes: string[];
+    encounter: Encounter;
+    commands: Choice[][];
+    allocations?: { seat: number; member: number; tree: number; points: number }[];
+  };
   expected: {
     public: [string, string][];
-    turns: { before: Image; after: Image; draws: [string, string][]; camera: string[] }[];
+    turns: { before: Image; after: Image; draws: [string, string][]; camera: [string, string][] }[];
     gold: number;
     xp: number[];
     home: string[];
-    dropSeed: number;
+    field: [number, string, "other" | "loot"][];
     dropDraws: number[];
   };
 };
+const concurrent = new Set([
+  "func_02032370",
+  "func_0203232c",
+  "func_02078e60",
+  "UpdateFieldMonsterSpawn_020733d8",
+  "UpdateCamera_0202e0a4",
+  "InitNPC_020404c0",
+  "InitNPCSprite_0203c794",
+  "UpdateFieldItemSpots_0208ec78",
+  "SpawnBeffParticles_02055f5c",
+  "InitBeffParticle_02058d40",
+  "PickLoadingSlimeColor_020de0ec",
+]);
 const decode = (s: string) => Buffer.from(s, "hex");
 function equal(a: Buffer, b: Buffer, what: string) {
   if (a.length !== b.length) throw Error(`Size of ${what}`);
@@ -91,7 +110,9 @@ if (dir)
     const wasm = read(new URL("../../build/rules.wasm", import.meta.url));
     const slots: number[] = JSON.parse(read(new URL("../../build/rules.json", import.meta.url), "utf8"));
     const p = probe(wasm),
-      lib = rules(new Rom((i, n) => rom.subarray(i, i + n)), p.code, slots);
+      cartridge = new Rom((i, n) => rom.subarray(i, i + n)),
+      vocations = readVocations(cartridge),
+      lib = rules(cartridge, p.code, slots);
     const plain = { ...lib, code: new WebAssembly.Module(wasm) };
     for (const k of ["ivor", "guard", "leaf", "toxic", "fin2", "guest"]) {
       const { input, expected }: Fixture = JSON.parse(read(`${dir}/${k}.json`, "utf8"));
@@ -116,51 +137,114 @@ if (dir)
           expect(p.draws).toEqual(t.draws);
           project(p, t.before, t.after, b);
           expect(after.events).toEqual(actions(decode(t.after.battle), 0, t.after.address));
+          const raw = decode(t.after.battle),
+            round = after.round;
+          expect(round.records).toEqual(Array.from(p.records));
+          expect(round.turns).toBe(raw.readUInt32LE(0x8e20));
+          expect(round.lastDefeated).toBe(raw.readInt16LE(0x8e04));
+          expect(round.battleSeed).toBe(raw.readBigUInt64LE().toString(16));
+          expect(round.publicSeed).toBe(b.round.publicSeed);
+          for (const [j, g] of round.groups.entries())
+            expect(g.sizeAndLiving).toBe(raw.readUInt8(0x81be + j * 24));
+          for (const [j, d] of round.defeated.entries()) {
+            const at = 0x8d66 + j * 10;
+            expect(d.count).toBe((raw.readUInt16LE(at) >>> 3) & 2047);
+            expect(d.listEntry).toBe(raw.readUInt16LE(at + 4));
+          }
+          for (const [j, d] of round.kills.entries()) {
+            const at = 0x5c60 + j * 64;
+            expect(d.action).toBe(raw.readUInt16LE(at + 20));
+            expect(d.attacker).toBe(raw.readInt16LE(at + 18));
+            expect(d.monster).toBe(raw.readUInt16LE(at + 16));
+          }
+          for (const tActor of t.after.actors) {
+            const i =
+              tActor.id < 192
+                ? b.party.members.findIndex((m) => m.id === tActor.id)
+                : b.party.members.length + tActor.id - 192;
+            const a = required(round.actors[i]),
+              raw = decode(tActor.stats);
+            expect([a.hp, a.mp, a.attack, a.agility, a.status, a.effectFlags, a.letter]).toEqual([
+              raw.readUInt16LE(),
+              raw.readUInt16LE(2),
+              raw.readUInt16LE(8),
+              raw.readUInt16LE(12),
+              raw.readUInt32LE(20),
+              raw.readUInt32LE(28),
+              raw.readUInt8(37),
+            ]);
+            expect(a.durations).toEqual(Array.from(raw.subarray(92, 127)));
+            if (a.enemy) {
+              expect(a.enemy.dead).toBe(decode(tActor.actor).readUInt8(0x17d));
+              expect(a.enemy.monster).toBe(decode(tActor.actor).readUInt16LE(2));
+            } else
+              expect(a.held).toEqual(
+                Array.from({ length: 8 }, (_, j) => decode(tActor.member).readInt16LE(0x454 + 2 * j)),
+              );
+          }
           b = after;
           while (wait(b).kind === "action") b = reload(advance(b));
-          for (const draw of t.camera) {
+          for (const [draw, caller] of t.camera) {
+            expect(caller).toBe("StartActorTargetCamera_ov000_0216e678");
             b.round.battleSeed = next(b.round.battleSeed);
             expect(b.round.battleSeed).toBe(draw);
           }
         }
         expect(b.result?.outcome).toBe("victory");
+        expect(b.result).toEqual({
+          outcome: "victory",
+          turns: expected.turns.length,
+          lead: input.encounter.lead,
+          script: input.encounter.script,
+        });
         expect(b.round.gold).toBe(expected.gold);
         expect(experience(lib, b)).toEqual(b.party.members.map((m) => required(expected.xp[m.id])));
-        // Isolate the reward calculation. This does not test the field generator
-        // while the battle is running.
-        expect(loot(lib, b, expected.dropSeed).rolls).toEqual(expected.dropDraws);
-        // Check the save fields owned by the battle. The Hero service is
-        // responsible for levels and allocation, and story runs after this.
-        const services = {
-          experience: (h: Hero, id: number, amount: number) => {
-            const m = h.party(h.order.indexOf(id));
-            m.xp[m.vocation] = (m.xp[m.vocation] ?? 0) + amount;
-            return [];
-          },
-          credit: () => [],
-          give: () => [],
-          stolen: () => [],
-        };
+        // Field spawning and effects run concurrently on the cartridge. Reproduce
+        // their draws, never a captured seed. Each loot draw must come from the rules.
+        let field = input.encounter.seeds.field;
+        const trace: Fixture["expected"]["field"] = [];
+        for (const [, caller, phase] of expected.field) {
+          if (phase === "loot") break;
+          if (!concurrent.has(caller)) throw Error(`Unexpected field draw by ${caller}`);
+          field = Number((BigInt(field) * 1103515245n + 12345n) & 0xffffffffn);
+          trace.push([field, caller, "other"]);
+        }
+        const rolled = loot(lib, b, field);
+        for (const state of rolled.rolls) trace.push([state, "func_02032370", "loot"]);
+        expect(trace).toEqual(expected.field);
+        expect(rolled.rolls).toEqual(expected.dropDraws);
+        // Replay the other field users before settling, as above.
         const previous = heroes.map((h) => h.seal());
-        const { participants } = settle(lib, b, heroes, services);
+        const finished = { ...b, encounter: { ...b.encounter, seeds: { ...b.encounter.seeds, field } } };
+        const { participants } = settle(lib, finished, heroes, () => {});
         expect(heroes.map((h) => h.seal())).toEqual(previous);
         for (const [seat, { hero }] of participants.entries()) {
           const actual = Hero.read(hero.seal()),
             home = Hero.read(decode(required(expected.home[seat])));
+          for (const choice of input.allocations ?? [])
+            if (choice.seat === seat)
+              expect(allocate(actual, lib.hero, vocations, choice.member, [choice])[0]?.kind).toBe(
+                "allocated",
+              );
           expect(actual.gold).toBe(home.gold);
+          expect(actual.bag).toEqual(home.bag);
+          expect(actual.importantBag).toEqual(home.importantBag);
+          expect(actual.equipmentBag).toEqual(home.equipmentBag);
+          expect(actual.monsters).toEqual(home.monsters);
           for (const [i] of actual.order.entries()) {
             const m = actual.party(i),
               ref = home.party(i);
             expect(m.xp).toEqual(ref.xp);
+            expect(m.levels).toEqual(ref.levels);
+            expect(m.skillPoints).toEqual(ref.skillPoints);
+            expect(m.skills.bytes).toEqual(ref.skills.bytes);
+            expect(m.spells.bytes).toEqual(ref.spells.bytes);
+            expect(m.seedBonuses).toEqual(ref.seedBonuses);
+            expect(m.remainingSkillPoints).toBe(ref.remainingSkillPoints);
+            expect(actual.held(i)).toEqual(home.held(i));
             expect(m.stat("hp")).toBe(ref.stat("hp"));
             expect(m.stat("mp")).toBe(ref.stat("mp"));
             expect(m.status.bytes).toEqual(ref.status.bytes);
-          }
-          for (const d of b.round.defeated) {
-            const entry = (h: Hero) =>
-              new DataView(h.monsters.buffer, h.monsters.byteOffset).getUint16((d.listEntry - 1) * 4, true) &
-              1023;
-            expect(entry(actual)).toBe(entry(home));
           }
           for (const [at, n] of [
             [8, 3],
@@ -172,15 +256,6 @@ if (dir)
             expect(counter(actual)).toBe(counter(home));
           }
         }
-        expect(() =>
-          settle(lib, b, heroes, {
-            ...services,
-            credit: () => {
-              throw Error("rejected");
-            },
-          }),
-        ).toThrow("rejected");
-        expect(heroes.map((h) => h.seal())).toEqual(previous);
       });
       test(`${k} without presentation draws, with and without JSON restore`, () => {
         let b = begin(),

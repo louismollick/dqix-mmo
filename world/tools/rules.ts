@@ -37,7 +37,7 @@ for (const m of modules) {
   for (const p of m.pointers) {
     if (
       p.isCall ||
-      !((p.from >= 0x20f10b0 && p.from < 0x20f10f0) || (p.from >= 0x21ff000 && p.from < 0x2200100))
+      !((p.from >= 0x20f10b0 && p.from < 0x20f10f0) || (p.from >= 0x21ff000 && p.from < 0x2200124))
     )
       continue;
     const target = m.symbols.find((s) => s.kind === "function" && s.addr === (p.to & ~1));
@@ -56,8 +56,8 @@ for (const name of usedData) {
   const a = name.match(/^data_(?:ov\d+_)?([0-9a-f]{8})$/)?.[1];
   if (a && !symbols.has(name)) symbols.set(name, relocate(Number.parseInt(a, 16)));
 }
-// The standalone turn has no suspended players or host. The latter must
-// never be dereferenced (left uninitialized for the probe).
+// The turn supplies the suspended player mask. Host state stays uninitialized
+// so any accidental access to it is caught by the comparison probe.
 symbols.set("suspendedHeroes", 0xb0200);
 symbols.set("gHost", 0xb0300);
 for (const n of usedData) if (!symbols.has(n) && !dataDefs.has(n)) throw Error(`Missing data ${n}`);
@@ -109,15 +109,11 @@ const allowed = new Set([
   "CountOwnedItem_02086aec",
   "_ZN10StringListC1Ev",
   "_ZN13SafeAllocator21ResetAllocatorPointerEv",
-  "_ZN14AllocatorUnion4FreeEPv",
   "_ZN8Object3D10InitializeEv",
   "_ZN8Object3D10EnableFlagEi",
   "_ZN8Object3D9SetRadiusEi",
   "_ZN8Object3D9SetHeightEi",
   "_ZN10AlphaTween5ResetEv",
-  "LoadItemContextItemTable_0207d6dc",
-  "_ZNK13SafeAllocator18GetSignedAllocatorEv",
-  "_ZN13SafeAllocator7DestroyEv",
   "GetPanelItem_ov000_02171b9c",
   "_ZN13SafeAllocator8AllocateEj",
   "_ZN13SafeAllocator4FreeEPv",
@@ -129,7 +125,7 @@ const allowed = new Set([
   "_ZN8Object3D10MakeHiddenEv",
   "_ZNK8Object3D9GetHeightEv",
   "_ZNK8Object3D9GetRadiusEv",
-  "FindEnemyModel_ov000_02162d88",
+  "BuildEnemyName_020488ec",
   "ResetItemContext_0207cbe8",
   "SendPartyMemberEquippedItems_ov017_021c3fb4",
   "FindPartyMemberPanel_ov024_021f69b4",

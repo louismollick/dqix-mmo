@@ -1,8 +1,12 @@
 export const entry = [
+  "PickBattleEncounterMonsters_0209afd4",
   "RollFleeSuccess_ov000_0215f7a8",
+  "func_ov000_0215fb54",
+  // Export explicitly to keep wasm-ld from running UI constructors on entry.
+  "__wasm_call_ctors",
+  // Keep the original symbol names for the comparison kit's draw callers.
   "_Z23CalculatePhysicalDamageiiP6Random",
   "_Z19GetAttackBaseDamagePiiiS_S_",
-  "__wasm_call_ctors",
   "CalculatePartyMemberStats_02083e28",
   "ProcessCombatTurn",
   "EndBattleRound_ov000_0215e6e8",

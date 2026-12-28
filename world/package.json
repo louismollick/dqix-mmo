@@ -11,7 +11,7 @@
   },
   "scripts": {
     "rules": "bun tools/rules.ts",
-    "battle:check": "bun run rules && DQIX_BATTLE_TRIAL=\"${DQIX_BATTLE_TRIAL:-$HOME/.local/share/dqix-mmo-next/fixtures/battle}\" bun test ./test/battle",
+    "battle:check": "bun run rules && DQIX_BATTLE_TRIAL=\"${DQIX_BATTLE_TRIAL:-$HOME/.local/share/dqix-mmo-next/fixtures/battle-2}\" bun test ./test/battle",
     "typecheck": "tsc -p ."
   }
 }

@@ -4,8 +4,12 @@ import { initializedData, instrument, observe } from "../kit/instrument.ts";
 export function next(seed: string) {
   return BigInt.asUintN(64, BigInt(`0x${seed}`) * 0x5d588b656c078965n + 0x269ec3n).toString(16);
 }
-export function probe(wasm: Buffer) {
-  const { names, code } = instrument(wasm, /^ProcessCombatTurn$/);
+export function probe(wasm: Buffer, coverage = false) {
+  const { names, code, sites } = instrument(wasm, coverage ? /.*/ : /^ProcessCombatTurn$/);
+  const hits = new Set<number>(),
+    calls = new Set<number>(),
+    stack: number[] = [];
+
   const data = initializedData(wasm);
   const draws: [string, string][] = [];
   const writes = new Uint8Array(0x8e98);
@@ -20,12 +24,22 @@ export function probe(wasm: Buffer) {
       filled.fill(1, a, a + n);
     }
     for (const { at, size } of data) mark(at, size);
+    stack.length = 0;
     draws.length = 0;
     writes.fill(0);
     let prior = "";
     observe(g.observer, (i, x, n, d, f) => {
-      if (f === -1) return;
+      if (f === -1) {
+        if (coverage) hits.add(x + Math.min(n >>> 0, d));
+        return;
+      }
       if (f < 0) {
+        if (coverage) {
+          if (f === -2) {
+            calls.add(i);
+            stack.push(i);
+          } else stack.pop();
+        }
         if (f === -2 && names[i] === "ProcessCombatTurn") writes.fill(0);
         if (names[i]?.includes("NextRandom")) {
           const seed = mem.readBigUInt64LE(x).toString(16);
@@ -51,6 +65,7 @@ export function probe(wasm: Buffer) {
   };
   return {
     code,
+    coverage: { names, sites, hits, calls, stack },
     draws,
     writes,
     attach,

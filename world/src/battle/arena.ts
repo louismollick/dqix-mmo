@@ -1,4 +1,6 @@
+import { levelEntry } from "../stats.ts";
 import type { entry } from "./entry.ts";
+import { adjustMonster } from "./monster.ts";
 import type { Party, Rules } from "./tables.ts";
 import type { Choice, Encounter } from "./types.ts";
 import { required } from "./types.ts";
@@ -16,8 +18,21 @@ type Exports = Record<(typeof entry)[number], (...args: number[]) => number> & {
 };
 export type Observe = (g: Exports, mem: Buffer) => (at: number, n: number) => void;
 
+export function instance(rules: Rules, env: Record<string, (...args: number[]) => unknown> = {}) {
+  const imports = Object.fromEntries(
+    WebAssembly.Module.imports(rules.code).map(({ name }) => [
+      name,
+      env[name] ??
+        (() => {
+          throw Error(`Unsupported battle dependency ${name}`);
+        }),
+    ]),
+  );
+  return new WebAssembly.Instance(rules.code, { env: imports }).exports as Exports;
+}
+
 export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, restoring = false) {
-  const { slots, monsters: data, battle, actions, skillRows } = rules;
+  const { slots, monsters: data, battle, actions } = rules;
   if (
     e.groups.some(
       ({ count, monster }) =>
@@ -30,9 +45,12 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     )
   )
     throw Error("Invalid enemy");
-  const foes = e.groups.flatMap((row) => Array.from({ length: row.count }, () => row.monster));
+  const foes = e.groups.flatMap((row, group) =>
+    Array.from({ length: row.count }, () => ({ monster: row.monster, group })),
+  );
   if (!foes.length || foes.length > 8 || e.groups.length > 3) throw Error("Enemy groups");
-  let heap = 0x120000;
+  const scene = 0x11a000;
+  let heap = 0x122000;
   let mem: Buffer;
   const r = (a: number) => mem.readUInt32LE(a);
   const stats = p.members.map((_, i) => object(i) + 0x200);
@@ -41,6 +59,22 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
   const count = (at: number, n: number) =>
     Array.from({ length: n }, (_, i) => r(at + 4 * i)).filter(Boolean).length;
   const steals: Party["steals"] = [];
+  function takeItem(id: number, item: number) {
+    const row = rules.itemRow(item);
+    const i = p.members.findIndex((m) => m.id === id);
+    if (!row || i < 0) throw Error("Unsupported battle item transfer");
+    if ((row.readUInt8(8) & 15) === 8) {
+      for (let slot = 0; slot < 8; slot++) {
+        const at = member(i) + 0x454 + slot * 2;
+        if (mem.readInt16LE(at) > 0) continue;
+        h(at, item);
+        steals.push({ member: id, item, held: true });
+        return 0;
+      }
+    }
+    steals.push({ member: id, item, held: false });
+    return 1;
+  }
   const env: Record<string, (...args: number[]) => unknown> = {
     _ZN13SafeAllocator8AllocateEj: (_, n) => {
       const a = heap;
@@ -49,6 +83,7 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
       return a;
     },
     _ZN13SafeAllocator4FreeEPv: () => {},
+    _ZN13SafeAllocator21ResetAllocatorPointerEv: (at) => w(at, 0),
     // Only the steal effect uses this context. It ignores the UI result,
     // but a stolen consumable can be used as early as the following round.
     ResetItemContext_0207cbe8: (at) => init(at + 0x14, 0x24),
@@ -63,24 +98,23 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
       return n + [...p.steals.filter((s) => !s.held), ...steals].filter((s) => s.item === item).length;
     },
     AddItemToPartyMember_0207ccf0: (_, item, count, id, bag, overflow, bagFirst) => {
-      const row = rules.itemRow(item);
-      const i = p.members.findIndex((m) => m.id === id);
-      if (!row || count !== 1 || !bag || overflow || bagFirst || i < 0)
-        throw Error("Unsupported battle item transfer");
-      if ((row.readUInt8(8) & 15) === 8) {
-        for (let slot = 0; slot < 8; slot++) {
-          const at = member(i) + 0x454 + slot * 2;
-          if (mem.readInt16LE(at) > 0) continue;
-          h(at, item);
-          steals.push({ member: id, item, held: true });
-          return 0;
-        }
-      }
-      steals.push({ member: id, item, held: false });
-      return 1;
+      if (count !== 1 || !bag || overflow || bagFirst) throw Error("Unsupported battle item transfer");
+      return takeItem(id, item);
     },
     SetMotion_02033b88: () => {},
-    GetBattleScene_ov000_02160130: () => 0,
+    // Summons use the scene's free enemy slots and check the available
+    // species. Object motion, names and drawing never enter the rule record.
+    GetBattleScene_ov000_02160130: () => scene,
+    _ZN8Object3D10InitializeEv: (obj) => init(obj, 0x190),
+    _ZN8Object3D10EnableFlagEi: () => {},
+    _ZNK8Object3D9GetRadiusEv: (obj) => mem.readInt16LE(r(obj + 0x144) + 12) * 4,
+    _ZNK8Object3D9GetHeightEv: (obj) => mem.readInt16LE(r(obj + 0x144) + 14),
+    _ZN8Object3D9SetRadiusEi: () => {},
+    _ZN8Object3D9SetHeightEi: () => {},
+    _ZN8Object3D10SetField06Et: (obj, zone) => h(obj + 6, zone),
+    _ZN8Object3D10MakeHiddenEv: () => {},
+    _ZN10AlphaTween5ResetEv: () => {},
+    BuildEnemyName_020488ec: () => {},
     GetBattleUI_ov000_02160f08: () => U,
     FindPartyMemberPanel_ov024_021f69b4: (_, id) => panel(id),
     CountPanelAbilities_ov000_021719c0: (t) => count(t + 0x1a4, 147),
@@ -93,16 +127,7 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     func_ov000_0217c4e8: (t, i) => (mem.readUInt8(t + 0x88 + (i >> 3)) >> (i & 7)) & 1,
     SetPartyMemberPanelMP_ov000_02176150: (t, mp) => h(t + 14, mp),
   };
-  const imports = Object.fromEntries(
-    WebAssembly.Module.imports(rules.code).map(({ name }) => [
-      name,
-      env[name] ??
-        (() => {
-          throw Error(`Unsupported battle dependency ${name}`);
-        }),
-    ]),
-  );
-  const g = new WebAssembly.Instance(rules.code, { env: imports }).exports as Exports;
+  const g = instance(rules, env);
   mem = Buffer.from(g.memory.buffer);
   const mark = observe?.(g, mem);
   function setBit(a: number, bit: number) {
@@ -149,12 +174,17 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
   }
   table(S + 0x678, data, 28);
   table(S + 0x684, battle, 132);
+  for (const entry of e.overrides ?? []) {
+    const at = g.FindMonsterBattleData_02070fd0(S + 0x684, entry.monster);
+    if (at) adjustMonster(mem.subarray(at, at + 132), entry);
+  }
   if (dest >= B) throw Error("Battle tables overflow");
   const skills = 0x118c00;
   init(skills, 287 * 12);
   w(G + 0x572c, skills);
   w(G + 0x5730, 287);
-  for (const { id, bonus } of skillRows) {
+  for (const { id, bonus } of rules.hero.skills) {
+    if (!bonus) continue;
     h(skills + id * 12, id);
     w(skills + 4 + id * 12, bonus << 12);
   }
@@ -175,9 +205,35 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
   }
   init(G + 8, 4 * 200);
   w(G + 0x3ac, 0);
+  w(G + 0x2a04 + 0xf6c, required(p.wallets[0]));
   init(B, 0x8eb4);
   init(S, 0x678);
   init(S + 0x700, 16);
+  if (e.boss) {
+    const { monster, stats } = rules.boss(e.boss);
+    if (!e.groups.some((group) => group.monster === monster)) throw Error("Incorrect map boss");
+    const info = G + 0x8018 + 0x23ec;
+    init(info, 0x4c + 112);
+    mem[info + 1] = stats ? 2 : 1;
+    mem[S + (stats ? 0x25 : 0x24)] = 1;
+    if (stats) {
+      const legacy = info + 0x4c;
+      stats.forms.forEach((v, i) => {
+        h(legacy + 4 + i * 2, v);
+      });
+      mem[legacy + 10] = stats.level;
+      w(legacy + 40 + 16, stats.version);
+      mem[legacy + 40 + 30] = stats.moves.length / 4;
+      bytes(legacy + 40 + 32, stats.moves);
+      const row = g.FindMonsterBattleData_02070fd0(S + 0x684, monster);
+      if (!row) throw Error("Missing legacy battle row");
+      w(row + 8, stats.xp);
+      h(row + 12, stats.gold);
+      [stats.hp, stats.mp, stats.attack, stats.defense, stats.agility].forEach((value, i) => {
+        h(row + 92 + 2 * i, value);
+      });
+    } else h(info + 0x4c + 8, monster);
+  }
   w(B + 0x8e18, S);
   init(U + 0x958, 0x448 * 4);
   for (let id = 0; id < 4; id++) w(panel(id) + 0x4c, -1);
@@ -189,13 +245,17 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     init(obj + 0x300, 12);
     setBit(S + 0x34, m.id);
     w(G + 8 + m.id * 4, obj);
-    h(obj, 0x180);
+    h(obj, p.wallets.length === 1 && m.id !== 0 ? 0x1180 : 0x180);
+    bytes(obj + 0x2d0, [0]);
     h(obj + 4, m.id);
     w(obj + 0x134, t + 0x3c);
     w(obj + 0x138, s);
     w(obj + 0x150, t);
     w(obj + 0x19c, obj + 0x300);
-    w(obj + 0x130, t + 0x20);
+    w(obj + 0x130, t + 0x18);
+    init(t + 0x18, 0x24);
+    bytes(t + 0x21, m.resists);
+    w(t + 0x18, m.status);
     bytes(t + 0x20, [m.status]);
     bytes(obj + 0xc1, [0]);
     w(t + 8, 0);
@@ -216,23 +276,38 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     w(s + 20, m.status);
     h(s + 34, m.status & 2 ? 1 : 0);
     init(t + 0x8ec, 36);
+    init(t + 0x910, 9);
+    for (const n of m.spellIds) setBit(t + 0x910, n);
     for (const n of m.learned) setBit(t + 0x8ec, n);
-    m.equipment.forEach(({ item, active, type, data }, j) => {
+    m.equipment.forEach(({ item, active }, j) => {
+      const row = rules.hero.items.get(active),
+        data = row?.gear?.data;
       h(t + 0x488 + 2 * j, item);
       h(t + 0x1ac + 32 * j, active);
-      w(t + 0x19c + 32 * j, type);
+      w(t + 0x19c + 32 * j, row?.flags ?? 0);
       const d = t + 0x6f0 + 32 * j;
       w(t + 0x194 + 32 * j, data === undefined ? 0 : d);
-      if (data !== undefined) bytes(d, rules.item.subarray(data, data + 32));
+      if (data !== undefined) bytes(d, new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
     });
     m.params.forEach((at, j) => {
       const d = t + 0x2f4 + j * 44;
       if (at === -1) init(d, 44);
       else bytes(d, rules.param.subarray(at, at + 44));
     });
+    w(t + 0xc, m.magicAndCharm & 1023);
     if (m.job) {
-      const stats = required(rules.levels(m.job)[m.level - 1]);
-      const row = [1, 3, 2, 4, 5, 7, 6, 8, 9].map((index) => required(stats[index]));
+      const l = levelEntry(rules.hero, m.job, m.level);
+      const row = [
+        l.strength,
+        l.agility,
+        l.resilience,
+        l.deftness,
+        l.charm,
+        l.magicalMending,
+        l.magicalMight,
+        l.maxHp,
+        l.maxMp,
+      ];
       for (let j = 0; j < 9; j += 3)
         w(
           t + 0x91c + (j / 3) * 4,
@@ -292,7 +367,11 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     mem[formation + 12 + i] = count;
   });
   g.func_ov000_0215d414(B, formation);
-  if (!restoring) g.func_ov000_0215ed8c(B);
+  if (!restoring) {
+    if (e.fixedStats) w(S + 12, 0);
+    g.func_ov000_0215ed8c(B);
+    if (e.fixedStats) w(S + 12, e.script ?? -1);
+  }
   mem.fill(255, B + 0x8de0, B + 0x8e07);
   mem.fill(0, B + 0x8e00, B + 0x8e04);
   mem.writeFloatLE(1, B + 0x8e3c);
@@ -301,12 +380,19 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
   function enemy(j: number, id: number) {
     const i = p.members.length + j,
       obj = object(i),
-      s = required(stats[i]);
+      s = S + 0x158 + j * 0xa4;
+    stats[i] = s;
+    init(obj + 0x17c, 18);
     const md = g.FindMonsterData_0206f4f0(S + 0x678, id),
       mb = g.FindMonsterBattleData_02070fd0(S + 0x684, id);
     if (!md || !mb) throw Error(`Missing monster ${id}`);
     w(G + 8 + (192 + j) * 4, obj);
     h(obj, 0x480);
+    bytes(obj + 0xc1, [0]);
+    const state = scene + 0x6aa4 + j * 0x70;
+    w(obj + 0x13c, state);
+    init(state, 0x70);
+    mem[state + 0x56] = 1;
     h(obj + 2, id);
     h(obj + 4, 192 + j);
     w(obj + 0x134, mb + 0x2c);
@@ -315,10 +401,43 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     w(obj + 0x148, mb);
     w(B + 0x8de0 + j * 4, 192 + j);
   }
-  foes.forEach((id, j) => {
-    init(object(p.members.length + j) + 0x17c, 18);
+  foes.forEach(({ monster: id, group }, j) => {
     enemy(j, id);
+    mem[object(p.members.length + j) + 0x17c] = group;
   });
+  w(scene + 0x29c, B);
+  w(scene + 0x2a0, S);
+  h(scene + 0xec8, p.zone);
+  init(scene + 0xeb8, 16);
+  // LoadBattleMonsters resolves call-for-help moves, then adds explicit
+  // transformation partners. The original keeps four available species.
+  const species = new Set(e.groups.map((group) => group.monster));
+  for (const id of [...species]) {
+    const row = g.FindMonsterBattleData_02070fd0(S + 0x684, id);
+    for (let i = 0; i < 6; i++) {
+      const move = mem.readUInt16LE(row + 24 + 2 * i);
+      const action = moves.get(move);
+      if (!action || ((r(action + 24) >>> 5) & 127) !== 12) continue;
+      const at = S + 0x750;
+      const n = g.func_ov000_0215fb54(B, move, at);
+      for (let j = 0; j < n; j++) {
+        const next = mem.readInt32LE(at + 4 * j);
+        if (next > 0) species.add(next);
+      }
+    }
+  }
+  for (const id of species) {
+    for (let at = 0x93070; at < 0x930b0; at += 16) {
+      if (r(at) !== id) continue;
+      for (let j = 0; j < r(at + 4); j++) species.add(r(at + 8 + 4 * j));
+    }
+  }
+  [...species].slice(0, 4).forEach((id, i) => {
+    const at = scene + 0xf00 + i * 4;
+    w(scene + 0xeb8 + i * 4, at);
+    h(at + 2, id);
+  });
+  const enemyAt = (i: number) => r(G + 8 + 4 * (192 + i - p.members.length));
   function rollEscape(able: number[]) {
     const indices = S + 0x720;
     able.forEach((v, i) => {
@@ -326,12 +445,13 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     });
     return !!g.RollFleeSuccess_ov000_0215f7a8(B, indices, able.length);
   }
-  function turn(choices: Choice[], flee = false) {
+  function turn(choices: Choice[], flee = false, suspended: number[] = []) {
+    for (const id of suspended) setBit(0xb0200, id);
     g.ResetBattleActions_ov000_0215d090(B);
     for (const s of stats) w(s + 42, -1);
     for (let j = 0; j < 3; j++) mem[B + 0x81bf + 24 * j] = 0;
     p.members.forEach((m, i) => {
-      if (flee) {
+      if (flee || suspended.includes(m.id)) {
         w(object(i) + 0x300, 0);
         return;
       }
@@ -358,17 +478,23 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     });
     g.ProcessCombatTurn(B, 0);
     g.EndBattleRound_ov000_0215e6e8(B);
+    for (let i = stats.length; i < p.members.length + 8 && enemyAt(i); i++) stats.push(r(enemyAt(i) + 0x138));
   }
   return {
     mem,
     stats,
+    moves,
     turn,
     rollEscape,
     steals,
+    takeItem,
     G,
     pub,
 
-    form: (i: number, id: number) => w(object(i) + 0x148, g.FindMonsterBattleData_02070fd0(S + 0x684, id)),
+    allies: p.members.length,
+    enemyAt,
+    enemy,
+    form: (i: number, id: number) => w(enemyAt(i) + 0x148, g.FindMonsterBattleData_02070fd0(S + 0x684, id)),
   };
 }
 export type Arena = ReturnType<typeof arena>;
