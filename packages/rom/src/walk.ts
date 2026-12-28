@@ -1,12 +1,14 @@
 import {
   angle,
   div,
+  floorContact,
   floorHeight,
   mul,
   normalize,
   type Point,
   Q,
   radius as R,
+  type Surface,
   slide,
   type Triangle,
 } from "./contact.ts";
@@ -22,6 +24,7 @@ export type Pose = Point & {
   paused?: boolean;
   stopped?: boolean;
   fall?: number;
+  surface?: Surface | undefined;
 };
 export type Blocker = Point &
   ({ radius: number } | { boss: number } | { pot: true } | { chest: number; closed: boolean });
@@ -148,16 +151,20 @@ function mesh(bytes: Uint8Array): Mesh {
     !cells ||
     counts + cells > starts ||
     starts + cells * 2 > indices ||
-    indices > bytes.length
+    indices > bytes.length ||
+    u(52) > 128 ||
+    u(56) + 8 * u(52) > bytes.length
   )
     throw Error("Unsupported collision mesh");
+  const surfaces = Array.from({ length: u(52) }, (_, i) => [u(u(56) + 8 * i), u(u(56) + 8 * i + 4)] as const);
   const faces: Triangle[] = [];
   for (let i = 0; i < count; i++) {
     const point = (j: number, s = unit) => {
       const at = 60 + 28 * i + j * 2;
       return { x: h(at) * s, y: h(at + 2) * s, z: h(at + 4) * s };
     };
-    faces.push({ a: point(0), b: point(3), c: point(6), n: point(9, 1) });
+    const surface = surfaces[v.getUint8(60 + 28 * i + 27) >>> 1];
+    faces.push({ surface, a: point(0), b: point(3), c: point(6), n: point(9, 1) });
   }
   // Reject unsupported layouts at load time, before a frame queries them.
   for (let i = 0; i < cells; i++) {
@@ -373,6 +380,7 @@ export function resolve(
     return chestPrompt ? 3276 : 3153;
   }
 
+  let surface: Surface | undefined, wallNormal: Point | undefined;
   let drop = false,
     ground = startHeight - 40960,
     wall = false;
@@ -404,7 +412,8 @@ export function resolve(
       (n.y > R ? floors : walls).push(t);
     }
     // The highest face wins before the step-height check, even under a low ceiling.
-    const highest = (floorHeight(floors, local) ?? -Infinity) + block.y;
+    const floor = floorContact(floors, local);
+    const highest = (floor?.height ?? -Infinity) + block.y;
     if (highest > ground) {
       if (startHeight - highest >= R) {
         const supported = ledges?.some(({ x, z }) => {
@@ -416,6 +425,7 @@ export function resolve(
         if (!supported) drop = true;
       } else if (highest - startHeight < Q) {
         ground = highest;
+        if (!tile || block === tile) surface = floor?.surface;
         drop = false;
         y = Math.abs(startHeight - ground) > 40 ? ground : startHeight;
       }
@@ -428,6 +438,7 @@ export function resolve(
     z = block.z + cos * hit.z - sin * hit.x;
     // The game turns along the reported mesh normal, even on a rotated tile.
     normal = angle(hit.normal.x, hit.normal.z);
+    wallNormal = hit.normal;
   }
   // A second overlap after sliding cancels travel for this update.
   if (
@@ -446,6 +457,8 @@ export function resolve(
     y,
     z: Math.round(z),
     drop,
+    surface,
+    wallNormal,
     normal: touched ? undefined : normal,
     drag: slows({ x, y, z }),
   };
@@ -553,6 +566,7 @@ export function land(s: Pose, stride: Pose, geom: Terrain, actors: Blocker[], le
     height,
     leader,
   );
+  const first = out?.surface;
   if (split && out) {
     const end = { x: out.x + delta.x, y: out.y + delta.y, z: out.z + delta.z };
     out = resolve(
@@ -591,6 +605,7 @@ export function land(s: Pose, stride: Pose, geom: Terrain, actors: Blocker[], le
     y = s.y + mul(unit.y, moved);
     z = s.z + mul(unit.z, moved);
   }
+  const surface = out.surface ?? first ?? s.surface;
   if (out.drop)
     return {
       x,
@@ -599,8 +614,9 @@ export function land(s: Pose, stride: Pose, geom: Terrain, actors: Blocker[], le
       yaw,
       target,
       moving: false,
+      surface,
       speed: leader ? 0 : stride.speed,
       fall: Math.min(Q, (s.fall ?? 0) + 81),
     };
-  return { x, y, z, yaw, target, moving, speed: mul(out.drag, stride.speed) };
+  return { x, y, z, yaw, target, moving, surface, speed: mul(out.drag, stride.speed) };
 }

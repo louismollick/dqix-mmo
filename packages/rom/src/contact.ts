@@ -1,7 +1,8 @@
 // Field geometry uses 12 fractional bits. Round at each vector operation,
 // including intermediate projections, so a long walk doesn't drift.
 export type Point = { x: number; y: number; z: number };
-export type Triangle = { a: Point; b: Point; c: Point; n: Point };
+export type Surface = readonly [number, number];
+export type Triangle = { a: Point; b: Point; c: Point; n: Point; surface?: Surface | undefined };
 export const Q = 4096;
 export const radius = Q / 2;
 const round = (n: number) => Math.round(n / Q) | 0;
@@ -62,6 +63,9 @@ function hit(t: Triangle, start: Point, back: Point, floor?: { height: number })
 
 const down = { x: 0, y: 47104, z: 0 };
 export function floorHeight(triangles: Triangle[], p: Point, dx = 0, dz = 0) {
+  return floorContact(triangles, p, dx, dz)?.height;
+}
+export function floorContact(triangles: Triangle[], p: Point, dx = 0, dz = 0) {
   // The ledge probes offset the top twice in Z and leave the bottom Z alone.
   const start = { x: p.x + dx, y: p.y + 6144, z: p.z + 2 * dz };
   const ray = dz ? { ...down, z: 2 * dz } : down;
@@ -78,7 +82,7 @@ export function floorHeight(triangles: Triangle[], p: Point, dx = 0, dz = 0) {
   if (!best) return;
   const normal = cross(sub(best.b, best.a), sub(best.c, best.a));
   const k = div(dot(normal, best.a) - dot(normal, start), dot(normal, { x: 0, y: -ray.y, z: -ray.z }));
-  if (k >= 0 && k <= Q) return start.y + mul(-ray.y, k) + 409;
+  if (k >= 0 && k <= Q) return { height: start.y + mul(-ray.y, k) + 409, surface: best.surface };
 }
 
 // Closest point on a triangle boundary, using the Voronoi regions of

@@ -135,8 +135,9 @@ function reference(c: ReturnType<typeof ready>, rom: Rom) {
       set(at + 4, p.y);
       set(at + 8, p.z);
     }
+    m.fill(0, object + 0x114, object + 0x11c);
     g.UpdateGameObjectCollision_ov017_0219344c(object, 1, data, 1, 0, 0);
-    return [w(object + 68), w(object + 72), w(object + 76)];
+    return [w(object + 68), w(object + 72), w(object + 76), w(object + 0x114) >>> 0, w(object + 0x118) >>> 0];
   }
   return { load, contact };
 }
@@ -173,9 +174,10 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
         ] as const) {
           const next = { x: point.x + dx, y: point.y, z: point.z + dz };
           const actual = resolve(geom, next, [], previous, 0, undefined);
-          expect([actual?.x, actual?.y, actual?.z], `${map} at ${JSON.stringify(next)}`).toEqual(
-            ref.contact(previous, next),
-          );
+          expect(
+            [actual?.x, actual?.y, actual?.z, ...(actual?.surface ?? [0, 0])],
+            `${map} at ${JSON.stringify(next)}`,
+          ).toEqual(ref.contact(previous, next));
         }
       }
     }
