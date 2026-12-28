@@ -20,7 +20,7 @@ function catalogue(rom: Rom) {
     const at = 12 + i * 32;
     offsets.set(data.getUint16(at + 24, true), at);
   }
-  return (id: number, gender: number) => {
+  return (id: number, gender: number, field: boolean) => {
     const at = offsets.get(id);
     if (at === undefined) throw Error("Unknown outfit part");
     const graphic = data.getUint32(at + 16, true);
@@ -31,7 +31,7 @@ function catalogue(rom: Rom) {
     return {
       kind,
       number: variant(gender) === 999 ? variant(1 - gender) : variant(gender),
-      skin: index < 0 ? 0 : (data.getUint32(extra, true) >>> (11 + 8 * gender)) & 15,
+      skin: index < 0 ? 0 : (data.getUint32(extra, true) >>> (11 + 8 * gender + (field ? 4 : 0))) & 15,
       motion: index < 0 ? 0 : (data.getUint32(extra + 4, true) >>> 12) & 255,
       paired: ((data.getUint8(at + 8) >>> 4) & 15) === 6,
     };
@@ -44,6 +44,16 @@ function firstEntry(file: Uint8Array) {
   const offset = dictionary(d, section + 8, (q) => d.getUint32(q, true))[0];
   if (!offset) throw Error("Missing model entry");
   return file.subarray(section + offset);
+}
+
+function texture(source: Uint8Array, external: boolean) {
+  const tex = source.subarray(view(source).getUint32(external ? 16 : 20, true));
+  const d = view(tex);
+  const pixels = d.getUint32(20, true),
+    inks = d.getUint32(56, true);
+  const image = tex.subarray(pixels, pixels + 8 * d.getUint16(12, true));
+  const palette = tex.slice(inks, inks + 8 * d.getUint16(48, true));
+  return { tex, image, palette };
 }
 
 // A material dictionary maps a name to a list of material indices. Hair
@@ -132,7 +142,7 @@ export class Appearances {
     const archive = field?.archive ?? this.#archive;
     const prefix = field ? "p" : "d";
     const { worn, gender, skin, eyes, hairColour } = look;
-    const item = (id: number) => this.#item(id, gender);
+    const item = (id: number) => this.#item(id, gender, !!field);
     const body = item(worn.torso ?? 1000);
     if (worn.torso === undefined) body.number += look.colour;
     const helmet = worn.head === undefined ? undefined : item(worn.head);
@@ -153,6 +163,14 @@ export class Appearances {
         glyphs: [],
       });
     };
+    const ramp = (start: number, size: number, index: number) =>
+      this.#colours.subarray(start + size * index, start + size * (index + 1));
+    const tint = (palette: Uint8Array, pairs: number, at: number) => {
+      if (!pairs) return;
+      const size = pairs * 4;
+      const start = size === 4 ? 40 : size === 8 ? 72 : 136;
+      palette.set(ramp(start, size, skin), at);
+    };
     const part = (piece: ReturnType<typeof item>, suffix = "") => {
       const { kind, number } = piece;
       const key = `${prefix}_${kind}${digits(number, 3)}`;
@@ -162,28 +180,34 @@ export class Appearances {
       const colour = hair ? `${prefix}_h${digits(number + hairColour, 3)}a` : key;
       const source = hair ? archive(`${colour}.nsbtx`) : file;
       if (!source) throw Error("Missing outfit texture file");
-      const tex = source.subarray(view(source).getUint32(hair ? 16 : 20, true));
-      const d = view(tex);
-      const pixels = d.getUint32(20, true),
-        inks = d.getUint32(56, true);
-      const image = tex.subarray(pixels, pixels + 8 * d.getUint16(12, true));
-      const palette = tex.slice(inks, inks + 8 * d.getUint16(48, true));
+      const { tex, image: original, palette } = texture(source, hair);
+      let image = original;
       const entry = firstEntry(file);
       const bytes = entry.slice(0, view(entry).getUint32(0, true));
       bindMaterials(bytes, tex, imageBase, paletteBase);
-      const ramp = (start: number, size: number, index: number) =>
-        this.#colours.subarray(start + size * index, start + size * (index + 1));
       if (kind === "f") {
         palette.set(ramp(0, 4, hairColour), 4);
         palette.set(ramp(264, 4, eyes), 8);
         palette.set(ramp(136, 16, skin), 16);
-      } else if (piece.skin && piece !== weapon && kind !== "s") {
-        const size = piece.skin * 4;
-        const start = size === 4 ? 40 : size === 8 ? 72 : 136;
-        palette.set(ramp(start, size, skin), 16);
+      } else if (piece !== weapon && kind !== "s") tint(palette, piece.skin, field && !hair ? 4 : 16);
+      // On the field the gloves and shoes replace the last texture and
+      // palette in the torso and trousers, sharing their mesh.
+      let binding = colour;
+      if (field && (kind === "b" || kind === "p")) {
+        const detail = kind === "b" ? sleeves : item(worn.feet ?? 994);
+        const name = `p_${detail.kind}${digits(detail.number, 3)}`;
+        const file = archive(`${name}.nsbtx`);
+        if (file) {
+          const { image: dots, palette: colours } = texture(file, true);
+          tint(colours, detail.skin, 4);
+          image = Uint8Array.from(original);
+          image.set(dots, image.length - dots.length);
+          palette.set(colours, palette.length - colours.length);
+          binding += `/${name}`;
+        }
       }
-      add(imageBase, image, colour);
-      add(PALETTES + paletteBase, palette, [colour, skin, eyes, hairColour].join("/"));
+      add(imageBase, image, binding);
+      add(PALETTES + paletteBase, palette, [binding, skin, eyes, hairColour].join("/"));
       imageBase += image.length;
       paletteBase += (palette.length + 31) & ~31;
       return bytes;
