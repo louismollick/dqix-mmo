@@ -70,7 +70,8 @@ test.skipIf(!process.env.DQIX_ROM || !process.env.DQIX_CARTRIDGE)(
         const obj = w(state + 8 + 4 * id),
           status = w(obj + 0x130);
         v.setUint32(status, 2, true);
-        v.setUint16(status + 4, 18, true);
+        // Exercise both the one-HP floor and the full cost of later hazards.
+        v.setUint16(status + 4, mode === 0 ? 90 : 18, true);
         v.setUint16(status + 6, 0, true);
       }
       const worn = new Int16Array(c.memory.buffer, record + 0x488, 10);
@@ -115,7 +116,7 @@ test.skipIf(!process.env.DQIX_ROM || !process.env.DQIX_CARTRIDGE)(
         }
         const expected = c.memory.slice(at, at + 0xb4);
         const events = stepEffects(hero, data, trip);
-        for (const e of events) if (e.kind === "damage") counts.add(e.hazard);
+        for (const e of events) if (e.kind === "damage" && e.amount > 0) counts.add(e.hazard);
         const steps = trip.steps;
         expected.set(steps.hp, 0x94);
         expected.set(steps.mp, 0x98);
