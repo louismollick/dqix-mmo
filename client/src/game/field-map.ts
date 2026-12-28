@@ -246,6 +246,7 @@ export class FieldMap {
   readonly models = new Map<string, Uint8Array>();
   readonly groupOrder: number[];
   readonly embeddedTextures = new WeakMap<Uint8Array, Uint8Array>();
+  readonly objects = new WeakSet<Uint8Array>();
   readonly clips = new Map<Uint8Array, FieldClip[]>();
   // Reserve the fixed field HUD texture and palette banks for messages.
   image = 0x17800;
@@ -324,6 +325,9 @@ export class FieldMap {
           for (const set of sources) bindMaterials(model, set.tex, set.image, set.palette, true);
           const mode = flags.get(arg(1)) ?? 0;
           if (this.light?.tint && !(mode & 32)) tintMesh(model, this.light.tint);
+          // A shallow-cloned Object3D starts without an action. Its
+          // animation files are not looping Model3D material tracks.
+          if (mode & 16) this.objects.add(model);
           const clips: FieldClip[] = [];
           // LoadBMDJModel loads joint, colour, texture matrix and pattern
           // animations in that order. A resource can have all four.
@@ -336,7 +340,7 @@ export class FieldMap {
             [4, "nsbta"],
             [8, "nsbtp"],
           ] as const) {
-            if (!(mode & bit)) continue;
+            if (mode & 16 || !(mode & bit)) continue;
             const clip = files.get(`${key}.${ext}`)?.();
             if (clip) clips.push(fieldClip(model, firstEntry(clip), set?.tex));
           }

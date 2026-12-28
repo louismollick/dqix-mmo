@@ -410,6 +410,7 @@ export class FieldView {
       single = false,
     ) => {
       if (!data) return;
+      const staticModel = !single && !map.objects.has(data);
       const clips = map.clips.get(data);
       const visibility = visible(data, matrix, scale);
       if (visibility === "outside") return;
@@ -417,7 +418,7 @@ export class FieldView {
       data = fade(model, alpha);
       if (!data) return;
       if (visibility === "margin") {
-        if (!single && !floor && !clips) margins.push({ data, matrix, scale });
+        if (staticModel && !floor && !clips) margins.push({ data, matrix, scale });
         return;
       }
       placeModel(matrix, scale);
@@ -427,15 +428,15 @@ export class FieldView {
       // A cold snapshot joins an existing scene with its visible models
       // already primed. Extra viewport margins never consume the write.
       let flags = 0;
-      if (!single && !clips?.some((clip) => clip.joint)) {
+      if (staticModel && !clips?.some((clip) => clip.joint)) {
         const first = this.#firstDraw.get(model);
         if (!first) this.#firstDraw.set(model, { tick, index: cold ? -1 : at });
         if (first ? first.tick === tick && first.index === at : !cold) flags = 1;
       }
-      draw(data, flags, single ? 0 : 8, undefined, 0, single, undefined, clips);
+      draw(data, flags, staticModel ? 8 : 0, undefined, 0, single, undefined, clips);
       // The first upright hook normalizes its own transformed joint.
       // Later billboards reuse that fixed-point result for the whole pass.
-      if (!single && !upright) {
+      if (staticModel && !upright) {
         billboard = models.get(at);
         if (!billboard) return;
         const m = player.matrices;
