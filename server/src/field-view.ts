@@ -59,7 +59,7 @@ function observeActivities(c: Console) {
   }
   const resources = w(state);
   const advance = (p: number, spawn = false) => {
-    if (!valid(p, 112) || !w(p + 8)) return;
+    if (!valid(p, 126) || !w(p + 8)) return;
     const action = w(p + 20);
     if (!valid(action, 28)) {
       current.delete(p);
@@ -69,8 +69,12 @@ function observeActivities(c: Console) {
     const held = !!(w(p + 56) || view.getUint8(p + 64) & 2);
     const same = last?.action === action;
     let elapsed = same ? last.elapsed : 0;
-    if (!(same ? last.held : held || spawn) && !(w(p + 108) & 0x41000))
-      elapsed += Math.round((delta * w(action + 24)) / 4096);
+    if (!(same ? last.held : held || spawn) && !(w(p + 108) & 0x41000)) {
+      const step = Math.round((delta * w(action + 24)) / 4096);
+      const speed = view.getInt16(p + 124, true);
+      const increment = Math.round((step * speed) / 4096);
+      elapsed += view.getUint8(p + 25) & 4 ? -increment : increment;
+    }
     current.set(p, { action, elapsed, held });
   };
   for (let n = 0; n < 4; n++) advance(w(state + 8 + n * 4));
@@ -85,7 +89,7 @@ function observeActivities(c: Console) {
 function origin(c: Console, p: number, tick: number, rate: number) {
   const clock = clocks.get(c)?.get(p);
   const step = Math.round((7951 * rate) / 4096);
-  return clock && step > 0 ? tick - clock.elapsed / step : tick;
+  return clock && step > 0 ? tick - Math.abs(clock.elapsed) / step : tick;
 }
 
 function opacity(p: number, view: DataView) {
@@ -146,7 +150,7 @@ function partyActor(c: Console, tick: number, id: number, slot: number, n: numbe
     b = (p: number) => view.getUint8(p);
   const p = w(state + 8 + 4 * n);
   if (
-    !valid(p, 0x1cf) ||
+    !valid(p, 0x2be) ||
     !w(p + 8) ||
     w(p + 108) & 0x201 ||
     ((h(p + 64) >> 3) & 31) * ((h(p + 64) >> 8) & 31) < 31 ||
@@ -159,6 +163,8 @@ function partyActor(c: Console, tick: number, id: number, slot: number, n: numbe
   const gestureIndex = b(p + 0x17d);
   const gesture =
     view.getInt8(p + 0x17c) > 0 && gestureIndex < 4 ? view.getInt8(p + 0x178 + gestureIndex) : -1;
+  const ladder = b(p + 0x26c) && b(p + 0x26d);
+  const ground = ladder === 2 || ladder === 6;
   const move = b(p + 24);
   const phase = (["enter", "loop", "exit"] as const)[move - 3];
   const kind = move === 0 ? "idle" : move === 1 ? "run" : move === 2 ? "walk" : phase ? "climb" : "script";
@@ -186,6 +192,10 @@ function partyActor(c: Console, tick: number, id: number, slot: number, n: numbe
       kind: gesture >= 0 ? "gesture" : kind,
       ...(gesture >= 0 && { gesture }),
       ...(phase && { phase }),
+      ...((clocks.get(c)?.get(p)?.elapsed ?? 0) < 0 && { reverse: true }),
+      ...((ground || ladder === 1 || ladder === 4) && {
+        ladder: { alpha: h(p + 0x2bc), ...(ground && { ground: w(p + 0x2b8) }) },
+      }),
       ...(gesture >= 0 && { rate }),
       start: origin(c, p, tick, rate),
       speed: h(p + 178),
@@ -237,7 +247,7 @@ export function readField(
       if (previous?.place.id === id && previous.tick + 1 === tick) {
         const last = previous.actors.find((a) => a.id === actor.id)?.activity;
         const current = actor.activity;
-        if (last)
+        if (last && current.kind !== "climb")
           current.start =
             last.kind === current.kind && last.phase === current.phase && last.gesture === current.gesture
               ? last.start

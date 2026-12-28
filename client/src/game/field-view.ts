@@ -191,7 +191,9 @@ function poseFor(a: FieldActor, rig: Rig, tick: number, last?: Action): Action {
   }
   const { motion } = rig,
     rate = rig.rate ?? a.activity.rate ?? 409;
-  return { motion, time: motionTime(motion, age - delay, rate), blend, delay, action, tick, start, rate };
+  let time = motionTime(motion, age - delay, rate);
+  if (a.activity.reverse) time = (view(motion).getUint16(4, true) - 1) * Q - time;
+  return { motion, time, blend, delay, action, tick, start, rate };
 }
 
 const unit = { x: Q, y: Q, z: Q };
@@ -414,9 +416,9 @@ export class FieldView {
       materials(copy, (d, m) => d.setUint8(m + 14, (d.getUint8(m + 14) & 224) | alpha));
       return copy;
     }
-    function shade(a: Point, size: number, opacity = 31) {
+    function shade(a: Point, size: number, opacity = 31, alpha?: number) {
       root(a, 0, { x: size, y: size, z: size });
-      draw(fade(shadow, Math.trunc((place.shadowAlpha * opacity) / 31)), 0, 0, undefined, 0, true);
+      draw(fade(shadow, alpha ?? Math.trunc((place.shadowAlpha * opacity) / 31)), 0, 0, undefined, 0, true);
     }
     const margins: { matrix: Int32Array; scale: Point; data: Uint8Array }[] = [];
     const scenery = (
@@ -702,12 +704,12 @@ export class FieldView {
         if (arriving) draw(fade(parts.legs, a.opacity), 1, 0);
         else draw(fade(parts.legs, a.opacity), 0, 0, motion, time, false, blend);
       }
-      if (!a.floating && a.activity.kind !== "climb")
-        shade(
-          shadowSource(models.get(body), slots.get("waist"), transform(a, a.yaw), scale, a),
-          3686,
-          a.opacity,
-        );
+      if (!a.floating) {
+        const source = shadowSource(models.get(body), slots.get("waist"), transform(a, a.yaw), scale, a);
+        const ladder = a.activity.ladder;
+        const point = ladder?.ground === undefined ? source : { ...source, y: ladder.ground };
+        shade(point, 3686, a.opacity, ladder?.alpha);
+      }
       if (a === leader) hero[1] = words.length;
     }
     this.#actions = actions;
