@@ -1,11 +1,12 @@
 import type { Rom } from "@dqix/rom/rom";
 import type { Point } from "@dqix/rom/walk";
 import type { Hero } from "../hero.ts";
+import { giveItem, type Items } from "../items.ts";
 import { archive, commands } from "./archive.ts";
 
-export type FieldRandom = { seed: number };
+export type LootRandom = { seed: number };
 // The cartridge uses the C library generator here, separate from monster spawns.
-export function draw(random: FieldRandom) {
+export function draw(random: LootRandom) {
   random.seed = (Math.imul(random.seed, 0x41c64e6d) + 0x3039) >>> 0;
   return (random.seed >>> 16) & 0x7fff;
 }
@@ -34,7 +35,7 @@ function distribution(data: Uint8Array) {
   }
   return ranks;
 }
-function sample(ranks: Distribution, rank: number, random: FieldRandom): Outcome {
+function sample(ranks: Distribution, rank: number, random: LootRandom): Outcome {
   const outcomes = ranks.get(rank);
   if (outcomes) {
     // func_02032370 uses division on (rand() - 1), including a zero draw.
@@ -79,7 +80,7 @@ export function treasure(rom: Rom) {
   }
   return { maps, blue: table("randTBox.bin"), other: table("randTTT.bin") };
 }
-export function containers(tables: ReturnType<typeof treasure>, name: string, random: FieldRandom) {
+export function containers(tables: ReturnType<typeof treasure>, name: string, random: LootRandom) {
   const result = structuredClone(tables.maps.get(name) ?? []);
   // Roll the whole room on entry, including previously looted containers.
   for (const c of result) if (c.kind === "blue") c.loot = sample(tables.blue, c.loot.value, random);
@@ -101,17 +102,25 @@ export function looted(hero: Hero, c: Container) {
   return hero.flags.has(flag(c));
 }
 
-export type Delivery =
-  | { kind: "received"; item: number; count: number; recipient: number | "bag" }
-  | { kind: "refused"; reason: string };
-export type Receive = (hero: Hero, item: number) => Delivery[];
-export function collect(hero: Hero, c: Container, receive: Receive) {
+// AddItem checks held space in party order for consumables without the bag bit.
+export function receive(hero: Hero, items: Items, id: number) {
+  const item = items.get(id);
+  if (!item) throw Error("Unknown field item");
+  if (item.category === 8 && !(item.flags & (1 << 25))) {
+    for (const [index, member] of hero.order.entries())
+      if (!hero.party(index).npcKind && hero.held(index).some((slot) => slot <= 0))
+        return giveItem(hero, item, 1, member);
+  }
+  return giveItem(hero, item, 1);
+}
+
+export function collect(hero: Hero, c: Container, items: Items) {
   if (looted(hero, c)) return [{ kind: "searched" as const, id: c.id }];
   if (c.lock > keyLevel(hero)) return [{ kind: "locked" as const, id: c.id, level: c.lock }];
   const { type, value } = c.loot;
   const opened = { kind: "opened" as const, id: c.id, container: c.kind };
   let events: (
-    | Delivery
+    | ReturnType<typeof receive>[number]
     | { kind: "gold"; amount: number }
     | { kind: "ambush"; monster: number }
     | { kind: "empty" }
@@ -120,7 +129,7 @@ export function collect(hero: Hero, c: Container, receive: Receive) {
     const before = hero.gold;
     hero.gold = Math.min(9999999, hero.gold + value);
     events = [{ kind: "gold" as const, amount: hero.gold - before }];
-  } else if (type === 2) events = receive(hero, value);
+  } else if (type === 2) events = receive(hero, items, value);
   else if (type === 3) events = [{ kind: "ambush" as const, monster: value }];
   else events = [{ kind: "empty" as const }];
   hero.flags.set(flag(c));

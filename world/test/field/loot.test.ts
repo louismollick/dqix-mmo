@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { resumeSlot } from "../../../server/src/save.ts";
 import { collect, containers, looted, treasure } from "../../src/field/loot.ts";
-import { Hero, slotSize } from "../../src/hero.ts";
+import { Hero } from "../../src/hero.ts";
+import { itemCount, readItems } from "../../src/items.ts";
+import { importCard } from "../../src/save.ts";
 import { program, ready } from "../kit/reference.ts";
 
 const save = process.env.DQIX_BASE_SAVE;
@@ -37,9 +38,8 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
     const w = (p: number) => c.view.getInt32(p, true),
       u = (p: number) => c.view.getUint16(p, true);
     g._ZN13SafeAllocator11CreateTypeAEPvj(heap, heap + 0x20000, 0x50000);
-    const start = resumeSlot(card);
-    if (start === null) throw Error("Missing slot");
-    const slot = card.subarray(start, start + slotSize);
+    const slot = importCard(card).hero.seal(),
+      items = readItems(p.rom);
     for (const initial of [0, 1, 0xdeadbeef, 0xffffffff]) {
       const random = { seed: initial };
       c.view.setUint32(seed, initial, true);
@@ -78,25 +78,24 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
             const { ids, counts } = hero.importantBag;
             ids.fill(0);
             counts.fill(0);
-            const delivered: number[] = [];
-            const receive = (_: Hero, item: number) => {
-              delivered.push(item);
-              return [];
-            };
             if (row.lock) {
               const before = hero.seal();
-              expect(collect(hero, row, receive)[0]?.kind).toBe("locked");
+              expect(collect(hero, row, items)[0]?.kind).toBe("locked");
               expect(hero.seal()).toEqual(before);
               ids[0] = 0x5619 + row.lock;
               counts[0] = 1;
             }
-            expect(collect(hero, row, receive)[0]?.kind).toBe("opened");
+            const item = row.loot.type === 2 ? items.get(row.loot.value) : undefined;
+            const before = item ? itemCount(hero, item, true) : 0;
+            const events = collect(hero, row, items);
+            expect(events[0]?.kind).toBe("opened");
             const after = hero.seal(),
               copy = Hero.read(after);
             expect(looted(copy, row)).toBeTrue();
-            expect(collect(copy, row, receive)[0]?.kind).toBe("searched");
+            expect(collect(copy, row, items)[0]?.kind).toBe("searched");
             expect(copy.seal()).toEqual(after);
-            expect(delivered).toEqual(row.loot.type === 2 ? [row.loot.value] : []);
+            if (item)
+              expect(itemCount(copy, item, true)).toBe(before + Number(events[1]?.kind === "received"));
           }
           at = w(at + 20);
         }
