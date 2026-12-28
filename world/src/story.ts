@@ -169,6 +169,7 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
   ) {
     const male = (index: number) => !(required(hero.party(index).appearance[20]) & 1);
     const cursor = page(data.talk(npc), data.controls, at, male(0), male(hero.order.indexOf(0)), choice);
+    quest = cursor.quest ?? quest;
     if (cursor.prompt === "accept") {
       if (quest === null) throw Error("Offer without quest");
       effects.push({ type: "question", quest });

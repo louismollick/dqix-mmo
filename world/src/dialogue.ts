@@ -64,6 +64,7 @@ export function line(hero: Hero, file: DataView, context: FieldContext, key: num
 
 // Offsets stay relative to the source file. No localized string enters the scene record.
 type Control =
+  | "quest"
   | "page"
   | "close"
   | "time"
@@ -81,7 +82,14 @@ type Control =
   | "heroEndIf";
 export type Controls = Readonly<Record<string, Control>>;
 export type Prompt = "page" | "close" | "accept" | "yesNo" | "time";
-export type Cursor = { start: number; end: number; next: number; prompt: Prompt; ticks: number };
+export type Cursor = {
+  start: number;
+  end: number;
+  next: number;
+  prompt: Prompt;
+  ticks: number;
+  quest?: number;
+};
 export type Choice = "accept" | "decline" | "yes" | "no" | "continue";
 export function page(
   file: DataView,
@@ -105,6 +113,7 @@ export function page(
             ? "no"
             : null;
   let seeking = !!find;
+  let quest: number | undefined;
   while (file.getUint8(at)) {
     if (file.getUint8(at++) !== 60) continue;
     const end = at - 1;
@@ -124,7 +133,10 @@ export function page(
       }
       continue;
     }
-    if (tag === "male" || tag === "heroMale") {
+    if (!skip && tag === "quest") {
+      quest = Number(value);
+      if (!Number.isInteger(quest) || quest <= 0) throw Error("Invalid quest tag");
+    } else if (tag === "male" || tag === "heroMale") {
       if (skip || !(tag === "male" ? leaderMale : heroMale)) skip++;
     } else if (tag === "female" || tag === "heroFemale") {
       if (skip <= 1) skip = 1 - skip;
@@ -136,7 +148,7 @@ export function page(
     ) {
       const ticks = tag === "time" ? Number(value) : 0;
       if (!Number.isInteger(ticks) || ticks < 0) throw Error("Invalid dialogue wait");
-      return { start, end, next: at, prompt: tag, ticks };
+      return { start, end, next: at, prompt: tag, ticks, ...(quest === undefined ? {} : { quest }) };
     }
   }
   if (seeking) throw Error(`Missing dialogue branch ${branch}`);

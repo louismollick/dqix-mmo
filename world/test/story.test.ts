@@ -23,6 +23,66 @@ function input(name: string) {
 function controls(): StoryData["controls"] {
   return JSON.parse(read("controls.json").toString());
 }
+function advanceTime(hero: Hero, elapsed: number) {
+  hero.playTime += elapsed;
+  const records = new DataView(hero.records.buffer, hero.records.byteOffset);
+  const seconds =
+    records.getUint16(0xa4, true) * 3600 + records.getUint8(0xa6) * 60 + records.getUint8(0xa7) + elapsed;
+  records.setUint16(0xa4, Math.floor(seconds / 3600), true);
+  records.setUint8(0xa6, Math.floor(seconds / 60) % 60);
+  records.setUint8(0xa7, seconds % 60);
+}
+
+type Boot = {
+  name: string;
+  elapsed: number;
+  gatherUpdates: number;
+  solid: boolean;
+  radius: number;
+  npcRadius: number;
+  nearest: [number, number, number];
+};
+
+// Independent boot of the pre-conversation save gives elapsed field updates
+// and placement after floor collision. Apply that field work to the new Hero.
+// None of these short reloads reaches a respawn roll.
+function bootField(hero: Hero, boot: Boot) {
+  advanceTime(hero, boot.elapsed);
+  const slot = new DataView(hero.records.buffer);
+  for (let i = 0; i < boot.gatherUpdates; i++) {
+    const at = 0x3448 + i * 4,
+      word = slot.getUint32(at, true),
+      condition = (word >>> 29) & 3;
+    if (
+      !(word >>> 31) ||
+      (condition === 2 && !hero.flags.has(1944)) ||
+      (condition === 3 && !hero.flags.has(1942))
+    )
+      continue;
+    if (!(word & 511)) throw Error("Gathering roll outside reload trial");
+    let count = 0;
+    for (let bits = (word >>> 17) & 255; bits; bits &= bits - 1) count++;
+    if (count !== ((word >>> 9) & 15) || i >= 98) slot.setUint32(at, word - 1, true);
+  }
+  // CollideObjectWithNPC pushes the leader out of an overlapping circle.
+  // MoveFieldPartyMember discards adjustments of at most four units per axis.
+  const p = hero.position,
+    [x, y, z] = boot.nearest;
+  if (boot.solid && p && Math.abs(p.y - y) < 8192) {
+    const dx = p.x - x,
+      dz = p.z - z;
+    const distance = Math.max(boot.radius, Math.round(Math.hypot(dx, dz)));
+    const contact = boot.radius + boot.npcRadius;
+    if (distance < contact) {
+      const scale = Math.round((4096 * contact) / distance);
+      const nextX = x + Math.round((dx * scale) / 4096),
+        nextZ = z + Math.round((dz * scale) / 4096);
+      if (Math.abs(p.x - nextX) > 4 || Math.abs(p.z - nextZ) > 4)
+        hero.setPosition({ ...p, x: nextX, z: nextZ });
+    }
+  }
+  for (const [i, n] of boot.nearest.entries()) slot.setInt16(0x69f6 + i * 2, n >> 4, true);
+}
 type Step = ReturnType<typeof act>;
 function trace(steps: Step[]) {
   return steps.flatMap((step) => step.trace);
@@ -239,6 +299,7 @@ describe.skipIf(!dir)("story comparison", () => {
       npc: number;
       first: number;
       last: number;
+      timeOfDay: number;
       target: [number, number, number];
       choices: Choice[];
       trace: Step["trace"];
@@ -247,14 +308,19 @@ describe.skipIf(!dir)("story comparison", () => {
       items: data("items"),
       capacities: new Int16Array(Uint8Array.from(read("capacities.bin")).buffer),
     };
+    const boots: Boot[] = JSON.parse(read("reloads.json").toString());
     expect(routes.length).toBeGreaterThan(0);
-    for (const { name, npc, first, last, target, choices, trace: expected } of routes) {
+    for (const { name, npc, first, last, target, timeOfDay, choices, trace: expected } of routes) {
       const { before, hero } = input(`${name}-input`);
       const story = {
         rows: triggers(data(`${name}-rows`)),
         talk: () => data(`${name}-talk`),
         quests: data("orders"),
-        field: { npcPosition: target, profile: (before.readUInt32LE(slotSize + 0x6968) >>> 19) & 2047 },
+        field: {
+          timeOfDay,
+          npcPosition: target,
+          profile: (before.readUInt32LE(slotSize + 0x6968) >>> 19) & 2047,
+        },
         rewards,
         controls: controls(),
       };
@@ -286,13 +352,7 @@ describe.skipIf(!dir)("story comparison", () => {
       // integer part of the bus clock, before the next VBlank.
       const clock = (frame: number) => Math.floor(((frame - 1) * 560190) / 0x1ff6210);
       const elapsed = clock(last) - clock(first);
-      hero.playTime += elapsed;
-      const records = new DataView(hero.records.buffer, hero.records.byteOffset);
-      const seconds =
-        records.getUint16(0xa4, true) * 3600 + records.getUint8(0xa6) * 60 + records.getUint8(0xa7) + elapsed;
-      records.setUint16(0xa4, Math.floor(seconds / 3600), true);
-      records.setUint8(0xa6, Math.floor(seconds / 60) % 60);
-      records.setUint8(0xa7, seconds % 60);
+      advanceTime(hero, elapsed);
       const actual = Buffer.from(before);
       actual.set(hero.seal(), slotSize);
       const after = read(`${name}-output.sav`);
@@ -300,6 +360,19 @@ describe.skipIf(!dir)("story comparison", () => {
         name,
         diffs: Array.from(actual.keys())
           .filter((i) => actual[i] !== after[i])
+          .map((i) => (i - slotSize).toString(16)),
+      }).toEqual({ name, diffs: [] });
+      const loaded = Hero.read(hero.seal());
+      const boot = boots.find((b) => b.name === name);
+      if (!boot) throw Error(`Missing boot inputs for ${name}`);
+      act(loaded, story, { type: "field" }, { type: "reload" }, now);
+      bootField(loaded, boot);
+      actual.set(loaded.seal(), slotSize);
+      const cold = read(`${name}-reload.sav`);
+      expect({
+        name,
+        diffs: Array.from(actual.keys())
+          .filter((i) => actual[i] !== cold[i])
           .map((i) => (i - slotSize).toString(16)),
       }).toEqual({ name, diffs: [] });
     }
