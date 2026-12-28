@@ -32,7 +32,7 @@ type Route = {
   prior: number[];
   steps: {
     label: string;
-    action: Input;
+    action: Input | Input[];
     minute: number;
     elapsed: number;
     gather: number[];
@@ -40,8 +40,11 @@ type Route = {
   }[];
 };
 
-const dir = process.env.DQIX_JOINED_TRIAL;
-if (dir) {
+for (const [dir, minimum] of [
+  [process.env.DQIX_JOINED_TRIAL, 12],
+  [process.env.DQIX_REVIEW_TRIAL, 1],
+] as const) {
+  if (!dir) continue;
   const read = (name: string) => readFileSync(`${dir}/${name}`);
   const bytes = readFileSync(process.env.DQIX_ROM ?? "");
   const rom = new Rom((i, n) => bytes.subarray(i, i + n));
@@ -51,13 +54,14 @@ if (dir) {
   const controls = JSON.parse(read("controls.json").toString()),
     quests = view(read("orders.bin"));
   const routes: Route[] = JSON.parse(read("walks.json").toString());
-  if (routes.length < 10) throw Error("Missing quest routes");
+  if (routes.length < minimum) throw Error("Missing quest routes");
   for (const route of routes)
     test(`${route.name} from refusal to completion and cold reload`, () => {
       const { name, quest, npc, target } = route;
       const story: StoryData = {
         field: { timeOfDay: 0, npcPosition: target },
         items,
+        heroRules: rules,
         quests,
         controls,
         rows: triggers(view(read(`${name}-rows.bin`))),
@@ -78,7 +82,7 @@ if (dir) {
           throw Error("Unexpected gathering roll");
         },
       };
-      for (const { action, label, minute, elapsed, gather, trace } of route.steps) {
+      for (const { action: inputs, label, minute, elapsed, gather, trace } of route.steps) {
         const seen: typeof trace = [];
         function apply(a: Action): Scene {
           const result = act(hero, story, scene, a, { year: 2009, month: 1, day: 1, hour: 0, minute });
@@ -87,52 +91,54 @@ if (dir) {
           scene = JSON.parse(JSON.stringify(result.scene));
           return scene;
         }
-        switch (action.kind) {
-          case "reload": {
-            expect(hero.questStage(quest)).toBe(3);
-            hero = importCard(card).hero;
-            apply({ type: "reload" });
-            clock.index = 0;
-            clock.seconds = 60;
-            const map = required(list.maps.get(hero.map)),
-              point = hero.nearestNpcPosition;
-            const ground = terrain(rom, map, pieces(collision(rom, zone(rom, list, map)), 0));
-            if (point) hero.setNearestNpcHeight(placementHeight(ground, point));
-            break;
-          }
-          case "receive":
-            for (const id of action.items) expect(reward(hero, required(items.get(id)), 1)).toBe(1);
-            break;
-          case "equip":
-            expect(inventory(hero, rules, action)[0]?.kind).toBe("equipped");
-            break;
-          case "gesture": {
-            const event = apply({
-              type: "gesture",
-              sequence: [required(hero.tricks[action.slot])],
-              area: action.area,
-            });
-            if (event.type !== "event") throw Error("Gesture missed");
-            apply({ type: "finish", event: event.id });
-            break;
-          }
-          case "talk": {
-            const answers = action.answers.slice();
-            let s = apply({ type: "talk", npc });
-            for (let i = 0; i < 100 && s.type === "dialogue"; i++) {
-              const { prompt, ticks } = s.cursor;
-              s = apply(
-                prompt === "time"
-                  ? { type: "wait", ticks: Math.min(ticks, 60) }
-                  : {
-                      type: "reply",
-                      choice:
-                        prompt === "accept" || prompt === "yesNo" ? required(answers.shift()) : "continue",
-                    },
-              );
+        for (const action of Array.isArray(inputs) ? inputs : [inputs]) {
+          switch (action.kind) {
+            case "reload": {
+              expect(hero.questStage(quest)).toBe(3);
+              hero = importCard(card).hero;
+              apply({ type: "reload" });
+              clock.index = 0;
+              clock.seconds = 60;
+              const map = required(list.maps.get(hero.map)),
+                point = hero.nearestNpcPosition;
+              const ground = terrain(rom, map, pieces(collision(rom, zone(rom, list, map)), 0));
+              if (point) hero.setNearestNpcHeight(placementHeight(ground, point));
+              break;
             }
-            expect(answers).toHaveLength(0);
-            break;
+            case "receive":
+              for (const id of action.items) expect(reward(hero, required(items.get(id)), 1)).toBe(1);
+              break;
+            case "equip":
+              expect(inventory(hero, rules, action)[0]?.kind).toBe("equipped");
+              break;
+            case "gesture": {
+              const event = apply({
+                type: "gesture",
+                sequence: [required(hero.tricks[action.slot])],
+                area: action.area,
+              });
+              if (event.type !== "event") throw Error("Gesture missed");
+              apply({ type: "finish", event: event.id });
+              break;
+            }
+            case "talk": {
+              const answers = action.answers.slice();
+              let s = apply({ type: "talk", npc });
+              for (let i = 0; i < 100 && s.type === "dialogue"; i++) {
+                const { prompt, ticks } = s.cursor;
+                s = apply(
+                  prompt === "time"
+                    ? { type: "wait", ticks: Math.min(ticks, 60) }
+                    : {
+                        type: "reply",
+                        choice:
+                          prompt === "accept" || prompt === "yesNo" ? required(answers.shift()) : "continue",
+                      },
+                );
+              }
+              expect(answers).toHaveLength(0);
+              break;
+            }
           }
         }
         expect(scene.type).toBe("field");
