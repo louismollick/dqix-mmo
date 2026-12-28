@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { add, type Point, sub } from "@dqix/rom/contact";
 import { archive } from "../../src/field/archive.ts";
 import { doorPrompt, openDoor } from "../../src/field/doors.ts";
+import { ladder } from "../../src/field/ladder.ts";
 import { contains, type Exit, type Feature, mapList, rotate, zone } from "../../src/field/map.ts";
 import { furniture } from "../../src/field/prompts.ts";
 import { program, ready, state } from "../kit/reference.ts";
@@ -116,6 +117,8 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
       ResetInteractionPrompt_ov017_0219a674(prompt: number): void;
       func_ov017_021983e0(resources: number): void;
       func_ov017_021984f4(resources: number): void;
+      ResetLadderAction_02038508(action: number): void;
+      TryStartLadderClimb_ov017_021975e4(resources: number): void;
       UpdateDoorInteraction_ov017_02197a64(resources: number): void;
       IsInsideZoneFeature_02094b9c(feature: number, position: number): number;
       IsPointInRotatedBoundingBox_020321e0(
@@ -164,9 +167,56 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
         prompt = resources + 0x36b4;
       c.view.setInt32(0x20fb3f0 + 0x6c + 0x44, w(context + 0x44), true);
       const leader = g._ZN9GameState20GetUnknownGameObjectEv(state);
-      for (const kind of [5, 8]) {
+      for (const kind of [5, 8, 9]) {
         const offset = 0x3c + 4 * kind;
         c.view.setInt32(0x20fb3f0 + 0x6c + offset, w(context + offset), true);
+      }
+      for (const f of z.features) {
+        if (f.kind !== 9) continue;
+        const action = leader + 0x26c;
+        for (let yaw = 0; yaw < 25736; yaw += 1608) {
+          const pose = { ...f.center, yaw, target: yaw, moving: true, speed: 393 };
+          words(leader + 68, 3).set(xyz(pose));
+          words(leader + 84, 1)[0] = yaw;
+          c.view.setInt16(leader + 0xae, yaw, true);
+          c.memory[leader + 0xbe] = 1;
+          const state = { pushes: 0 };
+          c.view.setInt16(resources + 0x42ee, 0, true);
+          words(resources + 0x4438, 3).fill(0);
+          for (let j = 0; j < 3; j++) {
+            const start = ladder(z, pose, null, state);
+            g.TryStartLadderClimb_ov017_021975e4(resources);
+            expect([state.pushes, !!start], `${map} ${yaw}`).toEqual([
+              h(resources + 0x42ee),
+              !!c.memory[action],
+            ]);
+            if (start) {
+              expect([
+                +start.top,
+                start.facing,
+                start.down.yaw,
+                start.up.yaw,
+                ...xyz(start.bottom),
+                ...xyz(start.upper),
+                ...xyz(start.down),
+                ...xyz(start.up),
+                start.low,
+                start.high,
+              ]).toEqual([
+                c.view.getUint8(action + 3),
+                h(action + 6),
+                h(action + 8),
+                h(action + 10),
+                ...words(action + 12, 6),
+                ...words(action + 48, 6),
+                (w(action + 88) - w(context + 36)) / 116,
+                (w(action + 92) - w(context + 36)) / 116,
+              ]);
+              g.ResetLadderAction_02038508(action);
+              break;
+            }
+          }
+        }
       }
       for (const f of z.features) {
         if (f.kind !== 5 && f.kind !== 8) continue;
