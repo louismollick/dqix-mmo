@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { Rom, view } from "@dqix/rom/rom";
-import { terrain } from "@dqix/rom/walk";
+import { step, terrain } from "@dqix/rom/walk";
 import { addPlayTime } from "../src/clock.ts";
 import type { Choice } from "../src/dialogue.ts";
 import { collision, pieces } from "../src/field/collision.ts";
@@ -30,6 +30,7 @@ type Route = {
   npc: number;
   target: [number, number, number];
   prior: number[];
+  contactRadius?: number;
   steps: {
     label: string;
     action: Input | Input[];
@@ -43,7 +44,7 @@ type Route = {
 
 for (const [dir, minimum] of [
   [process.env.DQIX_JOINED_TRIAL, 12],
-  [process.env.DQIX_REVIEW_TRIAL, 2],
+  [process.env.DQIX_REVIEW_TRIAL, 12],
 ] as const) {
   if (!dir) continue;
   const read = (name: string) => readFileSync(`${dir}/${name}`);
@@ -56,6 +57,16 @@ for (const [dir, minimum] of [
     quests = view(read("orders.bin"));
   const routes: Route[] = JSON.parse(read("walks.json").toString());
   if (routes.length < minimum) throw Error("Missing quest routes");
+  if (dir === process.env.DQIX_REVIEW_TRIAL) {
+    const unedited = routes.filter((r) => r.name.startsWith("real"));
+    expect(new Set(unedited.map((r) => r.quest)).size).toBeGreaterThanOrEqual(10);
+    for (const route of unedited) {
+      expect(route.steps[0]?.label).toBe("decline");
+      expect(route.steps[1]?.label).toBe("accept");
+      expect(route.steps.at(-1)?.label).toBe("cold");
+      for (const step of route.steps) expect(step.effects).toBeDefined();
+    }
+  }
   for (const route of routes)
     test(`${route.name} from refusal to completion and cold reload`, () => {
       const { name, quest, npc, target } = route;
@@ -105,7 +116,18 @@ for (const [dir, minimum] of [
               const map = required(list.maps.get(hero.map)),
                 point = hero.nearestNpcPosition;
               const ground = terrain(rom, map, pieces(collision(rom, zone(rom, list, map)), 0));
-              if (point) hero.setNearestNpcHeight(placementHeight(ground, point));
+              if (point) {
+                const y = placementHeight(ground, point);
+                hero.setNearestNpcHeight(y);
+                // The quick save rounds the nearest NPC down to 1/16 units.
+                // A formerly touching pair can now overlap on the first update.
+                const p = hero.position;
+                if (p && route.contactRadius) {
+                  const pose = { ...p, yaw: p.facing, target: p.facing, moving: false, speed: 0 };
+                  const moved = step(pose, 0, ground, [{ ...point, y, radius: route.contactRadius }]);
+                  hero.setPosition({ ...moved, facing: moved.yaw });
+                }
+              }
               break;
             }
             case "receive":
