@@ -212,6 +212,31 @@ if (dir) {
         .sort(),
     ).toEqual([0, 1, 2, 3]);
   });
+  test("a joint replacement keeps the reused enemy slots through the next attack", () => {
+    let { b } = begin("fin2", {
+      lead: 107,
+      script: null,
+      surprise: 0,
+      groups: [{ monster: 107, count: 2 }],
+      seeds: { public: "5", battle: "9", field: 5 },
+    });
+    required(b.party.members[1]).joint = 0x20a;
+    for (const [i, m] of b.party.members.entries()) {
+      required(b.round.actors[i]).actionFlags |= 1 << 27;
+      b = choose(b, 0, { member: m.id, kind: "coup", id: m.coup, target: 192 });
+    }
+    const choice = joint(b, 0, 0x20a, 0);
+    const live = arena(lib, b.party, b.encounter);
+    restore(live, b.round);
+    live.turn(choice.choices);
+    b = JSON.parse(JSON.stringify(drain(resolve(lib, choice, p.attach))));
+    expect(b.round.enemyCount).toBeGreaterThan(2);
+    for (const { id } of b.party.members) b = choose(b, 0, { member: id, kind: "attack", target: 192 });
+    live.turn(b.choices);
+    const next = resolve(lib, b, p.attach);
+    expect(next.round).toEqual(snapshot(live, b.party.members.length));
+    expect(next.round.metalExperience).toBeGreaterThan(0);
+  });
   test("loss takes half the wallet and revives the fallen without victory services", () => {
     const { b, heroes } = begin("guard");
     const a = required(b.round.actors[0]);
