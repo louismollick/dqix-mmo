@@ -85,7 +85,7 @@ function narc(data: Uint8Array): Uint8Array[] {
 }
 
 /** GP1 stores the directory and files plain. GP2 packs the directory and optionally each file. */
-function gpc(data: Uint8Array, plain: boolean): Member[] {
+function gpc(data: Uint8Array, plain: boolean, names?: Map<number, number>): Member[] {
   const v = view(data);
   const count = v.getUint16(4, true) & 0xfff;
   const files = v.getUint16(10, true) * 4;
@@ -95,6 +95,7 @@ function gpc(data: Uint8Array, plain: boolean): Member[] {
   const isPlain = plain || (v.getUint32(16, true) & (1 << 28)) !== 0;
   const l = view(list);
   return Array.from({ length: count }, (_, i) => {
+    names?.set(l.getUint32(i * 12, true), i);
     const start = files + (l.getUint32(i * 12 + 4, true) & 0xffffff) * 4;
     const file = data.subarray(start, start + (l.getUint32(i * 12 + 8, true) & 0xffffff));
     return isPlain ? file : { start, open: () => unpack(file) ?? file };
@@ -190,4 +191,22 @@ function unpackRuns(data: Uint8Array, out: Uint8Array): Uint8Array {
     to += length;
   }
   return out;
+}
+
+/** GP2 directories are sorted by the CRC32 of the ASCII file name. */
+export function namedArchive(file: Uint8Array) {
+  const header = view(file);
+  if (header.getUint32(0, true) !== 0x32435047) throw Error("Expected GP2");
+  const names = new Map<number, number>();
+  const entries = gpc(file, false, names);
+  return (name: string) => {
+    let crc = -1;
+    for (let i = 0; i < name.length; i++) {
+      crc ^= name.charCodeAt(i);
+      for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+    }
+    const index = names.get(~crc >>> 0);
+    const entry = index === undefined ? undefined : entries[index];
+    return entry instanceof Uint8Array ? entry : entry?.open();
+  };
 }

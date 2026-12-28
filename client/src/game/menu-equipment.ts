@@ -1,4 +1,4 @@
-import type { Member, Menu, MenuAction, MenuLook, Slot } from "@dqix/wire/menu";
+import type { Member, Menu, MenuAction, Piece, Slot } from "@dqix/wire/menu";
 import type { Panel } from "../render/panel.ts";
 import type { Page, Point } from "./field-menu.ts";
 import { stepRow, wrap } from "./menu-choice.ts";
@@ -14,7 +14,7 @@ type Controls = {
   pop(): void;
   sound(offset: number): void;
   submit(action: MenuAction): void;
-  portrait(member: Member, piece: MenuLook["piece"]): void;
+  portrait(member: Member, piece: Piece): void;
   message(text: string): void;
   rotate(step: number): void;
   stopRepeat(): void;
@@ -52,7 +52,7 @@ export class Equipment {
     );
     p.background("data/ani/bg_eq.gp2", d.equipmentBackground);
     // Try on the highlighted piece here. The original waits for confirmation.
-    ui.portrait(m, stack && !choice?.refusal ? { slot, item: stack.item } : null);
+    ui.portrait(m, stack && choice && !choice.refusal ? { slot, item: stack.item } : null);
     if (ui.page === "slots") this.#start = 0;
     else if (index > 0) this.#start = Math.floor((index - 1) / 16) * 16;
     const start = Math.min(this.#start, (pages - 1) * 16);

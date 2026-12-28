@@ -8,7 +8,7 @@ import { cursor } from "@dqix/sound/cues";
 import { feed } from "@dqix/sound/feed";
 import { ArtReader } from "@dqix/wire/art";
 import type { BattleUpdate } from "@dqix/wire/battle";
-import type { LookReply, MenuUpdate } from "@dqix/wire/menu";
+import type { MenuUpdate } from "@dqix/wire/menu";
 import type {
   ActionReply,
   ClientMessage,
@@ -236,14 +236,7 @@ class Game {
     const font = fonts[0];
     if (!font) throw Error("Missing field font");
     const cue = (offset: number, battle = false) => this.#play(cursor(offset, battle));
-    this.#menu = new BrowserMenu(
-      rom,
-      font,
-      (action) => this.send(action),
-      cue,
-      (look) => this.send(look),
-      fonts[1],
-    );
+    this.#menu = new BrowserMenu(rom, font, (action) => this.send(action), cue, fonts[1]);
     this.#list = new ListCursor(this.#menu.buttons);
     this.#walk = new FieldWalk(rom, this.#menu.buttons);
     this.#battle = new BattleMenu(
@@ -286,7 +279,6 @@ class Game {
         | CreationScreen
         | ActionReply
         | MenuUpdate
-        | LookReply
         | BattleUpdate
         | { type: "restoring" } = JSON.parse(data);
       if (event.type === "restoring") {
@@ -295,10 +287,6 @@ class Game {
       }
       if (event.type === "battlePrompt") {
         this.#nextBattle = event;
-        return;
-      }
-      if (event.type === "look") {
-        this.#menu.look(event, this.#decoder);
         return;
       }
       if (event.type === "actionReply") {

@@ -1,19 +1,18 @@
 import type { Rom } from "@dqix/rom/rom";
 import type {
-  LookReply,
   Member,
   Menu,
   MenuAction,
-  MenuLook,
   MenuRequest,
   MenuState,
   MenuUpdate,
   NativeChoice,
+  Piece,
   Source,
 } from "@dqix/wire/menu";
 import type { ActionReply } from "@dqix/wire/messages";
 import type { NativeList } from "@dqix/wire/picture";
-import type { Decoder, DisplayGhost } from "@dqix/wire/stream";
+import type { DisplayGhost } from "@dqix/wire/stream";
 import type { PartyVitals } from "@dqix/wire/vitals";
 import { type FlatPicture, WIDTH } from "../render/flat.ts";
 import type { GameFont } from "../render/fonts.ts";
@@ -107,10 +106,9 @@ export class BrowserMenu {
     font: GameFont,
     private send: (m: MenuRequest) => void,
     private sound: (offset: number) => void,
-    sendLook: (look: MenuLook) => void = () => {},
     private speech: GameFont = font,
   ) {
-    this.looks = new MenuLooks(sendLook);
+    this.looks = new MenuLooks(rom);
     this.#main = new Panel(rom, font);
     this.#other = new Panel(rom, font);
     // Native list headers reuse the bag's Select button. Only its white
@@ -126,9 +124,6 @@ export class BrowserMenu {
     this.hasSelectPrompt = (list, p) =>
       (list.rows[0]?.[0] ?? WIDTH) < 16 &&
       mask.every(({ at, white }) => (((p.front[at] ?? 0) & 0xffffff) === 0x3e3e3e) === white);
-  }
-  look(reply: LookReply, decoder: Decoder) {
-    if (this.looks.receive(reply, decoder)) this.#render();
   }
   get active() {
     return this.#stack.length > 0;
@@ -372,7 +367,6 @@ export class BrowserMenu {
   #render() {
     this.canSort = false;
     this.actor = undefined;
-    this.looks.hide();
     this.dirty = true;
     this.picture = this.info = undefined;
     this.party = null;
@@ -962,9 +956,8 @@ export class BrowserMenu {
       }
     };
   }
-  #portrait(m: Member, d: MenuData, p: Panel, piece: MenuLook["piece"] = null) {
-    const revision = this.#state?.open && !this.#pending ? this.#state.revision : undefined;
-    this.actor = this.looks.show(m, piece, revision);
+  #portrait(m: Member, d: MenuData, p: Panel, piece: Piece = null) {
+    this.actor = this.looks.show(m, piece);
     if (this.actor) p.model(0, 0, 128, 165, 0x051122);
     const y = this.page === "detail" ? 172 : 158;
     p.window(3, y, 121, 18, 0x080808);

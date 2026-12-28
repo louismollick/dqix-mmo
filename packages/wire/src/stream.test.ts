@@ -4,14 +4,7 @@ import { ArtIndex, ArtReader } from "./art.ts";
 import { Reader, Writer } from "./bytes.ts";
 import { MODEL_CONFIG, validateDrawing } from "./commands.ts";
 import { PALETTES } from "./ghost.ts";
-import {
-  Decoder,
-  DRAWING_COUNT_OFFSET,
-  Encoder,
-  encodeLook,
-  type ModelDeltas,
-  type Shown,
-} from "./stream.ts";
+import { Decoder, DRAWING_COUNT_OFFSET, Encoder, type ModelDeltas, type Shown } from "./stream.ts";
 
 const blank = (): Shown => ({
   frame: 1,
@@ -101,7 +94,6 @@ test("only other Heroes borrow the local camera, even with the same model in the
     const update = decoder.decode(packet);
     expect(update.ghosts[0]?.drawing).toEqual(model(1, camera * 10));
     expect(update.guests[0]?.drawing).toEqual(actor.drawing);
-    expect(decoder.look(encodeLook(actor)).drawing).toEqual(actor.drawing);
     if (camera > 2) {
       // The shared Hero delta needs only the new position. If the
       // projection got through it would require all 37 config words.

@@ -1,3 +1,4 @@
+import type { Look } from "./appearance.ts";
 import type { MemberVitals } from "./vitals.ts";
 
 export const slots = ["weapon", "shield", "torso", "legs", "head", "arms", "feet", "accessory"] as const;
@@ -32,7 +33,7 @@ type Item = {
 };
 export type Member = MemberVitals & {
   selectable: boolean;
-  appearance: number;
+  appearance: Omit<Look, "worn">;
   colour: number;
   held: (Item & { index: number })[];
   total: Stats & Preview;
@@ -186,12 +187,4 @@ export type MenuState = {
 // On return from a native page, only presses after this input belong to the browser.
 export type MenuUpdate = { type: "menuState"; state: MenuState | null; afterInput?: number; items?: boolean };
 
-// A read, never a journal input. Null means the current outfit.
-export type MenuLook = {
-  type: "menuLook";
-  revision: string;
-  id: number;
-  member: number;
-  piece: { slot: Slot; item: number } | null;
-};
-export type LookReply = { type: "look"; id: number; model: string | null };
+export type Piece = { slot: Slot; item: number } | null;

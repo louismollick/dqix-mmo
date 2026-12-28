@@ -1,3 +1,7 @@
+import { lookOf, slots } from "./appearance.ts";
+
+export { slots } from "./appearance.ts";
+
 import { view as dataView } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
 import type {
@@ -6,7 +10,6 @@ import type {
   MenuAction,
   MenuRefusal,
   NativeChoice,
-  Slot,
   Source,
   Use,
 } from "@dqix/wire/menu";
@@ -41,18 +44,6 @@ function stacks(view: DataView, ids: number, counts: number, capacity: number) {
   }
   return entries;
 }
-
-// Appearance offsets by slot. Category order comes from the wire menu.
-export const slots: Record<Slot, number> = {
-  weapon: 7,
-  shield: 8,
-  torso: 0,
-  legs: 1,
-  head: 6,
-  arms: 4,
-  feet: 5,
-  accessory: 9,
-};
 
 function restriction(mask: number) {
   if (mask & 0x100) return "heroOnly";
@@ -136,7 +127,7 @@ function snapshot(c: Console): Menu | null {
       ...attributes(c, at, member.vocation, held, list),
       selectable,
       colour: half(0x02109dcc + 32 * (view.getUint8(at + 0x56a) & 15) + 30),
-      appearance: Bun.hash.crc32(memory.subarray(at + 0x488, at + 0x4a4)),
+      appearance: lookOf(c, at),
       held,
       total: {
         strength: stat(0),

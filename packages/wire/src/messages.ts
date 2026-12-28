@@ -1,6 +1,6 @@
 import type { SoundMessage } from "@dqix/sound/messages";
 import type { BattleMove, BattleRequest } from "./battle.ts";
-import type { MenuLook, MenuRefusal, MenuRequest, MenuState } from "./menu.ts";
+import type { MenuRefusal, MenuRequest, MenuState } from "./menu.ts";
 import type { SocialAction } from "./social.ts";
 import type { Binding } from "./textures.ts";
 
@@ -17,7 +17,6 @@ export type ClientMessage =
   | SocialAction
   | CreateHero
   | MenuAnswer
-  | MenuLook
   | MenuRequest
   | BattleRequest
   | { type: "menus" }

@@ -1,13 +1,13 @@
-import type { LookReply, Member, MenuLook } from "@dqix/wire/menu";
-import type { Decoder, DisplayGhost } from "@dqix/wire/stream";
+import type { Rom } from "@dqix/rom/rom";
+import type { Look } from "@dqix/wire/appearance";
+import type { Member, Piece } from "@dqix/wire/menu";
+import type { DisplayGhost } from "@dqix/wire/stream";
+import { Appearances } from "./appearance.ts";
+import { portrait } from "./portrait.ts";
 
-// A look is valid across navigation and repeat opens until the actual
-// outfit changes. Only a reply to the currently selected piece can show.
 export class MenuLooks {
   #cache = new Map<string, DisplayGhost>();
-  #next = 0;
-  #pending: { id: number; key: string; revision: string } | undefined;
-  #selected = "";
+  #appearances: Appearances | undefined;
   #member: number | undefined;
   angle = 0;
   #target = 0;
@@ -24,32 +24,21 @@ export class MenuLooks {
     this.angle += Math.max(-distance, Math.min(distance, this.#target - this.angle));
     return true;
   }
-  constructor(private send: (request: MenuLook) => void) {}
-
-  show(m: Member, piece: MenuLook["piece"], revision?: string) {
+  constructor(private rom: Rom) {}
+  show(m: Member, piece: Piece) {
     if (m.id !== this.#member) this.angle = this.#target = 0;
     this.#member = m.id;
-    const current = `${m.id}/${m.appearance}`;
-    const key = piece ? `${current}/${piece.item}` : current;
-    this.#selected = key;
-    const model = this.#cache.get(key);
-    if (!model && revision && (this.#pending?.key !== key || this.#pending.revision !== revision)) {
-      const id = ++this.#next;
-      this.#pending = { id, key, revision };
-      this.send({ type: "menuLook", id, revision, member: m.id, piece });
-    }
-    return model ?? this.#cache.get(current);
-  }
-  hide() {
-    this.#selected = "";
-  }
-  receive({ id, model }: LookReply, decoder: Decoder) {
-    if (this.#pending?.id !== id) return false;
-    const { key } = this.#pending;
-    this.#pending = undefined;
-    if (!model || key !== this.#selected) return false;
-    if (this.#cache.size >= 48) this.#cache.delete(this.#cache.keys().next().value ?? "");
-    this.#cache.set(key, decoder.look(Uint8Array.from(atob(model), (ch) => ch.charCodeAt(0))));
-    return true;
+    const worn: Look["worn"] = {};
+    for (const { slot, item } of m.equipment) if (item !== null && slot !== "accessory") worn[slot] = item;
+    if (piece) worn[piece.slot] = piece.item;
+    const look = { ...m.appearance, worn };
+    const key = JSON.stringify(look);
+    const cached = this.#cache.get(key);
+    if (cached) return cached;
+    this.#appearances ??= new Appearances(this.rom);
+    const drawing = portrait(this.#appearances.resolve(look));
+    if (this.#cache.size >= 32) this.#cache.delete(this.#cache.keys().next().value ?? "");
+    this.#cache.set(key, drawing);
+    return drawing;
   }
 }

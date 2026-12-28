@@ -3,9 +3,10 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ArtReader } from "@dqix/wire/art";
-import type { LookReply, MenuLook, MenuRequest, MenuState, MenuUpdate } from "@dqix/wire/menu";
+import type { MenuRequest, MenuState, MenuUpdate } from "@dqix/wire/menu";
 import type { ActionReply } from "@dqix/wire/messages";
 import { Decoder } from "@dqix/wire/stream";
+import { MenuLooks } from "../../client/src/game/menu-look.ts";
 import { Accounts, openDatabase } from "../src/accounts.ts";
 import { Receipts } from "../src/actions.ts";
 import { BUTTONS, loadProgram } from "../src/console.ts";
@@ -16,7 +17,6 @@ import { readList } from "../src/lists.ts";
 import { start } from "../src/main.ts";
 import { mayOpen, readMenu } from "../src/menu.ts";
 import { MenuChannel } from "../src/menu-channel.ts";
-import { Outfits } from "../src/outfits.ts";
 
 import { receiveAction } from "../src/player.ts";
 
@@ -144,39 +144,17 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       for (let i = 0; i < 60 && !game.console.fieldMenu?.ready; i++) tab.tick();
       for (let i = 0; i < 20; i++) tab.tick();
       expectHiddenList(game);
-      const outfits = new Outfits();
+      const outfits = new MenuLooks(program.rom);
       const state = tab.state();
       const beforeLook = game.console.state();
-      const look = {
-        type: "menuLook" as const,
-        id: 1,
-        revision: state.revision,
-        member: owner.id,
-        piece: null,
-      };
-      const models = new Set<string>();
-      for (const member of state.menu.members) {
-        const data = await outfits.request(game, state, { ...look, member: member.id }, () => true);
-        if (!data) throw Error("No portrait");
-        models.add(data);
-      }
+      const models = new Set(state.menu.members.map((member) => outfits.show(member, null)));
       expect(models.size).toBe(state.menu.members.length);
-      expect(await outfits.request(game, state, look, () => false)).toBeUndefined();
-      expect(
-        outfits.request(game, state, { ...look, piece: { slot: "shield", item: -1 } }, () => true),
-      ).toBeUndefined();
       for (const slot of ["weapon", "shield"] as const) {
         const stack = state.menu.wardrobe
           .find((w) => w.slot === slot)
           ?.stacks.find((s) => s.choices.some((c) => c.member === owner.id && !c.refusal));
         if (!stack) throw Error("Missing alternative");
-        const model = await outfits.request(
-          game,
-          state,
-          { ...look, piece: { slot, item: stack.item } },
-          () => true,
-        );
-        if (!model) throw Error("No preview");
+        const model = outfits.show(owner, { slot, item: stack.item });
         expect(models.has(model)).toBeFalse();
       }
       expect(Buffer.compare(beforeLook, game.console.state())).toBe(0);
@@ -294,19 +272,17 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
         socket.onclose = (e) => resolve(e.code);
       });
       const events: (ActionReply | MenuUpdate)[] = [];
-      const looks: LookReply[] = [];
       const decoder = new Decoder(new ArtReader(program.rom));
       const first = new Promise<ReturnType<Decoder["decode"]>>((resolve, reject) => {
         socket.onerror = () => reject(Error("socket error"));
         socket.onmessage = ({ data }) => {
           if (typeof data === "string") {
-            const message: LookReply | ActionReply | MenuUpdate = JSON.parse(data);
-            if (message.type === "look") looks.push(message);
-            else events.push(message);
+            const message: ActionReply | MenuUpdate = JSON.parse(data);
+            events.push(message);
           } else resolve(decoder.decode(new Uint8Array(data)));
         };
       });
-      return { socket, first, closed, events, looks };
+      return { socket, first, closed, events };
     }
     try {
       const first = tab();
@@ -320,20 +296,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       const opened = first.events.at(-1)?.state;
       const member = opened?.menu.members[0];
       if (!opened?.open || !member) throw Error("Missing open menu");
-      for (let id = 1; id <= 24; id++) {
-        const look: MenuLook = {
-          type: "menuLook",
-          id,
-          revision: opened.revision,
-          member: member.id,
-          piece: null,
-        };
-        first.socket.send(JSON.stringify(look));
-      }
-      for (let i = 0; i < 300 && first.looks.at(-1)?.id !== 24; i++) await Bun.sleep(10);
-      expect(first.looks.at(-1)?.id).toBe(24);
-      expect(first.looks.at(-1)?.model).toBeTruthy();
-      expect(first.looks.length).toBeLessThanOrEqual(2);
+      expect(new MenuLooks(program.rom).show(member, null).models.size).toBeGreaterThan(0);
       const second = tab();
       expect(await first.closed).toBe(4002);
       const picture = await second.first;
