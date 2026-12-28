@@ -202,9 +202,10 @@ export function settle(rules: Rules, b: Battle, heroes: readonly Hero[], run: Qu
       for (let skill = 0; skill < 287; skill++) member.skills.set(skill, learned.has(skill));
       member.setStat("hp", a.hp);
       member.setStat("mp", a.mp);
-      member.status.bytes[0] = (m.status & ~7) | (a.status & 3) | (a.status & 2 && m.status & 4 ? 4 : 0);
+      member.status.bytes[0] = (m.status & ~7) | (a.status & 7);
       if (defeat && a.status & 1) {
-        member.status.set(0, false);
+        // RevivePartyMember clears all conditions except a curse.
+        member.status.bytes[0] = a.status & 4;
         member.setStat("hp", a.maxHp);
         member.setStat("mp", a.maxMp);
       }
@@ -246,7 +247,10 @@ export function settle(rules: Rules, b: Battle, heroes: readonly Hero[], run: Qu
       }
       events.push(...quest);
     }
-    return { hero, events, gold: hero.gold - source.gold };
+    // Give the field its destination without changing the saved church or reusing quick-save coordinates.
+    const override = b.encounter.script !== null && b.encounter.defeatMap;
+    const returnMap = defeat ? override || hero.returnMap : null;
+    return { hero, events, gold: hero.gold - source.gold, returnMap };
   });
   return { result: b.result, participants, ...treasure };
 }
