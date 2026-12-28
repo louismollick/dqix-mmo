@@ -1,0 +1,298 @@
+// Offsets are slot-relative (WriteSaveData_020a9eb8). The server runs little endian.
+// Keep even the unused bytes. A slot may be one half of a card with two valid returns.
+export const slotSize = 0x8000;
+const seals = [
+  [16, 20, 36],
+  [36, 40, 132],
+  [132, 136, 28644],
+] as const;
+
+export class Bits {
+  constructor(readonly bytes: Uint8Array) {}
+  has(index: number) {
+    if (!Number.isInteger(index) || index < 0 || index >= this.bytes.length * 8) throw new RangeError("bit");
+    return !!((this.bytes[index >> 3] ?? 0) & (1 << (index & 7)));
+  }
+  set(index: number, on = true) {
+    if (this.has(index) !== on) this.bytes[index >> 3] = (this.bytes[index >> 3] ?? 0) ^ (1 << (index & 7));
+  }
+}
+
+// BuildPattyMember_020830cc packs three ten-bit fields per word.
+const stats = {
+  strength: 0,
+  agility: 1,
+  resilience: 2,
+  deftness: 3,
+  charm: 4,
+  magicalMending: 5,
+  magicalMight: 6,
+  hp: 7,
+  mp: 8,
+  maxHp: 9,
+  maxMp: 10,
+  attack: 11,
+  defense: 12,
+};
+type Stat = keyof typeof stats;
+function packed(word: number, shift: number, mask: number, value: number) {
+  if (!Number.isInteger(value) || value < 0 || value > mask) throw new RangeError("packed value");
+  return (word & ~(mask << shift)) | (value << shift);
+}
+
+export class Member {
+  private readonly view: DataView;
+  constructor(bytes: Uint8Array) {
+    this.view = new DataView(bytes.buffer, bytes.byteOffset, 0x23c);
+  }
+  private bytes(at: number, length: number) {
+    return new Uint8Array(this.view.buffer, this.view.byteOffset + at, length);
+  }
+  get levels() {
+    return this.bytes(2, 13);
+  }
+  get revocations() {
+    return this.bytes(15, 13);
+  }
+  get xp() {
+    return new Uint32Array(this.view.buffer, this.view.byteOffset + 0x1c, 13);
+  }
+  get vocation() {
+    return this.view.getUint32(0x50, true);
+  }
+  set vocation(value: number) {
+    this.view.setUint32(0x50, value, true);
+  }
+  get takenVocations() {
+    return new Bits(this.bytes(0x54, 2));
+  }
+  get seedBonuses() {
+    return this.bytes(0x58, 13 * 12);
+  }
+  get remainingSkillPoints() {
+    return this.view.getUint16(0xf4, true);
+  }
+  set remainingSkillPoints(value: number) {
+    this.view.setUint16(0xf4, value, true);
+  }
+  get skillPoints() {
+    return this.bytes(0xf6, 27);
+  }
+  get spells() {
+    return new Bits(this.bytes(0x111, 9));
+  }
+  get skills() {
+    return new Bits(this.bytes(0x11a, 36));
+  }
+  get status() {
+    return new Bits(this.bytes(0x13e, 1));
+  }
+  get tactic() {
+    return this.view.getUint8(0x13f) >>> 3;
+  }
+  set tactic(value: number) {
+    this.view.setUint8(0x13f, packed(this.view.getUint8(0x13f), 3, 31, value));
+  }
+  get nameGlyphs() {
+    return this.bytes(0x140, 12);
+  }
+  stat(key: Stat) {
+    const i = stats[key];
+    return (this.view.getUint32(0x14c + 4 * Math.floor(i / 3), true) >>> (10 * (i % 3))) & 1023;
+  }
+  setStat(key: Stat, value: number) {
+    const i = stats[key],
+      at = 0x14c + 4 * Math.floor(i / 3);
+    this.view.setUint32(at, packed(this.view.getUint32(at, true), 10 * (i % 3), 1023, value), true);
+  }
+  get equipment() {
+    return new Int16Array(this.view.buffer, this.view.byteOffset + 0x160, 8);
+  }
+  get vocationEquipment() {
+    return new Int16Array(this.view.buffer, this.view.byteOffset + 0x17c, 96);
+  }
+}
+
+export class Hero {
+  private readonly view: DataView;
+  private constructor(private readonly slot: Uint8Array) {
+    this.view = new DataView(slot.buffer, slot.byteOffset, slot.length);
+  }
+
+  static read(bytes: Uint8Array) {
+    if (bytes.length !== slotSize || bytes[21] !== 1) throw new Error("Missing save slot");
+    const hero = new Hero(new Uint8Array(bytes));
+    for (const [at, start, end] of seals) {
+      if (hero.view.getUint32(at, true) !== Bun.hash.crc32(bytes.subarray(start, end)))
+        throw new Error("Broken seal");
+    }
+    const order = hero.order;
+    if (
+      !order.length ||
+      order.length > 4 ||
+      hero.standbyCount + order.length > 13 ||
+      order.some((id) => id >= 4) ||
+      new Set(order).size !== order.length
+    )
+      throw new Error("Invalid roster");
+    return hero;
+  }
+  seal() {
+    const out = this.slot.slice(),
+      view = new DataView(out.buffer);
+    for (const [at, start, end] of seals) view.setUint32(at, Bun.hash.crc32(out.subarray(start, end)), true);
+    return out;
+  }
+
+  get standbyCount() {
+    return this.view.getUint8(7572);
+  }
+  get order() {
+    return this.slot.subarray(7573, 7573 + this.view.getUint8(7577));
+  }
+  private member(index: number, count: number, start: number) {
+    if (!Number.isInteger(index) || index < 0 || index >= count) throw new RangeError("member");
+    return new Member(this.slot.subarray(136 + 572 * (start + index)));
+  }
+  standby(index: number) {
+    return this.member(index, this.standbyCount, 0);
+  }
+  // Saved in party order. The order entry is the member's ID, not its record index.
+  party(index: number) {
+    return this.member(index, this.order.length, this.standbyCount);
+  }
+  held(index: number) {
+    if (!Number.isInteger(index) || index < 0 || index >= this.order.length)
+      throw new RangeError("party index");
+    return new Int16Array(this.slot.buffer, 7578 + 18 * index, 8);
+  }
+  private inventory(ids: number, counts: number, size: number) {
+    return {
+      ids: new Int16Array(this.slot.buffer, ids, size),
+      counts: this.slot.subarray(counts, counts + size),
+    };
+  }
+  get bag() {
+    return this.inventory(0x1df0, 0x1f20, 152);
+  }
+  get equipmentBag() {
+    return this.inventory(0x1fb8, 0x2798, 1008);
+  }
+  get importantBag() {
+    return this.inventory(0x2b9c, 0x2c58, 94);
+  }
+  get gold() {
+    return this.view.getUint32(0x2cb8, true);
+  }
+  set gold(value: number) {
+    this.view.setUint32(0x2cb8, value, true);
+  }
+  get bank() {
+    return this.view.getUint32(0x2cbc, true);
+  }
+  set bank(value: number) {
+    this.view.setUint32(0x2cbc, value, true);
+  }
+  get story() {
+    return {
+      chapter: this.view.getInt32(0x2d30, true),
+      step: this.view.getInt32(0x2d34, true),
+      subStep: this.view.getInt32(0x2d38, true),
+      progress: this.view.getInt32(0x2d3c, true),
+    };
+  }
+  set story(place: { chapter: number; step: number; subStep: number; progress: number }) {
+    new Int32Array(this.slot.buffer, 0x2d30, 4).set([
+      place.chapter,
+      place.step,
+      place.subStep,
+      place.progress,
+    ]);
+  }
+  get variables() {
+    return new Uint16Array(this.slot.buffer, 0x2d40, 70);
+  }
+  get flags() {
+    return new Bits(this.slot.subarray(0x2dcc, 0x3000));
+  }
+  get acceptedQuests() {
+    return new Bits(this.slot.subarray(0x2d10, 0x2d2a));
+  }
+  get questState() {
+    return this.slot.subarray(0x3074, 0x3114);
+  }
+  get questRecords() {
+    return new Uint32Array(this.slot.buffer, 0x3114, 204);
+  }
+  questStage(id: number) {
+    if (!Number.isInteger(id) || id < 0 || id >= 204) throw new RangeError("quest");
+    return (this.view.getUint8(0x300c + (id >> 1)) >>> ((id & 1) * 4)) & 3;
+  }
+  setQuestStage(id: number, stage: number) {
+    this.questStage(id);
+    const at = 0x300c + (id >> 1);
+    this.view.setUint8(at, packed(this.view.getUint8(at), (id & 1) * 4, 3, stage));
+  }
+  get monsters() {
+    return this.slot.subarray(0x35d8, 0x3aa8);
+  }
+  get alchemy() {
+    return this.slot.subarray(0x3aa8, 0x3e5c);
+  }
+  get records() {
+    return this.slot.subarray(0x3e5c, 0x3f48);
+  }
+  get itemCount() {
+    return (this.view.getUint32(0x3eac, true) >>> 9) & 511;
+  }
+  set itemCount(value: number) {
+    this.view.setUint32(0x3eac, packed(this.view.getUint32(0x3eac, true), 9, 511, value), true);
+  }
+  get dayTimer() {
+    return this.view.getFloat32(32, true);
+  }
+  set dayTimer(value: number) {
+    this.view.setFloat32(32, value, true);
+  }
+  get playTime() {
+    return (
+      this.view.getUint16(16024, true) * 3600 + this.view.getUint8(16026) * 60 + this.view.getUint8(16027)
+    );
+  }
+  set playTime(seconds: number) {
+    if (!Number.isInteger(seconds) || seconds < 0 || seconds >= 65536 * 3600) throw new RangeError("seconds");
+    this.view.setUint16(16024, Math.floor(seconds / 3600), true);
+    this.view.setUint8(16026, Math.floor(seconds / 60) % 60);
+    this.view.setUint8(16027, seconds % 60);
+  }
+  get quick() {
+    return this.slot[20] === 1;
+  }
+  get returnMap() {
+    return this.view.getUint16(11476, true);
+  }
+  set returnMap(value: number) {
+    this.view.setUint16(11476, value, true);
+  }
+  get map() {
+    return this.quick ? this.view.getUint16(27104, true) : this.returnMap;
+  }
+  set map(value: number) {
+    if (this.quick) this.view.setUint16(27104, value, true);
+    else this.returnMap = value;
+  }
+  get position() {
+    if (!this.quick) return null;
+    return {
+      facing: this.view.getInt16(27106, true),
+      x: this.view.getInt32(27108, true),
+      y: this.view.getInt32(27112, true),
+      z: this.view.getInt32(27116, true),
+    };
+  }
+  setPosition({ facing, x, y, z }: { facing: number; x: number; y: number; z: number }) {
+    if (!this.quick) throw new Error("No saved position in an adventure log");
+    this.view.setInt16(27106, facing, true);
+    new Int32Array(this.slot.buffer, 27108, 3).set([x, y, z]);
+  }
+}
