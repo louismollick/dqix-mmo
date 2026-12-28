@@ -160,6 +160,11 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       expect(() => stream.receive({ ...patch, previous: crypto.randomUUID() })).toThrow();
       expect(() => stream.receive({ ...patch, changes: { bag: [-1] } })).toThrow();
       expect(() => stream.receive({ ...patch, changes: { gold: NaN } })).toThrow();
+      const members = initial.menu.members.map((m) => ({
+        ...m,
+        appearance: { ...m.appearance, hair: 1.5 },
+      }));
+      expect(() => stream.receive({ ...patch, changes: { members } })).toThrow();
       expect(stream.receive(patch).state?.menu).toEqual(JSON.parse(JSON.stringify(initial.menu)));
       expect(
         stream.receive({ type: "menuOffer", sequence: 3, previous: patch.revision, revision: null }).state,
