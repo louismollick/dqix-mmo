@@ -7,6 +7,8 @@ import { dictionary, name, textureSet } from "@dqix/wire/model/materials";
 import { model } from "@dqix/wire/model/model";
 import type { Textures } from "@dqix/wire/textures";
 
+import { commands } from "./bcfg.ts";
+
 const digits = (value: number, length: number) => String(value).padStart(length, "0");
 
 // Only the visual fields of the same item directory used for menu icons.
@@ -75,6 +77,7 @@ export function bindMaterials(
           const offset = set.palettes.get(key);
           if (offset === undefined && shared) continue;
           if (offset === undefined) throw Error("Missing outfit palette");
+          d.setUint8(q + 3, 1);
           d.setUint16(
             m + 28,
             ((paletteBase >> 3) + (offset & 65535)) >>> (formatOf(d.getUint32(m + 20, true)) === 2 ? 0 : 1),
@@ -84,6 +87,7 @@ export function bindMaterials(
           const image = set.images.get(key);
           if (!image && shared) continue;
           if (!image) throw Error("Missing outfit texture");
+          d.setUint8(q + 3, 1);
           d.setUint32(
             m + 20,
             (image.params + (imageBase >> 3)) | (d.getUint32(m + 20, true) & 0xc00f0000),
@@ -187,6 +191,15 @@ export class Appearances {
       const entry = firstEntry(file);
       const bytes = entry.slice(0, view(entry).getUint32(0, true));
       bindMaterials(bytes, tex, imageBase, paletteBase);
+      if (this.#motions) {
+        // Field outfits have this material flag cleared after binding.
+        const data = view(bytes),
+          at = data.getUint32(8, true);
+        dictionary(data, at + 4, (q) => {
+          const flags = at + data.getUint32(q, true) + 30;
+          data.setUint16(flags, data.getUint16(flags, true) & ~0x40, true);
+        });
+      }
       const ramp = (start: number, size: number, index: number) =>
         this.#colours.subarray(start + size * index, start + size * (index + 1));
       if (kind === "f") {
@@ -231,12 +244,16 @@ export class Appearances {
     if (!torso) throw Error("Missing body");
     const variant = digits(weapon?.motion ?? 0, 2);
     const genderCode = gender ? "w" : "m";
+    const field =
+      this.#motions && typeof action === "string"
+        ? fieldMotion(this.#motions, genderCode, variant, action)
+        : undefined;
     const motion = this.#motions
       ? typeof action === "number"
         ? unfold(this.#rom.file(`data/chara/sg${digits(action, 2)}${genderCode}.chr`))
             .flatMap((entry) => entry())
             .find((bytes) => view(bytes).getUint32(0, true) === 0x30414342)
-        : fieldMotion(this.#motions, genderCode, variant, action)
+        : field?.bytes
       : this.#archive(`md${digits(body.motion, 2)}${variant}${genderCode}.nsbca`);
     if (!motion) throw Error("Missing outfit motion");
     const cut = hairCut(helmet?.number, look);
@@ -257,6 +274,7 @@ export class Appearances {
       textures,
       slots: attachments(torso),
       motion: firstEntry(motion),
+      rate: field?.rate,
       category: weapon?.category,
       paired: weapon?.paired,
       width: Math.round((look.width * look.height) / 4096),
@@ -278,13 +296,21 @@ function fieldMotion(
   const variant = pack === "ne" ? "m" : gender;
   const file = archive(`${variant}p02${weapon}${pack}.chr`) ?? archive(`${variant}p0200${pack}.chr`);
   if (!file) return;
+  let rate: number | undefined, clip: Uint8Array | undefined;
   for (const entry of unfold(file)) {
     const bytes = entry()[0];
     if (!bytes) continue;
     const d = view(bytes);
-    if (d.getUint32(0, true) !== 0x30414342) continue;
+    if (d.getUint32(0, true) !== 0x30414342) {
+      if (bytes.length > 18 && d.getUint16(16, true) === 100)
+        commands(bytes, (op, arg, text) => {
+          if (op === 102 && text(0) === action) rate = Math.trunc(4096 * arg(3));
+        });
+      continue;
+    }
     const dict = d.getUint32(16, true) + 8;
     const table = dict + d.getUint16(dict + 6, true);
-    if (name(d, table + d.getUint16(table + 2, true)).replace(/\0+$/, "") === action) return bytes;
+    if (name(d, table + d.getUint16(table + 2, true)).replace(/\0+$/, "") === action) clip = bytes;
   }
+  if (clip) return { bytes: clip, rate };
 }

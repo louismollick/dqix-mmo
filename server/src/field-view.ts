@@ -76,7 +76,7 @@ function partyActor(c: Console, tick: number, id: number, slot: number, n: numbe
       kind: gesture >= 0 ? "gesture" : kind,
       ...(gesture >= 0 && { gesture }),
       ...(phase && { phase }),
-      rate,
+      ...(gesture >= 0 && { rate }),
       start: step > 0 ? tick - w(p + 28) / step : tick,
       speed: h(p + 178),
     },
@@ -89,6 +89,7 @@ export function readField(
   c: Console,
   tick: number,
   accepted: number,
+  previous?: Field,
   visitSeats?: ReadonlySet<number>,
 ): Field | undefined {
   const { view, memory } = c;
@@ -122,6 +123,17 @@ export function readField(
     if (n >= 4) continue;
     const actor = partyActor(c, tick, id, slot, n);
     if (actor) {
+      // A late join needs the original activity origin once. Keep it across
+      // blend holds and animation loops, until the action itself changes.
+      if (previous?.place.id === id && previous.tick + 1 === tick) {
+        const last = previous.actors.find((a) => a.id === actor.id)?.activity;
+        const current = actor.activity;
+        if (last)
+          current.start =
+            last.kind === current.kind && last.phase === current.phase && last.gesture === current.gesture
+              ? last.start
+              : tick;
+      }
       if (n !== slot && visitSeats?.has(n) && "look" in actor.body)
         actor.body = { kind: "guest", look: actor.body.look };
       actors.push(actor);

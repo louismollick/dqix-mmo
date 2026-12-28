@@ -92,6 +92,73 @@ function outfitAction({ kind, phase, gesture }: FieldActor["activity"]) {
   return "stand";
 }
 
+type Pose = { motion: Uint8Array; time: number };
+type Transition = Pose & { weight: number };
+type Action = Pose & {
+  tick: number;
+  start: number;
+  rate: number;
+  action: string | number;
+  blend: Transition | undefined;
+  delay: number;
+};
+
+// Object3D::AdvanceAnimations_v1 holds the source pose for the entire
+// transition. Each step truncates the change, not the remaining weight.
+function blendWeight(age: number) {
+  let weight = Q,
+    remaining = 200;
+  for (let i = 0; i < age; i++) {
+    const dt = 33;
+    if (remaining < dt) return 0;
+    const rate = Math.fround(weight / Q / remaining);
+    weight -= Math.trunc(Q * Math.fround(dt * rate));
+    remaining -= dt;
+  }
+  return weight;
+}
+
+function motionTime(motion: Uint8Array, age: number, rate: number) {
+  const period = (view(motion).getUint16(4, true) - 1) * Q;
+  return period > 0 ? Math.round(Math.max(0, age) * mul(7951, rate)) % period : 0;
+}
+
+function poseFor(a: FieldActor, rig: Rig, tick: number, last?: Action): Action {
+  const { start } = a.activity,
+    action = outfitAction(a.activity);
+  const age = tick - start;
+  let delay = 0,
+    blend: Transition | undefined;
+  if (last && last.tick >= tick - 1 && last.tick <= tick) {
+    if (last.start === start && last.action === action) {
+      delay = last.delay;
+      blend = last.blend;
+    } else if (
+      last.tick === tick - 1 &&
+      start === tick &&
+      !last.blend &&
+      (action === "run" || action === "stand" || action === "walk") &&
+      (last.action === "run" || last.action === "stand" || last.action === "walk")
+    ) {
+      blend = {
+        motion: last.motion,
+        time: motionTime(last.motion, tick - last.start - last.delay, last.rate),
+        weight: Q,
+      };
+      // Clearing the blend and the first update of the new clip each
+      // consume one step without advancing the new timer.
+      delay = Math.ceil(200 / 33) + 1;
+    }
+  }
+  if (blend) {
+    const weight = blendWeight(age);
+    blend = weight ? { ...blend, weight } : undefined;
+  }
+  const { motion } = rig,
+    rate = rig.rate ?? a.activity.rate ?? 409;
+  return { motion, time: motionTime(motion, age - delay, rate), blend, delay, action, tick, start, rate };
+}
+
 const unit = { x: Q, y: Q, z: Q };
 
 export class FieldView {
@@ -103,6 +170,7 @@ export class FieldView {
   readonly #looks;
   readonly #sprites = new Map<string, ReturnType<typeof fieldSprite>>();
   readonly #rigs = new Map<string, Rig>();
+  #actions = new Map<string, Action>();
   #map?: FieldMap;
   #models?: FieldModels;
   #name = "";
@@ -146,6 +214,7 @@ export class FieldView {
       this.#name = name;
       this.#rigs.clear();
       this.#sprites.clear();
+      this.#actions.clear();
     }
     const map = this.#map;
     // The follow camera samples the leader before the step that moved
@@ -164,7 +233,7 @@ export class FieldView {
       memory.tables.halves[0x12] = 0x7fff;
       memory.tables.words[8] = 0x100000 | (lighting?.background ?? map.light?.background ?? 0);
       memory.tables.halves.fill(lighting?.edge ?? map.light?.edge ?? 0, 0, 8);
-      const fog = lighting?.fog;
+      const fog = lighting?.fog ?? map.light?.fog;
       memory.main.registers.halves[0x30] = 0x3039;
       if (fog?.[1]) {
         memory.main.registers.halves[0x30] |= 0x80 | ((fog[3] ?? 0) << 6) | ((fog[4] ?? 0) << 8);
@@ -235,11 +304,20 @@ export class FieldView {
       motion?: Uint8Array,
       time = 0,
       single = false,
+      blend?: Transition,
     ) {
       if (!data) return;
       const at = words.length,
         resources = new Map([[1, data]]);
       if (motion) resources.set(2, motion);
+      if (blend) resources.set(3, blend.motion);
+      const clip = (handle: number, bytes: Uint8Array, time: number, weight: number) => ({
+        handle,
+        time,
+        weight,
+        texture: 0,
+        tracks: Uint16Array.from({ length: bytes[6] ?? 0 }, (_, i) => 256 + i),
+      });
       words.push(MODEL | 256, ++id);
       models.set(at, {
         resources,
@@ -254,13 +332,8 @@ export class FieldView {
             model: 1,
             clips: motion
               ? [
-                  {
-                    handle: 2,
-                    time,
-                    weight: Q,
-                    texture: 0,
-                    tracks: Uint16Array.from({ length: motion[6] ?? 0 }, (_, i) => 256 + i),
-                  },
+                  ...(blend ? [clip(3, blend.motion, blend.time, blend.weight)] : []),
+                  clip(2, motion, time, Q - (blend?.weight ?? 0)),
                 ]
               : [],
           },
@@ -378,11 +451,6 @@ export class FieldView {
       shade(a, Q);
     }
     const hero: [number, number] = [0, 0];
-    const elapsed = (a: FieldActor, motion: Uint8Array) => {
-      const period = (view(motion).getUint16(4, true) - 1) * Q;
-      const step = mul(7951, a.activity.rate ?? 409);
-      return period > 0 ? Math.round((tick - a.activity.start) * step) % period : 0;
-    };
     for (const { a, model, scale } of creatures) {
       roots.set(a.id, words.length);
       root(a, a.yaw, { x: scale, y: scale, z: scale });
@@ -390,7 +458,13 @@ export class FieldView {
         a.activity.kind === "run" ? "run" : a.activity.kind === "script" ? "appear" : "stand",
       );
       words.push(0x113, 0);
-      draw(model.body, 0, 0, motion, motion ? elapsed(a, motion) : 0);
+      draw(
+        model.body,
+        0,
+        0,
+        motion,
+        motion ? motionTime(motion, tick - a.activity.start, a.activity.rate ?? 409) : 0,
+      );
       shade(a, scale * 15);
     }
     if (field.ship && ship) {
@@ -409,6 +483,7 @@ export class FieldView {
     const dressOrder = actors.toSorted(
       (a, b) => Number(a.body.kind === "companion") - Number(b.body.kind === "companion"),
     );
+    const actions = new Map<string, Action>();
     for (const a of dressOrder) {
       if (!("look" in a.body) || field.ship?.aboard) continue;
       const { look } = a.body;
@@ -426,7 +501,9 @@ export class FieldView {
         else image = t.end;
       }
       const { parts, slots, motion, width, height } = rig;
-      const time = elapsed(a, motion);
+      const pose = poseFor(a, rig, tick, this.#actions.get(a.id));
+      actions.set(a.id, pose);
+      const { time, blend } = pose;
       const scale = {
         x: Math.trunc(width * 0.065),
         y: Math.trunc(height * 0.065),
@@ -436,7 +513,7 @@ export class FieldView {
       roots.set(a.id, words.length);
       root(a, a.yaw, scale);
       words.push(0x113, 0);
-      draw(parts.torso, 1, 0, motion, time);
+      draw(parts.torso, 1, 0, motion, time, false, blend);
       const attach = (name: string) => {
         const slot = slots.get(name);
         if (slot === undefined) return false;
@@ -472,11 +549,12 @@ export class FieldView {
       }
       if (parts.legs) {
         root(a, a.yaw, scale);
-        draw(parts.legs, 0, 0, motion, time);
+        draw(parts.legs, 0, 0, motion, time, false, blend);
       }
       if (a.activity.kind !== "climb") shade(a, 3686);
       if (a === leader) hero[1] = words.length;
     }
+    this.#actions = actions;
     // Switch to the orthographic field overlay. Sprite offsets stay local,
     // so the walking preview can reproject a prompt as its target moves.
     words.push(

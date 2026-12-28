@@ -2,7 +2,7 @@ import { mul, type Point, Q } from "@dqix/rom/contact";
 import { type Rom, view } from "@dqix/rom/rom";
 import { namedArchive } from "@dqix/rom/unfold";
 import type { Field } from "@dqix/wire/facts";
-import { commands } from "./field-map.ts";
+import { commands } from "./bcfg.ts";
 
 type Image = {
   width: number;
