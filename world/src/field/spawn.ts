@@ -56,6 +56,24 @@ export function nearest(graph: Graph, point: Point) {
   }
   return index;
 }
+// Once walking, the Hero tracks the nearest node in whole map units
+// along the three axes. Initial placement instead uses Euclidean distance.
+export function trackNode(graph: Graph, point: Point) {
+  const x = point.x >> 12,
+    y = point.y >> 12,
+    z = point.z >> 12;
+  let best = Infinity,
+    index = 0;
+  for (const [i, n] of graph.nodes.entries()) {
+    const d =
+      Math.abs((n.point.x >> 12) - x) + Math.abs((n.point.y >> 12) - y) + Math.abs((n.point.z >> 12) - z);
+    if (d < best) {
+      best = d;
+      index = i;
+    }
+  }
+  return index;
+}
 function segment(start: Point, end: Point, at: Point) {
   const length = distance(start, end),
     d = distance(start, at);

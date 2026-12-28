@@ -28,7 +28,7 @@ import { type Monster, readSpecies } from "./monsters.ts";
 import { placements, readPeople, residents, roster } from "./people.ts";
 import { type Focus, focus, talkTarget } from "./prompts.ts";
 import type { Repel } from "./repel.ts";
-import { graph, readPaths, type SpawnState } from "./spawn.ts";
+import { graph, nearest, readPaths, type SpawnState, trackNode } from "./spawn.ts";
 
 export function readPlaces(rom: Rom, modules = readProgram(rom)) {
   const spots = new Map<number, ReturnType<typeof gathering>>();
@@ -90,6 +90,7 @@ export type Trip = {
   broken: number[];
   monsters: (Monster & { slot: number; wall: Point | null })[];
   spawning: SpawnState;
+  node: number;
   repel: Repel | null;
   cooldown: number;
   occupied: number | null;
@@ -128,6 +129,7 @@ export function arrive(
     broken: [],
     monsters: [],
     spawning: { random: state.spawning.random, elapsed: 0 },
+    node: nearest(room.path, leader),
     repel: state.repel,
     cooldown: state.cooldown,
     occupied: null,
@@ -221,6 +223,7 @@ export function walk(
   const leader = trip.leader;
   trip.tick++;
   if (trip.ladder.active) {
+    trip.node = trackNode(room.path, leader);
     const result = stepClimb(
       room.layout,
       room.clips,
@@ -269,7 +272,9 @@ export function walk(
     events.push(trip.pending);
     return events;
   }
-  trip.leader = step(leader, yaw === null ? 0 : 128, geom, actors, yaw ?? 0, 0);
+  trip.leader = step(leader, yaw === null ? 0 : 128, geom, actors, yaw ?? 0, 0, (point) => {
+    trip.node = trackNode(room.path, point);
+  });
   let ahead = trip.leader;
   for (const [i, member] of trip.companions.entries()) {
     walkCompanion(member, ahead, geom, hero.party(i).status.has(0) && hero.party(i + 1).status.has(0));

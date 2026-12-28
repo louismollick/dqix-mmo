@@ -507,6 +507,7 @@ export function step(
   actors: Blocker[],
   camera = 0,
   stick?: number,
+  onStride?: (point: Point) => void,
 ): Pose {
   if (s.stopped) return s;
   // B lets the current stride land, holds the Hero still while down,
@@ -531,6 +532,8 @@ export function step(
   const stride = advance({ ...s, speed: current }, limit, SPEED_CHANGE, 1608);
   stride.moving = moving;
   stride.target = target;
+  // The field updates its path node before terrain and wall pushes.
+  onStride?.(stride);
   const landed = land(s, stride, geom, actors, true);
   if (!(buttons & 2) || landed.stopped || landed.fall) return landed;
   return { ...landed, speed: 0, paused: true };

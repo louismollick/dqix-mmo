@@ -4,7 +4,7 @@ import { readDay } from "../../src/clock.ts";
 import { encounterGroups, readEncounters } from "../../src/field/encounters.ts";
 import { mapList } from "../../src/field/map.ts";
 import { appear, moveMonster, readSpecies, updateMonster } from "../../src/field/monsters.ts";
-import { graph, readPaths, spawn } from "../../src/field/spawn.ts";
+import { graph, nearest, readPaths, spawn, trackNode } from "../../src/field/spawn.ts";
 import { observe } from "../kit/instrument.ts";
 import { flags, probe, ready, state } from "../kit/reference.ts";
 
@@ -34,6 +34,8 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
       ResetNodeGraph_020280b0(graph: number): void;
       LoadNodeGraph_02028104(graph: number, heap: number, input: number, length: number): void;
       func_02028214(graph: number, heap: number): void;
+      func_020339c8(object: number): void;
+      FindNearestNodeGraphNodeIndex_02028460(graph: number, point: number): number;
       _ZNK9GameState12GetTickCountEv(state: number): number;
       _ZNK9GameState21GetEffectiveDeltaTimeEv(state: number): number;
       _ZNK8Object3D17GetInheritedAlphaEv(at: number): number;
@@ -176,6 +178,25 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
       const active = 0x20fdd44,
         at = w(state + 8 + 4 * 112);
       c.memory.set(c.memory.slice(zone, zone + 0x124), active);
+      set(active + 0x34, 1);
+      for (const [index, n] of path.nodes.entries()) {
+        for (const target of path.nodes) {
+          const pt = {
+            x: ((n.point.x + target.point.x) >> 1) - 1,
+            y: ((n.point.y + target.point.y) >> 1) + 101,
+            z: ((n.point.z + target.point.z) >> 1) + 2049,
+          };
+          set(hero + 68, pt.x);
+          set(hero + 72, pt.y);
+          set(hero + 76, pt.z);
+          if (index === 0)
+            expect(nearest(path, pt)).toBe(g.FindNearestNodeGraphNodeIndex_02028460(nodes, hero + 68));
+          v.setUint16(hero + 0xb8, index, true);
+          g.func_020339c8(hero);
+          expect(trackNode(path, pt), `${map} ${n.id} -> ${target.id}`).toBe(v.getUint16(hero + 0xb8, true));
+        }
+      }
+      set(active + 0x34, 0);
       v.setUint8(hero + 0xbe, 0);
       for (let j = 112; j < 124; j++) {
         const obj = w(state + 8 + 4 * j);

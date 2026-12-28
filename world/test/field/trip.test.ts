@@ -61,6 +61,8 @@ test.skipIf(!directory || !process.env.DQIX_ROM)(
           const at = w(state + 8 + 4 * obj),
             pose = j ? trip.companions[j - 1]?.pose : trip.leader;
           if (!pose) throw Error("Missing party member");
+          if (!j && room.path.nodes.length)
+            expect(trip.node, `${name} tick ${i} location`).toBe(h(at + 0xb8));
           expect(
             [pose.x, pose.y, pose.z, pose.yaw, pose.target, pose.speed, Number(pose.moving), pose.fall ?? 0],
             `${name} tick ${i} member ${j}`,

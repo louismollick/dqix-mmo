@@ -6,7 +6,7 @@ import { snap } from "./collision.ts";
 import { battleZone, encounterGroups } from "./encounters.ts";
 import { appear, bias, moveMonster, touching, updateMonster } from "./monsters.ts";
 import { expired } from "./repel.ts";
-import { nearest, spawn } from "./spawn.ts";
+import { spawn } from "./spawn.ts";
 import {
   type Area,
   blockers,
@@ -48,7 +48,7 @@ export function fieldStep(
       groups,
       night,
       leader,
-      nearest(path, leader),
+      trip.node,
       party,
       monsters,
       monsters.length < 12,
