@@ -566,7 +566,7 @@ function direction(m: Matrix, x: number, y: number, z: number, i: number) {
 }
 
 /** Affine position rows have an implicit last column of [0, 0, 0, 1]. */
-function project(out: Matrix, a: Matrix, b: Matrix, scale?: readonly number[]) {
+export function project(out: Matrix, a: Matrix, b: Matrix, scale?: readonly number[]) {
   for (let row = 0; row < 4; row++) {
     const factor = scale?.[row];
     const x = scaled(at0(a, row * 3), factor),

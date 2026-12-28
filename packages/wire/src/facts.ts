@@ -78,6 +78,8 @@ export type FieldActor = Point & {
   id: string;
   yaw: number;
   height: number;
+  opacity?: number;
+  floating?: boolean;
   activity: {
     kind: "idle" | "run" | "walk" | "climb" | "ride" | "gesture" | "script";
     start: number;
@@ -98,6 +100,7 @@ export type Placement = Point & {
   entry: number;
   yaw: number;
   scale: Point;
+  alpha?: number;
   state?: number;
 };
 
@@ -107,6 +110,8 @@ export type Field = {
     id: number;
     map: string;
     minimap: string;
+    /** Active zone time, in 17 ms units with twelve fractional bits. */
+    elapsed: number;
     entry?: number;
     weather?: number;
     // Only disclosed cells. The browser never derives unexplored contents from a seed.

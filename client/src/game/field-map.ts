@@ -6,8 +6,8 @@ import { dictionary } from "@dqix/wire/model/materials";
 import type { Textures } from "@dqix/wire/textures";
 import { COMMAND_WORDS } from "../render/mesh.ts";
 import { bindMaterials, firstEntry } from "./appearance.ts";
-
 import { commands } from "./bcfg.ts";
+import { type FieldClip, fieldClip } from "./field-clips.ts";
 
 export function placeNames(rom: Rom, language: number) {
   const index = [3, 2, 0, 4, 1][language - 1] ?? 3;
@@ -144,7 +144,7 @@ function tintMesh(bytes: Uint8Array, tint: (word: number) => number) {
   }
 }
 
-function materials(model: Uint8Array, visit: (d: DataView, at: number) => void) {
+export function materials(model: Uint8Array, visit: (d: DataView, at: number) => void) {
   const d = view(model),
     at = d.getUint32(8, true);
   dictionary(d, at + 4, (q) => visit(d, at + d.getUint32(q, true)));
@@ -182,6 +182,7 @@ export class FieldMap {
   readonly regions: ReturnType<typeof cameraRegions> = [];
   readonly textures: Textures[number][] = [];
   readonly models = new Map<string, Uint8Array>();
+  readonly clips = new Map<Uint8Array, FieldClip[]>();
   image = 0;
   palette = 0;
   readonly light;
@@ -213,15 +214,21 @@ export class FieldMap {
       const file = files.get(`${stem}.bmdj`)?.();
       if (!file) continue;
       const resources = new Map<number, string>();
-      const unlit = new Set<number>();
+      const flags = new Map<number, number>();
+      const masks = new Map<number, number>();
+      const textures: string[] = [];
       const shared = Array.from(sets.values());
       const bound = new Map<string, Uint8Array>();
       commands(file, (op, arg, text) => {
         if (op === 112) {
+          textures.push(text(0));
           const set = sets.get(text(0));
           if (set && shared.at(-1) !== set) shared.push(set);
         }
-        if (op === 108 && arg(2) & 32) unlit.add(arg(0));
+        if (op === 108) {
+          flags.set(arg(0), arg(2));
+          masks.set(arg(0), arg(3));
+        }
         if (op === 108) resources.set(arg(0), text(1).replace(/\.imd$/i, ""));
         if (op !== 111) return;
         const key = resources.get(arg(1));
@@ -234,7 +241,25 @@ export class FieldMap {
           model = entry.slice(0, view(entry).getUint32(0, true));
           const sources = data[14] === 2 ? [this.texture(key, data, 20)] : shared;
           for (const set of sources) bindMaterials(model, set.tex, set.image, set.palette, true);
-          if (this.light?.tint && !unlit.has(arg(1))) tintMesh(model, this.light.tint);
+          const mode = flags.get(arg(1)) ?? 0;
+          if (this.light?.tint && !(mode & 32)) tintMesh(model, this.light.tint);
+          const clips: FieldClip[] = [];
+          // LoadBMDJModel loads joint, colour, texture matrix and pattern
+          // animations in that order. A resource can have all four.
+          const mask = masks.get(arg(1)) ?? 0;
+          const source = textures.find((_, i) => mask & (1 << i));
+          const set = source ? sets.get(source) : sources.at(-1);
+          for (const [bit, ext] of [
+            [1, "nsbca"],
+            [2, "nsbma"],
+            [4, "nsbta"],
+            [8, "nsbtp"],
+          ] as const) {
+            if (!(mode & bit)) continue;
+            const clip = files.get(`${key}.${ext}`)?.();
+            if (clip) clips.push(fieldClip(model, firstEntry(clip), set?.tex));
+          }
+          if (clips.length) this.clips.set(model, clips);
           if (ambient !== undefined) materials(model, (d, m) => d.setUint16(m + 6, ambient, true));
           bound.set(key, model);
         }
@@ -258,9 +283,11 @@ export class FieldMap {
     return model;
   }
   private texture(key: string, data: Uint8Array, offset: number) {
-    const tex = data.subarray(view(data).getUint32(offset, true)),
+    const tex = data.slice(view(data).getUint32(offset, true)),
       d = view(tex);
     const { image, palette } = this;
+    d.setUint16(8, image >> 3, true);
+    d.setUint16(44, palette >> 3, true);
     const add = (start: number, pos: number, size: number) => {
       if (!size) return;
       this.textures.push({

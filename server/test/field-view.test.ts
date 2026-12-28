@@ -7,13 +7,13 @@ import { ArtReader } from "@dqix/wire/art";
 import { MODEL_CONFIG, NPC_PIECE } from "@dqix/wire/commands";
 import type { Field } from "@dqix/wire/facts";
 import { BITS, formatOf, heightOf, PALETTES, widthOf } from "@dqix/wire/ghost";
-import { drawingRange } from "@dqix/wire/model/drawing";
+import { drawingRange, type ModelDraw } from "@dqix/wire/model/drawing";
 import { dictionary } from "@dqix/wire/model/materials";
 import { Decoder, type DisplayGhost, Encoder } from "@dqix/wire/stream";
 import { textureBytes } from "@dqix/wire/textures";
 import { FieldView } from "../../client/src/game/field-view.ts";
 import { BUTTONS, Console, loadProgram } from "../src/console.ts";
-import { fieldGhosts, readField } from "../src/field-view.ts";
+import { fieldGhosts, observeField, readField } from "../src/field-view.ts";
 import { shownBy } from "../src/picture.ts";
 import { meshes } from "./drawn-meshes.ts";
 
@@ -39,28 +39,45 @@ function sprites({ drawing, textures }: DisplayGhost) {
   return result;
 }
 
+function part({ resources, record }: ModelDraw) {
+  const model = resources.get(record.model)?.slice();
+  if (!model) throw Error("Missing model");
+  // Only the addresses change. Compare the pixels and palettes those
+  // addresses point at separately on each submitted mesh.
+  const d = view(model),
+    at = d.getUint32(8, true);
+  dictionary(d, at + 4, (q) => {
+    const m = at + d.getUint32(q, true);
+    d.setUint16(m + 20, 0, true);
+    d.setUint16(m + 28, 0, true);
+  });
+  const clips = [...record.joints.clips, ...record.materials.clips].map(({ handle, texture, ...clip }) => ({
+    ...clip,
+    texture: !!texture,
+    bytes: resources.get(handle),
+  }));
+  return { model, clips, flags: record.flags, hook: record.hook };
+}
+
+// DrawZone submits a model only after the fixed-point box test. Compare
+// that list before the extra static models for the taller phone viewport.
+function zone(pic: DisplayGhost) {
+  const result = [];
+  let root = 0;
+  for (let i = 0; i < pic.drawing.length; i += 1 + ((pic.drawing[i] ?? 0) >>> 8)) {
+    if (pic.drawing[i] === 0x150) break;
+    if (pic.drawing[i] === MODEL_CONFIG) root = i;
+    const m = pic.models.get(i);
+    if (m?.record.hook === 8) result.push({ part: part(m), config: pic.drawing.slice(root, root + 55) });
+  }
+  return result;
+}
+
 function outfit(pic: DisplayGhost, [from, to]: [number, number]) {
   // Shadows are separate single-mesh instances, outside the outfit.
   const shadow = Array.from(pic.models).find(([i, m]) => i >= from && i < to && m.record.single);
   const body = drawingRange(pic, from, shadow?.[0] ?? to);
-  const parts = Array.from(body.models.values(), ({ resources, record }) => {
-    const model = resources.get(record.model)?.slice();
-    if (!model) throw Error("Missing model");
-    // Only the addresses change. Compare the pixels and palettes those
-    // addresses point at separately on each submitted mesh.
-    const d = view(model),
-      at = d.getUint32(8, true);
-    dictionary(d, at + 4, (q) => {
-      const m = at + d.getUint32(q, true);
-      d.setUint16(m + 20, 0, true);
-      d.setUint16(m + 28, 0, true);
-    });
-    const clips = [...record.joints.clips, ...record.materials.clips].map(({ handle, ...clip }) => ({
-      ...clip,
-      bytes: resources.get(handle),
-    }));
-    return { model, clips, flags: record.flags, hook: record.hook };
-  });
+  const parts = Array.from(body.models.values(), part);
   return { parts, meshes: meshes({ ...body, textures: pic.textures }) };
 }
 
@@ -74,9 +91,12 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE || !DQIX_PARTY_SAVES)(
         bootTime: 1760000000,
         save: readFileSync(name === "base" ? DQIX_BASE_SAVE : join(DQIX_PARTY_SAVES, `${name}.sav`)),
       });
-      for (let i = 0; i < 2400 && !c.game.party_ready(0); i++)
-        c.frame({ buttons: i % 24 < 4 ? BUTTONS.a : 0 });
-      for (let i = 0; i < 60; i++) c.frame({ buttons: 0 });
+      const advance = (buttons: number) => {
+        c.frame({ buttons });
+        observeField(c);
+      };
+      for (let i = 0; i < 2400 && !c.game.party_ready(0); i++) advance(i % 24 < 4 ? BUTTONS.a : 0);
+      for (let i = 0; i < 60; i++) advance(0);
       const scene = new FieldView(program.rom),
         control = new FieldView(program.rom);
       let previous: Field | undefined;
@@ -84,12 +104,22 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE || !DQIX_PARTY_SAVES)(
         const state = readField(c, tick, 0, previous);
         const buttons = tick < 5 ? 0 : tick < 26 ? BUTTONS.left : tick < 40 ? BUTTONS.up : 0;
         if (!state) throw Error(`Missing view for ${name} at ${tick}`);
-        c.frame({ buttons });
+        advance(buttons);
 
         const original = new Decoder(art).decode(new Encoder(program.art).encode(shownBy(c, 1), [], 0));
         if (!original.scene.hero) throw Error("Missing original Hero");
         const expected = outfit(original, original.scene.hero);
         const pic = scene.render(structuredClone(state), undefined, previous);
+        const terrain = zone(original);
+        expect(terrain.length).toBeGreaterThan(0);
+        expect(isDeepStrictEqual(zone(pic), terrain), `zone ${name} tick ${tick}`).toBe(true);
+        if (!tick) {
+          const shifted = structuredClone(state);
+          shifted.place.elapsed += 4096;
+          expect(isDeepStrictEqual(zone(control.render(shifted)), terrain)).toBe(false);
+          shifted.place.props = [];
+          expect(zone(control.render(shifted))).toHaveLength(0);
+        }
         expect(expected.meshes.length).toBeGreaterThan(0);
         expect(isDeepStrictEqual(outfit(pic, pic.hero), expected), `${name} at step ${tick}`).toBe(true);
         if (name === "base" && !tick) {
@@ -109,7 +139,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE || !DQIX_PARTY_SAVES)(
           expect(isDeepStrictEqual(outfit(broken, broken.hero), expected)).toBe(!change);
         }
         previous = state;
-        c.frame({ buttons });
+        advance(buttons);
       }
     }
   },

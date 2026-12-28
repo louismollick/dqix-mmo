@@ -10,9 +10,12 @@ import type { DisplayGhost, Walk } from "@dqix/wire/stream";
 import type { Memory } from "../render/memory.ts";
 import { Appearances, type Rig } from "./appearance.ts";
 import { head } from "./field.ts";
-import { daylight, FieldMap, mapDirectory, placeNames } from "./field-map.ts";
+import { animateScenery, type FieldClip } from "./field-clips.ts";
+import { daylight, FieldMap, mapDirectory, materials, placeNames } from "./field-map.ts";
 import { FieldModels } from "./field-model.ts";
+import { fieldShadows } from "./field-shadow.ts";
 import { fieldSprite } from "./field-sprite.ts";
+import { fieldVisibility } from "./field-visibility.ts";
 import { Minimap } from "./minimap.ts";
 
 function turn(yaw: number) {
@@ -273,29 +276,32 @@ export class FieldView {
     const textures = map.textures.slice();
     let image = map.image,
       palette = map.palette;
-    const root = (p: Point, yaw: number, scale = unit) => {
-      const { c, s } = turn(yaw);
-      words.push(
-        ...config,
-        0xc19,
+    const visible = fieldVisibility(config),
+      shadowSource = fieldShadows(config);
+    function transform(p: Point, yaw: number, tilt = 0) {
+      const { c, s } = turn(yaw),
+        lid = turn(tilt);
+      return Int32Array.of(
         c,
         0,
         -s,
-        0,
-        Q,
-        0,
-        s,
-        0,
-        c,
+        mul(lid.s, s),
+        lid.c,
+        mul(lid.s, c),
+        mul(lid.c, s),
+        -lid.s,
+        mul(lid.c, c),
         p.x,
         p.y,
         p.z,
-        0x31b,
-        scale.x,
-        scale.y,
-        scale.z,
       );
-    };
+    }
+    function placeModel(matrix: Int32Array, scale: Point) {
+      words.push(...config, 0xc19, ...matrix, 0x31b, scale.x, scale.y, scale.z);
+    }
+    function root(p: Point, yaw: number, scale = unit) {
+      placeModel(transform(p, yaw), scale);
+    }
     let id = 0;
     function draw(
       data: Uint8Array | undefined,
@@ -305,6 +311,8 @@ export class FieldView {
       time = 0,
       single = false,
       blend?: Transition,
+      clips?: FieldClip[],
+      margin = false,
     ) {
       if (!data) return;
       const at = words.length,
@@ -319,60 +327,85 @@ export class FieldView {
         tracks: Uint16Array.from({ length: bytes[6] ?? 0 }, (_, i) => 256 + i),
       });
       words.push(MODEL | 256, ++id);
-      models.set(at, {
-        resources,
-        record: {
+      const record: ModelDraw["record"] = {
+        model: 1,
+        flags,
+        hook,
+        refresh: !margin,
+        single: single ? { material: 0, mesh: 0 } : undefined,
+        upright: margin ? [0, Q, 0] : [right.y, up.y, front.y],
+        joints: {
           model: 1,
-          flags,
-          hook,
-          refresh: true,
-          single: single ? { material: 0, mesh: 0 } : undefined,
-          upright: [right.y, up.y, front.y],
-          joints: {
-            model: 1,
-            clips: motion
-              ? [
-                  ...(blend ? [clip(3, blend.motion, blend.time, blend.weight)] : []),
-                  clip(2, motion, time, Q - (blend?.weight ?? 0)),
-                ]
-              : [],
-          },
-          materials: { model: 1, diffuse: 0x7fff, specular: 0x4210c210, polygon: 0x1f008f, clips: [] },
-          end: at + 2,
+          clips: motion
+            ? [
+                ...(blend ? [clip(3, blend.motion, blend.time, blend.weight)] : []),
+                clip(2, motion, time, Q - (blend?.weight ?? 0)),
+              ]
+            : [],
         },
-      });
+        materials: { model: 1, diffuse: 0x7fff, specular: 0x4210c210, polygon: 0x1f008f, clips: [] },
+        end: at + 2,
+      };
+      if (clips) animateScenery(record, resources, clips, place.elapsed);
+      models.set(at, { resources, record });
     }
     function shade(a: Point, size: number) {
-      root({ ...a, y: a.y + 102 }, 0, { x: size, y: size, z: size });
+      root(a, 0, { x: size, y: size, z: size });
       draw(shadow, 0, 0, undefined, 0, true);
     }
-    for (const chest of place.chests) {
+    const margins: { matrix: Int32Array; scale: Point; data: Uint8Array }[] = [];
+    const scenery = (
+      data: Uint8Array | undefined,
+      matrix: Int32Array,
+      scale = unit,
+      alpha?: number,
+      single = false,
+    ) => {
+      if (!data) return;
+      const clips = map.clips.get(data);
+      const visibility = visible(data, matrix, scale);
+      if (visibility === "outside") return;
+      if (alpha !== undefined && alpha !== 31) {
+        data = data.slice();
+        materials(data, (d, m) => d.setUint8(m + 14, (d.getUint8(m + 14) & 224) | alpha));
+      }
+      if (visibility === "margin") {
+        if (!single && !floor && !clips) margins.push({ data, matrix, scale });
+        return;
+      }
+      placeModel(matrix, scale);
+      words.push(0x113, 1);
+      draw(data, 0, single ? 0 : 8, undefined, 0, single, undefined, clips);
+    };
+    for (const chest of place.chests.toSorted((a, b) => Number(a.blue) - Number(b.blue))) {
       const base = chest.blue ? 29 : 27;
-      roots.set(`chest/${chest.id}`, words.length);
-      root(chest, chest.yaw);
-      draw(map.models.get(`chest${base}`), 0, 0, undefined, 0, true);
+      const at = words.length;
+      scenery(map.models.get(`chest${base}`), transform(chest, chest.yaw), unit, undefined, true);
+      if (words.length > at) roots.set(`chest/${chest.id}`, at);
       const { s, c } = turn(chest.yaw);
-      const lid = turn(chest.lid);
-      root({ x: chest.x - mul(s, 1388), y: chest.y + 1675, z: chest.z - mul(c, 1388) }, chest.yaw);
-      words.push(0x91a, Q, 0, 0, 0, lid.c, lid.s, 0, -lid.s, lid.c);
-      draw(map.models.get(`chest${base + 1}`), 0, 0, undefined, 0, true);
+      const hinge = { x: chest.x - mul(s, 1388), y: chest.y + 1675, z: chest.z - mul(c, 1388) };
+      scenery(
+        map.models.get(`chest${base + 1}`),
+        transform(hinge, chest.yaw, chest.lid),
+        unit,
+        undefined,
+        true,
+      );
     }
     if (floor) {
       for (const stair of floor.stairs) {
-        root(stair, stair.yaw);
-        draw(map.models.get(`${stair.group}/0`), 0, 8);
+        scenery(map.models.get(`${stair.group}/0`), transform(stair, stair.yaw));
       }
       for (const tile of floor.cells) {
-        root({ x: (tile.index & 15) * 0x8000, y: 0, z: (tile.index >> 4) * 0x8000 }, tile.rotation);
-        draw(map.models.get(`${tile.variant}/0`), 0, 8);
+        scenery(
+          map.models.get(`${tile.variant}/0`),
+          transform({ x: (tile.index & 15) * 0x8000, y: 0, z: (tile.index >> 4) * 0x8000 }, tile.rotation),
+        );
       }
     }
     for (const prop of place.props) {
       const data = map.models.get(`${prop.group}/${prop.entry}`);
-      if (!data) continue;
-      root(prop, prop.yaw, prop.scale);
-      words.push(0x113, 0);
-      draw(data, 0, 8);
+      scenery(data, transform(prop, prop.yaw), prop.scale, prop.alpha);
     }
     const add = (start: number, bytes: Uint8Array, name: string) =>
       textures.push({
@@ -399,8 +432,10 @@ export class FieldView {
       if (!pose) continue;
       const { width, height, pieces } = pose,
         scale = moving ? 127 : 143;
+      const top = transform({ ...a, y: a.y + height * scale }, 0);
+      if (visible(height * scale, top, unit) !== "inside") continue;
       roots.set(a.id, words.length);
-      root({ ...a, y: a.y + height * scale }, 0);
+      placeModel(top, unit);
       const pivot = Math.round(height * scale * (moving ? 0.75 : 0.5));
       words.push(
         0x11,
@@ -438,7 +473,7 @@ export class FieldView {
           NPC_PIECE,
           (image >> 3) | (sprite.format << 26) | 0x60000000 | (w << 20) | (h << 23),
           palette >> 4,
-          0x3d1f80c0,
+          0x3d0080c0 | ((a.opacity ?? 31) << 16),
           0x7fff,
           x | (y << 16),
           (8 << w) | ((8 << h) << 16),
@@ -448,12 +483,15 @@ export class FieldView {
       }
       palette += sprite.palette.length;
       words.push(0x112, 1);
-      shade(a, Q);
+      if (!a.floating) shade(a, Q);
     }
     const hero: [number, number] = [0, 0];
     for (const { a, model, scale } of creatures) {
+      const matrix = transform(a, a.yaw),
+        size = { x: scale, y: scale, z: scale };
+      if (visible(model.body, matrix, size) !== "inside") continue;
       roots.set(a.id, words.length);
-      root(a, a.yaw, { x: scale, y: scale, z: scale });
+      placeModel(matrix, size);
       const motion = model.motions.get(
         a.activity.kind === "run" ? "run" : a.activity.kind === "script" ? "appear" : "stand",
       );
@@ -465,9 +503,18 @@ export class FieldView {
         motion,
         motion ? motionTime(motion, tick - a.activity.start, a.activity.rate ?? 409) : 0,
       );
-      shade(a, scale * 15);
+      if (!a.floating) shade(a, scale * 15);
     }
-    if (field.ship && ship) {
+    if (
+      field.ship &&
+      ship &&
+      (field.ship.aboard ||
+        visible(ship.body, transform(field.ship, field.ship.yaw), {
+          x: field.ship.scale,
+          y: field.ship.scale,
+          z: field.ship.scale,
+        }) === "inside")
+    ) {
       const { scale, yaw } = field.ship;
       if (field.ship.aboard) {
         hero[0] = words.length;
@@ -513,6 +560,7 @@ export class FieldView {
       roots.set(a.id, words.length);
       root(a, a.yaw, scale);
       words.push(0x113, 0);
+      const body = words.length;
       draw(parts.torso, 1, 0, motion, time, false, blend);
       const attach = (name: string) => {
         const slot = slots.get(name);
@@ -551,7 +599,8 @@ export class FieldView {
         root(a, a.yaw, scale);
         draw(parts.legs, 0, 0, motion, time, false, blend);
       }
-      if (a.activity.kind !== "climb") shade(a, 3686);
+      if (!a.floating && a.activity.kind !== "climb")
+        shade(shadowSource(models.get(body), slots.get("waist"), transform(a, a.yaw), scale, a), 3686);
       if (a === leader) hero[1] = words.length;
     }
     this.#actions = actions;
@@ -641,6 +690,11 @@ export class FieldView {
     if (image > PALETTES || palette > 0x20000) throw Error("Field texture memory exhausted");
     textures.sort((a, b) => a.start - b.start);
     words.push(0x150, 1);
+    for (const { data, matrix, scale } of margins) {
+      placeModel(matrix, scale);
+      words.push(0x113, 1);
+      draw(data, 0, 8, undefined, 0, false, undefined, undefined, true);
+    }
     return {
       drawing: Uint32Array.from(words),
       models,

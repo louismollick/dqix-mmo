@@ -14,6 +14,23 @@ const zone = 0x020fb3f0,
   order = 0x020f8af5;
 const valid = (at: number, n: number) => at >= 0x02000000 && at + n <= 0x02400000;
 
+const zones = new WeakMap<Console, { group: number; elapsed: number }>();
+
+// Observe after each reference frame, including loading. CalculateDeltaTime
+// consumes currentNumTicks on an update. Repeated display frames, including
+// a multi-frame wait for loading, must not advance the zone clock.
+export function observeField(c: Console) {
+  const v = c.view,
+    group = v.getUint32(zone + 0x41c, true);
+  if (!group || v.getUint8(zone + 0x424) || !v.getUint32(zone + 0x428, true)) {
+    zones.delete(c);
+    return;
+  }
+  const clock = zones.get(c);
+  if (clock?.group !== group) zones.set(c, { group, elapsed: 0 });
+  else if (!v.getUint32(state + 0x3c8, true)) clock.elapsed += v.getUint32(state + 0x3c0, true);
+}
+
 function outfit(view: DataView, at: number, colour: number): Look {
   const worn: Look["worn"] = {};
   for (const k of slots) {
@@ -71,6 +88,7 @@ function partyActor(c: Console, tick: number, id: number, slot: number, n: numbe
     z: w(p + 76),
     yaw: w(p + 84),
     height: w(p + 104),
+    ...(w(p + 108) & 16 && { floating: true }),
     body: { kind: n === slot ? "hero" : "companion", look: outfit(view, member + 0x488, b(member + 0x56a)) },
     activity: {
       kind: gesture >= 0 ? "gesture" : kind,
@@ -195,24 +213,28 @@ export function readField(
       const start = w(group + 68),
         n = w(group + 20);
       if (n < 0 || n > 2048 || !valid(start, n * 112)) return;
-      for (let i = 0; i < n; i++) {
-        const e = start + 112 * i,
-          r = w(e + 36);
-        if (!valid(r, 8) || h(r) === 1 || h(e + 2) & 4) continue;
-        let parent = w(e + 40),
-          depth = 0;
-        while (parent) {
-          if (!valid(parent, 44) || ++depth > 32) return;
-          if (h(parent + 2) & 4) break;
-          parent = w(parent + 40);
-        }
-        if (parent) continue;
+      // DrawZone visits a placement's children before the next sibling.
+      // Children have their own world transform. A hidden or unloaded
+      // parent suppresses the entire subtree.
+      const pending = n ? [start] : [];
+      let remaining = n;
+      while (pending.length) {
+        const e = pending.pop();
+        if (!e || !remaining-- || e < start || e >= start + n * 112 || (e - start) % 112) return;
+        const sibling = w(e + 48);
+        if (sibling) pending.push(sibling);
+        const r = w(e + 36);
+        if (!valid(r, 8) || h(e + 2) & 4) continue;
+        if (h(r) === 0 ? !w(r + 4) : h(r) !== 2 || !valid(w(e + 84), 12) || !w(w(e + 84) + 8)) continue;
+        const child = w(e + 44);
+        if (child) pending.push(child);
         props.push({
           group: w(group),
           entry: h(e),
           ...point(e + 8),
           yaw: h(e + 6) + h(e + 56),
           scale: point(e + 20),
+          ...((h(e + 2) & 8 || b(e + 4) & 128) && { alpha: b(e + 4) & 127 }),
         });
       }
     }
@@ -248,6 +270,8 @@ export function readField(
         ? { kind: "visitor", look: guest }
         : { kind: "npc", style, ...(!image && { scale: h(model + 92) }) },
       height: 0x1800 + w(placement + 96),
+      ...(image && h(image + 44) !== 31 && { opacity: h(image + 44) }),
+      ...((w(p) & 0x60 || (model && w(model + 108) & 16)) && { floating: true }),
       yaw: image ? w(image + 96) : w(model + 84),
       activity: { kind: image && b(image + 149) ? "walk" : "idle", start: 0, speed: 0 },
     });
@@ -321,12 +345,14 @@ export function readField(
       Array.from({ length: 4 }, (_, i) => w(state + 8 + 4 * i)).filter(
         (p) => valid(p, 8) && view.getUint16(p + 6, true) === id,
       ).length;
-    actors.push(
-      ...candidates
+    const selected = new Set(
+      candidates
+        .slice()
         .reverse()
         .sort((a, b) => distance(a) - distance(b))
         .slice(0, limit),
     );
+    actors.push(...candidates.filter((a) => selected.has(a)));
   }
   const boat = w(state + 0x32c);
   const ship =
@@ -364,6 +390,7 @@ export function readField(
       id,
       map,
       minimap: text(zone + 0x26, 8),
+      elapsed: zones.get(c)?.elapsed ?? 0,
       time: view.getFloat32(state + 0x3cc, true),
       props,
       chests,
