@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Console } from "../../../server/src/console.ts";
-import { resumeSlot, sealed } from "../../../server/src/save.ts";
+import { hasQuickSave, resumeSlot, sealed } from "../../../server/src/save.ts";
 import { Hero, type Member, slotSize } from "../../src/hero.ts";
 import { flags, member, party, program, quests, ready, state } from "./reference.ts";
 
@@ -224,6 +224,7 @@ if (import.meta.main) {
   const c = ready(program(), readFileSync(files[0] ?? ""));
   const initial = c.memory.slice(0x2000000, 0x2400000);
   let slots = 0,
+    quick = 0,
     members = 0;
   for (const file of files) {
     const card = readFileSync(file);
@@ -235,8 +236,12 @@ if (import.meta.main) {
       c.memory.set(initial, 0x2000000);
       try {
         const hero = roundTrip(slot);
+        // The original loader takes the slot kind as an argument. Confirm
+        // that choice independently before testing what the loader restores.
+        assert.equal(hero.quick, offset === slotSize && hasQuickSave(card));
         decode(c, hero, slot);
         slots++;
+        if (hero.quick) quick++;
         members += hero.order.length + hero.standbyCount;
       } catch (error) {
         console.error(file, offset, slots);
@@ -244,5 +249,5 @@ if (import.meta.main) {
       }
     }
   }
-  console.log({ files: files.length, slots, members });
+  console.log({ files: files.length, slots, quick, members });
 }
