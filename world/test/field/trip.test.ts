@@ -16,7 +16,7 @@ import {
 } from "../../src/field/trip.ts";
 import { Hero } from "../../src/hero.ts";
 import { canSave, importCard } from "../../src/save.ts";
-import { program, ready, state } from "../kit/reference.ts";
+import { member, program, ready, state } from "../kit/reference.ts";
 
 const directory = process.env.DQIX_PARTY_SAVES;
 test.skipIf(!directory || !process.env.DQIX_ROM)(
@@ -44,6 +44,7 @@ test.skipIf(!directory || !process.env.DQIX_ROM)(
       const w = (a: number) => c.view.getInt32(a, true),
         h = (a: number) => c.view.getInt16(a, true);
       for (let i = 0; i < 120; i++) c.frame({ buttons: 0 });
+      expect(trip.enteredFrom).toBe(c.view.getUint16(member(c, 0) + 0x566, true));
       if (!c.fieldStep) c.frame({ buttons: 0 });
       for (let i = 0; i < 60; i++) walk(hero, trip, room, geom, contacts, { yaw: null });
       expect(canSave(hero, boundary(trip, { type: "field" }, false), "quick")).toBeTrue();

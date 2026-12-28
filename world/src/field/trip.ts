@@ -82,6 +82,7 @@ export type Trip = {
   tick: number;
   place: Place;
   realm: number;
+  enteredFrom: number;
   leader: Pose;
   companions: Companion[];
   doors: Doors;
@@ -108,9 +109,8 @@ export function arrive(
   hero: Hero,
   data: Places,
   room: Area,
-  state: Pick<Trip, "random" | "field" | "clock" | "tick" | "spawning" | "repel" | "cooldown"> & {
-    realm?: number;
-  },
+  state: Pick<Trip, "random" | "field" | "clock" | "tick" | "spawning" | "repel" | "cooldown"> &
+    Partial<Pick<Trip, "realm" | "enteredFrom">>,
   start?: Start,
 ): Trip {
   const { point, yaw } = start ?? room.layout.start;
@@ -123,6 +123,8 @@ export function arrive(
     field,
     clock,
     realm: state.realm ?? 0,
+    // Evac remembers the last type-zero area, even across several floors.
+    enteredFrom: data.list.types.get(room.id) === 0 ? room.id : (state.enteredFrom ?? 0),
     place: { id: room.id, map: room.layout.map, entry: start?.entry ?? 0, time: hero.dayTimer },
     leader,
     companions: Array.from(hero.order.slice(1), () => companion(leader)),

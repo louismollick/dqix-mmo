@@ -5,7 +5,7 @@ import { evac, faint, readTravel, temple, zoom, zoomList } from "../../src/field
 import { Hero, slotSize } from "../../src/hero.ts";
 import { importCard } from "../../src/save.ts";
 import { field } from "../kit/items.ts";
-import { flags, program, ready, state } from "../kit/reference.ts";
+import { flags, member, program, ready, state } from "../kit/reference.ts";
 
 const save = process.env.DQIX_BASE_SAVE;
 test.skipIf(!save || !process.env.DQIX_ROM)(
@@ -23,6 +23,7 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
       func_020a8304(list: number): void;
       func_020a83fc(list: number, id: number): number;
       func_02011584(state: number): number;
+      func_ov017_021ab6b0(args: number, count: number): number;
       SetFlag_0206df6c(flags: number, base: number, index: number, on: number): void;
       _ZN6Script10InitializeEv(at: number): void;
       _ZN6Script15SetOpcodeLookupEPNS_17OpcodeLookupEntryE(at: number, lookup: number): void;
@@ -74,9 +75,14 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
     const maps = g.func_02011584(state);
     c.memory.set(raw, input);
     let exits = 0;
+    const seen = new Set<number>();
     for (let i = 0; i < w(maps + 4); i++) {
       const at = w(maps) + i * 16,
         id = u(at);
+      if (!seen.has(id)) {
+        seen.add(id);
+        expect(list.types.get(id)).toBe(c.view.getUint8(at + 12) & 15);
+      }
       c.memory.fill(0, context, context + 28);
       c.view.setInt32(context, at, true);
       g._ZN6Script10InitializeEv(runner);
@@ -90,6 +96,27 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
       if (map) exits++;
     }
     expect(exits).toBeGreaterThan(0);
+    expect(seen.size).toBe(list.types.size);
+
+    // Every authored row has only one exit. Exercise the original opcode
+    // directly with two alternatives and a nonmatching previous zone.
+    const at = w(maps),
+      id = u(at),
+      group = u(at + 2) & 0x7fff;
+    const alternatives = [11, 22].map((map) => ({ map, yaw: 0, point: { x: 0, y: 0, z: 0 } }));
+    const args = [group, 0, 11, 0, 0, 0, 0, 22, 0, 0, 0, 0];
+    for (const [i, n] of args.entries()) {
+      c.view.setInt32(input + 8 * i, 1, true);
+      c.view.setInt32(input + 8 * i + 4, n, true);
+    }
+    for (const enteredFrom of [11, 22, 33]) {
+      c.view.setUint16(member(c, 0) + 0x566, enteredFrom, true);
+      c.memory.fill(0, context, context + 28);
+      c.view.setInt32(context, at, true);
+      expect(g.func_ov017_021ab6b0(input, args.length)).toBe(1);
+      const escapes = [{ group, zone: 0, exits: alternatives }];
+      expect(evac(hero, { ...data, escapes }, list, id, enteredFrom)?.map).toBe(u(context + 8));
+    }
   },
   30000,
 );
