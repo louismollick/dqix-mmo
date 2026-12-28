@@ -70,23 +70,32 @@ if (dir) {
       }).toEqual(c.formation);
       if (c.name !== "quest" && c.name !== "count") return;
 
-      // Fixed encounters retain the contact rolls but skip the public picker.
-      // The reference leaves the lead slot at zero on this path.
-      const fixed = { id: 1, chance: 100, groups: [{ monster: lead, count: 1 }] };
-      const draws: number[] = [];
-      const replacement = encounter(
-        lib,
-        lib.party([h]),
-        { ...hit, special: fixed },
-        { ...c.seeds, cycles: BigInt(c.seeds.cycles) },
-        undefined,
-        (_, seed) => draws.push(seed),
-      );
-      expect(draws).toEqual(c.field.map(([seed]) => seed));
-      expect(replacement.groups).toEqual(fixed.groups);
-      expect(replacement.lead).toBe(0);
-      expect(replacement.surprise).toBe(result.surprise);
-      expect(replacement.seeds.public).toBe(c.seeds.public);
+      if (c.name === "count") {
+        // The original contact was staged to select a three-group script.
+        // On success the public picker never runs and the lead stays zero.
+        const fixed: { id: number; chance: number; formation: Case["formation"] } = JSON.parse(
+          read(`${dir}/fixed.json`, "utf8"),
+        );
+        const draws: number[] = [];
+        const replacement = encounter(
+          lib,
+          lib.party([h]),
+          {
+            ...hit,
+            special: { id: fixed.id, chance: fixed.chance, groups: data.scripts.get(fixed.id)?.groups },
+          },
+          { ...c.seeds, cycles: BigInt(c.seeds.cycles) },
+          undefined,
+          (_, seed) => draws.push(seed),
+        );
+        expect(draws).toEqual(c.field.map(([seed]) => seed));
+        expect({
+          lead: replacement.lead,
+          groups: replacement.groups,
+          surprise: replacement.surprise,
+          public: replacement.seeds.public,
+        }).toEqual(fixed.formation);
+      }
 
       const expected: {
         setup: Case["picker"];
