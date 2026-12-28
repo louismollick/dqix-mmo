@@ -575,6 +575,33 @@ if (dir) {
     expect(result.publicRolls).toEqual([result.publicSeed]);
     expect(events.find((e) => e.kind === "questRoll")?.seed).toBe(result.publicSeed);
   });
+  test("only the host runs accepted battle quests, in slot order", () => {
+    const { b, heroes } = begin("guest", {}, 2);
+    b.result = { outcome: "victory", script: null, lead: b.encounter.lead, turns: 1 };
+    for (const hero of heroes) {
+      hero.questState.fill(0);
+      hero.questState[0] = 2;
+      const slots = new DataView(hero.questState.buffer, hero.questState.byteOffset);
+      slots.setUint32(4, 0x10002, true);
+      slots.setUint32(20, 0x10001, true);
+    }
+    const seen: number[] = [];
+    const result = settle(lib, b, heroes, (id, call) => {
+      seen.push(id);
+      call(19, [9]);
+      call(15, [id]);
+    });
+    expect(seen).toEqual([2, 1]);
+    expect(result.publicRolls).toHaveLength(2);
+    const host = required(result.participants[0]),
+      guest = required(result.participants[1]);
+    expect(host.events.filter((e) => e.kind === "questReady")).toEqual([
+      { kind: "questReady", quest: 2 },
+      { kind: "questReady", quest: 1 },
+    ]);
+    expect(guest.hero.questState).toEqual(required(heroes[1]).questState);
+    expect(guest.events.some((e) => e.kind.startsWith("quest"))).toBeFalse();
+  });
   test("quest theft pays once on victory and guest theft belongs to the acting guest", () => {
     const row = Buffer.from(required(lib.data[2]).bytes).subarray(0x9b8),
       quest = row.readUInt16LE(),

@@ -290,8 +290,11 @@ export function settle(
         for (const d of drops) {
           events.push(...receive(hero, required(rules.hero.items.get(d.item)), d.thief, heroes.length > 1));
         }
-      // Loot and quest scripts share the public generator. Keep the input round replayable.
-      const quest = credit(hero, { ...b.round, publicSeed: treasure.publicSeed }, run, rules.hero.items);
+      // UpdateBattleEndQuestPhase handles quest theft above the wireless
+      // guest check. Only the host then runs scripts on the shared generator.
+      const quest = seat
+        ? []
+        : credit(hero, { ...b.round, publicSeed: treasure.publicSeed }, run, rules.hero.items);
       for (const event of quest) {
         if (event.kind !== "questRoll") continue;
         treasure.publicSeed = event.seed;
