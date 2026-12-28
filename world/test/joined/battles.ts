@@ -21,7 +21,7 @@ import { exportCard, importCard } from "../../src/save.ts";
 import { battleQuests } from "../../src/script.ts";
 import { next, type probe } from "../battle/probe.ts";
 
-type Clock = { day: number[]; gather: number[] };
+export type Clock = { day: number[]; gather: number[] };
 export type Run = {
   name: string;
   seats: { start: string; elapsed: number; visit: number; boot: number; reload: Clock }[];
@@ -38,10 +38,10 @@ export type Run = {
   final: number;
 };
 
-const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value));
-const seconds = (frame: number) => Math.floor(((frame - 1) * 560190) / 0x1ff6210);
+export const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value));
+export const seconds = (frame: number) => Math.floor(((frame - 1) * 560190) / 0x1ff6210);
 type Ground = ReturnType<typeof terrain>;
-function walk(h: Hero, g: Ground, buttons: number[]) {
+export function walk(h: Hero, g: Ground, buttons: number[]) {
   const p = required(h.position ?? undefined);
   let pose: ReturnType<typeof step> = { ...p, speed: 0, yaw: p.facing, target: p.facing, moving: false };
   const timers = Array.from(h.order, () => 0);
@@ -94,7 +94,7 @@ function visit(host: Hero, g: Ground, buttons: number[]) {
   const pose = required(states.at(-1)?.[0]);
   host.setPosition({ ...pose, facing: pose.yaw });
 }
-function card(hero: Hero, source: Uint8Array) {
+export function card(hero: Hero, source: Uint8Array) {
   const saved = exportCard(
     source,
     hero,
@@ -112,20 +112,27 @@ function card(hero: Hero, source: Uint8Array) {
   return saved.card;
 }
 
+export function update(
+  cycle: ReturnType<typeof readDay>,
+  hero: Hero,
+  time: Clock,
+  prior: number[],
+  random: { seed: number },
+) {
+  const temp = Hero.read(hero.seal()),
+    ignored = { seed: 0 },
+    clock = { index: 0, seconds: 60 };
+  for (const ms of prior) tickSpots(temp, clock, ignored, ms, 0);
+  for (const ms of time.gather) tickSpots(hero, clock, random, ms, 0);
+  for (const ticks of time.day) day(hero, cycle, { kind: "tick", ticks, running: true });
+}
+
 export function battlePlayer(rom: Rom, lib: Rules, p: ReturnType<typeof probe>) {
   const maps = mapList(rom),
     items = readItems(rom),
     data = readEncounters(rom),
     cycle = readDay(rom);
   const quests = battleQuests((n) => view(rom.file(`data/scenario/quest_btl_${n}.stb`)));
-  function update(hero: Hero, time: Clock, prior: number[], random: { seed: number }) {
-    const temp = Hero.read(hero.seal()),
-      ignored = { seed: 0 },
-      clock = { index: 0, seconds: 60 };
-    for (const ms of prior) tickSpots(temp, clock, ignored, ms, 0);
-    for (const ms of time.gather) tickSpots(hero, clock, random, ms, 0);
-    for (const ticks of time.day) day(hero, cycle, { kind: "tick", ticks, running: true });
-  }
   return function play(run: Run) {
     const starts = run.seats.map((s) => Buffer.from(s.start, "base64"));
     const seat = (i: number) => alone(String(i), required(starts[i]).subarray(slotSize));
@@ -150,7 +157,7 @@ export function battlePlayer(rom: Rom, lib: Rules, p: ReturnType<typeof probe>) 
       }
     }
     ambient();
-    update(host, run.time, run.prior, {
+    update(cycle, host, run.time, run.prior, {
       get seed() {
         return random.seed;
       },
@@ -246,7 +253,7 @@ export function battlePlayer(rom: Rom, lib: Rules, p: ReturnType<typeof probe>) 
         loaded = importCard(saved).hero;
       const first = input.boot - (loaded.map === 4403 ? 39 : 41);
       addPlayTime(loaded, seconds(input.boot + 42) - seconds(first + 1));
-      update(loaded, input.reload, [], {
+      update(cycle, loaded, input.reload, [], {
         get seed(): number {
           throw Error("Unexpected gathering roll");
         },
