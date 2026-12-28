@@ -4,6 +4,7 @@ import type { Hero } from "../hero.ts";
 import { localized } from "../tables.ts";
 import { commands } from "./archive.ts";
 import type { mapList } from "./map.ts";
+import type { Trip } from "./trip.ts";
 
 export function readTravel(rom: Rom, language = 1) {
   const destinations = [];
@@ -63,6 +64,14 @@ export function evac(
     if (r.zone) break;
   }
   return landing?.map ? landing : null;
+}
+
+// Successful field travel from the Realm of the Mighty replaces the chosen
+// destination. Keep the return flag until the arrival script consumes it.
+export function temple(trip: Pick<Trip, "realm">) {
+  if (!(trip.realm & 1)) return null;
+  trip.realm |= 2;
+  return { map: 0x10d0, point: { x: -0xf5, y: 0x1199, z: -0x30a3 }, yaw: 0x323d };
 }
 
 export function faint(hero: Hero, data: Travel, halveGold: boolean, map = hero.returnMap) {

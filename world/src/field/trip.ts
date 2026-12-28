@@ -81,6 +81,7 @@ type Pending =
 export type Trip = {
   tick: number;
   place: Place;
+  realm: number;
   leader: Pose;
   companions: Companion[];
   doors: Doors;
@@ -107,7 +108,9 @@ export function arrive(
   hero: Hero,
   data: Places,
   room: Area,
-  state: Pick<Trip, "random" | "field" | "clock" | "tick" | "spawning" | "repel" | "cooldown">,
+  state: Pick<Trip, "random" | "field" | "clock" | "tick" | "spawning" | "repel" | "cooldown"> & {
+    realm?: number;
+  },
   start?: Start,
 ): Trip {
   const { point, yaw } = start ?? room.layout.start;
@@ -119,6 +122,7 @@ export function arrive(
     random,
     field,
     clock,
+    realm: state.realm ?? 0,
     place: { id: room.id, map: room.layout.map, entry: start?.entry ?? 0, time: hero.dayTimer },
     leader,
     companions: Array.from(hero.order.slice(1), () => companion(leader)),

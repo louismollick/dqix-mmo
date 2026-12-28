@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { mapList } from "../../src/field/map.ts";
-import { evac, faint, readTravel, zoom, zoomList } from "../../src/field/travel.ts";
+import { evac, faint, readTravel, temple, zoom, zoomList } from "../../src/field/travel.ts";
 import { Hero, slotSize } from "../../src/hero.ts";
 import { importCard } from "../../src/save.ts";
 import { field } from "../kit/items.ts";
@@ -140,4 +140,47 @@ test.skipIf(!process.env.DQIX_CARTRIDGE || !process.env.DQIX_ROM)(
       }
   },
   30000,
+);
+
+test.skipIf(!save || !process.env.DQIX_ROM)(
+  "field travel redirects only from the realm and preserves other flags",
+  () => {
+    if (!save) throw Error("Missing field save");
+    const c = ready(program(), readFileSync(save));
+    const g = c.game as typeof c.game & {
+      InitZoneEntry_02070378(entry: number): void;
+      SendPartyToTemple_ov017_0219ff58(
+        resources: number,
+        travel: number,
+        queued: number,
+        restored: number,
+      ): number;
+    };
+    const entry = state + 0x3f8,
+      expected = 0x800000;
+    for (let realm = 0; realm < 256; realm++) {
+      c.memory[state + 0x63dc] = realm;
+      c.memory.fill(0x55, entry, entry + 0x70);
+      c.memory.copyWithin(expected, entry, entry + 0x70);
+      const trip = { realm },
+        landing = temple(trip);
+      if (landing) {
+        g.InitZoneEntry_02070378(expected);
+        // The native copy leaves both padding bytes untouched.
+        c.memory[expected + 0xf] = c.memory[expected + 0x6f] = 0x55;
+        c.view.setInt16(expected, landing.map, true);
+        c.memory[expected + 2] = 1;
+        c.memory[expected + 7] = 1;
+        c.view.setInt32(expected + 16, landing.point.x, true);
+        c.view.setInt32(expected + 20, landing.point.y, true);
+        c.view.setInt32(expected + 24, landing.point.z, true);
+        c.view.setInt16(expected + 28, landing.yaw, true);
+      }
+      expect(g.SendPartyToTemple_ov017_0219ff58(c.view.getInt32(state, true), 1, 0, 0)).toBe(
+        Number(!!landing),
+      );
+      expect(c.memory[state + 0x63dc]).toBe(trip.realm);
+      expect(c.memory.slice(entry, entry + 0x70)).toEqual(c.memory.slice(expected, expected + 0x70));
+    }
+  },
 );
