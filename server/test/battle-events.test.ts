@@ -218,3 +218,42 @@ trial(
   },
   60000,
 );
+
+trial(
+  "each opening shot uses one presentation draw and survives a seek between camera updates",
+  () => {
+    const { c, facts } = observe();
+    const scene = new BattleScene(c.models.program.rom);
+    const cameras = new Set<string>();
+    const orbit = facts.find((f) => f.kind === "orbit");
+    if (!orbit) throw Error("Missing opening orbit");
+    const tick = orbit.tick + 31;
+    for (let shot = 0; shot < 3; shot++) {
+      let draws = 0;
+      const player = new BattlePlayer(undefined, (_, count) => {
+        expect(count).toBe(3);
+        draws++;
+        return shot;
+      });
+      for (const fact of facts) {
+        if (fact.tick > tick) break;
+        player.accept(fact);
+      }
+      const state = player.state;
+      if (!state?.orbit) throw Error("Lost opening orbit");
+      const first = scene.frame(state, tick);
+      const camera = first[0]?.drawing.drawing.slice(1, 29);
+      if (!camera) throw Error("Missing map camera");
+      cameras.add(camera.join());
+      const party = state.actors.filter((actor) => actor.slot < 4);
+      expect(first.flatMap((p) => p.actor?.id ?? [])).toEqual(party.map((actor) => actor.id));
+      const saved = structuredClone(state);
+      scene.frame(state, tick + 10);
+      expect(scene.frame(state, tick)[0]?.drawing.drawing.slice(1, 29)).toEqual(camera);
+      expect(scene.frame(saved, tick)[0]?.drawing.drawing.slice(1, 29)).toEqual(camera);
+      expect(draws).toBe(1);
+    }
+    expect(cameras.size).toBe(3);
+  },
+  60000,
+);

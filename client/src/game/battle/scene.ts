@@ -6,6 +6,7 @@ import { portrait } from "../portrait.ts";
 import { BattleAssets, type Kit } from "./assets.ts";
 import { timeline } from "./bact.ts";
 import { dimensions, formation, lineupCamera, perspective } from "./lineup.ts";
+import { Opening } from "./opening.ts";
 import { animationTime, type BattlePlayback, brightness, type Fighter } from "./player.ts";
 import { dim, type Lighting, sky } from "./stage.ts";
 
@@ -90,7 +91,7 @@ function draw(
       }
       const model = display.models.get(i);
       if (model) model.record.materials.diffuse = light.diffuse;
-      if (command === 0xc19) words.set([fixed(x), 0, fixed(z)], i + 10);
+      if (command === 0xc19) words.set([fixed(x), pose.y ?? 0, fixed(z)], i + 10);
       if (command === 0x31b && words[i - 13] === 0xc19)
         words.set(
           [
@@ -198,6 +199,7 @@ function draw(
 export class BattleScene {
   readonly #assets;
   readonly #sizes;
+  readonly #opening;
   #stage?: ReturnType<BattleAssets["stage"]>;
   get lighting() {
     return this.#stage?.light;
@@ -206,6 +208,7 @@ export class BattleScene {
   constructor(rom: Rom) {
     this.#assets = new BattleAssets(rom);
     this.#sizes = dimensions(rom);
+    this.#opening = new Opening(this.#assets);
   }
 
   frame(state: BattlePlayback, tick: number): Piece[] {
@@ -268,17 +271,22 @@ export class BattleScene {
           : 17;
     const lineup = state.lineup && tick > state.lineup.tick ? state.lineup : undefined;
     const formationNow = lineup ? formation(state, this.#sizes) : undefined;
-    const cameraWords =
+    const command =
       lineup && formationNow
         ? lineupCamera(formationNow, lineup, Math.ceil((tick - lineup.tick) / 2))
-        : camera(
-            focus,
-            oversized && !victory ? distance + 7 : distance,
-            yaw,
-            opening ? 0.03 : running ? 0.14 : 0.24,
-            shake,
-            oversized && !victory ? 2.45 : opening ? 1.02 : 1.15,
-          );
+        : undefined;
+    const intro = !lineup && state.orbit ? this.#opening.sample(state.orbit, tick, actors) : undefined;
+    const cameraWords =
+      command?.camera ??
+      intro?.camera ??
+      camera(
+        focus,
+        oversized && !victory ? distance + 7 : distance,
+        yaw,
+        opening ? 0.03 : running ? 0.14 : 0.24,
+        shake,
+        oversized && !victory ? 2.45 : opening ? 1.02 : 1.15,
+      );
     const scale = brightness(state, tick);
     const light = dim(this.#stage.light, scale);
     const pieces: Piece[] = this.#stage.pieces.map((kit) => ({
@@ -292,16 +300,17 @@ export class BattleScene {
     }));
     for (const actor of actors) {
       const enemy = actor.slot >= 192;
-      if (lineup && !enemy) continue;
+      if ((lineup && !enemy) || (intro && enemy)) continue;
       const kit = this.#assets.actor(actor.rig);
       const acting = !lineup && running && action?.actors.includes(actor.id);
       const x = formationNow?.places.get(actor.id);
       const point =
-        x !== undefined
+        intro?.positions.get(actor.id) ??
+        (x !== undefined
           ? { x: x / 4096, z: -0x2800 / 4096 }
           : acting
             ? interpolate(position(actor), position(target), rush * 0.78)
-            : position(actor);
+            : position(actor));
       // Keep the caster in the foreground on the impact shot. This is a
       // stage position only, never written back to the formation.
       if (acting && close && !enemy && gesture?.motion === "magic" && !oversized) {
@@ -330,18 +339,20 @@ export class BattleScene {
         elapsed = age - (gesture?.at ?? 0);
       }
       const angle =
-        acting && target && target !== actor
-          ? Math.atan2(target.x / 4096 - point.x, target.z / 4096 - point.z)
-          : enemy
-            ? 0
-            : Math.PI;
+        command && x !== undefined
+          ? command.facing(x)
+          : acting && target && target !== actor
+            ? Math.atan2(target.x / 4096 - point.x, target.z / 4096 - point.z)
+            : enemy || intro
+              ? 0
+              : Math.PI;
       pieces.push({
         actor,
         shadow: footprint(cameraWords, point),
         drawing: draw(
           kit,
           cameraWords,
-          { ...point, y: lineup ? 0xcc : 0, angle, animation, age: elapsed, scale: 1 / 16 },
+          { ...point, y: 0xcc, angle, animation, age: elapsed, scale: 0x10a / 4096 },
           light,
         ),
       });

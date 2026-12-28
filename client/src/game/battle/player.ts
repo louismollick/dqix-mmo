@@ -11,7 +11,7 @@ export type BattlePlayback = {
   seed: number;
   actors: Fighter[];
   reveal?: number;
-  orbit?: Fact<"orbit">;
+  orbit?: Fact<"orbit"> & { choice: number; rates: Fact<"tempo">[] };
   clock?: { tick: number; elapsed: number; milliseconds: number; step: number };
   fade?: { tick: number; prior: number; start: number; from: number; to: number; duration: number };
   lineup?: Fact<"lineup">;
@@ -55,7 +55,10 @@ function advance(seed: number) {
 /** Plain data, including the presentation clock, can be resumed between two
  * results on the same tick. The enclosing stream identifies the encounter. */
 export class BattlePlayer {
-  constructor(public state?: BattlePlayback) {}
+  constructor(
+    public state?: BattlePlayback,
+    private readonly choose = (seed: number, count: number) => Math.floor((seed / 2 ** 32) * count),
+  ) {}
 
   accept(fact: BattleFact) {
     const { tick, seq } = fact;
@@ -83,6 +86,7 @@ export class BattlePlayer {
     };
     switch (fact.kind) {
       case "tempo":
+        if (s.orbit && !s.lineup) s.orbit.rates.push(fact);
         s.clock = {
           tick,
           // A delayed update can hold the previous picture for an extra tick.
@@ -92,7 +96,8 @@ export class BattlePlayer {
         };
         break;
       case "orbit":
-        s.orbit = fact;
+        s.seed = advance(s.seed);
+        s.orbit = { ...fact, choice: this.choose(s.seed, 3), rates: [] };
         break;
       case "lighting":
         s.fade = {
@@ -115,6 +120,7 @@ export class BattlePlayer {
         break;
       case "act":
         delete s.lineup;
+        delete s.orbit;
         for (const id of fact.actors) find(id);
         s.action = fact;
         delete s.motion;

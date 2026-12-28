@@ -10,6 +10,7 @@ export type Combatant = {
   group: number;
   monster: number;
   narrow?: boolean;
+  backRow?: boolean;
   rig: BattleRig;
   /** Initial formation in world coordinates, fixed-point with 12 fractional bits. */
   x: number;
@@ -52,7 +53,7 @@ export type BattleEvent =
   /** Effective game time per update. Only sent at startup and when it changes. */
   | { kind: "tempo"; milliseconds: number }
   | { kind: "reveal" }
-  | { kind: "orbit"; scale: number }
+  | { kind: "orbit"; scale: number; initial: [number, number, number, number, number, number] }
   | { kind: "lighting"; level: number; duration: number }
   | {
       kind: "lineup";

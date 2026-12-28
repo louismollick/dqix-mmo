@@ -1,16 +1,21 @@
+import { angle } from "@dqix/rom/contact";
 import { type Rom, view } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
 import { normalize } from "@dqix/wire/model/joints";
 import type { BattlePlayback } from "./player.ts";
 
-type Vector = [number, number, number];
+export type Vector = [number, number, number];
 type Size = { width: number; height: number };
 const mul = (a: number, b: number) => Math.round((a * b) / 4096);
 const div = (a: number, b: number) => Math.round((a * 4096) / b);
 function direction(radians: number) {
+  const theta = quantize(radians);
+  return { sin: Math.round(4096 * Math.sin(theta)), cos: Math.round(4096 * Math.cos(theta)) };
+}
+
+function quantize(radians: number) {
   const step = Math.trunc((radians << 16) / 0x6488) & 65535;
-  const angle = ((step >> 4) * Math.PI) / 2048;
-  return { sin: Math.round(4096 * Math.sin(angle)), cos: Math.round(4096 * Math.cos(angle)) };
+  return ((step >> 4) * Math.PI) / 2048;
 }
 
 export function perspective(degrees: number) {
@@ -44,7 +49,9 @@ function unit(x: number, y: number, z: number): Vector {
   return [v[0] ?? 0, v[1] ?? 0, v[2] ?? 0];
 }
 
-function lookAt(eye: Vector, target: Vector) {
+export type View = [...Vector, ...Vector, ...Vector, ...Vector];
+
+export function lookAt(eye: Vector, target: Vector): View {
   const [x, y, z] = eye;
   const [a, b, c] = unit(x - target[0], y - target[1], z - target[2]);
   const [r, _, s] = unit(c, 0, -a);
@@ -73,8 +80,6 @@ export function dimensions(rom: Rom) {
 
 export function formation(state: BattlePlayback, sizes: Map<number, Size>) {
   const places = new Map<number, number>();
-  const members = state.actors.filter((a) => a.slot < 4);
-  for (const [i, a] of members.entries()) places.set(a.id, (members.length - 1 - 2 * i) * 0xc00);
   const order = state.lineup?.enemies ?? [];
   let width = 0,
     height = 0;
@@ -114,6 +119,19 @@ export function lineupCamera(size: Size, lineup: NonNullable<BattlePlayback["lin
     level,
     0,
   ];
+  const target: Vector = [tx, ty, tz];
+  const eye = orbitEye([x, y, z], target, lineup.turn === 0 ? updates : undefined);
+  return {
+    camera: [...perspective(22), ...lookAt(eye, target)],
+    facing(position: number) {
+      // Turn toward the centre line at the preset depth, before easing.
+      const yaw = angle(-position, z + 0x2800);
+      return quantize(yaw < 0 ? yaw + 0x6488 : yaw);
+    },
+  };
+}
+
+export function orbitEye([x, y, z]: Vector, [tx, ty, tz]: Vector, updates?: number): Vector {
   let yaw = Math.fround(Math.atan2(x - tx, z - tz));
   if (yaw < 0) yaw = Math.fround(yaw + Math.fround(Math.PI * 2));
   const angle = direction(Math.trunc(yaw * 4096));
@@ -124,7 +142,7 @@ export function lineupCamera(size: Size, lineup: NonNullable<BattlePlayback["lin
   const rise = y - ty;
   let distance = desired,
     dy = rise;
-  if (lineup.turn === 0) {
+  if (updates !== undefined) {
     distance += 0x3000;
     dy += 0x800;
     for (let i = 0; i < updates; i++) {
@@ -138,10 +156,9 @@ export function lineupCamera(size: Size, lineup: NonNullable<BattlePlayback["lin
     }
   }
   const ground = Math.round(Math.sqrt(Math.max(0, mul(distance, distance) - mul(dy, dy)) * 4096));
-  const eye: Vector = [
+  return [
     tx + Math.floor((ground * angle.sin) / 4096),
     ty + dy,
     tz + Math.floor((ground * angle.cos) / 4096),
   ];
-  return [...perspective(22), ...lookAt(eye, [tx, ty, tz])];
 }

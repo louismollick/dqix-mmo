@@ -1,0 +1,134 @@
+import { get } from "@dqix/wire/model/joints";
+import { ModelPlayer } from "@dqix/wire/model/player";
+import type { BattleAssets } from "./assets.ts";
+import { lookAt, orbitEye, perspective, type Vector, type View } from "./lineup.ts";
+import type { BattlePlayback } from "./player.ts";
+
+type Orbit = NonNullable<BattlePlayback["orbit"]>;
+type Camera = ReturnType<BattleAssets["opening"]>;
+const fixed = (x: number) => Math.floor(x / 4096);
+const mul = (a: number, b: number) => Math.round((a * b) / 4096);
+
+function transform(m: number[], x: number, y: number, z: number): Vector {
+  const component = (i: number) =>
+    fixed(x * get(m, i) + y * get(m, i + 3) + z * get(m, i + 6)) + (m[9 + i] ?? 0);
+  return [component(0), component(1), component(2)];
+}
+
+// The tracking hook reads the bone in view space and multiplies by the
+// inverse view. Rounding in that round trip affects the next update's eye.
+function inverse(view: View) {
+  const [a, b, c, d, e, f, g, h, i, x, y, z] = view;
+  // Nitro rounds the first column of cofactors, then truncates the others.
+  const A = fixed(e * i - f * h + 2048),
+    B = fixed(d * i - f * g + 2048),
+    C = fixed(d * h - e * g + 2048);
+  const determinant = fixed(a * A - b * B + c * C + 2048);
+  const reciprocal = Math.round(4096 ** 2 / determinant);
+  const scale = (v: number) => fixed(reciprocal * v);
+  const result = [
+    scale(A),
+    -scale(fixed(b * i - h * c)),
+    scale(fixed(b * f - e * c)),
+    -scale(B),
+    scale(fixed(a * i - g * c)),
+    -scale(fixed(a * f - d * c)),
+    scale(C),
+    -scale(fixed(a * h - g * b)),
+    scale(fixed(a * e - d * b)),
+  ];
+  result.push(...transform(result, x, y, z).map((value) => -value));
+  return result;
+}
+
+function bones(view: View, body: Uint8Array, clip?: Uint8Array, time = 0) {
+  const player = new ModelPlayer((id) => (id === 1 ? body : clip));
+  player.matrices.current.position.set(view);
+  player.draw({
+    model: 1,
+    flags: 4,
+    refresh: true,
+    hook: 6,
+    upright: [0, 4096, 0],
+    single: undefined,
+    joints: {
+      model: 1,
+      clips: clip
+        ? [{ handle: 2, time, weight: 4096, texture: 0, tracks: Uint16Array.of(256, 257, 258, 259) }]
+        : [],
+    },
+    materials: { model: 1, clips: [], diffuse: 0, specular: 0, polygon: 0 },
+    end: 0,
+  });
+  const inv = inverse(view);
+  return (index: number) => {
+    const m = get(player.matrices.slots, index).position;
+    return transform(inv, get(m, 9), get(m, 10), get(m, 11));
+  };
+}
+
+function track(camera: Camera, view: View, time: number, scale: number) {
+  const joint = bones(view, camera.body, camera.clip, time);
+  const horizontal = mul(scale, 0x10a);
+  const offset = mul(mul(scale, scale), scale);
+  const point = (index: number): Vector => {
+    const [x, y, z] = joint(index);
+    return [mul(x, horizontal), mul(y, 0x10a) + 0xcc, mul(z, horizontal) - offset];
+  };
+  const target = point(3);
+  return lookAt(orbitEye(point(1), target), target);
+}
+
+// The clip starts with an unadvanced pose. Cache by the opening cue so a
+// replay or resize can sample the same tick without stepping the camera twice.
+export class Opening {
+  #camera?: Camera;
+  #cue?: Orbit;
+  #views: View[] = [];
+  constructor(private readonly assets: BattleAssets) {}
+  sample(cue: Orbit, tick: number, actors: BattlePlayback["actors"]) {
+    this.#camera ??= this.assets.opening();
+    const camera = this.#camera;
+    const shot = get(camera.shots, cue.choice);
+    const [x, y, z, a, b, c] = cue.initial;
+    if (this.#cue !== cue) {
+      this.#cue = cue;
+      this.#views = [lookAt([x, y, z], [a, b, c])];
+    }
+    let at = 0,
+      time = shot.start * 4096;
+    for (const [i, rate] of cue.rates.entries()) {
+      const next = cue.rates[i + 1];
+      const count =
+        next && next.tick <= tick
+          ? Math.floor((next.tick - rate.tick) / 2)
+          : Math.ceil((tick - rate.tick) / 2);
+      const step = mul(Math.trunc(shot.speed * 4096), Math.trunc((rate.milliseconds * 4096) / 17));
+      for (let k = 0; k < count; k++) {
+        if (at) time = Math.min(shot.end * 4096, time + step);
+        if (!this.#views[at + 1]) this.#views.push(track(camera, get(this.#views, at), time, cue.scale));
+        at++;
+      }
+      if (!next || next.tick > tick) break;
+    }
+    // The position rig stores four back-row bones, then four front-row
+    // bones. The party is centred on the mean of the occupied bones.
+    const joint = bones(get(this.#views, Math.max(0, at - 1)), camera.positions);
+    let front = 4,
+      back = 0,
+      sum = 0;
+    const positions = new Map<number, { x: number; z: number }>();
+    for (const actor of actors) {
+      if (actor.slot >= 4) continue;
+      const [x, , z] = joint(actor.backRow ? ++back : ++front);
+      sum += mul(x, 266);
+      positions.set(actor.id, { x: mul(x, 266), z: mul(z, 266) });
+    }
+    const center = mul(sum, Math.trunc(4096 / positions.size));
+    for (const point of positions.values()) {
+      point.x = (point.x - center) / 4096;
+      point.z /= 4096;
+    }
+    return { camera: [...perspective(15), ...get(this.#views, at)], positions };
+  }
+}

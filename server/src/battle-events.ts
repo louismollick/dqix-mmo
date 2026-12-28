@@ -87,6 +87,7 @@ function combatant(c: Console, slot: number, id: number, group?: number): Combat
   const stats = word(actor + 0x138);
   if (!stats) return;
   const party = slot < 4;
+  const base = word(actor + 0x134);
   const data = party ? 0 : word(actor + 0x144);
   const monster = data ? half(data + 8) : 0;
   const name = party
@@ -100,6 +101,7 @@ function combatant(c: Console, slot: number, id: number, group?: number): Combat
     x: view.getInt32(actor + 0x44, true),
     z: view.getInt32(actor + 0x4c, true),
     monster,
+    ...(party && base && view.getUint8(base + 0x3f) & 0x40 ? { backRow: true } : {}),
     ...(!party &&
       ((monster >= 0xbd && monster <= 0xbf) || monster === 0x110 || monster === 0x155) && { narrow: true }),
     name,
@@ -242,9 +244,18 @@ export class BattleEvents {
         case Row.Lighting:
           publish({ kind: "lighting", level: a, duration: word(1) });
           break;
-        case Row.Orbit:
-          publish({ kind: "orbit", scale: a });
+        case Row.Orbit: {
+          // The tracking camera samples its first two bones in the previous
+          // camera's coordinate system. Keep the unmodified starting pose.
+          const camera = battleScene(view) + 0xc18;
+          const value = (i: number) => view.getInt32(camera + 4 + 4 * i, true);
+          publish({
+            kind: "orbit",
+            scale: a,
+            initial: [value(0), value(1), value(2), value(3), value(4), value(5)],
+          });
           break;
+        }
         case Row.MessageKey:
           key = a;
           break;

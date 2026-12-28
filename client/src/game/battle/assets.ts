@@ -188,6 +188,23 @@ export class BattleAssets {
       }
     }
   }
+  opening() {
+    const file = this.#party("mp0200sc.chr");
+    const formation = this.#party("mp0200sp.chr");
+    if (!file || !formation) throw Error("Missing opening camera");
+    const positions = unfold(formation)
+      .flatMap((open) => open())
+      .find((p) => magic(p) === "BMD0");
+    const parts = unfold(file).flatMap((open) => open());
+    const body = parts.find((p) => magic(p) === "BMD0");
+    const clip = parts.find((p) => magic(p) === "BCA0");
+    const script = parts.find((p) => view(p).getUint16(16, true) === 100);
+    if (!body || !clip || !script || !positions) throw Error("Incomplete opening camera");
+    const shots = instructions(script).flatMap(({ op, args }) =>
+      op === 102 ? [{ start: Number(args[1]), end: Number(args[2]), speed: Number(args[3]) }] : [],
+    );
+    return { body: first(body).data, clip: first(clip).data, positions: first(positions).data, shots };
+  }
   action(kit: Kit, entry: number) {
     const local = section(kit.actions, entry);
     if (local) return local;
