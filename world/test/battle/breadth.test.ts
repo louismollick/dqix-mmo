@@ -13,6 +13,7 @@ import { probe } from "./probe.ts";
 
 type Fight = {
   encounter: Encounter;
+  value?: number;
   turns: {
     cmd: Choice;
     events: BattleAction[];
@@ -58,6 +59,7 @@ if (dir) {
   for (const [name, count, title] of [
     ["all", 440, "every monster and form"],
     ["rare", 681, "every command ID"],
+    ["steals", 192, "theft attempts match the original action and item transfer"],
     ["broad", 230, "whole fights from seed through outcome"],
   ] as const) {
     test(title, () => {
@@ -69,7 +71,8 @@ if (dir) {
         random = (Math.imul(random, 1664525) + 1013904223) >>> 0;
         return random & 0x80000000 ? JSON.parse(JSON.stringify(b)) : b;
       }
-      for (const { encounter, turns } of sample) {
+      let stolen = 0;
+      for (const { encounter, turns, value } of sample) {
         let b = checkpoint(start(lib, heroes, encounter, p.attach));
         if (name !== "rare") ids.add(encounter.lead);
         for (const [i, t] of turns.entries()) {
@@ -83,6 +86,10 @@ if (dir) {
           b = resolve(lib, checkpoint(b), p.attach);
           expect(p.draws, label).toEqual(t.draws);
           expect(b.events, label).toEqual(t.events);
+          if (name === "steals") {
+            expect(b.party.steals.map((x) => x.item)).toEqual(value ? [value] : []);
+            if (value) stolen++;
+          }
           expect(b.round.outcome, label).toBe(t.outcome);
           expect(b.round.gold, label).toBe(t.gold);
           expect(b.round.experience, label).toBe(t.experience);
@@ -96,6 +103,7 @@ if (dir) {
         if (name === "broad") expect(wait(checkpoint(b)).kind).toBe("result");
       }
       expect(ids.size).toBe(name === "all" ? 438 : count);
+      if (name === "steals") expect(stolen).toBe(50);
     }, 120000);
   }
   test("a restored turn from every card, rotating all six tactics", () => {
@@ -128,6 +136,7 @@ if (dir) {
       for (const m of b.party.members) tactics.add(m.tactic);
       for (const member of prompt.members) b = choose(b, 0, { member, kind: "attack", target: 192 });
       const live = resolve(lib, b, p.attach);
+      for (const [j, m] of b.party.members.entries()) expect(p.mem.readUInt16LE(object(j) + 4)).toBe(m.id);
       const draws = p.draws.slice();
       const restored = resolve(lib, JSON.parse(JSON.stringify(b)), p.attach);
       expect(restored).toEqual(JSON.parse(JSON.stringify(live)));

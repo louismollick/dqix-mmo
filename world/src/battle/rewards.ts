@@ -1,5 +1,6 @@
 import { Hero } from "../hero.ts";
 import { type Battle, increment, unwinnable, wait } from "./battle.ts";
+import { fieldRoll } from "./encounter.ts";
 import type { Round } from "./record.ts";
 import type { Rules } from "./tables.ts";
 import { required } from "./types.ts";
@@ -18,31 +19,73 @@ export function experience(rules: Rules, b: Battle) {
   });
 }
 
-export type Drop = { monster: number; item: number; slot: 1 | 2; thief: number | null };
+export type Drop = { monster: number; item: number; slot: 0 | 1 | 2; thief: number | null };
 export function loot(rules: Rules, b: Battle, seed: number) {
   const drops: Drop[] = [];
+  const boss = b.encounter.boss && rules.boss(b.encounter.boss);
+  const discovered = new Set<number>();
+  const publicRolls: string[] = [];
+  let publicSeed = b.round.publicSeed;
+  let map: number | null = null;
+  function result() {
+    return { seed, rolls, drops, publicSeed, publicRolls, map, discovered: [...discovered] };
+  }
+
   const rolls: number[] = [];
   // Roll once per kind, rare first. A successful rare roll skips the common one.
   const thieves = b.party.members.filter(
     (m, i) => b.round.actors[i]?.hp && 2 * required(b.alive[i]) >= b.round.turns && m.learned.includes(0xa4),
   );
   for (const m of [null, ...thieves]) {
+    // Map treasures have independent chances and use the public generator,
+    // including guaranteed and zero-rate slots. Only one map can be awarded.
+    if (boss) {
+      const d = b.round.defeated.find((d) => d.monster === boss.monster);
+      const slots = rules.drops(boss.monster, b.encounter.overrides);
+      for (let k = 2; k >= 0; k--) {
+        const { item, rate } = required(boss.treasures[k]);
+        const guaranteed = (k === 2 && d?.rareGuaranteed) || (k === 1 && d?.commonGuaranteed);
+        const chance = m ? (rate >= 100 ? 0 : Math.trunc((rate * m.level) / 100)) : guaranteed ? 100 : rate;
+        const state = BigInt.asUintN(64, BigInt(`0x${publicSeed}`) * 0x5d588b656c078965n + 0x269ec3n);
+        publicSeed = state.toString(16);
+        publicRolls.push(publicSeed);
+        const roll = Math.min(
+          99,
+          Math.trunc(Math.fround(100 * Math.fround(Number(state >> 32n) / 0xffffffff))),
+        );
+        if (roll >= chance) continue;
+        discovered.add(k);
+        if (item >= 1000 && item <= 1013) {
+          map ??= item;
+          continue;
+        }
+        drops.push({
+          item,
+          monster: boss.monster,
+          slot: slots.find((s) => s.item === item)?.slot ?? 0,
+          thief: m?.id ?? null,
+        });
+        if (drops.length === 8) return result();
+      }
+    }
     for (const d of b.round.defeated) {
+      if (d.monster === boss?.monster) continue;
       if (d.count === d.unrewarded) continue;
       for (const { item, rate, index, slot } of rules.drops(d.monster, b.encounter.overrides)) {
         if (rate <= 0 || (m && index === 0)) continue;
         const guaranteed = slot === 2 ? d.rareGuaranteed : d.commonGuaranteed;
         const denominator = m ? Math.trunc((rate * 100) / m.level) : guaranteed ? 1 : rate;
-        seed = (Math.imul(seed, 0x41c64e6d) + 0x3039) >>> 0;
+        const draw = fieldRoll(seed, denominator);
+        seed = draw.seed;
         rolls.push(seed);
-        if (Math.trunc(denominator * ((((seed >>> 16) & 32767) - 1) / 32767)) !== 0) continue;
+        if (draw.value !== 0) continue;
         drops.push({ item, monster: d.monster, slot, thief: m?.id ?? null });
-        if (drops.length === 8) return { seed, rolls, drops };
+        if (drops.length === 8) return result();
         break;
       }
     }
   }
-  return { seed, rolls, drops };
+  return result();
 }
 function bestiary(h: Hero, d: Round["defeated"][number], drops: Drop[]) {
   if (d.listEntry < 1 || d.listEntry > 308) return;
@@ -58,7 +101,7 @@ function bestiary(h: Hero, d: Round["defeated"][number], drops: Drop[]) {
   let entry = (previous & ~1023) | Math.min(999, count + d.count);
   if (d.flags & 255) entry |= 1024;
   for (const drop of drops) {
-    if (drop.monster !== d.monster) continue;
+    if (!drop.slot || drop.monster !== d.monster) continue;
     const shift = drop.slot === 1 ? 11 : 18;
     if (((entry >>> shift) & 127) < 99) entry += 1 << shift;
   }
@@ -78,9 +121,18 @@ export function settle<Event>(rules: Rules, b: Battle, heroes: readonly Hero[], 
     throw Error("Not ready to settle");
   const victory = b.result.outcome === "victory" && !unwinnable(b),
     defeat = b.result.outcome === "defeat";
-  const { drops, seed, rolls } = victory
+  const treasure = victory
     ? loot(rules, b, b.encounter.seeds.field)
-    : { drops: [], seed: b.encounter.seeds.field, rolls: [] };
+    : {
+        drops: [],
+        seed: b.encounter.seeds.field,
+        rolls: [],
+        publicSeed: b.round.publicSeed,
+        publicRolls: [],
+        map: null,
+        discovered: [],
+      };
+  const { drops } = treasure;
   const awards = experience(rules, b);
   const participants = heroes.map((source, seat) => {
     const hero = Hero.read(source.seal()),
@@ -118,6 +170,7 @@ export function settle<Event>(rules: Rules, b: Battle, heroes: readonly Hero[], 
         member = hero.party(partyIndex);
       const a = required(b.round.actors[i]);
       member.tactic = m.tactic;
+      member.seedBonuses.set(m.seed, m.job * 12);
       // Manuals grant skills while held. The original copies the refreshed
       // skills back even if this member did not use a command.
       const learned = new Set(m.learned);
@@ -140,10 +193,17 @@ export function settle<Event>(rules: Rules, b: Battle, heroes: readonly Hero[], 
     }
     if (victory) {
       hero.gold = Math.min(9999999, hero.gold + b.round.gold);
-      for (const d of drops) events.push(...services.give(hero, d.item, required(hero.order[0])));
+      if (!seat && b.round.stealQuest && b.round.stolenItem)
+        events.push(...services.stolen(hero, b.round.stolenItem, false));
+      const eligible = b.alive.some((n, i) => (heroes.length === 1 || i === seat) && 2 * n >= b.round.turns);
+      if (eligible)
+        for (const d of drops) {
+          const recipient = heroes.length === 1 && d.thief !== null ? d.thief : required(hero.order[0]);
+          events.push(...services.give(hero, d.item, recipient));
+        }
       events.push(...services.credit(hero, b.round));
     }
     return { hero, events, gold: hero.gold - source.gold };
   });
-  return { result: b.result, participants, drops, seed, rolls };
+  return { result: b.result, participants, ...treasure };
 }

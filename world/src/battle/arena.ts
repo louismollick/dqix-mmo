@@ -58,6 +58,22 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
   const count = (at: number, n: number) =>
     Array.from({ length: n }, (_, i) => r(at + 4 * i)).filter(Boolean).length;
   const steals: Party["steals"] = [];
+  function takeItem(id: number, item: number) {
+    const row = rules.itemRow(item);
+    const i = p.members.findIndex((m) => m.id === id);
+    if (!row || i < 0) throw Error("Unsupported battle item transfer");
+    if ((row.readUInt8(8) & 15) === 8) {
+      for (let slot = 0; slot < 8; slot++) {
+        const at = member(i) + 0x454 + slot * 2;
+        if (mem.readInt16LE(at) > 0) continue;
+        h(at, item);
+        steals.push({ member: id, item, held: true });
+        return 0;
+      }
+    }
+    steals.push({ member: id, item, held: false });
+    return 1;
+  }
   const env: Record<string, (...args: number[]) => unknown> = {
     _ZN13SafeAllocator8AllocateEj: (_, n) => {
       const a = heap;
@@ -66,6 +82,7 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
       return a;
     },
     _ZN13SafeAllocator4FreeEPv: () => {},
+    _ZN13SafeAllocator21ResetAllocatorPointerEv: (at) => w(at, 0),
     // Only the steal effect uses this context. It ignores the UI result,
     // but a stolen consumable can be used as early as the following round.
     ResetItemContext_0207cbe8: (at) => init(at + 0x14, 0x24),
@@ -80,21 +97,8 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
       return n + [...p.steals.filter((s) => !s.held), ...steals].filter((s) => s.item === item).length;
     },
     AddItemToPartyMember_0207ccf0: (_, item, count, id, bag, overflow, bagFirst) => {
-      const row = rules.itemRow(item);
-      const i = p.members.findIndex((m) => m.id === id);
-      if (!row || count !== 1 || !bag || overflow || bagFirst || i < 0)
-        throw Error("Unsupported battle item transfer");
-      if ((row.readUInt8(8) & 15) === 8) {
-        for (let slot = 0; slot < 8; slot++) {
-          const at = member(i) + 0x454 + slot * 2;
-          if (mem.readInt16LE(at) > 0) continue;
-          h(at, item);
-          steals.push({ member: id, item, held: true });
-          return 0;
-        }
-      }
-      steals.push({ member: id, item, held: false });
-      return 1;
+      if (count !== 1 || !bag || overflow || bagFirst) throw Error("Unsupported battle item transfer");
+      return takeItem(id, item);
     },
     SetMotion_02033b88: () => {},
     // Summons use the scene's free enemy slots and check the available
@@ -203,6 +207,31 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
   init(B, 0x8eb4);
   init(S, 0x678);
   init(S + 0x700, 16);
+  if (e.boss) {
+    const { monster, stats } = rules.boss(e.boss);
+    if (!e.groups.some((group) => group.monster === monster)) throw Error("Incorrect map boss");
+    const info = G + 0x8018 + 0x23ec;
+    init(info, 0x4c + 112);
+    mem[info + 1] = stats ? 2 : 1;
+    mem[S + (stats ? 0x25 : 0x24)] = 1;
+    if (stats) {
+      const legacy = info + 0x4c;
+      stats.forms.forEach((v, i) => {
+        h(legacy + 4 + i * 2, v);
+      });
+      mem[legacy + 10] = stats.level;
+      w(legacy + 40 + 16, stats.version);
+      mem[legacy + 40 + 30] = stats.moves.length / 4;
+      bytes(legacy + 40 + 32, stats.moves);
+      const row = g.FindMonsterBattleData_02070fd0(S + 0x684, monster);
+      if (!row) throw Error("Missing legacy battle row");
+      w(row + 8, stats.xp);
+      h(row + 12, stats.gold);
+      [stats.hp, stats.mp, stats.attack, stats.defense, stats.agility].forEach((value, i) => {
+        h(row + 92 + 2 * i, value);
+      });
+    } else h(info + 0x4c + 8, monster);
+  }
   w(B + 0x8e18, S);
   init(U + 0x958, 0x448 * 4);
   for (let id = 0; id < 4; id++) w(panel(id) + 0x4c, -1);
@@ -444,6 +473,7 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     turn,
     rollEscape,
     steals,
+    takeItem,
     G,
     pub,
 

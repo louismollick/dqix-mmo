@@ -3,6 +3,7 @@ import type { Rom } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
 import type { Hero } from "../hero.ts";
 import { regions } from "./entry.ts";
+import { grottoTables } from "./grotto.ts";
 import type { ZoneMonster } from "./monster.ts";
 import { required } from "./types.ts";
 
@@ -199,6 +200,7 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
     throw Error("Missing drop data");
   }
   return {
+    boss: grottoTables(rom),
     noSurprise,
     adjustment,
     drops,

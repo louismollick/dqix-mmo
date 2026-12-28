@@ -1,5 +1,5 @@
 import type { Hero } from "../hero.ts";
-import { arena, B, type Observe } from "./arena.ts";
+import { arena, B, member, type Observe } from "./arena.ts";
 import { actions, type BattleAction } from "./events.ts";
 import { type Round, restore, snapshot } from "./record.ts";
 import type { Party, Rules } from "./tables.ts";
@@ -114,7 +114,7 @@ export function suspend(b: Battle): Battle {
   const prompt = wait(b);
   if (
     b.party.wallets.length < 2 ||
-    b.encounter.script !== null ||
+    (b.encounter.script !== null && b.encounter.boss?.kind !== "legacy") ||
     prompt.kind !== "choose" ||
     !prompt.members.length
   )
@@ -157,6 +157,14 @@ export function resolve(rules: Rules, b: Battle, observe?: Observe): Battle {
 }
 function run(b: Battle, z: ReturnType<typeof arena>, flee: boolean): Battle {
   z.turn(b.choices, flee, b.suspended);
+  const events = actions(z.mem);
+  // The original credits a steal on the thief's console. A single shared
+  // calculation runs on the host, so award guest steals from the action.
+  for (const event of events) {
+    if (!event.stolenItem) continue;
+    const thief = required(event.actors[0]).id;
+    if (!b.party.local.includes(thief)) z.takeItem(thief, event.stolenItem);
+  }
   const round = snapshot(z, b.party.members.length);
   // The scene reports success to the script without running victory rewards.
   if (unwinnable(b) && (round.outcome || round.turns === 2)) {
@@ -169,7 +177,14 @@ function run(b: Battle, z: ReturnType<typeof arena>, flee: boolean): Battle {
   }
   if (round.outcome > 2) throw Error("Unsupported battle outcome");
   const alive = b.alive.map((v, i) => v + Number(!!b.round.actors[i]?.hp));
-  const members = b.party.members.map((m, i) => ({ ...m, held: required(round.actors[i]).held }));
+  const members = b.party.members.map((m, i) => {
+    const at = member(i) + 0x850 + 12 * m.job;
+    return {
+      ...m,
+      held: required(round.actors[i]).held,
+      seed: m.job ? Array.from(z.mem.subarray(at, at + 12)) : m.seed,
+    };
+  });
   return {
     ...b,
     party: {
@@ -186,7 +201,7 @@ function run(b: Battle, z: ReturnType<typeof arena>, flee: boolean): Battle {
     round,
     suspended: [],
     choices: [],
-    events: actions(z.mem),
+    events,
     cursor: 0,
     result: round.outcome ? result(b, round.turns, round.outcome === 1 ? "victory" : "defeat") : null,
   };

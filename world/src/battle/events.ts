@@ -49,6 +49,7 @@ export function actions(mem: Buffer, base = B, address = base) {
       throw Error("Incomplete battle action");
     return {
       action: short(at),
+      ...(short(at) === 0xa5 && short(at + 4) > 0 ? { stolenItem: short(at + 4) } : {}),
       item: mem.readInt16LE(at + 6),
       flags: byte(at + 11),
       actors,
