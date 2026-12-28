@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { BattleEvent, BattleHit, Combatant } from "@dqix/wire/battle-events";
-import { instructions, shotDelay, timeline } from "./bact.ts";
+import { actorShot, instructions, shotDelay, timeline } from "./bact.ts";
 import { enemyIdle, partyEntrance } from "./opening.ts";
 import { animationTime, BattlePlayer, brightness } from "./player.ts";
 import { pick } from "./targets.ts";
@@ -129,6 +129,23 @@ test("the first shot waits for queued files but ignores cameras after the result
   expect(shotDelay([{ op: 7, args: [] }, shot])).toBe(0);
   expect(shotDelay([{ op: 12, args: [10] }])).toBe(0);
   expect(shotDelay([{ op: 32, args: [] }])).toBe(1);
+});
+
+test("a single actor's camera stops after the result and the full wait", () => {
+  const script = [
+    { op: 12, args: [5] },
+    { op: 22, args: [4, 0] },
+    { op: 22, args: [23, 1] },
+    { op: 3, args: [7, "pose"] },
+    { op: 7, args: [] },
+    { op: 67, args: [] },
+    { op: 8, args: [100] },
+    { op: 12, args: [10] },
+  ];
+  expect(actorShot(script, 33, 1)).toEqual({ motion: "pose", drop: 0, scale: 1.8, updates: 1 });
+  expect(actorShot(script, 33, 12)?.updates).toBe(6);
+  expect(actorShot(script, 50, 12)?.updates).toBe(4);
+  expect(actorShot(script.slice(2), 33, 1)).toBeUndefined();
 });
 
 test("only the first action after commands retains the lineup while its script loads", () => {

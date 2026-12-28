@@ -4,8 +4,16 @@ import { MODEL } from "@dqix/wire/model";
 import type { ModelDraw } from "@dqix/wire/model/drawing";
 import type { DisplayGhost } from "@dqix/wire/stream";
 import { BattleAssets, type Kit } from "./assets.ts";
-import { shotDelay, timeline } from "./bact.ts";
-import { dimensions, formation, lineupCamera, perspective, quantize } from "./lineup.ts";
+import { actorShot, shotDelay, timeline } from "./bact.ts";
+import {
+  dimensions,
+  formation,
+  lineupCamera,
+  partyCamera,
+  partyLineup,
+  perspective,
+  quantize,
+} from "./lineup.ts";
 import { enemyIdle, Opening, partyEntrance, shadowPoint } from "./opening.ts";
 import { animationTime, type BattlePlayback, brightness, type Fighter } from "./player.ts";
 import { dim, type Lighting, sky, visibleModel } from "./stage.ts";
@@ -209,6 +217,7 @@ export class BattleScene {
   readonly #assets;
   readonly #sizes;
   readonly #opening;
+  readonly #party;
   #stage?: ReturnType<BattleAssets["stage"]>;
   get lighting() {
     return this.#stage?.light;
@@ -218,6 +227,7 @@ export class BattleScene {
     this.#assets = new BattleAssets(rom);
     this.#sizes = dimensions(rom);
     this.#opening = new Opening(this.#assets);
+    this.#party = partyLineup(rom);
   }
 
   frame(state: BattlePlayback, tick: number): Piece[] {
@@ -236,17 +246,34 @@ export class BattleScene {
     const victory = state.awards[0];
     const active = since < 46;
     const running = source && motion && !victory && age < 210 && (!impact || active);
-    const program = running ? this.#assets.action(this.#assets.actor(source.rig), motion.entry) : [];
+    const program =
+      source && motion && (running || state.staging)
+        ? this.#assets.action(this.#assets.actor(source.rig), motion.entry)
+        : [];
     // A turn's first action can load a separate entry before staging the
     // camera. Its first rendered update reaches the screen one tick later.
-    const holding = state.staging && !victory && (!motion || age <= 2 * shotDelay(program));
+    const updates = Math.ceil(age / 2) - shotDelay(program);
+    const holding = state.staging && !victory && (!motion || updates <= 0);
     const lineup = holding
       ? state.staging
       : state.lineup && tick > state.lineup.tick
         ? state.lineup
         : undefined;
+    const step = state.clock?.step ?? 0;
+    const solo =
+      state.staging &&
+      source &&
+      source.slot < 4 &&
+      !holding &&
+      !victory &&
+      step > 0 &&
+      action?.actors.length === 1
+        ? actorShot(program, step, updates)
+        : undefined;
+    const party = solo ? actors.filter((a) => a.slot < 4) : [];
+    const anchor = solo && source ? this.#party(party.length, party.indexOf(source)) : undefined;
     const cues =
-      running && !lineup
+      running && !lineup && !solo
         ? timeline(program, impact ? impact.tick - motion.tick : undefined).filter((c) => c.at <= age)
         : [];
     const shot = cues.findLast((c) => c.camera !== undefined)?.camera;
@@ -297,6 +324,7 @@ export class BattleScene {
     const cameraWords =
       command?.camera ??
       intro?.camera ??
+      (solo && anchor ? partyCamera(anchor, solo.drop, solo.scale, solo.updates) : undefined) ??
       camera(
         focus,
         oversized && !victory ? distance + 7 : distance,
@@ -320,12 +348,14 @@ export class BattleScene {
       }));
     const markers: Piece[] = [];
     for (const actor of actors) {
+      if (solo && actor !== source) continue;
       const enemy = actor.slot >= 192;
       if ((lineup && !enemy) || (intro && enemy)) continue;
       const kit = this.#assets.actor(actor.rig);
       const acting = !lineup && running && action?.actors.includes(actor.id);
       const x = formationNow?.places.get(actor.id);
       const point =
+        (anchor ? { x: anchor.x / 4096, z: anchor.z / 4096 } : undefined) ??
         intro?.positions.get(actor.id) ??
         (x !== undefined
           ? { x: x / 4096, z: -0x2800 / 4096 }
@@ -389,10 +419,24 @@ export class BattleScene {
             : enemy || intro
               ? 0
               : Math.PI;
+      const clip = solo && kit.clips.get(solo.motion);
+      const pose =
+        clip && anchor && solo
+          ? {
+              angle: anchor.angle,
+              animation: solo.motion,
+              y: anchor.y,
+              time: Math.min(
+                (view(clip.bytes).getUint16(4, true) - 1) * 4096,
+                (updates - 1) *
+                  Math.round((Math.trunc(clip.speed * 4096) * Math.trunc((step * 4096) / 17)) / 4096),
+              ),
+            }
+          : undefined;
       const drawing = draw(
         kit,
         cameraWords,
-        { ...point, y: 0xcc, angle, animation, age: elapsed, scale, ...idle },
+        { ...point, y: 0xcc, angle, animation, age: elapsed, scale, ...idle, ...pose },
         light,
         "actor",
       );

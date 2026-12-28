@@ -71,6 +71,44 @@ export function shotDelay(program: Instruction[]) {
   return updates;
 }
 
+// An isolated party member can play an animation and show a result without
+// leaving the lineup. Resetting the view stops the camera, not the clip.
+export function actorShot(program: Instruction[], step: number, updates: number) {
+  let visible = false,
+    alone = false;
+  let motion: string | undefined;
+  let view: { drop: number; scale: number } | undefined;
+  let at = 0;
+  for (const {
+    op,
+    args: [a, b, , drop, scale],
+  } of program) {
+    if (op === 22) {
+      if (a === 4) {
+        alone = b === 0;
+        visible = !alone;
+      } else if (a === 7 || a === 23) visible = b === 1;
+      else if (b) return;
+    } else if (op === 3 && a === 7 && typeof b === "string") {
+      motion = b;
+    } else if (op === 12) {
+      if (a === 10) {
+        updates = Math.min(updates, at);
+        break;
+      }
+      if (a !== 5 && a !== 13) return;
+      view = { drop: Number(drop ?? 0), scale: Number(scale ?? (a === 5 ? 1.8 : 0)) };
+    } else if (op === 67) {
+      // The default instantaneous result is applied, then withdrawn from
+      // the display queue before the next command can advance.
+      at += 2;
+    } else if (op === 8 && typeof a === "number") {
+      at += Math.ceil(a / step);
+    } else if (op !== 7) return;
+  }
+  if (visible && alone && view && motion) return { ...view, motion, updates };
+}
+
 /** A visual timeline only. A wait on a result is resolved by the observed
  * impact tick, never by applying an action locally. */
 export function timeline(program: Instruction[], impact: number | undefined) {

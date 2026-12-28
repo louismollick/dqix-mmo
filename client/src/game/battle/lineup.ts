@@ -1,3 +1,4 @@
+import { backwards } from "@dqix/rom/backwards";
 import { angle } from "@dqix/rom/contact";
 import { type Rom, view } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
@@ -60,6 +61,37 @@ export function lookAt(eye: Vector, target: Vector): View {
     upZ = -mul(b, r);
   const shift = (i: number, j: number, k: number) => -Math.round((x * i + y * j + z * k) / 4096);
   return [r, upX, a, 0, upY, b, s, upZ, c, shift(r, 0, s), shift(upX, upY, upZ), shift(a, b, c)];
+}
+
+// Party positions and facing belong to the lineup, before any movement
+// onto the battle grid. Only the local ROM supplies the two fixed tables.
+export function partyLineup(rom: Rom) {
+  const entry = view(rom.read(rom.u32(0x50), 32));
+  const file = rom.file(entry.getUint32(24, true));
+  const offset = 0x021830e4 - entry.getUint32(4, true);
+  const table = view(entry.getUint8(31) & 1 ? backwards(file, offset) : file.subarray(offset));
+  const y = table.getInt32(4, true);
+  const z = table.getInt32(8, true);
+  return (count: number, index: number) => {
+    const x = (count - 1) * 0xc00 - index * 0x1800;
+    const yaw = table.getInt32(0x74 + ((count - 1) * 4 + index) * 4, true);
+    return { x, y, z, angle: quantize(yaw) };
+  };
+}
+
+export function partyCamera(
+  anchor: ReturnType<ReturnType<typeof partyLineup>>,
+  drop: number,
+  scale: number,
+  updates: number,
+) {
+  const { x, y, z, angle } = anchor;
+  const height = y + 4096 - Math.trunc(drop * 4096);
+  const distance = Math.max(0x3000, 0x4000 + mul(0x1800, Math.trunc(scale * 4096)) - 20 * updates);
+  const radius = Math.round(Math.sqrt(mul(distance, distance) * 4096));
+  const offset = (axis: number) => Math.floor((radius * Math.round(axis * 4096)) / 4096);
+  const eye: Vector = [x + offset(Math.sin(angle)), height, z + offset(Math.cos(angle))];
+  return [...perspective(15), ...lookAt(eye, [x, height, z])];
 }
 
 export function dimensions(rom: Rom) {
