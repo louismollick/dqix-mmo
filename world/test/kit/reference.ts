@@ -144,3 +144,20 @@ export function counterStory(p: Program, chapter: string): StoryData {
     },
   };
 }
+
+// Isolate the serializer from the frame task. Reproduce the two transfers
+// in UpdateSaveProgress using the game's actual scratch buffer and length.
+export function writeLog(c: Console, options: 1 | 8) {
+  const g = c.game as typeof c.game & {
+    g_fileScratchSpace: WebAssembly.Global;
+    WriteSaveData_020a9eb8(progress: number, scratch: number, options: number, quick: number): number;
+  };
+  const progress = 0x870000,
+    dest = g.g_fileScratchSpace.value + 0x2901c;
+  c.memory.set(c.save.subarray(0x8000, 0x8000 + 0x6fe4), dest);
+  c.view.setUint32(progress + 4, dest, true);
+  c.view.setUint32(0x2108e00, dest, true);
+  assert.equal(g.WriteSaveData_020a9eb8(progress, 0x880000, options, 0), 1);
+  c.view.setUint32(0x2108e00, 0, true);
+  for (const offset of [16, 0x8010]) c.save.set(c.memory.subarray(dest + 16, dest + 16 + 0x6fe4), offset);
+}

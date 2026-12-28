@@ -14,7 +14,7 @@ import { Hero, slotSize } from "../../src/hero.ts";
 import { addStack, itemCount } from "../../src/items.ts";
 import { rows } from "../../src/tables.ts";
 import { field } from "./items.ts";
-import { atCounter, member, party, state } from "./reference.ts";
+import { atCounter, member, party, state, writeLog } from "./reference.ts";
 
 const { c, p, items } = field();
 const recipes = readRecipes(p.rom);
@@ -271,17 +271,16 @@ for (const r of recipes.values()) {
     assert.deepEqual(done.at(-1), { kind: "reveal", item: id, count });
     assert(recipeState(h, made).made);
     c.save.set(card);
-    const progress = 0x870000,
-      scratch = 0x880000,
-      dest = g.gSaveMemory.value + slotSize;
-    v.setUint32(progress + 4, dest, true);
-    v.setUint32(0x2108e00, dest, true);
-    assert.equal(g.WriteSaveData_020a9eb8(progress, scratch, saved ? 8 : 0, saved ? 0 : 1), 1);
-    const expected = card.slice();
-    if (saved) {
-      for (const at of [16, slotSize + 16])
-        expected.set(c.save.subarray(slotSize + 16, slotSize + 0x6ff4), at);
-    } else expected.set(c.save.subarray(slotSize), slotSize);
+    if (saved) writeLog(c, 8);
+    else {
+      const progress = 0x870000,
+        scratch = 0x880000,
+        dest = g.gSaveMemory.value + slotSize;
+      v.setUint32(progress + 4, dest, true);
+      v.setUint32(0x2108e00, dest, true);
+      assert.equal(g.WriteSaveData_020a9eb8(progress, scratch, 0, 1), 1);
+    }
+    const expected = c.save;
     const predicted = saved ?? card.slice();
     if (!saved) predicted.set(h.seal(), slotSize);
     if (Buffer.compare(predicted, expected)) {

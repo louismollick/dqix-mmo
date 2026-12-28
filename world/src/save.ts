@@ -73,11 +73,15 @@ export function exportCard(card: Uint8Array, hero: Hero, state: SaveState, reque
     saved.quick = false;
     saved.returnMap = map;
   }
-  // Save progress starts with slot 1 and writes only the payload, leaving
-  // the two card prefixes and trailing unused storage independent.
-  const payload = saved.seal().subarray(16, 0x6ff4);
-  out.set(payload, slotSize + 16);
-  if (request.kind !== "quick") out.set(payload, 16);
+  // The portable writer changes only the body. UpdateSaveProgress reads
+  // 0x6fe4 bytes into scratch, then writes that length starting 16 bytes
+  // later. In the field the extra 16 bytes after scratch are zero.
+  const body = saved.seal().subarray(16, 0x6fe4);
+  out.set(body, slotSize + 16);
+  if (request.kind !== "quick") {
+    out.set(body, 16);
+    for (const offset of [0, slotSize]) out.fill(0, offset + 0x6fe4, offset + 0x6ff4);
+  }
   return {
     kind: "saved" as const,
     slot: request.kind === "alchemy" ? ("church" as const) : request.kind,

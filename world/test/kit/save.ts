@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { hasQuickSave, resumeSlot } from "../../../server/src/save.ts";
 import { slotSize } from "../../src/hero.ts";
 import { canSave, exportCard, importCard, type SaveState } from "../../src/save.ts";
-import { atCounter, party, program, ready, state } from "./reference.ts";
+import { atCounter, party, program, ready, state, writeLog } from "./reference.ts";
 
 const root = process.env.DQIX_FIXTURES ?? join(homedir(), ".local/share/dqix-mmo-next/fixtures");
 let imports = 0,
@@ -119,19 +119,9 @@ for (const scene of ["inn", "shop"]) {
     assert.equal(exportCard(latest, hero, field, request).kind, "refused");
     checks++;
   }
-  const g = c.game as typeof c.game & {
-    WriteSaveData_020a9eb8(progress: number, scratch: number, options: number, quick: number): number;
-  };
-  const progress = 0x810000,
-    scratch = 0x820000,
-    at = g.gSaveMemory.value + slotSize;
   c.save.set(card);
-  c.view.setUint32(progress + 4, at, true);
-  c.view.setUint32(0x2108e00, at, true);
-  assert.equal(g.WriteSaveData_020a9eb8(progress, scratch, 1, 0), 1);
-  const expected = card.slice();
-  for (const offset of [16, slotSize + 16])
-    expected.set(c.save.subarray(slotSize + 16, slotSize + 0x6ff4), offset);
+  writeLog(c, 1);
+  const expected = c.save;
   if (Buffer.compare(church.card, expected)) {
     const diff = [];
     for (let i = 0; i < slotSize; i++)
