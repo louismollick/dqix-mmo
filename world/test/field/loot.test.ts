@@ -79,6 +79,17 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
             ids.fill(0);
             counts.fill(0);
             if (row.lock) {
+              // Cover all key levels even when a particular map uses only the first.
+              for (const lock of [1, 2, 3]) {
+                for (const [level, key] of [0x5619, 0x561a, 0x561b, 0x561c].entries()) {
+                  const probe = Hero.read(hero.seal());
+                  probe.importantBag.ids[0] = key;
+                  probe.importantBag.counts[0] = 1;
+                  expect(collect(probe, { ...row, lock }, items)[0]?.kind).toBe(
+                    level >= lock ? "opened" : "locked",
+                  );
+                }
+              }
               const before = hero.seal();
               expect(collect(hero, row, items)[0]?.kind).toBe("locked");
               expect(hero.seal()).toEqual(before);

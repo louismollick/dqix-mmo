@@ -70,12 +70,30 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
       const timer = { index: 0, seconds: 60 },
         guests = layout * 200;
       set(zone + 0x2374, guests);
+      // Make the first update land exactly on the minute.
+      timer.seconds = Math.fround(60 - Math.fround(elapsed / 1000));
+      v.setFloat32(clock + 4, timer.seconds, true);
       for (let i = 0; i < 2000; i++) {
         g.UpdateFieldItemSpots_0208ec78(clock);
         tickSpots(hero, timer, random, elapsed, guests);
         expect(timer.index).toBe(v.getUint8(clock));
         expect(timer.seconds).toBe(v.getFloat32(clock + 4, true));
         compare();
+      }
+      // The reference supports two flag gates beyond the always-on ROM rows.
+      for (const condition of [2, 3]) {
+        const original = w(records);
+        const word = 0x80000000 | (condition << 29) | (1 << 9) | 2;
+        hero.spots[0] = word;
+        set(records, word);
+        timer.index = m[clock] = 0;
+        timer.seconds = 60;
+        v.setFloat32(clock + 4, 60, true);
+        g.UpdateFieldItemSpots_0208ec78(clock);
+        tickSpots(hero, timer, random, elapsed, guests);
+        compare();
+        hero.spots[0] = original;
+        set(records, original);
       }
       for (const [map, spots] of data.maps) {
         m.set(new TextEncoder().encode(`${map}\0`), name);
