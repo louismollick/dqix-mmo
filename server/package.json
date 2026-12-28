@@ -6,6 +6,7 @@
     "@dqix/rom": "workspace:*",
     "@dqix/sound": "workspace:*",
     "@dqix/wire": "workspace:*",
+    "@dqix/world": "workspace:*",
     "openid-client": "6.9.1",
     "jose": "6.3.1"
   },
