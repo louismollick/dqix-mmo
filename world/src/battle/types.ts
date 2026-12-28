@@ -13,6 +13,8 @@ export type Encounter = {
   boss?: Boss;
   groups: { monster: number; count: number }[];
   script: number | null;
+  // A scripted loss may send the party somewhere other than the last church.
+  defeatMap?: number;
   surprise: 0 | 1 | 2;
   // The field has already chosen the groups. Public RNG starts just before enemy HP.
   seeds: { public: string; battle: string; field: number };

@@ -251,6 +251,43 @@ if (dir) {
     expect(next.round).toEqual(snapshot(live, b.party.members.length));
     expect(next.round.metalExperience).toBeGreaterThan(0);
   });
+  test("a wipeout matches the return map, curse, revival, records and wallet of the original", () => {
+    const samples: {
+      gold: number;
+      afflicted: boolean;
+      turns: { events: Battle["events"]; draws: [string, string][] }[];
+      observed: { gold: number; zone: number; hp: number; mp: number; status: number; records: number[] };
+    }[] = JSON.parse(read(`${dir}/../battle-gaps/loss.json`, "utf8"));
+    expect(samples).toHaveLength(2);
+    for (const { gold, afflicted, turns, observed } of samples) {
+      const { b, heroes } = begin("guard");
+      const source = required(heroes[0]);
+      source.gold = gold;
+      source.party(0).setStat("hp", 1);
+      source.party(0).status.set(2, afflicted);
+      let fight = start(lib, heroes, b.encounter, p.attach);
+      for (const turn of turns) {
+        fight = drain(resolve(lib, choose(fight, 0, defend), p.attach));
+        expect(fight.events).toEqual(turn.events);
+        expect(p.draws).toEqual(turn.draws);
+        fight = JSON.parse(JSON.stringify(fight));
+      }
+      expect(fight.result?.outcome).toBe("defeat");
+      const { hero, returnMap } = required(settle(lib, fight, heroes, noQuests).participants[0]);
+      const member = hero.party(0);
+      const records = Buffer.from(hero.records).subarray(60);
+      expect({
+        gold: hero.gold,
+        zone: returnMap,
+        hp: member.stat("hp"),
+        mp: member.stat("mp"),
+        status: member.status.bytes[0],
+        records: [records.readUIntLE(0x40, 3), records.readUInt16LE(0x80)],
+      }).toEqual(observed);
+      expect(source.gold).toBe(gold);
+      expect(source.party(0).stat("hp")).toBe(1);
+    }
+  });
   test("loss takes half the wallet and revives the fallen without victory services", () => {
     const { b, heroes } = begin("guard");
     const a = required(b.round.actors[0]);
@@ -268,6 +305,10 @@ if (dir) {
     const before = required(heroes[0]).seal();
     const { hero, events } = required(settle(lib, b, heroes, noQuests).participants[0]);
     expect(hero.gold).toBe(250);
+    const scripted = { ...b, encounter: { ...b.encounter, script: 1, defeatMap: 7 } };
+    const redirected = required(settle(lib, scripted, heroes, noQuests).participants[0]);
+    expect(redirected.returnMap).toBe(7);
+    expect(redirected.hero.returnMap).toBe(required(heroes[0]).returnMap);
     expect(hero.party(0).stat("hp")).toBe(a.maxHp);
     expect(hero.party(0).stat("mp")).toBe(a.maxMp);
     expect(hero.party(0).status.has(0)).toBeFalse();
