@@ -50,6 +50,12 @@ export function fieldPlan(layout: Layout, shown: Shown, side: number, held?: Pol
   return plan;
 }
 
+// A stride can settle after the last field picture. Hide the X hint
+// from the polygons actually being drawn, even when no new picture is due.
+export function menuPlan(plan: Plan, preview: FlatPicture, held?: Polygons): Plan {
+  return { ...plan, flat: findFlatParts(preview), world: held ? findWorldParts(held) : plan.world };
+}
+
 export type Options = {
   /** Pin a width for reference captures. Normally the world fills the canvas. */
   side?: number;
@@ -336,7 +342,7 @@ export class Renderer {
     }
     let plan = this.plan;
     if (preview) {
-      plan = { ...plan, flat: findFlatParts(preview) };
+      plan = menuPlan(plan, preview, this.showing === this.geometry ? undefined : this.showing.polygons);
       if (info) {
         plan.pieces = plan.pieces
           .filter((p) => p.from === "main")

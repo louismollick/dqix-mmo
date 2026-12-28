@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { FlatPicture, HOW } from "./flat.ts";
 import { Polygons } from "./geometry.ts";
 import { Layout, type Shown } from "./layout.ts";
-import { fieldPlan } from "./renderer.ts";
+import { fieldPlan, menuPlan } from "./renderer.ts";
 import { stylus } from "./screens.ts";
 import { meshClip } from "./world.ts";
 
@@ -45,7 +45,10 @@ test("X hides the wing in the held walk even if the server drew more actors", ()
   }
   const layout = new Layout();
   const server = withWing(4);
-  expect(fieldPlan(layout, server, 43).world.menuButton).toBe(5);
+  const last = fieldPlan(layout, server, 43);
+  expect(last.world.menuButton).toBe(5);
+  expect(menuPlan(last, new FlatPicture(), withWing(0).polygons).world.menuButton).toBe(1);
+  expect(last.world.menuButton).toBe(5);
   expect(fieldPlan(layout, server, 43, withWing(0).polygons).world.menuButton).toBe(1);
 });
 
