@@ -519,6 +519,20 @@ test("use phone controls and rotate with a menu open", async () => {
   );
   await page.waitForTimeout(1200);
   const start = await p.place();
+  // A fresh primary touch recovers a button even if the previous lift
+  // and capture loss both went missing without a page blur.
+  await page.evaluate(() => {
+    for (const event of ["pointerup", "lostpointercapture"])
+      window.addEventListener(event, (e) => e.stopPropagation(), { capture: true, once: true });
+  });
+  const held = page.locator("[data-button=b].border-gold");
+  await tap("b");
+  expect(await held.count()).toBe(1);
+  // The next gesture may start on the stick before another finger taps B.
+  await page.touchscreen.tap(105, 300);
+  expect(await held.count()).toBe(0);
+  await tap("b");
+  expect(await held.count()).toBe(0);
   // The stick handles pointer capture. Playwright's touchscreen only supports taps.
   await page.mouse.move(105, 300);
   await page.mouse.down();

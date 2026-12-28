@@ -74,6 +74,19 @@ export function resumeSlot(save: Uint8Array): number | null {
   return null;
 }
 
+/** Check both the quick save and the church log a player can return to. */
+export function validRosters(save: Uint8Array) {
+  const v = view(save);
+  for (const o of [0, SLOT]) {
+    if (save[o + EXISTS] !== 1) continue;
+    const active = v.getUint8(o + STANDBY + 5);
+    if (active < 1 || active > 4 || active + v.getUint8(o + STANDBY) > CHARACTER_COUNT) return false;
+    const order = save.subarray(o + STANDBY + 1, o + STANDBY + 1 + active);
+    if (order.some((id) => id >= 4) || new Set(order).size !== active) return false;
+  }
+  return true;
+}
+
 /** The active party and Patty's standby roster are saved separately. */
 export function keepsRoster(save: Uint8Array, active: number, standby: number) {
   return (

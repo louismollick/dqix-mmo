@@ -60,6 +60,9 @@ extern "C" void func_020a07b0(struct Struct_020a07b0*, unsigned int);
 extern "C" void func_020a00a4(struct Struct_020a00a4*, unsigned int);
 extern "C" void SetBattleRecords_020ac494(void*);
 
+// Only Heroes skipped by Continue abstain. A submitted vote still counts after disconnect.
+extern unsigned int suspendedHeroes;
+
 // USA: ResolveFleeAttempt_ov026_021dd3dc
 extern "C" ARM int ResolveFleeAttempt_ov026_021dd3dc(Struct_ov000_02161e30* battle, Struct_ov000_0217e870_2* battleSetup, Struct_ov026_021d8ba0_4* battleUI) {
     Struct_ov026_021de6cc joinedMemberIndices;
@@ -75,7 +78,8 @@ extern "C" ARM int ResolveFleeAttempt_ov026_021dd3dc(Struct_ov000_02161e30* batt
     if (GetUnwinnableBattleKind_ov000_0215fc60((char*)battle) != 0) {
         return 1;
     }
-    if (IsLocalWirelessOn_0202b7d8((int*)wireless) == 0 || IsPartyMemberInBattle_020a35e0((unsigned char*)battleSetup, choiceCount)) {
+    if (IsLocalWirelessOn_0202b7d8((int*)wireless) == 0 ||
+        (!(suspendedHeroes & 1) && IsPartyMemberInBattle_020a35e0((unsigned char*)battleSetup, 0))) {
         result = 0;
         for (memberIndex = 0; memberIndex < 4; memberIndex++) {
             if (!IsPartyMemberInBattle_020a35e0((unsigned char*)battleSetup, memberIndex)) continue;
@@ -104,6 +108,7 @@ extern "C" ARM int ResolveFleeAttempt_ov026_021dd3dc(Struct_ov000_02161e30* batt
     }
     if (IsLocalWirelessOn_0202b7d8((int*)wireless)) {
         for (memberIndex = 1; memberIndex < 4; memberIndex++) {
+            if (suspendedHeroes & (1u << memberIndex)) continue;
             if (!IsPartyMemberInBattle_020a35e0((unsigned char*)battleSetup, memberIndex)) continue;
             if (GetCompanionByIndex_0200ff58(gameState, memberIndex)) continue;
             GameObject* playerMember = gameState->GetCombatantByIndex(memberIndex);

@@ -11,7 +11,9 @@ const path = process.env.DQIX_ROM;
 
 describe.skipIf(!path)("the game's own sounds", () => {
   const open = () => {
-    const bytes = readFileSync(path ?? "");
+    const file = readFileSync(path ?? "");
+    // Buffer.slice retains the entire ROM in each message sent through the port.
+    const bytes = new Uint8Array(file.buffer, file.byteOffset, file.byteLength);
     return new Rom((offset, length) => bytes.subarray(offset, offset + length));
   };
   const isLoud = (samples: Float32Array) => samples.some((s) => Math.abs(s) > 0.01);
@@ -75,17 +77,28 @@ describe.skipIf(!path)("the game's own sounds", () => {
     const deliveries: Delivery[] = [];
     port2.onmessage = ({ data }: MessageEvent<Delivery>) => deliveries.push(data);
     const { songs } = loader.archive("bgm");
+    // A reconnect restores a song on another player. Its instruments
+    // must survive cache pressure until that player changes songs.
+    const { driver } = new Mixer(loader.assets);
+    const archive = loader.archive("bgm");
+    for (const message of archive.start(archive.song(2), 1)) {
+      loader.load(message);
+      driver.receive(message);
+    }
+    const restored = [...loader.assets.waves.keys()];
+    send([{ type: "state", state: driver.state }]);
     for (const id of songs) {
       send(messagesFor(loader, "bgm", "song", id));
       await Bun.sleep(1);
     }
-    for (let i = 0; i < 100 && deliveries.length < songs.length; i++) await Bun.sleep(10);
+    for (let i = 0; i < 100 && deliveries.length < songs.length + 1; i++) await Bun.sleep(10);
     port1.close();
     port2.close();
-    expect(deliveries.length).toBe(songs.length);
+    expect(deliveries.length).toBe(songs.length + 1);
     for (const { added, dropped, messages } of deliveries) {
       for (const [name, wave] of added.waves) waves.set(name, wave.samples?.byteLength ?? 0);
       for (const name of dropped) waves.delete(name);
+      for (const name of restored) expect(waves.has(name)).toBe(true);
       const needs = new Loader(rom, false);
       for (const message of messages) needs.load(message);
       for (const name of needs.assets.waves.keys()) expect(waves.has(name)).toBe(true);

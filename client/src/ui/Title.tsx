@@ -15,6 +15,8 @@ export function Title({ file, onTables }: { file: Blob; onTables: (tables: Table
     const sound = startSound(worklet, port2).catch(() => null);
     const resume = () => void sound.then((output) => output?.context.resume()).catch(() => {});
     addEventListener("pointerdown", resume);
+    // A touch first activates the page on pointerup.
+    addEventListener("pointerup", resume);
     addEventListener("keydown", resume);
     let stopped = false;
     let animation = 0;
@@ -41,6 +43,7 @@ export function Title({ file, onTables }: { file: Blob; onTables: (tables: Table
       stopped = true;
       cancelAnimationFrame(animation);
       removeEventListener("pointerdown", resume);
+      removeEventListener("pointerup", resume);
       removeEventListener("keydown", resume);
       void sound.then((output) => output?.stop());
       worker.terminate();

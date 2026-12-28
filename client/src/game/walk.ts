@@ -366,6 +366,10 @@ export class FieldWalk {
   draw(now: number) {
     const a = this.#anchor;
     if (!a || this.#menuStop) return;
+    // After a stall the server may have advanced only a few ticks.
+    // Rebase once the batch is displayed, leaving unanswered edges alone.
+    if (!this.#pending.length && a.at - this.#start > (a.tick + 32) * FRAME_MS)
+      this.#start = a.at - (a.tick + this.#latency) * FRAME_MS;
     const previous = this.#previous;
     // At 30 Hz a three-quarter update of buffering gives even motion
     // on both 60 and 120 Hz panels. Never count render calls as time.

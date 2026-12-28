@@ -102,8 +102,9 @@ export class BattlePlan {
     else this.row = i;
   }
   private move(keys: number, repeat: boolean) {
-    const step = keys & 0x60 ? -1 : 1,
-      across = !!(keys & 48);
+    // The native cursor uses the vertical direction on diagonals.
+    const across = !(keys & 192);
+    const step = keys & (across ? 32 : 64) ? -1 : 1;
     switch (this.page) {
       case "party":
         if (!across) this.root = stepRow(this.root, step, this.prompt.commands.length, repeat);
@@ -145,7 +146,12 @@ export class BattlePlan {
             const items = this.member?.items ?? [];
             this.row = items.findLastIndex((i) => i.slot <= next * 4 + offset);
           } else this.row = Math.min(next * 4 + offset, this.list.length - 1);
-        } else this.row = rows[stepRow(rows.indexOf(this.row), step, rows.length, repeat)] ?? 0;
+        } else {
+          // Down into a gap before equipment wraps even on a held press.
+          const gap = this.kind === "item" && rows.length < 4 && Math.floor(this.slot / 4) + 1 < this.pages;
+          this.row =
+            rows[stepRow(rows.indexOf(this.row), step, rows.length, repeat && !(gap && step > 0))] ?? 0;
+        }
         break;
       }
     }

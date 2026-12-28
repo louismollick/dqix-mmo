@@ -17,7 +17,7 @@ type Props = {
   compact: boolean;
   hidden: boolean;
   hud: Extract<ToPage, { type: "layout" }> | undefined;
-  cardRef: React.RefObject<HTMLDivElement | null>;
+  overlayRef: React.RefObject<HTMLDivElement | null>;
   asking: boolean;
   send: (action: SocialAction) => void;
   subscribe: (fn: (message: ChatEvent) => void) => () => void;
@@ -92,7 +92,7 @@ function ChatLine({
   );
 }
 
-export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, cardRef }: Props) {
+export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, overlayRef }: Props) {
   const [plates, setPlates] = useState<Extract<ChatEvent, { type: "plates" }>["plates"]>([]);
   const [card, setCard] = useState<Card>();
   const pendingCard = useRef<Pick<Card, "id" | "at"> | null>(null);
@@ -107,7 +107,7 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, card
     }
   }, [asking]);
   const [roster, setRoster] = useState<Roster>();
-  const [lines, setLines] = useState<Line[]>([]);
+  const [lines, setLines] = useState<(Line & { sequence: number })[]>([]);
   const [asks, setAsks] = useState<Ask[]>([]);
   const [page, setPage] = useState<"Nearby" | "Friends" | "Privacy">();
   const [safety, setSafety] = useState<Player>();
@@ -117,6 +117,7 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, card
   const [text, setText] = useState("");
   const [whisper, setWhisper] = useState(false);
   const [picked, setPicked] = useState<Player | null>();
+  const [lastSent, setLastSent] = useState<Player>();
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLOListElement>(null);
   const touch = useSyncExternalStore(touchMode.subscribe, touchMode.get);
@@ -168,7 +169,9 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, card
         if (event.type === "notice" && event.inspection === pendingCard.current?.id)
           pendingCard.current = null;
         if (event.type === "notice" && expanded) setFeedback(event.text);
-        setLines((all) => [...all.slice(-99), event]);
+        if (event.type === "line" && event.scope === "whisper") setLastSent(undefined);
+        // Keep a pressed name or Safety button tied to its line as the log rolls over.
+        setLines((all) => [...all.slice(-99), { ...event, sequence: (all.at(-1)?.sequence ?? 0) + 1 }]);
         if ((touch || compact) && !open && (event.type !== "line" || event.from.id !== you)) {
           setUnread((n) => n + 1);
           setFresh((all) => [...all.slice(-1), event]);
@@ -178,7 +181,14 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, card
   useEffect(() => subscribe(receive), [subscribe]);
   useEffect(() => {
     if (list.current) list.current.scrollTop = list.current.scrollHeight;
-  }, [lines, expanded, open, touch]);
+  }, [lines, expanded, open, touch, compact, hidden]);
+  // Returning to the field reveals the desktop log without a tap on Chat.
+  useEffect(() => {
+    if (unread && !touch && !compact && !hidden && !expanded) {
+      setUnread(0);
+      setFresh([]);
+    }
+  }, [unread, touch, compact, hidden, expanded]);
   useEffect(() => {
     if (!fresh.length) return;
     const timer = setTimeout(() => setFresh([]), 6000);
@@ -254,7 +264,7 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, card
   const last = lines.findLast((l) => l.type === "line" && l.scope === "whisper");
   const recent = last?.type === "line" ? (last.from.id === you ? last.to : last.from) : null;
   // Freeze the recipient on the first keystroke. A new incoming whisper must never redirect a draft.
-  const partner = picked === undefined ? (recent ?? null) : picked;
+  const partner = picked === undefined ? (lastSent ?? recent ?? null) : picked;
   function startWhisper(person: Player) {
     setPicked(person);
     setWhisper(true);
@@ -320,7 +330,7 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, card
       });
     }
     return (
-      <div ref={cardRef}>
+      <div ref={overlayRef}>
         <HeroCard card={card} items={items} close={closeCard} />
       </div>
     );
@@ -462,6 +472,7 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, card
               if (whisper !== privateChat) {
                 setText("");
                 setPicked(undefined);
+                setLastSent(undefined);
                 setWhisper(privateChat);
               }
               openChat();
@@ -508,7 +519,10 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, card
   );
 
   const request = ask && (
-    <div className={`my-1 flex flex-wrap items-center gap-x-3 font-bold [&_button]:shrink-0 ${OVER_GAME}`}>
+    <div
+      key={ask.id}
+      className={`my-1 flex flex-wrap items-center gap-x-3 font-bold [&_button]:shrink-0 ${OVER_GAME}`}
+    >
       <span className="font-serif font-medium">{requestText(ask)}</span>
       <button type="button" className="text-grey" onClick={() => setSafety(ask.from)}>
         Safety
@@ -617,6 +631,10 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, card
     if (!action || tooLong) return;
     send(action);
     setText("");
+    // Until the server echoes this whisper, the last line may point at someone else.
+    setLastSent(
+      action.type === "chat" && "to" in action && "id" in action.to ? (picked ?? undefined) : undefined,
+    );
     setPicked(undefined);
     if (!touch) input.current?.blur();
   }
@@ -659,8 +677,8 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, card
         aria-live="polite"
         className={`my-1 overflow-y-auto overscroll-none font-serif font-medium ${touch ? "max-h-[4.2em] leading-[1.4]" : `max-h-[min(9.5em,22vh)] ${OVER_GAME}`}`}
       >
-        {lines.map((line, i) => (
-          <ChatLine key={i} line={line} you={you} whisper={startWhisper} safety={setSafety} />
+        {lines.map((line) => (
+          <ChatLine key={line.sequence} line={line} you={you} whisper={startWhisper} safety={setSafety} />
         ))}
       </ol>
       <div className="typing flex items-center border-t-2 border-white/25 pt-1 focus-within:border-white/60">
@@ -714,6 +732,11 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, card
     <section
       aria-label="Chat"
       onFocus={() => setOpen(true)}
+      onMouseDown={(e) => {
+        // Safari blurs the input without focusing buttons, collapsing chat before the click.
+        if (!touch && (compact || hidden) && e.target instanceof Element && e.target.closest("button"))
+          e.preventDefault();
+      }}
       onBlur={(e) => {
         if (!touch && !e.currentTarget.contains(e.relatedTarget)) setOpen(false);
       }}
@@ -738,7 +761,7 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, card
     <>
       {overlays}
       {createPortal(
-        <div className="turns chat-open fixed inset-0 z-50 overscroll-none bg-black/35">
+        <div ref={overlayRef} className="turns chat-open fixed inset-0 z-50 overscroll-none bg-black/35">
           <button type="button" aria-label="Dismiss chat" className="absolute inset-0" onClick={close} />
           {panel}
         </div>,

@@ -74,7 +74,14 @@ export function feed(rom: Rom, port: MessagePort) {
   return (messages: SoundMessage[]) => {
     for (const message of messages) {
       loader.load(message);
-      if (message.type === "start" || message.type === "prepare") inUse.set(message.player, message);
+      if (message.type === "state") {
+        inUse.clear();
+        message.state.players.forEach((current, player) => {
+          if (!current) return;
+          const { archive, sequence, offset, bank } = current;
+          inUse.set(player, { type: "start", player, archive, sequence, offset, bank });
+        });
+      } else if (message.type === "start" || message.type === "prepare") inUse.set(message.player, message);
     }
     if (messages.length) deliver(messages);
   };

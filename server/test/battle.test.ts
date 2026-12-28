@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { BattlePrompt, BattleRequest } from "@dqix/wire/battle";
-import { type ActionReply, FRAME_MS } from "@dqix/wire/messages";
+import { type ActionReply, FRAME_MS, stickButtons } from "@dqix/wire/messages";
 import { BattleMenu } from "../../client/src/game/battle-menu.ts";
 import { BattlePlan } from "../../client/src/game/battle-plan.ts";
 import { HeldButtons } from "../../client/src/game/dialogue.ts";
@@ -116,6 +116,20 @@ withBattle(
       expect(end).toEqual(later(buttons));
       expect(end.next.enemies.map((e) => e.id)).toEqual([192]);
       expect(end.enemies[1]).toBe(0);
+
+      // Using one item left three rows before the first page of equipment.
+      const nextPlan = new BattlePlan({ ...end.next, revision: "next" });
+      const openItems = [a, up, a, up, a, up, a, right, down, a, right];
+      press(buttons, ...openItems);
+      for (const key of openItems) nextPlan.press(key);
+      hold(buttons, 12);
+      hold(buttons, 36, down);
+      hold(buttons, 4);
+      nextPlan.press(down);
+      nextPlan.press(down, true);
+      nextPlan.press(down, true);
+      expect(nextPlan.slot).toBe(word(buttons, buttons.game.gList.value + 24));
+
       expect(submitTurn(continued.console, p, turn)).toEqual({ reason: "stale" });
     } finally {
       db.close();
@@ -334,6 +348,15 @@ withBattle(
     expect(attempt({ member: 0, kind: "coup" })).toEqual({ reason: "charge" });
     expect(attempt({ member: 0, kind: "attack", target: 199 })).toEqual({ reason: "invalid" });
     expect(Buffer.compare(before, c.state())).toBe(0);
+    const { buttons, ui: menu } = battleMenu(program);
+    menu.show({ ...p, revision: "start" });
+    function tap(key: number, point?: { x: number; y: number }) {
+      buttons.change(key, point);
+      menu.input(point, !!point);
+      buttons.change(0);
+      menu.input(undefined, false);
+    }
+    for (const key of [a, down, a, a]) tap(key);
     press(c, a, down, a, a);
     const ui = c.game.battle_prompt();
     expect(ui).toBe(0);
@@ -341,13 +364,38 @@ withBattle(
     const panel = scene + 0x3760 + 0x958;
     expect(c.memory[panel + 0x10 + c.view.getUint8(panel + 0x18)]).toBe(26);
     expect(flee(c, p)).toEqual({ reason: "stale" });
-    press(c, b, b, b);
+    // A tap on the insufficient MP message returns control to the spell list.
+    const touch = { x: 110, y: 90 };
+    hold(c, 12);
+    for (let i = 0; i < 4; i++) c.frame({ buttons: 0, touch });
+    hold(c, 6);
+    tap(0, touch);
+    expect(c.memory[panel + 0x10 + c.view.getUint8(panel + 0x18)]).toBe(15);
+    press(c, down);
+    tap(down);
+    expect(menu.position).toBe(word(c, c.game.gList.value + 24));
+    press(c, b, b);
     hold(c, 12);
     expect(prompt(c)).not.toBe(p);
     expect(flee(c, p)).toEqual({ reason: "stale" });
   },
   60000,
 );
+
+function battleMenu({ rom }: ReturnType<typeof loadProgram>) {
+  const glyphs = readGlyphs(rom.file("data/pack_lv5/fi_s7.bin"), rom.file("data/pack_lv5/fd_s7.bin"));
+  const buttons = new HeldButtons();
+  const ui = new BattleMenu(
+    rom,
+    { family: "Test", weight: 600, glyphs },
+    buttons,
+    () => {
+      throw Error("Unexpected submission");
+    },
+    () => {},
+  );
+  return { buttons, ui };
+}
 
 function chargeParty(c: Console) {
   for (let i = 0; i < 4; i++) {
@@ -361,25 +409,15 @@ withBattle(
   () => {
     const program = loadProgram(DQIX_ROM, "");
     const { c } = encounter(program, chargeParty);
-    const { rom } = program;
-    const glyphs = readGlyphs(rom.file("data/pack_lv5/fi_s7.bin"), rom.file("data/pack_lv5/fd_s7.bin"));
-    const buttons = new HeldButtons();
-    const ui = new BattleMenu(
-      rom,
-      { family: "Test", weight: 600, glyphs },
-      buttons,
-      () => {
-        throw Error("Unexpected submission");
-      },
-      () => {},
-    );
+    const { buttons, ui } = battleMenu(program);
     function check(page: string, ...keys: number[]) {
       const offer = { ...prompt(c), revision: "start" };
       const start = c.copy();
       press(start, ...keys);
       // Allow the native co-op voting window to finish opening.
       hold(start, page === "joint" ? 180 : 12);
-      for (const dir of [up, down, BUTTONS.left, right]) {
+      for (let angle = 0; angle < 128; angle += 16) {
+        const dir = stickButtons(angle);
         const native = start.copy();
         // The list index includes off-page rows and individual monsters
         // sharing one group label. The drawn arrow cannot distinguish them.

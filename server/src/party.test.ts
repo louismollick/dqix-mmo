@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { battlePrompt, flee, submitTurn } from "./battle.ts";
 import { BUTTONS, Console, type Input, type Language, loadProgram, type Program } from "./console.ts";
 import { Party } from "./party.ts";
 import { shownBy } from "./picture.ts";
@@ -457,6 +458,68 @@ withSaves(
     }
     confirm(party, 800, 0, 1, 2, 3);
     for (const { player } of players) expect(player.game.party_field_ready()).toBe(1);
+  },
+  20000,
+);
+
+function choose(c: Console, member: number, action: "flee" | "defend") {
+  const prompt = battlePrompt(c);
+  if (!prompt) throw Error("Missing command prompt");
+  const result =
+    action === "flee" ? flee(c, prompt) : submitTurn(c, prompt, { commands: [{ member, kind: action }] });
+  if (!("input" in result)) throw Error(result.reason);
+  return result.input;
+}
+
+withSaves(
+  "Flee counts a disconnected guest's vote but skips a guest who never chose",
+  () => {
+    const { party, players } = visit(["f1", "f2"], 600);
+    for (let i = 0; i < 500; i++) party.frame([]);
+    party.frame(
+      players.slice(0, 2).map(({ player }, slot) => choose(player, slot, slot ? "flee" : "defend")),
+    );
+    for (let i = 0; i < 60; i++) party.frame([]);
+    expect(party.suspend([1, 2])).toBe(true);
+    for (let i = 0; i < 40; i++) party.frame([]);
+    for (const { player } of players) {
+      const word = (at: number) => player.view.getUint32(at, true);
+      const scene = word(word(word(0x020f33d8) + 0x3718) + 0x6ac);
+      expect(player.memory[scene + 0x5950]).toBe(4); // Split vote
+    }
+    for (let i = 0; i < 900 && !players.every(({ player }) => battlePrompt(player)); i++) party.frame([]);
+    for (const { player } of players) {
+      expect(!!battlePrompt(player)).toBe(true);
+      expect(battle(player).turn).toBe(1);
+    }
+  },
+  20000,
+);
+
+withSaves(
+  "Flee returns both Heroes to the field with either or neither seat offline",
+  () => {
+    const { program, party } = visit(["f1"], 600);
+    for (let i = 0; i < 500; i++) party.frame([]);
+    const start = party.checkpoint();
+    for (const missing of [[], [0], [1]]) {
+      const group = Party.restore(program, start);
+      const players = [...group.players.values()];
+      group.frame(
+        players.map((c, slot) => (missing.includes(slot) ? { buttons: 0 } : choose(c, slot, "flee"))),
+      );
+      for (let i = 0; i < 60; i++) group.frame([]);
+      expect(group.suspend(missing)).toBe(!!missing.length);
+      let frames = 60;
+      while (frames < 600 && !players.every((c) => c.game.party_field_ready())) {
+        group.frame(
+          players.map((_, slot) => (missing.includes(slot) ? { buttons: 0 } : fightInput(frames, slot))),
+        );
+        frames++;
+      }
+      for (const c of players) expect(c.game.party_field_ready()).toBe(1);
+      if (!missing.length) expect(frames).toBe(200); // Original all-online escape
+    }
   },
   20000,
 );

@@ -23,6 +23,7 @@ function entry(state: number, quality = 2, seed = 50, legacyLevel = 0) {
 function save(...maps: Buffer[]) {
   const b = Buffer.alloc(SLOT * 2);
   b[21] = 1;
+  b[7577] = 1;
   b.set(ann, 136 + 320);
   b[24204] = maps.length;
   for (const [i, map] of maps.entries()) b.set(map, 24206 + i * 28);

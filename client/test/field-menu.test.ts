@@ -710,3 +710,76 @@ test.skipIf(!path)("item descriptions in menus and battles keep every word in al
     }
   }
 });
+
+test.skipIf(!path)("a tap below the third X menu row cannot move the cursor to a fourth row", () => {
+  const { ui, show, press } = menuControls();
+  show();
+  press(x);
+  const point = { x: 110, y: 52 };
+  ui.buttons.change(0, point);
+  ui.input(point);
+  press(0, a);
+  expect(ui.page).toBe("items");
+});
+
+test.skipIf(!path)("the last Tactics row stays at the bottom with a smaller party", () => {
+  const { ui, press } = fieldControls();
+  press(right, up, a, down, a);
+  expect(ui.page).toBe("tactics");
+  const tap = (y: number) => {
+    const point = { x: 90, y };
+    ui.buttons.change(0, point);
+    ui.input(point);
+    press(0);
+  };
+  tap(86);
+  tap(86);
+  expect(ui.page).toBe("misc");
+});
+
+test("a transfer cannot preview a hundredth copy in the bag", () => {
+  const saved = menu();
+  const item = { item: 22000, places: [], drops: [], use: null, discardable: true, confirmTwice: false };
+  saved.members[0]?.held.push({ ...item, index: 0 });
+  saved.bag.push({ ...item, count: 99 }, { ...item, item: 22001, count: 1 });
+  const hand = { member: 0, index: 0, item: item.item };
+  const shown = structuredClone(saved);
+  predict(shown, { kind: "transfer", from: hand, to: "bag" });
+  expect(shown.bag[0]?.count).toBe(99);
+  expect(shown.members[0]?.held).toEqual(saved.members[0]?.held);
+  predict(shown, { kind: "transfer", from: { member: "bag", item: 22001 }, to: hand });
+  expect(shown).toEqual(saved);
+});
+
+test("unequip keeps the piece worn when its stack or category is full", () => {
+  for (const item of [10000, 10001]) {
+    const saved = menu();
+    const weapon = saved.members[0]?.equipment[0];
+    const group = saved.wardrobe[0];
+    if (!weapon || !group) throw Error("Missing weapon slot");
+    weapon.item = 10000;
+    group.capacity = 1;
+    group.stacks.push({ cell: 0, item, count: 99, choices: [], vocations: 0, discard: 0, cursed: false });
+    const shown = structuredClone(saved);
+    predict(shown, { kind: "unequip", member: 0, slot: "weapon" });
+    expect(shown.members[0]?.equipment).toEqual(saved.members[0]?.equipment);
+    expect(shown.wardrobe).toEqual(saved.wardrobe);
+  }
+});
+
+test("queued unequips keep both weapons visible after discarding a spare", () => {
+  const shown = menu();
+  const first = shown.members[0]?.equipment[0];
+  const second = shown.members[1]?.equipment[0];
+  const group = shown.wardrobe[0];
+  if (!first || !second || !group) throw Error("Missing weapons");
+  first.item = 10000;
+  second.item = 10001;
+  group.stacks.push({ cell: 0, item: 10001, count: 1, choices: [], vocations: 0, discard: 1, cursed: false });
+
+  predict(shown, { kind: "discardGear", slot: "weapon", item: 10001 });
+  for (const member of [0, 1]) predict(shown, { kind: "unequip", member, slot: "weapon" });
+
+  const grid = new Map(group.stacks.filter((s) => s.count).map((s) => [s.cell, s.item]));
+  expect([...grid.values()].sort()).toEqual([10000, 10001]);
+});

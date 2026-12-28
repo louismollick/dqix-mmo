@@ -74,7 +74,8 @@ export function Heroes({
 
   /** (a retry keeps the error window up until the list comes) */
   const load = () => {
-    listHeroes().then(
+    setError(null);
+    return listHeroes().then(
       (h) => {
         setFailed(false);
         setHeroes(h);
@@ -86,16 +87,23 @@ export function Heroes({
       },
     );
   };
-  useEffect(load, []);
+  useEffect(() => {
+    void load();
+  }, []);
 
   /** Runs `f`; what went wrong shows under the list. */
-  const act = async (f: () => Promise<unknown>) => {
+  const act = async (f: () => Promise<unknown>, changesList = false) => {
     setBusy(true);
     setError(null);
     try {
       await f();
     } catch (e) {
       if (e instanceof SessionEnded && active.current) return expired();
+      if (changesList && active.current) {
+        // The server may have committed even if the reply was lost.
+        setDeleting(null);
+        await load();
+      }
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
@@ -128,12 +136,12 @@ export function Heroes({
       remember(`portrait:${h.id}`, null);
       setDeleting(null);
       setHeroes(await listHeroes());
-    });
+    }, true);
   const newHero = () =>
     act(async () => {
       const hero = await createHero();
       if (active.current) play(hero.id);
-    });
+    }, true);
 
   // Nothing over the title until the list comes, then the window fades in at its size (it once showed
   // empty, then grew when the list came: on a phone the whole window jumped).

@@ -13,7 +13,7 @@ export function predict(menu: Menu, action: MenuAction) {
     if (!from) return;
     if (action.kind === "discardGear") from.count--;
     else {
-      const to = stacks.find((s) => s.cell === action.cell);
+      const to = stacks.find((s) => s.count && s.cell === action.cell);
       if (to) to.cell = from.cell;
       from.cell = action.cell;
     }
@@ -37,19 +37,33 @@ export function predict(menu: Menu, action: MenuAction) {
     }
     const current = m.equipment.find((e) => e.slot === action.slot);
     if (!current || current.cursed) return;
-    const stacks = menu.wardrobe.find((w) => w.slot === action.slot)?.stacks;
-    if (!stacks) return;
+    const group = menu.wardrobe.find((w) => w.slot === action.slot);
+    if (!group) return;
+    const { stacks } = group;
     const next = action.kind === "equip" ? stacks.find((s) => s.item === action.item) : undefined;
     const preview = next?.choices.find((c) => c.member === m.id)?.preview;
     if (action.kind === "equip" && (!preview || !next)) return;
+    const old = stacks.find((s) => s.item === current.item);
+    if (old?.count === 99) return;
+    let cell = 0;
+    if (current.item !== null && !old?.count) {
+      if (next?.count === 1) cell = next.cell;
+      else {
+        const occupied = new Set(stacks.filter((s) => s.count).map((s) => s.cell));
+        while (occupied.has(cell)) cell++;
+        if (cell >= group.capacity) return;
+      }
+    }
     if (preview) Object.assign(m.total, preview);
     if (next) next.count--;
     if (current.item !== null) {
-      const old = stacks.find((s) => s.item === current.item);
-      if (old) old.count++;
-      else
+      if (old) {
+        // A queued action may already have reused the empty stack's cell.
+        if (!old.count) old.cell = cell;
+        old.count++;
+      } else
         stacks.push({
-          cell: next?.count === 0 ? next.cell : Math.max(-1, ...stacks.map((s) => s.cell)) + 1,
+          cell,
           item: current.item,
           count: 1,
           vocations: current.vocations,
@@ -72,6 +86,10 @@ export function predict(menu: Menu, action: MenuAction) {
   const to = action.kind === "transfer" ? action.to : undefined;
   const dest = to && to !== "bag" ? members.find((m) => m.id === to.member) : undefined;
   const replaced = to && to !== "bag" ? dest?.held[to.index] : undefined;
+  if (to === "bag" && from.member !== "bag" && stack?.count === 99) return;
+  if (from.member === "bag" && replaced && replaced.item !== from.item) {
+    if (menu.bag.some((s) => s.item === replaced.item && s.count === 99)) return;
+  }
   function add(value: typeof item) {
     if (!value) return;
     const existing = menu.bag.find((s) => s.item === value.item);

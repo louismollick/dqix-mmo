@@ -1059,7 +1059,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       const action = outbound[0]?.action;
       expect(action?.kind, kind).toBe(kind);
       if (!action || action.kind === "closeMenu" || action.kind === "openMenu") throw Error("Missing choice");
-      if (kind === "transfer") {
+      if (kind === "transfer" || kind === "use") {
         expect(ui.page).toBe("held");
         input(ui, a);
         input(ui, 0);
@@ -1216,6 +1216,7 @@ test.skipIf(!cartridge || !DQIX_ROM)(
     if (!weaponBefore) throw Error("Missing weapon");
     const buy: MenuAction = { kind: "buy", item: herb.item, count: 1, recipient: "bag", equip: [] };
     const equip = { ...buy, item: weapon.item, equip: [owner.id] };
+    const price = { x: 220, y: 78 };
     const run = (steps: [MenuAction, string, MenuRefusal?][], gold = 2000, initial = start) => {
       const actual = initial.copy(),
         native = initial.copy();
@@ -1229,7 +1230,8 @@ test.skipIf(!cartridge || !DQIX_ROM)(
           const buttons =
             key === "a" ? a : key === "b" ? b : key === "d" ? down : key === "l" ? BUTTONS.left : up;
           for (let i = 0; i < (buttons === a || buttons === b ? 122 : 24); i++) {
-            native.frame({ buttons: i < 3 ? buttons : 0 });
+            if (key === "t") native.frame({ buttons: 0, touch: i < 3 ? price : undefined });
+            else native.frame({ buttons: i < 3 ? buttons : 0 });
             actual.frame(
               first
                 ? submitMenu(action)
@@ -1332,9 +1334,13 @@ test.skipIf(!cartridge || !DQIX_ROM)(
       press([a, a, a, up, a]);
       expect(sent).toHaveLength(0);
       show(); // A revised quote cancels the draft.
-      press([a, a, a, up, a, a, down, a]);
+      press([a, a, a]);
+      input(ui, 0, price);
+      input(ui, 0);
+      press([up, a, a, down, a]);
       expect(sent.map((m) => m.action)).toEqual([{ ...buy, count: 2 }]);
     }
+    run([[{ ...buy, count: 2 }, "aaatuaadaabb"]]);
     const before = start.state();
     for (const action of [
       { ...equip, count: 100 },

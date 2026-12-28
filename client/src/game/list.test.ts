@@ -167,3 +167,18 @@ test("a move while the page is redrawing stays ahead of confirm", () => {
   c.show(page, 6, 12);
   expect(input(128, 7)).toBe("move");
 });
+
+test("a late refusal cannot move the cursor in a replacement list", () => {
+  const { c, input } = driver();
+  c.show(list, 0, 1);
+  const pick = input(1, 1);
+  if (typeof pick !== "object") throw Error("Missing pick");
+  input(0, 2);
+  const next = { ...list, revision: "abc-2" };
+  c.show(next, 2, 2);
+  expect(input(128, 3)).toBe("move");
+  input(0, 4);
+  c.reply({ type: "actionReply", id: pick.id, reason: "stale" });
+  expect(c.cursor?.to).toBe(24);
+  expect(input(1, 5)).toMatchObject({ type: "pick", row: 1, revision: next.revision });
+});

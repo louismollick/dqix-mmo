@@ -455,7 +455,11 @@ export class BrowserMenu {
         go(i);
       };
       this.#press = (keys, point, repeat = false) => {
-        if (name === "tactics" && point && point.y >= y && point.y < y + n * step) {
+        if (name === "tactics" && point && point.y >= y && point.y < y + 5 * step) {
+          // The last row is drawn below four party slots, including empty ones.
+          const line = Math.floor((point.y - y) / step);
+          if (line === 4) point = { x: point.x, y: y + (n - 1) * step };
+          else if (line >= n - 1) return;
           const column = point.x < 158 ? 0 : point.x < 207 ? 1 : 2;
           if (column !== this.#column) {
             this.#column = column;
@@ -524,7 +528,7 @@ export class BrowserMenu {
         this.#press = (keys, point, repeat = false) => {
           const i = row("root");
           if (point) {
-            if (point.x < 6 || point.x > 160 || point.y < 10 || point.y >= 53) return;
+            if (point.x < 6 || point.x > 160 || point.y < 10 || point.y >= 52) return;
             const target = (point.x >= 74 ? 3 : 0) + Math.floor((point.y - 10) / 14);
             if (target !== i) {
               this.#rows.root = target;
@@ -811,8 +815,10 @@ export class BrowserMenu {
       "held",
       (previewOwner?.held ?? menu.bag).map((h) => d.item(h.item)),
       () => {
-        // A transfer can replace the selected item before a second A reaches this list.
-        if (this.#pending?.action.kind !== "transfer") push("item", row("item"));
+        // Using or transferring an item can put a different item under the cursor.
+        const changesItems = (action: Choice) => action.kind === "transfer" || action.kind === "use";
+        if (this.#pending && changesItems(this.#pending.action)) return;
+        if (!this.#queue.some(changesItems)) push("item", row("item"));
       },
     );
     if (!previewOwner) {

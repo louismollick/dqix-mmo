@@ -9,8 +9,9 @@
  *        { ok: false, reason }      what to tell the player
  */
 import { Inflate } from "fflate";
-import { headerProblem, NOT_CLEAN, Pieces, type RomOut, SUPPORTED_ROM } from "./rom-check";
+import { headerProblem, NOT_CLEAN, Pieces, type RomOut, SUPPORTED_ROM, WRONG_SIZE } from "./rom-check";
 
+const ZIP_ERROR = "Couldn’t open that ZIP. Unzip it and choose the .nds file.";
 const worker = self as unknown as Worker;
 
 worker.onmessage = async ({ data: file }: MessageEvent<File>) => {
@@ -22,8 +23,8 @@ worker.onmessage = async ({ data: file }: MessageEvent<File>) => {
       ok: false,
       reason:
         e instanceof DOMException && e.name === "QuotaExceededError"
-          ? "The browser has no room for the ROM: free some space on this device and try again."
-          : "That file couldn't be read.", // (a damaged zip, say)
+          ? "Storage is full. Free some space or choose the unzipped .nds file."
+          : ZIP_ERROR,
     });
   }
 };
@@ -117,8 +118,8 @@ async function romEntry(file: File): Promise<Entry | null> {
 async function fromZip(file: File): Promise<RomOut> {
   const entry = await romEntry(file);
   if (!entry) return { ok: false, reason: "That zip has no .nds file inside." };
-  if (entry.originalSize !== SUPPORTED_ROM.size) return { ok: false, reason: NOT_CLEAN };
-  if (entry.method !== 0 && entry.method !== 8) return { ok: false, reason: "That file couldn't be read." };
+  if (entry.originalSize !== SUPPORTED_ROM.size) return { ok: false, reason: WRONG_SIZE };
+  if (entry.method !== 0 && entry.method !== 8) return { ok: false, reason: ZIP_ERROR };
   const root = await navigator.storage.getDirectory();
   const handle = (await root.getFileHandle("rom.part", { create: true })) as WorkerFileHandle;
   const out = await handle.createSyncAccessHandle();

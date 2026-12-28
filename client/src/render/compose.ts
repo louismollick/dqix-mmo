@@ -103,6 +103,7 @@ export class Composer {
   private readonly back;
   /** The layer on top at each pixel, and the backgrounds there (FlatPicture.layers). */
   readonly layers;
+  private uploaded?: Uint32Array;
   private version: number | undefined;
   private readonly screens = new Screens();
 
@@ -131,10 +132,13 @@ export class Composer {
       gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.uniform1i(program.at(["front", "back", "world"][i] ?? ""), i);
     });
-    if (this.version !== picture.version) {
+    // Movies and the chip count versions independently.
+    const isBare = picture.letters.length > 0;
+    const front = isBare ? picture.bareFront : picture.front;
+    if (this.uploaded !== front || this.version !== picture.version) {
+      this.uploaded = front;
       this.version = picture.version;
-      const isBare = picture.letters.length > 0;
-      this.upload(gl.TEXTURE0, isBare ? picture.bareFront : picture.front);
+      this.upload(gl.TEXTURE0, front);
       this.upload(gl.TEXTURE1, isBare ? picture.bareBack : picture.back);
       gl.activeTexture(gl.TEXTURE3);
       gl.bindTexture(gl.TEXTURE_2D, this.layers);

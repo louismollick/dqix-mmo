@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { createHash, randomBytes } from "node:crypto";
 import { readCollection, recordProgress } from "./collection.ts";
-import { storable, summarize } from "./save.ts";
+import { storable, summarize, validRosters } from "./save.ts";
 
 const digest = (token: string) => createHash("sha256").update(token).digest("hex");
 const secret = () => randomBytes(24).toString("base64url");
@@ -132,7 +132,8 @@ export class Accounts {
 
   /** Preview accounts are provisioned locally. Only the operator sees the sign-in code. */
   provision(save?: Uint8Array) {
-    if (save && (!storable(save, null) || !summarize(save))) throw new Error("invalid save");
+    if (save && (!storable(save, null) || !summarize(save) || !validRosters(save)))
+      throw new Error("invalid save");
     const id = crypto.randomUUID();
     const code = secret();
     this.db.transaction(() => {
