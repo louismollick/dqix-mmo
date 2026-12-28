@@ -18,7 +18,7 @@ function layout(words: Uint32Array) {
     if (tag === MODEL_CONFIG) {
       // View and projection occupy the first 28 words. Keep lighting
       // fixed. A following 4x3 matrix places this instance in the scene.
-      cameras.push(at + 1);
+      cameras.push(fields.length);
       fields.push(at + 26, at + 27, at + 28);
       if (words[end] === 0xc19) for (let j = 1; j <= 12; j++) fields.push(end + j);
     } else if ((tag & 255) === MODEL) {
@@ -31,40 +31,50 @@ function layout(words: Uint32Array) {
   return result;
 }
 
+// Compare the fixed spans between pose fields. This also proves that the
+// drawing still names exactly the same meshes, materials and texture slots.
+export function poseLayout(now: Uint32Array, old: Uint32Array, projected: boolean) {
+  if (old.length !== now.length || !old.length) return;
+  const rig = layout(old);
+  let start = 0,
+    camera = 0;
+  for (let i = 0; i <= rig.fields.length; i++) {
+    const field = rig.fields[i] ?? now.length;
+    // inCamera replaces all 28 camera words for Ghosts. The last three
+    // are translation fields. Local drawings and inn guests need all 28.
+    const skip = projected && i === rig.cameras[camera];
+    const end = skip ? field - 25 : field;
+    for (let k = start; k < end; k++) if (now[k] !== old[k]) return;
+    if (skip) camera++;
+    start = field + 1;
+  }
+  layouts.set(now, rig);
+  return rig;
+}
+
 // Marker 1 is a pose. Zero still repeats a drawing. A new light, mesh,
 // clip selection or visibility change needs the regular drawing delta.
 export function writePose(out: Writer, now: Uint32Array, old: Uint32Array, projected: boolean) {
-  if (old.length !== now.length || !old.length) return false;
-  const start = out.length;
-  const rig = layout(old);
-  let next = 0,
-    camera = 0,
+  const rig = poseLayout(now, old, projected);
+  if (!rig) return false;
+  let camera = 0,
     last = -1;
   out.number(1);
-  for (let k = 0; k < now.length; k++) {
-    // inCamera replaces all 28 words for other Heroes. Inn guests
-    // and the local drawing always need their own camera.
-    if (projected && k === rig.cameras[camera]) {
-      next += 3; // camera translation
-      k += 27;
+  for (let next = 0; next < rig.fields.length; next++) {
+    if (projected && next === rig.cameras[camera]) {
+      next += 2;
       camera++;
       continue;
     }
+    const k = rig.fields[next] ?? 0;
     const delta = ((now[k] ?? 0) - (old[k] ?? 0)) | 0;
-    if (k === rig.fields[next]) {
-      if (delta) {
-        out.number(next - last);
-        out.number((delta << 1) ^ (delta >> 31));
-        last = next;
-      }
-      next++;
-    } else if (delta) {
-      out.cut(start);
-      return false;
+    if (delta) {
+      out.number(next - last);
+      out.number((delta << 1) ^ (delta >> 31));
+      last = next;
     }
   }
   out.number(0);
-  layouts.set(now, rig);
   return true;
 }
 
