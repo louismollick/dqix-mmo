@@ -174,6 +174,7 @@ export class BattleAssets {
   readonly #effects = new Map<string, Kit | null>();
   #shadow?: { key: number; kit: Kit };
   #confusion?: Kit;
+  #coffin?: Kit;
   constructor(private readonly rom: Rom) {
     this.#looks = new Appearances(rom);
     this.#party = namedArchive(rom.file("data/pack_lv5/chara_mp.gp2"));
@@ -265,6 +266,14 @@ export class BattleAssets {
     }
     this.#bodies.set(key, kit);
     return kit;
+  }
+  coffin() {
+    if (!this.#coffin) {
+      const file = unfold(this.rom.file("data/bin/icon.nsarc"))[24]?.()[0];
+      if (!file) throw Error("Missing coffin");
+      this.#coffin = { body: bind(file, file, "coffin"), clips: new Map(), actions: [] };
+    }
+    return this.#coffin;
   }
   confusion() {
     if (!this.#confusion) {

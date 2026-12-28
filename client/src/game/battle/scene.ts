@@ -14,7 +14,7 @@ type Point = { x: number; z: number };
 type Pose = Point & {
   y?: number;
   angle: number;
-  scale: number;
+  scale: number | { width: number; height: number };
   animation: string;
   age: number;
   time?: number;
@@ -25,6 +25,9 @@ export type Piece = {
 };
 
 const fixed = (n: number) => Math.round(n * 4096);
+// The party loader multiplies in single precision before truncating to
+// the model's 12-bit fixed-point scale. Its coffin inherits the same size.
+const partyScale = (value: number) => Math.trunc(Math.fround(Math.fround(0.065) * value));
 const origin = { x: 0, z: 0 };
 const position = (actor?: Fighter) => (actor ? { x: actor.x / 4096, z: actor.z / 4096 } : origin);
 const interpolate = (a: Point, b: Point, t: number) => ({
@@ -69,6 +72,8 @@ function draw(
   const stage = typeof pass === "object" ? pass : undefined;
   const { body, clips } = kit;
   const { x, z, angle, scale, age, animation } = pose;
+  const width = typeof scale === "number" ? fixed(scale) : partyScale(scale.width);
+  const height = typeof scale === "number" ? fixed(scale) : partyScale(scale.height);
   const clip = clips.get(animation) ?? clips.get("stand") ?? clips.values().next().value;
   const frames = clip ? view(clip.bytes).getUint16(4, true) : 0;
   const elapsed = stage ? age / 4096 : Math.max(0, age) * (clip?.speed ?? 0.25);
@@ -88,22 +93,13 @@ function draw(
       if (model) model.record.materials.diffuse = light.diffuse;
       if (command === 0x113) words[i + 1] = 0;
       if (command === 0xc19) words.set([fixed(x), pose.y ?? 0, fixed(z)], i + 10);
-      if (command === 0x31b && words[i - 13] === 0xc19)
-        words.set(
-          [
-            fixed((scale * body.width) / 4096),
-            fixed((scale * body.height) / 4096),
-            fixed((scale * body.width) / 4096),
-          ],
-          i + 1,
-        );
+      if (command === 0x31b && words[i - 13] === 0xc19) words.set([width, height, width], i + 1);
       i += 1 + (command >>> 8);
     }
     return display;
   }
   const c = fixed(Math.cos(angle)),
-    s = fixed(Math.sin(angle)),
-    size = fixed(scale);
+    s = fixed(Math.sin(angle));
   // Status objects also rotate half a turn around Z.
   const sign = pass === "status" ? -1 : 1;
   const words = [
@@ -125,9 +121,9 @@ function draw(
     pose.y ?? 0,
     fixed(z),
     0x31b,
-    size,
-    size,
-    size,
+    width,
+    height,
+    width,
   ];
   // The map and combatants save different root matrices for their joints.
   if (stage || pass === "actor" || pass === "status") words.push(0x113, stage ? 1 : 0);
@@ -324,6 +320,20 @@ export class BattleScene {
       }
       const reaction = actor.last ? tick - actor.last.tick : Infinity;
       const dead = actor.hp === 0;
+      const scale = "parts" in kit.body ? kit.body : 0x10a / 4096;
+      if (intro && dead) {
+        pieces.push({
+          actor,
+          drawing: draw(
+            this.#assets.coffin(),
+            cameraWords,
+            { ...point, y: 0xcc, angle: 0, animation: "", age: 0, scale },
+            light,
+            "actor",
+          ),
+        });
+        continue;
+      }
       if (dead && enemy && reaction > 45) continue;
       let animation = "stand",
         elapsed = tick - actor.since;
@@ -362,7 +372,7 @@ export class BattleScene {
       const drawing = draw(
         kit,
         cameraWords,
-        { ...point, y: 0xcc, angle, animation, age: elapsed, scale: 0x10a / 4096, ...idle },
+        { ...point, y: 0xcc, angle, animation, age: elapsed, scale, ...idle },
         light,
         "actor",
       );
