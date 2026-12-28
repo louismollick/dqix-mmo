@@ -75,7 +75,8 @@ export type Services<Event> = {
 export function settle<Event>(rules: Rules, b: Battle, heroes: readonly Hero[], services: Services<Event>) {
   if (!b.result || wait(b).kind !== "result" || heroes.length !== b.party.wallets.length)
     throw Error("Not ready to settle");
-  const victory = b.result.outcome === "victory";
+  const victory = b.result.outcome === "victory",
+    defeat = b.result.outcome === "defeat";
   const { drops, seed, rolls } = victory
     ? loot(rules, b, b.encounter.seeds.field)
     : { drops: [], seed: b.encounter.seeds.field, rolls: [] };
@@ -90,6 +91,19 @@ export function settle<Event>(rules: Rules, b: Battle, heroes: readonly Hero[], 
     } else {
       increment(records, 0x3c, 3);
       increment(records, 0x78, 2);
+      // The calculation has one local records table. Apply guest credit
+      // only to the attacking Hero (RecordEnemyDefeat_ov000_021554f4).
+      for (const kill of b.round.kills) {
+        if (kill.attacker !== seat || kill.flags & 0x37) continue;
+        increment(records, 0x44, 4);
+        increment(records, 0x88, 3);
+        increment(records, 0x26, 2);
+      }
+    }
+    if (defeat) {
+      increment(records, 0x40, 3);
+      increment(records, 0x80, 2);
+      hero.gold = Math.floor(hero.gold / 2);
     }
     if (victory) {
       increment(records, 8, 3, 99999);
@@ -109,6 +123,11 @@ export function settle<Event>(rules: Rules, b: Battle, heroes: readonly Hero[], 
       member.setStat("hp", a.hp);
       member.setStat("mp", a.mp);
       member.status.bytes[0] = (m.status & ~7) | (a.status & 3) | (a.status & 2 && m.status & 4 ? 4 : 0);
+      if (defeat && a.status & 1) {
+        member.status.set(0, false);
+        member.setStat("hp", a.maxHp);
+        member.setStat("mp", a.maxMp);
+      }
       hero.held(partyIndex).set(a.held);
       if (victory && !m.npc) events.push(...services.experience(hero, hero.order[partyIndex]!, awards[i]!));
     });

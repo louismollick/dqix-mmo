@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { compile, prepareObjects } from "../../game/tools/build.ts";
 import { readConfig } from "../../game/tools/config.ts";
 import { writeDsObject } from "../../game/tools/wasmobj.ts";
-import { entry } from "../src/battle/entry.ts";
+import { entry, regions } from "../src/battle/entry.ts";
 import { sources } from "./sources.ts";
 
 process.env.JOBS ??= "2";
@@ -19,12 +19,18 @@ const slots: number[] = [];
 const functions: { name: string; sig: string }[] = [];
 // Keep data aliasing within each original module, but pack the three disjoint
 // regions together. Only the AI and effect dispatch tables contain callbacks.
-const relocate = (a: number) =>
-  a >= 0x21d0000
-    ? a - 0x21d0000 + 0x80000
-    : a >= 0x2150000
-      ? a - 0x2150000 + 0x60000
-      : a - 0x20e0000 + 0x20000;
+// Everything else is uninitialized until a caller supplies that input.
+// In particular, keep the linked error, wireless and heap globals unfilled
+// unless a supported operation really needs them.
+const globals = new Set([
+  0x20f3390, 0x20f33d8, 0x20fb3f0, 0x20fefec, 0x21015a0, 0x2108844, 0x2108ddc, 0x2108e10, 0x2109418,
+  0x2114e20, 0x2200140, 0x2200144, 0x2200150, 0x2200154,
+]);
+function relocate(a: number) {
+  for (const [, start, end, at] of regions) if (a >= start && a < end) return at + (a - start);
+  if (!globals.has(a)) throw Error(`Unexpected battle data at ${a.toString(16)}`);
+  return a >= 0x2200140 ? a - 0x2200140 + 0xb0140 : a - 0x20e0000 + 0x20000;
+}
 for (const m of modules) {
   for (const s of m.symbols)
     if (usedData.has(s.name) && s.kind !== "function") symbols.set(s.name, relocate(s.addr));

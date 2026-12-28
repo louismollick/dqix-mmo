@@ -2,6 +2,7 @@ import { readProgram } from "@dqix/rom/program";
 import type { Rom } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
 import type { Hero } from "../hero.ts";
+import { regions } from "./entry.ts";
 
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number[]) {
@@ -147,15 +148,10 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
   ];
   const monsters = files("data/prm/mon_data.gp2")[1]!,
     battle = files("data/prm/mon_btldata.nat")[0]!;
-  const data = (
-    [
-      ["main", 0x20e0000, 0x20000],
-      ["ov000", 0x2182000, 0x92000],
-      ["ov024", 0x21fe000, 0xae000],
-    ] as const
-  ).map(([name, base, at]) => {
-    const m = modules.find((m) => m.name === name)!;
-    return { at, bytes: m.bytes.slice(base - m.base) };
+  const data = regions.map(([name, base, end, at]) => {
+    const m = modules.find((m) => m.name === name);
+    if (!m || m.base + m.bytes.length !== end) throw Error(`Unexpected battle data region ${name}`);
+    return { at, bytes: m.bytes.subarray(base - m.base) };
   });
   function itemRow(id: number) {
     const at = byId.get(id);

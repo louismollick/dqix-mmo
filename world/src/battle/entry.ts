@@ -18,3 +18,11 @@ export const entry = [
   "_Z11GetBTRandomv",
   "_Z10NextRandomP6Random",
 ] as const;
+
+// Relocate the three read-only regions without changing offsets between aliases.
+// The second column is the first source address, the last is its scratch address.
+export const regions = [
+  ["main", 0x20e0000, 0x20f2e60, 0x20000],
+  ["ov000", 0x2182000, 0x2184220, 0x92000],
+  ["ov024", 0x21fe000, 0x2200140, 0xae000],
+] as const;
