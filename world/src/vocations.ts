@@ -1,5 +1,6 @@
 import { readProgram } from "@dqix/rom/program";
 import { type Rom, view } from "@dqix/rom/rom";
+import { award, readAccolades } from "./collection.ts";
 import type { Hero, Member } from "./hero.ts";
 import { owner } from "./inventory.ts";
 import { addStack, giveItem, type ItemEvent, itemCount, removeStack } from "./items.ts";
@@ -14,7 +15,8 @@ export function readAbbey(rom: Rom, modules = readProgram(rom)) {
   const start = 0x0217f2bc - data.base;
   const slots = data.bytes.slice(start, start + 8);
   const rewards = Array.from({ length: 13 }, (_, i) => v.getInt16(0x0217f2e8 - data.base + 2 * i, true));
-  return { slots, rewards, advanced };
+  const titles = Array.from({ length: 13 }, (_, i) => v.getInt16(0x0217f2ce - data.base + 2 * i, true));
+  return { slots, rewards, advanced, titles, accolades: readAccolades(rom) };
 }
 type Abbey = ReturnType<typeof readAbbey>;
 export function vocations(h: Hero, data: Abbey) {
@@ -25,6 +27,7 @@ type Request =
   | { kind: "revocate"; member: number };
 type Event =
   | ItemEvent
+  | ReturnType<typeof award>[number]
   | { kind: "refused"; reason: "dead" | "level" | "cursed" | "vocation" | "unchanged" }
   | { kind: "changed"; member: number; job: number }
   | { kind: "revoked"; member: number; job: number; count: number }
@@ -119,6 +122,11 @@ export function abbeyAction(h: Hero, rules: HeroRules, data: Abbey, a: Request):
       const reward = rules.items.get(data.rewards[job] ?? -1);
       if (reward) events.push(...giveItem(h, reward, 1));
     }
+    // After any revocation the abbey checks all of the protagonist's
+    // vocations, even when a companion was at the counter (021575dc).
+    const hero = h.party(h.order.indexOf(0));
+    const ids = data.titles.filter((_, job) => job > 0 && (hero.revocations[job] ?? 0) >= 10);
+    events.push(...award(h, data.accolades, ids));
   }
   refreshStats(m, rules);
   m.setStat("hp", Math.max(1, Math.trunc(Math.fround(hp * m.stat("maxHp")))));
