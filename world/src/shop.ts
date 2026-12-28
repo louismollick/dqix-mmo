@@ -183,7 +183,13 @@ export function sell(
   if (!Number.isInteger(count) || count <= 0) return [{ kind: "refused", reason: "choice" }];
   const item = shop.items.get(from.item),
     quote = item && sale(item);
-  if (!item || !quote) return [{ kind: "refused", reason: "protected" }];
+  if (
+    !item ||
+    !quote ||
+    (!itemCount(h, item) &&
+      !(item.category === 8 && h.order.some((id) => owner(h, id)?.held.includes(item.id))))
+  )
+    return [{ kind: "refused", reason: "protected" }];
   const held = typeof from.member === "number" ? owner(h, from.member)?.held : undefined;
   if (
     typeof from.member === "number"
