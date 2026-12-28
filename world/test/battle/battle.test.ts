@@ -21,14 +21,27 @@ type Fixture = {
   input: { heroes: string[]; encounter: Encounter; commands: Choice[][] };
   expected: {
     public: [string, string][];
-    turns: { before: Image; after: Image; draws: [string, string][]; camera: string[] }[];
+    turns: { before: Image; after: Image; draws: [string, string][]; camera: [string, string][] }[];
     gold: number;
     xp: number[];
     home: string[];
-    dropSeed: number;
+    field: [number, string, "other" | "loot"][];
     dropDraws: number[];
   };
 };
+const concurrent = new Set([
+  "func_02032370",
+  "func_0203232c",
+  "func_02078e60",
+  "UpdateFieldMonsterSpawn_020733d8",
+  "UpdateCamera_0202e0a4",
+  "InitNPC_020404c0",
+  "InitNPCSprite_0203c794",
+  "UpdateFieldItemSpots_0208ec78",
+  "SpawnBeffParticles_02055f5c",
+  "InitBeffParticle_02058d40",
+  "PickLoadingSlimeColor_020de0ec",
+]);
 const decode = (s: string) => Buffer.from(s, "hex");
 function equal(a: Buffer, b: Buffer, what: string) {
   if (a.length !== b.length) throw Error(`Size of ${what}`);
@@ -118,7 +131,8 @@ if (dir)
           expect(after.events).toEqual(actions(decode(t.after.battle), 0, t.after.address));
           b = after;
           while (wait(b).kind === "action") b = reload(advance(b));
-          for (const draw of t.camera) {
+          for (const [draw, caller] of t.camera) {
+            expect(caller).toBe("StartActorTargetCamera_ov000_0216e678");
             b.round.battleSeed = next(b.round.battleSeed);
             expect(b.round.battleSeed).toBe(draw);
           }
@@ -126,9 +140,20 @@ if (dir)
         expect(b.result?.outcome).toBe("victory");
         expect(b.round.gold).toBe(expected.gold);
         expect(experience(lib, b)).toEqual(b.party.members.map((m) => required(expected.xp[m.id])));
-        // Isolate the reward calculation. This does not test the field generator
-        // while the battle is running.
-        expect(loot(lib, b, expected.dropSeed).rolls).toEqual(expected.dropDraws);
+        // Field spawning and effects run concurrently on the cartridge. Reproduce
+        // their draws, never a captured seed. Each loot draw must come from the rules.
+        let field = input.encounter.seeds.field;
+        const trace: Fixture["expected"]["field"] = [];
+        for (const [, caller, phase] of expected.field) {
+          if (phase === "loot") break;
+          if (!concurrent.has(caller)) throw Error(`Unexpected field draw by ${caller}`);
+          field = Number((BigInt(field) * 1103515245n + 12345n) & 0xffffffffn);
+          trace.push([field, caller, "other"]);
+        }
+        const rolled = loot(lib, b, field);
+        for (const state of rolled.rolls) trace.push([state, "func_02032370", "loot"]);
+        expect(trace).toEqual(expected.field);
+        expect(rolled.rolls).toEqual(expected.dropDraws);
         // Check the save fields owned by the battle. The Hero service is
         // responsible for levels and allocation, and story runs after this.
         const services = {
