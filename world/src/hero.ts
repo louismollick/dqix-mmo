@@ -368,6 +368,16 @@ export class Hero {
   set wardrobeCount(n: number) {
     this.view.setUint32(0x3eac, packed(this.view.getUint32(0x3eac, true), 18, 2047, n), true);
   }
+  get spotSet() {
+    return this.view.getUint8(0x3444);
+  }
+  set spotSet(value: number) {
+    if (!Number.isInteger(value) || value < 0 || value > 8) throw RangeError("spot set");
+    this.view.setUint8(0x3444, value);
+  }
+  get spots() {
+    return new Uint32Array(this.slot.buffer, 0x3448, 100);
+  }
   get dayTimer() {
     return this.view.getFloat32(32, true);
   }

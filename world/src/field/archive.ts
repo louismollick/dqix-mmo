@@ -2,27 +2,35 @@ import { Q } from "@dqix/rom/contact";
 import { latin1, type Rom, view } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
 
-// Map archives have a single directory. Keep member indices for the shared walk reader.
+// Read root files only. Nested directories have no member index of their own.
 export function archive(rom: Rom, path: string) {
   const bytes = rom.file(path),
     data = view(bytes);
   const names = 24 + data.getUint32(20, true);
   let at = names + data.getUint32(names, true);
-  return unfold(bytes).map((open, index) => {
-    const n = data.getUint8(at++);
-    if (!n || n > 127) throw Error("Invalid map directory");
+  const members = unfold(bytes);
+  const files = [];
+  let index = data.getUint16(names + 4, true);
+  for (let n = data.getUint8(at++); n; n = data.getUint8(at++)) {
+    if (n & 128) {
+      at += (n & 127) + 2;
+      continue;
+    }
+    const open = members[index];
+    if (!open) throw Error("Invalid map directory");
     const name = latin1(bytes.subarray(at, at + n));
     at += n;
-    return {
+    files.push({
       name,
-      index,
+      index: index++,
       read() {
         const part = open()[0];
         if (!part) throw Error(`Missing ${name} in ${path}`);
         return part;
       },
-    };
-  });
+    });
+  }
+  return files;
 }
 
 // Packed parameter types, aligned word values and a relative string pool.
