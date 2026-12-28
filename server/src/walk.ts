@@ -5,7 +5,7 @@ import { MODEL } from "@dqix/wire/model";
 import type { Shown, Walk } from "@dqix/wire/stream";
 import type { Console } from "./console.ts";
 import { localHero } from "./ghost.ts";
-import { heroSlot } from "./vitals.ts";
+import { heroSlot, readVitals } from "./vitals.ts";
 
 const zone = 0x020fb3f0,
   state = 0x020f33d8;
@@ -21,7 +21,9 @@ export function addWalking(c: Console, shown: Shown, accepted: number, holdingB 
   const stance =
     holdingB && c.memory.subarray(0x01ffd364, 0x01ffd36a).includes(17) && !c.game.party_field_ready();
   if (!scene.hero) {
-    const hero = localHero(c, scene.vitals, stance);
+    // A pickup's line hides the party panel but hands the controls back
+    // while it is still on screen.
+    const hero = localHero(c, scene.vitals ?? readVitals(c, true), stance);
     if (!hero) return;
     scene.hero = [hero.begin, hero.end];
   }
