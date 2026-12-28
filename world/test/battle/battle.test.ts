@@ -1,0 +1,254 @@
+import { describe, expect, test } from "bun:test";
+import { readFileSync as read } from "node:fs";
+import { Rom } from "@dqix/rom/rom";
+import { B, member, object } from "../../src/battle/arena.ts";
+import { advance, type Battle, choose, flee, resolve, start, wait } from "../../src/battle/battle.ts";
+import { actions } from "../../src/battle/events.ts";
+import { experience, loot, settle } from "../../src/battle/rewards.ts";
+import { rules } from "../../src/battle/tables.ts";
+import type { Choice, Encounter } from "../../src/battle/types.ts";
+import { Hero } from "../../src/hero.ts";
+import { next, probe } from "./probe.ts";
+
+type Image = {
+  battle: string;
+  address: number;
+  records: string;
+  actors: { id: number; stats: string; actor: string; member: string }[];
+};
+type Fixture = {
+  input: { heroes: string[]; encounter: Encounter; commands: Choice[][] };
+  expected: {
+    public: [string, string][];
+    turns: { before: Image; after: Image; draws: [string, string][]; camera: string[] }[];
+    gold: number;
+    xp: number[];
+    home: string[];
+    dropSeed: number;
+    dropDraws: number[];
+  };
+};
+const decode = (s: string) => Buffer.from(s, "hex");
+function equal(a: Buffer, b: Buffer, what: string) {
+  if (a.length !== b.length) throw Error("Size of " + what);
+  const i = a.findIndex((v, i) => v !== b[i]);
+  if (i !== -1) throw Error(`${what} +${i.toString(16)}: ${a[i]} expected ${b[i]}`);
+}
+function reload(b: Battle): Battle {
+  return JSON.parse(JSON.stringify(b));
+}
+
+// Translate links in declared pointer fields only. Bytes not written by the
+// turn (including the gaps between messages) retain their original contents.
+function project(p: ReturnType<typeof probe>, before: Image, after: Image, b: Battle) {
+  const mem = p.mem,
+    actual = decode(before.battle),
+    expected = decode(after.battle);
+  const res = Buffer.from(mem.subarray(B, B + actual.length));
+  const links = [0x8e58];
+  for (const [start, count, stride, offsets] of [
+    [0x6060, 20, 40, [16, 20]],
+    [0x6380, 20, 52, [16, 20, 48]],
+    [0x6790, 20, 36, [0, 4, 8, 32]],
+    [0x6a60, 20, 36, [8, 32]],
+    [0x20, 72, 52, [16, 20, 48]],
+    [0xec0, 136, 36, [0, 4, 8, 32]],
+    [0x21e0, 360, 36, [8, 32]],
+    [0x5480, 252, 8, [4]],
+    [0x821c, 72, 40, [16, 20]],
+  ] as const)
+    for (let j = 0; j < count; j++) for (const o of offsets) links.push(start + j * stride + o);
+  for (const q of links) {
+    const x = res.readUInt32LE(q);
+    if (x >= B && x < B + res.length) res.writeUInt32LE(x - B + before.address, q);
+  }
+  for (let i = 0; i < actual.length; i++) if (p.writes[i]) actual[i] = res.readUInt8(i);
+  equal(actual, expected, "battle");
+  const records = decode(before.records);
+  for (const [j, v] of p.records.entries()) if (v !== b.round.records[j]) records[j] = v;
+  equal(records, decode(after.records), "battle records");
+  for (const [j, t] of after.actors.entries()) {
+    const i =
+      t.id >= 192 ? b.party.members.length + t.id - 192 : b.party.members.findIndex((x) => x.id === t.id);
+    const obj = object(i),
+      stats = mem.readUInt32LE(obj + 0x138);
+    equal(mem.subarray(stats, stats + 162), decode(t.stats), "stats");
+    const prev = before.actors[j]!;
+    if (t.id < 192) {
+      const data = decode(prev.member);
+      data.set(mem.subarray(stats, stats + 162), 0x94);
+      data.set(mem.subarray(member(i) + 0x454, member(i) + 0x464), 0x454);
+      equal(data, decode(t.member), "member");
+    } else equal(mem.subarray(obj + 0x17c, obj + 0x18e), decode(t.actor).subarray(0x17c, 0x18e), "enemy");
+  }
+}
+
+const dir = process.env.DQIX_BATTLE_TRIAL;
+if (dir)
+  describe("standalone battle rules", () => {
+    const rom = read(process.env.DQIX_ROM ?? "");
+    const wasm = read(new URL("../../build/rules.wasm", import.meta.url));
+    const slots: number[] = JSON.parse(read(new URL("../../build/rules.json", import.meta.url), "utf8"));
+    const p = probe(wasm),
+      lib = rules(new Rom((i, n) => rom.subarray(i, i + n)), p.code, slots);
+    const plain = { ...lib, code: new WebAssembly.Module(wasm) };
+    for (const k of ["ivor", "guard", "leaf", "toxic", "fin2", "guest"]) {
+      const { input, expected }: Fixture = JSON.parse(read(`${dir}/${k}.json`, "utf8"));
+      const heroes = input.heroes.map((s) => Hero.read(decode(s)));
+      const begin = () => start(lib, heroes, input.encounter, p.attach);
+      const command = (b: Battle, c: Choice) => choose(b, heroes.length === 1 ? 0 : c.member, c);
+      test(k + " from encounter through last turn", () => {
+        let b = begin();
+        expect(p.draws).toEqual(expected.public);
+        for (const [i, t] of expected.turns.entries()) {
+          for (const a of t.before.actors) {
+            const idx =
+              a.id >= 192
+                ? b.party.members.length + a.id - 192
+                : b.party.members.findIndex((x) => x.id === a.id);
+            const stats = p.mem.readUInt32LE(object(idx) + 0x138);
+            const pre = Buffer.from(p.mem.subarray(stats, stats + 162));
+            equal(pre, decode(a.stats), "before stats");
+          }
+          for (const c of input.commands[i]!) b = reload(command(b, c));
+          const after = resolve(lib, b, p.attach);
+          expect(p.draws).toEqual(t.draws);
+          project(p, t.before, t.after, b);
+          expect(after.events).toEqual(actions(decode(t.after.battle), 0, t.after.address));
+          b = after;
+          while (wait(b).kind === "action") b = reload(advance(b));
+          for (const draw of t.camera) {
+            b.round.battleSeed = next(b.round.battleSeed);
+            expect(b.round.battleSeed).toBe(draw);
+          }
+        }
+        expect(b.result?.outcome).toBe("victory");
+        expect(b.round.gold).toBe(expected.gold);
+        expect(experience(lib, b)).toEqual(b.party.members.map((m) => expected.xp[m.id]!));
+        // Isolate the reward calculation. This does not test the field generator
+        // while the battle is running.
+        expect(loot(lib, b, expected.dropSeed).rolls).toEqual(expected.dropDraws);
+        // Check the save fields owned by the battle. The Hero service is
+        // responsible for levels and allocation, and story runs after this.
+        const services = {
+          experience: (h: Hero, id: number, amount: number) => {
+            const m = h.party(h.order.indexOf(id));
+            m.xp[m.vocation] = (m.xp[m.vocation] ?? 0) + amount;
+            return [];
+          },
+          credit: () => [],
+          give: () => [],
+          stolen: () => [],
+        };
+        const previous = heroes.map((h) => h.seal());
+        const { participants } = settle(lib, b, heroes, services);
+        expect(heroes.map((h) => h.seal())).toEqual(previous);
+        for (const [seat, { hero }] of participants.entries()) {
+          const actual = Hero.read(hero.seal()),
+            home = Hero.read(decode(expected.home[seat]!));
+          expect(actual.gold).toBe(home.gold);
+          for (const [i] of actual.order.entries()) {
+            const m = actual.party(i),
+              ref = home.party(i);
+            expect(m.xp).toEqual(ref.xp);
+            expect(m.stat("hp")).toBe(ref.stat("hp"));
+            expect(m.stat("mp")).toBe(ref.stat("mp"));
+            expect(m.status.bytes).toEqual(ref.status.bytes);
+          }
+          for (const d of b.round.defeated) {
+            const entry = (h: Hero) =>
+              new DataView(h.monsters.buffer, h.monsters.byteOffset).getUint16((d.listEntry - 1) * 4, true) &
+              1023;
+            expect(entry(actual)).toBe(entry(home));
+          }
+          for (const [at, n] of [
+            [8, 3],
+            [0x26, 2],
+            [0x3c, 3],
+            [0x44, 4],
+          ] as const) {
+            const counter = (h: Hero) => Buffer.from(h.records).readUIntLE(60 + at, n);
+            expect(counter(actual)).toBe(counter(home));
+          }
+        }
+        expect(() =>
+          settle(lib, b, heroes, {
+            ...services,
+            credit: () => {
+              throw Error("rejected");
+            },
+          }),
+        ).toThrow("rejected");
+        expect(heroes.map((h) => h.seal())).toEqual(previous);
+      });
+      test(k + " without presentation draws, with and without JSON restore", () => {
+        let b = begin(),
+          live = start(plain, heroes, input.encounter);
+        let seed = b.round.battleSeed;
+        expect(live).toEqual(b);
+        let pub = input.encounter.seeds.public;
+        for (const [s] of p.draws) {
+          pub = next(pub);
+          expect(s).toBe(pub);
+        }
+        expect(b.round.publicSeed).toBe(pub);
+        for (const choices of input.commands) {
+          for (const c of choices) {
+            b = reload(command(b, c));
+            live = command(live, c);
+          }
+          b = resolve(lib, b, p.attach);
+          live = resolve(plain, live);
+          for (const [draw] of p.draws) {
+            seed = next(seed);
+            expect(draw).toBe(seed);
+          }
+          expect(b.round.battleSeed).toBe(seed);
+          expect(b.round.publicSeed).toBe(pub);
+          while (wait(b).kind === "action") {
+            b = reload(advance(b));
+            live = advance(live);
+          }
+          expect(b).toEqual(reload(live));
+        }
+        expect(b.result?.outcome).toBe("victory");
+        let field = input.encounter.seeds.field;
+        const rolled = loot(lib, b, field);
+        for (const state of rolled.rolls) {
+          field = Number((BigInt(field) * 1103515245n + 12345n) & 0xffffffffn);
+          expect(state).toBe(field);
+        }
+        expect(rolled.seed).toBe(field);
+        expect(loot(plain, live, input.encounter.seeds.field)).toEqual(rolled);
+      });
+      if (k === "guard")
+        test("refuse stale and foreign choices, detect a corrupted save and an omitted input", () => {
+          const b = begin(),
+            c = input.commands[0]![0]!;
+          expect(() => choose(b, 1, c)).toThrow();
+          expect(() => command(command(b, c), c)).toThrow();
+          const changed = reload(command(b, c));
+          changed.round.battleSeed = "0";
+          resolve(lib, changed, p.attach);
+          expect(p.draws).not.toEqual(expected.turns[0]!.draws);
+          expect(() =>
+            start(lib, heroes, input.encounter, (g, m) => {
+              const mark = p.attach(g, m);
+              return (at, n) => {
+                if (at !== 0xb0200) mark(at, n);
+              };
+            }),
+          ).not.toThrow();
+          expect(() =>
+            resolve(lib, command(b, c), (g, m) => {
+              const mark = p.attach(g, m);
+              return (at, n) => {
+                if (at !== 0xb0200) mark(at, n);
+              };
+            }),
+          ).toThrow("Missing rule input");
+          const surprise = start(lib, heroes, { ...input.encounter, surprise: 1 }, p.attach);
+          expect(flee(lib, surprise, p.attach).result?.outcome).toBe("escaped");
+        });
+    }
+  });

@@ -342,3 +342,28 @@ export function observe(
   );
   table.set(0, new WebAssembly.Instance(bridge, { m: { f: callback } }).exports.f);
 }
+
+// Initialized LLVM constants are inputs too. Only accept active data segments
+// with a constant nonnegative address in linear memory zero.
+export function initializedData(wasm: Buffer) {
+  const r = new Reader(wasm, 8);
+  const ranges: { at: number; size: number }[] = [];
+  while (r.at < wasm.length) {
+    const id = r.u8(),
+      n = r.u(),
+      end = r.at + n;
+    if (id === 11) {
+      for (let i = r.u(); i > 0; i--) {
+        if (r.u() !== 0 || r.u8() !== 65) throw Error("Unsupported data segment");
+        const at = r.u();
+        if (r.u8() !== 11) throw Error("Unsupported data offset");
+        const size = r.u();
+        ranges.push({ at, size });
+        r.at += size;
+      }
+      if (r.at !== end) throw Error("Invalid data segment");
+    }
+    r.at = end;
+  }
+  return ranges;
+}
