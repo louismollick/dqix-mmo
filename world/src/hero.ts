@@ -301,6 +301,9 @@ export class Hero {
   get flags() {
     return new Bits(this.slot.subarray(0x2dcc, 0x3000));
   }
+  get storyCounters() {
+    return new Int16Array(this.slot.buffer, 0x3000, 6);
+  }
   get acceptedQuests() {
     return new Bits(this.slot.subarray(0x2d10, 0x2d2a));
   }

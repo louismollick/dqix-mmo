@@ -1,4 +1,4 @@
-import { required } from "./story.ts";
+import { required } from "./records.ts";
 
 // SB2 operands keep their bits through JSON, including negative zero. Code addresses
 // are offsets. Negative reference numbers address globals, starting at -1.

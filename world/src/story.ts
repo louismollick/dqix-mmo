@@ -1,79 +1,30 @@
+import { activeQuest, condition, counter, type FieldContext } from "./conditions.ts";
 import { Bits, type Hero } from "./hero.ts";
+import { advance, clearFlags, enterMap, offers, refreshQuests } from "./progress.ts";
+import { type Command, records, required, type triggers } from "./records.ts";
 
-export function required<T>(value: T | undefined): T {
-  if (value === undefined) throw Error("Missing script operand");
-  return value;
-}
-
-// Packed Script records. String operands are offsets from the end of the record area.
-export function* records(file: DataView) {
-  let at = 16;
-  for (let row = 1; row <= file.getUint32(0, true); row++) {
-    const op = file.getUint16(at, true),
-      n = file.getUint8(at + 2);
-    at += (3 + Math.ceil(n / 4) + 3) & ~3;
-    const args = Array.from({ length: n }, (_, i) => file.getInt32(at + i * 4, true));
-    at += 4 * n;
-    if (at > file.getUint32(4, true)) throw Error("Truncated script");
-    yield { row, op, args };
-  }
-}
-
-// Number of extra words consumed by ParseConditionsAndActions, before expansion.
-function width(op: number) {
-  if (op === 143) return 7;
-  if (op === 50 || op === 82) return 4;
-  if ([122, 132, 148, 178, 214].includes(op)) return 3;
-  if (
-    [
-      29, 53, 54, 56, 57, 58, 59, 60, 61, 64, 65, 78, 108, 109, 136, 152, 153, 154, 188, 190, 207, 213, 215,
-    ].includes(op)
-  )
-    return 2;
-  if (
-    [
-      32, 33, 44, 46, 47, 48, 49, 52, 55, 62, 63, 66, 69, 70, 73, 74, 75, 76, 79, 83, 85, 90, 91, 116, 117,
-      118, 123, 130, 131, 133, 134, 135, 138, 139, 140, 144, 149, 150, 155, 156, 157, 158, 159, 167, 168, 169,
-      171, 172, 174, 176, 177, 179, 180, 195, 196, 200, 201, 226, 230, 232, 500,
-    ].includes(op)
-  )
-    return 1;
-  return 0;
-}
-export function triggers(file: DataView) {
-  return Array.from(records(file), ({ row, op, args }) => {
-    if (op !== 1 || args.length < 6) throw Error("Invalid trigger");
-    const conditions: Command[] = [],
-      actions: Command[] = [];
-    for (let i = 6; i < args.length; ) {
-      const word = required(args[i++]),
-        code = word >>> 16,
-        n = width(code);
-      if (i + n > args.length) throw Error("Incomplete trigger");
-      (code < 100 || code >= 500 ? conditions : actions).push({
-        code,
-        value: word & 65535,
-        extra: args.slice(i, i + n),
-      });
-      i += n;
-    }
-    return {
-      row,
-      map: required(args[0]),
-      min: required(args[1]) * 1000 + required(args[2]),
-      max: required(args[3]) * 1000 + required(args[4]),
-      kind: required(args[5]),
-      conditions,
-      actions,
-    };
-  });
-}
-type Command = { code: number; value: number; extra: number[] };
+export { triggers } from "./records.ts";
 export type StoryData = {
+  field?: FieldContext;
+  trickOrder?: Int16Array;
   rows: ReturnType<typeof triggers>;
   quests: DataView;
   talk: (npc: number) => DataView;
   acceptTag: string;
+};
+export type BattleResult = {
+  outcome: "victory" | "defeat" | "escaped";
+  script: number | null;
+  lead: number;
+  turns: number;
+};
+type Travel = {
+  type: "travel";
+  map: number;
+  entry: number;
+  mode: number;
+  position?: number[];
+  facing?: number;
 };
 type Item = { owner: "bag" | number; slot: number };
 export type Action =
@@ -81,13 +32,22 @@ export type Action =
   | { type: "reply"; choice: "accept" | "decline" | "continue" }
   | { type: "give"; item: Item }
   | { type: "finish"; event: number }
+  | { type: "battleResult"; result: BattleResult }
+  | { type: "arrive"; map: number; position: NonNullable<Hero["position"]> }
   | { type: "reload" };
 export type Scene =
+  | { type: "battle"; script: number }
+  | Travel
   | { type: "field" }
   | { type: "dialogue"; npc: number; key: number; question: number | null; answer?: "accept" | "decline" }
   | { type: "item" }
   | { type: "event"; id: number };
 export type Effect =
+  | { type: "battle"; script: number }
+  | Travel
+  | { type: "removeNpc"; id: number }
+  | { type: "progress"; value: number }
+  | { type: "chapter"; chapter: number; step: number; subStep: number }
   | { type: "message"; npc: number; key: number; offset: number }
   | { type: "question"; quest: number }
   | { type: "selectItem" }
@@ -137,45 +97,21 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
   const active = new DataView(recordsBytes.buffer, recordsBytes.byteOffset + 4, 128);
   const selected = action.type === "give" ? pick(hero, action.item) : null;
   const npc = action.type === "talk" ? action.npc : scene.type === "dialogue" ? scene.npc : -1;
-  const chapterStep = hero.story.chapter * 1000 + hero.story.step;
-  const quests = Array.from(records(data.quests), (r) => r.args).filter(
-    (q) =>
-      q.length >= 11 &&
-      q[1] === hero.map &&
-      required(q[3]) * 100 + required(q[4]) <= hero.story.chapter * 100 + hero.story.step &&
-      (required(q[6]) < 0 || hero.questStage(required(q[6])) === 3),
-  );
-  function test({ code, value: v, extra }: Command) {
-    switch (code) {
-      case 5:
-        return !stepFlags.has(v);
-      case 6:
-        return npc === v;
-      case 8:
-        return action.type === "finish" && action.event === v;
-      case 9:
-        return hero.map === v;
-      case 11:
-        return scene.type === "dialogue" && scene.key === v;
-      case 16:
-        return scene.type === "dialogue" && v === (scene.answer === "accept" ? 0 : 1);
-      case 20:
-        return hero.questStage(v) === 2;
-      case 23:
-        return v === 0 || v === 2;
-      case 25:
-        return hero.questStage(v) === 1;
-      case 26:
-        return hero.flags.has(v >= 1024 ? v + 0x6fa : v);
-      case 38:
-        return !done.has(v);
-      case 74:
-        return selected?.id === extra[0];
-      case 87:
-        return (recordsBytes[0] === 8) === (v !== 0);
-      default:
-        throw Error(`Unsupported condition ${code}`);
-    }
+  const quests = offers(data.quests, hero);
+  const context: FieldContext = {
+    ...data.field,
+    npc,
+    target: action.type === "battleResult" ? (action.result.script ?? 0) : 0,
+    event: action.type === "finish" ? action.event : 0,
+    map: hero.map,
+    message: scene.type === "dialogue" ? scene.key : 0,
+    choice: scene.type === "dialogue" && scene.answer === "decline" ? 1 : 0,
+    item: selected?.id ?? 0,
+    month: now.month,
+    day: now.day,
+  };
+  function test(cmd: Command) {
+    return condition(hero, context, cmd);
   }
   function message(id: number, key: number) {
     const file = data.talk(id);
@@ -201,7 +137,9 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
     }
     throw Error("No matching dialogue");
   }
-  function trigger(kind: number) {
+  function trigger(kind: number): boolean {
+    const chapterStep = hero.story.chapter * 1000 + hero.story.step;
+    context.equipmentMask = 0;
     const row = data.rows.find(
       (r) =>
         r.map === hero.map &&
@@ -218,13 +156,41 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
       trace.push(["action", code]);
       const count = required(recordsBytes[0]);
       switch (code) {
+        case 100:
+        case 101:
+          hero.flags.set(v, code === 100);
+          break;
+        case 102:
+        case 103:
+          hero.chapterFlags.set(v, code === 102);
+          break;
         case 104:
-          stepFlags.set(v);
+        case 105:
+          stepFlags.set(v, code === 104);
+          break;
+        case 107:
+          if (context.party !== "guest") hero.flags.set(0x113a, !v);
+          break;
+        case 132:
+          if (extra[0] !== hero.story.chapter || extra[1] !== hero.story.step)
+            clearFlags(hero, hero.storyIndex, extra[0] !== hero.story.chapter);
+          queue.push(cmd);
           break;
         case 118:
         case 119:
-        case 132:
+        case 120:
+        case 121:
+        case 122:
+        case 123:
+        case 124:
+        case 133:
+        case 138:
         case 141:
+        case 148:
+        case 155:
+        case 214:
+        case 225:
+        case 226:
           queue.push(cmd);
           break;
         case 125: {
@@ -235,7 +201,15 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
           const at = 4 + 16 * i;
           recordsBytes.copyWithin(at + 16, at, 4 + count * 16);
           recordsBytes.fill(0, at, at + 16);
-          active.setUint32(i * 16, v | (required(q[5]) << 10) | (1 << 11) | (required(q[10]) << 16), true);
+          active.setUint32(
+            i * 16,
+            v |
+              (context.party === "guest" ? 512 : 0) |
+              (required(q[5]) << 10) |
+              (1 << 11) |
+              (required(q[10]) << 16),
+            true,
+          );
           hero.setQuestStage(v, 2);
           recordsBytes[0] = count + 1;
           hero.acceptedQuests.set(v);
@@ -247,16 +221,82 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
         case 127: {
           let i = 0;
           while (i < count && (active.getUint16(i * 16, true) & 511) !== v) i++;
-          if (i === count || !done.has(v) || hero.flags.has(0x1138)) throw Error("Expected active repeat");
+          if (hero.flags.has(0x1138)) hero.storyCounters[5] = required(hero.storyCounters[5]) + 1;
+          if (!done.has(v)) {
+            hero.records[0x47] = Math.min(250, required(hero.records[0x47]) + 1);
+            done.set(v);
+          }
           hero.questRecords[v] = stamp(now);
           hero.setQuestStage(v, 3);
-          hero.acceptedQuests.set(v, false);
-          recordsBytes.copyWithin(4 + 16 * i, 20 + 16 * i, 4 + 16 * count);
-          recordsBytes.fill(0, 4 + 16 * (count - 1), 4 + 16 * count);
-          recordsBytes[0] = count - 1;
+          if (i < count) {
+            hero.acceptedQuests.set(v, false);
+            recordsBytes.copyWithin(4 + 16 * i, 20 + 16 * i, 4 + 16 * count);
+            recordsBytes.fill(0, 4 + 16 * (count - 1), 4 + 16 * count);
+            recordsBytes[0] = count - 1;
+          }
           effects.push({ type: "completed", id: v });
           break;
         }
+        case 129:
+          hero.setQuestStage(v, 1);
+          break;
+        case 134: {
+          const bank = required(extra[0]) >>> 16;
+          const flags =
+            bank === 3
+              ? hero.flags
+              : bank === 4
+                ? hero.chapterFlags
+                : bank === 5
+                  ? hero.stepFlags
+                  : undefined;
+          required(flags).set(v);
+          break;
+        }
+        case 142: {
+          const index = required(data.trickOrder).indexOf(v);
+          if (index >= 17) hero.flags.set(0xbf1 + index);
+          break;
+        }
+        case 144: {
+          const record = activeQuest(hero, v);
+          if (record && hero.questStage(v) === 2)
+            record.setUint16(
+              0,
+              (record.getUint16(0, true) & ~0x7800) | (((required(extra[0]) >>> 16) & 15) << 11),
+              true,
+            );
+          break;
+        }
+        case 188: {
+          const record = activeQuest(hero, v);
+          if (!record) break;
+          const packed = required(extra[0]),
+            at = counter(packed >>> 16),
+            amount = packed & 65535,
+            before = record.getUint16(at, true);
+          const op = required(extra[1]);
+          record.setUint16(
+            at,
+            op === 0
+              ? amount
+              : op === 1
+                ? Math.min(65535, before + amount)
+                : op === 2
+                  ? Math.max(0, before - amount)
+                  : before,
+            true,
+          );
+          break;
+        }
+        case 197:
+          if (hero.story.progress !== v) hero.records.fill(0, 0xa4, 0xcc);
+          hero.story = { ...hero.story, progress: v };
+          effects.push({ type: "progress", value: v });
+          break;
+        case 208:
+          if (context.party !== "guest") hero.returnMap = v;
+          break;
         case 130:
         case 131: {
           const flag = required(extra[0]) >>> 16;
@@ -299,6 +339,12 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
           throw Error(`Unsupported action ${code}`);
       }
     }
+    let travel: Travel | undefined;
+    let position: number[] | undefined, facing: number | undefined;
+    function coordinate(bits: number) {
+      const f = required(new Float32Array(new Int32Array([bits]).buffer)[0]);
+      return Math.trunc(Math.fround(f * 4096 + (f > 0 ? 0.5 : -0.5)));
+    }
     for (const { code, value: v, extra } of queue) {
       trace.push(["drain", code]);
       switch (code) {
@@ -306,17 +352,40 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
           message(v, required(extra[0]) >>> 16);
           break;
         case 119:
+        case 155:
           next = { type: "event", id: v };
           effects.push({ type: "start", id: v });
           break;
-        case 132: {
-          const [chapter, step, subStep] = extra;
-          if (hero.story.chapter !== chapter || hero.story.step !== step || subStep === undefined)
-            throw Error("Chapter or step change");
-          if (hero.story.subStep < subStep) {
-            hero.story = { ...hero.story, subStep };
-            effects.push({ type: "story", subStep });
-          }
+        case 120:
+          next = { type: "battle", script: v };
+          effects.push(next);
+          break;
+        case 121:
+        case 133:
+        case 138:
+        case 225:
+        case 226:
+          travel = { type: "travel", map: v, entry: (extra[0] ?? 0) >>> 16, mode: code };
+          break;
+        case 122:
+          position = extra.map(coordinate);
+          break;
+        case 123:
+          facing = coordinate(required(extra[0]));
+          break;
+        case 124:
+          effects.push({ type: "removeNpc", id: v });
+          break;
+        case 132:
+        case 148:
+        case 214: {
+          const before = hero.story;
+          for (const index of code === 148 ? [0, 1, 2, 3, 4] : [code === 214 ? v : hero.storyIndex])
+            advance(hero, index, extra);
+          const { chapter, step, subStep } = hero.story;
+          if (before.chapter !== chapter || before.step !== step)
+            effects.push({ type: "chapter", chapter, step, subStep });
+          else if (before.subStep !== subStep) effects.push({ type: "story", subStep });
           break;
         }
         case 141:
@@ -325,20 +394,38 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
           break;
       }
     }
+    if (travel) {
+      if (position) travel.position = position;
+      if (facing !== undefined) travel.facing = facing;
+      effects.push(travel);
+      next = travel;
+    }
     return true;
   }
   switch (action.type) {
+    case "battleResult": {
+      const result = action.result;
+      if (scene.type !== "battle" || scene.script !== result.script) throw Error("Unexpected battle result");
+      trigger(20);
+      if (result.outcome !== "escaped") trigger(result.outcome === "victory" ? 15 : 16);
+      break;
+    }
+    case "arrive":
+      if (scene.type !== "travel" || scene.map !== action.map) throw Error("Wrong destination");
+      enterMap(hero, scene.map);
+      hero.setPosition(action.position);
+      context.map = scene.map;
+      context.entrance = scene.entry;
+      refreshQuests(hero, offers(data.quests, hero), context);
+      trigger(3);
+      break;
     case "reload":
       if (scene.type !== "field") throw Error("Not in field");
-      for (const q of quests) {
-        const id = required(q[0]);
-        if (q[8] || q.length !== 11) throw Error("Unsupported quest prerequisites");
-        const stage = hero.questStage(id);
-        if (stage < 2 || (stage === 3 && q[5] && q[7])) hero.setQuestStage(id, 1);
-      }
+      refreshQuests(hero, quests, context);
       break;
     case "talk":
       if (scene.type !== "field") throw Error("Already talking");
+      refreshQuests(hero, quests, context, npc);
       if (!trigger(0)) message(npc, 0);
       break;
     case "reply":

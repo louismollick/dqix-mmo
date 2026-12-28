@@ -1,4 +1,5 @@
 import type { Hero } from "./hero.ts";
+import { records, required } from "./records.ts";
 import {
   type Call,
   enter,
@@ -9,7 +10,6 @@ import {
   numberOf,
   type Value,
 } from "./script.ts";
-import { records, required } from "./story.ts";
 
 type Motion = { target: number[]; remaining: number; delta: number[] };
 type Actor = { npc: number | null; position: number[]; rotation: number[]; move?: Motion; turn?: Motion };

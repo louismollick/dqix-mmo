@@ -145,3 +145,64 @@ describe.skipIf(!dir)("story trial", () => {
       compareCard(before, hero, `scene-end${pace}`, "event");
     });
 });
+
+import { condition, equipmentCheck, type FieldContext } from "../src/conditions.ts";
+import type { BattleResult } from "../src/story.ts";
+
+describe.skipIf(!dir)("story comparison", () => {
+  test("all distinct trigger predicates, including both equipment nodes", () => {
+    const samples: {
+      label: string;
+      field: FieldContext;
+      rows: [number, number, number[], number, number][];
+    }[] = JSON.parse(read("conditions.json").toString());
+    expect(samples.length).toBeGreaterThan(0);
+    for (const { label, field, rows } of samples) {
+      const { hero } = input(`check-${label}`);
+      const kinds = new Set<number>();
+      let mask = 0;
+      for (const [code, value, extra, node, expected] of rows) {
+        const cmd = { code, value, extra };
+        const c = { ...field, equipmentMask: node ? mask : 0 };
+        const result =
+          code === 50 || code === 82 ? equipmentCheck(hero, c, cmd, node === 0) : condition(hero, c, cmd);
+        mask = c.equipmentMask;
+        expect(result).toBe(expected);
+        kinds.add(code);
+      }
+      expect(kinds.size).toBe(85);
+    }
+  });
+  test("a scripted victory restores the field and advances progress once", () => {
+    const run: {
+      npc: number;
+      result: BattleResult;
+      trace: Step["trace"];
+      before: string;
+      after: string;
+      progress: number;
+    } = JSON.parse(read("boss.json").toString());
+    const { hero } = input("boss");
+    const story = {
+      rows: triggers(data("boss")),
+      quests: data("orders"),
+      acceptTag: read("question.bin").toString(),
+      talk: () => {
+        throw Error("Unexpected conversation");
+      },
+    };
+    const start = act(hero, story, { type: "field" }, { type: "talk", npc: run.npc }, now);
+    if (start.scene.type !== "event") throw Error("No boss event");
+    const battle = act(hero, story, start.scene, { type: "finish", event: start.scene.id }, now);
+    if (run.result.script === null) throw Error("Expected scripted battle");
+    expect(battle.scene).toEqual({ type: "battle", script: run.result.script });
+    expect(Buffer.from(hero.storyRecords).toString("hex")).toBe(run.before);
+    const action = { type: "battleResult", result: run.result } as const;
+    const result = act(hero, story, JSON.parse(JSON.stringify(battle.scene)), action, now);
+    expect(trace([start, battle, result])).toEqual(run.trace);
+    expect(result.scene).toEqual({ type: "field" });
+    expect(hero.story.progress).toBe(run.progress);
+    expect(Buffer.from(hero.storyRecords).toString("hex")).toBe(run.after);
+    expect(() => act(hero, story, result.scene, action, now)).toThrow("Unexpected battle result");
+  });
+});
