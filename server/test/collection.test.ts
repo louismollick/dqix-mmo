@@ -27,12 +27,28 @@ function save(...maps: Buffer[]) {
   b.set(ann, 136 + 320);
   b[24204] = maps.length;
   for (const [i, map] of maps.entries()) b.set(map, 24206 + i * 28);
-  b.writeUInt32LE(Bun.hash.crc32(b.subarray(20, 36)), 16);
-  b.writeUInt32LE(Bun.hash.crc32(b.subarray(40, 132)), 36);
-  b.writeUInt32LE(Bun.hash.crc32(b.subarray(136, 28644)), 132);
+  seal(b);
   b.copy(b, SLOT, 0, SLOT);
   return b;
 }
+
+function seal(b: Buffer) {
+  b.writeUInt32LE(Bun.hash.crc32(b.subarray(20, 36)), 16);
+  b.writeUInt32LE(Bun.hash.crc32(b.subarray(40, 132)), 36);
+  b.writeUInt32LE(Bun.hash.crc32(b.subarray(136, 28644)), 132);
+}
+
+test("accolades follow the Hero in the resumed slot, including a Quick Save", () => {
+  const card = save();
+  const quick = card.subarray(SLOT);
+  quick[20] = 1;
+  for (const female of [0, 1]) {
+    quick[7572] = 1;
+    quick[136 + 572 + 372] = female;
+    seal(quick);
+    expect(readCollection(card)?.tallies.accolades.total).toBe(female ? 413 : 412);
+  }
+});
 
 test("accolades use the Hero's sex after standby members and cap edited saves", () => {
   const b = save();
