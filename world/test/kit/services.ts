@@ -53,7 +53,16 @@ for (const kind of ["deposit", "withdraw"] as const)
           assert.equal(g.func_ov003_02169938(0, -delta), 1);
           assert.equal(h.gold, v.getUint32(party + 0xf6c, true));
           assert.equal(h.bank + h.gold, gold + balance);
-        } else assert.equal(Buffer.compare(h.seal(), before), 0);
+        } else {
+          assert.equal(Buffer.compare(h.seal(), before), 0);
+          if (amount <= 0 || amount % 1000) assert.deepEqual(result, [{ kind: "refused", reason: "choice" }]);
+          else if (kind === "deposit" && balance === 999999000)
+            assert.deepEqual(result, [{ kind: "refused", reason: "limit" }]);
+          else if (kind === "withdraw" && balance === 0)
+            assert.deepEqual(result, [{ kind: "refused", reason: "balance" }]);
+          else if (kind === "withdraw" && gold >= 9999000)
+            assert.deepEqual(result, [{ kind: "refused", reason: "limit" }]);
+        }
         transfers++;
       }
 for (let job = 1; job <= 12; job++) {

@@ -14,6 +14,9 @@ export function bank(
 ): (Refusal | { kind: Transfer["kind"]; amount: number; gold: number; balance: number })[] {
   if (!Number.isSafeInteger(amount) || amount <= 0 || amount % 1000)
     return [{ kind: "refused", reason: "choice" }];
+  // The teller checks whether the counter can open before accepting digits (02168d3c).
+  if (kind === "deposit" && h.bank >= 999999000) return [{ kind: "refused", reason: "limit" }];
+  if (kind === "withdraw" && h.bank && h.gold >= 9999000) return [{ kind: "refused", reason: "limit" }];
   const delta = kind === "deposit" ? amount : -amount;
   if (delta > h.gold) return [{ kind: "refused", reason: "gold" }];
   if (-delta > h.bank) return [{ kind: "refused", reason: "balance" }];
