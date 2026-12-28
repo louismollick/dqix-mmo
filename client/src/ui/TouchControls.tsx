@@ -49,13 +49,20 @@ export function TouchControls({ sort }: { sort: boolean }) {
       removeEventListener("focusout", focus);
     };
   }, []);
+  const root = useRef<HTMLDivElement>(null);
   const shown = on && !typing;
   useEffect(() => {
     if (!shown) touchPad.clear();
-  }, [shown]);
+    // Quick taps make iOS select the nearest text and open its menu over
+    // the stick. React listens passively, so it cannot stop that.
+    const node = root.current;
+    const stop = (e: TouchEvent) => e.preventDefault();
+    node?.addEventListener("touchstart", stop, { passive: false });
+    return () => node?.removeEventListener("touchstart", stop);
+  }, [shown, pad]);
   if (!shown) return null;
   return (
-    <div key={pad} className="touch-controls contents select-none [&>*]:z-[15]">
+    <div key={pad} ref={root} className="touch-controls contents select-none [&>*]:z-[15]">
       <Stick />
       <Button b="l" className="bottom-[164px] left-4 h-[30px] w-11 rounded-[9px] text-[13px]">
         L
