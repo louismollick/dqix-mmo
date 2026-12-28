@@ -655,6 +655,13 @@ export class FieldView {
         y: Math.trunc(height * 0.065),
         z: Math.trunc(width * 0.065),
       };
+      // DrawPartyMember clips the parent once for the whole outfit.
+      if (
+        a.id.startsWith("party/") &&
+        !a.alwaysVisible &&
+        visible(parts.torso, transform(a, a.yaw), scale) !== "inside"
+      )
+        continue;
       if (a === leader) hero[0] = words.length;
       roots.set(a.id, words.length);
       root(a, a.yaw, scale);

@@ -80,6 +80,7 @@ export type FieldActor = Point & {
   height: number;
   opacity?: number;
   floating?: boolean;
+  alwaysVisible?: boolean;
   halo?: true | (Point & { yaw: number });
   wings?: { flying: boolean; start: number };
   activity: {

@@ -184,6 +184,9 @@ function partyActor(c: Console, tick: number, id: number, slot: number, n: numbe
         wings: { flying: !(w(p + 0x18c) & 64), start: origin(c, wings, tick, 409) },
       }),
     ...opacity(p, view),
+    ...((w(p + 108) & 0x800 || (valid(resources, 8) && w(resources + 4) & 0x1000)) && {
+      alwaysVisible: true,
+    }),
     id: `party/${n}`,
     x: w(p + 68),
     y: w(p + 72),
