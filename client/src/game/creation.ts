@@ -39,7 +39,8 @@ export class Creator {
   #touch = false;
   #turn = 0;
   #angle = front;
-  #last = performance.now();
+  readonly #start = performance.now();
+  #last = this.#start;
   #repeat = 0;
   #pending = false;
   #model: ReturnType<typeof preview> | undefined;
@@ -135,7 +136,9 @@ export class Creator {
     }
     if (this.#turn === 768) this.#angle = front;
     else if (this.#turn) this.#angle += ((this.#turn === 512 ? 1 : -1) * 0.08 * elapsed) / FRAME_MS;
+    const changed = this.#page.animate(Math.floor((now - this.#start) / FRAME_MS));
     if (this.#model) this.renderer.show(this.#model(now, this.#angle));
+    if (changed) this.labels();
     if (this.#pending) this.renderer.menuPictures().second.fade = -8;
     this.renderer.draw();
   }
@@ -290,7 +293,7 @@ export class Creator {
   }
 
   private refresh() {
-    const { choice, name } = this.draft;
+    const { choice } = this.draft;
     const field = fields[this.#step];
     const layout = this.#shift && this.#layout <= 2 ? 3 - this.#layout : this.#layout;
     this.#page.draw(this.renderer.memory, {
@@ -304,7 +307,15 @@ export class Creator {
       no: this.#no,
     });
     this.#model = preview(this.#appearances, this.sheet, choice, this.#step);
-    this.renderer.show(this.#model(performance.now(), this.#angle));
+    const now = performance.now();
+    this.#page.animate(Math.floor((now - this.#start) / FRAME_MS));
+    this.renderer.show(this.#model(now, this.#angle));
+    this.labels();
+    if (this.#pending) this.renderer.menuPictures().second.fade = -8;
+    this.renderer.draw();
+  }
+  private labels() {
+    const { choice, name } = this.draft;
     const { main, second } = this.renderer.menuPictures();
     const right = this.sheet.language === 4 ? 252 : 244;
     const labels = this.#labels;
@@ -350,7 +361,5 @@ export class Creator {
         ),
       );
     }
-    if (this.#pending) second.fade = -8;
-    this.renderer.draw();
   }
 }
