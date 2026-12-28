@@ -4,6 +4,12 @@
   "css": { "parser": { "tailwindDirectives": true } },
   "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 110 },
   "linter": { "rules": { "suspicious": { "noExplicitAny": "error" } } },
+  "overrides": [
+    {
+      "includes": ["**/test/**", "**/*.test.*", "**/*.spec.*", "**/*_test.*", "**/*_spec.*"],
+      "linter": { "rules": { "suspicious": { "noFocusedTests": "error" } } }
+    }
+  ],
   "assist": { "actions": { "source": { "organizeImports": "on" } } },
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true }
 }

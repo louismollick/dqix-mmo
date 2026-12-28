@@ -67,7 +67,7 @@ function skipOperands(r: Reader, op: number) {
 
 // Instrument only the offline debug build. A second function table lets the test
 // supply a callback without changing any imports or shifting function indices.
-export function instrument(wasm: Buffer, watch: RegExp, allArguments = false) {
+export function instrument(wasm: Buffer, watch: RegExp, allArguments = false, callsOnly = false) {
   const r = new Reader(wasm, 8);
   const sections: { id: number; p: Buffer }[] = [];
   const names: string[] = [],
@@ -150,6 +150,9 @@ export function instrument(wasm: Buffer, watch: RegExp, allArguments = false) {
   const send = [...int(0), 17, ...leb(callbackType), ...leb(table)];
   const helper = /^(Store(8|16|32|64|F32|F64|64Low\d+)|MoveBytes|FillBytes)$/;
   const random = /NextRandom|^rand$/;
+  // The joined recording follows both field random wrappers to their actual caller.
+  const generator = callsOnly ? /NextRandom|^rand$|^func_020323(70|2c)$/ : random;
+  const wrapper = callsOnly ? /^func_020323(70|2c)$/ : random;
   const sites = new Map<number, number>();
   let outcomes = 0;
   const w = [4, 8, 4, 8, 1, 1, 2, 2, 1, 1, 2, 2, 4, 4, 4, 8, 4, 8, 1, 2, 1, 2, 4];
@@ -189,7 +192,8 @@ export function instrument(wasm: Buffer, watch: RegExp, allArguments = false) {
     while (t.at < end) {
       const at = t.at,
         op = t.u8();
-      if (op === 4 || op === 13 || op === 14) {
+      if (callsOnly && op !== 16) skipOperands(t, op);
+      else if (op === 4 || op === 13 || op === 14) {
         const max = op === 14 ? t.u() : 1;
         t.at = at + 1;
         skipOperands(t, op);
@@ -261,7 +265,7 @@ export function instrument(wasm: Buffer, watch: RegExp, allArguments = false) {
         }
       } else if (op === 16) {
         const target = t.u();
-        if (random.test(names[target] ?? "") && !random.test(name)) {
+        if (generator.test(names[target] ?? "") && !wrapper.test(name)) {
           chunks.push(Buffer.from(t.b.subarray(start, at)), buf([...int(i), ...put(2)]));
           start = at;
         }

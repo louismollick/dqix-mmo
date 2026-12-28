@@ -37,7 +37,8 @@ type Fight = {
   }[];
 };
 const dir = process.env.DQIX_BATTLE_TRIAL;
-if (dir) {
+if (!dir) test.skip("battle breadth recordings", () => {});
+else {
   const rom = read(process.env.DQIX_ROM ?? "");
   const p = probe(read(new URL("../../build/rules.wasm", import.meta.url)), true);
   const lib = rules(

@@ -1,18 +1,22 @@
 #!/bin/sh
 set -eu
-
-fixtures="${DQIX_FIXTURES:-$HOME/.local/share/dqix-mmo-next/fixtures}"
-export DQIX_BATTLE_TRIAL="${DQIX_BATTLE_TRIAL:-$fixtures/battle-2}"
-export DQIX_STORY_TRIAL="${DQIX_STORY_TRIAL:-$fixtures/story}"
-export DQIX_JOINED_TRIAL="${DQIX_JOINED_TRIAL:-$fixtures/joined}"
-export DQIX_REVIEW_TRIAL="${DQIX_REVIEW_TRIAL:-$fixtures/joined-review-3}"
-export DQIX_GROTTO="${DQIX_GROTTO:-$fixtures/grotto}"
+[ "$#" -eq 0 ] || { echo "Deploy checks require all private comparisons" >&2; exit 1; }
+[ -z "${DQIX_BUILD+x}" ] || { echo "Unset DQIX_BUILD to test the release build" >&2; exit 1; }
+proof=game/build/checked-release
+rm -f "$proof"
+before=$(sh scripts/release-version.sh --tree)
+bun game/tools/build.ts --debug
 bun run --cwd world rules
-bun server/test/baseline.ts
-report=$(mktemp)
-trap 'rm -f "$report"' EXIT
-bun run check --reporter=junit --reporter-outfile="$report"
-if ! grep -q '^<testsuites .* skipped="0"' "$report"; then
-  echo "Deploy check requires zero skipped tests. Check private fixtures and the debug build." >&2
+version=$(sh scripts/release-version.sh --rules)
+if [ "$before" != "$(git rev-parse HEAD^{tree})" ]; then
+  echo "Sources changed while building" >&2
   exit 1
 fi
+bun server/test/inputs.ts
+bun server/test/baseline.ts
+bun server/test/deploy-check.ts
+if [ "$version" != "$(sh scripts/release-version.sh --rules)" ]; then
+  echo "Sources or builds changed during deploy checks" >&2
+  exit 1
+fi
+printf '%s\n' "$version" > "$proof"

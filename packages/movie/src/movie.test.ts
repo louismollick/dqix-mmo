@@ -1,10 +1,9 @@
 import { afterAll, expect, test } from "bun:test";
 import { closeSync, existsSync, openSync, readFileSync, readSync } from "node:fs";
-import { homedir } from "node:os";
 import { Rom } from "../../rom/src/rom.ts";
 import { Movie } from "./movie.ts";
 
-const path = process.env.DQIX_ROM ?? `${homedir()}/code/dqix-mmo/rom/dqix.nds`;
+const path = process.env.DQIX_ROM ?? "";
 const fd = existsSync(path) ? openSync(path, "r") : undefined;
 afterAll(() => {
   if (fd !== undefined) closeSync(fd);

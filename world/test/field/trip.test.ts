@@ -18,6 +18,7 @@ import {
 import { Hero } from "../../src/hero.ts";
 import { canSave, importCard } from "../../src/save.ts";
 import { member, program, ready, state } from "../kit/reference.ts";
+import { deep, restore } from "../restore.ts";
 
 const directory = process.env.DQIX_PARTY_SAVES;
 test.skipIf(!directory || !process.env.DQIX_ROM)(
@@ -32,7 +33,7 @@ test.skipIf(!directory || !process.env.DQIX_ROM)(
           hero = importCard(save).hero,
           c = ready(p, save),
           room = area(data, hero.map);
-        let trip = arrive(hero, data, room, {
+        const trip = arrive(hero, data, room, {
           random: { seed: 0 },
           spawning: { random: { seed: 1 }, elapsed: 0 },
           cooldown: 0,
@@ -64,14 +65,21 @@ test.skipIf(!directory || !process.env.DQIX_ROM)(
           canSave(hero, boundary(trip, { type: "service", name: "church", args: [] }, "solo"), "church"),
         ).toBeTrue();
         expect(canSave(hero, boundary(trip, { type: "battle", script: 1 }, "solo"), "quick")).toBeFalse();
+        let other = Hero.read(hero.seal()),
+          saved = restore(trip);
         for (let i = 0; i < 260; i++) {
           const angle = i < 128 ? (96 + i) % 128 : undefined,
             buttons = angle === undefined ? 0 : stickButtons(angle);
           c.frame({ buttons, angle });
           c.frame({ buttons, angle });
-          trip = JSON.parse(JSON.stringify(trip));
-          stepEffects(hero, data, trip);
-          walk(hero, trip, room, geom, contacts, { yaw: angle === undefined ? null : stickYaw(angle) });
+          const input = { yaw: angle === undefined ? null : stickYaw(angle) };
+          other = Hero.read(other.seal());
+          saved = restore(saved);
+          expect(stepEffects(other, data, saved)).toEqual(stepEffects(hero, data, trip));
+          const events = walk(hero, trip, room, geom, contacts, input);
+          expect(walk(other, saved, room, geom, contacts, input)).toEqual(events);
+          expect(saved).toEqual(trip);
+          expect(other.seal()).toEqual(hero.seal());
           for (const [j, obj] of hero.order.entries()) {
             const at = w(state + 8 + 4 * obj),
               pose = j ? trip.companions[j - 1]?.pose : trip.leader;
@@ -166,7 +174,7 @@ test.skipIf(!directory || !process.env.DQIX_ROM)(
         if (c.kind === "cupboard" && !cupboard) continue;
         const point =
           c.kind === "cupboard" && cupboard ? cupboard.center : { ...c.point, z: c.point.z - 4200 };
-        const copy = JSON.parse(JSON.stringify(trip));
+        const copy = restore(trip);
         Object.assign(copy.leader, point, { yaw: 0 });
         walk(hero, copy, room, geom, blockers(hero, copy), { yaw: null, examine: true });
         const action = copy.pending;
@@ -176,11 +184,12 @@ test.skipIf(!directory || !process.env.DQIX_ROM)(
             : action?.kind !== "container" || action.index !== trip.loot.indexOf(c)
         )
           continue;
-        const restored = JSON.parse(JSON.stringify(copy)),
+        const restored = restore(copy),
           other = Hero.read(hero.seal());
         const events = searchPlace(hero, data, copy);
         expect(events[0]?.kind, map).toBe("opened");
         expect(searchPlace(other, data, restored)).toEqual(events);
+        expect(restored).toEqual(copy);
         expect(other.seal()).toEqual(hero.seal());
         expect(() => searchPlace(hero, data, copy)).toThrow();
         copy.pending = action;
@@ -235,7 +244,8 @@ test.skipIf(!directory || !process.env.DQIX_ROM)(
         if (!active) throw Error(`No ladder at ${map} end ${f.data.group}`);
         const exit = room.layout.features[top ? active.route.low : active.route.high]?.data;
         if (exit?.type !== "ladder") throw Error("Missing ladder exit");
-        let copy = JSON.parse(JSON.stringify(trip)) as typeof trip;
+        let copy = restore(trip),
+          other = Hero.read(hero.seal());
         for (let i = 0; trip.ladder.active; i++) {
           if (i > 4000) throw Error("Climb did not terminate");
           seen.add(trip.ladder.active.step.phase);
@@ -246,11 +256,15 @@ test.skipIf(!directory || !process.env.DQIX_ROM)(
             examine: true,
           } as const;
           const events = walk(hero, trip, room, geom, [], input);
-          if (i % 11 === 0) copy = JSON.parse(JSON.stringify(copy));
-          expect(walk(hero, copy, room, geom, [], input)).toEqual(events);
+          if (deep || i % 11 === 0) {
+            copy = restore(copy);
+            other = Hero.read(other.seal());
+          }
+          expect(walk(other, copy, room, geom, [], input)).toEqual(events);
           expect(copy.leader).toEqual(trip.leader);
         }
         expect(copy).toEqual(trip);
+        expect(other.seal()).toEqual(hero.seal());
         if (exit.destination) {
           if (trip.pending?.kind !== "travel") throw Error("Missing ladder travel");
           const { ladder, ...destination } = trip.pending.arrival;
@@ -261,6 +275,9 @@ test.skipIf(!directory || !process.env.DQIX_ROM)(
           });
           const dest = area(data, destination.map);
           const next = arrive(hero, data, dest, trip, trip.pending.arrival);
+          const resumed = restore(copy);
+          if (resumed.pending?.kind !== "travel") throw Error("Lost ladder travel");
+          expect(arrive(Hero.read(other.seal()), data, dest, resumed, resumed.pending.arrival)).toEqual(next);
           const continuation = dest.layout.features.some(
             (f) => f.data.type === "ladder" && f.data.group === ladder?.group,
           );
