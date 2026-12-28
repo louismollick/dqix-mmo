@@ -110,6 +110,7 @@ export type Field = {
     id: number;
     map: string;
     minimap: string;
+    sky: boolean;
     /** Active zone time, in 17 ms units with twelve fractional bits. */
     elapsed: number;
     entry?: number;

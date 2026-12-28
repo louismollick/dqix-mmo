@@ -52,14 +52,59 @@ function archive(bytes: Uint8Array) {
 export function daylight(time: number) {
   return time < 180 ? 0 : time < 210 ? 1 : time < 390 ? 2 : 3;
 }
+function colour(left: number, right: number, ratio: number) {
+  let result = 0;
+  for (let shift = 0; shift <= 10; shift += 5) {
+    const a = (left >> shift) & 31,
+      b = (right >> shift) & 31;
+    result |= Math.trunc(Math.fround(a + Math.fround((b - a) * ratio))) << shift;
+  }
+  return result;
+}
+
+// FillMissingEntries searches backward through the other three periods.
+// A disabled row can still supply the hardware defaults if none are enabled.
+function fill(rows: Map<number, number[]>, enabled: (entry: number[]) => boolean) {
+  for (let i = 0; i < 4; i++) {
+    const current = rows.get(i);
+    if (current && enabled(current)) continue;
+    for (let j = 1; j <= 3; j++) {
+      const row = rows.get((i - j) & 3);
+      if (row && enabled(row)) {
+        rows.set(i, row);
+        break;
+      }
+    }
+  }
+}
+
+function fogAt(current: number[] | undefined, next: number[] | undefined, ratio: number) {
+  if (!current || !next || !ratio) return current;
+  const fog = current.slice();
+  fog[2] = colour(current[2] ?? 0, next[2] ?? 0, ratio);
+  function lerp(a: number, b: number) {
+    return Math.trunc(Math.fround(a + Math.fround((b - a) * ratio)));
+  }
+  for (const i of [5, 14]) fog[i] = lerp(current[i] ?? 0, next[i] ?? 0);
+  for (let i = 6; i < 14; i++) {
+    let word = 0;
+    for (let shift = 0; shift < 32; shift += 8)
+      word |= lerp(((current[i] ?? 0) >>> shift) & 255, ((next[i] ?? 0) >>> shift) & 255) << shift;
+    fog[i] = word;
+  }
+  return fog;
+}
+
 function lighting(rom: Rom, environment: string, time: number) {
   const path = `data/map/ats_${environment[0]}.ambl`;
   const file = rom.paths.has(path) ? archive(rom.file(path)).get(`${environment}.bats`)?.() : undefined;
-  const entries = new Map<number, (i: number) => number>();
-  const fogs = new Map<number, number[]>();
-  let outdoor = false;
+  const entries = new Map<number, number[]>(),
+    fogs = new Map<number, number[]>();
+  let outdoor = false,
+    offset = 0;
   if (file)
-    commands(file, (op, arg) => {
+    commands(file, (op, arg, _, count) => {
+      if (op === 100 || op === 103) offset = count ? Math.trunc(arg(0) * Q) : 0;
       if (op === 105)
         fogs.set(
           arg(0),
@@ -67,46 +112,60 @@ function lighting(rom: Rom, environment: string, time: number) {
         );
       if (op === 104 || op === 106) {
         outdoor = op === 106;
-        const row = Array.from({ length: outdoor ? 18 : 12 }, (_, i) => arg(i));
-        entries.set(arg(0), (i) => row[i] ?? 0);
+        entries.set(
+          arg(0),
+          Array.from({ length: count }, (_, i) => arg(i)),
+        );
       }
     });
-  if (outdoor)
+  fill(fogs, (row) => row[1] === 1);
+  if (outdoor) {
+    const secondary = new Map(entries);
+    fill(secondary, (row) => row[1] === 1);
+    fill(entries, (row) => row[6] === 1);
     return {
+      offset,
       at: (time: number) => {
-        const index = daylight(time);
-        const a = entries.get(index) ?? entries.get(0);
-        if (!a) return;
-        const fog = fogs.get(index) ?? fogs.get(0);
-
-        const b = entries.get((index + 1) % 4) ?? a;
+        const index = daylight(time),
+          next = (index + 1) & 3;
+        const start = entries.get(index);
+        if (!start) return;
+        const end = entries.get(next) ?? start;
         const t = Math.max(0, 1 - (([180, 210, 390, 420][index] ?? 420) - time) / 2);
-        function light(i: number) {
-          const blend = (x: number, y: number) => x + (y - x) * t;
-          const v = (j: number) => Math.round(4096 * blend(a?.(j) ?? 0, b(j)));
+        const colorAt = (i: number) => colour(start[i] ?? 0, end[i] ?? 0, t);
+        function light(i: number, rows: Map<number, number[]>) {
+          const a = rows.get(index) ?? [],
+            b = rows.get(next) ?? a;
+          const v = (j: number) => {
+            const left = a[j] ?? 0,
+              right = b[j] ?? 0;
+            const value = Q * Math.fround(left + Math.fround(Math.fround(right - left) * t));
+            return Math.trunc(value + (value > 0 ? 0.5 : -0.5));
+          };
           const { x, y, z } = normalize(v(i), v(i + 1), v(i + 2));
           const pack = (n: number) => (Math.min(n, 4087) >> 3) & 1023;
-          const channel = (shift: number) =>
-            Math.trunc(blend(((a?.(i + 3) ?? 0) >> shift) & 31, (b(i + 3) >> shift) & 31));
           return {
             direction: pack(x) | (pack(y) << 10) | (pack(z) << 20),
-            colour: channel(0) | (channel(5) << 5) | (channel(10) << 10),
+            colour: colour(a[i + 3] ?? 0, b[i + 3] ?? 0, t),
           };
         }
         return {
-          primary: light(7),
-          secondary: light(2),
-          ambient: a(13),
-          background: a(11),
-          edge: a(17),
-          fog,
+          primary: light(7, entries),
+          secondary: light(2, secondary),
+          ambient: colorAt(13),
+          background: colorAt(11),
+          inner: colorAt(12),
+          edge: colorAt(17),
+          fog: fogAt(fogs.get(index), fogs.get(next), t),
         };
       },
     };
+  }
+  fill(entries, () => true);
   const index = daylight(time);
-  const a = entries.get(index) ?? entries.get(0);
-  if (!a) return;
-
+  const row = entries.get(index);
+  if (!row) return;
+  const a = (i: number) => row[i] ?? 0;
   const f = Math.fround;
   const contrast = f(a(8) * f(a(8) * a(8)));
   const channels = [1, 2, 3].map((i) =>
@@ -118,7 +177,9 @@ function lighting(rom: Rom, environment: string, time: number) {
     }),
   );
   return {
-    fog: fogs.get(index) ?? fogs.get(0),
+    fog: fogs.get(index),
+    offset,
+    inner: a(5),
     edge: a(11),
     background: a(4),
     tint: (word: number) =>

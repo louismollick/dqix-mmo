@@ -390,6 +390,7 @@ export function readField(
       id,
       map,
       minimap: text(zone + 0x26, 8),
+      sky: !(w(resources + 4) & 0x800),
       elapsed: zones.get(c)?.elapsed ?? 0,
       time: view.getFloat32(state + 0x3cc, true),
       props,

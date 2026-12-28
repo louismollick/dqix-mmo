@@ -1,7 +1,7 @@
 import { mul, normalize, type Point, Q } from "@dqix/rom/contact";
 import { type Rom, view } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
-import { MODEL_CONFIG, NPC_PIECE, SPRITE } from "@dqix/wire/commands";
+import { MODEL_CONFIG, NPC_PIECE, SKY, SPRITE } from "@dqix/wire/commands";
 import type { Field, FieldActor } from "@dqix/wire/facts";
 import { PALETTES } from "@dqix/wire/ghost";
 import { MODEL } from "@dqix/wire/model";
@@ -85,6 +85,21 @@ function camera(leader: FieldActor, steering: number, orbit: number, map: FieldM
     0xbfff0000,
   ];
   return { config, right, up, front, eye };
+}
+
+// LightingManager projects a horizontal point 2048 units down the
+// camera ray and uses the nearer edge when the horizon is off-screen.
+function horizon(config: number[], front: Point) {
+  const ray = normalize(-front.x, 0, -front.z);
+  const component = (i: number) =>
+    Math.floor((ray.x * 2048 * (config[i] ?? 0) + ray.z * 2048 * (config[i + 6] ?? 0)) / Q) +
+    (config[i + 9] ?? 0);
+  const y = Math.floor((component(18) * (config[6] ?? 0)) / Q),
+    w = -component(19);
+  const normal = Math.trunc((Math.round((y * Q) / w) + Q) / 2);
+  const pixel = 191 - Math.round((normal * 191) / Q);
+  if (pixel > 0 && pixel < 192) return Math.round((pixel * Q) / 191);
+  return front.y <= 0 ? Q : 0;
 }
 
 function outfitAction({ kind, phase, gesture }: FieldActor["activity"]) {
@@ -238,7 +253,7 @@ export class FieldView {
       memory.tables.halves.fill(lighting?.edge ?? map.light?.edge ?? 0, 0, 8);
       const fog = lighting?.fog ?? map.light?.fog;
       memory.main.registers.halves[0x30] = 0x3039;
-      if (fog?.[1]) {
+      if (fog) {
         memory.main.registers.halves[0x30] |= 0x80 | ((fog[3] ?? 0) << 6) | ((fog[4] ?? 0) << 8);
         memory.tables.words[10] = (fog[2] ?? 0) | ((fog[14] ?? 0) << 16);
         memory.tables.halves[22] = fog[5] ?? 0;
@@ -689,6 +704,11 @@ export class FieldView {
     }
     if (image > PALETTES || palette > 0x20000) throw Error("Field texture memory exhausted");
     textures.sort((a, b) => a.start - b.start);
+    if (place.sky && map.light) {
+      const outer = lighting?.background ?? map.light.background ?? 0,
+        inner = lighting?.inner ?? map.light.inner ?? 0;
+      words.push(SKY, outer | (inner << 16), Q, horizon(config, front) + map.light.offset);
+    }
     words.push(0x150, 1);
     for (const { data, matrix, scale } of margins) {
       placeModel(matrix, scale);

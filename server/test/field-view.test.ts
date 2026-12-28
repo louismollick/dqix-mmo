@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { view } from "@dqix/rom/rom";
 import { ArtReader } from "@dqix/wire/art";
-import { MODEL_CONFIG, NPC_PIECE } from "@dqix/wire/commands";
+import { MODEL_CONFIG, NPC_PIECE, SKY } from "@dqix/wire/commands";
 import type { Field } from "@dqix/wire/facts";
 import { BITS, formatOf, heightOf, PALETTES, widthOf } from "@dqix/wire/ghost";
 import { drawingRange, type ModelDraw } from "@dqix/wire/model/drawing";
@@ -12,6 +12,7 @@ import { dictionary } from "@dqix/wire/model/materials";
 import { Decoder, type DisplayGhost, Encoder } from "@dqix/wire/stream";
 import { textureBytes } from "@dqix/wire/textures";
 import { FieldView } from "../../client/src/game/field-view.ts";
+import { Memory } from "../../client/src/render/memory.ts";
 import { BUTTONS, Console, loadProgram } from "../src/console.ts";
 import { fieldGhosts, observeField, readField } from "../src/field-view.ts";
 import { shownBy } from "../src/picture.ts";
@@ -73,6 +74,17 @@ function zone(pic: DisplayGhost) {
   return result;
 }
 
+function atmosphere(pic: DisplayGhost, memory: Memory) {
+  const sky = [];
+  for (let i = 0; i < pic.drawing.length; i += 1 + ((pic.drawing[i] ?? 0) >>> 8)) {
+    if (pic.drawing[i] === SKY) sky.push(pic.drawing.slice(i, i + 4));
+  }
+  // DISP3DCNT bits 6..11 control fog. Bits 12 and 13 are FIFO status.
+  const mode = (memory.main.registers.halves[0x30] ?? 0) & 0xfc0;
+  const { words, halves } = memory.tables;
+  return { sky, fog: mode & 128 ? [mode, words[10], halves[22], words.slice(12, 20)] : [] };
+}
+
 function outfit(pic: DisplayGhost, [from, to]: [number, number]) {
   // Shadows are separate single-mesh instances, outside the outfit.
   const shadow = Array.from(pic.models).find(([i, m]) => i >= from && i < to && m.record.single);
@@ -109,7 +121,20 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE || !DQIX_PARTY_SAVES)(
         const original = new Decoder(art).decode(new Encoder(program.art).encode(shownBy(c, 1), [], 0));
         if (!original.scene.hero) throw Error("Missing original Hero");
         const expected = outfit(original, original.scene.hero);
-        const pic = scene.render(structuredClone(state), undefined, previous);
+        const memory = new Memory(),
+          reference = new Memory();
+        for (const { address, data, paint } of original.memory) reference.write(address, data, paint);
+        const pic = scene.render(structuredClone(state), memory, previous);
+        const light = atmosphere(original, reference);
+        expect(atmosphere(pic, memory)).toEqual(light);
+        if (!tick && light.fog.length) {
+          memory.tables.words[12] = (memory.tables.words[12] ?? 0) ^ 1;
+          expect(atmosphere(pic, memory)).not.toEqual(light);
+        }
+        if (!tick && light.sky.length) {
+          const indoor = control.render({ ...state, place: { ...state.place, sky: false } });
+          expect(atmosphere(indoor, reference)).not.toEqual(light);
+        }
         const terrain = zone(original);
         expect(terrain.length).toBeGreaterThan(0);
         expect(isDeepStrictEqual(zone(pic), terrain), `zone ${name} tick ${tick}`).toBe(true);
