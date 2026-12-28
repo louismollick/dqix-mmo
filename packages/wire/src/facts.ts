@@ -1,3 +1,4 @@
+import type { Blocker, Piece, Point, Pose } from "@dqix/rom/walk";
 import type { SoundMessage } from "@dqix/sound/messages";
 import type { Look } from "./appearance.ts";
 import {
@@ -55,6 +56,67 @@ export type MenuFact = {
 } & ({ revision: null } | { revision: string; open: boolean; language: number; changes: MenuChanges });
 
 export type Hold = { hold: true; frame: number; input: number; sound: SoundMessage[] };
+
+export type FieldActor = Point & {
+  /** Public identity scoped to the room and spawn generation. */
+  id: string;
+  yaw: number;
+  height: number;
+  activity: {
+    kind: "idle" | "run" | "walk" | "climb" | "ride" | "gesture" | "script";
+    start: number;
+    speed: number;
+    gesture?: number;
+  };
+  body:
+    | { kind: "hero" | "companion" | "guest" | "visitor" | "ghost"; look: Look }
+    | { kind: "npc"; style: string }
+    | { kind: "monster"; species: number; variant?: number }
+    | { kind: "ride" | "object"; model: number };
+};
+
+export type Placement = Point & {
+  group: number;
+  entry: number;
+  yaw: number;
+  scale: Point;
+  state?: number;
+};
+
+export type Field = {
+  tick: number;
+  place: {
+    id: number;
+    map: string;
+    entry?: number;
+    weather?: number;
+    // Only disclosed cells. The browser never derives unexplored contents from a seed.
+    floor?: {
+      instance: string;
+      level: number;
+      environment: number;
+      cells: { index: number; variant: number; rotation: number }[];
+      stairs: { up?: Point; down?: Point };
+      revealed: number[];
+    };
+    time: number;
+    props: Placement[];
+    chests: (Point & { id: number; yaw: number; lid: number; blue: boolean; closed: boolean })[];
+  };
+  actors: FieldActor[];
+  leader: string;
+  travel?: number;
+  /** Authoritative control yaw, independent of the browser camera. */
+  steering: number;
+  prompt?: { kind: number; target: string };
+  contacts?: {
+    pieces: Piece[];
+    pose: Pose;
+    blockers: Blocker[];
+    accepted: number;
+    step: boolean;
+  };
+};
 
 // An actor ID persists through a slot change. A new summon gets a new ID.
 export type BattleActor = {
