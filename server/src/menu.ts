@@ -6,16 +6,17 @@ import type {
   MenuAction,
   MenuRefusal,
   NativeChoice,
-  Slot,
   Source,
   Use,
 } from "@dqix/wire/menu";
 import { slots as categories, isTrade, lineupRows as rows, tactics } from "@dqix/wire/menu";
+import { lookOf, slots } from "./appearance.ts";
 import { discoveries } from "./item-sources.ts";
 import { attributes, preview } from "./menu-attributes.ts";
 import { merchant, trade } from "./merchant.ts";
 
 export type { Menu, MenuAction, MenuRefusal, Slot } from "@dqix/wire/menu";
+export { slots } from "./appearance.ts";
 
 import { BUTTONS, type Console } from "./console.ts";
 import { heroSlot, readVitals } from "./vitals.ts";
@@ -41,18 +42,6 @@ function stacks(view: DataView, ids: number, counts: number, capacity: number) {
   }
   return entries;
 }
-
-// Appearance offsets by slot. Category order comes from the wire menu.
-export const slots: Record<Slot, number> = {
-  weapon: 7,
-  shield: 8,
-  torso: 0,
-  legs: 1,
-  head: 6,
-  arms: 4,
-  feet: 5,
-  accessory: 9,
-};
 
 function restriction(mask: number) {
   if (mask & 0x100) return "heroOnly";
@@ -136,7 +125,7 @@ function snapshot(c: Console): Menu | null {
       ...attributes(c, at, member.vocation, held, list),
       selectable,
       colour: half(0x02109dcc + 32 * (view.getUint8(at + 0x56a) & 15) + 30),
-      appearance: Bun.hash.crc32(memory.subarray(at + 0x488, at + 0x4a4)),
+      appearance: lookOf(c, at),
       held,
       total: {
         strength: stat(0),

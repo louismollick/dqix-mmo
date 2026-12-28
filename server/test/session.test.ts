@@ -7,11 +7,11 @@ import type { Dialogue, Page } from "@dqix/wire/dialogue";
 import { type CreateHero, choices } from "@dqix/wire/messages";
 import { Decoder, Encoder } from "@dqix/wire/stream";
 import { moveCursor } from "../../client/src/game/creation-cursor.ts";
+import { keyboard as readKeyboard } from "../../client/src/game/creation-keyboard.ts";
 import { Accounts, openDatabase, SESSION_SECONDS } from "../src/accounts.ts";
 import { battlePrompt, submitTurn } from "../src/battle.ts";
 import { BUTTONS, Console, type Language, loadProgram, type Program } from "../src/console.ts";
 import { Creation, fields, finishCreation } from "../src/creation.ts";
-import { creationScreens } from "../src/creation-screen.ts";
 import { Conversation } from "../src/dialogue.ts";
 import { Game, resetIncompatibleGames } from "../src/game.ts";
 import { Controls, parseMessage } from "../src/input.ts";
@@ -914,11 +914,32 @@ test("upgrade a populated version 1 database in place", () => {
   }
 });
 
+// The keyboard has a separate cursor grid for each layout. Use indices
+// into the same list of keys that touch input uses.
+function referenceKeyboard(menu: Creation) {
+  const list = menu.word(menu.keyboard + 4);
+  const { view } = menu.c;
+  const ids = new Map<number, number>();
+  for (let i = 0; i < view.getUint16(list + 6, true); i++)
+    ids.set(view.getInt16(menu.word(list) + 20 * i + 16, true), i);
+  return Array.from({ length: view.getUint16(list + 14, true) }, (_, i) => {
+    const grid = menu.word(list + 8) + 8 * i;
+    const cols = view.getUint8(grid + 1);
+    const rows = Array.from({ length: view.getUint8(grid + 2) }, (_, y) =>
+      Array.from({ length: cols }, (_, x) => {
+        const id = view.getInt16(menu.word(grid + 4) + 2 * (y * cols + x), true);
+        return id < 0 ? id : (ids.get(id) ?? -1);
+      }),
+    );
+    return { layout: view.getUint8(grid), rows };
+  });
+}
+
 test.skipIf(!DQIX_ROM)(
   "every creation option matches D-pad play in each language",
   async () => {
     const program = loadProgram(DQIX_ROM);
-    const screens = creationScreens(program);
+
     const db = openDatabase(":memory:");
     try {
       const accounts = new Accounts(db);
@@ -933,11 +954,20 @@ test.skipIf(!DQIX_ROM)(
           created = source.copy();
         // Prove the browser's keyboard can drive every advertised glyph
         // through the original keyboard, including layout changes.
-        const sheet = await screens.get(source);
         const keyboard = new Creation(reference);
         await keyboard.press(0, 70);
         for (const _ of fields) await keyboard.press(BUTTONS.a, 60);
         const font = keyboard.font;
+        const sheet = readKeyboard(program.rom, font);
+        const list = keyboard.word(keyboard.keyboard + 4);
+        const first = keyboard.word(list);
+        expect(sheet.keys).toEqual(
+          keyboard.keys().map((key, i) => {
+            const size = reference.view.getUint8(first + 20 * i + 14);
+            return { ...key, width: reference.view.getUint16(0x0217f3b2 + 4 * size, true) };
+          }),
+        );
+        expect(sheet.keyboards).toEqual(referenceKeyboard(keyboard));
         const glyphs = new Set(sheet.keys.flatMap((k) => [k.glyph, k.upper]).filter((id) => id >= 0));
         expect(glyphs.size).toBe(154);
         for (const glyph of glyphs) {
@@ -998,7 +1028,6 @@ test.skipIf(!DQIX_ROM)(
         accounts.remove(id, hero);
       }
     } finally {
-      screens.stop();
       db.close();
     }
   },
@@ -1093,7 +1122,7 @@ test.skipIf(!DQIX_ROM)(
         [8, 7],
       ] as const) {
         const key = keys.findIndex((k) => k.action === action);
-        const grid = menu.keyboards().find((k) => k.layout & layout);
+        const grid = referenceKeyboard(menu).find((k) => k.layout & layout);
         if (!grid) throw Error("Missing grid");
         await menu.press(0, 12, keys[key]);
         await walk(grid.rows, key, 160);

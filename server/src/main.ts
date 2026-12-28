@@ -1,8 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { Worker } from "node:worker_threads";
 import { treasureTables } from "@dqix/rom/treasure";
-import type { LookReply } from "@dqix/wire/menu";
-import { type ActionReply, type CreationScreen, FRAME_MS, HOLD_MS, STALE_CLIENT } from "@dqix/wire/messages";
+import { type ActionReply, FRAME_MS, HOLD_MS, STALE_CLIENT } from "@dqix/wire/messages";
 import { Encoder, type ModelDeltas } from "@dqix/wire/stream";
 import type { ServerWebSocket } from "bun";
 import { Accounts, externalDatabase, openDatabase, SESSION_SECONDS } from "./accounts.ts";
@@ -10,7 +9,8 @@ import { Receipts } from "./actions.ts";
 import { Clerk } from "./clerk.ts";
 import { announcement, type MapFirst, readCollection, registry } from "./collection.ts";
 import { type Language, loadProgram, type Program } from "./console.ts";
-import { creationScreens } from "./creation-screen.ts";
+import { prepareCreation } from "./creation.ts";
+import { creationScreen } from "./creation-screen.ts";
 import { Conversation } from "./dialogue.ts";
 import { Game, resetIncompatibleGames } from "./game.ts";
 import { FieldModels } from "./ghost.ts";
@@ -18,7 +18,6 @@ import { Controls, parseMessage } from "./input.ts";
 import { MenuChannel } from "./menu-channel.ts";
 import { MAX_IMAGE, Moments } from "./moments.ts";
 import { Online } from "./online.ts";
-import { Outfits } from "./outfits.ts";
 import {
   commitPlayer,
   isChannelRequest,
@@ -47,9 +46,6 @@ type Connection = Player & {
   creating?: boolean;
   action?: { id: string; result: Promise<ActionReply> };
   wantsMenus?: boolean;
-  lookCount?: number;
-  drawingLook?: boolean;
-  nextLook?: () => Promise<void>;
   online?: boolean;
   ghosts?: string[];
   roster?: string;
@@ -99,8 +95,7 @@ export function start(
   if (options.origin !== login?.origin) throw new Error("Authentication origin mismatch");
   if (externalDatabase(accounts.db) !== !!login) throw new Error("Wrong sign-in mode for database");
   resetIncompatibleGames(accounts.db, program);
-  const screens = creationScreens(program);
-  const outfits = new Outfits();
+  prepareCreation(program);
   const art = program.art;
   const tables = treasureTables(program.rom);
   const sockets = new Map<string, Socket>();
@@ -343,12 +338,7 @@ export function start(
           if (revision) {
             socket.data.creating = true;
             socket.data.controls.release();
-            const sheet = await screens.get(socket.data.game.console);
-            if (active())
-              socket.send(
-                JSON.stringify({ type: "creation", revision, ...sheet } satisfies CreationScreen),
-                true,
-              );
+            socket.send(JSON.stringify(creationScreen(socket.data.game.console, revision)), true);
             return;
           }
           // A disconnected solo game or an entirely absent group has no
@@ -383,35 +373,7 @@ export function start(
         } else if (!message) return;
         else if (message.type === "listen") data.listen = true;
         else if (message.type === "menus") data.wantsMenus = true;
-        else if (message.type === "menuLook") {
-          const { game, menus } = data;
-          const state = menus?.openState(message.revision);
-          if (!game || !state) return;
-          const id = (data.lookCount ?? 0) + 1;
-          data.lookCount = id;
-          const active = () =>
-            data.lookCount === id &&
-            sockets.get(data.hero) === socket &&
-            game === data.game &&
-            state === menus?.openState(message.revision);
-          const send = (model?: string) => {
-            if (active())
-              socket.send(
-                JSON.stringify({ type: "look", id: message.id, model: model ?? null } satisfies LookReply),
-                true,
-              );
-          };
-          // While a portrait is rendering only the latest highlighted piece matters.
-          data.nextLook = async () => {
-            if (!active()) return;
-            try {
-              send(await outfits.request(game, state, message, active));
-            } catch {
-              send();
-            }
-          };
-          if (!data.drawingLook) void showLooks(data);
-        } else if (message.type === "invalidAction") {
+        else if (message.type === "invalidAction") {
           socket.send(
             JSON.stringify({ type: "actionReply", id: message.id, reason: "invalid" } satisfies ActionReply),
           );
@@ -523,19 +485,6 @@ export function start(
       if (viewer === other || !other.data.game) continue;
       if (viewer.data.visit && viewer.data.visit === other.data.visit) continue;
       if (online.canSee(viewer, other)) yield other.data.game;
-    }
-  }
-
-  async function showLooks(data: Connection) {
-    data.drawingLook = true;
-    try {
-      while (data.nextLook) {
-        const job = data.nextLook;
-        delete data.nextLook;
-        await Promise.all([job(), Bun.sleep(100)]);
-      }
-    } finally {
-      delete data.drawingLook;
     }
   }
 
@@ -691,7 +640,6 @@ export function start(
   return {
     url: server.url,
     async stop() {
-      screens.stop();
       clearTimeout(timer);
       const closing = server.stop(true);
       for (const socket of sockets.values()) detach(socket);

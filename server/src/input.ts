@@ -229,23 +229,6 @@ export function parseMessage(
     }
     return { type: "invalidAction", id };
   }
-  if (value.type === "menuLook") {
-    const { id, revision, member, piece }: Record<string, unknown> = { ...value };
-    if (
-      !integer(id, 2 ** 31) ||
-      !integer(member, 4) ||
-      typeof revision !== "string" ||
-      revision.length !== 36 ||
-      Object.keys(value).length !== 5
-    )
-      return;
-    if (piece === null) return { type: "menuLook", revision, id, member, piece };
-    if (!piece || typeof piece !== "object" || Object.keys(piece).length !== 2) return;
-    const { slot, item }: Record<string, unknown> = { ...piece };
-    const category = slots.find((s) => s === slot);
-    if (!category || !integer(item, 32768)) return;
-    return { type: "menuLook", revision, id, member, piece: { slot: category, item } };
-  }
   if (value.type === "menus" && Object.keys(value).length === 1) return { type: "menus" };
   if (
     value.type === "createHero" ||

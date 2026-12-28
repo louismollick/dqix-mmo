@@ -1,8 +1,7 @@
-import type { SoundMessage } from "@dqix/sound/messages";
+import type { Look } from "./appearance.ts";
 import type { BattleMove, BattleRequest } from "./battle.ts";
-import type { MenuLook, MenuRefusal, MenuRequest, MenuState } from "./menu.ts";
+import type { MenuRefusal, MenuRequest, MenuState } from "./menu.ts";
 import type { SocialAction } from "./social.ts";
-import type { Binding } from "./textures.ts";
 
 /** The tab must load the server's current entry script before reconnecting. */
 export const STALE_CLIENT = 4004;
@@ -17,7 +16,6 @@ export type ClientMessage =
   | SocialAction
   | CreateHero
   | MenuAnswer
-  | MenuLook
   | MenuRequest
   | BattleRequest
   | { type: "menus" }
@@ -58,33 +56,10 @@ export type ActionReply = {
   state?: MenuState | null;
 };
 
-export type CreationKey = {
-  x: number;
-  y: number;
-  width: number;
-  layout: number;
-  action: number;
-  glyph: number;
-  upper: number;
-};
-
 export type CreationScreen = {
   type: "creation";
   revision: string;
-  keys: CreationKey[];
-  /** Logical D-pad columns. Gaps point to the left (-1) or right (-2). */
-  keyboards: { layout: number; rows: number[][] }[];
-  namesMember: number;
-  limit: number;
-  cursor: SoundMessage[];
-  confirm: SoundMessage[];
-  music: SoundMessage[];
-  pages: {
-    initial: Appearance;
-    steps: {
-      grid: { x: number; y: number; width: number; height: number; cols: number; dx: number; dy: number };
-      pictures: string[];
-    }[];
-    hair: { image: Binding; palette: Binding }[][];
-  }[];
+  language: number;
+  outfit: Pick<Look, "arms" | "colour" | "worn">;
+  defaults: { initial: Appearance; bodies: Pick<Look, "width" | "height">[] }[];
 };

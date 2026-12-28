@@ -27,16 +27,6 @@ export class MenuChannel {
     private send: Send,
   ) {}
 
-  openState(revision: string) {
-    if (
-      this.#state?.open &&
-      !this.#state.menu.shop &&
-      this.#state.revision === revision &&
-      !this.#request &&
-      !this.changed(this.#room)
-    )
-      return this.#state;
-  }
   receive(request: MenuRequest | BattleRequest) {
     const previous = this.game.receipts.find(request.id);
     if (previous) {

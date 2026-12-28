@@ -31,7 +31,18 @@ function member(id: number): Member {
     hpMax: 10,
     mpMax: 1,
     selectable: true,
-    appearance: id,
+    appearance: {
+      gender: 0,
+      width: 4096,
+      height: 4096,
+      face: 9020,
+      hair: 9000,
+      hairColour: id,
+      eyes: 0,
+      skin: 0,
+      arms: -1,
+      colour: 0,
+    },
     colour: 0,
     held: [],
     total: { ...base, attack: 1, defence: 1, block: 0, evasion: 0, mpAbsorption: 0, critical: 0 },
@@ -586,7 +597,7 @@ test.skipIf(!path)("the worn slot keeps its grid page and empty slots enter the 
     {
       slot: "weapon",
       capacity: 48,
-      stacks: [{ cell: 32, item: 10000, count: 1, choices: [], vocations: 0, discard: 0, cursed: false }],
+      stacks: [{ cell: 32, item: 20016, count: 1, choices: [], vocations: 0, discard: 0, cursed: false }],
     },
   ];
   const page = () =>

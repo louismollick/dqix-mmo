@@ -45,13 +45,6 @@ const examples = {
     eyes: 6,
   },
   menu: { type: "menu", ...request, action: { kind: "buy", item: 1, count: 1, recipient: 0, equip: [0] } },
-  menuLook: {
-    type: "menuLook",
-    revision: request.revision,
-    id: 2,
-    member: 1,
-    piece: { slot: "head", item: 1 },
-  },
   battleMenu: { type: "battleMenu", ...request, page: "misc" },
   flee: { type: "flee", ...request },
   submitTurn: {
@@ -103,7 +96,6 @@ const messages: ClientMessage[] = [
   { type: "input", number: 1, buttons: 0, touch: { x: 255, y: 191 } },
   { type: "chat", text: "Hello", to: { name: "Hero" } },
   { type: "request", code: "ABC123" },
-  { type: "menuLook", revision: request.revision, id: 1, member: 0, piece: null },
 ];
 
 function checkFields(
@@ -135,7 +127,6 @@ test("each client message round trips and rejects invalid fields", () => {
     expect(parseMessage(JSON.stringify(message) + " ".repeat(1025))).toBeUndefined();
   }
   checkFields(examples.ask, examples.ask.to, (to) => ({ ...examples.ask, to }));
-  checkFields(examples.menuLook, examples.menuLook.piece, (piece) => ({ ...examples.menuLook, piece }));
   const touch = { x: 255, y: 191 };
   const input = { type: "input", number: 1, buttons: 0, touch } as const;
   checkFields(input, touch, (touch) => ({ ...input, touch }));

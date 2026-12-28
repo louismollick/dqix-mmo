@@ -119,13 +119,6 @@ function writeModel(out: Writer, { drawing, textures }: Ghost, old: Ghost | unde
   writeTextures(out, textures, old?.textures ?? []);
 }
 
-/** A self-contained, named model with no dependency on picture deltas. */
-export function encodeLook(model: Ghost) {
-  const out = new Writer();
-  writeModel(out, model, undefined, false);
-  return out.bytes;
-}
-
 // Discard after the tick. Two viewers may have different baselines after
 // joining, changing visibility, swapping slots or missing a picture.
 export type ModelDeltas = Map<Ghost, Map<Ghost | undefined, Uint8Array>>;
@@ -461,10 +454,6 @@ export class Decoder {
     this.#art = art;
     this.#resources = new ModelResources(art);
     this.#reader = new TextureReader(art);
-  }
-
-  look(message: Uint8Array) {
-    return this.#display(this.#model(new Reader(message)));
   }
 
   decode(message: Uint8Array): Update {

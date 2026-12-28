@@ -80,6 +80,16 @@ function colours(file: Uint8Array, rows: readonly [number, number][]) {
   return bytes;
 }
 
+export function characterColours(rom: Rom) {
+  return colours(rom.file("data/chara/palette.bin"), [
+    [24, 20],
+    [112, 16],
+    [188, 32],
+    [336, 64],
+    [600, 16],
+  ]);
+}
+
 export function palettes(rom: Rom) {
   if (rom.gameCode !== "YDQE") return [];
   const start = PARTY_HP.offset;
@@ -87,13 +97,7 @@ export function palettes(rom: Rom) {
   const panels = Array.from({ length: 16 }, (_, i): [number, number] => [36 + 76 * i, 16]);
   return [
     ...UI.map(({ offset, size }) => decoded.slice(offset - start, offset - start + size)),
-    colours(rom.file("data/chara/palette.bin"), [
-      [24, 20],
-      [112, 16],
-      [188, 32],
-      [336, 64],
-      [600, 16],
-    ]),
+    characterColours(rom),
     colours(rom.file("data/bin/percol.bin"), panels),
     spriteText(view(decoded.subarray(0xe78a0 - start))),
     menuInks(rom),

@@ -9,6 +9,7 @@ import { Decoder, Encoder } from "@dqix/wire/stream";
 import { BrowserMenu } from "../../client/src/game/field-menu.ts";
 import { menuData } from "../../client/src/game/menu-data.ts";
 import { description } from "../../client/src/game/menu-details.ts";
+import { MenuLooks } from "../../client/src/game/menu-look.ts";
 import { FlatChip } from "../../client/src/render/flat.ts";
 import { readGlyphs } from "../../client/src/render/fonts.ts";
 import { Memory } from "../../client/src/render/memory.ts";
@@ -28,7 +29,6 @@ import {
 } from "../src/menu.ts";
 import { MenuChannel } from "../src/menu-channel.ts";
 import { canJoin, idleGuestMenu } from "../src/online.ts";
-import { Outfits } from "../src/outfits.ts";
 import { Party } from "../src/party.ts";
 import { shownBy } from "../src/picture.ts";
 import { SLOT } from "../src/save.ts";
@@ -877,12 +877,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       expect(guest.console.game.party_field_ready()).toBe(0);
       expect(idleGuestMenu(guest)).toBeTrue();
       const beforeLook = [host.console.state(), guest.console.state()];
-      const picture = await new Outfits().request(
-        guest,
-        { revision: "test", open: true, language: 1, menu: menu(guest.console) },
-        { type: "menuLook", id: 1, revision: "test", member: hero.id, piece: null },
-        () => true,
-      );
+      const picture = new MenuLooks(program.rom).show(hero, null);
       expect(picture).toBeTruthy();
       for (const [i, seat] of [host, guest].entries())
         expect(Buffer.compare(beforeLook[i] ?? new Uint8Array(), seat.console.state())).toBe(0);
