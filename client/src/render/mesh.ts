@@ -1,5 +1,5 @@
 // Packed ROM mesh instructions, independent of the scene entries.
-const COMMAND_WORDS: Record<number, number> = {
+export const COMMAND_WORDS: Record<number, number> = {
   20: 1,
   27: 3,
   32: 1,

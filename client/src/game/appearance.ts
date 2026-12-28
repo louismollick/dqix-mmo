@@ -33,12 +33,13 @@ function catalogue(rom: Rom) {
       number: variant(gender) === 999 ? variant(1 - gender) : variant(gender),
       skin: index < 0 ? 0 : (data.getUint32(extra, true) >>> (11 + 8 * gender)) & 15,
       motion: index < 0 ? 0 : (data.getUint32(extra + 4, true) >>> 12) & 255,
+      category: (data.getUint8(at + 8) >>> 4) & 15,
       paired: ((data.getUint8(at + 8) >>> 4) & 15) === 6,
     };
   };
 }
 
-function firstEntry(file: Uint8Array) {
+export function firstEntry(file: Uint8Array) {
   const d = view(file);
   const section = d.getUint32(16, true);
   const offset = dictionary(d, section + 8, (q) => d.getUint32(q, true))[0];
@@ -48,7 +49,13 @@ function firstEntry(file: Uint8Array) {
 
 // A material dictionary maps a name to a list of material indices. Hair
 // gets its colour from a separate texture file with the same names.
-function bindMaterials(bytes: Uint8Array, texture: Uint8Array, imageBase: number, paletteBase: number) {
+export function bindMaterials(
+  bytes: Uint8Array,
+  texture: Uint8Array,
+  imageBase: number,
+  paletteBase: number,
+  shared = false,
+) {
   const d = view(bytes),
     set = textureSet(texture);
   const at = d.getUint32(8, true);
@@ -66,6 +73,7 @@ function bindMaterials(bytes: Uint8Array, texture: Uint8Array, imageBase: number
         if (m === undefined) throw Error("Invalid outfit material");
         if (palette) {
           const offset = set.palettes.get(key);
+          if (offset === undefined && shared) continue;
           if (offset === undefined) throw Error("Missing outfit palette");
           d.setUint16(
             m + 28,
@@ -74,8 +82,13 @@ function bindMaterials(bytes: Uint8Array, texture: Uint8Array, imageBase: number
           );
         } else {
           const image = set.images.get(key);
+          if (!image && shared) continue;
           if (!image) throw Error("Missing outfit texture");
-          d.setUint32(m + 20, (image.params + (imageBase >> 3)) | d.getUint32(m + 20, true), true);
+          d.setUint32(
+            m + 20,
+            (image.params + (imageBase >> 3)) | (d.getUint32(m + 20, true) & 0xc00f0000),
+            true,
+          );
         }
       }
     });
@@ -123,12 +136,17 @@ export class Appearances {
   readonly #item;
   readonly #archive;
   readonly #colours;
-  constructor(rom: Rom) {
+  readonly #motions;
+  constructor(rom: Rom, field = false) {
     this.#item = catalogue(rom);
-    this.#archive = namedArchive(rom.file("data/pack_lv5/chara_pd.gp2"));
+    this.#archive = namedArchive(
+      rom.file(field ? "data/pack_lv5/chara_pc.gp2" : "data/pack_lv5/chara_pd.gp2"),
+    );
+    this.#motions = field ? namedArchive(rom.file("data/pack_lv5/chara_mp.gp2")) : undefined;
     this.#colours = characterColours(rom);
   }
-  resolve(look: Look) {
+  resolve(look: Look, action = "stand", imageBase = 0, paletteBase = 0) {
+    const prefix = this.#motions ? "p" : "d";
     const { worn, gender, skin, eyes, hairColour } = look;
     const item = (id: number) => this.#item(id, gender);
     const body = item(worn.torso ?? 1000);
@@ -138,8 +156,6 @@ export class Appearances {
     const sleeves = item(worn.arms ?? (look.arms < 0 ? 8010 : look.arms));
     if (worn.arms === undefined || worn.arms === 8010) sleeves.number = item(worn.torso ?? 1000).number;
     const textures: Textures[number][] = [];
-    let imageBase = 0,
-      paletteBase = 0;
     const add = (start: number, bytes: Uint8Array, name: string) => {
       textures.push({
         start,
@@ -153,11 +169,11 @@ export class Appearances {
     };
     const part = (piece: ReturnType<typeof item>, suffix = "") => {
       const { kind, number } = piece;
-      const key = `d_${kind}${digits(number, 3)}`;
+      const key = `${prefix}_${kind}${digits(number, 3)}`;
       const file = this.#archive(`${key + suffix}.nsbmd`);
       if (!file) return;
       const hair = kind === "h";
-      const colour = hair ? `d_h${digits(number + hairColour, 3)}a` : key;
+      const colour = hair ? `${prefix}_h${digits(number + hairColour, 3)}a` : key;
       const source = hair ? this.#archive(`${colour}.nsbtx`) : file;
       if (!source) throw Error("Missing outfit texture file");
       const tex = source.subarray(view(source).getUint32(hair ? 16 : 20, true));
@@ -175,6 +191,8 @@ export class Appearances {
         palette.set(ramp(0, 4, hairColour), 4);
         palette.set(ramp(264, 4, eyes), 8);
         palette.set(ramp(136, 16, skin), 16);
+      } else if (this.#motions && piece.skin && piece !== weapon && kind !== "s") {
+        palette.set(ramp(72, 8, skin), 4);
       } else if (piece.skin && piece !== weapon && kind !== "s") {
         const size = piece.skin * 4;
         const start = size === 4 ? 40 : size === 8 ? 72 : 136;
@@ -184,13 +202,36 @@ export class Appearances {
       add(PALETTES + paletteBase, palette, [colour, skin, eyes, hairColour].join("/"));
       imageBase += image.length;
       paletteBase += (palette.length + 31) & ~31;
+      // Field sleeves and shoes replace named materials on the body
+      // and trousers. Their portrait equivalents have their own meshes.
+      if (this.#motions && (kind === "b" || kind === "p")) {
+        const overlay = kind === "b" ? sleeves : item(worn.feet ?? 994);
+        const name = `p_${overlay.kind}${digits(overlay.number, 3)}`;
+        const data = this.#archive(`${name}.nsbtx`);
+        if (data) {
+          const tex = data.subarray(view(data).getUint32(16, true)),
+            d = view(tex);
+          const pixels = d.getUint32(20, true),
+            inks = d.getUint32(56, true);
+          const image = tex.subarray(pixels, pixels + 8 * d.getUint16(12, true));
+          const palette = tex.slice(inks, inks + 8 * d.getUint16(48, true));
+          if (overlay.skin) palette.set(ramp(72, 8, skin), 4);
+          bindMaterials(bytes, tex, imageBase, paletteBase, true);
+          add(imageBase, image, name);
+          add(PALETTES + paletteBase, palette, `${name}/${skin}`);
+          imageBase += image.length;
+          paletteBase += (palette.length + 31) & ~31;
+        }
+      }
       return bytes;
     };
     const torso = part(body);
     if (!torso) throw Error("Missing body");
-    const motion = this.#archive(
-      `md${digits(body.motion, 2)}${digits(weapon?.motion ?? 0, 2)}${gender ? "w" : "m"}.nsbca`,
-    );
+    const variant = digits(weapon?.motion ?? 0, 2);
+    const genderCode = gender ? "w" : "m";
+    const motion = this.#motions
+      ? fieldMotion(this.#motions, genderCode, variant, action)
+      : this.#archive(`md${digits(body.motion, 2)}${variant}${genderCode}.nsbca`);
     if (!motion) throw Error("Missing outfit motion");
     const cut = hairCut(helmet?.number, look);
     const parts = {
@@ -200,9 +241,9 @@ export class Appearances {
       helmet: helmet && part(helmet),
       weapon: weapon && part(weapon),
       shield: worn.shield === undefined ? undefined : part(item(worn.shield)),
-      feet: part(item(worn.feet ?? 994)),
+      feet: this.#motions ? undefined : part(item(worn.feet ?? 994)),
       legs: part(item(worn.legs ?? 8001)),
-      arms: part(sleeves),
+      arms: this.#motions ? undefined : part(sleeves),
     };
     textures.sort((a, b) => a.start - b.start);
     return {
@@ -210,9 +251,31 @@ export class Appearances {
       textures,
       slots: attachments(torso),
       motion: firstEntry(motion),
+      category: weapon?.category,
       paired: weapon?.paired,
       width: Math.round((look.width * look.height) / 4096),
       height: look.height,
     };
+  }
+}
+
+// A field motion pack contains a BCFG and separately named joint animations.
+// Archive order differs between outfits and genders.
+function fieldMotion(
+  archive: ReturnType<typeof namedArchive>,
+  gender: string,
+  weapon: string,
+  action: string,
+) {
+  const file = archive(`${gender}p02${weapon}n.chr`) ?? archive(`${gender}p0200n.chr`);
+  if (!file) return;
+  for (const entry of unfold(file)) {
+    const bytes = entry()[0];
+    if (!bytes) continue;
+    const d = view(bytes);
+    if (d.getUint32(0, true) !== 0x30414342) continue;
+    const dict = d.getUint32(16, true) + 8;
+    const table = dict + d.getUint16(dict + 6, true);
+    if (name(d, table + d.getUint16(table + 2, true)).replace(/\0+$/, "") === action) return bytes;
   }
 }

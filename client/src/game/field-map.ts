@@ -1,0 +1,215 @@
+import { normalize } from "@dqix/rom/contact";
+import { latin1, type Rom, view } from "@dqix/rom/rom";
+import { unfold } from "@dqix/rom/unfold";
+import { PALETTES } from "@dqix/wire/ghost";
+import { dictionary } from "@dqix/wire/model/materials";
+import type { Textures } from "@dqix/wire/textures";
+import { COMMAND_WORDS } from "../render/mesh.ts";
+import { bindMaterials, firstEntry } from "./appearance.ts";
+
+// A Level-5 command has two type bits per argument, then aligned words.
+// Read strings from its own pool, never the executable's zone table.
+function commands(
+  bytes: Uint8Array,
+  visit: (op: number, arg: (i: number) => number, text: (i: number) => string) => void,
+) {
+  const d = view(bytes),
+    pool = d.getUint32(4, true);
+  let at = 16;
+  for (let n = d.getUint32(0, true); n > 0; n--) {
+    const count = d.getUint8(at + 2),
+      args = at + 4 * Math.ceil((3 + count / 4) / 4);
+    const arg = (i: number) => {
+      const type = (d.getUint8(at + 3 + (i >> 2)) >> ((i & 3) * 2)) & 3;
+      return type === 2 ? d.getFloat32(args + 4 * i, true) : d.getInt32(args + 4 * i, true);
+    };
+    const text = (i: number) => {
+      const start = pool + arg(i);
+      return latin1(bytes.subarray(start, bytes.indexOf(0, start)));
+    };
+    visit(d.getUint16(at, true), arg, text);
+    at = args + 4 * count;
+  }
+}
+
+export function mapDirectory(rom: Rom) {
+  const file = unfold(rom.file("data/map/maplist9.bin"))[0]?.()[0];
+  if (!file) throw Error("Missing map directory");
+  const places = new Map<number, { map: string; orbit: number; environment: string }>();
+  commands(file, (op, arg, text) => {
+    if (op === 103) places.set(arg(0), { map: text(4), orbit: arg(10), environment: text(11) });
+  });
+  return places;
+}
+
+// Map archives use flat NARC directories. Read their filenames because
+// models, collision, scripts and animations can occur in any order.
+function archive(bytes: Uint8Array) {
+  const d = view(bytes),
+    names = 24 + d.getUint32(20, true);
+  let at = names + d.getUint32(names, true);
+  const files = new Map<string, () => Uint8Array | undefined>();
+  for (const open of unfold(bytes)) {
+    const n = d.getUint8(at++);
+    if (!n || n > 127) throw Error("Invalid map directory");
+    const key = latin1(bytes.subarray(at, at + n));
+    at += n;
+    files.set(key, () => open()[0]);
+  }
+  return files;
+}
+
+// Town lighting modifies vertex colours at map load. Outdoor lighting
+// instead interpolates two directional lights as the day advances.
+export function daylight(time: number) {
+  return time < 180 ? 0 : time < 210 ? 1 : time < 390 ? 2 : 3;
+}
+function lighting(rom: Rom, environment: string, time: number) {
+  const path = `data/map/ats_${environment[0]}.ambl`;
+  const file = rom.paths.has(path) ? archive(rom.file(path)).get(`${environment}.bats`)?.() : undefined;
+  const entries = new Map<number, (i: number) => number>();
+  let outdoor = false;
+  if (file)
+    commands(file, (op, arg) => {
+      if (op === 104 || op === 106) {
+        outdoor = op === 106;
+        const row = Array.from({ length: outdoor ? 18 : 12 }, (_, i) => arg(i));
+        entries.set(arg(0), (i) => row[i] ?? 0);
+      }
+    });
+  const index = daylight(time);
+  const a = entries.get(index) ?? entries.get(0);
+  if (!a) return;
+  if (outdoor) {
+    const b = entries.get((index + 1) % 4) ?? a;
+    const t = Math.max(0, 1 - (([180, 210, 390, 420][index] ?? 420) - time) / 2);
+    function light(i: number) {
+      const blend = (x: number, y: number) => x + (y - x) * t;
+      const v = (j: number) => Math.round(4096 * blend(a?.(j) ?? 0, b(j)));
+      const { x, y, z } = normalize(v(i), v(i + 1), v(i + 2));
+      const pack = (n: number) => (Math.min(n, 4087) >> 3) & 1023;
+      const channel = (shift: number) =>
+        Math.trunc(blend(((a?.(i + 3) ?? 0) >> shift) & 31, (b(i + 3) >> shift) & 31));
+      return {
+        direction: pack(x) | (pack(y) << 10) | (pack(z) << 20),
+        colour: channel(0) | (channel(5) << 5) | (channel(10) << 10),
+      };
+    }
+    return { primary: light(7), secondary: light(2), ambient: a(13) };
+  }
+  const f = Math.fround;
+  const contrast = f(a(8) * f(a(8) * a(8)));
+  const channels = [1, 2, 3].map((i) =>
+    Array.from({ length: 32 }, (_, n) => {
+      const x = Math.min(31, Math.trunc(f(n * a(i))));
+      let y = Math.max(0, Math.min(1, f(f(x / 31) + a(7))));
+      y = y > 0.5 ? Math.max(0.5, f(y + contrast)) : Math.min(0.5, f(y - contrast));
+      return Math.max(0, Math.min(31, Math.trunc(f(31 * y))));
+    }),
+  );
+  return {
+    tint: (word: number) =>
+      channels.reduce((out, c, i) => out | ((c[(word >> (i * 5)) & 31] ?? 0) << (i * 5)), 0),
+  };
+}
+function tintMesh(bytes: Uint8Array, tint: (word: number) => number) {
+  const d = view(bytes),
+    shapes = d.getUint32(12, true);
+  for (const p of dictionary(d, shapes, (q) => shapes + d.getUint32(q, true))) {
+    if (!(d.getUint32(p + 4, true) & 2)) continue;
+    let at = p + d.getUint32(p + 8, true);
+    const end = at + d.getUint32(p + 12, true);
+    while (at < end) {
+      const packed = d.getUint32(at, true);
+      at += 4;
+      for (let shift = 0; shift < 32; shift += 8) {
+        const op = (packed >>> shift) & 255;
+        if (op === 0x20) d.setUint32(at, tint(d.getUint32(at, true)), true);
+        at += 4 * (COMMAND_WORDS[op] ?? 0);
+      }
+    }
+  }
+}
+
+export class FieldMap {
+  readonly textures: Textures[number][] = [];
+  readonly models = new Map<string, Uint8Array>();
+  image = 0;
+  palette = 0;
+  readonly light;
+  constructor(rom: Rom, map: string, environment: string, time: number) {
+    this.light = lighting(rom, environment, time);
+    const files = archive(rom.file(`data/map/${map}.amdj`));
+    const features = archive(rom.file(`data/map/${map}.ambl`));
+    const groups = new Map<string, number>();
+    const sets = new Map<string, ReturnType<FieldMap["texture"]>>();
+    for (const [key, open] of features) {
+      if (key.endsWith(".bmbl")) {
+        const file = open();
+        if (file)
+          commands(file, (op, arg, text) => {
+            if (op === 101) groups.set(text(4), arg(0));
+          });
+      }
+      if (key.endsWith(".nsbtx")) {
+        const file = open();
+        if (file) sets.set(key.slice(0, -6), this.texture(key, file, 16));
+      }
+    }
+    for (const [stem, group] of groups) {
+      const file = files.get(`${stem}.bmdj`)?.();
+      if (!file) continue;
+      const resources = new Map<number, string>();
+      const unlit = new Set<number>();
+      const shared: ReturnType<FieldMap["texture"]>[] = [];
+      const bound = new Map<string, Uint8Array>();
+      commands(file, (op, arg, text) => {
+        if (op === 112) {
+          const set = sets.get(text(0));
+          if (set) shared.push(set);
+        }
+        if (op === 108 && arg(2) & 32) unlit.add(arg(0));
+        if (op === 108) resources.set(arg(0), text(1).replace(/\.imd$/i, ""));
+        if (op !== 111) return;
+        const key = resources.get(arg(1));
+        if (!key) return;
+        let model = bound.get(key);
+        if (!model) {
+          const data = files.get(`${key}.nsbmd`)?.();
+          if (!data) return;
+          const entry = firstEntry(data);
+          model = entry.slice(0, view(entry).getUint32(0, true));
+          const sources = data[14] === 2 ? [this.texture(key, data, 20)] : shared;
+          for (const set of sources) bindMaterials(model, set.tex, set.image, set.palette, true);
+          if (this.light?.tint && !unlit.has(arg(1))) tintMesh(model, this.light.tint);
+          bound.set(key, model);
+        }
+        this.models.set(`${group}/${arg(0)}`, model);
+      });
+    }
+  }
+  private texture(key: string, data: Uint8Array, offset: number) {
+    const tex = data.subarray(view(data).getUint32(offset, true)),
+      d = view(tex);
+    const { image, palette } = this;
+    const add = (start: number, pos: number, size: number) => {
+      if (!size) return;
+      this.textures.push({
+        start,
+        end: start + size,
+        bytes: tex.subarray(pos, pos + size),
+        offset: 0,
+        size,
+        name: `${key}/${pos}`,
+        glyphs: [],
+      });
+    };
+    const pixels = 8 * d.getUint16(12, true),
+      inks = 8 * d.getUint16(48, true);
+    add(image, d.getUint32(20, true), pixels);
+    add(palette + PALETTES, d.getUint32(56, true), inks);
+    this.image += pixels;
+    this.palette += (inks + 31) & ~31;
+    return { image, palette, tex };
+  }
+}
