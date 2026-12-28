@@ -44,7 +44,21 @@ export function readHeroRules(rom: Rom, items: Items = readItems(rom)) {
     if (op !== 103) continue;
     spells.push({ job: arg(0), id: arg(1), level: arg(2) });
   }
-  return { items, skills, spells, levels: Array.from({ length: 13 }, (_, job) => levels(rom, job)) };
+  const wardrobe: Item[] = [],
+    menuOrder: number[] = [];
+  for (const item of items.values())
+    if (item.gear) {
+      wardrobe[item.category] = item;
+      menuOrder[item.gear.position] = item.gear.slot;
+    }
+  return {
+    items,
+    wardrobe,
+    menuOrder,
+    skills,
+    spells,
+    levels: Array.from({ length: 13 }, (_, job) => levels(rom, job)),
+  };
 }
 export type HeroRules = ReturnType<typeof readHeroRules>;
 export function levelEntry(rules: HeroRules, job: number, level: number) {
@@ -64,7 +78,7 @@ const fields = [
   "maxMp",
 ] as const;
 const cap = (n: number) => Math.max(0, Math.min(999, n));
-export type Stats = Record<(typeof fields)[number] | "hp" | "mp" | "attack" | "defense", number>;
+export type Stats = Record<(typeof fields)[number] | "hp" | "mp" | "attack" | "defense" | "style", number>;
 
 // The preview and committed calculation differ. The equip screen uses
 // shield proficiency, the merchant and committed stats use wand MP.
@@ -126,6 +140,7 @@ function calculate(m: Member, rules: HeroRules, candidate: Item | undefined, equ
     evasion = 0,
     critical = 0;
   const rate = (v: number, add: number) => Math.fround(v + Math.fround(add / 10));
+  const styles = new Int32Array(6);
   for (const item of worn) {
     const data = item?.gear?.data;
     if (!data) continue;
@@ -134,6 +149,10 @@ function calculate(m: Member, rules: HeroRules, candidate: Item | undefined, equ
       chances = data.getUint32(12, true),
       a = data.getUint32(16, true),
       b = data.getUint32(20, true);
+    for (let i = 0; i < 6; i++) {
+      const field = data.getUint32(24 + 4 * Math.floor(i / 3), true);
+      styles[i] = (styles[i] ?? 0) + ((field << (22 - 10 * (i % 3))) >> 22);
+    }
     attack += (word << 22) >> 22;
     defense += (word << 12) >> 22;
     base.deftness += (a << 22) >> 22;
@@ -152,6 +171,7 @@ function calculate(m: Member, rules: HeroRules, candidate: Item | undefined, equ
   base.maxMp = cap(base.maxMp + wand);
   const stats: Stats = {
     ...base,
+    style: cap(base.charm + Math.max(...styles)),
     attack: cap(base.strength + attack),
     defense: cap(base.resilience + defense),
     hp: Math.min(m.stat("hp"), base.maxHp),

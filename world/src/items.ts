@@ -7,6 +7,7 @@ export type Item = {
   id: number;
   category: number;
   flags: number;
+  model: number;
   obtained: number;
   price: number;
   sale: number;
@@ -14,6 +15,7 @@ export type Item = {
     start: number;
     end: number;
     slot: number;
+    position: number;
     vocations: number;
     skill: number | undefined;
     data: DataView;
@@ -46,6 +48,7 @@ export function itemRow(data: DataView, i: number) {
     id: data.getInt16(row + 24, true),
     category: flags & 15,
     flags,
+    model: data.getUint32(row + 16, true),
     obtained: (data.getUint32(row + 12, true) >>> 12) & 2047,
     price,
     sale,
@@ -68,7 +71,7 @@ export function readItems(rom: Rom, modules = readProgram(rom)): Items {
     const position = order.indexOf(category);
     const slot = position < 0 ? undefined : overlay.bytes[0x0215cc0c - overlay.base + position];
     if (slot === undefined || slot >= 10) throw Error("Invalid equipment slot");
-    const bag = { start, end, slot };
+    const bag = { start, end, slot, position };
     start = end;
     return bag;
   });

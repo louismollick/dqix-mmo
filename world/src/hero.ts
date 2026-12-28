@@ -33,6 +33,7 @@ const stats = {
   maxMp: 10,
   attack: 11,
   defense: 12,
+  style: 13,
 };
 type Stat = keyof typeof stats;
 function packed(word: number, shift: number, mask: number, value: number) {
@@ -47,6 +48,12 @@ export class Member {
   }
   private bytes(at: number, length: number) {
     return new Uint8Array(this.view.buffer, this.view.byteOffset + at, length);
+  }
+  get backRow() {
+    return !!(this.view.getUint8(1) & 16);
+  }
+  set backRow(value: boolean) {
+    this.view.setUint8(1, packed(this.view.getUint8(1), 4, 1, +value));
   }
   get npcKind() {
     return this.view.getUint8(1) >>> 5;

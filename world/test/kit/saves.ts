@@ -75,9 +75,10 @@ function checkMember(c: Console, m: Member, at: number, saved: number, lead: boo
     m.stat("attack"),
     m.stat("defense"),
   ]);
+  v.setUint32(temp + 12, m.stat("style"), true);
   g.BuildPattyMember_020830cc(temp, out);
   for (let i = 0; i < 5; i++) {
-    const mask = i === 4 ? 1023 : 0x3fffffff;
+    const mask = i === 4 ? 0xfffff : 0x3fffffff;
     assert.equal(
       v.getUint32(out + 0x14c + 4 * i, true) & mask,
       v.getUint32(saved + 0x14c + 4 * i, true) & mask,
@@ -212,6 +213,7 @@ function roundTrip(slot: Uint8Array) {
       "maxMp",
       "attack",
       "defense",
+      "style",
     ] as const)
       m.setStat(name, source.stat(name));
   }

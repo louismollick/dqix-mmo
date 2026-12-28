@@ -51,6 +51,7 @@ function check() {
     assert.equal(stats[name], c.view.getUint16(at + 0x6c + 2 * i, true), name);
   assert.equal(stats.hp, c.view.getUint16(at + 28, true));
   assert.equal(stats.mp, c.view.getUint16(at + 30, true));
+  assert.equal(stats.style, packed(at + 12, 0));
   totals++;
 }
 wear();
