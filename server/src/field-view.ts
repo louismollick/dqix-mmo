@@ -1,0 +1,169 @@
+import { latin1 } from "@dqix/rom/rom";
+import type { Blocker } from "@dqix/rom/walk";
+import type { Look } from "@dqix/wire/appearance";
+import type { Field, FieldActor, Placement } from "@dqix/wire/field";
+import { slots } from "@dqix/wire/menu";
+import { slots as indices, lookOf } from "./appearance.ts";
+import type { Console } from "./console.ts";
+import { heroSlot } from "./vitals.ts";
+import { contactPieces } from "./walk.ts";
+
+const zone = 0x020fb3f0,
+  state = 0x020f33d8,
+  order = 0x020f8af5;
+const valid = (at: number, n: number) => at >= 0x02000000 && at + n <= 0x02400000;
+
+// Read only the active viewer's zone and roster after a committed field step.
+// A missing or partially loaded object cannot disclose its previous occupant.
+export function readField(c: Console, tick: number, accepted: number): Field | undefined {
+  const { view, memory } = c;
+  const w = (p: number) => view.getInt32(p, true),
+    h = (p: number) => view.getInt16(p, true),
+    b = (p: number) => view.getUint8(p);
+  const point = (p: number) => ({ x: w(p), y: w(p + 4), z: w(p + 8) });
+  const text = (p: number, n: number) => latin1(memory.subarray(p, p + n)).split("\0")[0] ?? "";
+  const slot = heroSlot(view),
+    resources = w(state),
+    camera = w(state + 0x3b0);
+  const id = view.getUint16(zone, true),
+    entry = w(zone + 8);
+  if (
+    !id ||
+    slot >= 4 ||
+    !valid(entry, 12) ||
+    camera < 0x02000000 ||
+    camera + 116 > view.byteLength ||
+    !valid(resources, 0x36c4) ||
+    b(zone + 0x424)
+  )
+    return;
+  const map = text(entry + 5, 7);
+  const actors: FieldActor[] = [];
+  const leader = `party/${slot}`;
+  const hero = w(state + 8 + slot * 4);
+  if (!valid(hero, 0x154)) return;
+  for (let i = 0; i < Math.min(4, b(order + 4)); i++) {
+    const n = b(order + i);
+    if (n >= 4) continue;
+    const p = w(state + 8 + 4 * n);
+    if (
+      !valid(p, 0x1cf) ||
+      !w(p + 8) ||
+      w(p + 108) & 0x201 ||
+      b(p + 0x1ce) & 4 ||
+      view.getUint16(p + 6, true) !== id
+    )
+      continue;
+    const member = w(p + 0x150);
+    if (!valid(member, 0x56b)) continue;
+    const worn: Look["worn"] = {};
+    for (const k of slots) {
+      const item = h(member + 0x488 + 2 * indices[k]);
+      if (item >= 0) worn[k] = item;
+    }
+    const kind = b(p + 24) === 0 ? "idle" : b(p + 24) === 1 ? "run" : "script";
+    // Recover the origin of the current action for an observer joining in
+    // progress. Time is in field steps, including the fractional first step.
+    const action = w(p + 20);
+    const rate = valid(action, 28) ? w(action + 24) : 0;
+    const step = Math.round((w(state + 0x3c0) * rate) / 4096);
+    actors.push({
+      id: `party/${n}`,
+      ...point(p + 68),
+      yaw: w(p + 84),
+      height: w(p + 104),
+      body: { kind: n === slot ? "hero" : "companion", look: { ...lookOf(c, member), worn } },
+      activity: { kind, start: step > 0 ? tick - w(p + 28) / step : tick, speed: h(p + 178) },
+    });
+  }
+  if (!actors.some((a) => a.id === leader)) return;
+  const props: Placement[] = [];
+  if (b(zone + 0x23b8)) return;
+  for (let group = w(zone + 0x41c), count = 0; group; group = w(group + 84)) {
+    if (!valid(group, 88) || ++count > 256) return;
+    const start = w(group + 68),
+      n = w(group + 20);
+    if (n < 0 || n > 2048 || !valid(start, n * 112)) return;
+    for (let i = 0; i < n; i++) {
+      const e = start + 112 * i,
+        r = w(e + 36);
+      if (!valid(r, 8) || h(r) === 1 || h(e + 2) & 4) continue;
+      let parent = w(e + 40),
+        depth = 0;
+      while (parent) {
+        if (!valid(parent, 44) || ++depth > 32) return;
+        if (h(parent + 2) & 4) break;
+        parent = w(parent + 40);
+      }
+      if (parent) continue;
+      props.push({
+        group: w(group),
+        entry: h(e),
+        ...point(e + 8),
+        yaw: h(e + 6) + h(e + 56),
+        scale: point(e + 20),
+      });
+    }
+  }
+  const chests: Field["place"]["chests"] = [],
+    blockers: Blocker[] = [];
+  for (let i = 0; i < b(zone + 0x477); i++) {
+    const p = w(zone + 0x47c) + 36 * i;
+    if (!valid(p, 36) || !b(p + 22)) continue;
+    const yaw = h(p + 12),
+      closed = b(p + 22) === 1;
+    chests.push({ id: i, ...point(p), yaw, lid: h(p + 14), blue: !!b(p + 23), closed });
+    blockers.push({ ...point(p), chest: yaw, closed });
+  }
+  for (let i = 0; i < 32; i++) {
+    const p = w(0x021075f4 + 12 + i * 4);
+    if (!valid(p, 32) || w(p) & 0x48000) continue;
+    const info = w(p + 8),
+      placement = w(p + 12),
+      image = w(p + 20),
+      model = w(p + 24);
+    if (!valid(info, 12) || b(info + 2) === 1 || !valid(placement, 100)) continue;
+    if (image ? !valid(image, 150) : !valid(model, 0xd5) || b(model + 0xd4) & 1) continue;
+    const style = text(info + 4, 8);
+    if (!style) continue;
+    const pos = point(image ? image + 4 : model + 68);
+    actors.push({
+      ...pos,
+      id: `npc/${i}`,
+      body: { kind: "npc", style },
+      height: 0x1800 + w(placement + 96),
+      yaw: image ? w(image + 96) : w(model + 84),
+      activity: { kind: image && b(image + 149) ? "walk" : "idle", start: 0, speed: 0 },
+    });
+    const circle = w(placement + 92);
+    if (circle && !valid(circle, 16)) continue;
+    const radius = (circle ? w(circle + 12) : model ? w(model + 100) >> 1 : 2048) + (w(hero + 100) >> 1);
+    blockers.push({
+      x: pos.x + (circle ? w(circle) : 0),
+      y: pos.y + (circle ? w(circle + 4) : 0),
+      z: pos.z + (circle ? w(circle + 8) : 0),
+      radius,
+    });
+  }
+  const kind = b(resources + 0x36b4),
+    target = h(resources + 0x36b6);
+  const anchor = kind === 0 ? `npc/${target}` : [9, 10, 13].includes(kind) ? `party/${target}` : leader;
+  const pieces = c.game.party_field_ready() ? contactPieces(c, map) : undefined;
+  const pose = {
+    ...point(hero + 68),
+    yaw: w(hero + 84),
+    target: h(hero + 174),
+    speed: h(hero + 178),
+    moving: b(hero + 190) === 1,
+  };
+  return {
+    tick,
+    place: { id, map, time: view.getFloat32(state + 0x3cc, true), props, chests },
+    actors,
+    leader,
+    steering: w(camera + 112),
+    ...(b(resources + 0x36b5) !== 18 &&
+      actors.some((a) => a.id === anchor) && { prompt: { kind, target: anchor } }),
+    ...(pieces?.length && { contacts: { pieces, pose, blockers, accepted, step: c.fieldStep } }),
+  };
+}

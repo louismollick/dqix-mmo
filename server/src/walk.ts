@@ -36,7 +36,9 @@ export function addWalking(c: Console, shown: Shown, accepted: number, holdingB 
   }
 }
 
-export function walking(c: Console, map: string, accepted: number, drawing: Uint32Array): Walk | undefined {
+// Collision geometry is part of the zone. Reading it needs neither a
+// submitted model nor a frame from the viewer.
+export function contactPieces(c: Console, map: string) {
   const {
     view,
     memory,
@@ -44,10 +46,6 @@ export function walking(c: Console, map: string, accepted: number, drawing: Uint
   } = c;
   const w = (p: number) => view.getInt32(p, true),
     h = (p: number) => view.getInt16(p, true);
-  const id = heroSlot(view);
-  if (id >= 4) return;
-  const hero = w(state + 8 + 4 * id);
-  if (!valid(hero, 192) || h(hero + 180) !== 393 || h(hero + 182) !== 40) return;
   const file = program.rom.paths.get(`data/map/${map}.amdj`);
   const assembled = !!memory[zone + 0x23b8];
   const list = w(zone + (assembled ? 0x420 : 0x824)),
@@ -134,6 +132,20 @@ export function walking(c: Console, map: string, accepted: number, drawing: Uint
       pieces.push(piece);
     }
   }
+  return pieces;
+}
+
+export function walking(c: Console, map: string, accepted: number, drawing: Uint32Array): Walk | undefined {
+  const { view, memory } = c;
+  const w = (p: number) => view.getInt32(p, true),
+    h = (p: number) => view.getInt16(p, true);
+  const id = heroSlot(view);
+  if (id >= 4) return;
+  const hero = w(state + 8 + 4 * id);
+  if (!valid(hero, 192) || h(hero + 180) !== 393 || h(hero + 182) !== 40) return;
+  const pieces = contactPieces(c, map);
+  if (!pieces) return;
+  const resources = w(state);
   const camera = w(state + 0x3b0);
   if (!pieces.length || camera < 0x02000000 || camera + 116 > view.byteLength) return;
   const x = w(hero + 68),
