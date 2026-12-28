@@ -178,6 +178,7 @@ export class FieldView {
   readonly #looks;
   readonly #sprites = new Map<string, ReturnType<typeof fieldSprite>>();
   readonly #rigs = new Map<string, Rig>();
+  readonly #firstDraw = new WeakMap<Uint8Array, { tick: number; index: number }>();
   #camera: { tick: number; config: number[]; prompt: number[] } | undefined;
   #notices?: ReturnType<typeof fieldNotices>;
   #map?: FieldMap;
@@ -260,6 +261,7 @@ export class FieldView {
         : last && this.#camera?.tick === tick - 1
           ? this.#camera.config
           : config;
+    const cold = !this.#camera;
     this.#camera = { tick, config, prompt: promptCamera };
     const lighting = map.light?.at?.(place.time);
     if (memory) {
@@ -411,7 +413,8 @@ export class FieldView {
       const clips = map.clips.get(data);
       const visibility = visible(data, matrix, scale);
       if (visibility === "outside") return;
-      data = fade(data, alpha);
+      const model = data;
+      data = fade(model, alpha);
       if (!data) return;
       if (visibility === "margin") {
         if (!single && !floor && !clips) margins.push({ data, matrix, scale });
@@ -420,7 +423,16 @@ export class FieldView {
       placeModel(matrix, scale);
       words.push(0x113, 1);
       const at = words.length;
-      draw(data, 0, single ? 0 : 8, undefined, 0, single, undefined, clips);
+      // Model3D::Draw primes the bone cache on the first visible draw.
+      // A cold snapshot joins an existing scene with its visible models
+      // already primed. Extra viewport margins never consume the write.
+      let flags = 0;
+      if (!single && !clips?.some((clip) => clip.joint)) {
+        const first = this.#firstDraw.get(model);
+        if (!first) this.#firstDraw.set(model, { tick, index: cold ? -1 : at });
+        if (first ? first.tick === tick && first.index === at : !cold) flags = 1;
+      }
+      draw(data, flags, single ? 0 : 8, undefined, 0, single, undefined, clips);
       // The first upright hook normalizes its own transformed joint.
       // Later billboards reuse that fixed-point result for the whole pass.
       if (!single && !upright) {
