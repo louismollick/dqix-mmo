@@ -1,8 +1,10 @@
-import { monster, setMonster } from "../collection.ts";
+import { award, monster, setMonster } from "../collection.ts";
 import { Hero } from "../hero.ts";
 import { giveItem, type Item, recordObtained } from "../items.ts";
-import { gainExperience } from "../progression.ts";
+import { allocate, gainExperience } from "../progression.ts";
 import { next } from "../random.ts";
+import * as vm from "../script.ts";
+import { selectAccolades } from "../selection.ts";
 import { type Battle, increment, unwinnable, wait } from "./battle.ts";
 import { fieldRoll } from "./encounter.ts";
 import { credit, type QuestScript } from "./quests.ts";
@@ -122,12 +124,25 @@ function receive(hero: Hero, item: Item, thief: number | null, visiting: boolean
 
 type Reward =
   | ReturnType<typeof gainExperience>[number]
+  | ReturnType<typeof award>[number]
   | ReturnType<typeof giveItem>[number]
   | ReturnType<typeof credit>[number]
   | ReturnType<typeof setMonster>;
 
+type Spending = {
+  month: number;
+  day: number;
+  choices: readonly { seat: number; member: number; tree: number; points: number }[];
+};
+
 // All changes run on copies so an exception cannot partly commit a party.
-export function settle(rules: Rules, b: Battle, heroes: readonly Hero[], run: QuestScript) {
+export function settle(
+  rules: Rules,
+  b: Battle,
+  heroes: readonly Hero[],
+  run: QuestScript,
+  spending?: Spending,
+) {
   if (!b.result || wait(b).kind !== "result" || heroes.length !== b.party.wallets.length)
     throw Error("Not ready to settle");
   const victory = b.result.outcome === "victory" && !unwinnable(b),
@@ -150,6 +165,7 @@ export function settle(rules: Rules, b: Battle, heroes: readonly Hero[], run: Qu
     victory && b.round.metalExperience && b.encounter.boss?.kind !== "legacy"
       ? experience(rules, b, b.round.metalExperience)
       : null;
+  let spent = 0;
   const participants = heroes.map((source, seat) => {
     const hero = Hero.read(source.seal()),
       events: Reward[] = [];
@@ -194,6 +210,7 @@ export function settle(rules: Rules, b: Battle, heroes: readonly Hero[], run: Qu
         if (event) events.push(event);
       }
     }
+    const gains: { member: number; xp: number }[] = [];
     b.party.members.forEach((m, i) => {
       if (heroes.length > 1 && i !== seat) return;
       const partyIndex = heroes.length > 1 ? 0 : i,
@@ -217,10 +234,30 @@ export function settle(rules: Rules, b: Battle, heroes: readonly Hero[], run: Qu
       }
       hero.held(partyIndex).set(a.held);
       if (victory && !m.npc)
-        events.push(
-          ...gainExperience(hero, rules.hero, required(hero.order[partyIndex]), required(awards[i])),
-        );
+        gains.push({ member: required(hero.order[partyIndex]), xp: required(awards[i]) });
     });
+    // The result panel gives XP to all members before handling levels and
+    // allocations one member at a time. Both passes use member ID order.
+    const levels = gains
+      .sort((a, b) => a.member - b.member)
+      .map(({ member, xp }) => {
+        const [experience, ...changes] = gainExperience(hero, rules.hero, member, xp);
+        events.push(required(experience));
+        return { member, changes };
+      });
+    const selections = spending?.choices.filter((choice) => choice.seat === seat) ?? [];
+    for (const { member, changes } of levels) {
+      for (const change of changes) {
+        events.push(change);
+        if (change.kind !== "level") continue;
+        const choices = selections.filter((choice) => choice.member === member);
+        if (!choices.length) continue;
+        const result = allocate(hero, rules.hero, rules.vocations, member, choices);
+        if (result[0]?.kind !== "allocated") throw Error("Invalid skill allocation");
+        events.push(...result);
+        spent += choices.length;
+      }
+    }
     for (const steal of b.party.steals) {
       if (heroes.length > 1 && seat !== steal.member) continue;
       const item = required(rules.hero.items.get(steal.item));
@@ -252,11 +289,19 @@ export function settle(rules: Rules, b: Battle, heroes: readonly Hero[], run: Qu
         treasure.publicRolls.push(event.seed);
       }
       events.push(...quest);
+      if (spending && selections.length) {
+        const ids = selectAccolades(hero, rules.hero, spending, rules.skillTitles, vm, {
+          frames: [],
+          globals: [],
+        });
+        events.push(...award(hero, rules.accolades, ids));
+      }
     }
     // Give the field its destination without changing the saved church or reusing quick-save coordinates.
     const override = b.encounter.script !== null && b.encounter.defeatMap;
     const returnMap = defeat ? override || hero.returnMap : null;
     return { hero, events, gold: hero.gold - source.gold, returnMap };
   });
+  if (spending && spent !== spending.choices.length) throw Error("Unclaimed skill allocation");
   return { result: b.result, participants, ...treasure };
 }

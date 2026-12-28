@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync as read } from "node:fs";
-import { Rom } from "@dqix/rom/rom";
+import { Rom, view } from "@dqix/rom/rom";
 import { B, member, object } from "../../src/battle/arena.ts";
 import { advance, type Battle, choose, flee, resolve, start, wait } from "../../src/battle/battle.ts";
 import { actions } from "../../src/battle/events.ts";
@@ -9,7 +9,7 @@ import { rules } from "../../src/battle/tables.ts";
 import type { Choice, Encounter } from "../../src/battle/types.ts";
 import { required } from "../../src/battle/types.ts";
 import { Hero } from "../../src/hero.ts";
-import { allocate, readVocations } from "../../src/progression.ts";
+import { battleQuests } from "../../src/script.ts";
 import { next, probe } from "./probe.ts";
 
 type Image = {
@@ -111,8 +111,12 @@ if (dir)
     const slots: number[] = JSON.parse(read(new URL("../../build/rules.json", import.meta.url), "utf8"));
     const p = probe(wasm),
       cartridge = new Rom((i, n) => rom.subarray(i, i + n)),
-      vocations = readVocations(cartridge),
       lib = rules(cartridge, p.code, slots);
+    const review = process.env.DQIX_REVIEW_TRIAL;
+    type Result = Pick<ReturnType<typeof settle>["participants"][number], "events" | "gold">;
+    const settlement: Record<string, Result[]> | undefined =
+      review && JSON.parse(read(`${review}/settlement.json`, "utf8"));
+    const quest = battleQuests((n) => view(cartridge.file(`data/scenario/quest_btl_${n}.stb`)));
     const plain = { ...lib, code: new WebAssembly.Module(wasm) };
     for (const k of ["ivor", "guard", "leaf", "toxic", "fin2", "guest"]) {
       const { input, expected }: Fixture = JSON.parse(read(`${dir}/${k}.json`, "utf8"));
@@ -219,16 +223,17 @@ if (dir)
         // Replay the other field users before settling, as above.
         const previous = heroes.map((h) => h.seal());
         const finished = { ...b, encounter: { ...b.encounter, seeds: { ...b.encounter.seeds, field } } };
-        const { participants } = settle(lib, finished, heroes, () => {});
+        const { participants } = settle(lib, finished, heroes, quest, {
+          month: 1,
+          day: 1,
+          choices: input.allocations ?? [],
+        });
+        if (settlement)
+          expect(participants.map(({ events, gold }) => ({ events, gold }))).toEqual(required(settlement[k]));
         expect(heroes.map((h) => h.seal())).toEqual(previous);
         for (const [seat, { hero }] of participants.entries()) {
           const actual = Hero.read(hero.seal()),
             home = Hero.read(decode(required(expected.home[seat])));
-          for (const choice of input.allocations ?? [])
-            if (choice.seat === seat)
-              expect(allocate(actual, lib.hero, vocations, choice.member, [choice])[0]?.kind).toBe(
-                "allocated",
-              );
           expect(actual.gold).toBe(home.gold);
           expect(actual.bag).toEqual(home.bag);
           expect(actual.importantBag).toEqual(home.importantBag);

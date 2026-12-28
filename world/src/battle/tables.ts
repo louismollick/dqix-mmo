@@ -1,9 +1,11 @@
 import { readProgram } from "@dqix/rom/program";
 import type { Rom } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
+import { readAccolades } from "../collection.ts";
 import type { Hero } from "../hero.ts";
 import { readItems } from "../items.ts";
-import { availableSpells } from "../progression.ts";
+import { availableSpells, readVocations } from "../progression.ts";
+import { readSelection } from "../selection.ts";
 import { readHeroRules } from "../stats.ts";
 import { rows } from "../tables.ts";
 import { regions } from "./entry.ts";
@@ -185,6 +187,9 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
     monsters,
     battle,
     hero: heroRules,
+    vocations: readVocations(rom, modules),
+    accolades: readAccolades(rom),
+    skillTitles: readSelection(rom).skills,
     itemRow,
   };
 }

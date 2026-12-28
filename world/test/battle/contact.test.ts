@@ -102,6 +102,7 @@ if (dir) {
       const end = settle(lib, fight, [h], script);
       expect(end.rolls).toEqual(expected.drops);
       expect(end.publicRolls).toEqual(expected.quest);
-      expect(end.participants[0]?.events.map((event) => event.kind)).toContain("questReady");
+      const reference = JSON.parse(read(`${dir}/settlement.json`, "utf8"));
+      expect(end.participants.map(({ events, gold }) => ({ events, gold }))).toEqual(reference.quest);
     });
 }
