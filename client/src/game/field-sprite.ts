@@ -69,5 +69,20 @@ export function fieldSprite(bytes: Uint8Array) {
     }
     return frames[anim.index[i] ?? 0];
   }
-  return { format, palette, pose, frames };
+  // Prompt sprites have been idle since the zone loaded. Update advances
+  // once at reveal and uses the old frame's duration for its successor.
+  function prompt(age: number) {
+    const anim = animations.get(names[1] ?? "");
+    if (!anim?.next.length) return frames[0];
+    const period = anim.duration.reduce((sum, n) => sum + n + 1, 0);
+    let elapsed = age % period,
+      i = 0;
+    for (let n = 0; n < anim.next.length; n++) {
+      elapsed -= (anim.duration[i] ?? 0) + 1;
+      i = anim.next[i] ?? 0;
+      if (elapsed < 0) break;
+    }
+    return frames[anim.index[i] ?? 0];
+  }
+  return { format, palette, pose, frames, prompt };
 }

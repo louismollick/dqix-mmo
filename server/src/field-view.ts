@@ -20,12 +20,18 @@ const zones = new WeakMap<Console, { group: number; elapsed: number }>();
 // An observer joining mid-loop need not read a rendered animation timer.
 type ActivityClock = { action: number; held: boolean; elapsed: number };
 const clocks = new WeakMap<Console, Map<number, ActivityClock>>();
+const prompts = new WeakMap<Console, { icon: number; since: number }>();
 const sprites = new WeakMap<Console, Map<number, { action: number; since: number }>>();
 
 // Sprite durations use their own counter. Latch it when the directional
 // action changes, before the next animation frame resets the timestamp.
 function observeSprites(c: Console) {
   const w = (p: number) => c.view.getInt32(p, true);
+  const resources = w(state);
+  if (valid(resources, 0x36b6)) {
+    const icon = c.view.getUint8(resources + 0x36b5);
+    if (prompts.get(c)?.icon !== icon) prompts.set(c, { icon, since: w(0x02114e50) });
+  }
   let starts = sprites.get(c);
   if (!starts) {
     starts = new Map();
@@ -96,6 +102,8 @@ export function observeField(c: Console) {
   if (!v.getUint32(state + 0x3c8, true)) observeActivities(c);
   if (!group || v.getUint8(zone + 0x424) || !v.getUint32(zone + 0x428, true)) {
     zones.delete(c);
+    prompts.delete(c);
+    sprites.delete(c);
     return;
   }
   observeSprites(c);
@@ -447,6 +455,7 @@ export function readField(
     valid(boat, 112) && w(boat + 8) && !(w(boat + 108) & 1)
       ? { ...point(boat + 68), yaw: w(boat + 84), scale: h(boat + 92), aboard: id === 10000 }
       : undefined;
+  const prompt = prompts.get(c);
   const kind = b(resources + 0x36b4),
     target = h(resources + 0x36b6);
   const anchor =
@@ -493,7 +502,12 @@ export function readField(
     ...(view.getInt8(hero + 0x17c) <= 0 &&
       b(resources + 0x36b5) !== 18 &&
       actors.some((a) => a.id === anchor) && {
-        prompt: { kind, icon: b(resources + 0x36b5), target: anchor },
+        prompt: {
+          kind,
+          icon: b(resources + 0x36b5),
+          target: anchor,
+          start: prompt ? tick - ((w(0x02114e50) - prompt.since) >>> 0) : tick,
+        },
       }),
     ...(pieces?.length && {
       contacts: {

@@ -9,7 +9,6 @@ import type { ModelDraw } from "@dqix/wire/model/drawing";
 import type { DisplayGhost, Walk } from "@dqix/wire/stream";
 import type { Memory } from "../render/memory.ts";
 import { Appearances, type Rig } from "./appearance.ts";
-import { head } from "./field.ts";
 import { animateScenery, type FieldClip } from "./field-clips.ts";
 import { daylight, FieldMap, mapDirectory, materials, placeNames } from "./field-map.ts";
 import { FieldModels } from "./field-model.ts";
@@ -102,6 +101,24 @@ function horizon(config: number[], front: Point) {
   return front.y <= 0 ? Q : 0;
 }
 
+// Nitro3D_WorldToScreen projects to the inclusive DS viewport. Between
+// steps the walking preview still reprojects the anchor at subpixel precision.
+function promptPosition(config: number[], p: Point, height: number) {
+  const view = (i: number) =>
+    Math.floor(
+      (p.x * (config[i] ?? 0) + (p.y + height) * (config[i + 3] ?? 0) + p.z * (config[i + 6] ?? 0)) / Q,
+    ) + (config[i + 9] ?? 0);
+  const depth = -view(19);
+  if (depth <= 0) return;
+  const inverse = Math.trunc((Q * 2 ** 32) / depth);
+  function pixel(axis: number, scale: number, size: number) {
+    const reduced = Math.floor((view(axis) * (config[scale] ?? 0)) / Q);
+    const normalized = Math.trunc((Math.round((inverse * reduced) / 2 ** 32) + Q) / 2);
+    return mul(normalized, size);
+  }
+  return { x: pixel(17, 1, 255), y: 191 - pixel(18, 6, 191) };
+}
+
 function outfitAction({ kind, phase, gesture }: FieldActor["activity"]) {
   if (kind === "gesture" && gesture !== undefined) return gesture;
   if (kind === "climb")
@@ -189,6 +206,7 @@ export class FieldView {
   readonly #sprites = new Map<string, ReturnType<typeof fieldSprite>>();
   readonly #rigs = new Map<string, Rig>();
   #actions = new Map<string, Action>();
+  #camera?: { tick: number; config: number[]; prompt: number[] };
   #map?: FieldMap;
   #models?: FieldModels;
   #name = "";
@@ -233,6 +251,7 @@ export class FieldView {
       this.#rigs.clear();
       this.#sprites.clear();
       this.#actions.clear();
+      this.#camera = undefined;
     }
     const map = this.#map;
     // The follow camera samples the leader before the step that moved
@@ -244,6 +263,14 @@ export class FieldView {
     const focus =
       last && Math.hypot(last.x - leader.x, last.y - leader.y, last.z - leader.z) < Q ? last : leader;
     const { config, right, up, front } = camera(focus, steering, zone.orbit, map);
+    // UpdateInteractionPrompt projects before the next view is installed.
+    const promptCamera =
+      this.#camera?.tick === tick
+        ? this.#camera.prompt
+        : last && this.#camera?.tick === tick - 1
+          ? this.#camera.config
+          : config;
+    this.#camera = { tick, config, prompt: promptCamera };
     const lighting = map.light?.at?.(place.time);
     if (memory) {
       memory.write(0x04000304, Uint8Array.of(2, 0x82));
@@ -646,7 +673,15 @@ export class FieldView {
       }
       if (parts.legs) {
         root(a, a.yaw, scale);
-        draw(fade(parts.legs, a.opacity), 0, 0, motion, time, false, blend);
+        // A follower's first fade-in draw precedes sharing the torso's
+        // evaluated joints with the lower body.
+        const arriving =
+          a.body.kind === "companion" &&
+          a.opacity !== undefined &&
+          previous?.place.id === place.id &&
+          !previous.actors.some((member) => member.id === a.id);
+        if (arriving) draw(fade(parts.legs, a.opacity), 1, 0);
+        else draw(fade(parts.legs, a.opacity), 0, 0, motion, time, false, blend);
       }
       if (!a.floating && a.activity.kind !== "climb")
         shade(
@@ -697,14 +732,14 @@ export class FieldView {
       0x110,
       2,
     );
-    const overlay = (index: number, x: number, y: number, z: number) => {
+    const overlay = (index: number, x: number, y: number, z: number, age?: number) => {
       const key = `icon/${index}`;
       let sprite = this.#sprites.get(key);
       if (!sprite) {
         sprite = fieldSprite(icon(index));
         this.#sprites.set(key, sprite);
       }
-      const frame = sprite.frames[0];
+      const frame = age === undefined ? sprite.frames[0] : sprite.prompt(age);
       if (!frame) return;
       words.push(0x11, 0x31c, Math.round(x) * Q, Math.round(y) * Q, z, 0x31b, Q, -Q, Q);
       add(PALETTES + palette, sprite.palette, key);
@@ -735,9 +770,16 @@ export class FieldView {
       if (target && body !== undefined) {
         const top = prompt.kind === 10 || prompt.kind === 13 ? 0x1800 : target.height;
         const height = target.y + top - (words[body + 49] ?? 0);
-        const point = head(words, hero[0], body, height);
+        const point = promptPosition(promptCamera, target, top);
         if (point && walk) walk.prompt = { body, height, sprite: words.length + 1 };
-        if (point) overlay(prompt.icon === 2 ? 18 : prompt.icon === 3 ? 22 : 21, point.x - 12, point.y, 0);
+        if (point)
+          overlay(
+            prompt.icon === 2 ? 18 : prompt.icon === 3 ? 22 : 21,
+            point.x - 12,
+            point.y,
+            0,
+            tick - prompt.start,
+          );
       }
     }
     if (image > PALETTES || palette > 0x20000) throw Error("Field texture memory exhausted");
