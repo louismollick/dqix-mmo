@@ -8,6 +8,8 @@ import os
 import sys
 from pathlib import Path
 
+from field_draws import external
+
 destination, starts = map(Path, sys.argv[1:])
 trial = Path(os.environ["DQIX_BATTLE_TRIAL"])
 review = Path(os.environ["DQIX_REVIEW_TRIAL"])
@@ -36,21 +38,6 @@ timing = {
 clocks = {**read("ref-clock.json"), **read("guest-clock.json")}
 reloads = read("reload-clock.json")
 settlement = read(review / "settlement.json")
-external = {
-    "UpdateFieldMonsterSpawn_020733d8",
-    "UpdateCamera_0202e0a4",
-    "InitNPC_020404c0",
-    "InitNPCSprite_0203c794",
-    "SpawnBeffParticles_02055f5c",
-    "InitBeffParticle_02058d40",
-    "PickLoadingSlimeColor_020de0ec",
-    "PickFieldEncounterGroup_02073ec4",
-    "func_02073fdc",
-    "func_02078e60",
-    "LoadPartyLineupScene_ov026_021dc440",
-    "TurnEnemiesTowardCamera_ov026_021daec8",
-    "func_ov000_021663a0",
-}
 
 
 def project(name):

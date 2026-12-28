@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { secondMovie } from "./baseline.ts";
 
 const pins = {
   "joined-chapter-1": "342548d4d5efcff8b0a9b473d1e82190c541e61d3497ecb18d1f343b5f9a7c2f",
@@ -41,17 +40,14 @@ function digest(path: string) {
   return hash.digest("hex");
 }
 
-export function checkInputs() {
+export function checkInputs(env = process.env) {
   const paths: Record<string, string | undefined> = {
-    ...process.env,
-    "joined-chapter-1":
-      process.env.DQIX_JOINED_TRIAL && join(process.env.DQIX_JOINED_TRIAL, "../joined-chapter-1"),
-    "joined-battles-1":
-      process.env.DQIX_JOINED_TRIAL && join(process.env.DQIX_JOINED_TRIAL, "../joined-battles-1"),
-    "joined-runs-1": process.env.DQIX_JOINED_TRIAL && join(process.env.DQIX_JOINED_TRIAL, "../joined-runs-1"),
-    "second-movie/selected": process.env.DQIX_CARTRIDGE && secondMovie,
-    "ground/story.json":
-      process.env.DQIX_STORY_SAVES && join(process.env.DQIX_STORY_SAVES, "../ground/story.json"),
+    ...env,
+    "joined-chapter-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../joined-chapter-1"),
+    "joined-battles-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../joined-battles-1"),
+    "joined-runs-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../joined-runs-1"),
+    "second-movie/selected": env.DQIX_CARTRIDGE && join(env.DQIX_CARTRIDGE, "../second-movie/selected"),
+    "ground/story.json": env.DQIX_STORY_SAVES && join(env.DQIX_STORY_SAVES, "../ground/story.json"),
   };
   const errors: string[] = [];
   for (const [name, expected] of Object.entries(pins)) {
@@ -64,10 +60,11 @@ export function checkInputs() {
       errors.push(`Missing or unreadable ${name}`);
     }
   }
-  const game = process.env.DQIX_BUILD ?? "game/build";
+  const game = env.DQIX_BUILD ?? join(import.meta.dir, "../../game/build");
+  const rules = join(import.meta.dir, "../../world/build");
   const wasm = join(game, "game.wasm");
   const metadata = join(game, "game.json");
-  for (const file of [wasm, metadata, "world/build/rules.wasm", "world/build/rules.json"]) {
+  for (const file of [wasm, metadata, join(rules, "rules.wasm"), join(rules, "rules.json")]) {
     try {
       const bytes = readFileSync(file);
       if (!bytes.length) throw Error();

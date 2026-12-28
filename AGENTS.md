@@ -6,6 +6,6 @@
 
   ```sh
   bun game/tools/build.ts --checked --debug
-  DQIX_BUILD="$PWD/game/build/checked" bun test --timeout 600000
+  DQIX_BUILD="$PWD/game/build/checked" bun run check --timeout 600000
   ```
 - Run `bun run check` with private inputs (see the README). Only use `bun run check --public` to skip private comparisons.

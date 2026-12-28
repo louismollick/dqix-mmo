@@ -5,6 +5,8 @@ import os
 import sys
 from pathlib import Path
 
+from field_draws import external
+
 destination, starts = map(Path, sys.argv[1:])
 story = Path(os.environ["DQIX_STORY_TRIAL"])
 review = Path(os.environ["DQIX_REVIEW_TRIAL"])
@@ -87,6 +89,9 @@ for name, audit, offset in [("fin2", first, 0), ("chapter", second, 2)]:
     tick, cycles = audit["starts"][offset//2]
     rolls = [r for r in audit["rolls"] if not offset or r[0] >= 7424]
     field = [r for r in rolls if r[1] == "field"]
+    for *_, caller in field:
+        if caller not in external and (offset or not caller.startswith("RollBattleDrops_")):
+            raise ValueError("Unclassified field draw")
     gates = [tick, 14196 if offset else 7424]
     camera = [r for r in rolls if r[3] == "camera"]
     assert all(r[5].startswith("StartActorTargetCamera_") for r in camera)
