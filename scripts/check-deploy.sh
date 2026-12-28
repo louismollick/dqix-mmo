@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 
+bun server/test/baseline.ts
 report=$(mktemp)
 trap 'rm -f "$report"' EXIT
 bun run check --reporter=junit --reporter-outfile="$report"

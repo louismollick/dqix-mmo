@@ -1,11 +1,60 @@
 import { expect, setSystemTime, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { Menu, Trade } from "@dqix/wire/menu";
 import { Accounts, openDatabase } from "../src/accounts.ts";
 import { BUTTONS, Console, loadProgram } from "../src/console.ts";
 import { Game } from "../src/game.ts";
+import { trade } from "../src/merchant.ts";
 import { Party } from "../src/party.ts";
 import { readSales, restock, shopDay, stock } from "../src/shop.ts";
+
+test("the full quantity must fit the bag and both gold limits before a trade", () => {
+  const bought: number[] = [],
+    sold: number[] = [];
+  const game: Pick<Console["game"], "shop_root" | "shop_buy" | "shop_sell"> = {
+    shop_root: () => 1,
+    shop_buy: (_, count) => bought.push(count),
+    shop_sell: (_, count) => sold.push(count),
+  };
+  const c = { game } as Console;
+  for (const price of [1, 7, 30]) {
+    const menu: Menu = {
+      shop: {
+        id: 1,
+        script: 0,
+        stock: [{ item: 1, price, capacity: 3, slot: null, choices: [], vocations: 0 }],
+        sales: { 1: { price, warning: false } },
+      },
+      bag: [{ item: 1, count: 3, use: null, discardable: true, confirmTwice: false, places: [], drops: [] }],
+      members: [],
+      wardrobe: [],
+      tactics: [],
+      bank: 0,
+      gold: 1000,
+      medals: 0,
+      minutes: 0,
+      maps: false,
+      records: false,
+      skills: false,
+      callToArms: false,
+    };
+    const buy: Trade = { kind: "buy", item: 1, count: 1, recipient: "bag", equip: [] };
+    expect(trade(c, menu, { ...buy, count: 4 })).toBe("full");
+    expect(trade(c, menu, { ...buy, count: 0 })).toBe("choice");
+    for (const count of [1, 2, 3]) {
+      const sell: Trade = { kind: "sell", from: { member: "bag", item: 1 }, count };
+      for (const delta of [-1, 0, 1]) {
+        menu.gold = price * count + delta;
+        expect(trade(c, menu, { ...buy, count })).toBe(delta < 0 ? "gold" : null);
+        expect(bought.splice(0)).toEqual(delta < 0 ? [] : [count]);
+        menu.gold = 9999999 - price * count + delta;
+        expect(trade(c, menu, sell)).toBe(delta > 0 ? "limit" : null);
+        expect(sold.splice(0)).toEqual(delta > 0 ? [] : [count]);
+      }
+    }
+  }
+});
 
 const player = Uint8Array.of(1, 2, 3, 4, 5, 6);
 

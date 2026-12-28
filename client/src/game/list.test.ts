@@ -106,6 +106,17 @@ test("the pen previews a known hit box while the original still decides when a t
   expect(c.cursor).toBeUndefined();
 });
 
+test("an unconfirmed row expires five ticks after the move itself is acknowledged", () => {
+  const { c, input } = driver();
+  c.show(list, 0, 1);
+  expect(input(128, 1)).toBe("move");
+  c.show(list, 1, 2);
+  c.show(list, 1, 6);
+  expect(c.cursor?.to).toBe(24);
+  c.show(list, 1, 7);
+  expect(c.cursor).toBeUndefined();
+});
+
 test("a release consumed by dialogue leaves the next list confirm available", () => {
   const { c, keys, input } = driver();
   input(1, 1);

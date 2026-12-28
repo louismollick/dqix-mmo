@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Console, loadProgram, type Program } from "../src/console.ts";
 import { shownBy } from "../src/picture.ts";
+import { secondMovie } from "./baseline.ts";
 import { grantQuestBits } from "./extras.ts";
 import { readDump } from "./harvest.ts";
 import { ram, relocate, restoreCall } from "./ram.ts";
@@ -16,11 +17,11 @@ const state = 0x020f33d8;
 // Names encode movie frame, routine and arguments in ABI order (hex).
 // Run only the named synchronous routine. A frame needs stacks and devices
 // that aren't in these dumps.
-function replay(program: Program, name: string) {
+function replay(program: Program, dir: string, name: string) {
   const [frame, routine, ...args] = name.split("-");
   const values = args.map((arg) => Number.parseInt(arg, 16));
-  const before = readDump(join(DQIX_CARTRIDGE, `${name}.before.gz`));
-  const after = readDump(join(DQIX_CARTRIDGE, `${name}.after.gz`));
+  const before = readDump(join(dir, `${name}.before.gz`));
+  const after = readDump(join(dir, `${name}.after.gz`));
   const c = restoreCall(program, before);
   const word = (at: number) => c.view.getUint32(at, true);
   relocate(program, c, routine === "save" ? ["ov002"] : ["ov000", routine === "turn" ? "ov024" : "ov023"]);
@@ -124,19 +125,24 @@ function replay(program: Program, name: string) {
   compare("party", state + 0x474, 4 * 0x964);
 }
 
-test.skipIf(!DQIX_ROM || !DQIX_CARTRIDGE)(
-  "cartridge battle turns, rewards, levels and Quick Save",
-  () => {
-    const program = loadProgram(DQIX_ROM, "");
-    const names = readdirSync(DQIX_CARTRIDGE)
-      .filter((n) => n.endsWith(".before.gz"))
-      .sort();
-    for (const routine of ["turn", "reward", "level", "save"])
-      expect(names.some((n) => n.includes(`-${routine}-`))).toBe(true);
-    for (const name of names) replay(program, name.slice(0, -10));
-  },
-  120000,
-);
+for (const [label, dir] of [
+  ["first", DQIX_CARTRIDGE],
+  ["second", secondMovie],
+] as const) {
+  test.skipIf(!DQIX_ROM || !DQIX_CARTRIDGE || !existsSync(dir))(
+    `cartridge battle turns, rewards, levels and Quick Save (${label} movie)`,
+    () => {
+      const program = loadProgram(DQIX_ROM, "");
+      const names = readdirSync(dir)
+        .filter((n) => n.endsWith(".before.gz"))
+        .sort();
+      for (const routine of ["turn", "reward", "level", "save"])
+        expect(names.some((n) => n.includes(`-${routine}-`))).toBe(true);
+      for (const name of names) replay(program, dir, name.slice(0, -10));
+    },
+    120000,
+  );
+}
 
 // ARM9 QueueSoundCommand captures use archive/file/offset, independent of
 // which free player each driver picked. A prepare alone makes no sound.

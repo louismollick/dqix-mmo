@@ -44,7 +44,7 @@ The server listens on loopback by default. For a private container network only,
 
 By default there is no server-wide player cap. To limit concurrent Heroes, set `DQIX_SEATS` to an integer of at least 4. Each Visit still holds up to four Heroes. A Visit with one connected Hero still needs space for all its members. An empty Visit takes no running seats. Check `GET /healthz` for HTTP 204 and set `DQIX_METRICS=1` for aggregate server logs every 30 seconds. Watch tick rate, memory, database and WAL sizes, missing images and stopped sessions.
 
-Before staging a deploy, run `bun run check:deploy` with the debug build and all private fixtures. It runs `bun run check` and fails if any test skips. Ordinary checks allow skips. Set `LLVM_BIN`, `DQIX_ROM`, `DQIX_BASE_SAVE`, `DQIX_PARTY_SAVES`, `DQIX_QUESTS`, `DQIX_CARTRIDGE`, `DQIX_ORIGINAL_RULES`, `DQIX_MOVIE_INPUT`, `DQIX_MOVIE_SCREENS`, `DQIX_HARVEST_DIR` and `DQIX_STORY_SAVES`.
+Before staging a deploy, run `bun run check:deploy` with the debug build and all private fixtures. It verifies the pinned build and fixture hashes, runs `bun run check` and fails if any test skips. Ordinary checks allow skips. Set `LLVM_BIN`, `DQIX_ROM`, `DQIX_BASE_SAVE`, `DQIX_PARTY_SAVES`, `DQIX_QUESTS`, `DQIX_CARTRIDGE`, `DQIX_ORIGINAL_RULES`, `DQIX_MOVIE_INPUT`, `DQIX_MOVIE_SCREENS`, `DQIX_HARVEST_DIR` and `DQIX_STORY_SAVES`. Keep the second US recording’s selected cartridge pairs at `$DQIX_CARTRIDGE/../second-movie/selected` and the [story baseline](#story-baseline) beside the story library.
 
 After building, run `scripts/stage-release.sh /absolute/path/to/new-release` from the repository root. It copies the private runtime and browser build without the ROM, accounts or configuration. Keep the release outside Git. On a Docker host with a separate local ROM, run `DQIX_ROM=/absolute/path/to/game.nds sh /absolute/path/to/new-release/rehearse.sh`. This starts a disposable release with a blank database, one CPU, 2400 MiB of memory and no network access. It signs in a temporary account, checks health, takes a backup and restarts on a restored copy. It verifies the original session before exiting. It never replaces a running service.
 
@@ -125,13 +125,13 @@ The interpreter formats an empty save chip before movie playback. It retains the
 
 `library.tsv` records each accepted field save or rejection. An emulator checkpoint preserves the entire machine. A Quick Save preserves gameplay progress and reloads the field. The collector uses the game’s isolated save writer, checks the party, position, flags, inventory, clock and other records, then saves again. Only use trusted local captures. The independent check above boots the listed saves in the original emulator and compares gameplay fields against the original RAM. To check every accepted save, replace the frame arguments with `$(awk '$5=="saved"{print $1}' "$DQIX_STORY_SAVES/library.tsv")`.
 
-Set `DQIX_PARTY_SAVES` to the multiplayer fixture directory with `1.sav` and `2.sav` for the lounge comparison. Record a server baseline before changing the implementation. Keep the fixtures unchanged and check the same baseline on both builds.
+### Story baseline
 
-```sh
-bun server/test/story.ts record "$root/baseline"
-bun server/test/story.ts check "$root/baseline"
-DQIX_BUILD="$PWD/game/build/checked" bun server/test/story.ts check "$root/baseline"
-```
+Keep `$DQIX_STORY_SAVES/../ground/story.json` private. It records the reference commit, SHA-256 hashes of the debug build and test fixtures, and the expected results for every Quick Save and the lounge. The lounge uses `1.sav` and `2.sav` from `DQIX_PARTY_SAVES`.
+
+Run `bun run story:check` with the deploy fixtures. To split the run, pass a part such as `0/4` through `3/4`. To replay against the checked build, keep the pinned debug build in place and run `DQIX_BUILD="$PWD/game/build/checked" bun run story:check`.
+
+To replace the reference, use a clean commit and unset `DQIX_BUILD`. Run `bun run story:rebuild` to compile the debug build and print every change. It keeps the old file until each change has a reason. Make a private JSON object mapping each exact output line containing `->` to its explanation, then run `bun run story:rebuild /private/reasons.json`. Keys include both hashes so a later change needs a fresh review. For each save, row 0 is the input, rows 1 through 360 are movie ticks, row 361 is the export or busy result, rows 362 through 481 are menu ticks and row 482 is the final card.
 
 The comparison decodes each packet as the browser does and hashes the polygons, meshes, materials, lights and named textures that reach the renderer. They must match the frozen build in content and order.
 

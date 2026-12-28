@@ -12,6 +12,8 @@
   "scripts": {
     "setup": "git config core.hooksPath .githooks",
     "check": "biome check . && bun run --filter '*' typecheck && bun test --timeout 120000",
+    "story:check": "bun server/test/story.ts check",
+    "story:rebuild": "bun game/tools/build.ts --debug && bun server/test/story.ts rebuild",
     "check:deploy": "sh scripts/check-deploy.sh",
     "fix": "biome check --write .",
     "e2e": "bun test --timeout 300000 ./e2e/journeys.ts"

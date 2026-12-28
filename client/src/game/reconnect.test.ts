@@ -64,6 +64,23 @@ test("reconnect only to a Hero still on this account, and never after leaving", 
   }
 });
 
+test("a temporary error with a valid Hero list retries and keeps the successful build", async () => {
+  let probes = 0;
+  const result = await new Promise<[string, string | null]>((resolve) => {
+    reconnect(
+      "a",
+      () => 0,
+      (status, build) => resolve([status, build]),
+      new Page(),
+      async () =>
+        ++probes === 1
+          ? Response.json([], { status: 503 })
+          : Response.json([{ id: "a" }], { headers: { "X-Client-Build": "updated" } }),
+    );
+  });
+  expect(result).toEqual(["ready", "updated"]);
+});
+
 test("startup retries temporary errors and accepts an account without any Heroes", async () => {
   let probes = 0;
   const results: string[] = [];

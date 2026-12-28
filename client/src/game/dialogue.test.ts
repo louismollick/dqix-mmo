@@ -112,7 +112,7 @@ test("a local prompt uses its default, wrap and cancel policy, and a second tap 
     0,
   );
   player.tick(0);
-  expect(player.speech?.cursor?.to).toBe(72);
+  expect(player.speech?.cursor).toEqual({ x: 146, y: 72, to: 72 });
   tap(128);
   expect(player.speech?.cursor?.to).toBe(56);
   tap(2);
@@ -297,12 +297,22 @@ test("a missing page sound cannot silence a later one after confirmation or a dr
   }
 });
 
+test("a direction held in the field needs a fresh press in a menu", () => {
+  const keys = new HeldButtons();
+  keys.change(128);
+  keys.beginMenu();
+  expect(keys.held).toBe(0);
+  keys.change(0);
+  keys.change(128);
+  expect(keys.held).toBe(128);
+});
+
 test("a touch during native typing cannot become a press when the last letter arrives", () => {
   const keys = new HeldButtons();
   for (const bit of [0, 1]) {
     const button = 1 << bit;
     keys.nativeText(true, 10);
-    keys.nativeText(false, 12);
+    keys.nativeText(false, 14);
     touchPad.press(bit);
     expect(keys.change(touchPad.read().held).buttons).toBe(0);
     keys.nativeText(false, 16);

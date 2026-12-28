@@ -67,7 +67,7 @@ export function readCollection(save: Uint8Array, o = resumeSlot(save)): Collecti
   const records = v.getUint32(o + RECORDS + 0x0c, true);
   // Of 444 accolades, each Hero gets one of 29 endings and misses two alternate forms.
   // Gear restricted to the other sex rules out one more for women and two for men.
-  const totals = { ...TOTALS, accolades: bit(hero + 372, 0) ? 413 : 412 };
+  const totals = { ...TOTALS, accolades: v.getUint8(hero + 372) & 1 ? 413 : 412 };
   const tally = (k: Category, have: number): Tally => ({ have: Math.min(have, totals[k]), total: totals[k] });
   const maps = mapRecords(save, o).flatMap((r) => readMap(r) ?? []);
 

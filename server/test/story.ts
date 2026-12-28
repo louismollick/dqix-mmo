@@ -1,7 +1,7 @@
 // Run each field save independently. The suffix of the movie is a source of
 // realistic controls, not a claim that Quick Save preserved the DS scheduler.
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ArtReader } from "@dqix/wire/art";
 import { Decoder, Encoder, type Update } from "@dqix/wire/stream";
@@ -12,7 +12,7 @@ import { FieldModels } from "../src/ghost.ts";
 import { shownBy } from "../src/picture.ts";
 import { hasQuickSave, summarize } from "../src/save.ts";
 import { readVitals } from "../src/vitals.ts";
-import { newDirectory } from "./library.ts";
+import { baseline } from "./baseline.ts";
 import { bootTime, referenceMovie } from "./replay.ts";
 
 const digest = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
@@ -301,44 +301,36 @@ if (import.meta.main) {
     DQIX_MOVIE_INPUT: movie,
     DQIX_ROM: rom,
   } = process.env;
-  const [mode, baseline, part = "0/1", ...extra] = process.argv.slice(2);
+  const [mode, argument, ...extra] = process.argv.slice(2);
+  const rebuild = mode === "rebuild";
+  const part = rebuild ? "0/1" : (argument ?? "0/1");
   // Processes share a check by position. 0/8 to 7/8 cover everything, 0/40 alone is a sample.
   const [index = Number.NaN, count = Number.NaN] = part.split("/").map(Number);
-  const whole = part === "0/1";
   if (
     !party ||
     !dir ||
     !rom ||
     !movie ||
-    !baseline ||
     extra.length ||
+    !/^\d+\/\d+$/.test(part) ||
     !(index >= 0 && index < count) ||
-    (mode !== "check" && !(mode === "record" && whole))
+    (mode !== "check" && !rebuild)
   )
-    throw Error(
-      "Usage: set DQIX_PARTY_SAVES, DQIX_STORY_SAVES, DQIX_ROM, DQIX_MOVIE_INPUT and run bun server/test/story.ts record BASELINE | check BASELINE [PART/PARTS]",
-    );
+    throw Error("Usage: bun run story:check [PART/PARTS] | bun run story:rebuild [REASONS.json]");
+  const { expected, record } = baseline(rebuild);
+  const results: Record<string, string[]> = {};
   const files = readdirSync(dir)
     .filter((name) => /^\d{7}\.sav$/.test(name))
     .sort();
   if (!files.length) throw Error("No saved scenarios");
-  const names = files.map((name) => name.replace(".sav", ".sha256"));
-  if (mode === "record") newDirectory(baseline);
-  else if (
-    !Bun.deepEquals(
-      names,
-      readdirSync(baseline)
-        .filter((name) => name.endsWith(".sha256"))
-        .sort(),
-    )
-  )
+  if (index >= files.length) throw Error("Empty part");
+  if (expected && !Bun.deepEquals(Object.keys(expected).sort(), [...files, "lounge"]))
     throw Error("Save list and baseline differ");
   const program = loadProgram(rom, "");
   if (index === 0) {
-    const path = join(baseline, "lounge.txt");
-    const actors = lounge(program, party);
-    if (mode === "record") writeFileSync(path, actors, { mode: 0o600, flag: "wx" });
-    else if (readFileSync(path, "utf8") !== actors) throw Error("Different lounge Ghost or inn guest");
+    results.lounge = [lounge(program, party)];
+    if (expected && !Bun.deepEquals(expected.lounge, results.lounge))
+      throw Error("Different lounge Ghost or inn guest");
   }
   const inputs: Input[] = [];
   const end = Number.parseInt(files.at(-1) ?? "", 10) + windowSize;
@@ -353,13 +345,13 @@ if (import.meta.main) {
     if (position % count !== index) continue;
     scenarios++;
     const at = Number.parseInt(name, 10);
-    const path = join(baseline, names[position] ?? "");
-    const expected = mode === "check" ? readFileSync(path, "utf8").trimEnd().split("\n") : undefined;
     const controls = inputs.slice(at, at + windowSize);
     if (controls.length !== Math.min(windowSize, 1313897 - at)) throw Error(`Missing controls after ${at}`);
     try {
-      const result = scenario(program, readFileSync(join(dir, name)), controls, expected);
-      if (!expected) writeFileSync(path, `${result.rows.join("\n")}\n`, { mode: 0o600, flag: "wx" });
+      const rows = expected?.[name];
+      if (expected && !Array.isArray(rows)) throw Error("Missing expected rows");
+      const result = scenario(program, readFileSync(join(dir, name)), controls, rows);
+      if (rebuild) results[name] = result.rows;
       misses += result.misses;
       if (misses || program.missingArt) throw Error("Missing art");
       ticks += controls.length + 120;
@@ -368,4 +360,5 @@ if (import.meta.main) {
     }
   }
   console.log({ mode, scenarios, ticks, misses });
+  record?.(results, argument ? JSON.parse(readFileSync(argument, "utf8")) : {});
 }
