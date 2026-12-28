@@ -102,6 +102,7 @@ if (dir) {
       [B + 0x8e14, 1],
       [B + 0x8e1c, 8],
       [B + 0x8e28, 8],
+      [B + 0x8e3c, 8],
       [B + 0x8e4a, 6],
     ] as const;
     for (const [at, n] of ranges) for (let j = 0; j < n; j++) m[at + j] = (at + 13 * j) & 255;
@@ -332,6 +333,23 @@ if (dir) {
     expect(guest.skills.has(3)).toBe(changed.learned.includes(3));
     expect(guest.status.has(1)).toBeTrue();
     expect(guest.stat("mp")).toBe(17);
+  });
+  test("reward multipliers persist until victory and truncate before division", () => {
+    const { b, heroes } = begin("guard");
+    b.choices = [{ kind: "coup", member: 0, target: 0, id: 0x200 }];
+    const boosted = drain(resolve(lib, b, p.attach));
+    const multiplier = boosted.round.experienceMultiplier;
+    expect(multiplier).toBeGreaterThan(1);
+    expect(boosted.round.goldMultiplier).toBe(1);
+    const next = drain(resolve(lib, choose(JSON.parse(JSON.stringify(boosted)), 0, defend), p.attach));
+    expect(next.round.experienceMultiplier).toBe(multiplier);
+    next.round.goldMultiplier = next.round.experienceMultiplier = 1.5;
+    next.round.gold = 13;
+    next.round.experience = 31;
+    next.result = { outcome: "victory", turns: 2, lead: b.encounter.lead, script: null };
+    required(next.party.members[0]).params.fill(-1); // Isolate the total from equipment bonuses.
+    expect(experience(lib, next)).toEqual([46]);
+    expect(required(settle(lib, next, heroes, noQuests).participants[0]).gold).toBe(19);
   });
   test("a skill seed survives a wait and caps the recipient before settlement", () => {
     for (const points of [12, 2599, 2600]) {

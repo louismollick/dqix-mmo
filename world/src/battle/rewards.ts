@@ -10,10 +10,16 @@ import type { Round } from "./record.ts";
 import type { Rules } from "./tables.ts";
 import { required } from "./types.ts";
 
+// The reward phase truncates the scaled total before sharing it between members.
+function total(base: number, multiplier: number) {
+  return Math.trunc(Math.fround(Math.fround(base) * multiplier));
+}
+
 // CalculateExperienceShare_ov023_021f4098 rounds after each single-precision operation.
 export function experience(rules: Rules, b: Battle) {
   const f = Math.fround;
-  const xp = f(b.round.experience * f(1 + f((b.party.wallets.length - 1) / 10)));
+  const scaled = total(b.round.experience, b.round.experienceMultiplier);
+  const xp = f(scaled * f(1 + f((b.party.wallets.length - 1) / 10)));
   const adjustment = rules.adjustment(Math.trunc(xp));
   const weights = b.party.members.map((m, i) => (m.npc ? 0 : (m.level + adjustment) * required(b.alive[i])));
   const sum = weights.reduce((a, b) => a + b, 0) || 1;
@@ -213,7 +219,7 @@ export function settle(rules: Rules, b: Battle, heroes: readonly Hero[], run: Qu
       } else events.push(...giveItem(hero, item, 1));
     }
     if (victory) {
-      hero.gold = Math.min(9999999, hero.gold + b.round.gold);
+      hero.gold = Math.min(9999999, hero.gold + total(b.round.gold, b.round.goldMultiplier));
       if (!seat && b.round.stealQuest && b.round.stolenItem)
         events.push(...giveItem(hero, required(rules.hero.items.get(b.round.stolenItem)), 1));
       const eligible = b.alive.some((n, i) => (heroes.length === 1 || i === seat) && 2 * n >= b.round.turns);

@@ -161,6 +161,8 @@ export function snapshot(z: Arena, allies: number) {
   );
   return {
     ...counters.get(m, B),
+    experienceMultiplier: m.readFloatLE(B + 0x8e3c),
+    goldMultiplier: m.readFloatLE(B + 0x8e40),
     questCounters: Array.from(m.subarray(B + 0x8d5c, B + 0x8d66)),
     actors,
     kills,
@@ -176,6 +178,8 @@ export type Round = ReturnType<typeof snapshot>;
 export function restore(z: Arena, r: Round) {
   const m = z.mem;
   counters.put(m, B, r);
+  m.writeFloatLE(r.experienceMultiplier, B + 0x8e3c);
+  m.writeFloatLE(r.goldMultiplier, B + 0x8e40);
   m.set(r.questCounters, B + 0x8d5c);
   r.actors.forEach((v, i) => {
     if (v.enemy) z.enemy(i - z.allies, v.enemy.monster);
