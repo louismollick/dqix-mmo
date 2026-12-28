@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import type { Choice } from "../src/dialogue.ts";
 import { leaveEvent, startEvent, updateEvent } from "../src/event.ts";
 import { Hero, slotSize } from "../src/hero.ts";
-import { type Action, act, type Scene, triggers } from "../src/story.ts";
+import { type Action, act, type Scene, type StoryData, triggers } from "../src/story.ts";
 
 const dir = process.env.DQIX_STORY_TRIAL;
 function read(name: string) {
@@ -15,6 +16,9 @@ function data(name: string) {
 function input(name: string) {
   const before = read(`${name}.sav`);
   return { before, hero: Hero.read(before.subarray(slotSize)) };
+}
+function controls(): StoryData["controls"] {
+  return JSON.parse(read("controls.json").toString());
 }
 type Step = ReturnType<typeof act>;
 function trace(steps: Step[]) {
@@ -72,7 +76,7 @@ describe.skipIf(!dir)("story trial", () => {
     const story = {
       rows: triggers(data("quest")),
       quests: data("orders"),
-      acceptTag: read("question.bin").toString(),
+      controls: controls(),
       talk: (npc: number) => {
         expect(npc).toBe(run.npc);
         return data("talk");
@@ -81,6 +85,18 @@ describe.skipIf(!dir)("story trial", () => {
     for (const leg of run.route) {
       const steps: Step[] = [];
       for (const { action, minute, memory: expected } of leg.steps) {
+        while (
+          scene.type === "dialogue" &&
+          (scene.cursor.prompt === "page" || scene.cursor.prompt === "time")
+        ) {
+          const skip: Action =
+            scene.cursor.prompt === "page"
+              ? { type: "reply", choice: "continue" }
+              : { type: "wait", ticks: scene.cursor.ticks };
+          const page: Step = act(hero, story, scene, skip, { ...now, minute });
+          steps.push(page);
+          scene = JSON.parse(JSON.stringify(page.scene));
+        }
         const result: Step = act(hero, story, scene, action, { ...now, minute });
         steps.push(result);
         scene = JSON.parse(JSON.stringify(result.scene));
@@ -116,7 +132,7 @@ describe.skipIf(!dir)("story trial", () => {
       const story = {
         rows: triggers(data("scene")),
         quests: data("orders"),
-        acceptTag: read("question.bin").toString(),
+        controls: controls(),
         talk: () => {
           throw Error("Unexpected conversation");
         },
@@ -173,6 +189,77 @@ describe.skipIf(!dir)("story comparison", () => {
       expect(kinds.size).toBe(85);
     }
   });
+  test("dialogue choices, exchange, inventory limits and unmasked cards", () => {
+    const routes: {
+      name: string;
+      npc: number;
+      first: number;
+      last: number;
+      target: [number, number, number];
+      choices: Choice[];
+      trace: Step["trace"];
+    }[] = JSON.parse(read("test-handins.json").toString());
+    const rewards = {
+      items: data("items"),
+      capacities: new Int16Array(Uint8Array.from(read("capacities.bin")).buffer),
+    };
+    expect(routes.length).toBeGreaterThan(0);
+    for (const { name, npc, first, last, target, choices, trace: expected } of routes) {
+      const { before, hero } = input(`${name}-input`);
+      const story = {
+        rows: triggers(data(`${name}-rows`)),
+        talk: () => data(`${name}-talk`),
+        quests: data("orders"),
+        field: { npcPosition: target, profile: (before.readUInt32LE(slotSize + 0x6968) >>> 19) & 2047 },
+        rewards,
+        controls: controls(),
+      };
+      const steps: Step[] = [];
+      let scene: Scene = { type: "field" };
+      function apply(action: Action): Scene {
+        const result = act(hero, story, scene, action, now);
+        steps.push(result);
+        return JSON.parse(JSON.stringify(result.scene));
+      }
+      scene = apply({ type: "talk", npc });
+      for (let budget = 100; scene.type === "dialogue" && budget > 0; budget--) {
+        const { prompt, ticks } = scene.cursor;
+        if (prompt === "time") {
+          expect(() => act(hero, story, scene, { type: "reply", choice: "continue" }, now)).toThrow(
+            "Dialogue timer running",
+          );
+          scene = apply({ type: "wait", ticks: Math.min(ticks, 60) });
+        } else {
+          const choice = prompt === "yesNo" || prompt === "accept" ? choices.shift() : "continue";
+          if (!choice) throw Error(`Unexpected question in ${name}`);
+          scene = apply({ type: "reply", choice });
+        }
+      }
+      expect(choices).toEqual([]);
+      expect(scene).toEqual({ type: "field" });
+      expect(trace(steps)).toEqual(expected);
+      // The reference boots through the first VBlank. Both portable writes use the
+      // integer part of the bus clock, before the next VBlank.
+      const clock = (frame: number) => Math.floor(((frame - 1) * 560190) / 0x1ff6210);
+      const elapsed = clock(last) - clock(first);
+      hero.playTime += elapsed;
+      const records = new DataView(hero.records.buffer, hero.records.byteOffset);
+      const seconds =
+        records.getUint16(0xa4, true) * 3600 + records.getUint8(0xa6) * 60 + records.getUint8(0xa7) + elapsed;
+      records.setUint16(0xa4, Math.floor(seconds / 3600), true);
+      records.setUint8(0xa6, Math.floor(seconds / 60) % 60);
+      records.setUint8(0xa7, seconds % 60);
+      const actual = Buffer.from(before);
+      actual.set(hero.seal(), slotSize);
+      const after = read(`${name}-output.sav`);
+      expect({
+        name,
+        diffs: Array.from(actual.keys())
+          .filter((i) => actual[i] !== after[i])
+          .map((i) => (i - slotSize).toString(16)),
+      }).toEqual({ name, diffs: [] });
+    }
+  });
   test("boss scenes resume at every yield including the battle introduction", () => {
     const runs: {
       id: number;
@@ -206,7 +293,7 @@ describe.skipIf(!dir)("story comparison", () => {
     const story = {
       rows: triggers(data("boss")),
       quests: data("orders"),
-      acceptTag: read("question.bin").toString(),
+      controls: controls(),
       talk: () => {
         throw Error("Unexpected conversation");
       },

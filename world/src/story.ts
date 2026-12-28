@@ -1,16 +1,21 @@
 import { activeQuest, condition, counter, type FieldContext } from "./conditions.ts";
+import { type Choice, type Controls, type Cursor, line, page } from "./dialogue.ts";
 import { Bits, type Hero } from "./hero.ts";
 import { advance, clearFlags, enterMap, offers, refreshQuests } from "./progress.ts";
-import { type Command, records, required, type triggers } from "./records.ts";
+import { type Command, required, type triggers } from "./records.ts";
+import { type RewardData, reward, surrender } from "./rewards.ts";
+import { facing as face } from "./stage.ts";
 
 export { triggers } from "./records.ts";
 export type StoryData = {
   field?: FieldContext;
+  rewards?: RewardData;
+  dayThresholds?: Float32Array;
   trickOrder?: Int16Array;
   rows: ReturnType<typeof triggers>;
   quests: DataView;
   talk: (npc: number) => DataView;
-  acceptTag: string;
+  controls: Controls;
 };
 export type BattleResult = {
   outcome: "victory" | "defeat" | "escaped";
@@ -27,22 +32,39 @@ type Travel = {
   facing?: number;
 };
 type Item = { owner: "bag" | number; slot: number };
+type Service = {
+  type: "service";
+  name: "party" | "shop" | "medals" | "realm" | "cancelQuest" | "treasureMap" | "board";
+  args: number[];
+};
 export type Action =
+  | { type: "gesture"; sequence: number[]; area: number }
+  | { type: "return"; service: Service["name"] }
   | { type: "talk"; npc: number }
-  | { type: "reply"; choice: "accept" | "decline" | "continue" }
+  | { type: "reply"; choice: Choice }
+  | { type: "wait"; ticks: number }
   | { type: "give"; item: Item }
   | { type: "finish"; event: number }
   | { type: "battleResult"; result: BattleResult }
   | { type: "arrive"; map: number; position: NonNullable<Hero["position"]> }
   | { type: "reload" };
 export type Scene =
+  | Service
   | { type: "battle"; script: number }
   | Travel
   | { type: "field" }
-  | { type: "dialogue"; npc: number; key: number; question: number | null; answer?: "accept" | "decline" }
+  | { type: "dialogue"; npc: number; key: number; quest: number | null; cursor: Cursor; answer?: Choice }
   | { type: "item" }
   | { type: "event"; id: number };
 export type Effect =
+  | Service
+  | { type: "door"; operation: "open" | "lock" | "unlock" | "force"; angle: number; id: number; side: number }
+  | { type: "time"; period: number; running?: boolean }
+  | { type: "wings"; mode: number }
+  | { type: "resetDialogue"; npc: number }
+  | { type: "placement"; npc: number; mode: number }
+  | { type: "stop"; destination: number }
+  | { type: "inventory"; id: number; delta: number }
   | { type: "battle"; script: number }
   | Travel
   | { type: "removeNpc"; id: number }
@@ -105,7 +127,7 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
     event: action.type === "finish" ? action.event : 0,
     map: hero.map,
     message: scene.type === "dialogue" ? scene.key : 0,
-    choice: scene.type === "dialogue" && scene.answer === "decline" ? 1 : 0,
+    choice: scene.type === "dialogue" && (scene.answer === "decline" || scene.answer === "no") ? 1 : 0,
     item: selected?.id ?? 0,
     month: now.month,
     day: now.day,
@@ -113,29 +135,33 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
   function test(cmd: Command) {
     return condition(hero, context, cmd);
   }
-  function message(id: number, key: number) {
-    const file = data.talk(id);
-    for (const { op, args } of records(file)) {
-      if (args[2] !== key) continue;
-      if (op !== 2 || args.length !== 4) throw Error("Unsupported conversation");
-      const q = required(args[0]),
-        stage = hero.questStage(q);
-      if ((stage === 1 && args[1] === 3) || (stage === 2 && args[1] === 0)) {
-        const offset = file.getUint32(4, true) + required(args[3]);
-        let end = offset;
-        while (file.getUint8(end)) end++;
-        const text = new TextDecoder().decode(
-          new Uint8Array(file.buffer, file.byteOffset + offset, end - offset),
-        );
-        const question = text.includes(data.acceptTag);
-        trace.push(["message", id, key, offset]);
-        effects.push({ type: "message", npc: id, key, offset });
-        if (question) effects.push({ type: "question", quest: q });
-        next = { type: "dialogue", npc: id, key, question: question ? q : null };
-        return;
-      }
+  function show(
+    npc: number,
+    key: number,
+    quest: number | null,
+    at: number,
+    choice?: Choice,
+    answer?: Choice,
+  ) {
+    const male = (index: number) => !(required(hero.party(index).appearance[20]) & 1);
+    const cursor = page(data.talk(npc), data.controls, at, male(0), male(hero.order.indexOf(0)), choice);
+    if (cursor.prompt === "accept") {
+      if (quest === null) throw Error("Offer without quest");
+      effects.push({ type: "question", quest });
     }
-    throw Error("No matching dialogue");
+    const dialogue: Scene = { type: "dialogue", npc, key, quest, cursor };
+    if (answer) dialogue.answer = answer;
+    next = dialogue;
+  }
+  function message(id: number, key: number) {
+    const { offset, quest } = line(hero, data.talk(id), context, key);
+    trace.push(["message", id, key, offset]);
+    effects.push({ type: "message", npc: id, key, offset });
+    show(id, key, quest, offset);
+  }
+  function service(name: Service["name"], ...args: number[]) {
+    next = { type: "service", name, args };
+    effects.push(next);
   }
   function trigger(kind: number): boolean {
     const chapterStep = hero.story.chapter * 1000 + hero.story.step;
@@ -152,8 +178,11 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
     trace.push(["match", row.row]);
     const queue: Command[] = [];
     for (const cmd of row.actions) {
+      run(cmd);
+    }
+    function run(cmd: Command, nested = false) {
       const { code, value: v, extra } = cmd;
-      trace.push(["action", code]);
+      if (!nested) trace.push(["action", code]);
       const count = required(recordsBytes[0]);
       switch (code) {
         case 100:
@@ -168,6 +197,31 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
         case 105:
           stepFlags.set(v, code === 104);
           break;
+        case 106:
+          effects.push({ type: "resetDialogue", npc: v });
+          break;
+        case 108:
+        case 109:
+        case 136:
+        case 153:
+          effects.push({
+            type: "door",
+            operation: code === 108 ? "lock" : code === 136 ? "unlock" : code === 109 ? "open" : "force",
+            angle: (v << 16) >> 16,
+            id: required(extra[0]),
+            side: required(extra[1]),
+          });
+          break;
+        case 110:
+        case 177: {
+          const period = code === 110 ? v : required(extra[0]) >>> 16;
+          if (period < 4) {
+            hero.dayTimer = required(required(data.dayThresholds)[period]);
+            context.timeOfDay = period;
+          }
+          effects.push(code === 110 ? { type: "time", period } : { type: "time", period, running: !v });
+          break;
+        }
         case 107:
           if (context.party !== "guest") hero.flags.set(0x113a, !v);
           break;
@@ -176,6 +230,11 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
             clearFlags(hero, hero.storyIndex, extra[0] !== hero.story.chapter);
           queue.push(cmd);
           break;
+        case 114:
+        case 115:
+        case 116:
+        case 117:
+        case 145:
         case 118:
         case 119:
         case 120:
@@ -195,7 +254,7 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
           break;
         case 125: {
           const q = quests.find((q) => q[0] === v);
-          if (!q || count >= 8) return true;
+          if (!q || count >= 8) return;
           let i = 0;
           while (i < count && (active.getUint16(i * 16, true) & 511) < v) i++;
           const at = 4 + 16 * i;
@@ -218,6 +277,9 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
           effects.push({ type: "accepted", id: v });
           break;
         }
+        case 126:
+          if (hero.questStage(v) === 2) service("cancelQuest", v);
+          break;
         case 127: {
           let i = 0;
           while (i < count && (active.getUint16(i * 16, true) & 511) !== v) i++;
@@ -268,6 +330,68 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
             );
           break;
         }
+        case 151:
+          effects.push({ type: "wings", mode: v });
+          break;
+        case 156:
+        case 157: {
+          const mode = code === 156 ? 2 : required(extra[0]) >>> 16;
+          if (mode !== 0 && mode !== 2 && mode !== 3) throw Error("Invalid quest exchange");
+          run({ code: mode === 0 ? 125 : mode === 2 ? 127 : 129, value: v, extra: [] }, true);
+          queue.push(cmd);
+          break;
+        }
+        case 160:
+          hero.flags.set(0x113f + v);
+          break;
+        case 161: {
+          const entries = new Uint16Array(hero.alchemy.buffer, hero.alchemy.byteOffset + 4, 471);
+          const i = entries.findIndex((entry) => !(entry >>> 2) || entry >>> 2 === v);
+          if (i >= 0) entries[i] = (v << 2) | (required(entries[i]) & 2) | 1;
+          break;
+        }
+        case 162:
+          hero.flags.set(0x113b, !v);
+          break;
+        case 175:
+          hero.flags.set(0x1136 + v, false);
+          break;
+        case 176: {
+          const q = activeQuest(hero, v);
+          if (q) q.setUint8(2, (q.getUint8(2) & ~2) | ((required(extra[0]) >>> 15) & 2));
+          break;
+        }
+        case 178:
+          service("treasureMap", v, ...extra);
+          break;
+        case 185:
+          service("board");
+          break;
+        case 186:
+          hero.flags.set(0x1138, !!v);
+          break;
+        case 187:
+          hero.storyCounters[5] = 0;
+          break;
+        case 202:
+          hero.flags.set(0x1198 + v);
+          break;
+        case 212:
+          service("realm");
+          break;
+        case 216:
+          if (context.party !== "guest") effects.push({ type: "stop", destination: (v << 16) >> 16 });
+          break;
+        case 223:
+        case 224:
+          hero.flags.set(code === 223 ? 0x799 : 0x798, !!v);
+          break;
+        case 230:
+          hero.flags.set(0xbea + v, !!(required(extra[0]) >>> 16));
+          break;
+        case 232:
+          effects.push({ type: "placement", npc: v, mode: (required(extra[0]) >>> 16) & 7 });
+          break;
         case 188: {
           const record = activeQuest(hero, v);
           if (!record) break;
@@ -345,9 +469,38 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
       const f = required(new Float32Array(new Int32Array([bits]).buffer)[0]);
       return Math.trunc(Math.fround(f * 4096 + (f > 0 ? 0.5 : -0.5)));
     }
+    function remove(id: number, count: number) {
+      effects.push({ type: "inventory", id, delta: -surrender(hero, id, count) });
+    }
+    function receive(id: number, count: number) {
+      effects.push({ type: "inventory", id, delta: reward(hero, required(data.rewards), id, count) });
+    }
     for (const { code, value: v, extra } of queue) {
       trace.push(["drain", code]);
       switch (code) {
+        case 114:
+        case 116:
+          receive(v, code === 114 ? 1 : required(extra[0]) >>> 16);
+          break;
+        case 115:
+        case 117:
+          remove(v, code === 115 ? 1 : required(extra[0]) >>> 16);
+          break;
+        case 156:
+        case 157: {
+          const packed = required(extra[0]);
+          if (code === 156) remove(packed >>> 16, 1);
+          receive(packed & 65535, 1);
+          break;
+        }
+        case 145: {
+          if (v === 2) service("party");
+          else if (v === 5 || v === 6) service("shop", v);
+          else if (v === 7) service("medals");
+          else if (v === 8) service("realm");
+          else throw Error(`Unsupported service ${v}`);
+          break;
+        }
         case 118:
           message(v, required(extra[0]) >>> 16);
           break;
@@ -392,6 +545,8 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
           effects.push({ type: "reloadField" });
           trigger(20);
           break;
+        default:
+          throw Error(`Unsupported deferred action ${code}`);
       }
     }
     if (travel) {
@@ -403,6 +558,15 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
     return true;
   }
   switch (action.type) {
+    case "gesture":
+      if (scene.type !== "field") throw Error("Not in field");
+      context.gestures = action.sequence;
+      context.entrance = action.area;
+      trigger(19);
+      break;
+    case "return":
+      if (scene.type !== "service" || scene.name !== action.service) throw Error("Unexpected service result");
+      break;
     case "battleResult": {
       const result = action.result;
       if (scene.type !== "battle" || scene.script !== result.script) throw Error("Unexpected battle result");
@@ -425,21 +589,38 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
       break;
     case "talk":
       if (scene.type !== "field") throw Error("Already talking");
+      if (context.npcPosition && hero.position) {
+        const [x, , z] = context.npcPosition,
+          p = hero.position;
+        hero.setPosition({ ...p, facing: face(x - p.x, z - p.z) });
+      }
       refreshQuests(hero, quests, context, npc);
       if (!trigger(0)) message(npc, 0);
       break;
-    case "reply":
-      if (scene.type !== "dialogue") throw Error("No dialogue");
-      if (action.choice !== "continue") {
-        if (scene.question === null || scene.answer) throw Error("No pending question");
-        // The message records acceptance before the closing trigger inserts the active record.
-        if (action.choice === "accept") hero.questRecords[scene.question] = stamp(now);
-        next = { ...scene, answer: action.choice };
-        break;
-      }
-      if (scene.question !== null && !scene.answer) throw Error("Missing answer");
-      trigger(1);
+    case "wait": {
+      if (scene.type !== "dialogue" || scene.cursor.prompt !== "time") throw Error("No timed wait");
+      if (!Number.isInteger(action.ticks) || action.ticks <= 0) throw Error("Invalid wait");
+      const ticks = scene.cursor.ticks - action.ticks;
+      if (ticks > 0) next = { ...scene, cursor: { ...scene.cursor, ticks } };
+      else show(npc, scene.key, scene.quest, scene.cursor.next, undefined, scene.answer);
       break;
+    }
+    case "reply": {
+      if (scene.type !== "dialogue") throw Error("No dialogue");
+      const { choice } = action,
+        { cursor, key, quest } = scene;
+      if (cursor.prompt === "time") throw Error("Dialogue timer running");
+      if (cursor.prompt === "accept") {
+        if (choice !== "accept" && choice !== "decline") throw Error("Missing quest answer");
+        // The confirmation records the date. The closing trigger inserts the active record later.
+        if (choice === "accept" && quest !== null) hero.questRecords[quest] = stamp(now);
+      } else if (cursor.prompt === "yesNo") {
+        if (choice !== "yes" && choice !== "no") throw Error("Missing response");
+      } else if (choice !== "continue") throw Error("No question");
+      if (cursor.prompt === "close") trigger(1);
+      else show(npc, key, quest, cursor.next, choice, choice === "continue" ? scene.answer : choice);
+      break;
+    }
     case "give":
       if (scene.type !== "item") throw Error("No item requested");
       trigger(22);

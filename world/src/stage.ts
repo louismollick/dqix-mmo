@@ -35,6 +35,17 @@ function actor(p: Participant): Actor {
     animations: [],
   };
 }
+// fix32_Atan2 looks up a rounded fixed-point angle after quantizing the slope.
+export function facing(x: number, z: number) {
+  const a = Math.abs(x),
+    b = Math.abs(z);
+  if (!a && !b) return 0;
+  const slope = Math.round((4096 * Math.min(a, b)) / Math.max(a, b)) >> 5;
+  let angle = Math.round(Math.atan(slope / 128) * 4096);
+  if (a > b) angle = 6434 - angle;
+  if (z < 0) angle = 12868 - angle;
+  return x < 0 && angle ? 0x6488 - angle : angle;
+}
 function object(index: number) {
   return index < 0 ? 159 - index : index;
 }
@@ -138,6 +149,25 @@ export function stageCommand(s: Stage & Machine, call: Call): StageEffect | unde
       delete s.archives[index];
       for (const [key, p] of Object.entries(s.slots)) if (p.object === index) delete s.slots[Number(key)];
       for (const [key, p] of Object.entries(s.actors)) if (p.object === index) delete s.actors[Number(key)];
+      break;
+    }
+    case 221: {
+      const a = track(),
+        other = required(s.actors[n(1)]);
+      const angle = facing(
+        required(other.position[0]) - required(a.position[0]),
+        required(other.position[2]) - required(a.position[2]),
+      );
+      const target = a.rotation.slice();
+      target[1] = angle;
+      const diff = required(a.rotation[1]) - angle;
+      move(
+        a,
+        "rotation",
+        target,
+        n(2),
+        args.length >= 4 ? !!n(3) : Math.abs(diff) > 12868 ? diff < 0 : diff >= 0,
+      );
       break;
     }
     case 219:

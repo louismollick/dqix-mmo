@@ -1,0 +1,144 @@
+import { type FieldContext, questMatches } from "./conditions.ts";
+import type { Hero } from "./hero.ts";
+import { records, required } from "./records.ts";
+
+export function line(hero: Hero, file: DataView, context: FieldContext, key: number) {
+  let offset: number | undefined,
+    quest: number | null = null;
+  let wireless = false,
+    fallen = false,
+    night = false,
+    subStep = -1;
+  for (const { op, args } of records(file)) {
+    if (op < 1 || op > 6 || args.length < 4 || args.length > 5) throw Error(`Unsupported dialogue row ${op}`);
+    const a = required(args[0]),
+      b = required(args[1]);
+    if (op >= 5) {
+      if (context.party === "guest" || hero.party(hero.order.indexOf(0)).stat("hp") > 0) continue;
+    } else if (fallen) continue;
+    if (op === 2 || op === 6) {
+      if (quest !== null && quest !== a) {
+        const old = hero.questStage(quest),
+          stage = hero.questStage(a);
+        if (stage !== 1 && stage !== 2 && !(old === 3 && stage === 3 && quest <= a)) continue;
+      }
+      if (b === 4) {
+        if (!hero.quest(a).unlocked || hero.questStage(a) !== 0) continue;
+      } else if (!questMatches(hero, a, b, context.party === "guest")) continue;
+    } else {
+      if (op < 5 && quest !== null) continue;
+      if (op === 1 && wireless) continue;
+      if (op === 3 && context.party !== "host") continue;
+      if (op === 4 && context.party !== "guest") continue;
+      if (a >= 0 && (hero.story.step < a || hero.story.step > b)) continue;
+    }
+    if (args.length === 5 && args[2]) {
+      if (required(context.timeOfDay) !== 0) continue;
+      night = true;
+    } else if (args.length === 4 && night) continue;
+    const candidate = required(args.at(-2));
+    if (Math.trunc(candidate / 80) !== Math.trunc(key / 80)) continue;
+    const index = candidate % 16;
+    switch (Math.trunc((candidate % 80) / 16)) {
+      case 0:
+        if (index > (context.talkCount ?? 0)) continue;
+        break;
+      case 1:
+        if (index > (context.zoneTalkCount ?? 0)) continue;
+        break;
+      case 4:
+        if (index < subStep || index > hero.story.subStep) continue;
+        subStep = index;
+        break;
+      default:
+        if (candidate !== key) continue;
+    }
+    if (op === 3 || op === 4) wireless = true;
+    if (op === 5) fallen = true;
+    if (op === 2 || op === 6) quest = a;
+    offset = file.getUint32(4, true) + required(args.at(-1));
+  }
+  if (offset === undefined) throw Error(`No matching dialogue for key ${key}`);
+  return { offset, quest };
+}
+
+// Offsets stay relative to the source file. No localized string enters the scene record.
+type Control =
+  | "page"
+  | "close"
+  | "time"
+  | "accept"
+  | "yesNo"
+  | "yes"
+  | "no"
+  | "take"
+  | "refuse"
+  | "male"
+  | "female"
+  | "endIf"
+  | "heroMale"
+  | "heroFemale"
+  | "heroEndIf";
+export type Controls = Readonly<Record<string, Control>>;
+export type Prompt = "page" | "close" | "accept" | "yesNo" | "time";
+export type Cursor = { start: number; end: number; next: number; prompt: Prompt; ticks: number };
+export type Choice = "accept" | "decline" | "yes" | "no" | "continue";
+export function page(
+  file: DataView,
+  controls: Controls,
+  at: number,
+  leaderMale: boolean,
+  heroMale: boolean,
+  branch?: Choice,
+): Cursor {
+  const decoder = new TextDecoder();
+  let start = at,
+    skip = 0;
+  const find =
+    branch === "accept"
+      ? "take"
+      : branch === "decline"
+        ? "refuse"
+        : branch === "yes"
+          ? "yes"
+          : branch === "no"
+            ? "no"
+            : null;
+  let seeking = !!find;
+  while (file.getUint8(at)) {
+    if (file.getUint8(at++) !== 60) continue;
+    const end = at - 1;
+    while (file.getUint8(at) !== 62) {
+      if (!file.getUint8(at)) throw Error("Unterminated dialogue tag");
+      at++;
+    }
+    const [key, value] = decoder
+      .decode(new Uint8Array(file.buffer, file.byteOffset + end + 1, at - end - 1))
+      .split("=");
+    at++;
+    const tag = controls[required(key)];
+    if (seeking) {
+      if (tag === find) {
+        seeking = false;
+        start = at;
+      }
+      continue;
+    }
+    if (tag === "male" || tag === "heroMale") {
+      if (skip || !(tag === "male" ? leaderMale : heroMale)) skip++;
+    } else if (tag === "female" || tag === "heroFemale") {
+      if (skip <= 1) skip = 1 - skip;
+    } else if (tag === "endIf" || tag === "heroEndIf") {
+      if (skip) skip--;
+    } else if (
+      !skip &&
+      (tag === "page" || tag === "time" || tag === "close" || tag === "accept" || tag === "yesNo")
+    ) {
+      const ticks = tag === "time" ? Number(value) : 0;
+      if (!Number.isInteger(ticks) || ticks < 0) throw Error("Invalid dialogue wait");
+      return { start, end, next: at, prompt: tag, ticks };
+    }
+  }
+  if (seeking) throw Error(`Missing dialogue branch ${branch}`);
+  return { start, end: at, next: at, prompt: "close", ticks: 0 };
+}

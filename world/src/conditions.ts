@@ -5,6 +5,9 @@ import { type Command, required } from "./records.ts";
 // never quietly select a different branch.
 export type FieldContext = {
   npc?: number;
+  talkCount?: number;
+  zoneTalkCount?: number;
+  npcPosition?: [number, number, number];
   entrance?: number;
   event?: number;
   map?: number;
@@ -225,6 +228,9 @@ export function condition(hero: Hero, c: FieldContext, cmd: Command): number {
       return yes(leader.vocation === v);
     case 43:
       return yes(required(c.profile) === v);
+    case 44:
+      // Also used by quest prerequisites, independently of zone triggers.
+      return yes(hero.order.some((_, i) => alive(i) && required(hero.party(i).skillPoints[v]) >= x));
     case 45:
     case 46: {
       // Six equipment style scores include charm. The comparison subtracts
