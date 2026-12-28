@@ -402,6 +402,25 @@ export class Hero {
   set quick(quick: boolean) {
     this.slot[20] = +quick;
   }
+  get seaSteps() {
+    return this.view.getInt32(0x2cf8, true);
+  }
+  set seaSteps(value: number) {
+    this.view.setInt32(0x2cf8, value, true);
+  }
+  get ship() {
+    return {
+      map: this.view.getUint16(0x2ce4, true),
+      feature: this.view.getInt16(0x2ce6, true),
+      point: {
+        x: this.view.getInt32(0x2ce8, true),
+        y: this.view.getInt32(0x2cec, true),
+        z: this.view.getInt32(0x2cf0, true),
+      },
+      yaw: this.view.getInt32(0x2cf4, true),
+      atSea: !!this.view.getUint8(0x2cfc),
+    };
+  }
   // Zoom moves only the horizontal position and the mooring reference.
   moveShip(port: Port) {
     this.view.setUint16(0x2ce4, port.map, true);
