@@ -1,0 +1,127 @@
+import { readProgram } from "@dqix/rom/program";
+import { type Rom, view } from "@dqix/rom/rom";
+import type { Hero, Member } from "./hero.ts";
+import { owner } from "./inventory.ts";
+import { addStack, giveItem, type ItemEvent, itemCount, removeStack } from "./items.ts";
+import { type HeroRules, refreshStats } from "./stats.ts";
+
+export function readAbbey(rom: Rom, modules = readProgram(rom)) {
+  const data = modules.find((m) => m.name === "ov003");
+  if (!data) throw Error("Missing abbey overlay");
+  const v = view(data.bytes);
+  const advanced = [];
+  for (let at = 0x0217f304 - data.base; v.getUint32(at, true); at += 4) advanced.push(v.getUint32(at, true));
+  const start = 0x0217f2bc - data.base;
+  const slots = data.bytes.slice(start, start + 8);
+  const rewards = Array.from({ length: 13 }, (_, i) => v.getInt16(0x0217f2e8 - data.base + 2 * i, true));
+  return { slots, rewards, advanced };
+}
+type Abbey = ReturnType<typeof readAbbey>;
+export function vocations(h: Hero, data: Abbey) {
+  return [1, 2, 3, 4, 5, 6, ...data.advanced.filter((job) => h.flags.has(0x113f + job))];
+}
+type Request =
+  | { kind: "change"; member: number; job: number; portable: boolean }
+  | { kind: "revocate"; member: number };
+type Event =
+  | ItemEvent
+  | { kind: "refused"; reason: "dead" | "level" | "cursed" | "vocation" | "unchanged" }
+  | { kind: "changed"; member: number; job: number }
+  | { kind: "revoked"; member: number; job: number; count: number }
+  | { kind: "learnedSpell"; member: number; spell: number };
+
+function outfit(m: Member, job: number) {
+  return m.vocationEquipment.subarray((job - 1) * 8, job * 8);
+}
+function change(h: Hero, m: Member, rules: HeroRules, abbey: Abbey, job: number) {
+  const old = outfit(m, m.vocation),
+    next = outfit(m, job);
+  for (const [i, slot] of abbey.slots.entries()) {
+    const id = m.equipment[slot] ?? -1;
+    old[i] = id;
+    const piece = rules.items.get(id);
+    if (piece?.gear) addStack(h, piece, 1);
+  }
+  m.vocation = job;
+  m.takenVocations.set(job);
+  const award = rules.items.get(0x4680);
+  const missing = next[7] === award?.id && award && !itemCount(h, award);
+  for (const [i, slot] of abbey.slots.entries()) {
+    let piece = rules.items.get(next[i] ?? -1);
+    if (missing && i < 7 && piece?.gear) {
+      const flags = piece.gear.data.getUint32(4, true);
+      if (!(flags & (1 << (27 + m.sex))) && !(flags & (1 << 29))) {
+        next[i] = -1;
+        piece = undefined;
+      }
+    }
+    const id = piece?.gear && piece.gear.slot === slot && removeStack(h, piece, 1) ? piece.id : -1;
+    if (id > 0 && id !== m.equipment[slot] && slot !== 7 && slot !== 8) h.flags.set(0x113f);
+    m.equipment[slot] = id;
+  }
+  const helmet = m.equipment[0] ?? -1;
+  new DataView(m.appearance.buffer, m.appearance.byteOffset).setInt16(
+    22,
+    helmet > 0 ? 14000 + (helmet % 1000) : -1,
+    true,
+  );
+}
+function changed(h: Hero, m: Member) {
+  if (h.title >= 700 && h.title < 800) h.title = 700 + 50 * m.sex + m.vocation;
+  const records = new DataView(h.records.buffer, h.records.byteOffset);
+  for (const [offset, shift] of [
+    [0x64, 22],
+    [0xc0, 0],
+  ] as const) {
+    const value = records.getUint32(offset, true);
+    if (((value >>> shift) & 1023) < 1023) records.setUint32(offset, value + (1 << shift), true);
+  }
+}
+// Resolve the confirmed selection. At the abbey both gauges refill.
+// A portable change preserves their ratios with single precision rounding.
+export function abbeyAction(h: Hero, rules: HeroRules, data: Abbey, a: Request): Event[] {
+  const member = a.member,
+    m = owner(h, member)?.member;
+  if (!m) return [{ kind: "refused", reason: "member" }];
+  const job = a.kind === "change" ? a.job : m.vocation;
+  if (!m.vocation || !vocations(h, data).includes(job)) return [{ kind: "refused", reason: "vocation" }];
+  if (a.kind === "revocate" && m.levels[job] !== 99) return [{ kind: "refused", reason: "level" }];
+  if (m.status.has(0)) return [{ kind: "refused", reason: "dead" }];
+  if (m.status.has(2)) return [{ kind: "refused", reason: "cursed" }];
+  const events: Event[] = [];
+  const ratio = (n: number, d: number) =>
+    a.kind === "change" && a.portable ? Math.fround(n / Math.max(1, d)) : 1;
+  const hp = ratio(m.stat("hp"), m.stat("maxHp")),
+    mp = ratio(m.stat("mp"), m.stat("maxMp"));
+  if (a.kind === "change") {
+    if (job === m.vocation) return [{ kind: "refused", reason: "unchanged" }];
+    change(h, m, rules, data, job);
+    if (member === 0) changed(h, m);
+    events.push({ kind: "changed", member, job });
+    for (const spell of rules.spells)
+      if (spell.job === job && spell.level === 1 && !m.spells.has(spell.id)) {
+        m.spells.set(spell.id);
+        events.push({ kind: "learnedSpell", member, spell: spell.id });
+      }
+    for (let i = 0; i < (h.questState[0] ?? 0); i++) {
+      const at = 6 + 16 * i,
+        b = h.questState[at] ?? 0;
+      if (b & 2) h.questState[at] = b | 4;
+    }
+  } else {
+    m.levels[job] = 1;
+    m.xp[job] = 0;
+    const count = Math.min(10, (m.revocations[job] ?? 0) + 1);
+    m.revocations[job] = count;
+    events.push({ kind: "revoked", member, job, count });
+    if (!h.flags.has(0x118b + job)) {
+      h.flags.set(0x118b + job);
+      const reward = rules.items.get(data.rewards[job] ?? -1);
+      if (reward) events.push(...giveItem(h, reward, 1));
+    }
+  }
+  refreshStats(m, rules);
+  m.setStat("hp", Math.max(1, Math.trunc(Math.fround(hp * m.stat("maxHp")))));
+  m.setStat("mp", Math.trunc(Math.fround(mp * m.stat("maxMp"))));
+  return events;
+}

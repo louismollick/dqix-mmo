@@ -300,6 +300,12 @@ export class Hero {
     const at = 0x300c + (id >> 1);
     this.view.setUint8(at, packed(this.view.getUint8(at), (id & 1) * 4, 3, stage));
   }
+  get title() {
+    return (this.view.getUint16(0x696a, true) >>> 3) & 2047;
+  }
+  set title(value: number) {
+    this.view.setUint16(0x696a, packed(this.view.getUint16(0x696a, true), 3, 2047, value), true);
+  }
   get monsters() {
     return this.slot.subarray(0x35d8, 0x3aa8);
   }
