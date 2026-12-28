@@ -16,6 +16,8 @@ const debug = (c: Console) =>
     BuildPartyMemberData_02082d6c(live: number, stored: number): void;
     BuildPattyMember_020830cc(live: number, stored: number): void;
     GetQuestState_0206e120(flags: number, id: number): number;
+    IsQuestMarkedCancelled_0206e260(flags: number, id: number): number;
+    IsQuestUnlocked_0206e2dc(flags: number, id: number): number;
     _ZNK9GameState11GetDayTimerEv(state: number): number;
     func_02042764(glyphs: number, text: number, font: number): void;
   };
@@ -43,6 +45,7 @@ function checkMember(c: Console, m: Member, at: number, saved: number, lead: boo
   same(0x910, m.spells.bytes);
   same(0x8ec, m.skills.bytes);
   same(0x488, m.equipment);
+  same(0x488, m.appearance);
   same(0x4a4, m.vocationEquipment);
 
   // The loader looks up preset names from the ROM and converts glyphs to text.
@@ -136,11 +139,19 @@ export function decode(c: Console, h: Hero, slot: Uint8Array) {
   assert.equal(h.returnMap, v.getUint32(party + 0x2c94, true));
   assert.equal(h.dayTimer, g._ZNK9GameState11GetDayTimerEv(state));
   assert.deepEqual(Object.values(h.story), Array.from(new Int32Array(c.memory.buffer, state + 0x5cb0, 4)));
-  equal(c, flags, h.variables);
+  equal(c, flags, h.storyRecords);
+  assert.equal(h.storyIndex, v.getUint8(flags + 0x332));
+  equal(c, flags + 28 * h.storyIndex + 3, h.chapterFlags.bytes);
+  equal(c, flags + 28 * h.storyIndex + 16, h.stepFlags.bytes);
   const bits = h.flags.bytes.slice();
   bits[0] = (bits[0] ?? 0) & ~8; // LoadSaveData explicitly clears flag 3.
   equal(c, flags + 0x8c, bits);
-  for (let i = 0; i < 204; i++) assert.equal(h.questStage(i), g.GetQuestState_0206e120(flags, i));
+  for (let i = 0; i < 204; i++) {
+    const q = h.quest(i);
+    assert.equal(q.stage, g.GetQuestState_0206e120(flags, i));
+    assert.equal(q.cancelled, !!g.IsQuestMarkedCancelled_0206e260(flags, i));
+    assert.equal(q.unlocked, !!g.IsQuestUnlocked_0206e2dc(flags, i));
+  }
   equal(c, quests, h.questState);
   equal(c, quests + 0x178, h.questRecords);
   equal(c, quests + 0x4a8, h.acceptedQuests.bytes);
@@ -161,6 +172,8 @@ export function decode(c: Console, h: Hero, slot: Uint8Array) {
 function roundTrip(slot: Uint8Array) {
   const h = Hero.read(slot);
   const original = Hero.read(slot);
+  h.setRoster(original.standbyCount, original.order);
+  h.storyIndex = original.storyIndex;
   h.gold = original.gold;
   h.bank = original.bank;
   h.story = original.story;
@@ -170,7 +183,7 @@ function roundTrip(slot: Uint8Array) {
   h.playTime = original.playTime;
   if (original.position) h.setPosition(original.position);
   h.itemCount = original.itemCount;
-  for (let i = 0; i < 204; i++) h.setQuestStage(i, original.questStage(i));
+  for (let i = 0; i < 204; i++) h.setQuest(i, original.quest(i));
   for (let i = -h.standbyCount; i < h.order.length; i++) {
     const m = i < 0 ? h.standby(~i) : h.party(i);
     const source = i < 0 ? original.standby(~i) : original.party(i);

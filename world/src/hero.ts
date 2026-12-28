@@ -112,6 +112,9 @@ export class Member {
     this.view.setUint32(at, packed(this.view.getUint32(at, true), 10 * (i % 3), 1023, value), true);
   }
   // Appearance order has ten entries, including shield and accessory at 8 and 9.
+  get appearance() {
+    return this.bytes(0x160, 0x1c);
+  }
   get equipment() {
     return new Int16Array(this.view.buffer, this.view.byteOffset + 0x160, 10);
   }
@@ -133,24 +136,37 @@ export class Hero {
       if (hero.view.getUint32(at, true) !== Bun.hash.crc32(bytes.subarray(start, end)))
         throw new Error("Broken seal");
     }
-    const order = hero.order;
-    if (
-      !order.length ||
-      order.length > 4 ||
-      hero.standbyCount + order.length > 13 ||
-      order.some((id) => id >= 4) ||
-      new Set(order).size !== order.length
-    )
-      throw new Error("Invalid roster");
+    hero.validateRoster(hero.standbyCount, hero.order);
+    if (hero.storyIndex >= 5) throw Error("Invalid story index");
     return hero;
   }
   seal() {
+    this.validateRoster(this.standbyCount, this.order);
     const out = this.slot.slice(),
       view = new DataView(out.buffer);
     for (const [at, start, end] of seals) view.setUint32(at, Bun.hash.crc32(out.subarray(start, end)), true);
     return out;
   }
 
+  private validateRoster(standby: number, order: Uint8Array) {
+    if (
+      !Number.isInteger(standby) ||
+      standby < 0 ||
+      !order.length ||
+      order.length > 4 ||
+      standby + order.length > 13 ||
+      order.some((id) => id >= 4) ||
+      new Set(order).size !== order.length
+    )
+      throw Error("Invalid roster");
+  }
+  // Defines how the following views index records. Does not move the records.
+  setRoster(standby: number, order: Uint8Array) {
+    this.validateRoster(standby, order);
+    this.slot[7572] = standby;
+    this.slot.set(order, 7573);
+    this.slot[7577] = order.length;
+  }
   get standbyCount() {
     return this.view.getUint8(7572);
   }
@@ -215,10 +231,28 @@ export class Hero {
       place.subStep,
       place.progress,
     ]);
+    // SetStoryChapter, SetStoryStep and SetStorySubStep mirror their low bytes.
+    this.storyRecords.set([place.chapter, place.step, place.subStep], 28 * this.storyIndex);
   }
-  get variables() {
-    return new Uint16Array(this.slot.buffer, 0x2d40, 70);
+  get storyIndex() {
+    return this.view.getUint8(0x3072);
   }
+  set storyIndex(value: number) {
+    if (!Number.isInteger(value) || value < 0 || value >= 5) throw new RangeError("story index");
+    this.view.setUint8(0x3072, value);
+  }
+  get storyRecords() {
+    return this.slot.subarray(0x2d40, 0x2dcc);
+  }
+  get chapterFlags() {
+    const at = this.storyIndex * 28 + 3;
+    return new Bits(this.storyRecords.subarray(at, at + 4));
+  }
+  get stepFlags() {
+    const at = this.storyIndex * 28 + 16;
+    return new Bits(this.storyRecords.subarray(at, at + 4));
+  }
+
   get flags() {
     return new Bits(this.slot.subarray(0x2dcc, 0x3000));
   }
@@ -230,6 +264,19 @@ export class Hero {
   }
   get questRecords() {
     return new Uint32Array(this.slot.buffer, 0x3114, 204);
+  }
+  quest(id: number) {
+    const stage = this.questStage(id);
+    const bits = this.view.getUint8(0x300c + (id >> 1)) >>> ((id & 1) * 4);
+    return { stage, cancelled: !!(bits & 4), unlocked: !!(bits & 8) };
+  }
+  setQuest(id: number, quest: { stage: number; cancelled: boolean; unlocked: boolean }) {
+    this.setQuestStage(id, quest.stage);
+    const at = 0x300c + (id >> 1);
+    this.view.setUint8(
+      at,
+      packed(this.view.getUint8(at), 2 + 4 * (id & 1), 3, +quest.cancelled + 2 * +quest.unlocked),
+    );
   }
   questStage(id: number) {
     if (!Number.isInteger(id) || id < 0 || id >= 204) throw new RangeError("quest");
