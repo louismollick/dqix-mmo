@@ -9,6 +9,7 @@ import { leaveEvent, startEvent, updateEvent } from "../src/event.ts";
 import { Hero, slotSize } from "../src/hero.ts";
 import { inventory } from "../src/inventory.ts";
 import { giveItem, readItems } from "../src/items.ts";
+import { required } from "../src/records.ts";
 import * as vm from "../src/script.ts";
 import { battleQuests } from "../src/script.ts";
 import { readSelection, selectAccolades } from "../src/selection.ts";
@@ -472,9 +473,14 @@ describe.skipIf(!dir)("story comparison", () => {
       ticks: (Pick<ReturnType<typeof updateEvent>, "pcs" | "calls"> & { dismiss: boolean })[];
     }[] = JSON.parse(read("scripts.json").toString());
     expect(runs.length).toBeGreaterThan(0);
+    const review = process.env.DQIX_REVIEW_TRIAL;
+    type Tick = ReturnType<typeof updateEvent>;
+    const cues: Record<number, Tick["cues"][]> | undefined =
+      review && JSON.parse(readFileSync(`${review}/cues.json`, "utf8"));
+    const effects: Record<number, Tick["effects"][]> | undefined =
+      review && JSON.parse(readFileSync(`${review}/sceneeffects.json`, "utf8"));
     for (const run of runs) {
       const file = data(`script-${run.id}`);
-      const review = process.env.DQIX_REVIEW_TRIAL;
       const arrival = review && run.id === 29300;
       const hero = arrival
         ? Hero.read(readFileSync(`${review}/chapter-14300.sav`).subarray(slotSize))
@@ -498,6 +504,10 @@ describe.skipIf(!dir)("story comparison", () => {
         expect(step.tick).toBe(tick);
         expect(step.pcs).toEqual(expected.pcs);
         expect(step.calls).toEqual(expected.calls);
+        if (cues && effects) {
+          expect(step.cues).toEqual(required(cues[run.id]?.[tick]));
+          expect(step.effects).toEqual(required(effects[run.id]?.[tick]));
+        }
         state = JSON.parse(JSON.stringify(state));
       }
       expect(state.frames.length).toBe(0);

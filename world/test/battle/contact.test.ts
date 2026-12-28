@@ -5,11 +5,11 @@ import { advance, choose, resolve, start, wait } from "../../src/battle/battle.t
 import { type Contact, encounter } from "../../src/battle/encounter.ts";
 import { settle } from "../../src/battle/rewards.ts";
 import { rules } from "../../src/battle/tables.ts";
-import { contact, encounterGroups, readEncounters } from "../../src/field/encounters.ts";
+import { contact, encounterGroups, eventBattle, readEncounters } from "../../src/field/encounters.ts";
 import { draw } from "../../src/field/loot.ts";
 import { Hero, slotSize } from "../../src/hero.ts";
 import { battleQuests } from "../../src/script.ts";
-import { probe } from "./probe.ts";
+import { next, probe } from "./probe.ts";
 
 type Case = {
   name: string;
@@ -105,4 +105,47 @@ if (dir) {
       const reference = JSON.parse(read(`${dir}/settlement.json`, "utf8"));
       expect(end.participants.map(({ events, gold }) => ({ events, gold }))).toEqual(reference.quest);
     });
+
+  test("the second scripted victory preserves every party member through settlement", () => {
+    const input: {
+      script: number;
+      seeds: Case["seeds"];
+      turns: { draws: Case["picker"]; camera: Case["picker"] }[];
+    } = JSON.parse(read(`${dir}/second-fight.json`, "utf8"));
+    const hero = Hero.read(read(`${dir}/chapter-10632.sav`).subarray(slotSize));
+    const entry = eventBattle(data, input.script, { ...input.seeds, cycles: BigInt(input.seeds.cycles) });
+    let battle = start(lib, [hero], entry, p.attach);
+    expect(p.draws).toEqual([]);
+    for (const turn of input.turns) {
+      const prompt = wait(battle);
+      if (prompt.kind !== "choose") throw Error("No player turn");
+      for (const member of prompt.members)
+        battle = choose(battle, 0, { member, kind: "attack", target: 192 });
+      battle = resolve(lib, battle, p.attach);
+      expect(p.draws).toEqual(turn.draws);
+      while (wait(battle).kind === "action") battle = advance(battle);
+      for (const [seed, caller] of turn.camera) {
+        expect(caller).toBe("StartActorTargetCamera_ov000_0216e678");
+        battle.round.battleSeed = next(battle.round.battleSeed);
+        expect(battle.round.battleSeed).toBe(seed);
+      }
+    }
+    const quests = battleQuests((n) => view(rom.file(`data/scenario/quest_btl_${n}.stb`)));
+    const end = settle(lib, battle, [hero], quests);
+    expect(end.result.outcome).toBe("victory");
+    expect(end.rolls).toEqual([]);
+    const reference = JSON.parse(read(`${dir}/settlement.json`, "utf8"));
+    expect(end.participants.map(({ events, gold }) => ({ events, gold }))).toEqual(reference.chapter);
+    const actual = end.participants[0]?.hero;
+    if (!actual) throw Error("Missing Hero");
+    const expected = Hero.read(read(`${dir}/chapter-14195.sav`).subarray(slotSize));
+    expect(actual.order).toEqual(expected.order);
+    for (const i of expected.order.keys()) {
+      expect(actual.party(i).record).toEqual(expected.party(i).record);
+      expect(actual.held(i)).toEqual(expected.held(i));
+    }
+    expect(actual.bag).toEqual(expected.bag);
+    expect(actual.equipmentBag).toEqual(expected.equipmentBag);
+    expect(actual.importantBag).toEqual(expected.importantBag);
+  });
 }
