@@ -227,23 +227,24 @@ if (dir)
                 "allocated",
               );
           expect(actual.gold).toBe(home.gold);
+          expect(actual.bag).toEqual(home.bag);
+          expect(actual.importantBag).toEqual(home.importantBag);
+          expect(actual.equipmentBag).toEqual(home.equipmentBag);
+          expect(actual.monsters).toEqual(home.monsters);
           for (const [i] of actual.order.entries()) {
             const m = actual.party(i),
               ref = home.party(i);
             expect(m.xp).toEqual(ref.xp);
             expect(m.levels).toEqual(ref.levels);
             expect(m.skillPoints).toEqual(ref.skillPoints);
+            expect(m.skills.bytes).toEqual(ref.skills.bytes);
+            expect(m.spells.bytes).toEqual(ref.spells.bytes);
+            expect(m.seedBonuses).toEqual(ref.seedBonuses);
             expect(m.remainingSkillPoints).toBe(ref.remainingSkillPoints);
             expect(actual.held(i)).toEqual(home.held(i));
             expect(m.stat("hp")).toBe(ref.stat("hp"));
             expect(m.stat("mp")).toBe(ref.stat("mp"));
             expect(m.status.bytes).toEqual(ref.status.bytes);
-          }
-          for (const d of b.round.defeated) {
-            const entry = (h: Hero) =>
-              new DataView(h.monsters.buffer, h.monsters.byteOffset).getUint16((d.listEntry - 1) * 4, true) &
-              1023;
-            expect(entry(actual)).toBe(entry(home));
           }
           for (const [at, n] of [
             [8, 3],
