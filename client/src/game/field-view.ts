@@ -466,14 +466,17 @@ export class FieldView {
       );
     }
     if (floor) {
+      // Stairs and tiles both use exact quarter-turn matrices. The stored
+      // facing angles are rounded and can leave nonzero diagonal entries.
+      const quarter = (angle: number) => Math.round(angle / 0x1922) * 0x1922;
       for (const stair of floor.stairs) {
-        scenery(map.models.get(`${stair.group}/0`), transform(stair, stair.yaw));
+        scenery(map.models.get(`${stair.group}/0`), transform(stair, quarter(stair.yaw)));
       }
       const ground = map.models.get(`${map.groupOrder[11]}/0`);
       let rotation = 0;
       for (const tile of floor.cells) {
         const pos = { x: (tile.index & 15) * 0x8000, y: 0, z: (tile.index >> 4) * 0x8000 };
-        rotation = Math.round(tile.rotation / 0x1922) * 0x1922;
+        rotation = quarter(tile.rotation);
         scenery(map.models.get(`${tile.variant}/0`), transform(pos, rotation));
         if (floor.environment === 4) scenery(ground, transform(pos, 0));
       }
