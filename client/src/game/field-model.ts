@@ -23,49 +23,48 @@ function speciesNames(rom: Rom) {
   return names;
 }
 
-function readModel(map: FieldMap, key: string, file: Uint8Array) {
+function readModel(map: FieldMap, key: string, file: Uint8Array | Uint8Array[]) {
   let body: Uint8Array | undefined;
-  const actions: { name: string; start: number; rate: number }[] = [];
+  const actions: { name: string; start: number; end: number; rate: number }[] = [];
   let root = "waist";
   const motions = new Map<string, Uint8Array>();
   const materials: { name: string; bytes: Uint8Array }[] = [];
-  for (const entry of unfold(file)) {
-    for (const data of entry()) {
-      const type = latin1(data.subarray(0, 4));
-      // BCFG declares the motion order and the shadow joint. BCA
-      // resources in the same archive can be in a different order.
-      if (
-        data.length >= 20 &&
-        view(data).getUint16(16, true) === 100 &&
-        view(data).getUint32(4, true) <= data.length
-      ) {
-        commands(data, (op, arg, text) => {
-          if (op === 102)
-            actions.push({
-              name: text(0),
-              start: Math.trunc(arg(1) * 4096),
-              rate: Math.trunc(arg(3) * 4096),
-            });
-          if (op === 113) root = text(0);
-        });
-      }
-      if (type === "BMD0") body = map.embedded(key, data);
-      if (type === "BCA0" || type === "BTA0" || type === "BMA0") {
-        const d = view(data),
-          dict = d.getUint32(16, true) + 8;
-        const table = dict + d.getUint16(dict + 6, true);
-        const p = table + d.getUint16(table + 2, true);
-        const name = latin1(data.subarray(p, p + 16)).split("\0")[0] ?? "";
-        if (type === "BCA0") motions.set(name, firstEntry(data));
-        else materials.push({ name, bytes: firstEntry(data) });
-      }
+  for (const data of Array.isArray(file) ? file : unfold(file).flatMap((open) => open())) {
+    const type = latin1(data.subarray(0, 4));
+    // BCFG declares the motion order and the shadow joint. BCA
+    // resources in the same archive can be in a different order.
+    if (
+      data.length >= 20 &&
+      view(data).getUint16(16, true) === 100 &&
+      view(data).getUint32(4, true) <= data.length
+    ) {
+      commands(data, (op, arg, text) => {
+        if (op === 102)
+          actions.push({
+            name: text(0),
+            start: Math.trunc(arg(1) * 4096),
+            end: Math.trunc(arg(2) * 4096),
+            rate: Math.trunc(arg(3) * 4096),
+          });
+        if (op === 113) root = text(0);
+      });
+    }
+    if (type === "BMD0") body = map.embedded(key, data);
+    if (type === "BCA0" || type === "BTA0" || type === "BMA0" || type === "BTP0") {
+      const d = view(data),
+        dict = d.getUint32(16, true) + 8;
+      const table = dict + d.getUint16(dict + 6, true);
+      const p = table + d.getUint16(table + 2, true);
+      const name = latin1(data.subarray(p, p + 16)).split("\0")[0] ?? "";
+      if (type === "BCA0") motions.set(name, firstEntry(data));
+      else materials.push({ name, bytes: firstEntry(data) });
     }
   }
   if (!body) throw Error("Missing field model");
   const clips = new Map<string, FieldClip[]>();
   for (const { name, bytes } of materials) {
     const group = clips.get(name) ?? [];
-    group.push(fieldClip(body, bytes));
+    group.push(fieldClip(body, bytes, map.embeddedTextures.get(body)));
     clips.set(name, group);
   }
   return { body, motions, actions, clips, slot: attachments(body).get(root) };
@@ -79,6 +78,22 @@ export class FieldModels {
     private rom: Rom,
     private map: FieldMap,
   ) {}
+  private waves?: ReturnType<typeof readModel>[];
+  wake() {
+    if (!this.waves) {
+      // The GP1 contains the attached water and the detached trail.
+      // Each nested character starts with its own motion configuration.
+      const groups: Uint8Array[][] = [];
+      for (const open of unfold(this.rom.file("data/effect/ev99_ship.gp1"))) {
+        for (const data of open()) {
+          if (data.length >= 20 && view(data).getUint16(16, true) === 100) groups.push([]);
+          groups.at(-1)?.push(data);
+        }
+      }
+      this.waves = groups.map((group, i) => readModel(this.map, `wave/${i}`, group));
+    }
+    return this.waves;
+  }
   monster(id: number) {
     this.monsters ??= speciesNames(this.rom);
     const species = this.monsters.get(id);

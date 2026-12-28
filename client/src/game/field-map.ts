@@ -243,6 +243,7 @@ export class FieldMap {
   readonly regions: ReturnType<typeof cameraRegions> = [];
   readonly textures: Textures[number][] = [];
   readonly models = new Map<string, Uint8Array>();
+  readonly embeddedTextures = new WeakMap<Uint8Array, Uint8Array>();
   readonly clips = new Map<Uint8Array, FieldClip[]>();
   image = 0;
   palette = 0;
@@ -343,6 +344,7 @@ export class FieldMap {
     const model = Uint8Array.from(entry.subarray(0, view(entry).getUint32(0, true)));
     const set = this.texture(key, file, 20);
     bindMaterials(model, set.tex, set.image, set.palette);
+    this.embeddedTextures.set(model, set.tex);
     this.models.set(key, model);
     return model;
   }

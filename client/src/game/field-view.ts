@@ -293,6 +293,7 @@ export class FieldView {
     if (place.chests.length)
       for (const i of [27, 28, 29, 30]) if (!map.models.has(`chest${i}`)) map.embedded(`chest${i}`, icon(i));
     const ship = field.ship && this.#models?.object("s201");
+    const waves = field.ship?.wake.length ? this.#models?.wake() : undefined;
     const halo = actors.some((a) => a.halo) && this.#models?.object("s069");
     const wings = actors.some((a) => a.wings) && this.#models?.object("s023n2");
     const creatures = actors.flatMap((a) => {
@@ -613,6 +614,22 @@ export class FieldView {
         words.push(0x113, 0);
         draw(ship.body, 0, 0);
         if (aboard) hero[1] = words.length;
+      }
+      for (const { start, at } of field.ship.wake) {
+        const model = waves?.[at ? 1 : 0];
+        const action = model?.actions[0];
+        if (!model || !action) continue;
+        const motion = model.motions.values().next().value;
+        const clips = model.clips.values().next().value;
+        const duration = action.end - action.start;
+        if (!motion || duration <= 0) continue;
+        const age = Math.round((tick - start) * mul(7951, action.rate));
+        const time = action.start + (at ? Math.min(duration, age) : age % duration);
+        const point = at ?? field.ship;
+        const size = at ? 200 : scale;
+        root(point, point.yaw, { x: size, y: size, z: size });
+        words.push(0x113, 0);
+        draw(model.body, 0, 0, motion, time, false, undefined, clips);
       }
     }
     // Place non-party roots before the local party. Walking interpolates
