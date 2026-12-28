@@ -23,6 +23,26 @@ function turn(yaw: number) {
   const angle = (((Math.trunc((yaw << 16) / 0x6488) & 65535) >> 4) * Math.PI) / 2048;
   return { c: Math.round(Math.cos(angle) * Q), s: Math.round(Math.sin(angle) * Q) };
 }
+// DrawNPCSprite tilts a sleeping figure about its centre, then rolls
+// through the angle left over after choosing the nearest eighth turn.
+function sleepingView(inverse: number[], yaw: number) {
+  const pitch = turn(0x6488 - (Math.abs(turn(yaw).c) >> 1));
+  const rotation = inverse.slice();
+  for (let i = 3; i < 6; i++) {
+    const y = inverse[i] ?? 0,
+      z = inverse[i + 3] ?? 0;
+    rotation[i] = Math.floor((pitch.c * y + pitch.s * z) / Q);
+    rotation[i + 3] = Math.floor((pitch.c * z - pitch.s * y) / Q);
+  }
+  let roll = yaw;
+  while (roll * 8 >= 0x3244) roll -= 0xc91;
+  if (roll < 0) roll += 0x6488;
+  if (roll) {
+    const { c, s } = turn(roll);
+    rotation.push(0xc19, c, s, 0, -s, c, 0, 0, 0, Q, 0, 0, 0);
+  }
+  return rotation;
+}
 const dot = (a: Point, b: Point) => Math.round((a.x * b.x + a.y * b.y + a.z * b.z) / Q);
 function camera(leader: Point & { height: number }, steering: number, orbit: number, map: FieldMap) {
   const region = map.regions.find((r) => r.inside(leader));
@@ -569,22 +589,19 @@ export class FieldView {
         }
       }
       if (a.body.kind !== "npc" || a.body.scale !== undefined) continue;
+      const sleeping = a.body.sleepYaw !== undefined;
       const { style } = a.body;
-      const path = `data/ani/${style}.spr`;
+      const alternate = `data/ani/${style}_s.spr`;
+      const path = sleeping && this.rom.paths.has(alternate) ? alternate : `data/ani/${style}.spr`;
       if (!this.rom.paths.has(path)) continue;
-      let sprite = this.#sprites.get(style);
+      let sprite = this.#sprites.get(path);
       if (!sprite) {
         sprite = fieldSprite(this.rom.file(path));
-        this.#sprites.set(style, sprite);
+        this.#sprites.set(path, sprite);
       }
-      const moving = a.activity.kind === "walk",
-        pose = sprite.pose(
-          a.yaw - steering,
-          moving,
-          tick - a.activity.start,
-          a.activity.rate,
-          a.body.compact,
-        );
+      const yaw = (((a.yaw - steering + (a.body.sleepYaw ?? 0)) % 0x6488) + 0x6488) % 0x6488;
+      const action = sleeping ? "sleep" : a.activity.kind === "walk" ? "walk" : "stand";
+      const pose = sprite.pose(yaw, action, tick - a.activity.start, a.activity.rate, a.body.compact);
       if (!pose) continue;
       const { width, height, pieces } = pose,
         scale = a.body.compact ? 127 : 143;
@@ -600,7 +617,7 @@ export class FieldView {
         -pivot,
         0,
         0x91a,
-        ...inverseView,
+        ...(sleeping ? sleepingView(inverseView, yaw) : inverseView),
         0x31c,
         0,
         pivot,
@@ -622,7 +639,7 @@ export class FieldView {
           (image >> 3) | (sprite.format << 26) | 0x60000000 | (w << 20) | (h << 23),
           palette >> 4,
           0x3d0080c0 | ((a.opacity ?? 31) << 16),
-          0x7fff,
+          pose.flip ? 0x27fff : 0x7fff,
           x | (y << 16),
           (8 << w) | ((8 << h) << 16),
           width | (height << 16),

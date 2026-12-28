@@ -97,7 +97,7 @@ export type FieldActor = Point & {
   };
   body:
     | { kind: "hero" | "companion" | "guest" | "visitor" | "ghost"; look: Look }
-    | { kind: "npc"; style: string; compact?: boolean; scale?: number }
+    | { kind: "npc"; style: string; compact?: boolean; scale?: number; sleepYaw?: number }
     | { kind: "monster"; species: number; variant?: number; scale: number }
     | { kind: "ride" | "object"; model: number };
 };

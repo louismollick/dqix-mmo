@@ -453,7 +453,13 @@ export function readField(
       id: `npc/${i}`,
       body: guest
         ? { kind: "visitor", look: guest }
-        : { kind: "npc", style, ...(compact && { compact: true }), ...(!image && { scale: h(model + 92) }) },
+        : {
+            kind: "npc",
+            style,
+            ...(compact && { compact: true }),
+            ...(!image && { scale: h(model + 92) }),
+            ...(image && w(image + 80) & 8 && { sleepYaw: w(image + 144) }),
+          },
       height: 0x1800 + w(placement + 96),
       ...(image && h(image + 44) !== 31 && { opacity: h(image + 44) }),
       ...((w(p) & 0x60 || (model && w(model + 108) & 16)) && { floating: true }),

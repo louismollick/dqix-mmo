@@ -46,14 +46,19 @@ export function fieldSprite(bytes: Uint8Array) {
       return [key, { next, duration, index }];
     }),
   );
-  function pose(yaw: number, moving: boolean, tick: number, speed = 1, compact = false) {
+  function pose(yaw: number, action: "walk" | "stand" | "sleep", tick: number, speed = 1, compact = false) {
     const facing = (steps: number) => Math.round((yaw * steps) / 0x6488) & (steps - 1);
+    // Sleeping NPCs have only five views. Mirror the three right-facing
+    // poses on the other side of the camera.
+    const flip = action === "sleep" && facing(8) > 4;
     const dir = compact
       ? ["down", "left", "up", "left"][facing(4)]
-      : moving
+      : action === "walk"
         ? ["down", "right", "up", "left"][facing(4)]
-        : ["down", "r_down", "right", "r_up", "up", "l_up", "left", "l_down"][facing(8)];
-    const anim = animations.get(`${moving ? "walk" : "stand"}_${dir}`) ?? animations.get("stand_down");
+        : ["down", "r_down", "right", "r_up", "up", "l_up", "left", "l_down"][
+            flip ? 8 - facing(8) : facing(8)
+          ];
+    const anim = animations.get(`${action}_${dir}`) ?? animations.get("stand_down");
     if (!anim) return;
     const duration = (n: number) => Math.trunc(Math.fround(n / (speed || 1))) + 1;
     const period = anim.duration.reduce((sum, n) => sum + duration(n), 0);
@@ -67,7 +72,8 @@ export function fieldSprite(bytes: Uint8Array) {
       elapsed -= length;
       i = anim.next[i] ?? 0;
     }
-    return frames[anim.index[i] ?? 0];
+    const frame = frames[anim.index[i] ?? 0];
+    return frame && { ...frame, flip };
   }
   // Prompt sprites have been idle since the zone loaded. Update advances
   // once at reveal and uses the old frame's duration for its successor.
