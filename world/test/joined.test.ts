@@ -39,6 +39,7 @@ else {
   for (const [i, route] of routes.entries())
     test(`${route.name} from refusal to completion and cold reload`, () => {
       const results = play(route);
+      expect(results).toEqual(play(route, false));
       const steps = required(observed[i]);
       expect(results).toHaveLength(steps.length);
       if (route.name.startsWith("real")) {

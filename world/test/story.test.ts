@@ -19,6 +19,7 @@ import { readSelection, selectAccolades } from "../src/selection.ts";
 import { animationTicks } from "../src/stage.ts";
 import { readHeroRules } from "../src/stats.ts";
 import { type Action, act, type Scene, type StoryData, triggers } from "../src/story.ts";
+import { restore } from "./restore.ts";
 
 const dir = process.env.DQIX_STORY_TRIAL;
 function rom() {
@@ -282,9 +283,14 @@ describe.skipIf(!dir)("story trial", () => {
       const first = act(hero, story, { type: "field" }, { type: "talk", npc: run.npc }, now);
       if (first.scene.type !== "event") throw Error("No event");
       const file = data("program");
-      let s = startEvent(first.scene.id, data("list"), file);
+      const s = startEvent(first.scene.id, data("list"), file);
+      let restored = restore(s);
       for (const [tick, expected] of run.ticks.entries()) {
-        const step = updateEvent(file, s, tick === run.dismiss ? "dismiss" : "tick");
+        const input = tick === run.dismiss ? "dismiss" : "tick";
+        const step = updateEvent(file, s, input);
+        restored = restore(restored);
+        expect(updateEvent(file, restored, input)).toEqual(step);
+        expect(restored).toEqual(s);
         expect(step.tick).toBe(tick);
         expect(step.pcs).toEqual(expected.pcs);
         expect(step.calls).toEqual(expected.calls);
@@ -293,7 +299,6 @@ describe.skipIf(!dir)("story trial", () => {
           expect(
             Object.entries(s.actors).map(([id, a]) => [Number(id), ...a.position, ...a.rotation]),
           ).toEqual(expected.actors);
-        s = JSON.parse(JSON.stringify(s));
       }
       expect(s.frames.length).toBe(0);
       const last = act(hero, story, first.scene, { type: "finish", event: first.scene.id }, now);
@@ -560,12 +565,14 @@ describe.skipIf(!dir)("story comparison", () => {
         while (file.getUint8(at)) name += String.fromCharCode(file.getUint8(at++));
         animationLengths[Number(offset)] = animationTicks(data(config), name, 33);
       }
-      let state = startEvent(run.id, data("boss-list"), file, {
+      const state = startEvent(run.id, data("boss-list"), file, {
         animationLengths,
         continuations: run.continuations,
         // One scheduler update then the four steps of a normal equipment reload.
         modelLoadTicks: 5,
       });
+      let saved = restore(state),
+        other = Hero.read(hero.seal());
       for (const [tick, expected] of run.ticks.entries()) {
         const input = state.task ? "resume" : expected.dismiss ? "dismiss" : "tick";
         const step = updateEvent(file, state, input, hero, undefined, rules);
@@ -576,7 +583,11 @@ describe.skipIf(!dir)("story comparison", () => {
           expect(step.cues).toEqual(required(cues[run.id]?.[tick]));
           expect(step.effects).toEqual(required(effects[run.id]?.[tick]));
         }
-        state = JSON.parse(JSON.stringify(state));
+        saved = restore(saved);
+        other = Hero.read(other.seal());
+        expect(updateEvent(file, saved, input, other, undefined, rules)).toEqual(step);
+        expect(saved).toEqual(state);
+        expect(other.seal()).toEqual(hero.seal());
       }
       expect(state.frames.length).toBe(0);
       if (arrival) {
@@ -613,7 +624,10 @@ describe.skipIf(!dir)("story comparison", () => {
     expect(battle.scene).toEqual({ type: "battle", script: run.result.script });
     expect(Buffer.from(hero.storyRecords).toString("hex")).toBe(run.before);
     const action = { type: "battleResult", result: run.result } as const;
-    const result = act(hero, story, JSON.parse(JSON.stringify(battle.scene)), action, now);
+    const saved = Hero.read(hero.seal());
+    const result = act(hero, story, battle.scene, action, now);
+    expect(act(saved, story, restore(battle.scene), action, now)).toEqual(result);
+    expect(saved.seal()).toEqual(hero.seal());
     expect(trace([start, battle, result])).toEqual(run.trace);
     expect(result.scene).toEqual({ type: "field" });
     expect(hero.story.progress).toBe(run.progress);

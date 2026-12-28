@@ -17,6 +17,7 @@ import { exportCard, importCard } from "../../src/save.ts";
 import { readHeroRules } from "../../src/stats.ts";
 import { type Action, act, type Scene, type StoryData, triggers } from "../../src/story.ts";
 import { readTricks } from "../../src/tricks.ts";
+import { restore } from "../restore.ts";
 
 type Input =
   | { kind: "talk"; answers: Choice[]; item?: Extract<Action, { type: "give" }>["item"] }
@@ -56,7 +57,7 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
     list = mapList(rom),
     items = readItems(rom),
     rules = readHeroRules(rom, items);
-  return function play(route: Route) {
+  return function play(route: Route, reload = true) {
     const results = [];
     const { quest, npc, target } = route;
     const story: StoryData = {
@@ -85,14 +86,19 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
       },
     };
     for (const { action: inputs, minute, elapsed, gather } of route.steps) {
+      const waits: Scene[] = [];
       const seen: ReturnType<typeof act>["trace"] = [];
       const emitted: ReturnType<typeof act>["effects"] = [];
       function apply(a: Action): Scene {
         const result = act(hero, story, scene, a, { year: 2009, month: 1, day: 1, hour: 0, minute });
         seen.push(...result.trace);
         emitted.push(...result.effects);
-        hero = Hero.read(hero.seal());
-        scene = JSON.parse(JSON.stringify(result.scene));
+        scene = result.scene;
+        waits.push(structuredClone(scene));
+        if (reload) {
+          hero = Hero.read(hero.seal());
+          scene = restore(scene);
+        }
         return scene;
       }
       for (const action of Array.isArray(inputs) ? inputs : [inputs]) {
@@ -182,7 +188,7 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
       );
       if (result.kind !== "saved") throw Error(result.reason);
       card = result.card;
-      results.push({ card, trace: seen, effects: emitted });
+      results.push({ card, waits, trace: seen, effects: emitted });
     }
     return results;
   };
