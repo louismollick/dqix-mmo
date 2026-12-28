@@ -9,6 +9,7 @@
     "@dqix/rom": "workspace:*"
   },
   "scripts": {
+    "rules": "bun tools/rules.ts",
     "typecheck": "tsc -p ."
   }
 }
