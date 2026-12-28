@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ArtReader } from "@dqix/wire/art";
-import type { Dialogue, Page } from "@dqix/wire/dialogue";
+import type { Dialogue, Page } from "@dqix/wire/facts";
 import { type CreateHero, choices } from "@dqix/wire/messages";
 import { Decoder, Encoder } from "@dqix/wire/stream";
 import { moveCursor } from "../../client/src/game/creation-cursor.ts";
@@ -1328,7 +1328,7 @@ test.skipIf(!DQIX_ROM || !DQIX_QUESTS)(
       game = await open();
       const choice = client.show(game.console, game.frame);
       if (!choice?.prompt) throw Error("Expected prompt");
-      const early = { buttons: 1, touch: { x: choice.prompt.x, y: choice.prompt.y + 8 } };
+      const early = { buttons: 1, touch: { x: 240, y: 80 } };
       expect(client.input(game.console, early)).toEqual({ buttons: 0 });
       const choose = { type: "choose", option: "no", id: "two", revision: choice.page.revision } as const;
       const other = new Conversation("other");

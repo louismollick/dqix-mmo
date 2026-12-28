@@ -304,3 +304,37 @@ test("field receipts keep their phase, signed pose and local blockers until a cu
   shown.walk = undefined;
   expect(decoder.decode(encoder.encode(shown, [], 1)).walk).toBeUndefined();
 });
+
+test("a local panel hides its own tiles and sprites, then restores even unchanged video pages", () => {
+  const view = blank();
+  const rom = new Rom(() => new Uint8Array(512));
+  const encoder = new Encoder(new ArtIndex(rom)),
+    decoder = new Decoder(new ArtReader(rom));
+  const map = 0x0600f000,
+    list = 0x07000200;
+  view.memory.fill(17, map, map + 64);
+  view.memory.set([70, 0, 20, 0, 4, 0, 23, 1], list);
+  view.video = { pages: new Uint8Array(0x800) };
+  const observed = new Uint8Array(64);
+  const object = new Uint8Array(8);
+  const send = () => {
+    for (const { address, data } of decoder.decode(encoder.encode(view, [], 0)).memory) {
+      if (address === map) observed.set(data);
+      if (address === list) object.set(data.subarray(0, 8));
+    }
+  };
+  send();
+  expect(observed).toEqual(view.memory.slice(map, map + 64));
+  view.covers = [
+    { at: map, size: 32 },
+    { at: list, size: 8, objects: true },
+  ];
+  send();
+  expect(observed.slice(0, 32)).toEqual(new Uint8Array(32));
+  expect(observed.slice(32)).toEqual(new Uint8Array(32).fill(17));
+  expect([...object]).toEqual([0, 2, 0, 0, 0, 0, 23, 1]);
+  view.covers = [];
+  send();
+  expect([...object]).toEqual([70, 0, 20, 0, 4, 0, 23, 1]);
+  expect(observed).toEqual(new Uint8Array(64).fill(17));
+});

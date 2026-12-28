@@ -167,6 +167,42 @@ export type BattleFact = { tick: number; seq: number } & (
   | { kind: "end"; outcome: "victory" | "defeat" | "escaped" | "script" }
 );
 
+export type Page = {
+  revision: string;
+  /** Formatted text in message spelling. Newline breaks a line, tab spends one silent tick. */
+  text: string;
+  speaker?: string;
+  end: "next" | "close" | "choice" | "script" | "timer";
+};
+export type Prompt = {
+  options: { id: string; label: string }[];
+  cancel: boolean;
+  cursor: number;
+  wrap: boolean;
+  service?: true;
+};
+export type Dialogue = {
+  page: Page;
+  ahead: Page[];
+  muted: boolean;
+  layer: "background" | "world";
+  /** The native clock at the start of this uninterrupted run of letters. */
+  frame: number;
+  position: number;
+  limit: number;
+  waiting: boolean;
+  /** The name can appear one tick before the body of the message. */
+  opening?: true;
+  more?: true;
+  /** A question accepts input before its frame, labels and cursor are visible. */
+  questionPhase?: "opening" | "frame";
+  cursorPhase?: number;
+  /** Kept on screen after acceptance, never an offer. */
+  leaving?: Prompt;
+  shopGreeting?: boolean;
+  prompt?: Prompt;
+};
+
 const int = Number.isSafeInteger;
 const bool = (v: unknown) => typeof v === "boolean";
 const list = <T>(a: T[], valid: (value: T) => boolean) => Array.isArray(a) && a.every(valid);
@@ -322,5 +358,75 @@ export function validEnvelope(f: MenuFact) {
         (f.reply.reason === undefined ||
           f.reply.reason === "stale" ||
           menuRefusals.some((r) => r === f.reply?.reason))))
+  );
+}
+
+function validPage(page: Page) {
+  return (
+    !!page &&
+    typeof page === "object" &&
+    !("glyphs" in page) &&
+    typeof page.revision === "string" &&
+    page.revision.length > 0 &&
+    page.revision.length <= 128 &&
+    typeof page.text === "string" &&
+    page.text.length <= 5120 &&
+    (page.speaker === undefined || (typeof page.speaker === "string" && page.speaker.length <= 512)) &&
+    ["next", "close", "choice", "script", "timer"].includes(page.end)
+  );
+}
+export function validDialogue(d: Dialogue) {
+  const p = d?.prompt;
+  return (
+    !!d &&
+    validPage(d.page) &&
+    list(d.ahead, validPage) &&
+    bool(d.muted) &&
+    (d.layer === "background" || d.layer === "world") &&
+    int(d.frame) &&
+    d.frame >= 0 &&
+    int(d.position) &&
+    d.position >= -320 &&
+    d.position <= 320 &&
+    int(d.limit) &&
+    d.limit >= 0 &&
+    d.limit <= 320 &&
+    bool(d.waiting) &&
+    (d.opening === undefined || d.opening === true) &&
+    (d.more === undefined || d.more === true) &&
+    (d.shopGreeting === undefined || bool(d.shopGreeting)) &&
+    (d.questionPhase === undefined || d.questionPhase === "opening" || d.questionPhase === "frame") &&
+    !(p && d.leaving) &&
+    (d.cursorPhase === undefined || (int(d.cursorPhase) && d.cursorPhase >= 0 && d.cursorPhase < 6)) &&
+    validPrompt(d.leaving) &&
+    validPrompt(p)
+  );
+}
+function validPrompt(p: Prompt | undefined) {
+  return (
+    p === undefined ||
+    (!!p &&
+      typeof p === "object" &&
+      !("x" in p || "y" in p || "width" in p || "step" in p) &&
+      bool(p.cancel) &&
+      bool(p.wrap) &&
+      (p.service === undefined || p.service === true) &&
+      list(
+        p.options,
+        (o) =>
+          !!o &&
+          typeof o.id === "string" &&
+          o.id.length > 0 &&
+          o.id.length <= 128 &&
+          o.id !== "cancel" &&
+          typeof o.label === "string" &&
+          o.label.length > 0 &&
+          o.label.length <= 2048,
+      ) &&
+      p.options.length >= 2 &&
+      p.options.length <= 6 &&
+      int(p.cursor) &&
+      p.cursor >= 0 &&
+      p.cursor < p.options.length)
   );
 }

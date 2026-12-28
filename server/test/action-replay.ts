@@ -283,7 +283,7 @@ export function checkActions(game: Game) {
         throw Error(`Stuck after ${action.type}`);
       compareProgress(raw, c);
       if (
-        !Bun.deepEquals(next?.page.glyphs, client.speech?.page.glyphs) ||
+        !Bun.deepEquals(next?.page.text, client.speech?.page.text) ||
         !Bun.deepEquals(next?.prompt, client.speech?.prompt) ||
         !Bun.deepEquals(original.list?.rows, client.conversation.list?.rows)
       )

@@ -1,12 +1,14 @@
 import { filmStart } from "@dqix/rom/film";
 import { latin1 } from "@dqix/rom/rom";
-import type { Dialogue } from "@dqix/wire/dialogue";
+import { GLYPH, MESSAGE } from "@dqix/wire/commands";
+import type { Dialogue } from "@dqix/wire/facts";
 import type { MovieStart } from "@dqix/wire/movies";
 import type { Scene } from "@dqix/wire/picture";
 import type { Shown } from "@dqix/wire/stream";
 import type { PartyVitals } from "@dqix/wire/vitals";
 import type { Console } from "./console.ts";
 import { FieldModels } from "./ghost.ts";
+import { fieldSpeech, flatSpeech } from "./speech-surface.ts";
 import { heroSlot, readVitals } from "./vitals.ts";
 
 /** Where the game keeps the numbers of the overlays loaded now: a byte for each place, above 0x3f for none. */
@@ -96,6 +98,7 @@ function sceneOf(
   vitals: PartyVitals | null,
   movie: MovieStart | null,
   dialogue?: Dialogue,
+  caption?: Dialogue,
 ): Scene {
   const { memory, view, game } = console;
   const window = openMessage(view);
@@ -104,7 +107,7 @@ function sceneOf(
   // A fresh connection inside dialogue has never seen the party panel.
   const hidden = vitals ? null : readVitals(console, true);
   const english = view.getUint32(game.gInput.value + 28, true) === 1;
-  const glyphs = !dialogue && english && dialogueGlyphs(view, window);
+  const glyphs = !dialogue && !caption && english && dialogueGlyphs(view, window);
   const mapHero = heroSlot(view);
   const map = view.getUint32(ZONE + 8, true);
   const menu = game.field_root() !== 0;
@@ -118,9 +121,11 @@ function sceneOf(
     ...(glyphs && { dialogueGlyphs: glyphs }),
     ...(window &&
       !dialogue &&
+      !caption &&
       !vitals?.battle &&
       !hidden?.battle && { nativeTyping: view.getUint32(window + 0x9a0, true) === 5 }),
     ...(dialogue && { dialogue }),
+    ...(caption && { caption }),
     map: map ? textAt(memory, map + 5, 7) : "",
     place: view.getUint16(ZONE, true),
   };
@@ -149,30 +154,57 @@ function textAt(memory: Uint8Array, at: number, most: number): string {
   return latin1(end < 0 ? bytes : bytes.subarray(0, end));
 }
 
+function nativeLetters(raw: Uint32Array) {
+  for (let i = 0; i < raw.length; ) {
+    const h = raw[i] ?? 0;
+    if (h === GLYPH || h === MESSAGE) return true;
+    i += 1 + (h >>> 8);
+  }
+  return false;
+}
+
 /** What the encoder compares with what a client has. `frame` counts the game's frames. */
 export function shownBy(
   game: Console,
   frame: number,
   fields = new FieldModels(),
-  dialogue?: Dialogue,
+  // Only a published picture has a conversation. Raw reference captures
+  // include all banks, even materials no active draw currently selects.
+  conversation?: { dialogue: Dialogue | undefined; caption?: Dialogue | undefined },
 ): Shown {
+  const { dialogue, caption } = conversation ?? {};
   const { memory, view } = game;
   const at = view.getUint32(game.game.gDrawn.value, true);
   const field = fields.get(game);
   const movie = movieOf(game, frame);
-  const scene = sceneOf(game, field.vitals, movie, dialogue);
+  const raw = new Uint32Array(memory.buffer, at + 4, view.getUint32(at, true));
+  const display = dialogue ?? caption;
+  const fieldPage = display?.layer === "world" ? fieldSpeech(raw, display) : undefined;
+  const flat = conversation
+    ? flatSpeech(game, display?.layer === "world" ? fieldPage?.dialogue : display, frame)
+    : { covers: [], dialogue: undefined };
+  const visible = fieldPage?.body ?? caption?.waiting;
+  const notice = caption && flat.dialogue;
+  const scene = sceneOf(
+    game,
+    field.vitals,
+    movie,
+    dialogue && flat.dialogue,
+    !notice || visible ? notice : { ...notice, page: { ...notice.page, text: "" } },
+  );
   const hero = field.hero;
   if (hero) scene.hero = [hero.begin, hero.end];
   return {
     frame,
     ...(game.fieldMenu && (!game.fieldMenu.returning || game.fieldMenu.route) && { hold: true }),
     video: game.video,
+    covers: flat.covers,
     guests: game.guests,
-    bindings: game.textures.bindings(),
+    bindings: game.textures.bindings(!!conversation && (!!fieldPage || !nativeLetters(raw))),
     origins: game.origins.ranges,
     memory,
-    drawing: new Uint32Array(memory.buffer, at + 4, view.getUint32(at, true)),
-    drawingNumber: view.getUint32(game.game.gDrawnCount.value, true),
+    drawing: fieldPage?.drawing ?? raw,
+    drawingNumber: view.getUint32(game.game.gDrawnCount.value, true) + (fieldPage ? 0x100000000 : 0),
     scene,
     movie,
   };

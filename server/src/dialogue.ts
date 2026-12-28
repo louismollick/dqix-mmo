@@ -1,10 +1,22 @@
 import { kerning, readFont } from "@dqix/rom/glyph";
-import { BREAK, type Dialogue, type Page, type Prompt, SILENT, SPACE } from "@dqix/wire/dialogue";
+import { member, strings } from "@dqix/rom/strings";
+import type { Dialogue, Page, Prompt } from "@dqix/wire/facts";
 import type { ActionReply, MenuAnswer } from "@dqix/wire/messages";
 import type { Console, Input, Program } from "./console.ts";
 import { readList } from "./lists.ts";
 import { readVitals } from "./vitals.ts";
 
+const SPACE = -1,
+  BREAK = -2,
+  SILENT = -3;
+function text(c: Console, codes: number[]) {
+  return codes
+    .map((g) => (g === SPACE ? " " : g === BREAK ? "\n" : g === SILENT ? "\t" : c.models.program.letters[g]))
+    .join("");
+}
+function pageOf(c: Console, revision: string, codes: number[], speaker: number[], end: Page["end"]): Page {
+  return { revision, text: text(c, codes), ...(speaker.length && { speaker: text(c, speaker) }), end };
+}
 const fonts = new WeakMap<Program, ReturnType<typeof metrics>>();
 function metrics({ rom }: Program) {
   const table = rom.file("data/pack_lv5/fi_me.bin");
@@ -28,9 +40,7 @@ function following(c: Console, w: number, revision: (page: number) => string, sp
   fonts.set(program, font);
   const { glyphs, ids, kern } = font;
   // Only reuse the nameplate if the next page repeats it verbatim.
-  const prefix = speaker.length
-    ? `//${speaker.map((id) => (id === SPACE ? " " : c.models.program.letters[id])).join("")}// `
-    : "";
+  const prefix = speaker.length ? `//${text(c, speaker)}// ` : "";
   const pages: Page[] = [];
   while (at + 2 < end && view.getUint16(at, true) === 0xff0d) {
     at += 2;
@@ -65,7 +75,7 @@ function following(c: Console, w: number, revision: (page: number) => string, sp
         if (!tokens.some((t) => t >= 0)) return pages;
         const stop = ending(code);
         if (!stop || stop === "timer") return pages;
-        pages.push({ revision: revision(c.messagePage + pages.length + 1), glyphs: tokens, end: stop });
+        pages.push(pageOf(c, revision(c.messagePage + pages.length + 1), tokens, speaker, stop));
         break;
       }
       if (memory[at] === 32) {
@@ -140,6 +150,8 @@ function list(c: Console, w: number, at: number, script: boolean): Prompt | unde
     return;
   const quest = v.getUint32(w + 0x98c, true) === 1;
   const options = [];
+  const end = half(0x230);
+  if (end > 128) return;
   for (let i = 0; i < count; i++) {
     const id = script
       ? i === count - 1
@@ -152,17 +164,24 @@ function list(c: Console, w: number, at: number, script: boolean): Prompt | unde
         : i
           ? "no"
           : "yes";
-    options.push({ id });
+    const codes: number[] = [];
+    let j = half(0x220 + 2 * i);
+    for (;;) {
+      if (j >= end) return;
+      const code = half(0x120 + 2 * j++);
+      if (code === 0xff01) break;
+      if (code === 0xff19) codes.push(SPACE);
+      else if (code < 128) codes.push(m[w + 0x9cf + 28 * code] ?? 0);
+      else return;
+    }
+    if (!codes.length) return;
+    options.push({ id, label: text(c, codes) });
   }
   return {
     options,
     cancel: true,
     cursor: word(0x8c),
     wrap: !!m[at + 0xad],
-    x: half(0xb4),
-    y: half(0xb6),
-    width: half(0xb8),
-    step: word(0xd8),
   };
 }
 
@@ -178,22 +197,28 @@ function service(c: Console): Prompt | undefined {
   if (cursor > 1 || canvas < 0x02000000 || canvas > 0x023fff00 || m[canvas + 8] !== 2) return;
   const layout = v.getUint32(canvas + 4, true);
   if (layout < 0x02000000 || layout > 0x023fff00) return;
+  const language = v.getUint32(host + 28, true);
+  const label = strings(member(c.models.program.rom, "data/bin/strstd.gp2", [4, 3, 0, 2, 1], language));
   return {
-    options: [{ id: "yes" }, { id: "no" }],
+    options: [
+      { id: "yes", label: label(27) },
+      { id: "no", label: label(28) },
+    ],
     cancel: !!v.getUint32(host + 52, true),
     cursor,
     wrap: true,
     service: true,
-    x: v.getUint8(layout + 0x38),
-    y: v.getUint8(layout + 0x39),
-    width: v.getUint8(layout + 0x3a),
-    step: 16,
   };
 }
 
 // The conversion can span multiple ticks. Only publish a complete run.
 // Timers and other cues split the reveal, even inside a single page.
-function read(c: Console, frame: number, revision: (page: number) => string): Dialogue | undefined {
+function read(
+  c: Console,
+  frame: number,
+  revision: (page: number) => string,
+  presentation = false,
+): Dialogue | undefined {
   const { view: v } = c;
   const w = v.getUint32(0x0210781c, true);
   if (w < 0x02000000 || w + 0x1e30 > 0x02400000) return;
@@ -206,8 +231,7 @@ function read(c: Console, frame: number, revision: (page: number) => string): Di
     !word(0x998) ||
     rect < 0x02000000 ||
     rect + 12 > 0x02400000 ||
-    v.getUint32(rect + 8, true) !== 2 ||
-    byte(0x19d1) ||
+    (!presentation && (v.getUint32(rect + 8, true) !== 2 || byte(0x19d1))) ||
     !byte(0x19b1) ||
     byte(0x19dc) !== 1 ||
     byte(0x19b4) ||
@@ -245,7 +269,7 @@ function read(c: Console, frame: number, revision: (page: number) => string): Di
         speaker.pop();
         speaker.shift();
       }
-      const page: Page = { revision: revision(c.messagePage), glyphs, end: stop };
+      const page = pageOf(c, revision(c.messagePage), glyphs, speaker, stop);
       if (stop === "close" && byte(0x19be)) page.end = "script";
       const fieldList = v.getUint32(c.game.gInput.value + 44, true);
       const prompt =
@@ -316,6 +340,7 @@ function browserMenu(c: Console) {
  * every input and acknowledge only after the solo or group transaction. */
 export class Conversation {
   private current: Dialogue | undefined;
+  private lastPage: Dialogue | undefined;
   private active: ReturnType<typeof readList>;
   private scope = crypto.randomUUID();
   private console: Console | undefined;
@@ -331,16 +356,50 @@ export class Conversation {
 
   show(c: Console, frame: number) {
     if (c !== this.console || !!c.receiveParty !== this.visiting) {
-      this.current = undefined;
+      this.current = this.lastPage = undefined;
       this.scope = crypto.randomUUID();
       this.console = c;
       this.visiting = !!c.receiveParty;
     }
     const speech = this.speech(c, frame);
+    if (speech) this.lastPage = speech;
     const previous = this.active;
     this.active = speech?.prompt || browserMenu(c) ? undefined : readList(c, this.scope);
     if (previous && !this.active) this.scope = crypto.randomUUID();
     return speech;
+  }
+  // An embedded window keeps its own input. Never intercept a press
+  // for a question the publisher could not separate from its owner.
+  nativeWindow() {
+    this.current = this.lastPage = undefined;
+  }
+  // The dialogue task withdraws input before clearing its picture. Between
+  // pages the old line can remain for one frame while the next is composed.
+  caption(c: Console, frame: number): Dialogue | undefined {
+    const v = c.view,
+      w = v.getUint32(0x0210781c, true);
+    if (w < 0x02000000 || w + 0x1e30 > 0x02400000) return;
+    const word = (i: number) => v.getUint32(w + i, true);
+    const loading = word(0x9a0) === 5;
+    const closing = word(0x9a0) === 0 && v.getUint8(w + 0x19d1);
+    if (!(loading && word(0x78) <= word(0x88)) && !closing) {
+      this.lastPage = undefined;
+      return;
+    }
+    const last = this.lastPage;
+    if (!word(0x998)) this.lastPage = undefined;
+    const source = last ?? read(c, frame, (n) => String(n), true);
+    if (!source || (source.layer === "background" && !word(0x998))) return;
+    return {
+      page: source.page,
+      layer: source.layer,
+      waiting: !!closing,
+      frame: source.frame,
+      position: 0,
+      limit: source.limit,
+      ahead: [],
+      muted: true,
+    };
   }
   private speech(c: Console, frame: number) {
     const w = c.view.getUint32(0x0210781c, true);

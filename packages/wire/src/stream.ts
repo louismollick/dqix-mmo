@@ -31,6 +31,7 @@ import {
 import { Reader, Writer } from "./bytes.ts";
 import { MODEL_CONFIG, validateDrawing } from "./commands.ts";
 import type { Hold } from "./facts.ts";
+import { validDialogue } from "./facts.ts";
 import type { Ghost } from "./ghost.ts";
 import { type Drawing, ModelResources } from "./model/drawing.ts";
 import type { MovieCue, MovieStart } from "./movies.ts";
@@ -87,6 +88,9 @@ type Extras = {
  * reader can rely on a clean page. Tests can omit tracking to compare all bytes. */
 export type VideoWrites = { pages: Uint8Array; repainted?: Set<number>; reader?: symbol };
 
+/** Regions of a native drawing replaced by local surfaces, in bytes. */
+export type Cover = { at: number; size: number; objects?: true };
+
 /** What the game shows now. The memory is the game's own, whole. */
 export type Shown = {
   walk?: Walk | undefined;
@@ -100,6 +104,7 @@ export type Shown = {
   guests?: readonly Ghost[];
   memory: Uint8Array;
   video?: VideoWrites;
+  covers?: Cover[];
   /** The 3D commands, and a number that changes with every new 3D picture. */
   drawing: Uint32Array;
   drawingNumber: number;
@@ -162,6 +167,7 @@ export class Encoder {
   #video: VideoWrites | undefined;
   #origins?: Origin[];
   #retry: number[] = [];
+  #covered = "";
   #held = false;
 
   constructor(
@@ -237,7 +243,10 @@ export class Encoder {
     let missed = false;
     // A restore, another reader or a failed upload
     // invalidates this shortcut. Compare against our own baseline in full.
-    const tracked = video && video === this.#video && video.reader === this.#reader;
+    const covers = shown.covers ?? [];
+    const key = covers.map((c) => [c.at, c.size]).join();
+    const tracked = key === this.#covered && video && video === this.#video && video.reader === this.#reader;
+    this.#covered = key;
     const dirty = tracked ? video.repainted : undefined;
     const origins = shown.origins ?? [];
     const repaint = this.#retry;
@@ -251,7 +260,11 @@ export class Encoder {
         const candidates = dirty ?? new Set<number>();
         if (!dirty) markRepainted(candidates, this.#origins, current);
         for (const at of candidates)
-          if (paintAt(this.#origins, at) !== paintAt(current, at)) repaint.push(at);
+          if (
+            !covers.some((c) => at >= c.at && at < c.at + c.size) &&
+            paintAt(this.#origins, at) !== paintAt(current, at)
+          )
+            repaint.push(at);
         repaint.sort((a, b) => a - b);
       }
       this.#origins = current;
@@ -266,7 +279,21 @@ export class Encoder {
         while (page < stop && video.pages[page] === 0) page++;
         if (page === stop) return;
       }
-      const now = new Uint32Array(memory.buffer, memory.byteOffset + address, size / 4);
+      const raw = new Uint32Array(memory.buffer, memory.byteOffset + address, size / 4);
+      let now = raw;
+      for (const c of covers) {
+        if (c.at < address || c.at >= address + size) continue;
+        if (now === raw) now = raw.slice();
+        const from = (c.at - address) / 4,
+          end = from + c.size / 4;
+        if (c.objects) {
+          // Keep the affine coefficients in the unused fourth halves.
+          for (let i = from; i < end; i += 2) {
+            now[i] = 512;
+            now[i + 1] = (now[i + 1] ?? 0) & 0xffff0000;
+          }
+        } else now.fill(0, from, end);
+      }
       const sent = this.#sent[region] as Uint32Array;
       const write = (from: number, end: number) => {
         const start = out.length;
@@ -582,7 +609,17 @@ export class Decoder {
     if ("sound" in extras || (extras.movie && ("frame" in extras.movie || "subtitle" in extras.movie)))
       throw Error("Unexpected legacy media");
     if (extras.pieces) this.#pieces = extras.pieces;
-    if (extras.scene) this.#scene = extras.scene;
+    if (extras.scene) {
+      if (extras.scene.dialogue !== undefined && !validDialogue(extras.scene.dialogue))
+        throw Error("Invalid dialogue");
+      const caption = extras.scene.caption;
+      if (
+        caption !== undefined &&
+        (!validDialogue(caption) || caption.prompt || caption.ahead.length || extras.scene.dialogue)
+      )
+        throw Error("Invalid caption");
+      this.#scene = extras.scene;
+    }
     if (extras.movie !== undefined) this.#movie = extras.movie;
     if (this.#scene.hero) {
       const [begin, end] = this.#scene.hero;

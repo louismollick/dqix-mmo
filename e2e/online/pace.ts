@@ -119,7 +119,7 @@ export function decision(c: Console) {
     d = reader.show(c, 0),
     list = battlePrompt(c) ? undefined : reader.list;
   return {
-    page: d?.page.glyphs,
+    page: d?.page.text,
     end: d?.page.end,
     waiting: d?.waiting,
     options: d?.prompt,

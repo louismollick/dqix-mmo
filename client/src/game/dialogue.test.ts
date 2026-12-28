@@ -1,14 +1,14 @@
 import { expect, test } from "bun:test";
 import { Driver } from "@dqix/sound/driver";
 import type { SoundMessage } from "@dqix/sound/messages";
-import { BREAK, type Dialogue, SILENT, SPACE } from "@dqix/wire/dialogue";
+import { type Dialogue, validDialogue } from "@dqix/wire/facts";
 import { FRAME_MS, type MenuAnswer } from "@dqix/wire/messages";
 import { DialoguePlayer, HeldButtons } from "./dialogue.ts";
 import { touchPad } from "./touch.ts";
 
 const first: Dialogue = {
-  page: { revision: "one", glyphs: [0, 0, SPACE, 0, BREAK, 0], end: "next" },
-  ahead: [{ revision: "two", glyphs: [0, 0], end: "close" }],
+  page: { revision: "one", text: "AA A\nA", end: "next" },
+  ahead: [{ revision: "two", text: "AA", end: "close" }],
   muted: false,
   layer: "background",
   frame: 5,
@@ -73,7 +73,7 @@ test("finish never reveals across a native hold, jingle or timer", () => {
   const { player, tap, actions } = setup();
   const d: Dialogue = {
     ...first,
-    page: { revision: "hold", glyphs: [0, SILENT, 0], end: "timer" },
+    page: { revision: "hold", text: "A\tA", end: "timer" },
     ahead: [],
     limit: 1,
   };
@@ -98,25 +98,24 @@ test("a local prompt uses its default, wrap and cancel policy, and a second tap 
       waiting: true,
       page: { ...first.page, end: "choice" },
       prompt: {
-        x: 150,
-        y: 50,
-        width: 80,
-        step: 16,
         cursor: 1,
         wrap: true,
         cancel: false,
-        options: [{ id: "left" }, { id: "right" }],
+        options: [
+          { id: "left", label: "AA" },
+          { id: "right", label: "AA" },
+        ],
       },
     },
     6,
     0,
   );
   player.tick(0);
-  expect(player.speech?.cursor).toEqual({ x: 146, y: 72, to: 72 });
+  expect(player.speech?.cursor).toEqual({ x: 214, y: 94, to: 94 });
   tap(128);
-  expect(player.speech?.cursor?.to).toBe(56);
+  expect(player.speech?.cursor?.to).toBe(78);
   tap(2);
-  const point = { x: 170, y: 80 };
+  const point = { x: 230, y: 100 };
   tap(0, point);
   expect(actions).toHaveLength(0);
   tap(0, point);
@@ -131,15 +130,14 @@ test("the left shoulder confirms a service choice once while the reply is pendin
       waiting: true,
       page: { ...first.page, end: "script" },
       prompt: {
-        x: 150,
-        y: 50,
-        width: 80,
-        step: 16,
         cursor: 0,
         wrap: true,
         cancel: true,
         service: true,
-        options: [{ id: "yes" }, { id: "no" }],
+        options: [
+          { id: "yes", label: "AA" },
+          { id: "no", label: "AA" },
+        ],
       },
     },
     6,
@@ -161,15 +159,14 @@ test("a direction and a button in one poll answer the pot and cancel at church",
         waiting: true,
         page: { ...first.page, end: service ? "script" : "choice" },
         prompt: {
-          x: 150,
-          y: 50,
-          width: 80,
-          step: 16,
           cursor: 0,
           wrap: true,
           cancel: true,
           ...(service && { service: true }),
-          options: [{ id: "yes" }, { id: "no" }],
+          options: [
+            { id: "yes", label: "AA" },
+            { id: "no", label: "AA" },
+          ],
         },
       },
       6,
@@ -178,7 +175,7 @@ test("a direction and a button in one poll answer the pot and cancel at church",
     tap(128 | 1);
     if (service) {
       expect(actions).toHaveLength(0);
-      expect(player.speech?.cursor?.to).toBe(72);
+      expect(player.speech?.cursor?.to).toBe(94);
       tap(64 | 2);
     }
     expect(actions).toMatchObject([{ type: "choose", option: service ? "cancel" : "no" }]);
@@ -194,14 +191,10 @@ test("held dialogue choices wrap once, stop at the edge and leave service prompt
         waiting: true,
         page: { ...first.page, end: service ? "script" : "choice" },
         prompt: {
-          x: 150,
-          y: 50,
-          width: 80,
-          step: 16,
           cursor: 0,
           wrap: true,
           cancel: true,
-          options: Array.from({ length: service ? 2 : 5 }, (_, i) => ({ id: String(i) })),
+          options: Array.from({ length: service ? 2 : 5 }, (_, i) => ({ id: String(i), label: "AA" })),
           ...(service && { service: true }),
         },
       },
@@ -212,7 +205,7 @@ test("held dialogue choices wrap once, stop at the edge and leave service prompt
     const rows: { tick: number; row: number }[] = [];
     for (let tick = 0; tick < 100; tick++) {
       player.tick((tick + 0.5) * FRAME_MS, 64);
-      const row = ((player.speech?.cursor?.to ?? 0) - 56) / 16;
+      const row = ((player.speech?.cursor?.to ?? 0) - (service ? 78 : 30)) / 16;
       if (row !== rows.at(-1)?.row) rows.push({ tick, row });
     }
     expect(rows).toEqual(
@@ -336,26 +329,77 @@ test("battle text accepts a fresh press immediately after native dialogue", () =
 test("consecutive prompts use the new default even without an intervening empty frame", () => {
   const { player, tap, actions } = setup();
   const prompt = {
-    x: 150,
-    y: 50,
-    width: 80,
-    step: 16,
     cursor: 0,
     wrap: true,
     cancel: true,
-    options: [{ id: "yes" }, { id: "no" }],
+    options: [
+      { id: "yes", label: "AA" },
+      { id: "no", label: "AA" },
+    ],
   };
   const page = { ...first.page, end: "choice" as const };
   player.show({ ...first, page, waiting: true, prompt }, 6, 0);
   tap(128);
-  expect(player.speech?.cursor?.to).toBe(72);
+  expect(player.speech?.cursor?.to).toBe(94);
   tap();
   const answer = actions.shift();
   if (!answer) throw Error("Missing first answer");
   player.reply({ type: "actionReply", id: answer.id });
   player.show({ ...first, page: { ...page, revision: "next" }, waiting: true, prompt }, 7, 40);
   player.tick(40);
-  expect(player.speech?.cursor?.to).toBe(56);
+  expect(player.speech?.cursor?.to).toBe(78);
   tap();
   expect(actions).toMatchObject([{ type: "choose", option: "yes" }]);
+});
+
+test("a reconnect during the speaker lead-in waits for the remaining ticks", () => {
+  const { player } = setup();
+  const offer = { ...first, position: -5, page: { ...first.page, speaker: "AAA" } };
+  expect(validDialogue(offer)).toBeTrue();
+  player.show(offer, first.frame + 4, 0);
+  player.tick(FRAME_MS);
+  expect(player.speech?.letters).toHaveLength(0);
+  player.tick(2.5 * FRAME_MS);
+  expect(player.speech?.letters).toHaveLength(1);
+});
+
+test("questions measure the longest localized option and reject a tap outside the last row", () => {
+  const { player, actions, tap } = setup();
+  const offer = {
+    ...first,
+    page: { ...first.page, end: "choice" as const },
+    waiting: true,
+    prompt: {
+      cursor: 0,
+      cancel: false,
+      wrap: false,
+      options: [
+        { id: "first", label: "A" },
+        { id: "second", label: "AAAAA" },
+      ],
+    },
+  };
+  expect(validDialogue(offer)).toBeTrue();
+  expect(validDialogue({ ...offer, prompt: { ...offer.prompt, cursor: 2 } })).toBeFalse();
+  expect(
+    validDialogue({
+      ...offer,
+      prompt: { ...offer.prompt, options: [...offer.prompt.options, { id: "cancel", label: "A" }] },
+    }),
+  ).toBeFalse();
+  player.show(offer, 6, 0);
+  player.tick(0);
+  expect(player.speech?.cursor?.x).toBe(198);
+  for (const point of [
+    { x: 197, y: 94 },
+    { x: 198, y: 110 },
+    { x: 254, y: 94 },
+  ]) {
+    tap(0, point);
+    tap(0, point);
+  }
+  expect(actions).toHaveLength(0);
+  tap(0, { x: 198, y: 109 });
+  tap(0, { x: 198, y: 109 });
+  expect(actions).toMatchObject([{ type: "choose", option: "second" }]);
 });

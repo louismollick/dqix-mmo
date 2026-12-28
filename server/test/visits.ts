@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { BattlePrompt, BattleRequest } from "@dqix/wire/battle";
-import type { Dialogue } from "@dqix/wire/dialogue";
+import type { Dialogue } from "@dqix/wire/facts";
 import type { MenuRequest, MenuState } from "@dqix/wire/menu";
 import { FRAME_MS, type MenuAnswer } from "@dqix/wire/messages";
 import { MenuStream } from "../../client/src/game/menu-stream.ts";

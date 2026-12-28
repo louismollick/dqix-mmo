@@ -1,5 +1,5 @@
 import { firstEndingAfter, UnclassifiedArt } from "@dqix/wire/art";
-import { Writer } from "@dqix/wire/bytes";
+import { Reader, Writer } from "@dqix/wire/bytes";
 import { PALETTES } from "@dqix/wire/ghost";
 import { type Binding, DISPLAY, select } from "@dqix/wire/textures";
 import type { Console } from "./console.ts";
@@ -71,7 +71,19 @@ export class TextureSets {
 
   /** Material selectors stay local to the drawing. Only the server sees
    * the physical banks, including when a map load shuffles their order. */
-  bindings() {
+  #plain: Binding[] | undefined;
+  bindings(omitSpeech = false) {
+    const all = this.all();
+    if (!omitSpeech) return all;
+    const file = this.c.models.program.rom.paths.get("data/pack_lv5/fi_me.bin");
+    this.#plain ??= all.filter((set) => {
+      if (set.size !== 128 || set.start < 0x10000 || set.start >= 0x14000) return true;
+      const from = new Reader(Buffer.from(set.name, "base64"));
+      return from.number() !== 257 || from.number() !== file || from.number() !== 0 || !from.number();
+    });
+    return this.#plain;
+  }
+  private all() {
     const { view, memory } = this.c;
     const images = view.getUint32(0x04000240, true);
     const palettes = view.getUint32(0x04000244, true) & 0xffffff;
@@ -93,6 +105,7 @@ export class TextureSets {
       add(bank, PALETTES + i * 0x4000, 0x4000);
     });
     if ((display & 3) === 2) add((display >> 2) * 0x20000, DISPLAY, 256 * 192 * 2);
+    this.#plain = undefined;
     this.#bindings = bindings;
     return bindings;
   }

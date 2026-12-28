@@ -45,36 +45,6 @@ test("a scrolling glyph clips its top while the next message stays at full heigh
   expect([...p.palettes.slice(0, 2)]).toEqual([18, 34]);
 });
 
-const box = (x: number, y: number, width: number) => [
-  WINDOW,
-  x * pixel,
-  y * pixel,
-  width * pixel,
-  40 * pixel,
-  ...new Uint32Array(18),
-];
-const glyph = (x: number, y: number) => [GLYPH, x, y, 0, 0x10000, 0x120, 0x7fff, 31, y];
-
-test("local dialogue keeps only the choices when both windows precede the message text", () => {
-  const commands = scene(...box(2, 116, 252), ...box(210, 72, 44), ...glyph(222, 80), ...glyph(14, 126));
-  expect(new Geometry().run(commands, true).count).toBe(3);
-});
-
-test("local dialogue replaces the message but keeps choices in a lower window", () => {
-  const commands = scene(
-    ...box(212, 146, 42),
-    ...glyph(224, 154),
-    ...glyph(224, 170),
-    ...box(2, 116, 252),
-    ...glyph(14, 126),
-  );
-  const geometry = new Geometry();
-  expect(geometry.run(commands).count).toBe(5);
-  const local = geometry.run(commands, true);
-  expect(local.count).toBe(4);
-  expect([...local.textures.slice(0, 4)]).toEqual([0x20030000, 0x6c902000, 0x6c902000, 0x20030000]);
-});
-
 test("a sprite carries its palette units, tint and dimensions", () => {
   const p = draw(SPRITE, 0x100, 0x80, 0x42810021, 0x10002, 7, 45, 0x4321);
   expect(p.textures[0]).toBe(0x29100020);

@@ -11,6 +11,7 @@ import { ART, Artwork } from "./artwork.ts";
 import { ROWS } from "./fonts.ts";
 import { type Fonts, type Letter, placeStamp, WINDOW } from "./letters.ts";
 import type { Chip, Memory } from "./memory.ts";
+import type { SpeechCanvas } from "./speech-flat.ts";
 
 export const WIDTH = 256;
 export const HEIGHT = 192;
@@ -177,6 +178,12 @@ function brighten(c: number, by: number, up: boolean): number {
 /** Draws one 2D chip's pictures from memory. Keep one for each chip. */
 export class FlatChip {
   readonly picture = new FlatPicture();
+  private local: SpeechCanvas | undefined;
+  set speech(value: SpeechCanvas | undefined) {
+    if (value === this.local) return;
+    this.local = value;
+    this.backgrounds[2].key = this.backgrounds[3].key = this.sprites.key = "";
+  }
   private readonly backgrounds = [newLayer(), newLayer(), newLayer(), newLayer()] as const;
   /** On the field map, BG0 is the terrain before sprites and the paper behind it. */
   readonly mapLayer = this.backgrounds[0].pixels;
@@ -403,7 +410,10 @@ export class FlatChip {
     map: number,
     ext: number,
   ) {
-    const { backgrounds, half } = this.chip;
+    const { half } = this.chip;
+    const local = index >= 2 && this.local?.background;
+    const backgrounds = local || this.chip.backgrounds;
+    if (local && index === 2) local.bytes.set(this.chip.backgrounds.bytes.subarray(0, 21 * 32));
     const { bytes, words, halves, size } = backgrounds;
     const many = (setup & 0x80) !== 0;
     const colours = ext >= 0 ? this.memory.banks.halves : this.memory.palettes.halves;
@@ -550,15 +560,22 @@ export class FlatChip {
     sprites.marks.fill(0);
     this.spriteMarks.fill(0);
     this.spriteWindow.fill(0);
+    if (this.local)
+      for (const obj of this.local.sprites) this.drawSprite(0, control, extended, obj.list, obj.sheet);
     for (let i = 0; i < 128; i++) this.drawSprite(half + i * 8, control, extended);
     this.printed?.place(chip.sprites, sprites.marks, WIDTH, HEIGHT);
     return true;
   }
 
   /** One sprite, given where it is in the list. Sprites earlier in the list win from later ones. */
-  private drawSprite(at: number, control: number, extended: number) {
+  private drawSprite(
+    at: number,
+    control: number,
+    extended: number,
+    list: Uint16Array = this.memory.spriteLists.halves,
+    sheet = this.chip.sprites,
+  ) {
     const { memory, chip, spriteMarks, spriteWindow } = this;
-    const list = memory.spriteLists.halves;
     const [a, b, c] = [list[at >> 1] ?? 0, list[(at >> 1) + 1] ?? 0, list[(at >> 1) + 2] ?? 0];
     const isTurned = (a & 0x100) !== 0;
     const shape = a >> 14;
@@ -604,7 +621,7 @@ export class FlatChip {
       [start, stride] = [number * (32 << ((control >> 20) & 3)), width * (many ? 8 : 4)];
     } else [start, stride] = [number * 32, 1024];
 
-    const { bytes, halves } = chip.sprites;
+    const { bytes, halves } = sheet;
     const isOwnPalette = many && extended !== -2;
     const colours = isOwnPalette ? memory.banks.halves : memory.palettes.halves;
     const palette = isOwnPalette
@@ -633,7 +650,7 @@ export class FlatChip {
         for (let u = 0; u < width; u += 8) {
           const y = ((top + v + (boxH - height) / 2 + 64) % 256) - 64;
           this.printed.tile(
-            chip.sprites,
+            sheet,
             start + (v >> 3) * stride + (u >> 3) * 32,
             left + u + (boxW - width) / 2,
             y,
@@ -671,10 +688,10 @@ export class FlatChip {
         else {
           this.sprites.pixels[o] = colour;
           const offset = start + (v >> 3) * stride + (u >> 3) * 32;
-          const writer = upright && chip.sprites.tiles.get(offset)?.[(v & 7) * 8 + (u & 7)];
+          const writer = upright && sheet.tiles.get(offset)?.[(v & 7) * 8 + (u & 7)];
           this.sprites.marks[o] = writer
             ? placeStamp(writer, x - (u & 7), y - (v & 7))
-            : upright && chip.sprites.art.has(offset)
+            : upright && sheet.art.has(offset)
               ? ART | offset
               : 0;
           spriteMarks[o] = marks;
