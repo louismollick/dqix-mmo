@@ -1,4 +1,5 @@
 import type { SoundMessage } from "@dqix/sound/messages";
+import type { Look } from "./appearance.ts";
 import {
   lineupRows,
   type Member,
@@ -54,6 +55,55 @@ export type MenuFact = {
 } & ({ revision: null } | { revision: string; open: boolean; language: number; changes: MenuChanges });
 
 export type Hold = { hold: true; frame: number; input: number; sound: SoundMessage[] };
+
+// An actor ID persists through a slot change. A new summon gets a new ID.
+export type BattleActor = {
+  id: number;
+  slot: number;
+  group: number;
+  name: string;
+  hp: number;
+  mp: number;
+  maxHp: number;
+  maxMp: number;
+  model: number;
+  look?: Look;
+  owner?: number;
+};
+// Sequence numbers distinguish repeated hits and lines within an encounter.
+// Publish post-hit vitals when the result becomes visible, even on a redirect.
+export type BattleFact = { tick: number; seq: number } & (
+  | { kind: "begin"; place: number; seed: number; actors: BattleActor[] }
+  | { kind: "act"; action: number; item: number; actors: number[]; targets: number[] }
+  | { kind: "motion"; actor: number; entry: number; file: number }
+  | {
+      kind: "hit";
+      source: number;
+      intended: number;
+      target: number;
+      flags: number;
+      effect: number;
+      amount: number;
+      hp: number;
+      mp: number;
+      maxHp: number;
+      maxMp: number;
+      status: number;
+      state: number;
+    }
+  | { kind: "message"; key: number; text: string }
+  | { kind: "clear" }
+  | { kind: "summon"; actor: BattleActor }
+  | { kind: "withdraw"; id: number }
+  | {
+      kind: "award";
+      recipient: number;
+      reward: "xp" | "gold" | "level" | "skill" | "item";
+      amount: number;
+      item?: number;
+    }
+  | { kind: "end"; outcome: "victory" | "defeat" | "escaped" | "script" }
+);
 
 const int = Number.isSafeInteger;
 const bool = (v: unknown) => typeof v === "boolean";
