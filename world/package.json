@@ -9,6 +9,8 @@
     "@dqix/rom": "workspace:*"
   },
   "scripts": {
+    "rules": "bun tools/rules.ts",
+    "battle:check": "bun run rules && DQIX_BATTLE_TRIAL=\"${DQIX_BATTLE_TRIAL:-$HOME/.local/share/dqix-mmo-next/fixtures/battle}\" bun test ./test/battle",
     "typecheck": "tsc -p ."
   }
 }

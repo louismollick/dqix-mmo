@@ -1,0 +1,58 @@
+import { B } from "./arena.ts";
+
+// Follow the action lists in execution order. Pool indices, including the
+// message pool's allocation order, are not the order of effects on screen.
+export function actions(mem: Buffer, base = B, address = base) {
+  const byte = (p: number) => mem.readUInt8(p);
+  const short = (p: number) => mem.readUInt16LE(p);
+  const word = (p: number) => mem.readUInt32LE(p);
+  function chain(at: number, next: number) {
+    const list: number[] = [];
+    for (let link = word(at); link; link = word(base + link - address + next)) {
+      const index = link - address;
+      if (index < 0x20 || index >= 0x8e98 || list.length >= 360) throw Error("Invalid battle link");
+      list.push(base + index);
+    }
+    return list;
+  }
+  function results(at: number) {
+    return chain(at, 32).map((r) => ({
+      flags: word(r),
+      effect: word(r + 4),
+      amount: mem.readInt16LE(r + 12),
+      hp: short(r + 14),
+      mp: short(r + 16),
+      maxHp: short(r + 18),
+      maxMp: short(r + 20),
+      status: word(r + 24),
+      state: word(r + 28),
+      messages: chain(r + 8, 4).map(short),
+    }));
+  }
+  return Array.from({ length: word(base + 0x8e24) }, (_, i) => {
+    const at = base + 0x821c + 40 * i;
+    const actors = chain(at + 16, 48).map((p) => ({
+      id: short(p + 32),
+      drained: mem.readInt16LE(p + 28),
+      results: results(p + 16),
+      extra: results(p + 20),
+    }));
+    const targets = chain(at + 20, 32).map((p) => ({
+      id: short(p + 14),
+      results: results(p),
+      extra: results(p + 4),
+      counter: results(p + 8),
+    }));
+    if (actors.length !== byte(at + 8) || targets.length !== byte(at + 9))
+      throw Error("Incomplete battle action");
+    return {
+      action: short(at),
+      item: mem.readInt16LE(at + 6),
+      flags: byte(at + 11),
+      actors,
+      targets,
+      messages: Array.from({ length: 7 }, (_, i) => short(at + 24 + 2 * i)),
+    };
+  });
+}
+export type BattleAction = ReturnType<typeof actions>[number];

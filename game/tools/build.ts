@@ -36,7 +36,6 @@ const CHECKED = process.argv.includes("--checked");
 /** Debug: readable stacks, and every function exported. */
 const DEBUG = process.argv.includes("--debug");
 const OUT = join(GAME, CHECKED ? "build/checked" : "build");
-const OBJ = join(OUT, "obj");
 
 /** Where the original program lives in memory: from the instruction memory to the end of the shared area. */
 export const DS_BASE = 0x01000000;
@@ -118,7 +117,11 @@ function run(cmd: string, args: string[], input = ""): Promise<{ ok: boolean; ou
 }
 
 /** Compiles every source whose text, flags or headers changed; returns the objects by source. */
-async function compile(): Promise<Map<string, string>> {
+export async function compile(
+  sources = filesUnder("src", /\.(cpp|c)$/).concat(filesUnder("host", /\.(cpp|c)$/)),
+  output = OUT,
+): Promise<Map<string, string>> {
+  const OBJ = join(output, "obj");
   mkdirSync(OBJ, { recursive: true });
   const text = (f: string) => readFileSync(join(GAME, f), "utf8");
   const common = hash(
@@ -128,7 +131,7 @@ async function compile(): Promise<Map<string, string>> {
     text("host/compat.h"),
     ...filesUnder("include", /\.h$/).map(text),
   );
-  const sources = filesUnder("src", /\.(cpp|c)$/).concat(filesUnder("host", /\.(cpp|c)$/));
+
   const objects = new Map<string, string>();
   const todo: [string, string][] = [];
   for (const s of sources) {
@@ -163,8 +166,10 @@ async function compile(): Promise<Map<string, string>> {
   const jobs = Number(process.env.JOBS) || cpus().length;
   await Promise.all(Array.from({ length: jobs }, worker));
   if (failed.length) {
-    writeFileSync(join(OUT, "failed.txt"), failed.sort().join("\n\n"));
-    console.log(`${failed.length} files don't compile: ${relative(process.cwd(), join(OUT, "failed.txt"))}`);
+    writeFileSync(join(output, "failed.txt"), failed.sort().join("\n\n"));
+    console.log(
+      `${failed.length} files don't compile: ${relative(process.cwd(), join(output, "failed.txt"))}`,
+    );
     if (!process.argv.includes("--keep-going")) process.exit(1);
   }
   return objects;
@@ -173,7 +178,7 @@ async function compile(): Promise<Map<string, string>> {
 type Defined = { sig: Sig; source: string };
 
 /** Everything the objects define and use, and where their declarations disagree. */
-function link(objects: Map<string, string>, config: ModuleConfig[]) {
+export function prepareObjects(objects: Map<string, string>, config: ModuleConfig[], output = OUT) {
   const funcs = new Map<string, Defined>();
   const dataDefs = new Set<string>();
   const used = new Map<string, { sig: Sig; source: string; isCalled: boolean; isPointedAt: boolean }[]>();
@@ -244,24 +249,29 @@ function link(objects: Map<string, string>, config: ModuleConfig[]) {
   }
   if (wrong.length)
     throw new Error(`calls that miss a value, 0 here but not in the original:\n${wrong.sort().join("\n")}`);
-  mkdirSync(join(OUT, "renamed"), { recursive: true });
+  mkdirSync(join(output, "renamed"), { recursive: true });
   for (const source of new Set([...renames.keys(), ...retypes.keys()])) {
     const from = objects.get(source) ?? "";
     const names = renames.get(source) ?? new Map<string, string>();
     const types = retypes.get(source) ?? new Map<string, Sig>();
-    const to = join(OUT, "renamed", `${hash(from, ...[...names, ...types].flat())}.o`);
+    const to = join(output, "renamed", `${hash(from, ...[...names, ...types].flat())}.o`);
     if (!existsSync(to)) writeFileSync(to, changeImports(readFileSync(from), names, types));
     objects.set(source, to);
   }
-  const asm = join(OUT, "adapters.s");
+  const asm = join(output, "adapters.s");
   writeFileSync(asm, [...adapters.values()].join("\n"));
   const assembled = spawnSync(
     join(LLVM, "clang"),
-    ["--target=wasm32", "-c", asm, "-o", join(OUT, "adapters.o")],
+    ["--target=wasm32", "-c", asm, "-o", join(output, "adapters.o")],
     { encoding: "utf8" },
   );
   if (assembled.status !== 0) throw new Error(assembled.stderr.slice(0, 3000));
 
+  return { funcs, dataDefs, usedData, compiled, missing, inits, adapters };
+}
+
+function link(objects: Map<string, string>, config: ModuleConfig[]) {
+  const { funcs, dataDefs, usedData, compiled, missing, inits, adapters } = prepareObjects(objects, config);
   // Data at its original address; and the functions the original's tables point at.
   const symbols = new Map<string, number>();
   const modules = new Map(config.map((m) => [m.name, m]));
