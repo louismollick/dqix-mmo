@@ -89,6 +89,12 @@ export function bindMaterials(
           if (!image && shared) continue;
           if (!image) throw Error("Missing outfit texture");
           d.setUint8(q + 3, 1);
+          // A shared image can be smaller or larger than the material's
+          // authored dimensions. Nitro updates both texture scales on bind.
+          const width = d.getUint16(m + 32, true);
+          const height = d.getUint16(m + 34, true);
+          if (width) d.setInt32(m + 36, Math.round(((image.size & 65535) * 4096) / width), true);
+          if (height) d.setInt32(m + 40, Math.round(((image.size >>> 16) * 4096) / height), true);
           d.setUint32(
             m + 20,
             (image.params + (imageBase >> 3)) | (d.getUint32(m + 20, true) & 0xc00f0000),
