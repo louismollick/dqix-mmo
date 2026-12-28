@@ -7,11 +7,14 @@ import { Hero, slotSize } from "../../src/hero.ts";
 import { readItems } from "../../src/items.ts";
 import { buyOnline, onlineMenu, onlineStock, restock } from "../../src/shop.ts";
 import { observe } from "./instrument.ts";
+import { menuTrace } from "./menu-script.ts";
 import { party, probe, ready } from "./reference.ts";
 
 const directory = process.env.DQIX_CARTRIDGE;
 assert(directory);
-const source = probe(/^QueueMenuScriptEntry_|^OpenDQVCScreen_|^CloseDQVCScreen_/);
+const source = probe(
+  /^StartScriptEntry_|^ResumeScript_|^CallScriptNative_|^QueueMenuScriptEntry_|^OpenDQVCScreen_|^CloseDQVCScreen_/,
+);
 const p = source.p,
   items = readItems(p.rom, p.modules);
 const catalog = [...items.values()].filter((i) => i.category === 8 && i.id > 0);
@@ -46,7 +49,9 @@ function visit(save: Uint8Array, boot: number, previous?: ReturnType<typeof onli
     opened = 0,
     paid = 0,
     closed = 0;
-  observe(g.observer, (i, _a, b, _d, kind) => {
+  const trace = menuTrace(c, p.rom.file("data/menu/auction.stb"), true);
+  observe(g.observer, (i, a, b, n, kind) => {
+    if (kind === -2 || kind === -3) trace.step(source.names[i] ?? "", a, b, n, kind);
     if (kind !== -2) return;
     const name = source.names[i];
     if (name?.startsWith("OpenDQVCScreen_")) opened = now();
@@ -105,13 +110,16 @@ function visit(save: Uint8Array, boot: number, previous?: ReturnType<typeof onli
   assert(actual);
   const diff = actual.findIndex((byte, i) => expected[i] !== byte && i > slotSize + 135);
   assert.equal(Buffer.compare(actual, expected), 0, `card differs at ${(diff - slotSize).toString(16)}`);
-  return { card: expected, menu, tick, entries };
+  assert(trace.counts.commands > 0);
+  return { card: expected, menu, tick, entries, counts: trace.counts };
 }
 const first = visit(input, friday - 29000);
 const second = visit(first.card, friday + 1000, first.menu);
 assert(second.menu.until > first.menu.until);
 console.log({
   visits: 2,
+  commands: first.counts.commands + second.counts.commands,
+  waits: first.counts.waits + second.counts.waits,
   ticks: first.tick + second.tick,
   entries: first.entries.length + second.entries.length,
 });
