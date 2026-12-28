@@ -18,9 +18,15 @@ export type Battle = {
   result: BattleResult | null;
 };
 
-export function increment(records: Uint8Array, offset: number, size: number, cap = 2 ** (8 * size) - 1) {
+export function increment(
+  records: Uint8Array,
+  offset: number,
+  size: number,
+  amount = 1,
+  cap = 2 ** (8 * size) - 1,
+) {
   const bytes = Buffer.from(records.buffer, records.byteOffset, records.length);
-  bytes.writeUIntLE(Math.min(cap, bytes.readUIntLE(offset, size) + 1), offset, size);
+  bytes.writeUIntLE(Math.min(cap, bytes.readUIntLE(offset, size) + amount), offset, size);
 }
 
 export function start(
@@ -182,6 +188,7 @@ function run(b: Battle, z: ReturnType<typeof arena>, flee: boolean): Battle {
     return {
       ...m,
       held: required(round.actors[i]).held,
+      remainingSkillPoints: z.mem.readUInt16LE(member(i) + 0x564),
       seed: m.job ? Array.from(z.mem.subarray(at, at + 12)) : m.seed,
     };
   });

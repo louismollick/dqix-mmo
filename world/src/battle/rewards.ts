@@ -10,10 +10,16 @@ import type { Round } from "./record.ts";
 import type { Rules } from "./tables.ts";
 import { required } from "./types.ts";
 
+// The reward phase truncates the scaled total before sharing it between members.
+function total(base: number, multiplier: number) {
+  return Math.trunc(Math.fround(Math.fround(base) * multiplier));
+}
+
 // CalculateExperienceShare_ov023_021f4098 rounds after each single-precision operation.
-export function experience(rules: Rules, b: Battle) {
+export function experience(rules: Rules, b: Battle, base = b.round.experience) {
   const f = Math.fround;
-  const xp = f(b.round.experience * f(1 + f((b.party.wallets.length - 1) / 10)));
+  const scaled = total(base, b.round.experienceMultiplier);
+  const xp = f(scaled * f(1 + f((b.party.wallets.length - 1) / 10)));
   const adjustment = rules.adjustment(Math.trunc(xp));
   const weights = b.party.members.map((m, i) => (m.npc ? 0 : (m.level + adjustment) * required(b.alive[i])));
   const sum = weights.reduce((a, b) => a + b, 0) || 1;
@@ -139,6 +145,11 @@ export function settle(rules: Rules, b: Battle, heroes: readonly Hero[], run: Qu
       };
   const { drops } = treasure;
   const awards = experience(rules, b);
+  // Metal XP is a separate share for the records on each console, never a second level gain.
+  const metal =
+    victory && b.round.metalExperience && b.encounter.boss?.kind !== "legacy"
+      ? experience(rules, b, b.round.metalExperience)
+      : null;
   const participants = heroes.map((source, seat) => {
     const hero = Hero.read(source.seal()),
       events: Reward[] = [];
@@ -171,7 +182,12 @@ export function settle(rules: Rules, b: Battle, heroes: readonly Hero[], run: Qu
         hero.flags.set(3);
         hero.returnMap = 0x6d;
       }
-      increment(records, 8, 3, 99999);
+      if (metal) {
+        const share = required(metal[seat]);
+        increment(records, 0x48, 4, share);
+        increment(records, 0x8c, 3, share);
+      }
+      increment(records, 8, 3, 1, 99999);
       increment(records, 0x7a, 2);
       for (const d of b.round.defeated) {
         const event = bestiary(hero, d, drops);
@@ -184,6 +200,7 @@ export function settle(rules: Rules, b: Battle, heroes: readonly Hero[], run: Qu
         member = hero.party(partyIndex);
       const a = required(b.round.actors[i]);
       member.tactic = m.tactic;
+      member.remainingSkillPoints = m.remainingSkillPoints;
       member.seedBonuses.set(m.seed, m.job * 12);
       // Manuals grant skills while held. The original copies the refreshed
       // skills back even if this member did not use a command.
@@ -218,7 +235,7 @@ export function settle(rules: Rules, b: Battle, heroes: readonly Hero[], run: Qu
       } else events.push(...giveItem(hero, item, 1));
     }
     if (victory) {
-      hero.gold = Math.min(9999999, hero.gold + b.round.gold);
+      hero.gold = Math.min(9999999, hero.gold + total(b.round.gold, b.round.goldMultiplier));
       if (!seat && b.round.stealQuest && b.round.stolenItem)
         events.push(...giveItem(hero, required(rules.hero.items.get(b.round.stolenItem)), 1));
       const eligible = b.alive.some((n, i) => (heroes.length === 1 || i === seat) && 2 * n >= b.round.turns);

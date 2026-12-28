@@ -83,6 +83,7 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
       coup: coups.readUInt16LE(0x2183658 - combat.base + job * 2),
       joint: coups.readUInt16LE(0x218342a - combat.base + job * 2),
       xp: required(m.xp[job]),
+      remainingSkillPoints: m.remainingSkillPoints,
       id,
       job,
       level,
