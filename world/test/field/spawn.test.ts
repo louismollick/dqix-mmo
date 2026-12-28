@@ -100,8 +100,8 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
           ...Array.from({ length: byte(at + 2) }, (_, i) => byte(w(w(at + 12) + 4 * i))),
         ]);
         if (!list.length) continue;
-        for (const [sample, yaw] of [0, 6434, 12868, 19302, 3200, 17500, 18699, 9876].entries()) {
-          const leader = { ...n.point, yaw, x: n.point.x + 1000, z: n.point.z - 600 };
+        for (const [sample, yaw] of [0, 6434, 12868, 19302, 3200, 17500, 18699, 9876, 9810, 1600].entries()) {
+          const leader = { ...n.point, yaw, x: n.point.x + 1000, z: n.point.z - (sample >= 8 ? 24576 : 600) };
           const night = yaw > 10000;
           g._ZN9GameState11SetDayTimerEf(state, night ? 0 : cycle.day);
           set(hero + 68, leader.x);
