@@ -13,7 +13,15 @@ import { readEncounters } from "./encounters.ts";
 import { approachLadder, type Companion, companion, walkCompanion } from "./follow.ts";
 import { type GatherClock, gather, gathering, tickSpots } from "./gather.ts";
 import { idle, person } from "./idle.ts";
-import { beginClimb, type ClimbDirection, type Climbing, ladder, ladderClips, stepClimb } from "./ladder.ts";
+import {
+  beginClimb,
+  type ClimbDirection,
+  type Climbing,
+  ladder,
+  ladderClips,
+  resumeClimb,
+  stepClimb,
+} from "./ladder.ts";
 import { type Container, collect, containers, type LootRandom, looted, treasure } from "./loot.ts";
 import { type Arrival, contains, mapList, type Place, reduce, zone } from "./map.ts";
 import { type Monster, readSpecies } from "./monsters.ts";
@@ -68,7 +76,7 @@ type Pending =
   | Focus
   | { kind: "battle"; slot: number }
   | { kind: "contact"; slot: number; bias: 0 | 1 | 2; zone: number }
-  | { kind: "travel"; arrival: Arrival; ladder?: { group: number; ratio: number } }
+  | { kind: "travel"; arrival: Arrival }
   | { kind: "door"; targets: number[] };
 export type Trip = {
   tick: number;
@@ -90,7 +98,7 @@ export type Trip = {
   field: FieldRandom;
   clock: GatherClock;
 };
-type Start = Pick<Arrival, "point" | "yaw" | "entry">;
+type Start = Pick<Arrival, "point" | "yaw" | "entry" | "ladder">;
 
 // A map change starts another room. Restoring a trip must skip this entirely:
 // the rolls, the minute pass in progress and every footprint are already saved.
@@ -104,6 +112,7 @@ export function arrive(
   const { point, yaw } = start ?? room.layout.start;
   const leader = { ...point, yaw: reduce(yaw), target: reduce(yaw), speed: 0, moving: false };
   const { tick, random, field, clock } = state;
+  const active = start?.ladder ? resumeClimb(room.layout, leader, start.ladder) : null;
   return {
     tick,
     random,
@@ -113,7 +122,7 @@ export function arrive(
     leader,
     companions: Array.from(hero.order.slice(1), () => companion(leader)),
     doors: { opened: [], pushes: 0 },
-    ladder: { pushes: 0, active: null },
+    ladder: { pushes: 0, active },
     loot: containers(data.treasure, room.name, random),
     people: townspeople(hero, data, room, random),
     broken: [],

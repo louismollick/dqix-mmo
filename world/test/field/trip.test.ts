@@ -221,7 +221,19 @@ test.skipIf(!directory || !process.env.DQIX_ROM)(
         }
         expect(copy).toEqual(trip);
         if (exit.destination) {
-          expect(trip.pending?.kind === "travel" && trip.pending.arrival).toEqual(exit.destination);
+          if (trip.pending?.kind !== "travel") throw Error("Missing ladder travel");
+          const { ladder, ...destination } = trip.pending.arrival;
+          expect(destination).toEqual(exit.destination);
+          expect(ladder).toEqual({
+            group: exit.flags & 4 ? exit.option : 9999,
+            ratio: exit.flags & 4 ? exit.facing : 0,
+          });
+          const dest = area(data, destination.map);
+          const next = arrive(hero, data, dest, trip, trip.pending.arrival);
+          const continuation = dest.layout.features.some(
+            (f) => f.data.type === "ladder" && f.data.group === ladder?.group,
+          );
+          expect(next.ladder.active?.step.phase ?? null).toBe(continuation ? "climb" : null);
           const held = JSON.stringify(trip);
           expect(walk(hero, trip, room, geom, [], { yaw })).toEqual([]);
           expect(JSON.stringify(trip)).toBe(held);

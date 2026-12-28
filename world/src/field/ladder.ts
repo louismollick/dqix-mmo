@@ -4,7 +4,7 @@ import { latin1, type Rom, view } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
 import { type Pose, STEP, signed } from "@dqix/rom/walk";
 import { commands } from "./archive.ts";
-import { contains, reduce, rotate, type Zone } from "./map.ts";
+import { contains, type Feature, reduce, rotate, type Zone } from "./map.ts";
 
 const unit = (yaw: number) => {
   const d = rotate({ x: 0, y: 0, z: Q }, yaw);
@@ -30,24 +30,47 @@ export function ladder(zone: Zone, leader: Pose, input: number | null, state: { 
       continue;
     }
     state.pushes = 0;
-    const id = f.data.entry;
-    const other = zone.features.findLast((t) => t.data.type === "ladder" && t.data.group === id);
-    if (!other) return;
-    const low = top ? other : f,
-      high = top ? f : other;
-    let yaw = low.facing - 12867;
-    if (yaw < 0) yaw += 25735;
-    return {
-      top,
-      facing: f.facing,
-      bottom: low.center,
-      upper: { ...high.center, y: high.center.y - Q },
-      down: { ...add(low.center, { x: -dir.x >> 2, y: 0, z: -dir.z >> 2 }), yaw },
-      up: { ...add(high.center, dir), yaw: high.facing },
-      low: zone.features.indexOf(low),
-      high: zone.features.indexOf(high),
-    };
+    return pair(zone, f, false);
   }
+}
+
+function pair(zone: Zone, f: Feature, resume: boolean) {
+  if (f.data.type !== "ladder") return;
+  const top = !!(f.data.flags & 1),
+    dir = unit(f.facing);
+  const id = f.data.entry;
+  const other = zone.features.findLast((t) => t.data.type === "ladder" && t.data.group === id);
+  if (!other) return;
+  const low = top ? other : f,
+    high = top ? f : other;
+  let yaw = low.facing - 12867;
+  if (yaw < 0) yaw += 25735;
+  return {
+    top,
+    facing: f.facing,
+    bottom: low.center,
+    upper: { ...high.center, y: high.center.y - Q },
+    down: { ...(resume ? low.center : add(low.center, { x: -dir.x >> 2, y: 0, z: -dir.z >> 2 })), yaw },
+    up: { ...add(high.center, dir), yaw: high.facing },
+    low: zone.features.indexOf(low),
+    high: zone.features.indexOf(high),
+  };
+}
+
+// Zone entry preserves the requested horizontal coordinates until the next
+// climb update. Its bottom landing is centered, with no approach offset.
+export function resumeClimb(
+  zone: Zone,
+  leader: Pose,
+  entry: { group: number; ratio: number },
+): Climbing | null {
+  if (entry.group < 0 || entry.group === 9999) return null;
+  const f = zone.features.findLast((t) => t.data.type === "ladder" && t.data.group === entry.group);
+  const route = f && pair(zone, f, true);
+  if (!route) return null;
+  leader.y = route.bottom.y + mul(route.upper.y - route.bottom.y, entry.ratio);
+  leader.yaw = leader.target = reduce(route.facing);
+  return { route, step: { phase: "climb" } };
 }
 
 export type Ladder = NonNullable<ReturnType<typeof ladder>>;
@@ -189,8 +212,10 @@ export function stepClimb(
     if (exit?.type !== "ladder" || !exit.destination) throw Error("Missing ladder destination");
     return {
       kind: "travel",
-      arrival: exit.destination,
-      ladder: { group: exit.flags & 4 ? exit.option : 9999, ratio: exit.flags & 4 ? exit.facing : 0 },
+      arrival: {
+        ...exit.destination,
+        ladder: { group: exit.flags & 4 ? exit.option : 9999, ratio: exit.flags & 4 ? exit.facing : 0 },
+      },
     } as const;
   }
   if (step.phase === "walk") {

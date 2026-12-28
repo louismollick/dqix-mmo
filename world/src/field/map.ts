@@ -91,7 +91,7 @@ function arrival(list: Maps, row: Command, i: number) {
     companions,
   };
 }
-export type Arrival = NonNullable<ReturnType<typeof arrival>>;
+export type Arrival = NonNullable<ReturnType<typeof arrival>> & { ladder?: { group: number; ratio: number } };
 export type Exit = Bounds & { kind: number; destination: Arrival; option: number };
 
 function details(list: Maps, kind: number, r: Command) {

@@ -11,10 +11,11 @@ import {
   ladder,
   ladderClips,
   mount,
+  resumeClimb,
   stepClimb,
   walkOff,
 } from "../../src/field/ladder.ts";
-import { contains, type Exit, type Feature, mapList, rotate, zone } from "../../src/field/map.ts";
+import { contains, type Exit, type Feature, mapList, reduce, rotate, zone } from "../../src/field/map.ts";
 import { furniture } from "../../src/field/prompts.ts";
 import { program, ready, state } from "../kit/reference.ts";
 
@@ -135,6 +136,8 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
       _ZN8Object3D17AdvanceAnimationsEv(leader: number): void;
       MoveGameObjectTowardStepTarget_02033e38(leader: number): void;
       ResetLadderAction_02038508(action: number): void;
+      GetZoneEntry_0200fd0c(state: number): number;
+      func_020399b0(object: number, id: number, point: number, facing: number): void;
       TryStartLadderClimb_ov017_021975e4(resources: number): void;
       UpdateDoorInteraction_ov017_02197a64(resources: number): void;
       IsInsideZoneFeature_02094b9c(feature: number, position: number): number;
@@ -157,6 +160,19 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
     const clips = ladderClips(p.rom, p.modules),
       ms = g._ZNK9GameState21GetEffectiveDeltaTimeEv(state),
       ticks = g._ZNK9GameState12GetTickCountEv(state);
+    const arrivals = [...list.authored.keys()].flatMap((name) =>
+      zone(p.rom, list, name).features.flatMap(({ data }) =>
+        data.type === "ladder" && data.destination
+          ? [
+              {
+                ...data.destination,
+                group: data.flags & 4 ? data.option : 9999,
+                ratio: data.flags & 4 ? data.facing : 0,
+              },
+            ]
+          : [],
+      ),
+    );
     for (const path of paths) {
       const map = path.slice(9, -5),
         bytes = archive(p.rom, path)
@@ -357,6 +373,57 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
             }
           }
         }
+      }
+      // Some exits name a group absent from the destination. Compare
+      // placement on arrival as well as forced resumes at real ladders.
+      for (const to of arrivals) {
+        if (list.maps.get(to.map) !== map) continue;
+        const entry = g.GetZoneEntry_0200fd0c(state);
+        const pose = { ...to.point, yaw: reduce(to.yaw), target: reduce(to.yaw), speed: 0, moving: false };
+        words(point, 3).set(xyz(to.point));
+        c.view.setInt16(entry + 0x6a, to.ratio, true);
+        c.view.setInt16(entry + 0x6c, to.group, true);
+        g.ResetLadderAction_02038508(leader + 0x26c);
+        g.func_020399b0(leader, to.map, point, to.yaw);
+        const active = resumeClimb(z, pose, to);
+        expect([...xyz(pose), pose.yaw, pose.target, active ? 2 : 0], map).toEqual([
+          ...words(leader + 68, 3),
+          w(leader + 84),
+          h(leader + 0xae),
+          c.view.getUint8(leader + 0x26d),
+        ]);
+        g.ResetLadderAction_02038508(leader + 0x26c);
+        c.view.setInt16(entry + 0x6c, -1, true);
+      }
+      for (const f of z.features) {
+        if (f.data.type !== "ladder") continue;
+        const entry = g.GetZoneEntry_0200fd0c(state),
+          action = leader + 0x26c;
+        for (const ratio of [0, 1, 1234, 2048, 4095, 4096]) {
+          const pose = {
+            ...add(f.center, { x: 307, y: 29, z: 201 }),
+            yaw: 0,
+            target: 0,
+            speed: 0,
+            moving: false,
+          };
+          words(point, 3).set(xyz(pose));
+          c.view.setInt16(entry + 0x6a, ratio, true);
+          c.view.setInt16(entry + 0x6c, f.data.group, true);
+          g.func_020399b0(leader, 0, point, 0);
+          const active = resumeClimb(z, pose, { group: f.data.group, ratio });
+          if (!active) throw Error("No resumed ladder");
+          const l = active.route;
+          expect([...xyz(pose), pose.yaw, pose.target, 2, ...xyz(l.down), ...xyz(l.up)]).toEqual([
+            ...words(leader + 68, 3),
+            w(leader + 84),
+            h(leader + 0xae),
+            c.view.getUint8(action + 1),
+            ...words(action + 48, 6),
+          ]);
+          g.ResetLadderAction_02038508(action);
+        }
+        c.view.setInt16(entry + 0x6c, -1, true);
       }
       for (const f of z.features) {
         if (f.kind !== 5 && f.kind !== 8) continue;
