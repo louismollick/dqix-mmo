@@ -6,8 +6,9 @@ import { PALETTES } from "@dqix/wire/ghost";
 import { MODEL } from "@dqix/wire/model";
 import type { ModelDraw } from "@dqix/wire/model/drawing";
 import type { DisplayGhost } from "@dqix/wire/stream";
+import type { Memory } from "../render/memory.ts";
 import { Appearances, type Rig } from "./appearance.ts";
-import { daylight, FieldMap, mapDirectory } from "./field-map.ts";
+import { daylight, FieldMap, mapDirectory, placeNames } from "./field-map.ts";
 import { fieldSprite } from "./field-sprite.ts";
 
 function turn(yaw: number) {
@@ -77,37 +78,76 @@ const unit = { x: Q, y: Q, z: Q };
 
 export class FieldView {
   readonly #places;
+  readonly #names;
   readonly #weapons;
   readonly #looks;
   readonly #sprites = new Map<string, ReturnType<typeof fieldSprite>>();
   readonly #rigs = new Map<string, Rig>();
   #map?: FieldMap;
   #name = "";
-  constructor(private rom: Rom) {
+  constructor(
+    private rom: Rom,
+    language = 1,
+  ) {
+    this.#names = placeNames(rom, language);
     this.#places = mapDirectory(rom);
     this.#weapons = view(rom.file("data/bin/wpnpos.bin"));
     this.#looks = new Appearances(rom, true);
   }
-  render(field: Field): DisplayGhost & { roots: Map<string, number>; hero: [number, number] } {
+  render(
+    field: Field,
+    memory?: Memory,
+    previous?: Field,
+  ): DisplayGhost & { roots: Map<string, number>; hero: [number, number]; name: string } {
     const { actors, place, steering, tick } = field;
     const leader = actors.find((a) => a.id === field.leader);
     if (!leader) throw Error("Missing field leader");
     const zone = this.#places.get(place.id);
     if (!zone || zone.map !== place.map) throw Error("Unknown field location");
-    const name = place.map + daylight(place.time);
+    const { floor } = place;
+    const source = floor
+      ? `Z0${floor.environment}M01`
+      : this.rom.paths.has(`data/map/${zone.map}.amdj`)
+        ? zone.map
+        : zone.environment.slice(0, -2);
+    const name = source + daylight(place.time);
     if (!this.#map || this.#name !== name) {
-      this.#map = new FieldMap(this.rom, place.map, zone.environment, place.time);
+      this.#map = new FieldMap(this.rom, source, floor ? `${source}00` : zone.environment, place.time);
       this.#name = name;
       this.#rigs.clear();
       this.#sprites.clear();
     }
     const map = this.#map;
-    const { config, right, up, front } = camera(leader, steering, zone.orbit);
-    if (map.light?.primary) {
-      config[29] = map.light.primary.direction;
-      config[30] = map.light.secondary.direction | 0x40000000;
-      config[33] = map.light.primary.colour;
-      config[34] = map.light.secondary.colour | 0x40000000;
+    // The follow camera samples the leader before the step that moved
+    // the party. Never carry the previous view through a warp or a gap.
+    const last =
+      previous?.place.id === place.id && previous.tick + 1 === tick && previous.leader === leader.id
+        ? previous.actors.find((a) => a.id === leader.id)
+        : undefined;
+    const focus =
+      last && Math.hypot(last.x - leader.x, last.y - leader.y, last.z - leader.z) < Q ? last : leader;
+    const { config, right, up, front } = camera(focus, steering, zone.orbit);
+    const lighting = map.light?.at?.(place.time);
+    if (memory) {
+      memory.write(0x04000304, Uint8Array.of(2, 0x82));
+      memory.main.registers.words[0] = 0x10108;
+      memory.tables.halves[0x12] = 0x7fff;
+      memory.tables.words[8] = 0x100000 | (lighting?.background ?? map.light?.background ?? 0);
+      memory.tables.halves.fill(lighting?.edge ?? map.light?.edge ?? 0, 0, 8);
+      const fog = lighting?.fog;
+      memory.main.registers.halves[0x30] = 0x3039;
+      if (fog?.[1]) {
+        memory.main.registers.halves[0x30] |= 0x80 | ((fog[3] ?? 0) << 6) | ((fog[4] ?? 0) << 8);
+        memory.tables.words[10] = (fog[2] ?? 0) | ((fog[14] ?? 0) << 16);
+        memory.tables.halves[22] = fog[5] ?? 0;
+        memory.tables.words.set(fog.slice(6, 14), 12);
+      }
+    }
+    if (lighting) {
+      config[29] = lighting.primary.direction;
+      config[30] = lighting.secondary.direction | 0x40000000;
+      config[33] = lighting.primary.colour;
+      config[34] = lighting.secondary.colour | 0x40000000;
     }
     const words: number[] = [],
       models = new Map<number, ModelDraw>(),
@@ -172,6 +212,16 @@ export class FieldView {
           end: at + 2,
         },
       });
+    }
+    if (floor) {
+      for (const stair of floor.stairs) {
+        root(stair, stair.yaw);
+        draw(map.models.get(`${stair.group}/0`), 0, 8);
+      }
+      for (const tile of floor.cells) {
+        root({ x: (tile.index & 15) * 0x8000, y: 0, z: (tile.index >> 4) * 0x8000 }, tile.yaw);
+        draw(map.models.get(`${tile.group}/0`), 0, 8);
+      }
     }
     for (const prop of place.props) {
       const data = map.models.get(`${prop.group}/${prop.entry}`);
@@ -327,6 +377,13 @@ export class FieldView {
     if (image > PALETTES || palette > 0x20000) throw Error("Field texture memory exhausted");
     textures.sort((a, b) => a.start - b.start);
     words.push(0x150, 1);
-    return { drawing: Uint32Array.from(words), models, textures, roots, hero };
+    return {
+      drawing: Uint32Array.from(words),
+      models,
+      textures,
+      roots,
+      hero,
+      name: this.#names.get(place.id) ?? "",
+    };
   }
 }

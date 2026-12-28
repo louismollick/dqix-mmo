@@ -5,6 +5,7 @@ import { Decoder, Encoder } from "@dqix/wire/stream";
 import { Accounts, openDatabase } from "../src/accounts.ts";
 import { readCollection } from "../src/collection.ts";
 import { BUTTONS, loadProgram, type Program } from "../src/console.ts";
+import { readField } from "../src/field-view.ts";
 import { Game } from "../src/game.ts";
 import { shownBy } from "../src/picture.ts";
 import { SLOT, summarize } from "../src/save.ts";
@@ -283,13 +284,24 @@ postgame(
     expect(shownBy(game.console, game.frame).scene.place).toBe(40001);
     // One bit for each explored cell of the first floor.
     const explored = () => game.console.memory.slice(0x020f33d8 + 0x6fcc, 0x020f33d8 + 0x6fcc + 32);
-    const start = explored();
+    function checkFloor() {
+      const field = readField(game.console, game.frame, 0);
+      const floor = field?.place.floor;
+      if (!floor) throw Error("Missing generated floor");
+      const bits = new Uint8Array(32);
+      for (const i of floor.revealed) bits[i >> 3] = (bits[i >> 3] ?? 0) | (1 << (i & 7));
+      expect(bits).toEqual(explored());
+      expect(floor.cells.length).toBeGreaterThan(0);
+      expect(floor.cells.length).toBeLessThanOrEqual(floor.environment === 5 ? 54 : 20);
+      return bits;
+    }
+    const start = checkFloor();
     hold(90, down);
     hold(180, right);
     hold(80);
     hold(190, up);
     hold(120);
-    expect(explored()).not.toEqual(start);
+    expect(checkFloor()).not.toEqual(start);
     expect(game.console.game.party_ready(0)).toBe(1);
   },
   atRegularGrotto,

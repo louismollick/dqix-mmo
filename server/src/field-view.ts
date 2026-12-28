@@ -5,7 +5,8 @@ import type { Field, FieldActor, Placement } from "@dqix/wire/field";
 import { slots } from "@dqix/wire/menu";
 import { slots as indices, lookOf } from "./appearance.ts";
 import type { Console } from "./console.ts";
-import { heroSlot } from "./vitals.ts";
+import { nearestBy } from "./ghost.ts";
+import { heroSlot, readVitals } from "./vitals.ts";
 import { contactPieces } from "./walk.ts";
 
 const zone = 0x020fb3f0,
@@ -78,38 +79,72 @@ export function readField(c: Console, tick: number, accepted: number): Field | u
   }
   if (!actors.some((a) => a.id === leader)) return;
   const props: Placement[] = [];
-  if (b(zone + 0x23b8)) return;
-  for (let group = w(zone + 0x41c), count = 0; group; group = w(group + 84)) {
-    if (!valid(group, 88) || ++count > 256) return;
-    const start = w(group + 68),
-      n = w(group + 20);
-    if (n < 0 || n > 2048 || !valid(start, n * 112)) return;
-    for (let i = 0; i < n; i++) {
-      const e = start + 112 * i,
-        r = w(e + 36);
-      if (!valid(r, 8) || h(r) === 1 || h(e + 2) & 4) continue;
-      let parent = w(e + 40),
-        depth = 0;
-      while (parent) {
-        if (!valid(parent, 44) || ++depth > 32) return;
-        if (h(parent + 2) & 4) break;
-        parent = w(parent + 40);
-      }
-      if (parent) continue;
-      props.push({
-        group: w(group),
-        entry: h(e),
-        ...point(e + 8),
-        yaw: h(e + 6) + h(e + 56),
-        scale: point(e + 20),
-      });
+  let floor: Field["place"]["floor"];
+  const nearby = new Set<number>();
+  const cell = (pos: number) => Math.trunc((pos + 0x4000) / 0x8000);
+  const local = (p: number) => nearby.has(cell(w(p)) + 16 * cell(w(p + 8)));
+  if (b(zone + 0x23b8)) {
+    const level = id % 20,
+      environment = b(state + 0x63e9);
+    const tiles = w(zone + 0x420),
+      floorMap = zone + 0x25b4;
+    if (level < 1 || level > 16 || !valid(tiles, 256 * 72) || environment < 1 || environment > 5) return;
+    const mask = state + 0x6fcc + 32 * (level - 1);
+    floor = { level, environment, cells: [], revealed: [], stairs: [] };
+    // The local view includes walls around the leader. The minimap has a
+    // separate discovery bit per cell and must never infer it from that view.
+    const col = cell(w(hero + 68)),
+      row = cell(w(hero + 76)),
+      radius = environment === 5 ? 4 : 2;
+    for (let i = 0; i < 256; i++) {
+      const revealed = !!(b(mask + (i >> 3)) & (1 << (i & 7)));
+      if (revealed) floor.revealed.push(i);
+      if (Math.abs((i & 15) - col) > radius || i >> 4 < row - radius || i >> 4 > row + 1) continue;
+      nearby.add(i);
+      const tile = tiles + i * 72,
+        group = w(tile);
+      if (!valid(group, 72) || !valid(w(group + 68), 4) || h(w(group + 68) + 2) & 4) continue;
+      floor.cells.push({ index: i, group: w(group), yaw: w(tile + 56) });
     }
-  }
+    let g = w(zone + 0x41c);
+    for (let i = 0; i < 6 && valid(g, 88); i++, g = w(g + 84)) {
+      if (i < 4) continue;
+      const at = floorMap + (i === 4 ? 56 : 108);
+      if (!local(at) || !valid(w(g + 68), 4) || h(w(g + 68) + 2) & 4) continue;
+      floor.stairs.push({ ...point(at), up: i === 4, group: w(g), yaw: w(at + 12) });
+    }
+  } else
+    for (let group = w(zone + 0x41c), count = 0; group; group = w(group + 84)) {
+      if (!valid(group, 88) || ++count > 256) return;
+      const start = w(group + 68),
+        n = w(group + 20);
+      if (n < 0 || n > 2048 || !valid(start, n * 112)) return;
+      for (let i = 0; i < n; i++) {
+        const e = start + 112 * i,
+          r = w(e + 36);
+        if (!valid(r, 8) || h(r) === 1 || h(e + 2) & 4) continue;
+        let parent = w(e + 40),
+          depth = 0;
+        while (parent) {
+          if (!valid(parent, 44) || ++depth > 32) return;
+          if (h(parent + 2) & 4) break;
+          parent = w(parent + 40);
+        }
+        if (parent) continue;
+        props.push({
+          group: w(group),
+          entry: h(e),
+          ...point(e + 8),
+          yaw: h(e + 6) + h(e + 56),
+          scale: point(e + 20),
+        });
+      }
+    }
   const chests: Field["place"]["chests"] = [],
     blockers: Blocker[] = [];
   for (let i = 0; i < b(zone + 0x477); i++) {
     const p = w(zone + 0x47c) + 36 * i;
-    if (!valid(p, 36) || !b(p + 22)) continue;
+    if (!valid(p, 36) || !b(p + 22) || (floor && !local(p))) continue;
     const yaw = h(p + 12),
       closed = b(p + 22) === 1;
     chests.push({ id: i, ...point(p), yaw, lid: h(p + 14), blue: !!b(p + 23), closed });
@@ -126,7 +161,9 @@ export function readField(c: Console, tick: number, accepted: number): Field | u
     if (image ? !valid(image, 150) : !valid(model, 0xd5) || b(model + 0xd4) & 1) continue;
     const style = text(info + 4, 8);
     if (!style) continue;
-    const pos = point(image ? image + 4 : model + 68);
+    const at = image ? image + 4 : model + 68;
+    if (floor && !local(at)) continue;
+    const pos = point(at);
     actors.push({
       ...pos,
       id: `npc/${i}`,
@@ -148,7 +185,11 @@ export function readField(c: Console, tick: number, accepted: number): Field | u
   const kind = b(resources + 0x36b4),
     target = h(resources + 0x36b6);
   const anchor = kind === 0 ? `npc/${target}` : [9, 10, 13].includes(kind) ? `party/${target}` : leader;
-  const pieces = c.game.party_field_ready() ? contactPieces(c, map) : undefined;
+  let pieces = c.game.party_field_ready() ? contactPieces(c, map) : undefined;
+  if (floor && pieces) {
+    const stairs = floor.stairs.some((s) => s.up);
+    pieces = pieces.filter((p) => (p[8] === 256 ? stairs : p[8] !== undefined && nearby.has(p[8])));
+  }
   const pose = {
     ...point(hero + 68),
     yaw: w(hero + 84),
@@ -158,7 +199,7 @@ export function readField(c: Console, tick: number, accepted: number): Field | u
   };
   return {
     tick,
-    place: { id, map, time: view.getFloat32(state + 0x3cc, true), props, chests },
+    place: { id, map, time: view.getFloat32(state + 0x3cc, true), props, chests, ...(floor && { floor }) },
     actors,
     leader,
     steering: w(camera + 112),
@@ -166,4 +207,32 @@ export function readField(c: Console, tick: number, accepted: number): Field | u
       actors.some((a) => a.id === anchor) && { prompt: { kind, target: anchor } }),
     ...(pieces?.length && { contacts: { pieces, pose, blockers, accepted, step: c.fieldStep } }),
   };
+}
+
+// Only candidates already authorized for this room may be supplied. A
+// spectator receives the owner's public body, never their party or props.
+export function fieldGhosts(
+  viewer: Console,
+  field: Field,
+  others: Iterable<{ console: Console; hero: string }>,
+  previous: readonly string[] = [],
+) {
+  const origin = field.actors.find((a) => a.id === field.leader);
+  const ghosts: FieldActor[] = [];
+  const eligible = (c: Console) =>
+    c.memory[0x02109da4] === 1 && c.game.party_field_ready() && readVitals(c)?.battle === false;
+  if (!origin || !eligible(viewer)) return ghosts;
+  for (const { console: c, hero } of others) {
+    if (c === viewer || c.view.getUint16(zone, true) !== field.place.id || !eligible(c)) continue;
+    const remote = readField(c, field.tick, 0);
+    const actor = remote?.actors.find((a) => a.id === remote.leader);
+    if (actor?.body.kind === "hero")
+      ghosts.push({ ...actor, id: `ghost/${hero}`, body: { kind: "ghost", look: actor.body.look } });
+  }
+  return nearestBy(
+    ghosts,
+    previous,
+    (a) => a.id,
+    (a) => Math.hypot(a.x - origin.x, a.y - origin.y, a.z - origin.z),
+  );
 }

@@ -2,18 +2,15 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { ArtReader } from "@dqix/wire/art";
-import { BITS, COLOURS, formatOf, heightOf, PALETTES, widthOf } from "@dqix/wire/ghost";
 import { choices } from "@dqix/wire/messages";
 import { name } from "@dqix/wire/model/materials";
 import { Decoder, type DisplayGhost, Encoder } from "@dqix/wire/stream";
-import { textureBytes } from "@dqix/wire/textures";
 import { Appearances } from "../../client/src/game/appearance.ts";
 import { keyboard } from "../../client/src/game/creation-keyboard.ts";
 import { creationLook } from "../../client/src/game/creation-model.ts";
 import { CreationPage, grid } from "../../client/src/game/creation-page.ts";
 import { MenuLooks } from "../../client/src/game/menu-look.ts";
 import { portrait } from "../../client/src/game/portrait.ts";
-import { Geometry } from "../../client/src/render/geometry.ts";
 import { Memory } from "../../client/src/render/memory.ts";
 import { Console, loadProgram } from "../src/console.ts";
 import { Creation, fields } from "../src/creation.ts";
@@ -21,30 +18,13 @@ import { creationScreen } from "../src/creation-screen.ts";
 import { boot } from "../src/game.ts";
 import { mayOpen, openMenu, readMenu } from "../src/menu.ts";
 import { shownBy } from "../src/picture.ts";
+import { meshes } from "./drawn-meshes.ts";
 
 const { DQIX_ROM = "", DQIX_BASE_SAVE = "" } = process.env;
 function reference(c: Console) {
   const program = c.models.program;
   const art = new ArtReader(program.rom);
   return () => new Decoder(art).decode(new Encoder(program.art).encode(shownBy(c, 1), [], 0));
-}
-
-// Compare what the GPU receives. The two allocators choose different texture
-// addresses, so dereference them before comparing every mesh and material.
-function meshes(actor: DisplayGhost) {
-  return new Geometry()
-    .run(actor)
-    .meshes.filter((m) => m !== undefined)
-    .map(({ image, palette, ...draw }) => {
-      const f = formatOf(image);
-      const size = (widthOf(image) * heightOf(image) * (BITS[f] ?? 0)) / 8;
-      return {
-        ...draw,
-        image: image >>> 16,
-        pixels: textureBytes(actor.textures, (image & 65535) << 3, size),
-        inks: textureBytes(actor.textures, PALETTES + (palette << (f === 2 ? 3 : 4)), 2 * (COLOURS[f] ?? 0)),
-      };
-    });
 }
 
 test.skipIf(!DQIX_ROM)("the creator and confirmation arrows animate without changing the page", () => {

@@ -36,20 +36,35 @@ type VisibleGhost = Ghost & { hero: string };
 export const GHOST_LIMIT = 19;
 
 export function nearest(viewer: Uint32Array, ghosts: VisibleGhost[], previous: readonly string[] = []) {
+  return nearestBy(
+    ghosts,
+    previous,
+    (model) => model.hero,
+    (model) => {
+      // The first body matrix holds the feet, in signed world coordinates.
+      const delta = (i: number) => ((model.drawing[i] ?? 0) | 0) - ((viewer[i] ?? 0) | 0);
+      return Math.hypot(delta(48), delta(49), delta(50));
+    },
+  );
+}
+
+export function nearestBy<T>(
+  ghosts: T[],
+  previous: readonly string[],
+  key: (item: T) => string,
+  distance: (item: T) => number,
+) {
   if (ghosts.length <= GHOST_LIMIT) return ghosts;
-  // The first body matrix holds the feet, in signed world coordinates.
   const slots = new Map(previous.map((hero, slot) => [hero, slot]));
   const ranked = ghosts.map((model) => {
-    const delta = (i: number) => ((model.drawing[i] ?? 0) | 0) - ((viewer[i] ?? 0) | 0);
-    const slot = slots.get(model.hero);
-    const distance = Math.hypot(delta(48), delta(49), delta(50));
+    const slot = slots.get(key(model));
     // About one body width. Small reversals would otherwise swap whole models every frame.
-    return { model, slot, score: distance - (slot === undefined ? 0 : 6 * STEP) };
+    return { model, slot, score: distance(model) - (slot === undefined ? 0 : 6 * STEP) };
   });
   ranked.sort((a, b) => a.score - b.score);
   // Deltas and interpolation both use the slot. Replace only departing Heroes.
-  const result: VisibleGhost[] = [];
-  const arrivals: VisibleGhost[] = [];
+  const result: T[] = [];
+  const arrivals: T[] = [];
   for (const { model, slot } of ranked.slice(0, GHOST_LIMIT)) {
     if (slot === undefined) arrivals.push(model);
     else result[slot] = model;

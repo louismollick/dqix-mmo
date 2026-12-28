@@ -30,6 +30,13 @@ export type Field = {
     map: string;
     time: number;
     props: Placement[];
+    floor?: {
+      environment: number;
+      level: number;
+      cells: { index: number; group: number; yaw: number }[];
+      revealed: number[];
+      stairs: (Point & { up: boolean; group: number; yaw: number })[];
+    };
     chests: (Point & { id: number; yaw: number; lid: number; blue: boolean; closed: boolean })[];
   };
   actors: FieldActor[];

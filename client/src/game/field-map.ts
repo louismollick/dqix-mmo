@@ -24,12 +24,24 @@ function commands(
       return type === 2 ? d.getFloat32(args + 4 * i, true) : d.getInt32(args + 4 * i, true);
     };
     const text = (i: number) => {
+      if (arg(i) < 0 || pool + arg(i) >= bytes.length) return "";
       const start = pool + arg(i);
       return latin1(bytes.subarray(start, bytes.indexOf(0, start)));
     };
     visit(d.getUint16(at, true), arg, text);
     at = args + 4 * count;
   }
+}
+
+export function placeNames(rom: Rom, language: number) {
+  const index = [3, 2, 0, 4, 1][language - 1] ?? 3;
+  const file = unfold(rom.file("data/map/mapname.gp2"))[index]?.()[0];
+  const names = new Map<number, string>();
+  if (file)
+    commands(file, (op, arg, text) => {
+      if (op === 103) names.set(arg(0), text(1));
+    });
+  return names;
 }
 
 export function mapDirectory(rom: Rom) {
@@ -68,35 +80,57 @@ function lighting(rom: Rom, environment: string, time: number) {
   const path = `data/map/ats_${environment[0]}.ambl`;
   const file = rom.paths.has(path) ? archive(rom.file(path)).get(`${environment}.bats`)?.() : undefined;
   const entries = new Map<number, (i: number) => number>();
+  const fogs = new Map<number, number[]>();
   let outdoor = false;
   if (file)
     commands(file, (op, arg) => {
+      if (op === 105)
+        fogs.set(
+          arg(0),
+          Array.from({ length: 15 }, (_, i) => arg(i)),
+        );
       if (op === 104 || op === 106) {
         outdoor = op === 106;
         const row = Array.from({ length: outdoor ? 18 : 12 }, (_, i) => arg(i));
         entries.set(arg(0), (i) => row[i] ?? 0);
       }
     });
+  if (outdoor)
+    return {
+      at: (time: number) => {
+        const index = daylight(time);
+        const a = entries.get(index) ?? entries.get(0);
+        if (!a) return;
+        const fog = fogs.get(index) ?? fogs.get(0);
+
+        const b = entries.get((index + 1) % 4) ?? a;
+        const t = Math.max(0, 1 - (([180, 210, 390, 420][index] ?? 420) - time) / 2);
+        function light(i: number) {
+          const blend = (x: number, y: number) => x + (y - x) * t;
+          const v = (j: number) => Math.round(4096 * blend(a?.(j) ?? 0, b(j)));
+          const { x, y, z } = normalize(v(i), v(i + 1), v(i + 2));
+          const pack = (n: number) => (Math.min(n, 4087) >> 3) & 1023;
+          const channel = (shift: number) =>
+            Math.trunc(blend(((a?.(i + 3) ?? 0) >> shift) & 31, (b(i + 3) >> shift) & 31));
+          return {
+            direction: pack(x) | (pack(y) << 10) | (pack(z) << 20),
+            colour: channel(0) | (channel(5) << 5) | (channel(10) << 10),
+          };
+        }
+        return {
+          primary: light(7),
+          secondary: light(2),
+          ambient: a(13),
+          background: a(11),
+          edge: a(17),
+          fog,
+        };
+      },
+    };
   const index = daylight(time);
   const a = entries.get(index) ?? entries.get(0);
   if (!a) return;
-  if (outdoor) {
-    const b = entries.get((index + 1) % 4) ?? a;
-    const t = Math.max(0, 1 - (([180, 210, 390, 420][index] ?? 420) - time) / 2);
-    function light(i: number) {
-      const blend = (x: number, y: number) => x + (y - x) * t;
-      const v = (j: number) => Math.round(4096 * blend(a?.(j) ?? 0, b(j)));
-      const { x, y, z } = normalize(v(i), v(i + 1), v(i + 2));
-      const pack = (n: number) => (Math.min(n, 4087) >> 3) & 1023;
-      const channel = (shift: number) =>
-        Math.trunc(blend(((a?.(i + 3) ?? 0) >> shift) & 31, (b(i + 3) >> shift) & 31));
-      return {
-        direction: pack(x) | (pack(y) << 10) | (pack(z) << 20),
-        colour: channel(0) | (channel(5) << 5) | (channel(10) << 10),
-      };
-    }
-    return { primary: light(7), secondary: light(2), ambient: a(13) };
-  }
+
   const f = Math.fround;
   const contrast = f(a(8) * f(a(8) * a(8)));
   const channels = [1, 2, 3].map((i) =>
@@ -108,6 +142,8 @@ function lighting(rom: Rom, environment: string, time: number) {
     }),
   );
   return {
+    edge: a(11),
+    background: a(4),
     tint: (word: number) =>
       channels.reduce((out, c, i) => out | ((c[(word >> (i * 5)) & 31] ?? 0) << (i * 5)), 0),
   };
