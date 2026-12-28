@@ -78,7 +78,15 @@ export function fieldStep(
         return [trip.pending];
       }
     }
-  const events = walk(hero, trip, room, geom, blockers(hero, trip), input);
+  const events = walk(
+    hero,
+    trip,
+    room,
+    geom,
+    blockers(hero, trip),
+    input,
+    input.examine && hero.spotSet < 8 ? data.spots(hero.spotSet) : undefined,
+  );
   idlePeople(trip, ms, ticks, owned);
   trip.cooldown = Math.max(0, trip.cooldown - ticks);
   if (trip.repel && expired(trip.repel, data.list, id, stamp, !!trip.pending)) trip.repel = null;

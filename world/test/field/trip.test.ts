@@ -3,7 +3,17 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { stickYaw } from "@dqix/rom/walk";
 import { stickButtons } from "@dqix/wire/messages";
-import { area, arrive, blockers, boundary, ground, readPlaces, walk } from "../../src/field/trip.ts";
+import {
+  area,
+  arrive,
+  blockers,
+  boundary,
+  ground,
+  readPlaces,
+  searchPlace,
+  walk,
+} from "../../src/field/trip.ts";
+import { Hero } from "../../src/hero.ts";
 import { canSave, importCard } from "../../src/save.ts";
 import { program, ready, state } from "../kit/reference.ts";
 
@@ -88,4 +98,68 @@ test.skipIf(!directory || !process.env.DQIX_ROM)(
     }
   },
   30000,
+);
+
+test.skipIf(!directory || !process.env.DQIX_ROM)(
+  "a held search replays once and cannot pay twice after a restore",
+  () => {
+    if (!directory) throw Error("Missing field saves");
+    const p = program(),
+      data = readPlaces(p.rom, p.modules);
+    const save = readFileSync(join(directory, "p1.sav")),
+      hero = importCard(save).hero;
+    hero.flags.bytes.fill(0);
+    hero.importantBag.ids[0] = 0x561c;
+    hero.importantBag.counts[0] = 1;
+    const seen = new Set<string>();
+    for (const [map, id] of data.list.authored) {
+      if (!data.treasure.maps.get(map)?.some((c) => !seen.has(c.kind))) continue;
+      const room = area(data, id);
+      if (!room.meshes.length) continue;
+      const trip = arrive(hero, data, room, {
+        random: { seed: 0 },
+        field: { hi: 0, lo: 1 },
+        clock: { index: 0, seconds: 60 },
+        tick: 0,
+        spawning: { random: { seed: 1 }, elapsed: 0 },
+        repel: null,
+        cooldown: 0,
+      });
+      const geom = ground(hero, data, room, trip);
+      for (const c of trip.loot) {
+        if (seen.has(c.kind)) continue;
+        const cupboard = room.layout.features.find(
+          (f) => f.data.type === "cupboard" && f.data.id === c.orientation,
+        );
+        if (c.kind === "cupboard" && !cupboard) continue;
+        const point =
+          c.kind === "cupboard" && cupboard ? cupboard.center : { ...c.point, z: c.point.z - 4200 };
+        const copy = JSON.parse(JSON.stringify(trip));
+        Object.assign(copy.leader, point, { yaw: 0 });
+        walk(hero, copy, room, geom, blockers(hero, copy), { yaw: null, examine: true });
+        const action = copy.pending;
+        if (
+          c.kind === "cupboard"
+            ? action?.kind !== "cupboard" || action.id !== c.orientation
+            : action?.kind !== "container" || action.index !== trip.loot.indexOf(c)
+        )
+          continue;
+        const restored = JSON.parse(JSON.stringify(copy)),
+          other = Hero.read(hero.seal());
+        const events = searchPlace(hero, data, copy);
+        expect(events[0]?.kind, map).toBe("opened");
+        expect(searchPlace(other, data, restored)).toEqual(events);
+        expect(other.seal()).toEqual(hero.seal());
+        expect(() => searchPlace(hero, data, copy)).toThrow();
+        copy.pending = action;
+        const before = hero.seal();
+        expect(searchPlace(hero, data, copy)[0]?.kind).toBe("searched");
+        expect(hero.seal()).toEqual(before);
+        seen.add(c.kind);
+      }
+      if (seen.size === 5) break;
+    }
+    expect(seen.size).toBe(5);
+  },
+  120000,
 );

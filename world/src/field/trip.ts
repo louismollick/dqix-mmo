@@ -4,23 +4,35 @@ import type { Rom } from "@dqix/rom/rom";
 import { type Blocker, type Pose, step, terrain } from "@dqix/rom/walk";
 import { day, period, readDay } from "../clock.ts";
 import type { Hero } from "../hero.ts";
+import { readItems } from "../items.ts";
 import type { FieldRandom } from "../random.ts";
 import type { Scene } from "../story.ts";
 import { collision, ledges, pieces } from "./collision.ts";
 import { type Doors, doorPrompt, isOpen, openDoor } from "./doors.ts";
 import { readEncounters } from "./encounters.ts";
 import { type Companion, companion, walkCompanion } from "./follow.ts";
-import { type GatherClock, tickSpots } from "./gather.ts";
+import { type GatherClock, gather, gathering, tickSpots } from "./gather.ts";
 import { idle, person } from "./idle.ts";
-import { type Container, containers, type LootRandom, looted, treasure } from "./loot.ts";
+import { type Container, collect, containers, type LootRandom, looted, treasure } from "./loot.ts";
 import { type Arrival, contains, mapList, type Place, reduce, zone } from "./map.ts";
 import { type Monster, readSpecies } from "./monsters.ts";
 import { placements, readPeople, residents, roster } from "./people.ts";
+import { type Focus, focus, talkTarget } from "./prompts.ts";
 import type { Repel } from "./repel.ts";
 import { graph, readPaths, type SpawnState } from "./spawn.ts";
 
 export function readPlaces(rom: Rom, modules = readProgram(rom)) {
+  const spots = new Map<number, ReturnType<typeof gathering>>();
   return {
+    items: readItems(rom, modules),
+    spots(set: number) {
+      let data = spots.get(set);
+      if (!data) {
+        data = gathering(rom, set, modules);
+        spots.set(set, data);
+      }
+      return data;
+    },
     rom,
     list: mapList(rom),
     offsets: ledges(rom, modules),
@@ -50,6 +62,7 @@ export function area(data: Places, id: number) {
 }
 export type Area = ReturnType<typeof area>;
 type Pending =
+  | Focus
   | { kind: "battle"; slot: number }
   | { kind: "contact"; slot: number; bias: 0 | 1 | 2; zone: number }
   | { kind: "travel"; arrival: Arrival }
@@ -181,6 +194,7 @@ export function walk(
   geom: ReturnType<typeof ground>,
   actors: Blocker[],
   input: Walk,
+  spots?: ReturnType<typeof gathering>,
 ) {
   if (room.id !== trip.place.id) throw Error("Wrong map");
   if (trip.pending) return [];
@@ -189,6 +203,7 @@ export function walk(
     throw RangeError("Invalid world direction");
   const events: WalkEvent[] = [];
   const leader = trip.leader;
+  const talk = talkTarget(trip.people, leader);
   const doors = doorPrompt(room.layout, trip.doors, leader, yaw);
   const trigger = room.layout.features.findLast((f) => f.data.type === "trigger" && contains(f, leader));
   const occupied = trigger?.data.type === "trigger" ? trigger.data.id : null;
@@ -198,6 +213,14 @@ export function walk(
     trip.occupied = occupied;
   }
   trip.tick++;
+  if (input.examine && !doors.open) {
+    const choice = focus(hero, trip, room.layout, talk, doors.targets, spots);
+    if (choice) {
+      trip.pending = choice;
+      events.push(choice);
+      return events;
+    }
+  }
   if (doors.targets.length && (doors.open || input.examine)) {
     trip.pending = { kind: "door", targets: doors.targets };
     events.push(trip.pending);
@@ -238,4 +261,33 @@ export function boundary(trip: Trip, scene: Scene | { type: "church" }, visiting
           ? scene.type
           : "scene";
   return { phase, visiting, visible: 1 + trip.companions.length } as const;
+}
+
+// Resolve only the saved prompt. A repeated confirmation cannot select a
+// different object or repeat a reward after a restore.
+export function searchPlace(hero: Hero, data: Places, trip: Trip) {
+  const p = trip.pending;
+  if (!p) throw Error("No search requested");
+  if (p.kind === "gather") {
+    const events = gather(
+      hero,
+      data.spots(hero.spotSet),
+      trip.place.map,
+      trip.leader,
+      trip.field,
+      data.items,
+    );
+    trip.pending = null;
+    return events;
+  }
+  if (p.kind !== "container" && p.kind !== "cupboard") throw Error("No container requested");
+  const c =
+    p.kind === "container"
+      ? trip.loot[p.index]
+      : trip.loot.find((c) => c.kind === "cupboard" && c.orientation === p.id);
+  if (!c && p.kind === "container") throw Error("Missing container");
+  const events = c ? collect(hero, c, data.items) : [{ kind: "empty" as const }];
+  if (c && (c.kind === "pot" || c.kind === "barrel") && !trip.broken.includes(c.id)) trip.broken.push(c.id);
+  trip.pending = null;
+  return events;
 }

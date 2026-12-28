@@ -1,6 +1,7 @@
 import { atan2, mul, normalize, type Point, Q, scale } from "@dqix/rom/contact";
 import { signed } from "@dqix/rom/walk";
 import type { Hero } from "../hero.ts";
+import { type gathering, nearby } from "./gather.ts";
 import type { Container } from "./loot.ts";
 import { looted } from "./loot.ts";
 import { contains, reduce, type Zone } from "./map.ts";
@@ -119,4 +120,62 @@ export function talkTarget(people: Trip["people"], at: Facing, optional = true) 
     found = { index, npc: p.npc, key: (area?.[4] ?? 0) & 65535, offset };
   }
   return found;
+}
+
+export type Focus =
+  | { kind: "talk"; npc: number; key: number }
+  | { kind: "book"; id: number }
+  | { kind: "container"; index: number }
+  | { kind: "cupboard"; id: number }
+  | { kind: "gather" };
+export function focus(
+  hero: Hero,
+  trip: Trip,
+  zone: Zone,
+  talk: ReturnType<typeof talkTarget>,
+  doors: number[],
+  spots?: ReturnType<typeof gathering>,
+) {
+  const at = trip.leader;
+  let best = 12868,
+    choice: Focus | undefined;
+  if (
+    talk &&
+    talk.offset < (trip.place.id === 0x1901 && talk.npc === 0x6a ? 0x25b3 : 0x1922) &&
+    trip.people[talk.index]?.placement.mode !== 4
+  ) {
+    best = talk.offset;
+    choice = { kind: "talk", npc: talk.npc, key: talk.key };
+  }
+  const chest = chestPrompt(hero, trip.loot, at);
+  if (chest && chest.offset <= best) {
+    best = chest.offset;
+    choice = { kind: "container", index: trip.loot.indexOf(chest.container) };
+  }
+  if (doors.length) {
+    const sum = { x: 0, y: 0, z: 0 };
+    for (const i of doors) {
+      const c = zone.features[i]?.center;
+      if (!c) throw Error("Invalid door");
+      sum.x += c.x;
+      sum.y += c.y;
+      sum.z += c.z;
+    }
+    const offset = Math.abs(angle(at, scale(sum, Q / doors.length)));
+    if (offset <= best) {
+      best = offset;
+      choice = undefined;
+    }
+  }
+  const fixture = furniture(zone, at);
+  if (fixture && fixture.offset <= best) {
+    best = fixture.offset;
+    const data = fixture.feature.data;
+    if (data.type === "cupboard") choice = { kind: "cupboard", id: data.id };
+    if (data.type === "marker") choice = { kind: "book", id: data.id };
+  }
+  if (spots && best === 12868 && nearby(hero, spots, trip.place.map, at)) choice = { kind: "gather" };
+  const pot = breakablePrompt(trip.loot, trip.broken, at);
+  if (pot && pot.offset <= best) choice = { kind: "container", index: trip.loot.indexOf(pot.container) };
+  return choice;
 }

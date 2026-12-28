@@ -156,10 +156,13 @@ export function markers(hero: Hero, data: Gather, map: string) {
   return visible;
 }
 
-export function gather(hero: Hero, data: Gather, map: string, at: Point, random: FieldRandom, items: Items) {
-  const marker = markers(hero, data, map).find(
+export function nearby(hero: Hero, data: Gather, map: string, at: Point) {
+  return markers(hero, data, map).find(
     ({ point }) => Math.abs(at.x - point.x) < 2867 && Math.abs(at.z - point.z) < 2867,
   );
+}
+export function gather(hero: Hero, data: Gather, map: string, at: Point, random: FieldRandom, items: Items) {
+  const marker = nearby(hero, data, map, at);
   if (!marker) return [];
   const { spot, position } = marker;
   const s = data.maps.get(map)?.find((s) => s.id === spot);
