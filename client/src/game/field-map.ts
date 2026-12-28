@@ -262,9 +262,12 @@ export class FieldMap {
     prior?: { environment: string; time: number },
   ) {
     this.light = lighting(rom, environment, time);
+    // LightingManager begins with zero ambient. Entering a basic-lit
+    // room preserves the previous outdoor sample, if there was one.
     const ambient =
       this.light?.at?.(time)?.ambient ??
-      (prior && lighting(rom, prior.environment, prior.time)?.at?.(prior.time)?.ambient);
+      (prior && lighting(rom, prior.environment, prior.time)?.at?.(prior.time)?.ambient) ??
+      0;
     const path = `data/map/${map}`;
     const files = rom.paths.has(`${path}.amdj`)
       ? archive(rom.file(`${path}.amdj`))
@@ -347,7 +350,7 @@ export class FieldMap {
             if (clip) clips.push(fieldClip(model, firstEntry(clip), set?.tex));
           }
           if (clips.length) this.clips.set(model, clips);
-          if (ambient !== undefined) materials(model, (d, m) => d.setUint16(m + 6, ambient, true));
+          materials(model, (d, m) => d.setUint16(m + 6, (d.getUint16(m + 6, true) & 0x8000) | ambient, true));
           bound.set(key, model);
         }
         this.models.set(`${group}/${arg(0)}`, model);
