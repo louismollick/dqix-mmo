@@ -123,7 +123,7 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
 );
 
 test.skipIf(!process.env.DQIX_CARTRIDGE || !process.env.DQIX_ROM)(
-  "fainting changes only dead members, gold and the story lock",
+  "fainting restores dead members, home ports and the entire party on a temple return",
   () => {
     const { p, c, h } = field(),
       data = readTravel(p.rom);
@@ -140,32 +140,35 @@ test.skipIf(!process.env.DQIX_CARTRIDGE || !process.env.DQIX_ROM)(
     }
     for (let i = 0; i < 120; i++) c.frame({ buttons: 0 });
     const ram = c.memory.slice();
-    for (const halve of [0, 1])
-      for (let mask = 0; mask < 1 << h.order.length; mask++) {
-        c.memory.set(ram);
-        for (const [i, id] of h.order.entries()) {
-          const status = w(w(state + 8 + 4 * id) + 0x130);
-          c.view.setInt32(status, ((mask >> i) & 1) | 2 | (i % 2 ? 4 : 0), true);
-          c.view.setInt16(status + 4, mask & (1 << i) ? 0 : 1, true);
-          c.view.setInt16(status + 6, 0, true);
+    for (const realm of [0, 1])
+      for (const halve of [0, 1])
+        for (let mask = 0; mask < 1 << h.order.length; mask++) {
+          c.memory.set(ram);
+          c.memory[state + 0x63dc] = realm;
+          for (const [i, id] of h.order.entries()) {
+            const status = w(w(state + 8 + 4 * id) + 0x130);
+            c.view.setInt32(status, ((mask >> i) & 1) | 2 | (i % 2 ? 4 : 0), true);
+            c.view.setInt16(status + 4, mask & (1 << i) ? 0 : 1, true);
+            c.view.setInt16(status + 6, 0, true);
+          }
+          c.view.setUint32(state + 0x3970, 12345, true);
+          if (halve) {
+            c.view.setInt32(state + 0x5cb0, 16, true);
+            c.view.setInt32(state + 0x5cb4, 2, true);
+            c.view.setInt32(state + 0x5cb8, 1, true);
+          }
+          g.SetFlag_0206df6c(flags, flags + 0x8c, 0x113a, 1);
+          const before = card(),
+            hero = Hero.read(before.subarray(slotSize));
+          const result = faint(hero, data, !!halve);
+          g.ReviveDeadPartyAtReturnZone_02010604(state, 0, halve, 0);
+          expect(result.map).toBe(c.view.getUint16(g.GetZoneEntry_0200fd0c(state), true));
+          expect(!!result.landing).toBe(!!realm);
+          before.set(hero.seal(), slotSize);
+          const after = card();
+          const diff = after.findIndex((b, i) => b !== before[i]);
+          expect(diff, `realm ${realm} halve ${halve} mask ${mask}`).toBe(-1);
         }
-        c.view.setUint32(state + 0x3970, 12345, true);
-        if (halve) {
-          c.view.setInt32(state + 0x5cb0, 16, true);
-          c.view.setInt32(state + 0x5cb4, 2, true);
-          c.view.setInt32(state + 0x5cb8, 1, true);
-        }
-        g.SetFlag_0206df6c(flags, flags + 0x8c, 0x113a, 1);
-        const before = card(),
-          hero = Hero.read(before.subarray(slotSize));
-        const result = faint(hero, data, !!halve);
-        g.ReviveDeadPartyAtReturnZone_02010604(state, 0, halve, 0);
-        expect(result.map).toBe(c.view.getUint16(g.GetZoneEntry_0200fd0c(state), true));
-        before.set(hero.seal(), slotSize);
-        const after = card();
-        const diff = after.findIndex((b, i) => b !== before[i]);
-        expect(diff, `halve ${halve} mask ${mask}`).toBe(-1);
-      }
     const zone = 0x20fb3f0;
     const homes = new Set([...data.destinations.map((d) => d.home), 0x119a, 0x16a9, 0x7fff]);
     for (const map of homes)

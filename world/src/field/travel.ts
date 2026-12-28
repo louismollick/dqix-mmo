@@ -67,21 +67,23 @@ export function evac(
 
 // Successful field travel from the Realm of the Mighty replaces the chosen
 // destination. Keep the return flag until the arrival script consumes it.
-export function temple(hero: Pick<Hero, "realm">) {
+export function temple(hero: Pick<Hero, "realm">, reason: "field" | "defeat" = "field") {
   if (!(hero.realm & 1)) return null;
-  hero.realm |= 2;
+  hero.realm |= reason === "field" ? 2 : 8;
   return { map: 0x10d0, point: { x: -0xf5, y: 0x1199, z: -0x30a3 }, yaw: 0x323d };
 }
 
 export function faint(hero: Hero, data: Travel, halveGold: boolean, map = hero.returnMap) {
+  const landing = temple(hero, "defeat");
   const revived = [];
   for (const [i, id] of hero.order.entries()) {
     const m = hero.party(i);
-    if (!m.status.has(0)) continue;
+    const dead = m.status.has(0);
+    if (!dead && !landing) continue;
     m.status.bytes[0] = m.status.has(2) ? 4 : 0;
-    if (!m.stat("hp")) m.setStat("hp", m.stat("maxHp"));
+    if (!m.stat("hp") || (landing && m.stat("hp") < m.stat("maxHp"))) m.setStat("hp", m.stat("maxHp"));
     if (m.stat("mp") < m.stat("maxMp")) m.setStat("mp", m.stat("maxMp"));
-    revived.push(id);
+    if (dead) revived.push(id);
   }
   const before = hero.gold;
   if (halveGold) hero.gold = before >>> 1;
@@ -92,5 +94,5 @@ export function faint(hero: Hero, data: Travel, halveGold: boolean, map = hero.r
   const ship = hero.flags.has(0x2b) ? (data.destinations.find((d) => d.home === home)?.ship ?? null) : null;
   const starflight = map === 0x119a;
   hero.returnRides(ship, starflight);
-  return { map, revived, lost: before - hero.gold, ship, starflight };
+  return { map: landing?.map ?? map, landing, revived, lost: before - hero.gold, ship, starflight };
 }
