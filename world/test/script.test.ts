@@ -56,3 +56,25 @@ test("actor paths and animation delays survive a restored queue", () => {
   expect(positions[4]).toBeGreaterThan(0);
   expect(positions[4]).toBeLessThan(40960);
 });
+
+import { cue } from "../src/cue.ts";
+
+test("scene cues retain values and participants across later slot changes", () => {
+  const file = new DataView(new ArrayBuffer(32));
+  file.setInt32(8, 16, true);
+  file.setUint8(20, 65);
+  const state = { ...stage(), frames: [], globals: [integer(9)] };
+  state.slots[2] = { kind: 2, object: 4, npc: 6 };
+  const result = cue(file, state, {
+    id: 210,
+    args: [integer(2), { tag: 2, bits: 4 }, float(0.5), { tag: 3, bits: -1 }],
+  });
+  state.slots[2].npc = 7;
+  state.globals[0] = integer(10);
+  expect(result).toEqual({
+    command: 210,
+    participants: [{ slot: 2, kind: 2, object: 4, npc: 6 }],
+    args: [2, "A", 0.5, 9],
+  });
+  expect(() => stageCommand(state, { id: 9999, args: [] })).toThrow("Unsupported event command 9999");
+});

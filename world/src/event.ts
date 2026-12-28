@@ -1,4 +1,5 @@
 import { scriptFlag } from "./conditions.ts";
+import { type Cue, cue } from "./cue.ts";
 import type { Hero } from "./hero.ts";
 import { records, required } from "./records.ts";
 import { type Call, enter, float, instruction, integer, type Machine, numberOf, writeRef } from "./script.ts";
@@ -562,6 +563,7 @@ export function updateEvent(
   }
   const pcs: number[] = [],
     calls: Call[] = [],
+    cues: Cue[] = [],
     effects: Output[] = [];
   const tick = s.tick++;
   for (let budget = 10000; budget > 0; budget--) {
@@ -574,16 +576,19 @@ export function updateEvent(
         // Loading and main can share an update. Cleanup starts on the next update.
         if (s.entries.length && !s.flags) continue;
       }
-      return { tick, pcs, calls, effects };
+      return { tick, pcs, calls, effects, cues };
     }
     if (step === "wait") {
       effects.push({ type: "wait", ticks: 1 });
-      return { tick, pcs, calls, effects };
+      return { tick, pcs, calls, effects, cues };
     }
     if (step) {
       calls.push(step);
       const effect = command(s, step, hero);
-      if (effect) effects.push(effect);
+      if (effect) {
+        effects.push(effect);
+        if (effect.type !== "task") cues.push(cue(file, s, step));
+      }
     }
   }
   throw Error("Event did not yield");
