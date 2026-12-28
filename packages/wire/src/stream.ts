@@ -612,6 +612,12 @@ export class Decoder {
     if (extras.scene) {
       if (extras.scene.dialogue !== undefined && !validDialogue(extras.scene.dialogue))
         throw Error("Invalid dialogue");
+      const caption = extras.scene.caption;
+      if (
+        caption !== undefined &&
+        (!validDialogue(caption) || caption.prompt || caption.ahead.length || extras.scene.dialogue)
+      )
+        throw Error("Invalid caption");
       this.#scene = extras.scene;
     }
     if (extras.movie !== undefined) this.#movie = extras.movie;

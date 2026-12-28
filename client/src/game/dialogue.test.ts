@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { Driver } from "@dqix/sound/driver";
 import type { SoundMessage } from "@dqix/sound/messages";
-import type { Dialogue } from "@dqix/wire/facts";
+import { type Dialogue, validDialogue } from "@dqix/wire/facts";
 import { FRAME_MS, type MenuAnswer } from "@dqix/wire/messages";
 import { DialoguePlayer, HeldButtons } from "./dialogue.ts";
 import { touchPad } from "./touch.ts";
@@ -350,4 +350,56 @@ test("consecutive prompts use the new default even without an intervening empty 
   expect(player.speech?.cursor?.to).toBe(78);
   tap();
   expect(actions).toMatchObject([{ type: "choose", option: "yes" }]);
+});
+
+test("a reconnect during the speaker lead-in waits for the remaining ticks", () => {
+  const { player } = setup();
+  const offer = { ...first, position: -5, page: { ...first.page, speaker: "AAA" } };
+  expect(validDialogue(offer)).toBeTrue();
+  player.show(offer, first.frame + 4, 0);
+  player.tick(FRAME_MS);
+  expect(player.speech?.letters).toHaveLength(0);
+  player.tick(2.5 * FRAME_MS);
+  expect(player.speech?.letters).toHaveLength(1);
+});
+
+test("questions measure the longest localized option and reject a tap outside the last row", () => {
+  const { player, actions, tap } = setup();
+  const offer = {
+    ...first,
+    page: { ...first.page, end: "choice" as const },
+    waiting: true,
+    prompt: {
+      cursor: 0,
+      cancel: false,
+      wrap: false,
+      options: [
+        { id: "first", label: "A" },
+        { id: "second", label: "AAAAA" },
+      ],
+    },
+  };
+  expect(validDialogue(offer)).toBeTrue();
+  expect(validDialogue({ ...offer, prompt: { ...offer.prompt, cursor: 2 } })).toBeFalse();
+  expect(
+    validDialogue({
+      ...offer,
+      prompt: { ...offer.prompt, options: [...offer.prompt.options, { id: "cancel", label: "A" }] },
+    }),
+  ).toBeFalse();
+  player.show(offer, 6, 0);
+  player.tick(0);
+  expect(player.speech?.cursor?.x).toBe(198);
+  for (const point of [
+    { x: 197, y: 94 },
+    { x: 198, y: 110 },
+    { x: 254, y: 94 },
+  ]) {
+    tap(0, point);
+    tap(0, point);
+  }
+  expect(actions).toHaveLength(0);
+  tap(0, { x: 198, y: 109 });
+  tap(0, { x: 198, y: 109 });
+  expect(actions).toMatchObject([{ type: "choose", option: "second" }]);
 });

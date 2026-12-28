@@ -239,7 +239,9 @@ export class Renderer {
     }
     this.mapHero = scene.mapHero ?? 0;
     this.ink?.language(scene);
-    textures = this.art?.field(scene.dialogue, textures) ?? textures;
+    this.dialogue = scene.dialogue ?? scene.caption;
+    if (scene.caption && !this.speech) this.speech = this.art?.caption(scene.caption);
+    textures = this.art?.field(this.dialogue, textures) ?? textures;
     if (textures !== this.memory.textures) {
       this.memory.textures = textures;
       this.world.textures.bind(textures);
@@ -259,7 +261,6 @@ export class Renderer {
       if (this.ghosts[i].show(ghost)) this.worldKey = "";
     });
     this.turning = !!this.speech?.turning;
-    this.dialogue = scene.dialogue;
     this.main.speech = this.art?.flat(this.dialogue, this.turning);
     const commands = this.art?.commands(this.turning);
     if (drawing !== this.drawing?.drawing || commands !== this.commands) {

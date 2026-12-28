@@ -191,12 +191,14 @@ export type Dialogue = {
   position: number;
   limit: number;
   waiting: boolean;
+  /** The name can appear one tick before the body of the message. */
   opening?: true;
   more?: true;
-  pending?: true;
-  unfolding?: true;
+  /** A question accepts input before its frame, labels and cursor are visible. */
+  questionPhase?: "opening" | "frame";
+  cursorPhase?: number;
+  /** Kept on screen after acceptance, never an offer. */
   leaving?: Prompt;
-  pointer?: number;
   shopGreeting?: boolean;
   prompt?: Prompt;
 };
@@ -362,6 +364,8 @@ export function validEnvelope(f: MenuFact) {
 function validPage(page: Page) {
   return (
     !!page &&
+    typeof page === "object" &&
+    !("glyphs" in page) &&
     typeof page.revision === "string" &&
     page.revision.length > 0 &&
     page.revision.length <= 128 &&
@@ -391,9 +395,9 @@ export function validDialogue(d: Dialogue) {
     (d.opening === undefined || d.opening === true) &&
     (d.more === undefined || d.more === true) &&
     (d.shopGreeting === undefined || bool(d.shopGreeting)) &&
-    (d.pending === undefined || d.pending === true) &&
-    (d.unfolding === undefined || d.unfolding === true) &&
-    (d.pointer === undefined || (int(d.pointer) && d.pointer >= 0 && d.pointer < 6)) &&
+    (d.questionPhase === undefined || d.questionPhase === "opening" || d.questionPhase === "frame") &&
+    !(p && d.leaving) &&
+    (d.cursorPhase === undefined || (int(d.cursorPhase) && d.cursorPhase >= 0 && d.cursorPhase < 6)) &&
     validPrompt(d.leaving) &&
     validPrompt(p)
   );
@@ -402,6 +406,8 @@ function validPrompt(p: Prompt | undefined) {
   return (
     p === undefined ||
     (!!p &&
+      typeof p === "object" &&
+      !("x" in p || "y" in p || "width" in p || "step" in p) &&
       bool(p.cancel) &&
       bool(p.wrap) &&
       (p.service === undefined || p.service === true) &&
@@ -414,6 +420,7 @@ function validPrompt(p: Prompt | undefined) {
           o.id.length <= 128 &&
           o.id !== "cancel" &&
           typeof o.label === "string" &&
+          o.label.length > 0 &&
           o.label.length <= 2048,
       ) &&
       p.options.length >= 2 &&

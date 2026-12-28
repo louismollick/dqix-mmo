@@ -2,7 +2,7 @@ import { latin1, type Rom, view } from "./rom.ts";
 import { unfold } from "./unfold.ts";
 
 // Each localized archive has its own member order, independent of
-// firmware order. Resolve names in the worker from the player's ROM.
+// firmware order.
 export function member(rom: Rom, file: string, order: number[], language: number) {
   const part = unfold(rom.file(file))[order[language - 1] ?? 0]?.()[0];
   if (!part) throw Error("Missing menu resource");

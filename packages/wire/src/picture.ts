@@ -69,6 +69,8 @@ export type Scene = {
   place: number;
   vitals?: PartyVitals | null;
   dialogue?: Dialogue;
+  /** A non-interactive line before or after a live offer. */
+  caption?: Dialogue;
   /** Present only for a non-battle message drawn by the game. */
   nativeTyping?: boolean;
   list?: NativeList;

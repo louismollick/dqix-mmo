@@ -815,6 +815,7 @@ test.skipIf(!story)(
     await confirm.waitFor();
     const end = await watchLine(p, 255, 355);
     await page.waitForFunction((changes) => changes.at(-1), end, { timeout: 4000 });
+    await p.shot("message");
     await confirm.tap();
     await page.waitForFunction((changes) => !changes.at(-1), end, { timeout: 4000 });
     expect(await end.jsonValue()).toEqual([false, true, false]);

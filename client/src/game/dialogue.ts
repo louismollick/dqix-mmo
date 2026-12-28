@@ -189,6 +189,21 @@ export class SpeechFont {
   line(text: string, x: number, y: number) {
     return layout(this.glyphs(text), this.font, this.kern, x, y);
   }
+  // Nameplates use unkerned advances. The opening sign adds a dot to
+  // the origin but does not contribute to the width of the window.
+  heading(text: string) {
+    const glyphs = this.glyphs(text);
+    const advance = (g: number) => (this.font.glyphs[g]?.width ?? 3) + 1;
+    const width = glyphs.reduce((n, g) => n + advance(g), 0),
+      padding = 26 - (width & 7);
+    let x = 2 + (padding >> 1);
+    const letters = [...this.glyphs("//"), ...glyphs].map((glyph) => {
+      const letter = { x, glyph };
+      x += advance(glyph);
+      return letter;
+    });
+    return { width: width + padding, letters };
+  }
   question(p: Prompt) {
     const lines = p.options.map((o) => this.line(o.label, 0, 0));
     const max = Math.max(...lines.map((l) => l.width));

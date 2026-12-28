@@ -54,6 +54,15 @@ export class SpeechArt {
   private key = "";
   private flatKey = "";
   private local: SpeechCanvas | undefined;
+  caption(d: Dialogue) {
+    const offset = d.layer === "world" ? 1 : 0;
+    const letters = this.face.line(d.page.text, 14 + offset, 126 + offset).letters.filter((l) => !!l);
+    return {
+      letters,
+      prepared: letters.map((l) => this.font.glyphs[l.glyph]?.text || "\0").join(""),
+      turning: false,
+    };
+  }
   flat(d: Dialogue | undefined, turning: boolean) {
     const key =
       d && (d.layer === "background" || d.prompt?.service || d.leaving?.service)
@@ -63,9 +72,8 @@ export class SpeechArt {
             d.more && !turning,
             d.prompt,
             d.leaving,
-            d.pending,
-            d.unfolding,
-            d.pointer,
+            d.questionPhase,
+            d.cursorPhase,
           ])
         : "";
     if (key !== this.flatKey) {
@@ -111,16 +119,12 @@ export class SpeechArt {
     return turning ? this.frame : this.blinking;
   }
   private name(out: number[], speaker: string) {
-    const ids = this.face.glyphs(speaker);
-    const advance = (g: number) => (this.font.glyphs[g]?.width ?? 3) + 1;
-    const width = ids.reduce((n, g) => n + advance(g), 0);
-    const padding = 26 - (width & 7);
-    window(out, 97, width + padding, 22);
-    let x = 2 + (padding >> 1);
+    const { width, letters } = this.face.heading(speaker);
+    window(out, 97, width, 22);
     const sheet = glyphTextures(this.rom, "me")[0];
     if (!sheet) throw Error("Missing message sheet");
     const slots = new Map<number, number>();
-    for (const glyph of [...this.face.glyphs("//"), ...ids]) {
+    for (const { x, glyph } of letters) {
       if (glyph >= 0) {
         let start = slots.get(glyph);
         if (start === undefined) {
@@ -138,7 +142,6 @@ export class SpeechArt {
         }
         out.push(GLYPH, x, 102, 0, start, 0x3990, 0x7fff, 31, 102);
       }
-      x += advance(glyph);
     }
   }
 }

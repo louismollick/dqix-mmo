@@ -91,22 +91,15 @@ export class SpeechCanvas {
       canvas.frame(body);
       mask(bg, body, 6, 11);
       if (d.page.speaker) {
-        const ids = face.glyphs(d.page.speaker);
-        const advance = (g: number) => (font.glyphs[g]?.width ?? 3) + 1;
-        const width = ids.reduce((n, g) => n + advance(g), 0),
-          padding = 26 - (width & 7);
-        const name = { x: 2, y: 97, width: width + padding, height: 22 };
-        let x = 3 + (padding >> 1);
-        for (const id of ids) {
-          glyph(canvas, x, 102, id, 15);
-          x += advance(id);
-        }
+        const { width, letters } = face.heading(d.page.speaker);
+        const name = { x: 2, y: 97, width, height: 22 };
+        for (const letter of letters) glyph(canvas, letter.x, 102, letter.glyph, 15);
         canvas.frame(name);
         mask(bg, name, 6, 17);
       }
-      if (question && !p?.service && !d.pending) {
+      if (question && !p?.service && d.questionPhase !== "opening") {
         const rect = { ...question, height: 116 - question.y };
-        if (!d.unfolding) labels(canvas, rect.x, rect.y);
+        if (d.questionPhase !== "frame") labels(canvas, rect.x, rect.y);
         canvas.frame(rect);
         mask(bg, rect, 14, 19);
       }
@@ -125,10 +118,10 @@ export class SpeechCanvas {
     }
     if (!p || !question) return;
     const { x, y, width } = question;
-    if (d.pointer !== undefined) {
-      this.sprites.push({ list: Uint16Array.of(y + 6 + 16 * p.cursor, 0x4000 + x - 4, d.pointer * 4) });
+    if (d.cursorPhase !== undefined) {
+      this.sprites.push({ list: Uint16Array.of(y + 6 + 16 * p.cursor, 0x4000 + x - 4, d.cursorPhase * 4) });
     }
-    if (p.service && !d.pending) {
+    if (p.service && d.questionPhase !== "opening") {
       const sheet = new Region(52 * 32);
       const canvas = new Canvas(tiles, sheet, (x, y) => {
         const col = x >> 3,

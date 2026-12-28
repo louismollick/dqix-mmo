@@ -150,6 +150,8 @@ function list(c: Console, w: number, at: number, script: boolean): Prompt | unde
     return;
   const quest = v.getUint32(w + 0x98c, true) === 1;
   const options = [];
+  const end = half(0x230);
+  if (end > 128) return;
   for (let i = 0; i < count; i++) {
     const id = script
       ? i === count - 1
@@ -164,7 +166,8 @@ function list(c: Console, w: number, at: number, script: boolean): Prompt | unde
           : "yes";
     const codes: number[] = [];
     let j = half(0x220 + 2 * i);
-    while (j < 128) {
+    for (;;) {
+      if (j >= end) return;
       const code = half(0x120 + 2 * j++);
       if (code === 0xff01) break;
       if (code === 0xff19) codes.push(SPACE);
@@ -210,7 +213,12 @@ function service(c: Console): Prompt | undefined {
 
 // The conversion can span multiple ticks. Only publish a complete run.
 // Timers and other cues split the reveal, even inside a single page.
-function read(c: Console, frame: number, revision: (page: number) => string): Dialogue | undefined {
+function read(
+  c: Console,
+  frame: number,
+  revision: (page: number) => string,
+  presentation = false,
+): Dialogue | undefined {
   const { view: v } = c;
   const w = v.getUint32(0x0210781c, true);
   if (w < 0x02000000 || w + 0x1e30 > 0x02400000) return;
@@ -223,8 +231,7 @@ function read(c: Console, frame: number, revision: (page: number) => string): Di
     !word(0x998) ||
     rect < 0x02000000 ||
     rect + 12 > 0x02400000 ||
-    v.getUint32(rect + 8, true) !== 2 ||
-    byte(0x19d1) ||
+    (!presentation && (v.getUint32(rect + 8, true) !== 2 || byte(0x19d1))) ||
     !byte(0x19b1) ||
     byte(0x19dc) !== 1 ||
     byte(0x19b4) ||
@@ -333,6 +340,7 @@ function browserMenu(c: Console) {
  * every input and acknowledge only after the solo or group transaction. */
 export class Conversation {
   private current: Dialogue | undefined;
+  private lastPage: Dialogue | undefined;
   private active: ReturnType<typeof readList>;
   private scope = crypto.randomUUID();
   private console: Console | undefined;
@@ -348,16 +356,50 @@ export class Conversation {
 
   show(c: Console, frame: number) {
     if (c !== this.console || !!c.receiveParty !== this.visiting) {
-      this.current = undefined;
+      this.current = this.lastPage = undefined;
       this.scope = crypto.randomUUID();
       this.console = c;
       this.visiting = !!c.receiveParty;
     }
     const speech = this.speech(c, frame);
+    if (speech) this.lastPage = speech;
     const previous = this.active;
     this.active = speech?.prompt || browserMenu(c) ? undefined : readList(c, this.scope);
     if (previous && !this.active) this.scope = crypto.randomUUID();
     return speech;
+  }
+  // An embedded window keeps its own input. Never intercept a press
+  // for a question the publisher could not separate from its owner.
+  nativeWindow() {
+    this.current = this.lastPage = undefined;
+  }
+  // The dialogue task withdraws input before clearing its picture. Between
+  // pages the old line can remain for one frame while the next is composed.
+  caption(c: Console, frame: number): Dialogue | undefined {
+    const v = c.view,
+      w = v.getUint32(0x0210781c, true);
+    if (w < 0x02000000 || w + 0x1e30 > 0x02400000) return;
+    const word = (i: number) => v.getUint32(w + i, true);
+    const loading = word(0x9a0) === 5;
+    const closing = word(0x9a0) === 0 && v.getUint8(w + 0x19d1);
+    if (!(loading && word(0x78) <= word(0x88)) && !closing) {
+      this.lastPage = undefined;
+      return;
+    }
+    const last = this.lastPage;
+    if (!word(0x998)) this.lastPage = undefined;
+    const source = last ?? read(c, frame, (n) => String(n), true);
+    if (!source || (source.layer === "background" && !word(0x998))) return;
+    return {
+      page: source.page,
+      layer: source.layer,
+      waiting: !!closing,
+      frame: source.frame,
+      position: 0,
+      limit: source.limit,
+      ahead: [],
+      muted: true,
+    };
   }
   private speech(c: Console, frame: number) {
     const w = c.view.getUint32(0x0210781c, true);
