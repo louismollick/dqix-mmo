@@ -9,6 +9,7 @@ import { rules } from "../../src/battle/tables.ts";
 import type { Choice, Encounter } from "../../src/battle/types.ts";
 import { required } from "../../src/battle/types.ts";
 import { Hero } from "../../src/hero.ts";
+import { allocate, readVocations } from "../../src/progression.ts";
 import { next, probe } from "./probe.ts";
 
 type Image = {
@@ -18,7 +19,12 @@ type Image = {
   actors: { id: number; stats: string; actor: string; member: string }[];
 };
 type Fixture = {
-  input: { heroes: string[]; encounter: Encounter; commands: Choice[][] };
+  input: {
+    heroes: string[];
+    encounter: Encounter;
+    commands: Choice[][];
+    allocations?: { seat: number; member: number; tree: number; points: number }[];
+  };
   expected: {
     public: [string, string][];
     turns: { before: Image; after: Image; draws: [string, string][]; camera: [string, string][] }[];
@@ -104,7 +110,9 @@ if (dir)
     const wasm = read(new URL("../../build/rules.wasm", import.meta.url));
     const slots: number[] = JSON.parse(read(new URL("../../build/rules.json", import.meta.url), "utf8"));
     const p = probe(wasm),
-      lib = rules(new Rom((i, n) => rom.subarray(i, i + n)), p.code, slots);
+      cartridge = new Rom((i, n) => rom.subarray(i, i + n)),
+      vocations = readVocations(cartridge),
+      lib = rules(cartridge, p.code, slots);
     const plain = { ...lib, code: new WebAssembly.Module(wasm) };
     for (const k of ["ivor", "guard", "leaf", "toxic", "fin2", "guest"]) {
       const { input, expected }: Fixture = JSON.parse(read(`${dir}/${k}.json`, "utf8"));
@@ -205,29 +213,28 @@ if (dir)
         for (const state of rolled.rolls) trace.push([state, "func_02032370", "loot"]);
         expect(trace).toEqual(expected.field);
         expect(rolled.rolls).toEqual(expected.dropDraws);
-        // Check the save fields owned by the battle. The Hero service is
-        // responsible for levels and allocation, and story runs after this.
-        const services = {
-          experience: (h: Hero, id: number, amount: number) => {
-            const m = h.party(h.order.indexOf(id));
-            m.xp[m.vocation] = (m.xp[m.vocation] ?? 0) + amount;
-            return [];
-          },
-          credit: () => [],
-          give: () => [],
-          stolen: () => [],
-        };
+        // Replay the other field users before settling, as above.
         const previous = heroes.map((h) => h.seal());
-        const { participants } = settle(lib, b, heroes, services);
+        const finished = { ...b, encounter: { ...b.encounter, seeds: { ...b.encounter.seeds, field } } };
+        const { participants } = settle(lib, finished, heroes, () => {});
         expect(heroes.map((h) => h.seal())).toEqual(previous);
         for (const [seat, { hero }] of participants.entries()) {
           const actual = Hero.read(hero.seal()),
             home = Hero.read(decode(required(expected.home[seat])));
+          for (const choice of input.allocations ?? [])
+            if (choice.seat === seat)
+              expect(allocate(actual, lib.hero, vocations, choice.member, [choice])[0]?.kind).toBe(
+                "allocated",
+              );
           expect(actual.gold).toBe(home.gold);
           for (const [i] of actual.order.entries()) {
             const m = actual.party(i),
               ref = home.party(i);
             expect(m.xp).toEqual(ref.xp);
+            expect(m.levels).toEqual(ref.levels);
+            expect(m.skillPoints).toEqual(ref.skillPoints);
+            expect(m.remainingSkillPoints).toBe(ref.remainingSkillPoints);
+            expect(actual.held(i)).toEqual(home.held(i));
             expect(m.stat("hp")).toBe(ref.stat("hp"));
             expect(m.stat("mp")).toBe(ref.stat("mp"));
             expect(m.status.bytes).toEqual(ref.status.bytes);
@@ -248,15 +255,6 @@ if (dir)
             expect(counter(actual)).toBe(counter(home));
           }
         }
-        expect(() =>
-          settle(lib, b, heroes, {
-            ...services,
-            credit: () => {
-              throw Error("rejected");
-            },
-          }),
-        ).toThrow("rejected");
-        expect(heroes.map((h) => h.seal())).toEqual(previous);
       });
       test(`${k} without presentation draws, with and without JSON restore`, () => {
         let b = begin(),

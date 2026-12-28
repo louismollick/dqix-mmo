@@ -19,6 +19,8 @@ import { experience, loot, settle } from "../../src/battle/rewards.ts";
 import { rules } from "../../src/battle/tables.ts";
 import { type Encounter, required } from "../../src/battle/types.ts";
 import { Hero } from "../../src/hero.ts";
+import { giveItem, itemCount } from "../../src/items.ts";
+import { levelEntry } from "../../src/stats.ts";
 import { probe } from "./probe.ts";
 
 const dir = process.env.DQIX_BATTLE_TRIAL;
@@ -30,12 +32,7 @@ function drain(b: Battle) {
   expect(wait(b).kind).not.toBe("action");
   return b;
 }
-const services = {
-  experience: (_: Hero, id: number, xp: number) => [`xp/${id}/${xp}`],
-  credit: () => ["credit"],
-  give: (_: Hero, item: number, recipient: number) => [`item/${item}/${recipient}`],
-  stolen: (_: Hero, item: number, held: boolean) => [`stolen/${item}/${held}`],
-};
+const noQuests = () => {};
 if (dir) {
   const rom = read(process.env.DQIX_ROM ?? "");
   const p = probe(read(new URL("../../build/rules.wasm", import.meta.url)), true);
@@ -176,7 +173,7 @@ if (dir) {
       for (let i = 0; i < 2; i++) r = drain(resolve(lib, choose(r, 0, defend), p.attach));
       expect(r.result).toEqual({ outcome: "victory", turns: 2, lead, script: 1 });
       expect(required(r.round.actors[0]).hp).toBeGreaterThan(0);
-      const out = settle(lib, r, heroes, services);
+      const out = settle(lib, r, heroes, noQuests);
       expect(out.participants[0]?.events).toEqual([]);
       expect(out.participants[0]?.gold).toBe(0);
     }
@@ -209,9 +206,14 @@ if (dir) {
     a.status = 1;
     b.result = { outcome: "defeat", script: null, lead: b.encounter.lead, turns: 1 };
     const counter = (h: Hero, at: number) => Buffer.from(h.records).readUIntLE(60 + at, 3);
-    b.party.steals.push({ member: 1, item: 1, held: false });
+    const item = required(
+      [...lib.hero.items.values()].find(
+        (x) => x.category === 8 && x.obtained && !itemCount(required(heroes[0]), x),
+      ),
+    );
+    b.party.steals.push({ member: 0, item: item.id, held: false });
     const before = required(heroes[0]).seal();
-    const { hero, events } = required(settle(lib, b, heroes, services).participants[0]);
+    const { hero, events } = required(settle(lib, b, heroes, noQuests).participants[0]);
     expect(hero.gold).toBe(250);
     expect(hero.party(0).stat("hp")).toBe(a.maxHp);
     expect(hero.party(0).stat("mp")).toBe(a.maxMp);
@@ -220,7 +222,8 @@ if (dir) {
     expect(Buffer.from(hero.records).readUInt16LE(60 + 0x80)).toBe(
       Buffer.from(required(heroes[0]).records).readUInt16LE(60 + 0x80) + 1,
     );
-    expect(events).toEqual(["stolen/1/false"]);
+    expect(events).toEqual([{ kind: "received", item: item.id, count: 1, recipient: "bag" }]);
+    expect(itemCount(hero, item)).toBe(1);
     for (const at of [0x40, 0x3c]) expect(counter(hero, at)).toBe(counter(required(heroes[0]), at) + 1);
     expect(required(heroes[0]).seal()).toEqual(before);
   });
@@ -244,15 +247,24 @@ if (dir) {
     const d = required(b.round.defeated[0]);
     d.rareGuaranteed = d.commonGuaranteed = true;
     const thieves = b.party.members.map((m) => ({ ...m, learned: [0xa4] }));
+    const reward = required(
+      [...lib.hero.items.values()].find(
+        (x) =>
+          x.category === 8 &&
+          x.flags & (1 << 25) &&
+          x.obtained &&
+          heroes.every((h) => !itemCount(h, x, true)),
+      ),
+    );
     const dropRules = {
       ...lib,
       drops: () => [
-        { item: 1, slot: 2 as const, index: 1, rate: 2 },
-        { item: 2, slot: 1 as const, index: 1, rate: 2 },
+        { item: reward.id, slot: 2 as const, index: 1, rate: 2 },
+        { item: reward.id, slot: 1 as const, index: 1, rate: 2 },
       ],
     };
     const rolled = loot(dropRules, { ...b, party: { ...b.party, members: thieves } }, 0);
-    expect(rolled.drops[0]).toEqual({ monster: d.monster, item: 1, slot: 2, thief: null });
+    expect(rolled.drops[0]).toEqual({ monster: d.monster, item: reward.id, slot: 2, thief: null });
     expect(rolled.rolls.length).toBeGreaterThan(1);
     expect(rolled.seed).toBe(required(rolled.rolls.at(-1)));
     const half = loot(dropRules, { ...b, party: { ...b.party, members: thieves } }, 0x10000);
@@ -280,8 +292,8 @@ if (dir) {
     changed.learned = changed.learned.includes(3)
       ? changed.learned.filter((id) => id !== 3)
       : [...changed.learned, 3];
-    expect(() => settle(dropRules, b, heroes.slice(1), services)).toThrow();
-    const { participants } = settle(dropRules, b, heroes, services);
+    expect(() => settle(dropRules, b, heroes.slice(1), noQuests)).toThrow();
+    const { participants, drops } = settle(dropRules, b, heroes, noQuests);
     expect(participants.map((x) => x.hero.gold)).toEqual([600, 700, 800, 9999999]);
     for (const [i, { hero, events }] of participants.entries()) {
       const home = required(heroes[i]);
@@ -295,11 +307,24 @@ if (dir) {
           Buffer.from(home.records).readUIntLE(60 + 0x88, 3) + credit,
         );
       }
-      if (i === 2) expect(events.some((e) => e.startsWith("item/"))).toBeFalse();
-      else expect(events).toContain(`item/1/${hero.order[0]}`);
-      expect(events.filter((e) => e === "credit")).toHaveLength(1);
-      expect(events.filter((e) => e.startsWith("stolen/"))).toHaveLength(i === 1 ? 1 : 0);
-      expect(events.filter((e) => e.startsWith("xp/"))).toEqual([`xp/${hero.order[0]}/${awards[i]}`]);
+      const received = events.filter((e) => e.kind === "received");
+      expect(received.filter((e) => e.item === reward.id)).toHaveLength(i === 2 ? 0 : drops.length);
+      expect(itemCount(hero, reward)).toBe(i === 2 ? 0 : drops.length);
+      expect(received.filter((e) => e.item === actor.held[0])).toEqual(
+        i === 1
+          ? [
+              {
+                kind: "received",
+                item: required(actor.held[0]),
+                recipient: required(hero.order[0]),
+                count: 1,
+              },
+            ]
+          : [],
+      );
+      expect(events.filter((e) => e.kind === "experience")).toEqual([
+        { kind: "experience", member: required(hero.order[0]), xp: required(awards[i]) },
+      ]);
       expect(hero.held(0)).toEqual(Int16Array.from(required(b.round.actors[i]).held));
     }
     const guest = required(participants[1]).hero.party(0);
@@ -307,6 +332,126 @@ if (dir) {
     expect(guest.skills.has(3)).toBe(changed.learned.includes(3));
     expect(guest.status.has(1)).toBeTrue();
     expect(guest.stat("mp")).toBe(17);
+  });
+  test("victory grants level thresholds and skill points atomically with quest credit", () => {
+    const { b, heroes } = begin("ivor"),
+      source = required(heroes[0]),
+      m = source.party(0),
+      job = m.vocation;
+    const initial = required(m.levels[job]),
+      from = levelEntry(lib.hero, job, initial);
+    const level = required(lib.hero.levels[job]).findIndex((row) => row.points > from.points) + 1;
+    const next = levelEntry(lib.hero, job, level);
+    b.alive = b.party.members.map((_, i) => Number(i === 0));
+    b.round.experience = next.xp - required(m.xp[job]);
+    b.result = { outcome: "victory", script: null, lead: b.encounter.lead, turns: 1 };
+    source.questState.fill(0);
+    source.questState[0] = 1;
+    new DataView(source.questState.buffer, source.questState.byteOffset).setUint32(4, 0x10001, true);
+    const before = source.seal();
+    expect(() =>
+      settle(lib, b, heroes, () => {
+        throw Error("rejected");
+      }),
+    ).toThrow("rejected");
+    expect(source.seal()).toEqual(before);
+    const { hero, events } = required(
+      settle(lib, b, heroes, (id, call) => {
+        call(15, [id]);
+      }).participants[0],
+    );
+    expect(events).toContainEqual({
+      kind: "level",
+      member: required(source.order[0]),
+      level,
+      points: next.points - from.points,
+    });
+    expect(events.at(-1)).toEqual({ kind: "questReady", quest: 1 });
+    expect(hero.party(0).remainingSkillPoints).toBe(m.remainingSkillPoints + next.points - from.points);
+    expect(hero.party(0).levels[job]).toBe(level);
+    expect(hero.party(0).xp[job]).toBe(next.xp);
+    expect(source.seal()).toEqual(before);
+  });
+  test("quest theft pays once on victory and guest theft belongs to the acting guest", () => {
+    const row = Buffer.from(required(lib.data[2]).bytes).subarray(0x9b8),
+      quest = row.readUInt16LE(),
+      lead = row.readUInt16LE(2),
+      item = required(lib.hero.items.get(row.readUInt16LE(10)));
+    const { heroes, b } = begin("guard"),
+      host = required(heroes[0]);
+    host.map = row.readUInt16LE(6);
+    host.questState.fill(0);
+    host.questState[0] = 1;
+    new DataView(host.questState.buffer, host.questState.byteOffset).setUint32(4, 0x10000 | quest, true);
+    const encounter = {
+      ...b.encounter,
+      lead,
+      groups: [{ monster: lead, count: 1 }],
+      seeds: { ...b.encounter.seeds, battle: "1" },
+    };
+    const steal = { member: 0, kind: "ability", id: 0xa5, target: 192 } as const;
+    const turn = () =>
+      drain(resolve(lib, choose(start(lib, heroes, encounter, p.attach), 0, steal), p.attach));
+    const r = turn();
+    expect(r.round.stealQuest).toBe(quest);
+    expect(r.round.stolenItem).toBe(item.id);
+    expect(r.party.steals).toEqual([]);
+    r.result = { outcome: "victory", script: null, lead, turns: 1 };
+    const paid = required(settle(lib, r, heroes, noQuests).participants[0]);
+    expect(itemCount(paid.hero, item, true)).toBe(1);
+    expect(itemCount(host, item, true)).toBe(0);
+    giveItem(host, item, 1);
+    expect(turn().round.stealQuest).toBe(0);
+
+    const party = begin("guest").heroes;
+    const guest = start(lib, party, encounter, p.attach);
+    const earned = drain(resolve(lib, suspend(choose(guest, 1, { ...steal, member: 1 })), p.attach));
+    const receipt = required(earned.party.steals[0]);
+    expect(receipt.member).toBe(1);
+    expect(receipt.held).toBeFalse();
+    expect(earned.events.find((e) => e.action === steal.id)?.stolenItem).toBe(receipt.item);
+    earned.result = { outcome: "escaped", script: null, lead, turns: 1 };
+    const { participants } = settle(lib, earned, party, noQuests);
+    const stolen = required(lib.hero.items.get(receipt.item));
+    for (const [i, { hero }] of participants.entries())
+      expect(itemCount(hero, stolen, true)).toBe(
+        itemCount(required(party[i]), stolen, true) + Number(i === 1),
+      );
+  });
+  test("regular and thief drops respect living members, bag flags and personal slots", () => {
+    const { b, heroes } = begin("guest");
+    const item = required(
+      [...lib.hero.items.values()].find(
+        (x) =>
+          x.category === 8 &&
+          !(x.flags & (1 << 25)) &&
+          x.obtained &&
+          heroes.every((h) => !itemCount(h, x, true)),
+      ),
+    );
+    const r = drain(
+      resolve(
+        lib,
+        b.party.members.reduce((v, m) => choose(v, m.id, { kind: "attack", target: 192, member: m.id }), b),
+        p.attach,
+      ),
+    );
+    required(r.round.defeated[0]).commonGuaranteed = true;
+    const drops = () => [{ item: item.id, rate: 1, slot: 1 as const, index: 1 }];
+    for (const a of r.round.actors.slice(0, 4)) a.held.fill(-1);
+    for (const m of r.party.members) m.learned = m.learned.filter((s) => s !== 0xa4);
+    required(r.party.members[1]).learned.push(0xa4);
+    required(r.party.members[1]).level = 99;
+    required(r.round.actors[2]).hp = 0;
+    const out = settle({ ...lib, drops }, r, heroes, noQuests);
+    expect(out.drops.map((d) => d.thief)).toEqual([null, 1]);
+    for (const [i, { hero, events }] of out.participants.entries()) {
+      expect(events.filter((e) => e.kind === "received").map((e) => e.recipient)).toEqual([
+        i === 2 ? "bag" : required(hero.order[0]),
+        required(hero.order[0]),
+      ]);
+      expect(itemCount(hero, item, true)).toBe(2);
+    }
   });
   test("a battle quest reads a round counter and marks a single completion", () => {
     const { b, heroes } = begin("guard"),

@@ -1,6 +1,11 @@
+import { monster, setMonster } from "../collection.ts";
 import { Hero } from "../hero.ts";
+import { giveItem, type Item, recordObtained } from "../items.ts";
+import { gainExperience } from "../progression.ts";
+import { next } from "../random.ts";
 import { type Battle, increment, unwinnable, wait } from "./battle.ts";
 import { fieldRoll } from "./encounter.ts";
+import { credit, type QuestScript } from "./quests.ts";
 import type { Round } from "./record.ts";
 import type { Rules } from "./tables.ts";
 import { required } from "./types.ts";
@@ -26,6 +31,8 @@ export function loot(rules: Rules, b: Battle, seed: number) {
   const discovered = new Set<number>();
   const publicRolls: string[] = [];
   let publicSeed = b.round.publicSeed;
+  const state = BigInt(`0x${publicSeed}`);
+  const rng = { hi: Number(state >> 32n), lo: Number(state & 0xffffffffn) };
   let map: number | null = null;
   function result() {
     return { seed, rolls, drops, publicSeed, publicRolls, map, discovered: [...discovered] };
@@ -46,13 +53,9 @@ export function loot(rules: Rules, b: Battle, seed: number) {
         const { item, rate } = required(boss.treasures[k]);
         const guaranteed = (k === 2 && d?.rareGuaranteed) || (k === 1 && d?.commonGuaranteed);
         const chance = m ? (rate >= 100 ? 0 : Math.trunc((rate * m.level) / 100)) : guaranteed ? 100 : rate;
-        const state = BigInt.asUintN(64, BigInt(`0x${publicSeed}`) * 0x5d588b656c078965n + 0x269ec3n);
-        publicSeed = state.toString(16);
+        const roll = Math.min(99, Math.trunc(Math.fround(100 * next(rng))));
+        publicSeed = ((BigInt(rng.hi) << 32n) | BigInt(rng.lo)).toString(16);
         publicRolls.push(publicSeed);
-        const roll = Math.min(
-          99,
-          Math.trunc(Math.fround(100 * Math.fround(Number(state >> 32n) / 0xffffffff))),
-        );
         if (roll >= chance) continue;
         discovered.add(k);
         if (item >= 1000 && item <= 1013) {
@@ -89,34 +92,36 @@ export function loot(rules: Rules, b: Battle, seed: number) {
 }
 function bestiary(h: Hero, d: Round["defeated"][number], drops: Drop[]) {
   if (d.listEntry < 1 || d.listEntry > 308) return;
-  const list = new Uint32Array(h.monsters.buffer, h.monsters.byteOffset, 308);
-  const index = d.listEntry - 1,
-    previous = required(list[index]),
-    count = previous & 1023;
-  if (!count && d.count) {
-    const at = new DataView(h.records.buffer, h.records.byteOffset + 60);
-    const word = at.getUint16(20, true);
-    at.setUint16(20, (word & ~511) | Math.min(500, (word & 511) + 1), true);
-  }
-  let entry = (previous & ~1023) | Math.min(999, count + d.count);
-  if (d.flags & 255) entry |= 1024;
+  const entry = monster(h, d.listEntry);
+  entry.defeats = Math.min(999, entry.defeats + d.count);
+  if (d.flags & 255) entry.complete = true;
   for (const drop of drops) {
     if (!drop.slot || drop.monster !== d.monster) continue;
-    const shift = drop.slot === 1 ? 11 : 18;
-    if (((entry >>> shift) & 127) < 99) entry += 1 << shift;
+    const field = drop.slot === 1 ? "first" : "second";
+    if (entry[field] < 99) entry[field]++;
   }
-  list[index] = entry;
+  return setMonster(h, d.listEntry, entry);
 }
 
-// The Hero and story modules own level changes, inventory limits and quest programs.
-// These operations run on copies. A refusal or exception cannot partly commit a party.
-export type Services<Event> = {
-  experience: (h: Hero, member: number, xp: number) => Event[];
-  give: (h: Hero, item: number, recipient: number) => Event[];
-  credit: (h: Hero, round: Round) => Event[];
-  stolen: (h: Hero, item: number, held: boolean) => Event[];
-};
-export function settle<Event>(rules: Rules, b: Battle, heroes: readonly Hero[], services: Services<Event>) {
+// Ordinary drops go to the first living member with a free slot. A thief
+// gets first claim on their own roll. Some items always go to the bag.
+function receive(hero: Hero, item: Item, thief: number | null, visiting: boolean) {
+  if (item.category !== 8 || item.flags & (1 << 25)) return giveItem(hero, item, 1);
+  if (thief !== null) return giveItem(hero, item, 1, visiting ? required(hero.order[0]) : thief);
+  const recipient = hero.order.find(
+    (_, i) => !hero.party(i).npcKind && hero.party(i).stat("hp") > 0 && hero.held(i).some((id) => id <= 0),
+  );
+  return giveItem(hero, item, 1, recipient ?? "bag");
+}
+
+type Reward =
+  | ReturnType<typeof gainExperience>[number]
+  | ReturnType<typeof giveItem>[number]
+  | ReturnType<typeof credit>[number]
+  | ReturnType<typeof setMonster>;
+
+// All changes run on copies so an exception cannot partly commit a party.
+export function settle(rules: Rules, b: Battle, heroes: readonly Hero[], run: QuestScript) {
   if (!b.result || wait(b).kind !== "result" || heroes.length !== b.party.wallets.length)
     throw Error("Not ready to settle");
   const victory = b.result.outcome === "victory" && !unwinnable(b),
@@ -136,7 +141,7 @@ export function settle<Event>(rules: Rules, b: Battle, heroes: readonly Hero[], 
   const awards = experience(rules, b);
   const participants = heroes.map((source, seat) => {
     const hero = Hero.read(source.seal()),
-      events: Event[] = [];
+      events: Reward[] = [];
     hero.gold = required(b.party.wallets[seat]);
     const records = hero.records.subarray(60);
     if (!seat) {
@@ -162,7 +167,10 @@ export function settle<Event>(rules: Rules, b: Battle, heroes: readonly Hero[], 
     if (victory) {
       increment(records, 8, 3, 99999);
       increment(records, 0x7a, 2);
-      for (const d of b.round.defeated) bestiary(hero, d, drops);
+      for (const d of b.round.defeated) {
+        const event = bestiary(hero, d, drops);
+        if (event) events.push(event);
+      }
     }
     b.party.members.forEach((m, i) => {
       if (heroes.length > 1 && i !== seat) return;
@@ -185,23 +193,34 @@ export function settle<Event>(rules: Rules, b: Battle, heroes: readonly Hero[], 
       }
       hero.held(partyIndex).set(a.held);
       if (victory && !m.npc)
-        events.push(...services.experience(hero, required(hero.order[partyIndex]), required(awards[i])));
+        events.push(
+          ...gainExperience(hero, rules.hero, required(hero.order[partyIndex]), required(awards[i])),
+        );
     });
     for (const steal of b.party.steals) {
-      if (heroes.length === 1 || seat === steal.member)
-        events.push(...services.stolen(hero, steal.item, steal.held));
+      if (heroes.length > 1 && seat !== steal.member) continue;
+      const item = required(rules.hero.items.get(steal.item));
+      if (steal.held) {
+        // Already in the actor's slots, possibly used on a later turn.
+        recordObtained(hero, item);
+        events.push({
+          kind: "received",
+          item: item.id,
+          count: 1,
+          recipient: heroes.length > 1 ? required(hero.order[0]) : steal.member,
+        });
+      } else events.push(...giveItem(hero, item, 1));
     }
     if (victory) {
       hero.gold = Math.min(9999999, hero.gold + b.round.gold);
       if (!seat && b.round.stealQuest && b.round.stolenItem)
-        events.push(...services.stolen(hero, b.round.stolenItem, false));
+        events.push(...giveItem(hero, required(rules.hero.items.get(b.round.stolenItem)), 1));
       const eligible = b.alive.some((n, i) => (heroes.length === 1 || i === seat) && 2 * n >= b.round.turns);
       if (eligible)
         for (const d of drops) {
-          const recipient = heroes.length === 1 && d.thief !== null ? d.thief : required(hero.order[0]);
-          events.push(...services.give(hero, d.item, recipient));
+          events.push(...receive(hero, required(rules.hero.items.get(d.item)), d.thief, heroes.length > 1));
         }
-      events.push(...services.credit(hero, b.round));
+      events.push(...credit(hero, b.round, run));
     }
     return { hero, events, gold: hero.gold - source.gold };
   });

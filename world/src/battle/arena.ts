@@ -1,3 +1,4 @@
+import { levelEntry } from "../stats.ts";
 import type { entry } from "./entry.ts";
 import { adjustMonster } from "./monster.ts";
 import type { Party, Rules } from "./tables.ts";
@@ -31,7 +32,7 @@ export function instance(rules: Rules, env: Record<string, (...args: number[]) =
 }
 
 export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, restoring = false) {
-  const { slots, monsters: data, battle, actions, skillRows } = rules;
+  const { slots, monsters: data, battle, actions } = rules;
   if (
     e.groups.some(
       ({ count, monster }) =>
@@ -182,7 +183,8 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
   init(skills, 287 * 12);
   w(G + 0x572c, skills);
   w(G + 0x5730, 287);
-  for (const { id, bonus } of skillRows) {
+  for (const { id, bonus } of rules.hero.skills) {
+    if (!bonus) continue;
     h(skills + id * 12, id);
     w(skills + 4 + id * 12, bonus << 12);
   }
@@ -277,13 +279,15 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     init(t + 0x910, 9);
     for (const n of m.spellIds) setBit(t + 0x910, n);
     for (const n of m.learned) setBit(t + 0x8ec, n);
-    m.equipment.forEach(({ item, active, type, data }, j) => {
+    m.equipment.forEach(({ item, active }, j) => {
+      const row = rules.hero.items.get(active),
+        data = row?.gear?.data;
       h(t + 0x488 + 2 * j, item);
       h(t + 0x1ac + 32 * j, active);
-      w(t + 0x19c + 32 * j, type);
+      w(t + 0x19c + 32 * j, row?.flags ?? 0);
       const d = t + 0x6f0 + 32 * j;
       w(t + 0x194 + 32 * j, data === undefined ? 0 : d);
-      if (data !== undefined) bytes(d, rules.item.subarray(data, data + 32));
+      if (data !== undefined) bytes(d, new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
     });
     m.params.forEach((at, j) => {
       const d = t + 0x2f4 + j * 44;
@@ -292,8 +296,18 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     });
     w(t + 0xc, m.magicAndCharm & 1023);
     if (m.job) {
-      const stats = required(rules.levels(m.job)[m.level - 1]);
-      const row = [1, 3, 2, 4, 5, 7, 6, 8, 9].map((index) => required(stats[index]));
+      const l = levelEntry(rules.hero, m.job, m.level);
+      const row = [
+        l.strength,
+        l.agility,
+        l.resilience,
+        l.deftness,
+        l.charm,
+        l.magicalMending,
+        l.magicalMight,
+        l.maxHp,
+        l.maxMp,
+      ];
       for (let j = 0; j < 9; j += 3)
         w(
           t + 0x91c + (j / 3) * 4,

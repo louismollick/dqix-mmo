@@ -2,6 +2,10 @@ import { readProgram } from "@dqix/rom/program";
 import type { Rom } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
 import type { Hero } from "../hero.ts";
+import { readItems } from "../items.ts";
+import { availableSpells } from "../progression.ts";
+import { readHeroRules } from "../stats.ts";
+import { rows } from "../tables.ts";
 import { regions } from "./entry.ts";
 import { grottoTables } from "./grotto.ts";
 import type { ZoneMonster } from "./monster.ts";
@@ -13,33 +17,20 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
   const files = (name: string) => unfold(rom.file(name)).map((m) => Buffer.from(required(m()[0])));
   const item = required(files("data/prm/itemdt.gp2")[0]),
     param = required(files("data/prm/itembtlprm.nat")[0]),
-    skills = required(files("data/prm/skilltable.bin")[0]);
+    heroRules = readHeroRules(rom, readItems(rom, modules));
   const main = Buffer.from(required(modules[0]).bytes);
   const byId = new Map<number, number>();
   const size = item.readUInt16LE(0) & 4095;
   for (let i = 0; i < size; i++) byId.set(item.readInt16LE(12 + i * 32 + 24), 12 + i * 32);
   const byBattleId = new Map<number, number>();
   for (let i = 4; i < param.length; i += 44) byBattleId.set(param.readInt16LE(i + 40), i);
-  function commands(buf: Buffer) {
-    const out: { op: number; args: number[] }[] = [];
-    let pos = 16;
-    for (let i = 0; i < buf.readUInt32LE(0); i++) {
-      const op = buf.readUInt16LE(pos),
-        count = buf.readUInt8(pos + 2);
-      pos += 4 * Math.ceil((3 + Math.ceil(count / 4)) / 4);
-      out.push({ op, args: range(count).map((j) => buf.readInt32LE(pos + 4 * j)) });
-      pos += 4 * count;
-    }
-    return out;
-  }
-  const spellRows = commands(required(files("data/prm/spelltable.bin")[0]));
-  const spells = new Map(
-    spellRows.filter((x) => x.op === 102).map(({ args }) => [required(args[0]), required(args[1])]),
-  );
-  const skillCommands = commands(skills);
-  const skillRows = skillCommands
-    .filter((t) => t.op === 102 && t.args[5])
-    .map((t) => ({ id: required(t.args[0]), bonus: required(t.args[5]) }));
+  const spells = new Map<number, number>();
+  for (const { op, arg } of rows(rom.file("data/prm/spelltable.bin")))
+    if (op === 102) spells.set(arg(0), arg(1));
+  const resistances = heroRules.levels.map((_, job) => {
+    const table = [...rows(rom.file(`data/prm/level${job}.bin`))];
+    return required(table.find((t) => t.op === 103)).args.map((v, j) => (j < 17 ? Math.max(0, v) : 100));
+  });
   const field = required(modules.find((m) => m.name === "ov017"));
   const exempt = 0x21d6438 - field.base;
   const noSurprise = new Set(field.bytes.subarray(exempt, exempt + 3));
@@ -50,25 +41,13 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
       npc = m.npcKind,
       job = m.vocation,
       level = required(m.levels[job]);
-    const levels = commands(required(files(`data/prm/level${job}.bin`)[0]));
-    const resists = required(levels.find((t) => t.op === 103)).args.map((v, j) => (j < 17 ? v : 100));
-
     const equipped = Array.from(m.equipment);
 
     const active = range(11).map(() => -1);
     if (!npc)
       for (let j = 0; j < 8; j++)
         active[main.readUInt8(0xe8b25 + 2 * j)] = equipped[required([7, 0, 8, 6, 4, 1, 5, 9][j])] ?? -1;
-    const equipment = active.map((active, j) => {
-      const at = byId.get(active);
-      const data = at === undefined ? undefined : 12 + size * 32 + item.readUInt32LE(at) * 32;
-      return {
-        item: equipped[j] ?? -1,
-        active,
-        type: at === undefined ? 0 : item.readUInt32LE(at + 8),
-        data,
-      };
-    });
+    const equipment = active.map((active, j) => ({ item: equipped[j] ?? -1, active }));
     const params = range(8).map(
       (i) => byBattleId.get(required(active[main.readUInt8(0xe8b25 + i * 2)])) ?? -1,
     );
@@ -83,25 +62,17 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
       else known.delete(skill);
     }
     const schools = [7, 8].map((slot) => {
-      const at = byId.get(required(equipped[slot]));
-      return at === undefined
-        ? slot === 7
-          ? 14
-          : -1
-        : (item.readUInt32LE(12 + size * 32 + item.readUInt32LE(at) * 32) >>> 7) & 15;
+      const gear = heroRules.items.get(required(equipped[slot]))?.gear;
+      return gear ? (gear.data.getUint32(0, true) >>> 7) & 15 : slot === 7 ? 14 : -1;
     });
-    const abilities = skillCommands
-      .filter((x) => x.op === 102 && known.has(required(x.args[0])) && x.args[3])
-      .sort((a, b) => required(a.args[7]) - required(b.args[7]))
-      .map(({ args }) => ({
-        id: required(args[3]),
-        usable: !job || schools.includes(required(args[1])) || required(args[1]) > 14 || args[0] === 286,
+    const abilities = heroRules.skills
+      .filter((s) => known.has(s.id) && s.action)
+      .sort((a, b) => a.order - b.order)
+      .map((s) => ({
+        id: s.action,
+        usable: !job || schools.includes(s.tree) || s.tree > 14 || s.id === 286,
       }));
-    const spellIds = job
-      ? spellRows
-          .filter((x) => x.op === 103 && x.args[0] === job && required(x.args[2]) <= level)
-          .map((x) => required(x.args[1]))
-      : range(66).filter((n) => m.spells.has(n));
+    const spellIds = job ? availableSpells(m, heroRules) : range(66).filter((n) => m.spells.has(n));
     const magic = spellIds.flatMap((n) => spells.get(n) ?? []);
     return {
       held,
@@ -129,7 +100,7 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
       strength: m.stat("strength"),
       deftness: m.stat("deftness"),
       learned: [...known],
-      resists: resists.map((x) => Math.max(0, x)),
+      resists: required(resistances[job]).slice(),
       equipment,
       params,
     };
@@ -207,18 +178,13 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
     code,
     slots,
     data,
-    item,
     param,
     party,
     actions,
     monsters,
     battle,
-    skillRows,
+    hero: heroRules,
     itemRow,
-    levels: (job: number) =>
-      commands(required(files(`data/prm/level${job}.bin`)[0]))
-        .filter((x) => x.op === 102)
-        .map((x) => x.args),
   };
 }
 export type Rules = ReturnType<typeof rules>;
