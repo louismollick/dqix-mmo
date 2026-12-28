@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { Worker } from "node:worker_threads";
 import { treasureTables } from "@dqix/rom/treasure";
-import { type ActionReply, type CreationScreen, FRAME_MS, HOLD_MS, STALE_CLIENT } from "@dqix/wire/messages";
+import { type ActionReply, FRAME_MS, HOLD_MS, STALE_CLIENT } from "@dqix/wire/messages";
 import { Encoder, type ModelDeltas } from "@dqix/wire/stream";
 import type { ServerWebSocket } from "bun";
 import { Accounts, externalDatabase, openDatabase, SESSION_SECONDS } from "./accounts.ts";
@@ -9,7 +9,8 @@ import { Receipts } from "./actions.ts";
 import { Clerk } from "./clerk.ts";
 import { announcement, type MapFirst, readCollection, registry } from "./collection.ts";
 import { type Language, loadProgram, type Program } from "./console.ts";
-import { creationScreens } from "./creation-screen.ts";
+import { prepareCreation } from "./creation.ts";
+import { creationScreen } from "./creation-screen.ts";
 import { Conversation } from "./dialogue.ts";
 import { Game, resetIncompatibleGames } from "./game.ts";
 import { FieldModels } from "./ghost.ts";
@@ -94,7 +95,7 @@ export function start(
   if (options.origin !== login?.origin) throw new Error("Authentication origin mismatch");
   if (externalDatabase(accounts.db) !== !!login) throw new Error("Wrong sign-in mode for database");
   resetIncompatibleGames(accounts.db, program);
-  const screens = creationScreens(program);
+  prepareCreation(program);
   const art = program.art;
   const tables = treasureTables(program.rom);
   const sockets = new Map<string, Socket>();
@@ -337,12 +338,7 @@ export function start(
           if (revision) {
             socket.data.creating = true;
             socket.data.controls.release();
-            const sheet = await screens.get(socket.data.game.console);
-            if (active())
-              socket.send(
-                JSON.stringify({ type: "creation", revision, ...sheet } satisfies CreationScreen),
-                true,
-              );
+            socket.send(JSON.stringify(creationScreen(socket.data.game.console, revision)), true);
             return;
           }
           // A disconnected solo game or an entirely absent group has no
@@ -644,7 +640,6 @@ export function start(
   return {
     url: server.url,
     async stop() {
-      screens.stop();
       clearTimeout(timer);
       const closing = server.stop(true);
       for (const socket of sockets.values()) detach(socket);

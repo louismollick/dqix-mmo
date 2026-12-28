@@ -1,5 +1,5 @@
 import { readFont } from "@dqix/rom/glyph";
-import { type Appearance, type CreateHero, type CreationKey, choices } from "@dqix/wire/messages";
+import { type Appearance, type CreateHero, choices } from "@dqix/wire/messages";
 import { Console, type Program } from "./console.ts";
 
 // Only overlay 21 owns a new Hero. Its menu is shared with the inn, which
@@ -77,7 +77,7 @@ export class Creation {
       const code = String.fromCharCode(...memory.subarray(start, memory.indexOf(0, start)));
       return font.findIndex((g) => g.code === code);
     };
-    return Array.from({ length: view.getUint16(list + 6, true) }, (_, i): CreationKey => {
+    return Array.from({ length: view.getUint16(list + 6, true) }, (_, i) => {
       const key = this.word(list) + 20 * i;
       return {
         x: view.getInt16(key, true),

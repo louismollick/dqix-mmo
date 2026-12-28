@@ -47,7 +47,7 @@ function sprite(bytes: Uint8Array): Sprite {
 
 // A menu PAC stores linked character, palette and screen blocks.
 // Tile and palette indices are local to the background.
-function pac(file: Uint8Array) {
+export function pac(file: Uint8Array) {
   const blocks: Uint8Array[] = [];
   const v = view(file);
   for (let at = 0; at + 80 <= file.length; ) {

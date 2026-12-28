@@ -301,13 +301,13 @@ class Game {
         lastPicture = undefined;
         const font = fonts[0];
         if (!font) throw Error("Missing character font");
+        this.#play([{ type: "start", player: 0, archive: "bgm", sequence: 1, offset: 0, bank: 65 }]);
         this.#creator = new Creator(
           event,
-          art,
           rom,
           font,
           this.#renderer,
-          this.#play,
+          cue,
           (action) => {
             pending = action;
             page.postMessage({ type: "pending", action });

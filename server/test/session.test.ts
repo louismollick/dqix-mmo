@@ -7,11 +7,11 @@ import type { Dialogue, Page } from "@dqix/wire/dialogue";
 import { type CreateHero, choices } from "@dqix/wire/messages";
 import { Decoder, Encoder } from "@dqix/wire/stream";
 import { moveCursor } from "../../client/src/game/creation-cursor.ts";
+import { keyboard as readKeyboard } from "../../client/src/game/creation-keyboard.ts";
 import { Accounts, openDatabase, SESSION_SECONDS } from "../src/accounts.ts";
 import { battlePrompt, submitTurn } from "../src/battle.ts";
 import { BUTTONS, Console, type Language, loadProgram, type Program } from "../src/console.ts";
 import { Creation, fields, finishCreation } from "../src/creation.ts";
-import { creationScreens } from "../src/creation-screen.ts";
 import { Conversation } from "../src/dialogue.ts";
 import { Game, resetIncompatibleGames } from "../src/game.ts";
 import { Controls, parseMessage } from "../src/input.ts";
@@ -918,7 +918,7 @@ test.skipIf(!DQIX_ROM)(
   "every creation option matches D-pad play in each language",
   async () => {
     const program = loadProgram(DQIX_ROM);
-    const screens = creationScreens(program);
+
     const db = openDatabase(":memory:");
     try {
       const accounts = new Accounts(db);
@@ -933,11 +933,14 @@ test.skipIf(!DQIX_ROM)(
           created = source.copy();
         // Prove the browser's keyboard can drive every advertised glyph
         // through the original keyboard, including layout changes.
-        const sheet = await screens.get(source);
+
         const keyboard = new Creation(reference);
         await keyboard.press(0, 70);
         for (const _ of fields) await keyboard.press(BUTTONS.a, 60);
         const font = keyboard.font;
+        const sheet = readKeyboard(program.rom, font);
+        expect(sheet.keys).toEqual(keyboard.keys());
+        expect(sheet.keyboards).toEqual(keyboard.keyboards());
         const glyphs = new Set(sheet.keys.flatMap((k) => [k.glyph, k.upper]).filter((id) => id >= 0));
         expect(glyphs.size).toBe(154);
         for (const glyph of glyphs) {
@@ -998,7 +1001,6 @@ test.skipIf(!DQIX_ROM)(
         accounts.remove(id, hero);
       }
     } finally {
-      screens.stop();
       db.close();
     }
   },

@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { FRAME_MS } from "../../packages/wire/src/messages.ts";
-import { BUTTONS } from "../../server/src/console.ts";
-import { creationScreens } from "../../server/src/creation-screen.ts";
+import { BUTTONS, Console } from "../../server/src/console.ts";
+import { creationScreen } from "../../server/src/creation-screen.ts";
 import { Conversation } from "../../server/src/dialogue.ts";
+import { boot } from "../../server/src/game.ts";
 import { parseMessage } from "../../server/src/input.ts";
 import { battleState, compareProgress, progress } from "../../server/test/action-replay.ts";
 import { start } from "./pace.ts";
@@ -12,32 +13,28 @@ import { connect } from "./worker.ts";
 const { a, b } = BUTTONS;
 
 async function quietCreation() {
-  const sheets = creationScreens(program);
-  try {
-    const sheet = await sheets.get(await start("field"));
-    const sent: string[] = [];
-    const wire = await connect(
-      (data) => sent.push(data),
-      () => 0,
-      [],
-    );
-    wire.send(JSON.stringify({ type: "creation", revision: crypto.randomUUID(), ...sheet }));
+  const source = new Console(program, { bootTime: 0, language: 1 });
+  await boot(source, async () => {});
+  const sent: string[] = [];
+  const wire = await connect(
+    (data) => sent.push(data),
+    () => 0,
+    [],
+  );
+  wire.send(JSON.stringify(creationScreen(source, crypto.randomUUID())));
+  wire.tick(16);
+  async function press(key: number) {
+    await wire.input(key);
+    await wire.input(0);
     wire.tick(16);
-    async function press(key: number) {
-      await wire.input(key);
-      await wire.input(0);
-      wire.tick(16);
-    }
-    for (let i = 0; i < 8; i++) await press(a);
-    for (let i = 0; i < 15; i++) wire.tick(4000);
-    await press(BUTTONS.start);
-    await press(a);
-    const action = sent.map((s) => parseMessage(s)).find((m) => m?.type === "createHero");
-    assert.equal(action?.name.length, 1);
-    console.log("quiet creation", "60s");
-  } finally {
-    sheets.stop();
   }
+  for (let i = 0; i < 8; i++) await press(a);
+  for (let i = 0; i < 15; i++) wire.tick(4000);
+  await press(BUTTONS.start);
+  await press(a);
+  const action = sent.map((s) => parseMessage(s)).find((m) => m?.type === "createHero");
+  assert.equal(action?.name.length, 1);
+  console.log("quiet creation", "60s");
 }
 
 export async function network() {

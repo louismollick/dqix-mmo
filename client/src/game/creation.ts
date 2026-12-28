@@ -1,22 +1,24 @@
 import { kerning } from "@dqix/rom/glyph";
 import { latin1, type Rom, view } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
-import type { ArtReader } from "@dqix/wire/art";
+
 import {
   type Appearance,
   type CreateHero,
-  type CreationKey,
   type CreationScreen,
   choices,
   FRAME_MS,
 } from "@dqix/wire/messages";
-import { Decoder } from "@dqix/wire/stream";
-import { TextureReader } from "@dqix/wire/textures";
 import type { ShownLetter } from "../render/flat.ts";
 import type { GameFont } from "../render/fonts.ts";
+import { Panel } from "../render/panel.ts";
 import type { Renderer } from "../render/renderer.ts";
+import { Appearances } from "./appearance.ts";
 import { moveCursor } from "./creation-cursor.ts";
-import { type Options, preview } from "./creation-model.ts";
+import { type Key, keyboard } from "./creation-keyboard.ts";
+import { preview } from "./creation-model.ts";
+import { CreationPage, grid } from "./creation-page.ts";
+import { front } from "./portrait.ts";
 
 function item<T>(values: readonly T[], index: number) {
   const value = values[index];
@@ -35,56 +37,56 @@ export class Creator {
   #no = false;
   #layout = 1;
   #shift = false;
-  #key: CreationKey;
+  #key: Key;
   #buttons = 0;
   #touch = false;
   #turn = 0;
-  #angle = 0.12;
+  #angle = front;
   #last = performance.now();
   #repeat = 0;
   #pending = false;
-  #typeLabel: ShownLetter[] = [];
+
   #model: ReturnType<typeof preview> | undefined;
   readonly #kern;
-  readonly #options: Options[];
-  readonly #textures: TextureReader;
+  readonly #appearances;
+  readonly #page;
+  readonly #labels;
+  readonly #keyboard;
   readonly #drafts;
   constructor(
     private sheet: CreationScreen,
-    art: ArtReader,
+
     private rom: Rom,
     private font: GameFont,
     private renderer: Renderer,
-    private play: (messages: CreationScreen["music"]) => void,
+    private cue: (offset: number) => void,
     private send: (action: CreateHero) => void,
     private exit: () => void,
   ) {
-    this.#textures = new TextureReader(art);
+    this.#appearances = new Appearances(rom);
+    this.#page = new CreationPage(rom, sheet.language);
+    this.#labels = new Panel(rom, font);
+    this.#keyboard = keyboard(rom, font.glyphs);
     this.#kern = kerning(rom.file("data/pack_lv5/fi_s7.bin"));
-    this.#drafts = sheet.pages.map((p) => ({ choice: { ...p.initial }, name: [] as number[], furthest: 0 }));
-    this.#options = sheet.pages.map((p) =>
-      p.steps.map(({ pictures }) => {
-        const decoder = new Decoder(art);
-        return pictures.map((packet) =>
-          decoder.decode(Uint8Array.from(atob(packet), (ch) => ch.charCodeAt(0))),
-        );
-      }),
-    );
+    this.#drafts = sheet.defaults.map((p) => ({
+      choice: { ...p.initial },
+      name: [] as number[],
+      furthest: 0,
+    }));
     this.#key = this.firstKey();
-    this.play(sheet.music);
     this.refresh();
   }
   private get draft() {
     return item(this.#drafts, this.#gender);
   }
   private get keys() {
-    return this.sheet.keys.filter((k) => k.layout & this.#layout);
+    return this.#keyboard.keys.filter((k) => k.layout & this.#layout);
   }
   private firstKey() {
     return this.keys.find((k) => k.x === 32 && k.y === 64) ?? item(this.keys, 0);
   }
   private get grid() {
-    return item(item(this.sheet.pages, this.#gender).steps, this.#step).grid;
+    return grid(this.#step);
   }
   private go(step: number) {
     if (step === 7 && this.#step !== 8) {
@@ -96,7 +98,7 @@ export class Creator {
     this.#tab = -1;
     this.#no = false;
     this.draft.furthest = Math.max(this.draft.furthest, Math.min(7, step));
-    this.#angle = 0.12;
+    this.#angle = front;
   }
   retry(action: CreateHero) {
     this.#gender = action.gender;
@@ -132,7 +134,7 @@ export class Creator {
       this.act(this.#buttons & 240);
       return;
     }
-    if (this.#turn === 768) this.#angle = 0.12;
+    if (this.#turn === 768) this.#angle = front;
     else if (this.#turn) this.#angle += ((this.#turn === 512 ? 1 : -1) * 0.08 * elapsed) / FRAME_MS;
     if (this.#model) this.renderer.show(this.#model(now, this.#angle));
     if (this.#pending) this.renderer.menuPictures().second.fade = -8;
@@ -141,7 +143,7 @@ export class Creator {
 
   private act(edge: number, tap?: Point) {
     if (edge & 768 && !(edge & 255)) {
-      this.#angle = this.#turn === 768 ? 0.12 : this.#angle + (this.#turn === 512 ? 0.08 : -0.08);
+      this.#angle = this.#turn === 768 ? front : this.#angle + (this.#turn === 512 ? 0.08 : -0.08);
       this.frame(performance.now());
       return;
     }
@@ -182,12 +184,12 @@ export class Creator {
       const field = fields[this.#step];
       const grid = field
         ? { cols: this.grid.cols, count: choices[field] }
-        : this.sheet.keyboards.find((k) => k.layout & this.#layout)?.rows;
+        : this.#keyboard.keyboards.find((k) => k.layout & this.#layout)?.rows;
       if (!grid) throw Error("Missing cursor grid");
-      const key = field ? this.draft.choice[field] : this.sheet.keys.indexOf(this.#key);
+      const key = field ? this.draft.choice[field] : this.#keyboard.keys.indexOf(this.#key);
       const next = moveCursor(grid, key, this.#tab, this.#step, this.draft.furthest, dx, dy);
       this.#tab = next.tab;
-      if (!field) this.#key = item(this.sheet.keys, next.key);
+      if (!field) this.#key = item(this.#keyboard.keys, next.key);
       else if (field === "gender") this.#gender = next.key;
       else this.draft.choice[field] = next.key;
     } else if (this.#tab >= 0 && !tap) {
@@ -225,13 +227,16 @@ export class Creator {
         confirm = false;
       }
     }
-    this.play(confirm ? this.sheet.confirm : this.sheet.cursor);
+    this.cue(confirm ? 324 : 428);
     this.refresh();
   }
 
   // Select chooses from the localized name list for this gender.
   private randomName() {
-    const data = item(unfold(this.rom.file("data/bin/menu/str_cm.gp2")), this.sheet.namesMember)()[0];
+    const data = item(
+      unfold(this.rom.file("data/bin/menu/str_cm.gp2")),
+      [2, 1, 3, 0, 4][this.sheet.language - 1] ?? 2,
+    )()[0];
     if (!data) return;
     const table = view(data);
     const count = table.getUint32(0, true) & 4095;
@@ -248,7 +253,7 @@ export class Creator {
     );
   }
 
-  private type(key: CreationKey) {
+  private type(key: Key) {
     const name = this.draft.name;
     switch (key.action) {
       case 1:
@@ -281,7 +286,7 @@ export class Creator {
         // new glyph, except for the last slot where it measures all eight.
         const width =
           next.length === 8 ? this.width(next) : this.width(name) + item(this.font.glyphs, glyph).width + 1;
-        if (width <= this.sheet.limit) {
+        if (width < 48) {
           this.draft.name = next;
           this.#shift = false;
           if (next.length === 8) this.#key = this.keys.find((k) => k.action === 6) ?? key;
@@ -311,91 +316,62 @@ export class Creator {
   private refresh() {
     const { choice, name } = this.draft;
     const field = fields[this.#step];
-    const index =
-      this.#step === 8
-        ? Number(this.#no)
-        : this.#step === 7
-          ? Math.log2(this.#shift && this.#layout <= 2 ? 3 - this.#layout : this.#layout)
-          : field && field !== "gender"
-            ? choice[field]
-            : 0;
-    const steps = item(this.#options, this.#gender);
-    const pictures = item(steps, this.#step);
-    const screen = item(pictures, index);
-    const { memory } = this.renderer;
-    memory.clear();
-    for (const frame of pictures.slice(0, index + 1))
-      for (const { address, data, paint } of frame.memory) memory.write(address, data, paint);
-    const sprites = memory.spriteLists.halves;
-    const move = (slot: number, x: number, y: number) => {
-      const at = (1024 + slot) / 2;
-      sprites[at] = ((sprites[at] ?? 0) & ~255) | (y & 255);
-      sprites[at + 1] = ((sprites[at + 1] ?? 0) & ~511) | (x & 511);
-    };
-    // Visited tabs keep their white number when going back.
-    for (let i = this.#step + 1; i <= this.draft.furthest; i++) {
-      const slot = 112 + 8 * i;
-      move(slot, 120 + 16 * i, 8);
-      const at = (1024 + slot) / 2;
-      sprites[at + 1] = 0x4000 | (120 + 16 * i);
-      sprites[at + 2] = 0xa040 + 4 * i;
-    }
-    if (this.#tab >= 0 || this.#step === 7) {
-      const { x, y, width } = this.#tab >= 0 ? { x: 120 + 16 * this.#tab, y: 8, width: 16 } : this.#key;
-      for (let i = 0; i < 4; i++) move(240 + i * 8, x - 4 + (i % 2) * width, y - 4 + (i >> 1) * 16);
-    }
-    this.#model = preview(item(this.sheet.pages, this.#gender), steps, choice, screen, this.#textures);
+    const layout = this.#shift && this.#layout <= 2 ? 3 - this.#layout : this.#layout;
+    this.#page.draw(this.renderer.memory, {
+      step: this.#step,
+      gender: this.#gender,
+      index: field ? choice[field] : 0,
+      furthest: this.draft.furthest,
+      tab: this.#tab,
+      key: this.#key,
+      layout,
+      no: this.#no,
+    });
+    this.#model = preview(this.#appearances, this.sheet, choice, this.#step);
     this.renderer.show(this.#model(performance.now(), this.#angle));
     const { main, second } = this.renderer.menuPictures();
-    // The body row gives us the translated label and right alignment
-    // for every numbered choice, including rows revisited via the tabs.
-    const value = (l: ShownLetter) => l.font === 0 && l.x > 180;
-    if (this.#step >= 1 && !this.#typeLabel.length) {
-      const white = main.letters.find((l) => value(l) && l.y === 46);
-      if (white)
-        this.#typeLabel = main.letters
-          .filter((l) => value(l) && l.y === 62)
-          .map((l) => ({ ...white, x: l.x, glyph: l.glyph }));
-    }
-    for (let i = 1; i <= Math.min(this.draft.furthest, 6); i++) {
-      if (i === this.#step) continue;
-      const y = 46 + i * 16;
-      const row = this.#typeLabel;
-      const digit = row.at(-1);
-      if (!digit) continue;
-      const number = String(choice[item(fields, i)] + 1);
-      const ids = [...number].map((c) => this.font.glyphs.findIndex((g) => g.code === c));
-      const shift = this.width(ids) - this.width([digit.glyph]);
-      main.letters = main.letters.filter((l) => !value(l) || l.y !== y);
-      main.letters.push(
-        ...row.slice(0, -1).map((l) => ({ ...l, x: l.x - shift, y })),
-        ...this.letters({ ...digit, y }, ids, digit.x - shift),
+    const right = this.sheet.language === 4 ? 252 : 244;
+    const labels = this.#labels;
+    labels.picture.letters = [];
+    for (let i = 0; i <= Math.min(this.draft.furthest, 6); i++) {
+      const value = choice[item(fields, i)];
+      const text = this.#page.text(10000 + 1000 * i + (i === 0 ? 100 * value : value));
+      labels.text(
+        right - labels.width(text),
+        46 + 16 * i,
+        text,
+        undefined,
+        i === this.#step ? 0x3e3e : 0x3e3e3e,
       );
     }
-    const sample = this.#typeLabel[0];
-    if (sample && this.draft.furthest === 7) {
-      main.version++;
-      main.letters = main.letters.filter((l) => !(l.font === 0 && l.y === 158));
-      main.letters.push(
+    const sample: ShownLetter = {
+      font: 0,
+      glyph: 0,
+      x: 0,
+      y: 158,
+      colour: 65535,
+      shown: 0x3e3e3e,
+      outline: -1,
+      place: 4,
+      isSprite: false,
+    };
+    main.version++;
+    main.letters = main.letters.filter((l) => l.place !== 4);
+    main.letters.push(...labels.picture.letters.map((l) => ({ ...l, place: 4 })));
+    if (this.draft.furthest === 7)
+      main.letters.push(...this.letters(sample, name, right - 1 - this.width(name)));
+    if (this.#step >= 7) {
+      const placeholder = this.font.glyphs.findIndex((g) => g.code === "*");
+      const ids = [...name, ...Array<number>(8 - name.length).fill(placeholder)];
+      second.version++;
+      second.letters = second.letters.filter((l) => l.place !== 3);
+      second.letters.push(
         ...this.letters(
-          { ...sample, y: 158 },
-          name,
-          (this.sheet.namesMember === 0 ? 251 : 243) - this.width(name),
+          { ...sample, place: 3, y: 34, shown: this.#step === 8 ? 0x1e1e1e : sample.shown },
+          ids,
+          Math.round(128 - this.width(ids) / 2),
         ),
       );
-    }
-    if (this.#step >= 7) {
-      const stars = second.letters.filter((l) => l.y === 34 && l.font === 0);
-      if (stars[0]) {
-        // The flat chip can reuse its last picture when only the name
-        // changes. Clear deleted letters even if the cursor never moved.
-        const placeholder = this.font.glyphs.findIndex((g) => g.code === "*");
-        const ids = [...name, ...stars.slice(name.length).map(() => placeholder)];
-        second.version++;
-        second.letters = second.letters
-          .filter((l) => !stars.includes(l))
-          .concat(this.letters(stars[0], ids, Math.round(128 - this.width(ids) / 2)));
-      }
     }
     if (this.#pending) second.fade = -8;
     this.renderer.draw();
