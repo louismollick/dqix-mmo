@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { view } from "@dqix/rom/rom";
 import { ArtReader } from "@dqix/wire/art";
-import { MODEL_CONFIG, NPC_PIECE, SKY, SPRITE } from "@dqix/wire/commands";
+import { GLYPH, MODEL_CONFIG, NPC_PIECE, SKY, SPRITE, WINDOW } from "@dqix/wire/commands";
 import type { Field } from "@dqix/wire/facts";
 import { BITS, COLOURS, formatOf, heightOf, PALETTES, widthOf } from "@dqix/wire/ghost";
 import { drawingRange, type ModelDraw } from "@dqix/wire/model/drawing";
@@ -17,8 +17,9 @@ import { BUTTONS, Console, loadProgram } from "../src/console.ts";
 import { fieldGhosts, observeField, readField } from "../src/field-view.ts";
 import { shownBy } from "../src/picture.ts";
 import { meshes } from "./drawn-meshes.ts";
+import { bootTime } from "./replay.ts";
 
-const { DQIX_ROM = "", DQIX_BASE_SAVE = "", DQIX_PARTY_SAVES = "" } = process.env;
+const { DQIX_ROM = "", DQIX_BASE_SAVE = "", DQIX_CARTRIDGE = "", DQIX_PARTY_SAVES = "" } = process.env;
 
 function sprites({ drawing, textures }: DisplayGhost) {
   const result = [];
@@ -107,6 +108,16 @@ function submissions(pic: DisplayGhost) {
           textureBytes(textures, PALETTES + (drawing[i + 2] ?? 0), 2 * (COLOURS[format] ?? 0)),
         ),
       });
+    } else if (cmd === GLYPH || cmd === WINDOW) {
+      const glyph = cmd === GLYPH;
+      const art = Array.from({ length: glyph ? 1 : 8 }, (_, j) => {
+        const at = i + (glyph ? 4 : 7 + 2 * j);
+        return {
+          pixels: Uint8Array.from(textureBytes(textures, drawing[at] ?? 0, glyph ? 128 : 32)),
+          inks: Uint8Array.from(textureBytes(textures, PALETTES + (drawing[at + 1] ?? 0), 32)),
+        };
+      });
+      ordered.push({ words: drawing.slice(i, i + 1 + (cmd >>> 8)), art });
     } else if (cmd === NPC_PIECE) {
       ordered.push({ cmd, config: drawing.slice(root, root + 55), piece: drawing.slice(i + 3, i + 8) });
     } else {
@@ -287,4 +298,49 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     expect(fieldGhosts(viewer, state, candidates)).toEqual([]);
   },
   15000,
+);
+
+// Start a new view on an already running action. No previous renderer
+// can supply a held pose, a blend source or the pickup's font sheet.
+test.skipIf(!DQIX_ROM || !DQIX_CARTRIDGE)(
+  "a cold field view restores the chest, pickup, stairs, door transition and landing",
+  () => {
+    const program = loadProgram(DQIX_ROM),
+      art = new ArtReader(program.rom);
+    for (const [route, checkpoints] of [
+      ["chest", [270, 500]],
+      ["stairs", [200, 413, 630]],
+    ] as const) {
+      const dir = join(DQIX_CARTRIDGE, "field", route);
+      const c = new Console(program, { bootTime, save: readFileSync(join(dir, "input.sav")) });
+      const advance = (buttons: number) => {
+        c.frame({ buttons });
+        observeField(c);
+      };
+      for (let i = 0; i < 2400 && !c.game.party_ready(0); i++) advance(i % 24 < 4 ? BUTTONS.a : 0);
+      const keys = readFileSync(join(dir, "controls"), "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => Number.parseInt(line, 10));
+      let i = 0;
+      for (const at of checkpoints) {
+        while (i < at - 2) advance(keys[i++] ?? 0);
+        const previous = readField(c, at - 1, 0);
+        while (i < at) advance(keys[i++] ?? 0);
+        const state = readField(c, at, 0);
+        if (!state) throw Error(`Missing view for ${route} at ${at}`);
+        advance(keys[i++] ?? 0);
+        const original = new Decoder(art).decode(new Encoder(program.art).encode(shownBy(c, 1), [], 0));
+        const view = new FieldView(program.rom);
+        const actual = submissions(view.render(state, undefined, previous));
+        const expected = submissions(original);
+        expect(isDeepStrictEqual(actual, expected), `${route} at ${at}`).toBe(true);
+        if (state.notice) state.notice.text += "!";
+        else if (state.actors[0]?.activity.transition) delete state.actors[0].activity.transition;
+        else state.steering += 1024;
+        expect(isDeepStrictEqual(submissions(view.render(state, undefined, previous)), expected)).toBe(false);
+      }
+    }
+  },
+  30000,
 );
