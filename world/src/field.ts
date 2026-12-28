@@ -5,6 +5,7 @@ import type { Hero, Member } from "./hero.ts";
 import { room } from "./inventory.ts";
 import { addStack, itemCount, itemFile, itemRow, removeHeld, removeStack } from "./items.ts";
 import { availableSpells } from "./progression.ts";
+import { type FieldRandom, next } from "./random.ts";
 import { baseStats, type HeroRules, refreshStats } from "./stats.ts";
 import { rows } from "./tables.ts";
 
@@ -87,14 +88,7 @@ export function readField(rom: Rom, rules: HeroRules) {
 }
 type Field = ReturnType<typeof readField>;
 
-export type FieldRandom = { hi: number; lo: number };
 const f = Math.fround;
-function next(r: FieldRandom) {
-  const state = BigInt.asUintN(64, ((BigInt(r.hi) << 32n) | BigInt(r.lo)) * 0x5d588b656c078965n + 0x269ec3n);
-  r.hi = Number(state >> 32n);
-  r.lo = Number(state & 0xffffffffn);
-  return f(r.hi / 0xffffffff);
-}
 function scale(a: Action, stat: number, low: number, high: number) {
   if (stat <= a.min) return low;
   if (stat >= a.max) return high;
