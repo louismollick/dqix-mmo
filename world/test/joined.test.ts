@@ -43,9 +43,13 @@ type Route = {
   }[];
 };
 
+const review = process.env.DQIX_REVIEW_TRIAL;
+const staged: Record<string, Record<string, ReturnType<typeof act>["effects"]>> | undefined =
+  review && JSON.parse(readFileSync(`${review}/staged-effects.json`, "utf8"));
+
 for (const [dir, minimum] of [
   [process.env.DQIX_JOINED_TRIAL, 12],
-  [process.env.DQIX_REVIEW_TRIAL, 12],
+  [review, 12],
 ] as const) {
   if (!dir) continue;
   const read = (name: string) => readFileSync(`${dir}/${name}`);
@@ -58,7 +62,7 @@ for (const [dir, minimum] of [
     quests = view(read("orders.bin"));
   const routes: Route[] = JSON.parse(read("walks.json").toString());
   if (routes.length < minimum) throw Error("Missing quest routes");
-  if (dir === process.env.DQIX_REVIEW_TRIAL) {
+  if (dir === review) {
     test("a guest returns the borrowed item and keeps the discovery", () => {
       const guest = Hero.read(read("guest.sav").subarray(slotSize));
       const visiting = Hero.read(read("visiting1.sav").subarray(slotSize));
@@ -79,7 +83,6 @@ for (const [dir, minimum] of [
       expect(route.steps[0]?.label).toBe("decline");
       expect(route.steps[1]?.label).toBe("accept");
       expect(route.steps.at(-1)?.label).toBe("cold");
-      for (const step of route.steps) expect(step.effects).toBeDefined();
     }
   }
   for (const route of routes)
@@ -148,9 +151,14 @@ for (const [dir, minimum] of [
             case "receive":
               for (const id of action.items) expect(reward(hero, required(items.get(id)), 1)).toBe(1);
               break;
-            case "equip":
-              expect(inventory(hero, rules, action)[0]?.kind).toBe("equipped");
+            case "equip": {
+              const gear = required(items.get(action.item)?.gear);
+              const old = required(hero.party(action.member).equipment[gear.slot]);
+              expect(inventory(hero, rules, action)).toEqual([
+                { ...action, kind: "equipped", previous: old < 0 ? null : old },
+              ]);
               break;
+            }
             case "gesture": {
               const event = apply({
                 type: "gesture",
@@ -191,7 +199,7 @@ for (const [dir, minimum] of [
         }
         expect(scene.type).toBe("field");
         expect(seen).toEqual(trace);
-        if (effects) expect(emitted).toEqual(effects);
+        if (review || effects) expect(emitted).toEqual(required(effects ?? staged?.[name]?.[label]));
         for (const ms of gather) tickSpots(hero, clock, noRoll, ms, 0);
         addPlayTime(hero, elapsed);
         const spot = hero.position;
