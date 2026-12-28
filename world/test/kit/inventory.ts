@@ -77,6 +77,16 @@ function step(action: Parameters<typeof inventory>[2]) {
   const first = events[0];
   assert.equal(first?.kind === "refused" ? first.reason : null, c.menuResult, action.kind);
   if (c.menuResult) refusals++;
+  if (action.kind === "transfer" && !c.menuResult && action.to !== "bag") {
+    const { from, to } = action;
+    const moved = [{ kind: "moved", item: from.item, from: from.member, to: to.member, count: 1 }];
+    assert.deepEqual(
+      events,
+      to.item === null
+        ? moved
+        : [...moved, { kind: "moved", item: to.item, from: to.member, to: from.member, count: 1 }],
+    );
+  }
   check(start, h, action.kind);
   steps++;
 }
@@ -160,6 +170,13 @@ for (const item of rules.items.values())
     assert.equal(g.field_equip(0, item.gear.slot, item.category, item.id), 1);
     assert.equal(events.at(-1)?.kind, "equipped");
     check(save, hero, `equip ${slot} #${equipped}`);
+    if (item.flags & (1 << 18)) {
+      const action = { kind: "unequip" as const, slot, member: 0 };
+      assert.deepEqual(inventory(hero, rules, action), [{ kind: "refused", reason: "cursed" }]);
+      advanceMenu(c, action);
+      assert.equal(c.menuResult, "cursed");
+      check(save, hero, "cursed");
+    }
     equipped++;
   }
 console.log({ steps, refusals, equipped, restrictions });
