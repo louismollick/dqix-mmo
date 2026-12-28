@@ -103,6 +103,8 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
       list = mapList(p.rom);
     const g = c.game as typeof c.game & {
       _ZN13SafeAllocator11CreateTypeAEPvj(heap: number, start: number, size: number): void;
+      _ZN13SafeAllocator5ResetEv(heap: number): void;
+      _ZN13SafeAllocator8AllocateEj(heap: number, size: number): number;
       func_0201e248(context: number): void;
       RunZoneFeatureScript_0201e1d0(data: number, length: number, context: number, heap: number): void;
       IsPointInRotatedBoundingBox_020321e0(
@@ -118,6 +120,8 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
     const words = (at: number, count: number) => new Int32Array(c.memory.buffer as ArrayBuffer, at, count);
     const paths = [...p.rom.paths.keys()].filter((k) => /^data\/map\/(?!ats_)[^/]+\.ambl$/.test(k));
     expect(list.authored.size).toBe(paths.length);
+    g._ZN13SafeAllocator11CreateTypeAEPvj(heap, heap + 0x30000, 0x50000);
+    const begin = g._ZN13SafeAllocator8AllocateEj(heap, 0);
     for (const path of paths) {
       const map = path.slice(9, -5),
         bytes = archive(p.rom, path)
@@ -125,8 +129,8 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
           ?.read();
       if (!bytes || bytes.length > 0x20000) throw Error(path);
       // Each loader run starts with empty storage, including untouched alignment padding.
-      c.memory.fill(0, heap, heap + 0x80000);
-      g._ZN13SafeAllocator11CreateTypeAEPvj(heap, heap + 0x30000, 0x50000);
+      g._ZN13SafeAllocator5ResetEv(heap);
+      c.memory.fill(0, begin, heap + 0x80000);
       g.func_0201e248(context);
       c.memory.set(bytes, script);
       g.RunZoneFeatureScript_0201e1d0(script, bytes.length, context, heap);

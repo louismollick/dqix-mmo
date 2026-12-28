@@ -182,8 +182,9 @@ function mesh(bytes: Uint8Array): Mesh {
       else {
         visit(key);
         if (row > 0) {
-          if (!odd || column < width) visit(key - width);
+          if (!odd) visit(key - width);
           if (!odd || column > 0) visit(key - width - 1);
+          if (odd && column < width) visit(key - width);
         }
         if (row + 1 < height) {
           if (!odd || column > 0) visit(key + width);
@@ -233,7 +234,7 @@ export function terrain(rom: Rom, map: string, pieces: Piece[]): Terrain {
   if (!blocks.length) throw Error("No active collision mesh");
   // A private floor may reuse another map's collision and features.
   const source =
-    main === undefined && pieces[0]?.[7] !== undefined
+    !rom.paths.has(`data/map/${map}.ambl`) && pieces[0]?.[7] !== undefined
       ? [...rom.paths].find(([, id]) => id === pieces[0]?.[7])?.[0].slice(9, -5)
       : map;
   if (!source) throw Error("Missing map features");
@@ -292,8 +293,8 @@ function chestContact(chest: Point & { chest: number }, x: number, y: number, z:
   };
 }
 
-function resolve(
-  { blocks, exits, tiles }: Terrain,
+export function resolve(
+  { blocks, tiles }: Terrain,
   { x, y, z }: Point,
   actors: Blocker[],
   previous: Pose,
@@ -365,7 +366,7 @@ function resolve(
   let ground = -Infinity,
     wall = false;
   // Only one grotto tile participates, followed by its stairs. In a
-  // multi-piece room each wall push changes the next mesh's probe.
+  // multi-piece room all meshes query the initial box, but each push changes the next sphere.
   const tile = tiles?.get(Math.trunc((x + 16384) / 32768) + 16 * Math.trunc((z + 16384) / 32768));
   if (tiles && !tile) return;
   for (const block of tile ? [tile, ...blocks] : blocks) {
@@ -376,23 +377,26 @@ function resolve(
       z: (z - block.z) * cos + (x - block.x) * sin,
     };
     const walls: Triangle[] = [];
-    for (const t of block.query(local.x, local.z)) {
+    let highest = -Infinity;
+    const box = tiles ? local : { x: probe.x - block.x, y: probe.y - block.y, z: probe.z - block.z };
+    for (const t of block.query(box.x, box.z)) {
       const { a, b, c, n } = t;
       if (
-        Math.min(a.x, b.x, c.x) > local.x + R ||
-        Math.max(a.x, b.x, c.x) + unit <= local.x - R ||
-        Math.min(a.z, b.z, c.z) > local.z + R ||
-        Math.max(a.z, b.z, c.z) + unit <= local.z - R ||
-        Math.min(a.y, b.y, c.y) > local.y + 6144 ||
-        Math.max(a.y, b.y, c.y) + unit <= local.y - 40960
+        Math.min(a.x, b.x, c.x) > box.x + R ||
+        Math.max(a.x, b.x, c.x) + unit <= box.x - R ||
+        Math.min(a.z, b.z, c.z) > box.z + R ||
+        Math.max(a.z, b.z, c.z) + unit <= box.z - R ||
+        Math.min(a.y, b.y, c.y) > box.y + 6144 ||
+        Math.max(a.y, b.y, c.y) + unit <= box.y - 40960
       )
         continue;
       if (n.y > R) {
         const height = floorHeight(t, local);
-        if (height !== undefined && height + block.y - previous.y < Q)
-          ground = Math.max(ground, height + block.y);
+        if (height !== undefined) highest = Math.max(highest, height + block.y);
       } else walls.push(t);
     }
+    // The highest face wins before the step-height check, even under a low ceiling.
+    if (highest - previous.y < Q) ground = Math.max(ground, highest);
     if (ground > previous.y - R) y = Math.abs(previous.y - ground) > 40 ? ground : previous.y;
     if (!walls.length) continue;
     const hit = slide(walls, local, previous);
@@ -414,12 +418,12 @@ function resolve(
     })
   )
     return { x: previous.x, y: previous.y, z: previous.z, normal: undefined, drag: slows(previous) };
-  if ((ground !== -Infinity && ground <= previous.y - R) || exits.some((e) => inside(e, x, y, z))) return;
 
   return {
     x: Math.round(x),
     y,
     z: Math.round(z),
+    drop: ground !== -Infinity && ground <= previous.y - R,
     normal: touched ? undefined : normal,
     drag: slows({ x, y, z }),
   };
@@ -487,7 +491,8 @@ export function step(
     yaw,
     moving ? target : undefined,
   );
-  if (!out) return { ...s, stopped: true };
+  if (!out || out.drop || geom.exits.some((e) => inside(e, out.x, out.y, out.z)))
+    return { ...s, stopped: true };
   const dx = out.x - s.x,
     dy = out.y - s.y,
     dz = out.z - s.z;

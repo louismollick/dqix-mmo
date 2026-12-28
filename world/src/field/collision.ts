@@ -1,0 +1,85 @@
+import { add, type Point } from "@dqix/rom/contact";
+import type { Rom } from "@dqix/rom/rom";
+import type { Piece } from "@dqix/rom/walk";
+import { archive, commands } from "./archive.ts";
+import { reduce, rotate, type Zone } from "./map.ts";
+
+type Placement = { id: number; resource: number; parent: number; point: Point; yaw: number; mask: number };
+export type Collision = {
+  group: number;
+  entry: number;
+  point: Point;
+  yaw: number;
+  member: number;
+  file: number | undefined;
+  mask: number;
+};
+
+// FinishZoneAMDJLoad prepends model groups in archive order. Each group can
+// have several instances and a mesh can be attached to a moving parent.
+export function collision(rom: Rom, zone: Zone) {
+  const path = `data/map/${zone.map}.amdj`;
+  const paths = rom.paths.has(path) ? [path] : zone.groups.map((g) => `data/map/${g.name}.amdj`);
+  const groups: Collision[][] = [];
+  for (const key of paths) {
+    const files = archive(rom, key),
+      file = key === path ? undefined : rom.paths.get(key);
+    const members = new Map(files.map((f) => [f.name, f.index]));
+    for (const f of files) {
+      if (!f.name.endsWith(".bmdj")) continue;
+      const resources = new Map<number, number>(),
+        entries: Placement[] = [];
+      for (const row of commands(f.read())) {
+        if (row.op === 108) {
+          const name = row.text(1);
+          if (name[3] !== "A") continue;
+          const index = members.get(`${name.replace(/\.[^.]*$/, "")}.col2`);
+          if (index !== undefined) resources.set(row.number(0), index);
+        } else if (row.op === 111) {
+          const count = row.args.length;
+          entries.push({
+            id: row.number(0),
+            resource: row.number(1),
+            point: row.point(2),
+            parent: row.number(5),
+            yaw: count > 7 ? row.fixed(count > 10 ? 11 : 8) : 0,
+            mask: count > 13 ? (row.number(13) ^ 48) & 255 : 15,
+          });
+        }
+      }
+      const pieces: Omit<Collision, "group">[] = [];
+      for (const e of entries) {
+        const member = resources.get(e.resource);
+        if (member === undefined) continue;
+        let point = e.point,
+          yaw = e.yaw,
+          mask = e.mask,
+          entry = e.id,
+          parent = e.parent;
+        for (let i = 0; parent >= 0; i++) {
+          if (i >= entries.length) throw Error("Circular map placement");
+          const p = entries.find((x) => x.id === parent);
+          if (!p) break;
+          point = add(p.point, rotate(point, p.yaw));
+          yaw += p.yaw;
+          mask = (mask & p.mask & 15) | ((mask | p.mask) & 16);
+          entry = p.id;
+          parent = p.parent;
+        }
+        pieces.push({ entry, member, point, yaw: reduce(yaw), mask, file });
+      }
+      for (const group of zone.groups)
+        if (f.name.includes(group.name)) groups.unshift(pieces.map((p) => ({ ...p, group: group.id })));
+    }
+  }
+  return groups.flat();
+}
+
+export function pieces(meshes: Collision[], phase: number): Piece[] {
+  return meshes.map(({ point: { x, y, z }, yaw, mask, member, file }) => {
+    const flags = mask & 16 || !(mask & (1 << phase)) ? 4 : 0;
+    const piece: Piece = [member, 0, x, y, z, yaw, flags];
+    if (file !== undefined) piece.push(file);
+    return piece;
+  });
+}
