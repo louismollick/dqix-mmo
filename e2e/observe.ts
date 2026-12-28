@@ -19,7 +19,7 @@ export async function observe(town: boolean) {
   function menuVisible(p: Picture) {
     for (let y = 6; y < 12; y++) {
       let white = 0;
-      for (let x = 128; x < 192; x++) {
+      for (let x = 90; x < 154; x++) {
         const i = (320 * y + x) * 4;
         if (Math.min(p[i] ?? 0, p[i + 1] ?? 0, p[i + 2] ?? 0) > 200) white++;
       }
@@ -31,7 +31,7 @@ export async function observe(town: boolean) {
     // The gold arrow bobs horizontally. Require it at the destination row.
     let gold = 0;
     for (let y = row - 3; y <= row + 3; y++) {
-      for (let x = 83; x < 98; x++) {
+      for (let x = 43; x < 58; x++) {
         const i = (320 * y + x) * 4;
         if ((p[i] ?? 0) > 165 && (p[i + 1] ?? 0) > 115 && (p[i + 2] ?? 0) < 80) gold++;
       }
