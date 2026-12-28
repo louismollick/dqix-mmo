@@ -45,6 +45,10 @@ const blend = (a: Point, b: Point, t: number) => ({
 function poseOf({ pose: [x, y, z, yaw, target, speed, moving] }: Walk): Pose {
   return { x, y, z, yaw, target, speed, moving: !!moving };
 }
+// The pose advances one tick before its drawing.
+function strideStart(a: Anchor) {
+  return a.walk.pose[7] ? a.feet : a.camera;
+}
 function movement(buttons: number) {
   buttons &= 242;
   if ((buttons & 48) === 48) buttons &= ~48;
@@ -422,9 +426,8 @@ export class FieldWalk {
   #approach(a: Anchor, pose: Point, now: number) {
     if (!a.walk.pose[5] || this.#accepted.buttons & 2) return pose;
     const phase = a.walk.pose[7];
-    const from = phase ? a.feet : a.camera;
-    // The pose advances one tick before its drawing. Sample halfway
-    // through each display tick, stopping at the pose if pictures stall.
+    const from = strideStart(a);
+    // Sample halfway through each display tick, stopping at the pose if pictures stall.
     const progress = (time: number) => Math.min(1, (1.5 - phase + (time - a.at) / FRAME_MS) / 2);
     const target = blend(from, pose, progress(now));
     if (!this.#last) return target;
@@ -503,7 +506,12 @@ export class FieldWalk {
       // A correction should not cancel the travel on a turn.
       const motion = delta(want, expected);
       const correction = delta(shown, point);
-      if (!motion.x && !motion.z && Math.hypot(residual.x, residual.z) <= STEP / 4) return point;
+      if (!motion.x && !motion.z && Math.hypot(residual.x, residual.z) <= STEP / 4) {
+        // With an immediate receipt the first short stride is already
+        // committed. Let it through even when there is no replay yet.
+        const stride = delta(poseOf(a.walk), strideStart(a));
+        if (stride.x * correction.x + stride.z * correction.z <= 0) return point;
+      }
       const dot = correction.x * motion.x + correction.z * motion.z;
       if (dot < 0.85 * (motion.x ** 2 + motion.z ** 2)) {
         shown = {

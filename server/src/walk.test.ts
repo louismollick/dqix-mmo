@@ -633,6 +633,8 @@ for (const { event, save, route, approach } of [
           const drawing = preview?.drawing ?? update.drawing;
           const x = (drawing[feet] ?? 0) | 0;
           const z = (drawing[feet + 2] ?? 0) | 0;
+          // The server starts travelling on tick four, even at zero latency.
+          if (i >= 4) expect(x !== run.x || z !== run.z).toBeTrue();
           // All three approaches run north. Count every display tick,
           // including the last picture where the game takes over.
           if (i >= approach) {
