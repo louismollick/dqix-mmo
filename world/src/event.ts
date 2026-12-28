@@ -1,61 +1,49 @@
 import type { Hero } from "./hero.ts";
+import {
+  type Call,
+  enter,
+  type Frame,
+  instruction,
+  integer,
+  type Machine,
+  numberOf,
+  type Value,
+} from "./script.ts";
 import { records, required } from "./story.ts";
 
-// SB2 values keep their original bits. Pointers become code offsets or local slot numbers.
-type Value = { tag: number; bits: number };
-type Frame = { pc: number; locals: Value[]; stack: Value[] };
 type Motion = { target: number[]; remaining: number; delta: number[] };
 type Actor = { npc: number | null; position: number[]; rotation: number[]; move?: Motion; turn?: Motion };
-type EventState = {
-  frames: Frame[];
+export type EventState = Machine & {
   entries: number[];
   actors: Record<number, Actor>;
   message: number | null;
   closing: number;
   tick: number;
 };
-type Call = { id: number; args: Value[] };
+
 type Output =
   | { type: "wait"; ticks: number }
   | { type: "message"; id: number }
   | { type: "place" | "move" | "turn"; actor: number; target: number[]; duration: number }
   | { type: "stage"; actor: number; npc: number | null }
   | { type: "presentation"; command: Call };
-const integer = (bits: number): Value => ({ tag: 0, bits: bits | 0 });
-function frame(file: DataView, at: number, args: Value[]): Frame {
-  const locals = args.slice();
-  while (locals.length < file.getInt32(at + 8, true)) locals.push(integer(0));
-  return { pc: file.getInt32(at, true), locals, stack: [] };
-}
-function enter(file: DataView, state: EventState) {
-  const entry = state.entries.shift();
-  for (let i = 0; i < file.getInt32(16, true); i++) {
-    const at = file.getInt32(12, true) + 8 * i;
-    if (file.getInt32(at, true) === entry) {
-      state.frames.push(frame(file, file.getInt32(at + 4, true), []));
-      return;
-    }
-  }
-  throw Error("Missing entry");
-}
 export function startEvent(id: number, list: DataView, file: DataView): EventState {
   const row = Array.from(records(list)).find((r) => r.op === 102 && r.args[5] === id);
   if (!row || file.getUint32(0, true) !== 0x324253) throw Error("Missing event");
   const state: EventState = {
     frames: [],
+    globals: [],
     entries: [required(row.args[10]), required(row.args[9]), required(row.args[11])],
     actors: {},
     message: null,
     closing: 0,
     tick: 0,
   };
-  enter(file, state);
+  enter(file, state, required(state.entries.shift()));
   return state;
 }
 function fixed(v: Value) {
-  if (v.tag === 0) return v.bits * 4096;
-  if (v.tag !== 1) throw Error("Expected coordinate");
-  return Math.trunc(new DataView(new Int32Array([v.bits]).buffer).getFloat32(0, true) * 4096);
+  return Math.trunc(numberOf(v) * 4096);
 }
 function command(s: EventState, f: Frame, call: Call): Output | undefined {
   const { id, args } = call;
@@ -159,114 +147,30 @@ export function updateEvent(file: DataView, s: EventState, input: "tick" | "dism
   }
   if (!s.frames.length) throw Error("Event ended");
   if (s.tick) advanceActors(s);
-  const base = file.getInt32(8, true),
-    pcs: number[] = [],
+  const pcs: number[] = [],
     calls: Call[] = [],
     effects: Output[] = [];
   const tick = s.tick++;
   for (let budget = 10000; budget > 0; budget--) {
     const f = required(s.frames.at(-1));
-    const at = base + f.pc,
-      op = file.getInt32(at, true),
-      x = file.getInt32(at + 4, true),
-      y = file.getInt32(at + 8, true);
     pcs.push(f.pc);
-    f.pc += 12;
-    const pop = () => {
-      const v = f.stack.pop();
-      if (!v) throw Error("Empty stack");
-      return v;
-    };
-    switch (op) {
-      case 1:
-      case 2:
-        if (y !== 1 || !f.locals[x]) throw Error("Expected local");
-        f.stack.push(op === 1 ? required(f.locals[x]) : { tag: 3, bits: x });
-        break;
-      case 3:
-        f.stack.push({ tag: x - 1, bits: y });
-        break;
-      case 4:
-        pop();
-        break;
-      case 5: {
-        const value = pop(),
-          ref = pop();
-        if (ref.tag !== 3) throw Error("Expected reference");
-        f.locals[ref.bits] = value;
-        f.stack.push(value);
-        break;
+    const step = instruction(file, s);
+    if (step === "return") {
+      if (s.entries.length) {
+        enter(file, s, required(s.entries.shift()));
+        // Loading and main can share an update. Cleanup starts on the next update.
+        if (s.entries.length) continue;
       }
-      case 6:
-      case 7:
-      case 14: {
-        const b = pop(),
-          a = pop();
-        if (a.tag || b.tag) throw Error("Expected integers");
-        if (op === 14 && x !== 40 && x !== 45) throw Error("Unsupported comparison");
-        f.stack.push(
-          integer(
-            op === 6
-              ? a.bits + b.bits
-              : op === 7
-                ? a.bits - b.bits
-                : Number(x === 40 ? a.bits === b.bits : a.bits >= b.bits),
-          ),
-        );
-        break;
-      }
-      case 11: {
-        const v = pop();
-        f.stack.push(v.tag === 1 ? { tag: 1, bits: v.bits ^ 0x80000000 } : integer(-v.bits));
-        break;
-      }
-      case 15: {
-        const result = pop();
-        s.frames.pop();
-        const parent = s.frames.at(-1);
-        if (parent) {
-          parent.stack.push(result);
-          break;
-        }
-        if (s.entries.length) {
-          enter(file, s);
-          // Loading and main can share an update. Cleanup starts on the next update.
-          if (s.entries.length) break;
-        }
-        return { tick, pcs, calls, effects };
-      }
-      case 16:
-        f.pc = x;
-        break;
-      case 17:
-        if (!pop().bits) {
-          f.pc = x;
-          if (y) f.stack.push(integer(0));
-        }
-        break;
-      case 19: {
-        const n = file.getInt32(base + y + 12, true);
-        s.frames.push(frame(file, base + y, f.stack.splice(f.stack.length - n, n)));
-        break;
-      }
-      case 20:
-        f.stack.splice(f.stack.length - x, x);
-        break;
-      case 21: {
-        const args = f.stack.splice(f.stack.length - x, x);
-        const call = { id: required(args.shift()).bits, args };
-        calls.push(call);
-        const effect = command(s, f, call);
-        if (effect) effects.push(effect);
-        break;
-      }
-      case 22:
-        break;
-      case 23:
-        effects.push({ type: "wait", ticks: 1 });
-        return { tick, pcs, calls, effects };
-      default:
-        throw Error(`Unsupported opcode ${op}`);
+      return { tick, pcs, calls, effects };
+    }
+    if (step === "wait") {
+      effects.push({ type: "wait", ticks: 1 });
+      return { tick, pcs, calls, effects };
+    }
+    if (step) {
+      calls.push(step);
+      const effect = command(s, f, step);
+      if (effect) effects.push(effect);
     }
   }
   throw Error("Event did not yield");
