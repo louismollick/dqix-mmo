@@ -4,7 +4,7 @@ import { required } from "./records.ts";
 // are offsets. Negative reference numbers address globals, starting at -1.
 export type Value = { tag: number; bits: number };
 export type Frame = { pc: number; locals: Value[]; stack: Value[] };
-export type Machine = { frames: Frame[]; globals: Value[]; result?: Value };
+export type Machine = { frames: Frame[]; globals: Value[]; result?: Value; released?: Record<number, Value> };
 export type Call = { id: number; args: Value[] };
 export const integer = (bits: number): Value => ({ tag: 0, bits: bits | 0 });
 export function float(value: number): Value {
@@ -97,6 +97,23 @@ function binary(op: number, x: number, l: Value, r: Value) {
       throw Error(`Invalid binary opcode ${op}`);
   }
 }
+// A few natives read one operand beyond the supplied list. Popping values
+// leaves their old bits in place until the next push, including across calls.
+function top(s: Machine) {
+  return s.frames.reduce((height, f) => height + f.locals.length + f.stack.length, 0);
+}
+export function discarded(s: Machine, offset: number) {
+  const v = s.released?.[top(s) + offset] ?? integer(0);
+  // A stale pointer used as a boolean is always non-null.
+  if (v.tag === 2 || v.tag === 3) return 1;
+  return Math.trunc(numberOf(v));
+}
+export function scriptRoll(seed: bigint, width: number) {
+  if (width <= 0) return { seed, value: 0 };
+  seed = BigInt.asUintN(64, seed * 0x5d588b656c078965n + 0x269ec3n);
+  const fraction = Math.fround(Number(seed >> 32n) / 0xffffffff);
+  return { seed, value: Math.min(width - 1, Math.trunc(Math.fround(width * fraction))) };
+}
 // Execute a single instruction so event, quest and other programs can each own
 // their command table, scheduling, and responses to a yield.
 export function instruction(file: DataView, s: Machine): Call | "wait" | "return" | undefined {
@@ -107,10 +124,21 @@ export function instruction(file: DataView, s: Machine): Call | "wait" | "return
     x = file.getInt32(at + 4, true),
     y = file.getInt32(at + 8, true);
   f.pc += 12;
-  const pop = () => required(f.stack.pop());
+  const release = (values: Value[]) => {
+    const base = top(s);
+    s.released ??= {};
+    for (const [index, v] of values.entries()) s.released[base + index] = v;
+    return values;
+  };
+  const pop = () => {
+    const v = required(f.stack.pop());
+    s.released ??= {};
+    s.released[top(s)] = v;
+    return v;
+  };
   const take = (n: number) => {
     if (n < 0 || n > f.stack.length) throw Error("Missing arguments");
-    return f.stack.splice(f.stack.length - n, n);
+    return release(f.stack.splice(f.stack.length - n, n));
   };
   switch (op) {
     case 1:
@@ -160,6 +188,7 @@ export function instruction(file: DataView, s: Machine): Call | "wait" | "return
     case 15: {
       const result = pop();
       s.frames.pop();
+      release(f.locals);
       const parent = s.frames.at(-1);
       if (parent) {
         parent.stack.push(result);
@@ -223,7 +252,9 @@ export function battleQuests(program: (index: number) => DataView): import("./ba
         if (step === "wait") throw Error(`Unexpected wait in quest ${quest}`);
         if (!step || step === "return") continue;
         const refs = step.args.filter((arg) => arg.tag === 3);
-        const result = call(step.id, step.args.filter((arg) => arg.tag !== 3).map(numberOf));
+        const values = step.args.filter((arg) => arg.tag !== 3).map(numberOf);
+        if (step.id === 22 && step.args.length === 1) values.push(discarded(state, 2));
+        const result = call(step.id, values);
         if (refs.length !== Number(result !== undefined))
           throw Error(`Unexpected output of quest command ${step.id}`);
         if (result !== undefined) writeRef(state, required(refs[0]), integer(result));

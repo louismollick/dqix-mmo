@@ -2,7 +2,17 @@ import { scriptFlag } from "./conditions.ts";
 import { type Cue, cue } from "./cue.ts";
 import type { Hero } from "./hero.ts";
 import { records, required } from "./records.ts";
-import { type Call, enter, float, instruction, integer, type Machine, numberOf, writeRef } from "./script.ts";
+import {
+  type Call,
+  enter,
+  float,
+  instruction,
+  integer,
+  type Machine,
+  numberOf,
+  scriptRoll,
+  writeRef,
+} from "./script.ts";
 import { advanceActors, type Stage, type StageEffect, stage, stageCommand } from "./stage.ts";
 
 type Destination = { map: number; position: number[]; facing: number; entry: number };
@@ -106,12 +116,9 @@ export function startEvent(
 }
 
 function random(s: EventState, min: number, max: number) {
-  const width = max - min + 1;
-  if (width <= 0) return min;
-  const seed = BigInt.asUintN(64, BigInt(required(s.seed)) * 0x5d588b656c078965n + 0x269ec3n);
-  s.seed = seed.toString();
-  const fraction = Math.fround(Number(seed >> 32n) / 0xffffffff);
-  return min + Math.min(width - 1, Math.trunc(Math.fround(width * fraction)));
+  const roll = scriptRoll(BigInt(required(s.seed)), max - min + 1);
+  s.seed = roll.seed.toString();
+  return min + roll.value;
 }
 function command(s: EventState, call: Call, hero?: Hero): Output | undefined {
   const { id, args } = call;

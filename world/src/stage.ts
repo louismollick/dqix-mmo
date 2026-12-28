@@ -1,6 +1,6 @@
 import { follow, type Path } from "./motion.ts";
 import { records, required } from "./records.ts";
-import { type Call, float, integer, type Machine, numberOf, writeRef } from "./script.ts";
+import { type Call, discarded, float, integer, type Machine, numberOf, writeRef } from "./script.ts";
 
 type Channel = "position" | "rotation" | "scale" | "alpha" | "radius";
 type Motion = { target: number[]; remaining: number; reverse: boolean; delta?: number[]; path?: Path };
@@ -215,6 +215,7 @@ export function stageCommand(s: Stage & Machine, call: Call): StageEffect | unde
     case 207:
     case 208:
     case 209: {
+      if (first < 0 || first >= 24) return;
       const target = point(),
         duration = args[4]?.bits ?? 0;
       move(track(), id < 208 ? "position" : "rotation", target, duration, id === 209 && !!args[5]?.bits);
@@ -332,7 +333,7 @@ export function stageCommand(s: Stage & Machine, call: Call): StageEffect | unde
     }
     case 219:
     case 220:
-      move(track(), "alpha", [n(1)], id === 219 ? 0 : n(2));
+      move(track(), "alpha", [n(1)], id === 219 ? 0 : (args[2]?.bits ?? discarded(s, 3)));
       break;
     case 226:
     case 227:

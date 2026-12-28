@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { Rom } from "@dqix/rom/rom";
-import { credit } from "../src/battle/quests.ts";
+import { Rom, view } from "@dqix/rom/rom";
+import { credit, type QuestBattle } from "../src/battle/quests.ts";
 import type { Round } from "../src/battle/record.ts";
 import type { Choice } from "../src/dialogue.ts";
 import { leaveEvent, startEvent, updateEvent } from "../src/event.ts";
@@ -232,7 +232,7 @@ describe.skipIf(!dir)("story trial", () => {
     });
 });
 
-import { condition, equipmentCheck, type FieldContext } from "../src/conditions.ts";
+import { condition, equipmentCheck, type FieldContext, scriptFlag } from "../src/conditions.ts";
 import type { BattleResult } from "../src/story.ts";
 
 describe.skipIf(!dir)("story comparison", () => {
@@ -299,6 +299,39 @@ describe.skipIf(!dir)("story comparison", () => {
     // A second encounter has different counters and the same cap.
     credit(before, { ...round, questCounters: run.questCounters }, program);
     expect(before.questState).toEqual(expected.questState);
+  });
+  test("battle quests inspect the original defeat order, flags, counters and item roll", () => {
+    const runs: { name: string; facts: QuestBattle; calls: number[]; seed: string }[] = JSON.parse(
+      read("kills.json").toString(),
+    );
+    const cartridge = rom(),
+      items = readItems(cartridge);
+    const program = battleQuests((index) => view(cartridge.file(`data/scenario/quest_btl_${index}.stb`)));
+    expect(runs.length).toBeGreaterThan(0);
+    for (const { name, facts, calls, seed } of runs) {
+      const { hero } = input(`kill-${name}-input`),
+        expected = input(`kill-${name}-output`).hero;
+      const seen: number[] = [],
+        written: number[] = [];
+      const events = credit(
+        hero,
+        facts,
+        (quest, call) =>
+          program(quest, (id, args) => {
+            seen.push(id);
+            if (id === 22 && args[0] !== undefined) written.push(scriptFlag(args[0]));
+            return call(id, args);
+          }),
+        items,
+      );
+      expect(seen).toEqual(calls);
+      expect(hero.questState).toEqual(expected.questState);
+      expect(hero.importantBag).toEqual(expected.importantBag);
+      for (const flag of written) expect(hero.flags.has(flag)).toEqual(expected.flags.has(flag));
+      let after = facts.publicSeed;
+      for (const event of events) if (event.kind === "questRoll") after = event.seed;
+      expect(after).toBe(seed);
+    }
   });
   test("dialogue choices, exchange, inventory limits and unmasked cards", () => {
     const routes: {

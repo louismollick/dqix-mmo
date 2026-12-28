@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { float, instruction, integer, type Machine, numberOf, type Value } from "../src/script.ts";
+import { discarded, float, instruction, integer, type Machine, numberOf, type Value } from "../src/script.ts";
 
 function run(op: number, values: ReturnType<typeof integer>[], x = 0, y = 0) {
   const file = new DataView(new Int32Array([0, 0, 12, op, x, y]).buffer);
@@ -95,4 +95,21 @@ test("stage getters write only the requested components and preserve slot types"
   expect(s.globals).toEqual([float(-1)]);
   instruction(new DataView(new Int32Array([0, 0, 12, 5, 0, 0]).buffer), s);
   expect(frame.locals).toEqual([float(2)]);
+});
+
+test("an omitted native parameter can read a previously popped operand after a wait", () => {
+  const code = new DataView(
+    new Int32Array([0, 0, 12, 21, 3, 0, 23, 0, 0, 3, 1, 1, 3, 1, 2, 21, 2, 0]).buffer,
+  );
+  const s: Machine = {
+    globals: [],
+    frames: [{ pc: 0, locals: [], stack: [integer(1), integer(2), integer(13)] }],
+  };
+  instruction(code, s);
+  expect(instruction(code, s)).toBe("wait");
+  const restored = JSON.parse(JSON.stringify(s));
+  instruction(code, restored);
+  instruction(code, restored);
+  expect(instruction(code, restored)).toEqual({ id: 1, args: [integer(2)] });
+  expect(discarded(restored, 2)).toBe(13);
 });
