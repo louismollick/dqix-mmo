@@ -416,7 +416,7 @@ export class FieldView {
       models.set(at, { resources, record });
     }
     function fade(data: Uint8Array | undefined, alpha: number | undefined) {
-      if (!data || alpha === undefined || alpha === 31) return data;
+      if (!data || alpha === undefined) return data;
       const copy = Uint8Array.from(data);
       materials(copy, (d, m) => d.setUint8(m + 14, (d.getUint8(m + 14) & 224) | alpha));
       return copy;

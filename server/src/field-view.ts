@@ -19,7 +19,7 @@ const zones = new WeakMap<Console, { group: number; elapsed: number }>();
 // Build activity origins from updates, including the first partially loaded
 // frame and 50 ms steps. The first update after a blend only clears a hold.
 // An observer joining mid-loop need not read a rendered animation timer.
-type ActivityClock = { action: number; held: boolean; elapsed: number };
+type ActivityClock = { model: number; action: number; held: boolean; elapsed: number; faded: boolean };
 const clocks = new WeakMap<Console, Map<number, ActivityClock>>();
 const prompts = new WeakMap<Console, { icon: number; since: number }>();
 const sprites = new WeakMap<Console, Map<number, { action: number; since: number }>>();
@@ -65,7 +65,9 @@ function observeActivities(c: Console) {
       current.delete(p);
       return;
     }
-    const last = current.get(p);
+    const model = w(p + 8);
+    const prior = current.get(p);
+    const last = prior?.model === model ? prior : undefined;
     const held = !!(w(p + 56) || view.getUint8(p + 64) & 2);
     const same = last?.action === action;
     let elapsed = same ? last.elapsed : 0;
@@ -75,7 +77,10 @@ function observeActivities(c: Console) {
       const increment = Math.round((step * speed) / 4096);
       elapsed += view.getUint8(p + 25) & 4 ? -increment : increment;
     }
-    current.set(p, { action, elapsed, held });
+    // Model3D::SetAlpha writes every material on a fade, including
+    // translucent ones when the final step restores full opacity.
+    const faded = last?.faded || (view.getUint16(p + 64, true) & 0x1ff8) !== 0x1ff8;
+    current.set(p, { model, action, elapsed, held, faded });
   };
   for (let n = 0; n < 4; n++) advance(w(state + 8 + n * 4));
   for (let i = 0; i < 32; i++) {
@@ -96,10 +101,10 @@ function origin(c: Console, p: number, tick: number, rate: number) {
   return clock && step > 0 ? tick - Math.abs(clock.elapsed) / step : tick;
 }
 
-function opacity(p: number, view: DataView) {
+function opacity(p: number, view: DataView, faded = false) {
   const flags = view.getUint16(p + 64, true);
   const value = Math.trunc((((flags >> 3) & 31) * ((flags >> 8) & 31)) / 31);
-  return value === 31 ? {} : { opacity: value };
+  return value === 31 && !faded ? {} : { opacity: value };
 }
 
 // Observe after each reference frame, including loading. CalculateDeltaTime
@@ -438,7 +443,7 @@ export function readField(
       const move = b(p + 24);
       candidates.push({
         ...pos,
-        ...opacity(p, view),
+        ...opacity(p, view, clocks.get(c)?.get(p)?.faded),
         id: `monster/${i}`,
         yaw: w(p + 84),
         height: w(p + 104),
