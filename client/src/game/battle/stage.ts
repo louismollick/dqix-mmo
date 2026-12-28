@@ -1,7 +1,7 @@
 import { latin1, type Rom, view } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
 import { SKY } from "@dqix/wire/commands";
-import { normalize } from "@dqix/wire/model/joints";
+import { get, normalize } from "@dqix/wire/model/joints";
 import type { DisplayGhost } from "@dqix/wire/stream";
 import { instructions } from "./bact.ts";
 
@@ -122,6 +122,49 @@ export function dim(light: Lighting, scale: number): Lighting {
     return (word & 0xc0000000) | channel(0) | channel(5) | channel(10);
   });
   return { ...light, lights };
+}
+
+// The host tests the eight corners before applying materials. Map layers
+// have an identity placement. The horizontal clip extent is twice the DS
+// extent so the wider field of view can retain scenery at the sides.
+export function visibleLayer(model: Uint8Array, camera: number[]) {
+  const d = view(model);
+  const scale = d.getInt32(56, true);
+  const clip: number[] = [];
+  for (let row = 0; row < 4; row++) {
+    const component = (column: number) => {
+      const n = get(camera, 16 + 3 * row + column);
+      return row === 3 ? n : Math.floor((scale * n) / 4096);
+    };
+    const x = component(0),
+      y = component(1),
+      z = component(2);
+    clip.push(
+      Math.floor((x * get(camera, 0)) / 4096),
+      Math.floor((y * get(camera, 5)) / 4096),
+      Math.floor((z * get(camera, 10)) / 4096) + (row === 3 ? get(camera, 14) : 0),
+      -z,
+    );
+  }
+  let outside = 63;
+  for (let corner = 0; corner < 8 && outside; corner++) {
+    const coordinate = (i: number) => {
+      let value = get(clip, 12 + i);
+      for (let axis = 0; axis < 3; axis++) {
+        const base = d.getInt16(44 + axis * 2, true);
+        const size = corner & (1 << axis) ? d.getInt16(50 + axis * 2, true) : 0;
+        value += Math.floor(((base + size) * get(clip, axis * 4 + i)) / 4096);
+      }
+      return value;
+    };
+    const x = coordinate(0),
+      y = coordinate(1),
+      z = coordinate(2),
+      w = coordinate(3);
+    const sides = (p: number, limit: number) => Number(p < -limit) | (Number(p > limit) << 1);
+    outside &= sides(x, 2 * w) | (sides(y, w) << 2) | (sides(z, w) << 4);
+  }
+  return !outside;
 }
 
 // Project a point 2048 units down the camera's horizontal ray. The gradient

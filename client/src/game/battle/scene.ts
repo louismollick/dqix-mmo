@@ -8,7 +8,7 @@ import { timeline } from "./bact.ts";
 import { dimensions, formation, lineupCamera, perspective } from "./lineup.ts";
 import { Opening } from "./opening.ts";
 import { animationTime, type BattlePlayback, brightness, type Fighter } from "./player.ts";
-import { dim, type Lighting, sky } from "./stage.ts";
+import { dim, type Lighting, sky, visibleLayer } from "./stage.ts";
 
 type Point = { x: number; z: number };
 type Pose = Point & { y?: number; angle: number; scale: number; animation: string; age: number };
@@ -289,15 +289,17 @@ export class BattleScene {
       );
     const scale = brightness(state, tick);
     const light = dim(this.#stage.light, scale);
-    const pieces: Piece[] = this.#stage.pieces.map((kit) => ({
-      drawing: draw(
-        kit,
-        cameraWords,
-        { ...origin, angle: 0, scale: 1, animation: "", age: animationTime(state, tick) },
-        light,
-        { first: state.clock?.elapsed === 0 && tick <= state.clock.tick + 2 },
-      ),
-    }));
+    const pieces: Piece[] = this.#stage.pieces
+      .filter((kit) => visibleLayer(kit.body.model, cameraWords))
+      .map((kit) => ({
+        drawing: draw(
+          kit,
+          cameraWords,
+          { ...origin, angle: 0, scale: 1, animation: "", age: animationTime(state, tick) },
+          light,
+          { first: state.clock?.elapsed === 0 && tick <= state.clock.tick + 2 },
+        ),
+      }));
     for (const actor of actors) {
       const enemy = actor.slot >= 192;
       if ((lineup && !enemy) || (intro && enemy)) continue;
