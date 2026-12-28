@@ -1,6 +1,6 @@
 import { filmStart } from "@dqix/rom/film";
 import { latin1 } from "@dqix/rom/rom";
-import type { Dialogue } from "@dqix/wire/dialogue";
+import type { Dialogue } from "@dqix/wire/facts";
 import type { MovieStart } from "@dqix/wire/movies";
 import type { Scene } from "@dqix/wire/picture";
 import type { Shown } from "@dqix/wire/stream";

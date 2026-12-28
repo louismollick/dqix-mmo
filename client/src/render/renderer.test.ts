@@ -57,7 +57,7 @@ test("reconnecting at a shop never saves the greeting as scenery for Buy", () =>
   const layout = new Layout();
   shown.scene.dialogue = {
     shopGreeting: true,
-    page: { revision: "shop", glyphs: [], end: "script" },
+    page: { revision: "shop", text: "", end: "script" },
     ahead: [],
     muted: false,
     layer: "world",

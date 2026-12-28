@@ -1,4 +1,4 @@
-import type { Dialogue } from "./dialogue.ts";
+import type { Dialogue } from "./facts.ts";
 import type { Opening } from "./messages.ts";
 /**
  * What the game shows at one moment, in the terms the game itself draws in:

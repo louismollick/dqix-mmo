@@ -1,7 +1,7 @@
 import { kerning } from "@dqix/rom/glyph";
 import { cursor } from "@dqix/sound/cues";
 import type { SoundMessage } from "@dqix/sound/messages";
-import { BREAK, type Dialogue, type Page, SPACE } from "@dqix/wire/dialogue";
+import type { Dialogue, Page, Prompt } from "@dqix/wire/facts";
 import {
   type ActionReply,
   type ClientMessage,
@@ -111,13 +111,16 @@ export class HeldButtons {
   }
 }
 
-function layout(glyphs: number[], font: GameFont, kern: Map<number, number>, offset: number) {
-  let x = 14 + offset,
-    y = 126 + offset,
+const SPACE = -1,
+  BREAK = -2,
+  SILENT = -3;
+function layout(glyphs: number[], font: GameFont, kern: Map<number, number>, left: number, top: number) {
+  let x = left,
+    y = top,
     previous = 255;
-  return glyphs.map((glyph): ShownLetter | undefined => {
+  const letters = glyphs.map((glyph): ShownLetter | undefined => {
     if (glyph === BREAK) {
-      x = 14 + offset;
+      x = left;
       y += 20;
       previous = 255;
       return undefined;
@@ -145,8 +148,57 @@ function layout(glyphs: number[], font: GameFont, kern: Map<number, number>, off
     x += shape.width + 1;
     return letter;
   });
+  return { letters, width: x - left };
 }
 
+export class SpeechFont {
+  private readonly codes;
+  private readonly kern;
+  constructor(
+    table: Uint8Array,
+    private font: GameFont,
+  ) {
+    this.kern = kerning(table);
+    this.codes = new Map(font.glyphs.map(({ code }, i) => [code, i] as const).reverse());
+  }
+  glyphs(text: string) {
+    const ids: number[] = [];
+    for (let i = 0; i < text.length; ) {
+      const c = text.charAt(i++);
+      if (c === " ") ids.push(SPACE);
+      else if (c === "\n") ids.push(BREAK);
+      else if (c === "\t") ids.push(SILENT);
+      else {
+        // Some named signs contain the closing bracket themselves.
+        let code = c;
+        if (c === "<" || (c === "/" && text[i] === "/")) {
+          for (let j = i + 1; j <= text.length && j <= i + 16; j++) {
+            const token = text.slice(i - 1, j);
+            if (this.codes.has(token)) {
+              code = token;
+              i = j;
+              break;
+            }
+          }
+        }
+        ids.push(this.codes.get(code) ?? SILENT);
+      }
+    }
+    return ids;
+  }
+  line(text: string, x: number, y: number) {
+    return layout(this.glyphs(text), this.font, this.kern, x, y);
+  }
+  question(p: Prompt) {
+    const lines = p.options.map((o) => this.line(o.label, 0, 0));
+    const max = Math.max(...lines.map((l) => l.width));
+    const width = p.service ? max + 23 : ((max + 31) & ~7) - 4;
+    const step = 16,
+      x = 254 - width,
+      y = 116 - 12 - step * lines.length;
+    return { x, y, width, step, lines };
+  }
+}
 export type Speech = {
   letters: ShownLetter[];
   prepared: string;
@@ -157,7 +209,8 @@ export type Speech = {
 /** Presentation follows the local clock. The next answer only leaves
  * once the native task has actually offered its page. */
 export class DialoguePlayer {
-  private readonly kern;
+  private readonly typeface: SpeechFont;
+  private question: ReturnType<SpeechFont["question"]> | undefined;
   private source: Dialogue | undefined;
   private page: Page | undefined;
   private ahead: Page[] = [];
@@ -184,17 +237,18 @@ export class DialoguePlayer {
     private send: (a: MenuAnswer) => void,
     private play: (messages: SoundMessage[]) => void,
   ) {
-    this.kern = kerning(table);
+    this.typeface = new SpeechFont(table, font);
   }
-  private offer(page: Page, now: number, position: number, limit: number) {
+  private offer(page: Page, now: number, position: number, limit?: number) {
     this.page = page;
-    this.limit = limit;
     this.start = now - position * FRAME_MS;
     this.visible = -1;
-    this.letters = layout(page.glyphs, this.font, this.kern, this.source?.layer === "world" ? 1 : 0);
-    this.prepared = page.glyphs
-      .filter((g) => g >= 0)
-      .map((g) => this.font.glyphs[g]?.text || "\0")
+    const offset = this.source?.layer === "world" ? 1 : 0;
+    this.letters = this.typeface.line(page.text, 14 + offset, 126 + offset).letters;
+    this.limit = limit ?? this.letters.length;
+    this.prepared = this.letters
+      .filter((g) => !!g)
+      .map((g) => this.font.glyphs[g.glyph]?.text || "\0")
       .join("");
     this.touched = -1;
   }
@@ -222,7 +276,7 @@ export class DialoguePlayer {
       this.gap = 0;
       if (this.page?.revision === id) {
         this.ahead = d.ahead;
-        if (this.page.end !== d.page.end || this.page.glyphs.join() !== d.page.glyphs.join()) {
+        if (this.page.end !== d.page.end || this.page.text !== d.page.text) {
           this.offer(d.page, now, Math.max(this.visible, d.position + frame - d.frame), d.limit);
         }
         this.visible = -1;
@@ -239,6 +293,7 @@ export class DialoguePlayer {
       if (d.waiting) this.start = now - (this.limit + 1) * FRAME_MS;
       if (d.prompt && (!previous?.prompt || previous.page.revision !== id)) {
         this.cursor = d.prompt.cursor;
+        this.question = this.typeface.question(d.prompt);
         this.repeat = undefined;
         this.visible = -1;
       }
@@ -293,13 +348,15 @@ export class DialoguePlayer {
     const count = Math.max(0, Math.min(this.limit, Math.floor((now - this.start) / FRAME_MS)));
     if (count === this.visible) return false;
     this.visible = count;
+    const q = this.question;
     this.speech = {
       letters: this.letters.slice(0, count).filter((l) => !!l),
       prepared: this.prepared,
       turning: this.source?.page.revision !== this.page.revision || this.answered === this.page.revision,
-      ...(p && {
-        cursor: { x: p.x - 4, y: p.y + 6 + p.cursor * p.step, to: p.y + 6 + this.cursor * p.step },
-      }),
+      ...(p &&
+        q && {
+          cursor: { x: q.x - 4, y: q.y + 6 + p.cursor * q.step, to: q.y + 6 + this.cursor * q.step },
+        }),
     };
     return true;
   }
@@ -334,8 +391,9 @@ export class DialoguePlayer {
     // with a new payload after the journal has moved on.
     const base = { id: `${page.revision}_${crypto.randomUUID()}`, revision: page.revision };
     let answer: DialogueAction;
-    if (prompt) {
-      const { x, y, width, step, options, wrap } = prompt;
+    if (prompt && this.question) {
+      const { x, y, width, step } = this.question;
+      const { options, wrap } = prompt;
       this.repeat = undefined;
       if (point) {
         const index = Math.floor((point.y - y - 6) / step);
@@ -367,12 +425,12 @@ export class DialoguePlayer {
         this.start = now - (this.limit + 1) * FRAME_MS;
         return true;
       }
-      if (this.limit < page.glyphs.length || !(page.end === "next" || page.end === "close")) return true;
+      if (this.limit < this.letters.length || !(page.end === "next" || page.end === "close")) return true;
       answer = { ...base, type: "advance" };
       const next = this.ahead[0];
       if (next) {
         this.ahead = this.ahead.slice(1);
-        this.offer(next, now, 1, next.glyphs.length);
+        this.offer(next, now, 1);
       } else {
         this.visible = -1;
       }

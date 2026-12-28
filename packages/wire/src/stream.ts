@@ -31,6 +31,7 @@ import {
 import { Reader, Writer } from "./bytes.ts";
 import { MODEL_CONFIG, validateDrawing } from "./commands.ts";
 import type { Hold } from "./facts.ts";
+import { validDialogue } from "./facts.ts";
 import type { Ghost } from "./ghost.ts";
 import { type Drawing, ModelResources } from "./model/drawing.ts";
 import type { MovieCue, MovieStart } from "./movies.ts";
@@ -582,7 +583,11 @@ export class Decoder {
     if ("sound" in extras || (extras.movie && ("frame" in extras.movie || "subtitle" in extras.movie)))
       throw Error("Unexpected legacy media");
     if (extras.pieces) this.#pieces = extras.pieces;
-    if (extras.scene) this.#scene = extras.scene;
+    if (extras.scene) {
+      if (extras.scene.dialogue !== undefined && !validDialogue(extras.scene.dialogue))
+        throw Error("Invalid dialogue");
+      this.#scene = extras.scene;
+    }
     if (extras.movie !== undefined) this.#movie = extras.movie;
     if (this.#scene.hero) {
       const [begin, end] = this.#scene.hero;
