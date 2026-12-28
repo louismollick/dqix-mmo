@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { secondMovie } from "./baseline.ts";
 
 const pins = {
+  "joined-runs-1": "ab5a63b5a2035df9638f5cd65826da2aaa39a9208adc08e7ba35654d8fa28b2e",
   DQIX_ROM: "a5bbe96f69256d973c145d92e69bb8813b6f07edf28abfd9d69b9c2c75599b32",
   DQIX_BASE_SAVE: "cf0f43b43e52a3e03952424806c873a25681e85f42141ebc08556ab5781c24a8",
   DQIX_MOVIE_INPUT: "43ead6237af124655ba16bfc10a0bf19b3d35f735f6a58fb2e5e79a71bf8a4a7",
@@ -41,6 +42,7 @@ function digest(path: string) {
 export function checkInputs() {
   const paths: Record<string, string | undefined> = {
     ...process.env,
+    "joined-runs-1": process.env.DQIX_JOINED_TRIAL && join(process.env.DQIX_JOINED_TRIAL, "../joined-runs-1"),
     "second-movie/selected": process.env.DQIX_CARTRIDGE && secondMovie,
     "ground/story.json":
       process.env.DQIX_STORY_SAVES && join(process.env.DQIX_STORY_SAVES, "../ground/story.json"),
