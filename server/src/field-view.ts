@@ -19,7 +19,17 @@ const zones = new WeakMap<Console, { group: number; elapsed: number }>();
 // Build activity origins from updates, including the first partially loaded
 // frame and 50 ms steps. The first update after a blend only clears a hold.
 // An observer joining mid-loop need not read a rendered animation timer.
-type ActivityClock = { model: number; action: number; held: boolean; elapsed: number; faded: boolean };
+const moves = ["idle", "run", "walk"] as const;
+type ActivityClock = {
+  move: number;
+  rate: number;
+  transition?: { from: (typeof moves)[number]; duration: number; age: number };
+  model: number;
+  action: number;
+  held: boolean;
+  elapsed: number;
+  faded: boolean;
+};
 const clocks = new WeakMap<Console, Map<number, ActivityClock>>();
 const prompts = new WeakMap<Console, { icon: number; since: number }>();
 const sprites = new WeakMap<Console, Map<number, { action: number; since: number }>>();
@@ -70,9 +80,26 @@ function observeActivities(c: Console) {
     const last = prior?.model === model ? prior : undefined;
     const held = !!(w(p + 56) || view.getUint8(p + 64) & 2);
     const same = last?.action === action;
+    const move = view.getUint8(p + 24);
+    const rate = w(action + 24);
+    // On a transition the outgoing action advances before the new action
+    // starts. Retain its origin, including for a viewer joining mid-blend.
+    let transition: ActivityClock["transition"];
+    if (w(p + 56) && last && moves[move]) {
+      const from = moves[last.move];
+      if (same && last.transition) transition = { ...last.transition, age: last.transition.age + 1 };
+      else if (from && last.rate > 0) {
+        const step = Math.round((7951 * last.rate) / 4096);
+        transition = {
+          from,
+          duration: (last.elapsed + Math.round((delta * last.rate) / 4096)) / step,
+          age: 0,
+        };
+      }
+    }
     let elapsed = same ? last.elapsed : 0;
     if (!(same ? last.held : held || spawn) && !(w(p + 108) & 0x41000)) {
-      const step = Math.round((delta * w(action + 24)) / 4096);
+      const step = Math.round((delta * rate) / 4096);
       const speed = view.getInt16(p + 124, true);
       const increment = Math.round((step * speed) / 4096);
       elapsed += view.getUint8(p + 25) & 4 ? -increment : increment;
@@ -80,7 +107,7 @@ function observeActivities(c: Console) {
     // Model3D::SetAlpha writes every material on a fade, including
     // translucent ones when the final step restores full opacity.
     const faded = last?.faded || (view.getUint16(p + 64, true) & 0x1ff8) !== 0x1ff8;
-    current.set(p, { model, action, elapsed, held, faded });
+    current.set(p, { model, action, elapsed, held, faded, move, rate, transition });
   };
   for (let n = 0; n < 4; n++) advance(w(state + 8 + n * 4));
   for (let i = 0; i < 32; i++) {
@@ -172,6 +199,7 @@ function partyActor(c: Console, tick: number, id: number, slot: number, n: numbe
   const gestureIndex = b(p + 0x17d);
   const gesture =
     view.getInt8(p + 0x17c) > 0 && gestureIndex < 4 ? view.getInt8(p + 0x178 + gestureIndex) : -1;
+  const prior = clocks.get(c)?.get(p)?.transition;
   const ladder = b(p + 0x26c) && b(p + 0x26d);
   const ground = ladder === 2 || ladder === 6;
   const move = b(p + 24);
@@ -204,6 +232,9 @@ function partyActor(c: Console, tick: number, id: number, slot: number, n: numbe
       kind: gesture >= 0 ? "gesture" : kind,
       ...(gesture >= 0 && { gesture }),
       ...(phase && { phase }),
+      ...(prior && {
+        transition: { from: prior.from, start: tick - prior.age - prior.duration, end: tick - prior.age },
+      }),
       ...((clocks.get(c)?.get(p)?.elapsed ?? 0) < 0 && { reverse: true }),
       ...((ground || ladder === 1 || ladder === 4) && {
         ladder: { alpha: h(p + 0x2bc), ...(ground && { ground: w(p + 0x2b8) }) },
@@ -254,9 +285,8 @@ export function readField(
   for (let n = 0; n < 4; n++) {
     const actor = partyActor(c, tick, id, slot, n);
     if (actor) {
-      // A late join needs the original activity origin once. Keep it across
-      // blend holds and animation loops, until the action itself changes.
-      if (previous?.place.id === id && previous.tick + 1 === tick) {
+      // Without a clock, keep the first observed origin across snapshots.
+      if (!clocks.has(c) && previous?.place.id === id && previous.tick + 1 === tick) {
         const last = previous.actors.find((a) => a.id === actor.id)?.activity;
         const current = actor.activity;
         if (last && current.kind !== "climb")
