@@ -108,6 +108,12 @@ for (const [kind, bit] of [
           assert.deepEqual(result, [{ kind: "refused", reason: needed ? "gold" : "noEffect" }]);
           assert.equal(Buffer.compare(h.seal(), before), 0);
         } else {
+          if (bit)
+            assert.deepEqual(result.at(-1), {
+              kind: "cured",
+              member: 0,
+              status: bit === 1 ? "poison" : "curse",
+            });
           if (!bit) g.RevivePartyMember_02048150(actor, 0, 0);
           else g.ClearStatusFlags_02048418(actor, 1 << bit);
           assert.deepEqual(result[0], { kind: "paid", gold: v.getUint32(party + 0xf6c, true) });

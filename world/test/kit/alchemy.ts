@@ -13,7 +13,7 @@ import {
 import { Hero, slotSize } from "../../src/hero.ts";
 import { addStack, itemCount } from "../../src/items.ts";
 import { field } from "./items.ts";
-import { member, party } from "./reference.ts";
+import { member, party, state } from "./reference.ts";
 
 const { c, p, items } = field();
 const recipes = readRecipes(p.rom);
@@ -159,6 +159,12 @@ for (const r of recipes.values()) {
       assert.equal(addStack(h, item, part.count * count), part.count * count);
     }
     if (limit) {
+      // The lifetime and battle-record counts saturate independently.
+      const prior = limit === 98 ? 1 : 0;
+      v.setUint32(state + 0x7ac0, 99999 - prior, true);
+      new DataView(h.alchemy.buffer, h.alchemy.byteOffset).setUint32(0, 99999 - prior, true);
+      v.setUint16(state + 0x7540 + 0x82, 65535 - prior, true);
+      new DataView(h.records.buffer, h.records.byteOffset).setUint16(0x3c + 0x82, 65535 - prior, true);
       const output = items.get(r.result);
       assert(output);
       addStack(h, output, limit - itemCount(h, output));

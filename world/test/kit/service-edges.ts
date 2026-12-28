@@ -190,8 +190,16 @@ for (const r of recipes.values()) {
   learnRecipe(h, r);
   assert.deepEqual(recipeState(h, r.id), { known: true, made: false });
   assert.deepEqual(learnRecipe(h, r), []);
-  assert.deepEqual(alchemy(h, items, recipes, pot, { ...trial, count: 10 }), [
-    { kind: "refused", reason: "choice" },
+  for (const count of [0, 0.5, 10])
+    assert.deepEqual(alchemy(h, items, recipes, pot, { ...trial, count }), [
+      { kind: "refused", reason: "choice" },
+    ]);
+  // Nine batches pass the quantity check even with no components in stock.
+  h.bag.ids.fill(-1);
+  h.equipmentBag.ids.fill(-1);
+  h.held(0).fill(-1);
+  assert.deepEqual(alchemy(h, items, recipes, pot, { ...trial, count: 9 }), [
+    { kind: "refused", reason: "missing" },
   ]);
   if (r.variant > 0) {
     for (const part of r.ingredients) {
