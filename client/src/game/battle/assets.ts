@@ -174,6 +174,7 @@ export class BattleAssets {
   readonly #bodies = new Map<string, Kit>();
   readonly #effects = new Map<string, Kit | null>();
   #shadow?: { key: number; kit: Kit };
+  #confusion?: Kit;
   constructor(private readonly rom: Rom) {
     this.#looks = new Appearances(rom);
     this.#party = namedArchive(rom.file("data/pack_lv5/chara_mp.gp2"));
@@ -250,6 +251,14 @@ export class BattleAssets {
     }
     this.#bodies.set(key, kit);
     return kit;
+  }
+  confusion() {
+    if (!this.#confusion) {
+      const file = unfold(this.rom.file("data/bin/btarc.nsarc"))[42]?.()[0];
+      if (!file) throw Error("Missing confusion marker");
+      this.#confusion = { body: bind(file, file, "confusion"), clips: new Map(), actions: [] };
+    }
+    return this.#confusion;
   }
   shadow(color: number, alpha: number) {
     const key = color | (alpha << 16);

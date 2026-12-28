@@ -5,7 +5,7 @@ import type { DisplayGhost } from "@dqix/wire/stream";
 import { portrait } from "../portrait.ts";
 import { BattleAssets, type Kit } from "./assets.ts";
 import { timeline } from "./bact.ts";
-import { dimensions, formation, lineupCamera, perspective } from "./lineup.ts";
+import { dimensions, formation, lineupCamera, perspective, quantize } from "./lineup.ts";
 import { enemyIdle, Opening, shadowPoint } from "./opening.ts";
 import { animationTime, type BattlePlayback, brightness, type Fighter } from "./player.ts";
 import { dim, type Lighting, sky, visibleLayer } from "./stage.ts";
@@ -64,7 +64,7 @@ function draw(
   camera: number[],
   pose: Pose,
   light: Lighting,
-  pass: "actor" | "effect" | "shadow" | { first: boolean },
+  pass: "actor" | "effect" | "shadow" | "status" | { first: boolean },
 ): DisplayGhost {
   const stage = typeof pass === "object" ? pass : undefined;
   const { body, clips } = kit;
@@ -104,17 +104,19 @@ function draw(
   const c = fixed(Math.cos(angle)),
     s = fixed(Math.sin(angle)),
     size = fixed(scale);
+  // Status objects also rotate half a turn around Z.
+  const sign = pass === "status" ? -1 : 1;
   const words = [
     MODEL_CONFIG,
     ...camera,
     ...light.lights,
     0xbfff0000,
     0xc19,
-    c,
+    sign * c,
     0,
-    -s,
+    -sign * s,
     0,
-    4096,
+    sign * 4096,
     0,
     s,
     0,
@@ -128,7 +130,7 @@ function draw(
     size,
   ];
   // The map and combatants save different root matrices for their joints.
-  if (stage || pass === "actor") words.push(0x113, stage ? 1 : 0);
+  if (stage || pass === "actor" || pass === "status") words.push(0x113, stage ? 1 : 0);
   const at = words.length;
   words.push(MODEL, 0x150, 1);
   const resources = new Map<number, Uint8Array>([[1, body.model]]);
@@ -300,6 +302,7 @@ export class BattleScene {
           { first: state.clock?.elapsed === 0 && tick <= state.clock.tick + 2 },
         ),
       }));
+    const markers: Piece[] = [];
     for (const actor of actors) {
       const enemy = actor.slot >= 192;
       if ((lineup && !enemy) || (intro && enemy)) continue;
@@ -360,11 +363,15 @@ export class BattleScene {
         "actor",
       );
       pieces.push({ actor, drawing });
+      const status = actor.last?.status ?? 0;
+      const confused = lineup && enemy && !dead && (status & 0x39) === 0x20;
+      if (!state.ground?.alpha && !confused) continue;
+      const slot = "parts" in kit.body ? kit.body.slots.get("waist") : kit.shadowSlot;
+      const base = slot === undefined ? point : shadowPoint(drawing, slot);
+      const monster = enemy ? this.#sizes.get(actor.monster) : undefined;
       if (state.ground?.alpha) {
         const { color, alpha } = state.ground;
-        const slot = "parts" in kit.body ? kit.body.slots.get("waist") : kit.shadowSlot;
-        const base = slot === undefined ? point : shadowPoint(drawing, slot);
-        const size = enemy ? this.#sizes.get(actor.monster)?.shadow : Math.trunc(0.9 * 4096);
+        const size = enemy ? monster?.shadow : Math.trunc(0.9 * 4096);
         if (size)
           pieces.push({
             drawing: draw(
@@ -376,7 +383,22 @@ export class BattleScene {
             ),
           });
       }
+      if (confused && monster) {
+        // The lineup resets the effect slots. The marker turns once per
+        // update, following the waist in XZ at the monster's fixed height.
+        const angle = quantize((Math.ceil((tick - lineup.tick) / 2) * 0x266) % 0x6488);
+        markers.push({
+          drawing: draw(
+            this.#assets.confusion(),
+            cameraWords,
+            { ...base, y: monster.height, angle, animation: "", age: 0, scale: 0x10a / 4096 },
+            light,
+            "status",
+          ),
+        });
+      }
     }
+    pieces.push(...markers);
     for (const cue of cues) {
       if (!cue.effect || age - cue.at >= 72) continue;
       const effect = this.#assets.effect(cue.effect);

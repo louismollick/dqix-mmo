@@ -13,7 +13,7 @@ function direction(radians: number) {
   return { sin: Math.round(4096 * Math.sin(theta)), cos: Math.round(4096 * Math.cos(theta)) };
 }
 
-function quantize(radians: number) {
+export function quantize(radians: number) {
   const step = Math.trunc((radians << 16) / 0x6488) & 65535;
   return ((step >> 4) * Math.PI) / 2048;
 }
