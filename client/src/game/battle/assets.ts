@@ -4,7 +4,7 @@ import type { BattleRig } from "@dqix/wire/battle-events";
 import { formatOf, PALETTES } from "@dqix/wire/ghost";
 import { dictionary, name, textureSet } from "@dqix/wire/model/materials";
 import type { Textures } from "@dqix/wire/textures";
-import { Appearances, type Rig } from "../appearance.ts";
+import { Appearances, attachments, type Rig } from "../appearance.ts";
 import { type Instruction, instructions } from "./bact.ts";
 import { archive, layers, lighting } from "./stage.ts";
 
@@ -116,6 +116,7 @@ export type Kit = {
   body: Rig | ReturnType<typeof bind>;
   clips: Map<string, Clip>;
   actions: Instruction[];
+  shadowSlot?: number | undefined;
 };
 
 function clips(parts: Uint8Array[]) {
@@ -172,6 +173,7 @@ export class BattleAssets {
   readonly #skills = new Map<number, () => Uint8Array[]>();
   readonly #bodies = new Map<string, Kit>();
   readonly #effects = new Map<string, Kit | null>();
+  #shadow?: { key: number; kit: Kit };
   constructor(private readonly rom: Rom) {
     this.#looks = new Appearances(rom);
     this.#party = namedArchive(rom.file("data/pack_lv5/chara_mp.gp2"));
@@ -236,13 +238,33 @@ export class BattleAssets {
       if (!model || !parts) throw Error("Missing combatant");
       const files = parts.length === 1 ? dir.flatMap((open) => open()) : parts;
 
+      const body = bind(model, model, key, files);
+      const config = files.find((b) => b.length >= 18 && view(b).getUint16(16, true) === 100);
+      const bone = config && instructions(config).find((i) => i.op === 113)?.args[0];
       kit = {
-        body: bind(model, model, key, files),
+        body,
+        shadowSlot: attachments(body.model).get(typeof bone === "string" ? bone : "waist"),
         clips: clips(files),
         actions: attack(files),
       };
     }
     this.#bodies.set(key, kit);
+    return kit;
+  }
+  shadow(color: number, alpha: number) {
+    const key = color | (alpha << 16);
+    if (this.#shadow?.key === key) return this.#shadow.kit;
+    const file = unfold(this.rom.file("data/bin/icon.nsarc"))[23]?.()[0];
+    if (!file) throw Error("Missing ground shadow");
+    const body = bind(file, file, "shadow");
+    const d = view(body.model);
+    const at = d.getUint32(8, true);
+    const material = dictionary(d, at + 4, (q) => at + d.getUint32(q, true))[0];
+    if (material === undefined) throw Error("Missing shadow material");
+    d.setUint16(material + 4, (d.getUint16(material + 4, true) & 0x8000) | color, true);
+    d.setUint8(material + 14, (d.getUint8(material + 14) & 0xe0) | (alpha & 31));
+    const kit: Kit = { body, clips: new Map(), actions: [] };
+    this.#shadow = { key, kit };
     return kit;
   }
   stage(map: string, period: number) {

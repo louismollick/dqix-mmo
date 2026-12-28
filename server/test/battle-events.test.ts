@@ -199,7 +199,8 @@ trial(
             if (ref.file === map) handles.add(id);
             if (ref.file === enemy.file) enemies.add(id);
           });
-          if (enemies.has(record.model) || handles.has(record.model)) configs.push(original.slice(at, i));
+          if (enemies.has(record.model) || handles.has(record.model) || record.single)
+            configs.push(original.slice(at, i));
           if (enemies.has(record.model)) idle.push(record.joints.clips.map((clip) => clip.time));
           if (handles.has(record.model)) {
             times.push(timing(record));

@@ -66,13 +66,14 @@ export function dimensions(rom: Rom) {
   const file = unfold(rom.file("data/prm/mon_data.gp2"))[1]?.()[0];
   if (!file) throw Error("Missing monster sizes");
   const data = view(file);
-  const sizes = new Map<number, Size>();
+  const sizes = new Map<number, Size & { shadow: number }>();
   const count = data.getUint16(0, true) & 4095;
   for (let i = 0; i < count; i++) {
     const at = 4 + 28 * i;
     sizes.set(data.getUint16(at + 8, true), {
       width: 4 * data.getInt16(at + 12, true),
       height: data.getInt16(at + 14, true),
+      shadow: data.getInt16(at + 18, true),
     });
   }
   return sizes;

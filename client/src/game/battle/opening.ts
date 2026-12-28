@@ -1,6 +1,7 @@
 import { view } from "@dqix/rom/rom";
 import { get } from "@dqix/wire/model/joints";
 import { ModelPlayer } from "@dqix/wire/model/player";
+import type { DisplayGhost } from "@dqix/wire/stream";
 import type { BattleAssets, Kit } from "./assets.ts";
 import { lookAt, orbitEye, perspective, type Vector, type View } from "./lineup.ts";
 import type { BattlePlayback } from "./player.ts";
@@ -101,6 +102,23 @@ function inverse(view: View) {
   ];
   result.push(...transform(result, x, y, z).map((value) => -value));
   return result;
+}
+
+// The rig supplies the horizontal coordinates. Ground height stays with the
+// actor even when the tracked bone moves up and down.
+export function shadowPoint({ drawing, models }: DisplayGhost, slot: number) {
+  const first = models.entries().next().value;
+  if (!first) throw Error("Missing shadow caster");
+  const [at, { record, resources }] = first;
+  const player = new ModelPlayer((id) => resources.get(id));
+  const view = Array.from(drawing.subarray(17, 29), (n) => n | 0) as View;
+  player.matrices.current.position.set(view);
+  player.matrices.current.normal.set(view);
+  for (let i = 38; i < at; i += 1 + (get(drawing, i) >>> 8)) player.matrices.command(drawing, i);
+  player.draw(record);
+  const m = get(player.matrices.slots, slot).position;
+  const [x, , z] = transform(inverse(view), get(m, 9), get(m, 10), get(m, 11));
+  return { x: x / 4096, z: z / 4096 };
 }
 
 function bones(view: View, body: Uint8Array, clip?: Uint8Array, time = 0) {

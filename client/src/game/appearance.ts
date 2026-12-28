@@ -82,7 +82,7 @@ function bindMaterials(bytes: Uint8Array, texture: Uint8Array, imageBase: number
   }
 }
 
-function attachments(bytes: Uint8Array) {
+export function attachments(bytes: Uint8Array) {
   const d = view(bytes),
     table = 64 + d.getUint16(70, true);
   const names = table + d.getUint16(table + 2, true);

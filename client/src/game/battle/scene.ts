@@ -6,7 +6,7 @@ import { portrait } from "../portrait.ts";
 import { BattleAssets, type Kit } from "./assets.ts";
 import { timeline } from "./bact.ts";
 import { dimensions, formation, lineupCamera, perspective } from "./lineup.ts";
-import { enemyIdle, Opening } from "./opening.ts";
+import { enemyIdle, Opening, shadowPoint } from "./opening.ts";
 import { animationTime, type BattlePlayback, brightness, type Fighter } from "./player.ts";
 import { dim, type Lighting, sky, visibleLayer } from "./stage.ts";
 
@@ -22,7 +22,6 @@ type Pose = Point & {
 export type Piece = {
   drawing: DisplayGhost;
   actor?: Fighter;
-  shadow?: { x: number; y: number; radius: number } | undefined;
 };
 
 const fixed = (n: number) => Math.round(n * 4096);
@@ -60,26 +59,12 @@ function camera(focus: Point, distance: number, yaw: number, tilt: number, shake
   ];
 }
 
-// A flying monster's shadow stays on the floor when its pose moves.
-function footprint(camera: number[], point: Point) {
-  const component = (i: number) =>
-    (camera[25 + i] ?? 0) + point.x * (camera[16 + i] ?? 0) + point.z * (camera[22 + i] ?? 0);
-  const depth = -component(2);
-  if (depth <= 4096) return;
-  const scale = (96 * (camera[5] ?? 0)) / depth;
-  return {
-    x: 128 + (component(0) * scale) / 4096,
-    y: 96 - (component(1) * scale) / 4096,
-    radius: scale * 0.58,
-  };
-}
-
 function draw(
   kit: Kit,
   camera: number[],
   pose: Pose,
   light: Lighting,
-  pass: "actor" | "effect" | { first: boolean },
+  pass: "actor" | "effect" | "shadow" | { first: boolean },
 ): DisplayGhost {
   const stage = typeof pass === "object" ? pass : undefined;
   const { body, clips } = kit;
@@ -143,7 +128,7 @@ function draw(
     size,
   ];
   // The map and combatants save different root matrices for their joints.
-  if (pass !== "effect") words.push(0x113, stage ? 1 : 0);
+  if (stage || pass === "actor") words.push(0x113, stage ? 1 : 0);
   const at = words.length;
   words.push(MODEL, 0x150, 1);
   const resources = new Map<number, Uint8Array>([[1, body.model]]);
@@ -174,7 +159,7 @@ function draw(
           record: {
             model: 1,
             flags: stage?.first ? 1 : 0,
-            single: undefined,
+            single: pass === "shadow" ? { material: 0, mesh: 0 } : undefined,
             hook: stage ? 8 : 0,
             refresh: true,
             upright: [0, 4096, 0],
@@ -367,17 +352,30 @@ export class BattleScene {
             : enemy || intro
               ? 0
               : Math.PI;
-      pieces.push({
-        actor,
-        shadow: footprint(cameraWords, point),
-        drawing: draw(
-          kit,
-          cameraWords,
-          { ...point, y: 0xcc, angle, animation, age: elapsed, scale: 0x10a / 4096, ...idle },
-          light,
-          "actor",
-        ),
-      });
+      const drawing = draw(
+        kit,
+        cameraWords,
+        { ...point, y: 0xcc, angle, animation, age: elapsed, scale: 0x10a / 4096, ...idle },
+        light,
+        "actor",
+      );
+      pieces.push({ actor, drawing });
+      if (state.ground?.alpha) {
+        const { color, alpha } = state.ground;
+        const slot = "parts" in kit.body ? kit.body.slots.get("waist") : kit.shadowSlot;
+        const base = slot === undefined ? point : shadowPoint(drawing, slot);
+        const size = enemy ? this.#sizes.get(actor.monster)?.shadow : Math.trunc(0.9 * 4096);
+        if (size)
+          pieces.push({
+            drawing: draw(
+              this.#assets.shadow(color, alpha),
+              cameraWords,
+              { ...base, y: 0xcc, angle: 0, animation: "", age: 0, scale: size / 4096 },
+              light,
+              "shadow",
+            ),
+          });
+      }
     }
     for (const cue of cues) {
       if (!cue.effect || age - cue.at >= 72) continue;

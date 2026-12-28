@@ -96,18 +96,6 @@ export class BattleView {
     ctx.beginPath();
     ctx.rect(x, y, columns * zoom, 192 * zoom);
     ctx.clip();
-    for (const { shadow } of pieces) {
-      if (!shadow) continue;
-      ctx.save();
-      ctx.translate(x + (shadow.x + side) * zoom, y + shadow.y * zoom);
-      ctx.scale(shadow.radius * zoom, shadow.radius * zoom * 0.26);
-      const fade = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
-      fade.addColorStop(0, "rgba(0,0,0,0.46)");
-      fade.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = fade;
-      ctx.fillRect(-1, -1, 2, 2);
-      ctx.restore();
-    }
     const hit = state.impact;
     if (hit?.amount && tick - hit.tick < 32) {
       ctx.fillStyle = "rgba(0,0,0,0.27)";
