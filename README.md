@@ -131,7 +131,7 @@ Keep `$DQIX_STORY_SAVES/../ground/story.json` private. It records the reference 
 
 Run `bun run story:check` with the deploy fixtures. To split the run, pass a part such as `0/4` through `3/4`. To replay against the checked build, keep the pinned debug build in place and run `DQIX_BUILD="$PWD/game/build/checked" bun run story:check`.
 
-To replace the reference, use a clean commit and unset `DQIX_BUILD`. Run `bun run story:rebuild` to compile the debug build and print every change. It keeps the old file until each change has a reason. Make a private JSON object mapping each exact output line containing ` -> ` to its explanation, then run `bun run story:rebuild /private/reasons.json`. Keys include both hashes so a later change needs a fresh review. For each save, row 0 is the input, rows 1 through 360 are movie ticks, row 361 is the export or busy result, rows 362 through 481 are menu ticks and row 482 is the final card.
+To replace the reference, use a clean commit and unset `DQIX_BUILD`. Run `bun run story:rebuild` to compile the debug build and print every change. It keeps the old file until each change has a reason. Make a private JSON object mapping each exact output line containing `->` to its explanation, then run `bun run story:rebuild /private/reasons.json`. Keys include both hashes so a later change needs a fresh review. For each save, row 0 is the input, rows 1 through 360 are movie ticks, row 361 is the export or busy result, rows 362 through 481 are menu ticks and row 482 is the final card.
 
 The comparison decodes each packet as the browser does and hashes the polygons, meshes, materials, lights and named textures that reach the renderer. They must match the frozen build in content and order.
 
