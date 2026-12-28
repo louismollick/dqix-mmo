@@ -47,6 +47,7 @@ import { readItems } from "../../src/items.ts";
 import { exportCard, importCard } from "../../src/save.ts";
 import { field } from "../kit/items.ts";
 import { state } from "../kit/reference.ts";
+import { deep, restore } from "../restore.ts";
 
 const dir = process.env.DQIX_GROTTO;
 if (!dir) test.skip("grotto routes recordings", () => {});
@@ -251,6 +252,11 @@ else {
               expect(() => openChest(h, floor, i, { ...p, z: p.z - 4096 }, items)).toThrow();
               expect(h.seal()).toEqual(before);
               const events = openChest(h, floor, i, p, items);
+              const restored = Hero.read(before);
+              const rebuilt = room(lib, restored, restore(v), 0);
+              if (rebuilt.kind !== "floor") throw Error("Missing floor");
+              expect(openChest(restored, rebuilt.floor, i, restore(p), items)).toEqual(events);
+              expect(restored.seal()).toEqual(h.seal());
               expect(events[0]?.kind).toBe("opened");
               if (c.loot.type === 1) expect(events[1]).toEqual({ kind: "gold", amount: c.loot.value });
               if (c.loot.type === 2) expect(events[1]).toMatchObject({ item: c.loot.value });
@@ -362,15 +368,19 @@ else {
     const environments = new Set<number>();
     let steps = 0;
     for (const seed of [44, 131, 480, 3104, 6391]) {
-      let h = fresh(),
-        down = true;
+      const h = fresh();
+      let down = true;
       environments.add(lib.regular(seed, 2).environment);
       let arrival: ReturnType<typeof stairs> = start(h, { kind: "regular", quality: 2, seed });
+      const compare = deep || seed === 44;
+      let other = Hero.read(h.seal()),
+        saved = restore(arrival.visit);
       for (let moves = 0; arrival.visit && moves < 33; moves++) {
         const { visit, area, point, yaw } = arrival;
         if (area.kind === "boss") {
           down = false;
-          clear(lib, h, visit, victory, 123n);
+          const result = clear(lib, h, visit, victory, 123n);
+          if (compare) expect(clear(lib, other, saved, victory, 123n)).toEqual(result);
         } else {
           const { floor } = area,
             geom = terrain(rom, floor.asset, floor.pieces);
@@ -391,18 +401,24 @@ else {
           route.push(b.point);
           let pose: Pose = { ...point, yaw, target: yaw, moving: false, speed: 0 },
             touched = false;
+          let restoredPose = restore(pose);
           for (const target of route) {
             for (let tick = 0; tick < 75; tick++) {
               const x = target.x - pose.x,
                 z = target.z - pose.z;
               if (target !== b.point && Math.hypot(x, z) < 4800) break;
-              const moved = walk(lib, h, floor, geom, pose, (angle(x, z) + 25736) % 25736);
+              const yaw = (angle(x, z) + 25736) % 25736;
+              const moved = walk(lib, h, floor, geom, pose, yaw);
+              if (compare) {
+                other = Hero.read(other.seal());
+                const next = walk(lib, other, floor, geom, restore(restoredPose), yaw);
+                expect(next).toEqual(moved);
+                expect(other.seal()).toEqual(h.seal());
+                restoredPose = next.pose;
+              }
               pose = moved.pose;
               steps++;
-              if (steps % 60 === 0) {
-                h = Hero.read(h.seal());
-                pose = JSON.parse(JSON.stringify(pose));
-              }
+              if (!compare && steps % 60 === 0) pose = restore(pose);
               if (moved.exit === (down ? "down" : "up")) {
                 touched = true;
                 break;
@@ -413,6 +429,13 @@ else {
           expect(touched).toBe(true);
         }
         arrival = stairs(lib, h, visit, down ? "down" : "up", 0, steps);
+        if (compare) {
+          other = Hero.read(other.seal());
+          const next = stairs(lib, other, restore(saved), down ? "down" : "up", 0, steps);
+          expect(next).toEqual(arrival);
+          expect(other.seal()).toEqual(h.seal());
+          if (next.visit) saved = next.visit;
+        }
       }
       expect(arrival.visit).toBeNull();
       expect(readMap(h, 0).state).toBe("cleared");
@@ -456,13 +479,25 @@ else {
         surprise: 0,
         seeds,
       });
+      let saved = restore(b);
       for (let i = 0; i < 100 && !b.result; i++) {
         const prompt = wait(b);
         if (prompt.kind === "choose")
-          for (const member of prompt.members) b = choose(b, 0, { member, kind: "attack", target: 192 });
+          for (const member of prompt.members) {
+            const command = { member, kind: "attack" as const, target: 192 };
+            b = choose(b, 0, command);
+            saved = choose(restore(saved), 0, command);
+            expect(saved).toEqual(b);
+          }
         b = resolve(table, b);
-        while (wait(b).kind === "action") b = advance(b);
-        b = JSON.parse(JSON.stringify(b));
+        saved = resolve(table, restore(saved));
+        expect(saved).toEqual(b);
+        while (wait(b).kind === "action") {
+          expect(wait(saved)).toEqual(wait(b));
+          saved = advance(restore(saved));
+          b = advance(b);
+        }
+        expect(saved).toEqual(b);
       }
       expect(b.result?.outcome).toBe("victory");
       const before = h.seal();
@@ -477,6 +512,23 @@ else {
           offer,
           23456n,
         );
+        const restored = finishBoss(
+          lib,
+          table,
+          Hero.read(before),
+          restore(trip.visit),
+          restore(saved),
+          () => {},
+          offer,
+          23456n,
+        );
+        expect(restored.visit).toEqual(visit);
+        expect(restored.completion).toEqual(completion);
+        const summary = ({ participants, ...rest }: typeof result) => ({
+          ...rest,
+          participants: participants.map(({ hero, ...p }) => ({ ...p, save: hero.seal() })),
+        });
+        expect(summary(restored.result)).toEqual(summary(result));
         const { hero, events } = required(result.participants[0]);
         expect(events.some((e) => e.kind === "experience")).toBe(!offer);
         expect(readMap(hero, index).state).toBe("cleared");

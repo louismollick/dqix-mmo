@@ -7,6 +7,10 @@ const kit = join(world, "test/kit");
 const root = process.env.DQIX_FIXTURES ?? join(homedir(), ".local/share/dqix-mmo-next/fixtures");
 const env = {
   ...process.env,
+  DQIX_DEEP: "1",
+  DQIX_GROTTO: process.env.DQIX_GROTTO ?? join(root, "grotto"),
+  DQIX_JOINED_TRIAL: process.env.DQIX_JOINED_TRIAL ?? join(root, "joined"),
+  DQIX_REVIEW_TRIAL: process.env.DQIX_REVIEW_TRIAL ?? join(root, "joined-review-3"),
   DQIX_CARTRIDGE: process.env.DQIX_CARTRIDGE ?? join(root, "cartridge"),
   DQIX_ORIGINAL_RULES: process.env.DQIX_ORIGINAL_RULES ?? join(root, "original-rules"),
   DQIX_BATTLE_TRIAL: process.env.DQIX_BATTLE_TRIAL ?? join(root, "battle-2"),
