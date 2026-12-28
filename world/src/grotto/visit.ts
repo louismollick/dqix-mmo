@@ -145,6 +145,23 @@ export function enter(
   hero.grottoResume.fill(map.state === "cleared" ? 255 : 0, 0, 512);
   return arrive(lib, hero, visit, time, true);
 }
+// Unlike reconnecting to a running trip, a cold card only retains the
+// current play clock. Loading the zone rolls unopened boxes again.
+export function resume(lib: Generation, hero: Hero) {
+  const index = following(hero);
+  if (!hero.quick || index < 0 || hero.map < 40001 || hero.map > 41505) return null;
+  const map = readMap(hero, index);
+  const number =
+    hero.map < 41000
+      ? hero.map - 40000
+      : map.kind === "legacy"
+        ? 1
+        : lib.regular(map.seed, map.quality).floors + 1;
+  const visit = { key: mapKey(map), number, seconds: hero.playTime };
+  const area = room(lib, hero, visit, hero.dayTimer);
+  if (area.place.id !== hero.map) throw Error("Wrong saved zone");
+  return { visit, area };
+}
 export function leave(lib: Generation, hero: Hero, visit: Visit) {
   const { map } = active(lib, hero, visit);
   const { map: id, point } = lib.entrance(map.location);
@@ -290,7 +307,7 @@ export function finishBoss(
     !battle.round.defeated.some((d) => d.monster === area.monster)
   )
     throw Error("Wrong grotto victory");
-  const result = settle(rules, battle, [hero], run, offerExperience);
+  const result = settle(rules, battle, [hero], run, { offerExperience });
   const host = required(result.participants[0]),
     next = { ...visit };
   const completion = clear(

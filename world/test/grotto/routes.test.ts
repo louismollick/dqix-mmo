@@ -25,6 +25,7 @@ import {
   readMap,
   record,
   register,
+  replace,
   share,
 } from "../../src/grotto/maps.ts";
 import {
@@ -34,15 +35,18 @@ import {
   finishBoss,
   leave,
   openChest,
+  resume,
   reveal,
   room,
   stairs,
   type Visit,
   walk,
 } from "../../src/grotto/visit.ts";
-import { Hero } from "../../src/hero.ts";
+import { Hero, slotSize } from "../../src/hero.ts";
 import { readItems } from "../../src/items.ts";
 import { exportCard, importCard } from "../../src/save.ts";
+import { field } from "../kit/items.ts";
+import { state } from "../kit/reference.ts";
 
 const dir = process.env.DQIX_GROTTO;
 if (dir) {
@@ -135,7 +139,13 @@ if (dir) {
     expect(award(lib, h, 111n, { kind: "regular" }).kind).toBe("full");
     expect(() => discard(h, 98)).toThrow();
     expect(h.seal()).toEqual(full);
-    discard(h, 4);
+    const pending = award(lib, h, 333n, { kind: "legacy", id: 2, level: 3 });
+    if (pending.kind !== "full") throw Error("Expected a pending reward");
+    expect(() => replace(h, pending, 98)).toThrow();
+    expect(h.seal()).toEqual(full);
+    replace(h, pending, 4);
+    expect(record(h, 98)).toEqual(Uint8Array.from(pending.pending));
+    discard(h, 98);
     expect(following(h)).toBe(97);
     expect(readMap(h, 4).seed).toBe(6);
     expect(h.treasureMaps.slice(-28)).toEqual(new Uint8Array(28));
@@ -342,6 +352,7 @@ if (dir) {
       expect(String(Bun.hash.wyhash(save.card))).toBe(hash);
       h = importCard(save.card).hero;
       expect(h.map).toBe(area.place.id);
+      expect(resume(lib, h)?.visit).toEqual({ ...visit, seconds: h.playTime });
       result = stairs(lib, h, visit, i < 16 ? "down" : "up", 0, i + 1);
     }
     expect(result.visit).toBeNull();
@@ -571,4 +582,63 @@ if (dir) {
       db.close();
     }
   });
+
+  test("map labels in every firmware language", () => {
+    const cases: [number, number, number, string][] = JSON.parse(input("language"));
+    expect(cases.length).toBe(1280);
+    for (let i = 1; i <= 5; i++) {
+      const local = generation(rom, code, i);
+      for (const [language, seed, q, hash] of cases)
+        if (i === language)
+          expect(String(Bun.hash.wyhash(JSON.stringify(local.regular(seed, q))))).toBe(hash);
+    }
+  });
+  test("monster IDs from every environment and floor rank", () => {
+    const cases: [number, number, number[]][] = JSON.parse(input("monsters"));
+    expect(cases.length).toBe(60);
+    const map = lib.regular(2255, 221);
+    for (const [environment, rank, monsters] of cases)
+      expect(lib.populate({ ...map, environment, rank }, 1, 77).monsters).toEqual(monsters);
+  });
+  test("every opened box leaves the same card as the original item and gold routines", () => {
+    const { p, c, items, table } = field();
+    const g = c.game as typeof c.game & {
+      AddItem_0207d300(ctx: number, id: number, count: number, alive: number): number;
+      func_0207d2c4(ctx: number, gold: number): number;
+      func_020113a8(state: number, floor: number, index: number): void;
+      func_02011408(state: number): void;
+    };
+    const ctx = 0x810000;
+    c.view.setUint32(ctx + 44, table, true);
+    const card = () => required(p.writeQuickSave(c.memory));
+    g.func_02011408(state);
+    const before = card();
+    let h = Hero.read(before.subarray(slotSize));
+    const expected = before.slice();
+    let opened = 0;
+    for (const seed of [1, 2, 3, 37, 69]) {
+      const map = lib.regular(seed, 221);
+      g.func_02011408(state);
+      h.grottoResume.fill(0, 0x204);
+      for (let n = 1; n <= map.floors; n++) {
+        const floor = lib.populate(map, n, 123 + 13 * (n - 1));
+        for (const [i, { point, loot }] of floor.chests.entries()) {
+          g.func_020113a8(state, n, i);
+          if (loot.type === 2) g.AddItem_0207d300(ctx, loot.value, 1, 0);
+          if (loot.type === 1) g.func_0207d2c4(ctx, loot.value);
+          const pose = { ...point, z: point.z - 4096, yaw: angle(0, 4096) };
+          expect(openChest(h, floor, i, pose, items)[0]?.kind).toBe("opened");
+          expected.set(h.seal(), slotSize);
+          const after = card();
+          expect(
+            after.findIndex((b, j) => b !== expected[j]),
+            `${seed}/${n}/${i}`,
+          ).toBe(-1);
+          h = Hero.read(expected.subarray(slotSize));
+          opened++;
+        }
+      }
+    }
+    expect(opened).toBe(133);
+  }, 60000);
 }

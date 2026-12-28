@@ -67,14 +67,24 @@ export function discard(hero: Hero, index: number) {
 }
 function append(hero: Hero, bytes: ArrayLike<number>) {
   const index = count(hero);
-  if (index === 99) return { kind: "full" as const };
+  if (index === 99) return { kind: "full" as const, pending: Array.from(bytes) };
   hero.treasureMaps.set(bytes, 2 + 28 * index);
   hero.treasureMaps[0] = index + 1;
   return { kind: "receivedMap" as const, index };
 }
 export function award(lib: Generation, hero: Hero, cycles: bigint, request: Reward, level?: number) {
   const { bytes, random } = lib.reward(protagonist(hero), cycles, request, level);
-  return { ...append(hero, bytes), random, bytes };
+  return { ...append(hero, bytes), random };
+}
+// The server keeps this pending result across the discard prompt. The
+// player's choice is the slot to discard, never the reward bytes.
+export function replace(
+  hero: Hero,
+  full: Extract<ReturnType<typeof append>, { kind: "full" }>,
+  index: number,
+) {
+  if (count(hero) !== 99 || full.pending.length !== 28) throw Error("No replacement pending");
+  return [discard(hero, index), append(hero, full.pending)] as const;
 }
 export function share(from: Hero, index: number, to: Hero) {
   if (from === to || readMap(from, index).state !== "cleared") throw Error("Cannot share this map");
