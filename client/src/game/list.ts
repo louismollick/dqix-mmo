@@ -83,6 +83,12 @@ export class ListCursor {
     // A held direction must not turn a confirm into a raw A on another row.
     if (buttons & 1 && list.pick) {
       if (!(pressed & 1) || this.id) return "block";
+      // When both edges arrive together the game can move first, e.g.
+      // Down+A on Deposit selects Withdrawal. Keep the two in one poll.
+      if (pressed & 240) {
+        this.nativePress = number;
+        return;
+      }
       this.blocked = list.revision;
       this.id = `${list.revision}_${crypto.randomUUID()}`;
       return { type: "pick", revision: list.revision, row, id: this.id };
