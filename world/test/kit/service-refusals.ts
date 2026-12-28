@@ -8,6 +8,7 @@ import { bank, church, inn } from "../../src/services.ts";
 import {
   buy,
   buyOnline,
+  onlineMenu,
   readShop,
   readShops,
   restock,
@@ -19,6 +20,7 @@ import {
 import { readHeroRules } from "../../src/stats.ts";
 import { readAbbey } from "../../src/vocations.ts";
 import { field } from "./items.ts";
+import { atCounter } from "./reference.ts";
 
 const { p, c, items } = field();
 const rules = readHeroRules(p.rom, items);
@@ -78,8 +80,9 @@ const now = Date.UTC(2026, 1, 7, 9),
   player = new Uint8Array(16);
 for (const schedule of [[], [[]]]) assert.throws(() => restock(h, schedule, now, player), /Missing sale/);
 restock(h, [[...items.values()].slice(0, 6).map((i) => [i.id, 1, 1] as const)], now, player);
-refused(() => buyOnline(h, items, NaN, a), "closed");
-for (const id of [-1, item]) refused(() => buyOnline(h, items, now, { ...a, item: id }), "choice");
+refused(() => buyOnline(h, items, onlineMenu(h, NaN), a), "closed");
+for (const id of [-1, item])
+  refused(() => buyOnline(h, items, onlineMenu(h, now), { ...a, item: id }), "choice");
 refused(() => bank(h, { kind: "deposit", amount: Infinity }), "choice");
 for (const rate of [-1, 0.5]) assert.throws(() => inn(h, cycle, rate), RangeError);
 assert.equal(inn(h, cycle, 0x1fffffff).price, 0x1fffffff);
@@ -98,7 +101,7 @@ assert.deepEqual(church(h, rules, { kind: "resurrect", member: 0 })[1], {
 });
 const data = readAbbey(p.rom, p.modules);
 refused(() => church(h, rules, { kind: "abbey", data, action: { kind: "revocate", member: 3 } }), "member");
-const boundary = { phase: "church", visiting: false, visible: h.order.length } as const;
+const boundary = atCounter(h, "church");
 const saved = church(h, rules, { kind: "church", map: h.returnMap, card, boundary })[0];
 assert(saved?.kind === "saved");
 assert.equal(importCard(saved.card).hero.gold, h.gold);
@@ -160,11 +163,20 @@ const mix = { kind: "manual", ingredients: risky.ingredients } as const;
 pot.random = { hi: 0, lo: 0 };
 assert.equal(alchemy(h, items, recipes, pot, mix)[0]?.kind, "draw");
 refused(
-  () => alchemy(h, items, recipes, pot, { kind: "confirm", card: card.subarray(0, slotSize) }),
+  () =>
+    alchemy(h, items, recipes, pot, {
+      kind: "confirm",
+      boundary: atCounter(h, "alchemy"),
+      card: card.subarray(0, slotSize),
+    }),
   "choice",
 );
+refused(
+  () => alchemy(h, items, recipes, pot, { kind: "confirm", card, boundary: atCounter(h, "church") }),
+  "busy",
+);
 assert.equal(pot.pending?.phase, "confirm");
-const made = alchemy(h, items, recipes, pot, { kind: "confirm", card });
+const made = alchemy(h, items, recipes, pot, { kind: "confirm", card, boundary: atCounter(h, "alchemy") });
 assert.deepEqual(made[0], { kind: "made", recipe: risky.variant, count: 1, first: true });
 assert(made.some((e) => e.kind === "saved"));
 assert.equal(new DataView(h.records.buffer, h.records.byteOffset).getUint32(0x4c, true) >>> 23, 1);

@@ -258,5 +258,31 @@ if (import.meta.main) {
       }
     }
   }
-  console.log({ files: files.length, slots, quick, members });
+  // The title check reads the header and body, skipping the separate
+  // preview block. Damage one byte at a time in the buffered slot.
+  c.memory.set(initial, 0x2000000);
+  const g = debug(c),
+    slot = c.save.subarray(0, slotSize);
+  const saved = Hero.read(slot);
+  c.view.setUint32(0x02108e00, g.gSaveMemory.value, true);
+  g._Z17LockResourceMutexv();
+  const valid = () => g.LoadSaveData_020aaf84(0, 0, +saved.quick, 1);
+  let damaged = 0;
+  assert.equal(valid(), 1);
+  for (const [start, end] of [
+    [16, 36],
+    [132, 28644],
+  ] as const) {
+    for (let i = start; i < end; i++) {
+      const byte = c.view.getUint8(g.gSaveMemory.value + i);
+      slot[i] = byte ^ 1;
+      assert.equal(valid(), 0, i.toString(16));
+      assert.throws(() => Hero.read(slot), /Broken seal|Missing save slot/);
+      slot[i] = byte;
+      damaged++;
+    }
+    assert.equal(valid(), 1);
+    assert.equal(Buffer.compare(Hero.read(slot).seal(), slot), 0);
+  }
+  console.log({ files: files.length, slots, quick, members, damaged });
 }

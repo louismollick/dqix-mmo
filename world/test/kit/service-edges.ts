@@ -9,6 +9,7 @@ import {
   buy,
   buyOnline,
   capacity,
+  onlineMenu,
   onlineStock,
   readShops,
   restock,
@@ -19,6 +20,7 @@ import {
 import { readHeroRules } from "../../src/stats.ts";
 import { rows } from "../../src/tables.ts";
 import { field } from "./items.ts";
+import { atCounter } from "./reference.ts";
 
 const { p, c, items } = field();
 const catalog = [...items.values()],
@@ -45,9 +47,11 @@ assert.equal(onlineStock(customer).length, 6);
 for (const { item } of onlineStock(customer)) {
   const a = { item, count: 1, recipient: "bag" } as const;
   customer.gold = 149;
-  assert.deepEqual(buyOnline(customer, items, now, a), [{ kind: "refused", reason: "gold" }]);
+  assert.deepEqual(buyOnline(customer, items, onlineMenu(customer, now), a), [
+    { kind: "refused", reason: "gold" },
+  ]);
   customer.gold++;
-  assert.equal(buyOnline(customer, items, now, a)[0]?.kind, "stock");
+  assert.equal(buyOnline(customer, items, onlineMenu(customer, now), a)[0]?.kind, "stock");
   assert.equal(customer.gold, 0);
 }
 let offers = 0,
@@ -219,9 +223,10 @@ for (const r of recipes.values()) {
     h.bag.ids.fill(-1);
     h.equipmentBag.ids.fill(-1);
     h.held(0).fill(-1);
-    assert.deepEqual(alchemy(h, items, recipes, pot, { kind: "confirm", card }), [
-      { kind: "refused", reason: "missing" },
-    ]);
+    assert.deepEqual(
+      alchemy(h, items, recipes, pot, { kind: "confirm", card, boundary: atCounter(h, "alchemy") }),
+      [{ kind: "refused", reason: "missing" }],
+    );
     assert.equal(pot.pending, null);
     cancelled++;
   }

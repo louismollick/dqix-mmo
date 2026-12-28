@@ -257,10 +257,16 @@ export function restock(h: Hero, sales: Schedule, now: number, player: Uint8Arra
   );
   return [{ kind: "restocked" as const, until, stock: onlineStock(h) }];
 }
+// The original checks the screen's opening time, even if the player
+// confirms after rollover. Keep this with the scene, never in the request.
+export function onlineMenu(h: Hero, openedAt: number) {
+  const members = Array.from(h.order).filter((_, i) => !h.party(i).npcKind);
+  return { openedAt, until: expiry(h.onlineShop), members };
+}
 export function buyOnline(
   h: Hero,
   items: Items,
-  now: number,
+  menu: ReturnType<typeof onlineMenu>,
   action: Buy,
 ): (PurchaseEvent | { kind: "stock"; item: number; remaining: number; message: number })[] {
   const v = h.onlineShop,
@@ -268,7 +274,8 @@ export function buyOnline(
     i = rows.findIndex((r) => r.item === action.item),
     row = rows[i],
     item = items.get(action.item);
-  if (!Number.isFinite(now) || now >= expiry(v)) return [{ kind: "refused", reason: "closed" }];
+  if (!Number.isFinite(menu.openedAt) || menu.openedAt >= menu.until || menu.until !== expiry(v))
+    return [{ kind: "refused", reason: "closed" }];
   if (!item || item.category > 8 || !row || action.count > row.count)
     return [{ kind: "refused", reason: "choice" }];
   const events = purchase(h, items, { item, price: row.price }, action);

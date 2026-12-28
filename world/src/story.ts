@@ -1,5 +1,6 @@
 import { activeQuest, condition, counter, type FieldContext, radians } from "./conditions.ts";
 import { type Choice, type Controls, type Cursor, line, page } from "./dialogue.ts";
+import { type Facility, facilities, type readFacilities } from "./facilities.ts";
 import { Bits, type Hero } from "./hero.ts";
 import type { Items } from "./items.ts";
 import { advance, clearFlags, enterMap, firstClear, offers, refreshQuests } from "./progress.ts";
@@ -20,6 +21,7 @@ export type StoryData = {
   events?: DataView;
   talk: (npc: number) => DataView;
   controls: Controls;
+  facilities: ReturnType<typeof readFacilities>;
 };
 export type BattleResult = {
   outcome: "victory" | "defeat" | "escaped";
@@ -40,10 +42,10 @@ type Item = { owner: "bag" | number; slot: number };
 type Service = {
   type: "service";
   name:
-    | "party"
-    | "shop"
-    | "medals"
+    | Facility["name"]
+    | "onlineShop"
     | "realm"
+    | "medals"
     | "cancelQuest"
     | "treasureMap"
     | "board"
@@ -51,6 +53,8 @@ type Service = {
     | "loadCompanion"
     | "removeCompanions";
   args: number[];
+  counter?: { npc: number; key: number; offset: number; tags: Facility[] };
+  farewell?: { npc: number; key: number };
 };
 export type Action =
   | { type: "gesture"; sequence: number[]; area: number }
@@ -144,6 +148,9 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
   const active = new DataView(recordsBytes.buffer, recordsBytes.byteOffset + 4, 128);
   const selected = action.type === "give" ? pick(hero, action.item) : null;
   const npc = action.type === "talk" ? action.npc : scene.type === "dialogue" ? scene.npc : -1;
+  // FindTalkTargetNPC supplies the key of the area the player is standing
+  // in. Both the trigger conditions and the fallback line receive it.
+  const talkKey = action.type === "talk" ? (data.field?.message ?? 0) : 0;
   const quests = offers(data.quests, hero);
   const context: FieldContext = {
     ...data.field,
@@ -151,7 +158,7 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
     target: action.type === "battleResult" ? (action.result.script ?? 0) : 0,
     event: action.type === "finish" ? action.event : 0,
     map: hero.map,
-    message: scene.type === "dialogue" ? scene.key : 0,
+    message: scene.type === "dialogue" ? scene.key : talkKey,
     choice: scene.type === "dialogue" && (scene.answer === "decline" || scene.answer === "no") ? 1 : 0,
     item: selected?.id ?? 0,
     month: now.month,
@@ -180,7 +187,27 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
     next = dialogue;
   }
   function message(id: number, key: number) {
-    const { offset, quest } = line(hero, data.talk(id), context, key);
+    // The local online shop replaces only the connection prompts. The
+    // merchant's farewell runs after the menu closes, including on cancel.
+    if (id === 0xd3 && hero.map >= 0xc3b5 && hero.map <= 0xc55b && [112, 114, 127, 131].includes(key)) {
+      next = { type: "service", name: "onlineShop", args: [], farewell: { npc: id, key: 130 } };
+      effects.push(next);
+      return;
+    }
+    const file = data.talk(id);
+    const { offset, quest } = line(hero, file, context, key);
+    const tags = facilities(file, offset, data.facilities);
+    const first = tags[0];
+    if (first) {
+      next = {
+        type: "service",
+        name: first.name,
+        args: [first.argument],
+        counter: { npc: id, key, offset, tags },
+      };
+      effects.push(next);
+      return;
+    }
     trace.push(["message", id, key, offset]);
     effects.push({ type: "message", npc: id, key, offset });
     show(id, key, quest, offset);
@@ -654,7 +681,7 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
         }
         case 145: {
           if (v === 2) service("party");
-          else if (v === 5 || v === 6) service("shop", v);
+          else if (v === 5 || v === 6) service("onlineShop", v);
           else if (v === 7) service("medals");
           else if (v === 8) service("realm");
           else throw Error(`Unsupported service ${v}`);
@@ -737,6 +764,7 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
       break;
     case "return":
       if (scene.type !== "service" || scene.name !== action.service) throw Error("Unexpected service result");
+      if (scene.farewell) message(scene.farewell.npc, scene.farewell.key);
       break;
     case "battleResult": {
       const result = action.result;
@@ -778,7 +806,7 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
         hero.setPosition({ ...p, facing: face(x - p.x, z - p.z) });
       }
       refreshQuests(hero, quests, context, npc);
-      if (!trigger(0)) message(npc, 0);
+      if (!trigger(0)) message(npc, talkKey);
       break;
     case "wait": {
       if (scene.type !== "dialogue" || scene.cursor.prompt !== "time") throw Error("No timed wait");

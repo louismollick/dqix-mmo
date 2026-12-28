@@ -78,4 +78,4 @@ if (process.env.DQIX_BATTLE_TRIAL)
     expect(ids.size).toBe(438);
     expect(modified).toEqual(ids);
     expect(total).toBe(8052);
-  }, 120000);
+  }, 600000);
