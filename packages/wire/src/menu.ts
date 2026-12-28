@@ -145,29 +145,31 @@ export type MenuAction =
   | { kind: "setTactics"; member: number; tactic: Tactic }
   | { kind: "setLineup"; member: number; row: Row };
 
-export type MenuRefusal =
-  | "gold"
-  | "limit"
-  | "heroOnly"
-  | "gender"
-  | "revocations"
-  | "vocation"
-  | "skill"
-  | "native"
-  | "dead"
-  | "mp"
-  | "target"
-  | "anotherSeat"
-  | "busy"
-  | "noEffect"
-  | "protected"
-  | "cursed"
-  | "full"
-  | "closed"
-  | "member"
-  | "hero"
-  | "choice"
-  | "unchanged";
+export const menuRefusals = [
+  "gold",
+  "limit",
+  "heroOnly",
+  "gender",
+  "revocations",
+  "vocation",
+  "skill",
+  "native",
+  "dead",
+  "mp",
+  "target",
+  "anotherSeat",
+  "busy",
+  "noEffect",
+  "protected",
+  "cursed",
+  "full",
+  "closed",
+  "member",
+  "hero",
+  "choice",
+  "unchanged",
+] as const;
+export type MenuRefusal = (typeof menuRefusals)[number];
 
 export type MenuRequest = {
   type: "menu";
@@ -184,7 +186,5 @@ export type MenuState = {
   open: boolean;
   menu: Menu;
 };
-// On return from a native page, only presses after this input belong to the browser.
-export type MenuUpdate = { type: "menuState"; state: MenuState | null; afterInput?: number; items?: boolean };
 
 export type Piece = { slot: Slot; item: number } | null;

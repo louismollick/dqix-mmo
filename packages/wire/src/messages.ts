@@ -1,6 +1,6 @@
 import type { Look } from "./appearance.ts";
 import type { BattleMove, BattleRequest } from "./battle.ts";
-import type { MenuRefusal, MenuRequest, MenuState } from "./menu.ts";
+import type { MenuRefusal, MenuRequest } from "./menu.ts";
 import type { SocialAction } from "./social.ts";
 
 /** The tab must load the server's current entry script before reconnecting. */
@@ -53,7 +53,6 @@ export type ActionReply = {
   type: "actionReply";
   id: string;
   reason?: "invalid" | "stale" | "name" | "failed" | MenuRefusal | NonNullable<BattleMove["disabled"]>;
-  state?: MenuState | null;
 };
 
 export type CreationScreen = {

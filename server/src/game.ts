@@ -508,7 +508,7 @@ export class Game {
     // still gets a receipt in the same transaction as the close.
     if (!input.commit)
       for (const { id, reason } of this.console.menuResults)
-        this.receipts.write({ type: "actionReply", id, ...(reason && { reason }), state: null });
+        this.receipts.write({ type: "actionReply", id, ...(reason && { reason }) });
     this.#pressed = pressed;
     if (newSave) return this.#store(save, false);
     // Mark the next portable export due in the same transaction, even

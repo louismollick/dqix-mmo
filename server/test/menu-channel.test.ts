@@ -3,10 +3,12 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ArtReader } from "@dqix/wire/art";
-import type { MenuRequest, MenuState, MenuUpdate } from "@dqix/wire/menu";
+import type { MenuFact } from "@dqix/wire/facts";
+import type { MenuRequest, MenuState } from "@dqix/wire/menu";
 import type { ActionReply } from "@dqix/wire/messages";
 import { Decoder } from "@dqix/wire/stream";
 import { MenuLooks } from "../../client/src/game/menu-look.ts";
+import { MenuStream, type MenuUpdate } from "../../client/src/game/menu-stream.ts";
 import { Accounts, openDatabase } from "../src/accounts.ts";
 import { Receipts } from "../src/actions.ts";
 import { BUTTONS, loadProgram } from "../src/console.ts";
@@ -40,9 +42,13 @@ function request(state: MenuState, action: MenuRequest["action"]): MenuRequest {
   return { type: "menu", action, id: crypto.randomUUID(), revision: state.revision };
 }
 function connect(game: Game) {
-  const events: (ActionReply | MenuUpdate)[] = [];
+  const events: MenuUpdate[] = [];
+  const stream = new MenuStream();
+  const wire: (MenuFact | ActionReply)[] = [];
   const channel = new MenuChannel(game, (m) => {
-    if (m.type !== "battlePrompt") events.push(m);
+    if (m.type === "battlePrompt") return;
+    wire.push(m);
+    events.push(stream.receive(JSON.parse(JSON.stringify(m))));
   });
   channel.publish();
   function state() {
@@ -72,7 +78,7 @@ function connect(game: Game) {
       expect(game.receipts.find(message.id)?.reason).toBe("stale");
     }
   }
-  return { channel, events, state, tick, act, refuse };
+  return { channel, events, wire, state, tick, act, refuse };
 }
 
 test("menu requests accept only typed selections", () => {
@@ -133,11 +139,43 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       const tab = connect(game);
       for (let i = 0; i < 100; i++) tab.tick();
       expect(tab.events).toHaveLength(1);
+      const initial = tab.state();
+      const offer = tab.wire[0];
+      if (offer?.type !== "menuOffer" || offer.revision === null) throw Error("Missing opening offer");
+      expect(initial.menu).toEqual(JSON.parse(JSON.stringify(readMenu(game.console))));
+      const stream = new MenuStream();
+      expect(JSON.stringify(offer).length).toBeLessThan(JSON.stringify(initial).length);
+      expect(stream.receive(JSON.parse(JSON.stringify(offer))).state).toEqual(
+        JSON.parse(JSON.stringify(initial)),
+      );
+      const patch = {
+        ...offer,
+        sequence: 2,
+        previous: initial.revision,
+        revision: crypto.randomUUID(),
+        open: true,
+        changes: {},
+      };
+      expect(() => stream.receive({ ...patch, sequence: 3 })).toThrow();
+      expect(() => stream.receive({ ...patch, previous: crypto.randomUUID() })).toThrow();
+      expect(() => stream.receive({ ...patch, changes: { bag: [-1] } })).toThrow();
+      expect(() => stream.receive({ ...patch, changes: { gold: NaN } })).toThrow();
+      expect(stream.receive(patch).state?.menu).toEqual(JSON.parse(JSON.stringify(initial.menu)));
+      expect(
+        stream.receive({ type: "menuOffer", sequence: 3, previous: patch.revision, revision: null }).state,
+      ).toBeNull();
+      expect(() => stream.receive({ ...patch, sequence: 4, previous: null })).toThrow();
       tab.refuse({ kind: "healAll" }, { kind: "closeMenu" }, { kind: "leaveShop" });
       const opening = request(tab.state(), { kind: "openMenu" });
       opening.revision = crypto.randomUUID();
       expect(tab.act(opening).reason).toBeUndefined();
       expect(tab.state().open).toBeTrue();
+      const opened = tab.wire.at(-1);
+      if (opened?.type !== "menuOffer" || opened.revision === null) throw Error("Missing opening reply");
+      expect(opened.reply).toEqual({ type: "actionReply", id: opening.id });
+      expect(opened.changes.bag).toBeUndefined();
+      expect(opened.changes.wardrobe).toBeUndefined();
+      expect(opened.changes.members).toBeUndefined();
       tab.refuse({ kind: "openMenu" }, { kind: "leaveShop" });
       const owner = tab.state().menu.members[0];
       if (!owner) throw Error("Missing member");
@@ -271,15 +309,20 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       const closed = new Promise<number>((resolve) => {
         socket.onclose = (e) => resolve(e.code);
       });
-      const events: (ActionReply | MenuUpdate)[] = [];
+      const events: MenuUpdate[] = [];
+      const stream = new MenuStream();
       const decoder = new Decoder(new ArtReader(program.rom));
       const first = new Promise<ReturnType<Decoder["decode"]>>((resolve, reject) => {
         socket.onerror = () => reject(Error("socket error"));
         socket.onmessage = ({ data }) => {
           if (typeof data === "string") {
-            const message: ActionReply | MenuUpdate = JSON.parse(data);
-            events.push(message);
-          } else resolve(decoder.decode(new Uint8Array(data)));
+            const message: ActionReply | MenuFact = JSON.parse(data);
+            events.push(stream.receive(message));
+          } else {
+            const tick = decoder.tick(new Uint8Array(data));
+            if ("hold" in tick) reject(Error("Hold before first field picture"));
+            else resolve(tick);
+          }
         };
       });
       return { socket, first, closed, events };
@@ -396,6 +439,16 @@ test.skipIf(!shopFixture || !DQIX_ROM)(
       const c = game.console,
         s = c.game.shop_root();
       const cash = 0x20f33d8 + 0x2a04 + 0xf6c;
+      const entry = c.game.shop_item(row.item);
+      // Change the quote without touching the inventory or stock IDs.
+      const original = c.view.getUint16(entry + 0x1c, true);
+      c.view.setUint16(entry + 0x1c, row.price + 1, true);
+      expect(c.game.shop_price(entry)).not.toBe(row.price);
+      expect(tab.act(request(tab.state(), action)).reason).toBe("stale");
+      expect(tab.state().menu.shop?.stock[0]?.price).toBe(c.game.shop_price(entry));
+      expect(tab.state().menu.gold).toBe(gold);
+      c.view.setUint16(entry + 0x1c, original, true);
+      expect(tab.act(request(tab.state(), action)).reason).toBe("stale");
       const stale = request(tab.state(), action);
       c.view.setUint32(cash, gold - 1, true);
       expect(tab.act(stale).reason).toBe("stale");
@@ -428,6 +481,7 @@ test.skipIf(!shopFixture || !DQIX_ROM)(
       const before = bag.find((stack) => stack.item === row.item)?.count ?? 0;
       expect(result.state?.menu.bag.find((stack) => stack.item === row.item)?.count).toBe(before + 2);
       expect(other.act(next)).toEqual(result);
+      expect(other.wire.at(-1)).toEqual({ type: "actionReply", id: next.id });
       // An upgrade before leaving the shop rolls both sides back to the portable save.
       db.exec("SAVEPOINT in_shop");
       resetIncompatibleGames(db, { ...program, version: "another build" });

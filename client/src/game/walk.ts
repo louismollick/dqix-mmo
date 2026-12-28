@@ -174,6 +174,21 @@ export class FieldWalk {
     this.#pending = [];
     this.#settleBy = now + 50;
   }
+  hold(menu: boolean) {
+    const field = this.#menuStop?.field ?? this.#anchor;
+    const hero = field?.update.scene.hero?.[0];
+    if (!field || hero === undefined || !this.#last || (!menu && !this.#menuStop)) return;
+    this.#menuStop ??= { point: this.#last.easing ?? this.#last.point, field };
+    // Settle under the menu only if the player let go.
+    if (!menu || this.controls.directionHeld || !field.update.walk) return;
+    const { point } = this.#menuStop;
+    const end = poseOf(field.update.walk);
+    const distance = Math.hypot(end.x - point.x, end.y - point.y, end.z - point.z);
+    if (!distance || distance >= 8192) return;
+    const shown = distance < 2 ? end : blend(point, end, 0.25);
+    this.#menuStop.point = shown;
+    return fieldPicture(field.update, undefined, hero, field.camera, shown, end.yaw, []);
+  }
   show(update: Update, now: number, menu = false) {
     const { scene, walk, drawing, frame } = update;
     if (scene.place !== this.#place || scene.map !== this.#map) {
@@ -184,7 +199,6 @@ export class FieldWalk {
       this.#pieces = undefined;
     }
     const hero = scene.hero?.[0];
-    // The first update after X may already be an empty menu delta.
     // Keep the last field sample, including the camera behind its drawing.
     const field = this.#menuStop?.field ?? this.#anchor;
     if (
@@ -200,15 +214,7 @@ export class FieldWalk {
         this.#menuStop.field = fieldView(update, position(drawing, hero + 48), field);
         return;
       }
-      // Settle under the menu only if the player let go.
-      if (!menu || this.controls.directionHeld || !field.update.walk) return;
-      const { point } = this.#menuStop;
-      const end = poseOf(field.update.walk);
-      const distance = Math.hypot(end.x - point.x, end.y - point.y, end.z - point.z);
-      if (!distance || distance >= 8192) return;
-      const shown = distance < 2 ? end : blend(point, end, 0.25);
-      this.#menuStop.point = shown;
-      return fieldPicture(field.update, undefined, hero, field.camera, shown, end.yaw, []);
+      return this.hold(menu);
     }
     const resume = this.#menuStop?.point;
     if (resume) this.reset();

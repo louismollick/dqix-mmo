@@ -6,6 +6,7 @@ import type { BattlePrompt, BattleRequest } from "@dqix/wire/battle";
 import type { Dialogue } from "@dqix/wire/dialogue";
 import type { MenuRequest, MenuState } from "@dqix/wire/menu";
 import { FRAME_MS, type MenuAnswer } from "@dqix/wire/messages";
+import { MenuStream } from "../../client/src/game/menu-stream.ts";
 import { Accounts, openDatabase } from "../src/accounts.ts";
 import { BUTTONS, type Input, loadProgram } from "../src/console.ts";
 import { Conversation } from "../src/dialogue.ts";
@@ -132,12 +133,14 @@ class Seat {
     this.speech = undefined;
     this.offline = 0;
     this.next = tick + 24;
+    const stream = new MenuStream();
     this.player = {
       visit,
       controls: new Controls(),
       conversation: new Conversation(this.game.hero),
       closeMenuOnResume: !!this.game.console.fieldMenu,
-      menus: new MenuChannel(this.game, (m) => {
+      menus: new MenuChannel(this.game, (message) => {
+        const m = message.type === "battlePrompt" ? message : stream.receive(message);
         if (m.type === "actionReply" && this.purchase?.request.id === m.id) {
           assert.equal(m.reason, undefined);
           this.purchase.paid = true;

@@ -8,7 +8,7 @@ import { cursor } from "@dqix/sound/cues";
 import { feed } from "@dqix/sound/feed";
 import { ArtReader } from "@dqix/wire/art";
 import type { BattleUpdate } from "@dqix/wire/battle";
-import type { MenuUpdate } from "@dqix/wire/menu";
+import type { Hold, MenuFact } from "@dqix/wire/facts";
 import type {
   ActionReply,
   ClientMessage,
@@ -33,6 +33,7 @@ import { DialoguePlayer } from "./dialogue.ts";
 import { Clock, DrawRate } from "./draw-rate.ts";
 import { BrowserMenu } from "./field-menu.ts";
 import { ListCursor } from "./list.ts";
+import { MenuStream, type MenuUpdate } from "./menu-stream.ts";
 import { treasureLine } from "./treasure.ts";
 import { FieldWalk } from "./walk.ts";
 
@@ -185,7 +186,7 @@ class Game {
   #creator: Creator | undefined;
   readonly #rate = new DrawRate();
   /** Pictures that came in and aren't due yet. */
-  #waiting: (Update & { battle?: BattleUpdate })[] = [];
+  #waiting: ((Update | Hold) & { battle?: BattleUpdate })[] = [];
   #reader = "[]";
   #layout = "";
   #badStart = false;
@@ -251,6 +252,7 @@ class Game {
       this.send({ type: "online" });
       this.send({ type: "menus" });
     };
+    const menus = new MenuStream();
     let tables: Tables | undefined;
     const creationNotice = (name = false) =>
       page.postMessage({
@@ -258,7 +260,7 @@ class Game {
         event: { type: "notice", text: name ? "Choose another name." : "Couldn’t create this Hero." },
       });
     // Creation can stay quiet indefinitely. Once play starts the server
-    // sends a picture every tick, even during menus, movies and Visits.
+    // sends a picture or hold every tick, including menus and Visits.
     let lastPicture: number | undefined = performance.now();
     this.#socket.onmessage = ({ data }: MessageEvent<ArrayBuffer | string>) => {
       if (typeof data !== "string") {
@@ -278,7 +280,7 @@ class Game {
         | SocialEvent
         | CreationScreen
         | ActionReply
-        | MenuUpdate
+        | MenuFact
         | BattleUpdate
         | { type: "restoring" } = JSON.parse(data);
       if (event.type === "restoring") {
@@ -293,8 +295,15 @@ class Game {
         this.#list.reply(event);
         if (this.#dialogue.reply(event)) return;
       }
-      if (event.type === "menuState" || (event.type === "actionReply" && event.id !== pending?.id)) {
-        this.#menu.receive(event, this.#unanswered);
+      if (event.type === "menuOffer" || (event.type === "actionReply" && event.id !== pending?.id)) {
+        let update: MenuUpdate;
+        try {
+          update = menus.receive(event);
+        } catch {
+          this.#socket.close(4000, "Menu out of sync");
+          return;
+        }
+        this.#menu.receive(update, this.#unanswered);
         return;
       }
       if (event.type === "creation") {
@@ -474,9 +483,9 @@ class Game {
       this.#socket.close(4000, "Display paused");
       return;
     }
-    let update: Update;
+    let update: Update | Hold;
     try {
-      update = this.#decoder.decode(message);
+      update = this.#decoder.tick(message);
     } catch {
       // The next delta depends on this one. Reconnect for a full picture.
       this.#badStart = !this.#layout;
@@ -489,7 +498,7 @@ class Game {
       stats.input = update.input;
       stats.rtt = start - sent.at;
     }
-    this.#walk.received(update, start);
+    if (!("hold" in update)) this.#walk.received(update, start);
     if (update.frame) this.#clock.arrived(update.frame, start);
     // Pair each prompt with its committed picture. Never put a new round
     // over the last frames of the previous action.
@@ -541,6 +550,15 @@ class Game {
       if (latest?.frame && this.#renderer.plan?.keepsWorld && !this.#menu.picture) this.#renderer.draw(false);
       this.#waiting.shift();
       if (update.battle) this.#battle.show(update.battle.prompt);
+      if ("hold" in update) {
+        this.#play(this.#dialogue.sound(update.sound));
+        this.#answered(update.input);
+        const correction = this.#walk.hold(this.#menu.ownsInput);
+        if (correction) this.#renderer.previewWalk(correction);
+        // Keep the local menu on the display clock without replaying a field picture.
+        this.#menu.dirty = true;
+        continue;
+      }
       latest = update;
       memory.now++;
       for (const { address, data, paint } of update.memory) memory.write(address, data, paint);
