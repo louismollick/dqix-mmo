@@ -17,17 +17,60 @@ export type Contact = {
   limit?: number;
   bias: 0 | 1 | 2;
   joining?: boolean;
+  special?: { id: number; chance: number; groups: Encounter["groups"] | undefined };
 };
+export function scripted(special: Contact["special"], roll: (source: "script") => number) {
+  return special && roll("script") < special.chance ? special : null;
+}
+
+export function battleSeed(cycles: bigint) {
+  return ((cycles + 64n) >> 6n).toString(16);
+}
+
 export function encounter(
   rules: Rules,
   party: Party,
   contact: Contact,
   seeds: { public: string; field: number; cycles: bigint },
   observe?: Observe,
+  onFieldRoll?: (source: "surprise" | "script", seed: number) => void,
 ): Encounter {
   const { rows, lead, group, origin, limit, bias } = contact;
   if (rows.length !== 6 * 76 || (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > 7)))
     throw Error("Invalid encounter table");
+  let field = seeds.field;
+  function roll(source: "surprise" | "script") {
+    const draw = fieldRoll(field, 100);
+    field = draw.seed;
+    onFieldRoll?.(source, field);
+    return draw.value;
+  }
+  let surprise: Encounter["surprise"] = 0;
+  if (!contact.joining) {
+    const f = Math.fround;
+    const best = Math.max(
+      0,
+      ...party.members.filter((m) => party.local.includes(m.id) && !(m.status & 1)).map((m) => m.deftness),
+    );
+    const chance = Math.trunc(f(f(2 + f(f(0.05) * best)) + (bias === 1 ? 10 : 0)));
+    if (bias !== 2 && roll("surprise") < chance) surprise = 1;
+    else if (bias !== 1 && roll("surprise") < (bias === 2 ? 12 : 2)) surprise = 2;
+    if (rules.noSurprise.has(lead)) surprise = 0;
+  }
+  // The field tests the original roaming group for a fixed formation
+  // before the public generator chooses a normal group on this surface.
+  const battle = battleSeed(seeds.cycles);
+  const fixed = scripted(contact.special, roll);
+  if (fixed?.groups) {
+    return {
+      // A fixed formation skips the picker, leaving the lead field zero.
+      lead: 0,
+      groups: fixed.groups.map((g) => ({ ...g })),
+      surprise,
+      script: null,
+      seeds: { field, public: seeds.public, battle },
+    };
+  }
   const g = instance(rules);
   const m = Buffer.from(g.memory.buffer);
   const mark = observe?.(g, m);
@@ -56,24 +99,6 @@ export function encounter(
     monster: m.readUInt16LE(out + i * 2),
     count: m.readUInt16LE(out + 6 + i * 2),
   })).filter((r) => r.count);
-  let field = seeds.field;
-  function roll() {
-    const draw = fieldRoll(field, 100);
-    field = draw.seed;
-    return draw.value;
-  }
-  let surprise: Encounter["surprise"] = 0;
-  if (!contact.joining) {
-    const f = Math.fround;
-    const best = Math.max(
-      0,
-      ...party.members.filter((m) => party.local.includes(m.id) && !(m.status & 1)).map((m) => m.deftness),
-    );
-    const chance = Math.trunc(f(f(2 + f(f(0.05) * best)) + (bias === 1 ? 10 : 0)));
-    if (bias !== 2 && roll() < chance) surprise = 1;
-    else if (bias !== 1 && roll() < (bias === 2 ? 12 : 2)) surprise = 2;
-    if (rules.noSurprise.has(lead)) surprise = 0;
-  }
   return {
     lead,
     groups,
@@ -82,7 +107,7 @@ export function encounter(
     seeds: {
       field,
       public: m.readBigUInt64LE(pub).toString(16),
-      battle: ((seeds.cycles + 64n) >> 6n).toString(16),
+      battle,
     },
   };
 }

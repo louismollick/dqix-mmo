@@ -1,8 +1,10 @@
-import { monster, setMonster } from "../collection.ts";
+import { award, monster, setMonster } from "../collection.ts";
 import { Hero } from "../hero.ts";
 import { giveItem, type Item, recordObtained } from "../items.ts";
-import { gainExperience } from "../progression.ts";
+import { allocate, gainExperience } from "../progression.ts";
 import { next } from "../random.ts";
+import * as vm from "../script.ts";
+import { selectAccolades } from "../selection.ts";
 import { type Battle, increment, unwinnable, wait } from "./battle.ts";
 import { fieldRoll } from "./encounter.ts";
 import { credit, type QuestScript } from "./quests.ts";
@@ -10,10 +12,16 @@ import type { Round } from "./record.ts";
 import type { Rules } from "./tables.ts";
 import { required } from "./types.ts";
 
+// The reward phase truncates the scaled total before sharing it between members.
+function total(base: number, multiplier: number) {
+  return Math.trunc(Math.fround(Math.fround(base) * multiplier));
+}
+
 // CalculateExperienceShare_ov023_021f4098 rounds after each single-precision operation.
-export function experience(rules: Rules, b: Battle) {
+export function experience(rules: Rules, b: Battle, base = b.round.experience) {
   const f = Math.fround;
-  const xp = f(b.round.experience * f(1 + f((b.party.wallets.length - 1) / 10)));
+  const scaled = total(base, b.round.experienceMultiplier);
+  const xp = f(scaled * f(1 + f((b.party.wallets.length - 1) / 10)));
   const adjustment = rules.adjustment(Math.trunc(xp));
   const weights = b.party.members.map((m, i) => (m.npc ? 0 : (m.level + adjustment) * required(b.alive[i])));
   const sum = weights.reduce((a, b) => a + b, 0) || 1;
@@ -116,16 +124,33 @@ function receive(hero: Hero, item: Item, thief: number | null, visiting: boolean
 
 type Reward =
   | ReturnType<typeof gainExperience>[number]
+  | ReturnType<typeof award>[number]
   | ReturnType<typeof giveItem>[number]
   | ReturnType<typeof credit>[number]
   | ReturnType<typeof setMonster>;
 
+type Spending = {
+  month: number;
+  day: number;
+  choices: readonly { seat: number; member: number; tree: number; points: number }[];
+};
+
 // All changes run on copies so an exception cannot partly commit a party.
-export function settle(rules: Rules, b: Battle, heroes: readonly Hero[], run: QuestScript) {
+export function settle(
+  rules: Rules,
+  b: Battle,
+  heroes: readonly Hero[],
+  run: QuestScript,
+  decision?: Spending | { offerExperience: boolean },
+) {
   if (!b.result || wait(b).kind !== "result" || heroes.length !== b.party.wallets.length)
     throw Error("Not ready to settle");
   const victory = b.result.outcome === "victory" && !unwinnable(b),
     defeat = b.result.outcome === "defeat";
+  const spending = decision && "choices" in decision ? decision : undefined;
+  const offerExperience = decision && "offerExperience" in decision && decision.offerExperience;
+  if (offerExperience && (!victory || b.encounter.boss?.kind !== "legacy" || b.encounter.boss.level >= 99))
+    throw Error("Cannot offer experience");
   const treasure = victory
     ? loot(rules, b, b.encounter.seeds.field)
     : {
@@ -139,6 +164,12 @@ export function settle(rules: Rules, b: Battle, heroes: readonly Hero[], run: Qu
       };
   const { drops } = treasure;
   const awards = experience(rules, b);
+  // Metal XP is a separate share for the records on each console, never a second level gain.
+  const metal =
+    victory && b.round.metalExperience && b.encounter.boss?.kind !== "legacy"
+      ? experience(rules, b, b.round.metalExperience)
+      : null;
+  let spent = 0;
   const participants = heroes.map((source, seat) => {
     const hero = Hero.read(source.seal()),
       events: Reward[] = [];
@@ -165,19 +196,32 @@ export function settle(rules: Rules, b: Battle, heroes: readonly Hero[], run: Qu
       hero.gold = Math.floor(hero.gold / 2);
     }
     if (victory) {
-      increment(records, 8, 3, 99999);
+      // ProcessBattleTurn sets the ending flag and return zone before the
+      // victory script runs. The script may set a different return zone.
+      if (b.encounter.script === 0x19) {
+        hero.flags.set(3);
+        hero.returnMap = 0x6d;
+      }
+      if (metal) {
+        const share = required(metal[seat]);
+        increment(records, 0x48, 4, share);
+        increment(records, 0x8c, 3, share);
+      }
+      increment(records, 8, 3, 1, 99999);
       increment(records, 0x7a, 2);
       for (const d of b.round.defeated) {
         const event = bestiary(hero, d, drops);
         if (event) events.push(event);
       }
     }
+    const gains: { member: number; xp: number }[] = [];
     b.party.members.forEach((m, i) => {
       if (heroes.length > 1 && i !== seat) return;
       const partyIndex = heroes.length > 1 ? 0 : i,
         member = hero.party(partyIndex);
       const a = required(b.round.actors[i]);
       member.tactic = m.tactic;
+      member.remainingSkillPoints = m.remainingSkillPoints;
       member.seedBonuses.set(m.seed, m.job * 12);
       // Manuals grant skills while held. The original copies the refreshed
       // skills back even if this member did not use a command.
@@ -185,18 +229,39 @@ export function settle(rules: Rules, b: Battle, heroes: readonly Hero[], run: Qu
       for (let skill = 0; skill < 287; skill++) member.skills.set(skill, learned.has(skill));
       member.setStat("hp", a.hp);
       member.setStat("mp", a.mp);
-      member.status.bytes[0] = (m.status & ~7) | (a.status & 3) | (a.status & 2 && m.status & 4 ? 4 : 0);
+      member.status.bytes[0] = (m.status & ~7) | (a.status & 7);
       if (defeat && a.status & 1) {
-        member.status.set(0, false);
+        // RevivePartyMember clears all conditions except a curse.
+        member.status.bytes[0] = a.status & 4;
         member.setStat("hp", a.maxHp);
         member.setStat("mp", a.maxMp);
       }
       hero.held(partyIndex).set(a.held);
-      if (victory && !m.npc)
-        events.push(
-          ...gainExperience(hero, rules.hero, required(hero.order[partyIndex]), required(awards[i])),
-        );
+      if (victory && !m.npc && !offerExperience)
+        gains.push({ member: required(hero.order[partyIndex]), xp: required(awards[i]) });
     });
+    // The result panel gives XP to all members before handling levels and
+    // allocations one member at a time. Both passes use member ID order.
+    const levels = gains
+      .sort((a, b) => a.member - b.member)
+      .map(({ member, xp }) => {
+        const [experience, ...changes] = gainExperience(hero, rules.hero, member, xp);
+        events.push(required(experience));
+        return { member, changes };
+      });
+    const selections = spending?.choices.filter((choice) => choice.seat === seat) ?? [];
+    for (const { member, changes } of levels) {
+      for (const change of changes) {
+        events.push(change);
+        if (change.kind !== "level") continue;
+        const choices = selections.filter((choice) => choice.member === member);
+        if (!choices.length) continue;
+        const result = allocate(hero, rules.hero, rules.vocations, member, choices);
+        if (result[0]?.kind !== "allocated") throw Error("Invalid skill allocation");
+        events.push(...result);
+        spent += choices.length;
+      }
+    }
     for (const steal of b.party.steals) {
       if (heroes.length > 1 && seat !== steal.member) continue;
       const item = required(rules.hero.items.get(steal.item));
@@ -212,7 +277,7 @@ export function settle(rules: Rules, b: Battle, heroes: readonly Hero[], run: Qu
       } else events.push(...giveItem(hero, item, 1));
     }
     if (victory) {
-      hero.gold = Math.min(9999999, hero.gold + b.round.gold);
+      hero.gold = Math.min(9999999, hero.gold + total(b.round.gold, b.round.goldMultiplier));
       if (!seat && b.round.stealQuest && b.round.stolenItem)
         events.push(...giveItem(hero, required(rules.hero.items.get(b.round.stolenItem)), 1));
       const eligible = b.alive.some((n, i) => (heroes.length === 1 || i === seat) && 2 * n >= b.round.turns);
@@ -228,8 +293,19 @@ export function settle(rules: Rules, b: Battle, heroes: readonly Hero[], run: Qu
         treasure.publicRolls.push(event.seed);
       }
       events.push(...quest);
+      if (spending && selections.length) {
+        const ids = selectAccolades(hero, rules.hero, spending, rules.skillTitles, vm, {
+          frames: [],
+          globals: [],
+        });
+        events.push(...award(hero, rules.accolades, ids));
+      }
     }
-    return { hero, events, gold: hero.gold - source.gold };
+    // Give the field its destination without changing the saved church or reusing quick-save coordinates.
+    const override = b.encounter.script !== null && b.encounter.defeatMap;
+    const returnMap = defeat ? override || hero.returnMap : null;
+    return { hero, events, gold: hero.gold - source.gold, returnMap };
   });
+  if (spending && spent !== spending.choices.length) throw Error("Unclaimed skill allocation");
   return { result: b.result, participants, ...treasure };
 }
