@@ -32,8 +32,6 @@ function world(disk = false) {
   mkdirSync(join(site, "assets"));
   const path = disk ? join(site, "play.sqlite") : ":memory:";
   const db = openDatabase(path);
-  // This process can open a session while the child server commits a frame.
-  if (disk) db.exec("PRAGMA busy_timeout=1000");
   const accounts = new Accounts(db);
   let server: ReturnType<typeof start> | undefined;
   async function ready(name: string, prepare?: (save: Uint8Array) => Buffer) {
@@ -179,6 +177,35 @@ withParty(
     }
   },
   15000,
+);
+
+withParty(
+  "another process can write to the database during a Visit",
+  async () => {
+    const w = world(true);
+    try {
+      const host = await w.ready("f0"),
+        guest = await w.ready("1");
+      Visit.start(host.game, guest.game);
+      const group = await Visit.open(w.db, w.program, host.hero);
+      const write = `import { Database } from "bun:sqlite";
+        const db = new Database(${JSON.stringify(w.path)});
+        db.exec("PRAGMA busy_timeout=5000; CREATE TABLE other (n)");
+        console.log("ready");
+        for (;; Bun.sleepSync(1)) db.exec("INSERT INTO other VALUES (1)");`;
+      const writer = Bun.spawn([process.execPath, "-e", write], { stdout: "pipe", stderr: "inherit" });
+      try {
+        await writer.stdout.getReader().read();
+        for (let i = 0; i < 600; i++) group.advance([]);
+      } finally {
+        writer.kill("SIGKILL");
+        await writer.exited;
+      }
+    } finally {
+      await w.stop();
+    }
+  },
+  30000,
 );
 
 withParty(
