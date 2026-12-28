@@ -18,6 +18,8 @@ const { c, p, items } = field();
 const recipes = readRecipes(p.rom);
 assert.equal(recipes.size, 470);
 const g = c.game as typeof c.game & {
+  UpdateKrakPotAlchemise_ov006_0215cc70(menu: number): void;
+  UpdateKrakPotRecipeAlchemise_ov006_0215e69c(menu: number): void;
   LoadAlchemyRecipeList_02071c00(list: number, allocator: number, data: number, size: number): void;
   func_ov006_0215fd60(menu: number, ids: number, counts: number, result: number): number;
   func_ov006_02153f24(book: number, id: number): number;
@@ -62,6 +64,10 @@ for (let i = 0; i < recipes.size; i++) {
   assert.equal(recipe.result, v.getInt16(at + 2, true));
   assert.equal(recipe.variant, v.getInt16(at + 20, true));
   assert.equal(recipe.base, v.getInt16(at + 22, true));
+  assert.equal(recipe.nameOrder, v.getInt16(at + 26, true));
+  assert.equal(recipe.typeOrder, v.getInt16(at + 24, true));
+  assert.equal(recipe.category, (v.getUint32(at + 12, true) >>> 20) & 255);
+  assert.equal(recipe.subcategory, (v.getUint32(at + 16, true) >>> 23) & 255);
   const ingredients = recipe.ingredients.toReversed();
   ram.fill(0, ids, result + 1);
   for (const [j, part] of ingredients.entries()) {
@@ -74,6 +80,21 @@ for (let i = 0; i < recipes.size; i++) {
     recipe: v.getInt16(found, true),
     count: v.getUint8(result),
   });
+}
+// Both routes enter the same timed state, then run two setup frames
+// before the result is applied at the start of step 102.
+for (const update of [
+  g.UpdateKrakPotAlchemise_ov006_0215cc70,
+  g.UpdateKrakPotRecipeAlchemise_ov006_0215e69c,
+]) {
+  v.setUint32(menu + 16, 0x890000, true);
+  v.setUint8(menu + 0x390, 150);
+  v.setUint8(menu + 0x42d, 0);
+  v.setUint8(menu + 0x42e, 100);
+  for (let i = 1; i <= 12; i++) {
+    update(menu);
+    assert.equal(v.getUint8(menu + 0x390), i < 10 ? 150 : 90 + i);
+  }
 }
 const card = p.writeQuickSave(c.memory);
 assert(card);

@@ -190,3 +190,42 @@ for (const r of recipes.values()) {
   }
 }
 console.log({ offers, returns, cursed: cursed.length, cancelled });
+
+// A repeated component with a zero quantity must not disappear into
+// a valid hand-built combination. Hands also count as an input source.
+for (const r of recipes.values()) {
+  const part = r.ingredients.find((i) => items.get(i.item)?.category === 8 && i.count === 1);
+  if (!part || r.variant > 0 || r.base > 0) continue;
+  if (r.ingredients.length < 3)
+    assert.equal(matchRecipe(recipes, [...r.ingredients, { item: part.item, count: 0 }]), null);
+  const h = Hero.read(start);
+  h.bag.ids.fill(-1);
+  h.bag.counts.fill(0);
+  h.held(0).fill(-1);
+  h.held(0)[0] = part.item;
+  for (const i of r.ingredients) {
+    if (i.item === part.item) continue;
+    const item = items.get(i.item);
+    assert(item);
+    addStack(h, item, i.count);
+  }
+  const pot: Pot = { random: { hi: 0, lo: 0 }, pending: null };
+  assert.deepEqual(alchemy(h, items, recipes, pot, { kind: "manual", ingredients: r.ingredients }), [
+    { kind: "mix", ticks: 13 },
+  ]);
+  for (let i = 0; i < 12; i++) assert.deepEqual(alchemy(h, items, recipes, pot, { kind: "tick" }), []);
+  const result = alchemy(h, items, recipes, pot, { kind: "tick" });
+  assert(result.some((e) => e.kind === "lost" && e.item === part.item && e.recipient === 0));
+}
+for (const shop of shops.values()) {
+  for (const { item, price } of shop.stock.values()) {
+    if (!item.gear) continue;
+    const h = Hero.read(start);
+    if (wearChoice(h, items, item, 0).refusal) continue;
+    h.gold = price;
+    const events = buy(h, shop, { item: item.id, count: 1, recipient: "bag", equip: [0] });
+    assert.equal(events.length, 2);
+    assert.equal(events[0]?.kind, "paid");
+    assert.equal(h.party(0).equipment[item.gear.slot], item.id);
+  }
+}
