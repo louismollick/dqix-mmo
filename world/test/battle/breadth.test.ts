@@ -59,6 +59,8 @@ if (dir) {
   for (const [name, count, title] of [
     ["all", 440, "every monster and form"],
     ["rare", 681, "every command ID"],
+    ["statuses", 681, "every command against poison, paralysis, dazzle and timed protection"],
+    ["envenom", 681, "every command against envenomation, stance and expiring effects"],
     ["steals", 192, "theft attempts match the original action and item transfer"],
     ["broad", 230, "whole fights from seed through outcome"],
   ] as const) {
@@ -74,12 +76,27 @@ if (dir) {
       let stolen = 0;
       for (const { encounter, turns, value } of sample) {
         let b = checkpoint(start(lib, heroes, encounter, p.attach));
-        if (name !== "rare") ids.add(encounter.lead);
+        const injected = name === "rare" || name === "statuses" || name === "envenom";
+        if (!injected) ids.add(encounter.lead);
+        if (name === "statuses" || name === "envenom") {
+          const target = b.round.actors[1];
+          if (!target) throw Error("Missing status target");
+          const severe = name === "envenom";
+          target.status |= 0x4a;
+          target.timedEffects |= 64;
+          target.statusTypes |= severe ? 2 : 1;
+          target.tension = severe ? 3 : 2;
+          if (severe) target.stance = 1;
+          for (const slot of [0, 3, 30]) {
+            target.durations[slot] = (slot === 0) === severe ? 3 : 1;
+            target.wear[slot] = 5;
+          }
+        }
         for (const [i, t] of turns.entries()) {
           const label = `${encounter.lead}/${encounter.seeds.battle} turn ${i + 1}`;
           // The reference injects every command, including enemy-only effects, at
           // the calculation boundary. Only whole fights go through player validation.
-          if (name === "rare" && t.cmd.kind === "ability") {
+          if (injected && t.cmd.kind === "ability") {
             ids.add(t.cmd.id);
             b = { ...b, choices: [t.cmd] };
           } else b = choose(b, 0, t.cmd);
