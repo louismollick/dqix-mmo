@@ -138,7 +138,14 @@ export type Field = {
     props: Placement[];
     chests: (Point & { id: number; yaw: number; lid: number; blue: boolean; closed: boolean })[];
   };
-  ship?: Point & { yaw: number; scale: number; sway: number; aboard: boolean };
+  ship?: Point & {
+    yaw: number;
+    scale: number;
+    sway: number;
+    aboard: boolean;
+    /** A detached wake keeps its launch position as the ship moves on. */
+    wake: { start: number; at?: Point & { yaw: number } }[];
+  };
   actors: FieldActor[];
   leader: string;
   travel?: number;

@@ -116,6 +116,12 @@ function observeActivities(c: Console) {
   }
   if (!valid(resources, 0x433c)) return;
   advance(w(resources + 0x4334));
+  for (let i = 0; i < 16; i++) {
+    const p = 0x021079ec + 8 + 0xd4 * i;
+    const id = w(p + 0xd0);
+    if (w(state + 8 + (0xd0 + i) * 4) === p && (id === 20 || id === 21)) advance(p, true);
+    else current.delete(p);
+  }
   const active = w(resources + 0x36f8);
   if (!valid(active, 4)) return;
   const first = 0x70 + 12 * (view.getUint16(active + 2, true) & 3);
@@ -510,6 +516,21 @@ export function readField(
     actors.push(...candidates.filter((a) => selected.has(a)));
   }
   const boat = w(state + 0x32c);
+  const wake: NonNullable<Field["ship"]>["wake"] = [];
+  if (id === 10000) {
+    // UpdateEffects walks live slots in order. The bow is attached to
+    // object 0xc9. The trail has independent origins and wraps at sea.
+    for (let i = 0; i < 16; i++) {
+      const p = w(state + 8 + (0xd0 + i) * 4);
+      if (!valid(p, 0xd4) || h(p + 0xb0) > 0) continue;
+      const effect = w(p + 0xd0);
+      if (effect !== 20 && effect !== 21) continue;
+      const action = w(p + 20);
+      if (!valid(action, 28)) continue;
+      const start = origin(c, p, tick, w(action + 24));
+      wake.push(effect === 20 ? { start } : { start, at: { ...point(p + 68), yaw: w(p + 84) } });
+    }
+  }
   const ship =
     valid(boat, 0x13e) && w(boat + 8) && !(w(boat + 108) & 1)
       ? {
@@ -518,6 +539,7 @@ export function readField(
           scale: h(boat + 92),
           sway: view.getUint16(boat + 0x13c, true),
           aboard: id === 10000,
+          wake,
         }
       : undefined;
   // Field overlay availability is independent of movement prediction.
