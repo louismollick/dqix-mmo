@@ -65,17 +65,20 @@ export function checkInputs() {
     }
   }
   const game = process.env.DQIX_BUILD ?? "game/build";
+  const wasm = join(game, "game.wasm");
   const metadata = join(game, "game.json");
-  for (const file of [
-    join(game, "game.wasm"),
-    metadata,
-    "world/build/rules.wasm",
-    "world/build/rules.json",
-  ]) {
+  for (const file of [wasm, metadata, "world/build/rules.wasm", "world/build/rules.json"]) {
     try {
-      if (!statSync(file).size) throw Error();
-      if (file === metadata && !JSON.parse(readFileSync(file, "utf8")).functions?.length)
-        errors.push("Build the debug game with bun game/tools/build.ts --debug");
+      const bytes = readFileSync(file);
+      if (!bytes.length) throw Error();
+      if (file === wasm) {
+        // The metadata can be left over from a different build. Check a debug-only export too.
+        const exports = WebAssembly.Module.exports(new WebAssembly.Module(bytes));
+        if (!exports.some(({ name }) => name === "func_020d05ec"))
+          errors.push(`Missing debug exports in ${file}`);
+      }
+      if (file === metadata && !JSON.parse(bytes.toString()).functions?.length)
+        errors.push(`Missing debug function names in ${file}`);
     } catch {
       errors.push(`Missing or invalid ${file}`);
     }
