@@ -68,7 +68,7 @@ async function worker() {
 await Promise.all([
   worker(),
   (async () => {
-    await run("world", ["test", "--timeout", "600000", "./test"]);
+    await run("world", ["test", "--timeout", "600000", "./test", "../server/test/rooms/restore.test.ts"]);
     await worker();
   })(),
 ]);
