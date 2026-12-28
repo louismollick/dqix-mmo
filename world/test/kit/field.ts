@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fieldActions, fieldUse, readField } from "../../src/field.ts";
+import { healAll } from "../../src/healing.ts";
 import { Hero, slotSize } from "../../src/hero.ts";
 import { readHeroRules } from "../../src/stats.ts";
 import { member, party, program, ready } from "./reference.ts";
@@ -151,3 +152,40 @@ for (const id of [0x26, 0x27])
     casts++;
   }
 console.log({ usable, refused, steps, lists, casts });
+let healed = 0;
+for (const job of [2, 5, 6, 9, 10, 11, 12])
+  for (const level of [1, 15, 99])
+    for (const mp of [0, 2, 7, 90])
+      for (const size of [0, 155, 550])
+        for (const status of [0, 2]) {
+          c.memory.set(baseline, 0x02000000);
+          for (let id = 0; id < 4; id++) {
+            const who = member(c, id);
+            c.view.setUint32(who + 0x950, job, true);
+            c.view.setUint16(who + 0x16c + job * 2, level, true);
+            c.memory.fill(255, who + 0x910, who + 0x919);
+            c.view.setUint32(who + 0x18, status, true);
+            if (size) c.view.setUint16(who + 0x6c, size, true);
+            c.view.setUint16(who + 0x1c, 1 + id, true);
+            c.view.setUint16(who + 0x1e, mp, true);
+          }
+          const start = card(),
+            h = Hero.read(start.subarray(slotSize)),
+            r = random();
+          const events = healAll(h, field, r);
+          const result = g.field_use(0, 0, 0, -2);
+          const name: string = JSON.stringify({
+            job,
+            level,
+            mp,
+            size,
+            status,
+            result,
+            events: events.slice(0, 4),
+          });
+          assert.equal(events[0]?.kind !== "refused", result === 1, name);
+          assert.deepEqual(r, random(), name);
+          check(start, h, name);
+          healed++;
+        }
+console.log({ healed });

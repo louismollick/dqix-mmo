@@ -86,7 +86,7 @@ export function readField(rom: Rom, rules: HeroRules) {
     skills: rules.skills.filter((s) => s.field).sort((a, b) => a.id - b.id),
   };
 }
-type Field = ReturnType<typeof readField>;
+export type Field = ReturnType<typeof readField>;
 
 const f = Math.fround;
 function scale(a: Action, stat: number, low: number, high: number) {
@@ -96,7 +96,7 @@ function scale(a: Action, stat: number, low: number, high: number) {
 }
 // RollFieldRestoreAmount rounds at each single-precision operation. Even
 // a constant range consumes a draw, as does a target already at full HP.
-function amount(a: Action, caster: Member, r: FieldRandom) {
+export function restoreAmount(a: Action, caster: Member, r: FieldRandom) {
   if (a.id === 0x21 || a.id === 411) return 999;
   if (!a.damage) return 0;
   const { low, high, spread } = a.damage;
@@ -105,7 +105,7 @@ function amount(a: Action, caster: Member, r: FieldRandom) {
     : f(low + f(next(r) * (high - low)));
   return Math.trunc(f(0.5 + f(base + f(f(next(r) * spread * 2) - spread))));
 }
-type FieldEvent =
+export type FieldEvent =
   | { kind: "refused"; reason: MenuRefusal }
   | { kind: "restored"; member: number; stat: "hp" | "mp"; amount: number }
   | { kind: "cured"; member: number; status: "poison" | "curse" }
@@ -234,7 +234,7 @@ export function fieldUse(
       if ([2, 26, 79, 80].includes(a.effect)) {
         const stat = a.effect === 26 ? "mp" : "hp",
           old = m.stat(stat);
-        const gain = Math.min(amount(a, caster, r), m.stat(stat === "mp" ? "maxMp" : "maxHp") - old);
+        const gain = Math.min(restoreAmount(a, caster, r), m.stat(stat === "mp" ? "maxMp" : "maxHp") - old);
         if (gain) {
           m.setStat(stat, old + gain);
           events.push({ kind: "restored", member, stat, amount: gain });
