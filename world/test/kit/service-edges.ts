@@ -9,6 +9,7 @@ import {
   buy,
   buyOnline,
   capacity,
+  onlineMenu,
   onlineStock,
   readShops,
   restock,
@@ -45,9 +46,11 @@ assert.equal(onlineStock(customer).length, 6);
 for (const { item } of onlineStock(customer)) {
   const a = { item, count: 1, recipient: "bag" } as const;
   customer.gold = 149;
-  assert.deepEqual(buyOnline(customer, items, now, a), [{ kind: "refused", reason: "gold" }]);
+  assert.deepEqual(buyOnline(customer, items, onlineMenu(customer, now), a), [
+    { kind: "refused", reason: "gold" },
+  ]);
   customer.gold++;
-  assert.equal(buyOnline(customer, items, now, a)[0]?.kind, "stock");
+  assert.equal(buyOnline(customer, items, onlineMenu(customer, now), a)[0]?.kind, "stock");
   assert.equal(customer.gold, 0);
 }
 let offers = 0,
