@@ -138,6 +138,7 @@ export type Field = {
     };
     time: number;
     props: Placement[];
+    containers?: (Point & { barrel: boolean })[];
     chests: (Point & { id: number; yaw: number; lid: number; blue: boolean; closed: boolean })[];
   };
   ship?: Point & {

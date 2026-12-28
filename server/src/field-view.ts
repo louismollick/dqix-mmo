@@ -475,10 +475,23 @@ export function readField(
       radius,
     });
   }
+  // LootableContainerManager provides the shape. Only disclose intact
+  // containers and their positions, never the contents of the loot table.
+  const containers: NonNullable<Field["place"]["containers"]> = [];
+  const types = new Map<number, number>();
+  if (b(zone + 0x476) && w(zone + 0x2750)) {
+    let entry = w(0x02108e94);
+    for (let i = 0; i < view.getUint16(0x02108e98, true) && valid(entry, 24); i++) {
+      types.set(h(entry), (b(entry + 4) >> 4) & 7);
+      entry = w(entry + 20);
+    }
+  }
   for (let i = 0; i < b(zone + 0x476); i++) {
     const p = w(zone + 0x478) + 0x368 * i;
     if (!valid(p, 48) || b(p + 2) || (floor && !local(p + 36))) continue;
     const at = point(p + 36);
+    const type = types.get(h(p));
+    if (type === 1 || type === 2) containers.push({ ...at, barrel: type === 2 });
     if (
       Math.hypot(at.x - w(hero + 68), at.z - w(hero + 76)) <= 4096 + 10 * STEP &&
       Math.abs(at.y - w(hero + 72)) < 8192
@@ -629,6 +642,7 @@ export function readField(
       elapsed: zones.get(c)?.elapsed ?? 0,
       time: view.getFloat32(state + 0x3cc, true),
       props,
+      ...(containers.length && { containers }),
       chests,
       ...(floor && { floor }),
     },

@@ -11,9 +11,12 @@ export function fieldVisibility(config: number[]) {
   const matrices = new Matrices(),
     clip = new Int32Array(16),
     point = new Float64Array(4);
-  return (data: Uint8Array | number, transform: Int32Array, scale: Point) => {
-    const d = typeof data === "number" ? undefined : view(data);
-    const spriteHeight = typeof data === "number" ? data : 0;
+  return (data: Uint8Array | number | "container", transform: Int32Array, scale: Point) => {
+    const d = typeof data === "object" ? view(data) : undefined;
+    // A pot or barrel has a unit box above its origin. NPC sprites
+    // instead extend downward from their top edge.
+    const bottom = typeof data === "number" ? -data : 0;
+    const top = data === "container" ? Q : 0;
     matrices.current.position.set(camera);
     matrices.multiply(transform, true, true);
     matrices.scale(scale.x, scale.y, scale.z);
@@ -24,14 +27,13 @@ export function fieldVisibility(config: number[]) {
     for (let corner = 0; corner < 8 && outside; corner++) {
       point.set(clip.subarray(12));
       for (let axis = 0; axis < 3; axis++) {
-        // The NPC billboard box extends down from the sprite's top.
         const end = corner & (1 << axis);
         const n = d
           ? d.getInt16(44 + 2 * axis, true) + (end ? d.getInt16(50 + 2 * axis, true) : 0)
           : axis === 1
             ? end
-              ? 0
-              : -spriteHeight
+              ? top
+              : bottom
             : end
               ? Q / 2
               : -Q / 2;

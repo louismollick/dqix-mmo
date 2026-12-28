@@ -18,6 +18,7 @@ import { BUTTONS, Console, loadProgram } from "../src/console.ts";
 import { fieldGhosts, observeField, readField } from "../src/field-view.ts";
 import { shownBy } from "../src/picture.ts";
 import { meshes } from "./drawn-meshes.ts";
+import { warp } from "./grotto.ts";
 import { bootTime } from "./replay.ts";
 
 import { boarding, hold, startTravel } from "./travel.ts";
@@ -108,7 +109,9 @@ function submissions(pic: DisplayGhost) {
       const pixels = (8 << (size & 15)) * (8 << ((size >>> 4) & 15));
       ordered.push({
         cmd,
-        transform: drawing.slice(translation, translation + 8),
+        // Screen icons append SCALE to TRANSLATE. A world-space sprite
+        // has already scaled its root, so the next words are art handles.
+        transform: drawing.slice(translation, translation + (drawing[translation + 4] === 0x31b ? 8 : 4)),
         piece: drawing.slice(i + 3, i + 8),
         pixels: Uint8Array.from(
           textureBytes(textures, drawing[i + 1] ?? 0, (pixels * (BITS[format] ?? 0)) / 8),
@@ -408,4 +411,38 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_SAVES)(
     }
   },
   30000,
+);
+
+test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
+  "a world-space barrel uses its own palette, tint and projected position",
+  () => {
+    const program = loadProgram(DQIX_ROM);
+    const c = new Console(program, {
+      save: warp(readFileSync(DQIX_BASE_SAVE), 120, 0, 0, 0),
+      bootTime: 1760000000,
+    });
+    const advance = (buttons = 0) => {
+      c.frame({ buttons });
+      observeField(c);
+    };
+    for (let i = 0; i < 2400 && !c.game.party_ready(0); i++) advance(i % 24 < 4 ? BUTTONS.a : 0);
+    for (let i = 0; i < 60; i++) advance();
+    const state = readField(c, 0, 0);
+    if (!state?.place.containers?.length) throw Error("Missing field containers");
+    advance();
+    const original = new Decoder(new ArtReader(program.rom)).decode(
+      new Encoder(program.art).encode(shownBy(c, 1), [], 0),
+    );
+    const expected = submissions(original);
+    const scene = new FieldView(program.rom);
+    const draw = () => submissions(scene.render(state));
+    expect(isDeepStrictEqual(draw(), expected)).toBe(true);
+    for (const item of state.place.containers) item.x += 4096;
+    expect(isDeepStrictEqual(draw(), expected)).toBe(false);
+    for (const item of state.place.containers) {
+      item.x -= 4096;
+      item.barrel = false;
+    }
+    expect(isDeepStrictEqual(draw(), expected)).toBe(false);
+  },
 );

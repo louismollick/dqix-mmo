@@ -447,6 +447,62 @@ export class FieldView {
         upright = player.billboardAxis(billboard.record);
       }
     };
+    const add = (start: number, bytes: Uint8Array, name: string) =>
+      textures.push({
+        start,
+        end: start + bytes.length,
+        offset: 0,
+        size: bytes.length,
+        name,
+        glyphs: [],
+        bytes,
+      });
+    const drawIcon = (index: number, screen?: Point, age?: number) => {
+      const key = `icon/${index}`;
+      let sprite = this.#sprites.get(key);
+      if (!sprite) {
+        sprite = fieldSprite(icon(index));
+        this.#sprites.set(key, sprite);
+      }
+      const frame = age === undefined ? sprite.frames[0] : sprite.prompt(age);
+      if (!frame) return;
+      if (screen)
+        words.push(
+          0x11,
+          0x31c,
+          Math.round(screen.x) * Q,
+          Math.round(screen.y) * Q,
+          screen.z,
+          0x31b,
+          Q,
+          -Q,
+          Q,
+        );
+      else words.push(0x11, 0x31c, -frame.width * (Q / 2), 0, 0);
+      add(PALETTES + palette, sprite.palette, key);
+      for (const p of frame.pieces) {
+        add(image, p.pixels, `${key}/${p.pixels.byteOffset}`);
+        words.push(
+          SPRITE,
+          image,
+          palette,
+          p.w | (p.h << 4) | (p.x << 16) | ((frame.height - p.y - (8 << p.h)) << 24),
+          sprite.format | 65536,
+          0,
+          31,
+          screen ? 32767 : (lighting?.container ?? map.light?.container ?? 32767),
+        );
+        image += p.pixels.length;
+      }
+      palette += sprite.palette.length;
+      words.push(0x112, 1);
+    };
+    for (const container of place.containers ?? []) {
+      const matrix = Int32Array.of(...inverseView, container.x, container.y, container.z);
+      if (visible("container", matrix, unit) !== "inside") continue;
+      placeModel(matrix, { x: 128, y: 128, z: 128 });
+      drawIcon(container.barrel ? 31 : 34);
+    }
     for (const chest of place.chests.toSorted((a, b) => Number(a.blue) - Number(b.blue))) {
       const base = chest.blue ? 29 : 27;
       const at = words.length;
@@ -502,16 +558,6 @@ export class FieldView {
       const data = map.models.get(`${prop.group}/${prop.entry}`);
       scenery(data, transform(prop, prop.yaw), prop.scale, prop.alpha);
     }
-    const add = (start: number, bytes: Uint8Array, name: string) =>
-      textures.push({
-        start,
-        end: start + bytes.length,
-        offset: 0,
-        size: bytes.length,
-        name,
-        glyphs: [],
-        bytes,
-      });
     for (const a of actors) {
       if (halo && a.halo && a.halo !== true) {
         const size = { x: 266, y: 266, z: 266 };
@@ -802,34 +848,8 @@ export class FieldView {
       0x110,
       2,
     );
-    const overlay = (index: number, x: number, y: number, z: number, age?: number) => {
-      const key = `icon/${index}`;
-      let sprite = this.#sprites.get(key);
-      if (!sprite) {
-        sprite = fieldSprite(icon(index));
-        this.#sprites.set(key, sprite);
-      }
-      const frame = age === undefined ? sprite.frames[0] : sprite.prompt(age);
-      if (!frame) return;
-      words.push(0x11, 0x31c, Math.round(x) * Q, Math.round(y) * Q, z, 0x31b, Q, -Q, Q);
-      add(PALETTES + palette, sprite.palette, key);
-      for (const p of frame.pieces) {
-        add(image, p.pixels, `${key}/${p.pixels.byteOffset}`);
-        words.push(
-          SPRITE,
-          image,
-          palette,
-          p.w | (p.h << 4) | (p.x << 16) | ((frame.height - p.y - (8 << p.h)) << 24),
-          sprite.format | 65536,
-          0,
-          31,
-          32767,
-        );
-        image += p.pixels.length;
-      }
-      palette += sprite.palette.length;
-      words.push(0x112, 1);
-    };
+    const overlay = (index: number, x: number, y: number, z: number, age?: number) =>
+      drawIcon(index, { x, y, z }, age);
     if (field.menu) overlay(45, 212, 40, -Q);
     const minimap = this.#minimap.show(place, leader);
     const walk = fieldWalk(field, roots, minimap?.scale ?? 0);

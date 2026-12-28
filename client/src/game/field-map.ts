@@ -154,6 +154,7 @@ function lighting(rom: Rom, environment: string, time: number) {
           primary: light(7, entries),
           secondary: light(2, secondary),
           ambient: colorAt(13),
+          container: colorAt(14),
           background: colorAt(11),
           inner: colorAt(12),
           edge: colorAt(17),
@@ -181,6 +182,7 @@ function lighting(rom: Rom, environment: string, time: number) {
     fog: fogs.get(index),
     offset,
     inner: a(5),
+    container: a(6),
     edge: a(11),
     background: a(4),
     tint: (word: number) =>
