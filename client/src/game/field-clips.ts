@@ -54,7 +54,9 @@ export function animateFieldClips(
     resources.set(handle, bytes);
     if (texture) resources.set(handle + 1, texture);
     const target = joint ? record.joints : record.materials;
-    target.clips.push({
+    // Nitro3D's AddAnimationToList leaves the first equal-priority
+    // animation in place and inserts later ones immediately after it.
+    target.clips.splice(1, 0, {
       handle,
       // An Object3D shares its action timer across all clips. A short
       // material track can hold its last frame until the action ends.
