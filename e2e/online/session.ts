@@ -183,7 +183,7 @@ export class Session {
         this.wire.send(
           this.encoder.encode(
             shown,
-            this.listen ? [{ type: "state", state: sound.state.driver }] : sound.messages,
+            sound.publish(shown.frame, this.c.view, this.listen),
             this.player.controls.number,
             [],
             new Map(),

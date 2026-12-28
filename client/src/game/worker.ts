@@ -4,6 +4,7 @@
  */
 import { Rom } from "@dqix/rom/rom";
 import { type Tables, treasureTables } from "@dqix/rom/treasure";
+import { cursor } from "@dqix/sound/cues";
 import { feed } from "@dqix/sound/feed";
 import { ArtReader } from "@dqix/wire/art";
 import type { BattleUpdate } from "@dqix/wire/battle";
@@ -234,24 +235,7 @@ class Game {
     this.#socket.binaryType = "arraybuffer";
     const font = fonts[0];
     if (!font) throw Error("Missing field font");
-    const cue = (offset: number, battle = false) => {
-      // A Yes/No window can open on the same press as the confirm.
-      const player = offset === 355 ? 8 : 9;
-      this.#play([
-        {
-          type: "prepare",
-          player,
-          archive: battle ? "se_btl" : "se_norm",
-          sequence: 0,
-          offset,
-          bank: battle ? 481 : 279,
-        },
-        { type: "trackChannels", player, tracks: 65535, channels: 15 },
-        { type: "player", player, parameter: "priority", value: 96 },
-        { type: "player", player, parameter: "fade", value: -99 },
-        { type: "startPrepared", player },
-      ]);
-    };
+    const cue = (offset: number, battle = false) => this.#play(cursor(offset, battle));
     this.#menu = new BrowserMenu(
       rom,
       font,

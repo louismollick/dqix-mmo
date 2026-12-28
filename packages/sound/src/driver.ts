@@ -3,7 +3,7 @@
  * to 16 channels, and works out each channel's volume, pitch and pan 192
  * times a second. It makes no sound itself: the mixer plays the channels on
  * the client, and on the server nothing does. Everything it knows is in
- * `state`, plain data that can be sent to a client that joins late.
+ * `state`, plain data kept in the game checkpoint.
  */
 import {
   type Bank,
@@ -172,7 +172,7 @@ const int16 = (n: number) => (n << 16) >> 16;
 const int8 = (n: number) => (n << 24) >> 24;
 const noVibrato = (): Vibrato => ({ target: PITCH, speed: 16, depth: 0, range: 1, delay: 0 });
 
-const idleChannel = (): Channel => ({
+export const idleChannel = (): Channel => ({
   isActive: false,
   isNew: false,
   change: "none",
@@ -211,7 +211,7 @@ const idleChannel = (): Channel => ({
   clocks: 0,
 });
 
-const newTrack = (at: number): Track => ({
+export const newTrack = (at: number): Track => ({
   at,
   wait: 0,
   waitsForNotes: false,
@@ -242,16 +242,18 @@ const newTrack = (at: number): Track => ({
   notes: [],
 });
 
+export const emptyDriver = (): DriverState => ({
+  players: Array.from({ length: 16 }, () => null),
+  tracks: Array.from({ length: 32 }, () => null),
+  channels: Array.from({ length: CHANNEL_COUNT }, idleChannel),
+  globals: Array.from({ length: 16 }, () => -1),
+  locked: 0,
+  masterVolume: 127,
+  random: 0x12345678,
+});
+
 export class Driver {
-  state: DriverState = {
-    players: Array.from({ length: 16 }, () => null),
-    tracks: Array.from({ length: 32 }, () => null),
-    channels: Array.from({ length: CHANNEL_COUNT }, idleChannel),
-    globals: Array.from({ length: 16 }, () => -1),
-    locked: 0,
-    masterVolume: 127,
-    random: 0x12345678,
-  };
+  state = emptyDriver();
   readonly #assets: Assets;
 
   constructor(assets: Assets) {

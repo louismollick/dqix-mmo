@@ -7,7 +7,7 @@ import { SAMPLE_RATE } from "./mixer.ts";
  *
  * Browsers keep it suspended until the player touches the page, and phones
  * suspend it in the background. What the server sent meanwhile is stale: each
- * time it starts running, ask the server for a "state" message.
+ * time it starts running, ask the server for a fresh seek cue.
  */
 export async function startSound(worklet: string, port: MessagePort) {
   const context = new AudioContext({ sampleRate: SAMPLE_RATE, latencyHint: "interactive" });

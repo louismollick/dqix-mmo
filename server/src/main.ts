@@ -641,7 +641,7 @@ export function start(
         }
         const packet = data.encoder.encode(
           shown,
-          data.listen ? [{ type: "state", state: sound.state.driver }] : sound.messages,
+          sound.publish(shown.frame, game.console.view, data.listen),
           controls.number,
           ghosts,
           deltas,

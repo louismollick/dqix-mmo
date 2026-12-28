@@ -319,7 +319,7 @@ export class Console {
   readonly view: DataView;
   readonly #program: Program;
   readonly game: Exports;
-  /** What the game plays: `sound.messages` are for the client, after every frame. */
+  /** The game polls the silent clock. Only committed frames publish cues. */
   readonly sound: Sound;
   /** Bus clock when PlayMovie read the current file header. */
   movieClock = 0;

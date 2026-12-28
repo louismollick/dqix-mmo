@@ -48,8 +48,10 @@ test.skipIf(!DQIX_ROM)(
           const before = original(c);
           if (!before && !end) continue;
           const shown = shownBy(c, frame);
-          const packet = encoder.encode(shown, [], 0);
-          const movie = decoder.decode(packet).movie;
+          const cues = c.sound.publish(frame, c.view);
+          const packet = encoder.encode(shown, cues, 0);
+          const { movie, sound } = decoder.decode(packet);
+          if (!Bun.deepEquals(sound, c.sound.messages)) throw Error("Different movie sound requests");
           if (!Bun.deepEquals(movie, before)) throw Error(`Movie ${id}, language ${language}, tick ${frame}`);
           if (!before) {
             expect(end).toBe(frame);
@@ -91,8 +93,20 @@ test.skipIf(!DQIX_ROM)(
           c.frame({ buttons });
         }
         if (i > 2 && i < 21) continue;
-        const packet = encoder.encode(shownBy(restored, frame + i), [], 0);
-        expect(decoder.decode(packet).movie).toEqual(original(c));
+        const seek = i === 0 || i === 21;
+        const cues = restored.sound.publish(frame + i, restored.view, seek);
+        const packet = encoder.encode(shownBy(restored, frame + i), cues, 0);
+        const update = decoder.decode(packet);
+        expect(update.movie).toEqual(original(c));
+        if (seek) {
+          const first = update.sound[0];
+          if (first?.type !== "state") throw Error("Missing stream seek");
+          const streams = c.sound.state.driver.channels.filter(
+            (note) => note.isPlaying && note.sound.type === "stream",
+          );
+          expect(streams).toHaveLength(2);
+          expect(first.state.channels.filter((note) => note.isPlaying)).toEqual(streams);
+        } else expect(update.sound).toEqual(c.sound.messages);
       }
       expect(original(restored)).toBeNull();
       return;

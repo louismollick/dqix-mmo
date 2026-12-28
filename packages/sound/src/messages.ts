@@ -1,10 +1,4 @@
-/**
- * What the server tells the client about sound: the commands the game gives
- * the DS's sound processor, with files of the ROM where the game has memory
- * addresses. The client runs the sequences and the 16 channels itself, so a
- * whole song is one message. The server runs the same driver without its
- * sound, to know when something has ended and what a late client has to hear.
- */
+/** Internal driver requests, shared by the silent clock and the browser mixer. */
 import type { DriverState } from "./driver.ts";
 
 /** The game's three sound archives, data/sound/<name>.sdat. */

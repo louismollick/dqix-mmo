@@ -56,6 +56,7 @@ test.skipIf(!DQIX_ROM)("checkpoint format 2 pins the header, page stride and ser
     answer: c.answer,
     fieldMenu: c.fieldMenu,
     sound: c.sound.state,
+    movieClock: c.movieClock,
     origins: c.origins.ranges,
     modelSources: [...c.models.sources],
     textures: c.textures.physical,

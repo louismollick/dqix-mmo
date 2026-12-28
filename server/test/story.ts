@@ -167,10 +167,12 @@ export function comparePictures(program: Program) {
         const shown = shownBy(c, frame);
         // Keep the comparison independent of dirty-page tracking.
         const { video, ...full } = shown;
-        const raw = complete.encode(full, c.sound.messages, frame);
-        const packet = tracked.encode(shown, c.sound.messages, frame);
+        const cues = c.sound.publish(frame, c.view);
+        const raw = complete.encode(full, cues, frame);
+        const packet = tracked.encode(shown, cues, frame);
         if (!Bun.deepEquals(raw, packet)) throw Error(`Encoded pictures differ at tick ${frame}`);
         const current = browser.decode(packet);
+        if (!Bun.deepEquals(current.sound, c.sound.messages)) throw Error("Different ordered sound requests");
         return {
           ...current,
           polygons: geometry.run(current),

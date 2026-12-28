@@ -1,4 +1,5 @@
 import { kerning } from "@dqix/rom/glyph";
+import { cursor } from "@dqix/sound/cues";
 import type { SoundMessage } from "@dqix/sound/messages";
 import { BREAK, type Dialogue, type Page, SPACE } from "@dqix/wire/dialogue";
 import {
@@ -376,14 +377,7 @@ export class DialoguePlayer {
         this.visible = -1;
       }
       if (page.end === "next" && !this.source.muted) {
-        const player = 15;
-        this.play([
-          { type: "prepare", archive: "se_norm", sequence: 0, offset: 324, bank: 279, player },
-          { type: "trackChannels", player, tracks: 65535, channels: 15 },
-          { type: "player", player, parameter: "priority", value: 96 },
-          { type: "player", player, parameter: "fade", value: -99 },
-          { type: "startPrepared", player },
-        ]);
+        this.play(cursor(324, false, 15));
         this.echoes.push(page.revision);
       }
     }
