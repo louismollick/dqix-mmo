@@ -20,6 +20,26 @@ const zones = new WeakMap<Console, { group: number; elapsed: number }>();
 // An observer joining mid-loop need not read a rendered animation timer.
 type ActivityClock = { action: number; held: boolean; elapsed: number };
 const clocks = new WeakMap<Console, Map<number, ActivityClock>>();
+const sprites = new WeakMap<Console, Map<number, { action: number; since: number }>>();
+
+// Sprite durations use their own counter. Latch it when the directional
+// action changes, before the next animation frame resets the timestamp.
+function observeSprites(c: Console) {
+  const w = (p: number) => c.view.getInt32(p, true);
+  let starts = sprites.get(c);
+  if (!starts) {
+    starts = new Map();
+    sprites.set(c, starts);
+  }
+  for (let i = 0; i < 32; i++) {
+    const npc = w(0x021075f4 + 12 + 4 * i);
+    if (!valid(npc, 24)) continue;
+    const image = w(npc + 20);
+    if (!valid(image, 150)) continue;
+    const action = w(image + 48);
+    if (starts.get(image)?.action !== action) starts.set(image, { action, since: w(0x02114e50) });
+  }
+}
 
 function observeActivities(c: Console) {
   const view = c.view,
@@ -31,7 +51,7 @@ function observeActivities(c: Console) {
     clocks.set(c, current);
   }
   const resources = w(state);
-  const advance = (p: number) => {
+  const advance = (p: number, spawn = false) => {
     if (!valid(p, 112) || !w(p + 8)) return;
     const action = w(p + 20);
     if (!valid(action, 28)) {
@@ -42,7 +62,7 @@ function observeActivities(c: Console) {
     const held = !!(w(p + 56) || view.getUint8(p + 64) & 2);
     const same = last?.action === action;
     let elapsed = same ? last.elapsed : 0;
-    if (!(same ? last.held : held) && !(w(p + 108) & 0x41000))
+    if (!(same ? last.held : held || spawn) && !(w(p + 108) & 0x41000))
       elapsed += Math.round((delta * w(action + 24)) / 4096);
     current.set(p, { action, elapsed, held });
   };
@@ -52,7 +72,7 @@ function observeActivities(c: Console) {
   const active = w(resources + 0x36f8);
   if (!valid(active, 4)) return;
   const first = 0x70 + 12 * (view.getUint16(active + 2, true) & 3);
-  for (let n = first; n < first + 12; n++) advance(w(state + 8 + n * 4));
+  for (let n = first; n < first + 12; n++) advance(w(state + 8 + n * 4), true);
 }
 
 function origin(c: Console, p: number, tick: number, rate: number) {
@@ -78,6 +98,7 @@ export function observeField(c: Console) {
     zones.delete(c);
     return;
   }
+  observeSprites(c);
   const clock = zones.get(c);
   if (clock?.group !== group) zones.set(c, { group, elapsed: 0 });
   else if (!v.getUint32(state + 0x3c8, true)) clock.elapsed += v.getUint32(state + 0x3c0, true);
@@ -321,18 +342,26 @@ export function readField(
     if (floor && !local(at)) continue;
     const pos = point(at),
       halo = w(p + 16);
+    const since = image ? sprites.get(c)?.get(image)?.since : undefined;
+    const walking = image && w(image + 92) & 9;
+    const compact = image && b(image + 149);
     actors.push({
       ...pos,
       ...(valid(halo, 88) && { halo: { ...point(halo + 68), yaw: w(halo + 84) } }),
       id: `npc/${i}`,
       body: guest
         ? { kind: "visitor", look: guest }
-        : { kind: "npc", style, ...(!image && { scale: h(model + 92) }) },
+        : { kind: "npc", style, ...(compact && { compact: true }), ...(!image && { scale: h(model + 92) }) },
       height: 0x1800 + w(placement + 96),
       ...(image && h(image + 44) !== 31 && { opacity: h(image + 44) }),
       ...((w(p) & 0x60 || (model && w(model + 108) & 16)) && { floating: true }),
       yaw: image ? w(image + 96) : w(model + 84),
-      activity: { kind: image && b(image + 149) ? "walk" : "idle", start: 0, speed: 0 },
+      activity: {
+        kind: walking && !compact ? "walk" : "idle",
+        start: since === undefined ? tick : tick - ((w(0x02114e50) - since) >>> 0),
+        speed: 0,
+        ...(image && { rate: view.getFloat32(image + 64, true) }),
+      },
     });
     const circle = w(placement + 92);
     if (circle && !valid(circle, 16)) continue;
@@ -384,7 +413,7 @@ export function readField(
         body: { kind: "monster", species: h(p + 2), scale: h(p + 92) },
         activity: {
           kind: move === 0 ? "idle" : move === 1 ? "run" : "script",
-          rate,
+          motion: move,
           speed: h(p + 178),
           start: origin(c, p, tick, rate),
         },

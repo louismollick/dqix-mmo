@@ -1,4 +1,5 @@
 import { latin1, view } from "@dqix/rom/rom";
+import { COLOURS } from "@dqix/wire/ghost";
 
 // Sprite frames consist of separately packed rectangles. Palette padding
 // belongs to video memory, not to the sprite file.
@@ -32,7 +33,7 @@ export function fieldSprite(bytes: Uint8Array) {
     return { width, height, pieces };
   });
   const colours = word();
-  const palette = new Uint8Array(colours <= 16 ? 32 : 512);
+  const palette = new Uint8Array(Math.max(32, 2 * colours, 2 * (COLOURS[format] ?? 0)));
   palette.set(take(2 * colours));
   take(30);
   const names = Array.from({ length: word() }, () => latin1(take(30)).replace(/\0.*$/s, ""));
@@ -45,18 +46,23 @@ export function fieldSprite(bytes: Uint8Array) {
       return [key, { next, duration, index }];
     }),
   );
-  function pose(yaw: number, moving: boolean, tick: number) {
+  function pose(yaw: number, moving: boolean, tick: number, speed = 1, compact = false) {
     const facing = (steps: number) => Math.round((yaw * steps) / 0x6488) & (steps - 1);
-    const dir = moving
-      ? ["down", "right", "up", "left"][facing(4)]
-      : ["down", "r_down", "right", "r_up", "up", "l_up", "left", "l_down"][facing(8)];
+    const dir = compact
+      ? ["down", "left", "up", "left"][facing(4)]
+      : moving
+        ? ["down", "right", "up", "left"][facing(4)]
+        : ["down", "r_down", "right", "r_up", "up", "l_up", "left", "l_down"][facing(8)];
     const anim = animations.get(`${moving ? "walk" : "stand"}_${dir}`) ?? animations.get("stand_down");
     if (!anim) return;
-    const period = anim.duration.reduce((sum, n) => sum + n + 1, 0);
-    let elapsed = tick % period,
+    const duration = (n: number) => Math.trunc(Math.fround(n / (speed || 1))) + 1;
+    const period = anim.duration.reduce((sum, n) => sum + duration(n), 0);
+    // SetNPCSpriteAnimation leaves the first frame unscaled.
+    const first = anim.duration[0] ?? 0;
+    let elapsed = tick <= first ? 0 : (tick - first - 1 + duration(first)) % period,
       i = 0;
     for (let n = 0; n < anim.index.length; n++) {
-      const length = (anim.duration[i] ?? 0) + 1;
+      const length = duration(anim.duration[i] ?? 0);
       if (elapsed < length) break;
       elapsed -= length;
       i = anim.next[i] ?? 0;

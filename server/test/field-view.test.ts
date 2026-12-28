@@ -98,6 +98,10 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE || !DQIX_PARTY_SAVES)(
   () => {
     const program = loadProgram(DQIX_ROM),
       art = new ArtReader(program.rom);
+    // Buffer.slice aliases the ROM in the server tests. Material binding
+    // must not change the bytes a later reference frame will read.
+    const icons = program.rom.file("data/bin/icon.nsarc");
+    const before = Bun.hash(icons);
     for (const name of ["base", "2", "f0", "t0"]) {
       const c = new Console(program, {
         bootTime: 1760000000,
@@ -139,6 +143,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE || !DQIX_PARTY_SAVES)(
         expect(terrain.length).toBeGreaterThan(0);
         expect(isDeepStrictEqual(zone(pic), terrain), `zone ${name} tick ${tick}`).toBe(true);
         if (!tick) {
+          expect(Bun.hash(icons)).toBe(before);
           const shifted = structuredClone(state);
           shifted.place.elapsed += 4096;
           expect(isDeepStrictEqual(zone(control.render(shifted)), terrain)).toBe(false);

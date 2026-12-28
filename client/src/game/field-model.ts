@@ -1,6 +1,7 @@
 import { latin1, type Rom, view } from "@dqix/rom/rom";
 import { namedArchive, unfold } from "@dqix/rom/unfold";
-import { firstEntry } from "./appearance.ts";
+import { attachments, firstEntry } from "./appearance.ts";
+import { commands } from "./bcfg.ts";
 import type { FieldMap } from "./field-map.ts";
 
 // Field and battle models can differ. The local monster directory supplies
@@ -10,20 +11,37 @@ function speciesNames(rom: Rom) {
   if (!bytes) throw Error("Missing monster directory");
   const d = view(bytes),
     pool = 4 + (d.getUint16(0, true) & 4095) * 28;
-  const names = new Map<number, string>();
+  const names = new Map<number, { name: string; shadow: number }>();
   for (let i = 4; i < pool; i += 28) {
     const p = pool + d.getUint32(i + 4, true);
-    names.set(d.getUint16(i + 8, true), latin1(bytes.subarray(p, bytes.indexOf(0, p))));
+    names.set(d.getUint16(i + 8, true), {
+      name: latin1(bytes.subarray(p, bytes.indexOf(0, p))),
+      shadow: d.getInt16(i + 18, true),
+    });
   }
   return names;
 }
 
 function readModel(map: FieldMap, key: string, file: Uint8Array) {
   let body: Uint8Array | undefined;
+  const actions: { name: string; rate: number }[] = [];
+  let root = "waist";
   const motions = new Map<string, Uint8Array>();
   for (const entry of unfold(file)) {
     for (const data of entry()) {
       const type = latin1(data.subarray(0, 4));
+      // BCFG declares the motion order and the shadow joint. BCA
+      // resources in the same archive can be in a different order.
+      if (
+        data.length >= 20 &&
+        view(data).getUint16(16, true) === 100 &&
+        view(data).getUint32(4, true) <= data.length
+      ) {
+        commands(data, (op, arg, text) => {
+          if (op === 102) actions.push({ name: text(0), rate: Math.trunc(arg(3) * 4096) });
+          if (op === 113) root = text(0);
+        });
+      }
       if (type === "BMD0") body = map.embedded(key, data);
       if (type === "BCA0") {
         const d = view(data),
@@ -35,12 +53,12 @@ function readModel(map: FieldMap, key: string, file: Uint8Array) {
     }
   }
   if (!body) throw Error("Missing field model");
-  return { body, motions };
+  return { body, motions, actions, slot: attachments(body).get(root) };
 }
 
 export class FieldModels {
   private models = new Map<string, ReturnType<typeof readModel>>();
-  private monsters?: Map<number, string>;
+  private monsters?: ReturnType<typeof speciesNames>;
   private enemy?: ReturnType<typeof namedArchive>;
   constructor(
     private rom: Rom,
@@ -48,16 +66,17 @@ export class FieldModels {
   ) {}
   monster(id: number) {
     this.monsters ??= speciesNames(this.rom);
-    const name = this.monsters.get(id);
-    if (!name) return;
+    const species = this.monsters.get(id);
+    if (!species) return;
+    const { name, shadow } = species;
     const cached = this.models.get(name);
-    if (cached) return cached;
+    if (cached) return { ...cached, shadow };
     this.enemy ??= namedArchive(this.rom.file("data/pack_lv5/enemy.gp2"));
     const file = this.enemy(`${name}_f.mon`) ?? this.enemy(`${name}.mon`);
     if (!file) return;
     const model = readModel(this.map, name, file);
     this.models.set(name, model);
-    return model;
+    return { ...model, shadow };
   }
   object(name: string) {
     const cached = this.models.get(name);

@@ -299,7 +299,7 @@ export class FieldMap {
           const data = files.get(`${key}.nsbmd`)?.();
           if (!data) return;
           const entry = firstEntry(data);
-          model = entry.slice(0, view(entry).getUint32(0, true));
+          model = Uint8Array.from(entry.subarray(0, view(entry).getUint32(0, true)));
           const sources = data[14] === 2 ? [this.texture(key, data, 20)] : shared;
           for (const set of sources) bindMaterials(model, set.tex, set.image, set.palette, true);
           const mode = flags.get(arg(1)) ?? 0;
@@ -332,7 +332,7 @@ export class FieldMap {
     const cached = this.models.get(key);
     if (cached) return cached;
     const entry = firstEntry(file);
-    const model = entry.slice(0, view(entry).getUint32(0, true));
+    const model = Uint8Array.from(entry.subarray(0, view(entry).getUint32(0, true)));
     const set = this.texture(key, file, 20);
     bindMaterials(model, set.tex, set.image, set.palette);
     this.models.set(key, model);
@@ -342,7 +342,7 @@ export class FieldMap {
     return this.embedded("shadow", file);
   }
   private texture(key: string, data: Uint8Array, offset: number) {
-    const tex = data.slice(view(data).getUint32(offset, true)),
+    const tex = Uint8Array.from(data.subarray(view(data).getUint32(offset, true))),
       d = view(tex);
     const { image, palette } = this;
     d.setUint16(8, image >> 3, true);
@@ -364,7 +364,9 @@ export class FieldMap {
     add(image, d.getUint32(20, true), pixels);
     add(palette + PALETTES, d.getUint32(56, true), inks);
     this.image += pixels;
-    this.palette += (inks + 31) & ~31;
+    // A short final palette can still be sampled as a full 256-colour
+    // bank. Keep the next texture set out of the unused entries.
+    this.palette += (inks + 511) & ~511;
     return { image, palette, tex };
   }
 }

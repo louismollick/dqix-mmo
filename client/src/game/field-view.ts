@@ -218,12 +218,12 @@ export class FieldView {
     const leader = actors.find((a) => a.id === field.leader);
     if (!leader) throw Error("Missing field leader");
     const zone = this.#places.get(place.id);
-    if (!zone || zone.map !== place.map) throw Error("Unknown field location");
+    if (!zone || zone.map.slice(0, 6) !== place.map) throw Error("Unknown field location");
     const { floor } = place;
     const source = floor
       ? `Z0${floor.environment}M01`
-      : this.rom.paths.has(`data/map/${zone.map}.ambl`)
-        ? zone.map
+      : this.rom.paths.has(`data/map/${place.map}.ambl`)
+        ? place.map
         : zone.environment.slice(0, -2);
     const name = source + daylight(place.time);
     if (!this.#map || this.#name !== name) {
@@ -279,7 +279,7 @@ export class FieldView {
       for (const i of [27, 28, 29, 30]) if (!map.models.has(`chest${i}`)) map.embedded(`chest${i}`, icon(i));
     const ship = field.ship && this.#models?.object("s201");
     const halo = actors.some((a) => a.halo) && this.#models?.object("s069");
-    const wings = actors.some((a) => a.wings) && this.#models?.object("s023");
+    const wings = actors.some((a) => a.wings) && this.#models?.object("s023n2");
     const creatures = actors.flatMap((a) => {
       const model =
         a.body.kind === "monster"
@@ -420,7 +420,10 @@ export class FieldView {
       for (const tile of floor.cells) {
         scenery(
           map.models.get(`${tile.variant}/0`),
-          transform({ x: (tile.index & 15) * 0x8000, y: 0, z: (tile.index >> 4) * 0x8000 }, tile.rotation),
+          transform(
+            { x: (tile.index & 15) * 0x8000, y: 0, z: (tile.index >> 4) * 0x8000 },
+            Math.round(tile.rotation / 0x1922) * 0x1922,
+          ),
         );
       }
     }
@@ -458,15 +461,21 @@ export class FieldView {
         this.#sprites.set(style, sprite);
       }
       const moving = a.activity.kind === "walk",
-        pose = sprite.pose(a.yaw - steering, moving, 2 * (tick - a.activity.start));
+        pose = sprite.pose(
+          a.yaw - steering,
+          moving,
+          tick - a.activity.start,
+          a.activity.rate,
+          a.body.compact,
+        );
       if (!pose) continue;
       const { width, height, pieces } = pose,
-        scale = moving ? 127 : 143;
+        scale = a.body.compact ? 127 : 143;
       const top = transform({ ...a, y: a.y + height * scale }, 0);
       if (visible(height * scale, top, unit) !== "inside") continue;
       roots.set(a.id, words.length);
       placeModel(top, unit);
-      const pivot = Math.round(height * scale * (moving ? 0.75 : 0.5));
+      const pivot = Math.round(height * scale * (a.body.compact ? 0.75 : 0.5));
       words.push(
         0x11,
         0x31c,
@@ -522,18 +531,22 @@ export class FieldView {
       if (visible(model.body, matrix, size) !== "inside") continue;
       roots.set(a.id, words.length);
       placeModel(matrix, size);
-      const motion = model.motions.get(
-        a.activity.kind === "run" ? "run" : a.activity.kind === "script" ? "appear" : "stand",
-      );
+      const action = model.actions[a.activity.motion ?? 0];
+      const motion = model.motions.get(action?.name ?? "stand");
       words.push(0x113, 0);
+      const body = words.length;
       draw(
         fade(model.body, a.opacity),
         0,
         0,
         motion,
-        motion ? motionTime(motion, tick - a.activity.start, a.activity.rate ?? 409) : 0,
+        motion ? motionTime(motion, tick - a.activity.start, action?.rate ?? 409) : 0,
       );
-      if (!a.floating) shade(a, scale * 15, a.opacity);
+      if (!a.floating) {
+        const shadowScale =
+          "shadow" in model && typeof model.shadow === "number" ? mul(model.shadow, scale * 15) : Q;
+        shade(shadowSource(models.get(body), model.slot, matrix, size, a), shadowScale, a.opacity);
+      }
     }
     if (
       field.ship &&
@@ -626,8 +639,9 @@ export class FieldView {
           draw(fade(parts.weapon, a.opacity), 1, 0);
         }
         if (a.wings && wings && attach("chest")) {
-          const motion = wings.motions.get(a.wings.flying ? "run" : "stand");
-          draw(wings.body, 0, 0, motion, motion ? motionTime(motion, tick - a.wings.start, 409) : 0);
+          const action = wings.actions[a.wings.flying ? 1 : 0];
+          const motion = action && wings.motions.get(action.name);
+          draw(wings.body, 0, 0, motion, motion ? motionTime(motion, tick - a.wings.start, action.rate) : 0);
         }
       }
       if (parts.legs) {

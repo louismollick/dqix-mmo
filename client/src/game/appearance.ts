@@ -34,6 +34,7 @@ function catalogue(rom: Rom) {
       kind,
       number: variant(gender) === 999 ? variant(1 - gender) : variant(gender),
       skin: index < 0 ? 0 : (data.getUint32(extra, true) >>> (11 + 8 * gender)) & 15,
+      fieldSkin: index < 0 ? 0 : (data.getUint32(extra, true) >>> (15 + 8 * gender)) & 15,
       motion: index < 0 ? 0 : (data.getUint32(extra + 4, true) >>> 12) & 255,
       category: (data.getUint8(at + 8) >>> 4) & 15,
       paired: ((data.getUint8(at + 8) >>> 4) & 15) === 6,
@@ -99,7 +100,7 @@ export function bindMaterials(
   }
 }
 
-function attachments(bytes: Uint8Array) {
+export function attachments(bytes: Uint8Array) {
   const d = view(bytes),
     table = 64 + d.getUint16(70, true);
   const names = table + d.getUint16(table + 2, true);
@@ -187,9 +188,9 @@ export class Appearances {
       const pixels = d.getUint32(20, true),
         inks = d.getUint32(56, true);
       const image = tex.subarray(pixels, pixels + 8 * d.getUint16(12, true));
-      const palette = tex.slice(inks, inks + 8 * d.getUint16(48, true));
+      const palette = Uint8Array.from(tex.subarray(inks, inks + 8 * d.getUint16(48, true)));
       const entry = firstEntry(file);
-      const bytes = entry.slice(0, view(entry).getUint32(0, true));
+      const bytes = Uint8Array.from(entry.subarray(0, view(entry).getUint32(0, true)));
       bindMaterials(bytes, tex, imageBase, paletteBase);
       if (this.#motions) {
         // Field outfits have this material flag cleared after binding.
@@ -202,16 +203,19 @@ export class Appearances {
       }
       const ramp = (start: number, size: number, index: number) =>
         this.#colours.subarray(start + size * index, start + size * (index + 1));
+      const skinRamp = (palette: Uint8Array, pairs: number, offset: number) => {
+        if (pairs !== 1 && pairs !== 2 && pairs !== 4) return;
+        const start = pairs === 1 ? 40 : pairs === 2 ? 72 : 136;
+        palette.set(ramp(start, pairs * 4, skin), offset);
+      };
       if (kind === "f") {
         palette.set(ramp(0, 4, hairColour), 4);
         palette.set(ramp(264, 4, eyes), 8);
         palette.set(ramp(136, 16, skin), 16);
-      } else if (this.#motions && piece.skin && piece !== weapon && kind !== "s") {
-        palette.set(ramp(72, 8, skin), 4);
-      } else if (piece.skin && piece !== weapon && kind !== "s") {
-        const size = piece.skin * 4;
-        const start = size === 4 ? 40 : size === 8 ? 72 : 136;
-        palette.set(ramp(start, size, skin), 16);
+      } else if (piece !== weapon && kind !== "s") {
+        if (this.#motions)
+          skinRamp(palette, piece.fieldSkin, 4 + (palette.length > 32 ? palette.length & 31 : 0));
+        else skinRamp(palette, piece.skin, 16);
       }
       add(imageBase, image, colour);
       add(PALETTES + paletteBase, palette, [colour, skin, eyes, hairColour].join("/"));
@@ -229,8 +233,8 @@ export class Appearances {
           const pixels = d.getUint32(20, true),
             inks = d.getUint32(56, true);
           const image = tex.subarray(pixels, pixels + 8 * d.getUint16(12, true));
-          const palette = tex.slice(inks, inks + 8 * d.getUint16(48, true));
-          if (overlay.skin) palette.set(ramp(72, 8, skin), 4);
+          const palette = Uint8Array.from(tex.subarray(inks, inks + 8 * d.getUint16(48, true)));
+          skinRamp(palette, overlay.fieldSkin, 4);
           bindMaterials(bytes, tex, imageBase, paletteBase, true);
           add(imageBase, image, name);
           add(PALETTES + paletteBase, palette, `${name}/${skin}`);
