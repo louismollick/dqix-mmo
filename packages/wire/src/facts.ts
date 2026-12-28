@@ -1,0 +1,326 @@
+import type { Blocker, Piece, Point, Pose } from "@dqix/rom/walk";
+import type { SoundMessage } from "@dqix/sound/messages";
+import type { Look } from "./appearance.ts";
+import {
+  lineupRows,
+  type Member,
+  type Menu,
+  type MenuRefusal,
+  menuRefusals,
+  type Slot,
+  slots,
+  tactics,
+} from "./menu.ts";
+import type { ActionReply } from "./messages.ts";
+
+// A number retains a row by member or item ID in the previous revision.
+// Sending the order also covers a sort, the last copy sold, and empty lists.
+export type Rows<T> = (number | T)[];
+export type Gear = Menu["wardrobe"][number]["stacks"][number];
+export type PackedGear = [
+  item: number,
+  count: number,
+  cell: number,
+  vocations: number,
+  discard: number,
+  cursed: boolean,
+  choices: [member: number, refusal: MenuRefusal | null, preview: number[] | null][],
+];
+export type BagRow = Menu["bag"][number];
+export type PackedItem = [
+  item: number,
+  count: number,
+  places: number[],
+  drops: number[],
+  use: BagRow["use"],
+  discardable: boolean,
+  confirmTwice: boolean,
+];
+export type MenuChanges = Partial<Omit<Menu, "members" | "bag" | "wardrobe" | "shop">> & {
+  members?: Rows<Member>;
+  bag?: Rows<PackedItem>;
+  wardrobe?: { slot: Slot; capacity: number; stacks: Rows<PackedGear> }[];
+  shop?: Menu["shop"] | null;
+};
+
+// One WebSocket is one stream. A reconnect always starts at sequence 1
+// without a previous offer. Null withdraws the offer, including its targets.
+export type MenuFact = {
+  type: "menuOffer";
+  sequence: number;
+  previous: string | null;
+  reply?: ActionReply;
+  // Only later presses belong to the browser on return from a native page.
+  afterInput?: number;
+  items?: boolean;
+} & ({ revision: null } | { revision: string; open: boolean; language: number; changes: MenuChanges });
+
+export type Hold = { hold: true; frame: number; input: number; sound: SoundMessage[] };
+
+export type FieldActor = Point & {
+  /** Public identity scoped to the room and spawn generation. */
+  id: string;
+  yaw: number;
+  height: number;
+  activity: {
+    kind: "idle" | "run" | "walk" | "climb" | "ride" | "gesture" | "script";
+    start: number;
+    speed: number;
+    gesture?: number;
+  };
+  body:
+    | { kind: "hero" | "companion" | "guest" | "visitor" | "ghost"; look: Look }
+    | { kind: "npc"; style: string }
+    | { kind: "monster"; species: number; variant?: number }
+    | { kind: "ride" | "object"; model: number };
+};
+
+export type Placement = Point & {
+  group: number;
+  entry: number;
+  yaw: number;
+  scale: Point;
+  state?: number;
+};
+
+export type Field = {
+  tick: number;
+  place: {
+    id: number;
+    map: string;
+    entry?: number;
+    weather?: number;
+    // Only disclosed cells. The browser never derives unexplored contents from a seed.
+    floor?: {
+      instance: string;
+      level: number;
+      environment: number;
+      cells: { index: number; variant: number; rotation: number }[];
+      stairs: { up?: Point; down?: Point };
+      revealed: number[];
+    };
+    time: number;
+    props: Placement[];
+    chests: (Point & { id: number; yaw: number; lid: number; blue: boolean; closed: boolean })[];
+  };
+  actors: FieldActor[];
+  leader: string;
+  travel?: number;
+  /** Authoritative control yaw, independent of the browser camera. */
+  steering: number;
+  prompt?: { kind: number; target: string };
+  contacts?: {
+    pieces: Piece[];
+    pose: Pose;
+    blockers: Blocker[];
+    accepted: number;
+    step: boolean;
+  };
+};
+
+// An actor ID persists through a slot change. A new summon gets a new ID.
+export type BattleActor = {
+  id: number;
+  slot: number;
+  group: number;
+  name: string;
+  hp: number;
+  mp: number;
+  maxHp: number;
+  maxMp: number;
+  model: number;
+  look?: Look;
+  owner?: number;
+};
+// Sequence numbers distinguish repeated hits and lines within an encounter.
+// Publish post-hit vitals when the result becomes visible, even on a redirect.
+export type BattleFact = { tick: number; seq: number } & (
+  | { kind: "begin"; place: number; seed: number; actors: BattleActor[] }
+  | { kind: "act"; action: number; item: number; actors: number[]; targets: number[] }
+  | { kind: "motion"; actor: number; entry: number; file: number }
+  | {
+      kind: "hit";
+      source: number;
+      intended: number;
+      target: number;
+      flags: number;
+      effect: number;
+      amount: number;
+      hp: number;
+      mp: number;
+      maxHp: number;
+      maxMp: number;
+      status: number;
+      state: number;
+    }
+  | { kind: "message"; key: number; text: string }
+  | { kind: "clear" }
+  | { kind: "summon"; actor: BattleActor }
+  | { kind: "withdraw"; id: number }
+  | {
+      kind: "award";
+      recipient: number;
+      reward: "xp" | "gold" | "level" | "skill" | "item";
+      amount: number;
+      item?: number;
+    }
+  | { kind: "end"; outcome: "victory" | "defeat" | "escaped" | "script" }
+);
+
+const int = Number.isSafeInteger;
+const bool = (v: unknown) => typeof v === "boolean";
+const list = <T>(a: T[], valid: (value: T) => boolean) => Array.isArray(a) && a.every(valid);
+const ints = (v: number[]) => list(v, int);
+const refusal = (r: MenuRefusal | null) => r === null || menuRefusals.includes(r);
+const stats = (s: NonNullable<Member["vocations"][number]["stats"]>) =>
+  ints([
+    s.strength,
+    s.agility,
+    s.resilience,
+    s.deftness,
+    s.charm,
+    s.magicalMending,
+    s.magicalMight,
+    s.hp,
+    s.mp,
+  ]);
+export const previewKeys = [
+  "attack",
+  "defence",
+  "deftness",
+  "agility",
+  "magicalMight",
+  "magicalMending",
+  "hp",
+  "mp",
+  "mpAbsorption",
+  "block",
+  "evasion",
+  "critical",
+] as const;
+const preview = (p: NonNullable<Gear["choices"][number]["preview"]>) =>
+  previewKeys.every((k) => Number.isFinite(p[k]));
+const targets = (v: NonNullable<BagRow["use"]> | Member["actions"][number]) =>
+  ints(v.targets) && refusal(v.disabled);
+const item = (v: Omit<BagRow, "count">) =>
+  int(v.item) &&
+  ints(v.places) &&
+  ints(v.drops) &&
+  bool(v.discardable) &&
+  bool(v.confirmTwice) &&
+  (v.use === null || (bool(v.use.party) && targets(v.use)));
+const choice = (v: Gear["choices"][number]) =>
+  int(v.member) && refusal(v.refusal) && (v.preview === null || preview(v.preview));
+function appearance(a: Member["appearance"]) {
+  return ints([a.gender, a.width, a.height, a.face, a.hair, a.hairColour, a.eyes, a.skin, a.arms, a.colour]);
+}
+function member(m: Member) {
+  return (
+    appearance(m.appearance) &&
+    ints([m.id, m.colour, m.style, m.vocation, m.level, m.hp, m.hpMax, m.mp, m.mpMax]) &&
+    typeof m.name === "string" &&
+    bool(m.hero) &&
+    bool(m.selectable) &&
+    bool(m.female) &&
+    lineupRows.includes(m.row) &&
+    (m.tactic === null || tactics.includes(m.tactic)) &&
+    stats(m.total) &&
+    preview(m.total) &&
+    list(m.held, (h) => int(h.index) && item(h)) &&
+    list(
+      m.vocations,
+      (v) =>
+        ints([v.id, v.level, v.experience, v.revocations]) &&
+        ints(v.spells) &&
+        list(v.skills, (s) => int(s.id) && int(s.points)) &&
+        (v.stats === null || stats(v.stats)),
+    ) &&
+    [m.abilities, m.traits].every((groups) => list(groups, (g) => g === null || ints(g))) &&
+    list(
+      m.actions,
+      (a) =>
+        int(a.id) &&
+        int(a.cost) &&
+        bool(a.ability) &&
+        ["living", "fallen", "party", "self", "native"].includes(a.scope) &&
+        targets(a),
+    ) &&
+    list(
+      m.equipment,
+      (e) => slots.includes(e.slot) && (e.item === null || int(e.item)) && int(e.vocations) && bool(e.cursed),
+    )
+  );
+}
+
+// Check the complete candidate before making it available for navigation.
+export function validMenu(m: Partial<Menu>): m is Menu {
+  const s = m.shop;
+  return (
+    [m.bank, m.medals, m.minutes, m.gold].every(int) &&
+    [m.records, m.maps, m.skills, m.callToArms].every(bool) &&
+    !!m.tactics &&
+    !!m.members &&
+    !!m.bag &&
+    !!m.wardrobe &&
+    list(m.tactics, (t) => tactics.includes(t.id) && int(t.gameString)) &&
+    list(m.members, member) &&
+    list(m.bag, (b) => int(b.count) && item(b)) &&
+    m.wardrobe.length === slots.length &&
+    m.wardrobe.every(
+      (g, i) =>
+        g.slot === slots[i] &&
+        int(g.capacity) &&
+        list(
+          g.stacks,
+          (r) =>
+            ints([r.item, r.count, r.cell, r.vocations, r.discard]) &&
+            bool(r.cursed) &&
+            list(r.choices, choice),
+        ),
+    ) &&
+    (s === undefined ||
+      (int(s.id) &&
+        int(s.script) &&
+        list(
+          s.stock,
+          (r) =>
+            ints([r.item, r.price, r.capacity, r.vocations]) &&
+            (r.slot === null || slots.includes(r.slot)) &&
+            list(r.choices, (c) => bool(c.award) && choice(c)),
+        ) &&
+        typeof s.sales === "object" &&
+        !Array.isArray(s.sales) &&
+        Object.entries(s.sales).every(([id, v]) => int(Number(id)) && int(v.price) && bool(v.warning))))
+  );
+}
+
+export function validEnvelope(f: MenuFact) {
+  return (
+    int(f.sequence) &&
+    f.sequence > 0 &&
+    (f.previous === null || (typeof f.previous === "string" && f.previous.length === 36)) &&
+    (f.revision === null ||
+      (typeof f.revision === "string" &&
+        f.revision.length === 36 &&
+        bool(f.open) &&
+        int(f.language) &&
+        typeof f.changes === "object" &&
+        !!f.changes &&
+        !Array.isArray(f.changes))) &&
+    ((f.afterInput === undefined && f.items === undefined) ||
+      (f.afterInput !== undefined &&
+        int(f.afterInput) &&
+        f.afterInput >= 0 &&
+        bool(f.items) &&
+        !f.reply &&
+        f.revision !== null &&
+        f.open)) &&
+    (f.reply === undefined ||
+      (f.reply.type === "actionReply" &&
+        typeof f.reply.id === "string" &&
+        /^[a-zA-Z0-9_-]{1,64}$/.test(f.reply.id) &&
+        (f.reply.reason === undefined ||
+          f.reply.reason === "stale" ||
+          menuRefusals.some((r) => r === f.reply?.reason))))
+  );
+}

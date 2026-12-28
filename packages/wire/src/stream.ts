@@ -6,6 +6,7 @@
  * the field first, as a message of its own (frame 0). The next starts afresh.
  *
  *   message: number of the frame, number of the last input the game has seen
+ *            HOLD and optional sound only, or a picture (RESUME after HOLD)
  *            optional field movement receipt, pose and visible contacts
  *            [region + 1][word][words][art or register/sprite data]
  *            optional named texture changes, then 0
@@ -29,6 +30,7 @@ import {
 } from "./art.ts";
 import { Reader, Writer } from "./bytes.ts";
 import { MODEL_CONFIG, validateDrawing } from "./commands.ts";
+import type { Hold } from "./facts.ts";
 import type { Ghost } from "./ghost.ts";
 import { type Drawing, ModelResources } from "./model/drawing.ts";
 import type { MovieCue, MovieStart } from "./movies.ts";
@@ -45,6 +47,8 @@ const PIECE = 8;
 const EMPTY_BINDINGS: readonly Binding[] = [];
 const TEXTURE_SETS = 128;
 const WALK = 129;
+const HOLD = 127;
+const RESUME = 126;
 
 const MAX_GHOSTS = 99;
 // Counts start after the retain (0) and pose (1) markers.
@@ -158,6 +162,7 @@ export class Encoder {
   #video: VideoWrites | undefined;
   #origins?: Origin[];
   #retry: number[] = [];
+  #held = false;
 
   constructor(
     art: ArtIndex,
@@ -186,13 +191,14 @@ export class Encoder {
     out.number(shown.frame);
     out.number(input);
     if (shown.hold) {
-      // Ordinary empty deltas leave every graphics baseline untouched.
-      out.number(0);
-      out.number(0);
-      this.#actors(this.#ghosts, this.#ghosts, true);
-      this.#actors(this.#guests, this.#guests, false);
-      if (audio.length) out.text(JSON.stringify({ audio }));
+      this.#held = true;
+      out.number(HOLD);
+      if (audio.length) out.text(JSON.stringify(audio));
       return out.bytes;
+    }
+    if (this.#held) {
+      out.number(RESUME);
+      this.#held = false;
     }
     if (shown.walk) {
       const {
@@ -448,6 +454,7 @@ export class Decoder {
   #movie: MovieCue | null = null;
   readonly #playback = new Playback();
   #startsAfresh = false;
+  #held = false;
   #pieces: Piece[] = [];
 
   constructor(art: ArtReader) {
@@ -457,9 +464,27 @@ export class Decoder {
   }
 
   decode(message: Uint8Array): Update {
+    const update = this.tick(message);
+    if ("hold" in update) throw Error("Expected a picture");
+    return update;
+  }
+
+  tick(message: Uint8Array): Update | Hold {
     const from = new Reader(message);
     const frame = from.number();
     const input = from.number();
+    let first = from.number();
+    if (first === HOLD) {
+      const audio: AudioCue[] = from.isDone ? [] : JSON.parse(from.text());
+      if (!frame || !from.isDone || !Array.isArray(audio)) throw Error("Invalid hold");
+      this.#held = true;
+      return { hold: true, frame, input, sound: this.#playback.read(audio, frame) };
+    }
+    if (this.#held !== (first === RESUME)) throw Error("Missing resume");
+    if (this.#held) {
+      this.#held = false;
+      first = from.number();
+    }
     const memory: Update["memory"] = [];
     if (this.#startsAfresh) {
       this.#drawing = new Uint32Array();
@@ -475,7 +500,7 @@ export class Decoder {
     let pose: Walk["pose"] | undefined;
     const blockers: Walk["blockers"] = [];
     let previousEnd = 0;
-    for (let region = from.number(); region; region = from.number()) {
+    for (let region = first; region; region = from.number()) {
       if (region === WALK) {
         const flags = from.number(),
           accepted = from.number();

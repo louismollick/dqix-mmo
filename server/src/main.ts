@@ -389,10 +389,10 @@ export function start(
               // A retry can arrive while the Hero is still loading.
               const previous = new Receipts(accounts.db, data.hero).find(message.id);
               socket.send(
-                JSON.stringify({
-                  ...(previous ?? { type: "actionReply", id: message.id, reason: "stale" }),
-                  state: null,
-                } satisfies ActionReply),
+                JSON.stringify(
+                  previous ??
+                    ({ type: "actionReply", id: message.id, reason: "stale" } satisfies ActionReply),
+                ),
               );
             } else if (data.game) receiveAction(data.game, data, message);
           } catch (e) {

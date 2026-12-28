@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { BattleUpdate } from "../../packages/wire/src/battle.ts";
-import type { MenuUpdate } from "../../packages/wire/src/menu.ts";
+import type { MenuFact } from "../../packages/wire/src/facts.ts";
 import { type ActionReply, FRAME_MS, type MenuAnswer } from "../../packages/wire/src/messages.ts";
 import { Encoder } from "../../packages/wire/src/stream.ts";
 import { Accounts, openDatabase } from "../../server/src/accounts.ts";
@@ -107,9 +107,11 @@ export class Session {
     if (background) this.wire.send(background);
     await this.run(ticks);
   }
-  private send = (message: ActionReply | MenuUpdate | BattleUpdate) => {
-    if (message.type === "actionReply") {
-      const { id, reason } = message;
+  private send = (message: ActionReply | MenuFact | BattleUpdate) => {
+    const reply =
+      message.type === "menuOffer" ? message.reply : message.type === "actionReply" ? message : undefined;
+    if (reply) {
+      const { id, reason } = reply;
       const action = this.pending.get(id);
       if (!action) throw Error("Unexpected receipt");
       this.pending.delete(id);

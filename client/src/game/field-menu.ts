@@ -5,12 +5,10 @@ import type {
   MenuAction,
   MenuRequest,
   MenuState,
-  MenuUpdate,
   NativeChoice,
   Piece,
   Source,
 } from "@dqix/wire/menu";
-import type { ActionReply } from "@dqix/wire/messages";
 import type { NativeList } from "@dqix/wire/picture";
 import type { DisplayGhost } from "@dqix/wire/stream";
 import type { PartyVitals } from "@dqix/wire/vitals";
@@ -23,6 +21,7 @@ import { type MenuData, menuData } from "./menu-data.ts";
 import { attributes, description, pageCount, slots, vitals } from "./menu-details.ts";
 import { Equipment } from "./menu-equipment.ts";
 import { MenuLooks } from "./menu-look.ts";
+import type { MenuUpdate } from "./menu-stream.ts";
 import { Shop } from "./merchant.ts";
 
 export type Page =
@@ -165,14 +164,14 @@ export class BrowserMenu {
     this.send(this.#pending);
   }
   receive(
-    event: MenuUpdate | ActionReply,
+    event: MenuUpdate,
     unanswered?: ReadonlyMap<number, { pressed: number; touch?: Point | undefined }>,
   ) {
     // A previous field frame can withdraw the offer while X is in flight.
-    // The reply carries a newer snapshot. Keep the local page and queued B.
+    // The reply settles the newer revision. Keep the local page and queued B.
     if (event.type === "menuState" && !event.state && this.#pending?.action.kind === "openMenu") return;
     const old = this.#state;
-    const state = event.state ?? null;
+    const state = event.state;
     if (event.type === "actionReply") {
       if (this.#pending?.id !== event.id) return;
       const { action } = this.#pending;

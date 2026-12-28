@@ -66,7 +66,7 @@ export function publishPlayer(
   send: (reply: ActionReply) => void,
   models?: FieldModels,
 ) {
-  // A new tab has no field picture for the hidden X menu's empty deltas.
+  // A new tab has no field picture to hold behind the hidden X menu.
   if (data.closeMenuOnResume && game.console.fieldMenu) return;
   delete data.closeMenuOnResume;
   data.menus?.publish(data.visit?.room);

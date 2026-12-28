@@ -5,6 +5,7 @@ import { BattlePlan } from "../../client/src/game/battle-plan.ts";
 import { DialoguePlayer, HeldButtons } from "../../client/src/game/dialogue.ts";
 import { BrowserMenu } from "../../client/src/game/field-menu.ts";
 import { ListCursor } from "../../client/src/game/list.ts";
+import { MenuStream } from "../../client/src/game/menu-stream.ts";
 import { readGlyphs } from "../../client/src/render/fonts.ts";
 import { battlePrompt } from "../src/battle.ts";
 import { BUTTONS, type Console } from "../src/console.ts";
@@ -28,11 +29,13 @@ export class Replay {
   speech: ReturnType<Conversation["show"]>;
   constructor(readonly game: Game) {
     this.conversation = new Conversation(game.hero);
+    const stream = new MenuStream();
     this.menus = new MenuChannel(game, (m) => {
       if (m.type === "battlePrompt") this.battle = m.prompt;
       else {
-        if (m.type === "actionReply") this.reply = m;
-        if ("state" in m) this.state = m.state;
+        const event = stream.receive(m);
+        if (event.type === "actionReply") this.reply = event;
+        this.state = event.state;
       }
     });
     this.publish();
@@ -211,7 +214,7 @@ export function checkActions(game: Game) {
       for (const request of requests.splice(0)) {
         const { kind } = request.action;
         if (kind === "nativePage") handover = c.game.field_root();
-        ui.receive(client.send(request));
+        ui.receive({ ...client.send(request), state: client.state ?? null });
         seen.add(kind);
         if (kind === "closeMenu") closing = true;
         if (kind === "leaveShop") {

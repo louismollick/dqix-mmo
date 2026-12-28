@@ -3,9 +3,11 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Reader } from "@dqix/wire/bytes";
-import type { MenuRequest, MenuUpdate, Trade } from "@dqix/wire/menu";
+import type { MenuFact } from "@dqix/wire/facts";
+import type { MenuRequest, Trade } from "@dqix/wire/menu";
 import type { ActionReply, ClientMessage } from "@dqix/wire/messages";
 import type { SocialEvent } from "@dqix/wire/social";
+import { MenuStream, type MenuUpdate } from "../../client/src/game/menu-stream.ts";
 import { Accounts, openDatabase } from "../src/accounts.ts";
 import { battlePrompt, submitTurn } from "../src/battle.ts";
 import { BUTTONS, loadProgram } from "../src/console.ts";
@@ -22,7 +24,7 @@ const { DQIX_ROM = "", DQIX_PARTY_SAVES = "" } = process.env;
 const withParty = test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES);
 const { a, up, left, right, down } = BUTTONS;
 
-type ServerEvent = SocialEvent | MenuUpdate | ActionReply;
+type ServerEvent = SocialEvent | MenuUpdate;
 
 function world(disk = false) {
   const program = loadProgram(DQIX_ROM);
@@ -60,12 +62,15 @@ function world(disk = false) {
     const closed = new Promise<number>((resolve) => {
       socket.onclose = (event) => resolve(event.code);
     });
+    const stream = new MenuStream();
     const events: ServerEvent[] = [];
     const frames: number[] = [];
     socket.onopen = () => send({ type: "online" });
     socket.onmessage = ({ data }) => {
-      if (typeof data === "string") events.push(JSON.parse(data));
-      else frames.push(new Reader(new Uint8Array(data)).number());
+      if (typeof data === "string") {
+        const e: SocialEvent | MenuFact | ActionReply = JSON.parse(data);
+        events.push(e.type === "menuOffer" || e.type === "actionReply" ? stream.receive(e) : e);
+      } else frames.push(new Reader(new Uint8Array(data)).number());
     };
     async function wait(check: (event: ServerEvent) => boolean) {
       for (let i = 0; i < 500; i++) {
@@ -325,9 +330,10 @@ withParty(
       const { item } = stack;
       // Give the guest's last copy to their Hero so a sale has to name a slot.
       expect(c.game.field_transfer(4, 0, item, 1, 0)).toBe(1);
-      const events: (MenuUpdate | ActionReply)[] = [];
+      const events: MenuUpdate[] = [];
+      const stream = new MenuStream();
       const channel = new MenuChannel(guest.game, (event) => {
-        if (event.type !== "battlePrompt") events.push(event);
+        if (event.type !== "battlePrompt") events.push(stream.receive(event));
       });
       function offer() {
         const state = events.at(-1)?.state;

@@ -51,7 +51,7 @@ export async function network() {
   }
   assert.deepEqual(opening.closed, []);
   // The menu state can arrive a display tick before the field it belongs to.
-  opening.send(JSON.stringify({ type: "menuState", state: null }));
+  opening.send(JSON.stringify({ type: "menuOffer", sequence: 1, previous: null, revision: null }));
   opening.tick(56);
   assert.equal(opening.layout, undefined);
   for (let i = 0; i < 4; i++) opening.advance(4000);

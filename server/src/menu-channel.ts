@@ -1,17 +1,20 @@
 import type { BattleRequest, BattleUpdate } from "@dqix/wire/battle";
-import { isTrade, type MenuRequest, type MenuState, type MenuUpdate } from "@dqix/wire/menu";
+import type { MenuFact } from "@dqix/wire/facts";
+import { isTrade, type MenuRequest, type MenuState } from "@dqix/wire/menu";
 import type { ActionReply } from "@dqix/wire/messages";
 import { battleInput, battlePrompt } from "./battle.ts";
 import { BUTTONS, type Input } from "./console.ts";
 import type { Game } from "./game.ts";
 import { closeMenu, menuRevision, openMenu, readMenu, submitMenu } from "./menu.ts";
+import { menuChanges } from "./menu-offer.ts";
 
-type Send = (message: MenuUpdate | ActionReply | BattleUpdate) => void;
+type Send = (message: MenuFact | ActionReply | BattleUpdate) => void;
 
 // Each attachment gets its own revisions. A tab that lost ownership can
 // replay a receipt, but cannot spend a choice on a different game or Visit.
 export class MenuChannel {
   #state: MenuState | null = null;
+  #sequence = 0;
   #hash: bigint | null = null;
   #room: string | undefined;
   #request: MenuRequest | BattleRequest | undefined;
@@ -30,12 +33,12 @@ export class MenuChannel {
   receive(request: MenuRequest | BattleRequest) {
     const previous = this.game.receipts.find(request.id);
     if (previous) {
-      this.send({ ...previous, state: this.#state });
+      this.send(previous);
       return;
     }
     if (this.#request) {
       if (request.id === this.#request.id) return;
-      this.send({ type: "actionReply", id: request.id, reason: "busy", state: this.#state });
+      this.send({ type: "actionReply", id: request.id, reason: "busy" });
       return;
     }
     this.#request = request;
@@ -77,13 +80,10 @@ export class MenuChannel {
     if (page !== 3 || c.memory[task + 0x2485]) return;
     return { buttons: ++this.#itemsTicks <= 2 ? 0 : BUTTONS.b };
   }
-  private finish(request: MenuRequest | BattleRequest, reason: ActionReply["reason"] | null, room?: string) {
+  private finish(request: MenuRequest | BattleRequest, reason: ActionReply["reason"] | null) {
     const answer: ActionReply = {
       type: "actionReply",
       id: request.id,
-      ...(request.type === "menu" && {
-        state: reason === "stale" && !this.changed(room) ? this.#state : this.refresh(room),
-      }),
       ...(reason && { reason }),
     };
     this.game.receipts.write(answer);
@@ -134,6 +134,19 @@ export class MenuChannel {
     const opening = action.kind === "openMenu";
     const closing = action.kind === "closeMenu";
     const first = !this.#started;
+    // The inventory hash does not include the merchant's price table.
+    // Recheck the selected quote before allowing a charge or a sale.
+    const shop = this.#state?.menu.shop;
+    if (first && shop && (action.kind === "buy" || action.kind === "sell") && c.game.shop_root()) {
+      const buying = action.kind === "buy";
+      const item = buying ? action.item : action.from.item;
+      const price = buying ? shop.stock.find((r) => r.item === item)?.price : shop.sales[item]?.price;
+      if (price !== undefined) {
+        const entry = c.game.shop_item(item);
+        if (!entry || price !== (buying ? c.game.shop_price(entry) : c.view.getUint16(entry + 26, true)))
+          this.#hash = null;
+      }
+    }
     const stale =
       first &&
       (!this.#state ||
@@ -174,14 +187,16 @@ export class MenuChannel {
           this.#nativeInput = number;
           this.#itemsTicks = action.kind === "nativePage" && action.page === "important" ? 0 : undefined;
         }
-        return this.finish(request, reason, room);
+        return this.finish(request, reason);
       },
     };
   }
   // Called only after the frame (the whole group in a Visit) commits.
   publish(room?: string) {
-    if (this.#answer) {
-      this.send(this.#answer);
+    const reply = this.#answer;
+    const menuReply = this.#request?.type === "menu" ? reply : undefined;
+    if (reply) {
+      if (!menuReply) this.send(reply);
       this.#answer = undefined;
       this.#request = undefined;
       this.#started = false;
@@ -192,19 +207,32 @@ export class MenuChannel {
       this.#revision = crypto.randomUUID();
       this.send({ type: "battlePrompt", prompt: offer ? { ...offer, revision: this.#revision } : null });
     }
-    if (this.#started || !this.changed(room)) return;
+    if (this.#started) return;
+    const changed = this.changed(room);
+    if (!changed && !menuReply) return;
     const before = this.#state;
-    const state = this.refresh(room);
-    if (state || before) {
-      const afterInput = this.#nativeInput;
-      const items = !!this.#itemsTicks;
+    const state = changed || (menuReply && menuReply.reason !== "stale") ? this.refresh(room) : before;
+    if (!before && !state && !menuReply) return;
+    const afterInput = this.#nativeInput;
+    const items = !!this.#itemsTicks;
+    if (!menuReply) {
       this.#itemsTicks = undefined;
       this.#nativeInput = undefined;
-      this.send({
-        type: "menuState",
-        state,
-        ...(state?.open && !state.menu.shop && afterInput !== undefined && { afterInput, items }),
-      });
     }
+    this.send({
+      type: "menuOffer",
+      sequence: ++this.#sequence,
+      previous: before?.revision ?? null,
+      ...(menuReply && { reply: menuReply }),
+      ...(!menuReply && state?.open && !state.menu.shop && afterInput !== undefined && { afterInput, items }),
+      ...(state
+        ? {
+            revision: state.revision,
+            open: state.open,
+            language: state.language,
+            changes: menuChanges(before?.menu, state.menu),
+          }
+        : { revision: null }),
+    });
   }
 }

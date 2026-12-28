@@ -2,14 +2,14 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ArtReader } from "@dqix/wire/art";
-import type { MenuRefusal, MenuRequest, MenuUpdate } from "@dqix/wire/menu";
-import type { ActionReply } from "@dqix/wire/messages";
+import type { MenuRefusal, MenuRequest } from "@dqix/wire/menu";
 import { REGIONS } from "@dqix/wire/picture";
 import { Decoder, Encoder } from "@dqix/wire/stream";
 import { BrowserMenu } from "../../client/src/game/field-menu.ts";
 import { menuData } from "../../client/src/game/menu-data.ts";
 import { description } from "../../client/src/game/menu-details.ts";
 import { MenuLooks } from "../../client/src/game/menu-look.ts";
+import { MenuStream, type MenuUpdate } from "../../client/src/game/menu-stream.ts";
 import { FlatChip } from "../../client/src/render/flat.ts";
 import { readGlyphs } from "../../client/src/render/fonts.ts";
 import { Memory } from "../../client/src/render/memory.ts";
@@ -675,10 +675,10 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
     expect(last.scene.screen).toBe("field");
     c.frame(openMenu);
     for (let i = 2; i <= 46; i++) {
-      const next = picture(i);
-      expect(next.drawing).toBe(last.drawing);
-      expect(next.scene).toBe(last.scene);
-      expect(next.memory).toHaveLength(0);
+      const sound = i === 2 ? [{ type: "masterVolume" as const, volume: 0 }] : [];
+      const packet = encoder.encode(shownBy(c, i), i === 2 ? [{ kind: "master", volume: 0 }] : [], i);
+      if (!sound.length) expect(packet).toHaveLength(3);
+      expect(decoder.tick(packet)).toEqual({ hold: true, frame: i, input: i, sound });
       c.frame({ buttons: a | right, touch: { x: 12, y: 12 } });
     }
     expect(c.game.party_field_ready()).toBe(0);
@@ -696,7 +696,11 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
     expect(c.fieldMenu).toBeNull();
     expect(mayOpen(c)).toBeTrue();
     expect(menuRevision(c)).not.toBe(revision);
-    expect(picture(120).scene.screen).toBe("field");
+    const resume = encoder.encode(shownBy(c, 120), [], 120);
+    const missingMarker = resume.slice(1);
+    missingMarker.set(resume.subarray(0, 2));
+    expect(() => decoder.tick(missingMarker)).toThrow("Missing resume");
+    expect(decoder.decode(resume).scene.screen).toBe("field");
     // Disconnect or cancellation between the X press and the table loads.
     for (const delay of [0, 2, 6, 9, 15]) {
       c.frame(openMenu);
@@ -897,9 +901,10 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       expect(menu(c).members.find((m) => m.hero)).toEqual(hero);
       const seat = resumed.seats.get(1);
       if (!seat) throw Error("Missing guest");
-      const events: (ActionReply | MenuUpdate)[] = [];
+      const events: MenuUpdate[] = [];
+      const stream = new MenuStream();
       const socket = new MenuChannel(seat, (m) => {
-        if (m.type !== "battlePrompt") events.push(m);
+        if (m.type !== "battlePrompt") events.push(stream.receive(m));
       });
       socket.publish(resumed.room);
       function tick() {
@@ -1368,9 +1373,10 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       const c = game.console;
       for (let i = 0; i < 2400 && !c.game.party_ready(0); i++) game.advance({ buttons: i % 24 < 4 ? a : 0 });
       for (let i = 0; i < 60; i++) game.advance(idle);
-      const events: (MenuUpdate | ActionReply)[] = [];
+      const events: MenuUpdate[] = [];
+      const stream = new MenuStream();
       const channel = new MenuChannel(game, (m) => {
-        if (m.type !== "battlePrompt") events.push(m);
+        if (m.type !== "battlePrompt") events.push(stream.receive(m));
       });
       channel.publish();
       const tick = (buttons = 0, number = 0) => {
