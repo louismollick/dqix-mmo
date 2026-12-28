@@ -7,6 +7,7 @@ import { battleZone, encounterGroups } from "./encounters.ts";
 import { appear, bias, moveMonster, touching, updateMonster } from "./monsters.ts";
 import { expired } from "./repel.ts";
 import { spawn } from "./spawn.ts";
+import { stepEffects } from "./steps.ts";
 import {
   type Area,
   blockers,
@@ -78,6 +79,7 @@ export function fieldStep(
         return [trip.pending];
       }
     }
+  const effects = stepEffects(hero, data, trip);
   const obstacles = blockers(hero, trip);
   const events = walk(
     hero,
@@ -134,5 +136,5 @@ export function fieldStep(
       m.fall = hit.drop ? Math.min(Q, m.fall + 81) : 0;
     }
   }
-  return events;
+  return [...effects, ...events];
 }

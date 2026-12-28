@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { stickYaw } from "@dqix/rom/walk";
 import { stickButtons } from "@dqix/wire/messages";
 import { reduce, zone } from "../../src/field/map.ts";
+import { stepEffects } from "../../src/field/steps.ts";
 import {
   area,
   arrive,
@@ -25,81 +26,105 @@ test.skipIf(!directory || !process.env.DQIX_ROM)(
     if (!directory) throw Error("Missing field saves");
     const p = program(),
       data = readPlaces(p.rom, p.modules);
-    for (const name of ["p1", "f0", "t0"]) {
-      const save = readFileSync(join(directory, `${name}.sav`)),
-        hero = importCard(save).hero,
-        c = ready(p, save),
-        room = area(data, hero.map);
-      let trip = arrive(hero, data, room, {
-        random: { seed: 0 },
-        spawning: { random: { seed: 1 }, elapsed: 0 },
-        cooldown: 0,
-        repel: null,
-        field: { hi: 0, lo: 0 },
-        clock: { index: 0, seconds: 60 },
-        tick: 0,
-      });
-      const geom = ground(hero, data, room, trip),
-        contacts = blockers(hero, trip);
-      const w = (a: number) => c.view.getInt32(a, true),
-        h = (a: number) => c.view.getInt16(a, true);
-      for (let i = 0; i < 120; i++) c.frame({ buttons: 0 });
-      expect(trip.enteredFrom).toBe(c.view.getUint16(member(c, 0) + 0x566, true));
-      if (!c.fieldStep) c.frame({ buttons: 0 });
-      for (let i = 0; i < 60; i++) walk(hero, trip, room, geom, contacts, { yaw: null });
-      expect(canSave(hero, boundary(trip, { type: "field" }, false), "quick")).toBeTrue();
-      expect(canSave(hero, boundary(trip, { type: "field" }, true), "quick")).toBeFalse();
-      expect(canSave(hero, boundary(trip, { type: "event", id: 0 }, false), "quick")).toBeFalse();
-      expect(canSave(hero, boundary(trip, { type: "church" }, false), "church")).toBeTrue();
-      for (let i = 0; i < 260; i++) {
-        const angle = i < 128 ? (96 + i) % 128 : undefined,
-          buttons = angle === undefined ? 0 : stickButtons(angle);
-        c.frame({ buttons, angle });
-        c.frame({ buttons, angle });
-        trip = JSON.parse(JSON.stringify(trip));
-        walk(hero, trip, room, geom, contacts, { yaw: angle === undefined ? null : stickYaw(angle) });
-        for (const [j, obj] of hero.order.entries()) {
-          const at = w(state + 8 + 4 * obj),
-            pose = j ? trip.companions[j - 1]?.pose : trip.leader;
-          if (!pose) throw Error("Missing party member");
-          if (!j && room.path.nodes.length)
-            expect(trip.node, `${name} tick ${i} location`).toBe(h(at + 0xb8));
-          expect(
-            [pose.x, pose.y, pose.z, pose.yaw, pose.target, pose.speed, Number(pose.moving), pose.fall ?? 0],
-            `${name} tick ${i} member ${j}`,
-          ).toEqual([
-            w(at + 68),
-            w(at + 72),
-            w(at + 76),
-            w(at + 84),
-            h(at + 174),
-            h(at + 178),
-            c.view.getUint8(at + 190),
-            h(at + 172),
-          ]);
+    for (const poisoned of [false, true])
+      for (const name of ["p1", "f0", "t0"]) {
+        const save = readFileSync(join(directory, `${name}.sav`)),
+          hero = importCard(save).hero,
+          c = ready(p, save),
+          room = area(data, hero.map);
+        let trip = arrive(hero, data, room, {
+          random: { seed: 0 },
+          spawning: { random: { seed: 1 }, elapsed: 0 },
+          cooldown: 0,
+          repel: null,
+          field: { hi: 0, lo: 0 },
+          clock: { index: 0, seconds: 60 },
+          tick: 0,
+        });
+        const geom = ground(hero, data, room, trip),
+          contacts = blockers(hero, trip);
+        const w = (a: number) => c.view.getInt32(a, true),
+          h = (a: number) => c.view.getInt16(a, true);
+        const effects = 0x02108f0c;
+        // Install status before warm-up. Loading the status display can suspend the field.
+        if (poisoned)
+          for (const [j, id] of hero.order.entries()) {
+            const status = w(w(state + 8 + 4 * id) + 0x130);
+            c.view.setInt32(status, w(status) | 2, true);
+            hero.party(j).status.set(1);
+          }
+        for (let i = 0; i < 120; i++) c.frame({ buttons: 0 });
+        expect(trip.enteredFrom).toBe(c.view.getUint16(member(c, 0) + 0x566, true));
+        if (!c.fieldStep) c.frame({ buttons: 0 });
+        for (let i = 0; i < 60; i++) walk(hero, trip, room, geom, contacts, { yaw: null });
+        expect(canSave(hero, boundary(trip, { type: "field" }, false), "quick")).toBeTrue();
+        expect(canSave(hero, boundary(trip, { type: "field" }, true), "quick")).toBeFalse();
+        expect(canSave(hero, boundary(trip, { type: "event", id: 0 }, false), "quick")).toBeFalse();
+        expect(canSave(hero, boundary(trip, { type: "church" }, false), "church")).toBeTrue();
+        for (let i = 0; i < 260; i++) {
+          const angle = i < 128 ? (96 + i) % 128 : undefined,
+            buttons = angle === undefined ? 0 : stickButtons(angle);
+          c.frame({ buttons, angle });
+          c.frame({ buttons, angle });
+          trip = JSON.parse(JSON.stringify(trip));
+          stepEffects(hero, data, trip);
+          walk(hero, trip, room, geom, contacts, { yaw: angle === undefined ? null : stickYaw(angle) });
+          for (const [j, obj] of hero.order.entries()) {
+            const at = w(state + 8 + 4 * obj),
+              pose = j ? trip.companions[j - 1]?.pose : trip.leader;
+            if (!pose) throw Error("Missing party member");
+            const poison = trip.steps.hazards[0]?.counters[obj];
+            expect(
+              [poison?.elapsed, poison?.run, hero.party(j).stat("hp")],
+              `${name} tick ${i} poison member ${j}`,
+            ).toEqual([c.memory[effects + 11 + obj], c.memory[effects + 28 + obj], h(w(at + 0x130) + 4)]);
+            if (!j && room.path.nodes.length)
+              expect(trip.node, `${name} tick ${i} location`).toBe(h(at + 0xb8));
+            expect(
+              [
+                pose.x,
+                pose.y,
+                pose.z,
+                pose.yaw,
+                pose.target,
+                pose.speed,
+                Number(pose.moving),
+                pose.fall ?? 0,
+              ],
+              `${name} tick ${i} member ${j}`,
+            ).toEqual([
+              w(at + 68),
+              w(at + 72),
+              w(at + 76),
+              w(at + 84),
+              h(at + 174),
+              h(at + 178),
+              c.view.getUint8(at + 190),
+              h(at + 172),
+            ]);
+          }
+          if (trip.pending) break;
         }
-        if (trip.pending) break;
+        if (name === "t0") {
+          expect(trip.pending?.kind).toBe("travel");
+          expect(canSave(hero, boundary(trip, { type: "field" }, false), "quick")).toBeFalse();
+          const checkpoint = JSON.stringify(trip);
+          expect(walk(hero, trip, room, geom, contacts, { yaw: 0 })).toEqual([]);
+          expect(JSON.stringify(trip)).toBe(checkpoint);
+          const entry = (
+            c.game as typeof c.game & { GetZoneEntry_0200fd0c(state: number): number }
+          ).GetZoneEntry_0200fd0c(state);
+          if (trip.pending?.kind !== "travel") throw Error("Missing exit");
+          const a = trip.pending.arrival;
+          expect([a.map, a.point.x, a.point.y, a.point.z, a.yaw]).toEqual([
+            c.view.getUint16(entry, true),
+            w(entry + 16),
+            w(entry + 20),
+            w(entry + 24),
+            h(entry + 28),
+          ]);
+        } else expect(trip.pending).toBeNull();
       }
-      if (name === "t0") {
-        expect(trip.pending?.kind).toBe("travel");
-        expect(canSave(hero, boundary(trip, { type: "field" }, false), "quick")).toBeFalse();
-        const checkpoint = JSON.stringify(trip);
-        expect(walk(hero, trip, room, geom, contacts, { yaw: 0 })).toEqual([]);
-        expect(JSON.stringify(trip)).toBe(checkpoint);
-        const entry = (
-          c.game as typeof c.game & { GetZoneEntry_0200fd0c(state: number): number }
-        ).GetZoneEntry_0200fd0c(state);
-        if (trip.pending?.kind !== "travel") throw Error("Missing exit");
-        const a = trip.pending.arrival;
-        expect([a.map, a.point.x, a.point.y, a.point.z, a.yaw]).toEqual([
-          c.view.getUint16(entry, true),
-          w(entry + 16),
-          w(entry + 20),
-          w(entry + 24),
-          h(entry + 28),
-        ]);
-      } else expect(trip.pending).toBeNull();
-    }
   },
   30000,
 );

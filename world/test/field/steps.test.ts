@@ -72,12 +72,12 @@ test.skipIf(!process.env.DQIX_ROM || !process.env.DQIX_CARTRIDGE)(
         v.setUint16(status + 4, 18, true);
         v.setUint16(status + 6, 0, true);
       }
-      const before = card(),
-        hero = Hero.read(before.subarray(slotSize));
-      const worn = hero.party(order.indexOf(0)).equipment,
-        original = worn.slice();
+      const worn = new Int16Array(c.memory.buffer, record + 0x488, 10);
       worn.fill(-1);
       if (sample && mode) worn[7] = sample[0];
+      const before = card(),
+        hero = Hero.read(before.subarray(slotSize));
+      expect(hero.party(order.indexOf(0)).equipment).toEqual(worn);
       const trip = arrive(hero, data, room, {
         random: { seed: 0 },
         spawning: { random: { seed: 1 }, elapsed: 0 },
@@ -132,7 +132,6 @@ test.skipIf(!process.env.DQIX_ROM || !process.env.DQIX_CARTRIDGE)(
         }
         if (t % 13 === 0) trip.steps = JSON.parse(JSON.stringify(steps));
       }
-      worn.set(original);
       before.set(hero.seal(), slotSize);
       expect(Buffer.compare(before, card())).toBe(0);
     }
