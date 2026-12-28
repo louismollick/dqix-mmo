@@ -55,7 +55,15 @@ export function readEncounters(rom: Rom) {
       row.setUint8(3, index + 1);
     }
   }
-  return { zones, battles };
+  const scripts = new Map<number, { groups: { monster: number; count: number }[]; zone: number }>();
+  for (const r of commands(rom.file("data/event/eventbattle.bin"))) {
+    if (r.op !== 100) continue;
+    const groups = [1, 3, 5]
+      .map((i) => ({ monster: r.number(i), count: r.number(i + 1) }))
+      .filter((g) => g.count);
+    scripts.set(r.number(0), { groups, zone: r.number(8) });
+  }
+  return { zones, battles, scripts };
 }
 type Encounters = ReturnType<typeof readEncounters>;
 export function encounterGroups(
@@ -70,6 +78,9 @@ export function encounterGroups(
     else if (now >= s.start && now <= s.end) return s.groups;
   }
   return groups;
+}
+export function battleZone(surface: number) {
+  return 30000 + (surface & 31) * 100 + ((surface >>> 5) & 31) * 10 + ((surface >>> 10) & 31);
 }
 export function battleRows(data: Encounters, groups: Group[]) {
   const rows = new Uint8Array(6 * 76);

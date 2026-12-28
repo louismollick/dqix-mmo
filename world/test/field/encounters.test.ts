@@ -4,6 +4,7 @@ import { readDay } from "../../src/clock.ts";
 import {
   battleGroup,
   battleRows,
+  battleZone,
   encounterGroups,
   pickGroup,
   pickMonster,
@@ -41,6 +42,8 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
       ): void;
       _ZN9GameState11SetDayTimerEf(state: number, t: number): void;
       PickFieldEncounterGroup_02073ec4(mask: number, groups: number): number;
+      func_0207416c(out: number, id: number, bytes: number, length: number): void;
+      GetBattleZoneId_0204bd7c(at: number): number;
       func_02099a68(list: number, map: number): number;
       func_0209bdc8(groups: number, period: number, mask: number): number;
       RollScriptedBattleId_ov017_021b8a34(rows: number, group: number, lead: number): number;
@@ -60,6 +63,21 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
       w = (p: number) => c.view.getUint32(p, true);
     for (const [map, mask] of mapList(p.rom).masks)
       expect(mask, String(map)).toBe(g.func_02099a68(state + 0x468, map));
+    const input = p.rom.file("data/event/eventbattle.bin");
+    c.memory.set(input, battle + 0x80000);
+    for (const [id, formation] of data.scripts) {
+      g.func_0207416c(groups, id, battle + 0x80000, input.length);
+      expect(formation.groups, String(id)).toEqual(
+        [0, 2, 4]
+          .map((i) => ({ monster: u(groups + 2 + i), count: u(groups + 8 + i) }))
+          .filter((g) => g.count),
+      );
+      expect(formation.zone & 65535).toBe(u(groups + 16));
+    }
+    for (let i = 0; i < 32768; i++) {
+      c.view.setInt32(groups, i, true);
+      expect(battleZone(i)).toBe(g.GetBattleZoneId_0204bd7c(groups));
+    }
     let spawns = 0;
     for (const [zone, sections] of data.zones) {
       for (const time of new Set([101, 1901, ...sections.flatMap((s) => [s.start, s.end])])) {
