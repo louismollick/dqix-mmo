@@ -8,7 +8,7 @@ import { Hero, slotSize } from "../../src/hero.ts";
 import { teller } from "../../src/services.ts";
 import { act } from "../../src/story.ts";
 import { observe } from "./instrument.ts";
-import { counterStory, party, probe, ready } from "./reference.ts";
+import { counterStory, party, probe, ready, state } from "./reference.ts";
 
 const directory = process.env.DQIX_FIXTURES ?? join(homedir(), ".local/share/dqix-mmo-next/fixtures");
 const source = probe(
@@ -24,9 +24,10 @@ let visits = 0,
   transfers = 0,
   refusals = 0;
 
-function visit(card: Uint8Array, choice: "deposit" | "withdraw" | "leave" | "cancel") {
+function visit(card: Uint8Array, choice: "deposit" | "withdraw" | "leave" | "cancel", thousands = 1) {
   const c = ready(source.p, card);
   const g = c.game as typeof c.game & {
+    _ZN9GameState14GetProtagonistEv(state: number): number;
     func_0206f550(tags: number, src: number, dest: number): number;
     QueueFacilityTask_0206f6cc(tags: number, index: number): number;
     trace: WebAssembly.Global;
@@ -59,13 +60,14 @@ function visit(card: Uint8Array, choice: "deposit" | "withdraw" | "leave" | "can
   const seconds = () => Number(((c.view.getBigUint64(g.gHost.value, true) >> 6n) << 6n) / 0x1ff6210n);
   const start = seconds();
   const labels = new Set<number>();
-  const keys: number[] = [],
-    values: (number | "hero")[] = [],
-    payments: number[] = [];
+  const protagonist = c.view.getUint32(g._ZN9GameState14GetProtagonistEv(state) + 0x134, true);
+  assert(protagonist);
+  type Cue = ["message" | "gold", number] | ["parameter", number | "hero"];
+  const cues: Cue[] = [];
   let root = 0,
     menu = false,
     amount = false,
-    entered = false,
+    entered = 0,
     maximum = 0,
     tick = 0;
   observe(g.observer, (i, a, b, n, k) => {
@@ -82,12 +84,15 @@ function visit(card: Uint8Array, choice: "deposit" | "withdraw" | "leave" | "can
       // The same table provides the three menu labels, cursor icons and
       // number formatting. Record labels once, and compare every line.
       if (b < 3) labels.add(b);
-      else if (b >= 1000) keys.push(b);
+      else if (b >= 1000) cues.push(["message", b]);
       else assert(b >= 100 && b <= 102);
     }
-    if (name?.startsWith("SetMessageNumber_")) values.push(n);
-    if (name?.startsWith("SetMessageString_")) values.push("hero");
-    if (name?.startsWith("func_ov003_02169938")) payments.push(b);
+    if (name?.startsWith("SetMessageNumber_")) cues.push(["parameter", n]);
+    if (name?.startsWith("SetMessageString_")) {
+      assert.equal(n, protagonist);
+      cues.push(["parameter", "hero"]);
+    }
+    if (name?.startsWith("func_ov003_02169938")) cues.push(["gold", b]);
   });
   g.trace.value = 1;
   assert.equal(g.QueueFacilityTask_0206f6cc(tags, 0), 0);
@@ -99,9 +104,12 @@ function visit(card: Uint8Array, choice: "deposit" | "withdraw" | "leave" | "can
         if (choice === "withdraw" && c.memory[root + 0x4ed] !== 1) buttons = BUTTONS.down;
         if (choice === "leave") buttons = BUTTONS.b;
       }
-      if (amount && !entered) {
-        buttons = choice === "cancel" ? BUTTONS.b : BUTTONS.up;
-        entered = true;
+      if (amount && entered < thousands) {
+        if (entered && tick % 60 !== 0) buttons = 0;
+        else {
+          buttons = choice === "cancel" ? BUTTONS.b : BUTTONS.up;
+          entered++;
+        }
       }
     }
     c.frame({ buttons });
@@ -118,27 +126,30 @@ function visit(card: Uint8Array, choice: "deposit" | "withdraw" | "leave" | "can
     const last = request.at(-1);
     if (last?.kind === "amount") {
       assert.equal(maximum, last.maximum);
-      events.push(...teller(h, choice === "cancel" ? { kind: "cancel" } : { kind: transfer, amount: 1000 }));
+      events.push(
+        ...teller(h, choice === "cancel" ? { kind: "cancel" } : { kind: transfer, amount: 1000 * thousands }),
+      );
     } else assert(!entered);
   }
   assert.equal(events.at(-1)?.kind, "close");
-  const expectedKeys: number[] = [],
-    expectedValues: (number | "hero")[] = [],
-    deltas: number[] = [];
+  const expectedCues: Cue[] = [];
   for (const event of events) {
     if (event.kind === "message") {
-      expectedKeys.push(event.key);
-      if (event.value !== undefined) expectedValues.push(event.value);
+      // The greeting appends the salutation before setting the name.
+      // All other lines receive their parameters before the lookup.
+      if (event.key === 1000) expectedCues.push(["message", event.key]);
+      if (event.value !== undefined) expectedCues.push(["parameter", event.value]);
+      if (event.key !== 1000) expectedCues.push(["message", event.key]);
     }
     if (event.kind === "menu") assert.deepEqual([...labels], [0, 1, 2]);
-    if (event.kind === "purse") expectedValues.push(event.gold);
+    if (event.kind === "purse") expectedCues.push(["parameter", event.gold]);
     if (event.kind === "refused") refusals++;
-    if (event.kind === "deposit" || event.kind === "withdraw")
-      deltas.push(event.kind === "deposit" ? -event.amount : event.amount);
+    if (event.kind === "deposit" || event.kind === "withdraw") {
+      expectedCues.push(["gold", event.kind === "deposit" ? -event.amount : event.amount]);
+      transfers++;
+    }
   }
-  assert.deepEqual(keys, expectedKeys);
-  assert.deepEqual(values, expectedValues);
-  assert.deepEqual(payments, deltas);
+  assert.deepEqual(cues, expectedCues);
   assert.equal(c.view.getUint32(party + 0xf6c, true), h.gold);
   assert.equal(c.view.getUint32(party + 0xf68, true), h.bank);
   assert.equal(
@@ -153,7 +164,6 @@ function visit(card: Uint8Array, choice: "deposit" | "withdraw" | "leave" | "can
   assert.equal(Buffer.compare(actual, expected), 0);
   visits++;
   ticks += tick;
-  transfers += deltas.length;
   return expected;
 }
 function funds(gold: number, balance: number) {
@@ -172,6 +182,8 @@ visit(funds(300, 0), "deposit");
 visit(funds(2000, 999999000), "deposit");
 visit(funds(2500, 0), "withdraw");
 visit(funds(9999000, 2000), "withdraw");
-assert.equal(transfers, 2);
-assert.equal(refusals, 4);
+visit(funds(5000, 1000), "withdraw");
+visit(funds(5000, 999998000), "deposit", 2);
+assert.equal(transfers, 3);
+assert.equal(refusals, 5);
 console.log({ visits, ticks, transfers, refusals });
