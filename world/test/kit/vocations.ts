@@ -14,6 +14,8 @@ const p = program(),
 const c = ready(p, readFileSync(join(cartridge, "field/inn/input.sav")));
 for (let i = 0; i < 240 && !(c.game.field_menu() & 1); i++) c.frame({ buttons: 0 });
 const g = c.game as typeof c.game & {
+  func_ov023_021ed6cc(id: number): number;
+  AwardAccolades_ov023_021ed724(table: number, ids: number, count: number): number;
   AddEquipmentToBag_0207c378(bag: number, id: number, count: number, category: number): number;
   AddItem_0207d300(ctx: number, id: number, count: number, alive: number): number;
   ReadLevelEntries_02082490(out: number, file: number, size: number, level: number, xp: number): number;
@@ -33,11 +35,12 @@ const card = () => {
 };
 g.field_item_flags(1);
 const baseline = c.memory.slice(0x02000000, 0x02400000);
+const awarded = new Set<number>();
 let changes = 0,
   revocations = 0;
 for (const memberId of [0, 3])
   for (let job = 1; job <= 12; job++)
-    for (const mode of ["change", "remembered", "missing", "portable", "first", "revocate", "cap"]) {
+    for (const mode of ["change", "remembered", "missing", "portable", "first", "revocate", "tenth", "cap"]) {
       c.memory.set(baseline, 0x02000000);
       c.memory.set(overlay.bytes, overlay.base);
       c.memory.fill(0, abbey, abbey + 0x800);
@@ -46,11 +49,11 @@ for (const memberId of [0, 3])
       c.memory[abbey + 0x1f7] = memberId;
       c.memory[abbey + 0x1fc] = +(mode === "portable");
       const at = member(c, memberId),
-        revoke = mode === "first" || mode === "revocate" || mode === "cap";
+        revoke = mode === "first" || mode === "revocate" || mode === "tenth" || mode === "cap";
       if (revoke) {
         c.view.setUint32(at + 0x950, job, true);
         c.view.setUint16(at + 0x16c + job * 2, 99, true);
-        c.memory[at + 0x186 + job] = mode === "cap" ? 10 : mode === "first" ? 0 : 1;
+        c.memory[at + 0x186 + job] = mode === "cap" ? 10 : mode === "tenth" ? 9 : mode === "first" ? 0 : 1;
       } else if (c.view.getUint32(at + 0x950, true) === job) continue;
       c.view.setUint16(at + 0x1c, 3, true);
       c.view.setUint16(at + 0x1e, 2, true);
@@ -121,6 +124,21 @@ for (const memberId of [0, 3])
           c.view.setUint32(abbey + 0x500 + 0x2c, 0x0402000c, true);
           g.AddItem_0207d300(abbey + 0x500, c.view.getInt16(0x0217f2e8 + job * 2, true), 1, 0);
         }
+        const ids = [];
+        const protagonist = member(c, 0);
+        for (let i = 1; i <= 12; i++) {
+          const id = c.view.getInt16(0x0217f2ce + 2 * i, true);
+          if (c.view.getUint8(protagonist + 0x186 + i) >= 10 && !g.func_ov023_021ed6cc(id)) {
+            c.view.setInt16(abbey + 0x700 + 2 * ids.length, id, true);
+            ids.push(id);
+            awarded.add(id);
+          }
+        }
+        assert.deepEqual(
+          events.filter((e) => e.kind === "accolade").map((e) => e.id),
+          ids,
+        );
+        if (ids.length) g.AwardAccolades_ov023_021ed724(abbey, abbey + 0x700, ids.length);
         revocations++;
       } else {
         g.ApplyVocationChange_ov003_0215582c(abbey);
@@ -141,7 +159,8 @@ for (const memberId of [0, 3])
         throw Error(JSON.stringify({ mode, job, memberId, diff }));
       }
     }
-console.log({ changes, revocations });
+assert.equal(awarded.size, 12);
+console.log({ changes, revocations, awarded: awarded.size });
 const h = Hero.read(card().subarray(slotSize));
 const m = h.party(h.order.indexOf(0));
 function refused(reason: string, job?: number) {
