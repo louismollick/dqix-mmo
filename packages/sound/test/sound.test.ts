@@ -37,7 +37,10 @@ test("a note plays at its pitch, dies away, and the sequence ends", () => {
   mixer.receive(start);
   expect(mixer.driver.playing).toBe(1);
   play(mixer, 1000);
-  const note = play(mixer, 8000);
+  const note = new Float32Array(8000);
+  const right = new Float32Array(note.length);
+  mixer.render(note, right);
+  expect(right).toEqual(note);
   expect(loudest(note)).toBeCloseTo(100 / 128 / 2, 2);
   expect(risesIn(note)).toBe(1000);
   play(mixer, 8000);

@@ -204,6 +204,13 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       resumed.checkpoint();
       expect(db.query("SELECT 1 FROM inputs").get()).toBeNull();
       expect(Buffer.compare(resumed.console.state(), expected)).toBe(0);
+      // No new input row is written while the same direction stays down.
+      for (let i = 0; i < 12; i++) {
+        resumed.advance({ buttons: BUTTONS.left });
+        first.console.frame({ buttons: BUTTONS.left });
+      }
+      const held = await Game.open(db, p, id, save);
+      expect(Buffer.compare(held.console.state(), first.console.state())).toBe(0);
       for (let i = 0; i < 180; i++) {
         const input = { buttons: i % 20 < 4 ? 1 : 0 };
         resumed.advance(input);
