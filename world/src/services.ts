@@ -112,6 +112,33 @@ export function inn(h: Hero, cycle: Cycle, pricePerGuest: number) {
   const guests = Array.from(h.order).filter((_, i) => !h.party(i).npcKind && h.party(i).stat("hp") > 0);
   return { guests, price: guests.length * pricePerGuest, canStayUntilNight: period(h, cycle) !== "night" };
 }
+// A staffed town inn offers the two wake-up times during the day.
+// Payment and recovery happen only after the fade, sleep wait and lock.
+export function bookRoom(h: Hero, cycle: Cycle, pricePerGuest: number, until: Rest["until"] | "leave") {
+  const quote = inn(h, cycle, pricePerGuest);
+  const greeting = {
+    key: quote.canStayUntilNight ? 1000 : 1001,
+    guests: quote.guests.length,
+    price: quote.price,
+  };
+  if (until === "leave") return { kind: "leave" as const, greeting, key: 1090 };
+  if (!quote.guests.length || (!quote.canStayUntilNight && until === "night"))
+    return { kind: "refused" as const, greeting, reason: "choice", key: null };
+  if (h.gold < quote.price) return { kind: "refused" as const, greeting, reason: "gold", key: 1020 };
+  return { kind: "sleep" as const, greeting, key: 1010, pricePerGuest, until, cue: 55, ticks: 180 };
+}
+type Stay = Extract<ReturnType<typeof bookRoom>, { kind: "sleep" }>;
+export function advanceStay(stay: Stay, ticks: number) {
+  if (!Number.isSafeInteger(ticks) || ticks < 0) throw RangeError("Invalid inn ticks");
+  stay.ticks = Math.max(0, stay.ticks - ticks);
+  return stay.ticks === 0;
+}
+export function wake(h: Hero, cycle: Cycle, stay: Stay) {
+  if (stay.ticks) throw Error("Still asleep");
+  const events = rest(h, cycle, stay.pricePerGuest, { kind: "rest", until: stay.until });
+  return { events, key: 1011 };
+}
+
 export function rest(h: Hero, cycle: Cycle, pricePerGuest: number, { until }: Rest): InnEvent[] {
   const { guests, price, canStayUntilNight } = inn(h, cycle, pricePerGuest);
   if (!guests.length || (!canStayUntilNight && until === "night"))
