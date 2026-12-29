@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { openingStage } from "@dqix/world/fields";
 import { fightView } from "@dqix/world/fights";
+import { Hero } from "@dqix/world/hero";
 import { playerId, readOpening, startGame } from "@dqix/world/opening";
 import { required } from "@dqix/world/records";
 import { Accounts, openDatabase } from "../../src/accounts.ts";
@@ -76,7 +77,12 @@ else {
       const first = skip("before", "intro");
       expect(first.reason).toBeUndefined();
       expect(skip("before", "intro")).toEqual(first);
-      expect(open().fight).toBeDefined();
+      const fight = required(open().fight);
+      expect(fight.battle.party.members.map((m) => [m.id, m.npc])).toEqual([
+        [0, 0],
+        [1, 1],
+      ]);
+      expect(fightView(fight, 0).members).toEqual([0]);
       for (let i = 0; i < 100; i++) {
         const f = open().fight;
         if (!f) break;
@@ -104,6 +110,7 @@ else {
           ++tick,
         );
       }
+      expect(Array.from(Hero.read(required(open().seats[0]).slot).order)).toEqual([0]);
       expect(openingStage(required(open().seats[0]))).toBe("after");
       expect(skip("before", "again").reason).toBe("choice");
       const last = skip("after", "land");

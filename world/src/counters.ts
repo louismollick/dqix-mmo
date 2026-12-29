@@ -21,6 +21,7 @@ import {
   readInn,
   wake,
 } from "./services.ts";
+import { openingCompanion } from "./starting.ts";
 import type { StoryData } from "./story.ts";
 import { readTricks } from "./tricks.ts";
 import { abbeyOffer, advanceAbbey, confirmAbbey, readAbbey } from "./vocations.ts";
@@ -268,5 +269,13 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
     }
     return false;
   }
-  return { shops, apply, script, respond, progress, confirmMix };
+  return {
+    shops,
+    apply,
+    script,
+    respond,
+    progress,
+    confirmMix,
+    openingCompanion: () => openingCompanion(data.rom, tables.language ?? 1, modules),
+  };
 }
