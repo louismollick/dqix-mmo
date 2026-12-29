@@ -15,23 +15,98 @@ import { SpeechFont } from "../game/dialogue.ts";
 import { member, strings } from "../game/menu-data.ts";
 import { Composer, type Screen } from "./compose.ts";
 import { FlatPicture, HOW } from "./flat.ts";
-import { characterOf, type GameFont } from "./fonts.ts";
+import type { GameFont } from "./fonts.ts";
 import { Polygons } from "./geometry.ts";
 import { GhostModel } from "./ghost.ts";
 import { Ink, LetterDrawer } from "./ink.ts";
-import { commandWindows, type Piece } from "./layout.ts";
+import { battleWindow, commandWindows, type Piece } from "./layout.ts";
 import { Fonts } from "./letters.ts";
 import { Memory } from "./memory.ts";
+import { Panel } from "./panel.ts";
 import { Presenter } from "./present.ts";
 import { Sprites } from "./sprite.ts";
 import { World } from "./world.ts";
 
-function lines(text: string) {
-  // Formatting and wait tokens are little-endian pairs ending in ff.
-  return text
-    .replace(/.\xff/gs, (token) => ([2, 10].includes(token.charCodeAt(0)) ? "\n" : ""))
-    .replace(/<[^<>]+>/g, (tag) => characterOf(tag) || tag)
-    .trim();
+function messageText(face: SpeechFont, line: NonNullable<BattlePlayback["line"]>, countWrap = false) {
+  const body = line.text.replace(/.\xff/gs, (m) => ([2, 10].includes(m.charCodeAt(0)) ? "\n" : ""));
+  const rows: string[] = [];
+  for (const paragraph of body.split("\n")) {
+    let row = "";
+    for (const word of paragraph.split(" ")) {
+      const next = row ? `${row} ${word}` : word;
+      if (row && face.line(next, 0, 0).width > 252 - 24) {
+        rows.push(countWrap ? `${row} ` : row);
+        row = word;
+      } else row = next;
+    }
+    rows.push(row);
+  }
+  return rows.join("\n");
+}
+
+// The reward message lives on the 2D layer. Changing the page clears
+// its lettering one update before the new glyphs start appearing.
+function rewardPage(panel: Panel, face: SpeechFont, state: BattlePlayback, tick: number) {
+  const resume = state.release?.resume;
+  if (resume === undefined || tick < resume + 2 || !state.line) return;
+  const line = state.heldLine && tick <= state.heldLine.tick + 2 ? state.heldLine.line : state.line;
+  const updates = Math.floor((tick - line.tick - 1) / 2) - (line.tick === resume ? 2 : 1);
+  panel.clear();
+  panel.window(2, 116, 252, 74);
+  // A soft wrap consumes the separating space as well as a line break.
+  const text = messageText(face, line, true);
+  panel.picture.letters = face
+    .line(text, 14, 126)
+    .letters.slice(0, Math.max(0, updates) * 2)
+    .filter((l) => !!l);
+  if (line.waiting !== undefined) {
+    // The marker blinks every sixteen updates. Its tiles reach the
+    // display one update after the counter changes.
+    const counter = Math.floor((tick - line.waiting - 3) / 2);
+    if (counter >= 0 && counter & 16)
+      for (let i = 0; i < 4; i++) panel.rect(125 + i, 182 + i, 7 - 2 * i, 1, 0x3e3e3e);
+  }
+  return panel.finish();
+}
+
+function experienceWindow(rom: Rom, panel: Panel, state: BattlePlayback, tick: number) {
+  const { results } = state;
+  if (!results || (results.closed !== undefined && tick >= results.closed)) return;
+  const xp = state.awards.filter((a) => a.reward === "xp" && a.amount);
+  const first = xp[0];
+  if (!first || tick < first.tick + 6) return;
+  const h = ([0, 5, 7, 10, 12][xp.length] ?? 12) * 8;
+  const x = 32,
+    y = 8 * Math.floor((192 - h) / 16),
+    w = 192;
+  const stringsFor = strings(member(rom, "data/bin/menu/str_btl.gp2", [2, 1, 3, 0, 4], state.language));
+  const title = stringsFor(0x75f8);
+  const format = stringsFor(0x75f9);
+  panel.background("data/ani/bg_btl3.pac", 0);
+  panel.window(x, y, w, h, 0x0c0c0c);
+  panel.text(x + ((w - panel.width(title) + 1) >> 1), y + 3, title);
+  panel.rect(x + 1, y + 16, w - 2, 1, 0x3e3e3e);
+  const gap = xp.length > 1 ? Math.trunc((h - 29 - xp.length * 10) / (xp.length - 1)) : 0;
+  for (const [i, reward] of xp.entries()) {
+    if (tick < first.tick + 6 + 4 * i) break;
+    const person = state.actors.find((a) => a.id === reward.recipient);
+    const row = y + 21 + i * (10 + gap);
+    const amount = String(reward.amount);
+    const label = format
+      .replace("<DEF_ART_TARGET>", person?.name ?? "")
+      .replace("%d", String(148 - (panel.width(amount) - 1)))
+      .replace("<val_2>", amount);
+    let at = x;
+    for (const token of label.split(/(<[XW]=\d+>)/)) {
+      if (token.startsWith("<X=")) at = x + Number(token.slice(3, -1));
+      else if (token.startsWith("<W=")) at += Number(token.slice(3, -1));
+      else {
+        panel.text(at, row, token);
+        at += panel.width(token);
+      }
+    }
+  }
+  return { picture: panel.finish(), bounds: { x, y, w, h } };
 }
 
 // Opening messages type two characters per update. Fast action messages
@@ -39,23 +114,11 @@ function lines(text: string) {
 function battleLine(rom: Rom, face: SpeechFont, line: NonNullable<BattlePlayback["line"]>, tick: number) {
   const updates = Math.floor((tick - line.tick - 1) / 2);
   if (updates <= 0) return;
-  const body = line.text.replace(/.\xff/gs, (m) => ([2, 10].includes(m.charCodeAt(0)) ? "\n" : ""));
+  const body = messageText(face, line);
   const fast = line.key !== null;
   if (fast && face.glyphs(body).length > updates * 16) return;
-  const rows: string[] = [];
-  for (const paragraph of body.split("\n")) {
-    let row = "";
-    for (const word of paragraph.split(" ")) {
-      const next = row ? `${row} ${word}` : word;
-      if (row && face.line(next, 0, 0).width > 252 - 24) {
-        rows.push(row);
-        row = word;
-      } else row = next;
-    }
-    rows.push(row);
-  }
   // The texture contains the glyph's own left bearing.
-  const page = face.line(rows.join("\n"), 14, 154, "cell").letters;
+  const page = face.line(body, 14, 154, "cell").letters;
   const letters = fast ? page : page.slice(0, updates * 2);
   const sheet = glyphTextures(rom, "me")[1];
   if (!sheet) throw Error("Missing shadowed font");
@@ -112,8 +175,8 @@ export class BattleView {
   readonly #models: GhostModel[] = [];
   readonly #empty = new Polygons();
   readonly #memory = new Memory();
-  #language = 0;
-  #experience: { title: string; format: string } | undefined;
+  readonly #rewards;
+  readonly #experience;
   constructor(
     private readonly rom: Rom,
     fonts: readonly GameFont[],
@@ -130,7 +193,11 @@ export class BattleView {
     this.#message = new GhostModel(gl, ink);
     this.#commands = new Composer(gl, new LetterDrawer(gl, ink));
     this.#presenter = new Presenter(gl);
-    this.#composer = new Composer(gl);
+    this.#composer = new Composer(gl, new LetterDrawer(gl, ink));
+    this.#rewards = new Panel(rom, font, 1);
+    const small = fonts[0];
+    if (!small) throw Error("Missing battle menu font");
+    this.#experience = new Panel(rom, small);
     this.#picture.front.fill((HOW.WORLD << 24) | 0x3e3e3e);
     this.#scene = new BattleScene(rom);
     const memory = this.#memory;
@@ -214,7 +281,8 @@ export class BattleView {
       }
     }
     const line = state.heldLine?.tick === tick ? state.heldLine.line : state.line;
-    if (line && !state.awards.length) {
+    const rewards = rewardPage(this.#rewards, this.#face, state, tick);
+    if (line && !rewards && !state.awards.length) {
       const drawing = battleLine(this.rom, this.#face, line, tick);
       if (drawing) {
         this.#message.show(drawing);
@@ -222,8 +290,9 @@ export class BattleView {
       }
     }
     this.#world.draw(this.#empty, { scale, side }, models);
-    this.#picture.fade = this.#scene.flash || openingFade(state, tick);
-    const { texture } = this.#composer.compose(this.#picture, this.#world.texture, {
+    const picture = rewards ?? this.#picture;
+    picture.fade = this.#scene.flash || openingFade(state, tick);
+    const { texture } = this.#composer.compose(picture, this.#world.texture, {
       scale,
       side,
       isNarrow: false,
@@ -232,7 +301,11 @@ export class BattleView {
     const to = { ...part, x: 0 };
     const layers: Piece[] = [{ from: "main", part, to, light: 1, solid: 1, only: 0 }];
     let second: Screen | undefined;
-    if (menu && menu.mode !== "waiting") {
+    const experience = experienceWindow(this.rom, this.#experience, state, tick);
+    if (experience) {
+      layers.push(battleWindow(columns, experience.bounds, true));
+      second = this.#commands.compose(experience.picture, null, { scale, side: 0, isNarrow: false });
+    } else if (menu && menu.mode !== "waiting") {
       layers.push(...commandWindows({ width: columns, side }, menu, now));
       second = this.#commands.compose(menu.picture, null, { scale, side: 0, isNarrow: false });
     }
@@ -285,86 +358,6 @@ export class BattleView {
         }
         if (age >= 5) label(String(p.value), target.x, cy + 5 * zoom, colour, 14);
       }
-    }
-    const rewards = state.awards.filter((a) => a.reward === "xp");
-    if (rewards.length > 1 && state.awards.at(-1)?.reward === "xp") {
-      if (!this.#experience || this.#language !== state.language) {
-        this.#language = state.language;
-        const text = strings(member(this.rom, "data/bin/menu/str_btl.gp2", [2, 1, 3, 0, 4], state.language));
-        this.#experience = { title: lines(text(0x75f8)), format: text(0x75f9) };
-      }
-      const { title, format } = this.#experience;
-      const left = width / 2 - 95 * zoom,
-        top = y + 6 * zoom;
-      const gap = 19 * zoom;
-      ctx.save();
-      ctx.fillStyle = "rgba(0,0,0,0.64)";
-      ctx.strokeStyle = "#fff";
-      ctx.lineWidth = zoom;
-      ctx.beginPath();
-      ctx.roundRect(left, top, 190 * zoom, gap * (rewards.length + 1), 4 * zoom);
-      ctx.fill();
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(left, top + gap);
-      ctx.lineTo(left + 190 * zoom, top + gap);
-      ctx.stroke();
-      ctx.fillStyle = "#fff";
-      ctx.font = `600 ${10 * zoom}px Nunito,sans-serif`;
-      ctx.fillText(title, width / 2, top + 13 * zoom);
-      for (const [i, reward] of rewards.entries()) {
-        if (tick - reward.tick < 6 * i) break;
-        const actor = state.actors.find((a) => a.id === reward.recipient);
-        const row = top + gap * (i + 1) + 13 * zoom;
-        ctx.textAlign = "left";
-        ctx.fillText(actor?.name ?? "", left + 8 * zoom, row);
-        ctx.textAlign = "right";
-        const amount = format
-          .replace("<val_2>", String(reward.amount))
-          .replace(/<W=\d+>/g, " ")
-          .replace(/<(?:X=[^>]+|DEF_ART_TARGET)>/g, "");
-        ctx.fillText(lines(amount), left + 180 * zoom, row);
-      }
-      ctx.restore();
-    }
-    if (state.line && state.awards.length) {
-      const elapsed = Math.max(0, tick - state.line.tick);
-      const text = lines(state.line.text).slice(0, Math.floor(elapsed / 2));
-      if (!text) {
-        ctx.restore();
-        return targets;
-      }
-      const w = Math.min(250 * zoom, width - 8),
-        left = (width - w) / 2;
-      ctx.font = `500 ${Math.max(14, 10 * zoom)}px Merriweather, serif`;
-      ctx.textAlign = "left";
-      const rows: string[] = [];
-      for (const paragraph of text.split("\n")) {
-        let row = "";
-        for (const word of paragraph.split(" ")) {
-          if (row && ctx.measureText(`${row} ${word}`).width > w - 20 * zoom) {
-            rows.push(row);
-            row = "";
-          }
-          row = row ? `${row} ${word}` : word;
-        }
-        rows.push(row);
-      }
-      const line = Math.max(18, 13 * zoom),
-        h = Math.max(4, rows.length) * line + 14 * zoom;
-      const top = y + 188 * zoom - h;
-      ctx.fillStyle = "rgba(0,0,0,0.72)";
-      ctx.strokeStyle = "white";
-      ctx.lineWidth = Math.max(1, zoom);
-      ctx.beginPath();
-      ctx.roundRect(left, top, w, h, 4 * zoom);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = "white";
-      ctx.shadowColor = "#000";
-      ctx.shadowBlur = zoom;
-      for (const [i, row] of rows.entries())
-        ctx.fillText(row, left + 9 * zoom, top + 5 * zoom + (i + 1) * line);
     }
     ctx.restore();
     return targets;

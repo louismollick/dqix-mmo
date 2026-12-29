@@ -261,7 +261,7 @@ export function strike(
           ? (updates + 1) * 0x324
           : Math.max(0, updates - 4) * 0x648;
     const heading = state.staging ? yaw : start + Math.max(-limit, Math.min(limit, delta));
-    return quantize(heading < 0 ? heading + 0x6488 : heading);
+    return heading < 0 ? heading + 0x6488 : heading;
   };
   let amplitude = 0,
     signs = 0;
@@ -282,6 +282,16 @@ export function strike(
   const normal = normalize(point.x - enemy.x, 0, point.z - enemy.z);
   const contact = add(enemy, scale(normal, enemySize.width >> 1));
   contact.y += target.slot < 4 ? mul(enemySize.height, 0x999) : (actorSize.height + enemySize.height) >> 2;
+  const heading = (fighter: Fighter) =>
+    fighter === source
+      ? path?.[updates]
+        ? path[updates].yaw
+        : facing(fighter, actor, enemy)
+      : fighter === target
+        ? facing(fighter, enemy, actor)
+        : fighter.slot < 4
+          ? 0x3244
+          : 0;
   return {
     contact,
     trail: trail(actor, enemy, aim, actorSize.width, updates - wait),
@@ -292,16 +302,8 @@ export function strike(
     age,
     effect: script.effect,
     range: script.range,
-    facing: (fighter: Fighter) =>
-      fighter === source
-        ? path?.[updates]
-          ? quantize(path[updates].yaw)
-          : facing(fighter, actor, enemy)
-        : fighter === target
-          ? facing(fighter, enemy, actor)
-          : fighter.slot < 4
-            ? Math.PI
-            : 0,
+    heading,
+    facing: (fighter: Fighter) => quantize(heading(fighter)),
     animation: script.animation,
   };
 }

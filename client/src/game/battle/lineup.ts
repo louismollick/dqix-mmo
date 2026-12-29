@@ -1,4 +1,5 @@
 import { backwards } from "@dqix/rom/backwards";
+import { cellPosition } from "@dqix/rom/battle-placement";
 import { angle, div, mul } from "@dqix/rom/contact";
 import { type Rom, view } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
@@ -224,4 +225,34 @@ export function orbitPosition(
     ty + dy,
     tz + Math.floor((ground * angle.cos) / 4096),
   ];
+}
+
+// At the reward screen the party returns to its cells, keeping the
+// heading of the last action. Orbit around the centre of those cells.
+export function resultsCamera(state: BattlePlayback, tick: number, heading: number) {
+  const { results, actors } = state;
+  if (!results || tick <= results.tick) return;
+  const places = new Map<number, ReturnType<typeof cellPosition>>();
+  for (const { id, cell } of results.cells)
+    if (actors.some((a) => a.id === id && a.slot < 4)) places.set(id, cellPosition(cell));
+  let x = 0,
+    z = 0;
+  for (const point of places.values()) {
+    x += point.x;
+    z += point.z;
+  }
+  const average = places.size ? div(4096, places.size * 4096) : 0;
+  x = mul(x, average);
+  z = mul(z, average);
+  let distance = 0xc000 - Math.round(Math.hypot(x, 0xcc, z));
+  if (distance < 0x8000) {
+    const ratio = div(distance, 0x8000);
+    x = mul(x, ratio);
+    z = mul(z, ratio);
+    distance = 0xc000;
+  }
+  const target: Vector = [x, 0x800, z];
+  const yaw = heading - 0x648 + 14 * Math.ceil((tick - results.tick) / 2);
+  const eye = orbitPosition(target, direction(yaw), distance, 0x1000);
+  return { places, camera: [...perspective(15), ...lookAt(eye, target)] };
 }

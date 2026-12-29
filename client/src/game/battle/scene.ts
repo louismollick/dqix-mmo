@@ -13,6 +13,7 @@ import {
   partyLineup,
   perspective,
   quantize,
+  resultsCamera,
 } from "./lineup.ts";
 import { enemyIdle, Opening, partyEntrance, shadowPoint } from "./opening.ts";
 import { animationTime, type BattlePlayback, brightness, type Fighter } from "./player.ts";
@@ -311,7 +312,7 @@ export class BattleScene {
     const anchor = solo && subject ? this.#party(party.length, party.indexOf(subject)) : undefined;
     const attack =
       !holding &&
-      !victory &&
+      (!victory || state.results) &&
       source &&
       target &&
       motion?.shot &&
@@ -377,7 +378,10 @@ export class BattleScene {
       !lineup && state.orbit && state.idle
         ? this.#opening.sample(state.orbit, state.idle.rates, tick, state)
         : undefined;
+    const member = find(state.results?.facing);
+    const results = resultsCamera(state, tick, member ? (attack?.heading(member) ?? 0x3244) : 0);
     const cameraWords =
+      results?.camera ??
       command?.camera ??
       attack?.camera ??
       intro?.camera ??
@@ -442,7 +446,7 @@ export class BattleScene {
     for (const actor of subjects) {
       if (solo && actor !== subject) continue;
       const enemy = actor.slot >= 192;
-      if ((lineup && !enemy) || (intro && enemy)) continue;
+      if ((results && enemy) || (lineup && !enemy) || (intro && enemy)) continue;
       const kit = this.#assets.actor(actor.rig);
       const acting = !lineup && running && action?.actors.includes(actor.id);
       const x = formationNow?.places.get(actor.id);
@@ -460,7 +464,7 @@ export class BattleScene {
           });
         }
       }
-      const placed = attack?.positions.get(actor.id);
+      const placed = results?.places.get(actor.id) ?? attack?.positions.get(actor.id);
       const point =
         (placed ? { x: placed.x / 4096, z: placed.z / 4096 } : undefined) ??
         (anchor ? { x: anchor.x / 4096, z: anchor.z / 4096 } : undefined) ??
@@ -579,15 +583,24 @@ export class BattleScene {
         attack?.path && actor === source && attack.age < 0 && motion
           ? walkPose(kit, attack.path, attack.updates, step, stand(motion.tick + 1)?.time ?? 0)
           : undefined;
+      const resumed = state.release?.resume;
       const current: ReturnType<typeof strikePose> =
-        attack && state.idle
-          ? actor === source && attack.age >= 0
-            ? strikePose(kit, attack.animation, attack.age, step)
-            : actor === target && impact && impact.flags & 2 && tick > impact.tick
-              ? strikePose(kit, dead ? "death" : "damage", Math.floor((tick - impact.tick - 1) / 2), step)
-              : (recovery ??
-                (enemy ? enemyIdle(state.idle, tick, actor.id, kit.clips, !!actor.appear) : stand()))
-          : undefined;
+        results && resumed && actor !== source
+          ? strikePose(
+              kit,
+              "stand",
+              Math.max(0, Math.ceil((tick - resumed) / 2) - Math.ceil(200 / step)),
+              step,
+              true,
+            )
+          : attack && state.idle
+            ? actor === source && attack.age >= 0
+              ? strikePose(kit, attack.animation, attack.age, step)
+              : actor === target && impact && impact.flags & 2 && tick > impact.tick
+                ? strikePose(kit, dead ? "death" : "damage", Math.floor((tick - impact.tick - 1) / 2), step)
+                : (recovery ??
+                  (enemy ? enemyIdle(state.idle, tick, actor.id, kit.clips, !!actor.appear) : stand()))
+            : undefined;
       const drawing = draw(
         kit,
         cameraWords,

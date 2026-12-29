@@ -3,6 +3,7 @@ import { get } from "@dqix/wire/model/joints";
 import type { Shot } from "./tracking.ts";
 
 type Fact<K extends BattleFact["kind"]> = Extract<BattleFact, { kind: K }>;
+type Line = Fact<"message"> & { waiting?: number };
 export type Fighter = Combatant & { since: number; last?: Fact<"hit" | "redirect"> };
 export type BattlePlayback = {
   map: string;
@@ -31,14 +32,14 @@ export type BattlePlayback = {
   previous?: Pick<BattlePlayback, "action" | "staging" | "motion" | "impact">;
   action?: Fact<"act">;
   motion?: Fact<"motion"> & { shot?: Shot };
-  line?: Fact<"message">;
-  heldLine?: { tick: number; line: Fact<"message"> };
+  line?: Line;
+  heldLine?: { tick: number; line: Line };
   pendingChain?: number;
   chain?: { level: number; previous: number; tick: number; hide?: number };
   impact?: Fact<"hit" | "redirect">;
   popups: Fact<"popup">[];
   release?: { tick: number; resume?: number };
-  results?: Fact<"results"> & { facing: number };
+  results?: Fact<"results"> & { facing: number; closed?: number };
   awards: Fact<"award">[];
   end?: Fact<"end">;
 };
@@ -137,7 +138,7 @@ export class BattlePlayer {
       return actor;
     };
     if (s.chain?.hide !== undefined && tick > s.chain.hide + 10) delete s.chain;
-    if (s.heldLine && tick > s.heldLine.tick) delete s.heldLine;
+    if (s.heldLine && tick > s.heldLine.tick + 1) delete s.heldLine;
     if ((fact.kind === "message" || fact.kind === "clear") && s.line && s.line.tick < tick)
       s.heldLine = { tick, line: s.line };
     switch (fact.kind) {
@@ -200,6 +201,7 @@ export class BattlePlayer {
         s.reveal = { tick, start: time(s, tick, false) };
         break;
       case "lineup": {
+        delete s.release;
         delete s.staging;
         const enemies = fact.enemies.map(find);
         if (fact.turn && s.clock) this.stagger(s, enemies, s.clock.step, tick);
@@ -285,6 +287,9 @@ export class BattlePlayer {
         if (s.release) s.release.resume ??= tick;
         s.line = fact;
         break;
+      case "awaitAdvance":
+        if (s.line) s.line = { ...s.line, waiting: tick };
+        break;
       case "clear":
         delete s.line;
         break;
@@ -307,6 +312,9 @@ export class BattlePlayer {
         s.results = { ...fact, facing: facing ?? -1 };
         break;
       }
+      case "resultsClosed":
+        if (s.results) s.results.closed = tick;
+        break;
       case "award":
         s.awards.push(fact);
         break;

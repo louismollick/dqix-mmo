@@ -391,4 +391,7 @@ test("the results camera keeps its chosen living member across a save before rew
       { id: 1, cell: 59 },
     ],
   });
+  resumed.accept({ kind: "resultsClosed", tick: 10, seq: 4 });
+  expect(resumed.state?.results?.closed).toBe(10);
+  expect(resumed.state?.results?.facing).toBe(1);
 });

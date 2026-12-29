@@ -211,6 +211,13 @@ export class Panel {
           ty = j >= h - 8 ? j - h + 8 : j % 8;
         const c = ((this.#borders[tile * 32 + ty * 4 + (tx >> 1)] ?? 0) >> ((tx & 1) * 4)) & 15;
         if (c) this.dot(x + i, y + j, frame[c] ?? WHITE, true);
+        else if (col !== 1 && j >= h - 8 && j < ((h - 1) & ~7) && h & 7) {
+          // A partial last row overlaps the side tiles. Clear pixels
+          // of the corner still show the border stamped underneath.
+          const side = col === 0 ? 3 : 4;
+          const under = ((this.#borders[side * 32 + (j % 8) * 4 + (tx >> 1)] ?? 0) >> ((tx & 1) * 4)) & 15;
+          if (under) this.dot(x + i, y + j, frame[under] ?? WHITE, true);
+        }
       }
   }
   private layout(text: string, paint?: (glyph: number, x: number) => void) {

@@ -126,7 +126,7 @@ export class BattleEvents {
   #revealed = false;
   #lineup = false;
   #backRows: number | undefined;
-  #line = false;
+  #line: false | "typing" | "waiting" = false;
   #playing = false;
   #results = false;
   #orders = new Map<number, number>();
@@ -328,7 +328,7 @@ export class BattleEvents {
           if (a < 0 || a > (n - 1) * 4) throw Error("Invalid battle message");
           publish({ kind: "message", key, text: latin1(memory.subarray(p + 4, p + 4 + a)) });
           key = null;
-          this.#line = true;
+          this.#line = "typing";
           break;
         case Row.Clear:
           if (this.#line) publish({ kind: "clear" });
@@ -402,6 +402,16 @@ export class BattleEvents {
       if (!this.#results && word(0xea8) === 9 && word(0x5588)) {
         this.#results = true;
         publish({ kind: "results", cells: this.cells() });
+      } else if (this.#results && !word(0x5588)) {
+        this.#results = false;
+        publish({ kind: "resultsClosed" });
+      }
+      if (this.#line === "typing" && word(0xea8) === 9) {
+        const window = view.getUint32(0x0210781c, true);
+        if (window && view.getUint32(window + 0x9a0, true) === 3 && view.getUint8(window + 0x19ca)) {
+          this.#line = "waiting";
+          publish({ kind: "awaitAdvance" });
+        }
       }
       const step = word(0xeac);
       if (this.#tempo !== undefined || (command && step !== 0)) {

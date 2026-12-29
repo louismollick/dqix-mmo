@@ -87,10 +87,13 @@ export type BattleEvent =
   | { kind: "roundEnd" }
   /** The party regroups before any reward is announced. */
   | { kind: "results"; cells: BattleCell[] }
+  | { kind: "resultsClosed" }
   | { kind: "motion"; entry: number; cells?: BattleCell[] }
   | BattleHit
   | { kind: "popup"; target: number; value: number; style: number; index: number }
   | { kind: "message"; key: number | null; text: string }
+  /** The current message is waiting for acknowledgement. */
+  | { kind: "awaitAdvance" }
   | { kind: "clear" }
   | { kind: "summon"; actor: Combatant }
   | { kind: "withdraw"; id: number }
