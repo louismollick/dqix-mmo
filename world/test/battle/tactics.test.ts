@@ -3,7 +3,7 @@ import { readFileSync as read } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { Rom } from "@dqix/rom/rom";
 import { object, S } from "../../src/battle/arena.ts";
-import { advance, type Battle, choose, resolve, start, wait } from "../../src/battle/battle.ts";
+import { advance, type Battle, choose, joint, resolve, start, wait } from "../../src/battle/battle.ts";
 import { rules } from "../../src/battle/tables.ts";
 import { type Encounter, required } from "../../src/battle/types.ts";
 import { Hero } from "../../src/hero.ts";
@@ -12,6 +12,7 @@ import { probe } from "./probe.ts";
 
 type Fight = {
   hero: string;
+  joint?: number;
   enc: Encounter;
   tactics: number[];
   changes: ({
@@ -58,7 +59,13 @@ else {
     const turns: Turn[] = [];
     for (const commands of input.commands) {
       b = pause(b);
-      for (const cmd of commands) b = pause(choose(b, 0, cmd));
+      if (!turns.length && input.joint) {
+        const first = required(commands[0]);
+        if (first.kind !== "coup") throw Error("Missing joint command");
+        for (const member of b.party.members)
+          b = pause(choose(b, 0, { member: member.id, kind: "coup", id: member.coup, target: first.target }));
+        b = pause(joint(b, 0, input.joint, first.target));
+      } else for (const cmd of commands) b = pause(choose(b, 0, cmd));
       b = resolve(lib, b, p.attach);
       const stats: Turn["stats"] = b.round.actors.flatMap((actor, i): Turn["stats"] => {
         const member = b.party.members[i];
@@ -85,10 +92,10 @@ else {
   for (const set of deep ? ["normal", "deep"] : ["normal"]) {
     test(`tactics and monster choices with equipment and enemy transformations (${set})`, () => {
       const load = (name: string) =>
-        JSON.parse(gunzipSync(read(`${root}/../battle-tactics-2/${set}-${name}.json.gz`)).toString());
+        JSON.parse(gunzipSync(read(`${root}/../battle-tactics-3/${set}-${name}.json.gz`)).toString());
       const inputs: Fight[] = load("inputs"),
         outcomes: Turn[][] = load("observed");
-      expect(inputs.length).toBe(set === "normal" ? 21 : 209);
+      expect(inputs.length).toBe(set === "normal" ? 29 : 209);
       expect(outcomes.length).toBe(inputs.length);
       for (const [i, input] of inputs.entries()) {
         const expected = required(outcomes[i]);

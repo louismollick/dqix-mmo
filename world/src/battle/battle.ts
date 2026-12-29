@@ -1,5 +1,5 @@
 import type { Hero } from "../hero.ts";
-import { arena, B, member, type Observe } from "./arena.ts";
+import { arena, B, member, type Observe, panelItems } from "./arena.ts";
 import { actions, type BattleAction } from "./events.ts";
 import { type Round, restore, snapshot } from "./record.ts";
 import type { Party, Rules } from "./tables.ts";
@@ -104,7 +104,7 @@ export function choose(b: Battle, owner: number, c: Choice): Battle {
         if (!enemy) throw Error("Invalid attack");
         break;
       case "item":
-        if (!Number.isInteger(c.slot) || (m.held[c.slot] ?? -1) < 0) throw Error("Missing item");
+        if (!Number.isInteger(c.slot) || (panelItems(m)[c.slot] ?? -1) <= 0) throw Error("Missing item");
         break;
       case "coup": {
         const actor = required(b.round.actors[b.party.members.indexOf(m)]);
