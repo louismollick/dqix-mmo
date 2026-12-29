@@ -6,6 +6,7 @@ import { object, S } from "../../src/battle/arena.ts";
 import { advance, type Battle, choose, resolve, start, wait } from "../../src/battle/battle.ts";
 import { type Contact, encounter } from "../../src/battle/encounter.ts";
 import type { BattleAction } from "../../src/battle/events.ts";
+import { enemyTargets } from "../../src/battle/options.ts";
 import { rules } from "../../src/battle/tables.ts";
 import type { Choice, Encounter } from "../../src/battle/types.ts";
 import { Hero, slotSize } from "../../src/hero.ts";
@@ -124,6 +125,11 @@ else {
           // the calculation boundary. Only whole fights go through player validation.
           if (injected && t.cmd.kind === "ability") {
             ids.add(t.cmd.id);
+            b = { ...b, choices: [t.cmd] };
+          } else if (t.cmd.kind === "attack" && !enemyTargets(b).includes(t.cmd.target)) {
+            // The recording injected a defeated slot. The calculator spends a
+            // draw retargeting it, even though the panel refuses that order.
+            expect(() => choose(b, 0, t.cmd), label).toThrow("Invalid target");
             b = { ...b, choices: [t.cmd] };
           } else b = choose(b, 0, t.cmd);
           b = resolve(lib, checkpoint(b), p.attach);
