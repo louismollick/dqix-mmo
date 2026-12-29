@@ -275,6 +275,9 @@ export class Hero {
   get tricks() {
     return new Int8Array(this.slot.buffer, this.slot.byteOffset + 0x2ccc, 7);
   }
+  get medals() {
+    return this.view.getUint32(0x2cc4, true);
+  }
   get gold() {
     return this.view.getUint32(0x2cb8, true);
   }
