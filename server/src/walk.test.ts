@@ -179,6 +179,9 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
           expect(shown.drawing.length).toBe(0);
           expect(shown.bindings).toBeUndefined();
           expect(update.field).toBeDefined();
+          expect(update.field?.hud).toBe(true);
+          expect(memory.mainOnTop).toBe(false);
+          expect(playback.map?.image).toBeDefined();
           expect(update.models.size).toBeGreaterThan(0);
           expect(update.memory.length).toBe(0);
           expect(shownBy(c, f).drawing).toEqual(before);

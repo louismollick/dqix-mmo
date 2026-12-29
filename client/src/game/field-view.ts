@@ -324,7 +324,7 @@ export class FieldView {
     const diffuse = lighting?.diffuse ?? map.light?.diffuse ?? 0x7fff;
     const spriteColour = lighting?.sprite ?? map.light?.sprite ?? 0x7fff;
     if (memory) {
-      memory.write(0x04000304, Uint8Array.of(2, 0x82));
+      memory.write(0x04000304, Uint8Array.of(2, 0x02));
       memory.main.registers.words[0] = 0x10108;
       memory.tables.halves[0x12] = 0x7fff;
       memory.tables.words[8] = 0x100000 | (lighting?.background ?? map.light?.background ?? 0);
