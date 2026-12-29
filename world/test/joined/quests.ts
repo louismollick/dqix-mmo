@@ -4,6 +4,7 @@ import { type Rom, view } from "@dqix/rom/rom";
 import { step, terrain } from "@dqix/rom/walk";
 import { addPlayTime, period, readDay } from "../../src/clock.ts";
 import type { Choice } from "../../src/dialogue.ts";
+import { leaveEvent, startEvent, updateEvent } from "../../src/event.ts";
 import { readFacilities } from "../../src/facilities.ts";
 import { collision, pieces, snapNpc } from "../../src/field/collision.ts";
 import { tickSpots } from "../../src/field/gather.ts";
@@ -26,6 +27,14 @@ type Input =
   | {
       kind: "talk";
       answers: Choice[];
+      event?: {
+        list: string;
+        script: string;
+        continuations: number[];
+        dismiss: number[];
+        closed: number[];
+        answer?: Choice;
+      };
       mapReward?: { timer: number; keepExisting: boolean };
       item?: Extract<Action, { type: "give" }>["item"];
     }
@@ -51,7 +60,9 @@ export type Route = {
   }[];
 };
 
+type Tick = Pick<ReturnType<typeof updateEvent>, "pcs" | "calls">;
 export type Observation = {
+  ticks?: Tick[];
   label: string;
   trace: ReturnType<typeof act>["trace"];
   effects: ReturnType<typeof act>["effects"];
@@ -97,6 +108,7 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
     };
     for (const { action: inputs, minute, elapsed, gather } of route.steps) {
       const waits: Scene[] = [];
+      const ticks: Tick[] = [];
       const seen: ReturnType<typeof act>["trace"] = [];
       const emitted: ReturnType<typeof act>["effects"] = [];
       function apply(a: Action): Scene {
@@ -169,8 +181,37 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
             const answers = action.answers.slice();
             let s = apply({ type: "talk", npc });
             let selection = action.item,
-              map = action.mapReward;
+              map = action.mapReward,
+              event = action.event;
             for (let i = 0; i < 100; i++) {
+              if (s.type === "event") {
+                if (!event) throw Error("Missing quest event input");
+                const file = view(decode(event.script));
+                let state = startEvent(s.id, view(decode(event.list)), file, {
+                  leader: 0,
+                  fieldNpc: { id: npc, position: target },
+                  continuations: event.continuations,
+                });
+                if (event.answer) state.choice = Number(event.answer === "decline" || event.answer === "no");
+                while (state.frames.length) {
+                  if (state.tick >= 10000) throw Error("Quest event did not finish");
+                  const input = event.closed.includes(state.tick)
+                    ? "closed"
+                    : event.dismiss.includes(state.tick) && state.message !== null && !state.closing
+                      ? "dismiss"
+                      : "tick";
+                  const { pcs, calls } = updateEvent(file, state, input, hero, undefined, rules);
+                  ticks.push({ pcs, calls });
+                  if (reload) {
+                    state = restore(state);
+                    hero = Hero.read(hero.seal());
+                  }
+                }
+                leaveEvent(hero, state);
+                event = undefined;
+                s = apply({ type: "finish", event: s.id });
+                continue;
+              }
               if (s.type === "service" && s.name === "treasureMap") {
                 if (!map) throw Error("Missing map reward input");
                 // The probe samples the 16-bit timer after the 64-cycle read.
@@ -187,10 +228,10 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
                 continue;
               }
               if (s.type !== "dialogue") break;
-              const { prompt, ticks } = s.cursor;
+              const { prompt, ticks: delay } = s.cursor;
               s = apply(
                 prompt === "time"
-                  ? { type: "wait", ticks: Math.min(ticks, 60) }
+                  ? { type: "wait", ticks: Math.min(delay, 60) }
                   : {
                       type: "reply",
                       choice:
@@ -201,6 +242,7 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
             expect(answers).toHaveLength(0);
             expect(selection).toBeUndefined();
             expect(map).toBeUndefined();
+            expect(event).toBeUndefined();
             break;
           }
         }
@@ -218,7 +260,7 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
       );
       if (result.kind !== "saved") throw Error(result.reason);
       card = result.card;
-      results.push({ card, waits, trace: seen, effects: emitted });
+      results.push({ card, waits, ticks, trace: seen, effects: emitted });
     }
     return results;
   };

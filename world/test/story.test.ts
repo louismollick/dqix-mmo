@@ -11,7 +11,7 @@ import { readFacilities } from "../src/facilities.ts";
 import { Hero, slotSize } from "../src/hero.ts";
 import { inventory } from "../src/inventory.ts";
 import { giveItem, readItems } from "../src/items.ts";
-import { advance } from "../src/progress.ts";
+import { advance, offers } from "../src/progress.ts";
 import { required } from "../src/records.ts";
 import * as vm from "../src/script.ts";
 import { battleQuests } from "../src/script.ts";
@@ -472,6 +472,7 @@ describe.skipIf(!dir)("story comparison", () => {
     expect(routes.length).toBeGreaterThan(0);
     for (const { name, npc, first, last, target, timeOfDay, choices, trace: expected } of routes) {
       const { before, hero } = input(`${name}-input`);
+      const offerIds = offers(data("orders"), hero).map((q) => required(q[0]));
       const story = {
         rows: triggers(data(`${name}-rows`)),
         talk: () => data(`${name}-talk`),
@@ -506,7 +507,10 @@ describe.skipIf(!dir)("story comparison", () => {
         }
       }
       expect(choices).toEqual([]);
-      expect(scene).toEqual({ type: "field" });
+      const completed = expected.some(
+        ([kind, code]) => kind === "action" && (code === 127 || code === 156 || code === 157),
+      );
+      expect(scene).toEqual(completed ? { type: "field", offerIds } : { type: "field" });
       expect(trace(steps)).toEqual(expected);
       // The reference boots through the first VBlank. Both portable writes use the
       // integer part of the bus clock, before the next VBlank.

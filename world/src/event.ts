@@ -39,6 +39,7 @@ export type EventContext = {
   argument?: number;
   protagonist?: number;
   leader?: number;
+  fieldNpc?: { id: number; position: [number, number, number] };
   lighting?: number;
   wireless?: "host" | "guest";
 };
@@ -259,7 +260,8 @@ function command(s: EventState, call: Call, hero?: Hero, rules?: HeroRules): Out
       }
       const member = h.party(slot);
       if (!npc && member.npcKind) kind = member.npcKind + 7;
-      else if (!npc && actor.object > 0 && actor.object < 4) kind = 14;
+      // A solo party member has the companion flag. Type 14 identifies another player.
+      else if (!npc && s.wireless && actor.object > 0 && actor.object < 4) kind = 14;
       write(1, kind);
       if (args.length > 2) write(2, !member.stat("hp") && (npc || member.status.has(0)));
       if (args.length > 3) write(3, npc ? -1 : actor.object);
@@ -539,8 +541,19 @@ function command(s: EventState, call: Call, hero?: Hero, rules?: HeroRules): Out
     case 832:
     case 839:
       break;
-    default:
-      return stageCommand(s, call, id === 566 ? hero?.order : undefined);
+    default: {
+      const effect = stageCommand(s, call, id === 566 ? hero?.order : undefined);
+      if (effect?.type === "stage" && s.fieldNpc) {
+        const actor = required(s.actors[effect.actor]);
+        if (actor.npc === s.fieldNpc.id) actor.position = [...s.fieldNpc.position];
+        if (actor.npc === null && actor.object === s.leader && hero?.position) {
+          const { x, y, z, facing } = hero.position;
+          actor.position = [x, y, z];
+          actor.rotation[1] = facing;
+        }
+      }
+      return effect;
+    }
   }
   return { type: "presentation", command: call };
 }
@@ -548,7 +561,7 @@ function command(s: EventState, call: Call, hero?: Hero, rules?: HeroRules): Out
 export function updateEvent(
   file: DataView,
   s: EventState,
-  input: "tick" | "dismiss" | "resume",
+  input: "tick" | "dismiss" | "resume" | "closed",
   hero?: Hero,
   elapsedTimerTicks?: number,
   rules?: HeroRules,
@@ -565,6 +578,11 @@ export function updateEvent(
   if (s.closing > 0) {
     s.closing = Math.max(0, s.closing - 2);
     if (!s.closing) s.message = null;
+  }
+  if (input === "closed") {
+    // Choice and timed windows signal completion after their own closing animation.
+    if (s.message === null || s.closing) throw Error("No pending message");
+    s.message = null;
   }
   if (input === "dismiss") {
     if (s.message === null) throw Error("No open message");
@@ -622,7 +640,10 @@ export function leaveEvent(hero: Hero, state: EventState) {
   const leader = Object.values(state.actors).find((actor) => actor.npc === null && actor.object === 0);
   if (!leader || !hero.position) throw Error("Missing leader");
   const nearest = Object.values(state.actors).find((actor) => actor.npc === hero.nearestNpcId);
-  if (nearest) hero.setNearestNpcXZ(required(nearest.position[0]), required(nearest.position[2]));
+  if (nearest) {
+    hero.setNearestNpcXZ(required(nearest.position[0]), required(nearest.position[2]));
+    if (nearest.npc === state.fieldNpc?.id) hero.setNearestNpcHeight(required(nearest.position[1]));
+  }
   hero.setPosition({
     ...hero.position,
     x: required(leader.position[0]),

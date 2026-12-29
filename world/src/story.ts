@@ -70,14 +70,15 @@ export type Action =
   | { type: "battleResult"; result: BattleResult }
   | { type: "arrive"; map: number; position?: NonNullable<Hero["position"]> }
   | { type: "reload" };
-export type Scene =
+export type Scene = (
   | Service
   | { type: "battle"; script: number }
   | Travel
   | { type: "field" }
   | { type: "dialogue"; npc: number; key: number; quest: number | null; cursor: Cursor; answer?: Choice }
   | { type: "item" }
-  | { type: "event"; id: number };
+  | { type: "event"; id: number }
+) & { offerIds?: number[] };
 export type Effect =
   | Service
   | { type: "sceneTask"; task: number; mode: number }
@@ -154,7 +155,10 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
   // FindTalkTargetNPC supplies the key of the area the player is standing
   // in. Both the trigger conditions and the fallback line receive it.
   const talkKey = action.type === "talk" ? (data.field?.message ?? 0) : 0;
-  const quests = offers(data.quests, hero);
+  // 02094d88 builds the area list on entry. Completing a prerequisite
+  // does not add its follow-up to the current visit (02095924).
+  let offerIds = action.type === "reload" || action.type === "arrive" ? undefined : scene.offerIds;
+  const quests = offers(data.quests, hero, offerIds);
   const context: FieldContext = {
     ...data.field,
     npc,
@@ -343,6 +347,7 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
           if (hero.questStage(v) === 2) service("cancelQuest", v);
           break;
         case 127: {
+          offerIds ??= quests.map((q) => required(q[0]));
           let i = 0;
           while (i < count && (active.getUint16(i * 16, true) & 511) !== v) i++;
           if (hero.flags.has(0x1138)) hero.storyCounters[5] = required(hero.storyCounters[5]) + 1;
@@ -855,5 +860,5 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
       trigger(11);
       break;
   }
-  return { scene: next as Scene, effects, trace };
+  return { scene: offerIds ? { ...(next as Scene), offerIds } : (next as Scene), effects, trace };
 }
