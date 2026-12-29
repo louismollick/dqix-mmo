@@ -129,7 +129,22 @@ type Reward =
   | ReturnType<typeof credit>[number]
   | ReturnType<typeof setMonster>;
 
-type Spending = {
+// The result message records the defeated level on every console, before
+// the host can offer experience or the title script reads either record.
+export function recordGrotto(hero: Hero, kind: "regular" | "legacy", level: number) {
+  const records = new DataView(hero.records.buffer, hero.records.byteOffset + 60);
+  const word = records.getUint32(12, true),
+    shift = kind === "regular" ? 0 : 7;
+  const highest = Math.max(level, (word >>> shift) & 127),
+    count = Math.min(9999, ((word >>> 14) & 16383) + 1);
+  records.setUint32(
+    12,
+    (word & ~((127 << shift) | (16383 << 14))) | (highest << shift) | (count << 14),
+    true,
+  );
+}
+
+export type Spending = {
   month: number;
   day: number;
   choices: readonly { seat: number; member: number; tree: number; points: number }[];
@@ -141,15 +156,16 @@ export function settle(
   b: Battle,
   heroes: readonly Hero[],
   run: QuestScript,
-  decision?: Spending | { offerExperience: boolean },
+  spending?: Spending,
+  grotto?: { level: number; offerExperience: boolean },
 ) {
   if (!b.result || wait(b).kind !== "result" || heroes.length !== b.party.wallets.length)
     throw Error("Not ready to settle");
   const victory = b.result.outcome === "victory" && !unwinnable(b),
     defeat = b.result.outcome === "defeat";
-  const spending = decision && "choices" in decision ? decision : undefined;
-  const offerExperience = decision && "offerExperience" in decision && decision.offerExperience;
-  if (offerExperience && (!victory || b.encounter.boss?.kind !== "legacy" || b.encounter.boss.level >= 99))
+  const boss = b.encounter.boss;
+  if (grotto && (!victory || !boss)) throw Error("No grotto victory");
+  if (grotto?.offerExperience && (boss?.kind !== "legacy" || boss.level >= 99))
     throw Error("Cannot offer experience");
   const treasure = victory
     ? loot(rules, b, b.encounter.seeds.field)
@@ -173,8 +189,9 @@ export function settle(
   const participants = heroes.map((source, seat) => {
     const hero = Hero.read(source.seal()),
       events: Reward[] = [];
-    function titles(script: DataView) {
-      const ids = selectAccolades(hero, rules.hero, spending, script, vm, { frames: [], globals: [] });
+    function titles(script: DataView, completedGrotto?: 1 | 2) {
+      const context = completedGrotto ? { ...spending, completedGrotto } : spending;
+      const ids = selectAccolades(hero, rules.hero, context, script, vm, { frames: [], globals: [] });
       events.push(...award(hero, rules.accolades, ids));
     }
     hero.gold = required(b.party.wallets[seat]);
@@ -213,6 +230,7 @@ export function settle(
       }
       increment(records, 8, 3, 1, 99999);
       increment(records, 0x7a, 2);
+      if (grotto && boss) recordGrotto(hero, boss.kind, grotto.level);
       for (const d of b.round.defeated) {
         const event = bestiary(hero, d, drops);
         if (event) events.push(event);
@@ -241,7 +259,7 @@ export function settle(
         member.setStat("mp", a.maxMp);
       }
       hero.held(partyIndex).set(a.held);
-      if (victory && !m.npc && !offerExperience)
+      if (victory && !m.npc && (seat || !grotto?.offerExperience))
         gains.push({ member: required(hero.order[partyIndex]), xp: required(awards[i]) });
     });
     // The result panel gives XP to all members before handling levels and
@@ -299,7 +317,7 @@ export function settle(
         treasure.publicRolls.push(event.seed);
       }
       events.push(...quest);
-      titles(rules.battleTitles);
+      titles(rules.battleTitles, grotto ? (boss?.kind === "regular" ? 1 : 2) : undefined);
     }
     // Give the field its destination without changing the saved church or reusing quick-save coordinates.
     const override = b.encounter.script !== null && b.encounter.defeatMap;
