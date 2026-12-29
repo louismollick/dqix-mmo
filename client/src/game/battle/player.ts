@@ -230,7 +230,6 @@ export class BattlePlayer {
         if (s.actors.some((a) => a.slot < 4 && (a.last?.status ?? a.status ?? 0) & 2)) {
           s.poison = { tick: tick + 8, seed: s.seed, ...(s.orbit && { opening: s.orbit }) };
         }
-        delete s.previous;
         s.lineup = fact;
         break;
       }
@@ -253,8 +252,11 @@ export class BattlePlayer {
         }
         delete s.release;
         delete s.orders;
-        if (s.lineup) s.staging = s.lineup;
-        else {
+        if (s.lineup) {
+          // The last shot needs its predecessor through the lineup's first tick.
+          delete s.previous;
+          s.staging = s.lineup;
+        } else {
           // The previous shot is still visible on the action boundary. Its
           // actor can also finish a blend while the next camera turns.
           s.previous = {

@@ -729,7 +729,13 @@ export class BattleScene {
       )
         continue;
       const runWeight = walking?.runWeight;
-      const weight = runWeight ?? walking?.standWeight ?? entrance?.standWeight ?? current?.standWeight;
+      const spellPose: ReturnType<typeof strikePose> = spell?.pose;
+      const weight =
+        runWeight ??
+        walking?.standWeight ??
+        entrance?.standWeight ??
+        current?.standWeight ??
+        spellPose?.standWeight;
       if (weight !== undefined && (weight > 0 || runWeight === 0)) {
         const stand = kit.clips.get(runWeight === undefined ? "stand" : "run");
         if (!stand) throw Error("Missing party stance");
