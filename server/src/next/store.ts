@@ -5,6 +5,7 @@ import type { Fight, Skip } from "@dqix/world/fights";
 import { Hero } from "@dqix/world/hero";
 import { canvass, guestNumber, guests, inInn } from "@dqix/world/inn";
 import type { Items } from "@dqix/world/items";
+import type { startGame } from "@dqix/world/opening";
 import { releaseVisit } from "@dqix/world/party";
 import { alone, type Choice, join, leave, type Room, type Seat, step, VisitRefusal } from "@dqix/world/room";
 import { importCard } from "@dqix/world/save";
@@ -211,6 +212,30 @@ export class Rooms {
       .query<Header, [string]>("SELECT r.* FROM rooms r JOIN room_seats ON room=revision WHERE hero=?")
       .get(hero);
     return header && this.#read(header, header.trail ? JSON.parse(header.trail) : []);
+  }
+
+  // Character confirmation owns the outer receipt transaction. A savepoint
+  // lets a rejected start roll back both the card and the held opening.
+  start(hero: string, { card, trip, hero: created }: ReturnType<typeof startGame>) {
+    return this.db
+      .transaction(() => {
+        if (
+          !storable(card, null) ||
+          !validRosters(card) ||
+          trip.scene.type !== "event" ||
+          trip.place.id !== created.map ||
+          !Bun.deepEquals(importCard(card).hero.seal(), created.seal())
+        )
+          throw Error("Invalid opening");
+        const { changes } = this.db
+          .query(
+            "UPDATE heroes SET save=? WHERE id=? AND save IS NULL AND backup IS NULL AND deleted IS NULL",
+          )
+          .run(card, hero);
+        if (!changes) throw Error("Expected an empty Hero slot");
+        return this.#new(alone(hero, created.seal(), trip));
+      })
+      .immediate();
   }
 
   open(hero: string) {
