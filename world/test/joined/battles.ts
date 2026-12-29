@@ -209,7 +209,10 @@ export function battlePlayer(rom: Rom, lib: Rules, p: ReturnType<typeof probe>) 
     const turns = [],
       actions = [];
     for (const [i, commands] of run.commands.entries()) {
-      for (const command of commands) fight = copy(choose(fight, multi ? command.member : 0, command));
+      for (const command of commands) {
+        const owner = required(fight.party.members.find((m) => m.id === command.member)).seat;
+        fight = copy(choose(fight, owner, command));
+      }
       fight = copy(resolve(lib, fight, p.attach));
       turns.push(p.draws.slice());
       const events = [];
