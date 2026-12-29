@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import type { Receipt, RoomRequest } from "@dqix/wire/room";
 import { type Field, ready } from "@dqix/world/fields";
 import type { Fight, Skip } from "@dqix/world/fights";
-import { Hero } from "@dqix/world/hero";
+import { Hero, slotSize } from "@dqix/world/hero";
 import { canvass, guestNumber, guests, inInn } from "@dqix/world/inn";
 import type { Items } from "@dqix/world/items";
 import type { startGame } from "@dqix/world/opening";
@@ -22,10 +22,11 @@ type Header = {
   version: number;
   cursor: number;
   fight: string | null;
-  trail: string | null;
+  trail: string | Uint8Array | null;
 };
 type Stride = number | [tick: number, walks: Extract<Choice, { kind: "walk" }>[]];
 type Row = { hero: string; slot: Uint8Array; place: string };
+type StoredRow = Omit<Row, "place"> & { place: string | Uint8Array };
 type Card = { save: Uint8Array | null; backup: Uint8Array | null };
 
 export function deadline(room: Room) {
@@ -36,7 +37,42 @@ function place({ hero: _hero, slot: _slot, ...state }: Seat) {
   return JSON.stringify(state);
 }
 
-function restore({ hero, slot, place }: Row, index: number): Seat {
+function unpack(value: string | Uint8Array) {
+  return typeof value === "string" ? value : Buffer.from(Bun.zstdDecompressSync(value)).toString();
+}
+function pack(value: string) {
+  return Bun.zstdCompressSync(Buffer.from(value), { level: 1 });
+}
+
+// Consecutive frame intervals repeat far more often than wall-clock timestamps.
+function strides(data: Header["trail"]): Stride[] {
+  if (!data) return [];
+  const steps: Stride[] = JSON.parse(unpack(data));
+  if (typeof data !== "string") {
+    let tick = 0;
+    for (const [i, step] of steps.entries()) {
+      if (typeof step === "number") steps[i] = tick += step;
+      else step[0] = tick += step[0];
+    }
+  }
+  return steps;
+}
+
+function packStrides(steps: Stride[]) {
+  let previous = 0;
+  for (const [i, step] of steps.entries()) {
+    const tick = typeof step === "number" ? step : step[0];
+    if (typeof step === "number") steps[i] = tick - previous;
+    else step[0] = tick - previous;
+    previous = tick;
+  }
+  return pack(JSON.stringify(steps));
+}
+
+function restore(row: StoredRow, index: number): Seat {
+  const { hero } = row;
+  const slot = row.slot.length === slotSize ? row.slot : Bun.zstdDecompressSync(row.slot);
+  const place = unpack(row.place);
   const state: Omit<Seat, "hero" | "slot"> = JSON.parse(place);
   const { map, x, home, walk, trip } = state;
   if (
@@ -154,7 +190,10 @@ export class Rooms {
 
   #checkpoint(room: Room) {
     const save = this.db.query("UPDATE room_seats SET slot=?,place=? WHERE hero=?");
-    for (const seat of room.seats) save.run(seat.slot, place(seat), seat.hero);
+    for (const seat of room.seats) {
+      const slot = Bun.zstdCompressSync(seat.slot, { level: 1 });
+      save.run(slot.length < slotSize ? slot : seat.slot, pack(place(seat)), seat.hero);
+    }
   }
 
   #read(header: Header, strides: Stride[], hot = false): SavedRoom | undefined {
@@ -170,7 +209,7 @@ export class Rooms {
         })),
       };
     const rows = this.db
-      .query<Row, [string]>("SELECT hero,slot,place FROM room_seats WHERE room=? ORDER BY seat")
+      .query<StoredRow, [string]>("SELECT hero,slot,place FROM room_seats WHERE room=? ORDER BY seat")
       .all(header.revision);
     try {
       if (
@@ -211,7 +250,7 @@ export class Rooms {
     const header = this.db
       .query<Header, [string]>("SELECT r.* FROM rooms r JOIN room_seats ON room=revision WHERE hero=?")
       .get(hero);
-    return header && this.#read(header, header.trail ? JSON.parse(header.trail) : []);
+    return header && this.#read(header, strides(header.trail));
   }
 
   // Character confirmation owns the outer receipt transaction. A savepoint
@@ -320,7 +359,7 @@ export class Rooms {
     });
   }
 
-  leave(hero: string) {
+  leave(hero: string, connected?: ReadonlySet<string>) {
     return this.write(() => {
       const before = this.#find(hero);
       if (!before) throw Error("No Visit");
@@ -328,7 +367,13 @@ export class Rooms {
       // Like the original, a host can dismiss a guest reading a settled
       // menu. Committed item changes already belong to the guest.
       const hostEnds = before.seats[0]?.hero === hero;
-      if (!before.seats.every((s) => ready(s) || (hostEnds && s.home && s.menu))) {
+      // Outside combat the guest can restore their home snapshot without
+      // answering another player's prompt. Never discard an unsettled fight.
+      const absent = connected && before.seats.some((s) => !connected.has(s.hero));
+      if (
+        (before.fight || !absent) &&
+        !before.seats.every((s) => ready(s) || (hostEnds && s.home && s.menu))
+      ) {
         const seat = before.seats.find((s) => s.hero === hero);
         if (!seat) throw Error("Missing seat");
         seat.departing = true;
@@ -372,20 +417,51 @@ export class Rooms {
     this.db.query("UPDATE heroes SET backup=?,save=?,updated=? WHERE id=?").run(previous, save, tick, hero);
   }
 
+  // Each room gets its own SQLite savepoint. Publish only once the outer
+  // transaction has committed, including on ticks when a room fails.
+  frame(fields: ReadonlyMap<string, Decision[]>, tick: number) {
+    try {
+      return this.write(() =>
+        Array.from(fields, ([revision, walks]) => {
+          try {
+            return this.db.transaction(() => {
+              const accepted = walks.length ? [this.#commit(revision, walks, tick, true)] : [];
+              return [...accepted, this.#commit(revision, [], tick, true)];
+            })();
+          } catch (error) {
+            this.#hot.delete(revision);
+            console.error("Room frame failed", error);
+            return [undefined];
+          }
+        }),
+      );
+    } catch (error) {
+      this.#hot.clear();
+      throw error;
+    }
+  }
+
   // A decision may include one choice from each Hero. Re-read inside the write lock,
   // so a delayed timer or an old connection can never replace a newer room.
   commit(revision: string, decisions: readonly Decision[], tick: number) {
-    const change = this.write(() => {
-      const header = this.db.query<Header, [string]>("SELECT * FROM rooms WHERE revision=?").get(revision);
+    return this.#commit(revision, decisions, tick, false);
+  }
+
+  #commit(revision: string, decisions: readonly Decision[], tick: number, nested: boolean) {
+    const apply = () => {
+      const header = this.db
+        .query<Header & { rowid: number }, [string]>("SELECT rowid,* FROM rooms WHERE revision=?")
+        .get(revision);
       if (!header) return;
-      const trail: Stride[] = header.trail ? JSON.parse(header.trail) : [];
+      const trail: Stride[] = strides(header.trail);
       const before = this.#read(header, trail, true);
       if (!before) return;
       const fresh = new Map<string, Receipt>(),
         replies = new Map<string, Receipt>(),
         actions: Choice[] = [];
       for (const { hero, request } of decisions) {
-        if (!before.seats.some((s) => s.hero === hero) || replies.has(hero)) throw Error("Invalid seat");
+        const seat = before.seats.find((s) => s.hero === hero);
+        if (!seat || replies.has(hero)) throw Error("Invalid seat");
         const old = this.receipt(hero, request.id);
         if (old) {
           replies.set(hero, old);
@@ -394,7 +470,13 @@ export class Rooms {
         const reply: Receipt = { type: "receipt", id: request.id, revision, cursor: before.cursor };
         replies.set(hero, reply);
         fresh.set(hero, reply);
-        if (request.revision !== revision) reply.reason = "stale";
+        if (
+          request.revision !== revision ||
+          (seat.trip &&
+            (request.type === "field" || request.type === "menu" || request.type === "dismissGuest") &&
+            request.choice !== (seat.choice ?? 0))
+        )
+          reply.reason = "stale";
         else if (
           request.type === "field" &&
           (request.action.kind === "save" || request.action.kind === "confirmMix")
@@ -454,13 +536,14 @@ export class Rooms {
           room.seats[0]?.trip &&
           !room.fight &&
           events.every((e) => (e.kind === "moved" && !e.changed) || e.kind === "walking") &&
-          trail.length < 48 &&
-          (walks.length || room.seats[0].frames)
+          trail.length < 180 &&
+          // Spread four-second checkpoints across rooms even after a common restart.
+          (walks.length || (room.seats[0].trip.tick + 60 + 17 * (header.rowid - 1)) % 120)
         ) {
           trail.push(walks.length ? [tick, walks] : tick);
           this.db
             .query("UPDATE rooms SET cursor=?,trail=? WHERE revision=?")
-            .run(cursor, JSON.stringify(trail), revision);
+            .run(cursor, packStrides(trail), revision);
           return { room: { ...room, revision, cursor }, events, replies, walking: true };
         }
         this.db
@@ -471,7 +554,16 @@ export class Rooms {
             room.fight ? JSON.stringify(room.fight) : null,
             revision,
           );
-        const checkpoint = trail.length || actions.some((a) => a.kind === "field" || a.kind === "menu");
+        const checkpoint =
+          trail.length ||
+          (room.seats[0]?.trip &&
+            events.some(
+              (e) =>
+                e.kind === "answered" ||
+                e.kind === "dismissed" ||
+                e.kind === "purchase" ||
+                (e.kind === "moved" && e.changed),
+            ));
         if (checkpoint) this.#checkpoint(room);
         for (const [i, s] of room.seats.entries()) {
           const old = before.seats[i];
@@ -487,7 +579,8 @@ export class Rooms {
         }
       }
       return { room: { ...room, revision, cursor }, events, replies };
-    });
+    };
+    const change = nested ? apply() : this.write(apply);
 
     if (change?.walking) {
       if (this.#hot.size >= 256) this.#hot.delete(this.#hot.keys().next().value ?? "");

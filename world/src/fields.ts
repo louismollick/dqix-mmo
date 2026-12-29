@@ -266,7 +266,15 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
           }
           host.contactBy = s.hero;
         }
-        if (t.pending?.kind === "contact" || t.pending?.kind === "seaContact") host.contactBy = s.hero;
+        if (t.pending?.kind === "contact" || t.pending?.kind === "seaContact") {
+          // The guest rolls their own sea encounter. The shared field owns
+          // the pending group until battle settlement, just like land contact.
+          if (i) {
+            trip.pending = t.pending;
+            t.pending = null;
+          }
+          host.contactBy = s.hero;
+        }
         const task = t.pending?.kind;
         if (
           task === "talk" ||

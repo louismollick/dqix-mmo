@@ -91,6 +91,25 @@ function inventory(seat: Seat): Inventory {
 
 function parse(text: string | Buffer): RoomInput | undefined {
   if (typeof text !== "string") return;
+  if (text.length <= 2048) {
+    try {
+      const value: unknown = JSON.parse(text);
+      if (value && typeof value === "object" && "choice" in value) {
+        const { choice, ...rest } = value;
+        if (typeof choice !== "number" || !Number.isSafeInteger(choice) || choice < 0) return;
+        const request = parseBare(JSON.stringify(rest));
+        if (request?.type === "field" || request?.type === "menu" || request?.type === "dismissGuest")
+          return { ...request, choice };
+        return;
+      }
+    } catch {
+      return;
+    }
+  }
+  return parseBare(text);
+}
+
+function parseBare(text: string): RoomInput | undefined {
   const message = parseMessage(text);
   if (message?.type === "menu") return message;
   switch (message?.type) {
@@ -206,6 +225,9 @@ export class Sessions {
   #connections = new Map<string, Connection>();
   #social: Social;
   #timers = new Map<string, () => void>();
+  #fields = new Map<string, Decision[]>();
+  #cancelFrame: (() => void) | undefined;
+  #frame = 0;
   #accounts: Accounts;
   #friends: Friends;
   constructor(
@@ -220,6 +242,10 @@ export class Sessions {
   }
 
   #schedule(revision: string, due: number) {
+    if (this.#fields.delete(revision) && !this.#fields.size) {
+      this.#cancelFrame?.();
+      this.#cancelFrame = undefined;
+    }
     this.#timers.get(revision)?.();
     this.#timers.delete(revision);
     if (!Number.isFinite(due)) return;
@@ -242,11 +268,39 @@ export class Sessions {
       !seats.some((s) => this.#connections.has(s.hero))
     )
       return this.#schedule(revision, Infinity);
-    if (!this.#timers.has(revision))
-      this.#schedule(revision, this.time.now() + (host.trip.tick % 3 === 2 ? 34 : 33));
+    if (!this.#fields.has(revision)) this.#fields.set(revision, []);
+    if (!this.#cancelFrame)
+      this.#cancelFrame = this.time.at(this.time.now() + (this.#frame++ % 3 === 2 ? 34 : 33), () =>
+        this.#advance(),
+      );
+  }
+
+  #advance() {
+    this.#cancelFrame = undefined;
+    const fields = this.#fields;
+    this.#fields = new Map();
+    const revisions = [...fields.keys()];
+    if (revisions.length === 1 && revisions[0] && !fields.get(revisions[0])?.length)
+      return this.decide(revisions[0], []);
+    let changes: ReturnType<Rooms["frame"]> = [];
+    try {
+      changes = this.rooms.frame(fields, this.time.now());
+    } catch (error) {
+      console.error("Field commit failed", error);
+    }
+    for (const [i, revision] of revisions.entries()) {
+      try {
+        for (const change of changes[i] ?? [undefined]) this.#deliver(revision, change);
+      } catch (error) {
+        console.error("Field delivery failed", error);
+      }
+    }
   }
 
   stop() {
+    this.#cancelFrame?.();
+    this.#cancelFrame = undefined;
+    this.#fields.clear();
     for (const cancel of this.#timers.values()) cancel();
     this.#timers.clear();
     this.#social.stop();
@@ -286,6 +340,7 @@ export class Sessions {
       revision: room.revision,
       cursor: room.cursor,
       you: seat.hero,
+      ...(seat.trip && { choice: seat.choice ?? 0 }),
       inventory: inventory(seat),
       ...(field && { field }),
       ...(grotto && { grotto }),
@@ -330,7 +385,7 @@ export class Sessions {
     });
     previous?.peer.close(4002);
     this.#snapshot(room, seat);
-    if (room.fight) this.#offer(room);
+    if (room.seats.length > 1) this.#offer(room);
     this.#wake(room);
     this.#finishExits(room);
   }
@@ -338,13 +393,17 @@ export class Sessions {
   disconnect(peer: Peer) {
     const c = this.#connections.get(peer.hero);
     if (c?.peer !== peer) return;
+    this.flush(c.revision);
     this.#connections.delete(peer.hero);
     if (![...this.#connections.values()].some((other) => other.revision === c.revision))
       this.#schedule(c.revision, Infinity);
     this.#social.forget(c);
-    if (c.fighting) {
+    if (c.visit.length) {
       const room = this.rooms.open(peer.hero);
-      if (room) this.#offer(room);
+      if (room) {
+        this.#offer(room);
+        this.#finishExits(room);
+      }
     }
     if (c.online) this.#social.refresh();
   }
@@ -354,7 +413,10 @@ export class Sessions {
   #offer(room: SavedRoom) {
     const peers = room.seats.map((s) => this.#connections.get(s.hero));
     const pending = room.fight && canSkip(room.fight) ? waiting(room.fight) : [];
-    const offer = pending.length && pending.every((i) => !peers[i]) ? crypto.randomUUID() : null;
+    const blocked = room.fight
+      ? pending.length && pending.every((i) => !peers[i])
+      : room.seats.some((s, i) => !peers[i] && !ready(s));
+    const offer = blocked ? crypto.randomUUID() : null;
     for (const c of peers) if (c) c.turn = offer;
     this.#social.refresh();
   }
@@ -362,8 +424,15 @@ export class Sessions {
   resume(c: Connection, turn: string) {
     if (c.turn !== turn) return false;
     const room = this.rooms.open(c.peer.hero);
-    if (!room?.fight || room.revision !== c.revision) return false;
+    if (!room || room.revision !== c.revision) return false;
     const absent = room.seats.filter((s) => !this.#connections.has(s.hero)).map((s) => s.hero);
+    if (!room.fight) {
+      const missing = room.seats.find((s) => absent.includes(s.hero) && !ready(s));
+      if (!missing) return false;
+      // Only a host can dismiss another seat. A guest returns home
+      // without advancing the absent host's chapter or counter choice.
+      return this.leave(room.seats[0]?.hero === c.peer.hero ? missing.hero : c.peer.hero);
+    }
     if (!waiting(room.fight).every((i) => !this.#connections.has(room.seats[i]?.hero ?? ""))) return false;
     this.decide(room.revision, [
       {
@@ -392,7 +461,7 @@ export class Sessions {
   }
 
   leave(guest: string) {
-    const groups = this.rooms.leave(guest);
+    const groups = this.rooms.leave(guest, new Set(this.#connections.keys()));
     if (!groups.length) return false;
     for (const room of groups) this.changed(room);
     this.#social.refresh();
@@ -401,11 +470,13 @@ export class Sessions {
 
   changed(room: SavedRoom) {
     for (const seat of room.seats) this.#snapshot(room, seat);
+    this.#offer(room);
     this.#wake(room);
   }
 
   #finishExits(room: SavedRoom) {
-    if (!room.seats.every(ready)) return;
+    if (room.fight || (room.seats.every((s) => this.#connections.has(s.hero)) && !room.seats.every(ready)))
+      return;
     for (const seat of room.seats) if (seat.departing && this.leave(seat.hero) && !seat.home) break;
   }
 
@@ -425,6 +496,12 @@ export class Sessions {
     if (!owner) return;
     const request = parse(text);
     if (!request) return peer.close(1008);
+    const walks = this.#fields.get(c.revision);
+    if (walks && request.type === "walk" && !walks.some((d) => d.hero === hero)) {
+      walks.push({ hero, request });
+      return;
+    }
+    this.flush(c.revision);
     if (!("revision" in request)) {
       try {
         this.#social.receive(c, owner, request);
@@ -438,6 +515,12 @@ export class Sessions {
     this.decide(c.revision, [{ hero, request }]);
   }
 
+  // Preserve order if a second request or a disconnect beats the next tick.
+  flush(revision: string) {
+    const walks = this.#fields.get(revision);
+    if (walks?.length) this.decide(revision, walks.splice(0));
+  }
+
   decide(revision: string, actions: readonly Decision[]) {
     let change: ReturnType<Rooms["commit"]>;
     try {
@@ -445,6 +528,10 @@ export class Sessions {
     } catch (error) {
       console.error("Room commit failed", error);
     }
+    this.#deliver(revision, change);
+  }
+
+  #deliver(revision: string, change: ReturnType<Rooms["commit"]>) {
     if (!change) {
       this.#schedule(revision, Infinity);
       for (const c of this.#connections.values()) {
@@ -460,7 +547,13 @@ export class Sessions {
     if (events.some((event) => event.kind === "dismissed")) this.#social.scheduleInn();
     if (
       events.length &&
-      (room.fight || events.some((e) => e.kind === "answered" || (e.kind === "moved" && e.changed)))
+      (room.fight ||
+        events.some(
+          (e) =>
+            e.kind === "answered" ||
+            (e.kind === "moved" && e.changed) ||
+            (room.seats[0]?.trip && (e.kind === "purchase" || e.kind === "dismissed")),
+        ))
     ) {
       for (const seat of room.seats) {
         this.#snapshot(room, seat);

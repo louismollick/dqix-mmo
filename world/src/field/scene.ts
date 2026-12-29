@@ -364,6 +364,10 @@ export function sceneStep(
     const c = pending.kind === "container" ? trip.loot[pending.index] : undefined;
     if (c?.kind === "chest" || c?.kind === "blue") {
       if (pending.kind !== "container") throw Error("Missing chest index");
+      if (c.kind === "chest" && field.party === "guest") {
+        trip.pending = null;
+        return { scene, effects: [], trace: [], events: [] };
+      }
       // Interrupting an active animation blend skips the new one.
       // Otherwise the lid waits another seven updates for the turn.
       const blend = leader.moving ? !trip.blend : !!trip.blend;

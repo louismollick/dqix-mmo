@@ -121,6 +121,7 @@ export function waiting(f: Fight) {
 export function canSkip(f: Fight) {
   const b = f.battle;
   return (
+    f.phase === "joint" ||
     f.phase === "rewards" ||
     f.phase === "recap" ||
     (f.phase === "command" &&
@@ -427,7 +428,7 @@ export function decideFight(
   }
   if (b.party.wallets.length === 1 && votes[0]?.flee) f.battle = flee(rules, b);
   else {
-    if (r.type === "skip")
+    if (r.type === "skip" && f.phase === "command")
       b = suspend(
         b,
         room.seats.flatMap((s, i) => (r.absent.includes(s.hero) ? [i] : [])),

@@ -113,7 +113,11 @@ export class RoomClient {
 
   act(request: RoomRequest) {
     if (this.pending || request.revision !== this.view?.revision) throw Error("No current choice");
-    this.pending = request;
+    this.pending =
+      this.view.choice !== undefined &&
+      (request.type === "field" || request.type === "menu" || request.type === "dismissGuest")
+        ? { choice: this.view.choice, ...request }
+        : request;
     this.retry();
   }
 
