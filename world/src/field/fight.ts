@@ -5,6 +5,21 @@ import type { Hero } from "../hero.ts";
 import { battleGroup, contact, encounterGroups } from "./encounters.ts";
 import type { Places, Trip } from "./trip.ts";
 
+export function groundContact(
+  hero: Hero,
+  data: Places,
+  map: number,
+  zone: number,
+  lead: number,
+  origin: number,
+  bias: 0 | 1 | 2,
+) {
+  const groups = encounterGroups(data.encounters, map, hero.story);
+  const mask = data.list.masks.get(zone) ?? 0;
+  const group = battleGroup(groups, period(hero, data.cycle) === "night", mask)?.id ?? origin;
+  return contact(data.encounters, groups, lead, group, origin, bias);
+}
+
 // The returned formation belongs to battle. Keep the occupied slot until
 // settlement, so restoring in either phase cannot reroll the same contact.
 export function formation(hero: Hero, data: Places, trip: Trip, rules: Rules, cycles: bigint) {
@@ -13,10 +28,7 @@ export function formation(hero: Hero, data: Places, trip: Trip, rules: Rules, cy
   const monster = trip.monsters.find((m) => m.slot === slot);
   if (!monster) throw Error("Missing monster");
   const { group: origin, monster: lead } = monster;
-  const groups = encounterGroups(data.encounters, trip.place.id, hero.story);
-  const mask = data.list.masks.get(zone) ?? 0;
-  const group = battleGroup(groups, period(hero, data.cycle) === "night", mask)?.id ?? origin;
-  const hit = contact(data.encounters, groups, lead, group, origin, bias);
+  const hit = groundContact(hero, data, trip.place.id, zone, lead, origin, bias);
   const battle = encounter(rules, rules.party([hero]), hit, {
     public: ((BigInt(trip.field.hi) << 32n) | BigInt(trip.field.lo)).toString(16),
     field: trip.spawning.random.seed,

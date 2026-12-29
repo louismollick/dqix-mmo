@@ -85,17 +85,20 @@ def project(name):
     assert all(r[5].startswith("AimBattleCameraAtParty_") for r in final)
     turns = commands["commands"]
     assert len(turns) == len(audit["battles"])
+    contact = audit["contacts"][0].copy()
+    group = contact.pop("group")
+    del contact["time"]
     inputs = dict(
         name=name, seats=seats, buttons=controls if name == "guest" else controls[first:end:2],
         prior=before["gather"] + time["gather"][:skip],
         time={k: time[k][skip:] for k in ("day", "gather")},
-        seeds=dict(**audit["initial"], cycles=cycles), contact=audit["contacts"][0],
+        seeds=dict(**audit["initial"], cycles=cycles), contact=contact,
         commands=turns, choices=commands.get("allocations", []), ambient=ambient,
         lineup=len(lineup), final=len(final),
         camera=[sum(r[4] == i+1 for r in camera) for i in range(len(turns))],
     )
     expected = dict(
-        cards=cards, field=[r[2] for r in field], formation=audit["encounters"][0],
+        group=group, cards=cards, field=[r[2] for r in field], formation=audit["encounters"][0],
         picker=[[r[2],r[5]] for r in rolls if r[3]=="pick" or r[5].startswith(("RollSurpriseSide","RollScriptedBattleId"))],
         setup=[[r[2],r[5]] for r in rolls if r[5].startswith("InitEnemyCombatStats_")],
         lineup=[r[2] for r in lineup], camera=[r[2] for r in camera], final=[r[2] for r in final],
