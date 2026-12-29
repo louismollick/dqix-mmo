@@ -643,6 +643,7 @@ else {
           drops++;
         }
         p.send(packet);
+        t.sessions.flush(revision);
         const receipt = required(t.rooms.receipt(p.id, id));
         expect(receipt.reason).toBeUndefined();
         const saved = host.open();
@@ -652,6 +653,7 @@ else {
           drops++;
         }
         p.send(packet);
+        t.sessions.flush(revision);
         expect(t.rooms.receipt(p.id, id)).toEqual(receipt);
         expect(Bun.deepEquals(host.open(), saved)).toBeTrue();
       }

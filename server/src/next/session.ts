@@ -206,7 +206,7 @@ export class Sessions {
   #connections = new Map<string, Connection>();
   #social: Social;
   #timers = new Map<string, () => void>();
-  #fields = new Set<string>();
+  #fields = new Map<string, Decision[]>();
   #cancelFrame: (() => void) | undefined;
   #frame = 0;
   #accounts: Accounts;
@@ -249,7 +249,7 @@ export class Sessions {
       !seats.some((s) => this.#connections.has(s.hero))
     )
       return this.#schedule(revision, Infinity);
-    this.#fields.add(revision);
+    if (!this.#fields.has(revision)) this.#fields.set(revision, []);
     if (!this.#cancelFrame)
       this.#cancelFrame = this.time.at(this.time.now() + (this.#frame++ % 3 === 2 ? 34 : 33), () =>
         this.#advance(),
@@ -258,18 +258,20 @@ export class Sessions {
 
   #advance() {
     this.#cancelFrame = undefined;
-    const revisions = [...this.#fields];
-    this.#fields.clear();
-    if (revisions.length === 1 && revisions[0]) return this.decide(revisions[0], []);
+    const fields = this.#fields;
+    this.#fields = new Map();
+    const revisions = [...fields.keys()];
+    if (revisions.length === 1 && revisions[0] && !fields.get(revisions[0])?.length)
+      return this.decide(revisions[0], []);
     let changes: ReturnType<Rooms["frame"]> = [];
     try {
-      changes = this.rooms.frame(revisions, this.time.now());
+      changes = this.rooms.frame(fields, this.time.now());
     } catch (error) {
       console.error("Field commit failed", error);
     }
     for (const [i, revision] of revisions.entries()) {
       try {
-        this.#deliver(revision, changes[i]);
+        for (const change of changes[i] ?? [undefined]) this.#deliver(revision, change);
       } catch (error) {
         console.error("Field delivery failed", error);
       }
@@ -371,6 +373,7 @@ export class Sessions {
   disconnect(peer: Peer) {
     const c = this.#connections.get(peer.hero);
     if (c?.peer !== peer) return;
+    this.flush(c.revision);
     this.#connections.delete(peer.hero);
     if (![...this.#connections.values()].some((other) => other.revision === c.revision))
       this.#schedule(c.revision, Infinity);
@@ -458,6 +461,12 @@ export class Sessions {
     if (!owner) return;
     const request = parse(text);
     if (!request) return peer.close(1008);
+    const walks = this.#fields.get(c.revision);
+    if (walks && request.type === "walk" && !walks.some((d) => d.hero === hero)) {
+      walks.push({ hero, request });
+      return;
+    }
+    this.flush(c.revision);
     if (!("revision" in request)) {
       try {
         this.#social.receive(c, owner, request);
@@ -469,6 +478,12 @@ export class Sessions {
       return;
     }
     this.decide(c.revision, [{ hero, request }]);
+  }
+
+  // Preserve order if a second request or a disconnect beats the next tick.
+  flush(revision: string) {
+    const walks = this.#fields.get(revision);
+    if (walks?.length) this.decide(revision, walks.splice(0));
   }
 
   decide(revision: string, actions: readonly Decision[]) {

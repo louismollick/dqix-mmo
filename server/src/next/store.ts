@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import type { Receipt, RoomRequest } from "@dqix/wire/room";
 import { type Field, ready } from "@dqix/world/fields";
 import type { Fight, Skip } from "@dqix/world/fights";
-import { Hero } from "@dqix/world/hero";
+import { Hero, slotSize } from "@dqix/world/hero";
 import { canvass, guestNumber, guests, inInn } from "@dqix/world/inn";
 import type { Items } from "@dqix/world/items";
 import type { startGame } from "@dqix/world/opening";
@@ -22,10 +22,11 @@ type Header = {
   version: number;
   cursor: number;
   fight: string | null;
-  trail: string | null;
+  trail: string | Uint8Array | null;
 };
 type Stride = number | [tick: number, walks: Extract<Choice, { kind: "walk" }>[]];
 type Row = { hero: string; slot: Uint8Array; place: string };
+type StoredRow = Omit<Row, "place"> & { place: string | Uint8Array };
 type Card = { save: Uint8Array | null; backup: Uint8Array | null };
 
 export function deadline(room: Room) {
@@ -36,7 +37,42 @@ function place({ hero: _hero, slot: _slot, ...state }: Seat) {
   return JSON.stringify(state);
 }
 
-function restore({ hero, slot, place }: Row, index: number): Seat {
+function unpack(value: string | Uint8Array) {
+  return typeof value === "string" ? value : Buffer.from(Bun.zstdDecompressSync(value)).toString();
+}
+function pack(value: string) {
+  return Bun.zstdCompressSync(Buffer.from(value), { level: 1 });
+}
+
+// Consecutive frame intervals repeat far more often than wall-clock timestamps.
+function strides(data: Header["trail"]): Stride[] {
+  if (!data) return [];
+  const steps: Stride[] = JSON.parse(unpack(data));
+  if (typeof data !== "string") {
+    let tick = 0;
+    for (const [i, step] of steps.entries()) {
+      if (typeof step === "number") steps[i] = tick += step;
+      else step[0] = tick += step[0];
+    }
+  }
+  return steps;
+}
+
+function packStrides(steps: Stride[]) {
+  let previous = 0;
+  for (const [i, step] of steps.entries()) {
+    const tick = typeof step === "number" ? step : step[0];
+    if (typeof step === "number") steps[i] = tick - previous;
+    else step[0] = tick - previous;
+    previous = tick;
+  }
+  return pack(JSON.stringify(steps));
+}
+
+function restore(row: StoredRow, index: number): Seat {
+  const { hero } = row;
+  const slot = row.slot.length === slotSize ? row.slot : Bun.zstdDecompressSync(row.slot);
+  const place = unpack(row.place);
   const state: Omit<Seat, "hero" | "slot"> = JSON.parse(place);
   const { map, x, home, walk, trip } = state;
   if (
@@ -154,7 +190,10 @@ export class Rooms {
 
   #checkpoint(room: Room) {
     const save = this.db.query("UPDATE room_seats SET slot=?,place=? WHERE hero=?");
-    for (const seat of room.seats) save.run(seat.slot, place(seat), seat.hero);
+    for (const seat of room.seats) {
+      const slot = Bun.zstdCompressSync(seat.slot, { level: 1 });
+      save.run(slot.length < slotSize ? slot : seat.slot, pack(place(seat)), seat.hero);
+    }
   }
 
   #read(header: Header, strides: Stride[], hot = false): SavedRoom | undefined {
@@ -170,7 +209,7 @@ export class Rooms {
         })),
       };
     const rows = this.db
-      .query<Row, [string]>("SELECT hero,slot,place FROM room_seats WHERE room=? ORDER BY seat")
+      .query<StoredRow, [string]>("SELECT hero,slot,place FROM room_seats WHERE room=? ORDER BY seat")
       .all(header.revision);
     try {
       if (
@@ -211,7 +250,7 @@ export class Rooms {
     const header = this.db
       .query<Header, [string]>("SELECT r.* FROM rooms r JOIN room_seats ON room=revision WHERE hero=?")
       .get(hero);
-    return header && this.#read(header, header.trail ? JSON.parse(header.trail) : []);
+    return header && this.#read(header, strides(header.trail));
   }
 
   // Character confirmation owns the outer receipt transaction. A savepoint
@@ -374,16 +413,19 @@ export class Rooms {
 
   // Each room gets its own SQLite savepoint. Publish only once the outer
   // transaction has committed, including on ticks when a room fails.
-  frame(revisions: readonly string[], tick: number) {
+  frame(fields: ReadonlyMap<string, Decision[]>, tick: number) {
     try {
       return this.write(() =>
-        revisions.map((revision) => {
+        Array.from(fields, ([revision, walks]) => {
           try {
-            return this.#commit(revision, [], tick, true);
+            return this.db.transaction(() => {
+              const accepted = walks.length ? [this.#commit(revision, walks, tick, true)] : [];
+              return [...accepted, this.#commit(revision, [], tick, true)];
+            })();
           } catch (error) {
             this.#hot.delete(revision);
             console.error("Room frame failed", error);
-            return undefined;
+            return [undefined];
           }
         }),
       );
@@ -401,9 +443,11 @@ export class Rooms {
 
   #commit(revision: string, decisions: readonly Decision[], tick: number, nested: boolean) {
     const apply = () => {
-      const header = this.db.query<Header, [string]>("SELECT * FROM rooms WHERE revision=?").get(revision);
+      const header = this.db
+        .query<Header & { rowid: number }, [string]>("SELECT rowid,* FROM rooms WHERE revision=?")
+        .get(revision);
       if (!header) return;
-      const trail: Stride[] = header.trail ? JSON.parse(header.trail) : [];
+      const trail: Stride[] = strides(header.trail);
       const before = this.#read(header, trail, true);
       if (!before) return;
       const fresh = new Map<string, Receipt>(),
@@ -479,13 +523,14 @@ export class Rooms {
           room.seats[0]?.trip &&
           !room.fight &&
           events.every((e) => (e.kind === "moved" && !e.changed) || e.kind === "walking") &&
-          trail.length < 48 &&
-          (walks.length || room.seats[0].frames)
+          trail.length < 180 &&
+          // Spread four-second checkpoints across rooms even after a common restart.
+          (walks.length || (room.seats[0].trip.tick + 60 + 17 * (header.rowid - 1)) % 120)
         ) {
           trail.push(walks.length ? [tick, walks] : tick);
           this.db
             .query("UPDATE rooms SET cursor=?,trail=? WHERE revision=?")
-            .run(cursor, JSON.stringify(trail), revision);
+            .run(cursor, packStrides(trail), revision);
           return { room: { ...room, revision, cursor }, events, replies, walking: true };
         }
         this.db
@@ -513,7 +558,7 @@ export class Rooms {
       }
       return { room: { ...room, revision, cursor }, events, replies };
     };
-    const change = nested ? this.db.transaction(apply)() : this.write(apply);
+    const change = nested ? apply() : this.write(apply);
 
     if (change?.walking) {
       if (this.#hot.size >= 256) this.#hot.delete(this.#hot.keys().next().value ?? "");
