@@ -79,3 +79,42 @@ test("held keys repeat once per step, stop at page changes and stay released thr
   expect(sent.length).toBe(6);
   expect(client.pending).toBeUndefined();
 });
+
+test("a refusal or blocking page stops held movement until a new press", () => {
+  const sent: RoomInput[] = [];
+  const client = new RoomClient("me", () => {});
+  const read = client.attach({
+    send: (text) => sent.push(JSON.parse(text)),
+    close() {
+      throw Error("unexpected close");
+    },
+  });
+  const revision = crypto.randomUUID();
+  const view = {
+    type: "snapshot",
+    revision,
+    you: "me",
+    inventory: { gold: 0, bag: [], held: [] },
+    seats: [{ hero: "me", map: 1, x: 0 }],
+  } as const;
+  read(JSON.stringify({ ...view, cursor: 0 }));
+  client.hold(1);
+  const step = sent[0];
+  if (step?.type !== "walk") throw Error("missing walk");
+  read(JSON.stringify({ type: "receipt", revision, id: step.id, reason: "choice", cursor: 0 }));
+  client.hold(1);
+  expect(sent.length).toBe(1);
+  client.release(1);
+  client.hold(1);
+  expect(sent.length).toBe(2);
+  read(JSON.stringify({ ...view, cursor: 1, prompt: { kind: "item" } }));
+  client.release(1);
+  client.hold(2);
+  read(JSON.stringify({ ...view, cursor: 2, menu: true }));
+  read(JSON.stringify({ ...view, cursor: 3 }));
+  client.hold(2);
+  expect(sent.length).toBe(2);
+  client.release(2);
+  client.hold(2);
+  expect(sent.length).toBe(3);
+});
