@@ -44,6 +44,7 @@ else {
     "quest-hunt-5": 6,
     "quest-hunt-6": 1,
     "quest-hunt-walk-2": 1,
+    "quest-hunt-repeat-1": 1,
   })) {
     const runs = join(staged, "..", name);
     const inputs: Route[] = JSON.parse(readFileSync(join(runs, "quests.inputs.json"), "utf8"));
@@ -115,6 +116,31 @@ else {
       seeded: 10,
       supplied: 44,
     });
+  });
+  test("repeat offers follow the same player's cold save", () => {
+    const repeated = new Set<number>();
+    for (const [i, route] of routes.entries()) {
+      const steps = required(observed[i]);
+      const accepted = steps.filter((s) =>
+        s.effects.some((e) => e.type === "accepted" && e.id === route.quest),
+      );
+      const completed = steps.filter((s) =>
+        s.effects.some((e) => e.type === "completed" && e.id === route.quest),
+      );
+      const reloads = route.steps.flatMap((s) => s.action).filter((a) => a.kind === "reload");
+      expect(accepted.length).toBe(reloads.length);
+      expect(completed.length).toBe(reloads.length);
+      // A separate recording can restart from the previous route's cold card.
+      if (
+        reloads.length > 1 ||
+        routes.some(
+          (previous, j) =>
+            i !== j && previous.quest === route.quest && observed[j]?.at(-1)?.card === route.start,
+        )
+      )
+        repeated.add(route.quest);
+    }
+    expect(repeated.size).toBe(14);
   });
   for (const [i, route] of routes.entries())
     test(`${route.name} from refusal to completion and cold reload`, () => {
