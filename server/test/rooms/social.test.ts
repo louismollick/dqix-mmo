@@ -348,6 +348,25 @@ function innPlayer(t: ReturnType<typeof setup>, n: number, visitors = 0) {
   return t.connect(credentials);
 }
 
+test("two waiting visitors fill two free places on successive inn ticks", () => {
+  const t = setup();
+  try {
+    const owner = innPlayer(t, 1, 28);
+    innPlayer(t, 30);
+    innPlayer(t, 31);
+    t.advance(1000);
+    expect(owner.client.view?.guests).toHaveLength(29);
+    expect(owner.client.view?.guests?.[0]).toBe(41);
+    t.advance(999);
+    expect(owner.client.view?.guests).toHaveLength(29);
+    t.advance(1);
+    expect(owner.client.view?.guests).toHaveLength(30);
+    expect(owner.client.view?.guests?.slice(0, 2)).toEqual([42, 41]);
+  } finally {
+    t.close();
+  }
+});
+
 test("a full inn restarts exchanges when a dismissal makes room for a waiting visitor", () => {
   const t = setup();
   try {
