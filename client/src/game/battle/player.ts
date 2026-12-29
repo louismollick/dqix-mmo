@@ -37,6 +37,7 @@ export type BattlePlayback = {
   chain?: { level: number; previous: number; tick: number; hide?: number };
   impact?: Fact<"hit" | "redirect">;
   popups: Fact<"popup">[];
+  results?: Fact<"results"> & { facing: number };
   awards: Fact<"award">[];
   end?: Fact<"end">;
 };
@@ -85,7 +86,7 @@ export class BattlePlayer {
     private readonly choose: (
       seed: number,
       count: number,
-      reason: "shuffle" | "orbit" | "party" | "view" | "side",
+      reason: "shuffle" | "orbit" | "party" | "view" | "side" | "results",
     ) => number = (seed, count) => Math.floor((seed / 2 ** 32) * count),
   ) {}
 
@@ -286,6 +287,13 @@ export class BattlePlayer {
         find(fact.id);
         s.actors = s.actors.filter((a) => a.id !== fact.id);
         break;
+      case "results": {
+        const living = s.actors.filter((a) => a.slot < 4 && a.hp > 0);
+        s.seed = advance(s.seed);
+        const facing = living.length ? living[this.choose(s.seed, living.length, "results")]?.id : undefined;
+        s.results = { ...fact, facing: facing ?? -1 };
+        break;
+      }
       case "award":
         s.awards.push(fact);
         break;

@@ -25,7 +25,14 @@ export type Combatant = {
 };
 
 /** Logical 9 x 9 formation. A reservation can precede a move to the current cell. */
-export type BattleCell = { id: number; cell: number; reserved?: number; destination?: number };
+export type BattleCell = {
+  id: number;
+  cell: number;
+  reserved?: number;
+  destination?: number;
+  path?: number[];
+  extension?: number;
+};
 
 export type BattleHit = {
   kind: "hit" | "redirect";
@@ -77,6 +84,8 @@ export type BattleEvent =
   | { kind: "orders"; choices: { member: number; target: number }[] }
   | { kind: "act"; action: number; item: number; actors: number[]; targets: number[]; chain?: number }
   | { kind: "roundEnd" }
+  /** The party regroups before any reward is announced. */
+  | { kind: "results"; cells: BattleCell[] }
   | { kind: "motion"; entry: number; cells?: BattleCell[] }
   | BattleHit
   | { kind: "popup"; target: number; value: number; style: number; index: number }

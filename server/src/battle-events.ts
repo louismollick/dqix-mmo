@@ -124,6 +124,7 @@ export class BattleEvents {
   #backRows: number | undefined;
   #line = false;
   #playing = false;
+  #results = false;
   #orders = new Map<number, number>();
   #occupants = new Map<number, number>();
   #next = 200;
@@ -132,6 +133,34 @@ export class BattleEvents {
     const capture: unknown = Reflect.get(c.game, "battle_events");
     if (typeof capture !== "function") throw Error("Missing battle observer");
     this.#capture = (active) => capture(active);
+  }
+
+  private cells() {
+    const { view, memory } = this.c;
+    const cells: BattleCell[] = [];
+    for (const [slot, id] of this.#occupants) {
+      const object = view.getUint32(state + 8 + slot * 4, true);
+      const grid = object && view.getUint32(object + 0x13c, true);
+      if (!grid) continue;
+      const cell = view.getUint8(grid + 0x1c);
+      const destination = view.getUint8(grid + 0x1d);
+      const reserved = view.getUint8(grid + 0x1e);
+      if (cell >= 81) continue;
+      const pathLength = view.getUint8(grid + 0x34);
+      const extension = view.getUint8(grid + 0x1f);
+      cells.push({
+        id,
+        cell,
+        ...(destination < 81 && { destination }),
+        ...(reserved < 81 && { reserved }),
+        ...(pathLength > 1 &&
+          pathLength <= 16 && {
+            path: Array.from(memory.subarray(grid + 0x24, grid + 0x24 + pathLength)),
+            ...(extension < 81 && { extension }),
+          }),
+      });
+    }
+    return cells;
   }
 
   begin() {
@@ -167,6 +196,7 @@ export class BattleEvents {
           this.#backRows = 0;
           this.#line = false;
           this.#playing = false;
+          this.#results = false;
           this.#orders.clear();
           this.#sequence = 0;
           this.#next = 200;
@@ -346,23 +376,7 @@ export class BattleEvents {
         case Row.Entry: {
           // PlaceCombatantOnCell may have advanced the current cell while the
           // actor still stands on the reserved one. Guests need both.
-          const cells: BattleCell[] = [];
-          for (const [slot, id] of this.#occupants) {
-            const object = view.getUint32(state + 8 + slot * 4, true);
-            const grid = object && view.getUint32(object + 0x13c, true);
-            if (!grid) continue;
-            const cell = view.getUint8(grid + 0x1c);
-            const destination = view.getUint8(grid + 0x1d);
-            const reserved = view.getUint8(grid + 0x1e);
-            if (cell < 81)
-              cells.push({
-                id,
-                cell,
-                ...(destination < 81 && { destination }),
-                ...(reserved < 81 && { reserved }),
-              });
-          }
-          publish({ kind: "motion", entry: a, cells });
+          publish({ kind: "motion", entry: a, cells: this.cells() });
           break;
         }
         default:
@@ -378,6 +392,12 @@ export class BattleEvents {
       if (this.#playing && word(0xea8) !== 8) {
         this.#playing = false;
         publish({ kind: "roundEnd" });
+      }
+      // Entering results moves everyone to their final cells and opens
+      // the experience panel. Its first award arrives on a later update.
+      if (!this.#results && word(0xea8) === 9 && word(0x5588)) {
+        this.#results = true;
+        publish({ kind: "results", cells: this.cells() });
       }
       const step = word(0xeac);
       if (this.#tempo !== undefined || (command && step !== 0)) {

@@ -362,3 +362,33 @@ test("partner orders replace the previous confirmed targets and clear on action"
   }
   expect(resumed.state).toEqual(player.state);
 });
+
+test("the results camera keeps its chosen living member across a save before rewards", () => {
+  const player = new BattlePlayer(undefined, (_, range, why) => {
+    if (why === "results") expect(range).toBe(1);
+    return 0;
+  });
+  player.accept({ ...start, tick: 0, seq: 0 });
+  player.accept({ ...hit, hp: 0, tick: 2, seq: 1 });
+  player.accept({
+    kind: "results",
+    cells: [
+      { id: 0, cell: 58 },
+      { id: 1, cell: 59 },
+    ],
+    tick: 4,
+    seq: 2,
+  });
+  const resumed = new BattlePlayer(JSON.parse(JSON.stringify(player.state)));
+  resumed.accept({ kind: "award", recipient: 1, reward: "xp", amount: 23, tick: 6, seq: 3 });
+  expect(resumed.state?.results).toEqual({
+    kind: "results",
+    facing: 1,
+    tick: 4,
+    seq: 2,
+    cells: [
+      { id: 0, cell: 58 },
+      { id: 1, cell: 59 },
+    ],
+  });
+});
