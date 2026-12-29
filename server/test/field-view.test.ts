@@ -219,6 +219,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE || !DQIX_PARTY_SAVES)(
         program.rom.file("data/pack_lv5/fd_s7.bin"),
       ),
     };
+    let joined = false;
     for (const name of ["base", "2", "f0", "t0"]) {
       const c = new Console(program, {
         bootTime: 1760000000,
@@ -236,6 +237,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE || !DQIX_PARTY_SAVES)(
         const state = readField(c, tick, 0);
         const buttons = tick < 5 ? 0 : tick < 26 ? BUTTONS.left : tick < 40 ? BUTTONS.up : 0;
         if (!state) throw Error(`Missing view for ${name} at ${tick}`);
+        const cold = !joined && tick > 0 ? readField(c, 0, 0) : undefined;
         const restored = tick === 14 ? c.copy() : undefined;
         advance(buttons);
         if (restored) {
@@ -257,6 +259,15 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE || !DQIX_PARTY_SAVES)(
           expect(() => applyField(packet, decoded)).toThrow();
         }
         const pic = scene.render(decoded, memory, previous);
+        if (cold?.place.focus) {
+          const view = new FieldView(program.rom);
+          const camera = (state: Field) => view.render(state).drawing.slice(26, 29);
+          const position = pic.drawing.slice(26, 29);
+          expect(camera(cold)).toEqual(position);
+          delete cold.place.focus;
+          expect(camera(cold)).not.toEqual(position);
+          joined = true;
+        }
         const submitted = submissions(pic);
         const wanted = submissions(original);
         expect(isDeepStrictEqual(submitted.ordered, wanted.ordered), `draws ${name} tick ${tick}`).toBe(true);
@@ -365,6 +376,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE || !DQIX_PARTY_SAVES)(
         advance(buttons);
       }
     }
+    expect(joined).toBe(true);
   },
   30000,
 );

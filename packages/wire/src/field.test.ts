@@ -89,6 +89,17 @@ test("a missed step or change of place starts a complete field", () => {
   }
 });
 
+test("a service prompt can switch from a moving actor to a fixed point and back", () => {
+  const next = structuredClone(initial);
+  next.tick++;
+  if (!next.prompt) throw Error("Missing prompt");
+  next.prompt.target = { x: -2048, y: 4096, z: 300 };
+  const received = applyField(fieldChange(next, initial), initial);
+  expect(received).toEqual(next);
+  const back = { ...initial, tick: next.tick + 1 };
+  expect(applyField(fieldChange(back, received), received)).toEqual(back);
+});
+
 test("reject malformed field data before replacing the baseline", () => {
   for (const changes of [
     { place: { matrix: [1] } },
@@ -99,6 +110,8 @@ test("reject malformed field data before replacing the baseline", () => {
     { actors: [] },
     { leader: "missing" },
     { prompt: { target: "missing" } },
+    { prompt: { target: { x: 1, y: 2 } } },
+    { place: { focus: { x: 0, y: NaN, z: 0 } } },
     { place: { id: 5 } },
     { steering: Number.NaN },
     { tick: 10 },
