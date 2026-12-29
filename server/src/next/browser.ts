@@ -1,7 +1,7 @@
 import { buttonYaw, stickYaw } from "@dqix/rom/walk";
 import type { BattleUpdate } from "@dqix/wire/battle";
 import type { ActionReply, ClientMessage, CreateHero, CreationScreen } from "@dqix/wire/messages";
-import type { FieldAction, RoomMessage, RoomRequest } from "@dqix/wire/room";
+import type { ExitVisit, FieldAction, RoomMessage, RoomRequest } from "@dqix/wire/room";
 import { Encoder, type Shown } from "@dqix/wire/stream";
 import { openingStage, running } from "@dqix/world/fields";
 import { fightView } from "@dqix/world/fights";
@@ -213,7 +213,7 @@ export class Browser implements Peer {
     this.#shown.frame = ++this.#frame;
     this.write(this.#encoder.encode(this.#shown, [], this.#held?.number ?? 0));
   }
-  private request(request: RoomRequest) {
+  private request(request: RoomRequest | ExitVisit) {
     if (request.type === "field" || request.type === "menu" || request.type === "dismissGuest")
       request = { ...request, choice: this.#seat?.choice ?? 0 };
     this.sessions.receive(this, JSON.stringify(request));
@@ -323,6 +323,10 @@ export class Browser implements Peer {
           action: { kind: "skip", stage },
         });
       }
+      case "leave":
+        if (this.#room && this.sessions.owner(this))
+          this.request({ type: "leave", id: crypto.randomUUID(), revision: this.#room.revision });
+        return;
       case "listen":
       case "inspect":
         return;
