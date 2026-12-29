@@ -7,14 +7,14 @@ import { required, triggers } from "../records.ts";
 import { facing } from "../stage.ts";
 import { type Action, act, type Calendar, type Scene, type StoryData } from "../story.ts";
 import { triggerArea } from "./areas.ts";
-import { snap } from "./collision.ts";
+import { snap, snapNpc } from "./collision.ts";
 import { isOpen, openDoor, recordDoor } from "./doors.ts";
 import { flightReply, station, touchDown } from "./flight.ts";
 import { personYaw } from "./idle.ts";
 import { keyLevel } from "./loot.ts";
 import { reduce } from "./map.ts";
 import { disembark } from "./ship.ts";
-import { type Area, arrive, ground, type Places, phases, searchPlace, type Trip } from "./trip.ts";
+import { type Area, arrive, blockers, ground, type Places, phases, searchPlace, type Trip } from "./trip.ts";
 
 // Include the departing zone for leave triggers. A single script can describe
 // multiple rooms, so read each prefix at most once per transition.
@@ -115,6 +115,10 @@ function applyScene(
       const group = e.type === "visible" ? (e.group ?? 0) : 0;
       trip.visibility[group] ??= {};
       trip.visibility[group][e.id] = e.on;
+    }
+    if (e.type === "reloadField" && trip.people.length) {
+      const geom = ground(hero, data, room, trip);
+      for (const { actor } of trip.people) actor.point.y = snapNpc(geom, actor.point, actor.flags);
     }
     if (e.type === "triggerArea") trip.areas.push(triggerArea(e));
     if (e.type === "lockFeature") trip.disabled[e.id] = e.locked;
@@ -425,7 +429,7 @@ export function landScene(hero: Hero, data: Places, room: Area, trip: Trip) {
     { ...pos, yaw: pos.facing, target: pos.facing, speed: 0, moving: false },
     0,
     ground(hero, data, room, trip),
-    [],
+    blockers(hero, trip),
   );
   hero.setPosition({ ...trip.leader, facing: trip.leader.yaw });
 }
