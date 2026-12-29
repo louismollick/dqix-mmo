@@ -44,7 +44,7 @@ export function position(s: Seat) {
 }
 
 export function running(s: Seat) {
-  return !s.pendingMap && s.trip && !s.trip.pending && s.trip.scene.type === "field";
+  return !s.menu && !s.pendingMap && s.trip && !s.trip.pending && s.trip.scene.type === "field";
 }
 
 export function active(s: Seat) {
@@ -53,6 +53,7 @@ export function active(s: Seat) {
 
 export function ready(s: Seat) {
   return (
+    !s.menu &&
     !s.examine &&
     !s.pendingMap &&
     !!s.map &&
