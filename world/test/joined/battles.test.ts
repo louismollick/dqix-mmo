@@ -9,7 +9,7 @@ import { battlePlayer, type Run } from "./battles.ts";
 const { DQIX_JOINED_TRIAL: staged, DQIX_ROM: path } = process.env;
 if (!staged || !path) test.skip("joined battles", () => {});
 else {
-  const dir = join(staged, "../joined-battles-1");
+  const dir = join(staged, "../joined-battles-3");
   const bytes = read(path);
   const rom = new Rom((i, n) => bytes.subarray(i, i + n));
   const p = probe(read(new URL("../../build/rules.wasm", import.meta.url)));

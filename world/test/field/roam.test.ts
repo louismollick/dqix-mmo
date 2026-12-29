@@ -37,11 +37,10 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
         data,
         room,
         {
-          random: { seed: 77 },
+          random: { seed: id },
           field: { hi: 0, lo: 123 },
           clock: { index: 0, seconds: 60 },
           tick: 0,
-          spawning: { random: { seed: id }, elapsed: 0 },
           repel: null,
           cooldown: 0,
         },
@@ -49,7 +48,7 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
       );
       const geom = ground(hero, data, room, trip);
       trip.leader.y = snap(geom, trip.leader);
-      trip.spawning.elapsed = 10000;
+      trip.spawnMs = 10000;
       const step = (t: typeof trip, i: number, player = hero, stamp = i * 17500) =>
         fieldStep(
           player,

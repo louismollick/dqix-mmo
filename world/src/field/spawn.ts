@@ -97,7 +97,7 @@ function position(current: Node, next: Node, hero: Point) {
   return add(point, scale(direction(next.point, point), Math.min(distance(next.point, point), max)));
 }
 export type SpawnState = {
-  elapsed: number;
+  spawnMs: number;
   random: LootRandom;
 };
 type Visible = { point: Point; node: number };
@@ -121,8 +121,8 @@ export function spawn(
   visible: Visible[],
   free: boolean,
 ): Spawn | undefined {
-  state.elapsed += ms;
-  if (!free || state.elapsed < 1000) return;
+  state.spawnMs += ms;
+  if (!free || state.spawnMs < 1000) return;
   const current = graph.nodes[index] ?? graph.nodes[nearest(graph, leader)];
   if (!current?.links.length) return;
   let nearby = 0;
@@ -157,10 +157,10 @@ export function spawn(
   }
   if (chosen.flags & 2) return;
   const group = pickGroup(groups, chosen.area, night, state.random);
-  if (!group || state.elapsed < 1000 * (7 - ((group.settings >>> 21) & 15))) return;
+  if (!group || state.spawnMs < 1000 * (7 - ((group.settings >>> 21) & 15))) return;
   const monster = pickMonster(group, state.random);
   if (!monster) return;
-  state.elapsed = 0;
+  state.spawnMs = 0;
   const face = direction(leader, point);
   return {
     monster: monster.id,
