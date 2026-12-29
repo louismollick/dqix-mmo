@@ -1,5 +1,5 @@
-import type { MenuRequest } from "@dqix/wire/menu";
-import type { FieldAction, FightRequest } from "@dqix/wire/room";
+import type { MenuRefusal, MenuRequest } from "@dqix/wire/menu";
+import type { FieldAction, FightRequest, PartyChoice } from "@dqix/wire/room";
 import type { ServiceWait } from "./counters.ts";
 import type { Challenge, Journey } from "./expedition.ts";
 import { boundary, quickSave } from "./field/trip.ts";
@@ -24,6 +24,7 @@ export type Seat = Place & {
   pendingMap?: number[];
   examine?: boolean;
   menu?: true;
+  lastItems?: "everyday" | "important";
   serviceWait?: ServiceWait;
   // Fractions of play time survive changes of map and party.
   frames?: number;
@@ -48,7 +49,7 @@ export type RoomEvent = { hero: string } & (
   | { kind: "walking" }
   | ({ kind: "moved"; map?: number; changed?: boolean } & ReturnType<typeof position>)
   | { kind: "answered" }
-  | { kind: "refused" }
+  | { kind: "refused"; reason?: MenuRefusal }
 );
 
 export function alone(hero: string, slot: Uint8Array, trip: Journey | null = null): Room {
@@ -164,6 +165,17 @@ function saveAt(seat: Seat, multi: boolean, card: Uint8Array, items: Items) {
   return quickSave(card, h, t, visit);
 }
 
+function partyChoice(a: FieldAction): a is PartyChoice {
+  return (
+    a.kind === "order" ||
+    a.kind === "allocate" ||
+    a.kind === "standBy" ||
+    a.kind === "call" ||
+    a.kind === "dismiss" ||
+    a.kind === "zoom"
+  );
+}
+
 // One result per choice in order, then any movement due on the server clock.
 export function step(
   room: Room,
@@ -202,24 +214,39 @@ export function step(
       events.push({ kind: result?.kind === "saved" ? "answered" : "refused", hero });
       continue;
     }
-    if (action.kind === "menu") {
-      let ok = false;
-      if (action.action.kind === "openMenu" && seat.trip && ready(seat)) {
-        seat.walk = null;
-        seat.menu = true;
-        ok = true;
-      } else if (action.action.kind === "closeMenu" && seat.menu) {
-        delete seat.menu;
-        ok = true;
-      }
-      events.push({ kind: ok ? "answered" : "refused", hero });
-      continue;
-    }
     if (action.kind === "field") {
+      if (partyChoice(action.action)) {
+        const reason = field.desks ? field.desks.apply(seat, action.action, seats.length > 1) : "closed";
+        events.push(reason ? { kind: "refused", hero, reason } : { kind: "answered", hero });
+        continue;
+      }
       const stop = action.action.kind === "stop";
       if (stop) seat.walk = null;
       const ok = stop || (!seat.menu && field.act?.(next, seat, action.action, tick));
       events.push({ kind: ok ? "answered" : "refused", hero });
+      continue;
+    }
+    if (action.kind === "menu") {
+      const a = action.action;
+      let reason: MenuRefusal | undefined;
+      if (a.kind === "openMenu") {
+        if (seat.trip && ready(seat)) {
+          seat.walk = null;
+          seat.menu = true;
+        } else reason = "busy";
+      } else if (a.kind === "closeMenu") {
+        if (seat.menu) delete seat.menu;
+        else reason = "closed";
+      } else if (a.kind === "leaveShop") {
+        const scene = seat.trip?.scene;
+        if (
+          scene?.type !== "service" ||
+          scene.name !== "shop" ||
+          !field.act?.(next, seat, { kind: "close" }, tick)
+        )
+          reason = "closed";
+      } else reason = field.desks ? field.desks.apply(seat, a, seats.length > 1) : "closed";
+      events.push(reason ? { kind: "refused", hero, reason } : { kind: "answered", hero });
       continue;
     }
     const scene = seat.trip?.scene;

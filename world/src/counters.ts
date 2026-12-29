@@ -5,14 +5,14 @@ import { readFacilities } from "./facilities.ts";
 import { fieldStory, sceneStep } from "./field/scene.ts";
 import type { Area, Places, Trip } from "./field/trip.ts";
 import { Hero } from "./hero.ts";
+import { menus } from "./menus.ts";
 import { required } from "./records.ts";
 import type { Seat } from "./room.ts";
 import { advancePrayer, advanceStay, bank, bookRoom, churchOffer, confirmPrayer, wake } from "./services.ts";
-import { readShops } from "./shop.ts";
 import type { StoryData } from "./story.ts";
 import { readTricks } from "./tricks.ts";
 
-export type ScriptTables = Pick<StoryData, "controls" | "quests" | "events">;
+export type ScriptTables = Pick<StoryData, "controls" | "quests" | "events"> & { language?: number };
 export type ServiceWait =
   | Extract<ReturnType<typeof bookRoom>, { kind: "sleep" }>
   | NonNullable<ReturnType<typeof confirmPrayer>["wait"]>;
@@ -34,6 +34,7 @@ export function scheduled(s: Seat) {
   return (
     !!s.serviceWait ||
     (t.scene.type === "dialogue" && t.scene.cursor.prompt === "time") ||
+    task === "travel" ||
     task === "breaking" ||
     task === "reading" ||
     task === "opening" ||
@@ -52,7 +53,7 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
     trickOrder: Int16Array.from(readTricks(data.rom, modules)),
   };
   const scripts = new Map<number, StoryData>();
-  const shops = readShops(data.rom, data.items);
+  const { shops, apply } = menus(data, rules.hero, tables.language ?? 1);
   function script(a: Area, s: Seat, size: number, from?: Trip) {
     let story = from ? undefined : scripts.get(a.id);
     if (!story) {
@@ -129,5 +130,5 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
     }
     return false;
   }
-  return { shops, script, respond, progress };
+  return { shops, apply, script, respond, progress };
 }

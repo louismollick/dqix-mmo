@@ -1,5 +1,5 @@
 import type { BattleRequest } from "./battle.ts";
-import type { MenuRequest } from "./menu.ts";
+import type { MenuRefusal, MenuRequest } from "./menu.ts";
 import type { SocialAction, SocialEvent } from "./social.ts";
 
 export type FightRequest = { prompt: number } & (
@@ -18,7 +18,15 @@ export type FightView = {
   outcome?: "victory" | "escaped" | "defeat";
   actions: { action: number; actors: number[]; targets: { id: number; amounts: number[] }[] }[];
 };
+export type PartyChoice =
+  | { kind: "order"; ids: number[] }
+  | { kind: "standBy"; member: number }
+  | { kind: "call"; standby: number }
+  | { kind: "dismiss"; standby: number }
+  | { kind: "allocate"; member: number; choices: { tree: number; points: number }[] }
+  | { kind: "zoom"; id: number | null };
 export type FieldAction =
+  | PartyChoice
   | { kind: "reply"; choice: "continue" | "yes" | "no" | "accept" | "decline" }
   | { kind: "close" | "stop" | "save" }
   | { kind: "deposit" | "withdraw"; amount: number }
@@ -65,7 +73,7 @@ export type Receipt = {
   id: string;
   revision: string;
   cursor: number;
-  reason?: Refusal | "stale";
+  reason?: MenuRefusal | "stale";
 };
 export type Update = { type: "event"; revision: string; cursor: number; hero: string } & (
   | { kind: "walking" | "private" | "refused" | "answered" }
