@@ -5,7 +5,9 @@ import { join } from "node:path";
 export const storyFile = "ground-3/story.json";
 
 const pins = {
-  "quest-hunt-walk-1": "32c8f7c3fbe238218a4fd1e109079b6d42d6f6f4d60246dc26a652c2061c8792",
+  "quest-hunt-repeat-1": "2d313e36e74f42150fd065617310f28ada8884a9237ea4324aa2bca5ca950f0a",
+  "quest-hunt-6": "1472e7907467917b6d294e6890a5b55f275e8c2c54ea3a995994495123fff63b",
+  "quest-hunt-walk-2": "2ea87f993a20dd318211c4994f686ae1de0c99049af5a92fd9dfa19540b925fc",
   "quest-hunt-5": "0c95d3a72138d1ee63a0be823bb732a6927b06339b28248d45687cc0803c7098",
   "quest-hunt-4": "cbad577da8ee5b86fade9b6e8152768e21b5e77772d05b8e884c8f0cd4ed1d72",
   "quest-hunt-3": "cf0f88be1bd4dd6b68066b6c78a6528ed81e7b33e4cd0ed43dda6d17909e9c1a",
@@ -31,7 +33,7 @@ const pins = {
   "quest-filters-1": "5026488f7f19d338181746ba343749d5bfd9b69aff4130c0343bf909149d38a8",
   "joined-return-1": "73831fe845bc544aa8335b7815858fa53c908e9a80ee76ac48c0a3fcdbaf92f4",
   "battle-rewards-1": "e6e659e99cd4b246e6964496d19cafde64487e7c86e92f214d00346ca4f551e5",
-  "battle-coins-1": "be1ba5b4cba689487ab4899a52803a17dd00f540950219b64bb6eb0a740cb90b",
+  "battle-coins-2": "2b870e541cda2f0796dc121884104c428e29f69b7b680520e2a22c6b40ab9420",
   "battle-spells-1": "ca1c3918aeae6ca4f361a137a81f18ca57b038e50b08561d2d3af1b0e272a566",
   "battle-menu-2": "9b79f309ac6acdd976303b4dbd3eac84be03a00d67d296236b158aa574d90dbc",
   "battle-items-1": "530d6d00f1be41939f27098709811c2bbc97f86b9f5fcdb20c3c966670a00acc",
@@ -83,7 +85,9 @@ function digest(path: string) {
 export function checkInputs(env = process.env) {
   const paths: Record<string, string | undefined> = {
     ...env,
-    "quest-hunt-walk-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../quest-hunt-walk-1"),
+    "quest-hunt-repeat-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../quest-hunt-repeat-1"),
+    "quest-hunt-6": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../quest-hunt-6"),
+    "quest-hunt-walk-2": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../quest-hunt-walk-2"),
     "quest-hunt-5": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../quest-hunt-5"),
     "quest-hunt-4": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../quest-hunt-4"),
     "quest-hunt-3": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../quest-hunt-3"),
@@ -109,7 +113,7 @@ export function checkInputs(env = process.env) {
     "quest-filters-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../quest-filters-1"),
     "joined-return-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../joined-return-1"),
     "battle-rewards-1": env.DQIX_BATTLE_TRIAL && join(env.DQIX_BATTLE_TRIAL, "../battle-rewards-1"),
-    "battle-coins-1": env.DQIX_BATTLE_TRIAL && join(env.DQIX_BATTLE_TRIAL, "../battle-coins-1"),
+    "battle-coins-2": env.DQIX_BATTLE_TRIAL && join(env.DQIX_BATTLE_TRIAL, "../battle-coins-2"),
     "battle-spells-1": env.DQIX_BATTLE_TRIAL && join(env.DQIX_BATTLE_TRIAL, "../battle-spells-1"),
     "battle-menu-2": env.DQIX_BATTLE_TRIAL && join(env.DQIX_BATTLE_TRIAL, "../battle-menu-2"),
     "battle-items-1": env.DQIX_BATTLE_TRIAL && join(env.DQIX_BATTLE_TRIAL, "../battle-items-1"),

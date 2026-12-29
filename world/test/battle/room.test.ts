@@ -60,11 +60,12 @@ else {
     return { b: start(lib, heroes, { ...input.encounter, ...changes }, p.attach), heroes };
   }
   test("coin awards stay with each attacker through restore and victory", () => {
-    const load = (name: string) => JSON.parse(read(`${dir}/../battle-coins-1/${name}.json`, "utf8"));
+    const load = (name: string) => JSON.parse(read(`${dir}/../battle-coins-2/${name}.json`, "utf8"));
     const inputs: { active: number[]; seed: string; gold: number[]; lead: number; ability: number }[] =
       load("inputs");
     const observed: { member: number; amount: number; credit: number }[][] = load("observed");
-    expect(inputs.length).toBe(5);
+    expect(inputs.length).toBe(6);
+    expect(Math.max(...observed.flat().map((award) => award.amount))).toBe(100);
     for (const [i, { active, seed, gold, lead, ability }] of inputs.entries()) {
       const { b, heroes } = begin(
         "guest",
