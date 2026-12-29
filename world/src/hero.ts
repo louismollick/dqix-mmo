@@ -169,6 +169,12 @@ export class Hero {
     this.view = new DataView(slot.buffer, slot.byteOffset, slot.length);
   }
 
+  static create(slot: Uint8Array, ...members: Parameters<Hero["replaceRoster"]>) {
+    if (slot.length !== slotSize) throw Error("Invalid new slot");
+    const hero = new Hero(slot.slice());
+    hero.replaceRoster(...members);
+    return hero;
+  }
   static read(bytes: Uint8Array) {
     if (bytes.length !== slotSize || bytes[21] !== 1) throw new Error("Missing save slot");
     const hero = new Hero(new Uint8Array(bytes));
@@ -179,6 +185,11 @@ export class Hero {
     hero.validateRoster(hero.standbyCount, hero.order);
     if (hero.storyIndex >= 5) throw Error("Invalid story index");
     return hero;
+  }
+  // Compare the canonical slot so saving and reloading an unchanged Hero
+  // does not invalidate a running fight.
+  get revision() {
+    return Bun.hash.xxHash64(this.seal()).toString(16);
   }
   seal() {
     this.validateRoster(this.standbyCount, this.order);
@@ -453,6 +464,22 @@ export class Hero {
   set quick(quick: boolean) {
     this.slot[20] = +quick;
   }
+  get trainStop() {
+    return this.view.getUint8(0x2cfd);
+  }
+  get flying() {
+    return !!this.view.getUint8(0x2cfe);
+  }
+  setTrainStop(stop: number, flying: boolean) {
+    this.view.setUint8(0x2cfd, stop);
+    this.view.setUint8(0x2cfe, Number(flying));
+  }
+  get departures() {
+    return this.view.getUint8(0x2cff);
+  }
+  set departures(n: number) {
+    this.view.setUint8(0x2cff, n);
+  }
   get seaSteps() {
     return this.view.getInt32(0x2cf8, true);
   }
@@ -472,6 +499,9 @@ export class Hero {
       atSea: !!this.view.getUint8(0x2cfc),
     };
   }
+  set atSea(active: boolean) {
+    this.slot[0x2cfc] = Number(active);
+  }
   sailTo(point: { x: number; y: number; z: number }, target: number) {
     this.view.setInt32(0x2ce8, point.x, true);
     this.view.setInt32(0x2cec, point.y, true);
@@ -479,10 +509,11 @@ export class Hero {
     this.view.setInt32(0x2cf4, target, true);
   }
   // Zoom moves only the horizontal position and the mooring reference.
-  moveShip(port: Port) {
+  moveShip(port: Port & { y?: number }) {
     this.view.setUint16(0x2ce4, port.map, true);
     this.view.setUint16(0x2ce6, port.feature, true);
     this.view.setInt32(0x2ce8, port.x, true);
+    if (port.y !== undefined) this.view.setInt32(0x2cec, port.y, true);
     this.view.setInt32(0x2cf0, port.z, true);
   }
   returnRides(port: Port | null, starflight: boolean) {
@@ -490,10 +521,7 @@ export class Hero {
       this.moveShip(port);
       this.slot[0x2cfc] = 0;
     }
-    if (starflight) {
-      this.slot[0x2cfd] = 1;
-      this.slot[0x2cfe] = 0;
-    }
+    if (starflight) this.setTrainStop(1, false);
   }
   get realm() {
     return this.view.getUint8(0x2ce3);

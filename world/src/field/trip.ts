@@ -1,14 +1,16 @@
 import { type Point, radius } from "@dqix/rom/contact";
 import { readProgram } from "@dqix/rom/program";
-import type { Rom } from "@dqix/rom/rom";
+import { latin1, type Rom, view } from "@dqix/rom/rom";
 import { type Blocker, type Pose, step, terrain } from "@dqix/rom/walk";
 import { day, period, readDay } from "../clock.ts";
 import type { Hero } from "../hero.ts";
 import { readItems } from "../items.ts";
 import type { FieldRandom } from "../random.ts";
-import type { SaveState } from "../save.ts";
-import { collision, ledges, pieces } from "./collision.ts";
-import { type Doors, doorPrompt, isOpen, openDoor } from "./doors.ts";
+import { exportCard, type SaveState } from "../save.ts";
+import type { triggerArea } from "./areas.ts";
+import { readBooks } from "./books.ts";
+import { collision, ledges, pieces, snap } from "./collision.ts";
+import { type Doors, doorPrompt, isOpen } from "./doors.ts";
 import { readEncounters } from "./encounters.ts";
 import { approachLadder, type Companion, companion, walkCompanion } from "./follow.ts";
 import { type GatherClock, gather, gathering, tickSpots } from "./gather.ts";
@@ -27,7 +29,7 @@ import { type Arrival, contains, mapList, type Place, reduce, zone } from "./map
 import { type Monster, readSpecies } from "./monsters.ts";
 import { placements, readPeople, residents, roster } from "./people.ts";
 import { type Focus, focus, talkTarget } from "./prompts.ts";
-import type { Repel } from "./repel.ts";
+import { canHide, type Repel } from "./repel.ts";
 import { voyage } from "./ship.ts";
 import { graph, nearest, readPaths, type SpawnState, trackNode } from "./spawn.ts";
 import { readWalking, walking } from "./steps.ts";
@@ -35,8 +37,40 @@ import { readTravel } from "./travel.ts";
 import type { PlaceChoice } from "./use.ts";
 
 export function readPlaces(rom: Rom, modules = readProgram(rom)) {
+  const overlay = modules.find((m) => m.name === "ov017");
+  if (!overlay) throw Error("Missing field overlay");
+  const at = 0x21d7c95 - overlay.base;
+  const format = latin1(overlay.bytes.subarray(at, overlay.bytes.indexOf(0, at)));
+  const main = modules.find((m) => m.name === "main");
+  if (!main) throw Error("Missing field data");
+  const exteriors = new Set<number>(),
+    ids = view(main.bytes);
+  for (let i = 0x20e6ea8 - main.base; ids.getUint16(i, true); i += 2) exteriors.add(ids.getUint16(i, true));
+  const port = view(main.bytes.subarray(0x20e909c - main.base));
   const spots = new Map<number, ReturnType<typeof gathering>>();
   return {
+    exteriors,
+    // MarkZoneVisited groups indoor rooms by hundreds. Remote field maps
+    // have aliases in the program, and grotto floors share one flag.
+    markVisited(hero: Hero, map: number) {
+      if (map >= 100 && map < 10000) hero.flags.set(0xa96 + Math.trunc(map / 100));
+      else if (map >= 40001 && map <= 41505) hero.flags.set(0x79d);
+      else {
+        let index = map - 20000;
+        if (index >= 60 && index <= 63) index = ids.getInt8(0x20e6ddc - main.base + index - 60);
+        else if (map === ids.getUint16(0x20e6dc2 - main.base, true))
+          index = ids.getInt8(0x20e6dc0 - main.base);
+        if (index >= 0 && index < 60) hero.flags.set(0xa5a + index);
+      }
+    },
+    port: { x: port.getInt32(0, true), y: port.getInt32(4, true), z: port.getInt32(8, true) },
+    dialogue(name: string, chapter: number) {
+      if (chapter < 1 || chapter > 19) throw Error("Invalid chapter");
+      const code = overlay.bytes[0x21d616c - overlay.base + chapter - 1];
+      if (!code) throw Error("Missing dialogue chapter");
+      return format.replace("%s", name.slice(0, 3)).replace("%c", String.fromCharCode(code));
+    },
+    books: readBooks(rom, modules),
     items: readItems(rom, modules),
     spots(set: number) {
       let data = spots.get(set);
@@ -80,17 +114,26 @@ export function area(data: Places, id: number) {
 export type Area = ReturnType<typeof area>;
 type Pending =
   | Focus
+  | { kind: "reading"; id: number; page: ReturnType<Places["books"]["page"]> }
   | { kind: "zoom"; choice: PlaceChoice }
-  | { kind: "battle"; slot: number }
+  | { kind: "battle"; slot: number | null }
+  | { kind: "seaContact"; group: number }
+  | { kind: "shore"; map: number }
+  | { kind: "cabin" }
+  | { kind: "flight"; choice: "land" | "carriage" | "return"; map: number | null }
   | { kind: "contact"; slot: number; bias: 0 | 1 | 2; zone: number }
   | { kind: "travel"; arrival: Arrival }
   | { kind: "door"; targets: number[] };
-export type Trip = {
+export type Trip = SpawnState & {
   tick: number;
   place: Place;
+  scene: SaveState["scene"];
+  clockRunning: boolean;
+  visibility: Record<number, Record<number, boolean>>;
   enteredFrom: number;
   steps: ReturnType<typeof walking>;
   ship: ReturnType<typeof voyage> | null;
+  train: Pose | null;
   leader: Pose;
   companions: Companion[];
   doors: Doors;
@@ -99,13 +142,14 @@ export type Trip = {
   people: ReturnType<typeof townspeople>;
   broken: number[];
   monsters: (Monster & { slot: number; wall: Point | null })[];
-  spawning: SpawnState;
   node: number;
   repel: Repel | null;
   cooldown: number;
-  occupied: number | null;
+  occupied: number;
+  disabled: Record<number, boolean>;
+  areas: ReturnType<typeof triggerArea>[];
+  currentArea: number;
   pending: Pending | null;
-  random: LootRandom;
   field: FieldRandom;
   clock: GatherClock;
 };
@@ -117,15 +161,18 @@ export function arrive(
   hero: Hero,
   data: Places,
   room: Area,
-  state: Pick<Trip, "random" | "field" | "clock" | "tick" | "spawning" | "repel" | "cooldown"> & {
+  state: Pick<Trip, "random" | "field" | "clock" | "tick" | "repel" | "cooldown"> & {
     enteredFrom?: number;
     steps?: Trip["steps"];
+    clockRunning?: boolean;
+    train?: Pose | null;
   },
   start?: Start,
 ): Trip {
   const { point, yaw } = start ?? room.layout.start;
   const leader = { ...point, yaw: reduce(yaw), target: reduce(yaw), speed: 0, moving: false };
   const { tick, random, field, clock } = state;
+  if (state.steps && state.steps.protectedMap !== room.id) state.steps.protectedMap = null;
   const active = start?.ladder ? resumeClimb(room.layout, leader, start.ladder) : null;
   return {
     tick,
@@ -135,7 +182,11 @@ export function arrive(
     // Evac remembers the last type-zero area, even across several floors.
     enteredFrom: data.list.types.get(room.id) === 0 ? room.id : (state.enteredFrom ?? 0),
     steps: state.steps ?? walking(),
+    train: room.id >= 0x1901 && room.id <= 0x1904 ? (state.train ?? null) : null,
     ship: room.id === 0x2710 ? voyage(hero) : null,
+    scene: { type: "field" },
+    visibility: {},
+    clockRunning: state.clockRunning ?? true,
     place: { id: room.id, map: room.layout.map, entry: start?.entry ?? 0, time: hero.dayTimer },
     leader,
     companions: Array.from(hero.order.slice(1), () => companion(leader)),
@@ -145,13 +196,32 @@ export function arrive(
     people: townspeople(hero, data, room, random),
     broken: [],
     monsters: [],
-    spawning: { random: state.spawning.random, elapsed: 0 },
+    spawnMs: 0,
     node: nearest(room.path, leader),
-    repel: state.repel,
+    repel: canHide(data.list, room.id) ? state.repel : null,
     cooldown: state.cooldown,
-    occupied: null,
+    occupied: -1,
+    disabled: {},
+    areas: [],
+    currentArea: -1,
     pending: null,
   };
+}
+
+// A quick save rounds the nearest actor to 1/16 units. Snap it back to
+// the floor before testing the first stride for a new overlap.
+export function resumeField(hero: Hero, data: Places, room: Area, state: Parameters<typeof arrive>[3]) {
+  const pos = hero.position;
+  if (!pos || hero.map !== room.id) throw Error("No saved position in this room");
+  const trip = arrive(hero, data, room, state, { point: pos, yaw: pos.facing, entry: 0 });
+  const point = hero.nearestNpcPosition;
+  const local = trip.people.find((p) => p.npc === hero.nearestNpcId);
+  if (point && local) {
+    point.y = snap(ground(hero, data, room, trip), point);
+    local.actor.point = point;
+    hero.setNearestNpcHeight(point.y);
+  }
+  return trip;
 }
 
 export function townspeople(hero: Hero, data: Places, room: Area, random: LootRandom) {
@@ -172,13 +242,18 @@ export function idlePeople(
   }
 }
 
-const phases = { night: 0, morning: 1, day: 2, evening: 3 };
+export const phases = { night: 0, morning: 1, day: 2, evening: 3 };
 export function ground(hero: Hero, data: Places, room: Area, trip: Trip) {
   if (room.id !== trip.place.id) throw Error("Wrong map");
-  const parts = pieces(room.meshes, phases[period(hero, data.cycle)]);
+  const phase = phases[period(hero, data.cycle)];
+  const parts = pieces(room.meshes, phase);
   for (const [i, piece] of parts.entries()) {
     const mesh = room.meshes[i];
-    if (mesh && isOpen(trip.doors, mesh)) piece[6] |= 1;
+    if (!mesh) continue;
+    const visible = trip.visibility[mesh.group]?.[mesh.entry];
+    if (visible === false) piece[6] |= 4;
+    if (visible && mesh.mask & (1 << phase)) piece[6] &= ~4;
+    if (isOpen(trip.doors, mesh)) piece[6] |= 1;
   }
   // The browser stops prediction on an exit. Here we resolve the actual destination.
   return { ...terrain(data.rom, room.layout.map, parts), exits: [], ledges: data.offsets };
@@ -209,15 +284,26 @@ export function advanceTime(
   running: boolean,
   guests: number,
 ) {
-  const events = day(hero, data.cycle, { kind: "tick", ticks, running });
+  const type = data.list.types.get(trip.place.id);
+  const events = day(hero, data.cycle, {
+    kind: "tick",
+    ticks,
+    running:
+      running &&
+      trip.clockRunning &&
+      (type === 0 || type === 7) &&
+      trip.scene.type !== "travel" &&
+      trip.pending?.kind !== "travel",
+  });
+  for (const event of events)
+    if (event.period === "morning" || event.period === "night") hero.flags.set(0x1140);
   trip.place.time = hero.dayTimer;
   tickSpots(hero, trip.clock, trip.random, elapsedMs, guests);
   return events;
 }
 
 // Climbing uses the screen's vertical input, independent of world yaw.
-export type Walk = { yaw: number | null; examine?: boolean; climb?: ClimbDirection };
-type WalkEvent = Pending | { kind: "leave" | "enter"; area: number };
+export type Walk = { yaw: number | null; examine?: boolean; carriage?: boolean; climb?: ClimbDirection };
 
 // World yaw is in fixed-point radians. The caller supplies one confirmed 30 Hz
 // update, including an explicit release when the stick goes neutral.
@@ -232,11 +318,11 @@ export function walk(
   frame = { ticks: 2, ms: 33 },
 ) {
   if (room.id !== trip.place.id) throw Error("Wrong map");
-  if (trip.pending) return [];
+  if (trip.pending || trip.scene.type !== "field") return [];
   const { yaw } = input;
   if (yaw !== null && (!Number.isInteger(yaw) || yaw < 0 || yaw > 25736))
     throw RangeError("Invalid world direction");
-  const events: WalkEvent[] = [];
+  const events: Pending[] = [];
   const leader = trip.leader;
   trip.tick++;
   if (trip.ladder.active) {
@@ -269,13 +355,6 @@ export function walk(
   }
   const talk = talkTarget(trip.people, leader);
   const doors = doorPrompt(room.layout, trip.doors, leader, yaw);
-  const trigger = room.layout.features.findLast((f) => f.data.type === "trigger" && contains(f, leader));
-  const occupied = trigger?.data.type === "trigger" ? trigger.data.id : null;
-  if (occupied !== trip.occupied) {
-    if (trip.occupied !== null) events.push({ kind: "leave", area: trip.occupied });
-    if (occupied !== null) events.push({ kind: "enter", area: occupied });
-    trip.occupied = occupied;
-  }
   if (input.examine && !doors.open) {
     const choice = focus(hero, trip, room.layout, talk, doors.targets, spots);
     if (choice) {
@@ -307,16 +386,8 @@ export function walk(
   return events;
 }
 
-export function answerDoor(trip: Trip, room: Area, decision: Parameters<typeof openDoor>[3]) {
-  if (room.id !== trip.place.id || trip.pending?.kind !== "door") throw Error("No door requested");
-  const events = trip.pending.targets.flatMap<ReturnType<typeof openDoor>[number]>((i) =>
-    openDoor(room.layout, trip.doors, i, decision),
-  );
-  trip.pending = events.find((e) => e.kind === "travel") ?? null;
-  return events;
-}
-
-export function boundary(trip: Trip, scene: SaveState["scene"], visit: SaveState["visit"]): SaveState {
+export function boundary(trip: Trip, visit: SaveState["visit"]): SaveState {
+  const { scene } = trip;
   const busy = trip.pending || trip.ladder.active || trip.leader.fall || scene.type === "travel";
   return {
     map: busy ? null : trip.place.id,
@@ -326,6 +397,14 @@ export function boundary(trip: Trip, scene: SaveState["scene"], visit: SaveState
     controlled: !busy && scene.type === "field",
     visible: 1 + trip.companions.length,
   };
+}
+
+export function quickSave(card: Uint8Array, hero: Hero, trip: Trip, visit: SaveState["visit"]) {
+  const { x, y, z, yaw: facing } = trip.leader;
+  return exportCard(card, hero, boundary(trip, visit), {
+    kind: "quick",
+    spot: { x, y, z, facing, map: trip.place.id },
+  });
 }
 
 // Resolve only the saved prompt. A repeated confirmation cannot select a

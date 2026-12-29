@@ -2,29 +2,64 @@ import { encounter } from "../battle/encounter.ts";
 import type { Rules } from "../battle/tables.ts";
 import { period } from "../clock.ts";
 import type { Hero } from "../hero.ts";
-import { battleGroup, contact, encounterGroups } from "./encounters.ts";
+import { battleGroup, battleRows, contact, encounterGroups } from "./encounters.ts";
 import type { Places, Trip } from "./trip.ts";
+
+export function groundContact(
+  hero: Hero,
+  data: Places,
+  map: number,
+  zone: number,
+  lead: number,
+  origin: number,
+  bias: 0 | 1 | 2,
+) {
+  const groups = encounterGroups(data.encounters, map, hero.story);
+  const mask = data.list.masks.get(zone) ?? 0;
+  const group = battleGroup(groups, period(hero, data.cycle) === "night", mask)?.id ?? origin;
+  return contact(data.encounters, groups, lead, group, origin, bias);
+}
 
 // The returned formation belongs to battle. Keep the occupied slot until
 // settlement, so restoring in either phase cannot reroll the same contact.
-export function formation(hero: Hero, data: Places, trip: Trip, rules: Rules, cycles: bigint) {
-  if (trip.pending?.kind !== "contact") throw Error("No contact");
+export function beginFight(hero: Hero, data: Places, trip: Trip, cycles: bigint) {
+  if (trip.pending?.kind !== "contact" && trip.pending?.kind !== "seaContact") throw Error("No contact");
+  const seeds = {
+    public: ((BigInt(trip.field.hi) << 32n) | BigInt(trip.field.lo)).toString(16),
+    field: trip.random.seed,
+    cycles,
+  };
+  if (trip.pending.kind === "seaContact") {
+    const { group } = trip.pending,
+      groups = encounterGroups(data.encounters, trip.place.id, hero.story);
+    const record = groups.find((g) => g.id === group);
+    const limit = record ? (record.settings >>> 10) & 7 : 0;
+    const hit = {
+      ship: true,
+      rows: battleRows(data.encounters, groups),
+      group,
+      origin: group,
+      lead: 0,
+      bias: 0 as const,
+      ...(limit ? { limit } : {}),
+    };
+    trip.steps.protectedMap = null;
+    trip.pending = { kind: "battle", slot: null };
+    return { hit, seeds };
+  }
   const { slot, bias, zone } = trip.pending;
   const monster = trip.monsters.find((m) => m.slot === slot);
   if (!monster) throw Error("Missing monster");
   const { group: origin, monster: lead } = monster;
-  const groups = encounterGroups(data.encounters, trip.place.id, hero.story);
-  const mask = data.list.masks.get(zone) ?? 0;
-  const group = battleGroup(groups, period(hero, data.cycle) === "night", mask)?.id ?? origin;
-  const hit = contact(data.encounters, groups, lead, group, origin, bias);
-  const battle = encounter(rules, rules.party([hero]), hit, {
-    public: ((BigInt(trip.field.hi) << 32n) | BigInt(trip.field.lo)).toString(16),
-    field: trip.spawning.random.seed,
-    cycles,
-  });
+  const hit = groundContact(hero, data, trip.place.id, zone, lead, origin, bias);
   trip.steps.protectedMap = null;
   trip.pending = { kind: "battle", slot };
-  return battle;
+  return { hit, seeds };
+}
+
+export function formation(hero: Hero, data: Places, trip: Trip, rules: Rules, cycles: bigint) {
+  const { hit, seeds } = beginFight(hero, data, trip, cycles);
+  return encounter(rules, rules.party([hero]), hit, seeds);
 }
 
 export function leaveFight(trip: Trip, publicSeed: string, fieldSeed: number) {
@@ -32,7 +67,7 @@ export function leaveFight(trip: Trip, publicSeed: string, fieldSeed: number) {
   const { slot } = trip.pending;
   const state = BigInt(`0x${publicSeed}`);
   trip.field = { hi: Number(state >> 32n), lo: Number(state & 0xffffffffn) };
-  trip.spawning.random.seed = fieldSeed;
+  trip.random.seed = fieldSeed;
   trip.monsters = trip.monsters.filter((m) => m.slot !== slot);
   trip.cooldown = 150;
   trip.pending = null;

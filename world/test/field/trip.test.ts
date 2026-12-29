@@ -35,7 +35,6 @@ test.skipIf(!directory || !process.env.DQIX_ROM)(
           room = area(data, hero.map);
         const trip = arrive(hero, data, room, {
           random: { seed: 0 },
-          spawning: { random: { seed: 1 }, elapsed: 0 },
           cooldown: 0,
           repel: null,
           field: { hi: 0, lo: 0 },
@@ -58,13 +57,21 @@ test.skipIf(!directory || !process.env.DQIX_ROM)(
         expect(trip.enteredFrom).toBe(c.view.getUint16(member(c, 0) + 0x566, true));
         if (!c.fieldStep) c.frame({ buttons: 0 });
         for (let i = 0; i < 60; i++) walk(hero, trip, room, geom, contacts, { yaw: null });
-        expect(canSave(hero, boundary(trip, { type: "field" }, "solo"), "quick")).toBeTrue();
-        expect(canSave(hero, boundary(trip, { type: "field" }, "guest"), "quick")).toBeFalse();
-        expect(canSave(hero, boundary(trip, { type: "event", id: 0 }, "solo"), "quick")).toBeFalse();
+        expect(canSave(hero, boundary(trip, "solo"), "quick")).toBeTrue();
+        expect(canSave(hero, boundary(trip, "guest"), "quick")).toBeFalse();
         expect(
-          canSave(hero, boundary(trip, { type: "service", name: "church", args: [] }, "solo"), "church"),
+          canSave(hero, boundary({ ...trip, scene: { type: "event", id: 0 } }, "solo"), "quick"),
+        ).toBeFalse();
+        expect(
+          canSave(
+            hero,
+            boundary({ ...trip, scene: { type: "service", name: "church", args: [] } }, "solo"),
+            "church",
+          ),
         ).toBeTrue();
-        expect(canSave(hero, boundary(trip, { type: "battle", script: 1 }, "solo"), "quick")).toBeFalse();
+        expect(
+          canSave(hero, boundary({ ...trip, scene: { type: "battle", script: 1 } }, "solo"), "quick"),
+        ).toBeFalse();
         let other = Hero.read(hero.seal()),
           saved = restore(trip);
         for (let i = 0; i < 260; i++) {
@@ -118,7 +125,7 @@ test.skipIf(!directory || !process.env.DQIX_ROM)(
         }
         if (name === "t0") {
           expect(trip.pending?.kind).toBe("travel");
-          expect(canSave(hero, boundary(trip, { type: "field" }, "solo"), "quick")).toBeFalse();
+          expect(canSave(hero, boundary(trip, "solo"), "quick")).toBeFalse();
           const checkpoint = JSON.stringify(trip);
           expect(walk(hero, trip, room, geom, contacts, { yaw: 0 })).toEqual([]);
           expect(JSON.stringify(trip)).toBe(checkpoint);
@@ -161,7 +168,6 @@ test.skipIf(!directory || !process.env.DQIX_ROM)(
         field: { hi: 0, lo: 1 },
         clock: { index: 0, seconds: 60 },
         tick: 0,
-        spawning: { random: { seed: 1 }, elapsed: 0 },
         repel: null,
         cooldown: 0,
       });
@@ -227,7 +233,6 @@ test.skipIf(!directory || !process.env.DQIX_ROM)(
           room,
           {
             random: { seed: 0 },
-            spawning: { random: { seed: 1 }, elapsed: 0 },
             cooldown: 0,
             repel: null,
             field: { hi: 0, lo: 0 },
@@ -249,7 +254,7 @@ test.skipIf(!directory || !process.env.DQIX_ROM)(
         for (let i = 0; trip.ladder.active; i++) {
           if (i > 4000) throw Error("Climb did not terminate");
           seen.add(trip.ladder.active.step.phase);
-          expect(boundary(trip, { type: "field" }, "solo").controlled).toBeFalse();
+          expect(boundary(trip, "solo").controlled).toBeFalse();
           const input = {
             yaw: null,
             climb: i % 19 === 0 ? "hold" : top ? "down" : "up",

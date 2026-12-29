@@ -82,6 +82,7 @@ export function appear(s: Spawn) {
     fall: 0,
     lost: false,
     blocked: false,
+    patrolWalls: false,
     entered: false,
     speed: 0,
     turn: 804,
@@ -182,6 +183,8 @@ function patrol(m: Monster, s: Species, path: Graph) {
     m.facing = facing(m.point, m.goal);
     m.entered = true;
     m.speed = s.speed === 3 ? 450 : s.speed === 2 ? 230 : s.speed === 1 ? 154 : 0;
+    // State entry sees the previous state before change() replaces it with idle.
+    m.patrolWalls = [4, 5, 6].includes(m.previous);
     change(m, 2);
   }
   return true;
