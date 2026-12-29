@@ -439,15 +439,15 @@ export function questPlayer(
             expect(at).toBe(action.ambient.length);
             expect(result.result.outcome).toBe("victory");
             const player = required(result.participants[0]);
-            leaveFight(trip, result.publicSeed, fieldSeed);
             hero = reload ? Hero.read(player.hero.seal()) : player.hero;
-            if ("walk" in action) {
-              // Reload the field on battle return until leaveFight handles that transition.
-              trip = resumeField(hero, places, room, trip);
-              trip.cooldown = Math.max(0, trip.cooldown - action.elapsedTicks);
-              geom = ground(hero, places, room, trip);
-              land(action.walk.landing);
-            }
+            geom = ground(hero, places, room, trip);
+            leaveFight(trip, result.publicSeed, {
+              kind: "cleared",
+              seed: fieldSeed,
+              elapsedTicks: "walk" in action ? action.elapsedTicks : 26,
+              geom,
+            });
+            if ("walk" in action) land(action.walk.landing);
             combat = {
               approach,
               bias: hit.bias,

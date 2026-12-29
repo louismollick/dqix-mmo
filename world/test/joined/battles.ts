@@ -273,7 +273,13 @@ export function battlePlayer(rom: Rom, lib: Rules, p: ReturnType<typeof probe>) 
       return random.seed;
     });
     if (index !== run.ambient.length) throw Error("Unused field clock");
-    if (solo) leaveFight(solo.trip, result.publicSeed, fieldSeed);
+    if (solo)
+      leaveFight(solo.trip, result.publicSeed, {
+        kind: "cleared",
+        seed: fieldSeed,
+        elapsedTicks: 0,
+        geom: solo.geom,
+      });
     const settlement = result.participants.map(({ events, gold }) => ({ events, gold }));
     const cards = result.participants.map((participant, i) => {
       const start = required(starts[i]),
