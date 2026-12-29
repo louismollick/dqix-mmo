@@ -2,6 +2,7 @@ import { scriptFlag } from "../conditions.ts";
 import type { Hero } from "../hero.ts";
 import { giveItem, type Items } from "../items.ts";
 import { scriptRoll } from "../script.ts";
+import { selectDefeats } from "./quest-filters.ts";
 import type { Round } from "./record.ts";
 import { required } from "./types.ts";
 
@@ -16,11 +17,7 @@ export type QuestEvent =
   | { kind: "questReady"; quest: number }
   | { kind: "questRoll"; quest: number; seed: string; value: number }
   | { kind: "questItem"; quest: number; item: number; count: number };
-type Kill = Pick<
-  Round["kills"][number],
-  "monster" | "flags" | "attacker" | "action" | "attackerStatus" | "equipment" | "weaponType"
->;
-export type QuestBattle = Pick<Round, "questCounters" | "publicSeed"> & { kills: Kill[] };
+export type QuestBattle = Pick<Round, "questCounters" | "publicSeed" | "kills" | "turns">;
 export function credit(hero: Hero, round: QuestBattle, run: QuestScript, items?: Items) {
   const state = hero.questState,
     rows = new DataView(state.buffer, state.byteOffset + 4, 128);
@@ -32,34 +29,18 @@ export function credit(hero: Hero, round: QuestBattle, run: QuestScript, items?:
     if (!(bits & 0x10000) || bits & 0x8000) continue;
     const quest = bits & 511,
       numbers = [0, 0, 0, 0];
-    let selected: Kill[] = [];
+    let selected: Round["kills"] = [];
     run(quest, (native, args) => {
       const [a = 0, b = 0] = args;
-      const filter = (test: (kill: Kill) => boolean) => {
-        selected = (a ? selected : round.kills).filter(test);
-      };
-      if ((native === 13 || native === 14 || native === 15 || native === 37) && a !== quest)
+      if (((native >= 13 && native <= 17) || native === 37) && a !== quest)
         throw Error("Different quest slot");
+      const counter = at + 10 + (native === 16 || native === 17 ? 2 * b : 0);
+      if (counter < at + 10 || counter > at + 14) throw Error("Quest counter index");
       switch (native) {
-        case 0:
-          selected = [];
-          break;
-        case 1:
-          filter((k) => k.monster === b);
-          break;
-        case 6:
-          filter((k) => !!(k.attackerStatus & b));
-          break;
-        case 11:
-          for (let j = 1; j < args.length; j += 2) {
-            const slot = required(args[j]),
-              id = required(args[j + 1]);
-            filter((k) => k.equipment[slot] === id);
-          }
-          break;
-        case 13: {
-          const total = rows.getUint16(at + 10, true) + selected.length;
-          if (total < 65535) rows.setUint16(at + 10, total, true);
+        case 13:
+        case 16: {
+          const total = rows.getUint16(counter, true) + selected.length;
+          if (total < 65535) rows.setUint16(counter, total, true);
           break;
         }
         case 18:
@@ -70,20 +51,11 @@ export function credit(hero: Hero, round: QuestBattle, run: QuestScript, items?:
           events.push({ kind: "questRoll", quest, seed, value: roll.value });
           return roll.value;
         }
-        case 20:
-          filter((k) => k.action === b);
-          break;
         case 22:
           hero.flags.set(scriptFlag(a), !!b);
           break;
         case 23:
           return Number(hero.flags.has(scriptFlag(a)));
-        case 27:
-          filter((k) => (k.attacker < 7 || k.attacker > 18) && k.weaponType === Math.trunc(b));
-          break;
-        case 32:
-          filter((k) => !(k.flags & 0x36));
-          break;
         case 38: {
           const item = required(items?.get(a));
           if (item.category !== 9) throw Error("Expected quest item");
@@ -103,7 +75,8 @@ export function credit(hero: Hero, round: QuestBattle, run: QuestScript, items?:
           if (round.questCounters[a] === undefined) throw Error("Quest battle counter");
           return round.questCounters[a];
         case 14:
-          return rows.getUint16(at + 10, true);
+        case 17:
+          return rows.getUint16(counter, true);
         case 37:
           rows.setUint16(at + 10, Math.min(65535, b), true);
           break;
@@ -118,7 +91,7 @@ export function credit(hero: Hero, round: QuestBattle, run: QuestScript, items?:
           events.push({ kind: "questMessage", quest, message: a, numbers: numbers.slice() });
           break;
         default:
-          throw Error(`Unsupported battle quest native ${native}`);
+          selected = selectDefeats(round, selected, native, args);
       }
       return undefined;
     });
