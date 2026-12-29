@@ -150,6 +150,11 @@ export type Field = {
     containers?: (Point & { barrel: boolean })[];
     chests: (Point & { id: number; yaw: number; lid: number; blue: boolean; closed: boolean })[];
   };
+  flight?: {
+    cars: [Point & { yaw: number }, Point & { yaw: number }, Point & { yaw: number }];
+    sway: number;
+    canLand: boolean;
+  };
   ship?: Point & {
     yaw: number;
     scale: number;

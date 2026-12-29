@@ -285,8 +285,9 @@ export class FieldView {
         : undefined;
     // At sea the camera targets the ship (object 0xc9). Its position
     // has already been updated when the follow camera runs.
-    const focus = field.ship?.aboard
-      ? { ...field.ship, height: Q }
+    const vehicle = field.flight?.cars[0] ?? (field.ship?.aboard ? field.ship : undefined);
+    const focus = vehicle
+      ? { ...vehicle, height: Q }
       : last && Math.hypot(last.x - leader.x, last.y - leader.y, last.z - leader.z) < Q
         ? last
         : leader;
@@ -336,6 +337,8 @@ export class FieldView {
     if (place.chests.length && !map.models.has("chest27")) {
       for (const i of [27, 28]) map.chest(i, icon(i), icon(i + 2));
     }
+    const train =
+      field.flight && ["s203", "s204", "s203s", "s204s"].map((key) => this.#models?.object(key)?.body);
     const ship = field.ship && this.#models?.object("s201");
     const glint = place.gathering && this.#models?.gathering(this.#icons);
     const waves = field.ship?.wake.length ? this.#models?.wake() : undefined;
@@ -760,13 +763,40 @@ export class FieldView {
         draw(model.body, 0, 0, motion, time, false, undefined, clips);
       }
     }
+    if (field.flight && train) {
+      const { cars, sway, canLand } = field.flight;
+      const wave = Math.round(Q * Math.cos(((sway >> 4) * Math.PI) / 2048)) >> 4;
+      hero[0] = words.length;
+      roots.set(leader.id, words.length);
+      for (const [i, car] of cars.entries()) {
+        root({ ...car, y: car.y + wave }, car.yaw, { x: 192, y: 192, z: 192 });
+        words.push(0x113, 0);
+        draw(train[i ? 1 : 0], 0, 0);
+      }
+      hero[1] = words.length;
+      // The ground shadows use a stencil pass and a colour pass. Landing
+      // eligibility changes their opacity, independently of the car sway.
+      for (const [i, car] of cars.entries()) {
+        const shadow = train[i ? 3 : 2];
+        if (!shadow) continue;
+        materials(shadow, (d, m) => d.setUint32(m + 16, d.getUint32(m + 16, true) & ~0x3f1f80f0, true));
+        for (const pass of [0x8071, 0x3c0080f1]) {
+          root({ ...car, y: -0x2ff7 }, car.yaw, { x: 150, y: 768, z: 150 });
+          words.push(0x113, 0);
+          const at = words.length;
+          draw(shadow, 0, 0);
+          const model = models.get(at);
+          if (model) model.record.materials.polygon = pass | ((canLand ? 20 : 12) << 16);
+        }
+      }
+    }
     // Place non-party roots before the local party. Walking interpolates
     // adjacent party parts together even when another visitor overlaps.
     const dressOrder = actors.toSorted(
       (a, b) => Number(a.id.startsWith("party/")) - Number(b.id.startsWith("party/")),
     );
     for (const a of dressOrder) {
-      if (!("look" in a.body) || field.ship?.aboard) continue;
+      if (!("look" in a.body) || vehicle) continue;
       const { look } = a.body;
       const resolve = (action: string | number) => {
         const key = JSON.stringify([look, action, image, palette]);

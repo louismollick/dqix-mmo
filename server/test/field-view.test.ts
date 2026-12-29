@@ -461,6 +461,14 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)("scrolling weather uses its activation
   expect(isDeepStrictEqual(draw(), expected)).toBe(false);
 });
 
+test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)("flight follows the engine and draws both shadow passes", () => {
+  const { state, expected, draw } = fieldAt(10100);
+  if (!state.flight) throw Error("Missing flight");
+  expect(isDeepStrictEqual(draw(), expected)).toBe(true);
+  state.flight.canLand = !state.flight.canLand;
+  expect(isDeepStrictEqual(draw(), expected)).toBe(false);
+});
+
 test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)("ship interior sway includes loading steps", () => {
   const { state, expected, draw } = fieldAt(5900);
   expect(isDeepStrictEqual(draw(), expected)).toBe(true);

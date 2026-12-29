@@ -413,6 +413,11 @@ export class FieldMap {
     if (cached) return cached;
     const entry = firstEntry(file);
     const model = Uint8Array.from(entry.subarray(0, view(entry).getUint32(0, true)));
+    // Ground silhouettes use only the polygon colour and have no TEX0.
+    if (file[14] === 1) {
+      this.models.set(key, model);
+      return model;
+    }
     const set = this.texture(key, file, 20);
     if (tint) {
       // The texture is a private copy. Its palette range also backs

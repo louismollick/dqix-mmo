@@ -645,6 +645,19 @@ export function readField(
     );
     actors.push(...candidates.filter((a) => selected.has(a)));
   }
+  const train = w(state + 0x330);
+  const flight: Field["flight"] =
+    id === 10100 && valid(train, 0x184) && !(w(resources + 4) & 0x40000)
+      ? {
+          cars: [
+            { ...point(train + 68), yaw: w(train + 84) },
+            { ...point(train + 0x164), yaw: w(train + 0x170) },
+            { ...point(train + 0x174), yaw: w(train + 0x180) },
+          ],
+          sway: view.getUint16(train + 0x14c, true),
+          canLand: !!(h(train + 0x116) & 0x3e0),
+        }
+      : undefined;
   const boat = w(state + 0x32c);
   const wake: NonNullable<Field["ship"]>["wake"] = [];
   if (id === 10000) {
@@ -691,7 +704,9 @@ export function readField(
       spots.push({ ...point(p + 4), order });
     }
   }
+  const overlay = !(w(resources + 4) & 0x40);
   const menu =
+    overlay &&
     !(valid(head, 1) && b(head) === 4) &&
     !(valid(window, 0x99c) && w(window + 0x998)) &&
     !b(state + 0x3fa) &&
@@ -761,11 +776,13 @@ export function readField(
     },
     actors,
     ...(ship && { ship }),
+    ...(flight && { flight }),
     ...(notice && { notice }),
     leader,
     steering: w(camera + 112),
     menu,
-    ...(view.getInt8(hero + 0x17c) <= 0 &&
+    ...(overlay &&
+      view.getInt8(hero + 0x17c) <= 0 &&
       !head &&
       !(kind === 0 && w(resources + 4) & 8) &&
       icon < 17 &&
@@ -785,7 +802,7 @@ export function readField(
         blockers,
         accepted,
         step: c.fieldStep,
-        paused: encounter || !!ship?.aboard || nearTransition(c, pose.x, pose.y, pose.z),
+        paused: encounter || !!flight || !!ship?.aboard || nearTransition(c, pose.x, pose.y, pose.z),
       },
     }),
   };
