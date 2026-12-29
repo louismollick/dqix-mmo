@@ -3,9 +3,9 @@ import { type Peer, Sessions } from "./session.ts";
 import type { Rooms } from "./store.ts";
 
 // Loopback entry for the new protocol. The public server still owns the live site.
-export function start(rooms: Rooms, port = 0) {
+export function start(rooms: Rooms, port = 0, messagesPerSecond?: number) {
   const accounts = new Accounts(rooms.db);
-  const sessions = new Sessions(rooms);
+  const sessions = new Sessions(rooms, undefined, messagesPerSecond);
   const server = Bun.serve<{ hero: string; token: string; peer?: Peer }>({
     hostname: "127.0.0.1",
     port,

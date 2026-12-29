@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
+export const storyFile = "ground-2/story.json";
+
 const pins = {
   "quest-shop-1": "700975093d37880e3864d521f87f78d29b71c715b28cf57f1eec9e308988c00b",
   "quest-pair-1": "8688db70252bb80eeac8fe0f4a98bd2d9adb286b46c14585bb67fa32942509a5",
@@ -20,10 +22,12 @@ const pins = {
   "quest-grotto-2": "30ec18d69154da76855dd25bf922e0995ef5ce4a398ba09241ac282a9b90dc48",
   "quest-battle-1": "6d927ec9fff09e494d1eee26e72f71132bbfb1729e74105a39715e9b04d95941",
   "quest-filters-1": "5026488f7f19d338181746ba343749d5bfd9b69aff4130c0343bf909149d38a8",
-  "joined-chapter-1": "342548d4d5efcff8b0a9b473d1e82190c541e61d3497ecb18d1f343b5f9a7c2f",
-  "joined-battles-1": "d55d027cd2505dab51aec04026794595bd365b6a80b17d167d103323a0903420",
+  "joined-turns-1": "7a051e4cdc26c1ed9c3dd4a78bffc9c21484df318a3d6d39dd574901c7440c9d",
+  "joined-journeys-1": "20fd6ccfd2c674676dba12649c0c03399ec61b26220f899ab39dfbd2ead0c842",
   "joined-chapter-2": "02155a3e7678965fcd4234ac56653c9956b5ba8961089bda9de25ad0ef6a4511",
   "joined-battles-3": "c9b8c532b4bd8dc7308085e5a25d8dcbef25c4147911f20a30a42e39a94a3ccc",
+  "joined-counters-2": "b6d8461dfe6d6d11607948fac148564fb1fa7da4656510583b089ef4819e2291",
+  "joined-boss-2": "a7ce7c112e2bfb71c4a5b2d7d790f7c36c04fdb8469072d1cd0c27013edf0f84",
   "joined-runs-1": "ab5a63b5a2035df9638f5cd65826da2aaa39a9208adc08e7ba35654d8fa28b2e",
   DQIX_ROM: "a5bbe96f69256d973c145d92e69bb8813b6f07edf28abfd9d69b9c2c75599b32",
   DQIX_BASE_SAVE: "cf0f43b43e52a3e03952424806c873a25681e85f42141ebc08556ab5781c24a8",
@@ -41,7 +45,7 @@ const pins = {
   DQIX_REVIEW_TRIAL: "fe5d2164949b80a0ebb6acb14c935aeeed77bc8ae6a3a8e2b4885558b73decbe",
   DQIX_GROTTO: "0ee1bf2d89d2f333befaefe3bd6453ab66620e29b6051c5d203ddb554e31e869",
   "second-movie/selected": "f4f8be1441bf771274304306b0a620eb3d9a318d69d7ce81b15c8c6b6caf3de7",
-  "ground/story.json": "82ab79070dbf335cd57455261d57f2139028be782b2ecf2a810ac3857f0da20d",
+  [storyFile]: "edf41093dc5f00aea2cb4001a38c52dbbb2381e9dfe574d72d2ab9b709c52dc5",
 };
 
 function sha256(file: string) {
@@ -79,13 +83,15 @@ export function checkInputs(env = process.env) {
     "quest-grotto-2": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../quest-grotto-2"),
     "quest-battle-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../quest-battle-1"),
     "quest-filters-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../quest-filters-1"),
-    "joined-chapter-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../joined-chapter-1"),
-    "joined-battles-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../joined-battles-1"),
+    "joined-turns-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../joined-turns-1"),
+    "joined-journeys-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../joined-journeys-1"),
     "joined-chapter-2": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../joined-chapter-2"),
     "joined-battles-3": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../joined-battles-3"),
+    "joined-counters-2": env.DQIX_GROTTO && join(env.DQIX_GROTTO, "../joined-counters-2"),
+    "joined-boss-2": env.DQIX_GROTTO && join(env.DQIX_GROTTO, "../joined-boss-2"),
     "joined-runs-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../joined-runs-1"),
     "second-movie/selected": env.DQIX_CARTRIDGE && join(env.DQIX_CARTRIDGE, "../second-movie/selected"),
-    "ground/story.json": env.DQIX_STORY_SAVES && join(env.DQIX_STORY_SAVES, "../ground/story.json"),
+    [storyFile]: env.DQIX_STORY_SAVES && join(env.DQIX_STORY_SAVES, "..", storyFile),
   };
   const errors: string[] = [];
   for (const [name, expected] of Object.entries(pins)) {

@@ -143,7 +143,8 @@ export function page(
           : branch === "no"
             ? "no"
             : null;
-  let seeking = !!find;
+  let seeking = !!find,
+    negativeOnly = false;
   let quest: number | undefined;
   while (file.getUint8(at)) {
     if (file.getUint8(at++) !== 60) continue;
@@ -158,6 +159,9 @@ export function page(
     at++;
     const tag = controls[required(key)];
     if (seeking) {
+      // At the pot only a refusal has inline text. Accepting returns
+      // directly to the field trigger that opens the menu.
+      if (find === "yes" && tag === "no") negativeOnly = true;
       if (tag === find) {
         seeking = false;
         start = at;
@@ -182,6 +186,7 @@ export function page(
       return { start, end, next: at, prompt: tag, ticks, ...(quest === undefined ? {} : { quest }) };
     }
   }
+  if (seeking && negativeOnly) return { start: at, end: at, next: at, prompt: "close", ticks: 0 };
   if (seeking) throw Error(`Missing dialogue branch ${branch}`);
   return { start, end: at, next: at, prompt: "close", ticks: 0 };
 }

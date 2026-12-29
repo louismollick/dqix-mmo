@@ -350,6 +350,7 @@ export function sceneStep(
     if (c?.kind === "chest" || c?.kind === "blue") {
       if (pending.kind !== "container") throw Error("Missing chest index");
       leader.speed = 0;
+      leader.moving = false;
       trip.pending = {
         kind: "opening",
         index: pending.index,
@@ -369,6 +370,7 @@ export function sceneStep(
       }
       if (pending.kind !== "container") throw Error("Missing breakable index");
       leader.speed = 0;
+      leader.moving = false;
       trip.pending = { kind: "breaking", index: pending.index };
       return { scene, effects: [], trace: [], events: [trip.pending] };
     }
@@ -376,6 +378,8 @@ export function sceneStep(
   }
   if (scene.type === "field" && input.type === "interact" && pending?.kind === "book") {
     const { id, facing } = pending;
+    // DisablePlayerControl stops walking but the shelf keeps the braking stride.
+    leader.moving = false;
     if (hero.quick) hero.setPosition({ ...leader, facing: leader.yaw });
     const page = data.books.page(hero, trip.place.map, trip.place.id, id);
     trip.pending = { kind: "reading", id, page, facing: reduce(facing), frames: 0 };

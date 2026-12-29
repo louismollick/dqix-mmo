@@ -4,7 +4,7 @@ import { mapKey } from "@dqix/wire/collection";
 import type { Battle } from "../battle/battle.ts";
 import type { Boss } from "../battle/grotto.ts";
 import type { QuestGrotto, QuestScript } from "../battle/quests.ts";
-import { settle } from "../battle/rewards.ts";
+import { eligibleForDrops, recordGrotto, type Spending, settle } from "../battle/rewards.ts";
 import type { Rules } from "../battle/tables.ts";
 import { required } from "../battle/types.ts";
 import { receive } from "../field/loot.ts";
@@ -107,6 +107,7 @@ export function room(lib: Generation, hero: Hero, visit: Visit, time: number) {
       place,
       asset: `Z0${environment}M99`,
       boss,
+      level: regular?.level ?? map.level,
       monster: lib.boss(boss).monster,
       defeated,
     };
@@ -229,10 +230,21 @@ export function openChest(
   return [{ kind: "opened" as const, index }, ...events];
 }
 
+// UpdateGrottoBossIntro places the party in front of the boss.
+// The field resumes here even if the fight started from farther away.
+export function bossPosition(boss: Point) {
+  return { ...boss, z: boss.z + 0x3000, facing: angle(0, -0x3000) };
+}
+
 type Victory = { turns: number; discovered: number[]; map: number | null; offerExperience: boolean };
-// Apply to the host produced by battle settlement. Only a victory can
-// change the map, once per boss. Award quality uses the defeated level.
+// Standalone map completion, without a battle to update the records.
 export function clear(lib: Generation, hero: Hero, visit: Visit, victory: Victory, cycles: bigint) {
+  const completion = clearMap(lib, hero, visit, victory, cycles);
+  recordGrotto(hero, readMap(hero, following(hero)).kind, completion.level);
+  return completion;
+}
+
+function clearMap(lib: Generation, hero: Hero, visit: Visit, victory: Victory, cycles: bigint) {
   const { map, regular, last } = active(lib, hero, visit);
   const { turns, offerExperience, discovered } = victory;
   if (visit.number !== last || required(hero.grottoResume[512]) & 1) throw Error("No boss to clear");
@@ -263,30 +275,26 @@ export function clear(lib: Generation, hero: Hero, visit: Visit, victory: Victor
   }
   m[0] = (required(m[0]) & ~7) | 4;
   m.set(protagonist(hero).nameGlyphs.subarray(0, 10), 11);
-  const records = new DataView(hero.records.buffer, hero.records.byteOffset + 60);
-  const word = records.getUint32(12, true),
-    shift = regular ? 0 : 7;
-  const highest = Math.max(level, (word >>> shift) & 127),
-    count = Math.min(9999, ((word >>> 14) & 16383) + 1);
-  records.setUint32(
-    12,
-    (word & ~((127 << shift) | (16383 << 14))) | (highest << shift) | (count << 14),
-    true,
-  );
   hero.grottoResume[512] = required(hero.grottoResume[512]) | 1;
   visit.key = mapKey(readMap(hero, following(hero)));
-  const item = victory.map;
-  const reward =
-    item === null
-      ? null
-      : award(
-          lib,
-          hero,
-          cycles,
-          item === 1000 ? { kind: "regular" } : { kind: "legacy", id: item - 1000, level: 1 },
-          level,
-        );
-  return { kind: "cleared" as const, level, best, offerExperience, reward };
+  return {
+    kind: "cleared" as const,
+    level,
+    best,
+    offerExperience,
+    reward: dropMap(lib, hero, victory.map, level, cycles),
+  };
+}
+
+function dropMap(lib: Generation, hero: Hero, item: number | null, level: number, cycles: bigint) {
+  if (item === null) return null;
+  return award(
+    lib,
+    hero,
+    cycles,
+    item === 1000 ? { kind: "regular" } : { kind: "legacy", id: item - 1000, level: 1 },
+    level,
+  );
 }
 
 // Settle on the same copy as the battle services. The Hero and visit supplied
@@ -294,13 +302,15 @@ export function clear(lib: Generation, hero: Hero, visit: Visit, victory: Victor
 export function finishBoss(
   lib: Generation,
   rules: Rules,
-  hero: Hero,
+  heroes: readonly Hero[],
   visit: Visit,
   battle: Battle,
   run: QuestScript,
   offerExperience: boolean,
-  cycles: bigint,
+  cycles: bigint | readonly bigint[],
+  spending?: Spending,
 ) {
+  const hero = required(heroes[0]);
   const area = room(lib, hero, visit, hero.dayTimer);
   const boss = battle.encounter.boss;
   if (
@@ -314,15 +324,31 @@ export function finishBoss(
     !battle.round.defeated.some((d) => d.monster === area.monster)
   )
     throw Error("Wrong grotto victory");
-  const result = settle(rules, battle, [hero], run, { offerExperience }, questGrotto(lib, hero, visit));
+  const result = settle(rules, battle, heroes, run, spending, {
+    ...questGrotto(lib, hero, visit),
+    clear: { level: area.level, offerExperience },
+  });
   const host = required(result.participants[0]),
     next = { ...visit };
-  const completion = clear(
+  const timer = (seat: number) => (typeof cycles === "bigint" ? cycles : required(cycles[seat]));
+  const completion = clearMap(
     lib,
     host.hero,
     next,
-    { turns: battle.result.turns, discovered: result.discovered, map: result.map, offerExperience },
-    cycles,
+    {
+      turns: battle.result.turns,
+      discovered: result.discovered,
+      map: eligibleForDrops(battle, 0) ? result.map : null,
+      offerExperience,
+    },
+    timer(0),
   );
-  return { result, visit: next, completion };
+  // Only the host clears the played map. Each eligible visitor generates
+  // a new map locally, including their own discard prompt if full.
+  const rewards = result.participants.map(({ hero }, seat) => {
+    if (!seat) return completion.reward;
+    if (result.map === null || !eligibleForDrops(battle, seat)) return null;
+    return dropMap(lib, hero, result.map, completion.level, timer(seat));
+  });
+  return { result, visit: next, completion, rewards };
 }

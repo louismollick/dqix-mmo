@@ -80,12 +80,7 @@ export function wait(b: Battle) {
 export function choose(b: Battle, owner: number, c: Choice): Battle {
   const prompt = wait(b);
   const m = b.party.members.find((m) => m.id === c.member);
-  if (
-    !m ||
-    prompt.kind !== "choose" ||
-    !prompt.members.includes(m.id) ||
-    owner !== (b.party.wallets.length === 1 ? 0 : m.id)
-  )
+  if (!m || prompt.kind !== "choose" || !prompt.members.includes(m.id) || owner !== m.seat)
     throw Error("Unexpected command");
   if (c.kind !== "defend") {
     const enemy = c.target >= 192 && c.target < 192 + b.round.actors.length - b.party.members.length;
@@ -199,9 +194,11 @@ function run(b: Battle, z: ReturnType<typeof arena>, flee: boolean): Battle {
     party: {
       ...b.party,
       members,
-      wallets: b.party.wallets.map((_, seat) =>
-        z.mem.readUInt32LE(seat ? B + 0x8e84 + seat * 4 : z.G + 0x2a04 + 0xf6c),
-      ),
+      wallets: b.party.wallets.map((_, seat) => {
+        if (!seat) return z.mem.readUInt32LE(z.G + 0x2a04 + 0xf6c);
+        const actor = required(members.find((m) => m.seat === seat));
+        return z.mem.readUInt32LE(B + 0x8e84 + actor.id * 4);
+      }),
       records: round.records,
       monsters: Array.from(z.mem.subarray(z.G + 0x75f0, z.G + 0x7ac0)),
       steals: [...b.party.steals, ...z.steals],

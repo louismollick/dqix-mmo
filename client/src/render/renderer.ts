@@ -23,6 +23,7 @@ import { visitorHeads } from "../game/field.ts";
 import { readerLines } from "../game/reader-text";
 import type { Dictionary } from "../language";
 import { Composer, type Screen, Screens } from "./compose.ts";
+import { FieldWindowArt, recordRows } from "./field-window.ts";
 import { FlatChip, type FlatPicture } from "./flat.ts";
 import type { GameFont } from "./fonts.ts";
 import { Geometry, type Polygons } from "./geometry.ts";
@@ -37,6 +38,8 @@ import { nameplate } from "./portrait.ts";
 import { type Cut, fit, Presenter } from "./present.ts";
 import { backgroundCrop, extraWidth, stylus } from "./screens.ts";
 import { SpeechArt } from "./speech.ts";
+import { previewStory } from "./story.ts";
+import { VolumeSelection } from "./volume.ts";
 import { findFlatParts, findWorldParts } from "./windows.ts";
 import { World } from "./world.ts";
 
@@ -101,6 +104,49 @@ export class Renderer {
   showHud = false;
 
   private readonly art: SpeechArt | undefined;
+  private story: Scene["story"];
+  private readyStory: Scene["readyStory"];
+  private opening: { page: FlatPicture; number: number; since?: number } | undefined;
+  get openingStory() {
+    return !!this.opening;
+  }
+  openStory(number: number) {
+    if (!this.readyStory || this.opening || !this.options.fonts || !this.shown.second.isMap) return;
+    const canvas = this.art?.flat(undefined, false, this.readyStory);
+    if (!canvas) return;
+    this.opening = { page: previewStory(canvas, this.options.fonts, !!this.ink?.book), number };
+    this.screen = "pages";
+    this.showHud = false;
+    this.draw();
+  }
+  private windowsArt?: FieldWindowArt;
+  private settings: Update["fieldWindow"];
+  private readonly levels = new VolumeSelection();
+  previewLevel(buttons: number, number: number) {
+    if (!this.settings || !("music" in this.settings) || this.listCursor) return;
+    const next = this.levels.press(this.settings, buttons, number);
+    if (!next) return;
+    this.settings = next;
+    this.main.speech = this.canvasFor(this.turning);
+    this.main.draw();
+    this.draw();
+  }
+  private windowArt() {
+    const font = this.options.fonts?.[0];
+    if (font) this.windowsArt ??= new FieldWindowArt(this.options.rom, font);
+    return this.windowsArt;
+  }
+  list({ fieldWindow, scene }: Update) {
+    if (fieldWindow && "records" in fieldWindow) return recordRows(fieldWindow, scene);
+    return fieldWindow?.input ? this.windowArt()?.list(fieldWindow) : scene.list;
+  }
+  private canvasFor(turning: boolean) {
+    const menu = this.settings && this.windowArt()?.show(this.settings, this.listCursor?.to);
+    if (menu && this.settings && !("records" in this.settings)) return menu;
+    const speech = this.art?.flat(this.dialogue, turning, this.story);
+    if (menu && speech) return { ...speech, sprites: [...speech.sprites, ...menu.sprites] };
+    return menu ?? speech;
+  }
   private commands: Uint32Array | undefined;
   private waiting: string | undefined;
   speech: Speech | undefined;
@@ -232,7 +278,10 @@ export class Renderer {
   }
 
   /** The game's next picture, once `memory` is up to date. */
-  show({ drawing, models, scene, movie, ghosts, guests, textures }: Update, keepWalk = false) {
+  show(
+    { drawing, models, scene, fieldWindow, input, frame, movie, ghosts, guests, textures }: Update,
+    keepWalk = false,
+  ) {
     if (!keepWalk) {
       this.showing = this.geometry;
       this.mapOffset = undefined;
@@ -261,7 +310,11 @@ export class Renderer {
       if (this.ghosts[i].show(ghost)) this.worldKey = "";
     });
     this.turning = !!this.speech?.turning;
-    this.main.speech = this.art?.flat(this.dialogue, this.turning);
+    this.story = scene.story;
+    this.readyStory = scene.readyStory;
+    this.settings =
+      fieldWindow && !("music" in fieldWindow) ? fieldWindow : this.levels.show(fieldWindow, input, frame);
+    this.main.speech = this.canvasFor(this.turning);
     const commands = this.art?.commands(this.turning);
     if (drawing !== this.drawing?.drawing || commands !== this.commands) {
       this.commands = commands;
@@ -273,10 +326,21 @@ export class Renderer {
     const [main, second] = isMainOnTop ? [upper, lower] : [lower, upper];
     this.shown = { main: main ?? this.main.draw(), second: second ?? this.second.draw() };
     this.fieldMenu = !!scene.fieldMenu;
-    this.screen = scene.screen;
+    // Acknowledge the original transition without flashing its black frames.
+    // If the game took a different action, drop the preview on the next poll.
+    if (this.opening && input >= this.opening.number) {
+      this.opening.since ??= frame;
+      if (
+        scene.story
+          ? !this.shown.main.fade
+          : scene.screen !== "field" || (!this.shown.main.fade && frame - this.opening.since >= 8)
+      )
+        this.opening = undefined;
+    }
+    this.screen = this.opening ? "pages" : scene.screen;
     this.showHud =
       scene.screen === "battle" ||
-      (!movie && scene.screen !== "pages" && scene.screen !== "cutscene" && this.shown.second.isMap);
+      (!movie && this.screen !== "pages" && scene.screen !== "cutscene" && this.shown.second.isMap);
     this.plan = fieldPlan(
       this.layout,
       {
@@ -346,6 +410,10 @@ export class Renderer {
       stats.fence = null;
     }
     let plan = this.plan;
+    if (this.opening && !preview) {
+      preview = this.opening.page;
+      info = { ...this.shown.second, fade: 0 };
+    }
     if (preview) {
       plan = menuPlan(plan, preview, this.showing === this.geometry ? undefined : this.showing.polygons);
       if (info) {
@@ -433,7 +501,7 @@ export class Renderer {
       const cursor = this.speech?.cursor ?? (this.listCursor?.second ? undefined : this.listCursor);
       const turning = !!this.speech?.turning;
       if (this.main.cursor !== cursor || this.turning !== turning) {
-        this.main.speech = this.art?.flat(this.dialogue, turning);
+        this.main.speech = this.canvasFor(turning);
         this.main.cursor = cursor;
         this.main.draw();
       }

@@ -313,6 +313,24 @@ import { condition, equipmentCheck, type FieldContext, scriptFlag } from "../src
 import type { BattleResult } from "../src/story.ts";
 
 describe.skipIf(!dir)("story comparison", () => {
+  test("protagonist conditions still select member zero behind a companion", () => {
+    const { hero } = input("objective-single-input");
+    hero.setRoster(0, Uint8Array.of(1, 0));
+    const companion = hero.party(0),
+      player = hero.party(1);
+    companion.vocation = 2;
+    companion.setStat("hp", 0);
+    companion.equipment[0] = 8;
+    player.vocation = 3;
+    player.setStat("hp", 20);
+    player.equipment[0] = 7;
+    expect(condition(hero, {}, { code: 36, value: 0, extra: [] })).toBe(1);
+    expect(condition(hero, {}, { code: 42, value: 3, extra: [] })).toBe(1);
+    expect(condition(hero, {}, { code: 82, value: 7, extra: [] })).toBe(1);
+    expect(condition(hero, {}, { code: 82, value: 8, extra: [] })).toBe(0);
+    expect(condition(hero, {}, { code: 50, value: 8, extra: [] })).toBe(1);
+  });
+
   test("all distinct trigger predicates, including both equipment nodes", () => {
     const samples: {
       label: string;

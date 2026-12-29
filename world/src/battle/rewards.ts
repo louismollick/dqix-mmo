@@ -113,12 +113,13 @@ function bestiary(h: Hero, d: Round["defeated"][number], drops: Drop[]) {
 
 // Ordinary drops go to the first living member with a free slot. A thief
 // gets first claim on their own roll. Some items always go to the bag.
-function receive(hero: Hero, item: Item, thief: number | null, visiting: boolean) {
+function receive(hero: Hero, item: Item, thief: number | null, local: readonly number[]) {
   if (item.category !== 8 || item.flags & (1 << 25)) return giveItem(hero, item, 1);
-  if (thief !== null) return giveItem(hero, item, 1, visiting ? required(hero.order[0]) : thief);
-  const recipient = hero.order.find(
-    (_, i) => !hero.party(i).npcKind && hero.party(i).stat("hp") > 0 && hero.held(i).some((id) => id <= 0),
-  );
+  if (thief !== null) return giveItem(hero, item, 1, local.includes(thief) ? thief : 0);
+  const recipient = local.find((id) => {
+    const i = hero.order.indexOf(id);
+    return !hero.party(i).npcKind && hero.party(i).stat("hp") > 0 && hero.held(i).some((item) => item <= 0);
+  });
   return giveItem(hero, item, 1, recipient ?? "bag");
 }
 
@@ -129,11 +130,32 @@ type Reward =
   | ReturnType<typeof credit>[number]
   | ReturnType<typeof setMonster>;
 
-type Spending = {
+// The result message records the defeated level on every console, before
+// the host can offer experience or the title script reads either record.
+export function recordGrotto(hero: Hero, kind: "regular" | "legacy", level: number) {
+  const records = new DataView(hero.records.buffer, hero.records.byteOffset + 60);
+  const word = records.getUint32(12, true),
+    shift = kind === "regular" ? 0 : 7;
+  const highest = Math.max(level, (word >>> shift) & 127),
+    count = Math.min(9999, ((word >>> 14) & 16383) + 1);
+  records.setUint32(
+    12,
+    (word & ~((127 << shift) | (16383 << 14))) | (highest << shift) | (count << 14),
+    true,
+  );
+}
+
+export type Spending = {
   month: number;
   day: number;
   choices: readonly { seat: number; member: number; tree: number; points: number }[];
 };
+
+// Both item and map drops need one qualifying member of the player's group.
+// Host companions count for the host. A visitor qualifies separately.
+export function eligibleForDrops(b: Battle, seat: number) {
+  return b.alive.some((n, i) => b.party.members[i]?.seat === seat && 2 * n >= b.round.turns);
+}
 
 // All changes run on copies so an exception cannot partly commit a party.
 export function settle(
@@ -141,8 +163,8 @@ export function settle(
   b: Battle,
   heroes: readonly Hero[],
   run: QuestScript,
-  decision?: Spending | { offerExperience: boolean },
-  grotto?: QuestGrotto,
+  spending?: Spending,
+  visit?: QuestGrotto & { clear?: { level: number; offerExperience: boolean } },
 ) {
   if (!b.result || wait(b).kind !== "result" || heroes.length !== b.party.wallets.length)
     throw Error("Not ready to settle");
@@ -152,9 +174,10 @@ export function settle(
     throw Error("Hero changed during battle");
   const victory = b.result.outcome === "victory" && !unwinnable(b),
     defeat = b.result.outcome === "defeat";
-  const spending = decision && "choices" in decision ? decision : undefined;
-  const offerExperience = decision && "offerExperience" in decision && decision.offerExperience;
-  if (offerExperience && (!victory || b.encounter.boss?.kind !== "legacy" || b.encounter.boss.level >= 99))
+  const boss = b.encounter.boss;
+  const grotto = visit?.clear;
+  if (grotto && (!victory || !boss)) throw Error("No grotto victory");
+  if (grotto?.offerExperience && (boss?.kind !== "legacy" || boss.level >= 99))
     throw Error("Cannot offer experience");
   const treasure = victory
     ? loot(rules, b, b.encounter.seeds.field)
@@ -178,10 +201,13 @@ export function settle(
   const participants = heroes.map((source, seat) => {
     const hero = Hero.read(source.seal()),
       events: Reward[] = [];
-    function titles(script: DataView) {
-      const ids = selectAccolades(hero, rules.hero, spending, script, vm, { frames: [], globals: [] });
+    function titles(script: DataView, completedGrotto?: 1 | 2) {
+      const context = completedGrotto ? { ...spending, completedGrotto } : spending;
+      const ids = selectAccolades(hero, rules.hero, context, script, vm, { frames: [], globals: [] });
       events.push(...award(hero, rules.accolades, ids));
     }
+    const local = seat ? [0] : b.party.local;
+    const player = b.party.members.findIndex((m) => m.seat === seat && (seat !== 0 || m.id === 0));
     hero.gold = required(b.party.wallets[seat]);
     const records = hero.records.subarray(60);
     if (!seat) {
@@ -193,7 +219,7 @@ export function settle(
       // The calculation has one local records table. Apply guest credit
       // only to the attacking Hero (RecordEnemyDefeat_ov000_021554f4).
       for (const kill of b.round.kills) {
-        if (kill.attacker !== seat || kill.flags & 0x37) continue;
+        if (kill.attacker !== required(b.party.members[player]).id || kill.flags & 0x37) continue;
         increment(records, 0x44, 4);
         increment(records, 0x88, 3);
         increment(records, 0x26, 2);
@@ -212,12 +238,13 @@ export function settle(
         hero.returnMap = 0x6d;
       }
       if (metal) {
-        const share = required(metal[seat]);
+        const share = required(metal[player]);
         increment(records, 0x48, 4, share);
         increment(records, 0x8c, 3, share);
       }
       increment(records, 8, 3, 1, 99999);
       increment(records, 0x7a, 2);
+      if (grotto && boss) recordGrotto(hero, boss.kind, grotto.level);
       for (const d of b.round.defeated) {
         const event = bestiary(hero, d, drops);
         if (event) events.push(event);
@@ -225,8 +252,8 @@ export function settle(
     }
     const gains: { member: number; xp: number }[] = [];
     b.party.members.forEach((m, i) => {
-      if (heroes.length > 1 && i !== seat) return;
-      const partyIndex = heroes.length > 1 ? 0 : i,
+      if (m.seat !== seat) return;
+      const partyIndex = hero.order.indexOf(seat ? 0 : m.id),
         member = hero.party(partyIndex);
       const a = required(b.round.actors[i]);
       member.tactic = m.tactic;
@@ -246,7 +273,7 @@ export function settle(
         member.setStat("mp", a.maxMp);
       }
       hero.held(partyIndex).set(a.held);
-      if (victory && !m.npc && !offerExperience)
+      if (victory && !m.npc && (seat || !grotto?.offerExperience))
         gains.push({ member: required(hero.order[partyIndex]), xp: required(awards[i]) });
     });
     // The result panel gives XP to all members before handling levels and
@@ -271,7 +298,7 @@ export function settle(
       titles(rules.skillTitles);
     }
     for (const steal of b.party.steals) {
-      if (heroes.length > 1 && seat !== steal.member) continue;
+      if (seat !== required(b.party.members.find((m) => m.id === steal.member)).seat) continue;
       const item = required(rules.hero.items.get(steal.item));
       if (steal.held) {
         // Already in the actor's slots, possibly used on a later turn.
@@ -280,7 +307,7 @@ export function settle(
           kind: "received",
           item: item.id,
           count: 1,
-          recipient: heroes.length > 1 ? required(hero.order[0]) : steal.member,
+          recipient: seat ? 0 : steal.member,
         });
       } else events.push(...giveItem(hero, item, 1));
     }
@@ -288,10 +315,9 @@ export function settle(
       hero.gold = Math.min(9999999, hero.gold + total(b.round.gold, b.round.goldMultiplier));
       if (!seat && b.round.stealQuest && b.round.stolenItem)
         events.push(...giveItem(hero, required(rules.hero.items.get(b.round.stolenItem)), 1));
-      const eligible = b.alive.some((n, i) => (heroes.length === 1 || i === seat) && 2 * n >= b.round.turns);
-      if (eligible)
+      if (eligibleForDrops(b, seat))
         for (const d of drops) {
-          events.push(...receive(hero, required(rules.hero.items.get(d.item)), d.thief, heroes.length > 1));
+          events.push(...receive(hero, required(rules.hero.items.get(d.item)), d.thief, local));
         }
       // UpdateBattleEndQuestPhase handles quest theft above the wireless
       // guest check. Only the host then runs scripts on the shared generator.
@@ -299,7 +325,7 @@ export function settle(
         ? []
         : credit(
             hero,
-            { ...b.round, publicSeed: treasure.publicSeed, ...(grotto && { grotto }) },
+            { ...b.round, publicSeed: treasure.publicSeed, ...(visit && { grotto: visit }) },
             run,
             rules.hero.items,
           );
@@ -309,7 +335,7 @@ export function settle(
         treasure.publicRolls.push(event.seed);
       }
       events.push(...quest);
-      titles(rules.battleTitles);
+      titles(rules.battleTitles, grotto ? (boss?.kind === "regular" ? 1 : 2) : undefined);
     }
     // Give the field its destination without changing the saved church or reusing quick-save coordinates.
     const override = b.encounter.script !== null && b.encounter.defeatMap;

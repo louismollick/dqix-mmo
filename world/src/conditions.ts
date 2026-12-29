@@ -114,8 +114,10 @@ export function equipmentCheck(
   const indices = first ? [0, 1, 4, 5] : [6, 7, 8, 9];
   let mask = ctx.equipmentMask ?? 0;
   for (let i = 0; i < (code === 82 ? 1 : hero.order.length); i++) {
-    if (ctx.inactive?.[i] || (!first && !(mask & (1 << i)))) continue;
-    const eq = hero.party(i).equipment;
+    // Condition 82 tests only the protagonist, still using bit zero for both nodes.
+    const index = code === 82 ? hero.order.indexOf(0) : i;
+    if (index < 0 || ctx.inactive?.[index] || (!first && !(mask & (1 << i)))) continue;
+    const eq = hero.party(index).equipment;
     if (
       wanted.every(
         (v, j) => signed(v) === 0 || (first && signed(v) < 0) || eq[required(indices[j])] === signed(v),
@@ -142,7 +144,7 @@ export function condition(hero: Hero, c: FieldContext, cmd: Command): number {
   const network = (mode: number) => [party === "solo", party !== "solo", !guest, guest][mode] ?? false;
   const available = !guest || v >= 174;
   const has = (id: number) => hero.flags.has(scriptFlag(id));
-  const leader = hero.party(0);
+  const protagonist = () => hero.party(hero.order.indexOf(0));
   const alive = (i: number) => !c.inactive?.[i] && hero.party(i).stat("hp") > 0;
   const flag = (bits: Bits, i: number) => (k % 2 ? Number(!bits.has(i)) : mask(bits, i));
   const yes = Number;
@@ -212,7 +214,7 @@ export function condition(hero: Hero, c: FieldContext, cmd: Command): number {
     case 35:
       return yes(hero.story.subStep === v);
     case 36:
-      return yes((leader.stat("hp") === 0) === !!v);
+      return yes((protagonist().stat("hp") === 0) === !!v);
     case 37:
     case 38:
       return yes(available && new Bits(hero.questState.subarray(0x84)).has(v) === (k === 37));
@@ -224,7 +226,7 @@ export function condition(hero: Hero, c: FieldContext, cmd: Command): number {
       );
     }
     case 42:
-      return yes(leader.vocation === v);
+      return yes(protagonist().vocation === v);
     case 43:
       return yes(hero.title === v);
     case 44:
@@ -236,9 +238,7 @@ export function condition(hero: Hero, c: FieldContext, cmd: Command): number {
       // base charm after applying the cap to each style.
       const stats = required(c.styles);
       const value = required(stats[v]);
-      if (k === 45) return yes(value === Math.max(...stats));
-      const player = hero.party(hero.order.indexOf(0));
-      return yes(value - player.stat("charm") <= a === !!b);
+      return yes(k === 45 ? value === Math.max(...stats) : value - protagonist().stat("charm") <= a === !!b);
     }
     case 47:
       return yes(required(c.gearMarks) >= x === !!v);
@@ -268,7 +268,7 @@ export function condition(hero: Hero, c: FieldContext, cmd: Command): number {
     case 55:
       return 1;
     case 56:
-      return yes((leader.stat("hp") === 0) === !!d);
+      return yes((protagonist().stat("hp") === 0) === !!d);
     case 57:
     case 58:
       return yes(has(d) === (k === 57) && network(e));

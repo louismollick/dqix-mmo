@@ -30,8 +30,8 @@ import {
 } from "./art.ts";
 import { Reader, Writer } from "./bytes.ts";
 import { MODEL_CONFIG, validateDrawing } from "./commands.ts";
-import type { Hold } from "./facts.ts";
-import { validDialogue } from "./facts.ts";
+import type { FieldWindow, Hold } from "./facts.ts";
+import { validDialogue, validFieldWindow, validStory } from "./facts.ts";
 import type { Ghost } from "./ghost.ts";
 import { type Drawing, ModelResources } from "./model/drawing.ts";
 import type { MovieCue, MovieStart } from "./movies.ts";
@@ -80,6 +80,8 @@ type Extras = {
   pieces?: Piece[];
 
   scene?: Scene;
+  fieldWindow?: FieldWindow | null;
+  selection?: Pick<FieldWindow, "arrow" | "input">;
   movie?: MovieCue | null;
   audio?: AudioCue[];
 };
@@ -109,6 +111,7 @@ export type Shown = {
   drawing: Uint32Array;
   drawingNumber: number;
   scene: Scene;
+  fieldWindow?: FieldWindow;
   movie: MovieStart | null;
 };
 
@@ -160,6 +163,8 @@ export class Encoder {
   #bindings = EMPTY_BINDINGS;
   #guests: readonly Ghost[] = [];
   #extras = "";
+  #fieldWindow: string | undefined;
+  #selection: string | undefined;
   #movie = "";
   #pieces: Piece[] = [];
 
@@ -292,7 +297,7 @@ export class Encoder {
             now[i] = 512;
             now[i + 1] = (now[i + 1] ?? 0) & 0xffff0000;
           }
-        } else now.fill(0, from, end);
+        } else new Uint16Array(now.buffer, now.byteOffset, now.length * 2).fill(0, from * 2, end * 2);
       }
       const sent = this.#sent[region] as Uint32Array;
       const write = (from: number, end: number) => {
@@ -386,6 +391,21 @@ export class Encoder {
     }
     const [sceneText, movieText] = [JSON.stringify(scene), JSON.stringify(movie)];
     if (sceneText !== this.#extras) extras.scene = scene;
+    // A moving arrow should not resend every map name or party member.
+    if (shown.fieldWindow) {
+      const { arrow, input, ...contents } = shown.fieldWindow;
+      const fieldWindow = JSON.stringify(contents);
+      const selection = JSON.stringify([arrow, input]);
+      if (fieldWindow !== this.#fieldWindow) extras.fieldWindow = shown.fieldWindow;
+      else if (selection !== this.#selection)
+        extras.selection = { ...(arrow && { arrow }), ...(input && { input }) };
+      this.#fieldWindow = fieldWindow;
+      this.#selection = selection;
+    } else if (this.#fieldWindow) {
+      extras.fieldWindow = null;
+      this.#fieldWindow = undefined;
+      this.#selection = undefined;
+    }
     if (movieText !== this.#movie) extras.movie = movie && this.#art.movies.cue(movie);
     if (audio.length) extras.audio = audio;
     this.#extras = sceneText;
@@ -446,6 +466,7 @@ export type Update = {
   /** The same array as before while the game has no new 3D picture. */
   drawing: Uint32Array;
   scene: Scene;
+  fieldWindow?: FieldWindow;
   movie: Movie | null;
   sound: SoundMessage[];
 };
@@ -477,6 +498,7 @@ export class Decoder {
   #projected: DisplayGhost[] = [];
   #camera?: Uint32Array;
   #guests: DisplayGhost[] = [];
+  #fieldWindow: FieldWindow | undefined;
   #scene: Scene = { screen: "field", map: "", place: 0 };
   #movie: MovieCue | null = null;
   readonly #playback = new Playback();
@@ -618,8 +640,49 @@ export class Decoder {
         (!validDialogue(caption) || caption.prompt || caption.ahead.length || extras.scene.dialogue)
       )
         throw Error("Invalid caption");
+      const ready = extras.scene.readyStory;
+      if (
+        ready !== undefined &&
+        (!validStory(ready) || extras.scene.screen !== "field" || caption || extras.scene.dialogue)
+      )
+        throw Error("Invalid field summary");
+      const story = extras.scene.story;
+      if (
+        story !== undefined &&
+        (!validStory(story) || extras.scene.screen !== "pages" || caption || extras.scene.dialogue)
+      )
+        throw Error("Invalid story summary");
       this.#scene = extras.scene;
     }
+    if (extras.selection !== undefined) {
+      if (!this.#fieldWindow || extras.fieldWindow !== undefined || !extras.selection)
+        throw Error("Unexpected selection");
+      const { arrow, input } = extras.selection;
+      const next = { ...this.#fieldWindow };
+      delete next.arrow;
+      delete next.input;
+      if (arrow) next.arrow = arrow;
+      if (input) next.input = input;
+      if (!validFieldWindow(next)) throw Error("Invalid selection");
+      this.#fieldWindow = next;
+    }
+    if (extras.fieldWindow !== undefined) {
+      if (extras.fieldWindow !== null && !validFieldWindow(extras.fieldWindow))
+        throw Error("Invalid field window");
+      this.#fieldWindow = extras.fieldWindow ?? undefined;
+    }
+    if (
+      this.#fieldWindow &&
+      (("records" in this.#fieldWindow
+        ? this.#scene.screen !== "pages"
+        : "maps" in this.#fieldWindow
+          ? this.#scene.screen !== "pages" && this.#scene.screen !== "field"
+          : !this.#scene.fieldMenu) ||
+        (this.#scene.list && this.#fieldWindow.input) ||
+        this.#scene.story ||
+        (!("records" in this.#fieldWindow) && (this.#scene.dialogue || this.#scene.caption)))
+    )
+      throw Error("Unexpected field window");
     if (extras.movie !== undefined) this.#movie = extras.movie;
     if (this.#scene.hero) {
       const [begin, end] = this.#scene.hero;
@@ -650,6 +713,7 @@ export class Decoder {
       ghosts: this.#projected,
       guests: this.#guests,
       scene,
+      ...(this.#fieldWindow && { fieldWindow: this.#fieldWindow }),
       movie: this.#movie && this.#art.movies.resolve(this.#movie, frame),
       ...(pose && {
         walk: {
