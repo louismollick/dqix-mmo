@@ -25,6 +25,7 @@ import { required } from "../../src/records.ts";
 import { reward } from "../../src/rewards.ts";
 import { importCard } from "../../src/save.ts";
 import { battleQuests } from "../../src/script.ts";
+import { buy, type PurchaseEvent, readShops } from "../../src/shop.ts";
 import { readHeroRules } from "../../src/stats.ts";
 import { type Action, type act, answerEventQuestion, type Scene, type StoryData } from "../../src/story.ts";
 import { readTricks } from "../../src/tricks.ts";
@@ -51,6 +52,7 @@ type Input =
       item?: Extract<Action, { type: "give" }>["item"];
     }
   | { kind: "credit"; round: Omit<QuestBattle, "publicSeed"> }
+  | { kind: "buy"; shop: number; item: number; count: number }
   | { kind: "receive"; items: number[] }
   | { kind: "gesture"; area: number; slot: number; event?: Script }
   | Extract<Parameters<typeof inventory>[2], { kind: "equip" }>
@@ -79,6 +81,7 @@ export type Route = {
 
 type Tick = Pick<ReturnType<typeof updateEvent>, "pcs" | "calls">;
 export type Observation = {
+  purchases?: PurchaseEvent[];
   credit?: { calls: number[][]; events: QuestEvent[]; seed: string };
   ticks?: Tick[];
   label: string;
@@ -93,6 +96,7 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
   const facilities = readFacilities(readProgram(rom)),
     places = readPlaces(rom),
     items = places.items,
+    shops = readShops(rom, items),
     rules = readHeroRules(rom, items);
   const program = battleQuests((n) => view(rom.file(`data/scenario/quest_btl_${n}.stb`)));
   return function play(route: Route, reload = true) {
@@ -155,6 +159,7 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
       },
     };
     for (const { action: inputs, minute, elapsed, gather, day: daylight } of route.steps) {
+      const purchases: PurchaseEvent[] = [];
       let battle: Observation["credit"];
       const waits: Scene[] = [];
       const ticks: Tick[] = [];
@@ -289,6 +294,13 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
             if (reload) hero = Hero.read(hero.seal());
             break;
           }
+          case "buy": {
+            // Access to the merchant is staged. Prices and stock come from the shop.
+            const { item, count, shop } = action;
+            purchases.push(...buy(hero, required(shops.get(shop)), { item, count, recipient: "bag" }));
+            if (reload) hero = Hero.read(hero.seal());
+            break;
+          }
           case "receive":
             for (const id of action.items) expect(reward(hero, required(items.get(id)), 1)).toBe(1);
             break;
@@ -378,7 +390,15 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
       const result = quickSave(card, hero, trip, "solo");
       if (result.kind !== "saved") throw Error(result.reason);
       card = result.card;
-      results.push({ card, waits, ticks, credit: battle, trace: seen, effects: emitted });
+      results.push({
+        card,
+        waits,
+        ticks,
+        purchases: purchases.length ? purchases : undefined,
+        credit: battle,
+        trace: seen,
+        effects: emitted,
+      });
     }
     return results;
   };
