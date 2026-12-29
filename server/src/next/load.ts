@@ -5,9 +5,11 @@ import { readProgram } from "@dqix/rom/program";
 import { Rom, view } from "@dqix/rom/rom";
 import { ArtIndex } from "@dqix/wire/art";
 import { rules } from "@dqix/world/battle/tables";
+import { readField } from "@dqix/world/field";
 import { readPlaces } from "@dqix/world/field/trip";
 import { fields } from "@dqix/world/fields";
 import { innEquipment } from "@dqix/world/inn";
+import { readVocations } from "@dqix/world/progression";
 import { required } from "@dqix/world/records";
 import type { RoomRules } from "./store.ts";
 
@@ -37,6 +39,13 @@ export function loadWorld(path: string, story: string) {
     // current service selects its own merchant.
     shop: required(field.desks?.shops.values().next().value),
   };
-  return { room, places, battle, art: new ArtIndex(rom) };
+  return {
+    room,
+    places,
+    battle,
+    actions: readField(rom, battle.hero),
+    trees: readVocations(rom),
+    art: new ArtIndex(rom),
+  };
 }
 export type World = ReturnType<typeof loadWorld>;

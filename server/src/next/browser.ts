@@ -8,6 +8,7 @@ import type { Seat } from "@dqix/world/room";
 import { parseMessage } from "../input.ts";
 import { FieldProjection, vitals } from "./field.ts";
 import type { World } from "./load.ts";
+import { Offers } from "./menu.ts";
 import type { Peer, Sessions } from "./session.ts";
 import type { SavedRoom } from "./store.ts";
 
@@ -26,6 +27,9 @@ export class Browser implements Peer {
   #seat?: Seat;
   #held?: Press;
   #walking = false;
+  #offers: Offers;
+  #menus = false;
+  #pending: string | undefined;
   constructor(
     world: World,
     private sessions: Sessions,
@@ -38,6 +42,7 @@ export class Browser implements Peer {
     this.language = connection.language;
     this.#field = new FieldProjection(world.places);
     this.#encoder = new Encoder(world.art);
+    this.#offers = new Offers(world, this.language);
   }
   stop() {
     this.sessions.disconnect(this);
@@ -55,6 +60,15 @@ export class Browser implements Peer {
         this.write(text);
         break;
       case "receipt":
+        if (event.id === this.#pending && this.#seat) {
+          this.#pending = undefined;
+          this.offer(this.#seat, {
+            type: "actionReply",
+            id: event.id,
+            ...(event.reason && { reason: event.reason }),
+          });
+          return;
+        }
         if (event.id.startsWith("key-")) return;
         this.reply(event.id, event.reason);
         break;
@@ -63,6 +77,16 @@ export class Browser implements Peer {
   private reply(id: string, reason?: ActionReply["reason"]) {
     this.write(JSON.stringify({ type: "actionReply", id, ...(reason && { reason }) } satisfies ActionReply));
   }
+  private offer(seat: Seat, reply?: ActionReply) {
+    if (!this.#menus || this.#pending) return;
+    const offer = this.#offers.update(
+      seat,
+      Hero.read(seat.slot),
+      !!running(seat) && !this.#room?.fight,
+      reply,
+    );
+    if (offer) this.write(JSON.stringify(offer));
+  }
   present(room: SavedRoom, seat: Seat) {
     this.#room = room;
     this.#seat = seat;
@@ -70,6 +94,7 @@ export class Browser implements Peer {
     const h = Hero.read(seat.slot),
       accepted = this.#held?.number ?? 0;
     const free = !!running(seat) && !room.fight;
+    this.offer(seat);
     const facts = this.#field.project(h, seat.trip, accepted, free);
     this.#shown = {
       ...blank,
@@ -134,8 +159,19 @@ export class Browser implements Peer {
         if (m.held && this.#held) return this.input(this.#held, true);
         if (this.sessions.owner(this)) this.draw();
         return;
-      case "listen":
       case "menus":
+        this.#menus = true;
+        if (this.#seat) this.offer(this.#seat);
+        return;
+      case "menu": {
+        if (!this.#room || !this.sessions.owner(this)) return;
+        const old = this.sessions.rooms.receipt(this.hero, m.id);
+        if (old) return this.reply(m.id, old.reason);
+        if (m.revision !== this.#offers.revision) return this.reply(m.id, "stale");
+        this.#pending = m.id;
+        return this.request({ ...m, revision: this.#room.revision });
+      }
+      case "listen":
       case "skip":
       case "inspect":
         return;
@@ -144,7 +180,6 @@ export class Browser implements Peer {
       case "pick":
       case "advance":
       case "choose":
-      case "menu":
       case "submitTurn":
       case "flee":
       case "battleMenu":
