@@ -1,6 +1,7 @@
-import type { FightRequest } from "@dqix/wire/room";
-import type { Trip } from "./field/trip.ts";
-import { type Field, position, ready, running } from "./fields.ts";
+import type { FieldAction, FightRequest } from "@dqix/wire/room";
+import type { ServiceWait } from "./counters.ts";
+import type { Challenge, Journey } from "./expedition.ts";
+import { active, type Field, position, ready, running } from "./fields.ts";
 import { decideFight, type Fight, type Skip, startFight } from "./fights.ts";
 import { Hero } from "./hero.ts";
 import { dismiss, inInn } from "./inn.ts";
@@ -9,13 +10,17 @@ import { type Seat as Companion, releaseVisit, reserveVisit, visitWings } from "
 import { type Buy, roomPurchase, type Shop } from "./shop.ts";
 
 export const walkMs = 33;
-type Place = { map: number; x: number; trip: Trip | null };
+type Place = { map: number; x: number; trip: Journey | null };
 export type Seat = Place & {
   hero: string;
   slot: Uint8Array;
   departing?: boolean;
   touching?: number;
   contactBy?: string;
+  challenge?: Challenge;
+  pendingMap?: number[];
+  examine?: boolean;
+  serviceWait?: ServiceWait;
   // Fractions of play time survive changes of map and party.
   frames?: number;
   visiting?: number;
@@ -24,6 +29,7 @@ export type Seat = Place & {
 };
 export type Room = { seats: Seat[]; fight?: Fight };
 export type Choice = { hero: string } & (
+  | { kind: "field"; action: FieldAction }
   | { kind: "fight"; request: FightRequest | Skip }
   | { kind: "buy"; shop: Shop; order: Buy }
   | { kind: "dismissGuest"; number: number; equipment: Uint8Array }
@@ -34,12 +40,12 @@ export type RoomEvent = { hero: string } & (
   | { kind: "dismissed"; number: number }
   | { kind: "refusedGuest" }
   | { kind: "walking" }
-  | ({ kind: "moved"; map?: number } & ReturnType<typeof position>)
+  | ({ kind: "moved"; map?: number; changed?: boolean } & ReturnType<typeof position>)
   | { kind: "answered" }
   | { kind: "refused" }
 );
 
-export function alone(hero: string, slot: Uint8Array, trip: Trip | null = null): Room {
+export function alone(hero: string, slot: Uint8Array, trip: Journey | null = null): Room {
   const h = Hero.read(slot);
   return {
     seats: [
@@ -67,6 +73,7 @@ export function join(room: Room, guest: Room, bothHaveLogs: boolean, items: Item
     room.seats.some((s) => s.hero === visitor.hero)
   )
     throw new VisitRefusal("Finish the current Visit first.");
+  if (host.trip?.grotto || visitor.trip?.grotto) throw new VisitRefusal("Leave the grotto first.");
   if (room.seats.length >= 4) throw new VisitRefusal("This Visit is full.");
   if (![...room.seats, visitor].every((s) => ready(s) && !s.departing))
     throw new VisitRefusal("Finish any conversations, menus and battles first.");
@@ -155,11 +162,33 @@ export function step(
       const ok =
         action.kind === "fight" &&
         field.combat &&
-        decideFight(next, field.combat, seats.indexOf(seat), action.request, cursor + events.length + 1);
+        decideFight(
+          next,
+          field.combat,
+          seats.indexOf(seat),
+          action.request,
+          cursor + events.length + 1,
+          tick,
+        );
       events.push({ kind: ok ? "answered" : "refused", hero });
       continue;
     }
-    if (seat.trip && !running(seat)) {
+    if (action.kind === "field") {
+      const ok = field.act?.(next, seat, action.action, tick);
+      events.push({ kind: ok ? "answered" : "refused", hero });
+      continue;
+    }
+    const scene = seat.trip?.scene;
+    const service = scene?.type === "service" ? scene : null;
+    const shop = service?.name === "shop" ? field.desks?.shops.get(service.args[0] ?? -1) : undefined;
+    if (
+      seat.trip &&
+      (action.kind === "walk"
+        ? !running(seat)
+        : action.kind === "buy"
+          ? !shop
+          : service?.name !== "reception")
+    ) {
       events.push({ kind: "refused", hero });
       continue;
     }
@@ -175,21 +204,39 @@ export function step(
       } else events.push({ kind: "refusedGuest", hero });
     } else {
       const h = Hero.read(seat.slot);
-      const result = roomPurchase(h, action.shop, action.order);
+      const result = roomPurchase(h, shop ?? action.shop, action.order);
       if (result[0]?.kind === "paid") seat.slot = h.seal();
       events.push({ kind: "purchase", hero, result });
     }
   }
-  if (!room.fight && frame && (seats.some(running) || seats.some((s) => s.walk && s.walk.due <= tick))) {
+  if (!room.fight && frame && (seats.some(active) || seats.some((s) => s.walk && s.walk.due <= tick))) {
+    const previous = seats.map((s) => ({
+      scene: s.trip?.scene,
+      map: s.map,
+      wait: !!s.serviceWait,
+      task: s.trip?.pending?.kind,
+    }));
     field.advance({ seats }, tick);
-    for (const seat of seats) {
+    for (const [i, seat] of seats.entries()) {
       const walk = seat.walk;
       if (!seat.trip && (!walk || walk.due > tick)) continue;
       seat.walk =
         walk && walk.left > 1 && (!seat.trip || running(seat))
           ? { ...walk, left: walk.left - 1, due: tick + walkMs }
           : null;
-      events.push({ kind: "moved", hero: seat.hero, ...position(seat), ...(seat.trip && { map: seat.map }) });
+      const was = previous[i];
+      const changed =
+        was?.scene !== seat.trip?.scene ||
+        was?.map !== seat.map ||
+        was?.wait !== !!seat.serviceWait ||
+        was?.task !== seat.trip?.pending?.kind;
+      events.push({
+        kind: "moved",
+        ...(changed && { changed: true }),
+        hero: seat.hero,
+        ...position(seat),
+        ...(seat.trip && { map: seat.map }),
+      });
     }
   }
   if (!room.fight && seats[0]?.contactBy) {

@@ -1,8 +1,11 @@
 import { readFileSync } from "node:fs";
-import { Rom } from "@dqix/rom/rom";
+import { join } from "node:path";
+import { readProgram } from "@dqix/rom/program";
+import { Rom, view } from "@dqix/rom/rom";
 import { rules as readRules } from "@dqix/world/battle/tables";
 import { readPlaces } from "@dqix/world/field/trip";
 import { fields } from "@dqix/world/fields";
+import { innEquipment } from "@dqix/world/inn";
 import { required } from "@dqix/world/records";
 import { openDatabase } from "../../src/accounts.ts";
 import { Rooms, type SavedRoom } from "../../src/next/store.ts";
@@ -17,7 +20,16 @@ export function loadRules(path: string) {
     new WebAssembly.Module(readFileSync(new URL("../../../world/build/rules.wasm", import.meta.url))),
     JSON.parse(readFileSync(new URL("../../../world/build/rules.json", import.meta.url), "utf8")),
   );
-  return { data, lib, loaded: { ...rules, items: data.items, field: fields(data, lib) } };
+  const dir = required(process.env.DQIX_STORY_TRIAL);
+  const field = fields(data, lib, {
+    quests: view(readFileSync(join(dir, "orders.bin"))),
+    controls: JSON.parse(readFileSync(join(dir, "controls.json"), "utf8")),
+  });
+  return {
+    data,
+    lib,
+    loaded: { ...rules, equipment: innEquipment(readProgram(rom)), items: data.items, field },
+  };
 }
 
 export function fingerprint(room: SavedRoom) {
