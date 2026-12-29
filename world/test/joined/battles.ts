@@ -8,12 +8,12 @@ import type { Choice } from "../../src/battle/types.ts";
 import { addPlayTime, day, type readDay } from "../../src/clock.ts";
 import { collision, pieces } from "../../src/field/collision.ts";
 import { battleZone } from "../../src/field/encounters.ts";
-import { groundContact } from "../../src/field/fight.ts";
+import { groundContact, leaveFight } from "../../src/field/fight.ts";
 import { tickSpots } from "../../src/field/gather.ts";
 import { draw } from "../../src/field/loot.ts";
 import { zone } from "../../src/field/map.ts";
 import { approachVisitor, touchVisitors, visitTarget, walkingPoison } from "../../src/field/stride.ts";
-import { readPlaces } from "../../src/field/trip.ts";
+import { advanceTime, boundary, readPlaces, type Trip } from "../../src/field/trip.ts";
 import { Hero, slotSize } from "../../src/hero.ts";
 import { visitWings } from "../../src/party.ts";
 import { required } from "../../src/records.ts";
@@ -21,6 +21,8 @@ import { alone, join, leave } from "../../src/room.ts";
 import { exportCard, importCard } from "../../src/save.ts";
 import { battleQuests } from "../../src/script.ts";
 import { next, type probe } from "../battle/probe.ts";
+
+import { approach } from "./field.ts";
 
 export type Clock = { day: number[]; gather: number[] };
 export type Run = {
@@ -30,14 +32,13 @@ export type Run = {
   prior: number[];
   time: Clock;
   seeds: { public: string; field: number; cycles: string };
-  contact: Pick<Contact, "lead" | "origin" | "bias">;
   commands: Choice[][];
   choices: { seat: number; member: number; tree: number; points: number }[];
   ambient: number[];
   lineup: number;
   camera: number[];
   final: number;
-};
+} & ({ spawnMs: number } | { contact: Pick<Contact, "lead" | "origin" | "bias"> });
 
 export const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 export const seconds = (frame: number) => Math.floor(((frame - 1) * 560190) / 0x1ff6210);
@@ -98,18 +99,20 @@ function visit(host: Hero, g: Ground, buttons: number[]) {
   // The visiting player who initiated battle chooses the formation on their own ground.
   return required(states.at(-1)?.[1]);
 }
-export function card(hero: Hero, source: Uint8Array) {
+export function card(hero: Hero, source: Uint8Array, trip?: Trip) {
   const saved = exportCard(
     source,
     hero,
-    {
-      map: hero.map,
-      scene: { type: "field" },
-      controlled: true,
-      fight: false,
-      visit: "solo",
-      visible: hero.order.length,
-    },
+    trip
+      ? boundary(trip, { type: "field" }, "solo")
+      : {
+          map: hero.map,
+          scene: { type: "field" },
+          controlled: true,
+          fight: false,
+          visit: "solo",
+          visible: hero.order.length,
+        },
     { kind: "quick", spot: { ...required(hero.position ?? undefined), map: hero.map } },
   );
   if (saved.kind !== "saved") throw Error(saved.reason);
@@ -145,10 +148,6 @@ export function battlePlayer(rom: Rom, lib: Rules, p: ReturnType<typeof probe>) 
       multi = heroes.length > 1;
     const map = required(maps.maps.get(host.map));
     const ground = terrain(rom, map, pieces(collision(rom, zone(rom, maps, map)), 0));
-    const pose = (multi ? visit : walk)(host, ground, run.buttons);
-    if (multi) {
-      for (const guest of heroes.slice(1)) visitWings(guest, items, "arrive");
-    }
     const field: number[] = [],
       random = { seed: run.seeds.field };
     let index = 0;
@@ -158,36 +157,40 @@ export function battlePlayer(rom: Rom, lib: Rules, p: ReturnType<typeof probe>) 
         field.push(random.seed);
       }
     }
+    const solo = "spawnMs" in run ? approach(host, data, run, field) : null;
+    if (multi === !!solo) throw Error("Invalid approach");
+    if (solo) random.seed = solo.seeds.field;
     ambient();
-    update(cycle, host, run.time, run.prior, {
-      get seed() {
-        return random.seed;
-      },
-      set seed(value: number) {
-        random.seed = value;
-        field.push(value);
-        ambient();
-      },
-    });
-    const { lead, origin, bias } = run.contact;
-    const hit = groundContact(host, data, host.map, battleZone(pose.surface?.[0] ?? 0), lead, origin, bias);
+    function visitFight(contact: Pick<Contact, "lead" | "origin" | "bias">) {
+      const pose = visit(host, ground, run.buttons);
+      for (const guest of heroes.slice(1)) visitWings(guest, items, "arrive");
+      update(cycle, host, run.time, run.prior, {
+        get seed() {
+          return random.seed;
+        },
+        set seed(value: number) {
+          random.seed = value;
+          field.push(value);
+          ambient();
+        },
+      });
+      const { lead, origin, bias } = contact;
+      return {
+        hit: groundContact(host, data, host.map, battleZone(pose.surface?.[0] ?? 0), lead, origin, bias),
+        seeds: { public: run.seeds.public, field: random.seed, cycles: BigInt(run.seeds.cycles) },
+      };
+    }
+    const { hit, seeds } = "contact" in run ? visitFight(run.contact) : required(solo ?? undefined);
     const picker: [number | string, string][] = [];
-    const selected = encounter(
-      lib,
-      lib.party([heroes[1] ?? host]),
-      hit,
-      { public: run.seeds.public, field: random.seed, cycles: BigInt(run.seeds.cycles) },
-      p.attach,
-      (role, seed) => {
-        picker.push([
-          seed,
-          role === "surprise" ? "RollSurpriseSide_ov017_021970a0" : "RollScriptedBattleId_ov017_021b8a34",
-        ]);
-        field.push(seed);
-        random.seed = seed;
-        ambient();
-      },
-    );
+    const selected = encounter(lib, lib.party([heroes[1] ?? host]), hit, seeds, p.attach, (role, seed) => {
+      picker.push([
+        seed,
+        role === "surprise" ? "RollSurpriseSide_ov017_021970a0" : "RollScriptedBattleId_ov017_021b8a34",
+      ]);
+      field.push(seed);
+      random.seed = seed;
+      ambient();
+    });
     picker.push(...p.draws);
     const formation = {
       groups: selected.groups,
@@ -237,6 +240,7 @@ export function battlePlayer(rom: Rom, lib: Rules, p: ReturnType<typeof probe>) 
       fight.round.battleSeed = next(fight.round.battleSeed);
       final.push(fight.round.battleSeed);
     }
+    if (solo) leaveFight(solo.trip, result.publicSeed, random.seed);
     const settlement = result.participants.map(({ events, gold }) => ({ events, gold }));
     const cards = result.participants.map((participant, i) => {
       const start = required(starts[i]),
@@ -251,7 +255,12 @@ export function battlePlayer(rom: Rom, lib: Rules, p: ReturnType<typeof probe>) 
         room = remaining;
         hero = Hero.read(required(home.seats[0]).slot);
       }
-      const saved = card(hero, start),
+      if (solo) {
+        const { trip } = solo;
+        for (let i = solo.clockIndex; i < run.time.day.length; i++)
+          advanceTime(hero, data, trip, required(run.time.day[i]), required(run.time.gather[i]), true, 0);
+      }
+      const saved = card(hero, start, solo?.trip),
         loaded = importCard(saved).hero;
       const first = input.boot - (loaded.map === 4403 ? 39 : 41);
       addPlayTime(loaded, seconds(input.boot + 42) - seconds(first + 1));
@@ -264,6 +273,8 @@ export function battlePlayer(rom: Rom, lib: Rules, p: ReturnType<typeof probe>) 
       return [saved, card(loaded, saved)].map((bytes) => Buffer.from(bytes).toString("base64"));
     });
     return {
+      strides: solo?.strides ?? [],
+      contact: { lead: hit.lead, origin: hit.origin, bias: hit.bias },
       group: hit.group,
       cards,
       field,

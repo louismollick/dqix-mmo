@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 const pins = {
   "joined-chapter-1": "342548d4d5efcff8b0a9b473d1e82190c541e61d3497ecb18d1f343b5f9a7c2f",
-  "joined-battles-2": "4154c73b4a632ed3311b86627a4fb1b17d3d9694d3831e9433a89105ec963364",
+  "joined-battles-3": "c9b8c532b4bd8dc7308085e5a25d8dcbef25c4147911f20a30a42e39a94a3ccc",
   "joined-runs-1": "ab5a63b5a2035df9638f5cd65826da2aaa39a9208adc08e7ba35654d8fa28b2e",
   DQIX_ROM: "a5bbe96f69256d973c145d92e69bb8813b6f07edf28abfd9d69b9c2c75599b32",
   DQIX_BASE_SAVE: "cf0f43b43e52a3e03952424806c873a25681e85f42141ebc08556ab5781c24a8",
@@ -44,7 +44,7 @@ export function checkInputs(env = process.env) {
   const paths: Record<string, string | undefined> = {
     ...env,
     "joined-chapter-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../joined-chapter-1"),
-    "joined-battles-2": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../joined-battles-2"),
+    "joined-battles-3": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../joined-battles-3"),
     "joined-runs-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../joined-runs-1"),
     "second-movie/selected": env.DQIX_CARTRIDGE && join(env.DQIX_CARTRIDGE, "../second-movie/selected"),
     "ground/story.json": env.DQIX_STORY_SAVES && join(env.DQIX_STORY_SAVES, "../ground/story.json"),

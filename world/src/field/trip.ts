@@ -85,7 +85,7 @@ type Pending =
   | { kind: "contact"; slot: number; bias: 0 | 1 | 2; zone: number }
   | { kind: "travel"; arrival: Arrival }
   | { kind: "door"; targets: number[] };
-export type Trip = {
+export type Trip = SpawnState & {
   tick: number;
   place: Place;
   enteredFrom: number;
@@ -99,13 +99,11 @@ export type Trip = {
   people: ReturnType<typeof townspeople>;
   broken: number[];
   monsters: (Monster & { slot: number; wall: Point | null })[];
-  spawning: SpawnState;
   node: number;
   repel: Repel | null;
   cooldown: number;
   occupied: number | null;
   pending: Pending | null;
-  random: LootRandom;
   field: FieldRandom;
   clock: GatherClock;
 };
@@ -117,7 +115,7 @@ export function arrive(
   hero: Hero,
   data: Places,
   room: Area,
-  state: Pick<Trip, "random" | "field" | "clock" | "tick" | "spawning" | "repel" | "cooldown"> & {
+  state: Pick<Trip, "random" | "field" | "clock" | "tick" | "repel" | "cooldown"> & {
     enteredFrom?: number;
     steps?: Trip["steps"];
   },
@@ -145,7 +143,7 @@ export function arrive(
     people: townspeople(hero, data, room, random),
     broken: [],
     monsters: [],
-    spawning: { random: state.spawning.random, elapsed: 0 },
+    spawnMs: 0,
     node: nearest(room.path, leader),
     repel: state.repel,
     cooldown: state.cooldown,

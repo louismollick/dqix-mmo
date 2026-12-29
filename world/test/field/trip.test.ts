@@ -35,7 +35,6 @@ test.skipIf(!directory || !process.env.DQIX_ROM)(
           room = area(data, hero.map);
         const trip = arrive(hero, data, room, {
           random: { seed: 0 },
-          spawning: { random: { seed: 1 }, elapsed: 0 },
           cooldown: 0,
           repel: null,
           field: { hi: 0, lo: 0 },
@@ -161,7 +160,6 @@ test.skipIf(!directory || !process.env.DQIX_ROM)(
         field: { hi: 0, lo: 1 },
         clock: { index: 0, seconds: 60 },
         tick: 0,
-        spawning: { random: { seed: 1 }, elapsed: 0 },
         repel: null,
         cooldown: 0,
       });
@@ -227,7 +225,6 @@ test.skipIf(!directory || !process.env.DQIX_ROM)(
           room,
           {
             random: { seed: 0 },
-            spawning: { random: { seed: 1 }, elapsed: 0 },
             cooldown: 0,
             repel: null,
             field: { hi: 0, lo: 0 },

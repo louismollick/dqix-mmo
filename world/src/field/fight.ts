@@ -22,21 +22,26 @@ export function groundContact(
 
 // The returned formation belongs to battle. Keep the occupied slot until
 // settlement, so restoring in either phase cannot reroll the same contact.
-export function formation(hero: Hero, data: Places, trip: Trip, rules: Rules, cycles: bigint) {
+export function beginFight(hero: Hero, data: Places, trip: Trip, cycles: bigint) {
   if (trip.pending?.kind !== "contact") throw Error("No contact");
   const { slot, bias, zone } = trip.pending;
   const monster = trip.monsters.find((m) => m.slot === slot);
   if (!monster) throw Error("Missing monster");
   const { group: origin, monster: lead } = monster;
   const hit = groundContact(hero, data, trip.place.id, zone, lead, origin, bias);
-  const battle = encounter(rules, rules.party([hero]), hit, {
+  const seeds = {
     public: ((BigInt(trip.field.hi) << 32n) | BigInt(trip.field.lo)).toString(16),
-    field: trip.spawning.random.seed,
+    field: trip.random.seed,
     cycles,
-  });
+  };
   trip.steps.protectedMap = null;
   trip.pending = { kind: "battle", slot };
-  return battle;
+  return { hit, seeds };
+}
+
+export function formation(hero: Hero, data: Places, trip: Trip, rules: Rules, cycles: bigint) {
+  const { hit, seeds } = beginFight(hero, data, trip, cycles);
+  return encounter(rules, rules.party([hero]), hit, seeds);
 }
 
 export function leaveFight(trip: Trip, publicSeed: string, fieldSeed: number) {
@@ -44,7 +49,7 @@ export function leaveFight(trip: Trip, publicSeed: string, fieldSeed: number) {
   const { slot } = trip.pending;
   const state = BigInt(`0x${publicSeed}`);
   trip.field = { hi: Number(state >> 32n), lo: Number(state & 0xffffffffn) };
-  trip.spawning.random.seed = fieldSeed;
+  trip.random.seed = fieldSeed;
   trip.monsters = trip.monsters.filter((m) => m.slot !== slot);
   trip.cooldown = 150;
   trip.pending = null;
