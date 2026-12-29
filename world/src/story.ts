@@ -122,14 +122,14 @@ function stamp(c: Calendar) {
 }
 // Script messages use a direct message id instead of the field's NPC line selector.
 // A timed window can also close before the quest question appears.
-export function answerEventOffer(
+export function answerEventQuestion(
   hero: Hero,
   file: DataView,
   controls: Controls,
   message: number,
-  answer: Extract<Choice, "accept" | "decline">,
+  answer: Extract<Choice, "accept" | "decline" | "yes" | "no">,
   now: Calendar,
-): Effect | undefined {
+): { choice: number; offer?: Extract<Effect, { type: "question" }> } | undefined {
   const row = required(Array.from(records(file)).find((r) => r.args[0] === message));
   const male = (index: number) => !(required(hero.party(index).appearance[20]) & 1);
   let at = file.getUint32(4, true) + required(row.args[1]);
@@ -137,10 +137,15 @@ export function answerEventOffer(
   while (at < file.byteLength) {
     const cursor = page(file, controls, at, male(0), male(hero.order.indexOf(0)));
     quest = cursor.quest ?? quest;
+    if (cursor.prompt === "yesNo") {
+      if (answer !== "yes" && answer !== "no") throw Error("Missing response");
+      return { choice: Number(answer === "no") };
+    }
     if (cursor.prompt === "accept") {
+      if (answer !== "accept" && answer !== "decline") throw Error("Missing quest answer");
       if (quest === undefined) throw Error("Offer without quest");
       if (answer === "accept") hero.questRecords[quest] = stamp(now);
-      return { type: "question", quest };
+      return { choice: Number(answer === "decline"), offer: { type: "question", quest } };
     }
     if (cursor.prompt !== "page" && cursor.prompt !== "time") return;
     at = cursor.next;

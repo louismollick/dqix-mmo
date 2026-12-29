@@ -80,7 +80,7 @@ function object(index: number) {
 function move(a: Actor, key: Channel, target: number[], remaining: number, reverse = false) {
   a.queues[key] ??= [];
   const queue = a.queues[key];
-  if (!remaining && !queue.length) a[key] = target;
+  if (!remaining && !queue.length && key !== "position" && key !== "rotation") a[key] = target;
   else queue.push({ target, remaining, reverse });
 }
 function advance(a: Actor, key: Channel) {
@@ -105,15 +105,21 @@ function advance(a: Actor, key: Channel) {
       queue.shift();
       continue;
     }
+    const initial = !m.delta;
     const direction = m.reverse ? -1 : 1;
     m.delta ??= m.target.map((v, i) => {
       let d = direction * (v - required(a[key][i]));
       if (key === "rotation" && d < 0) d += 0x6487;
       return direction * 2 * Math.round(d / (2 * m.remaining));
     });
+    // 021592bc and 021594cc calculate the step on the first update.
+    // The following updates move, then start the next queued command at the endpoint.
+    const transform = key === "position" || key === "rotation";
+    if (initial && transform) break;
     if (--m.remaining === 0) {
       a[key] = m.target;
       queue.shift();
+      if (transform) continue;
     } else
       a[key] = a[key].map((n, i) => {
         const v = n + required(m.delta?.[i]);

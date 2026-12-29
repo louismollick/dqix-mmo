@@ -26,7 +26,7 @@ import { reward } from "../../src/rewards.ts";
 import { importCard } from "../../src/save.ts";
 import { battleQuests } from "../../src/script.ts";
 import { readHeroRules } from "../../src/stats.ts";
-import { type Action, type act, answerEventOffer, type Scene, type StoryData } from "../../src/story.ts";
+import { type Action, type act, answerEventQuestion, type Scene, type StoryData } from "../../src/story.ts";
 import { readTricks } from "../../src/tricks.ts";
 import { restore } from "../restore.ts";
 import { animationLengths } from "./events.ts";
@@ -39,7 +39,7 @@ type Script = {
   continuations: number[];
   dismiss: number[];
   closed: number[];
-  answer?: Extract<Choice, "accept" | "decline">;
+  answer?: Extract<Choice, "accept" | "decline" | "yes" | "no">;
   talk?: string;
 };
 type Input =
@@ -210,7 +210,7 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
               ? "dismiss"
               : "tick";
           if (input === "closed" && answer && state.message !== null) {
-            const offer = answerEventOffer(
+            const result = answerEventQuestion(
               hero,
               view(decode(required(event.talk))),
               controls,
@@ -218,9 +218,9 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
               answer,
               now,
             );
-            if (offer) {
-              emitted.push(offer);
-              state.choice = Number(answer === "decline");
+            if (result) {
+              if (result.offer) emitted.push(result.offer);
+              state.choice = result.choice;
               answer = undefined;
             }
           }

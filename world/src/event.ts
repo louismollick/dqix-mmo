@@ -600,7 +600,6 @@ export function updateEvent(
   }
   if (!s.frames.length) throw Error("Event ended");
   if (s.tick) {
-    advanceActors(s);
     s.camera = s.camera.map((v) => Math.max(0, v - 1));
     for (const key of ["loadRemaining", "saveRemaining", "jingleTicks"] as const) {
       const value = s[key];
@@ -612,6 +611,10 @@ export function updateEvent(
     cues: Cue[] = [],
     effects: Output[] = [];
   const tick = s.tick++;
+  function finish() {
+    advanceActors(s);
+    return { tick, pcs, calls, effects, cues };
+  }
   for (let budget = 10000; budget > 0; budget--) {
     const f = required(s.frames.at(-1));
     pcs.push(f.pc);
@@ -626,11 +629,11 @@ export function updateEvent(
           Object.values(s.cast).some((actor) => [2, 3, 6, 7, 8].includes(actor.kind));
         if (s.entries.length && !s.flags && !loading) continue;
       }
-      return { tick, pcs, calls, effects, cues };
+      return finish();
     }
     if (step === "wait") {
       effects.push({ type: "wait", ticks: 1 });
-      return { tick, pcs, calls, effects, cues };
+      return finish();
     }
     if (step) {
       calls.push(step);
