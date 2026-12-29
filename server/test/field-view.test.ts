@@ -461,6 +461,13 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)("scrolling weather uses its activation
   expect(isDeepStrictEqual(draw(), expected)).toBe(false);
 });
 
+test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)("ship interior sway includes loading steps", () => {
+  const { state, expected, draw } = fieldAt(5900);
+  expect(isDeepStrictEqual(draw(), expected)).toBe(true);
+  delete state.place.swayTicks;
+  expect(isDeepStrictEqual(draw(), expected)).toBe(false);
+});
+
 test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)("field camera blends across the feature plane", () => {
   const { state, expected, draw } = fieldAt(4400);
   expect(isDeepStrictEqual(draw(), expected)).toBe(true);

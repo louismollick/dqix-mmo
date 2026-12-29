@@ -13,6 +13,7 @@ const zone = 0x020fb3f0,
   state = 0x020f33d8;
 const valid = (at: number, n: number) => at >= 0x02000000 && at + n <= 0x02400000;
 
+const swayTicks = new WeakMap<Console, number>();
 const daylight = new WeakMap<Console, { id: number; time: number }>();
 const zones = new WeakMap<Console, { group: number; elapsed: number; weather: number }>();
 
@@ -183,7 +184,13 @@ export function observeField(c: Console) {
   const v = c.view,
     group = v.getUint32(zone + 0x41c, true);
   observeGathering(c);
-  if (!v.getUint32(state + 0x3c8, true)) observeActivities(c);
+  if (!v.getUint32(state + 0x3c8, true)) {
+    observeActivities(c);
+    // Keep counting during loading. A delayed step can cover three ticks.
+    const camera = v.getUint32(state + 0x3b0, true);
+    if (camera >= 0x02000000 && camera + 0x1f8 < v.byteLength && v.getUint8(camera + 0x1f8))
+      swayTicks.set(c, (swayTicks.get(c) ?? 0) + v.getUint32(state + 0x3c4, true));
+  }
   if (!group || v.getUint8(zone + 0x424) || !v.getUint32(zone + 0x428, true)) {
     zones.delete(c);
     prompts.delete(c);
@@ -351,7 +358,7 @@ export function readField(
     slot >= 4 ||
     !valid(entry, 12) ||
     camera < 0x02000000 ||
-    camera + 116 > view.byteLength ||
+    camera + 0x1f9 > view.byteLength ||
     !valid(resources, 0x3bbc) ||
     b(zone + 0x424)
   )
@@ -713,6 +720,7 @@ export function readField(
       map,
       minimap: text(zone + 0x26, 8),
       shadowAlpha: w(zone + 60),
+      ...(b(camera + 0x1f8) && { swayTicks: swayTicks.get(c) ?? 0 }),
       ...(group &&
         spots.length && {
           gathering: { spots, updates: group.updates, irregular: group.irregular.slice() },

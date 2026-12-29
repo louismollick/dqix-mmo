@@ -126,6 +126,7 @@ export type Field = {
     /** Active zone time, in 17 ms units with twelve fractional bits. */
     elapsed: number;
     entry?: number;
+    swayTicks?: number;
     gathering?: {
       spots: (Point & { order: number })[];
       updates: number;

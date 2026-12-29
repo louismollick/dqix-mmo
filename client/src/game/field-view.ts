@@ -41,7 +41,13 @@ function sleepingView(inverse: number[], yaw: number) {
   return rotation;
 }
 const dot = (a: Point, b: Point) => Math.round((a.x * b.x + a.y * b.y + a.z * b.z) / Q);
-function camera(leader: Point & { height: number }, steering: number, orbit: number, map: FieldMap) {
+function camera(
+  leader: Point & { height: number },
+  steering: number,
+  orbit: number,
+  map: FieldMap,
+  swayTicks?: number,
+) {
   const region = map.regions.find((r) => r.inside(leader));
   let height = orbit === 0 ? 0x7999 : orbit === 1 ? 0x6000 : orbit === 2 ? 0x8b33 : 0xc666;
   let distance = orbit === 0 ? 0xe000 : orbit === 1 ? 0xb000 : 0xe666;
@@ -57,6 +63,11 @@ function camera(leader: Point & { height: number }, steering: number, orbit: num
   const { s, c } = turn(steering);
   const dx = mul(s, radius),
     dz = mul(c, radius);
+  // Inside a ship the eye and target rise together, preserving the orbit.
+  if (swayTicks !== undefined) {
+    const angle = ((swayTicks * 182) & 0xffff) >> 4;
+    target.y += Math.round(Q * Math.cos((angle * Math.PI) / 2048)) >> 3;
+  }
   const eye = add(target, { x: dx, y: height, z: dz });
   const front = normalize(dx, height, dz),
     right = normalize(front.z, 0, -front.x);
@@ -283,7 +294,7 @@ export class FieldView {
       : last && Math.hypot(last.x - leader.x, last.y - leader.y, last.z - leader.z) < Q
         ? last
         : leader;
-    const { config, right, up, front } = camera(focus, steering, zone.orbit, map);
+    const { config, right, up, front } = camera(focus, steering, zone.orbit, map, place.swayTicks);
     // UpdateInteractionPrompt projects before the next view is installed.
     const promptCamera =
       this.#camera?.tick === tick
