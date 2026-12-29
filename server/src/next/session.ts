@@ -7,6 +7,7 @@ import type { Seat } from "@dqix/world/room";
 import { Accounts } from "../accounts.ts";
 import { Friends } from "../friends.ts";
 import { parseMessage } from "../input.ts";
+import { fieldAction } from "./field-input.ts";
 import { type Connection, Social } from "./social.ts";
 import { type Decision, deadline, type Rooms, type SavedRoom } from "./store.ts";
 
@@ -121,52 +122,8 @@ function parse(text: string | Buffer): RoomInput | undefined {
       value.action &&
       typeof value.action === "object"
     ) {
-      const { kind, index, choice, until, amount, treatment, member }: Record<string, unknown> = {
-        ...value.action,
-      };
-      const n = Object.keys(value.action).length;
-      if (n === 1 && (kind === "close" || kind === "stop" || kind === "save"))
-        return { type, id, revision, action: { kind } };
-      if (
-        n === 2 &&
-        kind === "reply" &&
-        (choice === "continue" ||
-          choice === "yes" ||
-          choice === "no" ||
-          choice === "accept" ||
-          choice === "decline")
-      )
-        return { type, id, revision, action: { kind, choice } };
-      if (n === 2 && kind === "stay" && (until === "day" || until === "night"))
-        return { type, id, revision, action: { kind, until } };
-      if (
-        n === 2 &&
-        (kind === "deposit" || kind === "withdraw") &&
-        typeof amount === "number" &&
-        Number.isSafeInteger(amount)
-      )
-        return { type, id, revision, action: { kind, amount } };
-      if (
-        n === 3 &&
-        kind === "prayer" &&
-        (treatment === "resurrect" || treatment === "purify" || treatment === "uncurse") &&
-        typeof member === "number" &&
-        Number.isInteger(member) &&
-        member >= 0 &&
-        member < 4
-      )
-        return { type, id, revision, action: { kind, treatment, member } };
-      if (n === 1 && (kind === "up" || kind === "examine" || kind === "enterMap"))
-        return { type, id, revision, action: { kind } };
-      if (
-        n === 2 &&
-        (kind === "followMap" || kind === "replaceMap" || kind === "chest") &&
-        typeof index === "number" &&
-        Number.isInteger(index) &&
-        index >= (kind === "replaceMap" ? -1 : 0) &&
-        index < 99
-      )
-        return { type, id, revision, action: { kind, index } };
+      const action = fieldAction(value.action);
+      if (action) return { type, id, revision, action };
     }
     const { prompt, ...other }: Record<string, unknown> = { ...value };
     if (typeof prompt === "number" && Number.isSafeInteger(prompt) && prompt > 0) {
@@ -494,11 +451,13 @@ export class Sessions {
         const detail =
           field && event.kind === "moved" && event.hero === room.seats[0]?.hero
             ? { ...event, field }
-            : event.kind !== "purchase"
-              ? event
-              : event.hero === s.hero
-                ? { ...event, inventory: inventory(s) }
-                : { hero: event.hero, kind: "private" as const };
+            : event.kind === "refused"
+              ? { kind: event.kind, hero: event.hero }
+              : event.kind !== "purchase"
+                ? event
+                : event.hero === s.hero
+                  ? { ...event, inventory: inventory(s) }
+                  : { hero: event.hero, kind: "private" as const };
         send(c.peer, { type: "event", revision, cursor: ++cursor, ...detail } satisfies Update);
       }
       const reply = replies.get(s.hero);

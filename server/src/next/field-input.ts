@@ -1,0 +1,79 @@
+import type { FieldAction } from "@dqix/wire/room";
+
+function numberIn(x: unknown, max: number): x is number {
+  return typeof x === "number" && Number.isInteger(x) && x >= 0 && x < max;
+}
+export function fieldAction(value: object): FieldAction | undefined {
+  const { kind, index, choice, until, amount, treatment, member }: Record<string, unknown> = {
+    ...value,
+  };
+  const n = Object.keys(value).length;
+  if (n === 1 && (kind === "close" || kind === "stop" || kind === "save")) return { kind };
+  if (
+    n === 2 &&
+    kind === "reply" &&
+    (choice === "continue" ||
+      choice === "yes" ||
+      choice === "no" ||
+      choice === "accept" ||
+      choice === "decline")
+  )
+    return { kind, choice };
+  if (n === 2 && kind === "stay" && (until === "day" || until === "night")) return { kind, until };
+  if (
+    n === 2 &&
+    (kind === "deposit" || kind === "withdraw") &&
+    typeof amount === "number" &&
+    Number.isSafeInteger(amount)
+  )
+    return { kind, amount };
+  if (
+    n === 3 &&
+    kind === "prayer" &&
+    (treatment === "resurrect" || treatment === "purify" || treatment === "uncurse") &&
+    typeof member === "number" &&
+    Number.isInteger(member) &&
+    member >= 0 &&
+    member < 4
+  )
+    return { kind, treatment, member };
+  if (n === 1 && (kind === "up" || kind === "examine" || kind === "enterMap")) return { kind };
+  if (
+    n === 2 &&
+    (kind === "followMap" || kind === "replaceMap" || kind === "chest") &&
+    typeof index === "number" &&
+    Number.isInteger(index) &&
+    index >= (kind === "replaceMap" ? -1 : 0) &&
+    index < 99
+  )
+    return { kind, index };
+
+  const { id, ids, standby, choices }: Record<string, unknown> = { ...value };
+  if (
+    n === 2 &&
+    kind === "order" &&
+    Array.isArray(ids) &&
+    ids.length <= 4 &&
+    ids.every((i) => numberIn(i, 4))
+  )
+    return { kind, ids };
+  if (n === 2 && kind === "zoom" && (id === null || numberIn(id, 65536))) return { kind, id };
+  if (n === 2 && kind === "standBy" && numberIn(member, 4)) return { kind, member };
+  if (n === 2 && (kind === "dismiss" || kind === "call") && numberIn(standby, 256)) return { kind, standby };
+  if (
+    n === 3 &&
+    kind === "allocate" &&
+    numberIn(member, 4) &&
+    Array.isArray(choices) &&
+    choices.length <= 5 &&
+    choices.every(
+      (c) =>
+        c &&
+        typeof c === "object" &&
+        Object.keys(c).length === 2 &&
+        numberIn(c.tree, 256) &&
+        numberIn(c.points, 101),
+    )
+  )
+    return { kind, member, choices };
+}
