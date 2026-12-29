@@ -118,6 +118,7 @@ const check = shape<Field>({
     id: int,
     map: text,
     minimap: text,
+    focus: optional(point),
     atDoor: optional(list(int)),
     chart: optional(
       shape({

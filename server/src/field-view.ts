@@ -1,5 +1,5 @@
 import { latin1 } from "@dqix/rom/rom";
-import { type Blocker, closeupWeight, STEP } from "@dqix/rom/walk";
+import { type Blocker, closeupWeight, type Point, STEP } from "@dqix/rom/walk";
 import type { Look } from "@dqix/wire/appearance";
 import type { Field, FieldActor, Placement } from "@dqix/wire/facts";
 import { slots } from "@dqix/wire/menu";
@@ -33,7 +33,15 @@ export type FieldHistory = {
   swayTicks?: number;
   closeup?: Field["closeup"];
   daylight?: { id: number; time: number };
-  zone?: { group: number; elapsed: number; weather: number; time: number };
+  zone?: {
+    group: number;
+    elapsed: number;
+    weather: number;
+    time: number;
+    last?: Point;
+    focus?: Point | undefined;
+    leader?: number;
+  };
   clocks: Record<number, ActivityClock>;
   prompts?: { loaded: number; revealed: Record<number, { start: number; phase: number }> };
   sprites?: Record<number, { action: number; since: number }>;
@@ -265,6 +273,19 @@ export function observeField(c: Console) {
       !(v.getUint8(zone + 0x105) & 1)
     )
       clock.weather++;
+  }
+  // The follow camera uses the position before movement. A viewer who joins
+  // on a ladder, for example, has no prior snapshot to take that position from.
+  if (c.fieldStep) {
+    const hero = v.getUint32(state + 8 + 4 * heroSlot(v), true);
+    if (!valid(hero, 80)) return;
+    clock.focus = clock.leader === hero ? clock.last : undefined;
+    clock.leader = hero;
+    clock.last = {
+      x: v.getInt32(hero + 68, true),
+      y: v.getInt32(hero + 72, true),
+      z: v.getInt32(hero + 76, true),
+    };
   }
 }
 
@@ -901,9 +922,11 @@ export function readField(
     speed: h(hero + 178),
     moving: b(hero + 190) === 1,
   };
+  const focus = c.fieldHistory.zone?.focus;
   return {
     tick,
     place: {
+      ...(!tick && focus && (focus.x !== pose.x || focus.y !== pose.y || focus.z !== pose.z) && { focus }),
       id,
       map,
       minimap: text(zone + 0x26, 8),

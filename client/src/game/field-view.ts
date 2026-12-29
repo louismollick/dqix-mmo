@@ -347,10 +347,12 @@ export class FieldView {
     // At sea the camera targets the ship (object 0xc9). Its position
     // has already been updated when the follow camera runs.
     const vehicle = field.flight?.cars[0] ?? (field.ship?.aboard ? field.ship : undefined);
+    const priorFocus = last ?? (place.focus && { ...place.focus, height: leader.height });
     const focus = vehicle
       ? { ...vehicle, height: Q }
-      : last && Math.hypot(last.x - leader.x, last.y - leader.y, last.z - leader.z) < Q
-        ? last
+      : priorFocus &&
+          Math.hypot(priorFocus.x - leader.x, priorFocus.y - leader.y, priorFocus.z - leader.z) < Q
+        ? priorFocus
         : leader;
     const { config, right, up, front } = camera(
       focus,

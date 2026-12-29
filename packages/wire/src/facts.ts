@@ -172,6 +172,8 @@ export type Field = {
     id: number;
     map: string;
     minimap: string;
+    /** Initial follow target if the stream opens during movement. */
+    focus?: Point;
     /** Party slots sharing the same marked entrance, including hidden followers. */
     atDoor?: number[];
     /** Centre of the independently scrolling map and the party's chosen inks, by slot. */
