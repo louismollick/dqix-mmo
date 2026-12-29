@@ -64,6 +64,32 @@ else {
     expect(b.trip().leader.z).toBe(a.trip().leader.z);
     expect(Bun.deepEquals(b.seat().home?.trip, home)).toBeTrue();
   });
+  test("a guest sea encounter restores as a single shared fight", () => {
+    using t = setup();
+    function sailing(id: string, steps: number) {
+      const card = new Uint8Array(original),
+        h = importCard(card).hero;
+      h.quick = true;
+      h.map = 10000;
+      h.flags.set(0x2b);
+      h.atSea = true;
+      h.seaSteps = steps;
+      h.sailTo({ x: 0, y: 0, z: 0 }, 0);
+      h.setPosition({ x: 0, y: 0, z: 0, facing: 0 });
+      card.set(h.seal(), slotSize);
+      return t.player(id, h.map, card);
+    }
+    const host = sailing("a", 80),
+      guest = sailing("b", 0);
+    t.sessions.join("a", "b");
+    t.advance();
+    expect(host.seat().contactBy).toBe("b");
+    expect(host.trip().pending?.kind).toBe("battle");
+    expect(guest.trip().pending).toBeNull();
+    expect(guest.open().fight?.battle.owner).toBe(1);
+    expect(Bun.deepEquals(host.open().fight, guest.open().fight)).toBeTrue();
+  });
+
   test("red chests belong to the host, including simultaneous use and later Visits", () => {
     const h = importCard(original).hero;
     const eligible = (c: Container) =>
