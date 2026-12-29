@@ -26,7 +26,7 @@ const pins = {
   DQIX_REVIEW_TRIAL: "fe5d2164949b80a0ebb6acb14c935aeeed77bc8ae6a3a8e2b4885558b73decbe",
   DQIX_GROTTO: "0ee1bf2d89d2f333befaefe3bd6453ab66620e29b6051c5d203ddb554e31e869",
   "second-movie/selected": "f4f8be1441bf771274304306b0a620eb3d9a318d69d7ce81b15c8c6b6caf3de7",
-  [storyFile]: "82ab79070dbf335cd57455261d57f2139028be782b2ecf2a810ac3857f0da20d",
+  [storyFile]: "edf41093dc5f00aea2cb4001a38c52dbbb2381e9dfe574d72d2ab9b709c52dc5",
 };
 
 function sha256(file: string) {
