@@ -23,14 +23,14 @@ export function checkAbbey(
   compareCounter(story, 17, "abbey", input, observed, (hero, pause) => {
     const member = required(hero.order[0]),
       job = required(vocations(hero, data)[0]);
-    const rev = choice === "revocate" || choice === "decline" || choice === "low";
+    const rev = choice === "revMember" || choice === "revocate" || choice === "decline" || choice === "low";
     let offer = abbeyOffer(
       hero,
       data,
       choice === "refuse" || choice === "leave"
         ? null
-        : choice === "member"
-          ? { kind: "cancelMember" }
+        : choice === "member" || choice === "revMember"
+          ? { kind: "cancelMember", service: rev ? "revocate" : "change" }
           : rev
             ? { kind: "revocate", member }
             : { kind: "change", member, job },

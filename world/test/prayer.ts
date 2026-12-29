@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { required } from "../src/records.ts";
-import { advancePrayer, church, churchFee, churchOffer, confirmPrayer } from "../src/services.ts";
+import {
+  advancePrayer,
+  churchFarewell,
+  churchFee,
+  churchOffer,
+  confirmPrayer,
+  divination,
+} from "../src/services.ts";
 import type { HeroRules } from "../src/stats.ts";
 import type { StoryData } from "../src/story.ts";
 import { type CounterInput, type CounterObservation, compareCounter } from "./counter.ts";
@@ -19,13 +26,9 @@ export function checkPrayer(
     const before = hero.gold;
     let waits = 0;
     if (choice === "divination") {
-      lines.push(1020);
-      for (const e of church(hero, rules, { kind: "divination" })) {
-        assert(e.kind === "divined");
-        lines.push(e.remaining === null ? 1022 : e.remaining ? 1021 : 1023);
-        if (e.remaining) numbers.push(e.remaining);
-      }
-      lines.push(1070);
+      const { messages, events } = divination(hero, rules);
+      lines.push(...messages);
+      for (const e of events) if (e.remaining) numbers.push(e.remaining);
     } else {
       const kind = choice === "resurrect" || choice === "uncurse" ? choice : "purify";
       const index = kind === "resurrect" ? 1 : 0;
@@ -52,7 +55,7 @@ export function checkPrayer(
         }
       }
     }
-    lines.push(1090);
+    lines.push(churchFarewell);
     return { hero, details: { lines, numbers, jingles, paid: before - hero.gold, waits } };
   });
 }

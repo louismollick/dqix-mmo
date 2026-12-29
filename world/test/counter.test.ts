@@ -16,12 +16,12 @@ const root = process.env.DQIX_GROTTO;
 if (!root || !process.env.DQIX_ROM || !process.env.DQIX_STORY_TRIAL)
   test.skip("recorded counter trips", () => {});
 else {
-  const dir = join(root, "../joined-counters-1");
+  const dir = join(root, "../joined-counters-2");
   const inputs: Record<string, CounterInput | Parameters<typeof checkPot>[3]> = JSON.parse(
     read(join(dir, "inputs.json"), "utf8"),
   );
   const observed: Record<string, CounterObservation> = JSON.parse(read(join(dir, "observed.json"), "utf8"));
-  if (Object.keys(inputs).length !== 18 || Object.keys(observed).length !== 18)
+  if (Object.keys(inputs).length !== 21 || Object.keys(observed).length !== 21)
     throw Error("Incomplete counter recordings");
   const p = program(),
     rules = readHeroRules(p.rom),

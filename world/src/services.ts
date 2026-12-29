@@ -191,22 +191,29 @@ type ChurchEvent =
   | { kind: "revived"; member: number; hp: number }
   | { kind: "cured"; member: number; status: "curse" | "poison" }
   | { kind: "removed"; member: number; item: number; returned: boolean };
+export const churchFarewell = 1090;
+
+export function divination(h: Hero, rules: HeroRules) {
+  const events: Extract<ChurchEvent, { kind: "divined" }>[] = [];
+  const messages = [1020];
+  for (const [i, member] of h.order.entries()) {
+    const m = h.party(i);
+    if (m.npcKind) continue;
+    const job = m.vocation,
+      level = m.levels[job] ?? 0;
+    const remaining =
+      level === 99 ? null : Math.max(0, levelEntry(rules, job, level + 1).xp - (m.xp[job] ?? 0));
+    messages.push(remaining === null ? 1022 : remaining ? 1021 : 1023);
+    events.push({ kind: "divined", member, job, level, remaining });
+  }
+  messages.push(1070);
+  return { messages, events };
+}
+
 export function church(h: Hero, rules: HeroRules, a: Prayer): ChurchEvent[] {
   if (a.kind === "church") return [exportCard(a.card, h, a.boundary, a)];
   if (a.kind === "abbey") return abbeyAction(h, rules, a.data, a.action);
-  const events: ChurchEvent[] = [];
-  if (a.kind === "divination") {
-    for (const [i, member] of h.order.entries()) {
-      const m = h.party(i);
-      if (m.npcKind) continue;
-      const job = m.vocation,
-        level = m.levels[job] ?? 0;
-      const remaining =
-        level === 99 ? null : Math.max(0, levelEntry(rules, job, level + 1).xp - (m.xp[job] ?? 0));
-      events.push({ kind: "divined", member, job, level, remaining });
-    }
-    return events;
-  }
+  if (a.kind === "divination") return divination(h, rules).events;
   const result = pay(h, a);
   if (result.kind === "refused") return [result];
   return [result, ...applyTreatment(h, rules, a)];
@@ -291,6 +298,6 @@ function applyTreatment(h: Hero, rules: HeroRules, { member, kind }: Treatment) 
 // At the write cue the caller supplies the card and current play time to church().
 export function confession(confirm: boolean) {
   return confirm
-    ? ([1010, 100, { jingle: 60 }, "write", "stopJingle", 1011, 1090] as const)
-    : ([1010, 1012, 1090] as const);
+    ? ([1010, 100, { jingle: 60 }, "write", "stopJingle", 1011, churchFarewell] as const)
+    : ([1010, 1012, churchFarewell] as const);
 }

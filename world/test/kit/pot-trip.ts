@@ -18,6 +18,7 @@ const byType = [...recipes.values()].filter((r) => r.base <= 0).sort((a, b) => a
 let ticks = 0;
 for (const choice of [
   "multi",
+  "two",
   "quantityCancel",
   "make",
   "missing",
@@ -31,7 +32,7 @@ for (const choice of [
   const recipe = required(byType[rare ? 16 : 0]);
   const { c, run, snapshot, elapsed } = visit((h) => {
     if (rare) learnRecipe(h, recipe);
-    if (rare || choice === "missing" || choice === "multi" || choice === "quantityCancel")
+    if (rare || choice === "missing" || choice === "multi" || choice === "two" || choice === "quantityCancel")
       for (const i of recipe.ingredients) {
         const item = required(items.get(i.item));
         takeItem(h, item, itemCount(h, item, true), true);
@@ -49,6 +50,7 @@ for (const choice of [
   const random = { lo: v.getUint32(rng, true), hi: v.getUint32(rng + 4, true) };
   const until = {
     multi: 540,
+    two: 540,
     quantityCancel: 450,
     make: 450,
     missing: 330,
@@ -59,7 +61,8 @@ for (const choice of [
   }[choice];
   ticks += run(
     (t) => {
-      if (choice === "multi" && t >= 440 && t < 467) return t >= 450 && t < 454 ? BUTTONS.left : 0;
+      if ((choice === "multi" || choice === "two") && t >= 440 && t < 467)
+        return t >= 450 && t < 454 ? (choice === "two" ? BUTTONS.up : BUTTONS.left) : 0;
       if (rare && t >= 269 && t < 317)
         return t >= 313 ? BUTTONS.left : (t >= 285 && t < 289) || (t >= 299 && t < 303) ? BUTTONS.right : 0;
       return t % 15 === 0 ? (t >= until ? BUTTONS.b : BUTTONS.a) : 0;

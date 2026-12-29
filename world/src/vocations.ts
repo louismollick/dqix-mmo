@@ -159,12 +159,28 @@ export function chooseVocation(h: Hero, data: Abbey, { member }: Retry, job: num
 
 // At the staffed abbey, revocation only appears after its story flag.
 // A portable vocation change has its own entry point and healing rule.
-export function abbeyOffer(h: Hero, data: Abbey, choice: Selection | { kind: "cancelMember" } | null): Offer {
+export function abbeyOffer(
+  h: Hero,
+  data: Abbey,
+  choice: Selection | { kind: "cancelMember"; service: Selection["kind"] } | null,
+): Offer {
   const unlocked = h.flags.has(0x796);
   const messages = [unlocked ? 4 : 2];
   const stop = (...keys: number[]) => ({ messages: [...messages, ...keys], selection: null, retry: null });
   if (!choice) return stop(unlocked ? 5 : 3);
-  if (choice.kind !== "revocate" && h.order.length > 1) messages.push(6);
+  const service = choice.kind === "cancelMember" ? choice.service : choice.kind;
+  if (service === "revocate") {
+    if (!unlocked) throw Error("Revocation locked");
+    messages.push(14);
+    if (
+      !h.order.some((_, i) => {
+        const a = h.party(i);
+        return a.levels[a.vocation] === 99;
+      })
+    )
+      return stop(66);
+    if (h.order.length > 1) messages.push(15);
+  } else if (h.order.length > 1) messages.push(6);
   if (choice.kind === "cancelMember") {
     if (h.order.length === 1) throw Error("No member prompt");
     return stop(7);
@@ -178,16 +194,6 @@ export function abbeyOffer(h: Hero, data: Abbey, choice: Selection | { kind: "ca
     const next = chooseVocation(h, data, { member }, choice.job);
     return { ...next, messages: [...messages, 9, ...next.messages] };
   } else {
-    if (!unlocked) throw Error("Revocation locked");
-    messages.push(14);
-    if (
-      !h.order.some((_, i) => {
-        const a = h.party(i);
-        return a.levels[a.vocation] === 99;
-      })
-    )
-      return stop(66);
-    if (h.order.length > 1) messages.push(15);
     if (m.levels[m.vocation] !== 99) return stop(16);
     messages.push(17);
     if (m.status.has(0)) return stop(65);

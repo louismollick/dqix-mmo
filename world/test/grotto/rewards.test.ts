@@ -134,10 +134,26 @@ else {
       });
       expect(Bun.deepEquals(maps, expected.maps)).toBeTrue();
     }
+    const guest = required(b.alive[1]);
     b.alive[1] = 0;
     const excluded = settle(true);
     expect(excluded.rewards[1]).toBeNull();
     expect(count(required(excluded.result.participants[1]).hero)).toBe(count(required(heroes[1])));
+
+    b.alive[1] = guest;
+    b.alive[0] = 0;
+    for (const reload of [false, true]) {
+      const { result, rewards } = settle(reload);
+      expect(rewards[0]).toBeNull();
+      expect(count(required(result.participants[0]).hero)).toBe(count(required(heroes[0])));
+      expect(rewards[1]?.kind).toBe("receivedMap");
+      const visitor = required(result.participants[1]).hero;
+      const previous = count(required(heroes[1]));
+      expect(count(visitor)).toBe(previous + 1);
+      expect(
+        Bun.deepEquals(Array.from(record(visitor, previous)), required(expected.maps[1]).newMap),
+      ).toBeTrue();
+    }
   });
   function play(input: Input, reload: boolean) {
     const card = Buffer.from(input.before, "base64"),

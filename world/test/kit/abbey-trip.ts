@@ -20,6 +20,7 @@ for (const choice of [
   "locked",
   "refuse",
   "member",
+  "revMember",
   "leave",
   "current",
   "cancel",
@@ -28,7 +29,7 @@ for (const choice of [
   "decline",
   "revocate",
 ] as const) {
-  const rev = choice === "revocate" || choice === "decline" || choice === "low";
+  const rev = choice === "revMember" || choice === "revocate" || choice === "decline" || choice === "low";
   const { c, run, snapshot } = visit((h) => {
     if (choice === "solo")
       h.replaceRoster([], [{ id: 0, member: h.party(h.order.indexOf(0)), held: h.held(h.order.indexOf(0)) }]);
@@ -66,6 +67,7 @@ for (const choice of [
               : 5000)
       )
         return t % 15 ? 0 : BUTTONS.b;
+      if (choice === "revMember" && messages.length >= 3) return t % 15 ? 0 : BUTTONS.b;
       if (rev && t >= 220 && t < 240) return t >= 236 ? BUTTONS.down : 0;
       if (choice === "revocate" && t >= 967 && t < 987) return t >= 983 ? BUTTONS.up : 0;
       return t % 15 ? 0 : choice === "cancel" && t >= 420 ? BUTTONS.b : BUTTONS.a;

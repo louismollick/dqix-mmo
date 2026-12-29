@@ -44,7 +44,8 @@ export function checkPot(
       if (answer.quantity) {
         let quantity = answer.quantity;
         [hero, quantity] = pause(hero, quantity);
-        const result = chooseBatch(quantity, choice === "quantityCancel" ? null : quantity.limit);
+        const count = choice === "quantityCancel" ? null : choice === "two" ? 2 : quantity.limit;
+        const result = chooseBatch(quantity, count);
         details.messages.push(...result.messages);
         batch = result.batch;
       }
