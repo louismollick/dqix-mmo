@@ -1,12 +1,15 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { ArtReader } from "@dqix/wire/art";
+import { GLYPH, SKY, WINDOW } from "@dqix/wire/commands";
 import { Decoder, Encoder } from "@dqix/wire/stream";
+import { type Textures, textureGlyph } from "@dqix/wire/textures";
 import { FieldWindowArt, recordRows } from "../../client/src/render/field-window.ts";
 import { FlatChip } from "../../client/src/render/flat.ts";
 import { readGlyphs } from "../../client/src/render/fonts.ts";
 import { Fonts } from "../../client/src/render/letters.ts";
 import { Memory } from "../../client/src/render/memory.ts";
+import { SpeechArt } from "../../client/src/render/speech.ts";
 import { BUTTONS, loadProgram } from "../src/console.ts";
 import { Conversation } from "../src/dialogue.ts";
 import { readList } from "../src/lists.ts";
@@ -15,6 +18,28 @@ import { shownBy } from "../src/picture.ts";
 import { field, hold } from "./encounter.ts";
 
 const { DQIX_ROM = "", DQIX_BASE_SAVE = "" } = process.env;
+
+// Compare the drawn windows with texture slots resolved to characters.
+function questionCommands(drawing: Uint32Array, textures: Textures) {
+  const out: number[] = [];
+  for (let i = 0; i < drawing.length; ) {
+    const op = drawing[i] ?? 0;
+    const end = i + (op >>> 8) + 1;
+    if (op === SKY) break;
+    if (op === WINDOW || out.length) {
+      const command = drawing.slice(i, end);
+      if (op === GLYPH) {
+        const letter = textureGlyph(textures, command[4] ?? 0);
+        if (!letter) throw Error("Missing message letter");
+        command[4] = letter.glyph + 256 * letter.font + 1024 * letter.style;
+      }
+      out.push(...command);
+    }
+    i = end;
+  }
+  return out;
+}
+
 test
   .skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)
   .each(["volume", "skills", "allocation", "maps", "records"] as const)(
@@ -28,8 +53,9 @@ test
       glyphs: readGlyphs(rom.file(`data/pack_lv5/fi_${file}.bin`), rom.file(`data/pack_lv5/fd_${file}.bin`)),
     }));
     const face = fonts[0];
-    if (!face) throw Error("No small font");
+    if (!face || !fonts[1]) throw Error("Missing fonts");
     const art = new FieldWindowArt(rom, face);
+    const speech = new SpeechArt(rom, fonts[1]);
     for (const language of [1, 2, 3, 4, 5] as const) {
       const c = field(program, readFileSync(DQIX_BASE_SAVE), language);
       hold(c, 60);
@@ -45,10 +71,14 @@ test
         const encoder = new Encoder(program.art);
         const decoder = new Decoder(new ArtReader(rom));
         const memory = new Memory();
-        const main = new FlatChip(memory, memory.main, new Fonts(fonts));
-        return () => {
+        const face = new Fonts(fonts);
+        const main = new FlatChip(memory, memory.main, face);
+        const second = new FlatChip(memory, memory.second, face);
+        const conversation = new Conversation("Test");
+        return (confirm: boolean) => {
           const list = readList(c, "test")?.list;
-          const shown = shownBy(c, ++memory.now, local ? { dialogue: undefined, list } : undefined);
+          const dialogue = confirm ? conversation.show(c, memory.now + 1) : undefined;
+          const shown = shownBy(c, ++memory.now, local ? { dialogue, list } : undefined);
           delete shown.hold;
           const update = decoder.decode(encoder.encode(shown, [], 0));
           for (const m of update.memory) memory.write(m.address, m.data, m.paint);
@@ -72,19 +102,59 @@ test
               ).toBeFalse();
             }
           }
-          main.speech = update.fieldWindow ? art.show(update.fieldWindow) : undefined;
+          const canvas = update.fieldWindow ? art.show(update.fieldWindow) : undefined;
+          main.speech = canvas;
+          let question: number[] = [];
+          if (confirm && page === "maps") {
+            expect(dialogue?.layer).toBe("world");
+          } else if (confirm) {
+            const q = update.scene.skillQuestion;
+            if (local) {
+              expect(q?.choices).toBeDefined();
+              expect(questionCommands(update.drawing, update.textures)).toHaveLength(0);
+              const textures = speech.field(undefined, update.textures, q);
+              question = questionCommands(speech.commands(false), textures);
+              if (speech.choiceArrow && canvas) {
+                main.speech = { ...canvas, sprites: [speech.choiceArrow] };
+              }
+            } else question = questionCommands(update.drawing, update.textures);
+          }
           const picture = main.draw();
           main.prepareLetters();
-          return { window: update.fieldWindow, pixels: Bun.hash(picture.front), letters: picture.letters };
+          const panel = update.scene.skillPanel;
+          if (panel) {
+            expect(memory.second.backgrounds.bytes.subarray(0, 0x6000).some(Boolean)).toBeFalse();
+          }
+          const map = update.scene.mapDetail;
+          if (local && update.fieldWindow && "maps" in update.fieldWindow) {
+            expect(map?.treasure.length).toBe(3);
+            expect(memory.second.sprites.bytes.subarray(0, 0x2d80).some(Boolean)).toBeFalse();
+          }
+          second.speech = map ? art.mapDetail(map) : panel && art.skillPanel(panel);
+          const detail = second.draw();
+          second.prepareLetters();
+          return {
+            window: update.fieldWindow,
+            question,
+            pixels: Bun.hash(picture.front),
+            letters: picture.letters,
+            panel,
+            second: Bun.hash(detail.front),
+            entries: detail.letters,
+          };
         };
       }
       const draw = display(true),
         reference = display(false);
-      const check = () => {
-        const local = draw(),
-          original = reference();
+      const check = (confirm = false) => {
+        const local = draw(confirm),
+          original = reference(confirm);
+        expect(Bun.deepEquals(local.question, original.question)).toBeTrue();
         expect(local.pixels === original.pixels).toBeTrue();
         expect(Bun.deepEquals(local.letters, original.letters)).toBeTrue();
+        expect(local.second === original.second).toBeTrue();
+        expect(Bun.deepEquals(local.entries, original.entries)).toBeTrue();
+        if (local.window && "skills" in local.window) expect(local.panel).toBeDefined();
         return local.window;
       };
       const before = check();
@@ -133,6 +203,29 @@ test
         hold(c, 7);
         const first = check();
         expect(first && "maps" in first && first.page === 0).toBeTrue();
+        hold(c, 3, BUTTONS.select);
+        hold(c, 12);
+        const sorted = check();
+        expect(sorted && "maps" in sorted && sorted.sort !== before.sort).toBeTrue();
+        hold(c, 3, BUTTONS.a);
+        hold(c, 12);
+        const actions = check();
+        expect(actions && "maps" in actions && actions.actions === "active").toBeTrue();
+        hold(c, 3, BUTTONS.down);
+        hold(c, 9);
+        expect(check()?.arrow?.row).toBe(1);
+        // Follow the second action into its message, and also cover direct Back.
+        if (language === 1) {
+          hold(c, 3, BUTTONS.a);
+          hold(c, 24);
+          const under = check(true);
+          expect(under && "maps" in under && under.inactive).toBeTrue();
+          continue;
+        }
+        hold(c, 3, BUTTONS.b);
+        hold(c, 14);
+        const closed = check();
+        expect(closed && "maps" in closed && !closed.actions).toBeTrue();
         hold(c, 3, BUTTONS.b);
         check();
         hold(c, 35);
@@ -153,7 +246,7 @@ test
           hold(c, 11);
         }
         hold(c, 66);
-        const prompt = check();
+        const prompt = check(true);
         expect(prompt && "skills" in prompt && prompt.inactive).toBeTrue();
         hold(c, 2, BUTTONS.a);
         expect(check()).toBeDefined();

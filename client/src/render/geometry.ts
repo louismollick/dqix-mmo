@@ -122,6 +122,7 @@ export class Geometry {
   run({ drawing, models }: Drawing, speech?: Uint32Array): Polygons {
     this.polygons.clear();
     this.isViewportNew = true;
+    // Menu messages precede the sky pass. Keep the same depth and draw order.
     for (let i = 0; i < drawing.length; ) {
       const word = drawing[i] ?? 0;
       if ((word & 0xff) === MODEL) {
@@ -132,7 +133,7 @@ export class Geometry {
       } else {
         // The local field appends scenery for wide screens after the
         // buffer swap. Its message still belongs before that scenery.
-        if (speech && word === 0x150) {
+        if (speech && (word === 0x150 || (i === drawing.length - 6 && word === SKY))) {
           for (let j = 0; j < speech.length; ) {
             const entry = speech[j] ?? 0;
             this.entry(entry, speech, j);
