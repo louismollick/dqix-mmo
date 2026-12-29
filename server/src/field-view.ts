@@ -140,12 +140,49 @@ function opacity(p: number, view: DataView, faded = false) {
   return value === 31 && !faded ? {} : { opacity: value };
 }
 
+// The gathering pass also runs during loading, when a single field step can
+// span several display frames. Its elapsed seconds change once per pass.
+// Keep spawn order stable if the player picks up an earlier spot.
+const gathering = new WeakMap<
+  Console,
+  {
+    pass: number;
+    order: Map<number, number>;
+    updates: number;
+    irregular: [number, number][];
+  }
+>();
+
+function observeGathering(c: Console) {
+  const w = (at: number) => c.view.getUint32(at, true);
+  const first = w(0x0210902c);
+  if (!valid(first, 24) || !w(0x02109028)) {
+    gathering.delete(c);
+    return;
+  }
+  const pass = w(0x02109024);
+  let group = gathering.get(c);
+  if (!group) {
+    group = { pass, order: new Map(), updates: 0, irregular: [] };
+    for (let p = first; valid(p, 24) && !group.order.has(p); p = w(p + 20))
+      group.order.set(p, group.order.size);
+    gathering.set(c, group);
+  }
+  if (group.pass !== pass) {
+    group.pass = pass;
+    const delta = w(state + 0x3b4);
+    if (delta !== 33) group.irregular.push([group.updates, delta]);
+    group.updates++;
+  }
+}
+
 // Observe after each reference frame, including loading. CalculateDeltaTime
 // consumes currentNumTicks on an update. Repeated display frames, including
 // a multi-frame wait for loading, must not advance the zone clock.
 export function observeField(c: Console) {
   const v = c.view,
     group = v.getUint32(zone + 0x41c, true);
+  observeGathering(c);
   if (!v.getUint32(state + 0x3c8, true)) observeActivities(c);
   if (!group || v.getUint8(zone + 0x424) || !v.getUint32(zone + 0x428, true)) {
     zones.delete(c);
@@ -624,6 +661,15 @@ export function readField(
   };
   const queue = w(resources + 0x36fc);
   const head = valid(queue, 4) ? w(queue) : 0;
+  const group = gathering.get(c);
+  const spots: NonNullable<Field["place"]["gathering"]>["spots"] = [];
+  if (group && !(valid(head, 1) && b(head) === 10) && !(w(resources + 4) & 2)) {
+    for (let p = w(0x0210902c); valid(p, 24); p = w(p + 20)) {
+      const order = group.order.get(p) ?? group.order.size;
+      group.order.set(p, order);
+      spots.push({ ...point(p + 4), order });
+    }
+  }
   const menu =
     !(valid(head, 1) && b(head) === 4) &&
     !(valid(window, 0x99c) && w(window + 0x998)) &&
@@ -667,6 +713,10 @@ export function readField(
       map,
       minimap: text(zone + 0x26, 8),
       shadowAlpha: w(zone + 60),
+      ...(group &&
+        spots.length && {
+          gathering: { spots, updates: group.updates, irregular: group.irregular.slice() },
+        }),
       ...(source && source.id !== id && { daylight: source }),
       sky: !(w(resources + 4) & 0x800),
       ...(w(zone + 0xf4) &&

@@ -12,7 +12,7 @@ import type { Memory } from "../render/memory.ts";
 import { Appearances, type Rig } from "./appearance.ts";
 import { animateFieldClips, type FieldClip } from "./field-clips.ts";
 import { daylight, FieldMap, mapDirectory, materials, placeNames, turn } from "./field-map.ts";
-import { FieldModels } from "./field-model.ts";
+import { FieldModels, gatheringTimes } from "./field-model.ts";
 import { fieldNotices } from "./field-notice.ts";
 import { fieldShadows } from "./field-shadow.ts";
 import { fieldSprite } from "./field-sprite.ts";
@@ -211,6 +211,7 @@ export class FieldView {
   constructor(
     private rom: Rom,
     language = 1,
+    private presentationSeed = Math.trunc(Math.random() * 2 ** 32),
   ) {
     this.#icons = unfold(rom.file("data/bin/icon.nsarc"));
     this.#names = placeNames(rom, language);
@@ -329,6 +330,7 @@ export class FieldView {
       for (const i of [27, 28]) map.chest(i, icon(i), icon(i + 2));
     }
     const ship = field.ship && this.#models?.object("s201");
+    const glint = place.gathering && this.#models?.gathering(this.#icons);
     const waves = field.ship?.wake.length ? this.#models?.wake() : undefined;
     const halo = actors.some((a) => a.halo) && this.#models?.object("s069");
     const wings = actors.some((a) => a.wings) && this.#models?.object("s023n2");
@@ -855,6 +857,18 @@ export class FieldView {
         shade(point, 3686, a.opacity, ladder?.alpha);
       }
       if (a === leader) hero[1] = words.length;
+    }
+    if (place.gathering && glint) {
+      const size = { x: 266, y: 266, z: 266 };
+      const motion = glint.motions.values().next().value;
+      const clips = glint.clips.values().next().value;
+      for (const { point, time } of gatheringTimes(place.gathering, glint, this.presentationSeed)) {
+        const matrix = transform(point, 0);
+        if (visible(glint.body, matrix, size) !== "inside") continue;
+        placeModel(matrix, size);
+        words.push(0x113, 0);
+        draw(glint.body, 0, 0, motion, time, false, undefined, clips);
+      }
     }
     // Switch to the orthographic field overlay. Sprite offsets stay local,
     // so the walking preview can reproject a prompt as its target moves.

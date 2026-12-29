@@ -126,6 +126,12 @@ export type Field = {
     /** Active zone time, in 17 ms units with twelve fractional bits. */
     elapsed: number;
     entry?: number;
+    gathering?: {
+      spots: (Point & { order: number })[];
+      updates: number;
+      /** Field steps that took longer or shorter than the usual 33 ms. */
+      irregular: [step: number, milliseconds: number][];
+    };
     weather?: { name: string; start: number; sheltered: boolean };
     // Only disclosed cells. The browser never derives unexplored contents from a seed.
     floor?: {
