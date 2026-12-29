@@ -7,14 +7,16 @@ import { type BattlePlayback, openingFade, popupTicks } from "../game/battle/pla
 import { BattleScene } from "../game/battle/scene.ts";
 import { screenDrawing } from "../game/battle/stage.ts";
 import { battleViewport, projectTarget, type Target } from "../game/battle/targets.ts";
+import type { BattleWindows } from "../game/battle-menu.ts";
 import { SpeechFont } from "../game/dialogue.ts";
 import { member, strings } from "../game/menu-data.ts";
-import { Composer } from "./compose.ts";
+import { Composer, type Screen } from "./compose.ts";
 import { FlatPicture, HOW } from "./flat.ts";
 import { characterOf, type GameFont } from "./fonts.ts";
 import { Polygons } from "./geometry.ts";
 import { GhostModel } from "./ghost.ts";
-import { Ink } from "./ink.ts";
+import { Ink, LetterDrawer } from "./ink.ts";
+import { commandWindows, type Piece } from "./layout.ts";
 import { Fonts } from "./letters.ts";
 import { Memory } from "./memory.ts";
 import { Presenter } from "./present.ts";
@@ -77,6 +79,7 @@ export class BattleView {
   readonly #gl;
   readonly #presenter;
   readonly #composer;
+  readonly #commands;
   readonly #picture = new FlatPicture();
   readonly #world;
   readonly #message;
@@ -98,7 +101,9 @@ export class BattleView {
     const font = fonts[1];
     if (!font) throw Error("Missing battle message font");
     this.#face = new SpeechFont(rom.file("data/pack_lv5/fi_me.bin"), font);
-    this.#message = new GhostModel(gl, new Ink(new Fonts(fonts)));
+    const ink = new Ink(new Fonts(fonts));
+    this.#message = new GhostModel(gl, ink);
+    this.#commands = new Composer(gl, new LetterDrawer(gl, ink));
     this.#presenter = new Presenter(gl);
     this.#composer = new Composer(gl);
     this.#picture.front.fill((HOW.WORLD << 24) | 0x3e3e3e);
@@ -108,7 +113,14 @@ export class BattleView {
     this.#world = new World(gl, memory);
   }
 
-  draw(ctx: Canvas, state: BattlePlayback, tick: number, selected?: number) {
+  draw(
+    ctx: Canvas,
+    state: BattlePlayback,
+    tick: number,
+    selected?: number,
+    menu?: BattleWindows,
+    now = performance.now(),
+  ) {
     const { width, height } = ctx.canvas;
     const viewport = battleViewport(width, height, this.mostScale);
     const { side, columns, scale, zoom, x, y } = viewport;
@@ -155,13 +167,16 @@ export class BattleView {
     });
     const part = { x: -side, y: 0, w: columns, h: 192 };
     const to = { ...part, x: 0 };
-    this.#presenter.present(
-      {
-        width: columns,
-        height: 192,
-        pieces: [{ from: "main", part, to, light: 1, solid: 1, only: 0 }],
-      },
-      () => ({ texture, layers: null, side, scale }),
+    const layers: Piece[] = [{ from: "main", part, to, light: 1, solid: 1, only: 0 }];
+    let second: Screen | undefined;
+    if (menu && menu.mode !== "waiting") {
+      layers.push(...commandWindows({ width: columns, side }, menu, now));
+      second = this.#commands.compose(menu.picture, null, { scale, side: 0, isNarrow: false });
+    }
+    this.#presenter.present({ width: columns, height: 192, pieces: layers }, ({ from }) =>
+      from === "second" && second
+        ? { texture: second.texture, layers: this.#commands.layers, side: 0, scale }
+        : { texture, layers: null, side, scale },
     );
     ctx.save();
     ctx.drawImage(this.#canvas, 0, 0);

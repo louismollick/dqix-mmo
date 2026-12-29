@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readerLines, type TextBox } from "../game/reader-text";
 import { BRUSH, FlatPicture } from "./flat.ts";
 import { Polygons } from "./geometry.ts";
-import { Layout, type Shown } from "./layout.ts";
+import { commandWindows, Layout, type Shown } from "./layout.ts";
 import { nameplate, portraitBox } from "./portrait.ts";
 import { backgroundCrop, extraWidth, stylus } from "./screens.ts";
 
@@ -176,4 +176,25 @@ test("reader text follows centred windows, wrapped sentences, cropped pages and 
     [2, 86, 8, 24],
     [3, 244, 48, 12],
   ]);
+});
+
+test("command windows crop the panels but keep target arrows at world scale", () => {
+  const view = { width: 342, side: 43 };
+  const bounds = { x: 72, y: 8, w: 136, h: 56 };
+  const pieces = commandWindows(
+    view,
+    {
+      picture: new FlatPicture(),
+      mode: "command",
+      bounds,
+      arrows: [
+        { x: 112, y: 40, tile: 2, active: false },
+        { x: 112, y: 40, tile: 4, active: true },
+      ],
+    },
+    0,
+  );
+  expect(pieces[0]?.to).toEqual({ x: 147, y: 32, w: 16, h: 16 });
+  expect(pieces[1]?.to).toEqual({ x: 151, y: 37, w: 16, h: 16 });
+  expect(pieces[2]?.to).toEqual({ x: 120, y: 148, w: 102, h: 42 });
 });
