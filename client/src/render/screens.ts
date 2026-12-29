@@ -1,17 +1,5 @@
 import type { Plan, Rect } from "./layout.ts";
-import { fit } from "./present.ts";
-
-/** Server box tests keep up to twice the original width in view.
- * Narrower windows still need all 256 columns for menus and touch. */
-export function extraWidth(width: number, height: number) {
-  if (!width || !height) return 0;
-  return Math.max(0, Math.min(128, Math.round((96 * width) / height) - 128));
-}
-
-/** Render about one and a half samples per output pixel before presenting. */
-export function worldScale(zoom: number, most: number) {
-  return Math.max(2, Math.min(most, Math.ceil(zoom * 1.5 - 0.05)));
-}
+import { fit } from "./viewport.ts";
 
 /** A menu can stay open through rotation. Centre-crop the held background
  * to fit the new view without stretching it or sampling outside its edges. */

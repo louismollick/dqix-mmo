@@ -1,7 +1,6 @@
 import type { Polygons } from "../../render/geometry.ts";
 import { meshBounds } from "../../render/mesh.ts";
-import { fit } from "../../render/present.ts";
-import { extraWidth, worldScale } from "../../render/screens.ts";
+import { extraWidth, fit, worldScale } from "../../render/viewport.ts";
 import type { Fighter } from "./player.ts";
 
 export type Target = { id: number; slot: number; x: number; y: number; width: number; height: number };

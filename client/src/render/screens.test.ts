@@ -4,7 +4,8 @@ import { BRUSH, FlatPicture } from "./flat.ts";
 import { Polygons } from "./geometry.ts";
 import { commandWindows, Layout, type Shown } from "./layout.ts";
 import { nameplate, portraitBox } from "./portrait.ts";
-import { backgroundCrop, extraWidth, stylus } from "./screens.ts";
+import { backgroundCrop, stylus } from "./screens.ts";
+import { extraWidth } from "./viewport.ts";
 
 function award(screen: "battle" | "field", panels = false) {
   const main = new FlatPicture();

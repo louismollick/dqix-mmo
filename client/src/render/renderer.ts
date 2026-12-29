@@ -34,9 +34,10 @@ import { Memory } from "./memory.ts";
 import { FieldMap } from "./minimap.ts";
 import { Movies } from "./movies.ts";
 import { nameplate } from "./portrait.ts";
-import { type Cut, fit, Presenter } from "./present.ts";
-import { backgroundCrop, extraWidth, stylus, worldScale } from "./screens.ts";
+import { type Cut, Presenter } from "./present.ts";
+import { backgroundCrop, stylus } from "./screens.ts";
 import { SpeechArt } from "./speech.ts";
+import { extraWidth, fit, worldScale } from "./viewport.ts";
 import { findFlatParts, findWorldParts } from "./windows.ts";
 import { World } from "./world.ts";
 
