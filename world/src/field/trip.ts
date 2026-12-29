@@ -399,7 +399,7 @@ export type Walk = {
   yaw: number | null;
   examine?: boolean;
   aim?: Point;
-  gesture?: boolean;
+  gesture?: "press" | "hold" | undefined;
   trick?: number | undefined;
   menu?: "field" | "story" | undefined;
   carriage?: boolean;
@@ -429,7 +429,7 @@ export function fieldButtons(
     ...(aim && { aim }),
     yaw: buttons & 240 ? reduce(buttonYaw(buttons) + camera) : null,
     examine: !!(pressed & 1),
-    gesture: !!(buttons & 2),
+    gesture: pressed & 2 ? "press" : buttons & 2 ? "hold" : undefined,
     trick: pressed & 64 ? 0 : pressed & 16 ? 2 : pressed & 32 ? 1 : pressed & 128 ? 3 : undefined,
     menu: pressed & 1024 ? "field" : pressed & 2048 ? "story" : undefined,
     climb: buttons & 64 ? "up" : buttons & 128 ? "down" : "hold",
@@ -529,7 +529,7 @@ export function walk(
   // B takes control after the stride. Facing and collision keep updating
   // even on the release tick. The gesture menu loads in four updates.
   const slot = !exit && input.gesture && trip.gesture >= 4 ? input.trick : undefined;
-  if (input.gesture && !next.fall && !menu && !exit) {
+  if ((input.gesture === "press" || (holding && input.gesture)) && !next.fall && !menu && !exit) {
     next.speed = 0;
     next.moving = false;
     trip.gesture++;
