@@ -13,6 +13,7 @@ import { previewStory } from "../../client/src/render/story.ts";
 import { BUTTONS, loadProgram } from "../src/console.ts";
 import { Conversation } from "../src/dialogue.ts";
 import { shownBy } from "../src/picture.ts";
+import { fieldFrame } from "../src/player.ts";
 import { fieldSpeech } from "../src/speech-surface.ts";
 import { heroSlot } from "../src/vitals.ts";
 import { field, hold } from "./encounter.ts";
@@ -119,7 +120,13 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
         c.memory.set(Buffer.from("AveryJyn\0"), hero + 0x3c);
         c.view.setUint32(state + 0x5cbc, 1, true);
       }
-      const offer = shownBy(c, 1, { dialogue: undefined }).scene.readyStory;
+      const start = shownBy(c, 1, {
+        dialogue: undefined,
+        field: (scene) => fieldFrame({ console: c, frame: 1, skippable: undefined }, {}, scene, [], 0),
+      });
+      const received = new Decoder(new ArtReader(rom)).decode(new Encoder(program.art).encode(start, [], 0));
+      expect(received.field?.hud).toBe(true);
+      const offer = received.scene.readyStory;
       if (!offer) throw Error("Missing field summary");
       const canvas = art.flat(undefined, false, offer);
       if (!canvas) throw Error("Missing summary art");
