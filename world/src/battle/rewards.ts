@@ -16,7 +16,7 @@ import {
   wait,
 } from "./battle.ts";
 import { fieldRoll } from "./encounter.ts";
-import { credit, type QuestScript } from "./quests.ts";
+import { credit, type QuestGrotto, type QuestScript } from "./quests.ts";
 import type { Round } from "./record.ts";
 import type { Rules } from "./tables.ts";
 import { required } from "./types.ts";
@@ -173,7 +173,7 @@ export function settle(
   heroes: readonly Hero[],
   run: QuestScript,
   spending?: Spending,
-  grotto?: { level: number; offerExperience: boolean },
+  visit?: QuestGrotto & { clear?: { level: number; offerExperience: boolean } },
 ) {
   if (!b.result || wait(b).kind !== "result" || heroes.length !== b.party.wallets.length)
     throw Error("Not ready to settle");
@@ -184,6 +184,7 @@ export function settle(
   const victory = b.result.outcome === "victory" && !unwinnable(b),
     defeat = b.result.outcome === "defeat";
   const boss = b.encounter.boss;
+  const grotto = visit?.clear;
   if (grotto && (!victory || !boss)) throw Error("No grotto victory");
   if (grotto?.offerExperience && (boss?.kind !== "legacy" || boss.level >= 99))
     throw Error("Cannot offer experience");
@@ -257,11 +258,19 @@ export function settle(
         increment(records, 0x48, 4, share);
         increment(records, 0x8c, 3, share);
       }
-      increment(records, 8, 3, 1, 99999);
-      increment(records, 0x7a, 2);
+      // 021eefd0 counts a win only with a defeat entry. Fleeing enemies
+      // still leave flagged quest records and can end the fight.
+      if (b.round.defeated.length) {
+        increment(records, 8, 3, 1, 99999);
+        increment(records, 0x7a, 2);
+      }
       if (grotto && boss) recordGrotto(hero, boss.kind, grotto.level);
+      // Defeats are grouped by formation slot. Drops belong to the species
+      // and the original records each one once (021f2a48).
+      const recorded = new Set<number>();
       for (const d of b.round.defeated) {
-        const event = bestiary(hero, d, drops);
+        const event = bestiary(hero, d, recorded.has(d.monster) ? [] : drops);
+        recorded.add(d.monster);
         if (event) events.push(event);
       }
     }
@@ -343,7 +352,12 @@ export function settle(
       // guest check. Only the host then runs scripts on the shared generator.
       const quest = seat
         ? []
-        : credit(hero, { ...b.round, publicSeed: treasure.publicSeed }, run, rules.hero.items);
+        : credit(
+            hero,
+            { ...b.round, publicSeed: treasure.publicSeed, ...(visit && { grotto: visit }) },
+            run,
+            rules.hero.items,
+          );
       for (const event of quest) {
         if (event.kind !== "questRoll") continue;
         treasure.publicSeed = event.seed;

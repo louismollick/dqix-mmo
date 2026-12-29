@@ -13,7 +13,7 @@ import { SpeechArt } from "../../client/src/render/speech.ts";
 import { BUTTONS, loadProgram } from "../src/console.ts";
 import { Conversation } from "../src/dialogue.ts";
 import { readList } from "../src/lists.ts";
-import { openMenu, submitMenu } from "../src/menu.ts";
+import { openMenu, readMenu, submitMenu } from "../src/menu.ts";
 import { shownBy } from "../src/picture.ts";
 import { field, hold } from "./encounter.ts";
 
@@ -42,7 +42,7 @@ function questionCommands(drawing: Uint32Array, textures: Textures) {
 
 test
   .skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)
-  .each(["volume", "skills", "allocation", "maps", "records"] as const)(
+  .each(["volume", "skills", "allocation", "maps", "records", "colour", "tricks"] as const)(
   "%s redraws locally through cursor movement, changes and Back",
   (page) => {
     const program = loadProgram(DQIX_ROM);
@@ -61,7 +61,11 @@ test
       hold(c, 60);
       c.frame(openMenu);
       for (let i = 0; i < 60 && !c.fieldMenu?.ready; i++) hold(c, 1);
-      c.frame(submitMenu({ kind: "nativePage", page: page === "allocation" ? "skills" : page }));
+      if (page === "colour") {
+        const member = readMenu(c)?.members.find((m) => m.selectable);
+        if (!member) throw Error("Missing member");
+        c.frame(submitMenu({ kind: "nativeColour", member: member.id }));
+      } else c.frame(submitMenu({ kind: "nativePage", page: page === "allocation" ? "skills" : page }));
       hold(c, page === "allocation" ? 45 : page === "maps" || page === "records" ? 114 : 36);
       if (page === "allocation") {
         hold(c, 1, BUTTONS.a);
@@ -86,6 +90,11 @@ test
             expect(
               shown.covers?.some((s) => s.objects && s.at === 0x07000000 && s.size === 40 * 8),
             ).toBeTrue();
+          } else if (update.fieldWindow && "colour" in update.fieldWindow) {
+            expect(
+              memory.main.backgrounds.bytes.subarray(0x8000 + 336 * 32, 0x8000 + 706 * 32).some(Boolean),
+            ).toBeFalse();
+            expect(memory.palettes.halves[0x31e / 2]).toBe(0);
           } else if (update.fieldWindow) {
             expect(Bun.deepEquals(art.list(update.fieldWindow), list)).toBeTrue();
             const windows =
@@ -130,7 +139,18 @@ test
             expect(map?.treasure.length).toBe(3);
             expect(memory.second.sprites.bytes.subarray(0, 0x2d80).some(Boolean)).toBeFalse();
           }
-          second.speech = map ? art.mapDetail(map) : panel && art.skillPanel(panel);
+          const stats = update.scene.recordStats;
+          if (local && update.fieldWindow && "records" in update.fieldWindow) {
+            expect(stats?.details?.counts).toHaveLength(6);
+            expect(
+              memory.second.backgrounds.bytes.subarray(0x8000, 0x8000 + 509 * 32).some(Boolean),
+            ).toBeFalse();
+          }
+          second.speech = stats
+            ? art.recordStats(stats)
+            : map
+              ? art.mapDetail(map)
+              : panel && art.skillPanel(panel);
           const detail = second.draw();
           second.prepareLetters();
           return {
@@ -159,6 +179,18 @@ test
       };
       const before = check();
       expect(before?.language).toBe(language);
+      if (before && "colour" in before) {
+        hold(c, 2, BUTTONS.down);
+        const changed = check();
+        expect(changed && "colour" in changed && changed.colour === (before.colour + 4) % 16).toBeTrue();
+        hold(c, 8);
+        const moved = check();
+        expect(moved && "colour" in moved && moved.frame === moved.colour).toBeTrue();
+        hold(c, 3, BUTTONS.b);
+        hold(c, 10);
+        expect(check()).toBeUndefined();
+        continue;
+      }
       const target = before && !("music" in before) && art.list(before)?.touch?.[1];
       if (target) {
         const touch = { x: target[0] + 1, y: target[1] + 1 };
@@ -171,6 +203,30 @@ test
       }
       hold(c, 8);
       expect(check()?.arrow?.row).toBe(1);
+      if (before && "tricks" in before) {
+        hold(c, 3, BUTTONS.a);
+        hold(c, 9);
+        const first = check();
+        expect(first && "tricks" in first && first.choices?.page).toBe(0);
+        const target = first && art.list(first)?.touch?.[1];
+        if (!target) throw Error("Missing trick choice");
+        const touch = { x: target[0] + 1, y: target[1] + 1 };
+        c.frame({ buttons: 0, touch });
+        c.frame({ buttons: 0, touch });
+        expect(check()?.touched).toBe(1);
+        hold(c, 9);
+        hold(c, 3, BUTTONS.right);
+        hold(c, 9);
+        const second = check();
+        expect(second && "tricks" in second && second.choices?.page).toBe(1);
+        hold(c, 3, BUTTONS.b);
+        hold(c, 9);
+        expect(check()?.arrow?.row).toBe(1);
+        hold(c, 3, BUTTONS.b);
+        hold(c, 10);
+        expect(check()).toBeUndefined();
+        continue;
+      }
       if (before && "records" in before) {
         const dialogue = new Conversation("Test").show(c, 124);
         const { scene, fieldWindow } = shownBy(c, 124, { dialogue });

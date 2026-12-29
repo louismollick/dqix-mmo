@@ -19,6 +19,7 @@ type WindowSelection = {
   arrow?: { row: number; phase: number };
   input?: { revision: string; cursor: number };
 };
+export type ColourChoice = WindowSelection & { colour: number; frame: number; opening?: true };
 export type Volume = WindowSelection & { music: number; effects: number };
 export type SkillQuestion = {
   language: number;
@@ -63,6 +64,17 @@ export type MapList = WindowSelection & {
   pages: number;
   inactive?: true;
 };
+export type RecordStats = {
+  language: number;
+  details?: {
+    hero: string;
+    female: boolean;
+    title: number;
+    times: number[];
+    counts: (number | null)[];
+    completion: number[];
+  };
+};
 export type RecordsMenu = WindowSelection & {
   records: number[];
   highlight: number;
@@ -70,7 +82,21 @@ export type RecordsMenu = WindowSelection & {
   above: boolean;
   below: boolean;
 };
-export type FieldWindow = Volume | SkillPoints | Allocation | MapList | RecordsMenu;
+export type PartyTricks = WindowSelection & {
+  tricks: number[];
+  opening?: true;
+  pinned?: number;
+  inactive?: true;
+  choices?: { page: number; ids: number[] };
+};
+export type FieldWindow =
+  | PartyTricks
+  | Volume
+  | ColourChoice
+  | SkillPoints
+  | Allocation
+  | MapList
+  | RecordsMenu;
 
 export type StorySummary = {
   language: number;
@@ -501,6 +527,21 @@ export function validFieldWindow(v: FieldWindow) {
       return false;
     last = v.members.length - 1;
     if (!within(v.selected, 0, last)) return false;
+  } else if ("tricks" in v) {
+    if (!Array.isArray(v.tricks) || v.tricks.length !== 7 || !v.tricks.every((id) => within(id, 0, 31)))
+      return false;
+    if (v.opening !== undefined && v.opening !== true) return false;
+    if (v.pinned !== undefined && !within(v.pinned, 0, 6)) return false;
+    last = v.choices ? 15 : 7;
+    if (
+      v.choices !== undefined &&
+      (!v.choices ||
+        !within(v.choices.page, 0, 1) ||
+        !Array.isArray(v.choices.ids) ||
+        v.choices.ids.length !== 16 ||
+        !v.choices.ids.every((id) => within(id, -1, 31)))
+    )
+      return false;
   } else if ("records" in v) {
     if (
       !Array.isArray(v.records) ||
@@ -562,6 +603,14 @@ export function validFieldWindow(v: FieldWindow) {
       )
     )
       return false;
+  } else if ("colour" in v) {
+    return (
+      within(v.colour, 0, 15) &&
+      within(v.frame, 0, 15) &&
+      (v.opening === undefined || v.opening === true) &&
+      v.arrow === undefined &&
+      v.input === undefined
+    );
   } else if (!within(v.music, 1, 5) || !within(v.effects, 1, 5)) return false;
   return (
     (v.touched === undefined || within(v.touched, 0, last)) &&
@@ -593,6 +642,26 @@ export function validSkillQuestion(q: SkillQuestion) {
       within(c.visible, 128) &&
       (c.touched === undefined || within(c.touched, 1)) &&
       (c.arrow === undefined || (!!c.arrow && within(c.arrow.row, 1) && within(c.arrow.phase, 7))))
+  );
+}
+
+export function validRecordStats(v: RecordStats) {
+  if (!v || !int(v.language) || v.language < 1 || v.language > 5) return false;
+  const d = v.details;
+  const score = (n: number) => int(n) && n >= 0 && n <= 0xffffff;
+  return (
+    d === undefined ||
+    (!!d &&
+      typeof d.hero === "string" &&
+      d.hero.length <= 12 &&
+      bool(d.female) &&
+      score(d.title) &&
+      list(d.times, score) &&
+      d.times.length === 2 &&
+      list(d.counts, (n) => n === null || score(n)) &&
+      d.counts.length === 6 &&
+      list(d.completion, score) &&
+      (d.completion.length === 3 || d.completion.length === 4))
   );
 }
 

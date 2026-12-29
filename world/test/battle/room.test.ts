@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { readFileSync as read } from "node:fs";
-import { Rom } from "@dqix/rom/rom";
+import { Rom, view } from "@dqix/rom/rom";
 import { arena, B, member, object, S, U } from "../../src/battle/arena.ts";
 import {
   advance,
@@ -22,8 +22,9 @@ import { rules } from "../../src/battle/tables.ts";
 import { type Encounter, required } from "../../src/battle/types.ts";
 import { Hero } from "../../src/hero.ts";
 import { giveItem, itemCount } from "../../src/items.ts";
+import { battleQuests, scriptRoll } from "../../src/script.ts";
 import { levelEntry } from "../../src/stats.ts";
-import { probe } from "./probe.ts";
+import { next, probe } from "./probe.ts";
 
 const dir = process.env.DQIX_BATTLE_TRIAL;
 function drain(b: Battle) {
@@ -39,8 +40,9 @@ if (!dir) test.skip("battle room recordings", () => {});
 else {
   const rom = read(process.env.DQIX_ROM ?? "");
   const p = probe(read(new URL("../../build/rules.wasm", import.meta.url)), true);
+  const game = new Rom((i, n) => rom.subarray(i, i + n));
   const lib = rules(
-    new Rom((i, n) => rom.subarray(i, i + n)),
+    game,
     p.code,
     JSON.parse(read(new URL("../../build/rules.json", import.meta.url), "utf8")),
   );
@@ -99,6 +101,90 @@ else {
       );
     }
   });
+  type RewardFight = {
+    hero: string;
+    enc: Encounter;
+    commands: Battle["choices"][];
+    lineup: number;
+    camera: number[];
+    choices: NonNullable<Parameters<typeof settle>[4]>["choices"];
+  };
+  type RewardObservation = {
+    records: number[];
+  } & (
+    | { monsters: number[]; xp: number[]; gold: number; quest: number[] }
+    | {
+        mixed: {
+          entries: number;
+          kills: number[];
+          totalXp: number;
+          totalGold: number;
+          drops: ReturnType<typeof loot>["drops"];
+          seed: number;
+          xp: number[];
+        };
+      }
+  );
+  const rewards = (name: string) => JSON.parse(read(`${dir}/../battle-rewards-1/${name}.json`, "utf8"));
+  const fights: RewardFight[] = rewards("inputs");
+  const observations: RewardObservation[] = rewards("observed");
+  const quests = battleQuests((n) => view(game.file(`data/scenario/quest_btl_${n}.stb`)));
+  for (const [i, name] of [
+    "a drop counts once when two groups share a species",
+    "all enemies flee without awarding a victory",
+    "fleeing and defeated enemies in the same victory",
+  ].entries()) {
+    test(name, () => {
+      const input = required(fights[i]);
+      const reference = required(observations[i]);
+      const hero = Hero.read(Buffer.from(input.hero, "base64"));
+      let fight = start(lib, [hero], input.enc, p.attach);
+      for (let j = 0; j < input.lineup; j++) fight.round.publicSeed = next(fight.round.publicSeed);
+      for (const [j, commands] of input.commands.entries()) {
+        for (const cmd of commands) fight = choose(fight, 0, cmd);
+        fight = drain(resolve(lib, fight, p.attach));
+        for (let n = required(input.camera[j]); n > 0; n--)
+          fight.round.battleSeed = next(fight.round.battleSeed);
+        fight = JSON.parse(JSON.stringify(fight));
+      }
+      expect(fight.result?.outcome).toBe("victory");
+      const result = settle(lib, fight, [hero], quests, { month: 1, day: 1, choices: input.choices });
+      const participant = required(result.participants[0]);
+      const saved = Hero.read(participant.hero.seal());
+      // The field clock advances while messages are open in the native walk.
+      const counters = (bytes: number[]) =>
+        "mixed" in reference ? bytes : bytes.filter((_, n) => n >= 4 && (n < 0x68 || n >= 0x6c));
+      expect(
+        Bun.deepEquals(counters(Array.from(saved.records.subarray(60))), counters(reference.records)),
+        "battle counters",
+      ).toBeTrue();
+      if ("mixed" in reference) {
+        const { mixed } = reference;
+        expect(fight.round.defeated.length).toBe(mixed.entries);
+        expect(fight.round.kills.map((k) => k.flags)).toEqual(mixed.kills);
+        expect(fight.round.experience).toBe(mixed.totalXp);
+        expect(fight.round.gold).toBe(mixed.totalGold);
+        expect(saved.gold).toBe(Math.min(9999999, hero.gold + mixed.totalGold));
+        expect(result.drops).toEqual(mixed.drops);
+        expect(result.seed).toBe(mixed.seed);
+        expect(participant.events.filter((e) => e.kind === "experience").map((e) => e.xp)).toEqual(mixed.xp);
+      } else {
+        expect(Bun.deepEquals(Array.from(saved.monsters), reference.monsters), "bestiary").toBeTrue();
+        expect(Bun.deepEquals(Array.from(saved.questState), reference.quest), "quest state").toBeTrue();
+        expect(saved.gold).toBe(reference.gold);
+        for (const [j, xp] of reference.xp.entries()) {
+          const member = saved.party(j);
+          expect(member.xp[member.vocation]).toBe(xp);
+        }
+        if (i === 1) {
+          expect(fight.round.defeated).toHaveLength(0);
+          expect(fight.round.kills.map((k) => k.flags)).toEqual([2]);
+          expect([fight.round.experience, fight.round.gold]).toEqual([0, 0]);
+          expect(result.drops).toHaveLength(0);
+        }
+      }
+    });
+  }
   test("settlement refuses changes in any seat before paying the party", () => {
     for (const name of ["guard", "guest"]) {
       const { b, heroes } = begin(name);
@@ -979,9 +1065,9 @@ else {
     new DataView(hero.questState.buffer, hero.questState.byteOffset).setUint32(4, 0x10001, true);
     b.round.questCounters[0] = 7;
     const events = credit(hero, b.round, (id, call) => {
-      const n = required(call(41, [0]));
+      const n = required(call(41, [0]) ?? undefined);
       call(37, [id, n]);
-      call(34, [0, required(call(14, [id]))]);
+      call(34, [0, required(call(14, [id]) ?? undefined)]);
       call(33, [1]);
       call(15, [id]);
     });
@@ -995,7 +1081,7 @@ else {
       }),
     ).toEqual([]);
   });
-  test("regular map bosses and all legacy levels roll map treasure before thief attempts", () => {
+  function bossSamples() {
     const sample: {
       boss: NonNullable<Encounter["boss"]>;
       monster: number;
@@ -1004,6 +1090,49 @@ else {
       commonGuaranteed: boolean;
       expected: Pick<ReturnType<typeof loot>, "publicSeed" | "drops" | "discovered" | "map">;
     }[] = JSON.parse(read(`${dir}/maps.json`, "utf8"));
+    return sample;
+  }
+  test("the quest draw starts after the boss treasure draws in one settlement", () => {
+    const { boss, monster, seed, rareGuaranteed, commonGuaranteed, expected } = required(bossSamples()[0]);
+    const { b, heroes } = begin(
+      "guard",
+      { boss, script: 1, lead: monster, groups: [{ monster, count: 1 }] },
+      undefined,
+      activeQuest,
+    );
+    b.round.publicSeed = seed;
+    b.round.turns = 2;
+    b.alive = [2];
+    b.round.defeated = [
+      {
+        monster,
+        count: 1,
+        unrewarded: 0,
+        rareGuaranteed,
+        commonGuaranteed,
+        category: 0,
+        listEntry: 0,
+        flags: 0,
+        credited: 0,
+      },
+    ];
+    b.result = { outcome: "victory", turns: 2, script: null, lead: b.encounter.lead };
+    const next = scriptRoll(BigInt(`0x${expected.publicSeed}`), 100);
+    const result = settle(lib, b, heroes, (_, call) => {
+      call(19, [99]);
+    });
+    expect(result.publicRolls).toHaveLength(7);
+    expect(result.publicRolls[5]).toBe(expected.publicSeed);
+    expect(result.publicSeed).toBe(next.seed.toString(16));
+    expect(required(result.participants[0]).events).toContainEqual({
+      kind: "questRoll",
+      quest: 1,
+      seed: result.publicSeed,
+      value: next.value,
+    });
+  });
+  test("regular map bosses and all legacy levels roll map treasure before thief attempts", () => {
+    const sample = bossSamples();
     expect(sample.length).toBe(1299);
     const { b, heroes } = begin("guard");
     required(heroes[0]).map = 0x9c41;

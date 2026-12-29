@@ -110,12 +110,44 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
       expect(() => formation(hero, data, trip, lib, 100000000n)).toThrow();
       const battle = start(lib, [hero], picked);
       expect(battle.encounter.groups.length).toBeGreaterThan(0);
-      leaveFight(trip, battle.round.publicSeed, battle.encounter.seeds.field);
+      leaveFight(trip, battle.round.publicSeed, {
+        kind: "cleared",
+        seed: battle.encounter.seeds.field,
+        elapsedTicks: 0,
+        geom,
+      });
       const resumed = start(lib, [other], again);
       const returning = restore(copy);
-      leaveFight(returning, resumed.round.publicSeed, resumed.encounter.seeds.field);
+      leaveFight(returning, resumed.round.publicSeed, {
+        kind: "cleared",
+        seed: resumed.encounter.seeds.field,
+        elapsedTicks: 0,
+        geom,
+      });
       expect(returning).toEqual(trip);
-      expect(trip.monsters).not.toContain(monster);
+      expect(trip.monsters).toEqual([]);
+      expect(trip.spawnMs).toBe(0);
+      // A guest stayed behind. The host has already removed the contact
+      // and spawned another monster in its slot during combat.
+      const live = restore(copy);
+      const replacement = { ...monster, state: 1, time: 0 };
+      leaveFight(live, resumed.round.publicSeed, {
+        kind: "live",
+        roster: [replacement],
+        seed: resumed.encounter.seeds.field,
+        elapsedTicks: 27,
+        geom,
+      });
+      expect(live.monsters).toEqual([replacement]);
+      expect(live.spawnMs).toBe(0);
+      expect(live.cooldown).toBe(123);
+      expect(live.random).toEqual(returning.random);
+      const home = restore(copy);
+      leaveFight(home, resumed.round.publicSeed, { kind: "transfer", seed: 37 });
+      expect(home.random.seed).toBe(37);
+      expect(home.monsters).toEqual([]);
+      expect(home.spawnMs).toBe(0);
+      expect(home.cooldown).toBe(0);
       expect(trip.pending).toBeNull();
       expect(trip.cooldown).toBe(150);
       if (++tested === 10) break;

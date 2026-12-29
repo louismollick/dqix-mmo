@@ -2,7 +2,7 @@ import { condition, type FieldContext } from "./conditions.ts";
 import type { Hero } from "./hero.ts";
 import { commands, records, required } from "./records.ts";
 
-export function offers(file: DataView, hero: Hero) {
+export function offers(file: DataView, hero: Hero, loaded?: number[]) {
   const { chapter, step } = hero.story;
   const map = hero.map >= 0xc3b5 && hero.map <= 0xc4e5 ? 0xc3b5 : hero.map;
   return Array.from(records(file), (r) => r.args)
@@ -10,8 +10,10 @@ export function offers(file: DataView, hero: Hero) {
       (q) =>
         q.length >= 11 &&
         q[1] === map &&
-        required(q[3]) * 100 + required(q[4]) <= chapter * 100 + step &&
-        (required(q[6]) < 0 || hero.questStage(required(q[6])) === 3),
+        (loaded
+          ? loaded.includes(required(q[0]))
+          : required(q[3]) * 100 + required(q[4]) <= chapter * 100 + step &&
+            (required(q[6]) < 0 || hero.questStage(required(q[6])) === 3)),
     )
     .reverse();
 }

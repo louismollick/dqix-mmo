@@ -23,6 +23,7 @@ import { visitorHeads } from "../game/field.ts";
 import { FieldPlayback } from "../game/field-playback.ts";
 import { readerLines } from "../game/reader-text";
 import type { Dictionary } from "../language";
+import { ColourSelection } from "./colour.ts";
 import { Composer, type Screen, Screens } from "./compose.ts";
 import { FieldWindowArt, recordRows } from "./field-window.ts";
 import { FlatChip, type FlatPicture } from "./flat.ts";
@@ -157,9 +158,16 @@ export class Renderer {
   private windowsArt?: FieldWindowArt;
   private settings: Update["fieldWindow"];
   private readonly levels = new VolumeSelection();
-  previewLevel(buttons: number, number: number) {
-    if (!this.settings || !("music" in this.settings) || this.listCursor) return;
-    const next = this.levels.press(this.settings, buttons, number);
+  private readonly colours = new ColourSelection();
+  previewSetting(buttons: number, number: number) {
+    const v = this.settings;
+    if (!v || this.listCursor) return;
+    const next =
+      "music" in v
+        ? this.levels.press(v, buttons, number)
+        : "colour" in v
+          ? this.colours.press(v, buttons, number)
+          : undefined;
     if (!next) return;
     this.settings = next;
     this.main.speech = this.canvasFor(this.turning);
@@ -356,14 +364,25 @@ export class Renderer {
     this.story = scene.story;
     this.readyStory = scene.readyStory;
     this.party = scene.vitals;
-    this.settings =
-      fieldWindow && !("music" in fieldWindow) ? fieldWindow : this.levels.show(fieldWindow, input, frame);
+    const levels = this.levels.show(
+      fieldWindow && "music" in fieldWindow ? fieldWindow : undefined,
+      input,
+      frame,
+    );
+    const colours = this.colours.show(
+      fieldWindow && "colour" in fieldWindow ? fieldWindow : undefined,
+      input,
+      frame,
+    );
+    this.settings = levels ?? colours ?? fieldWindow;
     this.main.speech = this.canvasFor(this.turning);
-    this.second.speech = scene.mapDetail
-      ? this.windowArt()?.mapDetail(scene.mapDetail)
-      : scene.skillPanel
-        ? this.windowArt()?.skillPanel(scene.skillPanel)
-        : undefined;
+    this.second.speech = scene.recordStats
+      ? this.windowArt()?.recordStats(scene.recordStats)
+      : scene.mapDetail
+        ? this.windowArt()?.mapDetail(scene.mapDetail)
+        : scene.skillPanel
+          ? this.windowArt()?.skillPanel(scene.skillPanel)
+          : undefined;
     const commands = this.art?.commands(this.turning);
     if (drawing !== this.drawing?.drawing || commands !== this.commands) {
       this.commands = commands;

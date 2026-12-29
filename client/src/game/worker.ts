@@ -487,7 +487,7 @@ class Game {
       // Publish the page layout now so the party HUD leaves with the field.
       if (this.#renderer.openingStory) this.#menu.dirty = true;
     }
-    if (!point && !previous.buttons) this.#renderer.previewLevel(buttons, input.number);
+    if (!point && !previous.buttons) this.#renderer.previewSetting(buttons, input.number);
     const now = performance.now();
     this.#walk.input(previous.buttons, now, previous.angle);
     if (point) this.#walk.reset();

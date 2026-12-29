@@ -4,7 +4,7 @@ import { rules } from "../../src/battle/tables.ts";
 import { encounterGroups } from "../../src/field/encounters.ts";
 import { formation, leaveFight } from "../../src/field/fight.ts";
 import { shipContact } from "../../src/field/ship.ts";
-import { area, arrive, readPlaces } from "../../src/field/trip.ts";
+import { area, arrive, ground, readPlaces } from "../../src/field/trip.ts";
 import { Hero, slotSize } from "../../src/hero.ts";
 import { required } from "../../src/records.ts";
 import { field } from "../kit/items.ts";
@@ -128,7 +128,12 @@ test.skipIf(!process.env.DQIX_ROM || !process.env.DQIX_CARTRIDGE)(
         expect(hit.seeds.field).toBe(w(seed));
         expect(hit.seeds.public).toBe(v.getBigUint64(pub, true).toString(16));
         const done = restore(live);
-        leaveFight(done, hit.seeds.public, hit.seeds.field);
+        leaveFight(done, hit.seeds.public, {
+          kind: "cleared",
+          seed: hit.seeds.field,
+          elapsedTicks: 0,
+          geom: ground(h, data, room, done),
+        });
         expect(done.pending).toBeNull();
         fights++;
       }
