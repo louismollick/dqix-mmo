@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { FightRequest, RoomMessage } from "@dqix/wire/room";
-import { advance, wait } from "@dqix/world/battle/battle";
+import { advance, joint, resolve, wait } from "@dqix/world/battle/battle";
 import { settle } from "@dqix/world/battle/rewards";
 import { encounterGroups } from "@dqix/world/field/encounters";
 import { appear } from "@dqix/world/field/monsters";
@@ -306,6 +306,63 @@ else {
       ),
     });
   }
+  // Input rows and winner indices from the four-console runs. 0 is
+  // the first option here. The final row keeps the four individual moves.
+  for (const [ballots, winner] of [
+    [[0, 0, 0, 1], 0],
+    [[0, 0, 1, 1], null],
+    [[0, 1, 1, 2], 1],
+    [[1, 2, 0, 2], 2],
+    [[4, 4, 4, 4], null],
+  ] as const)
+    test(`four charged Heroes vote after the intro: ${ballots.join("")}`, () => {
+      using t = setup();
+      const { host, players } = touch(t, 4);
+      const room = host.open(),
+        fight = required(room.fight);
+      const { revision } = room;
+      for (const [i, m] of fight.battle.party.members.entries()) {
+        const h = Hero.read(required(room.seats[i]).slot);
+        h.party(0).vocation = i + 1;
+        const { job, joint, coup } = required(lib.party([h]).members[0]);
+        Object.assign(m, { job, joint, coup });
+        required(fight.battle.round.actors[i]).actionFlags |= 1 << 27;
+      }
+      t.db.query("UPDATE rooms SET fight=? WHERE revision=?").run(JSON.stringify(fight), revision);
+      for (const [member, p] of players.entries()) {
+        p.send({
+          type: "submitTurn",
+          id: "charge",
+          revision,
+          prompt: fight.prompt,
+          commands: [{ member, kind: "coup", target: 192 }],
+        });
+        expect(t.rooms.receipt(p.id, "charge")?.reason).toBeUndefined();
+      }
+      const ballot = prompt(host).fight;
+      expect(ballot.phase).toBe("joint");
+      expect(ballot.prompt).not.toBe(fight.prompt);
+      const options = required(ballot.options);
+      expect(options).toHaveLength(5);
+      expect(options.at(-1)).toBe(0);
+      const before = required(host.open().fight).battle;
+      const direct = resolve(lib, winner === null ? before : joint(before, 0, required(options[winner]), 0));
+      const vote = (p: Player, id: number, key = "vote") =>
+        p.send({ type: "submitTurn", id: key, revision, prompt: ballot.prompt, commands: [], coOp: { id } });
+      vote(host, 4095, "bad");
+      expect(t.rooms.receipt(host.id, "bad")?.reason).toBe("choice");
+      for (const [i, p] of players.entries()) {
+        vote(p, required(options[required(ballots[i])]));
+        t.sessions.disconnect(p.peer);
+        t.sessions.connect(p.peer);
+        vote(p, 0);
+        expect(t.rooms.receipt(p.id, "vote")?.reason).toBeUndefined();
+        expect(prompt(p).fight.phase).toBe(i === 3 ? "recap" : "joint");
+      }
+      const actual = required(host.open().fight).battle;
+      expect(Bun.deepEquals(actual.events, direct.events)).toBeTrue();
+      expect(Bun.deepEquals(actual.round, direct.round)).toBeTrue();
+    });
   test("Each player commands only their own Hero. A split vote consumes one turn", () => {
     using t = setup();
     const { host, guest } = touch(t);
