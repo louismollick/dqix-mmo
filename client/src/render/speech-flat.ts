@@ -72,7 +72,7 @@ export type LocalCanvas = {
   background: Region | undefined;
   palette?: Uint16Array;
   window?: Region;
-  layer?: 1;
+  layer?: 0 | 1;
   sprites: Sprite[];
 };
 

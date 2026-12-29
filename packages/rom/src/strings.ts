@@ -22,3 +22,15 @@ export function strings(bytes: Uint8Array) {
     return at === undefined ? "" : string(bytes, at);
   };
 }
+
+// Label scripts share strings across IDs. Their text pool is not an index.
+export function labels(bytes: Uint8Array, start = 40) {
+  const v = view(bytes),
+    base = v.getUint32(4, true);
+  const entries = new Map<number, string>();
+  for (let at = start; at + 12 <= base && v.getUint16(at, true) === 0x67; at += 12) {
+    const offset = v.getUint32(at + 8, true);
+    if (offset !== 0xffffffff) entries.set(v.getUint32(at + 4, true), string(bytes, base + offset));
+  }
+  return (id: number) => entries.get(id) ?? "";
+}
