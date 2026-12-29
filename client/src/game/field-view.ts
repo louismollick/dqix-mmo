@@ -2,6 +2,7 @@ import { add, mul, normalize, type Point, Q, scale, sub } from "@dqix/rom/contac
 import { type Rom, view } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
 import { closeupWeight } from "@dqix/rom/walk";
+import type { MessageGlyph } from "@dqix/wire/art";
 import { FADE, MODEL_CONFIG, NPC_PIECE, SKY, SPRITE } from "@dqix/wire/commands";
 import type { Field, FieldActor } from "@dqix/wire/facts";
 import { PALETTES } from "@dqix/wire/ghost";
@@ -576,14 +577,14 @@ export class FieldView {
         upright = player.billboardAxis(billboard.record);
       }
     };
-    const add = (start: number, bytes: Uint8Array, name: string) =>
+    const add = (start: number, bytes: Uint8Array, name: string, glyphs: MessageGlyph[] = []) =>
       textures.push({
         start,
         end: start + bytes.length,
         offset: 0,
         size: bytes.length,
         name,
-        glyphs: [],
+        glyphs,
         bytes,
       });
     const drawIcon = (index: number, screen?: Point, prompt?: Field["prompt"]) => {

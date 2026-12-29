@@ -11,7 +11,7 @@ import { BITS, COLOURS, formatOf, heightOf, PALETTES, widthOf } from "@dqix/wire
 import { drawingRange, type ModelDraw } from "@dqix/wire/model/drawing";
 import { dictionary } from "@dqix/wire/model/materials";
 import { Decoder, type DisplayGhost, Encoder } from "@dqix/wire/stream";
-import { textureBytes } from "@dqix/wire/textures";
+import { textureBytes, textureGlyph } from "@dqix/wire/textures";
 import { FieldView } from "../../client/src/game/field-view.ts";
 import { FlatChip, WIDTH } from "../../client/src/render/flat.ts";
 import { readGlyphs } from "../../client/src/render/fonts.ts";
@@ -132,7 +132,9 @@ function submissions(pic: DisplayGhost) {
       const glyph = cmd === GLYPH;
       const art = Array.from({ length: glyph ? 1 : 8 }, (_, j) => {
         const at = i + (glyph ? 4 : 7 + 2 * j);
+        const letter = glyph && textureGlyph(textures, drawing[at] ?? 0);
         return {
+          letter: letter && [letter.font, letter.glyph, letter.style],
           pixels: Uint8Array.from(textureBytes(textures, drawing[at] ?? 0, glyph ? 128 : 32)),
           inks: Uint8Array.from(textureBytes(textures, PALETTES + (drawing[at + 1] ?? 0), 32)),
         };
