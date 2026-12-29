@@ -46,7 +46,9 @@ const look = shape<Look>({
   colour: int,
   worn: shape(Object.fromEntries(slots.map((slot) => [slot, optional(int)]))),
 });
-const dressed = shape({ kind: one("hero", "companion", "guest", "visitor", "ghost"), look });
+const closeup = optional(list(shape({ start: int, approach: bool })));
+const dressed = shape({ kind: one("hero", "companion", "guest", "visitor"), look });
+const ghost = shape({ kind: one("ghost"), look, steering: int, closeup });
 const npc = shape({
   kind: one("npc"),
   style: text,
@@ -73,7 +75,7 @@ const actor = shape<FieldActor>({
   alwaysVisible: optional(bool),
   halo: optional((v) => v === true || halo(v)),
   wings: optional(shape({ flying: bool, start: num })),
-  body: (v) => dressed(v) || npc(v) || monster(v) || object(v),
+  body: (v) => dressed(v) || ghost(v) || npc(v) || monster(v) || object(v),
   activity: shape<FieldActor["activity"]>({
     kind: one("idle", "run", "walk", "climb", "ride", "gesture", "script"),
     start: num,
@@ -108,7 +110,7 @@ const check = shape<Field>({
   leader: text,
   menu: bool,
   steering: int,
-  closeup: optional(list(shape({ start: int, approach: bool }))),
+  closeup,
   travel: optional(int),
   actors: list(actor, 1),
   place: shape<Field["place"]>({

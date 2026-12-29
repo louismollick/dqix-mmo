@@ -58,16 +58,17 @@ export class FieldPlayback {
       this.background = false;
       memory.clear();
     }
-    const rosterChanged =
+    // Drop a departed or hidden Hero immediately. Rebuilding the whole
+    // scene on this receipt would advance the viewer's pose a frame early.
+    if (step && this.picture?.ghosts.length) {
+      this.picture.ghosts = this.picture.ghosts.filter((g) => facts.actors.some((a) => a.id === g.id));
+    }
+    const joined =
       step &&
-      this.picture &&
-      (this.picture.ghosts.some((g) => !facts.actors.some((a) => a.id === g.id)) ||
-        facts.actors.some(
-          (a) => a.body.kind === "ghost" && !this.picture?.ghosts.some((g) => g.id === a.id),
-        ));
+      facts.actors.some((a) => a.body.kind === "ghost" && !this.picture?.ghosts.some((g) => g.id === a.id));
     if (
       !this.picture ||
-      rosterChanged ||
+      joined ||
       (!step && facts !== this.displayed) ||
       facts.place.id !== this.displayed?.place.id
     ) {

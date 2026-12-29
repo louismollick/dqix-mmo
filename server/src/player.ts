@@ -6,7 +6,7 @@ import type { Scene } from "@dqix/wire/picture";
 import type { FieldFrame } from "@dqix/wire/stream";
 import type { Console, Guest, Input } from "./console.ts";
 import type { Conversation } from "./dialogue.ts";
-import { fieldGhosts, readField } from "./field-view.ts";
+import { delayedFieldDraw, fieldGhosts, readField } from "./field-view.ts";
 import type { Game } from "./game.ts";
 import type { Controls } from "./input.ts";
 import { closeMenu } from "./menu.ts";
@@ -77,7 +77,7 @@ export function fieldFrame(
     holdingB && c.memory.subarray(0x01ffd364, 0x01ffd36a).includes(17) && !c.game.party_field_ready();
   const previous = data.field?.console === c && data.field.frame === frame - 1 ? data.field.facts : undefined;
   let facts = previous;
-  if (!facts || c.fieldStep || facts.place.id !== scene.place) {
+  if (!facts || c.fieldStep || delayedFieldDraw(c) || facts.place.id !== scene.place) {
     facts = readField(
       c,
       (previous?.tick ?? -1) + 1,

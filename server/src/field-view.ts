@@ -389,6 +389,23 @@ function fieldNotice(c: Console, window: number, floor: boolean): Field["notice"
 
 // Read only the active viewer's zone and roster after a committed field step.
 // A missing or partially loaded object cannot disclose its previous occupant.
+// On a long loading step the first draw can itself advance the actors.
+// Ordinary draws reuse the snapshot captured with the preceding input.
+export function delayedFieldDraw(c: Console) {
+  return !c.fieldStep && c.view.getUint32(state + 0x3c8, true) > 1;
+}
+
+function closeupCues(c: Console, tick: number) {
+  if (!c.fieldHistory.closeup) return;
+  const now = c.view.getUint32(0x02114e50, true);
+  return {
+    closeup: c.fieldHistory.closeup.map(({ start, approach }) => ({
+      start: tick - ((now - start) >>> 0),
+      approach,
+    })),
+  };
+}
+
 export function readField(
   c: Console,
   tick: number,
@@ -859,9 +876,7 @@ export function readField(
     ...(notice && { notice }),
     leader,
     steering: w(camera + 112),
-    ...(c.fieldHistory.closeup && {
-      closeup: c.fieldHistory.closeup.map(({ start, approach }) => ({ start: since(start), approach })),
-    }),
+    ...closeupCues(c, tick),
     menu,
     ...(overlay &&
       view.getInt8(hero + 0x17c) <= 0 &&
@@ -914,8 +929,18 @@ export function fieldGhosts(
     const slot = heroSlot(c.view);
     if (slot >= 4 || c.memory[zone + 0x424]) continue;
     const actor = partyActor(c, field.tick, field.place.id, slot, slot);
-    if (actor?.body.kind === "hero")
-      ghosts.push({ ...actor, id: `ghost/${hero}`, body: { kind: "ghost", look: actor.body.look } });
+    const camera = c.view.getUint32(state + 0x3b0, true);
+    if (actor?.body.kind === "hero" && camera >= 0x02000000 && camera + 116 <= c.view.byteLength)
+      ghosts.push({
+        ...actor,
+        id: `ghost/${hero}`,
+        body: {
+          kind: "ghost",
+          look: actor.body.look,
+          steering: c.view.getInt32(camera + 112, true),
+          ...closeupCues(c, field.tick),
+        },
+      });
   }
   return nearestBy(
     ghosts,

@@ -52,7 +52,7 @@ function sleepingView(inverse: number[], yaw: number) {
 const dot = (a: Point, b: Point) => Math.round((a.x * b.x + a.y * b.y + a.z * b.z) / Q);
 // Each update closes a tenth of the remaining distance, truncating toward
 // zero. Start from the previous zoom on a reversal, even after reconnect.
-function closeup({ tick, closeup }: Field) {
+function closeup(tick: number, closeup: Field["closeup"]) {
   let weight = 0;
   if (closeup)
     for (const [i, cue] of closeup.entries()) {
@@ -359,7 +359,7 @@ export class FieldView {
       steering,
       zone.orbit,
       map,
-      closeup(field),
+      closeup(tick, field.closeup),
       place.swayTicks,
     );
     // UpdateInteractionPrompt projects before the next view is installed.
@@ -995,7 +995,17 @@ export class FieldView {
         else draw(fade(parts.legs, a.opacity), 0, 0, motion, time, false, blend);
       }
       if (!a.floating) {
-        const source = shadowSource(models.get(body), slots.get("waist"), transform(a, a.yaw), scale, a);
+        // The other world places its shadow before its Hero is projected
+        // into this view. Inverting the viewer’s camera rounds differently.
+        const peer = a.body.kind === "ghost" ? a.body : undefined;
+        const prior = peer && previous?.actors.find((p) => p.id === a.id);
+        const cast = peer
+          ? fieldShadows(
+              camera(prior ?? a, peer.steering, zone.orbit, map, closeup(tick, peer.closeup), place.swayTicks)
+                .config,
+            ).sourcePoint
+          : shadowSource;
+        const source = cast(models.get(body), slots.get("waist"), transform(a, a.yaw), scale, a);
         const ladder = a.activity.ladder;
         const point = ladder?.ground === undefined ? source : { ...source, y: ladder.ground };
         shade(point, 3686, a.opacity, ladder?.alpha);
