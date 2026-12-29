@@ -1,7 +1,7 @@
 import { type Point, radius } from "@dqix/rom/contact";
 import { readProgram } from "@dqix/rom/program";
 import { latin1, type Rom, view } from "@dqix/rom/rom";
-import { advance, type Blocker, type Pose, SPEED_CHANGE, STEP, step, terrain } from "@dqix/rom/walk";
+import { advance, type Blocker, type Pose, resolve, SPEED_CHANGE, STEP, step, terrain } from "@dqix/rom/walk";
 import { day, period, readDay } from "../clock.ts";
 import { readSpeakerTurn } from "../dialogue.ts";
 import type { Hero } from "../hero.ts";
@@ -162,7 +162,6 @@ export type Trip = SpawnState & {
   disabled: Record<number, boolean>;
   areas: ReturnType<typeof triggerArea>[];
   currentArea: number;
-  triggers: ({ kind: "leave" | "enter"; area: number } | { kind: "trigger" })[];
   pending: Pending | null;
   field: FieldRandom;
   clock: GatherClock;
@@ -219,7 +218,6 @@ export function arrive(
     disabled: {},
     areas: [],
     currentArea: -1,
-    triggers: [],
     pending: null,
   };
   // The loader applies scripted collision changes or saved coordinates
@@ -251,6 +249,18 @@ export function resumeField(hero: Hero, data: Places, room: Area, state: Paramet
     if (point && local) local.actor.point = point;
   });
   if (point) hero.setNearestNpcHeight(point.y);
+  // Zone setup requests one ground snap per party member (0219e384).
+  // The player uses the walking ray, not the shorter NPC placement ray.
+  if (!trip.ladder.active && !trip.ship && !trip.train && room.meshes.length) {
+    const geom = { ...ground(hero, data, room, trip), snapToGround: true };
+    const leader = trip.leader;
+    const floor = resolve(geom, leader, [], null, leader.yaw, undefined, leader.y, false);
+    if (floor) {
+      leader.y = floor.y;
+      for (const member of trip.companions) member.pose.y = leader.y;
+      hero.setPosition({ ...pos, y: leader.y });
+    }
+  }
   return trip;
 }
 
@@ -418,8 +428,7 @@ export function walk(
 
 export function boundary(trip: Trip, visit: SaveState["visit"]): SaveState {
   const { scene } = trip;
-  const busy =
-    trip.triggers.length || trip.pending || trip.ladder.active || trip.leader.fall || scene.type === "travel";
+  const busy = trip.pending || trip.ladder.active || trip.leader.fall || scene.type === "travel";
   return {
     map: busy ? null : trip.place.id,
     scene,

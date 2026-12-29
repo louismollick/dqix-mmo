@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { Point } from "@dqix/rom/contact";
 import { buttonYaw } from "@dqix/rom/walk";
 import { addPlayTime } from "../../src/clock.ts";
+import { triggerArea } from "../../src/field/areas.ts";
 import { beginFight, leaveFight } from "../../src/field/fight.ts";
 import type { Person } from "../../src/field/idle.ts";
 import { reduce } from "../../src/field/map.ts";
@@ -13,6 +14,7 @@ import { changeArea, fieldStory, sceneStep, walkTrigger } from "../../src/field/
 import {
   advanceTime,
   area,
+  arrive,
   boundary,
   ground,
   quickSave,
@@ -84,8 +86,12 @@ function driver() {
     const card = Uint8Array.from(Buffer.from(input.start, "base64"));
     const hero = importCard(card).hero;
     const room = area(data, hero.map);
-    const trip = resumeField(hero, data, room, timing(input.actors ? 15 : input.seed));
-    // These recordings begin after loading. Patrols have already advanced.
+    // Patrol snapshots begin in a running room. The original loader already
+    // resolved heights before the recorded approach was staged.
+    const pos = required(hero.position ?? undefined);
+    const trip = input.actors
+      ? arrive(hero, data, room, timing(), { point: pos, yaw: pos.facing, entry: 0 })
+      : resumeField(hero, data, room, timing(input.seed));
     for (const { placement, bounds, ...actor } of input.actors ?? []) {
       const local = trip.people.find((x) => x.npc === actor.npc);
       if (!local) continue;
@@ -195,6 +201,68 @@ else {
         expect(actual).toEqual(reference);
         for (const [i, card] of checkpoints)
           expect(Buffer.compare(required(cards.get(i)), Buffer.from(card, "base64"))).toBe(0);
+      }
+    });
+  const turns = (part: string) =>
+    readFileSync(join(staged, "../joined-turns-1", `turns.${part}.json`), "utf8");
+  const routes: (Input & { after: number[] })[] = JSON.parse(turns("inputs"));
+  const references: (Pick<Observation, "poses" | "events" | "cards"> & {
+    checks: boolean[];
+    coldPoses: [number[], boolean][];
+  })[] = JSON.parse(turns("observed"));
+  for (const [index, name] of ["door", "pot", "shelf"].entries())
+    test(`turn with A after a ${name} and cold reload`, () => {
+      const input = required(routes[index]),
+        expected = required(references[index]);
+      const s = start(input),
+        bit = 0x777;
+      const { x, y, z } = s.trip.leader;
+      s.trip.areas = [
+        triggerArea({
+          type: "triggerArea",
+          id: 40,
+          angle: 0,
+          bounds: [x + 4096, y + 4096, z + 4096, x - 4096, y - 4096, z - 4096],
+        }),
+      ];
+      s.hero.flags.set(bit, false);
+      s.story.rows.unshift({
+        row: 1,
+        min: 0,
+        max: 999999,
+        map: s.hero.map,
+        kind: 2,
+        ...commands([(7 << 16) | 40, (100 << 16) | bit]),
+      });
+      const events: [number, number][] = [];
+      let previous = 0;
+      const pose = (t: Trip) => [t.leader.x, t.leader.y, t.leader.z, t.leader.yaw];
+      let last: Uint8Array | undefined;
+      for (const [i, b] of input.keys.entries()) {
+        if ((i + 1) % 30 === 0) addPlayTime(s.hero, 1);
+        advanceTime(s.hero, data, s.trip, 2, 33, true, 0);
+        step(s, b, i);
+        const code = taskId(s.trip, previous);
+        if (previous !== code) events.push([i, code]);
+        previous = code;
+        expect(pose(s.trip)).toEqual(required(expected.poses[i]));
+        expect(s.hero.flags.has(bit)).toBe(required(expected.checks[i]));
+        const save = quickSave(s.card, s.hero, s.trip, "solo");
+        const target = expected.cards.find(([n]) => i === n);
+        expect(save.kind === "saved").toBe(!!target);
+        if (save.kind === "saved") {
+          last = save.card;
+          expect(Buffer.compare(last, Buffer.from(required(target)[1], "base64"))).toBe(0);
+        }
+        s.trip = restore(s.trip);
+        s.hero = Hero.read(s.hero.seal());
+      }
+      expect(events).toEqual(expected.events);
+      const cold = start({ start: Buffer.from(required(last)).toString("base64"), keys: [], seed: 15 });
+      for (const [i, b] of input.after.entries()) {
+        step(cold, b, i);
+        expect([pose(cold.trip), !!cold.trip.pending]).toEqual(required(expected.coldPoses[i]));
+        cold.trip = restore(cold.trip);
       }
     });
   for (const index of [2, 3])

@@ -18,7 +18,7 @@ import {
   searchPlace,
   walk,
 } from "../../src/field/trip.ts";
-import { Hero } from "../../src/hero.ts";
+import { Hero, slotSize } from "../../src/hero.ts";
 import { canSave, importCard } from "../../src/save.ts";
 import { member, program, ready, state } from "../kit/reference.ts";
 import { deep, restore } from "../restore.ts";
@@ -349,6 +349,52 @@ test.skipIf(!base || !process.env.DQIX_ROM)(
       expect(resumed.people.find((p) => p.npc === local.npc)?.actor.point).toEqual({ ...saved, y });
       expect(cold.nearestNpcPosition?.y).toBe((y >> 4) << 4);
       expect(local.actor.point.y).toBe(flag ? placed.y : ref.height(placed));
+    }
+  },
+);
+
+test.skipIf(!directory || !process.env.DQIX_ROM)(
+  "a cold quick save snaps the party across a ledge once, before the first stride",
+  () => {
+    if (!directory) throw Error("Missing field saves");
+    const p = program(),
+      data = readPlaces(p.rom, p.modules);
+    const original = ready(p, readFileSync(join(directory, "p1.sav")));
+    const card = p.writeQuickSave(original.memory);
+    if (!card) throw Error("No checkpoint");
+    const hero = importCard(card).hero;
+    const pos = hero.position;
+    if (!pos) throw Error("No field position");
+    const room = area(data, hero.map);
+    for (const offset of [2460, 5000, -4500]) {
+      const raised = { ...pos, y: pos.y + offset };
+      hero.setPosition(raised);
+      card.set(hero.seal(), slotSize);
+      const c = ready(p, card);
+      const cold = importCard(card).hero;
+      const trip = restore(
+        resumeField(cold, data, room, {
+          random: { seed: 15 },
+          field: { hi: 68, lo: 73 },
+          clock: { index: 1, seconds: 5 },
+          tick: 7,
+          cooldown: 0,
+          repel: null,
+        }),
+      );
+      for (const [i, id] of cold.order.entries()) {
+        const object = c.view.getUint32(state + 8 + 4 * id, true);
+        const y = c.view.getInt32(object + 72, true);
+        expect(y).not.toBe(raised.y);
+        expect(i ? trip.companions[i - 1]?.pose.y : trip.leader.y).toBe(y);
+      }
+      expect(Hero.read(cold.seal()).position?.y).toBe(trip.leader.y);
+      // Ordinary motion still respects the smaller step limit.
+      if (offset > 0) {
+        trip.leader.y = raised.y;
+        walk(cold, trip, room, ground(cold, data, room, trip), [], { yaw: null });
+        expect(trip.leader.y).toBe(raised.y);
+      }
     }
   },
 );

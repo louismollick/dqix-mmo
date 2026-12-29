@@ -90,23 +90,16 @@ export function fieldStep(
     }
     return [];
   }
-  // Crossings commit occupancy once. Keep the remaining leave/enter
-  // scripts on the trip when one of them hands control to an event.
+  // The field runs both sides of a crossing in the same update, even
+  // when leave requests an event or a different map (02198e30).
   const scripts: { kind: "story"; result: ReturnType<typeof walkTrigger> }[] = [];
-  function dispatch() {
-    while (trip.triggers.length) {
-      if (!scenario) throw Error("Pending field triggers need a story");
-      const e = trip.triggers.shift();
-      if (!e) break;
-      const result = walkTrigger(hero, data, room, trip, scenario.story, scenario.now, e);
-      if (result.trace.length) scripts.push({ kind: "story", result });
-      if (result.scene.type !== "field") return true;
-    }
-    return false;
-  }
-  if (trip.triggers.length) {
-    dispatch();
-    return scripts;
+  function dispatch(e: Parameters<typeof walkTrigger>[6]) {
+    if (!scenario) return;
+    const held = trip.scene;
+    trip.scene = { type: "field" };
+    const result = walkTrigger(hero, data, room, trip, scenario.story, scenario.now, e);
+    if (result.scene.type === "field") trip.scene = held;
+    if (result.trace.length) scripts.push({ kind: "story", result });
   }
   const { ticks, ms, stamp } = frame;
   if (room.id === 10100) return fly(trip, geom, input, ticks);
@@ -155,15 +148,11 @@ export function fieldStep(
       }
     }
   const areas = trip.ladder.active ? [] : crossings(trip, room.layout);
-  if (scenario) {
-    trip.triggers.push(...areas);
-    if (dispatch()) return [...areas, ...scripts];
-  }
+  for (const event of areas) dispatch(event);
+  if (trip.scene.type !== "field") return [...areas, ...scripts];
   const effects = stepEffects(hero, data, trip);
-  if (scenario) {
-    for (const e of effects) if (e.kind === "trigger") trip.triggers.push({ kind: "trigger" });
-    if (dispatch()) return [...areas, ...effects, ...scripts];
-  }
+  for (const effect of effects) if (effect.kind === "trigger") dispatch(effect);
+  if (trip.scene.type !== "field") return [...areas, ...effects, ...scripts];
   const obstacles = blockers(hero, trip);
   const events = walk(
     hero,
