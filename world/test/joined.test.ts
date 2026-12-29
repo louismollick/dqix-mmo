@@ -14,11 +14,31 @@ else {
   const bytes = readFileSync(path);
   const rom = new Rom((i, n) => bytes.subarray(i, i + n));
   const read = (name: string) => readFileSync(join(review, name));
-  const runs = join(staged, "../joined-runs-1");
-  const routes: Route[] = JSON.parse(readFileSync(join(runs, "quests.inputs.json"), "utf8"));
-  const observed: Observation[][] = JSON.parse(readFileSync(join(runs, "quests.observed.json"), "utf8"));
+  const routes: Route[] = [],
+    observed: Observation[][] = [],
+    deliveries: Route[] = [];
+  for (const name of ["joined-runs-1", "quest-delivery-1"]) {
+    const runs = join(staged, "..", name);
+    const inputs: Route[] = JSON.parse(readFileSync(join(runs, "quests.inputs.json"), "utf8"));
+    const results: Observation[][] = JSON.parse(readFileSync(join(runs, "quests.observed.json"), "utf8"));
+    if (inputs.length < 24 || inputs.length !== results.length) throw Error("Missing quest routes");
+    if (name === "quest-delivery-1") deliveries.push(...inputs);
+    routes.push(...inputs);
+    observed.push(...results);
+  }
   const play = questPlayer(rom, JSON.parse(read("controls.json").toString()), view(read("orders.bin")));
-  if (routes.length < 24 || routes.length !== observed.length) throw Error("Missing quest routes");
+  // These starts change only the setup before the offer. Cold reload must
+  // re-open repeatable quests on the player's own completed save.
+  expect(new Set(deliveries.map((r) => r.quest)).size).toBe(12);
+  for (const cap of [98, 99]) {
+    const cases = deliveries.filter((r) => r.name.endsWith(`-${cap}`));
+    expect(cases).toHaveLength(12);
+    expect(
+      cases.filter(
+        (r) => r.steps.filter((s) => !Array.isArray(s.action) && s.action.kind === "reload").length === 2,
+      ),
+    ).toHaveLength(3);
+  }
   test("a guest returns the borrowed item and keeps the discovery", () => {
     const items = readItems(rom);
     const guest = Hero.read(read("guest.sav").subarray(slotSize));
