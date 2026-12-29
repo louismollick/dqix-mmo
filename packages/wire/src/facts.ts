@@ -24,7 +24,14 @@ export type SkillPoints = WindowSelection & {
   selected: number;
   inactive?: true;
 };
-export type FieldWindow = Volume | SkillPoints;
+export type Allocation = WindowSelection & {
+  status?: { name: string; level: number; revocations: number; stats: number[] };
+  skills: { id: number; points: number; added: number; maxed: boolean }[];
+  selected: number;
+  remaining: number;
+  inactive?: true;
+};
+export type FieldWindow = Volume | SkillPoints | Allocation;
 
 export type StorySummary = {
   language: number;
@@ -410,6 +417,7 @@ function validPage(page: Page) {
 export function validFieldWindow(v: FieldWindow) {
   const within = (n: number, min: number, max: number) => int(n) && n >= min && n <= max;
   if (!v || typeof v !== "object" || !within(v.language, 1, 5)) return false;
+  if ("inactive" in v && v.inactive !== true) return false;
   let last = 2;
   if ("members" in v) {
     if (
@@ -427,7 +435,37 @@ export function validFieldWindow(v: FieldWindow) {
     )
       return false;
     last = v.members.length - 1;
-    if (!within(v.selected, 0, last) || (v.inactive !== undefined && v.inactive !== true)) return false;
+    if (!within(v.selected, 0, last)) return false;
+  } else if ("skills" in v) {
+    last = 5;
+    const { status } = v;
+    if (
+      status !== undefined &&
+      (!status ||
+        typeof status.name !== "string" ||
+        status.name.length > 12 ||
+        !within(status.level, 0, 99) ||
+        !within(status.revocations, 0, 10) ||
+        !Array.isArray(status.stats) ||
+        status.stats.length !== 7 ||
+        !status.stats.every((n) => within(n, 0, 65535)))
+    )
+      return false;
+    if (
+      !Array.isArray(v.skills) ||
+      v.skills.length !== last ||
+      !within(v.selected, 0, last) ||
+      !within(v.remaining, 0, 65535) ||
+      !v.skills.every(
+        (s) =>
+          s &&
+          within(s.id, 0, 255) &&
+          within(s.points, 0, 65535) &&
+          within(s.added, 0, 65535) &&
+          typeof s.maxed === "boolean",
+      )
+    )
+      return false;
   } else if (!within(v.music, 1, 5) || !within(v.effects, 1, 5)) return false;
   return (
     (v.arrow === undefined || (!!v.arrow && within(v.arrow.phase, 0, 7) && within(v.arrow.row, 0, last))) &&

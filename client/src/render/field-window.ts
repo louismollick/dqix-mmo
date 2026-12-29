@@ -19,6 +19,8 @@ export class FieldWindowArt {
   private tiles;
   private language = 0;
   private read?: (id: number) => string;
+  private allocation: ((id: number) => string) | undefined;
+  private level = "";
   private key = "";
   private page?: Region;
   private shown: LocalCanvas | undefined;
@@ -33,6 +35,8 @@ export class FieldWindowArt {
   private messages(language: number) {
     if (!this.read || this.language !== language) {
       this.language = language;
+      this.allocation = undefined;
+      this.level = strings(member(this.rom, "data/bin/strstd.gp2", [4, 3, 0, 2, 1], language))(1011);
       this.read = strings(member(this.rom, "data/bin/menu/str_tm.gp2", [3, 2, 0, 4, 1], language));
     }
     return this.read;
@@ -45,7 +49,23 @@ export class FieldWindowArt {
     );
     return 8 + ((longest + 24) & ~7);
   }
+  private skillMessages(language: number) {
+    this.messages(language);
+    this.allocation ??= strings(member(this.rom, "data/bin/menu/str_su.gp2", [2, 1, 3, 0, 4], language));
+    return this.allocation;
+  }
   private rows(v: FieldWindow) {
+    if ("skills" in v) {
+      const read = this.skillMessages(v.language);
+      return [
+        ...v.skills.map((s, i) => ({ x: 4, y: 18 + 13 * i, text: read(100 + s.id) })),
+        {
+          x: 14,
+          y: 86,
+          text: read(10007).split(/<[^>]*[=,]120>/)[0] ?? "",
+        },
+      ];
+    }
     if ("members" in v) {
       const x = this.origin(v.language) - 5;
       return v.members.map((m, i) => ({ x, y: partyTop(v.members.length) + 13 * i, text: m.name }));
@@ -61,7 +81,7 @@ export class FieldWindowArt {
       ...v.input,
       drawn: v.arrow.row,
       second: false,
-      pick: true,
+      pick: !("skills" in v),
       paged: false,
       rows: entries.map(({ x, y }, i) => [x, y, (i + n - 1) % n, (i + 1) % n, -1, -1]),
       touch: entries.map(({ x, y, text }) => [x + 16, y + 3, this.panel.width(text) + 1, 12]),
@@ -69,15 +89,13 @@ export class FieldWindowArt {
   }
   show(v: FieldWindow, movingTo?: number) {
     // All balances are known. Follow the locally moving cursor immediately.
-    if ("members" in v && movingTo !== undefined && v.input) {
+    if (!("music" in v) && movingTo !== undefined && v.input) {
       const selected = this.rows(v).findIndex((row) => row.y === movingTo);
       if (selected >= 0) v = { ...v, selected };
     }
-    const key =
-      "members" in v
-        ? JSON.stringify([v.language, v.members, v.selected, v.inactive])
-        : [v.language, v.music, v.effects].join();
-    const cursor = v.arrow ? v.arrow.phase * 4 + v.arrow.row : -1;
+    const { arrow, input, ...contents } = v;
+    const key = JSON.stringify(contents);
+    const cursor = v.arrow ? v.arrow.phase * 8 + v.arrow.row : -1;
     if (!this.page || key !== this.key) {
       this.key = key;
       this.page = this.draw(v);
@@ -109,11 +127,18 @@ export class FieldWindowArt {
       canvas.fill(x + 1, y + 16, width - 2, 1, 15);
     };
     const message = this.messages(v.language);
-    const print = (id: number | string, x: number, y: number, ink = 15) => {
-      this.panel.layout(typeof id === "string" ? id : message(id), (glyph, left) => {
-        const shape = this.font.glyphs[glyph];
-        if (shape) canvas.brush(x + left - shape.left, y, letter(0, glyph, ink), shape.width, ROWS);
-      });
+    const print = (id: number | string, x: number, y: number, ink = 15, kern = false) => {
+      return this.panel.layout(
+        typeof id === "string" ? id : message(id),
+        (glyph, left) => {
+          const shape = this.font.glyphs[glyph];
+          if (shape) canvas.brush(x + left - shape.left, y, letter(0, glyph, ink), shape.width, ROWS);
+        },
+        kern,
+      );
+    };
+    const marker = (x: number, y: number) => {
+      for (let i = 0; i < 4; i++) canvas.brush(x + 2 + 8 * (i & 1), y + 8 * (i >> 1), border(16 + i));
     };
     if ("members" in v) {
       const x = this.origin(v.language);
@@ -130,15 +155,75 @@ export class FieldWindowArt {
           ratio <= 0 ? 9 : ratio <= 0.08 ? 11 : ratio <= 0.25 ? 13 : 15,
         );
       });
-      if (v.inactive)
-        for (let i = 0; i < 4; i++)
-          canvas.brush(x - 3 + 8 * (i & 1), partyTop(n) + 13 * v.selected + 8 * (i >> 1), border(16 + i));
+      if (v.inactive) marker(x - 5, partyTop(n) + 13 * v.selected);
       const title = this.panel.width(message(4101));
       const width = (title + 23) & ~7;
       frame(x, y, width, 32);
       print(4101, x + ((width - title + 1) >> 1), y + 3);
       const value = String(v.members[v.selected]?.points ?? 0);
       print(value, x + 63 - this.panel.width(value), y + 18);
+      return sheet;
+    }
+    if ("skills" in v) {
+      const read = this.skillMessages(v.language);
+      if (v.status) {
+        frame(8, 104, 120, 88);
+        const { name, level, revocations, stats } = v.status;
+        const caption = this.level + level;
+        const width = this.panel.width(name) + 18 + this.panel.width(caption) + (revocations ? 9 : 0);
+        const x = 8 + ((122 - width) >> 1);
+        let at = x + print(name, x, 108) + 18;
+        if (revocations) {
+          const rank = read(300 + revocations);
+          print(rank, at - 2, 108, revocations === 10 ? 13 : 5);
+          at += 2 + this.panel.width(rank);
+        }
+        print(caption, at, 108, 15, true);
+        for (let i = 0; i < 5; i++) {
+          const y = 125 + 13 * i;
+          print(read(400 + i), 14, y);
+          if (i < 2) {
+            const current = String(stats[2 * i]);
+            print(current, 92 - this.panel.width(current), y);
+            print("/", 92, y);
+          }
+          const value = String(stats[i < 2 ? 2 * i + 1 : i + 2]);
+          print(value, 111 - this.panel.width(value), y);
+        }
+      }
+      const title = read(10008);
+      frame(8, 0, 240, 104);
+      print(title, 8 + ((241 - this.panel.width(title)) >> 1), 3);
+      canvas.fill(9, 87, 238, 1, 15);
+      canvas.fill(98, 16, 1, 71, 15);
+      const symbols =
+        read(10003)
+          .match(/<[^>]+>/g)
+          ?.filter((code) => this.panel.width(code) > 0) ?? [];
+      v.skills.forEach(({ id, points, added, maxed }, i) => {
+        const y = 22 + 13 * i,
+          ink = maxed ? 3 : 15;
+        print(read(100 + id), 20, y - 1, ink);
+        const right = (n: number, x: number) => print(String(n), x - this.panel.width(String(n)), y, ink);
+        if (!maxed && v.selected === i) {
+          print(symbols[0] ?? "", 102, y);
+          print(symbols[1] ?? "", 133, y);
+        }
+        right(added, 127);
+        right(points, 182);
+        if (added) {
+          print("+", 108, y);
+          print(symbols[2] ?? "", 187, y);
+          right(points + added, 215);
+        }
+      });
+      const footer = read(10007).split(/<[^>]*[=,]120>/);
+      print(footer[0] ?? "", 30, 89);
+      print(footer.slice(1).join("").replace("%4d", String(v.remaining).padStart(4)), 128, 89);
+      if (v.inactive) {
+        const row = this.rows(v)[v.selected];
+        if (row) marker(row.x, row.y);
+      }
       return sheet;
     }
     const { music, effects } = v;

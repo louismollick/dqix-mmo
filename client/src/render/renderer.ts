@@ -123,7 +123,7 @@ export class Renderer {
   private settings: Update["fieldWindow"];
   private readonly levels = new VolumeSelection();
   previewLevel(buttons: number, number: number) {
-    if (!this.settings || "members" in this.settings || this.listCursor) return;
+    if (!this.settings || !("music" in this.settings) || this.listCursor) return;
     const next = this.levels.press(this.settings, buttons, number);
     if (!next) return;
     this.settings = next;
@@ -310,7 +310,7 @@ export class Renderer {
     this.story = scene.story;
     this.readyStory = scene.readyStory;
     this.settings =
-      fieldWindow && "members" in fieldWindow ? fieldWindow : this.levels.show(fieldWindow, input, frame);
+      fieldWindow && !("music" in fieldWindow) ? fieldWindow : this.levels.show(fieldWindow, input, frame);
     this.main.speech = this.canvasFor(this.turning);
     const commands = this.art?.commands(this.turning);
     if (drawing !== this.drawing?.drawing || commands !== this.commands) {

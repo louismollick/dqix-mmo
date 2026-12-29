@@ -14,7 +14,7 @@ import { shownBy } from "../src/picture.ts";
 import { field, hold } from "./encounter.ts";
 
 const { DQIX_ROM = "", DQIX_BASE_SAVE = "" } = process.env;
-test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE).each(["volume", "skills"] as const)(
+test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE).each(["volume", "skills", "allocation"] as const)(
   "%s redraws locally through cursor movement, changes and Back",
   (page) => {
     const program = loadProgram(DQIX_ROM);
@@ -32,8 +32,12 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE).each(["volume", "skills"] as const)(
       hold(c, 60);
       c.frame(openMenu);
       for (let i = 0; i < 60 && !c.fieldMenu?.ready; i++) hold(c, 1);
-      c.frame(submitMenu({ kind: "nativePage", page }));
-      hold(c, 36);
+      c.frame(submitMenu({ kind: "nativePage", page: page === "allocation" ? "skills" : page }));
+      hold(c, page === "allocation" ? 45 : 36);
+      if (page === "allocation") {
+        hold(c, 1, BUTTONS.a);
+        hold(c, 92);
+      }
       function display(local: boolean) {
         const encoder = new Encoder(program.art);
         const decoder = new Decoder(new ArtReader(rom));
@@ -83,6 +87,16 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE).each(["volume", "skills"] as const)(
       check();
       hold(c, 8);
       expect(check()?.arrow?.row).toBe(1);
+      if (before && "skills" in before) {
+        hold(c, 2, BUTTONS.right);
+        const added = check();
+        expect(added && "skills" in added && added.remaining === before.remaining - 1).toBeTrue();
+        hold(c, 8);
+        hold(c, 1, BUTTONS.b);
+        const undone = check();
+        expect(undone && "skills" in undone && undone.remaining === before.remaining).toBeTrue();
+        continue;
+      }
       if (before && "music" in before) {
         hold(c, 2, before.effects === 5 ? BUTTONS.left : BUTTONS.right);
         const after = check();
