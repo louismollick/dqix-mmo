@@ -207,6 +207,7 @@ export class Minimap {
       // Match the flat renderer's background under sharp lettering. Every
       // stroke inherits the neighbouring ink to its left before scaling.
       const fonts = new Fonts([font]);
+      panel.picture.letters.sort((a, b) => a.y - b.y || a.x - b.x);
       for (const letter of panel.picture.letters) {
         const { front } = panel.picture;
         fonts.eachDot(letter, 256, 192, (at) => {
