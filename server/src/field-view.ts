@@ -81,14 +81,19 @@ export function observePrompt(c: Console, sprite: number, now: number) {
   if (!group || !Number.isInteger(icon) || icon < 0 || icon >= 18) return;
   const w = (at: number) => c.view.getUint32(at, true);
   const start = w(sprite + 0x78);
-  group.revealed[icon] ??= { start, phase: 0 };
+  // Reloading the sprite after a battle resets its animation without
+  // unloading the zone. Take the phase at this update, before it advances.
+  const phase = w(sprite + 0x70);
+  group.revealed[icon] ??= { start, phase };
   const clock = group.revealed[icon];
+  clock.start = start;
+  clock.phase = phase;
   if ((now - start) >>> 0 <= w(sprite + 0x7c)) return;
-  // The hook runs immediately before the sprite advances. All prompt
-  // actions cycle in order. Retain one phase, even after repeated exits.
   const action = w(sprite + 12) + w(sprite + 0x74) * 8;
-  const count = valid(action, 8) && w(action);
-  clock.phase = count ? (clock.phase + 1) % count : 0;
+  if (!valid(action, 8) || phase >= w(action)) return;
+  const frame = w(action + 4) + phase * 12;
+  if (!valid(frame, 12)) return;
+  clock.phase = w(frame);
   clock.start = now;
 }
 
