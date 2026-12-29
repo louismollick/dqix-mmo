@@ -3,6 +3,7 @@ import type { Field } from "@dqix/wire/facts";
 import type { Update } from "@dqix/wire/stream";
 import { WINDOW_TILES } from "@dqix/wire/tiles";
 import type { Memory } from "../render/memory.ts";
+import { pac } from "../render/panel.ts";
 import { FieldView, fieldWalk } from "./field-view.ts";
 
 type Picture = ReturnType<FieldView["render"]>;
@@ -17,6 +18,7 @@ export class FieldPlayback {
   private displayed: Field | undefined;
 
   private background = false;
+  private overlay = false;
   private showMap = false;
 
   constructor(private rom: Rom) {}
@@ -28,6 +30,14 @@ export class FieldPlayback {
     if (active && !this.background) {
       memory.write(0x06000020, this.rom.file(WINDOW_TILES).subarray(16 + 20 * 32, 16 + 40 * 32));
       memory.write(0x05000000, this.rom.file("data/ani/bg_def.bncl").subarray(12, 12 + 512));
+      // SpeechCanvas supplies the position and phase of the choice arrow.
+      // Its six 16x16 frames use the main chip's shared object tiles.
+      const [, , tiles, colours] = pac(this.rom.file("data/ani/obj_def.pac"));
+      if (!tiles || !colours) throw Error("Missing speech cursor");
+      // Zeroed sprite slots would now paint tile zero in the upper left.
+      for (let i = 0; i < 128; i++) memory.spriteLists.halves[i * 4] = 0x200;
+      memory.write(0x06400000, tiles.subarray(48, 48 + 6 * 128));
+      memory.write(0x05000200, colours.subarray(40, 40 + 32));
     }
     if (active || this.background) {
       words[0] = active ? 0x11d18 : 0x10108;
@@ -47,6 +57,7 @@ export class FieldPlayback {
         this.picture = undefined;
         this.next = undefined;
         this.background = false;
+        this.overlay = false;
         this.displayed = undefined;
       }
       return;
@@ -60,10 +71,14 @@ export class FieldPlayback {
       this.next = undefined;
       this.displayed = undefined;
     }
-    if (!this.picture) {
+    if (!this.picture || this.overlay !== !!frame.overlay) {
+      this.view.gestures(memory);
       this.background = false;
+      this.overlay = !!frame.overlay;
       memory.clear();
+      this.picture?.install(memory);
     }
+    const display = memory.main.registers.words[0] ?? 0;
     // Drop a departed or hidden Hero immediately. Rebuilding the whole
     // scene on this receipt would advance the viewer's pose a frame early.
     if (step && this.picture?.ghosts.length) {
@@ -90,7 +105,10 @@ export class FieldPlayback {
       }
     }
     const { drawing, models, textures, hero, roots, ghosts, minimap, walk, visitors } = this.picture;
-    this.messagePlanes(memory, (update.scene.dialogue ?? update.scene.caption)?.layer === "background");
+    // The local picture installs a default display mode. A native panel
+    // owns that register across frames, even when only a cursor changes.
+    if (this.overlay) memory.main.registers.words[0] = display;
+    else this.messagePlanes(memory, (update.scene.dialogue ?? update.scene.caption)?.layer === "background");
     memory.main.registers.halves[0x36] = fade ? (fade > 0 ? 0x4000 : 0x8000) | Math.abs(fade) : 0;
     update.drawing = drawing;
     update.models = models;

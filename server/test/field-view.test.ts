@@ -12,6 +12,7 @@ import { drawingRange, type ModelDraw } from "@dqix/wire/model/drawing";
 import { dictionary } from "@dqix/wire/model/materials";
 import { Decoder, type DisplayGhost, Encoder } from "@dqix/wire/stream";
 import { textureBytes, textureGlyph } from "@dqix/wire/textures";
+import { FieldPlayback } from "../../client/src/game/field-playback.ts";
 import { FieldView } from "../../client/src/game/field-view.ts";
 import { FlatChip, WIDTH } from "../../client/src/render/flat.ts";
 import { readGlyphs } from "../../client/src/render/fonts.ts";
@@ -218,6 +219,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE || !DQIX_PARTY_SAVES)(
         program.rom.file("data/pack_lv5/fd_s7.bin"),
       ),
     };
+    let joined = false;
     for (const name of ["base", "2", "f0", "t0"]) {
       const c = new Console(program, {
         bootTime: 1760000000,
@@ -235,6 +237,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE || !DQIX_PARTY_SAVES)(
         const state = readField(c, tick, 0);
         const buttons = tick < 5 ? 0 : tick < 26 ? BUTTONS.left : tick < 40 ? BUTTONS.up : 0;
         if (!state) throw Error(`Missing view for ${name} at ${tick}`);
+        const cold = !joined && tick > 0 ? readField(c, 0, 0) : undefined;
         const restored = tick === 14 ? c.copy() : undefined;
         advance(buttons);
         if (restored) {
@@ -256,6 +259,15 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE || !DQIX_PARTY_SAVES)(
           expect(() => applyField(packet, decoded)).toThrow();
         }
         const pic = scene.render(decoded, memory, previous);
+        if (cold?.place.focus) {
+          const view = new FieldView(program.rom);
+          const camera = (state: Field) => view.render(state).drawing.slice(26, 29);
+          const position = pic.drawing.slice(26, 29);
+          expect(camera(cold)).toEqual(position);
+          delete cold.place.focus;
+          expect(camera(cold)).not.toEqual(position);
+          joined = true;
+        }
         const submitted = submissions(pic);
         const wanted = submissions(original);
         expect(isDeepStrictEqual(submitted.ordered, wanted.ordered), `draws ${name} tick ${tick}`).toBe(true);
@@ -364,6 +376,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE || !DQIX_PARTY_SAVES)(
         advance(buttons);
       }
     }
+    expect(joined).toBe(true);
   },
   30000,
 );
@@ -647,6 +660,28 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
           const original = new Decoder(art).decode(new Encoder(program.art).encode(shownBy(c, 1), [], 0));
           const memory = new Memory();
           for (const { address, data, paint } of original.memory) memory.write(address, data, paint);
+          if (compared < 2) {
+            // The wire keys labels by seat. The renderer looks them up by body.
+            const peer = p === host ? guest : host;
+            const body = pic.visitors.get(peer.slot);
+            if (body === undefined) throw Error("Missing visitor");
+            const local = {
+              ...original,
+              scene: { ...original.scene, visitors: { [peer.slot]: peer.game.hero } },
+              field: {
+                facts: field,
+                step: false,
+                language: 1,
+                hud: true,
+                map: true,
+                locked: false,
+                fade: 0,
+                accepted: 0,
+              },
+            };
+            new FieldPlayback(program.rom).prepare(local, new Memory());
+            expect(local.scene.visitors).toEqual({ [body]: peer.game.hero });
+          }
           // Host and first visitor have distinct sprite slots on both consoles.
           const words = memory.spriteLists.halves;
           const base = memory.second.half >> 1;

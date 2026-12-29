@@ -51,20 +51,19 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
         dialogue: undefined,
         field: (scene) => fieldFrame({ console: c, frame: 1, skippable: undefined }, {}, scene, [], 0),
       });
-    const native = shownBy(c, 1);
-    expect(show().field).toBeDefined();
+    expect(show().field?.overlay).toBeUndefined();
     // An enabled but empty text plane is common while walking. A single
     // occupied cell or an independent cursor needs the original surface.
     c.view.setUint32(0x04000000, 0x11318, true);
     c.view.setUint16(0x0400000a, 4, true);
     c.view.setUint16(0x06000000, 1, true);
-    expect(show().drawing).toEqual(native.drawing);
-    expect(show().field).toBeUndefined();
+    expect(show().drawing).toHaveLength(0);
+    expect(show().field?.overlay).toBe(true);
     c.view.setUint16(0x06000000, 0, true);
     c.view.setUint16(0x07000000, 32, true);
-    expect(show().field).toBeUndefined();
+    expect(show().field?.overlay).toBe(true);
     c.view.setUint16(0x07000000, 192, true);
-    expect(show().field).toBeDefined();
+    expect(show().field?.overlay).toBeUndefined();
   },
 );
 
@@ -195,6 +194,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       let moved = false,
         locked = false,
         arrived = false,
+        faded = false,
         fadedMap = false;
       for (let f = 1; f <= 350; f++) {
         const talk = buttons === 64 && f > 90;
@@ -208,6 +208,10 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
         const update = decoder.decode(encoder.encode(shown, [], f < 7 ? 0 : 1));
         walk.received(update, f * FRAME_MS);
         playback.prepare(update, memory);
+        if (update.field?.fade) {
+          expect(memory.main.registers.halves[0x36]).toBe(c.view.getUint16(0x0400006c, true));
+          faded = true;
+        }
         walk.show(update, f * FRAME_MS);
         if (f === 1) {
           controls.submit(buttons);
@@ -248,7 +252,10 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
           break;
         }
       }
-      if (buttons === 128) expect(fadedMap).toBe(true);
+      if (buttons === 128) {
+        expect(faded).toBe(true);
+        expect(fadedMap).toBe(true);
+      }
       expect({ moved, locked, arrived }).toEqual({ moved: true, locked: true, arrived: true });
     }
   },

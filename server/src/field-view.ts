@@ -1,5 +1,5 @@
 import { latin1 } from "@dqix/rom/rom";
-import { type Blocker, closeupWeight, STEP } from "@dqix/rom/walk";
+import { type Blocker, closeupWeight, type Point, STEP } from "@dqix/rom/walk";
 import type { Look } from "@dqix/wire/appearance";
 import type { Field, FieldActor, Placement } from "@dqix/wire/facts";
 import { slots } from "@dqix/wire/menu";
@@ -33,7 +33,15 @@ export type FieldHistory = {
   swayTicks?: number;
   closeup?: Field["closeup"];
   daylight?: { id: number; time: number };
-  zone?: { group: number; elapsed: number; weather: number };
+  zone?: {
+    group: number;
+    elapsed: number;
+    weather: number;
+    time: number;
+    last?: Point;
+    focus?: Point | undefined;
+    leader?: number;
+  };
   clocks: Record<number, ActivityClock>;
   prompts?: { loaded: number; revealed: Record<number, { start: number; phase: number }> };
   sprites?: Record<number, { action: number; since: number }>;
@@ -73,14 +81,19 @@ export function observePrompt(c: Console, sprite: number, now: number) {
   if (!group || !Number.isInteger(icon) || icon < 0 || icon >= 18) return;
   const w = (at: number) => c.view.getUint32(at, true);
   const start = w(sprite + 0x78);
-  group.revealed[icon] ??= { start, phase: 0 };
+  // Reloading the sprite after a battle resets its animation without
+  // unloading the zone. Take the phase at this update, before it advances.
+  const phase = w(sprite + 0x70);
+  group.revealed[icon] ??= { start, phase };
   const clock = group.revealed[icon];
+  clock.start = start;
+  clock.phase = phase;
   if ((now - start) >>> 0 <= w(sprite + 0x7c)) return;
-  // The hook runs immediately before the sprite advances. All prompt
-  // actions cycle in order. Retain one phase, even after repeated exits.
   const action = w(sprite + 12) + w(sprite + 0x74) * 8;
-  const count = valid(action, 8) && w(action);
-  clock.phase = count ? (clock.phase + 1) % count : 0;
+  if (!valid(action, 8) || phase >= w(action)) return;
+  const frame = w(action + 4) + phase * 12;
+  if (!valid(frame, 12)) return;
+  clock.phase = w(frame);
   clock.start = now;
 }
 
@@ -253,7 +266,7 @@ export function observeField(c: Console) {
   observeSprites(c);
   let clock = c.fieldHistory.zone;
   if (clock?.group !== group) {
-    clock = { group, elapsed: 0, weather: 0 };
+    clock = { group, elapsed: 0, weather: 0, time: v.getFloat32(state + 0x3cc, true) };
     c.fieldHistory.zone = clock;
   } else if (!v.getUint32(state + 0x3c8, true)) {
     clock.elapsed += v.getUint32(state + 0x3c0, true);
@@ -265,6 +278,19 @@ export function observeField(c: Console) {
       !(v.getUint8(zone + 0x105) & 1)
     )
       clock.weather++;
+  }
+  // The follow camera uses the position before movement. A viewer who joins
+  // on a ladder, for example, has no prior snapshot to take that position from.
+  if (c.fieldStep) {
+    const hero = v.getUint32(state + 8 + 4 * heroSlot(v), true);
+    if (!valid(hero, 80)) return;
+    clock.focus = clock.leader === hero ? clock.last : undefined;
+    clock.leader = hero;
+    clock.last = {
+      x: v.getInt32(hero + 68, true),
+      y: v.getInt32(hero + 72, true),
+      z: v.getInt32(hero + 76, true),
+    };
   }
 }
 
@@ -407,6 +433,26 @@ function closeupCue(c: Console, tick: number) {
   if (!cue) return;
   const now = c.view.getUint32(0x02114e50, true);
   return { closeup: { ...cue, start: tick - ((now - cue.start) >>> 0) } };
+}
+
+// Story companions can use a single model instead of an equipped body.
+// Keep their native drawing, and travel effects until local playback has
+// their meshes and animation. The ship wake is already drawn locally.
+export function nativeFieldModels(c: Console, field: Field) {
+  const view = c.view;
+  const object = (slot: number) => view.getUint32(state + 8 + slot * 4, true);
+  for (const actor of field.actors) {
+    if (actor.body.kind !== "companion") continue;
+    const p = object(Number(actor.id.slice("party/".length)));
+    if (valid(p, 4) && view.getInt16(p + 2, true) === -1) return true;
+  }
+  for (let i = 0; i < 16; i++) {
+    const p = object(0xd0 + i);
+    if (!valid(p, 0xd4) || !view.getUint32(p + 8, true) || view.getInt16(p + 0xb0, true) > 0) continue;
+    const effect = view.getUint32(p + 0xd0, true);
+    if (!field.ship || (effect !== 20 && effect !== 21)) return true;
+  }
+  return false;
 }
 
 export function readField(
@@ -837,6 +883,23 @@ export function readField(
         : [10, 13].includes(kind)
           ? `party/${target}`
           : leader;
+  // A service counter can have an interaction target without a drawn actor.
+  // GetNPCPosition also checks the placement's third, invisible model.
+  function promptTarget() {
+    if (actors.some((a) => a.id === anchor)) return anchor;
+    if (kind !== 0 || target < 0 || target >= 32) return;
+    const npc = w(0x021075f4 + 12 + target * 4);
+    if (!valid(npc, 32) || w(npc) & 0x8000) return;
+    const sprite = w(npc + 20);
+    const model = w(npc + 24) || w(npc + 28);
+    const placement = w(npc + 12);
+    const at = sprite ? sprite + 4 : model + 68;
+    if (!valid(at, 12)) return;
+    const pos = point(at);
+    pos.y += 0x1800 + (valid(placement, 100) ? w(placement + 96) : 0);
+    return pos;
+  }
+  const interaction = icon < 17 && promptTarget();
   let pieces =
     (stance || c.game.party_field_ready()) && h(hero + 180) === 393 && h(hero + 182) === 40
       ? contactPieces(c, map)
@@ -864,9 +927,11 @@ export function readField(
     speed: h(hero + 178),
     moving: b(hero + 190) === 1,
   };
+  const focus = c.fieldHistory.zone?.focus;
   return {
     tick,
     place: {
+      ...(!tick && focus && (focus.x !== pose.x || focus.y !== pose.y || focus.z !== pose.z) && { focus }),
       id,
       map,
       minimap: text(zone + 0x26, 8),
@@ -890,7 +955,11 @@ export function readField(
           },
         }),
       elapsed: c.fieldHistory.zone?.elapsed ?? 0,
-      time: view.getFloat32(state + 0x3cc, true),
+      // Town models are tinted once, when loaded. Outside, two lights
+      // interpolate on every step, using the current time of day.
+      time:
+        (w(zone + 0x410) === 1 ? c.fieldHistory.zone?.time : undefined) ??
+        view.getFloat32(state + 0x3cc, true),
       props,
       ...(containers.length && { containers }),
       chests,
@@ -920,12 +989,11 @@ export function readField(
       view.getInt8(hero + 0x17c) <= 0 &&
       !head &&
       !(kind === 0 && w(resources + 4) & 8) &&
-      icon < 17 &&
-      actors.some((a) => a.id === anchor) && {
+      interaction && {
         prompt: {
           kind,
           icon,
-          target: anchor,
+          target: interaction,
           start: since(clock?.start ?? prompt?.loaded),
           phase: clock?.phase ?? 0,
         },

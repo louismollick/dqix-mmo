@@ -118,9 +118,16 @@ const check = shape<Field>({
     id: int,
     map: text,
     minimap: text,
+    focus: optional(point),
     atDoor: optional(list(int)),
     chart: optional(
-      shape({ x: int, y: int, colours: list(int, 4, 4), dock: optional(shape({ x: int, z: int })) }),
+      shape({
+        x: int,
+        y: int,
+        colours: list(int, 4, 4),
+        initial: optional(shape({ x: int, y: int })),
+        dock: optional(shape({ x: int, z: int })),
+      }),
     ),
     sky: bool,
     shadowAlpha: int,
@@ -162,7 +169,9 @@ const check = shape<Field>({
   ),
   walkingEffect: optional(shape({ kind: int, start: int, repeated: bool })),
   notice: optional(shape({ kind: one("floor", "pickup"), text })),
-  prompt: optional(shape({ kind: int, icon: int, target: text, start: int, phase: int })),
+  prompt: optional(
+    shape({ kind: int, icon: int, target: (v) => text(v) || point(v), start: int, phase: int }),
+  ),
   contacts: optional(
     shape({
       followers: optional(list(text, 0, 3)),
@@ -196,7 +205,11 @@ export function validField(value: unknown): value is Field {
       followers.some((id) => !actors.some((a) => a.id === id && a.body.kind === "companion")))
   )
     return false;
-  return ids.size === actors.length && ids.has(leader) && (!prompt || ids.has(prompt.target));
+  return (
+    ids.size === actors.length &&
+    ids.has(leader) &&
+    (typeof prompt?.target !== "string" || ids.has(prompt.target))
+  );
 }
 
 // Field facts contain no nulls. Replacing lists as a unit keeps removals and
@@ -217,14 +230,17 @@ function changes(old: Record<string, unknown>, next: Record<string, unknown>) {
 }
 
 export function fieldChange(next: Field, previous?: Field): FieldChange {
-  if (!validField(next)) throw Error("Invalid field facts");
   if (
     !previous ||
     previous.tick + 1 !== next.tick ||
     previous.place.id !== next.place.id ||
     next.place.floor?.instance !== previous.place.floor?.instance
-  )
+  ) {
+    // Validate a new source once. During playback the decoder still checks
+    // every reconstructed snapshot before exposing it to the renderer.
+    if (!validField(next)) throw Error("Invalid field facts");
     return { start: next };
+  }
   const { actors, ...rest } = next;
   const { actors: prior, ...base } = previous;
   const delta = changes(base, rest);

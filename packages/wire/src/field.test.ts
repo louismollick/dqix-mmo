@@ -89,6 +89,17 @@ test("a missed step or change of place starts a complete field", () => {
   }
 });
 
+test("a service prompt can switch from a moving actor to a fixed point and back", () => {
+  const next = structuredClone(initial);
+  next.tick++;
+  if (!next.prompt) throw Error("Missing prompt");
+  next.prompt.target = { x: -2048, y: 4096, z: 300 };
+  const received = applyField(fieldChange(next, initial), initial);
+  expect(received).toEqual(next);
+  const back = { ...initial, tick: next.tick + 1 };
+  expect(applyField(fieldChange(back, received), received)).toEqual(back);
+});
+
 test("reject malformed field data before replacing the baseline", () => {
   for (const changes of [
     { place: { matrix: [1] } },
@@ -99,6 +110,8 @@ test("reject malformed field data before replacing the baseline", () => {
     { actors: [] },
     { leader: "missing" },
     { prompt: { target: "missing" } },
+    { prompt: { target: { x: 1, y: 2 } } },
+    { place: { focus: { x: 0, y: NaN, z: 0 } } },
     { place: { id: 5 } },
     { steering: Number.NaN },
     { tick: 10 },
@@ -158,7 +171,26 @@ test("the field owns its surface across a hold and clears native baselines on re
   );
   expect(() => new Decoder(new ArtReader(rom)).decode(delta)).toThrow();
   expect(decoder.decode(delta).field?.facts.tick).toBe(8);
-  const after = decoder.decode(encoder.encode({ ...shown, frame: 6 }, [], 1));
+  const at = { ...initial, tick: 9, place: { ...initial.place, elapsed: 65536 } };
+  const clock = encoder.encode({ ...next, frame: 6, field: { ...field, facts: at } }, [], 1).slice();
+  expect(clock.length).toBeLessThan(14);
+  expect(decoder.decode(clock).field?.facts).toEqual(at);
+  expect(() => decoder.decode(clock)).toThrow();
+  const panel: Shown = { ...next, frame: 7, field: { ...field, facts: at, overlay: true } };
+  shown.memory[0x04000001] = 7;
+  shown.memory[0x04001001] = 2;
+  const layer = encoder.encode(panel, [], 1).slice();
+  const update = decoder.decode(layer);
+  expect(update.field?.overlay).toBe(true);
+  expect(update.memory.map((m) => m.address)).toEqual([0x04000000]);
+  expect(update.memory[0]?.data[1]).toBe(7);
+  expect(decoder.decode(encoder.encode({ ...panel, frame: 8 }, [], 1)).memory).toHaveLength(0);
+  const closed = { ...next, frame: 9, field: { ...field, facts: at } };
+  expect(decoder.decode(encoder.encode(closed, [], 1)).field?.overlay).toBeUndefined();
+  expect(decoder.decode(encoder.encode({ ...panel, frame: 10 }, [], 1)).memory).toEqual(update.memory);
+  shown.memory[0x04000001] = 1;
+  shown.memory[0x04001001] = 0;
+  const after = decoder.decode(encoder.encode({ ...shown, frame: 11 }, [], 1));
   expect(after.field).toBeUndefined();
   expect(after.drawing).toEqual(before.drawing);
   expect(after.memory.at(-1)).toEqual(before.memory.at(-1));

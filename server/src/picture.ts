@@ -2,11 +2,13 @@ import { filmStart } from "@dqix/rom/film";
 import { latin1 } from "@dqix/rom/rom";
 import { FADE, GLYPH, MESSAGE, QUAD, TRIANGLE, WINDOW } from "@dqix/wire/commands";
 import type { Dialogue, StorySummary } from "@dqix/wire/facts";
+import { MODEL } from "@dqix/wire/model";
 import type { MovieStart } from "@dqix/wire/movies";
 import type { NativeList, Scene } from "@dqix/wire/picture";
 import type { Cover, FieldFrame, Shown } from "@dqix/wire/stream";
 import type { PartyVitals } from "@dqix/wire/vitals";
 import type { Console } from "./console.ts";
+import { nativeFieldModels } from "./field-view.ts";
 import {
   readFieldWindow,
   readMapDetail,
@@ -225,12 +227,12 @@ function nativeLetters(raw: Uint32Array) {
   return false;
 }
 
-// Keep the native picture whenever another layer still has work to do.
+// Keep the main chip’s native layers when a panel still needs them.
 // A world dialogue can share the screen with a tiled service window, a
 // cursor or a banner. Only ignore planes and objects already replaced.
-function nativeOverlay({ view }: Console, drawing: Uint32Array, covers: Cover[], { facts }: FieldFrame) {
+function nativeOverlay({ view }: Console, covers: Cover[], { facts }: FieldFrame) {
   const control = view.getUint32(0x04000000, true);
-  if ((control & 0x3018f) !== 0x10108 || control & 0xe000) return true;
+
   if (control & 0x1000) {
     for (let at = 0x07000000; at < 0x07000400; at += 8) {
       const flags = view.getUint16(at, true);
@@ -255,15 +257,22 @@ function nativeOverlay({ view }: Console, drawing: Uint32Array, covers: Cover[],
     const size = view.getUint16(0x04000012 + 4 * i, true) ? 0x800 : 24 * 64;
     for (let at = map; at < map + size; at += 4) if (view.getUint32(at, true)) return true;
   }
+  return false;
+}
+
+function nativeWorld(drawing: Uint32Array, { facts }: FieldFrame) {
+  let models = false;
   for (let i = 0; i < drawing.length; ) {
     const h = drawing[i] ?? 0;
+    if ((h & 255) === MODEL) models = true;
     if (h === MESSAGE || h === QUAD || h === TRIANGLE) return true;
     if (h === WINDOW && facts.notice?.kind !== "floor") return true;
     if (h === GLYPH && !facts.notice) return true;
     if (h === FADE && (!facts.walkingEffect || drawing[i + 1] !== 0)) return true;
     i += 1 + (h >>> 8);
   }
-  return false;
+  // The scene can still say field for the cleared frame of a transition.
+  return !models;
 }
 
 /** What the encoder compares with what a client has. `frame` counts the game's frames. */
@@ -368,9 +377,16 @@ export function shownBy(
       !panel &&
       !scene.fieldMenu &&
       (scene.screen === "field" || scene.screen === "dialogue") &&
-      view.getUint16(0x04000000, true) & 0x100 &&
+      (view.getUint32(0x04000000, true) & 0xc003018f) === 0x10108 &&
       conversation.field(scene);
-    if (hold || (world && !nativeOverlay(game, fieldPage?.drawing ?? raw, flat.covers, world))) {
+    const overlay = world && nativeOverlay(game, flat.covers, world);
+    if (
+      hold ||
+      (world &&
+        !nativeWorld(fieldPage?.drawing ?? raw, world) &&
+        !nativeFieldModels(game, world.facts) &&
+        !(overlay && (world.facts.tricks || display?.layer === "background")))
+    ) {
       return {
         frame,
         scene,
@@ -378,7 +394,8 @@ export function shownBy(
         memory,
         drawing: empty,
         drawingNumber: 0,
-        ...(world ? { field: world } : { hold: true }),
+        ...(world ? { field: overlay ? { ...world, overlay: true } : world } : { hold: true }),
+        ...(overlay && { covers: flat.covers, origins: game.origins.ranges, video: game.video }),
       };
     }
   }

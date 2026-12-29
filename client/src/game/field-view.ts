@@ -347,10 +347,12 @@ export class FieldView {
     // At sea the camera targets the ship (object 0xc9). Its position
     // has already been updated when the follow camera runs.
     const vehicle = field.flight?.cars[0] ?? (field.ship?.aboard ? field.ship : undefined);
+    const priorFocus = last ?? (place.focus && { ...place.focus, height: leader.height });
     const focus = vehicle
       ? { ...vehicle, height: Q }
-      : last && Math.hypot(last.x - leader.x, last.y - leader.y, last.z - leader.z) < Q
-        ? last
+      : priorFocus &&
+          Math.hypot(priorFocus.x - leader.x, priorFocus.y - leader.y, priorFocus.z - leader.z) < Q
+        ? priorFocus
         : leader;
     const { config, right, up, front } = camera(
       focus,
@@ -1095,10 +1097,13 @@ export class FieldView {
     const minimap =
       last && previous && previous.place.floor?.instance === floor?.instance
         ? this.#minimap.show(previous, last, name)
-        : this.#minimap.show(field, leader, name);
+        : this.#minimap.show(field, leader, name, true);
     const walk = fieldWalk(field, roots, minimap?.scale ?? 0);
     const prompt = field.prompt;
-    if (prompt) {
+    if (prompt && typeof prompt.target !== "string") {
+      const point = promptPosition(promptCamera, prompt.target, 0);
+      if (point) overlay(promptIcon(prompt.icon), point.x - 12, point.y, 0, prompt);
+    } else if (prompt && typeof prompt.target === "string") {
       const target = actors.find((a) => a.id === prompt.target),
         body = roots.get(prompt.target);
       if (target && body !== undefined) {

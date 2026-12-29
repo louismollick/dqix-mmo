@@ -198,10 +198,19 @@ export type Field = {
     id: number;
     map: string;
     minimap: string;
+    /** Initial follow target if the stream opens during movement. */
+    focus?: Point;
     /** Party slots sharing the same marked entrance, including hidden followers. */
     atDoor?: number[];
     /** Centre of the independently scrolling map and the party's chosen inks, by slot. */
-    chart?: { x: number; y: number; colours: number[]; dock?: { x: number; z: number } };
+    chart?: {
+      x: number;
+      y: number;
+      colours: number[];
+      dock?: { x: number; z: number };
+      /** Marker on the first display, before a prior pose is available. */
+      initial?: { x: number; y: number };
+    };
     sky: boolean;
     shadowAlpha: number;
     /** Last outdoor daylight sample, retained by indoor lighting. */
@@ -257,7 +266,7 @@ export type Field = {
   menu: boolean;
   tricks?: number[];
   notice?: { kind: "floor" | "pickup"; text: string };
-  prompt?: { kind: number; icon: number; target: string; start: number; phase: number };
+  prompt?: { kind: number; icon: number; target: string | Point; start: number; phase: number };
   contacts?: {
     /** Marching order can differ from the slots in draw order. */
     followers?: string[];
