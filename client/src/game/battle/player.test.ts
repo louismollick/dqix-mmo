@@ -479,3 +479,17 @@ test("guard, formation and a queued spell survive a resume between two casters",
   expect(resumed.state?.idle?.formation?.enemies).toEqual([193, 192]);
   expect(resumed.state?.previous?.impact?.source).toBe(192);
 });
+
+test("confusion keeps rotating through repeated hits and restarts only after clearing", () => {
+  const player = new BattlePlayer();
+  player.accept({ ...start, tick: 4, seq: 0 });
+  const apply = (seq: number, status: number) =>
+    player.accept({ ...hit, target: 192, tick: 8 + 4 * seq, seq, status });
+  apply(1, 32);
+  apply(2, 32);
+  expect(player.state?.actors[2]?.confusedSince).toBe(12);
+  apply(3, 0);
+  expect(player.state?.actors[2]?.confusedSince).toBeUndefined();
+  apply(4, 32);
+  expect(player.state?.actors[2]?.confusedSince).toBe(24);
+});

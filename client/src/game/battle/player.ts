@@ -10,6 +10,7 @@ export type Fighter = Combatant & {
   since: number;
   last?: Fact<"hit" | "redirect">;
   heading?: number;
+  confusedSince?: number;
   stance?: { tick: number; damage?: boolean; guard?: boolean };
 };
 export type BattlePlayback = {
@@ -295,6 +296,8 @@ export class BattlePlayer {
       case "hit": {
         const actor = find(fact.target);
         const { hp, mp, maxHp, maxMp } = fact;
+        if ((fact.status & 0x39) === 0x20) actor.confusedSince ??= tick;
+        else delete actor.confusedSince;
         Object.assign(actor, { hp, mp, maxHp, maxMp, last: fact });
         if (actor.slot < 4 && fact.flags & 2 && !actor.stance?.guard) actor.stance = { tick, damage: true };
         s.impact = fact;

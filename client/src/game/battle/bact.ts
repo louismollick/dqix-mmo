@@ -61,7 +61,7 @@ export function shotDelay(program: Instruction[]) {
   let loading = false;
   for (const { op } of program) {
     if (op === 12 || op === 32 || op === 34) break;
-    if (op === 18) loading = true;
+    if (op === 18 || op === 29) loading = true;
     // Files queued together are ready on the next loader update.
     if (op === 19 && loading) {
       updates++;

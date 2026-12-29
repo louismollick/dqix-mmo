@@ -1,7 +1,7 @@
 import { cellPosition } from "@dqix/rom/battle-placement";
 import { mul } from "@dqix/rom/contact";
-import type { Kit } from "./assets.ts";
-import type { Instruction } from "./bact.ts";
+import type { BattleAssets } from "./assets.ts";
+import { type Instruction, shotDelay } from "./bact.ts";
 import {
   direction,
   formation,
@@ -11,6 +11,7 @@ import {
   perspective,
   type Vector,
 } from "./lineup.ts";
+import { enemyIdle } from "./opening.ts";
 import type { BattlePlayback, Fighter } from "./player.ts";
 import { clipDuration, strikePose } from "./strike.ts";
 
@@ -26,8 +27,9 @@ function shake(amplitude: number, remaining: number, updates: number, signs: num
     : ([0, 0] as const);
 }
 
-export function singleTargetSpell(program: Instruction[]) {
-  return program.some((c) => c.op === 85) && program.some((c) => c.op === 12 && c.args[0] === 11);
+export function monsterShotDelay(program: Instruction[], self: boolean) {
+  if (self && program.some((c) => c.op === 12 && c.args[0] === 5)) return shotDelay(program);
+  if (program.some((c) => c.op === 85) && program.some((c) => c.op === 12 && c.args[0] === 11)) return 5;
 }
 
 // A spell frames the caster for one complete clip, then places the
@@ -37,7 +39,9 @@ export function enemySpell(
   tick: number,
   source: Fighter,
   target: Fighter,
-  kit: Kit,
+  assets: BattleAssets,
+  delay: number,
+  onGrid: boolean,
   program: Instruction[],
   sizes: Map<number, Size>,
   signs: number,
@@ -46,12 +50,17 @@ export function enemySpell(
   const { motion } = state;
   if (!step || !motion) return;
   const animation = program.find((c) => c.op === 3 && c.args[0] === 7)?.args[1];
-  if (typeof animation !== "string") return;
-  const length = clipDuration(kit, animation, step);
+  const kit = assets.actor(source.rig);
+  const self = source === target;
+  const length = self
+    ? Infinity
+    : typeof animation === "string"
+      ? clipDuration(kit, animation, step)
+      : undefined;
   const size = sizes.get(source.monster);
   const lineup = state.idle?.formation;
   if (!size || !lineup || length === undefined) return;
-  const updates = Math.floor((tick - motion.tick - 1) / 2) - 5;
+  const updates = Math.floor((tick - motion.tick - 1) / 2) - delay;
   if (updates < 0) return;
   const age = updates - length - 1;
   if (age < 0) {
@@ -60,9 +69,8 @@ export function enemySpell(
     const x = group.places.get(source.id);
     const cell = motion.cells?.find((c) => c.id === source.id);
     if (x === undefined || !cell) return;
-    const pos =
-      state.staging || state.previous?.staging ? { x, y: 0xcc, z: -0x2800 } : cellPosition(cell.cell);
-    const angle = lineupCamera(group, lineup, 0).facing(x);
+    const pos = onGrid ? cellPosition(cell.cell) : { x, y: 0xcc, z: -0x2800 };
+    const angle = onGrid && state.previous?.motion?.shot ? 0 : lineupCamera(group, lineup, 0).facing(x);
     const height = Math.max(4096, size.height >> 1);
     const { sin, cos } = direction(15 * 71);
     const damp = (limit: number) => size.shadow - Math.max(0, Math.ceil((size.shadow - limit) / 2));
@@ -77,17 +85,25 @@ export function enemySpell(
       distance,
       Math.max(0, height - 0x1800),
     );
+    const cue = program.find((c) => c.op === 21);
+    const id = cue && program.find((c) => c.op === 30 && c.args[0] === cue.args[0])?.args[1];
+    const key = self ? (typeof id === "number" ? assets.effectPath(id) : undefined) : "effect/eb0111.chr";
     return {
       actor: source,
       anchor: { ...pos, angle },
-      pose: strikePose(kit, animation, updates, step),
+      pose:
+        typeof animation === "string"
+          ? strikePose(kit, animation, updates, step)
+          : state.idle && enemyIdle(state.idle, tick, source.id, kit.clips, !!source.appear),
       camera: [...perspective(15), ...lookAt(eye, center)],
-      effect: {
-        key: "effect/eb0111.chr",
-        age: updates,
-        first: charged ? 31 : 1,
-        scale: mul(266, damp(0x1000)) / 4096,
-      },
+      effect: key
+        ? {
+            key,
+            age: updates,
+            first: charged ? 31 : 1,
+            scale: mul(266, damp(0x1000)) / 4096,
+          }
+        : undefined,
     };
   }
   const cue = program.find((c) => c.op === 21);

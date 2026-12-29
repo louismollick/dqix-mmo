@@ -6,6 +6,7 @@ import { dictionary, name, textureSet } from "@dqix/wire/model/materials";
 import type { Textures } from "@dqix/wire/textures";
 import { Appearances, attachments, type Rig } from "../appearance.ts";
 import { type Instruction, instructions } from "./bact.ts";
+import { battleData } from "./lineup.ts";
 import { Poison } from "./particles.ts";
 import { archive, layers, lighting } from "./stage.ts";
 
@@ -224,6 +225,7 @@ export class BattleAssets {
   #shadow?: { key: number; kit: Kit };
   #confusion?: Kit;
   #poison?: Poison;
+  #formats?: Uint8Array;
   #coffin?: Kit;
   constructor(private readonly rom: Rom) {
     this.#looks = new Appearances(rom);
@@ -262,6 +264,12 @@ export class BattleAssets {
   action(kit: Kit, entry: number) {
     const local = section(kit.actions, entry);
     if (local) return local;
+    // Monsters use the common version of a skill when both the
+    // character animation and a creature animation are provided.
+    if (!("parts" in kit.body)) {
+      const common = section(this.#defaults, entry);
+      if (common) return common;
+    }
     const file = this.#skills.get(entry)?.()[0];
     if (file) return instructions(file);
     if (entry === 1 && kit.actions[0]?.op === 16) {
@@ -398,6 +406,19 @@ export class BattleAssets {
     const kit = tintedMesh(bind(file, file, key), alpha);
     this.#effects.set(key, kit);
     return kit;
+  }
+  // Numeric load commands encode the file family in the millions digit.
+  effectPath(id: number) {
+    const base = 0x021ef400;
+    const family = Math.trunc(id / 1_000_000);
+    this.#formats ??= battleData(this.rom, base, 25);
+    const data = this.#formats;
+    const at = view(data).getUint32(0x021ef520 - base + 4 * family, true) - base;
+    if (at < 0 || at >= data.length) return;
+    const format = latin1(data.subarray(at, data.indexOf(0, at)));
+    return format
+      .replace(/^data\//, "")
+      .replace(/%0(\d+)d/, (_, width: string) => String(id % 1_000_000).padStart(Number(width), "0"));
   }
   effect(path: string | number) {
     if (!this.#effects.has(path)) {

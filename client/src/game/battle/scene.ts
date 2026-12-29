@@ -19,7 +19,7 @@ import {
 } from "./lineup.ts";
 import { enemyIdle, inverse, Opening, partyEntrance, shadowPoint } from "./opening.ts";
 import { animationTime, type BattlePlayback, brightness, type Fighter } from "./player.ts";
-import { enemySpell, singleTargetSpell } from "./spell.ts";
+import { enemySpell, monsterShotDelay } from "./spell.ts";
 import { dim, type Lighting, screenPoint, sky, visibleModel } from "./stage.ts";
 import { clipDuration, effectTime, strike, strikePose, walkPose } from "./strike.ts";
 import { trackingCamera } from "./tracking.ts";
@@ -295,22 +295,33 @@ export class BattleScene {
     const active = since < 46;
     const running = source && motion && !victory && age < 210 && (!impact || active);
     const program =
-      source && motion && !state.lineup
+      source && motion && (!state.lineup || tick <= state.lineup.tick)
         ? this.#assets.action(this.#assets.actor(source.rig), motion.entry)
         : [];
     // A turn's first action can load a separate entry before staging the
     // camera. Its first rendered update reaches the screen one tick later.
     const updates = Math.ceil(age / 2) - shotDelay(program);
-    const spellAction =
-      source && source.slot >= 192 && target && target.slot < 4 && singleTargetSpell(program);
+    const previous = state.previous;
+    const earlier = find(previous?.action?.actors[0]);
+    const priorProgram =
+      earlier && previous?.motion
+        ? this.#assets.action(this.#assets.actor(earlier.rig), previous.motion.entry)
+        : [];
+    const onGrid = !!previous?.motion?.shot || priorProgram.some((c) => c.op === 79);
+    const delay =
+      source && source.slot >= 192 && target && (target.slot < 4 || target === source)
+        ? monsterShotDelay(program, source === target)
+        : undefined;
     const spell =
-      spellAction && source && target
+      delay !== undefined && source && target
         ? enemySpell(
             state,
             tick,
             source,
             target,
-            this.#assets.actor(source.rig),
+            this.#assets,
+            delay,
+            onGrid,
             program,
             this.#sizes,
             this.shake(seed, tick),
@@ -322,7 +333,7 @@ export class BattleScene {
       !state.lineup &&
       (tick <= action.tick ||
         !motion ||
-        (spellAction && age <= 10) ||
+        (delay !== undefined && age <= delay * 2) ||
         (updates <= 0 && !motion.shot && !state.staging))
     ) {
       // The outgoing camera continues until the incoming script is ready.
@@ -360,19 +371,13 @@ export class BattleScene {
     const subject = spell?.actor ?? (cast?.onTarget ? target : source);
     const party = solo ? actors.filter((a) => a.slot < 4) : [];
     const field = cast?.recovery && motion?.cells?.find((c) => c.id === subject?.id);
-    const previous = state.previous;
-    const caster = find(previous?.action?.actors[0]);
     const centred =
       field &&
-      caster &&
-      previous?.motion &&
-      previous.impact?.target === field.id &&
-      this.#assets
-        .action(this.#assets.actor(caster.rig), previous.motion.entry)
-        .some((c) => c.op === 41 && c.args[1] === 255);
+      previous?.impact?.target === field.id &&
+      priorProgram.some((c) => c.op === 41 && c.args[1] === 255);
     const anchor =
       spell?.anchor ??
-      (field && subject
+      (field && subject && (onGrid || centred || subject.heading !== undefined)
         ? centred
           ? { x: 0, y: 0xcc, z: 0, angle: 0 }
           : { ...cellPosition(field.cell), angle: quantize(subject.heading ?? 0x3244) }
@@ -755,8 +760,8 @@ export class BattleScene {
       }
       if (enemy && actor === source && attack?.effect && placed)
         effect(attack.effect, attack.age, placed, attack.facing(actor), attack.range);
-      const status = actor.last?.status ?? 0;
-      const confused = lineup && enemy && !dead && (status & 0x39) === 0x20;
+      const status = actor.last?.status ?? actor.status ?? 0;
+      const confused = enemy && !dead && (status & 0x39) === 0x20;
       if (!state.ground?.alpha && !confused && death === undefined) continue;
       const slot = "parts" in kit.body ? kit.body.slots.get("waist") : kit.shadowSlot;
       const base = slot === undefined ? point : shadowPoint(drawing, slot);
@@ -794,7 +799,8 @@ export class BattleScene {
       if (confused && monster) {
         // The lineup resets the effect slots. The marker turns once per
         // update, following the waist in XZ at the monster's fixed height.
-        const angle = quantize((Math.ceil((tick - lineup.tick) / 2) * 0x266) % 0x6488);
+        const start = Math.max(actor.confusedSince ?? actor.since, state.idle?.formation?.tick ?? 0);
+        const angle = quantize((Math.ceil((tick - start) / 2) * 0x266) % 0x6488);
         markers.push({
           drawing: draw(
             this.#assets.confusion(),
