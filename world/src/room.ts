@@ -2,12 +2,14 @@ import type { MenuRequest } from "@dqix/wire/menu";
 import type { FieldAction, FightRequest } from "@dqix/wire/room";
 import type { ServiceWait } from "./counters.ts";
 import type { Challenge, Journey } from "./expedition.ts";
+import { boundary, quickSave } from "./field/trip.ts";
 import { active, type Field, position, ready, running } from "./fields.ts";
 import { decideFight, type Fight, type Skip, startFight } from "./fights.ts";
 import { Hero } from "./hero.ts";
 import { dismiss, inInn } from "./inn.ts";
 import type { Items } from "./items.ts";
 import { type Seat as Companion, releaseVisit, reserveVisit, visitWings } from "./party.ts";
+import { exportCard } from "./save.ts";
 import { type Buy, roomPurchase, type Shop } from "./shop.ts";
 
 export const walkMs = 33;
@@ -32,6 +34,7 @@ export type Seat = Place & {
 export type Room = { seats: Seat[]; fight?: Fight };
 export type Choice = { hero: string } & (
   | { kind: "field"; action: FieldAction }
+  | { kind: "save"; previous: Uint8Array; items: Items }
   | { kind: "menu"; action: MenuRequest["action"] }
   | { kind: "fight"; request: FightRequest | Skip }
   | { kind: "buy"; shop: Shop; order: Buy }
@@ -145,6 +148,22 @@ export function leave(room: Room, hero: string, items: Items): [Room, Room] {
   return [{ seats: room.seats.filter((s) => s !== guest) }, { seats: [returnHome(guest, items)] }];
 }
 
+// A portable card and the live room have different purposes. Keep the
+// in-progress scene, clocks and field rolls untouched when writing the card.
+function saveAt(seat: Seat, multi: boolean, card: Uint8Array, items: Items) {
+  const t = seat.trip;
+  if (!t || seat.serviceWait || seat.examine || seat.pendingMap || seat.walk) return;
+  const visit = seat.home ? "guest" : multi ? "host" : "solo";
+  const h = Hero.read(seat.home ? returnHome(seat, items).slot : seat.slot);
+  if (t.scene.type === "service") {
+    const state = boundary(t, visit);
+    if (t.scene.name === "church") return exportCard(card, h, state, { kind: "church", map: seat.map });
+    if (t.scene.name === "alchemy") return exportCard(card, h, state, { kind: "alchemy" });
+    return;
+  }
+  return quickSave(card, h, t, visit);
+}
+
 // One result per choice in order, then any movement due on the server clock.
 export function step(
   room: Room,
@@ -156,6 +175,7 @@ export function step(
 ) {
   const seats = room.seats.map((s) => ({ ...s }));
   const events: RoomEvent[] = [];
+  const saves = new Map<string, Uint8Array>();
   const next: Room = { seats, ...(room.fight && { fight: room.fight }) };
   for (const action of actions) {
     const { hero } = action;
@@ -174,6 +194,12 @@ export function step(
           tick,
         );
       events.push({ kind: ok ? "answered" : "refused", hero });
+      continue;
+    }
+    if (action.kind === "save") {
+      const result = saveAt(seat, seats.length > 1, action.previous, action.items);
+      if (result?.kind === "saved") saves.set(hero, result.card);
+      events.push({ kind: result?.kind === "saved" ? "answered" : "refused", hero });
       continue;
     }
     if (action.kind === "menu") {
@@ -261,5 +287,5 @@ export function step(
     if (!field.combat) throw Error("Missing battle rules");
     next.fight = startFight(next, field.combat, BigInt(tick) * 33514n, cursor + events.length);
   }
-  return { room: next, events };
+  return { room: next, events, saves };
 }

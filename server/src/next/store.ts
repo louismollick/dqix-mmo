@@ -335,10 +335,12 @@ export class Rooms {
     if (!previous) throw Error("Missing card");
     const save = this.portable(seat, new Uint8Array(previous));
     if (!save) return;
+    this.#storeCard(seat.hero, previous, save, tick);
+  }
+
+  #storeCard(hero: string, previous: Uint8Array, save: Uint8Array, tick: number) {
     if (!storable(save, previous) || !validRosters(save)) throw Error("Invalid save");
-    this.db
-      .query("UPDATE heroes SET backup=?,save=?,updated=? WHERE id=?")
-      .run(previous, save, tick, seat.hero);
+    this.db.query("UPDATE heroes SET backup=?,save=?,updated=? WHERE id=?").run(previous, save, tick, hero);
   }
 
   // A decision may include one choice from each Hero. Re-read inside the write lock,
@@ -364,7 +366,11 @@ export class Rooms {
         replies.set(hero, reply);
         fresh.set(hero, reply);
         if (request.revision !== revision) reply.reason = "stale";
-        else
+        else if (request.type === "field" && request.action.kind === "save") {
+          const previous = this.#source(hero)?.save;
+          if (!previous) throw Error("Missing card");
+          actions.push({ hero, kind: "save", previous, items: this.rules.items });
+        } else
           actions.push(
             request.type === "field"
               ? { kind: "field", hero, action: request.action }
@@ -380,7 +386,7 @@ export class Rooms {
           );
       }
       if (decisions.length && !fresh.size) return { room: before, events: [], replies };
-      const { room, events } = step(
+      const { room, events, saves } = step(
         before,
         actions,
         tick,
@@ -388,6 +394,11 @@ export class Rooms {
         !decisions.length,
         before.cursor,
       );
+      for (const action of actions)
+        if (action.kind === "save") {
+          const card = saves.get(action.hero);
+          if (card) this.#storeCard(action.hero, action.previous, card, tick);
+        }
       const cursor = before.cursor + events.length;
       for (const [i, event] of events.entries()) {
         if (event.kind === "moved") continue;

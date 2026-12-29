@@ -36,6 +36,40 @@ else {
     copy.set(h.seal(), h.quick ? slotSize : 0);
     return copy;
   }
+  test("a quick save stores the latest position, preserves the log and advances the backup once", () => {
+    using t = harness(loaded, character(3));
+    const p = t.player("a");
+    const card = () =>
+      required(
+        t.db
+          .query<{ save: Uint8Array; backup: Uint8Array | null }, []>(
+            "SELECT save,backup FROM heroes WHERE id='a'",
+          )
+          .get() ?? undefined,
+      );
+    const before = card().save;
+    p.send({ type: "walk", revision: p.open().revision, id: "step", direction: 0, steps: 4 });
+    for (let i = 0; i < 4; i++) t.advance();
+    p.send({ type: "menu", revision: p.open().revision, id: "pause", action: { kind: "openMenu" } });
+    send(p, "save", { kind: "save" });
+    send(p, "save", { kind: "save" });
+    const after = card(),
+      quick = required(importCard(after.save).quick ?? undefined);
+    expect(Buffer.compare(required(after.backup ?? undefined), before)).toBe(0);
+    expect(Buffer.compare(before.subarray(0, slotSize), after.save.subarray(0, slotSize))).toBe(0);
+    const { x, y, z, yaw: facing } = p.trip().leader;
+    expect(quick.position).toEqual({ x, y, z, facing });
+    expect(quick.map).toBe(p.seat().map);
+    expect(t.rooms.receipt("a", "save")?.reason).toBeUndefined();
+    p.send({ type: "menu", revision: p.open().revision, id: "resume", action: { kind: "closeMenu" } });
+    const q = t.player("b");
+    t.sessions.join(p.id, q.id);
+    send(p, "together", { kind: "save" });
+    send(q, "together", { kind: "save" });
+    expect(t.rooms.receipt("a", "together")?.reason).toBe("choice");
+    expect(t.rooms.receipt("b", "together")?.reason).toBe("choice");
+    expect(Buffer.compare(card().save, after.save)).toBe(0);
+  });
   test("an actual bank counter binds the owner's choice, retry and private balance", () => {
     using t = harness(loaded, character(3));
     const p = t.player("a"),

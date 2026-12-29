@@ -20,7 +20,7 @@ export type FightView = {
 };
 export type FieldAction =
   | { kind: "reply"; choice: "continue" | "yes" | "no" | "accept" | "decline" }
-  | { kind: "close" | "stop" }
+  | { kind: "close" | "stop" | "save" }
   | { kind: "deposit" | "withdraw"; amount: number }
   | { kind: "stay"; until: "day" | "night" }
   | { kind: "prayer"; treatment: "resurrect" | "purify" | "uncurse"; member: number }
