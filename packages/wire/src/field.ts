@@ -84,9 +84,15 @@ const actor = shape<FieldActor>({
     named: optional(bool),
     phase: optional(one("enter", "loop", "exit")),
     reverse: optional(bool),
+    once: optional(bool),
     rate: optional(num),
     transition: optional(
-      shape({ from: (v) => int(v) || one("idle", "run", "walk")(v), start: num, end: num }),
+      shape({
+        from: (v) => int(v) || one("idle", "run", "walk")(v),
+        start: num,
+        end: num,
+        once: optional(bool),
+      }),
     ),
     ladder: optional(shape({ alpha: int, ground: optional(int) })),
   }),
@@ -102,6 +108,7 @@ const check = shape<Field>({
   leader: text,
   menu: bool,
   steering: int,
+  closeup: optional(list(shape({ start: int, approach: bool }))),
   travel: optional(int),
   actors: list(actor, 1),
   place: shape<Field["place"]>({

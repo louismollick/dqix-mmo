@@ -640,6 +640,41 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
           compared++;
         }
       }
+      let gesturing = 0,
+        zooming = 0,
+        rejected = false;
+      for (let i = 0; i < 160; i++) {
+        const states = players.map((p) => readField(p.game.console, 50 + (i >> 1), 0, seats));
+        advance(i < 24 ? BUTTONS.b : i < 37 ? BUTTONS.b | BUTTONS.up : i < 46 ? BUTTONS.b : 0);
+        for (const p of players) {
+          const c = p.game.console;
+          if (c.fieldStep) continue;
+          const state = states[p.slot];
+          if (!state) throw Error("Missing gesture field");
+          const field = applyField(JSON.parse(JSON.stringify(fieldChange(state, p.previous))), p.previous);
+          const pic = p.view.render(field, undefined, p.previous);
+          p.previous = field;
+          if (field.closeup) zooming++;
+          if (field.actors.some((a) => a.activity.kind === "gesture")) gesturing++;
+          const original = new Decoder(art).decode(new Encoder(program.art).encode(shownBy(c, 1), [], 0));
+          const expected = submissions(original).ordered;
+          expect(
+            isDeepStrictEqual(submissions(pic).ordered, expected),
+            `gesture seat ${p.slot} at ${i}`,
+          ).toBe(true);
+          if (!rejected && field.closeup) {
+            const wrong = structuredClone(field);
+            delete wrong.closeup;
+            rejected = !isDeepStrictEqual(
+              submissions(new FieldView(program.rom).render(wrong)).ordered,
+              expected,
+            );
+          }
+        }
+      }
+      expect(gesturing).toBeGreaterThan(0);
+      expect(zooming).toBeGreaterThan(0);
+      expect(rejected).toBe(true);
       expect(compared).toBe(100);
       expect(changed).toBe(true);
     } finally {

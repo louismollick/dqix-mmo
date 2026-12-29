@@ -93,7 +93,8 @@ export type FieldActor = Point & {
     named?: boolean;
     phase?: "enter" | "loop" | "exit";
     reverse?: boolean;
-    transition?: { from: "idle" | "run" | "walk" | number; start: number; end: number };
+    once?: boolean;
+    transition?: { from: "idle" | "run" | "walk" | number; start: number; end: number; once?: boolean };
     ladder?: { alpha: number; ground?: number };
     rate?: number;
   };
@@ -171,6 +172,8 @@ export type Field = {
   walkingEffect?: { kind: number; start: number; repeated: boolean };
   /** Authoritative control yaw, independent of the browser camera. */
   steering: number;
+  /** Start and release ticks of the current close-up, including reversals. */
+  closeup?: { start: number; approach: boolean }[];
   menu: boolean;
   notice?: { kind: "floor" | "pickup"; text: string };
   prompt?: { kind: number; icon: number; target: string; start: number; loaded: number; earlier?: number[] };

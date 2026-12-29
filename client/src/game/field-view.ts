@@ -1,4 +1,4 @@
-import { add, mul, normalize, type Point, Q, scale } from "@dqix/rom/contact";
+import { add, mul, normalize, type Point, Q, scale, sub } from "@dqix/rom/contact";
 import { type Rom, view } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
 import { FADE, MODEL_CONFIG, NPC_PIECE, SKY, SPRITE } from "@dqix/wire/commands";
@@ -41,11 +41,28 @@ function sleepingView(inverse: number[], yaw: number) {
   return rotation;
 }
 const dot = (a: Point, b: Point) => Math.round((a.x * b.x + a.y * b.y + a.z * b.z) / Q);
+// Each update closes a tenth of the remaining distance, truncating toward
+// zero. Start from the previous zoom on a reversal, even after reconnect.
+function closeup({ tick, closeup }: Field) {
+  let weight = 0;
+  if (closeup)
+    for (const [i, cue] of closeup.entries()) {
+      const end = closeup[i + 1]?.start ?? tick;
+      for (let t = cue.start; t < end; t++) {
+        const change = Math.trunc(((cue.approach ? Q : 0) - weight) / 10);
+        if (!change) break;
+        weight += change;
+      }
+    }
+  return weight;
+}
+
 function camera(
   leader: Point & { height: number },
   steering: number,
   orbit: number,
   map: FieldMap,
+  zoom: number,
   swayTicks?: number,
 ) {
   const region = map.regions.find((r) => r.inside(leader));
@@ -58,6 +75,13 @@ function camera(
     height = mul(height, Q - weight) + mul(region.height, weight);
     distance = mul(distance, Q - weight) + mul(region.distance, weight);
     target = add(scale(target, Q - weight), scale(add(target, region.offset), weight));
+  }
+  if (zoom) {
+    const centre = { x: leader.x, y: leader.y + (leader.height >> 1), z: leader.z };
+    if (region) target.y = centre.y + mul(target.y - centre.y, Q - zoom);
+    target = sub(target, scale(sub(target, centre), zoom));
+    height = 0x34cc + mul(height - 0x34cc, Q - zoom);
+    distance = 0x6000 + mul(distance - 0x6000, Q - zoom);
   }
   const radius = Math.round(Math.sqrt((mul(distance, distance) - mul(height, height)) * Q));
   const { s, c } = turn(steering);
@@ -192,24 +216,31 @@ function blendWeight(age: number) {
   return weight;
 }
 
-function motionTime(motion: Uint8Array, age: number, rate: number, start = 0) {
+function motionTime(motion: Uint8Array, age: number, rate: number, start = 0, once = false) {
   const period = (view(motion).getUint16(4, true) - 1) * Q;
   const elapsed = start + Math.round(Math.max(0, age) * mul(7951, rate));
   // A one-frame animation still advances its clock. Subtracting the
   // zero-length loop never changes it.
+  if (once) return Math.min(period, elapsed);
   return period > 0 ? elapsed % period : elapsed;
 }
 
 function poseFor(a: FieldActor, rig: Rig, tick: number, previous?: Rig) {
   const { start, transition } = a.activity;
   const { motion } = rig;
-  let time = motionTime(motion, tick - start, rig.rate ?? a.activity.rate ?? 409);
+  let time = motionTime(motion, tick - start, rig.rate ?? a.activity.rate ?? 409, 0, a.activity.once);
   if (a.activity.reverse) time = (view(motion).getUint16(4, true) - 1) * Q - time;
   const blend =
     transition && previous
       ? {
           motion: previous.motion,
-          time: motionTime(previous.motion, transition.end - transition.start, previous.rate ?? 409),
+          time: motionTime(
+            previous.motion,
+            transition.end - transition.start,
+            previous.rate ?? 409,
+            0,
+            transition.once,
+          ),
           weight: blendWeight(tick - transition.end),
         }
       : undefined;
@@ -310,7 +341,14 @@ export class FieldView {
       : last && Math.hypot(last.x - leader.x, last.y - leader.y, last.z - leader.z) < Q
         ? last
         : leader;
-    const { config, right, up, front } = camera(focus, steering, zone.orbit, map, place.swayTicks);
+    const { config, right, up, front } = camera(
+      focus,
+      steering,
+      zone.orbit,
+      map,
+      closeup(field),
+      place.swayTicks,
+    );
     // UpdateInteractionPrompt projects before the next view is installed.
     const promptCamera =
       this.#camera?.tick === tick
@@ -647,7 +685,7 @@ export class FieldView {
         prior && before && previous
           ? {
               motion: previous,
-              time: motionTime(previous, prior.end - prior.start, before.rate),
+              time: motionTime(previous, prior.end - prior.start, before.rate, 0, prior.once),
               weight: blendWeight(tick - prior.end),
             }
           : undefined;
@@ -669,6 +707,7 @@ export class FieldView {
               tick - a.activity.start,
               action?.rate ?? 409,
               a.body.kind === "npc" && !a.activity.named ? action?.start : 0,
+              a.activity.once,
             )
           : 0,
         false,

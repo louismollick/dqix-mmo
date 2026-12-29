@@ -20,7 +20,8 @@ const moves = ["idle", "run", "walk"] as const;
 type ActivityClock = {
   move: number;
   rate: number;
-  transition: { from: number; duration: number; age: number } | undefined;
+  once: boolean;
+  transition: { from: number; once: boolean; duration: number; age: number } | undefined;
   model: number;
   action: number;
   elapsed: number;
@@ -30,6 +31,7 @@ type ActivityClock = {
 // resume mid-action, including a Visit where each seat has its own clocks.
 export type FieldHistory = {
   swayTicks?: number;
+  closeup?: Field["closeup"];
   daylight?: { id: number; time: number };
   zone?: { group: number; elapsed: number; weather: number };
   clocks: Record<number, ActivityClock>;
@@ -113,11 +115,21 @@ export function observeActivity(c: Console, p: number, delta: number) {
     if (last && last.rate > 0 && view.getUint32(p + 44, true)) {
       transition = {
         from: last.move,
+        once: last.once,
         duration: last.elapsed / Math.round((7951 * last.rate) / 4096),
         age: 0,
       };
     }
-    clock = { model, action, move, rate, elapsed: 0, faded: !!last?.faded, transition };
+    clock = {
+      model,
+      action,
+      move,
+      rate,
+      once: !!(view.getUint8(p + 25) & 1),
+      elapsed: 0,
+      faded: !!last?.faded,
+      transition,
+    };
     current[p] = clock;
   }
   if ((view.getUint16(p + 64, true) & 0x1ff8) !== 0x1ff8) clock.faded = true;
@@ -207,8 +219,20 @@ export function observeField(c: Console) {
   if (!v.getUint32(state + 0x3c8, true)) {
     // Keep counting during loading. A delayed step can cover three ticks.
     const camera = v.getUint32(state + 0x3b0, true);
-    if (camera >= 0x02000000 && camera + 0x1f8 < v.byteLength && v.getUint8(camera + 0x1f8))
-      c.fieldHistory.swayTicks = (c.fieldHistory.swayTicks ?? 0) + v.getUint32(state + 0x3c4, true);
+    if (camera >= 0x02000000 && camera + 0x2c8 <= v.byteLength) {
+      if (v.getUint8(camera + 0x1f8))
+        c.fieldHistory.swayTicks = (c.fieldHistory.swayTicks ?? 0) + v.getUint32(state + 0x3c4, true);
+      const zoom = v.getUint8(camera + 0x2c4);
+      if (!zoom) delete c.fieldHistory.closeup;
+      else {
+        const approach = zoom === 1;
+        const cues = c.fieldHistory.closeup ?? [];
+        if (cues.at(-1)?.approach !== approach) {
+          cues.push({ start: v.getUint32(0x02114e50, true), approach });
+          c.fieldHistory.closeup = cues;
+        }
+      }
+    }
   }
   if (!group || v.getUint8(zone + 0x424) || !v.getUint32(zone + 0x428, true)) {
     delete c.fieldHistory.zone;
@@ -276,9 +300,13 @@ function partyActor(c: Console, tick: number, id: number, slot: number, n: numbe
     return;
   const member = w(p + 0x150);
   if (!valid(member, 0x56b)) return;
+  // The gesture queue fills a step before the party member switches away
+  // from its normal movement package.
   const gestureIndex = b(p + 0x17d);
   const gesture =
-    view.getInt8(p + 0x17c) > 0 && gestureIndex < 4 ? view.getInt8(p + 0x178 + gestureIndex) : -1;
+    w(p + 12) !== w(p + 16) && view.getInt8(p + 0x17c) > 0 && gestureIndex < 4
+      ? view.getInt8(p + 0x178 + gestureIndex)
+      : -1;
   const prior = w(p + 56) && c.fieldHistory.clocks[p]?.transition;
   const from = prior && moves[prior.from];
   const ladder = b(p + 0x26c) && b(p + 0x26d);
@@ -312,10 +340,16 @@ function partyActor(c: Console, tick: number, id: number, slot: number, n: numbe
     activity: {
       kind: gesture >= 0 ? "gesture" : kind,
       ...(gesture >= 0 && { gesture }),
+      ...(b(p + 25) & 1 && { once: true }),
       ...(phase && { phase }),
       ...(prior &&
         from && {
-          transition: { from, start: tick - prior.age - prior.duration, end: tick - prior.age },
+          transition: {
+            from,
+            start: tick - prior.age - prior.duration,
+            end: tick - prior.age,
+            ...(prior.once && { once: true }),
+          },
         }),
       ...((c.fieldHistory.clocks[p]?.elapsed ?? 0) < 0 && { reverse: true }),
       ...((ground || ladder === 1 || ladder === 4) && {
@@ -635,8 +669,14 @@ export function readField(
         activity: {
           kind: move === 0 ? "idle" : move === 1 ? "run" : "script",
           motion: move,
+          ...(b(p + 25) & 1 && { once: true }),
           ...(prior && {
-            transition: { from: prior.from, start: tick - prior.age - prior.duration, end: tick - prior.age },
+            transition: {
+              from: prior.from,
+              start: tick - prior.age - prior.duration,
+              end: tick - prior.age,
+              ...(prior.once && { once: true }),
+            },
           }),
           speed: h(p + 178),
           start: origin(c, p, tick, rate),
@@ -819,6 +859,9 @@ export function readField(
     ...(notice && { notice }),
     leader,
     steering: w(camera + 112),
+    ...(c.fieldHistory.closeup && {
+      closeup: c.fieldHistory.closeup.map(({ start, approach }) => ({ start: since(start), approach })),
+    }),
     menu,
     ...(overlay &&
       view.getInt8(hero + 0x17c) <= 0 &&
