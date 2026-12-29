@@ -70,7 +70,8 @@ export type BattleEvent =
       /** Authored preset for this encounter and turn, before orbit and easing. */
       preset?: [number, number, number, number, number, number];
     }
-  | { kind: "act"; action: number; item: number; actors: number[]; targets: number[] }
+  | { kind: "act"; action: number; item: number; actors: number[]; targets: number[]; chain?: number }
+  | { kind: "roundEnd" }
   | { kind: "motion"; entry: number }
   | BattleHit
   | { kind: "popup"; target: number; value: number; style: number; index: number }

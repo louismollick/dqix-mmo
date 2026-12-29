@@ -56,7 +56,7 @@ export function latin1(b: Uint8Array): string {
 }
 
 /** The ROM's file name table: directories from 0xf000, files numbered in order. */
-function readNames(fnt: Uint8Array): Map<string, number> {
+export function readNames(fnt: Uint8Array): Map<string, number> {
   const v = view(fnt);
   const paths = new Map<string, number>();
   const walk = (dir: number, prefix: string) => {

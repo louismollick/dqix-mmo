@@ -1,4 +1,4 @@
-import { latin1, type Rom, view } from "@dqix/rom/rom";
+import { type Rom, readNames, view } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
 import { SKY } from "@dqix/wire/commands";
 import { get, normalize } from "@dqix/wire/model/joints";
@@ -6,17 +6,16 @@ import { Matrices } from "@dqix/wire/model/matrices";
 import type { DisplayGhost } from "@dqix/wire/stream";
 import { instructions } from "./bact.ts";
 
-// Both battle lighting and skills use a single-directory Nitro archive.
+// Nitro archives use the same directory table as the ROM itself.
 export function* archive(file: Uint8Array) {
   const d = view(file);
   const fat = d.getUint16(12, true);
   const root = fat + d.getUint32(fat + 4, true) + 8;
-  let at = root + d.getUint32(root, true);
-  for (const open of unfold(file)) {
-    const length = d.getUint8(at++);
-    const name = latin1(file.subarray(at, at + length));
-    at += length;
-    yield { name, open };
+  const files = unfold(file);
+  for (const [path, index] of readNames(file.subarray(root))) {
+    const open = files[index];
+    if (!open) throw Error("Missing battle archive member");
+    yield { name: path.slice(path.lastIndexOf("/") + 1), open };
   }
 }
 

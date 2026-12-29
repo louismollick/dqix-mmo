@@ -123,6 +123,7 @@ export class BattleEvents {
   #lineup = false;
   #backRows: number | undefined;
   #line = false;
+  #playing = false;
   #occupants = new Map<number, number>();
   #next = 200;
 
@@ -164,6 +165,7 @@ export class BattleEvents {
           this.#lineup = false;
           this.#backRows = 0;
           this.#line = false;
+          this.#playing = false;
           this.#sequence = 0;
           this.#next = 200;
           this.#occupants.clear();
@@ -224,8 +226,17 @@ export class BattleEvents {
             }
             return ids;
           };
+          // GetCurrentBattleAction may point at an interrupt instead of the queue.
+          const scene = battleScene(view);
+          const battle = view.getUint32(scene + 0x29c, true);
+          const action =
+            view.getUint32(scene + 0x770c, true) ||
+            battle + 0x821c + view.getUint32(scene + 0x55d8, true) * 40;
+          const chain = view.getUint8(action + 11) >>> 5;
+          this.#playing = true;
           publish({
             kind: "act",
+            ...(chain && { chain }),
             action: a,
             item: word(1),
             actors: list(word(2), Row.Actor),
@@ -343,6 +354,10 @@ export class BattleEvents {
       // The command phase begins before the opening shot has finished. The
       // switch to lineup mode is the public cue for the next command window.
       const command = word(0xea8) === 7;
+      if (this.#playing && word(0xea8) !== 8) {
+        this.#playing = false;
+        publish({ kind: "roundEnd" });
+      }
       const step = word(0xeac);
       if (this.#tempo !== undefined || (command && step !== 0)) {
         const milliseconds = view.getUint32(state + 0x3b4, true);

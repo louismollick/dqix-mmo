@@ -29,6 +29,8 @@ export type BattlePlayback = {
   motion?: Fact<"motion">;
   line?: Fact<"message">;
   heldLine?: { tick: number; line: Fact<"message"> };
+  pendingChain?: number;
+  chain?: { level: number; previous: number; tick: number; hide?: number };
   impact?: Fact<"hit" | "redirect">;
   popups: Fact<"popup">[];
   awards: Fact<"award">[];
@@ -128,6 +130,7 @@ export class BattlePlayer {
       if (!actor) throw Error("Unknown battle actor");
       return actor;
     };
+    if (s.chain?.hide !== undefined && tick > s.chain.hide + 10) delete s.chain;
     if (s.heldLine && tick > s.heldLine.tick) delete s.heldLine;
     if ((fact.kind === "message" || fact.kind === "clear") && s.line && s.line.tick < tick)
       s.heldLine = { tick, line: s.line };
@@ -207,6 +210,7 @@ export class BattlePlayer {
         delete s.orbit;
         for (const id of fact.actors) find(id);
         s.action = fact;
+        s.pendingChain = Math.min(3, fact.chain ?? 0);
         delete s.motion;
         delete s.impact;
         s.seed = advance(s.seed);
@@ -224,10 +228,24 @@ export class BattlePlayer {
       case "redirect":
         s.impact = fact;
         break;
-      case "popup":
+      case "roundEnd":
+        if (s.chain) s.chain.hide ??= Math.max(tick, s.chain.tick + 60);
+        break;
+      case "popup": {
         find(fact.target);
+        // Only the first damage result of an action advances the chain.
+        if (fact.style < 2 && s.pendingChain !== undefined) {
+          const level = s.pendingChain;
+          delete s.pendingChain;
+          if (!level) {
+            if (s.chain) s.chain.hide ??= Math.max(tick, s.chain.tick + 60);
+          } else if (s.chain?.level !== level || tick - s.chain.tick >= 60) {
+            s.chain = { level, previous: s.chain?.level ?? 0, tick };
+          }
+        }
         s.popups.push(fact);
         break;
+      }
       case "message":
         s.line = fact;
         break;

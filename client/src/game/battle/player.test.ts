@@ -279,3 +279,26 @@ test("the old battle line stays on screen for the refresh that clears or replace
   expect(player.state?.line).toBeUndefined();
   expect(player.state?.heldLine).toMatchObject({ tick: 16, line: { text: "two" } });
 });
+
+test("a chain only advances on the first damage result and finishes sliding after the round", () => {
+  const events: BattleEvent[] = [
+    start,
+    { ...action, chain: 2 },
+    { ...popup, style: 2 },
+    popup,
+    popup,
+    { kind: "roundEnd" },
+  ];
+  const live = new BattlePlayer();
+  let resumed = new BattlePlayer();
+  for (const [seq, event] of events.entries()) {
+    const fact = { ...event, seq, tick: seq * 2 };
+    live.accept(fact);
+    if (resumed.state) resumed = new BattlePlayer(JSON.parse(JSON.stringify(resumed.state)));
+    resumed.accept(fact);
+    expect(resumed.state).toEqual(live.state);
+  }
+  expect(live.state?.chain).toEqual({ level: 2, previous: 0, tick: 6, hide: 66 });
+  live.accept({ kind: "clear", seq: 6, tick: 77 });
+  expect(live.state?.chain).toBeUndefined();
+});

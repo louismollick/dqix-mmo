@@ -3,6 +3,7 @@ import type { Rom } from "@dqix/rom/rom";
 import { GLYPH } from "@dqix/wire/commands";
 import { PALETTES } from "@dqix/wire/ghost";
 import type { Textures } from "@dqix/wire/textures";
+import { chainSprites } from "../game/battle/chain.ts";
 import { type BattlePlayback, openingFade, popupTicks } from "../game/battle/player.ts";
 import { BattleScene } from "../game/battle/scene.ts";
 import { screenDrawing } from "../game/battle/stage.ts";
@@ -20,6 +21,7 @@ import { commandWindows, type Piece } from "./layout.ts";
 import { Fonts } from "./letters.ts";
 import { Memory } from "./memory.ts";
 import { Presenter } from "./present.ts";
+import { Sprites } from "./sprite.ts";
 import { World } from "./world.ts";
 
 function lines(text: string) {
@@ -83,6 +85,8 @@ export class BattleView {
   readonly #picture = new FlatPicture();
   readonly #world;
   readonly #message;
+  readonly #overlays;
+  #chain?: ReturnType<typeof chainSprites>;
   readonly #face;
   readonly #scene;
   readonly #models: GhostModel[] = [];
@@ -102,6 +106,7 @@ export class BattleView {
     if (!font) throw Error("Missing battle message font");
     this.#face = new SpeechFont(rom.file("data/pack_lv5/fi_me.bin"), font);
     const ink = new Ink(new Fonts(fonts));
+    this.#overlays = new GhostModel(gl);
     this.#message = new GhostModel(gl, ink);
     this.#commands = new Composer(gl, new LetterDrawer(gl, ink));
     this.#presenter = new Presenter(gl);
@@ -150,6 +155,16 @@ export class BattleView {
     tables.words[0x28 >> 2] = fog.color;
     tables.halves[0x2c >> 1] = fog.offset;
     tables.words.set(fog.density, 0x30 >> 2);
+    if (state.chain) {
+      const sprites = new Sprites();
+      this.#chain ??= chainSprites(this.rom);
+      this.#chain(sprites, state.chain, state.language, tick);
+      const { textures, entries } = sprites.finish();
+      if (entries.length) {
+        this.#overlays.show(screenDrawing(textures, ...entries));
+        models.push(this.#overlays);
+      }
+    }
     const line = state.heldLine?.tick === tick ? state.heldLine.line : state.line;
     if (line && !state.awards.length) {
       const drawing = battleLine(this.rom, this.#face, line.text, tick - line.tick);

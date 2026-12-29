@@ -63,13 +63,17 @@ export function lookAt(eye: Vector, target: Vector): View {
   return [r, upX, a, 0, upY, b, s, upZ, c, shift(r, 0, s), shift(upX, upY, upZ), shift(a, b, c)];
 }
 
+export function battleData(rom: Rom, address: number) {
+  const entry = view(rom.read(rom.u32(0x50), 32));
+  const file = rom.file(entry.getUint32(24, true));
+  const offset = address - entry.getUint32(4, true);
+  return entry.getUint8(31) & 1 ? backwards(file, offset) : file.subarray(offset);
+}
+
 // Party positions and facing belong to the lineup, before any movement
 // onto the battle grid. Only the local ROM supplies the two fixed tables.
 export function partyLineup(rom: Rom) {
-  const entry = view(rom.read(rom.u32(0x50), 32));
-  const file = rom.file(entry.getUint32(24, true));
-  const offset = 0x021830e4 - entry.getUint32(4, true);
-  const table = view(entry.getUint8(31) & 1 ? backwards(file, offset) : file.subarray(offset));
+  const table = view(battleData(rom, 0x021830e4));
   const y = table.getInt32(4, true);
   const z = table.getInt32(8, true);
   return (count: number, index: number) => {
