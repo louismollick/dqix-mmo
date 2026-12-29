@@ -41,7 +41,7 @@ for (const count of process.env.DQIX_DEEP === "1" ? [1, 2, 3, 4] : [1, 4])
               ? { kind: "dismissGuest", hero, number: r.number, equipment: rules.equipment }
               : { kind: "buy", hero, shop: rules.shop, order: r.action },
         );
-        const direct = step(live, actions, tick);
+        const direct = step(live, actions, tick, rules.field);
         live = direct.room;
         cursor += direct.events.length;
         const saved = open().commit(revision, JSON.parse(JSON.stringify(decisions)), tick);
@@ -62,7 +62,7 @@ for (const count of process.env.DQIX_DEEP === "1" ? [1, 2, 3, 4] : [1, 4])
         type: "walk",
         id: "move",
         revision,
-        direction: Number(hero) % 2 ? 1 : -1,
+        direction: Number(hero) % 2 ? 1 : 0,
         steps: 6 + Number(hero),
       }));
       commit(116);
@@ -72,7 +72,7 @@ for (const count of process.env.DQIX_DEEP === "1" ? [1, 2, 3, 4] : [1, 4])
         type: "walk",
         id: "reverse",
         revision,
-        direction: Number(hero) % 2 ? -1 : 1,
+        direction: Number(hero) % 2 ? 0 : 1,
         steps: Number(hero) + 1,
       }));
       for (let i = 0; i < 5; i++) commit(217 + i * 100);

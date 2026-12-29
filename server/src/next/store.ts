@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { Receipt, RoomRequest } from "@dqix/wire/room";
+import type { Field } from "@dqix/world/fields";
 import { Hero } from "@dqix/world/hero";
 import { canvass, guestNumber, guests, inInn } from "@dqix/world/inn";
 import type { Items } from "@dqix/world/items";
@@ -11,7 +12,7 @@ import { personalDetails } from "../disclosure.ts";
 import { Friends } from "../friends.ts";
 import { storable, validRosters } from "../save.ts";
 
-const version = 1;
+const version = 2;
 export type SavedRoom = Room & { revision: string; cursor: number };
 export type Decision = { hero: string; request: RoomRequest };
 type Header = { revision: string; version: number; cursor: number };
@@ -22,15 +23,16 @@ export function deadline(room: Room) {
   return Math.min(...room.seats.map((s) => s.walk?.due ?? Infinity));
 }
 
-function place({ map, x, home, walk }: Seat) {
-  return JSON.stringify({ map, x, home, walk });
+function place({ map, x, home, walk, trip }: Seat) {
+  return JSON.stringify({ map, x, home, walk, trip });
 }
 
 function restore({ hero, slot, place }: Row, index: number): Seat {
-  const { map, x, home, walk }: Omit<Seat, "hero" | "slot"> = JSON.parse(place);
+  const { map, x, home, walk, trip }: Omit<Seat, "hero" | "slot"> = JSON.parse(place);
   if (
     !Number.isSafeInteger(map) ||
     !Number.isSafeInteger(x) ||
+    (trip !== null && (trip.place.id !== map || trip.leader.x !== x || !Number.isSafeInteger(trip.tick))) ||
     (index === 0
       ? home !== null
       : !Number.isSafeInteger(home?.map) ||
@@ -47,15 +49,23 @@ function restore({ hero, slot, place }: Row, index: number): Seat {
         !Number.isSafeInteger(walk.left) ||
         walk.left < 1 ||
         walk.left > 10 ||
-        (walk.direction !== -1 && walk.direction !== 1)))
+        !Number.isInteger(walk.direction) ||
+        walk.direction < 0 ||
+        walk.direction > 25736))
   )
     throw Error("Invalid place");
   const h = Hero.read(slot);
   if (home) releaseVisit(h, home.companions);
-  return { hero, slot, map, x, home, walk };
+  return { hero, slot, map, x, home, walk, trip };
 }
 
-export type RoomRules = { shop: Shop; items: Items; equipment: Uint8Array; letters: readonly string[] };
+export type RoomRules = {
+  field: Field;
+  shop: Shop;
+  items: Items;
+  equipment: Uint8Array;
+  letters: readonly string[];
+};
 export class Rooms {
   constructor(
     readonly db: Database,
@@ -105,7 +115,7 @@ export class Rooms {
 
   #new(room: Room): SavedRoom {
     const revision = crypto.randomUUID(),
-      due = deadline(room);
+      due = room.seats[0]?.trip ? Infinity : deadline(room);
     this.db
       .query("INSERT INTO rooms VALUES (?,?,0,?)")
       .run(revision, version, Number.isFinite(due) ? due : null);
@@ -151,7 +161,9 @@ export class Rooms {
       for (const entry of guests(source.hero))
         if (guestNumber(entry))
           this.db.query("INSERT OR IGNORE INTO canvassed VALUES (?,?)").run(hero, entry.subarray(20, 26));
-      return this.#new(alone(hero, source.hero.seal()));
+      const [seed = 0, hi = 0, lo = 0] = crypto.getRandomValues(new Uint32Array(3));
+      const trip = this.rules.field.open(source.hero, { seed, hi, lo });
+      return this.#new(alone(hero, source.hero.seal(), trip));
     });
   }
 
@@ -280,21 +292,21 @@ export class Rooms {
           );
       }
       if (decisions.length && !fresh.size) return { room: before, events: [], replies };
-      const { room, events } = step(before, actions, tick);
+      const { room, events } = step(before, actions, tick, this.rules.field, !decisions.length);
       const cursor = before.cursor + events.length;
       for (const [i, event] of events.entries()) {
         if (event.kind === "moved") continue;
         const reply = replies.get(event.hero);
         if (!reply) throw Error("Missing receipt");
         reply.cursor = before.cursor + i + 1;
-        if (event.kind === "refusedGuest") reply.reason = "choice";
+        if (event.kind === "refusedGuest" || event.kind === "refused") reply.reason = "choice";
         if (event.kind === "purchase" && event.result[0]?.kind === "refused")
           reply.reason = event.result[0].reason;
       }
       for (const [hero, reply] of fresh)
         this.db.query("INSERT INTO room_receipts VALUES (?,?,?)").run(hero, reply.id, JSON.stringify(reply));
       if (events.length) {
-        const due = deadline(room);
+        const due = room.seats[0]?.trip ? Infinity : deadline(room);
         this.db
           .query("UPDATE rooms SET cursor=?,due=? WHERE revision=?")
           .run(cursor, Number.isFinite(due) ? due : null, revision);
@@ -302,9 +314,9 @@ export class Rooms {
           const old = before.seats[i];
           if (s.slot !== old?.slot) {
             this.db.query("UPDATE room_seats SET slot=? WHERE hero=?").run(s.slot, s.hero);
-            this.#save(s, tick);
+            if (!s.trip || decisions.length) this.#save(s, tick);
           }
-          if (s.walk !== old?.walk || s.x !== old.x)
+          if (s.trip || s.walk !== old?.walk || s.x !== old.x)
             this.db.query("UPDATE room_seats SET place=? WHERE hero=?").run(place(s), s.hero);
         }
       }

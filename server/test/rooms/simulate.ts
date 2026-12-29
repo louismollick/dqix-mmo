@@ -331,11 +331,11 @@ export function simulate(path: string, seed: number, crash = 0, four = false) {
     assert.equal(rooms.receipt(guest.hero, "expensive")?.reason, "gold");
     guest.check(2, 10, 3, both);
     host.check(n, 10, 3, both);
-    guest.act({ type: "walk", revision: visit, id: "walk", direction: -1, steps: 2 });
+    guest.act({ type: "walk", revision: visit, id: "walk", direction: 0, steps: 2 });
     guest.check(2, 10, 4, both);
     for (let i = 1; i <= 2; i++) {
-      const deadline = tick + 100;
-      tick += 40;
+      const deadline = tick + 33;
+      tick += 14;
       server.stop();
       server = new Sessions(rooms, time);
       if (i === 1) {

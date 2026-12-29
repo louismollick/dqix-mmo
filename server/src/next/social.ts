@@ -1,4 +1,5 @@
-import type { RoomMessage, RoomSocial } from "@dqix/wire/room";
+import { STEP } from "@dqix/rom/walk";
+import type { FieldPose, RoomMessage, RoomSocial } from "@dqix/wire/room";
 import type { AskKind, Player, Target } from "@dqix/wire/social";
 import { inInn } from "@dqix/world/inn";
 import { VisitRefusal } from "@dqix/world/room";
@@ -14,6 +15,8 @@ export type Connection = {
   player: Player;
   level: number;
   online: boolean;
+  body: (FieldPose & { hero: string; map: number }) | null;
+  ghosts: string[];
   allowance: number;
   received: number;
   credit: number;
@@ -106,6 +109,29 @@ export class Social {
     this.#asks.clear();
   }
 
+  // Only public poses cross worlds. A short distance advantage keeps
+  // neighbours from flickering at the edge of the nineteen visible slots.
+  ghosts(viewer: Connection) {
+    if (!viewer.online) return;
+    const p = viewer.body;
+    const candidates = [];
+    if (p)
+      for (const other of this.peers.values()) {
+        const q = other.body;
+        if (!q || q.map !== p.map || other.revision === viewer.revision || !this.#visible(viewer, other))
+          continue;
+        const distance = Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z);
+        candidates.push({ body: q, score: distance - (viewer.ghosts.includes(q.hero) ? 6 * STEP : 0) });
+      }
+    if (!candidates.length && !viewer.ghosts.length) return;
+    const players = candidates
+      .sort((a, b) => a.score - b.score)
+      .slice(0, 19)
+      .map((c) => c.body);
+    viewer.ghosts = players.map((p) => p.hero);
+    send(viewer, { type: "ghosts", players });
+  }
+
   refresh() {
     this.scheduleInn();
     for (const [id, ask] of this.#asks)
@@ -142,6 +168,7 @@ export class Social {
       const next = JSON.stringify(event);
       if (next !== c.roster) c.peer.send(next);
       c.roster = next;
+      this.ghosts(c);
     }
   }
 

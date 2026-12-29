@@ -1,4 +1,5 @@
 import type { Inventory, RoomInput, RoomMessage, RoomRequest, Update } from "@dqix/wire/room";
+import { position, running } from "@dqix/world/fields";
 import { Hero, readName } from "@dqix/world/hero";
 import { guestNumber, guests, inInn } from "@dqix/world/inn";
 import type { Seat } from "@dqix/world/room";
@@ -82,7 +83,10 @@ function parse(text: string | Buffer): RoomInput | undefined {
     if (
       type === "walk" &&
       keys === 5 &&
-      (direction === 1 || direction === -1) &&
+      typeof direction === "number" &&
+      Number.isInteger(direction) &&
+      direction >= 0 &&
+      direction <= 25736 &&
       typeof steps === "number" &&
       Number.isInteger(steps) &&
       steps >= 1 &&
@@ -136,11 +140,29 @@ export class Sessions {
     );
   }
 
+  #wake(room: SavedRoom) {
+    const { revision, seats } = room;
+    const host = seats[0];
+    if (!host?.trip) return this.#schedule(revision, deadline(room));
+    if (!seats.some(running) || !seats.some((s) => this.#connections.has(s.hero)))
+      return this.#schedule(revision, Infinity);
+    if (!this.#timers.has(revision))
+      this.#schedule(revision, this.time.now() + (host.trip.tick % 3 === 2 ? 34 : 33));
+  }
+
   stop() {
     for (const cancel of this.#timers.values()) cancel();
     this.#timers.clear();
     this.#social.stop();
     this.#connections.clear();
+  }
+
+  #place(c: Connection, seat: Seat) {
+    const p = seat.trip?.leader;
+    c.body =
+      p && running(seat) && !(seat.map >= 40001 && seat.map <= 41505)
+        ? { hero: seat.hero, map: seat.map, x: p.x, y: p.y, z: p.z, yaw: p.yaw, moving: p.moving }
+        : null;
   }
 
   #snapshot(room: SavedRoom, seat: Seat) {
@@ -149,6 +171,7 @@ export class Sessions {
     if (room.revision !== c.revision) this.#schedule(c.revision, Infinity);
     c.revision = room.revision;
     c.map = seat.map;
+    this.#place(c, seat);
     c.visit =
       room.seats.length > 1 ? room.seats.map((s) => ({ id: s.hero, name: profile(s)?.name || "Hero" })) : [];
     send(c.peer, {
@@ -159,7 +182,7 @@ export class Sessions {
       inventory: inventory(seat),
       ...(inInn(seat.map) &&
         !c.visit.length && { guests: [...guests(Hero.read(seat.slot))].map(guestNumber).filter(Boolean) }),
-      seats: room.seats.map(({ hero, map, x }) => ({ hero, map, x })),
+      seats: room.seats.map((s) => ({ hero: s.hero, map: s.map, ...position(s) })),
     });
   }
 
@@ -182,6 +205,8 @@ export class Sessions {
       player: { id: hero, name: member?.name ?? "" },
       level: member?.level ?? 0,
       online: false,
+      body: null,
+      ghosts: [],
       allowance: this.messagesPerSecond,
       received: this.time.now(),
       credit: 6,
@@ -189,13 +214,15 @@ export class Sessions {
     });
     previous?.peer.close(4002);
     this.#snapshot(room, seat);
-    if (!this.#timers.has(room.revision)) this.#schedule(room.revision, deadline(room));
+    this.#wake(room);
   }
 
   disconnect(peer: Peer) {
     const c = this.#connections.get(peer.hero);
     if (c?.peer !== peer) return;
     this.#connections.delete(peer.hero);
+    if (![...this.#connections.values()].some((other) => other.revision === c.revision))
+      this.#schedule(c.revision, Infinity);
     this.#social.forget(c);
     if (c.online) this.#social.refresh();
   }
@@ -224,7 +251,7 @@ export class Sessions {
 
   changed(room: SavedRoom) {
     for (const seat of room.seats) this.#snapshot(room, seat);
-    this.#schedule(room.revision, deadline(room));
+    this.#wake(room);
   }
 
   receive(peer: Peer, text: string | Buffer) {
@@ -274,11 +301,17 @@ export class Sessions {
     }
 
     const { room, events, replies } = change;
-    this.#schedule(revision, deadline(room));
+    this.#wake(room);
     if (events.some((event) => event.kind === "dismissed")) this.#social.scheduleInn();
+    let refresh = false;
     for (const s of room.seats) {
       const c = this.#connections.get(s.hero);
       if (c?.revision !== revision || !this.owner(c.peer)) continue;
+      if (c.map !== s.map) {
+        c.map = s.map;
+        refresh = true;
+      }
+      this.#place(c, s);
       let cursor = room.cursor - events.length;
       for (const event of events) {
         const detail =
@@ -291,6 +324,8 @@ export class Sessions {
       }
       const reply = replies.get(s.hero);
       if (reply) send(c.peer, reply);
+      if (s.trip) this.#social.ghosts(c);
     }
+    if (refresh) this.#social.refresh();
   }
 }
