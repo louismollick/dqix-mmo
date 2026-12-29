@@ -87,6 +87,7 @@ export function wait(b: Battle) {
       (!unwinnable(b) || m.id === 0) &&
       !b.suspended.includes(m.id) &&
       b.round.actors[i]?.hp &&
+      !(required(b.round.actors[i]).status & 0x80019) &&
       !b.choices.some((c) => c.member === m.id),
   );
   return { kind: "choose", members: members.map((m) => m.id) } as const;

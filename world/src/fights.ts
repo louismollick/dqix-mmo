@@ -3,7 +3,7 @@ import type { FightRequest, FightView } from "@dqix/wire/room";
 import { panelItems } from "./battle/arena.ts";
 import { advance, type Battle, choose, flee, joint, resolve, start, suspend, wait } from "./battle/battle.ts";
 import { battleSeed, encounter } from "./battle/encounter.ts";
-import { enemyTargets } from "./battle/options.ts";
+import { enemyTargets, jointOptions } from "./battle/options.ts";
 import { type Spending, settle } from "./battle/rewards.ts";
 import type { Rules } from "./battle/tables.ts";
 import { calendar, type counters } from "./counters.ts";
@@ -129,14 +129,6 @@ export function canSkip(f: Fight) {
   );
 }
 
-// BattleCoOpOptions lists unique actions in vocation order, then the
-// option to keep each member's individual move.
-function jointOptions(b: Battle) {
-  const options = new Set<number>();
-  for (const m of b.party.members.toSorted((a, b) => a.job - b.job))
-    if (m.joint && (b.encounter.script === null || m.joint !== 0x20a)) options.add(m.joint);
-  return [...options, 0];
-}
 function validVote(b: Battle, vote: NonNullable<Answer["joint"]>) {
   const { id, target = 0 } = vote;
   return jointOptions(b).includes(id) && (target === 0 || (!!id && enemyTargets(b).includes(target)));

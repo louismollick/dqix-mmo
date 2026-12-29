@@ -147,6 +147,15 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
     ...files("data/prm/actdt_a.gp2").slice(0, 2),
     ...files("data/prm/actdt_b.gp2").slice(0, 2),
   ];
+  const moves = new Map<number, Buffer>();
+  for (const index of [1, 3]) {
+    const data = required(actions[index]);
+    const count = data.readUInt32LE() & 4095;
+    for (let i = 0; i < count; i++) {
+      const row = data.subarray(4 + i * 60, 4 + (i + 1) * 60);
+      moves.set(row.readUInt16LE(4) & 4095, row);
+    }
+  }
   const monsters = required(files("data/prm/mon_data.gp2")[1]),
     battle = required(files("data/prm/mon_btldata.nat")[0]);
   const data = regions.map(([name, base, end, at]) => {
@@ -197,6 +206,7 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
     param,
     party,
     actions,
+    moves,
     monsters,
     battle,
     hero: heroRules,
