@@ -1,12 +1,14 @@
 import { expect } from "bun:test";
 import { readProgram } from "@dqix/rom/program";
 import { type Rom, view } from "@dqix/rom/rom";
+import { buttonYaw } from "@dqix/rom/walk";
 import { credit, type QuestBattle, type QuestEvent } from "../../src/battle/quests.ts";
 import { addPlayTime, day, period } from "../../src/clock.ts";
 import type { Choice } from "../../src/dialogue.ts";
 import { leaveEvent, startEvent, updateEvent } from "../../src/event.ts";
 import { readFacilities } from "../../src/facilities.ts";
 import { tickSpots } from "../../src/field/gather.ts";
+import { reduce } from "../../src/field/map.ts";
 import { fieldStep } from "../../src/field/roam.ts";
 import {
   changeArea,
@@ -53,6 +55,8 @@ type Input =
     }
   | { kind: "credit"; round: Omit<QuestBattle, "publicSeed"> }
   | { kind: "buy"; shop: number; item: number; count: number }
+  | { kind: "walk"; buttons: number[]; camera: number }
+  | { kind: "counter"; item: number }
   | { kind: "receive"; items: number[] }
   | { kind: "gesture"; area: number; slot: number; event?: Script }
   | Extract<Parameters<typeof inventory>[2], { kind: "equip" }>
@@ -82,6 +86,7 @@ export type Route = {
 type Tick = Pick<ReturnType<typeof updateEvent>, "pcs" | "calls">;
 export type Observation = {
   purchases?: PurchaseEvent[];
+  movement?: number[][];
   credit?: { calls: number[][]; events: QuestEvent[]; seed: string };
   ticks?: Tick[];
   label: string;
@@ -160,6 +165,7 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
     };
     for (const { action: inputs, minute, elapsed, gather, day: daylight } of route.steps) {
       const purchases: PurchaseEvent[] = [];
+      const movement: number[][] = [];
       let battle: Observation["credit"];
       const waits: Scene[] = [];
       const ticks: Tick[] = [];
@@ -300,6 +306,50 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
             if (reload) hero = Hero.read(hero.seal());
             break;
           }
+          case "walk": {
+            for (const buttons of action.buttons) {
+              const yaw = buttons & 240 ? reduce(buttonYaw(buttons) + action.camera) : null;
+              const ms = 33;
+              const events = fieldStep(
+                hero,
+                places,
+                room,
+                trip,
+                geom,
+                { yaw, examine: !!(buttons & 1) },
+                { ms, trueMs: ms, ticks: 2, stamp: trip.tick * 17500 },
+                owned,
+                { story, now },
+              );
+              for (const event of events) if (event.kind === "story") observe(event.result);
+              const { x, y, z, yaw: facing } = trip.leader;
+              movement.push([x, y, z, facing]);
+              if (trip.pending?.kind === "door")
+                observe(sceneStep(hero, places, room, trip, story, { type: "interact" }, now));
+              if (trip.pending?.kind === "travel") {
+                room = area(places, trip.pending.arrival.map);
+                story = fieldStory(places, room, base, trip);
+                observe(changeArea(hero, places, room, trip, story, now));
+                geom = ground(hero, places, room, trip);
+              }
+              if (trip.pending) throw Error("Unexpected walk prompt");
+              if (reload) trip = restore(trip);
+            }
+            break;
+          }
+          case "counter": {
+            const counter = apply({ type: "interact" });
+            if (counter.type !== "service" || counter.name !== "shop") throw Error("No merchant");
+            purchases.push(
+              ...buy(hero, required(shops.get(required(counter.args[0]))), {
+                item: action.item,
+                count: 1,
+                recipient: "bag",
+              }),
+            );
+            apply({ type: "return", service: counter.name });
+            break;
+          }
           case "receive":
             for (const id of action.items) expect(reward(hero, required(items.get(id)), 1)).toBe(1);
             break;
@@ -393,6 +443,7 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
         card,
         waits,
         ticks,
+        movement,
         purchases: purchases.length ? purchases : undefined,
         credit: battle,
         trace: seen,

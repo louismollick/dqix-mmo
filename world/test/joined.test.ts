@@ -33,6 +33,7 @@ else {
     "quest-defeat-1": 63,
     "quest-defeat-2": 6,
     "quest-shop-1": 12,
+    "quest-walk-1": 1,
   })) {
     const runs = join(staged, "..", name);
     const inputs: Route[] = JSON.parse(readFileSync(join(runs, "quests.inputs.json"), "utf8"));
@@ -89,11 +90,12 @@ else {
         expect(steps[1]?.label).toBe("accept");
         expect(steps.at(-1)?.label).toBe("cold");
       }
-      for (const [j, { card, trace, effects, ticks, credit, purchases }] of results.entries()) {
+      for (const [j, { card, trace, effects, ticks, credit, purchases, movement }] of results.entries()) {
         const step = required(steps[j]);
         const label = step.label;
         expect(credit).toEqual(step.credit);
         expect(purchases).toEqual(step.purchases);
+        expect(movement).toEqual(step.movement ?? []);
         expect(ticks).toEqual(step.ticks ?? []);
         expect(trace).toEqual(step.trace);
         expect(effects).toEqual(step.effects);
