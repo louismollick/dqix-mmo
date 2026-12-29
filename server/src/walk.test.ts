@@ -38,6 +38,37 @@ function liveField(c: Console) {
 }
 
 test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
+  "a service panel or cursor keeps the native picture until its last visible tick",
+  () => {
+    const c = new Console(loadProgram(DQIX_ROM), {
+      save: readFileSync(join(DQIX_PARTY_SAVES, "t0.sav")),
+      bootTime: 1760000000,
+    });
+    for (let i = 0; i < 2000 && !c.game.party_ready(0); i++) c.frame({ buttons: i % 60 < 4 ? 1 : 0 });
+    for (let i = 0; i < 120; i++) c.frame({ buttons: 0 });
+    const show = () =>
+      shownBy(c, 1, {
+        dialogue: undefined,
+        field: (scene) => fieldFrame({ console: c, frame: 1, skippable: undefined }, {}, scene, [], 0),
+      });
+    const native = shownBy(c, 1);
+    expect(show().field).toBeDefined();
+    // An enabled but empty text plane is common while walking. A single
+    // occupied cell or an independent cursor needs the original surface.
+    c.view.setUint32(0x04000000, 0x11318, true);
+    c.view.setUint16(0x0400000a, 4, true);
+    c.view.setUint16(0x06000000, 1, true);
+    expect(show().drawing).toEqual(native.drawing);
+    expect(show().field).toBeUndefined();
+    c.view.setUint16(0x06000000, 0, true);
+    c.view.setUint16(0x07000000, 32, true);
+    expect(show().field).toBeUndefined();
+    c.view.setUint16(0x07000000, 192, true);
+    expect(show().field).toBeDefined();
+  },
+);
+
+test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
   "replay six movement updates from the picture on town and field routes",
   () => {
     const program = loadProgram(DQIX_ROM);

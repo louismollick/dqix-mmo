@@ -1,6 +1,6 @@
 import { filmStart } from "@dqix/rom/film";
 import { latin1 } from "@dqix/rom/rom";
-import { GLYPH, MESSAGE } from "@dqix/wire/commands";
+import { FADE, GLYPH, MESSAGE, QUAD, TRIANGLE, WINDOW } from "@dqix/wire/commands";
 import type { Dialogue, StorySummary } from "@dqix/wire/facts";
 import type { MovieStart } from "@dqix/wire/movies";
 import type { NativeList, Scene } from "@dqix/wire/picture";
@@ -218,6 +218,47 @@ function nativeLetters(raw: Uint32Array) {
   return false;
 }
 
+// Keep the native picture whenever another layer still has work to do.
+// A world dialogue can share the screen with a tiled service window, a
+// cursor or a banner. Only ignore planes and objects already replaced.
+function nativeOverlay({ view }: Console, drawing: Uint32Array, covers: Cover[], { facts }: FieldFrame) {
+  const control = view.getUint32(0x04000000, true);
+  if ((control & 0x3018f) !== 0x10108 || control & 0xe000) return true;
+  if (control & 0x1000) {
+    for (let at = 0x07000000; at < 0x07000400; at += 8) {
+      const flags = view.getUint16(at, true);
+      // The game parks unused objects immediately below the display.
+      if (flags === 192 || (flags & 0x300) === 0x200) continue;
+      if (!covers.some((c) => c.objects && at >= c.at && at < c.at + c.size)) return true;
+    }
+  }
+  for (let i = 1; i < 4; i++) {
+    if (!(control & (0x100 << i))) continue;
+    const setup = view.getUint16(0x04000008 + i * 2, true);
+    if (facts.tricks && ((i === 1 && setup === 0x1d01) || (i === 2 && setup === 0x1e00))) continue;
+    const map = 0x06000000 + ((control >>> 27) & 7) * 0x10000 + ((setup >>> 8) & 31) * 0x800;
+    if (setup & 0xc000) return true;
+    if (covers.some((c) => map >= c.at && map + 0x800 <= c.at + c.size)) continue;
+    // Enabled text planes often have a cleared map. Tile zero must itself
+    // be transparent before it is safe to leave that plane out.
+    const tiles = 0x06000000 + ((control >>> 24) & 7) * 0x10000 + ((setup >>> 2) & 15) * 0x4000;
+    for (let at = tiles; at < tiles + (setup & 0x80 ? 64 : 32); at += 4)
+      if (view.getUint32(at, true)) return true;
+    // The lower eight rows can already contain the next menu while it is off screen.
+    const size = view.getUint16(0x04000012 + 4 * i, true) ? 0x800 : 24 * 64;
+    for (let at = map; at < map + size; at += 4) if (view.getUint32(at, true)) return true;
+  }
+  for (let i = 0; i < drawing.length; ) {
+    const h = drawing[i] ?? 0;
+    if (h === MESSAGE || h === QUAD || h === TRIANGLE) return true;
+    if (h === WINDOW && facts.notice?.kind !== "floor") return true;
+    if (h === GLYPH && !facts.notice) return true;
+    if (h === FADE && (!facts.walkingEffect || drawing[i + 1] !== 0)) return true;
+    i += 1 + (h >>> 8);
+  }
+  return false;
+}
+
 /** What the encoder compares with what a client has. `frame` counts the game's frames. */
 export function shownBy(
   game: Console,
@@ -314,7 +355,7 @@ export function shownBy(
       (scene.screen === "field" || scene.screen === "dialogue") &&
       view.getUint16(0x04000000, true) & 0x100 &&
       conversation.field(scene);
-    if (hold || world) {
+    if (hold || (world && !nativeOverlay(game, fieldPage?.drawing ?? raw, flat.covers, world))) {
       return {
         frame,
         scene,
