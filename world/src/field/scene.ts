@@ -10,6 +10,7 @@ import { triggerArea } from "./areas.ts";
 import { snap } from "./collision.ts";
 import { isOpen, openDoor, recordDoor } from "./doors.ts";
 import { flightReply, station, touchDown } from "./flight.ts";
+import { personYaw } from "./idle.ts";
 import { keyLevel } from "./loot.ts";
 import { reduce } from "./map.ts";
 import { disembark } from "./ship.ts";
@@ -71,20 +72,33 @@ function context(hero: Hero, data: Places, room: number, entry: number, story: S
   };
 }
 
-function applyScene(hero: Hero, room: Area, trip: Trip, result: ReturnType<typeof act>) {
-  // Talk task startup turns toward the live actor, including conversations
-  // started by a trigger or service. Advancing a page does not start a task.
+function applyScene(
+  hero: Hero,
+  data: Places,
+  room: Area,
+  trip: Trip,
+  story: StoryData,
+  result: ReturnType<typeof act>,
+) {
+  // A new conversation faces the live speaker, even from a trigger or
+  // service. Page advances don't restart the talk task.
   const scene = result.scene;
-  const speaker =
-    scene.type === "dialogue" && result.effects.some((e) => e.type === "message")
-      ? scene.npc
+  const message =
+    scene.type === "dialogue"
+      ? result.effects.find((e) => e.type === "message")
       : scene.type === "service"
-        ? (scene.counter ?? scene.farewell)?.npc
+        ? scene.counter
         : undefined;
-  const point = trip.people.find((p) => p.npc === speaker)?.actor.point;
-  if (point) {
-    const leader = trip.leader;
+  const speaker = message?.npc ?? (scene.type === "service" ? scene.farewell?.npc : undefined);
+  const local = trip.people.find((p) => p.npc === speaker);
+  if (local) {
+    const leader = trip.leader,
+      point = local.actor.point;
     leader.target = leader.yaw = facing(point.x - leader.x, point.z - leader.z);
+    // The message window turns the speaker unless the line opts out.
+    // Keep the patrol target for when field updates resume.
+    if (message && data.speakerTurns(story.talk(message.npc, hero.story.chapter), message.offset))
+      local.actor.yaw = personYaw(local, facing(leader.x - point.x, leader.z - point.z));
     leader.speed = 0;
     leader.moving = false;
     if (hero.quick) hero.setPosition({ ...leader, facing: leader.yaw });
@@ -156,7 +170,9 @@ export function enterScene(
     now,
   );
   data.markVisited(hero, room.id);
-  const trip = arrive(hero, data, room, state, landing, (trip) => applyScene(hero, room, trip, result));
+  const trip = arrive(hero, data, room, state, landing, (trip) =>
+    applyScene(hero, data, room, trip, story, result),
+  );
   return { ...result, trip };
 }
 
@@ -222,7 +238,7 @@ export function walkTrigger(
     { type: "fieldTrigger", kind: event.kind === "enter" ? 2 : event.kind === "leave" ? 5 : 25 },
     now,
   );
-  applyScene(hero, room, trip, result);
+  applyScene(hero, data, room, trip, story, result);
   return result;
 }
 
@@ -309,7 +325,7 @@ export function sceneStep(
       trace.push(...result.trace);
       // Each leaf receives trigger 17, even if the first opened a message.
       const held = trip.scene;
-      applyScene(hero, room, trip, result);
+      applyScene(hero, data, room, trip, story, result);
       if (result.scene.type === "field") trip.scene = held;
       const locked = !!trip.doors.locks?.[i];
       // A lock set on this attempt is consumed even if the script opens a message.
@@ -348,7 +364,7 @@ export function sceneStep(
       const result = act(hero, script, scene, { type: "fieldTrigger", kind: 23 }, now);
       if (result.trace.some(([k]) => k === "match")) {
         trip.pending = null;
-        applyScene(hero, room, trip, result);
+        applyScene(hero, data, room, trip, story, result);
         return { ...result, events: [] };
       }
       if (pending.kind !== "container") throw Error("Missing breakable index");
@@ -371,7 +387,7 @@ export function sceneStep(
     field.selection = pending.id;
     trip.pending = null;
     const result = act(hero, script, scene, { type: "fieldTrigger", kind: 24 }, now);
-    applyScene(hero, room, trip, result);
+    applyScene(hero, data, room, trip, story, result);
     return { ...result, events };
   }
   let action: Action;
@@ -393,7 +409,7 @@ export function sceneStep(
     if (hero.position) leader.yaw = leader.target = hero.position.facing;
     trip.pending = null;
   }
-  applyScene(hero, room, trip, result);
+  applyScene(hero, data, room, trip, story, result);
   return { ...result, events: [] };
 }
 
