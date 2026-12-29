@@ -31,7 +31,7 @@ import {
 import { Reader, Writer } from "./bytes.ts";
 import { MODEL_CONFIG, validateDrawing } from "./commands.ts";
 import type { FieldWindow, Hold } from "./facts.ts";
-import { validDialogue, validFieldWindow, validStory } from "./facts.ts";
+import { validDialogue, validFieldWindow, validSkillPanel, validStory } from "./facts.ts";
 import type { Ghost } from "./ghost.ts";
 import { type Drawing, ModelResources } from "./model/drawing.ts";
 import type { MovieCue, MovieStart } from "./movies.ts";
@@ -640,6 +640,8 @@ export class Decoder {
         (!validDialogue(caption) || caption.prompt || caption.ahead.length || extras.scene.dialogue)
       )
         throw Error("Invalid caption");
+      if (extras.scene.skillPanel !== undefined && !validSkillPanel(extras.scene.skillPanel))
+        throw Error("Invalid skill panel");
       const ready = extras.scene.readyStory;
       if (
         ready !== undefined &&

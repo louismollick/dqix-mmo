@@ -45,7 +45,9 @@ test
         const encoder = new Encoder(program.art);
         const decoder = new Decoder(new ArtReader(rom));
         const memory = new Memory();
-        const main = new FlatChip(memory, memory.main, new Fonts(fonts));
+        const face = new Fonts(fonts);
+        const main = new FlatChip(memory, memory.main, face);
+        const second = new FlatChip(memory, memory.second, face);
         return () => {
           const list = readList(c, "test")?.list;
           const shown = shownBy(
@@ -80,7 +82,21 @@ test
           main.speech = update.fieldWindow ? art.show(update.fieldWindow) : undefined;
           const picture = main.draw();
           main.prepareLetters();
-          return { window: update.fieldWindow, pixels: Bun.hash(picture.front), letters: picture.letters };
+          const panel = update.scene.skillPanel;
+          if (panel) {
+            expect(memory.second.backgrounds.bytes.subarray(0, 0x6000).some(Boolean)).toBeFalse();
+          }
+          second.speech = panel && art.skillPanel(panel);
+          const detail = second.draw();
+          second.prepareLetters();
+          return {
+            window: update.fieldWindow,
+            pixels: Bun.hash(picture.front),
+            letters: picture.letters,
+            panel,
+            second: Bun.hash(detail.front),
+            entries: detail.letters,
+          };
         };
       }
       const draw = display(true),
@@ -90,6 +106,9 @@ test
           original = reference();
         expect(local.pixels === original.pixels).toBeTrue();
         expect(Bun.deepEquals(local.letters, original.letters)).toBeTrue();
+        expect(local.second === original.second).toBeTrue();
+        expect(Bun.deepEquals(local.entries, original.entries)).toBeTrue();
+        if (local.window && "skills" in local.window) expect(local.panel).toBeDefined();
         return local.window;
       };
       const before = check();

@@ -1,5 +1,5 @@
 import { string } from "@dqix/rom/strings";
-import type { FieldWindow, MapList, RecordsMenu, SkillPoints } from "@dqix/wire/facts";
+import type { FieldWindow, MapList, RecordsMenu, SkillPanel, SkillPoints } from "@dqix/wire/facts";
 import type { Cover } from "@dqix/wire/stream";
 import type { Console } from "./console.ts";
 import { readVitals } from "./vitals.ts";
@@ -246,5 +246,48 @@ export function readRecords(c: Console, covers: Cover[]): RecordsMenu | undefine
     [63, 1],
   ] as const)
     covers.push({ at: 0x07000000 + slot * 8, size: count * 8, objects: true });
+  return result;
+}
+
+const lastSkill = new WeakMap<Console, SkillPanel>();
+
+// The second screen is loaded before the allocation list and survives it.
+// While the game loads the next skill it still shows the previous entries.
+export function readSkillPanel(c: Console, covers: Cover[]): SkillPanel | undefined {
+  const { view } = c;
+  const word = (at: number) => view.getUint32(at, true);
+  const half = (at: number) => view.getUint16(at, true);
+  const menu = word(0x021d83ac);
+  if ((half(0x06207dfe) & 1023) !== 767 || c.game.field_root() !== -2 || word(menu + 0x1bb8) !== 30) {
+    lastSkill.delete(c);
+    return;
+  }
+  const panel = menu + 0x1d04;
+  const member = view.getUint8(panel + 0x67);
+  const row = view.getUint8(panel + 0x68);
+  if (member > 3 || row > 4) return;
+  const actor = word(word(0x020f33d8 + 8 + 4 * member) + 0x150);
+  const skill = view.getUint8(0x020ee748 + 5 * view.getUint8(actor + 0x950) + row);
+  if (!skill) return;
+  const last = lastSkill.get(c);
+  const language = word(c.game.gInput.value + 28);
+  const points = view.getUint8(actor + 0x464 + skill);
+  const loading = view.getUint8(panel + 0x69) & 1;
+  const result: SkillPanel = loading && last ? last : { language, member, skill, points };
+  // Icons retire separately from the text during a row change.
+  const icon = view.getInt8(panel + 0x6a);
+  if (!loading && icon >= 0) {
+    for (let i = 0; i < 10; i++)
+      if (half(0x07000500 + 8 * i) < 192) {
+        result.icon = icon;
+        break;
+      }
+  }
+  lastSkill.set(c, result);
+  covers.push(
+    { at: 0x06200000, size: 0x6000 },
+    { at: 0x06207800, size: 0x600 },
+    { at: 0x07000500, size: 80, objects: true },
+  );
   return result;
 }

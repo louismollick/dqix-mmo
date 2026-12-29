@@ -1,11 +1,11 @@
-import type { Rom } from "@dqix/rom/rom";
-import { member, strings } from "@dqix/rom/strings";
-import type { FieldWindow, RecordsMenu } from "@dqix/wire/facts";
+import { type Rom, view } from "@dqix/rom/rom";
+import { labels, member, string, strings } from "@dqix/rom/strings";
+import type { FieldWindow, RecordsMenu, SkillPanel } from "@dqix/wire/facts";
 import type { NativeList, Scene } from "@dqix/wire/picture";
 import { border, letter, smallLetter, Tiles } from "@dqix/wire/tiles";
 import { type GameFont, ROWS } from "./fonts.ts";
 import { Region } from "./memory.ts";
-import { Panel } from "./panel.ts";
+import { Panel, pac } from "./panel.ts";
 import { Canvas, type LocalCanvas } from "./speech-flat.ts";
 
 // This menu has no server pick offer. Only preview movement between visible
@@ -83,6 +83,63 @@ export class FieldWindowArt {
   ) {
     this.panel = new Panel(rom, font);
     this.tiles = new Tiles(rom);
+  }
+  private entries?: LocalCanvas;
+  private entryKey = "";
+  skillPanel(v: SkillPanel) {
+    const key = JSON.stringify(v);
+    if (this.entries && key === this.entryKey) return this.entries;
+    const background = new Region(0x8000);
+    const art = pac(this.rom.file("data/ani/bg_skn.pac"))[0];
+    if (!art) throw Error("Missing skill panel");
+    background.bytes.set(art.subarray(16));
+    for (let i = 0; i < 768; i++) background.halves[0x3c00 + i] = i | (v.member << 12);
+    const canvas = new Canvas(this.tiles, background, (x, y) => y * 128 + x * 4);
+    const print = (s: string, x: number, y: number, colour: number) =>
+      this.panel.layout(s, (glyph, left) => {
+        const shape = this.font.glyphs[glyph];
+        if (shape) canvas.brush(x + left - shape.left, y, letter(0, glyph, colour), shape.width, ROWS);
+      });
+    const caption = labels(
+      member(this.rom, "data/bin/str_sklc.gp2", [3, 2, 0, 4, 1], v.language),
+      24,
+    )(v.skill);
+    print(caption, (257 - this.panel.width(caption)) >> 1, 12, 15);
+
+    const bytes = member(this.rom, "data/prm/sklname.gp2", [1, 0, 3, 2, 4], v.language);
+    const data = view(bytes);
+    const pool = data.getUint32(4, true);
+    const rows = [];
+    // The skill-name script stores a name, icon flag, skill and cost per entry.
+    for (let at = 32; at + 32 <= pool; at += 32) {
+      if (data.getUint32(at + 20, true) !== v.skill) continue;
+      const name = string(bytes, pool + data.getUint32(at + 12, true))
+        .replace(/\[[a-z]+\]/g, "")
+        .replace(/<Cap>(<.\w>|.)/g, (_, s: string) => s.toUpperCase());
+      if (!data.getUint32(at + 24, true)) continue;
+      rows.push({ name, icon: data.getUint32(at + 28, true), cost: data.getUint32(at + 24, true) });
+    }
+    const sprites: LocalCanvas["sprites"] = [];
+    rows
+      .sort((a, b) => a.cost - b.cost)
+      .slice(0, 10)
+      .forEach(({ name, icon, cost }, i) => {
+        const y = 30 + 15 * i;
+        const ink = v.points >= cost ? 15 : 3;
+        print(String(cost), 35 - this.panel.width(String(cost)), y, ink);
+        print(name, 46, y, ink);
+        if (icon && v.icon !== undefined)
+          sprites.push({
+            list: Uint16Array.of(
+              y - 2,
+              0x4000 + 45 + this.panel.width(name),
+              (ink === 15 ? 0x1000 : 0x2000) + v.icon * 4,
+            ),
+          });
+      });
+    this.entryKey = key;
+    this.entries = { background, sprites, layer: 0 };
+    return this.entries;
   }
   private messages(language: number) {
     if (!this.read || this.language !== language) {

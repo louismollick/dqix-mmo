@@ -20,6 +20,13 @@ type WindowSelection = {
   input?: { revision: string; cursor: number };
 };
 export type Volume = WindowSelection & { music: number; effects: number };
+export type SkillPanel = {
+  language: number;
+  member: number;
+  skill: number;
+  points: number;
+  icon?: number;
+};
 export type SkillPoints = WindowSelection & {
   members: { name: string; hp: number; hpMax: number; points: number }[];
   selected: number;
@@ -519,6 +526,25 @@ export function validFieldWindow(v: FieldWindow) {
         within(v.input.cursor, 0, last) &&
         typeof v.input.revision === "string" &&
         v.input.revision.length <= 128))
+  );
+}
+
+export function validSkillPanel(v: SkillPanel) {
+  return (
+    !!v &&
+    int(v.language) &&
+    v.language >= 1 &&
+    v.language <= 5 &&
+    int(v.member) &&
+    v.member >= 0 &&
+    v.member <= 3 &&
+    int(v.skill) &&
+    v.skill > 0 &&
+    v.skill <= 63 &&
+    int(v.points) &&
+    v.points >= 0 &&
+    v.points <= 255 &&
+    (v.icon === undefined || (int(v.icon) && v.icon >= 0 && v.icon < 64))
   );
 }
 
