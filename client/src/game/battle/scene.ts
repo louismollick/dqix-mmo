@@ -395,20 +395,6 @@ export class BattleScene {
         ),
       }));
     const markers: Piece[] = [];
-    if (attack && source) {
-      const angle = attack.facing(source);
-      for (const { x, z, alpha } of attack.trail) {
-        pieces.push({
-          drawing: draw(
-            this.#assets.trail(alpha, source.slot >= 192),
-            cameraWords,
-            { x, z, y: 0x400, angle, animation: "", age: 0, scale: 0x10a / 4096 },
-            light,
-            "trail",
-          ),
-        });
-      }
-    }
     const body = subject && this.#assets.actor(subject.rig).body;
     const effectScale = body && "parts" in body ? body : 0x10a / 4096;
     const effect = (
@@ -434,10 +420,11 @@ export class BattleScene {
         ),
       });
     };
-    // A monster's slash blends behind the party. Moving this layer in
-    // front of a struck character changes the overlap with its shadow.
-    const attackerFirst = attack && source && source.slot >= 192;
-    const subjects = attackerFirst ? [source, ...actors.filter((a) => a !== source)] : actors;
+    // Direction markers blend over earlier shadows. A monster slash
+    // goes behind the party, while a party slash goes over its own shadow.
+    const subjects = attack
+      ? [...actors.filter((a) => a.slot >= 192), ...actors.filter((a) => a.slot < 192)]
+      : actors;
     for (const actor of subjects) {
       if (solo && actor !== subject) continue;
       const enemy = actor.slot >= 192;
@@ -445,6 +432,20 @@ export class BattleScene {
       const kit = this.#assets.actor(actor.rig);
       const acting = !lineup && running && action?.actors.includes(actor.id);
       const x = formationNow?.places.get(actor.id);
+      if (attack && source === actor) {
+        const angle = attack.facing(actor);
+        for (const { x, z, alpha } of attack.trail) {
+          pieces.push({
+            drawing: draw(
+              this.#assets.trail(alpha, enemy),
+              cameraWords,
+              { x, z, y: 0x400, angle, animation: "", age: 0, scale: 0x10a / 4096 },
+              light,
+              "trail",
+            ),
+          });
+        }
+      }
       const placed = attack?.positions.get(actor.id);
       const point =
         (placed ? { x: placed.x / 4096, z: placed.z / 4096 } : undefined) ??
@@ -553,7 +554,7 @@ export class BattleScene {
         attack && state.idle
           ? actor === source && attack.age >= 0
             ? strikePose(kit, attack.animation, attack.age, step)
-            : actor === target && impact && tick > impact.tick
+            : actor === target && impact && impact.flags & 2 && tick > impact.tick
               ? strikePose(kit, dead ? "death" : "damage", Math.floor((tick - impact.tick - 1) / 2), step)
               : (recovery ??
                 (enemy ? enemyIdle(state.idle, tick, actor.id, kit.clips, !!actor.appear) : stand()))
@@ -604,7 +605,7 @@ export class BattleScene {
           ? screenPoint(cameraWords, fixed(point.x), 0xcc + (monster?.height ?? 0x1800), fixed(point.z))
           : undefined;
       pieces.push({ actor, drawing, ...(head && { head }) });
-      if (actor === source && attack?.effect && placed)
+      if (enemy && actor === source && attack?.effect && placed)
         effect(attack.effect, attack.age, placed, attack.facing(actor), attack.range);
       const status = actor.last?.status ?? 0;
       const confused = lineup && enemy && !dead && (status & 0x39) === 0x20;
@@ -639,6 +640,10 @@ export class BattleScene {
           ),
         });
       }
+    }
+    if (source && source.slot < 4 && attack?.effect) {
+      const point = attack.positions.get(source.id);
+      if (point) effect(attack.effect, attack.age, point, attack.facing(source), attack.range);
     }
     pieces.push(...markers);
     if (cast && anchor) for (const fx of cast.effects) effect(fx.key, fx.age, anchor, anchor.angle, fx.range);
