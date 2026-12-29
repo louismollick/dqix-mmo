@@ -222,7 +222,7 @@ export class BattleView {
       }
     }
     this.#world.draw(this.#empty, { scale, side }, models);
-    this.#picture.fade = openingFade(state, tick);
+    this.#picture.fade = this.#scene.flash || openingFade(state, tick);
     const { texture } = this.#composer.compose(this.#picture, this.#world.texture, {
       scale,
       side,

@@ -91,6 +91,13 @@ export function effectTime(kit: Kit, updates: number, step: number, range?: stri
   if (time < (clip.end === undefined ? end(clip) : clip.end * 4096)) return time;
 }
 
+export function clipDuration(kit: Kit, animation: string, step: number) {
+  const clip = kit.clips.get(animation);
+  if (!clip) return;
+  const rate = advance(clip, step);
+  if (rate > 0) return Math.ceil(end(clip) / rate);
+}
+
 export function strikePose(
   kit: Kit,
   animation: string,

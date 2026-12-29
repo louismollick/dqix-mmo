@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { BattleEvent, BattleHit, Combatant } from "@dqix/wire/battle-events";
-import { actorShot, instructions, shotDelay, timeline } from "./bact.ts";
+import { actorShot, instructions, partyCast, shotDelay, timeline } from "./bact.ts";
 import { enemyIdle, partyEntrance } from "./opening.ts";
 import { animationTime, BattlePlayer, brightness, openingFade } from "./player.ts";
 import { battleViewport, pick } from "./targets.ts";
@@ -146,6 +146,30 @@ test("a single actor's camera stops after the result and the full wait", () => {
   expect(actorShot(script, 33, 12)?.updates).toBe(6);
   expect(actorShot(script, 50, 12)?.updates).toBe(4);
   expect(actorShot(script.slice(2), 33, 1)).toBeUndefined();
+});
+
+test("a party cast cuts on clip completion and waits for the result to start the second effect", () => {
+  const code = [
+    { op: 20, args: [9, "burst"] },
+    { op: 12, args: [5] },
+    { op: 3, args: [7, "throw"] },
+    { op: 26, args: [7] },
+    { op: 12, args: [6] },
+    { op: 44, args: [16, 100] },
+    { op: 61, args: [] },
+    { op: 66, args: [9] },
+    { op: 8, args: [50] },
+    { op: 44, args: [0, 100] },
+  ];
+  const sample = (updates: number, resultAge?: number, refresh = false) =>
+    partyCast(code, () => 4, 50, updates, resultAge, refresh);
+  expect(sample(5)).toMatchObject({ motion: "throw", updates: 5, onTarget: false });
+  expect(sample(6)).toMatchObject({ onTarget: true, updates: 1, fade: 0, hidden: false });
+  expect(sample(6, undefined, true)?.fade).toBe(8);
+  expect(sample(7)).toMatchObject({ fade: 8, hidden: true });
+  expect(sample(11)).toMatchObject({ effects: [], fade: 16 });
+  expect(sample(11, 0)).toMatchObject({ effects: [{ key: "burst", age: 0 }], fade: 16 });
+  expect(sample(12, 1, true)).toMatchObject({ effects: [{ key: "burst", age: 1 }], fade: 8, hidden: false });
 });
 
 test("only the first action after commands retains the lineup while its script loads", () => {

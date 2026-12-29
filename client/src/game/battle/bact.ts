@@ -109,6 +109,83 @@ export function actorShot(program: Instruction[], step: number, updates: number)
   if (visible && alone && view && motion) return { ...view, motion, updates };
 }
 
+// Some party actions cut from the user to a single ally. Clip completion
+// drives the cut. Effects after the result start on its observed tick, even
+// when the game is already fading to white.
+export function partyCast(
+  program: Instruction[],
+  duration: (motion: string) => number | undefined,
+  step: number,
+  updates: number,
+  resultAge: number | undefined,
+  refresh: boolean,
+) {
+  const subject = program.findIndex((c) => c.op === 12 && c.args[0] === 5);
+  const target = program.findIndex((c) => c.op === 12 && c.args[0] === 6);
+  if (subject < 0 || target <= subject) return;
+  const opening = program.slice(subject, target);
+  const motion = opening.find((c) => c.op === 3 && c.args[0] === 7)?.args[1];
+  if (
+    typeof motion !== "string" ||
+    !opening.some((c) => c.op === 26 && c.args[0] === 7 && c.args.length === 1)
+  )
+    return;
+  const length = duration(motion);
+  if (length === undefined) return;
+  const elapsed = updates - length - 2;
+  const onTarget = elapsed >= 0;
+  const shot = program[onTarget ? target : subject];
+  if (!shot) return;
+  const effects: { key: string; age: number; range?: string }[] = [];
+  let fade = 0,
+    hidden = false;
+  if (onTarget) {
+    let at = 0;
+    const files = new Map<number, string>();
+    for (const {
+      op,
+      args: [a, b],
+    } of program)
+      if (op === 20 && typeof a === "number" && typeof b === "string") files.set(a, b);
+    for (const {
+      op,
+      args: [a, b, range],
+    } of program.slice(target + 1)) {
+      if (op === 61) {
+        if (resultAge === undefined || resultAge < 0) break;
+        at = elapsed - resultAge;
+      }
+      if (at > elapsed || op === 11 || op === 12) break;
+      if (op === 8) at += Math.ceil(Number(a) / step);
+      if (op === 21 || op === 66) {
+        const key = files.get(Number(a));
+        if (key) effects.push({ key, age: elapsed - at, ...(typeof range === "string" && { range }) });
+      }
+      if (op === 44) {
+        const from = fade;
+        const sample = (age: number) =>
+          Math.trunc(from + (Number(a) - from) * Math.min(1, (age * step) / Number(b)));
+        // Master brightness changes on the second refresh. Geometry for
+        // a fully white screen has already been skipped on the first.
+        fade = sample(elapsed - at + Number(refresh));
+        hidden = sample(elapsed - at + 1) === 16;
+      }
+    }
+  }
+  return {
+    motion: onTarget ? "stand" : motion,
+    hideWeapon:
+      !onTarget && program.slice(0, subject).some((c) => c.op === 22 && c.args[0] === 34 && c.args[1] === 0),
+    onTarget,
+    effects,
+    fade,
+    hidden,
+    updates: onTarget ? elapsed + 1 : updates,
+    drop: Number(shot.args[3] ?? 0),
+    scale: Number(shot.args[4] ?? 1.8),
+  };
+}
+
 /** A visual timeline only. A wait on a result is resolved by the observed
  * impact tick, never by applying an action locally. */
 export function timeline(program: Instruction[], impact: number | undefined) {

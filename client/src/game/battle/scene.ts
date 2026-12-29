@@ -4,7 +4,7 @@ import { MODEL } from "@dqix/wire/model";
 import type { ModelDraw } from "@dqix/wire/model/drawing";
 import type { DisplayGhost } from "@dqix/wire/stream";
 import { BattleAssets, type Kit, untextured } from "./assets.ts";
-import { actorShot, shotDelay, timeline } from "./bact.ts";
+import { actorShot, partyCast, shotDelay, timeline } from "./bact.ts";
 import {
   dimensions,
   formation,
@@ -17,7 +17,7 @@ import {
 import { enemyIdle, Opening, partyEntrance, shadowPoint } from "./opening.ts";
 import { animationTime, type BattlePlayback, brightness, type Fighter } from "./player.ts";
 import { dim, type Lighting, screenPoint, sky, visibleModel } from "./stage.ts";
-import { effectTime, strike, strikePose } from "./strike.ts";
+import { clipDuration, effectTime, strike, strikePose } from "./strike.ts";
 import { trackingCamera } from "./tracking.ts";
 
 type Point = { x: number; z: number };
@@ -29,6 +29,7 @@ type Pose = Point & {
   age: number;
   time?: number;
   flash?: boolean;
+  hideWeapon?: boolean;
 };
 export type Piece = {
   drawing: DisplayGhost;
@@ -202,7 +203,7 @@ function draw(
       for (const part of [parts.face, parts.hair, parts.helmet]) if (part) submit(part, false, 1);
     }
     if (attach("arm1L") && parts.shield) submit(parts.shield, false, 1);
-    if (parts.weapon && attach("arm1R")) {
+    if (!pose.hideWeapon && parts.weapon && attach("arm1R")) {
       words.push(0x31c, -0x2666, -0x666, 0, 0x31b, xScale, yScale, xScale);
       submit(parts.weapon, false, 1);
     }
@@ -230,6 +231,7 @@ export class BattleScene {
   get lighting() {
     return this.#stage?.light;
   }
+  flash = 0;
   #map = "";
   constructor(rom: Rom) {
     this.#assets = new BattleAssets(rom);
@@ -240,6 +242,7 @@ export class BattleScene {
   }
 
   frame(state: BattlePlayback, tick: number): Piece[] {
+    this.flash = 0;
     const map = state.map + state.period;
     if (!this.#stage || this.#map !== map) {
       this.#stage = this.#assets.stage(state.map, state.period);
@@ -273,18 +276,30 @@ export class BattleScene {
         ? state.lineup
         : undefined;
     const step = state.clock?.step ?? 0;
-    const solo =
+    const framed =
       state.staging &&
       source &&
       source.slot < 4 &&
       !holding &&
       !victory &&
       step > 0 &&
-      action?.actors.length === 1
-        ? actorShot(program, step, updates)
+      action?.actors.length === 1;
+    const cast =
+      framed && target && target.slot < 4 && motion && source
+        ? partyCast(
+            program,
+            (name) => clipDuration(this.#assets.actor(source.rig), name, step),
+            step,
+            updates,
+            impact ? Math.floor((since - 1) / 2) : undefined,
+            age % 2 === 0,
+          )
         : undefined;
+    this.flash = cast?.fade ?? 0;
+    const solo = cast ?? (framed ? actorShot(program, step, updates) : undefined);
+    const subject = cast?.onTarget ? target : source;
     const party = solo ? actors.filter((a) => a.slot < 4) : [];
-    const anchor = solo && source ? this.#party(party.length, party.indexOf(source)) : undefined;
+    const anchor = solo && subject ? this.#party(party.length, party.indexOf(subject)) : undefined;
     const attack =
       !holding &&
       !victory &&
@@ -367,6 +382,7 @@ export class BattleScene {
       );
     const scale = brightness(state, tick);
     const light = dim(this.#stage.light, scale);
+    if (cast?.hidden) return light.sky ? [{ drawing: sky(light, cameraWords, scale) }] : [];
     const pieces: Piece[] = this.#stage.pieces
       .filter((kit) => visibleModel(kit.body.model, cameraWords))
       .map((kit) => ({
@@ -393,7 +409,7 @@ export class BattleScene {
         });
       }
     }
-    const body = source && this.#assets.actor(source.rig).body;
+    const body = subject && this.#assets.actor(subject.rig).body;
     const effectScale = body && "parts" in body ? body : 0x10a / 4096;
     const effect = (
       key: string | number,
@@ -423,7 +439,7 @@ export class BattleScene {
     const attackerFirst = attack && source && source.slot >= 192;
     const subjects = attackerFirst ? [source, ...actors.filter((a) => a !== source)] : actors;
     for (const actor of subjects) {
-      if (solo && actor !== source) continue;
+      if (solo && actor !== subject) continue;
       const enemy = actor.slot >= 192;
       if ((lineup && !enemy) || (intro && enemy)) continue;
       const kit = this.#assets.actor(actor.rig);
@@ -448,13 +464,13 @@ export class BattleScene {
       const reaction = actor.last ? tick - actor.last.tick : Infinity;
       const dead = actor.hp === 0;
       const scale = "parts" in kit.body ? kit.body : 0x10a / 4096;
-      if (intro && dead) {
+      if ((intro || cast?.onTarget) && dead) {
         pieces.push({
           actor,
           drawing: draw(
             this.#assets.coffin(),
             cameraWords,
-            { ...point, y: 0xcc, angle: 0, animation: "", age: 0, scale },
+            { ...point, y: 0xcc, angle: anchor?.angle ?? 0, animation: "", age: 0, scale },
             light,
             "actor",
           ),
@@ -497,19 +513,32 @@ export class BattleScene {
               ? 0
               : Math.PI;
       const clip = solo && kit.clips.get(solo.motion);
+      const lineupTick = state.staging?.tick ?? state.idle?.lineup;
+      const stand = () =>
+        lineupTick === undefined
+          ? undefined
+          : strikePose(
+              kit,
+              "stand",
+              Math.max(0, Math.ceil((tick - lineupTick) / 2) - Math.ceil(200 / step) - 1),
+              step,
+              true,
+            );
       const pose =
-        clip && anchor && solo
-          ? {
-              angle: anchor.angle,
-              animation: solo.motion,
-              y: anchor.y,
-              time: Math.min(
-                (view(clip.bytes).getUint16(4, true) - 1) * 4096,
-                (updates - 1) *
-                  Math.round((Math.trunc(clip.speed * 4096) * Math.trunc((step * 4096) / 17)) / 4096),
-              ),
-            }
-          : undefined;
+        cast?.onTarget && anchor
+          ? { angle: anchor.angle, y: anchor.y, ...stand() }
+          : clip && anchor && solo
+            ? {
+                angle: anchor.angle,
+                animation: solo.motion,
+                y: anchor.y,
+                time: Math.min(
+                  (view(clip.bytes).getUint16(4, true) - 1) * 4096,
+                  (updates - 1) *
+                    Math.round((Math.trunc(clip.speed * 4096) * Math.trunc((step * 4096) / 17)) / 4096),
+                ),
+              }
+            : undefined;
       const prior = state.previous;
       let recovery: ReturnType<typeof strikePose>;
       if (attack && prior?.motion && prior.action?.actors.includes(actor.id)) {
@@ -521,21 +550,13 @@ export class BattleScene {
         }
       }
       const current: ReturnType<typeof strikePose> =
-        attack && state.idle?.lineup !== undefined
+        attack && state.idle
           ? actor === source && attack.age >= 0
             ? strikePose(kit, attack.animation, attack.age, step)
             : actor === target && impact && tick > impact.tick
               ? strikePose(kit, dead ? "death" : "damage", Math.floor((tick - impact.tick - 1) / 2), step)
               : (recovery ??
-                (enemy
-                  ? enemyIdle(state.idle, tick, actor.id, kit.clips, !!actor.appear)
-                  : strikePose(
-                      kit,
-                      "stand",
-                      Math.max(0, Math.ceil((tick - state.idle.lineup) / 2) - Math.ceil(200 / step) - 1),
-                      step,
-                      true,
-                    )))
+                (enemy ? enemyIdle(state.idle, tick, actor.id, kit.clips, !!actor.appear) : stand()))
           : undefined;
       const drawing = draw(
         kit,
@@ -546,6 +567,7 @@ export class BattleScene {
           angle: attack?.facing(actor) ?? angle,
           animation,
           age: elapsed,
+          hideWeapon: actor === source && !!cast?.hideWeapon,
           flash: !!(
             attack &&
             actor === target &&
@@ -619,6 +641,7 @@ export class BattleScene {
       }
     }
     pieces.push(...markers);
+    if (cast && anchor) for (const fx of cast.effects) effect(fx.key, fx.age, anchor, anchor.angle, fx.range);
     if (attack && source && target) {
       if (impact?.amount)
         effect(34, Math.floor((tick - impact.tick - 1) / 2), attack.contact, attack.facing(target));
