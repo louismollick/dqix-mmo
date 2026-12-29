@@ -75,6 +75,24 @@ test.skipIf(!save || !process.env.DQIX_ROM || !process.env.DQIX_STORY_TRIAL)(
       story.rows = [{ row: 1, min: 0, max: 999999, map: h.map, kind, ...commands(raw) }];
     }
     const op = (code: number, value = 0) => (code << 16) | value;
+    // Restoring a Trip must not change the network or size predicates.
+    for (const party of ["host", "guest"] as const) {
+      const room = area(data, h.map);
+      const trip = arrive(h, data, room, state());
+      for (const t of [trip, restore(trip)]) {
+        const input = Hero.read(h.seal());
+        for (const mode of [0, 1, 2, 3]) {
+          const bit = 0x775;
+          input.flags.set(bit, false);
+          install(2, [op(23, mode), op(15, 4), op(100, bit)]);
+          walkTrigger(input, data, room, t, { ...story, field: { party, partySize: 4 } }, now, {
+            kind: "enter",
+            area: 11,
+          });
+          expect(input.flags.has(bit)).toBe(mode === 1 || mode === (party === "host" ? 2 : 3));
+        }
+      }
+    }
     set(g.GetZone3D_02012fe4() + 0x6c + 0x44, door);
     const base = h.map;
     let checks = 0,

@@ -66,8 +66,8 @@ function context(hero: Hero, data: Places, room: number, entry: number, story: S
       timeOfDay: phases[period(hero, data.cycle)],
       zoneEntry: entry,
       zoneType: data.list.types.get(room) ?? 0,
-      party: "solo" as const,
-      partySize: hero.order.length,
+      party: story.field?.party ?? ("solo" as const),
+      partySize: story.field?.partySize ?? hero.order.length,
     },
   };
 }
