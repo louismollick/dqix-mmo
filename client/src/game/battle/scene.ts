@@ -789,6 +789,15 @@ export class BattleScene {
         fixed(point.z),
       );
       if (alpha) pieces.push({ actor, drawing, ...(head && { head }) });
+      if (alpha && actor === target && attack?.projectile?.impact && impact)
+        effect(
+          attack.projectile.impact,
+          Math.floor((tick - impact.tick - 1) / 2) - 1,
+          attack.projectile.burst,
+          attack.facing(actor),
+          undefined,
+          0x10a / 4096,
+        );
       if (spell?.effect?.first) {
         const fx = spell.effect;
         const range = Array.from(this.#assets.effect(fx.key)?.clips ?? []).find(
@@ -850,6 +859,18 @@ export class BattleScene {
         });
       }
     }
+    if (source && target && attack?.projectile) {
+      const { flight, bolt, shot } = attack.projectile;
+      const from = attack.positions.get(source.id);
+      if (flight < 0 && from && attack.age >= 0) {
+        const key = "effect/eb0020.chr";
+        const range = Array.from(this.#assets.effect(key)?.clips ?? []).find(
+          ([, clip]) => clip.start === 1,
+        )?.[0];
+        effect(key, attack.age, from, attack.facing(source), range);
+      }
+      if (shot && bolt) effect(shot, flight, bolt, attack.facing(source));
+    }
     if (source && source.slot < 4 && attack?.effect) {
       const point = attack.positions.get(source.id);
       if (point) effect(attack.effect, attack.age, point, attack.facing(source), attack.range);
@@ -888,7 +909,7 @@ export class BattleScene {
       }
     }
     // The impact passes behind status markers above short targets.
-    if (attack && target && impact?.amount)
+    if (attack && !attack.projectile && target && impact?.amount)
       effect(34, Math.floor((tick - impact.tick - 1) / 2), attack.contact, attack.facing(target));
     pieces.push(...markers, ...bursts);
     if (spell?.effect && !spell.effect.first)

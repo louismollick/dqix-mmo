@@ -305,6 +305,12 @@ export class BattleAssets {
         if (id !== undefined) files.push(...unfold(this.rom.file(id)).flatMap((open) => open()));
       }
       const motions = clips(files);
+      // Some weapon classes share the male cast even with the female stance.
+      if (gender && !motions.has("magic")) {
+        const shared = this.#party(`m${prefix}bm.chr`);
+        const cast = shared && clips(unfold(shared).flatMap((open) => open())).get("magic");
+        if (cast) motions.set("magic", cast);
+      }
       const stand = motions.get("stand");
       if (!stand) throw Error("Missing party stance");
       kit = {

@@ -45,7 +45,7 @@ export type BattlePlayback = {
   orders?: Fact<"orders"> & { previous: Fact<"orders">["choices"] };
   previous?: Pick<BattlePlayback, "action" | "staging" | "motion" | "impact" | "fade">;
   action?: Fact<"act">;
-  motion?: Fact<"motion"> & { shot?: Shot; afterStrike?: boolean };
+  motion?: Fact<"motion"> & { shot?: Shot; afterStrike?: boolean; cast?: number };
   line?: Line;
   heldLine?: { tick: number; line: Line };
   pendingChain?: number;
@@ -206,6 +206,8 @@ export class BattlePlayer {
         break;
       }
       case "lighting":
+        // The magic fade begins on the update that starts the cast clip.
+        if (s.motion?.shot && fact.level === 0x4cc) s.motion.cast = tick;
         s.fade = {
           // The old fade has already run for this update. Its last sample
           // reaches the screen one tick later, before the new timer advances.
@@ -294,10 +296,18 @@ export class BattlePlayer {
         delete s.impact;
         s.seed = advance(s.seed);
         break;
-      case "motion":
+      case "motion": {
         if (fact.entry === 3 && s.action)
           for (const id of s.action.actors) find(id).stance = { tick, guard: true };
-        if (fact.entry === 1 && fact.cells?.length) {
+        const [actor] = s.action?.actors ?? [];
+        const [target] = s.action?.targets ?? [];
+        const aimed =
+          actor !== undefined &&
+          target !== undefined &&
+          s.action?.targets.length === 1 &&
+          find(actor).slot < 4 &&
+          find(target).slot >= 192;
+        if ((fact.entry === 1 || aimed) && fact.cells?.length) {
           const choice = this.choose(s.seed, 100, "view");
           s.seed = advance(s.seed);
           // A short walk after a party close-up keeps that camera's yaw.
@@ -313,6 +323,7 @@ export class BattlePlayer {
           };
         } else s.motion = s.previous?.motion?.shot ? { ...fact, afterStrike: true } : fact;
         break;
+      }
       case "hit": {
         const actor = find(fact.target);
         const { hp, mp, maxHp, maxMp } = fact;

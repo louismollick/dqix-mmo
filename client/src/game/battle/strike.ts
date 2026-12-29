@@ -55,7 +55,23 @@ function swing(program: Instruction[], gap: number, doubleStrike = false) {
     }
     if (op === 26 || op === 61) break;
   }
-  return { animation, approach, effect, range, delay };
+  const shoot = program.find((c) => c.op === 25);
+  const wait = program.find((c) => c.op === 26 && c.args[0] === 7);
+  const result = program.find((c) => c.op === 66);
+  const offset = program.find((c) => c.op === 118 && c.args[0] === 1);
+  const projectile =
+    shoot && wait && result && program.some((c) => c.op === 58)
+      ? {
+          speed: Math.trunc(Number(shoot.args[1]) * 4096),
+          progress: Math.trunc(Number(wait.args[1] ?? 1) * 4096),
+          shot: effects.get(100 + Number(shoot.args[0])),
+          impact: effects.get(Number(result.args[0])),
+          // Position commands use whole effect units (0.16 world units each).
+          offset: Math.trunc(Number(offset?.args[1] ?? 0) * 0x28f),
+          threshold: Math.trunc(Number(offset?.args[2] ?? 0)),
+        }
+      : undefined;
+  return { animation, approach, effect, range, delay, projectile };
 }
 
 // The same endpoint becomes the actor's position for subsequent actions.
@@ -181,7 +197,7 @@ export function strike(
   target: Fighter,
   kit: Kit,
   program: Instruction[],
-  sizes: Map<number, { height: number; width: number }>,
+  sizes: Map<number, { height: number; width: number; shadow: number }>,
   camera: ReturnType<typeof trackingCamera>,
   walk: ReturnType<typeof battleWalk>,
 ) {
@@ -213,7 +229,11 @@ export function strike(
     source.doubleStrike,
   );
   const wait = path?.length ? path.length + 1 : 6;
-  const delay = wait + script.delay - 6;
+  const delay = script.projectile
+    ? motion.cast === undefined
+      ? Infinity
+      : (motion.cast - motion.tick) / 2
+    : wait + script.delay - 6;
   if (!script.animation) return;
   const clip = kit.clips.get(script.animation);
   if (!clip) return;
@@ -242,6 +262,17 @@ export function strike(
     : 0;
   const held = released ? Math.min(Math.ceil((tick - fade.tick) / 2), Math.ceil(200 / step) + 1) : 0;
   const age = updates - delay - (paused || held);
+  const projectile = script.projectile;
+  const flight = projectile
+    ? age - Math.ceil(mul(end(clip), projectile.progress) / advance(clip, step)) - 1
+    : 0;
+  const bolt =
+    projectile && flight >= 0 && (!impact || tick <= impact.tick)
+      ? add(
+          { ...actor, y: actor.y + (actorSize.height >> 1) },
+          scale(scale(aim, projectile.speed), (flight + 1) * 8192),
+        )
+      : undefined;
   const cameraUpdates = release ? Math.min(updates, (release.tick - motion.tick) >> 1) : updates;
   const move = script.approach;
   // Only the configured part of a clip times the approach. The joint
@@ -300,6 +331,13 @@ export function strike(
     signs = motion.shot.shake >>> (age * 2);
   }
   const normal = normalize(point.x - enemy.x, 0, point.z - enemy.z);
+  // The result attaches one update later. Its distance along the
+  // target-to-caster axis uses the monster's shadow scale.
+  const sizeScale = sizes.get(target.monster)?.shadow;
+  const burst =
+    projectile && sizeScale !== undefined
+      ? add(enemy, scale(normal, mul(projectile.offset, Math.max(0, sizeScale - projectile.threshold))))
+      : enemy;
   const contact = add(enemy, scale(normal, enemySize.width >> 1));
   contact.y += target.slot < 4 ? mul(enemySize.height, 0x999) : (actorSize.height + enemySize.height) >> 2;
   const heading = (fighter: Fighter) =>
@@ -312,6 +350,7 @@ export function strike(
         : (fighter.heading ?? (fighter.slot < 4 ? 0x3244 : 0));
   return {
     contact,
+    projectile: projectile && { ...projectile, flight, bolt, burst },
     trail: trail(actor, enemy, aim, actorSize.width, updates - wait),
     camera: follow.matrix(amplitude, signs),
     positions,

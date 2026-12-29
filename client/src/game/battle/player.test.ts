@@ -528,3 +528,27 @@ test("returning from a lunge retains the reserved position through a second acto
     strike: { origin, cell: 21, monster: 0, entry: 1 },
   });
 });
+
+test("a single-target cast starts on its magic fade and keeps the camera while waiting for impact", () => {
+  const player = new BattlePlayer();
+  player.accept({ ...start, tick: 0, seq: 0 });
+  player.accept({ ...action, actors: [0], targets: [192], action: 9, tick: 4, seq: 1 });
+  player.accept({
+    kind: "motion",
+    entry: 9,
+    cells: [
+      { id: 0, cell: 21 },
+      { id: 192, cell: 5 },
+    ],
+    tick: 6,
+    seq: 2,
+  });
+  player.accept({ kind: "lighting", level: 0x999, duration: 300, tick: 28, seq: 3 });
+  expect(player.state?.motion?.cast).toBeUndefined();
+  player.accept({ kind: "lighting", level: 0x4cc, duration: 1000, tick: 28, seq: 4 });
+  const resumed = new BattlePlayer(JSON.parse(JSON.stringify(player.state)));
+  resumed.accept({ ...hit, target: 192, tick: 98, seq: 5 });
+  expect(resumed.state?.motion?.cast).toBe(28);
+  expect(resumed.state?.motion?.shot).toBeDefined();
+  expect(resumed.state?.motion?.shot).toEqual(player.state?.motion?.shot);
+});
