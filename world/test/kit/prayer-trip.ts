@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { BUTTONS } from "../../../server/src/console.ts";
 import { required } from "../../src/records.ts";
-import { church, churchFee, churchOffer, confirmPrayer, finishPrayer } from "../../src/services.ts";
 import { levelEntry, readHeroRules } from "../../src/stats.ts";
 import { counter } from "../counter.ts";
+import { checkPrayer } from "../prayer.ts";
 import { party } from "./reference.ts";
 
-const { p, visit } = counter(
+const { p, visit, story } = counter(
   4201,
   3,
   "X02Q0",
@@ -15,6 +15,7 @@ const { p, visit } = counter(
 const rules = readHeroRules(p.rom);
 let ticks = 0;
 for (const choice of [
+  "exact",
   "divination",
   "purify",
   "uncurse",
@@ -24,7 +25,7 @@ for (const choice of [
   "decline",
   "cancel",
 ] as const) {
-  const { c, run, check } = visit((h) => {
+  const { c, run, snapshot } = visit((h) => {
     const m = h.party(0);
     if (choice === "divination") {
       m.levels[m.vocation] = 37;
@@ -42,14 +43,16 @@ for (const choice of [
       m.equipment[item.gear.slot] = item.id;
       m.status.set(2);
     } else if (choice !== "healthy") m.status.set(1);
-    h.gold = choice === "poor" ? 1 : 98765;
+    h.gold = choice === "poor" ? 1 : choice === "exact" ? 5 : 98765;
   });
   const service = choice === "divination" ? 1 : choice === "resurrect" ? 2 : choice === "uncurse" ? 4 : 3;
   const { memory: m, view: v } = c;
   const lines: number[] = [],
     numbers: number[] = [],
     jingles: number[] = [];
-  let root = 0,
+  let frame = 0,
+    last = -1,
+    root = 0,
     mode = 0,
     step = 0,
     selected = false,
@@ -61,6 +64,7 @@ for (const choice of [
     previous = money();
   ticks += run(
     (t) => {
+      frame = t;
       if (mode === 2 && step === 1) {
         if (selected) return t % 15 ? 0 : BUTTONS.b;
         if (menu === -1) menu = t;
@@ -83,7 +87,11 @@ for (const choice of [
         mode = required(m[root + 0x588]);
         step = required(m[root + 0x580]);
         if (mode >= 4 && mode <= 7) selected = true;
-        if (mode >= 5 && mode <= 7 && step === 5) waits++;
+        // Gear removal may resume the same update several times in one frame.
+        if (mode >= 5 && mode <= 7 && step === 5 && frame !== last) {
+          waits++;
+          last = frame;
+        }
         if (money() !== previous) {
           paid = previous - money();
           previous = money();
@@ -100,45 +108,21 @@ for (const choice of [
     },
   );
 
-  check("church", (hero, pause) => {
-    const messages: number[] = [];
-    if (choice === "divination") {
-      messages.push(1020);
-      const needed: number[] = [];
-      for (const e of church(hero, rules, { kind: "divination" })) {
-        assert(e.kind === "divined");
-        messages.push(e.remaining === null ? 1022 : e.remaining ? 1021 : 1023);
-        if (e.remaining) needed.push(e.remaining);
-      }
-      messages.push(1070);
-      assert.deepEqual(numbers, needed);
-    } else {
-      const kind = choice === "resurrect" || choice === "uncurse" ? choice : "purify";
-      const index = kind === "resurrect" ? 1 : 0;
-      const member = choice === "cancel" ? null : required(hero.order[index]);
-      let offer = churchOffer(hero, kind, member);
-      [hero, offer] = pause(hero, offer);
-      messages.push(...offer.messages);
-      if (offer.request) {
-        assert.equal(numbers.at(-1), offer.request.fee);
-        const result = confirmPrayer(hero, offer.request, choice !== "decline");
-        messages.push(...result.messages);
-        if (result.wait) {
-          assert.equal(offer.request.fee, paid);
-          assert.deepEqual(jingles, [result.wait.jingle]);
-          assert(waits > 1);
-          assert.equal(hero.gold, money());
-          assert.equal(churchFee(hero.party(index), kind), paid);
-          let wait = result.wait;
-          for (let i = 0; i < waits; i++) [hero, wait] = pause(hero, wait);
-          messages.push(...finishPrayer(hero, rules, wait).messages);
-          assert.equal(churchFee(hero.party(index), kind), null);
-        } else assert.equal(paid, 0);
-      } else assert.equal(paid, 0);
-    }
-    messages.push(1090);
-    assert.deepEqual(lines, messages);
-    return hero;
-  });
+  const { input, observed } = snapshot();
+  checkPrayer(
+    story,
+    rules,
+    { ...input, choice },
+    {
+      ...observed,
+      details: {
+        lines,
+        numbers: choice === "divination" ? numbers : choice === "healthy" ? [] : numbers.slice(-1),
+        jingles,
+        paid,
+        waits,
+      },
+    },
+  );
 }
 console.log({ ticks });

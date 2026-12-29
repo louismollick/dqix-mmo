@@ -234,7 +234,7 @@ export function churchOffer(h: Hero, kind: Treatment["kind"], member: number | n
   return { messages: [first, 1061, 1070], request: { kind, member, fee } };
 }
 
-type Blessing = { treatment: Treatment; jingle: number };
+type Blessing = { treatment: Treatment; jingle: number; remaining: number };
 // The fee is taken on acceptance. The status survives until the
 // blessing finishes, including a reconnect between these two steps.
 export function confirmPrayer(
@@ -251,10 +251,14 @@ export function confirmPrayer(
     if (event.reason !== "gold") throw Error("Stale prayer");
     return { messages: [1063, 1070], wait: null };
   }
-  return { messages: [prayers[kind] + 1], wait: { treatment: { kind, member }, jingle: 59 } };
+  return { messages: [prayers[kind] + 1], wait: { treatment: { kind, member }, jingle: 59, remaining: 222 } };
 }
-export function finishPrayer(h: Hero, rules: HeroRules, wait: Blessing) {
-  return { messages: [1070], events: applyTreatment(h, rules, wait.treatment) };
+// One update per church frame after the jingle is queued. The original
+// waits through the fade, playback and trailing delay before treating.
+export function advancePrayer(h: Hero, rules: HeroRules, wait: Blessing) {
+  if (wait.remaining > 1)
+    return { wait: { ...wait, remaining: wait.remaining - 1 }, messages: [], events: [] };
+  return { wait: null, messages: [1070], events: applyTreatment(h, rules, wait.treatment) };
 }
 function applyTreatment(h: Hero, rules: HeroRules, { member, kind }: Treatment) {
   const events: ChurchEvent[] = [],

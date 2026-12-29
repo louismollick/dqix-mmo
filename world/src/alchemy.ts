@@ -180,9 +180,51 @@ export function recipeOffer(h: Hero, items: Items, r: Recipe) {
   if (r.base > 0 || !recipeState(h, r.id).known) return null;
   let limit = 0;
   while (limit < 9 && available(h, items, r, limit + 1)) limit++;
-  return { recipe: r.id, limit, message: limit ? 3 : 2 };
+  return { recipe: r.id, limit, count: limit ? 1 : 0, messages: limit ? [3] : [2, 1, 0] };
 }
-export function alchemyWarning(chance: number, sex: number) {
+type RecipeOffer = NonNullable<ReturnType<typeof recipeOffer>>;
+export function acceptRecipe(offer: RecipeOffer, yes: boolean) {
+  if (!offer.limit) throw Error("No ingredients");
+  if (!yes) return { messages: [0], quantity: null, batch: null };
+  if (offer.limit > 1)
+    return { messages: [6], quantity: { recipe: offer.recipe, limit: offer.limit }, batch: null };
+  return { messages: [8], quantity: null, batch: { recipe: offer.recipe, count: offer.count } };
+}
+
+export function chooseBatch(quantity: Pick<RecipeOffer, "recipe" | "limit">, count: number | null) {
+  if (count === null) return { messages: [0], batch: null };
+  if (!Number.isInteger(count) || count < 1 || count > quantity.limit) throw Error("Invalid batch size");
+  return { messages: [7], batch: { recipe: quantity.recipe, count } };
+}
+
+// The recipe counter owns the dialogue around the same mix and save
+// operations used by manual alchemy.
+export function mixRecipe(
+  h: Hero,
+  items: Items,
+  recipes: Recipes,
+  pot: Pot,
+  action: Exclude<Action, { kind: "manual" }>,
+) {
+  const pending = pot.pending;
+  const events = alchemy(h, items, recipes, pot, action);
+  const messages: number[] = [];
+  const sex = h.party(h.order.indexOf(0)).sex;
+  for (const event of events) {
+    if (event.kind === "draw") messages.push(...alchemyWarning(event.chance, sex));
+    if (event.kind === "cancelled") messages.push(25, 1, 0);
+    if (event.kind === "saved") messages.push(54, 55, 26);
+    if (event.kind === "reveal") {
+      messages.push(12, 56);
+      if (pending?.phase === "reveal")
+        messages.push(...(pending.result === pending.recipe ? [31, 32] : [27 + sex, 29 + sex]));
+      messages.push(1, 0);
+    }
+  }
+  return { messages, events };
+}
+
+function alchemyWarning(chance: number, sex: number) {
   const odds = chance === 100 ? 22 + sex : chance >= 10 ? 18 : chance >= 3 ? 17 : 16;
   return [13, 14 + sex, odds, ...(chance === 100 ? [24] : [19, 20, 21])];
 }

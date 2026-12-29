@@ -8,7 +8,7 @@ import { placements, readPeople } from "../src/field/people.ts";
 import { Hero, slotSize } from "../src/hero.ts";
 import { required } from "../src/records.ts";
 import { importCard } from "../src/save.ts";
-import { act, type Scene } from "../src/story.ts";
+import { act, type Scene, type StoryData } from "../src/story.ts";
 import { observe } from "./kit/instrument.ts";
 import { counterStory, probe, ready, state } from "./kit/reference.ts";
 
@@ -48,7 +48,7 @@ export function counter(map: number, npc: number, chapter: string, watch: RegExp
     const seconds = () => Number(((c.view.getBigUint64(g.gHost.value, true) >> 6n) << 6n) / 0x1ff6210n);
     const start = seconds();
     const elapsed = () => seconds() - start;
-    story.field = {
+    const field: NonNullable<StoryData["field"]> = {
       timeOfDay: c.view.getInt32(state + 0x3dc, true),
       message: area?.[4] ?? 0,
       talkCount: 0,
@@ -79,59 +79,83 @@ export function counter(map: number, npc: number, chapter: string, watch: RegExp
       }
       g.trace.value = 0;
       assert(talked && tick < 5000);
-      assert.equal(key, story.field?.message);
+      assert.equal(key, field.message);
       return tick + 1;
     }
-    function check(
-      name: Service["name"] | null,
-      apply: (hero: Hero, pause: Pause) => Hero | { hero: Hero; saved: Uint8Array },
-      yes = true,
-    ) {
-      const after = p.writeQuickSave(c.memory);
-      assert(after);
-      for (const reload of [false, true]) {
-        const pause: Pause = (hero, value) =>
-          reload ? [Hero.read(hero.seal()), JSON.parse(JSON.stringify(value))] : [hero, value];
-        let hero = importCard(before).hero;
-        let scene = act(hero, story, { type: "field" }, { type: "talk", npc }, now).scene;
-        for (let i = 0; i < 10 && scene.type === "dialogue"; i++) {
-          [hero, scene] = pause(hero, scene);
-          const prompt = scene.cursor.prompt;
-          scene = act(
-            hero,
-            story,
-            scene,
-            prompt === "time"
-              ? { type: "wait", ticks: scene.cursor.ticks }
-              : { type: "reply", choice: prompt === "yesNo" ? (yes ? "yes" : "no") : "continue" },
-            now,
-          ).scene;
-        }
-        let log: Uint8Array = card;
-        if (name) {
-          assert(scene.type === "service" && scene.name === name && scene.counter);
-          assert.equal(scene.counter.tags[0]?.tag, tag);
-          [hero, scene] = pause(hero, scene);
-          const result = apply(hero, pause);
-          if (result instanceof Hero) hero = result;
-          else {
-            hero = result.hero;
-            log = result.saved;
-          }
-          scene = act(hero, story, scene, { type: "return", service: name }, now).scene;
-        } else assert.equal(tag, 0);
-        assert.equal(scene.type, "field");
-        addPlayTime(hero, elapsed() + importCard(before).hero.playTime - hero.playTime);
-        const predicted = before.slice();
-        assert.equal(Buffer.compare(log, c.save), 0);
-        predicted.set(log.subarray(0, slotSize));
-        predicted.set(hero.seal(), slotSize);
-        const differences = [];
-        for (let i = 0; i < after.length; i++) if (after[i] !== predicted[i]) differences.push(i - slotSize);
-        assert.deepEqual(differences, []);
-      }
+    function snapshot() {
+      const after = required(p.writeQuickSave(c.memory) ?? undefined);
+      const encode = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
+      return {
+        input: { before: encode(before), card: encode(card), field, elapsed: elapsed() },
+        observed: { after: encode(after), log: encode(c.save), tag },
+      };
     }
-    return { c, run, check, elapsed, card };
+    return { c, run, snapshot, elapsed };
   }
-  return { p, visit };
+  return { p, visit, story };
+}
+
+export type CounterInput = {
+  before: string;
+  card: string;
+  field: NonNullable<StoryData["field"]>;
+  elapsed: number;
+  choice: string;
+};
+export type CounterObservation = { tag: number; after: string; log: string; details: unknown };
+
+export function compareCounter(
+  story: StoryData,
+  npc: number,
+  name: Service["name"] | null,
+  input: CounterInput,
+  observed: CounterObservation,
+  apply: (hero: Hero, pause: Pause, card: Uint8Array) => { hero: Hero; saved?: Uint8Array; details: unknown },
+  yes = true,
+) {
+  const before = Uint8Array.from(Buffer.from(input.before, "base64")),
+    card = Buffer.from(input.card, "base64");
+  const { tag } = observed,
+    after = Buffer.from(observed.after, "base64"),
+    saved = Buffer.from(observed.log, "base64");
+  story.field = input.field;
+  for (const reload of [false, true]) {
+    const pause: Pause = (hero, value) =>
+      reload ? [Hero.read(hero.seal()), JSON.parse(JSON.stringify(value))] : [hero, value];
+    let hero = importCard(before).hero;
+    let scene = act(hero, story, { type: "field" }, { type: "talk", npc }, now).scene;
+    for (let i = 0; i < 10 && scene.type === "dialogue"; i++) {
+      [hero, scene] = pause(hero, scene);
+      const prompt = scene.cursor.prompt;
+      scene = act(
+        hero,
+        story,
+        scene,
+        prompt === "time"
+          ? { type: "wait", ticks: scene.cursor.ticks }
+          : { type: "reply", choice: prompt === "yesNo" ? (yes ? "yes" : "no") : "continue" },
+        now,
+      ).scene;
+    }
+    let log: Uint8Array = card;
+    if (name) {
+      assert(scene.type === "service" && scene.name === name && scene.counter);
+      assert.equal(scene.counter.tags[0]?.tag, tag);
+      [hero, scene] = pause(hero, scene);
+      const result = apply(hero, pause, card);
+      hero = result.hero;
+      log = result.saved ?? card;
+      assert.deepEqual(result.details, observed.details);
+      scene = act(hero, story, scene, { type: "return", service: name }, now).scene;
+    } else assert.equal(tag, 0);
+    assert.equal(scene.type, "field");
+    addPlayTime(hero, input.elapsed + importCard(before).hero.playTime - hero.playTime);
+    const predicted = before.slice();
+    assert.equal(Buffer.compare(log, saved), 0);
+    predicted.set(log.subarray(0, slotSize));
+    predicted.set(hero.seal(), slotSize);
+    const differences = [];
+    for (let i = 0; i < after.length; i++) if (after[i] !== predicted[i]) differences.push(i - slotSize);
+    assert.deepEqual(differences, []);
+  }
 }
