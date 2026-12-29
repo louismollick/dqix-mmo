@@ -3,6 +3,7 @@ import { namedArchive, unfold } from "@dqix/rom/unfold";
 import type { BattleRig } from "@dqix/wire/battle-events";
 import { formatOf, PALETTES } from "@dqix/wire/ghost";
 import { dictionary, name, textureSet } from "@dqix/wire/model/materials";
+import { model as readModel } from "@dqix/wire/model/model";
 import type { Textures } from "@dqix/wire/textures";
 import { Appearances, attachments, type Rig } from "../appearance.ts";
 import { type Instruction, instructions } from "./bact.ts";
@@ -159,6 +160,7 @@ export type Kit = {
   clips: Map<string, Clip>;
   actions: Instruction[];
   shadowSlot?: number | undefined;
+  offsetBillboard?: boolean;
 };
 
 function clips(parts: Uint8Array[], effect = false) {
@@ -448,12 +450,13 @@ export class BattleAssets {
             ? []
             : unfold(this.rom.file(file)).flatMap((open) => open());
       const model = parts.find((b) => magic(b) === "BMD0" && view(b).getUint16(14, true) > 1);
-      this.#effects.set(
-        path,
-        model
-          ? { body: bind(model, model, String(path), parts), clips: clips(parts, true), actions: [] }
-          : null,
-      );
+      if (model) {
+        const body = bind(model, model, String(path), parts);
+        // Only effects with a depth-offset joint move their billboards
+        // along the perspective ray when the target is off centre.
+        const offsetBillboard = readModel(body.model).billboardOffset !== 0;
+        this.#effects.set(path, { body, clips: clips(parts, true), actions: [], offsetBillboard });
+      } else this.#effects.set(path, null);
     }
     return this.#effects.get(path);
   }

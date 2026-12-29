@@ -245,6 +245,26 @@ test("without an entrance the weapon stance keeps its phase through tempo change
   ]);
 });
 
+test("status reactions play on the affected member even when HP is unchanged", () => {
+  const player = new BattlePlayer();
+  player.accept({ ...start, tick: 0, seq: 0 });
+  player.accept({ ...action, actors: [192], targets: [0, 1], tick: 4, seq: 1 });
+  for (const id of [0, 1])
+    player.accept({
+      ...hit,
+      source: 192,
+      intended: id,
+      target: id,
+      flags: id ? 1 << 21 : 0,
+      amount: 0,
+      hp: 40,
+      tick: 6 + id * 8,
+      seq: 2 + id,
+    });
+  expect(player.state?.actors[0]?.stance).toBeUndefined();
+  expect(player.state?.actors[1]?.stance).toEqual({ tick: 14, damage: true });
+});
+
 test("a missed follow-up blends out the previous hit on the same party member", () => {
   const player = new BattlePlayer();
   player.accept({ ...start, tick: 0, seq: 0 });

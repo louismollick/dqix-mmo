@@ -357,7 +357,9 @@ export class BattlePlayer {
         if ((fact.status & 0x39) === 0x20) actor.confusedSince ??= tick;
         else delete actor.confusedSince;
         Object.assign(actor, { hp, mp, maxHp, maxMp, last: fact });
-        if (actor.slot < 4 && fact.flags & 2 && !actor.stance?.guard) actor.stance = { tick, damage: true };
+        // A successful status attack can play the damage pose without removing HP.
+        if (actor.slot < 4 && fact.flags & (2 | (1 << 21)) && !actor.stance?.guard)
+          actor.stance = { tick, damage: true };
         // A miss against the same target interrupts its damage clip.
         else if (
           actor.stance?.damage &&

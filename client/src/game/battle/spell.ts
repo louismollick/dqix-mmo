@@ -90,7 +90,13 @@ export function groupSkill(
       command && since >= 0
         ? shake(Math.trunc(Number(command.args[0]) * 4096), Number(command.args[1]), since, signs)
         : ([0, 0] as const);
-    return { party, camera: partyWideCamera(party.length, ...delta) };
+    const result = program.find((c) => c.op === 66);
+    const key = result && program.find((c) => c.op === 20 && c.args[0] === result.args[0])?.args[1];
+    return {
+      party,
+      camera: partyWideCamera(party.length, ...delta),
+      effect: typeof key === "string" ? key : undefined,
+    };
   }
   const center = program.find((c) => c.op === 49)?.args;
   const eye = program.find((c) => c.op === 50)?.args;

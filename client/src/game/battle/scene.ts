@@ -168,7 +168,7 @@ function draw(
         model: 1,
         flags,
         single: pass === "shadow" || pass === "trail" ? { material: 0, mesh: 0 } : undefined,
-        hook: stage ? 8 : 0,
+        hook: stage ? 8 : kit.offsetBillboard ? 7 : 0,
         refresh: true,
         upright: [0, 4096, 0],
         joints: {
@@ -843,7 +843,9 @@ export class BattleScene {
       );
       if (alpha) pieces.push({ actor, drawing, ...(head && { head }) });
       const hit = place && (actor.stance?.damage ? actor.stance.tick : actor.stance?.interrupted);
-      if (place && originalX !== undefined && hit !== undefined && action && hit >= action.tick) {
+      if (place && group?.effect && actor.last && action && actor.last.tick >= action.tick)
+        charge(group.effect, Math.floor((tick - actor.last.tick - 1) / 2), place, place.angle, 1, scale);
+      else if (place && originalX !== undefined && hit !== undefined && action && hit >= action.tick) {
         const x = originalX + Math.round(2048 * Math.sin(place.angle));
         const z = place.z + Math.round(2048 * Math.cos(place.angle));
         effect(
