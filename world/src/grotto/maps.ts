@@ -1,24 +1,11 @@
 import type { Point } from "@dqix/rom/walk";
 import { mapKey, type TreasureMap } from "@dqix/wire/collection";
 import { required } from "../battle/types.ts";
-import type { Hero } from "../hero.ts";
+import { type Hero, readName } from "../hero.ts";
 import type { Generation, Reward } from "./generate.ts";
 
 export function protagonist(hero: Hero) {
   return hero.party(hero.order.indexOf(0));
-}
-function text(glyphs: Uint8Array) {
-  let name = "";
-  for (const g of glyphs) {
-    if (!g) break;
-    name +=
-      g >= 18 && g < 70
-        ? String.fromCharCode(g + (g < 44 ? 47 : 53))
-        : g >= 8 && g < 18
-          ? String(g - 8)
-          : "?";
-  }
-  return name || null;
 }
 export function count(hero: Hero) {
   const n = required(hero.treasureMaps[0]);
@@ -42,8 +29,8 @@ function decode(m: Uint8Array) {
   const common = {
     state,
     location,
-    discoveredBy: text(m.subarray(1, 11)),
-    clearedBy: text(m.subarray(11, 21)),
+    discoveredBy: readName(m.subarray(1, 11)),
+    clearedBy: readName(m.subarray(11, 21)),
     following: !!(flags & 32),
     drops: required(m[22]),
   };
@@ -156,7 +143,7 @@ type Entry = {
 };
 export type Registry = Record<string, Entry>;
 export function register(registry: Registry, id: string, hero: Hero) {
-  const name = text(protagonist(hero).nameGlyphs);
+  const name = readName(protagonist(hero).nameGlyphs);
   if (!name) throw Error("Missing Hero name");
   const owner = { id, name };
   const firsts = new Map<string, { key: string; owner: Owner; discovery: boolean; clear: boolean }>();

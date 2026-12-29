@@ -42,6 +42,20 @@ function packed(word: number, shift: number, mask: number, value: number) {
   return (word & ~(mask << shift)) | (value << shift);
 }
 
+export function readName(glyphs: Uint8Array) {
+  let name = "";
+  for (const g of glyphs) {
+    if (!g) break;
+    name +=
+      g >= 18 && g < 70
+        ? String.fromCharCode(g + (g < 44 ? 47 : 53))
+        : g >= 8 && g < 18
+          ? String(g - 8)
+          : "?";
+  }
+  return name || null;
+}
+
 export class Member {
   private readonly view: DataView;
   constructor(bytes: Uint8Array) {

@@ -414,3 +414,37 @@ test("the total message budget refills and includes repeated online handshakes",
     t.close();
   }
 });
+
+test("chat, nearby level and Visit roster follow member zero behind a companion", () => {
+  const t = setup();
+  try {
+    const credentials = preview(t.accounts, crypto.randomUUID(), 2);
+    const save = card(2),
+      h = Hero.read(save.subarray(slotSize));
+    h.setRoster(1, Uint8Array.of(2, 0));
+    const leader = h.party(0),
+      hero = h.party(1);
+    leader.nameGlyphs.set([19, 0]);
+    leader.vocation = 1;
+    leader.levels[1] = 27;
+    hero.nameGlyphs.set([20, 0]);
+    hero.vocation = 3;
+    hero.levels[3] = 16;
+    save.set(h.seal(), slotSize);
+    t.db.query("UPDATE heroes SET save=? WHERE id=?").run(save, credentials.hero);
+    const host = t.connect(credentials),
+      guest = t.player(2);
+    const identity = { id: host.id, name: "C" };
+    expect(guest.last("roster").nearby).toEqual([{ ...identity, level: 16, title: null }]);
+    host.send({ type: "chat", text: "hello", room: host.last("roster").room });
+    expect(guest.last("line").from).toEqual(identity);
+    host.send({ type: "ask", kind: "invite", to: { id: guest.id } });
+    expect(guest.last("ask").from).toEqual(identity);
+    guest.send({ type: "answer", id: guest.last("ask").id, accept: true });
+    expect(guest.last("roster").visit[0]).toEqual({ ...identity, connected: true });
+    t.server.disconnect(host.peer);
+    expect(guest.last("roster").visit[0]).toEqual({ ...identity, connected: false });
+  } finally {
+    t.close();
+  }
+});

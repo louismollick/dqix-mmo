@@ -1,11 +1,10 @@
 import type { Inventory, RoomInput, RoomMessage, RoomRequest, Update } from "@dqix/wire/room";
-import { Hero } from "@dqix/world/hero";
+import { Hero, readName } from "@dqix/world/hero";
 import { guestNumber, guests, inInn } from "@dqix/world/inn";
 import type { Seat } from "@dqix/world/room";
 import { Accounts } from "../accounts.ts";
 import { Friends } from "../friends.ts";
 import { parseMessage } from "../input.ts";
-import { summarize } from "../save.ts";
 import { type Connection, Social } from "./social.ts";
 import { type Decision, deadline, type Rooms, type SavedRoom } from "./store.ts";
 
@@ -15,6 +14,15 @@ export type Peer = {
   send: (text: string) => void;
   close: (code: number) => void;
 };
+
+// Formation order can put a companion in front of the account's Hero.
+function profile(seat: Seat) {
+  const h = Hero.read(seat.slot),
+    index = h.order.indexOf(0);
+  if (index < 0) return;
+  const hero = h.party(index);
+  return { name: readName(hero.nameGlyphs.subarray(0, 10)), level: hero.levels[hero.vocation] };
+}
 
 function inventory(seat: Seat): Inventory {
   const h = Hero.read(seat.slot),
@@ -134,9 +142,7 @@ export class Sessions {
     c.revision = room.revision;
     c.map = seat.map;
     c.visit =
-      room.seats.length > 1
-        ? room.seats.map((s) => ({ id: s.hero, name: summarize(s.slot, 0)?.name || "Hero" }))
-        : [];
+      room.seats.length > 1 ? room.seats.map((s) => ({ id: s.hero, name: profile(s)?.name || "Hero" })) : [];
     send(c.peer, {
       type: "snapshot",
       revision: room.revision,
@@ -159,14 +165,14 @@ export class Sessions {
     if (!room || !seat) return peer.close(4003);
     const previous = this.#connections.get(hero);
     if (previous) this.#social.forget(previous);
-    const profile = summarize(seat.slot, 0);
+    const member = profile(seat);
     this.#connections.set(hero, {
       peer,
       revision: room.revision,
       map: seat.map,
       visit: [],
-      player: { id: hero, name: profile?.name ?? "" },
-      level: profile?.level ?? 0,
+      player: { id: hero, name: member?.name ?? "" },
+      level: member?.level ?? 0,
       online: false,
       allowance: 120,
       received: this.time.now(),
