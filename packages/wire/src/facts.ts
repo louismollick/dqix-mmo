@@ -13,6 +13,14 @@ import {
 } from "./menu.ts";
 import type { ActionReply } from "./messages.ts";
 
+export type Volume = {
+  language: number;
+  music: number;
+  effects: number;
+  arrow?: { row: number; phase: number };
+  input?: { revision: string; cursor: number };
+};
+
 export type StorySummary = {
   language: number;
   chapter: number;
@@ -394,6 +402,23 @@ function validPage(page: Page) {
     ["next", "close", "choice", "script", "timer"].includes(page.end)
   );
 }
+export function validVolume(v: Volume) {
+  const within = (n: number, min: number, max: number) => int(n) && n >= min && n <= max;
+  return (
+    !!v &&
+    within(v.language, 1, 5) &&
+    within(v.music, 1, 5) &&
+    within(v.effects, 1, 5) &&
+    (v.arrow === undefined || (!!v.arrow && within(v.arrow.phase, 0, 7) && within(v.arrow.row, 0, 2))) &&
+    (v.input === undefined ||
+      (!!v.input &&
+        !!v.arrow &&
+        within(v.input.cursor, 0, 2) &&
+        typeof v.input.revision === "string" &&
+        v.input.revision.length <= 128))
+  );
+}
+
 export function validStory(s: StorySummary) {
   return (
     !!s &&

@@ -37,6 +37,7 @@ import { nameplate } from "./portrait.ts";
 import { type Cut, fit, Presenter } from "./present.ts";
 import { backgroundCrop, extraWidth, stylus } from "./screens.ts";
 import { SpeechArt } from "./speech.ts";
+import { VolumeWindow } from "./volume.ts";
 import { findFlatParts, findWorldParts } from "./windows.ts";
 import { World } from "./world.ts";
 
@@ -102,6 +103,21 @@ export class Renderer {
 
   private readonly art: SpeechArt | undefined;
   private story: Scene["story"];
+  private volume?: VolumeWindow;
+  private settings: Update["volume"];
+  private volumeWindow() {
+    const font = this.options.fonts?.[0];
+    if (font) this.volume ??= new VolumeWindow(this.options.rom, font);
+    return this.volume;
+  }
+  list({ volume, scene }: Update) {
+    return volume ? this.volumeWindow()?.list(volume) : scene.list;
+  }
+  private canvasFor(turning: boolean) {
+    return this.settings
+      ? this.volumeWindow()?.show(this.settings)
+      : this.art?.flat(this.dialogue, turning, this.story);
+  }
   private commands: Uint32Array | undefined;
   private waiting: string | undefined;
   speech: Speech | undefined;
@@ -233,7 +249,7 @@ export class Renderer {
   }
 
   /** The game's next picture, once `memory` is up to date. */
-  show({ drawing, models, scene, movie, ghosts, guests, textures }: Update, keepWalk = false) {
+  show({ drawing, models, scene, volume, movie, ghosts, guests, textures }: Update, keepWalk = false) {
     if (!keepWalk) {
       this.showing = this.geometry;
       this.mapOffset = undefined;
@@ -263,7 +279,8 @@ export class Renderer {
     });
     this.turning = !!this.speech?.turning;
     this.story = scene.story;
-    this.main.speech = this.art?.flat(this.dialogue, this.turning, this.story);
+    this.settings = volume;
+    this.main.speech = this.canvasFor(this.turning);
     const commands = this.art?.commands(this.turning);
     if (drawing !== this.drawing?.drawing || commands !== this.commands) {
       this.commands = commands;
@@ -435,7 +452,7 @@ export class Renderer {
       const cursor = this.speech?.cursor ?? (this.listCursor?.second ? undefined : this.listCursor);
       const turning = !!this.speech?.turning;
       if (this.main.cursor !== cursor || this.turning !== turning) {
-        this.main.speech = this.art?.flat(this.dialogue, turning, this.story);
+        this.main.speech = this.canvasFor(turning);
         this.main.cursor = cursor;
         this.main.draw();
       }

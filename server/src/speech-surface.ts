@@ -76,8 +76,10 @@ export function flatSpeech(
   frame: number,
   merchant = false,
   story = false,
+  windows: Cover[] = [],
 ) {
   const scene = planes(c, d, frame);
+  scene.covers.push(...windows);
   // A published merchant owns both main text planes and the first cursor
   // group. LeaveShop withdraws the offer two ticks before the old maps clear.
   // Keep the field and map, and never cover an unsupported exchange.

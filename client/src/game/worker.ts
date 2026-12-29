@@ -571,7 +571,7 @@ class Game {
         this.#menu.closingDialogue(now, update.scene.dialogue.page.revision);
       this.#dialogue.tick(now, this.#menu.buttons.held);
       this.#renderer.speech = this.#dialogue.speech;
-      const list = this.#menu.ownsInput || this.#battle.windows ? undefined : update.scene.list;
+      const list = this.#menu.ownsInput || this.#battle.windows ? undefined : this.#renderer.list(update);
       this.#list.show(list, update.input, update.frame);
       this.#renderer.listCursor = this.#list.cursor;
       if (this.#dialogue.ownsInput) this.#walk.reset();

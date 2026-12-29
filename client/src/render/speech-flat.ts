@@ -40,6 +40,16 @@ export class Canvas {
         this.sheet.tiles.set(offset, writers);
       }
   }
+  fill(x: number, y: number, width: number, height: number, colour: number) {
+    for (let j = y & ~7; j < y + height; j += 8)
+      for (let i = x & ~7; i < x + width; i += 8) {
+        const at = this.address(i, j);
+        const bytes = this.sheet.bytes.subarray(at, at + 32);
+        bytes.set(
+          this.tiles.draw({ fill: 0, stamps: [rectangle(colour, x - i, y - j, width, height)] }, bytes),
+        );
+      }
+  }
   frame({ x, y, width, height }: Rect) {
     const right = x + width - 8,
       bottom = y + height - 8;
@@ -61,6 +71,7 @@ export class Canvas {
 export type LocalCanvas = {
   background: Region | undefined;
   palette?: Uint16Array;
+  window?: Region;
   sprites: Sprite[];
 };
 

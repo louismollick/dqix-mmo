@@ -3,13 +3,14 @@ import { latin1 } from "@dqix/rom/rom";
 import { GLYPH, MESSAGE } from "@dqix/wire/commands";
 import type { Dialogue, StorySummary } from "@dqix/wire/facts";
 import type { MovieStart } from "@dqix/wire/movies";
-import type { Scene } from "@dqix/wire/picture";
-import type { Shown } from "@dqix/wire/stream";
+import type { NativeList, Scene } from "@dqix/wire/picture";
+import type { Cover, Shown } from "@dqix/wire/stream";
 import type { PartyVitals } from "@dqix/wire/vitals";
 import type { Console } from "./console.ts";
 import { FieldModels } from "./ghost.ts";
 import { fieldSpeech, flatSpeech } from "./speech-surface.ts";
 import { heroSlot, readVitals } from "./vitals.ts";
+import { volumeWindow } from "./volume.ts";
 
 /** Where the game keeps the numbers of the overlays loaded now: a byte for each place, above 0x3f for none. */
 const OVERLAYS = 0x01ffd364;
@@ -193,7 +194,12 @@ export function shownBy(
   fields = new FieldModels(),
   // Only a published picture has a conversation. Raw reference captures
   // include all banks, even materials no active draw currently selects.
-  conversation?: { dialogue: Dialogue | undefined; caption?: Dialogue | undefined; merchant?: boolean },
+  conversation?: {
+    dialogue: Dialogue | undefined;
+    caption?: Dialogue | undefined;
+    merchant?: boolean;
+    list?: NativeList | undefined;
+  },
 ): Shown {
   const { dialogue, caption } = conversation ?? {};
   const { memory, view } = game;
@@ -208,6 +214,8 @@ export function shownBy(
     memory[OVERLAYS] === 4 &&
     view.getUint32(0x0400000c, true) === 0x1f091e00 &&
     !!((memory[subDisplay(view) + 0xa97] ?? 0) & 1);
+  const windows: Cover[] = [];
+  const volume = conversation && !display && memory[OVERLAYS] === 2 ? volumeWindow(game, windows) : undefined;
   const flat = conversation
     ? flatSpeech(
         game,
@@ -215,6 +223,7 @@ export function shownBy(
         frame,
         conversation.merchant,
         story,
+        windows,
       )
     : { covers: [], dialogue: undefined };
   const visible = fieldPage?.body ?? caption?.waiting;
@@ -226,6 +235,11 @@ export function shownBy(
     dialogue && flat.dialogue,
     !notice || visible ? notice : { ...notice, page: { ...notice.page, text: "" } },
   );
+  const list = conversation?.list;
+  if (list) {
+    if (volume?.arrow) volume.input = { revision: list.revision, cursor: list.cursor };
+    else if (!volume) scene.list = list;
+  }
   if (story && scene.screen === "pages") scene.story = storySummary(game);
   const hero = field.hero;
   if (hero) scene.hero = [hero.begin, hero.end];
@@ -234,6 +248,7 @@ export function shownBy(
     ...(game.fieldMenu && (!game.fieldMenu.returning || game.fieldMenu.route) && { hold: true }),
     video: game.video,
     covers: flat.covers,
+    ...(volume && { volume }),
     guests: game.guests,
     bindings: game.textures.bindings(!!conversation && (!!fieldPage || !nativeLetters(raw))),
     origins: game.origins.ranges,
