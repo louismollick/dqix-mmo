@@ -56,7 +56,7 @@ export type EventState = Machine &
     flags04: number;
     mapHidden: boolean;
     changingZone: boolean;
-    gesture?: number;
+    eventResult?: number;
     soundHandles: boolean[];
     jingle?: number;
     jingleTicks?: number;
@@ -278,7 +278,7 @@ function command(s: EventState, call: Call, hero?: Hero, rules?: HeroRules): Out
       write(0, required(s.choice));
       return;
     case 559:
-      s.gesture = first & 255;
+      s.eventResult = (first << 24) >> 24;
       return;
     case 560:
       write(0, s.wireless !== "guest");
@@ -614,7 +614,9 @@ export function updateEvent(
       if (s.entries.length) {
         enter(file, s, required(s.entries.shift()));
         // Loading and main can share an update. Cleanup starts on the next update.
-        if (s.entries.length && !s.flags) continue;
+        // 02154c64 loads actor models before entering the main script.
+        const loading = Object.values(s.cast).some((actor) => [2, 3, 6, 7, 8].includes(actor.kind));
+        if (s.entries.length && !s.flags && !loading) continue;
       }
       return { tick, pcs, calls, effects, cues };
     }

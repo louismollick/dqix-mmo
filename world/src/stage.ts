@@ -354,13 +354,15 @@ export function stageCommand(s: Stage & Machine, call: Call, party?: Uint8Array)
     case 230:
       delete s.archives[object(first)];
       break;
-    case 235:
-      required(s.slots[first]);
-      track().parent = { object: required(s.slots[n(1)]).object, joint: args[2]?.bits ?? null };
+    case 235: {
+      const parent = s.slots[n(1)] ?? s.cast[n(1)];
+      if (!(s.slots[first] ?? s.cast[first]) || !parent) return;
+      track().parent = { object: parent.object, joint: args[2]?.bits ?? null };
       break;
+    }
     case 236:
       // Cleanup scripts can detach a model they already destroyed.
-      if (!s.slots[first]) return;
+      if (!s.slots[first] && !s.cast[first]) return;
       delete track().parent;
       break;
     case 567: {

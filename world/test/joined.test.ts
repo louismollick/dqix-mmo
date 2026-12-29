@@ -24,6 +24,7 @@ else {
     "quest-delivery-2": 15,
     "quest-map-reward-1": 9,
     "quest-scene-1": 6,
+    "quest-scene-2": 9,
   })) {
     const runs = join(staged, "..", name);
     const inputs: Route[] = JSON.parse(readFileSync(join(runs, "quests.inputs.json"), "utf8"));
@@ -68,7 +69,7 @@ else {
     expect(restored.itemCount).toBe(home.itemCount);
   });
   const unedited = routes.filter((r) => r.name.startsWith("real"));
-  expect(new Set(unedited.map((r) => r.quest)).size).toBeGreaterThanOrEqual(11);
+  expect(new Set(unedited.map((r) => r.quest)).size).toBeGreaterThanOrEqual(12);
   for (const [i, route] of routes.entries())
     test(`${route.name} from refusal to completion and cold reload`, () => {
       const results = play(route);

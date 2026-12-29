@@ -19,9 +19,10 @@ import { required } from "../../src/records.ts";
 import { reward } from "../../src/rewards.ts";
 import { exportCard, importCard } from "../../src/save.ts";
 import { readHeroRules } from "../../src/stats.ts";
-import { type Action, act, type Scene, type StoryData, triggers } from "../../src/story.ts";
+import { type Action, act, answerEventOffer, type Scene, type StoryData, triggers } from "../../src/story.ts";
 import { readTricks } from "../../src/tricks.ts";
 import { restore } from "../restore.ts";
+import { animationLengths } from "./events.ts";
 
 type Input =
   | {
@@ -30,10 +31,12 @@ type Input =
       event?: {
         list: string;
         script: string;
+        animations?: Record<number, string>;
         continuations: number[];
         dismiss: number[];
         closed: number[];
-        answer?: Choice;
+        answer?: Extract<Choice, "accept" | "decline">;
+        talk?: string;
       };
       mapReward?: { timer: number; keepExisting: boolean };
       item?: Extract<Action, { type: "give" }>["item"];
@@ -111,8 +114,9 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
       const ticks: Tick[] = [];
       const seen: ReturnType<typeof act>["trace"] = [];
       const emitted: ReturnType<typeof act>["effects"] = [];
+      const now = { year: 2009, month: 1, day: 1, hour: 0, minute };
       function apply(a: Action): Scene {
-        const result = act(hero, story, scene, a, { year: 2009, month: 1, day: 1, hour: 0, minute });
+        const result = act(hero, story, scene, a, now);
         seen.push(...result.trace);
         emitted.push(...result.effects);
         scene = result.scene;
@@ -178,6 +182,7 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
             break;
           }
           case "talk": {
+            if (action.event) story.events = view(decode(action.event.list));
             const answers = action.answers.slice();
             let s = apply({ type: "talk", npc });
             let selection = action.item,
@@ -187,12 +192,13 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
               if (s.type === "event") {
                 if (!event) throw Error("Missing quest event input");
                 const file = view(decode(event.script));
-                let state = startEvent(s.id, view(decode(event.list)), file, {
+                let state = startEvent(s.id, required(story.events), file, {
                   leader: 0,
-                  fieldNpc: { id: npc, position: target },
+                  fieldNpc: { id: npc, position: required(story.field?.npcPosition) },
                   continuations: event.continuations,
+                  animationLengths: animationLengths(file, event.animations ?? {}),
                 });
-                if (event.answer) state.choice = Number(event.answer === "decline" || event.answer === "no");
+                let answer = event.answer;
                 while (state.frames.length) {
                   if (state.tick >= 10000) throw Error("Quest event did not finish");
                   const input = event.closed.includes(state.tick)
@@ -200,6 +206,21 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
                     : event.dismiss.includes(state.tick) && state.message !== null && !state.closing
                       ? "dismiss"
                       : "tick";
+                  if (input === "closed" && answer && state.message !== null) {
+                    const offer = answerEventOffer(
+                      hero,
+                      view(decode(required(event.talk))),
+                      controls,
+                      state.message,
+                      answer,
+                      now,
+                    );
+                    if (offer) {
+                      emitted.push(offer);
+                      state.choice = Number(answer === "decline");
+                      answer = undefined;
+                    }
+                  }
                   const { pcs, calls } = updateEvent(file, state, input, hero, undefined, rules);
                   ticks.push({ pcs, calls });
                   if (reload) {
@@ -207,9 +228,15 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
                     hero = Hero.read(hero.seal());
                   }
                 }
+                expect(answer).toBeUndefined();
                 leaveEvent(hero, state);
+                const actor = Object.values(state.actors).find((a) => a.npc === npc);
+                if (actor) {
+                  const [x, y, z] = actor.position;
+                  required(story.field).npcPosition = [required(x), required(y), required(z)];
+                }
                 event = undefined;
-                s = apply({ type: "finish", event: s.id });
+                s = apply({ type: "finish", event: s.id, result: state.eventResult ?? 0 });
                 continue;
               }
               if (s.type === "service" && s.name === "treasureMap") {

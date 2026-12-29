@@ -20,7 +20,7 @@ export type FieldContext = {
   partySize?: number;
   item?: number;
   door?: { id: number; side: number; angle: number };
-  gesture?: number;
+  eventResult?: number;
   gestures?: number[];
   areas?: [number, number, number, number][];
   gearMarks?: number;
@@ -190,7 +190,7 @@ export function condition(hero: Hero, c: FieldContext, cmd: Command): number {
     case 29:
       return yes(c.door?.id === v && c.door.side === x && c.door.angle === radians(y));
     case 31:
-      return yes(signed(v) === (c.gesture ?? 0));
+      return yes(signed(v) === (c.eventResult ?? 0));
     case 32:
     case 33: {
       const gestures = c.gestures?.slice() ?? [];

@@ -13,10 +13,10 @@ import { Hero, slotSize } from "../../src/hero.ts";
 import { required } from "../../src/records.ts";
 import { importCard } from "../../src/save.ts";
 import { battleQuests } from "../../src/script.ts";
-import { animationTicks } from "../../src/stage.ts";
 import { act, type Scene, type StoryData } from "../../src/story.ts";
 import { next, type probe } from "../battle/probe.ts";
 import { type Clock, card, copy, type Run, seconds, update, walk } from "./battles.ts";
+import { animationLengths } from "./events.ts";
 
 type Script = {
   script: string;
@@ -87,17 +87,9 @@ export function playChapter(
     if (scene.type !== "event") throw Error("Expected event");
     const id = scene.id,
       input = required(run.scenes[id]),
-      file = view(decode(input.script)),
-      animationLengths: Record<number, number> = {};
-    for (const [key, config] of Object.entries(input.animations)) {
-      const off = Number(key);
-      let i = file.getUint32(8, true) + off,
-        name = "";
-      while (file.getUint8(i)) name += String.fromCharCode(file.getUint8(i++));
-      animationLengths[off] = animationTicks(view(decode(config)), name, 33);
-    }
+      file = view(decode(input.script));
     let state = startEvent(id, required(story.events), file, {
-      animationLengths,
+      animationLengths: animationLengths(file, input.animations),
       continuations: input.continuations,
       modelLoadTicks: 5,
     });

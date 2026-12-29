@@ -6,6 +6,7 @@ import type { Items } from "./items.ts";
 import { advance, clearFlags, enterMap, firstClear, offers, refreshQuests } from "./progress.ts";
 import { type Command, records, required, type triggers } from "./records.ts";
 import { reward, surrender } from "./rewards.ts";
+import { numberOf } from "./script.ts";
 import { facing as face } from "./stage.ts";
 import type { HeroRules } from "./stats.ts";
 import { recordGesture } from "./tricks.ts";
@@ -66,7 +67,7 @@ export type Action =
   | { type: "reply"; choice: Choice }
   | { type: "wait"; ticks: number }
   | { type: "give"; item: Item }
-  | { type: "finish"; event: number }
+  | { type: "finish"; event: number; result?: number }
   | { type: "battleResult"; result: BattleResult }
   | { type: "arrive"; map: number; position?: NonNullable<Hero["position"]> }
   | { type: "reload" };
@@ -117,6 +118,32 @@ export type Effect =
 export type Calendar = { year: number; month: number; day: number; hour: number; minute: number };
 function stamp(c: Calendar) {
   return (c.year - 2000) | (c.month << 7) | (c.day << 11) | (c.hour << 16) | (c.minute << 21);
+}
+// Script messages use a direct message id instead of the field's NPC line selector.
+// A timed window can also close before the quest question appears.
+export function answerEventOffer(
+  hero: Hero,
+  file: DataView,
+  controls: Controls,
+  message: number,
+  answer: Extract<Choice, "accept" | "decline">,
+  now: Calendar,
+): Effect | undefined {
+  const row = required(Array.from(records(file)).find((r) => r.args[0] === message));
+  const male = (index: number) => !(required(hero.party(index).appearance[20]) & 1);
+  let at = file.getUint32(4, true) + required(row.args[1]);
+  let quest: number | undefined;
+  while (at < file.byteLength) {
+    const cursor = page(file, controls, at, male(0), male(hero.order.indexOf(0)));
+    quest = cursor.quest ?? quest;
+    if (cursor.prompt === "accept") {
+      if (quest === undefined) throw Error("Offer without quest");
+      if (answer === "accept") hero.questRecords[quest] = stamp(now);
+      return { type: "question", quest };
+    }
+    if (cursor.prompt !== "page" && cursor.prompt !== "time") return;
+    at = cursor.next;
+  }
 }
 function pick(hero: Hero, item: Item) {
   const { owner, slot } = item;
@@ -751,8 +778,8 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
           break;
         }
         case 141:
-          effects.push({ type: "reloadField" });
-          reload = true;
+          // 0206f81c queues a field object reload without a type 20 trigger.
+          if (v) effects.push({ type: "reloadField" });
           break;
         default:
           throw Error(`Unsupported deferred action ${code}`);
@@ -819,13 +846,14 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
       break;
     case "talk":
       if (scene.type !== "field") throw Error("Already talking");
-      if (context.npcPosition && hero.position) {
+      refreshQuests(hero, quests, context, npc);
+      if (!trigger(0)) message(npc, talkKey);
+      // An event can intercept a talk before the ordinary task turns the leader.
+      if (context.npcPosition && hero.position && (next as Scene).type !== "event") {
         const [x, , z] = context.npcPosition,
           p = hero.position;
         hero.setPosition({ ...p, facing: face(x - p.x, z - p.z) });
       }
-      refreshQuests(hero, quests, context, npc);
-      if (!trigger(0)) message(npc, talkKey);
       break;
     case "wait": {
       if (scene.type !== "dialogue" || scene.cursor.prompt !== "time") throw Error("No timed wait");
@@ -857,7 +885,17 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
       break;
     case "finish":
       if (scene.type !== "event" || scene.id !== action.event) throw Error("Wrong event");
+      context.eventResult = action.result ?? context.eventResult ?? 0;
       trigger(11);
+      // 021bc77c applies the listed return position after the finish trigger.
+      // Battle and travel take over before the party regroups in the field.
+      if (data.events && next.type === "field") {
+        const row = Array.from(records(data.events)).find((r) => r.op === 102 && r.args[5] === action.event);
+        if (row?.args[16]) {
+          const fixed = (i: number) => Math.trunc(numberOf({ tag: 1, bits: required(row.args[i]) }) * 4096);
+          hero.setPosition({ x: fixed(12), y: fixed(13), z: fixed(14), facing: fixed(15) });
+        }
+      }
       break;
   }
   return { scene: offerIds ? { ...(next as Scene), offerIds } : (next as Scene), effects, trace };
