@@ -289,7 +289,7 @@ export class BattleView {
     )
       this.#backdrop = undefined;
     else if (
-      !transition &&
+      (!transition || (!transition.pages && transition.fade === 0)) &&
       !rewards &&
       (this.#backdrop === undefined || this.#pictures % BACKDROP_INTERVAL === 0)
     )
