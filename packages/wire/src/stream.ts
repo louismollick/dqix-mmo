@@ -29,8 +29,8 @@ import {
 } from "./art.ts";
 import { Reader, Writer } from "./bytes.ts";
 import { validateDrawing } from "./commands.ts";
-import type { Field, FieldChange, Hold, Volume } from "./facts.ts";
-import { validDialogue, validStory, validVolume } from "./facts.ts";
+import type { Field, FieldChange, FieldWindow, Hold } from "./facts.ts";
+import { validDialogue, validFieldWindow, validStory } from "./facts.ts";
 import { applyField, fieldChange } from "./field.ts";
 import type { Ghost } from "./ghost.ts";
 import { type Drawing, ModelResources } from "./model/drawing.ts";
@@ -78,7 +78,8 @@ export type Walk = {
 
 type Extras = {
   scene?: Scene;
-  volume?: Volume | null;
+  fieldWindow?: FieldWindow | null;
+  selection?: Pick<FieldWindow, "arrow" | "input">;
   movie?: MovieCue | null;
   audio?: AudioCue[];
 };
@@ -115,6 +116,8 @@ function checkFieldScene(scene: Scene, facts: Field) {
     scene.hero ||
     scene.story ||
     scene.fieldMenu ||
+    (scene.readyStory !== undefined &&
+      (!validStory(scene.readyStory) || scene.screen !== "field" || scene.dialogue || scene.caption)) ||
     scene.map !== facts.place.map ||
     scene.place !== facts.place.id ||
     (scene.dialogue !== undefined && !validDialogue(scene.dialogue)) ||
@@ -142,7 +145,7 @@ export type Shown = {
   drawing: Uint32Array;
   drawingNumber: number;
   scene: Scene;
-  volume?: Volume;
+  fieldWindow?: FieldWindow;
   movie: MovieStart | null;
 };
 
@@ -189,7 +192,8 @@ export class Encoder {
   #bindings = EMPTY_BINDINGS;
   #guests: readonly Ghost[] = [];
   #extras = "";
-  #volume: string | undefined;
+  #fieldWindow: string | undefined;
+  #selection: string | undefined;
   #movie = "";
 
   readonly #reader = Symbol();
@@ -230,7 +234,7 @@ export class Encoder {
       this.#held = false;
     }
     if (shown.field) {
-      if (drawing.length || shown.guests?.length || shown.bindings?.length || movie || shown.volume)
+      if (drawing.length || shown.guests?.length || shown.bindings?.length || movie || shown.fieldWindow)
         throw Error("Competing field picture");
       const { facts, step, hud, map, locked, language, fade, accepted } = shown.field;
       checkFieldScene(scene, facts);
@@ -266,7 +270,8 @@ export class Encoder {
       this.#bindings = EMPTY_BINDINGS;
       this.#guests = [];
       this.#movie = this.#extras = "";
-      this.#volume = undefined;
+      this.#selection = undefined;
+      this.#fieldWindow = undefined;
       for (const region of this.#sent) region.fill(0);
     }
     let missed = false;
@@ -401,10 +406,21 @@ export class Encoder {
     const extras: Extras = {};
     const [sceneText, movieText] = [JSON.stringify(scene), JSON.stringify(movie)];
     if (sceneText !== this.#extras) extras.scene = scene;
-    // Keep an animated selection from resending the full party and scene.
-    const volume = shown.volume && JSON.stringify(shown.volume);
-    if (volume !== this.#volume) extras.volume = shown.volume ?? null;
-    this.#volume = volume;
+    // A moving arrow should not resend every map name or party member.
+    if (shown.fieldWindow) {
+      const { arrow, input, ...contents } = shown.fieldWindow;
+      const fieldWindow = JSON.stringify(contents);
+      const selection = JSON.stringify([arrow, input]);
+      if (fieldWindow !== this.#fieldWindow) extras.fieldWindow = shown.fieldWindow;
+      else if (selection !== this.#selection)
+        extras.selection = { ...(arrow && { arrow }), ...(input && { input }) };
+      this.#fieldWindow = fieldWindow;
+      this.#selection = selection;
+    } else if (this.#fieldWindow) {
+      extras.fieldWindow = null;
+      this.#fieldWindow = undefined;
+      this.#selection = undefined;
+    }
     if (movieText !== this.#movie) extras.movie = movie && this.#art.movies.cue(movie);
     if (audio.length) extras.audio = audio;
     this.#extras = sceneText;
@@ -435,7 +451,7 @@ export type Update = {
   /** The same array as before while the game has no new 3D picture. */
   drawing: Uint32Array;
   scene: Scene;
-  volume?: Volume;
+  fieldWindow?: FieldWindow;
   movie: Movie | null;
   sound: SoundMessage[];
 };
@@ -449,7 +465,7 @@ export class Decoder {
   readonly #reader: TextureReader;
   #textures: Textures = [];
   #guests: DisplayGhost[] = [];
-  #volume: Volume | undefined;
+  #fieldWindow: FieldWindow | undefined;
   #scene: Scene = { screen: "field", map: "", place: 0 };
   #movie: MovieCue | null = null;
   readonly #playback = new Playback();
@@ -533,7 +549,7 @@ export class Decoder {
       this.#field = undefined;
       this.#startsAfresh = true;
       this.#models = new Map();
-      this.#volume = undefined;
+      this.#fieldWindow = undefined;
       this.#movie = null;
     }
     const memory: Update["memory"] = [];
@@ -588,6 +604,12 @@ export class Decoder {
         (!validDialogue(caption) || caption.prompt || caption.ahead.length || extras.scene.dialogue)
       )
         throw Error("Invalid caption");
+      const ready = extras.scene.readyStory;
+      if (
+        ready !== undefined &&
+        (!validStory(ready) || extras.scene.screen !== "field" || caption || extras.scene.dialogue)
+      )
+        throw Error("Invalid field summary");
       const story = extras.scene.story;
       if (
         story !== undefined &&
@@ -596,19 +618,35 @@ export class Decoder {
         throw Error("Invalid story summary");
       this.#scene = extras.scene;
     }
-    if (extras.volume !== undefined) {
-      if (extras.volume !== null && !validVolume(extras.volume)) throw Error("Invalid volume settings");
-      this.#volume = extras.volume ?? undefined;
+    if (extras.selection !== undefined) {
+      if (!this.#fieldWindow || extras.fieldWindow !== undefined || !extras.selection)
+        throw Error("Unexpected selection");
+      const { arrow, input } = extras.selection;
+      const next = { ...this.#fieldWindow };
+      delete next.arrow;
+      delete next.input;
+      if (arrow) next.arrow = arrow;
+      if (input) next.input = input;
+      if (!validFieldWindow(next)) throw Error("Invalid selection");
+      this.#fieldWindow = next;
+    }
+    if (extras.fieldWindow !== undefined) {
+      if (extras.fieldWindow !== null && !validFieldWindow(extras.fieldWindow))
+        throw Error("Invalid field window");
+      this.#fieldWindow = extras.fieldWindow ?? undefined;
     }
     if (
-      this.#volume &&
-      (!this.#scene.fieldMenu ||
-        this.#scene.list ||
+      this.#fieldWindow &&
+      (("records" in this.#fieldWindow
+        ? this.#scene.screen !== "pages"
+        : "maps" in this.#fieldWindow
+          ? this.#scene.screen !== "pages" && this.#scene.screen !== "field"
+          : !this.#scene.fieldMenu) ||
+        (this.#scene.list && this.#fieldWindow.input) ||
         this.#scene.story ||
-        this.#scene.dialogue ||
-        this.#scene.caption)
+        (!("records" in this.#fieldWindow) && (this.#scene.dialogue || this.#scene.caption)))
     )
-      throw Error("Unexpected volume window");
+      throw Error("Unexpected field window");
     if (extras.movie !== undefined) this.#movie = extras.movie;
     if (this.#scene.hero) {
       const [begin, end] = this.#scene.hero;
@@ -632,7 +670,7 @@ export class Decoder {
       ghosts: [],
       guests: this.#guests,
       scene,
-      ...(this.#volume && { volume: this.#volume }),
+      ...(this.#fieldWindow && { fieldWindow: this.#fieldWindow }),
       movie: this.#movie && this.#art.movies.resolve(this.#movie, frame),
       sound: this.#playback.read(extras.audio ?? [], frame),
     };

@@ -69,6 +69,7 @@ export type Scene = {
   place: number;
   vitals?: PartyVitals | null;
   story?: StorySummary;
+  readyStory?: StorySummary;
   dialogue?: Dialogue;
   /** A non-interactive line before or after a live offer. */
   caption?: Dialogue;

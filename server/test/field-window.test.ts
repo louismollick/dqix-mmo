@@ -1,0 +1,180 @@
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { ArtReader } from "@dqix/wire/art";
+import { Decoder, Encoder } from "@dqix/wire/stream";
+import { FieldWindowArt, recordRows } from "../../client/src/render/field-window.ts";
+import { FlatChip } from "../../client/src/render/flat.ts";
+import { readGlyphs } from "../../client/src/render/fonts.ts";
+import { Fonts } from "../../client/src/render/letters.ts";
+import { Memory } from "../../client/src/render/memory.ts";
+import { BUTTONS, loadProgram } from "../src/console.ts";
+import { Conversation } from "../src/dialogue.ts";
+import { readList } from "../src/lists.ts";
+import { openMenu, submitMenu } from "../src/menu.ts";
+import { shownBy } from "../src/picture.ts";
+import { field, hold } from "./encounter.ts";
+
+const { DQIX_ROM = "", DQIX_BASE_SAVE = "" } = process.env;
+test
+  .skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)
+  .each(["volume", "skills", "allocation", "maps", "records"] as const)(
+  "%s redraws locally through cursor movement, changes and Back",
+  (page) => {
+    const program = loadProgram(DQIX_ROM);
+    const { rom } = program;
+    const fonts = ["s7", "me"].map((file) => ({
+      family: "Test",
+      weight: 600,
+      glyphs: readGlyphs(rom.file(`data/pack_lv5/fi_${file}.bin`), rom.file(`data/pack_lv5/fd_${file}.bin`)),
+    }));
+    const face = fonts[0];
+    if (!face) throw Error("No small font");
+    const art = new FieldWindowArt(rom, face);
+    for (const language of [1, 2, 3, 4, 5] as const) {
+      const c = field(program, readFileSync(DQIX_BASE_SAVE), language);
+      hold(c, 60);
+      c.frame(openMenu);
+      for (let i = 0; i < 60 && !c.fieldMenu?.ready; i++) hold(c, 1);
+      c.frame(submitMenu({ kind: "nativePage", page: page === "allocation" ? "skills" : page }));
+      hold(c, page === "allocation" ? 45 : page === "maps" || page === "records" ? 114 : 36);
+      if (page === "allocation") {
+        hold(c, 1, BUTTONS.a);
+        hold(c, 92);
+      }
+      function display(local: boolean) {
+        const encoder = new Encoder(program.art);
+        const decoder = new Decoder(new ArtReader(rom));
+        const memory = new Memory();
+        const main = new FlatChip(memory, memory.main, new Fonts(fonts));
+        return () => {
+          const list = readList(c, "test")?.list;
+          const shown = shownBy(c, ++memory.now, local ? { dialogue: undefined, list } : undefined);
+          delete shown.hold;
+          const update = decoder.decode(encoder.encode(shown, [], 0));
+          for (const m of update.memory) memory.write(m.address, m.data, m.paint);
+          if (update.fieldWindow && "records" in update.fieldWindow) {
+            expect(
+              shown.covers?.some((s) => s.objects && s.at === 0x07000000 && s.size === 40 * 8),
+            ).toBeTrue();
+          } else if (update.fieldWindow) {
+            expect(Bun.deepEquals(art.list(update.fieldWindow), list)).toBeTrue();
+            const windows =
+              shown.covers?.filter((s) => s.at >= 0x6000000 && s.at < 0x600f000 && s.size >= 32 * 32) ?? [];
+            const panes =
+              "members" in update.fieldWindow || ("skills" in update.fieldWindow && update.fieldWindow.status)
+                ? 2
+                : 1;
+            expect(windows.length).toBeGreaterThanOrEqual(panes);
+            for (const window of windows) {
+              const offset = window.at - 0x6000000;
+              expect(
+                memory.main.backgrounds.bytes.subarray(offset, offset + window.size).some(Boolean),
+              ).toBeFalse();
+            }
+          }
+          main.speech = update.fieldWindow ? art.show(update.fieldWindow) : undefined;
+          const picture = main.draw();
+          main.prepareLetters();
+          return { window: update.fieldWindow, pixels: Bun.hash(picture.front), letters: picture.letters };
+        };
+      }
+      const draw = display(true),
+        reference = display(false);
+      const check = () => {
+        const local = draw(),
+          original = reference();
+        expect(local.pixels === original.pixels).toBeTrue();
+        expect(Bun.deepEquals(local.letters, original.letters)).toBeTrue();
+        return local.window;
+      };
+      const before = check();
+      expect(before?.language).toBe(language);
+      const target = before && !("music" in before) && art.list(before)?.touch?.[1];
+      if (target) {
+        const touch = { x: target[0] + 1, y: target[1] + 1 };
+        c.frame({ buttons: 0, touch });
+        c.frame({ buttons: 0, touch });
+        expect(check()?.touched).toBe(1);
+      } else {
+        hold(c, 2, BUTTONS.down);
+        check();
+      }
+      hold(c, 8);
+      expect(check()?.arrow?.row).toBe(1);
+      if (before && "records" in before) {
+        const dialogue = new Conversation("Test").show(c, 124);
+        const { scene, fieldWindow } = shownBy(c, 124, { dialogue });
+        expect(scene.dialogue).toBeDefined();
+        if (!fieldWindow || !("records" in fieldWindow)) throw Error("No records menu");
+        const rows = recordRows(fieldWindow, scene);
+        expect(rows?.cursor).toBe(1);
+        expect(rows?.pick).toBeFalse();
+        expect(rows?.rows[0]?.[2]).toBe(-1);
+        expect(rows?.rows.at(-1)?.[3]).toBe(-1);
+        expect(rows?.rows[0]?.[3]).toBe(1);
+        for (let i = 0; i < 5; i++) {
+          hold(c, 3, BUTTONS.down);
+          hold(c, 9);
+          check();
+        }
+        const scrolled = check();
+        expect(scrolled && "records" in scrolled && scrolled.above).toBeTrue();
+        hold(c, 3, BUTTONS.b);
+        hold(c, 32);
+        expect(check()).toBeUndefined();
+        continue;
+      }
+      if (before && "maps" in before) {
+        hold(c, 3, BUTTONS.left);
+        hold(c, 7);
+        const last = check();
+        expect(last && "maps" in last && last.page === last.pages - 1).toBeTrue();
+        hold(c, 3, BUTTONS.right);
+        hold(c, 7);
+        const first = check();
+        expect(first && "maps" in first && first.page === 0).toBeTrue();
+        hold(c, 3, BUTTONS.b);
+        check();
+        hold(c, 35);
+        expect(check()).toBeUndefined();
+        continue;
+      }
+      if (before && "skills" in before) {
+        hold(c, 2, BUTTONS.right);
+        const added = check();
+        expect(added && "skills" in added && added.remaining === before.remaining - 1).toBeTrue();
+        hold(c, 8);
+        hold(c, 1, BUTTONS.b);
+        const undone = check();
+        expect(undone && "skills" in undone && undone.remaining === before.remaining).toBeTrue();
+        hold(c, 13);
+        for (const key of [BUTTONS.right, BUTTONS.up, BUTTONS.up, BUTTONS.a]) {
+          hold(c, 3, key);
+          hold(c, 11);
+        }
+        hold(c, 66);
+        const prompt = check();
+        expect(prompt && "skills" in prompt && prompt.inactive).toBeTrue();
+        hold(c, 2, BUTTONS.a);
+        expect(check()).toBeDefined();
+        hold(c, 6);
+        expect(check()).toBeUndefined();
+        continue;
+      }
+      if (before && "music" in before) {
+        hold(c, 2, before.effects === 5 ? BUTTONS.left : BUTTONS.right);
+        const after = check();
+        expect(after && "music" in after && after.effects !== before.effects).toBeTrue();
+      } else {
+        const after = check();
+        expect(after && "members" in after && after.selected === 1).toBeTrue();
+      }
+      hold(c, 10);
+      hold(c, 1, BUTTONS.b);
+      expect(check()).toBeDefined();
+      hold(c, 5);
+      expect(check()).toBeUndefined();
+    }
+  },
+  30000,
+);
