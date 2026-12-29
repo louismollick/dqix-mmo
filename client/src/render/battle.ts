@@ -88,7 +88,9 @@ function experienceWindow(rom: Rom, panel: Panel, state: BattlePlayback, tick: n
   panel.rect(x + 1, y + 16, w - 2, 1, 0x3e3e3e);
   const gap = xp.length > 1 ? Math.trunc((h - 29 - xp.length * 10) / (xp.length - 1)) : 0;
   for (const [i, reward] of xp.entries()) {
-    if (tick < first.tick + 6 + 4 * i) break;
+    // Row one arrives with the panel. Later rows redraw on the
+    // fourth update of the countdown, without reopening the panel.
+    if (i && tick < first.tick + 10 + (i - 1) * 8) break;
     const person = state.actors.find((a) => a.id === reward.recipient);
     const row = y + 21 + i * (10 + gap);
     const amount = String(reward.amount);
@@ -114,8 +116,9 @@ function experienceWindow(rom: Rom, panel: Panel, state: BattlePlayback, tick: n
 function battleLine(rom: Rom, face: SpeechFont, line: NonNullable<BattlePlayback["line"]>, tick: number) {
   const updates = Math.floor((tick - line.tick - 1) / 2);
   if (updates <= 0) return;
-  const body = messageText(face, line);
   const fast = line.key !== null;
+  const body = messageText(face, line, fast);
+  // Even on the fast path a soft wrap advances over both a space and a break.
   if (fast && face.glyphs(body).length > updates * 16) return;
   // The texture contains the glyph's own left bearing.
   const page = face.line(body, 14, 154, "cell").letters;

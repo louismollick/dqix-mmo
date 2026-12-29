@@ -611,7 +611,7 @@ export class BattleScene {
           : undefined;
       const resumed = state.release?.resume;
       const current: ReturnType<typeof strikePose> =
-        results && resumed && actor !== source
+        results && resumed && actor !== source && prior?.action?.actors.includes(actor.id)
           ? strikePose(
               kit,
               "stand",
@@ -691,7 +691,20 @@ export class BattleScene {
       const base = slot === undefined ? point : shadowPoint(drawing, slot);
       if (death !== undefined && death >= 0 && monster) {
         const size = Math.round(((4096 + Math.round((monster.shadow - 4096) / 2)) * 0x10a) / 4096);
-        effect(36, death, { x: fixed(base.x), y: 0xcc, z: fixed(base.z) }, 0, undefined, size / 4096, bursts);
+        // The burst stays at the final waist transform. Re-projecting
+        // through a moving camera can otherwise shift it by one fixed unit.
+        const first =
+          death && slot !== undefined ? this.#sample(state, tick - 2 * death, actor)[0] : undefined;
+        const origin = first?.actor === actor && slot !== undefined ? shadowPoint(first.drawing, slot) : base;
+        effect(
+          36,
+          death,
+          { x: fixed(origin.x), y: 0xcc, z: fixed(origin.z) },
+          0,
+          undefined,
+          size / 4096,
+          bursts,
+        );
       }
       if (state.ground?.alpha) {
         const { color } = state.ground;
