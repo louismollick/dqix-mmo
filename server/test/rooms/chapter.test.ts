@@ -1,0 +1,177 @@
+import { expect, test } from "bun:test";
+import { readFileSync as read } from "node:fs";
+import { join as path } from "node:path";
+import { buttonYaw } from "@dqix/rom/walk";
+import { reduce } from "@dqix/world/field/map";
+import { enterScene } from "@dqix/world/field/scene";
+import { area } from "@dqix/world/field/trip";
+import { fightView } from "@dqix/world/fights";
+import { Hero, slotSize } from "@dqix/world/hero";
+import { partyAction } from "@dqix/world/party";
+import { required } from "@dqix/world/records";
+import { alone, type Choice, join, leave, step } from "@dqix/world/room";
+import type { Chapter } from "../../../world/test/joined/chapter.ts";
+import { restore } from "../../../world/test/restore.ts";
+import { loadRules } from "./strides.ts";
+
+const { DQIX_JOINED_TRIAL: dir, DQIX_ROM: rom, DQIX_STORY_TRIAL: story } = process.env;
+if (!dir || !rom || !story) test.skip("chapter in a room", () => {});
+else {
+  const {
+    loaded: { field },
+    lib,
+    data,
+  } = loadRules(rom);
+  const source = path(dir, "../joined-chapter-2");
+  const run: Chapter = JSON.parse(read(path(source, "chapter.inputs.json"), "utf8"));
+  function start(id = "a", space = false) {
+    const h = Hero.read(Buffer.from(run.start, "base64").subarray(slotSize));
+    if (space) partyAction(h, lib.hero, { kind: "standBy", member: 3 });
+    if (id === "b") {
+      h.gold += 135;
+      h.playerId[0] = 27;
+    }
+    const position = required(h.position ?? undefined);
+    const layout = area(data, h.map);
+    const room = alone(id, h.seal());
+    const host = required(room.seats[0]);
+    const seed = BigInt(`0x${run.seeds.public}`);
+    const script = required(field.desks).script(layout, host, { size: h.order.length, visiting: false });
+    host.trip = enterScene(
+      h,
+      data,
+      layout,
+      {
+        random: { seed: run.seeds.field },
+        field: { hi: Number(seed >> 32n), lo: Number(seed & 0xffffffffn) },
+        tick: 0,
+        clock: { index: 0, seconds: 60 },
+        repel: null,
+        cooldown: 0,
+      },
+      script,
+      { type: "travel", map: h.map, entry: 0, mode: 0 },
+      { year: 2009, month: 1, day: 1, hour: 0, minute: 0 },
+      { point: position, yaw: position.facing, entry: 0 },
+    ).trip;
+    host.slot = h.seal();
+    return room;
+  }
+  test("a Visit needs a free place, the unlock and the same chapter", () => {
+    const other = start("b"),
+      seat = required(other.seats[0]),
+      h = Hero.read(seat.slot);
+    expect(() => join(start(), other, true, data.items, field)).toThrow(/free party slot/);
+    h.story = { ...h.story, chapter: h.story.chapter + 1 };
+    seat.slot = h.seal();
+    expect(() => join(start("a", true), other, true, data.items, field)).toThrow(/different points/);
+    h.storyRecords[0] = 1;
+    seat.slot = h.seal();
+    expect(() => join(start("a", true), other, true, data.items, field)).toThrow(/access/);
+  });
+  for (const visit of [false, true])
+    test(`chapter approaches, messages, battle and travel survive a restore at each update (Visit ${visit})`, () => {
+      const guest = start("b"),
+        home = Hero.read(required(guest.seats[0]).slot);
+      let room = visit ? join(start("a", true), guest, true, data.items, field) : start(),
+        tick = 0;
+      const host = () => required(room.seats[0]);
+      function act(action?: Choice, frame = !action) {
+        const result = step(room, action ? [action] : [], ++tick * 33, field, frame, tick);
+        expect(result.events[0]?.kind).not.toBe("refused");
+        room = result.room;
+        for (const s of room.seats) {
+          s.trip = restore(s.trip);
+          if (s.showing) s.showing = restore(s.showing);
+          s.slot = Hero.read(s.slot).seal();
+        }
+        if (room.fight) room.fight = restore(room.fight);
+      }
+      function scene() {
+        const id = host().trip?.scene;
+        if (id?.type !== "event") throw Error("Expected introduction");
+        const clip = required(run.scenes[id.id]);
+        let messages = 0;
+        for (let i = 0; i < 5000; i++) {
+          const at = host().trip?.scene;
+          if (at?.type !== "event" || at.id !== id.id) break;
+          const s = host().showing?.state;
+          if (s && s.message !== null && !s.closing) {
+            messages++;
+            if (visit) {
+              expect(host().showing?.shared).toBeTrue();
+              const attempt = step(
+                room,
+                [{ hero: "b", kind: "field", action: { kind: "reply", choice: "continue" } }],
+                tick * 33,
+                field,
+              );
+              expect(attempt.events[0]?.kind).toBe("refused");
+            }
+            act({ hero: "a", kind: "field", action: { kind: "reply", choice: "continue" } });
+          }
+          act();
+        }
+        expect(messages).toBe(clip.dismiss.length);
+      }
+      const expected: { story: string[]; fights: { settlement: { gold: number }[] }[] } = JSON.parse(
+        read(path(source, "chapter.observed.json"), "utf8"),
+      );
+      for (const [index, buttons] of [run.intro, run.approach].entries()) {
+        for (const keys of buttons)
+          act(
+            keys & 240
+              ? { hero: "a", kind: "walk", direction: reduce(buttonYaw(keys)), steps: 1 }
+              : undefined,
+            true,
+          );
+        act({ hero: "a", kind: "field", action: { kind: "examine" } }, true);
+        scene();
+        expect(room.fight?.battle.encounter.script).toBeTruthy();
+        let won = false;
+        for (let i = 0; i < 200 && room.fight; i++) {
+          const seat = fightView(room.fight, 0).waiting ? 0 : 1;
+          const f = fightView(room.fight, seat);
+          expect(f.waiting).toBeTrue();
+          won ||= f.outcome === "victory";
+          const base = { prompt: f.prompt, revision: "one", id: String(tick) };
+          act({
+            hero: seat ? "b" : "a",
+            kind: "fight",
+            request:
+              f.phase === "recap"
+                ? { type: "recap", ...base }
+                : {
+                    type: "submitTurn",
+                    ...base,
+                    commands: f.members.map((member) => ({
+                      member,
+                      kind: "attack",
+                      target: required(f.enemies[0]),
+                    })),
+                  },
+          });
+        }
+        expect(won).toBeTrue();
+        expect(room.fight).toBeUndefined();
+        expect(
+          Buffer.from(Hero.read(host().slot).storyRecords).toString("hex") === expected.story[index],
+        ).toBeTrue();
+      }
+      const prior = host().map;
+      act();
+      expect(host().map).not.toBe(prior);
+      scene();
+      if (visit) {
+        expect(room.seats[1]?.map).toBe(host().map);
+        const [, away] = leave(room, "b", data.items);
+        const back = Hero.read(required(away.seats[0]).slot);
+        expect(back.storyRecords).toEqual(home.storyRecords);
+        expect(back.map).toBe(home.map);
+        expect(back.gold - home.gold).toBe(
+          expected.fights.reduce((n, f) => n + required(f.settlement[0]).gold, 0),
+        );
+        expect(back.order).toEqual(home.order);
+      }
+    }, 60000);
+}

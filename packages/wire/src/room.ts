@@ -28,6 +28,8 @@ export type PartyChoice =
   | { kind: "zoom"; id: number | null };
 export type FieldAction =
   | PartyChoice
+  | { kind: "give"; owner: number | "bag"; slot: number }
+  | { kind: "station"; stop: number }
   | { kind: "recipe"; recipe: number; count: number }
   | { kind: "manual"; ingredients: { item: number; count: number }[] }
   | { kind: "confirmMix" | "cancelMix" }
@@ -73,7 +75,7 @@ export type RoomView = {
         mix?: "confirm" | "mix" | "reveal";
       }
     | { kind: "dialogue"; npc: number; key: number; start: number; end: number; prompt: string }
-    | { kind: "event"; id: number }
+    | { kind: "event"; id: number; message?: number; watching?: true }
     | { kind: "item" };
   grotto?: { floor: number; boss?: number; boxes: number };
   fight?: FightView;

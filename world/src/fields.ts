@@ -112,8 +112,8 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
     return g;
   }
   const owned = new Set<number>();
-  const battles = combat(data, rules);
   const desks = counters(data, rules, tables);
+  const battles = combat(data, rules, desks);
   const { caves } = battles;
   return {
     combat: battles,
@@ -191,6 +191,9 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
         return;
       }
       const group = { size: h.order.length + players.length - 1, visiting: multi };
+      // A host chapter waits for personal conversations and menus to close.
+      // Guests watch the same cutscene. Only the host advances its script.
+      const shared = multi && trip.scene.type === "event" && seats.slice(1).every(ready);
       const initiator = multi ? contact(data, trip, seats) : undefined;
       if (initiator) host.contactBy = initiator;
       const peers = players.map(({ t }) => visitTarget(t.leader));
@@ -198,7 +201,12 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
         play(s, h, multi);
         const examine = s.examine;
         delete s.examine;
-        if (host.contactBy || !active(s)) continue;
+        if (host.contactBy || !active(s) || t.scene.type === "battle") continue;
+        if (i && shared) {
+          s.walk = null;
+          continue;
+        }
+        if (!i && multi && t.scene.type === "event" && !shared) continue;
         const a = layout(s.map);
         const homeTime = h.dayTimer;
         if (i) h.dayTimer = t.place.time = trip.place.time;
@@ -244,6 +252,9 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
           );
       }
 
+      const challenge = players.find((p) => p.t.scene.type === "battle");
+      if (challenge && seats.every((s) => ready(s) || s.trip?.scene.type === "battle"))
+        host.contactBy = challenge.s.hero;
       // Resolve simultaneous exits in seat order once the whole party is ready.
       const travelling = (t: Trip) => t.pending?.kind === "travel" || t.scene.type === "travel";
       const travel = players.find((p) => travelling(p.t))?.t;

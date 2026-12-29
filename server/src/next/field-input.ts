@@ -4,10 +4,29 @@ function numberIn(x: unknown, max: number): x is number {
   return typeof x === "number" && Number.isInteger(x) && x >= 0 && x < max;
 }
 export function fieldAction(value: object): FieldAction | undefined {
-  const { kind, index, choice, until, amount, treatment, member }: Record<string, unknown> = {
+  const {
+    kind,
+    owner,
+    slot,
+    stop,
+    index,
+    choice,
+    until,
+    amount,
+    treatment,
+    member,
+  }: Record<string, unknown> = {
     ...value,
   };
   const n = Object.keys(value).length;
+  if (n === 2 && kind === "station" && numberIn(stop, 256)) return { kind, stop };
+  if (
+    n === 3 &&
+    kind === "give" &&
+    (owner === "bag" || numberIn(owner, 4)) &&
+    numberIn(slot, owner === "bag" ? 152 : 8)
+  )
+    return { kind, owner, slot };
   if (n === 1 && (kind === "close" || kind === "stop" || kind === "save")) return { kind };
   if (
     n === 2 &&

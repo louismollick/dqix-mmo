@@ -1,4 +1,7 @@
-import type { Hero } from "../hero.ts";
+import { type MenuAction, tactics } from "@dqix/wire/menu";
+import { Hero } from "../hero.ts";
+import { addStack, itemCount, removeStack, restrictions, storage } from "../items.ts";
+import { refreshStats } from "../stats.ts";
 import { arena, B, member, type Observe, panelItems } from "./arena.ts";
 import { actions, type BattleAction } from "./events.ts";
 import { type Round, restore, snapshot } from "./record.ts";
@@ -10,6 +13,7 @@ export type Battle = {
   encounter: Encounter;
   party: Party;
   revisions: string[];
+  weapons: Record<number, { ids: number[]; counts: number[] }>;
   round: Round;
   alive: number[];
   owner: number;
@@ -52,6 +56,7 @@ export function start(
     encounter,
     party,
     revisions: heroes.map((h) => h.revision),
+    weapons: {},
     round: snapshot(z, party.members.length),
     alive: party.members.map(() => 0),
     owner,
@@ -86,6 +91,113 @@ export function wait(b: Battle) {
   return { kind: "choose", members: members.map((m) => m.id) } as const;
 }
 
+function menuMember(b: Battle, seat: number, id: number) {
+  const m = b.party.members.find((m) => m.id === id);
+  if (
+    !m ||
+    m.seat !== seat ||
+    m.npc ||
+    wait(b).kind !== "choose" ||
+    b.suspended.includes(id) ||
+    b.choices.some((c) => b.party.members.some((a) => a.seat === seat && a.id === c.member)) ||
+    (!b.round.turns && b.encounter.surprise === 2)
+  )
+    throw Error("Unexpected battle menu change");
+  return m;
+}
+
+// The party menu precedes individual orders. Neither change uses a turn.
+export function configure(
+  b: Battle,
+  seat: number,
+  action: Extract<MenuAction, { kind: "setLineup" | "setTactics" }>,
+): Battle {
+  const m = menuMember(b, seat, action.member);
+  if (action.kind === "setTactics") {
+    if (seat || !m.id || !tactics.includes(action.tactic)) throw Error("Invalid tactic");
+  } else if (action.row !== "front" && action.row !== "back") throw Error("Invalid row");
+  const change =
+    action.kind === "setTactics" ? { tactic: action.tactic } : { backRow: action.row === "back" };
+  return {
+    ...b,
+    party: { ...b.party, members: b.party.members.map((a) => (a === m ? { ...a, ...change } : a)) },
+  };
+}
+
+export function restoreWeapons(rules: Rules, b: Battle, seat: number, hero: Hero) {
+  const weapons = b.weapons[seat];
+  if (!weapons) return;
+  const bag = storage(hero, required(rules.hero.wardrobe[0]));
+  bag.ids.set(weapons.ids);
+  bag.counts.set(weapons.counts);
+}
+
+// Selecting the worn weapon takes it off. The old weapon goes into the
+// first free bag slot before removing the new one (02176634, case 0x20).
+export function changeWeapon(
+  rules: Rules,
+  b: Battle,
+  seat: number,
+  source: Hero,
+  id: number,
+  item: number,
+  observe?: Observe,
+): Battle {
+  const m = menuMember(b, seat, id);
+  if (source.revision !== b.revisions[seat]) throw Error("Hero changed during battle");
+  const hero = Hero.read(source.seal());
+  restoreWeapons(rules, b, seat, hero);
+  const local = seat ? 0 : id;
+  const i = b.party.members.indexOf(m);
+  const person = hero.party(hero.order.indexOf(local));
+  person.equipment.set(m.equipment.slice(0, person.equipment.length).map((e) => e.item));
+  person.seedBonuses.set(m.seed, m.job * 12);
+  hero.held(hero.order.indexOf(local)).set(m.held);
+  const old = rules.hero.items.get(required(person.equipment[7]));
+  const next = rules.hero.items.get(item);
+  if (
+    !next?.gear ||
+    next.category !== 0 ||
+    (old && old.flags & (1 << 18)) ||
+    (next !== old && (!itemCount(hero, next) || restrictions(person, local, next)))
+  )
+    throw Error("Unavailable weapon");
+  if (old) addStack(hero, old, 1);
+  if (next !== old) removeStack(hero, next, 1);
+  person.equipment[7] = next === old ? -1 : item;
+  refreshStats(person, rules.hero);
+  const updated = rules.party([hero]);
+  const { equipment, params, abilities, attack, defense, agility, maxMp, magicAndCharm } = required(
+    updated.members.find((a) => a.id === local),
+  );
+  const members = b.party.members.slice();
+  // Dismissing the menu rebuilds the panel before the weapon reload.
+  // Existing slots point to the new gear until next turn's panel fill.
+  const weaponPanel = panelItems(m, b.party.itemOrder).map((v) =>
+    v === old?.id ? required(person.equipment[7]) : v,
+  );
+  members[i] = {
+    ...m,
+    equipment,
+    weaponPanel,
+    params,
+    abilities,
+    attack,
+    defense,
+    agility,
+    maxMp,
+    magicAndCharm,
+  };
+  const bag = storage(hero, next);
+  const weapons = { ...b.weapons, [seat]: { ids: Array.from(bag.ids), counts: Array.from(bag.counts) } };
+  const party = { ...b.party, members, inventory: seat ? b.party.inventory : updated.inventory };
+  const z = rebuild(rules, { ...b, party }, observe);
+  z.refreshWeapon(i, !!(next.flags & (1 << 18)));
+  const actors = b.round.actors.slice();
+  actors[i] = required(snapshot(z, members.length).actors[i]);
+  return { ...b, party, weapons, round: { ...b.round, actors } };
+}
+
 export function choose(b: Battle, owner: number, c: Choice): Battle {
   const prompt = wait(b);
   const m = b.party.members.find((m) => m.id === c.member);
@@ -107,7 +219,8 @@ export function choose(b: Battle, owner: number, c: Choice): Battle {
         if (!enemy) throw Error("Invalid attack");
         break;
       case "item":
-        if (!Number.isInteger(c.slot) || (panelItems(m)[c.slot] ?? -1) <= 0) throw Error("Missing item");
+        if (!Number.isInteger(c.slot) || (panelItems(m, b.party.itemOrder)[c.slot] ?? -1) <= 0)
+          throw Error("Missing item");
         break;
       case "coup": {
         const actor = required(b.round.actors[b.party.members.indexOf(m)]);
@@ -215,6 +328,11 @@ function run(b: Battle, z: ReturnType<typeof arena>, flee: boolean): Battle {
     return {
       ...m,
       held: required(round.actors[i]).held,
+      weaponPanel: null,
+      equipment: m.equipment.map((_, j) => ({
+        item: z.mem.readInt16LE(member(i) + 0x488 + 2 * j),
+        active: z.mem.readInt16LE(member(i) + 0x1ac + 32 * j),
+      })),
       remainingSkillPoints: z.mem.readUInt16LE(member(i) + 0x564),
       seed: m.job ? Array.from(z.mem.subarray(at, at + 12)) : m.seed,
     };

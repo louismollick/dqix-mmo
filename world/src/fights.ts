@@ -4,8 +4,11 @@ import { advance, type Battle, choose, flee, joint, resolve, start, suspend, wai
 import { battleSeed, encounter } from "./battle/encounter.ts";
 import { settle } from "./battle/rewards.ts";
 import type { Rules } from "./battle/tables.ts";
+import { calendar, type counters } from "./counters.ts";
 import { expeditions } from "./expedition.ts";
+import { eventBattle } from "./field/encounters.ts";
 import { beginFight, leaveFight } from "./field/fight.ts";
+import { sceneStep } from "./field/scene.ts";
 import { area, arrive, type Places } from "./field/trip.ts";
 import { finishBoss } from "./grotto/visit.ts";
 import { Hero } from "./hero.ts";
@@ -13,10 +16,11 @@ import { required } from "./records.ts";
 import type { Room } from "./room.ts";
 import { battleQuests } from "./script.ts";
 
-export function combat(data: Places, rules: Rules) {
+export function combat(data: Places, rules: Rules, desks: ReturnType<typeof counters>) {
   return {
     data,
     rules,
+    desks,
     caves: expeditions(data, rules.code),
     quests: battleQuests((n) => view(data.rom.file(`data/scenario/quest_btl_${n}.stb`))),
   };
@@ -54,7 +58,15 @@ export function startFight(room: Room, { rules, data }: Combat, cycles: bigint, 
   const owner = room.seats.findIndex((s) => s.hero === host.contactBy);
   const caller = required(heroes[owner]);
   let formation: Battle["encounter"];
-  if (host.challenge) {
+  const scene = room.seats[owner]?.trip?.scene;
+  if (scene?.type === "battle") {
+    formation = eventBattle(data.encounters, scene.script, {
+      public: ((BigInt(trip.field.hi) << 32n) | BigInt(trip.field.lo)).toString(16),
+      field: trip.random.seed,
+      cycles,
+    });
+    trip.pending = { kind: "battle", slot: null };
+  } else if (host.challenge) {
     const { monster, boss } = host.challenge;
     formation = {
       script: boss ? 1 : null,
@@ -225,7 +237,7 @@ function answer(f: Fight, seat: number, r: FightRequest, tick: number) {
 function finish(
   room: Room,
   b: Battle,
-  { rules, data, quests, caves }: Combat,
+  { rules, data, quests, caves, desks }: Combat,
   votes: Answer[],
   tick: number,
 ) {
@@ -257,6 +269,19 @@ function finish(
   for (const [i, { hero }] of result.participants.entries()) {
     const s = required(room.seats[i]);
     const t = required(s.trip ?? undefined);
+    if (t.scene.type === "battle" && i === b.encounter.owner) {
+      const a = area(data, s.map);
+      const group = { size: b.party.members.length, visiting: room.seats.length > 1 };
+      sceneStep(
+        hero,
+        data,
+        a,
+        t,
+        desks.script(a, s, group),
+        { type: "battleResult", result: result.result },
+        calendar(tick),
+      );
+    }
     if (destination) {
       if (hero.quick) hero.map = destination.id;
       s.trip = arrive(hero, data, destination, t);

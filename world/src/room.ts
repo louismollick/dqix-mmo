@@ -1,5 +1,6 @@
 import type { MenuRefusal, MenuRequest } from "@dqix/wire/menu";
 import type { FieldAction, FightRequest, PartyChoice } from "@dqix/wire/room";
+import type { Showing } from "./chapters.ts";
 import type { ServiceWait } from "./counters.ts";
 import type { Challenge, Journey } from "./expedition.ts";
 import { boundary, quickSave } from "./field/trip.ts";
@@ -26,6 +27,7 @@ export type Seat = Place & {
   menu?: true;
   lastItems?: "everyday" | "important";
   serviceWait?: ServiceWait;
+  showing?: Showing;
   // Fractions of play time survive changes of map and party.
   frames?: number;
   visiting?: number;
@@ -220,6 +222,10 @@ export function step(
       events.push({ kind: ok ? "answered" : "refused", hero });
       continue;
     }
+    if (seats[0]?.showing?.shared && seat !== seats[0]) {
+      events.push({ kind: "refused", hero });
+      continue;
+    }
     if ("previous" in action) {
       let result =
         action.kind === "save"
@@ -310,6 +316,8 @@ export function step(
       scene: s.trip?.scene,
       map: s.map,
       wait: !!s.serviceWait,
+      line: s.showing?.state.message,
+      closing: !!s.showing?.state.closing,
       task: s.trip?.pending?.kind,
     }));
     field.advance({ seats }, tick);
@@ -325,6 +333,8 @@ export function step(
         was?.scene !== seat.trip?.scene ||
         was?.map !== seat.map ||
         was?.wait !== !!seat.serviceWait ||
+        was?.line !== seat.showing?.state.message ||
+        was?.closing !== !!seat.showing?.state.closing ||
         was?.task !== seat.trip?.pending?.kind;
       events.push({
         kind: "moved",

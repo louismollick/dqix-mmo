@@ -22,6 +22,7 @@ export type StoryData = {
   rows: ReturnType<typeof triggers>;
   quests: DataView;
   events?: DataView;
+  eventList?: (id: number) => DataView | undefined;
   talk: (npc: number, chapter?: number) => DataView;
   controls: Controls;
   facilities: ReturnType<typeof readFacilities>;
@@ -712,9 +713,10 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
           break;
         case 119:
         case 155: {
+          const list = data.eventList?.(v) ?? data.events;
           const event =
-            data.events &&
-            Array.from(records(data.events)).find(
+            list &&
+            Array.from(records(list)).find(
               (row) => row.op === 102 && row.args[5] === v && row.args[22] === hero.map,
             );
           if (event && event.args[4] !== hero.map) {
