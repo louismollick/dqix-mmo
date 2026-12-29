@@ -13,6 +13,7 @@ import { BUTTONS, loadProgram } from "../src/console.ts";
 import { Conversation } from "../src/dialogue.ts";
 import { shownBy } from "../src/picture.ts";
 import { fieldSpeech } from "../src/speech-surface.ts";
+import { heroSlot } from "../src/vitals.ts";
 import { field, hold } from "./encounter.ts";
 
 const { DQIX_ROM = "", DQIX_PARTY_SAVES = "", DQIX_QUESTS = "" } = process.env;
@@ -109,6 +110,14 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
     for (const language of [1, 2, 3, 4, 5] as const) {
       const c = field(program, readFileSync(DQIX_BASE_SAVE), language);
       hold(c, 60);
+      if (language === 1) {
+        // An initial A after a space changes the line break on this page.
+        const state = 0x020f33d8;
+        const actor = c.view.getUint32(state + 8 + 4 * heroSlot(c.view), true);
+        const hero = c.view.getUint32(actor + 0x150, true);
+        c.memory.set(Buffer.from("AveryJyn\0"), hero + 0x3c);
+        c.view.setUint32(state + 0x5cbc, 1, true);
+      }
       hold(c, 4, BUTTONS.y);
       hold(c, 120);
       function display(local: boolean) {

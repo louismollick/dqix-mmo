@@ -39,16 +39,26 @@ function storyLines(rom: Rom, face: SpeechFont, story: StorySummary) {
   for (const raw of paragraph(rom, story).split("\n")) {
     let line = "",
       join = "";
+    // Unlike the dialogue painter, the wrapper keeps its kerning pair
+    // across spaces and automatic breaks. Only a scripted newline resets it.
+    let width = 0,
+      previous = 255;
     for (const word of raw.split(/( |\[-\]|(?<=\w-))/)) {
       if (word === " " || word === "[-]") {
         join = word;
         continue;
       }
-      const next = line + (join === " " ? " " : "") + word;
-      if (line && face.line(next, 0, 0).width > 216) {
+      let advance = 0;
+      for (const glyph of face.glyphs(word)) {
+        advance += face.advance(previous, glyph);
+        if (glyph >= 0) previous = glyph;
+      }
+      width += (join === " " ? 4 : 0) + advance;
+      if (line && width > 216) {
         lines.push(line + (join === "[-]" ? "-" : ""));
         line = word;
-      } else line = next;
+        width = advance;
+      } else line += (join === " " ? " " : "") + word;
       join = "";
     }
     lines.push(line);
