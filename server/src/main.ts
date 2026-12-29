@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node
 import { Worker } from "node:worker_threads";
 import { treasureTables } from "@dqix/rom/treasure";
 import { type ActionReply, FRAME_MS, HOLD_MS, STALE_CLIENT } from "@dqix/wire/messages";
-import { Encoder, type ModelDeltas } from "@dqix/wire/stream";
+import { Encoder } from "@dqix/wire/stream";
 import type { ServerWebSocket } from "bun";
 import { Accounts, externalDatabase, openDatabase, SESSION_SECONDS } from "./accounts.ts";
 import { Receipts } from "./actions.ts";
@@ -13,7 +13,7 @@ import { prepareCreation } from "./creation.ts";
 import { creationScreen } from "./creation-screen.ts";
 import { Conversation } from "./dialogue.ts";
 import { Game, resetIncompatibleGames } from "./game.ts";
-import { FieldModels } from "./ghost.ts";
+
 import { Controls, parseMessage } from "./input.ts";
 import { MenuChannel } from "./menu-channel.ts";
 import { MAX_IMAGE, Moments } from "./moments.ts";
@@ -31,7 +31,6 @@ import { summarize } from "./save.ts";
 import { restock, shopDay } from "./shop.ts";
 import { identityProvider, type SignIn, sessionCookie } from "./signin.ts";
 import type { Visit } from "./visit.ts";
-import { fieldBody } from "./vitals.ts";
 
 type Connection = Player & {
   map?: string;
@@ -47,7 +46,7 @@ type Connection = Player & {
   action?: { id: string; result: Promise<ActionReply> };
   wantsMenus?: boolean;
   online?: boolean;
-  ghosts?: string[];
+
   roster?: string;
   lastSocial: number;
   credit: number;
@@ -564,36 +563,33 @@ export function start(
       if (event) online.announce(first.hero, event);
     }
     // Take all pictures after movement so both sides see the same tick.
-    const models = new FieldModels();
-    const deltas: ModelDeltas = new Map();
+
     for (const socket of ready) {
       const data = socket.data;
       const { game, controls } = data;
       if (!game || sockets.get(data.hero) !== socket) continue;
       try {
-        const shown = publishPlayer(game, data, (reply) => socket.send(JSON.stringify(reply)), models)?.shown;
+        const shown = publishPlayer(
+          game,
+          data,
+          (reply) => socket.send(JSON.stringify(reply)),
+          data.online ? otherWorlds(socket) : [],
+        )?.shown;
         if (!shown) continue;
         data.map = shown.scene.map;
         const sound = game.console.sound;
-        const ghosts = data.online ? models.visible(game.console, otherWorlds(socket), data.ghosts) : [];
-        data.ghosts = ghosts.map((g) => g.hero);
-        if (ghosts.length) shown.scene.ghosts = data.ghosts;
-        if (data.visit && shown.scene.screen === "field" && models.get(game.console).hero) {
+        if (data.visit && shown.field && shown.scene.screen === "field") {
           for (const [slot, seat] of data.visit.seats) {
             const peer = sockets.get(seat.hero);
             if (seat === game || peer?.data.game !== seat || !online.canSee(socket, peer)) continue;
-            const body = fieldBody(game.console.view, slot);
-            if (!body) continue;
             shown.scene.visitors ??= {};
-            shown.scene.visitors[body] = seat.hero;
+            shown.scene.visitors[slot] = seat.hero;
           }
         }
         const packet = data.encoder.encode(
           shown,
           sound.publish(shown.frame, game.console.view, data.listen),
           controls.number,
-          ghosts,
-          deltas,
         );
         data.listen = false;
         if (socket.send(packet, true) === 0) throw new Error("Dropped frame");

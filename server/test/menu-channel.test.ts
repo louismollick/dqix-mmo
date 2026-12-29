@@ -14,7 +14,6 @@ import { Receipts } from "../src/actions.ts";
 import { BUTTONS, loadProgram } from "../src/console.ts";
 import { Conversation } from "../src/dialogue.ts";
 import { Game, resetIncompatibleGames } from "../src/game.ts";
-import { FieldModels } from "../src/ghost.ts";
 import { Controls, parseMessage } from "../src/input.ts";
 import { readList } from "../src/lists.ts";
 import { start } from "../src/main.ts";
@@ -436,9 +435,8 @@ test.skipIf(!shopFixture || !DQIX_ROM)(
       // planes and cursor belong to the browser until the farewell starts.
       const encoder = new Encoder(program.art);
       const decoder = new Decoder(new ArtReader(program.rom));
-      const models = new FieldModels();
       const player = { controls: new Controls(), conversation, menus: tab.channel };
-      const shown = publishPlayer(game, player, () => {}, models)?.shown;
+      const shown = publishPlayer(game, player, () => {}, [])?.shown;
       if (!shown) throw Error("Missing merchant scene");
       expect(shown.scene.dialogue?.shopGreeting).toBeTrue();
       expect(shown.scene.list).toBeUndefined();

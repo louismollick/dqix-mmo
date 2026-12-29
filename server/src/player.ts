@@ -1,16 +1,18 @@
 import type { BattleRequest } from "@dqix/wire/battle";
+import type { Field } from "@dqix/wire/facts";
 import type { MenuRequest } from "@dqix/wire/menu";
 import type { ActionReply, ClientMessage, MenuAnswer } from "@dqix/wire/messages";
-import type { Guest, Input } from "./console.ts";
+import type { Scene } from "@dqix/wire/picture";
+import type { FieldFrame } from "@dqix/wire/stream";
+import type { Console, Guest, Input } from "./console.ts";
 import type { Conversation } from "./dialogue.ts";
+import { fieldGhosts, readField } from "./field-view.ts";
 import type { Game } from "./game.ts";
-import type { FieldModels } from "./ghost.ts";
 import type { Controls } from "./input.ts";
 import { closeMenu } from "./menu.ts";
 import type { MenuChannel } from "./menu-channel.ts";
 import { shownBy } from "./picture.ts";
 import type { Visit } from "./visit.ts";
-import { addWalking } from "./walk.ts";
 
 export type Player = {
   controls: Controls;
@@ -18,6 +20,7 @@ export type Player = {
   menus?: MenuChannel;
   closeMenuOnResume?: boolean;
   visit?: Visit;
+  field?: { console: Console; frame: number; facts: Field };
 };
 
 export function isMenuAnswer(m: ClientMessage) {
@@ -58,21 +61,56 @@ export function commitPlayer(game: Game, data: Player, guests?: Iterable<Guest>)
   return { input, firsts: game.advance(input, guests) };
 }
 
+// Read movement once per field update. Its first receipt advances prediction.
+// The following display frame presents the same snapshot with the new scene.
+function fieldFrame(game: Game, data: Player, scene: Scene, others: Iterable<Game>): FieldFrame | undefined {
+  const c = game.console,
+    frame = game.frame;
+  const previous = data.field?.console === c && data.field.frame === frame - 1 ? data.field.facts : undefined;
+  const accepted = data.controls.number ? frame - data.controls.age : 0;
+  let facts = previous;
+  if (!facts || c.fieldStep || facts.place.id !== scene.place) {
+    facts = readField(
+      c,
+      (previous?.tick ?? -1) + 1,
+      accepted,
+      data.visit && new Set(data.visit.seats.keys()),
+    );
+    if (!facts) return;
+    const ids = previous?.actors.flatMap((a) => (a.body.kind === "ghost" ? [a.id] : []));
+    facts.actors.push(...fieldGhosts(c, facts, others, ids));
+  }
+  data.field = { console: c, frame, facts };
+  const light = c.view.getUint16(0x0400006c, true),
+    amount = Math.min(16, light & 31);
+  const control = c.view.getUint16(0x04001000, true);
+  return {
+    facts,
+    accepted,
+    step: c.fieldStep,
+    language: c.view.getUint32(c.game.gInput.value + 28, true),
+    fade: light >> 14 === 1 ? amount : light >> 14 === 2 ? -amount : 0,
+    hud: (control & 0x108) === 0x100 && (c.view.getUint8(0x04001008) & 3) === 1,
+    locked: !!(scene.dialogue || game.skippable || !c.game.party_field_ready()),
+  };
+}
+
 export function publishPlayer(
   game: Game,
   data: Player,
   send: (reply: ActionReply) => void,
-  models?: FieldModels,
+  others?: Iterable<Game>,
 ) {
   // A new tab has no field picture to hold behind the hidden X menu.
   if (data.closeMenuOnResume && game.console.fieldMenu) return;
   delete data.closeMenuOnResume;
   data.menus?.publish(data.visit?.room);
   const speech = data.conversation.show(game.console, game.frame);
-  const caption = models && !speech ? data.conversation.caption(game.console, game.frame) : undefined;
+  const caption = others && !speech ? data.conversation.caption(game.console, game.frame) : undefined;
   const shown =
-    models &&
-    shownBy(game.console, game.frame, models, {
+    others &&
+    shownBy(game.console, game.frame, undefined, {
+      field: (scene) => fieldFrame(game, data, scene, others),
       dialogue: speech,
       list: data.conversation.list,
       caption,
@@ -84,8 +122,7 @@ export function publishPlayer(
   if (shown) {
     const stage = !data.visit && game.skippable;
     if (stage) shown.scene.skip = stage;
-    const { controls } = data;
-    addWalking(game.console, shown, controls.number ? game.frame - controls.age : 0, controls.stance);
+    if (!shown.field) delete data.field;
   }
   return { speech: shown ? shown.scene.dialogue : speech, shown };
 }
