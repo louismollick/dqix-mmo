@@ -11,7 +11,7 @@ import { ART, Artwork } from "./artwork.ts";
 import { ROWS } from "./fonts.ts";
 import { type Fonts, type Letter, placeStamp, WINDOW } from "./letters.ts";
 import type { Chip, Memory } from "./memory.ts";
-import type { SpeechCanvas } from "./speech-flat.ts";
+import type { LocalCanvas } from "./speech-flat.ts";
 
 export const WIDTH = 256;
 export const HEIGHT = 192;
@@ -178,8 +178,8 @@ function brighten(c: number, by: number, up: boolean): number {
 /** Draws one 2D chip's pictures from memory. Keep one for each chip. */
 export class FlatChip {
   readonly picture = new FlatPicture();
-  private local: SpeechCanvas | undefined;
-  set speech(value: SpeechCanvas | undefined) {
+  private local: LocalCanvas | undefined;
+  set speech(value: LocalCanvas | undefined) {
     if (value === this.local) return;
     this.local = value;
     this.backgrounds[2].key = this.backgrounds[3].key = this.sprites.key = "";
@@ -413,10 +413,12 @@ export class FlatChip {
     const { half } = this.chip;
     const local = index >= 2 && this.local?.background;
     const backgrounds = local || this.chip.backgrounds;
-    if (local && index === 2) local.bytes.set(this.chip.backgrounds.bytes.subarray(0, 21 * 32));
+    if (local && index === 2 && !this.local?.palette)
+      local.bytes.set(this.chip.backgrounds.bytes.subarray(0, 21 * 32));
     const { bytes, words, halves, size } = backgrounds;
     const many = (setup & 0x80) !== 0;
-    const colours = ext >= 0 ? this.memory.banks.halves : this.memory.palettes.halves;
+    const colours =
+      ext >= 0 ? this.memory.banks.halves : (this.local?.palette ?? this.memory.palettes.halves);
     const palette = ext >= 0 ? ext >> 1 : half >> 1;
     const wide = setup & 0x4000 ? 511 : 255;
     const high = setup & 0x8000 ? 511 : 255;

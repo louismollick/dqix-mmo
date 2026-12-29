@@ -101,6 +101,7 @@ export class Renderer {
   showHud = false;
 
   private readonly art: SpeechArt | undefined;
+  private story: Scene["story"];
   private commands: Uint32Array | undefined;
   private waiting: string | undefined;
   speech: Speech | undefined;
@@ -261,7 +262,8 @@ export class Renderer {
       if (this.ghosts[i].show(ghost)) this.worldKey = "";
     });
     this.turning = !!this.speech?.turning;
-    this.main.speech = this.art?.flat(this.dialogue, this.turning);
+    this.story = scene.story;
+    this.main.speech = this.art?.flat(this.dialogue, this.turning, this.story);
     const commands = this.art?.commands(this.turning);
     if (drawing !== this.drawing?.drawing || commands !== this.commands) {
       this.commands = commands;
@@ -433,7 +435,7 @@ export class Renderer {
       const cursor = this.speech?.cursor ?? (this.listCursor?.second ? undefined : this.listCursor);
       const turning = !!this.speech?.turning;
       if (this.main.cursor !== cursor || this.turning !== turning) {
-        this.main.speech = this.art?.flat(this.dialogue, turning);
+        this.main.speech = this.art?.flat(this.dialogue, turning, this.story);
         this.main.cursor = cursor;
         this.main.draw();
       }

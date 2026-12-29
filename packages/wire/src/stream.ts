@@ -31,7 +31,7 @@ import {
 import { Reader, Writer } from "./bytes.ts";
 import { MODEL_CONFIG, validateDrawing } from "./commands.ts";
 import type { Hold } from "./facts.ts";
-import { validDialogue } from "./facts.ts";
+import { validDialogue, validStory } from "./facts.ts";
 import type { Ghost } from "./ghost.ts";
 import { type Drawing, ModelResources } from "./model/drawing.ts";
 import type { MovieCue, MovieStart } from "./movies.ts";
@@ -618,6 +618,12 @@ export class Decoder {
         (!validDialogue(caption) || caption.prompt || caption.ahead.length || extras.scene.dialogue)
       )
         throw Error("Invalid caption");
+      const story = extras.scene.story;
+      if (
+        story !== undefined &&
+        (!validStory(story) || extras.scene.screen !== "pages" || caption || extras.scene.dialogue)
+      )
+        throw Error("Invalid story summary");
       this.#scene = extras.scene;
     }
     if (extras.movie !== undefined) this.#movie = extras.movie;

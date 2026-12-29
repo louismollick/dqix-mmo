@@ -24,7 +24,7 @@ function mask(sheet: Region, { x, y, width, height }: Rect, top: number, bottom:
 
 // A text plane and the four pieces of a service panel use the same
 // eight frame tiles. Keep the final writer so enlarged letters stay sharp.
-class Canvas {
+export class Canvas {
   constructor(
     private tiles: Tiles,
     private sheet: Region,
@@ -57,6 +57,12 @@ class Canvas {
     this.brush(right, bottom, border(7));
   }
 }
+
+export type LocalCanvas = {
+  background: Region | undefined;
+  palette?: Uint16Array;
+  sprites: Sprite[];
+};
 
 export class SpeechCanvas {
   readonly sprites: Sprite[] = [];

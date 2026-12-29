@@ -13,6 +13,15 @@ import {
 } from "./menu.ts";
 import type { ActionReply } from "./messages.ts";
 
+export type StorySummary = {
+  language: number;
+  chapter: number;
+  count: number;
+  hero: string;
+  leader: string;
+  female: boolean;
+};
+
 // A number retains a row by member or item ID in the previous revision.
 // Sending the order also covers a sort, the last copy sold, and empty lists.
 export type Rows<T> = (number | T)[];
@@ -385,6 +394,27 @@ function validPage(page: Page) {
     ["next", "close", "choice", "script", "timer"].includes(page.end)
   );
 }
+export function validStory(s: StorySummary) {
+  return (
+    !!s &&
+    Object.keys(s).length === 6 &&
+    int(s.language) &&
+    s.language >= 1 &&
+    s.language <= 5 &&
+    int(s.chapter) &&
+    s.chapter >= -32768 &&
+    s.chapter <= 32767 &&
+    int(s.count) &&
+    s.count >= 0 &&
+    s.count <= 7 &&
+    typeof s.hero === "string" &&
+    s.hero.length <= 12 &&
+    typeof s.leader === "string" &&
+    s.leader.length <= 12 &&
+    bool(s.female)
+  );
+}
+
 export function validDialogue(d: Dialogue) {
   const p = d?.prompt;
   return (

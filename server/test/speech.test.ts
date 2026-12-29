@@ -4,9 +4,12 @@ import { join } from "node:path";
 import { ArtReader } from "@dqix/wire/art";
 import { GLYPH, WINDOW } from "@dqix/wire/commands";
 import { Decoder, Encoder } from "@dqix/wire/stream";
+import { FlatChip } from "../../client/src/render/flat.ts";
 import { readGlyphs } from "../../client/src/render/fonts.ts";
+import { Fonts } from "../../client/src/render/letters.ts";
+import { Memory } from "../../client/src/render/memory.ts";
 import { SpeechArt } from "../../client/src/render/speech.ts";
-import { loadProgram } from "../src/console.ts";
+import { BUTTONS, loadProgram } from "../src/console.ts";
 import { Conversation } from "../src/dialogue.ts";
 import { shownBy } from "../src/picture.ts";
 import { fieldSpeech } from "../src/speech-surface.ts";
@@ -84,6 +87,60 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES || !DQIX_QUESTS)(
         break;
       }
       expect(seen).toBeTrue();
+    }
+  },
+  30000,
+);
+
+const { DQIX_BASE_SAVE = "" } = process.env;
+test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
+  "a fresh browser draws Y from the chapter and party, then releases the page without uploading its letters",
+  () => {
+    const program = loadProgram(DQIX_ROM);
+    const { rom } = program;
+    const fonts = ["s7", "me"].map((file) => ({
+      family: "Test",
+      weight: 600,
+      glyphs: readGlyphs(rom.file(`data/pack_lv5/fi_${file}.bin`), rom.file(`data/pack_lv5/fd_${file}.bin`)),
+    }));
+    const face = fonts[1];
+    if (!face) throw Error("No message font");
+    const art = new SpeechArt(rom, face);
+    for (const language of [1, 2, 3, 4, 5] as const) {
+      const c = field(program, readFileSync(DQIX_BASE_SAVE), language);
+      hold(c, 60);
+      hold(c, 4, BUTTONS.y);
+      hold(c, 120);
+      function display(local: boolean) {
+        const encoder = new Encoder(program.art);
+        const decoder = new Decoder(new ArtReader(rom));
+        const memory = new Memory();
+        const main = new FlatChip(memory, memory.main, new Fonts(fonts));
+        return () => {
+          const shown = shownBy(c, ++memory.now, undefined, local ? { dialogue: undefined } : undefined);
+          const update = decoder.decode(encoder.encode(shown, [], 0));
+          for (const m of update.memory) memory.write(m.address, m.data, m.paint);
+          if (local) expect(memory.main.backgrounds.tiles.size).toBe(0);
+          const { story } = update.scene;
+          main.speech = art.flat(undefined, false, story);
+          const picture = main.draw();
+          main.prepareLetters();
+          return { story, pixels: Bun.hash(picture.front), letters: picture.letters };
+        };
+      }
+      const draw = display(true),
+        reference = display(false);
+      const page = draw(),
+        original = reference();
+      expect(page.pixels === original.pixels).toBeTrue();
+      expect(Bun.deepEquals(page.letters, original.letters)).toBeTrue();
+      expect(page.story?.language).toBe(language);
+      expect(page.letters.length).toBeGreaterThan(0);
+      hold(c, 4, BUTTONS.b);
+      hold(c, 120);
+      const closed = draw();
+      expect(closed.story).toBeUndefined();
+      expect(closed.pixels === reference().pixels).toBeTrue();
     }
   },
   30000,

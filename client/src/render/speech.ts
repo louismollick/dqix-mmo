@@ -1,11 +1,12 @@
 import { GLYPH_SIZE, glyphTextures } from "@dqix/rom/glyph";
 import type { Rom } from "@dqix/rom/rom";
 import { GLYPH, TRIANGLE, WINDOW } from "@dqix/wire/commands";
-import type { Dialogue } from "@dqix/wire/facts";
+import type { Dialogue, StorySummary } from "@dqix/wire/facts";
 import type { Textures } from "@dqix/wire/textures";
 import { SpeechFont } from "../game/dialogue.ts";
 import type { GameFont } from "./fonts.ts";
-import { SpeechCanvas } from "./speech-flat.ts";
+import { type LocalCanvas, SpeechCanvas } from "./speech-flat.ts";
+import { storyCanvas } from "./story.ts";
 
 const pixel = 4096;
 function window(out: number[], y: number, width: number, height: number) {
@@ -53,7 +54,7 @@ export class SpeechArt {
   private bindings: Textures = [];
   private key = "";
   private flatKey = "";
-  private local: SpeechCanvas | undefined;
+  private local: LocalCanvas | undefined;
   caption(d: Dialogue) {
     const offset = d.layer === "world" ? 1 : 0;
     const letters = this.face.line(d.page.text, 14 + offset, 126 + offset).letters.filter((l) => !!l);
@@ -63,9 +64,10 @@ export class SpeechArt {
       turning: false,
     };
   }
-  flat(d: Dialogue | undefined, turning: boolean) {
-    const key =
-      d && (d.layer === "background" || d.prompt?.service || d.leaving?.service)
+  flat(d: Dialogue | undefined, turning: boolean, story?: StorySummary) {
+    const key = story
+      ? JSON.stringify(story)
+      : d && (d.layer === "background" || d.prompt?.service || d.leaving?.service)
         ? JSON.stringify([
             d.layer,
             d.page.speaker,
@@ -78,7 +80,11 @@ export class SpeechArt {
         : "";
     if (key !== this.flatKey) {
       this.flatKey = key;
-      this.local = d && key ? new SpeechCanvas(this.rom, this.face, this.font, d, turning) : undefined;
+      this.local = story
+        ? storyCanvas(this.rom, this.face, this.font, story)
+        : d && key
+          ? new SpeechCanvas(this.rom, this.face, this.font, d, turning)
+          : undefined;
     }
     return this.local;
   }
