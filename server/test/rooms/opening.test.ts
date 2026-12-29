@@ -94,17 +94,19 @@ else {
             {
               hero,
               request:
-                view.phase === "recap"
-                  ? { ...base, type: "recap" }
-                  : {
-                      ...base,
-                      type: "submitTurn",
-                      commands: view.members.map((member) => ({
-                        kind: "attack",
-                        target: required(view.enemies[0]),
-                        member,
-                      })),
-                    },
+                view.phase === "rewards"
+                  ? { ...base, type: "reward", action: { kind: "defer" } }
+                  : view.phase === "recap"
+                    ? { ...base, type: "recap" }
+                    : {
+                        ...base,
+                        type: "submitTurn",
+                        commands: view.members.map((member) => ({
+                          kind: "attack",
+                          target: required(view.enemies[0]),
+                          member,
+                        })),
+                      },
             },
           ],
           ++tick,

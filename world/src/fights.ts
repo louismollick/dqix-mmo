@@ -3,7 +3,7 @@ import type { FightRequest, FightView } from "@dqix/wire/room";
 import { panelItems } from "./battle/arena.ts";
 import { advance, type Battle, choose, flee, joint, resolve, start, suspend, wait } from "./battle/battle.ts";
 import { battleSeed, encounter } from "./battle/encounter.ts";
-import { settle } from "./battle/rewards.ts";
+import { type Spending, settle } from "./battle/rewards.ts";
 import type { Rules } from "./battle/tables.ts";
 import { calendar, type counters } from "./counters.ts";
 import { expeditions } from "./expedition.ts";
@@ -40,6 +40,7 @@ export type Fight = {
   prompt: number;
   phase: FightView["phase"];
   answers: Answer[];
+  rewards?: { tick: number; votes: Answer[]; skills: number[][]; choices: Spending["choices"] };
 };
 // Only the server can supply the absent seats. A browser gets an opaque offer id.
 export type Skip = { type: "skip"; prompt: number; absent: string[] };
@@ -119,6 +120,7 @@ export function waiting(f: Fight) {
 export function canSkip(f: Fight) {
   const b = f.battle;
   return (
+    f.phase === "rewards" ||
     f.phase === "recap" ||
     (f.phase === "command" &&
       b.party.members.length === b.party.wallets.length &&
@@ -168,13 +170,14 @@ export function fightView(f: Fight, seat: number): FightView {
     pending = waiting(f).includes(seat);
   return {
     phase: f.phase,
+    ...(pending && f.rewards?.skills[seat]?.length && { skillMember: f.rewards.skills[seat]?.[0] }),
     ...(pending && f.phase === "joint" && { options: jointOptions(b) }),
     prompt: f.prompt,
     round: b.round.turns,
     waiting: pending,
     members: pending ? members(f, seat) : [],
     enemies: b.round.actors.slice(b.party.members.length).flatMap((a, i) => (a.hp ? [192 + i] : [])),
-    ...(pending && canOffer(b, seat) && { canOffer: true }),
+    ...(pending && f.phase === "recap" && canOffer(b, seat) && { canOffer: true }),
     split: f.phase === "recap" && b.fleeResult === "split",
     ...(b.result && { outcome: b.result.outcome }),
     actions:
@@ -247,34 +250,57 @@ function answer(f: Fight, seat: number, r: FightRequest, tick: number, rules: Ru
   return true;
 }
 
-function finish(
+// Replay settlement on copies with the original timers. The held choice list
+// is enough to reconstruct every private page without publishing a partial award.
+function settlement(
   room: Room,
   b: Battle,
-  { rules, data, quests, caves, desks }: Combat,
+  { rules, quests, caves }: Combat,
   votes: Answer[],
   tick: number,
+  choices: Spending["choices"],
 ) {
-  const host = required(room.seats[0]),
-    trip = required(host.trip ?? undefined);
   const heroes = room.seats.map((s) => Hero.read(s.slot));
-  let result: ReturnType<typeof settle>;
+  const { month, day } = calendar(tick);
+  const spending = { month, day, choices };
   if (b.encounter.boss && b.result?.outcome === "victory") {
     const timers = heroes.map((_, seat) => BigInt(votes.find((v) => v.seat === seat)?.tick ?? tick) * 33514n);
-    const settled = finishBoss(
+    const boss = finishBoss(
       caves.lib,
       rules,
       heroes,
-      required(trip.grotto),
+      required(room.seats[0]?.trip?.grotto),
       b,
       quests,
       votes.some((v) => v.offer),
       timers,
+      spending,
     );
-    trip.grotto = settled.visit;
-    result = settled.result;
-    for (const [i, reward] of settled.rewards.entries())
+    return { result: boss.result, boss };
+  }
+  return { result: settle(rules, b, heroes, quests, spending) };
+}
+
+export function previewRewards(room: Room, combat: Combat) {
+  const f = required(room.fight),
+    r = required(f.rewards);
+  return settlement(room, f.battle, combat, r.votes, r.tick, r.choices);
+}
+
+function finish(
+  room: Room,
+  b: Battle,
+  { data, desks }: Combat,
+  tick: number,
+  { result, boss }: ReturnType<typeof settlement>,
+) {
+  const host = required(room.seats[0]),
+    trip = required(host.trip ?? undefined);
+  if (boss) {
+    trip.grotto = boss.visit;
+    for (const [i, reward] of boss.rewards.entries())
       if (reward?.kind === "full") required(room.seats[i]).pendingMap = reward.pending;
-  } else result = settle(rules, b, heroes, quests);
+  }
   leaveFight(trip, result.publicSeed, result.seed);
   delete host.contactBy;
   const home = required(result.participants[0]).returnMap;
@@ -333,9 +359,38 @@ export function decideFight(
       !pending.every((i) => r.absent.includes(required(room.seats[i]).hero))
     )
       return false;
-  } else {
-    if (!answer(f, seat, r, tick, rules)) return false;
+  } else if (f.rewards) {
+    if (r.type !== "reward" || !waiting(f).includes(seat)) return false;
+    const action = r.action,
+      pending = required(f.rewards.skills[seat]);
+    if (action.kind !== "defer") {
+      if (action.member !== pending[0]) return false;
+      if (action.kind === "allocate") {
+        if (!action.choices.length) return false;
+        const choices = [
+          ...f.rewards.choices,
+          ...action.choices.map((c) => ({ ...c, seat, member: action.member })),
+        ];
+        try {
+          settlement(room, f.battle, combat, f.rewards.votes, f.rewards.tick, choices);
+        } catch (e) {
+          if (e instanceof Error && e.message === "Invalid skill allocation") return false;
+          throw e;
+        }
+        f.rewards.choices = choices;
+      }
+      pending.shift();
+      return true;
+    }
+    f.answers.push({ seat, tick, flee: false });
     if (waiting(f).length) return true;
+  } else {
+    if (r.type === "reward" || !answer(f, seat, r, tick, rules)) return false;
+    if (waiting(f).length) return true;
+  }
+  if (f.rewards) {
+    finish(room, f.battle, combat, f.rewards.tick, previewRewards(room, combat));
+    return true;
   }
   f.prompt = next;
   let b = f.battle;
@@ -343,8 +398,22 @@ export function decideFight(
   f.answers = [];
   if (f.phase === "recap") {
     while (wait(b).kind === "action") b = advance(b);
-    if (b.result) finish(room, b, combat, votes, tick);
-    else {
+    if (b.result) {
+      const proposed = settlement(room, b, combat, votes, tick, []);
+      if (b.result.outcome !== "victory") finish(room, b, combat, tick, proposed);
+      else {
+        const skills = proposed.result.participants.map(({ hero, events }) =>
+          events.flatMap((e) =>
+            e.kind === "level" && hero.party(hero.order.indexOf(e.member)).remainingSkillPoints
+              ? [e.member]
+              : [],
+          ),
+        );
+        f.phase = "rewards";
+        f.battle = b;
+        f.rewards = { tick, votes, skills, choices: [] };
+      }
+    } else {
       f.battle = b;
       command(f, rules);
     }

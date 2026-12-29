@@ -166,6 +166,17 @@ else {
         p.send({ type: "online" });
         p.send(recap);
       }
+      const rewards = required(host.open().fight);
+      expect(rewards.phase).toBe("rewards");
+      for (const player of [host, ...t.guests]) {
+        player.send({
+          type: "reward",
+          action: { kind: "defer" },
+          revision,
+          id: "finish",
+          prompt: rewards.prompt,
+        });
+      }
       const final = host.open();
       expect(final.fight).toBeUndefined();
       for (const [i, s] of final.seats.entries()) {
