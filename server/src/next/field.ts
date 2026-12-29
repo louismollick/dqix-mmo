@@ -122,6 +122,7 @@ export class FieldProjection {
   #previous: FieldActor[] = [];
   #origin = 0;
   #prompt: Field["prompt"];
+  #clocks = new Map<number, { start: number; phase: number }>();
   constructor(private data: World["places"]) {}
   private prompt(t: Trip, actors: FieldActor[], leader: string): Field["prompt"] {
     const p = t.prompt;
@@ -155,15 +156,21 @@ export class FieldProjection {
     }
     icon ??= this.data.icons[kind];
     if (icon === undefined || icon >= 17) return;
-    const before = this.#prompt;
-    if (before && before.target === target && before.kind === kind && before.icon === icon) return before;
-    return { target, kind, icon, start: t.tick, loaded: this.#origin };
+    const times = this.data.promptDurations(icon);
+    const clock = this.#clocks.get(icon) ?? { start: this.#origin, phase: 0 };
+    if (times.length && t.tick - clock.start > (times[clock.phase] ?? 0)) {
+      clock.phase = (clock.phase + 1) % times.length;
+      clock.start = t.tick;
+    }
+    this.#clocks.set(icon, clock);
+    return { target, kind, icon, ...clock };
   }
   layout(id: number) {
     if (this.#layout?.id !== id) {
       this.#layout = area(this.data, id);
       this.#previous = [];
       this.#prompt = undefined;
+      this.#clocks.clear();
       this.#props = placements(this.data, this.#layout);
     }
     return this.#layout;

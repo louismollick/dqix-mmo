@@ -17,6 +17,42 @@ import { readAbbey } from "@dqix/world/vocations";
 import type { RoomRules } from "./store.ts";
 import { messageFont } from "./talk.ts";
 
+// Only the action clock is needed. The worker already owns the icon art.
+function promptDurations(rom: Rom) {
+  const files = unfold(rom.file("data/bin/icon.nsarc"));
+  const durations = new Map<number, number[]>();
+  return (icon: number) => {
+    const index = icon === 2 ? 18 : icon === 3 ? 22 : icon === 15 ? 20 : icon === 16 ? 19 : 21;
+    const saved = durations.get(index);
+    if (saved) return saved;
+    const v = view(required(files[index]?.()[0]));
+    let at = 4;
+    function word() {
+      at += 4;
+      return v.getUint32(at - 4, true);
+    }
+    const divisor = v.getUint16(2, true) === 3 ? 2 : 1;
+    for (let n = v.getUint16(0, true); n; n--) {
+      at += 4;
+      for (let piece = word(); piece; piece--) {
+        const w = v.getUint16(at + 4, true),
+          h = v.getUint16(at + 6, true);
+        at += 8 + ((8 << w) * (8 << h)) / divisor;
+      }
+    }
+    const colours = word();
+    at += 2 * colours + 30;
+    const actions = word();
+    at += 30 * actions;
+    const first = word();
+    at += 12 * first;
+    const count = word();
+    at += 4 * count;
+    const ticks = Array.from({ length: count }, word);
+    durations.set(index, ticks);
+    return ticks;
+  };
+}
 export function loadWorld(path: string, story: string) {
   const bytes = readFileSync(path);
   const rom = new Rom((start, length) => bytes.subarray(start, start + length));
@@ -29,7 +65,7 @@ export function loadWorld(path: string, story: string) {
   const steering = new Map<number, number>();
   for (const row of commands(required(unfold(rom.file("data/map/maplist9.bin"))[0]?.()[0])))
     if (row.op === 103) steering.set(row.number(0), reduce(row.fixed(13)));
-  const places = { ...readPlaces(rom, modules), steering, icons };
+  const places = { ...readPlaces(rom, modules), steering, icons, promptDurations: promptDurations(rom) };
   const build = new URL("../../../world/build/", import.meta.url);
   const battle = rules(
     rom,
