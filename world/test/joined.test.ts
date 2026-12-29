@@ -2,11 +2,14 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Rom, view } from "@dqix/rom/rom";
+import { rules } from "../src/battle/tables.ts";
 import { generation } from "../src/grotto/generate.ts";
 import { Hero, slotSize } from "../src/hero.ts";
 import { readItems } from "../src/items.ts";
 import { visitWings } from "../src/party.ts";
 import { required } from "../src/records.ts";
+import { probe } from "./battle/probe.ts";
+import { battleReplay } from "./joined/battles.ts";
 import { type Observation, questPlayer, type Route } from "./joined/quests.ts";
 
 const { DQIX_JOINED_TRIAL: staged, DQIX_REVIEW_TRIAL: review, DQIX_ROM: path } = process.env;
@@ -34,6 +37,7 @@ else {
     "quest-defeat-2": 6,
     "quest-shop-1": 12,
     "quest-walk-1": 1,
+    "quest-hunt-1": 1,
   })) {
     const runs = join(staged, "..", name);
     const inputs: Route[] = JSON.parse(readFileSync(join(runs, "quests.inputs.json"), "utf8"));
@@ -43,12 +47,20 @@ else {
     routes.push(...inputs);
     observed.push(...results);
   }
-  const code = new WebAssembly.Module(readFileSync(new URL("../build/rules.wasm", import.meta.url)));
+  const wasm = readFileSync(new URL("../build/rules.wasm", import.meta.url));
+  const code = new WebAssembly.Module(wasm);
+  const p = probe(wasm);
+  const lib = rules(
+    rom,
+    p.code,
+    JSON.parse(readFileSync(new URL("../build/rules.json", import.meta.url), "utf8")),
+  );
   const play = questPlayer(
     rom,
     JSON.parse(read("controls.json").toString()),
     view(read("orders.bin")),
     generation(rom, code),
+    battleReplay(lib, p),
   );
   // These starts change only the setup before the offer. Cold reload must
   // re-open repeatable quests on the player's own completed save.
@@ -90,10 +102,14 @@ else {
         expect(steps[1]?.label).toBe("accept");
         expect(steps.at(-1)?.label).toBe("cold");
       }
-      for (const [j, { card, trace, effects, ticks, credit, purchases, movement }] of results.entries()) {
+      for (const [
+        j,
+        { card, trace, effects, ticks, credit, combat, purchases, movement },
+      ] of results.entries()) {
         const step = required(steps[j]);
         const label = step.label;
         expect(credit).toEqual(step.credit);
+        expect(combat).toEqual(step.combat);
         expect(purchases).toEqual(step.purchases);
         expect(movement).toEqual(step.movement ?? []);
         expect(ticks).toEqual(step.ticks ?? []);

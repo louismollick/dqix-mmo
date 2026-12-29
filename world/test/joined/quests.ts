@@ -7,8 +7,12 @@ import { addPlayTime, day, period } from "../../src/clock.ts";
 import type { Choice } from "../../src/dialogue.ts";
 import { leaveEvent, startEvent, updateEvent } from "../../src/event.ts";
 import { readFacilities } from "../../src/facilities.ts";
+import { encounterGroups } from "../../src/field/encounters.ts";
+import { beginFight, leaveFight } from "../../src/field/fight.ts";
 import { tickSpots } from "../../src/field/gather.ts";
+import { draw } from "../../src/field/loot.ts";
 import { reduce } from "../../src/field/map.ts";
+import { appear } from "../../src/field/monsters.ts";
 import { fieldStep } from "../../src/field/roam.ts";
 import {
   changeArea,
@@ -23,6 +27,7 @@ import type { Generation } from "../../src/grotto/generate.ts";
 import { awardQuestMap } from "../../src/grotto/maps.ts";
 import { Hero } from "../../src/hero.ts";
 import { inventory } from "../../src/inventory.ts";
+import { enterMap } from "../../src/progress.ts";
 import { required } from "../../src/records.ts";
 import { reward } from "../../src/rewards.ts";
 import { importCard } from "../../src/save.ts";
@@ -32,6 +37,7 @@ import { readHeroRules } from "../../src/stats.ts";
 import { type Action, type act, answerEventQuestion, type Scene, type StoryData } from "../../src/story.ts";
 import { readTricks } from "../../src/tricks.ts";
 import { restore } from "../restore.ts";
+import type { battleReplay, Combat } from "./battles.ts";
 import { animationLengths } from "./events.ts";
 
 type Script = {
@@ -45,7 +51,15 @@ type Script = {
   answer?: Extract<Choice, "accept" | "decline" | "yes" | "no">;
   talk?: string;
 };
+type BattleReplay = ReturnType<typeof battleReplay>;
 type Input =
+  | { kind: "visit"; map: number; point: { x: number; y: number; z: number }; yaw: number }
+  | (Combat & {
+      kind: "fight";
+      cycles: string;
+      ambient: number[];
+      spawn: { lead: number; group: number; ms: number; field: number; public: string; offset: number };
+    })
   | {
       kind: "talk";
       answers: Choice[];
@@ -85,6 +99,12 @@ export type Route = {
 
 type Tick = Pick<ReturnType<typeof updateEvent>, "pcs" | "calls">;
 export type Observation = {
+  combat?: Pick<ReturnType<BattleReplay>, "formation" | "picker" | "setup" | "turns"> & {
+    drops: number[];
+    approach: number;
+    bias: number;
+    group: number;
+  };
   purchases?: PurchaseEvent[];
   movement?: number[][];
   credit?: { calls: number[][]; events: QuestEvent[]; seed: string };
@@ -97,7 +117,13 @@ export type Observation = {
 
 const decode = (value: string) => Buffer.from(value, "base64");
 
-export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: DataView, maps: Generation) {
+export function questPlayer(
+  rom: Rom,
+  controls: StoryData["controls"],
+  quests: DataView,
+  maps: Generation,
+  replay: BattleReplay,
+) {
   const facilities = readFacilities(readProgram(rom)),
     places = readPlaces(rom),
     items = places.items,
@@ -167,6 +193,7 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
       const purchases: PurchaseEvent[] = [];
       const movement: number[][] = [];
       let battle: Observation["credit"];
+      let combat: Observation["combat"];
       const waits: Scene[] = [];
       const ticks: Tick[] = [];
       const seen: ReturnType<typeof act>["trace"] = [];
@@ -258,9 +285,18 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
       }
       for (const action of Array.isArray(inputs) ? inputs : [inputs]) {
         switch (action.kind) {
+          case "visit":
           case "reload": {
-            expect(hero.questStage(quest)).toBe(3);
             hero = importCard(card).hero;
+            if (action.kind === "visit") {
+              // Skip travel only. Reopen this player's own save at the next visit.
+              expect(hero.questStage(quest)).toBe(2);
+              hero.returnMap = action.map;
+              enterMap(hero, action.map);
+              hero.setPosition({ ...action.point, facing: action.yaw });
+              room = area(places, hero.map);
+              story = fieldStory(places, room, base);
+            } else expect(hero.questStage(quest)).toBe(3);
             trip = resumeField(hero, places, room, initial());
             apply({ type: "reload" });
             geom = ground(hero, places, room, trip);
@@ -274,6 +310,90 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
               { ms: 33, trueMs: 33, ticks: 2, stamp: 0 },
               owned,
             );
+            break;
+          }
+          case "fight": {
+            // Stage a visit to a roaming monster allowed in this area. Field contact
+            // still decides surprise and the formation comes from this ground.
+            const { spawn } = action;
+            const groups = encounterGroups(places.encounters, room.id, hero.story);
+            const origin = required(groups.find((g) => g.id === spawn.group));
+            const species = required(origin.monsters.find((m) => m.id === spawn.lead));
+            const { x, y, z } = trip.leader;
+            const monster = appear({
+              monster: species.id,
+              group: origin.id,
+              scale: species.scale,
+              point: { x: x + spawn.offset, y, z },
+              yaw: 0,
+              node: 0,
+            });
+            expect(trip.monsters).toHaveLength(0);
+            trip.monsters.push({ ...monster, slot: 0, wall: null });
+            const seed = BigInt(`0x${spawn.public}`);
+            trip.field = { hi: Number(seed >> 32n), lo: Number(seed & 0xffffffffn) };
+            trip.random.seed = spawn.field;
+            trip.spawnMs = spawn.ms;
+            let approach = 0;
+            for (const ms of gather) {
+              if (trip.pending) break;
+              approach++;
+              fieldStep(
+                hero,
+                places,
+                room,
+                trip,
+                geom,
+                { yaw: null },
+                { ms, trueMs: ms, ticks: 2, stamp: trip.tick * 17500 },
+                owned,
+              );
+            }
+            if (trip.pending?.kind !== "contact" || trip.pending.slot !== 0)
+              throw Error("Missing monster contact");
+            if (reload) trip = restore(trip);
+            const { hit, seeds } = beginFight(hero, places, trip, BigInt(action.cycles));
+            const calls: number[][] = [];
+            let at = 0;
+            const { result, fieldSeed, formation, picker, setup, turns } = replay(
+              [hero],
+              hit,
+              seeds,
+              action,
+              (id, call) => {
+                const row = [id];
+                calls.push(row);
+                program(id, (n, args) => {
+                  row.push(n);
+                  return call(n, args);
+                });
+              },
+              (seed) => {
+                const random = { seed };
+                for (let i = required(action.ambient[at++]); i > 0; i--) draw(random);
+                return random.seed;
+              },
+            );
+            expect(at).toBe(action.ambient.length);
+            expect(result.result.outcome).toBe("victory");
+            const player = required(result.participants[0]);
+            leaveFight(trip, result.publicSeed, fieldSeed);
+            hero = reload ? Hero.read(player.hero.seal()) : player.hero;
+            combat = {
+              approach,
+              bias: hit.bias,
+              group: hit.group,
+              formation,
+              picker,
+              setup,
+              turns,
+              drops: result.rolls,
+            };
+            battle = {
+              calls,
+              events: player.events.filter((e): e is QuestEvent => e.kind.startsWith("quest")),
+              seed: result.publicSeed,
+            };
             break;
           }
           // A staged encounter supplies the defeats. The active quests and all
@@ -446,6 +566,7 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
         movement,
         purchases: purchases.length ? purchases : undefined,
         credit: battle,
+        combat,
         trace: seen,
         effects: emitted,
       });
