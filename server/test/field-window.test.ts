@@ -93,8 +93,16 @@ test
       };
       const before = check();
       expect(before?.language).toBe(language);
-      hold(c, 2, BUTTONS.down);
-      check();
+      const target = before && !("music" in before) && art.list(before)?.touch?.[1];
+      if (target) {
+        const touch = { x: target[0] + 1, y: target[1] + 1 };
+        c.frame({ buttons: 0, touch });
+        c.frame({ buttons: 0, touch });
+        expect(check()?.touched).toBe(1);
+      } else {
+        hold(c, 2, BUTTONS.down);
+        check();
+      }
       hold(c, 8);
       expect(check()?.arrow?.row).toBe(1);
       if (before && "records" in before) {

@@ -236,7 +236,7 @@ export class FieldWindowArt {
           name,
           x + 11,
           partyTop(n) + 3 + 13 * i,
-          ratio <= 0 ? 9 : ratio <= 0.08 ? 11 : ratio <= 0.25 ? 13 : 15,
+          v.touched === i ? 5 : ratio <= 0 ? 9 : ratio <= 0.08 ? 11 : ratio <= 0.25 ? 13 : 15,
         );
       });
       if (v.inactive) marker(x - 5, partyTop(n) + 13 * v.selected);
@@ -287,7 +287,7 @@ export class FieldWindowArt {
       v.skills.forEach(({ id, points, added, maxed }, i) => {
         const y = 22 + 13 * i,
           ink = maxed ? 3 : 15;
-        print(read(100 + id), 20, y - 1, ink);
+        print(read(100 + id), 20, y - 1, v.touched === i ? 5 : ink);
         const right = (n: number, x: number) => print(String(n), x - this.panel.width(String(n)), y, ink);
         if (!maxed && v.selected === i) {
           print(symbols[0] ?? "", 102, y);
@@ -302,7 +302,7 @@ export class FieldWindowArt {
         }
       });
       const footer = read(10007).split(/<[^>]*[=,]120>/);
-      print(footer[0] ?? "", 30, 89);
+      print(footer[0] ?? "", 30, 89, v.touched === 5 ? 5 : 15);
       print(footer.slice(1).join("").replace("%4d", String(v.remaining).padStart(4)), 128, 89);
       if (v.inactive) {
         const row = this.rows(v)[v.selected];
@@ -314,7 +314,7 @@ export class FieldWindowArt {
     frame(8, 112, 240, 72, true);
     print(4006, (257 - this.panel.width(message(4006))) >> 1, 116);
     rows.forEach((y, i) => {
-      print(4600 + i, 20, y + 3);
+      print(4600 + i, 20, y + 3, v.touched === i ? 5 : 15);
     });
     [music, effects].forEach((level, i) => {
       const y = 135 + i * 13;

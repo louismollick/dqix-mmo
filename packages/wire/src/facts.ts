@@ -14,6 +14,7 @@ import {
 import type { ActionReply } from "./messages.ts";
 
 type WindowSelection = {
+  touched?: number;
   language: number;
   arrow?: { row: number; phase: number };
   input?: { revision: string; cursor: number };
@@ -510,6 +511,7 @@ export function validFieldWindow(v: FieldWindow) {
       return false;
   } else if (!within(v.music, 1, 5) || !within(v.effects, 1, 5)) return false;
   return (
+    (v.touched === undefined || within(v.touched, 0, last)) &&
     (v.arrow === undefined || (!!v.arrow && within(v.arrow.phase, 0, 7) && within(v.arrow.row, 0, last))) &&
     (v.input === undefined ||
       (!!v.input &&

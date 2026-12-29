@@ -36,6 +36,15 @@ export function readFieldWindow(c: Console, covers: Cover[]): FieldWindow | unde
     for (let i = 0; i < w.height; i++) covers.push({ at: w.map + 64 * i, size: w.width * 2 });
     return true;
   }
+  // Touch leaves the row highlighted until the next window refresh. The
+  // cursor bounds start one pixel above its label, ahead of the animated arrow.
+  function touch(win: number, count: number) {
+    if (view.getUint8(win + 0xc5) & 2) {
+      for (let i = 0; i < count; i++)
+        if (half(win + 48 + 2 * i) === half(win + 0xbe) + 1) return { touched: i };
+    }
+    return {};
+  }
   // The animated arrow trails a movement by two frames.
   function arrow(x: number, rows: number[], lastX = x) {
     for (let i = 0; i < 8; i++) {
@@ -87,6 +96,7 @@ export function readFieldWindow(c: Console, covers: Cover[]): FieldWindow | unde
       }),
       selected: word(allocation + 0x65c),
       remaining: word(allocation + 0x66c),
+      ...touch(win, 6),
       ...(open <= 1 && { inactive: true as const }),
       ...(cursor && { arrow: cursor }),
     };
@@ -112,7 +122,7 @@ export function readFieldWindow(c: Console, covers: Cover[]): FieldWindow | unde
     if (!members[selected]) return;
     skills = {
       rows: members.map((_, i) => 8 * half(slot(count - 1) + 0xae) + half(slot(count - 1) + 48 + 2 * i) - 3),
-      points: { members, selected, language },
+      points: { members, selected, language, ...touch(slot(count - 1), members.length) },
       name: window(slot(count - 1)),
       balance: window(slot(count - 2)),
     };
@@ -136,6 +146,7 @@ export function readFieldWindow(c: Console, covers: Cover[]): FieldWindow | unde
   const cursor = arrow(4, [132, 145, 165]);
   return {
     language,
+    ...touch(win, 3),
     music: view.getUint8(menu + 0x1c2c),
     effects: view.getUint8(menu + 0x1c2d),
     ...(cursor && { arrow: cursor }),

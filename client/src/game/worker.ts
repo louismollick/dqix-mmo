@@ -185,8 +185,8 @@ class Game {
   #nextBattle: BattleUpdate | undefined;
   #creator: Creator | undefined;
   readonly #rate = new DrawRate();
-  /** Pictures that came in and aren't due yet. */
   #earlyStoryPress = 0;
+  /** Pictures that came in and aren't due yet. */
   #waiting: ((Update | Hold) & { battle?: BattleUpdate })[] = [];
   #reader = "[]";
   #layout = "";
