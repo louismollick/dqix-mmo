@@ -182,9 +182,19 @@ test("map and whisper delivery, personal details, mutes, blocking and burst cred
     whisper();
     expect(a.last("notice").text).toContain("unavailable");
     expect(lines(c)).toEqual(["whisper"]);
-    t.advance();
-    chat("😄".repeat(160));
+    t.advance(7000);
+    const before = lines(a).length;
+    for (let i = 0; i < 7; i++) chat("😄".repeat(160));
     expect(a.last("line").text).toBe("😄".repeat(160));
+    expect(lines(a).length - before).toBe(6);
+    t.advance(999);
+    chat("early");
+    t.advance(1);
+    chat("still early");
+    expect(lines(a).length - before).toBe(6);
+    t.advance(1000);
+    chat("refilled");
+    expect(a.last("line").text).toBe("refilled");
   } finally {
     t.close();
   }
@@ -250,8 +260,8 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
           expect(p.client.view?.seats.length).toBe(socket.data.visit?.seats.size || 1);
         }
       }
-      function run(who: typeof a, action: RoomSocial) {
-        setSystemTime(new Date(t.advance()));
+      function run(who: typeof a, action: RoomSocial, elapsed = 6000) {
+        setSystemTime(new Date(t.advance(elapsed)));
         const { p, socket, events } = who;
         let original = action;
         if (action.type === "answer") {
@@ -272,6 +282,8 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       run(a, { type: "chat", text: "hello", room: a.p.last("roster").room });
       run(b, { type: "chat", text: "hello", to: { id: a.p.id } });
       run(b, { type: "chat", text: "https://example.com", to: { id: a.p.id } });
+      for (const elapsed of [7000, 0, 0, 0, 0, 0, 0, 999, 1, 1000])
+        run(a, { type: "chat", text: "hello", to: { id: b.p.id } }, elapsed);
       run(a, invite);
       run(a, invite);
       run(b, { type: "answer", id: b.p.last("ask").id, accept: false });
