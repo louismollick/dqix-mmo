@@ -1,3 +1,4 @@
+import type { MenuRequest } from "@dqix/wire/menu";
 import type { FieldAction, FightRequest } from "@dqix/wire/room";
 import type { ServiceWait } from "./counters.ts";
 import type { Challenge, Journey } from "./expedition.ts";
@@ -20,6 +21,7 @@ export type Seat = Place & {
   challenge?: Challenge;
   pendingMap?: number[];
   examine?: boolean;
+  menu?: true;
   serviceWait?: ServiceWait;
   // Fractions of play time survive changes of map and party.
   frames?: number;
@@ -30,6 +32,7 @@ export type Seat = Place & {
 export type Room = { seats: Seat[]; fight?: Fight };
 export type Choice = { hero: string } & (
   | { kind: "field"; action: FieldAction }
+  | { kind: "menu"; action: MenuRequest["action"] }
   | { kind: "fight"; request: FightRequest | Skip }
   | { kind: "buy"; shop: Shop; order: Buy }
   | { kind: "dismissGuest"; number: number; equipment: Uint8Array }
@@ -173,8 +176,23 @@ export function step(
       events.push({ kind: ok ? "answered" : "refused", hero });
       continue;
     }
+    if (action.kind === "menu") {
+      let ok = false;
+      if (action.action.kind === "openMenu" && seat.trip && ready(seat)) {
+        seat.walk = null;
+        seat.menu = true;
+        ok = true;
+      } else if (action.action.kind === "closeMenu" && seat.menu) {
+        delete seat.menu;
+        ok = true;
+      }
+      events.push({ kind: ok ? "answered" : "refused", hero });
+      continue;
+    }
     if (action.kind === "field") {
-      const ok = field.act?.(next, seat, action.action, tick);
+      const stop = action.action.kind === "stop";
+      if (stop) seat.walk = null;
+      const ok = stop || (!seat.menu && field.act?.(next, seat, action.action, tick));
       events.push({ kind: ok ? "answered" : "refused", hero });
       continue;
     }

@@ -13,6 +13,9 @@ import { type Decision, deadline, type Rooms, type SavedRoom } from "./store.ts"
 export type Peer = {
   hero: string;
   token: string;
+  // Server-side adapter only. Build this viewer's facts from committed
+  // state and never forward a SavedRoom or another seat's private data.
+  present?: (room: SavedRoom, viewer: Seat) => void;
   send: (text: string) => void;
   close: (code: number) => void;
 };
@@ -76,8 +79,7 @@ function inventory(seat: Seat): Inventory {
 function parse(text: string | Buffer): RoomInput | undefined {
   if (typeof text !== "string") return;
   const message = parseMessage(text);
-  if (message?.type === "menu" && message.action.kind === "buy" && !message.action.equip.length)
-    return { ...message, action: message.action } satisfies RoomRequest;
+  if (message?.type === "menu") return message;
   switch (message?.type) {
     case "continue":
     case "online":
@@ -123,7 +125,7 @@ function parse(text: string | Buffer): RoomInput | undefined {
         ...value.action,
       };
       const n = Object.keys(value.action).length;
-      if (n === 1 && kind === "close") return { type, id, revision, action: { kind } };
+      if (n === 1 && (kind === "close" || kind === "stop")) return { type, id, revision, action: { kind } };
       if (
         n === 2 &&
         kind === "reply" &&
@@ -283,6 +285,7 @@ export class Sessions {
     const prompt = room.fight ? undefined : personalPrompt(seat);
     const field = fieldView(room),
       grotto = this.rooms.grotto(room);
+    c.peer.present?.(room, seat);
     send(c.peer, {
       type: "snapshot",
       revision: room.revision,
@@ -293,6 +296,7 @@ export class Sessions {
       ...(grotto && { grotto }),
       ...(seat.pendingMap && { pendingMap: true }),
       ...(prompt && { prompt }),
+      ...(seat.menu && { menu: true }),
       ...(room.fight && { fight: fightView(room.fight, room.seats.indexOf(seat)) }),
       ...(inInn(seat.map) &&
         !c.visit.length && { guests: [...guests(Hero.read(seat.slot))].map(guestNumber).filter(Boolean) }),
@@ -483,6 +487,7 @@ export class Sessions {
         refresh = true;
       }
       this.#place(c, s);
+      if (events.length) c.peer.present?.(room, s);
       let cursor = room.cursor - events.length;
       for (const event of events) {
         const detail =

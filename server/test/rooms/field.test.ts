@@ -125,6 +125,36 @@ else {
       rmSync(root, { recursive: true, force: true });
     }
   }, 20000);
+  test("release cancels remaining strides and the menu stays paused through reconnect", () => {
+    using t = setup();
+    const p = t.player("a", town),
+      revision = p.open().revision;
+    const viewed: number[] = [];
+    const peer = {
+      ...p.peer,
+      present(room: ReturnType<typeof p.open>) {
+        expect(t.db.inTransaction).toBeFalse();
+        viewed.push(room.cursor);
+      },
+    };
+    t.sessions.disconnect(p.peer);
+    t.sessions.connect(peer);
+    const send = (request: object) => t.sessions.receive(peer, JSON.stringify({ ...request, revision }));
+    send({ type: "walk", id: "move", steps: 10, direction: 1200 });
+    t.advance();
+    expect(p.seat().walk?.left).toBe(9);
+    send({ type: "field", id: "stop", action: { kind: "stop" } });
+    expect(p.seat().walk).toBeNull();
+    send({ type: "menu", id: "pause", action: { kind: "openMenu" } });
+    expect(p.seat().menu).toBeTrue();
+    t.sessions.disconnect(peer);
+    t.sessions.connect(peer);
+    expect(t.timers.size).toBe(0);
+    send({ type: "menu", id: "resume", action: { kind: "closeMenu" } });
+    expect(p.seat().menu).toBeUndefined();
+    t.advance();
+    expect(viewed).toEqual([0, 1, 2, 3, 4, 4, 5, 6]);
+  });
   test("four players share time and one field without moving a guest's home", () => {
     using t = setup();
     const host = t.player("a"),

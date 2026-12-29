@@ -20,7 +20,7 @@ export type FightView = {
 };
 export type FieldAction =
   | { kind: "reply"; choice: "continue" | "yes" | "no" | "accept" | "decline" }
-  | { kind: "close" }
+  | { kind: "close" | "stop" }
   | { kind: "deposit" | "withdraw"; amount: number }
   | { kind: "stay"; until: "day" | "night" }
   | { kind: "prayer"; treatment: "resurrect" | "purify" | "uncurse"; member: number }
@@ -29,7 +29,7 @@ export type FieldAction =
 export type RoomRequest =
   | { type: "field"; revision: string; id: string; action: FieldAction }
   | FightRequest
-  | (MenuRequest & { action: Extract<MenuRequest["action"], { kind: "buy" }> })
+  | MenuRequest
   | { type: "dismissGuest"; id: string; revision: string; number: number }
   | { type: "walk"; id: string; revision: string; direction: number; steps: number };
 
@@ -47,6 +47,7 @@ export type RoomView = {
   seats: Body[];
   inventory: Inventory;
   guests?: number[];
+  menu?: true;
   pendingMap?: boolean;
   prompt?:
     | { kind: "service"; name: string; args: number[]; busy: boolean; balance?: number }

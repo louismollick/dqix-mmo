@@ -369,7 +369,9 @@ export class Rooms {
             request.type === "field"
               ? { kind: "field", hero, action: request.action }
               : request.type === "menu"
-                ? { kind: "buy", hero, shop: this.rules.shop, order: request.action }
+                ? request.action.kind === "buy" && !request.action.equip.length
+                  ? { kind: "buy", hero, shop: this.rules.shop, order: request.action }
+                  : { kind: "menu", hero, action: request.action }
                 : request.type === "dismissGuest"
                   ? { kind: "dismissGuest", hero, number: request.number, equipment: this.rules.equipment }
                   : request.type === "walk"
@@ -425,7 +427,7 @@ export class Rooms {
             room.fight ? JSON.stringify(room.fight) : null,
             revision,
           );
-        const checkpoint = trail.length || actions.some((a) => a.kind === "field");
+        const checkpoint = trail.length || actions.some((a) => a.kind === "field" || a.kind === "menu");
         if (checkpoint) this.#checkpoint(room);
         for (const [i, s] of room.seats.entries()) {
           const old = before.seats[i];
