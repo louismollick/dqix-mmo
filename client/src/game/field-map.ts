@@ -372,8 +372,10 @@ export class FieldMap {
           // LoadBMDJModel loads joint, colour, texture matrix and pattern
           // animations in that order. A resource can have all four.
           const mask = masks.get(arg(1)) ?? 0;
-          const source = textures.find((_, i) => mask & (1 << i));
-          const set = source ? sets.get(source) : sources.at(-1);
+          // CreateData falls back to the model's last bound texture
+          // when none of the masked files is present in this zone.
+          const source = textures.find((key, i) => mask & (1 << i) && sets.has(key));
+          const set = (source && sets.get(source)) || sources.at(-1);
           for (const [bit, ext] of [
             [1, "nsbca"],
             [2, "nsbma"],
