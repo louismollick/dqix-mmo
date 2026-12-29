@@ -24,12 +24,12 @@ else {
   } = loadRules(rom);
   const source = path(dir, "../joined-chapter-2");
   const run: Chapter = JSON.parse(read(path(source, "chapter.inputs.json"), "utf8"));
-  function start(id = "a", space = false) {
+  function start(id = "a", guests = 0) {
     const h = Hero.read(Buffer.from(run.start, "base64").subarray(slotSize));
-    if (space) partyAction(h, lib.hero, { kind: "standBy", member: 3 });
-    if (id === "b") {
+    for (let i = 0; i < guests; i++) partyAction(h, lib.hero, { kind: "standBy", member: 3 - i });
+    if (id !== "a") {
       h.gold += 135;
-      h.playerId[0] = 27;
+      h.playerId[0] = id.charCodeAt(0);
     }
     const position = required(h.position ?? undefined);
     const layout = area(data, h.map);
@@ -64,17 +64,18 @@ else {
     expect(() => join(start(), other, true, data.items, field)).toThrow(/free party slot/);
     h.story = { ...h.story, chapter: h.story.chapter + 1 };
     seat.slot = h.seal();
-    expect(() => join(start("a", true), other, true, data.items, field)).toThrow(/different points/);
+    expect(() => join(start("a", 1), other, true, data.items, field)).toThrow(/different points/);
     h.storyRecords[0] = 1;
     seat.slot = h.seal();
-    expect(() => join(start("a", true), other, true, data.items, field)).toThrow(/access/);
+    expect(() => join(start("a", 1), other, true, data.items, field)).toThrow(/access/);
   });
-  for (const visit of [false, true])
+  for (const visit of [0, 1, 3])
     test(`chapter approaches, messages, battle and travel survive a restore at each update (Visit ${visit})`, () => {
       const guest = start("b"),
         home = Hero.read(required(guest.seats[0]).slot);
-      let room = visit ? join(start("a", true), guest, true, data.items, field) : start(),
+      let room = visit ? join(start("a", visit), guest, true, data.items, field) : start(),
         tick = 0;
+      if (visit === 3) for (const id of ["c", "d"]) room = join(room, start(id), true, data.items, field);
       const host = () => required(room.seats[0]);
       function act(action?: Choice, frame = !action) {
         const result = step(room, action ? [action] : [], ++tick * 33, field, frame, tick);
@@ -130,13 +131,14 @@ else {
         expect(room.fight?.battle.encounter.script).toBeTruthy();
         let won = false;
         for (let i = 0; i < 200 && room.fight; i++) {
-          const seat = fightView(room.fight, 0).waiting ? 0 : 1;
+          const current = room.fight;
+          const seat = room.seats.findIndex((_, i) => fightView(current, i).waiting);
           const f = fightView(room.fight, seat);
           expect(f.waiting).toBeTrue();
           won ||= f.outcome === "victory";
           const base = { prompt: f.prompt, revision: "one", id: String(tick) };
           act({
-            hero: seat ? "b" : "a",
+            hero: required(room.seats[seat]).hero,
             kind: "fight",
             request:
               f.phase === "recap"
