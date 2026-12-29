@@ -722,3 +722,57 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
   },
   30000,
 );
+
+test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE || !DQIX_PARTY_SAVES)(
+  "field updates stay bounded after thirty minutes of prompt exits and camera reversals",
+  () => {
+    const program = loadProgram(DQIX_ROM);
+    for (const zoom of [false, true]) {
+      const c = new Console(program, {
+        bootTime: 1760000000,
+        save: readFileSync(zoom ? join(DQIX_PARTY_SAVES, "t0.sav") : DQIX_BASE_SAVE),
+      });
+      for (let i = 0; i < 2400 && !c.game.party_ready(0); i++)
+        c.frame({ buttons: i % 24 < 4 ? BUTTONS.a : 0 });
+      for (let i = 0; i < 100; i++) c.frame({ buttons: 0 });
+      let peak = 0,
+        first = 0,
+        changes = 0;
+      let previous: Field | undefined;
+      // Run every frame and measure the update that adds the cue once a second.
+      for (let i = 0; i < 30 * 60 * 60; i++) {
+        const t = i % 120;
+        const buttons = zoom
+          ? (i + 1) % 32 < 16
+            ? BUTTONS.b
+            : 0
+          : t < 15
+            ? BUTTONS.left
+            : t >= 60 && t < 75
+              ? BUTTONS.right
+              : 0;
+        c.frame({ buttons });
+        if (i % 60 !== 0) continue;
+        const next = readField(c, i >> 1, 0);
+        if (!next) throw Error("Missing field");
+        const cue = zoom ? next.closeup : next.prompt;
+        const old = zoom ? previous?.closeup : previous?.prompt;
+        if (!isDeepStrictEqual(cue, old)) changes++;
+        if (cue) {
+          const last = { ...next, tick: next.tick - 1 };
+          delete last.closeup;
+          delete last.prompt;
+          const size = JSON.stringify(fieldChange(next, last)).length;
+          if (i < 3600) first = Math.max(first, size);
+          peak = Math.max(peak, size);
+        }
+        previous = next;
+      }
+      expect(changes).toBeGreaterThan(800);
+      expect(first).toBeGreaterThan(0);
+      // Later timestamps have a few more digits, but no additional cues.
+      expect(peak).toBeLessThanOrEqual(first + 12);
+    }
+  },
+  120000,
+);

@@ -1,5 +1,5 @@
 import { latin1 } from "@dqix/rom/rom";
-import { type Blocker, STEP } from "@dqix/rom/walk";
+import { type Blocker, closeupWeight, STEP } from "@dqix/rom/walk";
 import type { Look } from "@dqix/wire/appearance";
 import type { Field, FieldActor, Placement } from "@dqix/wire/facts";
 import { slots } from "@dqix/wire/menu";
@@ -35,7 +35,7 @@ export type FieldHistory = {
   daylight?: { id: number; time: number };
   zone?: { group: number; elapsed: number; weather: number };
   clocks: Record<number, ActivityClock>;
-  prompts?: { loaded: number; revealed: Record<number, [number, number][]> };
+  prompts?: { loaded: number; revealed: Record<number, { start: number; phase: number }> };
   sprites?: Record<number, { action: number; since: number }>;
   hits?: { kind: number; since: number; repeated: boolean };
   gathering?: {
@@ -71,11 +71,17 @@ export function observePrompt(c: Console, sprite: number, now: number) {
   const icon = offset / 0x88;
   const group = c.fieldHistory.prompts;
   if (!group || !Number.isInteger(icon) || icon < 0 || icon >= 18) return;
-  group.revealed[icon] ??= [];
-  const ranges = group.revealed[icon];
-  const last = ranges.at(-1);
-  if (!last || now > last[1] + 1) ranges.push([now, now]);
-  else last[1] = now;
+  const w = (at: number) => c.view.getUint32(at, true);
+  const start = w(sprite + 0x78);
+  group.revealed[icon] ??= { start, phase: 0 };
+  const clock = group.revealed[icon];
+  if ((now - start) >>> 0 <= w(sprite + 0x7c)) return;
+  // The hook runs immediately before the sprite advances. All prompt
+  // actions cycle in order. Retain one phase, even after repeated exits.
+  const action = w(sprite + 12) + w(sprite + 0x74) * 8;
+  const count = valid(action, 8) && w(action);
+  clock.phase = count ? (clock.phase + 1) % count : 0;
+  clock.start = now;
 }
 
 // Sprite durations use their own counter. Latch it when the directional
@@ -226,10 +232,11 @@ export function observeField(c: Console) {
       if (!zoom) delete c.fieldHistory.closeup;
       else {
         const approach = zoom === 1;
-        const cues = c.fieldHistory.closeup ?? [];
-        if (cues.at(-1)?.approach !== approach) {
-          cues.push({ start: v.getUint32(0x02114e50, true), approach });
-          c.fieldHistory.closeup = cues;
+        const last = c.fieldHistory.closeup;
+        if (last?.approach !== approach) {
+          const start = v.getUint32(0x02114e50, true);
+          const from = last ? closeupWeight((start - last.start) >>> 0, last.approach, last.from) : 0;
+          c.fieldHistory.closeup = { start, approach, from };
         }
       }
     }
@@ -395,15 +402,11 @@ export function delayedFieldDraw(c: Console) {
   return !c.fieldStep && c.view.getUint32(state + 0x3c8, true) > 1;
 }
 
-function closeupCues(c: Console, tick: number) {
-  if (!c.fieldHistory.closeup) return;
+function closeupCue(c: Console, tick: number) {
+  const cue = c.fieldHistory.closeup;
+  if (!cue) return;
   const now = c.view.getUint32(0x02114e50, true);
-  return {
-    closeup: c.fieldHistory.closeup.map(({ start, approach }) => ({
-      start: tick - ((now - start) >>> 0),
-      approach,
-    })),
-  };
+  return { closeup: { ...cue, start: tick - ((now - cue.start) >>> 0) } };
 }
 
 export function readField(
@@ -822,7 +825,7 @@ export function readField(
   const prompt = c.fieldHistory.prompts;
   const icon = b(resources + 0x36b5);
   const since = (time?: number) => (time === undefined ? tick : tick - ((w(0x02114e50) - time) >>> 0));
-  const periods = prompt?.revealed[icon];
+  const clock = prompt?.revealed[icon];
   const source = c.fieldHistory.daylight;
   const kind = b(resources + 0x36b4),
     target = h(resources + 0x36b6);
@@ -903,7 +906,7 @@ export function readField(
     ...(notice && { notice }),
     leader,
     steering: w(camera + 112),
-    ...closeupCues(c, tick),
+    ...closeupCue(c, tick),
     menu,
     ...(valid(resources, 0x4084) &&
       w(resources + 0x4080) &&
@@ -923,12 +926,8 @@ export function readField(
           kind,
           icon,
           target: anchor,
-          start: since(periods?.at(-1)?.[0]),
-          ...(periods &&
-            periods.length > 1 && {
-              earlier: periods.slice(0, -1).flatMap(([start, end]) => [since(start), since(end)]),
-            }),
-          loaded: since(prompt?.loaded),
+          start: since(clock?.start ?? prompt?.loaded),
+          phase: clock?.phase ?? 0,
         },
       }),
     ...(pieces?.length && {
@@ -978,7 +977,7 @@ export function fieldGhosts(
           kind: "ghost",
           look: actor.body.look,
           steering: c.view.getInt32(camera + 112, true),
-          ...closeupCues(c, field.tick),
+          ...closeupCue(c, field.tick),
         },
       });
   }

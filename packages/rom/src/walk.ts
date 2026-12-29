@@ -489,6 +489,18 @@ export function resolve(
 const half = 12868,
   turn = 2 * half,
   limit = STEP / 2;
+
+// A reversal starts at the last zoom, including the integer rounding of
+// each intermediate step. Once settled the remaining ticks cost nothing.
+export function closeupWeight(ticks: number, approach: boolean, weight: number) {
+  for (let i = 0; i < ticks; i++) {
+    const change = Math.trunc(((approach ? Q : 0) - weight) / 10);
+    if (!change) break;
+    weight += change;
+  }
+  return weight;
+}
+
 export const signed = (a: number) => (a > half ? a - turn : a < -half ? a + turn : a);
 const wrap = (a: number) => (a < 0 ? a + turn : a > turn ? a - turn : a);
 

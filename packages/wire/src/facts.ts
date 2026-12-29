@@ -226,12 +226,12 @@ export type Field = {
   walkingEffect?: { kind: number; start: number; repeated: boolean };
   /** Authoritative control yaw, independent of the browser camera. */
   steering: number;
-  /** Start and release ticks of the current close-up, including reversals. */
-  closeup?: { start: number; approach: boolean }[];
+  /** Zoom at the last change of direction and its field tick. */
+  closeup?: { start: number; approach: boolean; from: number };
   menu: boolean;
   tricks?: number[];
   notice?: { kind: "floor" | "pickup"; text: string };
-  prompt?: { kind: number; icon: number; target: string; start: number; loaded: number; earlier?: number[] };
+  prompt?: { kind: number; icon: number; target: string; start: number; phase: number };
   contacts?: {
     /** Marching order can differ from the slots in draw order. */
     followers?: string[];
