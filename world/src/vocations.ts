@@ -133,3 +133,79 @@ export function abbeyAction(h: Hero, rules: HeroRules, data: Abbey, a: Request):
   m.setStat("mp", Math.trunc(Math.fround(mp * m.stat("maxMp"))));
   return events;
 }
+
+type Selection = { member: number } & ({ kind: "change"; job: number } | { kind: "revocate" });
+type AbbeyWait = { request: Request; ticks: number; jingle: number };
+
+// At the staffed abbey, revocation only appears after its story flag.
+// A portable vocation change has its own entry point and healing rule.
+export function abbeyOffer(h: Hero, data: Abbey, choice: Selection | null) {
+  const unlocked = h.flags.has(0x796);
+  const messages = [unlocked ? 4 : 2];
+  const stop = (...keys: number[]) => ({ messages: [...messages, ...keys], selection: null });
+  if (!choice) return stop(unlocked ? 5 : 7);
+  const { member } = choice;
+  const m = owner(h, member)?.member;
+  if (!m || m.npcKind) throw Error("Invalid abbey member");
+  if (choice.kind === "change") {
+    if (!vocations(h, data).includes(choice.job)) throw Error("Unavailable vocation");
+    if (unlocked) messages.push(6);
+    if (m.status.has(0)) return stop(49);
+    if (m.status.has(2)) return stop(8);
+    messages.push(9);
+    if (choice.job === m.vocation) return stop(48, 9);
+    messages.push(10);
+  } else {
+    if (!unlocked) throw Error("Revocation locked");
+    messages.push(14);
+    if (
+      !h.order.some((_, i) => {
+        const a = h.party(i);
+        return a.levels[a.vocation] === 99;
+      })
+    )
+      return stop(66);
+    if (h.order.length > 1) messages.push(15);
+    if (m.levels[m.vocation] !== 99) return stop(16);
+    messages.push(17);
+    if (m.status.has(0)) return stop(65);
+    if (m.status.has(2)) return stop(18);
+    messages.push(19);
+  }
+  return { messages, selection: choice };
+}
+export function confirmAbbey(
+  selection: Selection,
+  yes: boolean,
+): { messages: number[]; wait: AbbeyWait | null } {
+  const change = selection.kind === "change";
+  if (!yes) return { messages: change ? [11] : [20], wait: null };
+  return {
+    messages: [change ? 12 : 21],
+    wait: {
+      request: change ? { ...selection, portable: false } : selection,
+      ticks: change ? 141 : 0,
+      jingle: 52,
+    },
+  };
+}
+
+// Vocation changes apply strictly after tick 140. Revocation instead
+// waits for both the jingle and the animation to finish.
+export function advanceAbbey(
+  h: Hero,
+  rules: HeroRules,
+  data: Abbey,
+  wait: AbbeyWait,
+  ticks: number,
+  finished: boolean,
+) {
+  if (!Number.isSafeInteger(ticks) || ticks < 0) throw Error("Invalid abbey time");
+  const change = wait.request.kind === "change";
+  if (change ? ticks < wait.ticks : !finished)
+    return { wait: { ...wait, ticks: Math.max(0, wait.ticks - ticks) }, messages: [], events: [] };
+  const events = abbeyAction(h, rules, data, wait.request);
+  if (events[0]?.kind === "refused") throw Error("Stale abbey selection");
+  const messages = change ? [13] : events.some((e) => e.kind === "received") ? [22, 23, 24, 25] : [22, 25];
+  return { wait: null, messages, events };
+}
