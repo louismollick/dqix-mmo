@@ -15,7 +15,7 @@ const difference = (from: number, to: number) => wrap(to - from + 0x3244) - 0x32
 const length = ({ x, y, z }: Point) => Math.round(Math.hypot(x, y, z));
 
 type Subject = { slot: number; height: number };
-export type Shot = { choice: number; side: number; shake: number };
+export type Shot = { choice: number; side?: number; shake: number };
 
 // Start with one snapped shot, then follow the moving actor and target once
 // per simulation update. Sampling again from the same origin is deterministic.
@@ -26,7 +26,7 @@ export function trackingCamera(rom: Rom) {
     const roll = table.getInt16((index % 5) * 2, true);
     const centered = target.height < 0x2000 && (source.height >= 0x2000 || choice % 2 === 1);
     const level = choice < 30 ? 4096 : table.getInt32(60 + (index % 3) * 4, true);
-    let yaw = wrap((side < 2 ? 0x2d3c : 0x505) * (side % 2 ? -1 : 1));
+    let yaw = side === undefined ? 0 : wrap((side < 2 ? 0x2d3c : 0x505) * (side % 2 ? -1 : 1));
     let distance = 0,
       height = level,
       floor = 0;

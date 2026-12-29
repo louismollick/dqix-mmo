@@ -6,6 +6,7 @@ import type { Instruction } from "./bact.ts";
 import { quantize } from "./lineup.ts";
 import type { BattlePlayback, Fighter } from "./player.ts";
 import type { trackingCamera } from "./tracking.ts";
+import type { battleWalk, WalkingFrame } from "./walk.ts";
 
 const end = (clip: Clip) => (view(clip.bytes).getUint16(4, true) - 1) * 4096;
 const advance = (clip: Clip, step: number) =>
@@ -15,7 +16,7 @@ const fraction = (n: number) => Math.trunc(4096 * (Number.isInteger(n) ? n / 100
 
 // Resolve just the opening movement of a basic strike. An action can choose
 // different clips for near and far targets, even with the same weapon.
-function swing(program: Instruction[], gap: number) {
+function swing(program: Instruction[], gap: number, doubleStrike = false) {
   const effects = new Map<number, string>();
   let animation: string | undefined,
     approach: { start: number; end: number; gap: number } | undefined,
@@ -35,6 +36,7 @@ function swing(program: Instruction[], gap: number) {
       const limit = Number(c) * 4096;
       if (
         !b ||
+        (b === 23 && doubleStrike) ||
         (b === 1 && gap < limit) ||
         (b === 2 && gap > limit) ||
         (b === 3 && gap <= limit) ||
@@ -118,6 +120,43 @@ export function strikePose(
   return strikePose(kit, "stand", Math.max(0, blend - Math.ceil(200 / step) - 1), step, true);
 }
 
+// Running begins and ends with a crossfade. The previous step sets the
+// clock rate for the next update, even after the actor starts braking.
+export function walkPose(kit: Kit, path: WalkingFrame[], updates: number, step: number, standTime: number) {
+  const run = kit.clips.get("run"),
+    stand = kit.clips.get("stand");
+  if (!run || !stand) return;
+  const blend = Math.ceil(200 / step);
+  const stop = path.findIndex((frame) => !frame.running);
+  if (updates < blend)
+    return {
+      animation: "stand",
+      time: standTime,
+      runWeight: Math.trunc((updates * step * 4096) / 200),
+    };
+  const braking = stop < 0 ? path.length : stop;
+  const held = updates - braking;
+  const running = held < blend;
+  const clip = running ? run : stand;
+  const first = (running ? 0 : braking) + blend + 2;
+  const last = running ? Math.min(braking, updates) : updates;
+  let time = 0,
+    speed = path.at(-1)?.rate ?? 4096,
+    recovery = 500;
+  for (let i = Math.min(first, path.length); i <= last; i++) {
+    if (i >= path.length) {
+      recovery -= step;
+      speed = recovery > 0 ? speed + step * div(4096 - speed, recovery * 4096) : 4096;
+    } else speed = path[i - 1]?.rate ?? 4096;
+    if (i >= first) time += mul(advance(clip, step), speed);
+  }
+  return {
+    animation: running ? "run" : "stand",
+    time: time % Math.max(1, end(clip)),
+    ...(running && held > 0 && { standWeight: Math.trunc((held * step * 4096) / 200) }),
+  };
+}
+
 export function strike(
   state: BattlePlayback,
   tick: number,
@@ -127,6 +166,7 @@ export function strike(
   program: Instruction[],
   sizes: Map<number, { height: number; width: number }>,
   camera: ReturnType<typeof trackingCamera>,
+  walk: ReturnType<typeof battleWalk>,
 ) {
   const { motion, clock } = state;
   if (!motion?.cells || !motion.shot || !clock?.step || tick <= motion.tick) return;
@@ -135,14 +175,24 @@ export function strike(
   const actorSize = size(source),
     enemySize = size(target);
   const positions = new Map<number, Point>();
+  const origin = motion.cells.find((c) => c.id === source.id);
+  if (!origin) return;
+  const path = walk(origin, step, source.slot < 4 ? 0x3244 : 0);
   for (const { id, cell, reserved } of motion.cells)
-    positions.set(id, cellPosition(id === source.id ? (reserved ?? cell) : cell));
+    positions.set(
+      id,
+      cellPosition(
+        id === source.id ? (path?.length ? (origin.destination ?? cell) : (reserved ?? cell)) : cell,
+      ),
+    );
   const actor = positions.get(source.id),
     enemy = positions.get(target.id);
   if (!actor || !enemy || !actorSize || !enemySize) return;
   const delta = sub(enemy, actor);
   const gap = length(delta) - (actorSize.width >> 1) - (enemySize.width >> 1);
-  const script = swing(program, gap);
+  const script = swing(program, gap, source.doubleStrike);
+  const wait = path?.length ? path.length + 1 : 6;
+  const delay = wait + script.delay - 6;
   if (!script.animation) return;
   const clip = kit.clips.get(script.animation);
   if (!clip) return;
@@ -163,16 +213,28 @@ export function strike(
     fade.to === 4096 &&
     fade.duration === 1000 &&
     tick > fade.tick;
-  const age = updates - script.delay - (released ? 1 : 0);
+  const age = updates - delay - (released ? 1 : 0);
   const aim = normalize(delta.x, delta.y, delta.z);
   const move = script.approach;
   const goal = move ? add(actor, scale(aim, gap - move.gap)) : actor;
-  const duration = Math.trunc((Math.fround(16.666) * div(end(clip), Math.trunc(clip.speed * 4096))) / 4096);
+  // Only the configured part of a clip times the approach. The joint
+  // animation itself can continue past that interval.
+  const span = clip.end === undefined ? end(clip) : (clip.end - (clip.start ?? 0)) * 4096;
+  const duration = Math.trunc(
+    Math.fround(Math.fround(16.666) * div(span, Math.trunc(clip.speed * 4096))) / 4096,
+  );
   const start = move ? Math.max(1, Math.ceil(mul(duration, move.start) / step)) : 0;
   let remaining = move ? Math.trunc((duration * (move.end - move.start)) / 4096) : 0;
-  let point = actor;
+  let point = path?.length ? cellPosition(origin.cell) : actor;
   for (let i = 0; i <= updates; i++) {
-    if (i >= script.delay + start && remaining > 0) {
+    // The camera is sampled before a walking step, after a scripted lunge.
+    const walking = path?.[i];
+    if (walking) {
+      follow.follow(point, enemy);
+      point = walking.point;
+      continue;
+    }
+    if (i >= delay + start && remaining > 0) {
       point = approach(point, goal, remaining, step);
       remaining -= step;
     }
@@ -184,7 +246,12 @@ export function strike(
     const start = fighter.slot < 4 ? 0x3244 : 0;
     const turn = yaw - start;
     const delta = turn < -0x3244 ? turn + 0x6488 : turn;
-    const limit = fighter === source ? (updates + 1) * 0x324 : Math.max(0, updates - 4) * 0x648;
+    const limit =
+      path?.length && fighter === target
+        ? Math.max(0, updates - path.length + 1) * 0x324
+        : fighter === source
+          ? (updates + 1) * 0x324
+          : Math.max(0, updates - 4) * 0x648;
     const heading = state.staging ? yaw : start + Math.max(-limit, Math.min(limit, delta));
     return quantize(heading < 0 ? heading + 0x6488 : heading);
   };
@@ -209,15 +276,19 @@ export function strike(
   contact.y += target.slot < 4 ? mul(enemySize.height, 0x999) : (actorSize.height + enemySize.height) >> 2;
   return {
     contact,
-    trail: trail(actor, enemy, aim, actorSize.width, updates - 6),
+    trail: trail(actor, enemy, aim, actorSize.width, updates - wait),
     camera: follow.matrix(amplitude, signs),
     positions,
+    path,
+    updates,
     age,
     effect: script.effect,
     range: script.range,
     facing: (fighter: Fighter) =>
       fighter === source
-        ? facing(fighter, actor, enemy)
+        ? path?.[updates]
+          ? quantize(path[updates].yaw)
+          : facing(fighter, actor, enemy)
         : fighter === target
           ? facing(fighter, enemy, actor)
           : fighter.slot < 4

@@ -89,6 +89,7 @@ function combatant(c: Console, slot: number, id: number, group?: number): Combat
   const party = slot < 4;
   const base = word(actor + 0x134);
   const data = party ? 0 : word(actor + 0x144);
+  const member = party && word(actor + 0x150);
   const monster = data ? half(data + 8) : 0;
   const name = party
     ? (readVitals(c, true)?.members.find((m) => m.id === slot)?.name ?? "")
@@ -101,6 +102,9 @@ function combatant(c: Console, slot: number, id: number, group?: number): Combat
     x: view.getInt32(actor + 0x44, true),
     z: view.getInt32(actor + 0x4c, true),
     monster,
+    ...(member &&
+      view.getInt16(member + 0x2ac, true) > 0 &&
+      word(member + 0x2f4) & 4 && { doubleStrike: true }),
     ...(party && base && view.getUint8(base + 0x3f) & 0x40 ? { backRow: true } : {}),
     ...(!party &&
       ((monster >= 0xbd && monster <= 0xbf) || monster === 0x110 || monster === 0x155) && { narrow: true }),

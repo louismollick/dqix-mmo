@@ -269,13 +269,21 @@ export class BattleAssets {
         const file = this.#party(`${name}.chr`);
         return file ? unfold(file).flatMap((open) => open()) : [];
       });
+      const actions = attack(files);
+      // A weapon can load an additional swing rather than using either
+      // of the ordinary attacks already bundled with its stance.
+      for (const { op, args } of actions) {
+        if (op !== 33 || args[0] !== 7 || typeof args[1] !== "string") continue;
+        const id = this.rom.paths.get(`data/${args[1]}`);
+        if (id !== undefined) files.push(...unfold(this.rom.file(id)).flatMap((open) => open()));
+      }
       const motions = clips(files);
       const stand = motions.get("stand");
       if (!stand) throw Error("Missing party stance");
       kit = {
         body: this.#looks.resolve(rig.look, { archive: this.#field, motion: stand.bytes }),
         clips: motions,
-        actions: attack(files),
+        actions,
       };
     } else {
       const dir = unfold(this.rom.file(rig.file));

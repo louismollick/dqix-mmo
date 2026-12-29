@@ -237,8 +237,17 @@ export class BattlePlayer {
         if (fact.entry === 1 && fact.cells?.length) {
           const choice = this.choose(s.seed, 100, "view");
           s.seed = advance(s.seed);
-          const side = this.choose(s.seed, 4, "side");
-          s.motion = { ...fact, shot: { choice, side, shake: advance(s.seed) } };
+          // A short walk after a party close-up keeps that camera's yaw.
+          const keep =
+            s.previous?.motion &&
+            !s.previous.motion.shot &&
+            fact.cells.some((c) => c.path?.length) &&
+            fact.cells.every((c) => (c.path?.length ?? 0) < 5);
+          const side = keep ? undefined : this.choose(s.seed, 4, "side");
+          s.motion = {
+            ...fact,
+            shot: { choice, ...(side !== undefined && { side }), shake: advance(s.seed) },
+          };
         } else s.motion = fact;
         break;
       case "hit": {

@@ -17,8 +17,9 @@ import {
 import { enemyIdle, Opening, partyEntrance, shadowPoint } from "./opening.ts";
 import { animationTime, type BattlePlayback, brightness, type Fighter } from "./player.ts";
 import { dim, type Lighting, screenPoint, sky, visibleModel } from "./stage.ts";
-import { clipDuration, effectTime, strike, strikePose } from "./strike.ts";
+import { clipDuration, effectTime, strike, strikePose, walkPose } from "./strike.ts";
 import { trackingCamera } from "./tracking.ts";
+import { battleWalk } from "./walk.ts";
 
 type Point = { x: number; z: number };
 type Pose = Point & {
@@ -230,6 +231,7 @@ export class BattleScene {
   readonly #opening;
   readonly #party;
   readonly #tracking;
+  readonly #walk;
   #stage?: ReturnType<BattleAssets["stage"]>;
   get lighting() {
     return this.#stage?.light;
@@ -242,6 +244,7 @@ export class BattleScene {
     this.#opening = new Opening(this.#assets);
     this.#party = partyLineup(rom);
     this.#tracking = trackingCamera(rom);
+    this.#walk = battleWalk(rom);
   }
 
   frame(state: BattlePlayback, tick: number): Piece[] {
@@ -319,6 +322,7 @@ export class BattleScene {
             program,
             this.#sizes,
             this.#tracking,
+            this.#walk,
           )
         : undefined;
     const cues =
@@ -519,13 +523,13 @@ export class BattleScene {
               : Math.PI;
       const clip = solo && kit.clips.get(solo.motion);
       const lineupTick = state.staging?.tick ?? state.idle?.lineup;
-      const stand = () =>
+      const stand = (at = tick) =>
         lineupTick === undefined
           ? undefined
           : strikePose(
               kit,
               "stand",
-              Math.max(0, Math.ceil((tick - lineupTick) / 2) - Math.ceil(200 / step) - 1),
+              Math.max(0, Math.ceil((at - lineupTick) / 2) - Math.ceil(200 / step) - 1),
               step,
               true,
             );
@@ -551,9 +555,16 @@ export class BattleScene {
         const animation = script.find((c) => c.op === 3 && c.args[0] === 7)?.args[1];
         if (typeof animation === "string") {
           const elapsed = Math.ceil(((motion?.tick ?? tick) - prior.motion.tick) / 2) - shotDelay(script) - 2;
-          recovery = strikePose(kit, animation, elapsed + Math.max(0, attack.age + 1), step);
+          recovery =
+            animation === "guard"
+              ? strikePose(kit, animation, elapsed + attack.updates + 2, step, true)
+              : strikePose(kit, animation, elapsed + Math.max(0, attack.age + 1), step);
         }
       }
+      const walking =
+        attack?.path && actor === source && attack.age < 0 && motion
+          ? walkPose(kit, attack.path, attack.updates, step, stand(motion.tick + 1)?.time ?? 0)
+          : undefined;
       const current: ReturnType<typeof strikePose> =
         attack && state.idle
           ? actor === source && attack.age >= 0
@@ -585,23 +596,29 @@ export class BattleScene {
           ...idle,
           ...pose,
           ...current,
+          ...walking,
         },
         light,
         "actor",
       );
-      if (intro && "parts" in kit.body && !visibleModel(kit.body.parts.torso, cameraWords, drawing.drawing))
+      if (
+        (intro || attack) &&
+        "parts" in kit.body &&
+        !visibleModel(kit.body.parts.torso, cameraWords, drawing.drawing)
+      )
         continue;
-      const standWeight = entrance?.standWeight ?? current?.standWeight;
-      if (standWeight) {
-        const stand = kit.clips.get("stand");
+      const runWeight = walking?.runWeight;
+      const weight = runWeight ?? walking?.standWeight ?? entrance?.standWeight ?? current?.standWeight;
+      if (weight !== undefined) {
+        const stand = kit.clips.get(runWeight === undefined ? "stand" : "run");
         if (!stand) throw Error("Missing party stance");
         for (const model of drawing.models.values()) {
           const clips = model.record.joints.clips;
           const start = clips[0];
           if (!start) continue;
           model.resources = new Map(model.resources).set(3, stand.bytes);
-          start.weight = 4096 - standWeight;
-          clips.push({ ...start, handle: 3, time: 0, weight: standWeight });
+          start.weight = 4096 - weight;
+          clips.push({ ...start, handle: 3, time: 0, weight });
         }
       }
       const monster = enemy ? this.#sizes.get(actor.monster) : undefined;
