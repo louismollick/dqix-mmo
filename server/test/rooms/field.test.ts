@@ -7,6 +7,7 @@ import { panelItems } from "@dqix/world/battle/arena";
 import { advance, joint, resolve, wait } from "@dqix/world/battle/battle";
 import { settle } from "@dqix/world/battle/rewards";
 import { encounterGroups } from "@dqix/world/field/encounters";
+import type { Container } from "@dqix/world/field/loot";
 import { appear } from "@dqix/world/field/monsters";
 import { fieldStep } from "@dqix/world/field/roam";
 import { advanceTime, area, ground, quickSave, resumeField } from "@dqix/world/field/trip";
@@ -63,6 +64,36 @@ else {
     expect(b.trip().leader.z).toBe(a.trip().leader.z);
     expect(Bun.deepEquals(b.seat().home?.trip, home)).toBeTrue();
   });
+  test("red chests belong to the host, including simultaneous use and later Visits", () => {
+    const h = importCard(original).hero;
+    const eligible = (c: Container) =>
+      c.kind === "chest" && !c.lock && c.loot.type === 1 && c.loot.value > 0 && !h.flags.has(c.id + 0x212);
+    const [map, name] = required(
+      [...data.list.maps].find(([, name]) => data.treasure.maps.get(name)?.some(eligible)),
+    );
+    const chest = required(data.treasure.maps.get(name)?.find(eligible));
+    using t = setup();
+    const host = t.player("a", map),
+      guest = t.player("b");
+    const wallet = Hero.read(guest.seat().slot).gold;
+    for (let i = 0; i < 2; i++) {
+      t.sessions.join("a", "b");
+      for (const p of i ? [guest] : [host, guest]) {
+        p.edit((trip) =>
+          Object.assign(trip.leader, chest.point, { z: chest.point.z - 4096, yaw: 0, target: 0 }),
+        );
+        p.send({ type: "field", revision: p.open().revision, id: `look${i}`, action: { kind: "examine" } });
+      }
+      t.advance();
+      expect(guest.trip().pending).toBeNull();
+      if (!i) expect(host.trip().pending?.kind).toBe("opening");
+      for (let n = 0; n < 55 && host.trip().pending; n++) t.advance();
+      expect(Hero.read(host.seat().slot).flags.has(chest.id + 0x212)).toBeTrue();
+      expect(t.sessions.leave("b")).toBeTrue();
+      expect(Hero.read(guest.seat().slot).gold).toBe(wallet);
+    }
+  });
+
   test("a failed field update rolls back only its room and cannot stop the next tick", () => {
     using t = setup();
     const a = t.player("a"),
