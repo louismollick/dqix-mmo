@@ -402,6 +402,24 @@ else {
       ),
     });
   }
+  test("a dead enemy target leaves the guest answer open for a valid command", () => {
+    using t = setup();
+    const { host, guest } = touch(t);
+    const { fight, revision } = prompt(guest);
+    const f = required(host.open().fight),
+      b = f.battle;
+    const target = required(fight.enemies[0]);
+    const defeated = required(b.round.actors[b.party.members.length + target - 192]);
+    defeated.hp = 0;
+    t.db.query("UPDATE rooms SET fight=? WHERE revision=?").run(JSON.stringify(f), revision);
+    submit(guest, "attack", "late");
+    expect(t.rooms.receipt(guest.id, "late")?.reason).toBe("choice");
+    expect(host.open().fight?.answers).toHaveLength(0);
+    expect(host.open().fight?.battle.choices).toHaveLength(0);
+    submit(guest, "defend", "retry");
+    expect(required(t.rooms.receipt(guest.id, "retry")).reason).toBeUndefined();
+    expect(host.open().fight?.answers).toHaveLength(1);
+  });
   test("a guest selects equipped gear on the manual item page and cannot substitute another item", () => {
     using t = setup();
     const { host, guest } = touch(t);
