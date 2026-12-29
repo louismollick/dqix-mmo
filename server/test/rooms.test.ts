@@ -138,16 +138,22 @@ test("only signed-in owners can act, validation rejects extra fields and chat re
       sessions.receive(a, JSON.stringify(bad));
     expect(log).toEqual([1008, 1008, 1008, 1008]);
     log.length = 0;
+    sessions.receive(a, JSON.stringify({ type: "online" }));
+    sessions.receive(b, JSON.stringify({ type: "online" }));
+    const roster = log.at(-1);
+    if (!roster || typeof roster === "number" || roster.type !== "roster") throw Error("No roster");
+    log.length = 0;
     const chat = (text: string) =>
-      sessions.receive(a, JSON.stringify({ type: "chat", room: revision, text }));
+      sessions.receive(a, JSON.stringify({ type: "chat", room: roster.room, text }));
     chat("hello");
     chat("https://example.com");
-    expect(log.length).toBe(2);
+    expect(log.length).toBe(3);
+    expect(log.at(-1)).toMatchObject({ type: "notice" });
     db.exec(
       "INSERT INTO protections SELECT b.account,a.account,'a','mute','A' FROM heroes a, heroes b WHERE a.id='a' AND b.id='b'",
     );
     chat("hi");
-    expect(log.length).toBe(3);
+    expect(log.length).toBe(4);
     accounts.signOut(a.token);
     sessions.receive(a, JSON.stringify(buy(revision, "no")));
     expect(log.at(-1)).toBe(4001);
@@ -208,7 +214,7 @@ test("a full Visit keeps the right homes, receipts and deadlines through a middl
     if (!visit) throw Error("No Visit");
     const { revision } = visit;
     expect(() => rooms.join("a", "extra")).toThrow();
-    expect(() => rooms.leave("a")).toThrow();
+    expect(() => rooms.leave("extra")).toThrow();
     const orders = group.map((hero, i) => ({ hero, request: buy(revision, "shared", i + 1) }));
     expect(rooms.commit(revision, orders, 1)?.room.cursor).toBe(4);
     rooms.commit(

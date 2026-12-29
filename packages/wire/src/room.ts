@@ -1,5 +1,5 @@
 import type { MenuRequest } from "./menu.ts";
-import type { SocialEvent } from "./social.ts";
+import type { SocialAction, SocialEvent } from "./social.ts";
 
 export type RoomRequest =
   | (MenuRequest & { action: Extract<MenuRequest["action"], { kind: "buy" }> })
@@ -39,4 +39,8 @@ export type RoomMessage =
   | ({ type: "snapshot" } & RoomView)
   | Update
   | Receipt
-  | Extract<SocialEvent, { type: "line" | "notice" }>;
+  | Extract<SocialEvent, { type: "line" | "notice" | "ask" | "dismiss" | "roster" }>;
+
+// Social messages belong to the connection. Only RoomRequests are retried.
+export type RoomSocial = Exclude<SocialAction, { type: "inspect" | "continue" }>;
+export type RoomInput = RoomRequest | RoomSocial;

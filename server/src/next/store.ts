@@ -162,6 +162,12 @@ export class Rooms {
     return this.write(() => {
       const before = this.#find(hero);
       if (!before) throw Error("No Visit");
+      if (before.seats[0]?.hero === hero) {
+        if (before.seats.length === 1) throw Error("No Visit");
+        const rooms = before.seats.map((s) => (s.home ? leave(before, s.hero)[1] : { seats: [s] }));
+        this.db.query("DELETE FROM rooms WHERE revision=?").run(before.revision);
+        return rooms.map((room) => this.#new(room));
+      }
       const [host, guest] = leave(before, hero);
       this.db.query("DELETE FROM rooms WHERE revision=?").run(before.revision);
       return [this.#new(host), this.#new(guest)];

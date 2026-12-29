@@ -1,4 +1,4 @@
-import type { RoomMessage, RoomRequest, RoomView } from "@dqix/wire/room";
+import type { RoomMessage, RoomRequest, RoomSocial, RoomView } from "@dqix/wire/room";
 
 type Transport = { send: (text: string) => void; close: () => void };
 
@@ -58,6 +58,10 @@ export class RoomClient {
       this.#socket = undefined;
       this.view = undefined;
     });
+  }
+
+  social(action: RoomSocial) {
+    if (this.view) this.#socket?.send(JSON.stringify(action));
   }
 
   act(request: RoomRequest) {
