@@ -20,7 +20,7 @@ const moves = ["idle", "run", "walk"] as const;
 type ActivityClock = {
   move: number;
   rate: number;
-  transition: { from: (typeof moves)[number]; duration: number; age: number } | undefined;
+  transition: { from: number; duration: number; age: number } | undefined;
   model: number;
   action: number;
   elapsed: number;
@@ -69,7 +69,8 @@ export function observePrompt(c: Console, sprite: number, now: number) {
   const icon = offset / 0x88;
   const group = c.fieldHistory.prompts;
   if (!group || !Number.isInteger(icon) || icon < 0 || icon >= 18) return;
-  const ranges = (group.revealed[icon] ??= []);
+  group.revealed[icon] ??= [];
+  const ranges = group.revealed[icon];
   const last = ranges.at(-1);
   if (!last || now > last[1] + 1) ranges.push([now, now]);
   else last[1] = now;
@@ -109,10 +110,9 @@ export function observeActivity(c: Console, p: number, delta: number) {
     const rate = view.getInt32(action + 24, true);
     const last = clock?.model === model ? clock : undefined;
     let transition: ActivityClock["transition"];
-    const from = last && moves[last.move];
-    if (last && last.rate > 0 && moves[move] && from && view.getUint32(p + 56, true)) {
+    if (last && last.rate > 0 && view.getUint32(p + 44, true)) {
       transition = {
-        from,
+        from: last.move,
         duration: last.elapsed / Math.round((7951 * last.rate) / 4096),
         age: 0,
       };
@@ -280,6 +280,7 @@ function partyActor(c: Console, tick: number, id: number, slot: number, n: numbe
   const gesture =
     view.getInt8(p + 0x17c) > 0 && gestureIndex < 4 ? view.getInt8(p + 0x178 + gestureIndex) : -1;
   const prior = w(p + 56) && c.fieldHistory.clocks[p]?.transition;
+  const from = prior && moves[prior.from];
   const ladder = b(p + 0x26c) && b(p + 0x26d);
   const ground = ladder === 2 || ladder === 6;
   const move = b(p + 24);
@@ -312,9 +313,10 @@ function partyActor(c: Console, tick: number, id: number, slot: number, n: numbe
       kind: gesture >= 0 ? "gesture" : kind,
       ...(gesture >= 0 && { gesture }),
       ...(phase && { phase }),
-      ...(prior && {
-        transition: { from: prior.from, start: tick - prior.age - prior.duration, end: tick - prior.age },
-      }),
+      ...(prior &&
+        from && {
+          transition: { from, start: tick - prior.age - prior.duration, end: tick - prior.age },
+        }),
       ...((c.fieldHistory.clocks[p]?.elapsed ?? 0) < 0 && { reverse: true }),
       ...((ground || ladder === 1 || ladder === 4) && {
         ladder: { alpha: h(p + 0x2bc), ...(ground && { ground: w(p + 0x2b8) }) },
@@ -615,6 +617,7 @@ export function readField(
         action = w(p + 20),
         rate = valid(action, 28) ? w(action + 24) : 0;
       const move = b(p + 24);
+      const prior = w(p + 56) && c.fieldHistory.clocks[p]?.transition;
       candidates.push({
         ...pos,
         ...opacity(p, view, c.fieldHistory.clocks[p]?.faded),
@@ -631,6 +634,9 @@ export function readField(
         activity: {
           kind: move === 0 ? "idle" : move === 1 ? "run" : "script",
           motion: move,
+          ...(prior && {
+            transition: { from: prior.from, start: tick - prior.age - prior.duration, end: tick - prior.age },
+          }),
           speed: h(p + 178),
           start: origin(c, p, tick, rate),
         },

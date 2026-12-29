@@ -637,6 +637,17 @@ export class FieldView {
       const motion = model.motions.get(name);
       words.push(0x113, 0);
       const body = words.length;
+      const prior = a.activity.transition;
+      const before = prior && typeof prior.from === "number" && model.actions[prior.from];
+      const previous = before && model.motions.get(before.name);
+      const blend =
+        prior && before && previous
+          ? {
+              motion: previous,
+              time: motionTime(previous, prior.end - prior.start, before.rate),
+              weight: blendWeight(tick - prior.end),
+            }
+          : undefined;
       // Object3D::SetDiffuseColor updates each material on an NPC.
       // Keep the shared model intact for other actors and later ticks.
       let data = model.body;
@@ -658,7 +669,7 @@ export class FieldView {
             )
           : 0,
         false,
-        undefined,
+        blend,
         model.clips.get(name),
       );
       if (!a.floating && a.body.kind === "npc") shade(a, Q);
@@ -842,7 +853,7 @@ export class FieldView {
       };
       const rig = resolve(outfitAction(a.activity));
       const from = a.activity.transition?.from;
-      const prior = from && resolve(from === "idle" ? "stand" : from);
+      const prior = typeof from === "string" ? resolve(from === "idle" ? "stand" : from) : undefined;
       if (!ghost)
         for (const t of rig.textures) {
           textures.push(t);

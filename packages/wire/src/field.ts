@@ -85,7 +85,9 @@ const actor = shape<FieldActor>({
     phase: optional(one("enter", "loop", "exit")),
     reverse: optional(bool),
     rate: optional(num),
-    transition: optional(shape({ from: one("idle", "run", "walk"), start: num, end: num })),
+    transition: optional(
+      shape({ from: (v) => int(v) || one("idle", "run", "walk")(v), start: num, end: num }),
+    ),
     ladder: optional(shape({ alpha: int, ground: optional(int) })),
   }),
 });

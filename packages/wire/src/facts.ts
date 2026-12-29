@@ -93,7 +93,7 @@ export type FieldActor = Point & {
     named?: boolean;
     phase?: "enter" | "loop" | "exit";
     reverse?: boolean;
-    transition?: { from: "idle" | "run" | "walk"; start: number; end: number };
+    transition?: { from: "idle" | "run" | "walk" | number; start: number; end: number };
     ladder?: { alpha: number; ground?: number };
     rate?: number;
   };
