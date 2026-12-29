@@ -66,7 +66,7 @@ export class Social {
     for (const [id, ask] of this.#asks) if (ask.from === c || ask.to === c) this.#dismiss(id, ask);
   }
 
-  #scheduleInn() {
+  scheduleInn() {
     if (this.#cancelInn) return;
     const present = () => [...this.peers.values()].filter((c) => c.online && !c.visit.length && inInn(c.map));
     if (present().length < 2) return;
@@ -95,7 +95,7 @@ export class Social {
           break;
         }
       }
-      if (added) this.#scheduleInn();
+      if (added) this.scheduleInn();
     });
   }
 
@@ -107,7 +107,7 @@ export class Social {
   }
 
   refresh() {
-    this.#scheduleInn();
+    this.scheduleInn();
     for (const [id, ask] of this.#asks)
       if (ask.expires <= this.time.now() || !this.#allowed(ask.from, ask.to, ask.kind))
         this.#dismiss(id, ask);

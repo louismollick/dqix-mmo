@@ -266,6 +266,7 @@ export class Sessions {
 
     const { room, events, replies } = change;
     this.#schedule(revision, deadline(room));
+    if (events.some((event) => event.kind === "dismissed")) this.#social.scheduleInn();
     for (const s of room.seats) {
       const c = this.#connections.get(s.hero);
       if (c?.revision !== revision || !this.owner(c.peer)) continue;

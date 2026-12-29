@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { RoomMessage, RoomSocial } from "@dqix/wire/room";
 import type { SocialEvent } from "@dqix/wire/social";
 import { Hero, slotSize } from "@dqix/world/hero";
-import { innEquipment } from "@dqix/world/inn";
+import { canvass, innEquipment } from "@dqix/world/inn";
 import { readItems } from "@dqix/world/items";
 import { RoomClient } from "../../../client/src/room.ts";
 import { Accounts, openDatabase } from "../../src/accounts.ts";
@@ -329,25 +329,76 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
   30000,
 );
 
+function innPlayer(t: ReturnType<typeof setup>, n: number, visitors = 0) {
+  const credentials = preview(t.accounts, crypto.randomUUID(), 2);
+  const save = card(2),
+    h = Hero.read(save.subarray(slotSize));
+  h.map = 0xc3b5;
+  h.profile.set([n, 0, 2], 8);
+  h.playerId.fill(n);
+  h.canvassed = n + 7;
+  h.guestTotal = n + 11;
+  const visitor = Hero.read(card(3).subarray(slotSize));
+  for (let id = 2; id < 2 + visitors; id++) {
+    visitor.playerId.fill(id);
+    expect(canvass(h, visitor, { year: 2026, month: 7, day: 1, greeting: false })).toBeTrue();
+  }
+  save.set(h.seal(), slotSize);
+  t.db.query("UPDATE heroes SET save=? WHERE id=?").run(save, credentials.hero);
+  return t.connect(credentials);
+}
+
+test("a full inn restarts exchanges when a dismissal makes room for a waiting visitor", () => {
+  const t = setup();
+  try {
+    const owner = innPlayer(t, 1, 30);
+    innPlayer(t, 32);
+    t.advance(1000);
+    t.advance(1000);
+    expect(owner.client.view?.guests).toHaveLength(30);
+    owner.client.act({
+      type: "dismissGuest",
+      revision: owner.last("snapshot").revision,
+      number: 13,
+      id: "free",
+    });
+    t.advance(999);
+    expect(owner.client.view?.guests).toHaveLength(29);
+    t.advance(1);
+    expect(owner.client.view?.guests).toHaveLength(30);
+    expect(owner.client.view?.guests).toContain(43);
+    expect(owner.client.view?.guests).not.toContain(13);
+  } finally {
+    t.close();
+  }
+});
+
+test("dismissing an imported guest preserves the original meeting receipt", () => {
+  const t = setup();
+  try {
+    const owner = innPlayer(t, 1, 1);
+    expect(owner.client.view?.guests).toEqual([13]);
+    owner.client.act({
+      type: "dismissGuest",
+      revision: owner.last("snapshot").revision,
+      number: 13,
+      id: "free",
+    });
+    const visitor = innPlayer(t, 2);
+    t.advance(1000);
+    expect(visitor.client.view?.guests).toEqual([14]);
+    expect(owner.client.view?.guests).toEqual([]);
+  } finally {
+    t.close();
+  }
+});
+
 test("the inn respects both mutes, strips contact details and remembers dismissal after reopening", () => {
   const data = { ...rules, letters: ["", "@", "x"] };
   const t = setup(data);
   try {
-    function player(n: number) {
-      const credentials = preview(t.accounts, crypto.randomUUID(), 2);
-      const save = card(2),
-        h = Hero.read(save.subarray(slotSize));
-      h.map = 0xc3b5;
-      h.profile.set([n, 0, 2], 8);
-      h.playerId.fill(n);
-      h.canvassed = n + 7;
-      h.guestTotal = n + 11;
-      save.set(h.seal(), slotSize);
-      t.db.query("UPDATE heroes SET save=? WHERE id=?").run(save, credentials.hero);
-      return t.connect(credentials);
-    }
-    const a = player(1),
-      b = player(2);
+    const a = innPlayer(t, 1),
+      b = innPlayer(t, 2);
     const read = (id: string) => {
       const slot = new Rooms(t.db, data).open(id)?.seats[0]?.slot;
       if (!slot) throw Error("Missing guestbook");
