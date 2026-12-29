@@ -508,7 +508,7 @@ else {
         const { result, completion, visit } = finishBoss(
           lib,
           table,
-          h,
+          [h],
           trip.visit,
           b,
           () => {},
@@ -518,7 +518,7 @@ else {
         const restored = finishBoss(
           lib,
           table,
-          Hero.read(before),
+          [Hero.read(before)],
           restore(trip.visit),
           restore(saved),
           () => {},
@@ -542,7 +542,7 @@ else {
           });
         else expect(completion.reward?.kind).toBe("receivedMap");
         expect(room(lib, Hero.read(hero.seal()), visit, 0)).toMatchObject({ defeated: true });
-        expect(() => finishBoss(lib, table, hero, visit, b, () => {}, offer, 23456n)).toThrow();
+        expect(() => finishBoss(lib, table, [hero], visit, b, () => {}, offer, 23456n)).toThrow();
         expect(h.seal()).toEqual(before);
       }
     }

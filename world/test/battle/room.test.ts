@@ -576,10 +576,13 @@ else {
     expect(result.publicRolls).toEqual([result.publicSeed]);
     expect(events.find((e) => e.kind === "questRoll")?.seed).toBe(result.publicSeed);
   });
-  test("only the host runs accepted battle quests, in slot order", () => {
+  test("host quests run in slot order before battle accolades for both Heroes", () => {
     const { b, heroes } = begin("guest", {}, 2);
     b.result = { outcome: "victory", script: null, lead: b.encounter.lead, turns: 1 };
     for (const hero of heroes) {
+      hero.records.fill(0, 0, 60);
+      const protagonist = hero.party(0);
+      protagonist.levels[protagonist.vocation] = 99;
       hero.questState.fill(0);
       hero.questState[0] = 2;
       const slots = new DataView(hero.questState.buffer, hero.questState.byteOffset);
@@ -600,6 +603,9 @@ else {
       { kind: "questReady", quest: 2 },
       { kind: "questReady", quest: 1 },
     ]);
+    const lastQuest = host.events.findLastIndex((event) => event.kind === "questReady");
+    expect(host.events.findIndex((event) => event.kind === "accolade")).toBeGreaterThan(lastQuest);
+    expect(guest.events.some((event) => event.kind === "accolade")).toBeTrue();
     expect(guest.hero.questState).toEqual(required(heroes[1]).questState);
     expect(guest.events.some((e) => e.kind.startsWith("quest"))).toBeFalse();
   });
