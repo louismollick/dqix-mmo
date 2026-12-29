@@ -1,4 +1,4 @@
-import { Q } from "@dqix/rom/contact";
+import { mul, Q } from "@dqix/rom/contact";
 import { view } from "@dqix/rom/rom";
 import type { Pose } from "@dqix/rom/walk";
 import type { Look } from "@dqix/wire/appearance";
@@ -9,11 +9,14 @@ import { period } from "@dqix/world/clock";
 import { archive, commands } from "@dqix/world/field/archive";
 import { pieces } from "@dqix/world/field/collision";
 import { isOpen } from "@dqix/world/field/doors";
+import { markers } from "@dqix/world/field/gather";
 import { looted } from "@dqix/world/field/loot";
 import { type Area, area, blockers, type Places, phases, type Trip } from "@dqix/world/field/trip";
 import { type Hero, type Member, readName } from "@dqix/world/hero";
+import { inInn } from "@dqix/world/inn";
 import { required } from "@dqix/world/records";
 import { appearanceAt, slots as indices } from "../appearance.ts";
+import type { World } from "./load.ts";
 
 export function look(m: Member): Look {
   const worn: Look["worn"] = {};
@@ -116,10 +119,51 @@ function walkingPose({ x, y, z, yaw, target, speed, moving, paused, stopped, fal
 export class FieldProjection {
   #layout?: Area;
   #props: ReturnType<typeof placements> = [];
-  constructor(private data: Places) {}
+  #previous: FieldActor[] = [];
+  #origin = 0;
+  #prompt: Field["prompt"];
+  constructor(private data: World["places"]) {}
+  private prompt(t: Trip, actors: FieldActor[], leader: string): Field["prompt"] {
+    const p = t.prompt;
+    if (!p || t.gesture || t.ladder.active) return;
+    let target = leader,
+      kind: number,
+      icon: number | undefined;
+    switch (p.kind) {
+      case "talk": {
+        kind = 0;
+        if (p.icon === "talk" || p.icon === "visit") {
+          target = `npc/${t.people.findIndex((a) => a.npc === p.npc)}`;
+          if (!actors.some((a) => a.id === target)) return;
+        }
+        icon = p.icon === "read" ? 3 : p.icon === "inspect" ? 4 : p.icon === "visit" ? 15 : undefined;
+        break;
+      }
+      case "container": {
+        const c = t.loot[p.index];
+        kind = c?.kind === "pot" || c?.kind === "barrel" ? 5 : 2;
+        break;
+      }
+      case "door":
+        kind = 4;
+        break;
+      case "travel":
+        kind = 8;
+        break;
+      default:
+        return;
+    }
+    icon ??= this.data.icons[kind];
+    if (icon === undefined || icon >= 17) return;
+    const before = this.#prompt;
+    if (before && before.target === target && before.kind === kind && before.icon === icon) return before;
+    return { target, kind, icon, start: t.tick, loaded: this.#origin };
+  }
   layout(id: number) {
     if (this.#layout?.id !== id) {
       this.#layout = area(this.data, id);
+      this.#previous = [];
+      this.#prompt = undefined;
       this.#props = placements(this.data, this.#layout);
     }
     return this.#layout;
@@ -144,18 +188,33 @@ export class FieldProjection {
       if (!(visible ?? !(mask & 16)) || isOpen(t.doors, prop)) continue;
       props.push(prop);
     }
+    if (!this.#previous.length) this.#origin = t.tick;
     const actors = party(h, t);
     const leader = required(actors[0]).id;
     const followers = actors.slice(1).map((a) => a.id);
-    for (const [i, { actor, type, resource }] of t.people.entries()) {
+    actors.sort((a, b) => Number(a.id.slice(6)) - Number(b.id.slice(6)));
+    for (const [i, { actor, type, resource, placement }] of t.people.entries()) {
       if (!resource || type === 1 || type === 4 || actor.flags & 0x8000) continue;
+      const model = type === 2 || type === 5;
+      const walking = !!actor.target;
       actors.push({
         id: `npc/${i}`,
         ...actor.point,
         yaw: actor.yaw,
-        height: 0x1800,
-        body: { kind: "npc", style: resource, ...((type === 2 || type === 5) && { scale: Q }) },
-        activity: { kind: actor.target ? "walk" : "idle", start: 0, speed: 0 },
+        height: 0x1800 + placement.range,
+        ...(actor.flags & 0x60 && { floating: true }),
+        body: {
+          kind: "npc",
+          style: resource,
+          ...(model && { scale: 266 }),
+          ...(model && placement.color && { tint: placement.color & 0x7fff }),
+        },
+        activity: {
+          kind: walking ? "walk" : "idle",
+          start: 0,
+          speed: 0,
+          ...(model ? { motion: placement.animation } : { rate: walking ? placement.speed / 122.88 : 1 }),
+        },
       });
     }
     for (const m of t.monsters) {
@@ -164,13 +223,26 @@ export class FieldProjection {
       actors.push({
         id: `monster/${m.slot}`,
         ...m.point,
-        yaw: m.yaw,
+        yaw: m.facing,
         height: species.body.height,
         ...(m.alpha !== 31 && { opacity: m.alpha }),
-        body: { kind: "monster", species: m.monster, scale: m.scale },
-        activity: { kind: m.speed ? "run" : "idle", speed: m.speed, start: 0 },
+        body: { kind: "monster", species: m.monster, scale: mul(m.scale, 266) },
+        activity: { kind: m.speed ? "run" : "idle", motion: m.speed ? 1 : 0, speed: m.speed, start: 0 },
       });
     }
+    // A changed pose or speed does not restart an uninterrupted clip.
+    for (const a of actors) {
+      const prior = this.#previous.find((p) => p.id === a.id)?.activity;
+      const clip = a.activity;
+      clip.start = prior && prior.kind === clip.kind && prior.motion === clip.motion ? prior.start : t.tick;
+    }
+    this.#previous = actors;
+    this.#prompt = menu ? this.prompt(t, actors, leader) : undefined;
+    const spots =
+      h.spotSet < 8
+        ? markers(h, this.data.spots(h.spotSet), t.place.map).map(({ point }, order) => ({ ...point, order }))
+        : [];
+    const outside = inInn(id) ? room.layout.exits[0]?.destination.map : undefined;
     const containers: NonNullable<Field["place"]["containers"]> = [],
       chests: Field["place"]["chests"] = [];
     for (const c of t.loot) {
@@ -192,16 +264,18 @@ export class FieldProjection {
       tick: t.tick,
       actors,
       leader,
-      steering: 0,
+      steering: this.data.steering.get(id) ?? 0,
+      ...(this.#prompt && { prompt: this.#prompt }),
       menu,
       place: {
         id,
         map,
-        minimap: map.slice(0, 3),
+        minimap: (outside ? (this.data.list.maps.get(outside) ?? map) : map).slice(0, 3),
+        ...(spots.length && { gathering: { spots, updates: t.tick - this.#origin, irregular: [] } }),
         time,
         sky: this.data.exteriors.has(id),
         shadowAlpha: 21,
-        elapsed: t.tick * 2 * Q,
+        elapsed: (t.tick - this.#origin) * 2 * Q,
         props,
         chests,
         ...(containers.length && { containers }),
@@ -209,7 +283,7 @@ export class FieldProjection {
       contacts: {
         followers,
         pose: walkingPose(t.leader),
-        blockers: blockers(h, t),
+        blockers: blockers(h, t).map((b) => ("pot" in b ? { x: b.x, y: b.y, z: b.z, pot: b.pot } : b)),
         pieces: parts,
         accepted,
         step: true,

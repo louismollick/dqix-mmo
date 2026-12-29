@@ -17,6 +17,11 @@ import { Talk } from "./talk.ts";
 const blank = { memory: new Uint8Array(), drawing: new Uint32Array(), drawingNumber: 0, movie: null };
 type Press = Extract<ClientMessage, { type: "input" }>;
 
+export function fieldDirection(buttons: number, angle: number | undefined, steering: number) {
+  const yaw = angle === undefined ? buttonYaw(buttons) : stickYaw(angle);
+  return (yaw + steering + 25736) % 25736;
+}
+
 export class Browser implements Peer {
   readonly hero: string;
   readonly token: string;
@@ -203,8 +208,7 @@ export class Browser implements Peer {
     if (!running(seat)) return;
     if (edge & 1) return this.request({ ...base, type: "field", action: { kind: "examine" } });
     if (press.buttons & 240 && !(press.buttons & 2)) {
-      const yaw = press.angle === undefined ? buttonYaw(press.buttons) : stickYaw(press.angle);
-      const direction = (yaw + (this.#shown?.field?.facts.steering ?? 0) + 25736) % 25736;
+      const direction = fieldDirection(press.buttons, press.angle, this.#shown?.field?.facts.steering ?? 0);
       this.#dirty = true;
       this.#walking = true;
       return this.request({ ...base, type: "walk", direction, steps: 10 });

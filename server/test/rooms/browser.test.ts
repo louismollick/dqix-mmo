@@ -7,12 +7,14 @@ import type { MenuRequest, MenuState } from "@dqix/wire/menu";
 import type { ActionReply } from "@dqix/wire/messages";
 import { Hero } from "@dqix/world/hero";
 import { required } from "@dqix/world/records";
+import type { Seat } from "@dqix/world/room";
 import { importCard } from "@dqix/world/save";
 import { MenuStream } from "../../../client/src/game/menu-stream.ts";
 import { Accounts, openDatabase } from "../../src/accounts.ts";
 import { BUTTONS, Console, loadProgram } from "../../src/console.ts";
+import { Conversation } from "../../src/dialogue.ts";
 import { readField } from "../../src/field-view.ts";
-import { Browser } from "../../src/next/browser.ts";
+import { Browser, fieldDirection } from "../../src/next/browser.ts";
 import { FieldProjection, vitals } from "../../src/next/field.ts";
 import { loadWorld } from "../../src/next/load.ts";
 import { Sessions } from "../../src/next/session.ts";
@@ -53,6 +55,7 @@ compare(
       expect(
         facts.place.id === old.place.id &&
           facts.place.map === old.place.map &&
+          facts.place.minimap === old.place.minimap &&
           facts.place.sky === old.place.sky,
       ).toBe(true);
       const transforms = (f: typeof facts) => f.place.props.map(({ alpha: _, ...p }) => p);
@@ -222,6 +225,96 @@ compare(
       const job = h.party(h.order.indexOf(0)).vocation === 1 ? 2 : 1;
       expect(choose(`job-${job}`)).toBe("page");
       expect(choose("yes")).toEqual({ kind: "change", member: 0, job });
+    }
+  },
+  30000,
+);
+
+test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL || !DQIX_PARTY_SAVES || !DQIX_BASE_SAVE || !DQIX_QUESTS)(
+  "a browser walk follows the original home camera, speaker prompt and first question page",
+  () => {
+    const world = loadWorld(DQIX_ROM, DQIX_STORY_TRIAL),
+      program = loadProgram(DQIX_ROM);
+    const paths = [
+      [join(DQIX_PARTY_SAVES, "t0.sav"), 60, 16],
+      [join(DQIX_PARTY_SAVES, "f0.sav"), 60, 16],
+      [join(DQIX_PARTY_SAVES, "2.sav"), 0, 40],
+      [DQIX_BASE_SAVE, 60, 16],
+      [join(required(DQIX_QUESTS), "travel", "start.sav"), 48, 18],
+    ] as const;
+    for (const [path, idle, up] of paths) {
+      const save = readFileSync(path),
+        c = new Console(program, { bootTime: 1760000000, save });
+      for (let i = 0; i < 2400 && !c.game.party_ready(0); i++)
+        c.frame({ buttons: i % 24 < 4 ? BUTTONS.a : 0 });
+      const { hero: h } = importCard(save);
+      const field = world.room.field,
+        trip = field.open(h, { hi: 1, lo: 2, seed: 3 });
+      if (!trip) throw Error("Missing field");
+      const seat: Seat = {
+        hero: "a",
+        map: h.map,
+        x: trip.leader.x,
+        slot: h.seal(),
+        trip,
+        walk: null,
+        home: null,
+      };
+      const room = { seats: [seat] },
+        viewer = new FieldProjection(world.places);
+      let last = viewer.project(h, trip, 0, true);
+      for (let tick = 0; tick < idle + up; tick += 2) {
+        const buttons = tick < idle ? 0 : BUTTONS.up;
+        c.frame({ buttons });
+        c.frame({ buttons });
+        seat.walk = buttons
+          ? { direction: fieldDirection(buttons, undefined, last.steering), left: 1, due: 0 }
+          : null;
+        field.advance(room, tick * 17);
+        const old = required(readField(c, tick + 2, 0));
+        last = viewer.project(Hero.read(seat.slot), trip, 0, true);
+        const pose = (f: typeof last) => {
+          const {
+            x,
+            y,
+            z,
+            yaw,
+            height,
+            activity: { kind, speed },
+          } = required(f.actors.find((a) => a.id === f.leader));
+          return [x, y, z, yaw, height, kind, speed, f.steering];
+        };
+        expect(validField(last)).toBe(true);
+        expect(pose(last)).toEqual(pose(old));
+      }
+      if (path !== paths[4][0]) continue;
+      const reference = new Conversation("walk");
+      const prompt = required(readField(c, idle + up, 0)).prompt;
+      if (!prompt || !last.prompt) throw Error("Missing talk prompt");
+      expect([last.prompt.target, last.prompt.kind, last.prompt.icon]).toEqual([
+        prompt.target,
+        prompt.kind,
+        prompt.icon,
+      ]);
+      expect(field.act?.(room, seat, { kind: "examine" }, 0)).toBe(true);
+      field.advance(room, 0);
+      const page = required(
+        new Talk(world, 1).show(Hero.read(seat.slot), seat, viewer.layout(seat.map), 1, 1),
+      );
+      let found = false;
+      for (let i = 0; i < 240; i++) {
+        c.frame({ buttons: i < 4 ? BUTTONS.a : 0 });
+        const expected = reference.show(c, i);
+        if (!expected?.waiting) continue;
+        expect(expected.page.text === page.page.text && expected.page.speaker === page.page.speaker).toBe(
+          true,
+        );
+        expect(page.page.end).toBe(expected.page.end);
+        expect(page.limit).toBe(expected.limit);
+        found = true;
+        break;
+      }
+      expect(found).toBe(true);
     }
   },
   30000,

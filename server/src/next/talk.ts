@@ -47,8 +47,7 @@ function lines(font: Font, text: string) {
     } else if (id !== undefined) {
       const step = (font.glyphs[id]?.width ?? 3) + (font.kern.get(previous + (id << 8)) ?? 0);
       if (width + step > 227 && space >= 0) {
-        const tail = row.splice(space);
-        row = tail.slice(1);
+        row = row.splice(space + 1);
         out.push(row);
         width -= through;
         space = -1;
