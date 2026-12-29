@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { stickYaw } from "@dqix/rom/walk";
+import { land, stickYaw } from "@dqix/rom/walk";
 import { stickButtons } from "@dqix/wire/messages";
 import { period } from "../../src/clock.ts";
 import { reduce, zone } from "../../src/field/map.ts";
@@ -255,7 +255,9 @@ test.skipIf(!directory || !process.env.DQIX_ROM)(
         if (exit?.type !== "ladder") throw Error("Missing ladder exit");
         let copy = restore(trip),
           other = Hero.read(hero.seal());
+        let previous = { ...trip.leader };
         for (let i = 0; trip.ladder.active; i++) {
+          previous = { ...trip.leader };
           if (i > 4000) throw Error("Climb did not terminate");
           seen.add(trip.ladder.active.step.phase);
           expect(boundary(trip, "solo").controlled).toBeFalse();
@@ -297,7 +299,17 @@ test.skipIf(!directory || !process.env.DQIX_ROM)(
         } else {
           const target = top ? active.route.down : active.route.up;
           expect(trip.pending).toBeNull();
-          expect([trip.leader.x, trip.leader.y, trip.leader.z]).toEqual([target.x, target.y, target.z]);
+          // The authored walk-off target is the end of the animation.
+          // Collision runs on that same update, including on slopes.
+          const { x, y, z } = land(
+            previous,
+            { ...trip.leader, x: target.x, y: target.y, z: target.z },
+            geom,
+            [],
+            true,
+          );
+          expect([trip.leader.x, trip.leader.y, trip.leader.z]).toEqual([x, y, z]);
+          expect(boundary(trip, "solo").controlled).toBeFalse();
         }
       }
     }
