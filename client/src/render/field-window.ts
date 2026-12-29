@@ -78,9 +78,11 @@ export class FieldWindowArt {
   private page?: Region;
   private shown: LocalCanvas | undefined;
   private cursor = -1;
+  vocationX = 0;
   constructor(
     private rom: Rom,
     private font: GameFont,
+    private battle = false,
   ) {
     this.panel = new Panel(rom, font);
     this.tiles = new Tiles(rom);
@@ -219,7 +221,7 @@ export class FieldWindowArt {
     );
     return 8 + ((longest + 24) & ~7);
   }
-  private skillMessages(language: number) {
+  skillMessages(language: number) {
     this.messages(language);
     this.allocation ??= strings(member(this.rom, "data/bin/menu/str_su.gp2", [2, 1, 3, 0, 4], language));
     return this.allocation;
@@ -307,6 +309,8 @@ export class FieldWindowArt {
           const index = j * 4 + i / 8;
           sheet.halves[0x7800 + index] = index;
         }
+      // In battle the opaque window sits over the battle background.
+      if (this.battle) canvas.fill(x + 2, y + 2, width - 4, height - 4, 1);
       if (joined) canvas.brush(x, y, border(8));
       canvas.frame({ x, y, width, height });
       canvas.fill(x + 1, y + 16, width - 2, 1, 15);
@@ -403,6 +407,7 @@ export class FieldWindowArt {
         const caption = this.level + level;
         const width = this.panel.width(name) + 18 + this.panel.width(caption) + (revocations ? 9 : 0);
         const x = 8 + ((122 - width) >> 1);
+        this.vocationX = x + this.panel.width(name) + 3;
         let at = x + print(name, x, 108) + 18;
         if (revocations) {
           const rank = read(300 + revocations);

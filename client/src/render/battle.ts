@@ -13,13 +13,22 @@ import { battleViewport, projectTarget, type Target } from "../game/battle/targe
 import type { BattleWindows } from "../game/battle-menu.ts";
 import { SpeechFont } from "../game/dialogue.ts";
 import { member, strings } from "../game/menu-data.ts";
+import { BattleSkills, skillTransition } from "./battle-skills.ts";
 import { Composer, type Screen } from "./compose.ts";
 import { FlatPicture, HOW } from "./flat.ts";
 import type { GameFont } from "./fonts.ts";
 import { Polygons } from "./geometry.ts";
 import { GhostModel } from "./ghost.ts";
 import { Ink, LetterDrawer } from "./ink.ts";
-import { battleWindow, commandWindows, isBattleNotice, type Piece, type Rect } from "./layout.ts";
+import {
+  BACKDROP_INTERVAL,
+  battleWindow,
+  commandWindows,
+  isBattleNotice,
+  type Piece,
+  placePages,
+  type Rect,
+} from "./layout.ts";
 import { Fonts } from "./letters.ts";
 import { Memory } from "./memory.ts";
 import { Panel } from "./panel.ts";
@@ -215,11 +224,16 @@ export class BattleView {
   readonly #models: GhostModel[] = [];
   readonly #empty = new Polygons();
   readonly #memory = new Memory();
+  #pictures = 0;
+  #backdrop: number | undefined;
+  #skills?: BattleSkills;
+  #skillPage?: Composer;
+  readonly #ink;
   readonly #rewards;
   readonly #notice;
   constructor(
     private readonly rom: Rom,
-    fonts: readonly GameFont[],
+    private readonly fonts: readonly GameFont[],
     private readonly mostScale = 4,
   ) {
     const gl = this.#canvas.getContext("webgl2", { alpha: false, antialias: false });
@@ -229,6 +243,7 @@ export class BattleView {
     if (!font) throw Error("Missing battle message font");
     this.#face = new SpeechFont(rom.file("data/pack_lv5/fi_me.bin"), font);
     const ink = new Ink(new Fonts(fonts));
+    this.#ink = ink;
     this.#overlays = new GhostModel(gl);
     this.#message = new GhostModel(gl, ink);
     this.#commands = new Composer(gl, new LetterDrawer(gl, ink));
@@ -261,7 +276,14 @@ export class BattleView {
       this.#canvas.height = height;
     }
     const targets: Target[] = [];
-    const pieces = this.#scene.frame(state, tick);
+    const transition = state.skills && skillTransition(state.skills, tick);
+    // Use the last bare picture retained by the same cadence as Layout.
+    this.#pictures++;
+    if (!state.results || state.line) this.#backdrop = undefined;
+    else if (!transition && (this.#backdrop === undefined || this.#pictures % BACKDROP_INTERVAL === 0))
+      this.#backdrop = tick;
+    const held = state.skills && transition?.pages ? (this.#backdrop ?? state.skills.start - 1) : tick;
+    const pieces = this.#scene.frame(state, held);
     const models = pieces.map(({ drawing, actor }, i) => {
       this.#models[i] ??= new GhostModel(this.#gl);
       const model = this.#models[i];
@@ -331,7 +353,11 @@ export class BattleView {
     }
     this.#world.draw(this.#empty, { scale, side }, models);
     const picture = rewards ?? this.#picture;
-    picture.fade = this.#scene.flash || openingFade(state, tick);
+    picture.fade = transition
+      ? transition.pages
+        ? 0
+        : transition.fade
+      : this.#scene.flash || openingFade(state, tick);
     const { texture } = this.#composer.compose(picture, this.#world.texture, {
       scale,
       side,
@@ -344,7 +370,16 @@ export class BattleView {
     const notice =
       attributeWindow(this.rom, this.#notice, state, tick) ??
       experienceWindow(this.rom, this.#notice, state, tick);
-    if (notice) {
+    let upper: Screen | undefined;
+    if (state.skills && transition?.pages) {
+      this.#skills ??= new BattleSkills(this.rom, this.fonts);
+      this.#skillPage ??= new Composer(this.#gl, new LetterDrawer(this.#gl, this.#ink));
+      const pages = this.#skills.draw(state, state.skills, tick, transition.fade);
+      upper = this.#skillPage.compose(pages.upper, null, { scale, side, isNarrow: false });
+      second = this.#commands.compose(pages.lower, null, { scale, side: 0, isNarrow: false });
+      layers[0] = { from: "held", part, to, light: 0.35 * (1 + transition.fade / 16), solid: 1, only: 0 };
+      placePages({ width: columns, pieces: layers }, true);
+    } else if (notice) {
       layers.push(battleWindow(columns, notice.bounds, true));
       second = this.#commands.compose(notice.picture, null, { scale, side: 0, isNarrow: false });
     } else if (menu && menu.mode !== "waiting") {
@@ -354,7 +389,9 @@ export class BattleView {
     this.#presenter.present({ width: columns, height: 192, pieces: layers }, ({ from }) =>
       from === "second" && second
         ? { texture: second.texture, layers: this.#commands.layers, side: 0, scale }
-        : { texture, layers: null, side, scale },
+        : from === "main" && upper && this.#skillPage
+          ? { texture: upper.texture, layers: this.#skillPage.layers, side, scale }
+          : { texture, layers: null, side, scale },
     );
     ctx.save();
     ctx.drawImage(this.#canvas, 0, 0);

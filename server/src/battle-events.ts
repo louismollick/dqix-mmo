@@ -4,6 +4,7 @@ import type { BattleCell, BattleEvent, BattleFact, BattleRig, Combatant } from "
 import { slots as equipment } from "@dqix/wire/menu";
 import { slots as indices, lookOf } from "./appearance.ts";
 import type { Console } from "./console.ts";
+import { readAllocation } from "./field-window.ts";
 import { readVitals } from "./vitals.ts";
 
 // game/host/battle-view.h. Only values captured by the game can select these.
@@ -169,6 +170,8 @@ export class BattleEvents {
   #line: false | "typing" | "waiting" = false;
   #playing = false;
   #results = false;
+  #skills: string | undefined;
+  #selectionTicks = 0;
   #orders = new Map<number, number>();
   #occupants = new Map<number, number>();
   #next = 200;
@@ -242,6 +245,8 @@ export class BattleEvents {
           this.#pages = [];
           this.#playing = false;
           this.#results = false;
+          this.#skills = undefined;
+          this.#selectionTicks = 0;
           this.#orders.clear();
           this.#sequence = 0;
           this.#next = 200;
@@ -480,6 +485,57 @@ export class BattleEvents {
           publish({ kind: "awaitAdvance" });
         }
       }
+      // The original keeps one choice clock across command and reward
+      // windows. Count active ticks at its shared cursor slot.
+      if (view.getUint16(0x07000400 + 80 * 8, true) < 192) this.#selectionTicks++;
+      const allocation = word(0xea8) === 9 && word(0x5574);
+      if (allocation) {
+        const panel = word(0x5578);
+        const phase = view.getUint8(allocation + 0x63c);
+        if (this.#skills === undefined && (panel || view.getUint16(0x0400006c, true) & 31)) {
+          this.#skills = "";
+          publish({ kind: "skillStart", selectionTicks: this.#selectionTicks });
+        }
+        if (phase >= 5 && this.#skills !== "done") {
+          this.#skills = "done";
+          publish({ kind: "skillEnd" });
+        } else if (
+          phase < 5 &&
+          panel &&
+          (view.getUint8(panel + 0x65) || view.getUint8(panel + 0x66) >= 7) &&
+          !(view.getUint8(panel + 0x69) & 1)
+        ) {
+          const menu = readAllocation(this.c, allocation);
+          const member = view.getUint8(panel + 0x67);
+          const row = menu.skills[view.getUint8(panel + 0x68)];
+          const icon = view.getInt8(panel + 0x6a);
+          if (row) {
+            const entry: BattleEvent = {
+              kind: "skillMenu",
+              panel: {
+                language: menu.language,
+                member,
+                skill: row.id,
+                points: row.points,
+                ...(icon >= 0 && { icon }),
+              },
+              vocation: view.getUint8(allocation + 0x6a8),
+              ...(phase > 0 && { allocation: menu }),
+              ...((phase === 3 || phase === 4) && {
+                confirm: {
+                  spend: phase === 3,
+                  selected: view.getUint32(allocation + 0x660, true),
+                },
+              }),
+            };
+            const contents = JSON.stringify(entry);
+            if (contents !== this.#skills) {
+              this.#skills = contents;
+              publish(entry);
+            }
+          }
+        }
+      } else this.#skills = undefined;
       const step = word(0xeac);
       if (this.#tempo !== undefined || (command && step !== 0)) {
         const milliseconds = view.getUint32(state + 0x3b4, true);
