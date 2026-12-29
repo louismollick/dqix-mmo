@@ -1,4 +1,4 @@
-import { mul, normalize, type Point, Q } from "@dqix/rom/contact";
+import { add, mul, normalize, type Point, Q, scale } from "@dqix/rom/contact";
 import { type Rom, view } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
 import { MODEL_CONFIG, NPC_PIECE, SKY, SPRITE } from "@dqix/wire/commands";
@@ -11,7 +11,7 @@ import type { DisplayGhost, Walk } from "@dqix/wire/stream";
 import type { Memory } from "../render/memory.ts";
 import { Appearances, type Rig } from "./appearance.ts";
 import { animateFieldClips, type FieldClip } from "./field-clips.ts";
-import { daylight, FieldMap, mapDirectory, materials, placeNames } from "./field-map.ts";
+import { daylight, FieldMap, mapDirectory, materials, placeNames, turn } from "./field-map.ts";
 import { FieldModels } from "./field-model.ts";
 import { fieldNotices } from "./field-notice.ts";
 import { fieldShadows } from "./field-shadow.ts";
@@ -19,10 +19,6 @@ import { fieldSprite } from "./field-sprite.ts";
 import { fieldVisibility } from "./field-visibility.ts";
 import { Minimap } from "./minimap.ts";
 
-function turn(yaw: number) {
-  const angle = (((Math.trunc((yaw << 16) / 0x6488) & 65535) >> 4) * Math.PI) / 2048;
-  return { c: Math.round(Math.cos(angle) * Q), s: Math.round(Math.sin(angle) * Q) };
-}
 // DrawNPCSprite tilts a sleeping figure about its centre, then rolls
 // through the angle left over after choosing the nearest eighth turn.
 function sleepingView(inverse: number[], yaw: number) {
@@ -46,18 +42,21 @@ function sleepingView(inverse: number[], yaw: number) {
 const dot = (a: Point, b: Point) => Math.round((a.x * b.x + a.y * b.y + a.z * b.z) / Q);
 function camera(leader: Point & { height: number }, steering: number, orbit: number, map: FieldMap) {
   const region = map.regions.find((r) => r.inside(leader));
-  const height =
-    region?.height ?? (orbit === 0 ? 0x7999 : orbit === 1 ? 0x6000 : orbit === 2 ? 0x8b33 : 0xc666);
-  const distance = region?.distance ?? (orbit === 0 ? 0xe000 : orbit === 1 ? 0xb000 : 0xe666);
+  let height = orbit === 0 ? 0x7999 : orbit === 1 ? 0x6000 : orbit === 2 ? 0x8b33 : 0xc666;
+  let distance = orbit === 0 ? 0xe000 : orbit === 1 ? 0xb000 : 0xe666;
+  let target = { x: leader.x, y: leader.y + (orbit >= 2 ? Q / 2 : leader.height >> 1), z: leader.z };
+  if (region) {
+    // UpdateFollowCameraOrbit rounds the two contributions separately.
+    const weight = region.weight(leader);
+    height = mul(height, Q - weight) + mul(region.height, weight);
+    distance = mul(distance, Q - weight) + mul(region.distance, weight);
+    target = add(scale(target, Q - weight), scale(add(target, region.offset), weight));
+  }
   const radius = Math.round(Math.sqrt((mul(distance, distance) - mul(height, height)) * Q));
   const { s, c } = turn(steering);
   const dx = mul(s, radius),
     dz = mul(c, radius);
-  const eye = {
-    x: leader.x + dx,
-    y: leader.y + height + (orbit >= 2 ? Q / 2 : leader.height >> 1),
-    z: leader.z + dz,
-  };
+  const eye = add(target, { x: dx, y: height, z: dz });
   const front = normalize(dx, height, dz),
     right = normalize(front.z, 0, -front.x);
   const up = {

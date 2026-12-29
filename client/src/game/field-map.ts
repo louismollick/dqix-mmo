@@ -1,4 +1,4 @@
-import { normalize, type Point, Q } from "@dqix/rom/contact";
+import { div, mul, normalize, type Point, Q, sub } from "@dqix/rom/contact";
 import { latin1, type Rom, view } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
 import { PALETTES } from "@dqix/wire/ghost";
@@ -216,28 +216,59 @@ export function materials(model: Uint8Array, visit: (d: DataView, at: number) =>
 
 // Region bounds are in world units. The following command contains the
 // local view for that region. A map can contain several overlapping views.
+export function turn(yaw: number) {
+  const angle = (((Math.trunc((yaw << 16) / 0x6488) & 65535) >> 4) * Math.PI) / 2048;
+  return { c: Math.round(Math.cos(angle) * Q), s: Math.round(Math.sin(angle) * Q) };
+}
+
 function cameraRegions(file: Uint8Array) {
-  const regions: { inside: (p: Point) => boolean; height: number; distance: number }[] = [];
+  const regions: {
+    inside: (p: Point) => boolean;
+    weight: (p: Point) => number;
+    height: number;
+    distance: number;
+    offset: Point;
+  }[] = [];
   let inside: ((p: Point) => boolean) | undefined;
   commands(file, (op, arg) => {
+    const fixed = (i: number) => Math.trunc(arg(i) * Q);
+    const point = (i: number) => ({ x: fixed(i), y: fixed(i + 1), z: fixed(i + 2) });
     if (op === 115 && arg(0) === 4) {
-      const x = arg(1) * Q,
-        y = arg(2) * Q,
-        z = arg(3) * Q;
-      const dx = (arg(4) * Q) / 2,
-        dy = (arg(5) * Q) / 2,
-        dz = (arg(6) * Q) / 2;
-      const s = Math.sin(arg(7)),
-        c = Math.cos(arg(7));
-      inside = (p) =>
-        Math.abs(p.y - y) <= dy &&
-        Math.abs((p.x - x) * c - (p.z - z) * s) <= dx &&
-        Math.abs((p.x - x) * s + (p.z - z) * c) <= dz;
-    } else {
-      if (inside && op === 116 && arg(0) === 4 && arg(11) > arg(10))
-        regions.push({ inside, height: Math.trunc(arg(10) * Q), distance: Math.trunc(arg(11) * Q) });
-      inside = undefined;
+      const centre = point(1),
+        size = point(4);
+      const { s, c } = turn((0x6488 - fixed(7)) % 0x6488);
+      inside = (p) => {
+        const { x, y, z } = sub(p, centre);
+        if (size.z <= 0) return y >= 0 && y <= size.y && mul(x, x) + mul(z, z) <= mul(size.x, size.x);
+        return (
+          Math.abs(y) <= size.y >> 1 &&
+          Math.abs(Math.round((x * c + z * s) / Q)) <= size.x >> 1 &&
+          Math.abs(Math.round((z * c - x * s) / Q)) <= size.z >> 1
+        );
+      };
+      return;
     }
+    if (inside && op === 116 && (arg(0) === 4 || arg(0) === 5)) {
+      // The volume selects a view. A separate pair of points defines
+      // how far the camera has travelled into that view.
+      const start = point(3),
+        delta = sub(point(6), start);
+      const length = Math.round(Math.hypot(delta.x, delta.y, delta.z));
+      const n = normalize(delta.x, delta.y, delta.z);
+      const dot = (p: Point) => Math.round((n.x * p.x + n.y * p.y + n.z * p.z) / Q);
+      const origin = dot(start);
+      // Mode 5 omits yaw. In both modes steering already reflects the
+      // effective angle used by movement on this step.
+      const index = arg(0) === 4 ? 10 : 9;
+      regions.push({
+        inside,
+        weight: (p) => (length ? Math.min(Q, Math.max(0, div(dot(p) - origin, length))) : 0),
+        height: fixed(index),
+        distance: fixed(index + 1),
+        offset: point(index + 2),
+      });
+    }
+    inside = undefined;
   });
   return regions;
 }

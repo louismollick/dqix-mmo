@@ -413,29 +413,52 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_SAVES)(
   30000,
 );
 
+function fieldAt(id: number) {
+  const program = loadProgram(DQIX_ROM);
+  const c = new Console(program, {
+    save: warp(readFileSync(DQIX_BASE_SAVE), id, 0, 0, 0),
+    bootTime: 1760000000,
+  });
+  const advance = (buttons = 0) => {
+    c.frame({ buttons });
+    observeField(c);
+  };
+  for (let i = 0; i < 2400 && !c.game.party_ready(0); i++) advance(i % 24 < 4 ? BUTTONS.a : 0);
+  for (let i = 0; i < 60; i++) advance();
+  const state = readField(c, 0, 0);
+  if (!state) throw Error("Missing field");
+  advance();
+  const original = new Decoder(new ArtReader(program.rom)).decode(
+    new Encoder(program.art).encode(shownBy(c, 1), [], 0),
+  );
+  const expected = submissions(original);
+  const scene = new FieldView(program.rom);
+  const draw = () => submissions(scene.render(state));
+  return { state, expected, draw };
+}
+
+test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)("field camera blends across the feature plane", () => {
+  const { state, expected, draw } = fieldAt(4400);
+  expect(isDeepStrictEqual(draw(), expected)).toBe(true);
+  const leader = state.actors.find((a) => a.id === state.leader);
+  if (!leader) throw Error("Missing leader");
+  const camera = () => {
+    const first = draw().ordered.find((entry) => "config" in entry);
+    if (!first || !("config" in first)) throw Error("Missing view");
+    return first.config.slice(17, 26);
+  };
+  const middle = camera();
+  leader.z -= 4096;
+  expect(camera()).not.toEqual(middle);
+  leader.z += 8192;
+  expect(camera()).not.toEqual(middle);
+});
+
 test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
   "a world-space barrel uses its own palette, tint and projected position",
   () => {
-    const program = loadProgram(DQIX_ROM);
-    const c = new Console(program, {
-      save: warp(readFileSync(DQIX_BASE_SAVE), 120, 0, 0, 0),
-      bootTime: 1760000000,
-    });
-    const advance = (buttons = 0) => {
-      c.frame({ buttons });
-      observeField(c);
-    };
-    for (let i = 0; i < 2400 && !c.game.party_ready(0); i++) advance(i % 24 < 4 ? BUTTONS.a : 0);
-    for (let i = 0; i < 60; i++) advance();
-    const state = readField(c, 0, 0);
+    const { state, expected, draw } = fieldAt(120);
     if (!state?.place.containers?.length) throw Error("Missing field containers");
-    advance();
-    const original = new Decoder(new ArtReader(program.rom)).decode(
-      new Encoder(program.art).encode(shownBy(c, 1), [], 0),
-    );
-    const expected = submissions(original);
-    const scene = new FieldView(program.rom);
-    const draw = () => submissions(scene.render(state));
     expect(isDeepStrictEqual(draw(), expected)).toBe(true);
     for (const item of state.place.containers) item.x += 4096;
     expect(isDeepStrictEqual(draw(), expected)).toBe(false);
