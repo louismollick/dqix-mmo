@@ -297,7 +297,7 @@ const root = process.env.DQIX_JOINED_TRIAL;
 test.skipIf(!root || !process.env.DQIX_ROM)(
   "field buttons, queued actions and cold reloads match the original",
   () => {
-    const dir = join(required(root), "../joined-random-1");
+    const dir = join(required(root), "../joined-random-2");
     const run = driver();
     const files = readdirSync(dir)
       .filter((name) => name.endsWith(".json"))
