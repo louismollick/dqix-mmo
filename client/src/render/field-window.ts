@@ -164,6 +164,7 @@ export class FieldWindowArt {
     return this.allocation;
   }
   private rows(v: Exclude<FieldWindow, RecordsMenu>) {
+    if ("maps" in v && v.actions === "active") return [76, 91].map((y) => ({ x: 52, y, text: "" }));
     if ("maps" in v) return Array.from({ length: 8 }, (_, i) => ({ x: 6, y: 43 + i * 13, text: "" }));
     if ("skills" in v) {
       const read = this.skillMessages(v.language);
@@ -186,13 +187,14 @@ export class FieldWindowArt {
   list(v: FieldWindow): NativeList | undefined {
     if ("records" in v || !v.input || !v.arrow) return;
     const entries = this.rows(v);
-    const n = "maps" in v ? v.maps.length : entries.length;
+    const maps = "maps" in v && v.actions !== "active";
+    const n = maps ? v.maps.length : entries.length;
     return {
       ...v.input,
       drawn: v.arrow.row,
       second: false,
       pick: !("skills" in v),
-      paged: "maps" in v && v.pages > 1,
+      paged: maps && v.pages > 1,
       rows: entries.map(({ x, y }, i) => {
         if (i >= n) return [-256, -256, i === n ? n - 1 : -1, i === n ? 0 : -1, -1, -1];
         return [x, y, n === 1 ? -1 : (i + n - 1) % n, n === 1 ? -1 : (i + 1) % n, -1, -1];
@@ -260,6 +262,19 @@ export class FieldWindowArt {
       );
     };
     if ("maps" in v) {
+      const read = labels(member(this.rom, "data/bin/menu/tm_st.gp2", [3, 4, 1, 2, 0], v.language));
+      for (const [x, y] of [
+        [2, 1],
+        [22, 3],
+      ] as const)
+        for (let j = 0; j < 2; j++)
+          for (let i = 0; i < 9; i++) {
+            const index = (y + j) * 32 + x + i;
+            sheet.halves[0x7400 + index] = index;
+          }
+      print(read(4), 16, 11);
+      const sort = read(v.sort === 0 ? 17 : 4 + v.sort);
+      print(sort, 245 - this.panel.width(sort), 27, 14);
       for (let y = 40; y < 168; y += 8)
         for (let x = 8; x < 248; x += 8) {
           const index = y * 4 + x / 8;
@@ -277,6 +292,18 @@ export class FieldWindowArt {
         print(page, 126 - this.panel.width(page), 155);
         print("/", 127, 155);
         print(String(v.pages), 132, 155);
+      }
+      if (v.actions) {
+        for (let y = 9; y < 14; y++)
+          for (let x = 7; x < 25; x++) {
+            const index = y * 32 + x;
+            sheet.halves[0x7400 + index] = index;
+            sheet.bytes.fill(0, index * 32, index * 32 + 32);
+            sheet.tiles.delete(index * 32);
+          }
+        canvas.frame({ x: 56, y: 72, width: 144, height: 40 });
+        print(read(7), 68, 79);
+        print(read(8), 68, 94);
       }
       return sheet;
     }

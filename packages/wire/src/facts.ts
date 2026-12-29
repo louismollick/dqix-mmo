@@ -47,6 +47,8 @@ export type Allocation = WindowSelection & {
 };
 export type MapList = WindowSelection & {
   maps: { name: string; level: string }[];
+  sort: number;
+  actions?: "opening" | "active";
   page: number;
   pages: number;
   inactive?: true;
@@ -479,6 +481,8 @@ export function validFieldWindow(v: FieldWindow) {
     if (
       !Array.isArray(v.maps) ||
       !within(v.maps.length, 1, 8) ||
+      !within(v.sort, 0, 2) ||
+      (v.actions !== undefined && v.actions !== "opening" && v.actions !== "active") ||
       !within(v.pages, 1, 13) ||
       !within(v.page, 0, v.pages - 1) ||
       !v.maps.every(
@@ -491,7 +495,7 @@ export function validFieldWindow(v: FieldWindow) {
       )
     )
       return false;
-    last = 7;
+    last = v.actions === "active" ? 1 : 7;
   } else if ("skills" in v) {
     last = 5;
     const { status } = v;

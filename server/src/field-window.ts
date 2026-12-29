@@ -168,7 +168,13 @@ export function readMaps(c: Console, covers: Cover[]): MapList | undefined {
   let result: MapList;
   if (!root && previous) {
     // After leaving, the screen is released before its display map.
-    result = { language: previous.language, maps: previous.maps, page: previous.page, pages: previous.pages };
+    result = {
+      language: previous.language,
+      maps: previous.maps,
+      sort: previous.sort,
+      page: previous.page,
+      pages: previous.pages,
+    };
   } else {
     if (root < 0x02000000 || root + 0x1900 > 0x02400000) return;
     const page = half(root + 0x18f6),
@@ -184,16 +190,33 @@ export function readMaps(c: Console, covers: Cover[]): MapList | undefined {
       const level = detail + (type === 1 ? 0xa7 : 0x13c);
       maps.push({ name: string(memory, name), level: string(memory, level) });
     }
-    result = { language: word(c.game.gInput.value + 28), maps, page, pages };
+    const sort = view.getUint8(root + 0x18fa);
+    if (sort > 2) return;
+    result = { language: word(c.game.gInput.value + 28), maps, sort, page, pages };
   }
-  covers.push({ at: 0x06000000 + tile * 32, size: 30 * 16 * 32 });
+  const action = 519;
+  // All three labels and the action sheet upload before their map is visible.
+  covers.push({ at: 0x06000000 + 3 * 32, size: (action + 18 * 5 - 3) * 32 });
   if ((half(start) & 1023) !== tile) return;
   closingMaps.set(c, result);
+  const bg = 0x0600e800;
+  for (const [x, y] of [
+    [2, 1],
+    [22, 3],
+  ] as const)
+    for (let j = 0; j < 2; j++) covers.push({ at: bg + 64 * (y + j) + 2 * x, size: 18 });
+  if ((half(bg + 9 * 64 + 14) & 1023) === action) {
+    result.actions = "opening";
+  }
   for (let row = 0; row < 16; row++) {
     const at = start + 64 * row;
     let run = 0;
     for (let i = 0; i <= 30; i++) {
-      if (i < 30 && (half(at + i * 2) & 1023) === tile + 30 * row + i) run++;
+      const expected =
+        result.actions && row >= 4 && row < 9 && i >= 6 && i < 24
+          ? action + 18 * (row - 4) + i - 6
+          : tile + 30 * row + i;
+      if (i < 30 && (half(at + i * 2) & 1023) === expected) run++;
       else if (run) {
         covers.push({ at: at + (i - run) * 2, size: run * 2 });
         run = 0;
@@ -201,8 +224,11 @@ export function readMaps(c: Console, covers: Cover[]): MapList | undefined {
     }
   }
   if (half(start) & 0x1000) result.inactive = true;
-  const row = (half(0x07000000) - 43) / 13;
-  if (Number.isInteger(row) && row >= 0 && row < 8 && half(0x07000002) === 0x4006) {
+  // The list keeps its arrow for two frames while the action box opens.
+  const popup = result.actions && half(0x07000002) === 0x4034;
+  const row = popup ? (half(0x07000000) - 76) / 15 : (half(0x07000000) - 43) / 13;
+  if (Number.isInteger(row) && row >= 0 && (popup ? row < 2 : row < 8 && half(0x07000002) === 0x4006)) {
+    if (popup) result.actions = "active";
     covers.push({ at: 0x07000000, size: 8, objects: true });
     result.arrow = { row, phase: half(0x07000004) / 4 };
   }
