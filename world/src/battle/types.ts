@@ -8,6 +8,8 @@ export type BattleResult = {
 };
 export type Encounter = {
   lead: number;
+  // Visit seat that initiated the encounter.
+  owner?: number;
   overrides?: ZoneMonster[];
   fixedStats?: boolean;
   boss?: Boss;
@@ -22,6 +24,7 @@ export type Encounter = {
 export type Choice = { member: number } & (
   | { kind: "attack"; target: number }
   | { kind: "defend" }
+  | { kind: "flee" }
   | { kind: "coup"; id: number; target: number }
   | { kind: "spell" | "ability"; id: number; target: number }
   | { kind: "item"; slot: number; target: number }

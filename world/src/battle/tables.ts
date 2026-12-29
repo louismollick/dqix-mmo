@@ -82,7 +82,8 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
       status: required(m.status.bytes[0]),
       abilities,
       magic,
-      spellIds,
+      // Enemy targeting checks spells learned in any vocation (02083be8).
+      learnedSpells: Array.from(m.spells.bytes),
       coup: coups.readUInt16LE(0x2183658 - combat.base + job * 2),
       joint: coups.readUInt16LE(0x218342a - combat.base + job * 2),
       xp: required(m.xp[job]),
@@ -92,6 +93,7 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
       level,
       npc,
       tactic: npc ? 0 : m.tactic,
+      backRow: m.backRow,
       hp: m.stat("hp"),
       mp: m.stat("mp"),
       maxHp: m.stat("maxHp"),
@@ -106,6 +108,7 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
       learned: [...known],
       resists: required(resistances[job]).slice(),
       equipment,
+      weaponPanel: null as number[] | null,
       params,
     };
   }
@@ -121,6 +124,8 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
       members.push(readMember(guest, guest.order.indexOf(0), required(free[i]), i + 1));
     return {
       members,
+      // Opening Items reads active equipment records in the overlay's menu order.
+      itemOrder: range(8).map((i) => coups.readUInt8(0x2183380 - combat.base + i)),
       wallets: heroes.map((h) => h.gold),
       quests: Array.from(host.questState),
       monsters: Array.from(host.monsters),

@@ -79,7 +79,10 @@ else {
     ["../battle-gaps/turns", 100, "lethal hits, self-targets, buff limits and status expiration"],
   ] as const) {
     test(title, () => {
-      const sample: Fight[] = JSON.parse(files(name));
+      // Recaptured with the native scene's enemy rebuild between the turn
+      // calculation and recovery. The starts and command sequences are unchanged.
+      const scene = name === "all" || name === "broad";
+      const sample: Fight[] = JSON.parse(files(scene ? `../battle-scenes-1/${name}` : name));
       expect(sample.length).toBe(count);
       const ids = new Set<number>();
       let random = 0x5ca1ab1e;
