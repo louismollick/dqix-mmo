@@ -74,11 +74,11 @@ export function publishPlayer(
     models &&
     shownBy(game.console, game.frame, models, {
       dialogue: speech,
+      list: data.conversation.list,
       caption,
       merchant: data.menus?.merchant ?? false,
     });
   if (speech && shown && !shown.scene.dialogue) data.conversation.nativeWindow();
-  if (shown && data.conversation.list) shown.scene.list = data.conversation.list;
   const reply = data.conversation.committed(game.console);
   if (reply) send(reply);
   if (shown) {

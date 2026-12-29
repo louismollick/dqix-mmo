@@ -30,8 +30,8 @@ import {
 } from "./art.ts";
 import { Reader, Writer } from "./bytes.ts";
 import { MODEL_CONFIG, validateDrawing } from "./commands.ts";
-import type { Hold } from "./facts.ts";
-import { validDialogue } from "./facts.ts";
+import type { Hold, Volume } from "./facts.ts";
+import { validDialogue, validStory, validVolume } from "./facts.ts";
 import type { Ghost } from "./ghost.ts";
 import { type Drawing, ModelResources } from "./model/drawing.ts";
 import type { MovieCue, MovieStart } from "./movies.ts";
@@ -80,6 +80,7 @@ type Extras = {
   pieces?: Piece[];
 
   scene?: Scene;
+  volume?: Volume | null;
   movie?: MovieCue | null;
   audio?: AudioCue[];
 };
@@ -109,6 +110,7 @@ export type Shown = {
   drawing: Uint32Array;
   drawingNumber: number;
   scene: Scene;
+  volume?: Volume;
   movie: MovieStart | null;
 };
 
@@ -160,6 +162,7 @@ export class Encoder {
   #bindings = EMPTY_BINDINGS;
   #guests: readonly Ghost[] = [];
   #extras = "";
+  #volume: string | undefined;
   #movie = "";
   #pieces: Piece[] = [];
 
@@ -292,7 +295,7 @@ export class Encoder {
             now[i] = 512;
             now[i + 1] = (now[i + 1] ?? 0) & 0xffff0000;
           }
-        } else now.fill(0, from, end);
+        } else new Uint16Array(now.buffer, now.byteOffset, now.length * 2).fill(0, from * 2, end * 2);
       }
       const sent = this.#sent[region] as Uint32Array;
       const write = (from: number, end: number) => {
@@ -386,6 +389,10 @@ export class Encoder {
     }
     const [sceneText, movieText] = [JSON.stringify(scene), JSON.stringify(movie)];
     if (sceneText !== this.#extras) extras.scene = scene;
+    // Keep an animated selection from resending the full party and scene.
+    const volume = shown.volume && JSON.stringify(shown.volume);
+    if (volume !== this.#volume) extras.volume = shown.volume ?? null;
+    this.#volume = volume;
     if (movieText !== this.#movie) extras.movie = movie && this.#art.movies.cue(movie);
     if (audio.length) extras.audio = audio;
     this.#extras = sceneText;
@@ -446,6 +453,7 @@ export type Update = {
   /** The same array as before while the game has no new 3D picture. */
   drawing: Uint32Array;
   scene: Scene;
+  volume?: Volume;
   movie: Movie | null;
   sound: SoundMessage[];
 };
@@ -477,6 +485,7 @@ export class Decoder {
   #projected: DisplayGhost[] = [];
   #camera?: Uint32Array;
   #guests: DisplayGhost[] = [];
+  #volume: Volume | undefined;
   #scene: Scene = { screen: "field", map: "", place: 0 };
   #movie: MovieCue | null = null;
   readonly #playback = new Playback();
@@ -618,8 +627,27 @@ export class Decoder {
         (!validDialogue(caption) || caption.prompt || caption.ahead.length || extras.scene.dialogue)
       )
         throw Error("Invalid caption");
+      const story = extras.scene.story;
+      if (
+        story !== undefined &&
+        (!validStory(story) || extras.scene.screen !== "pages" || caption || extras.scene.dialogue)
+      )
+        throw Error("Invalid story summary");
       this.#scene = extras.scene;
     }
+    if (extras.volume !== undefined) {
+      if (extras.volume !== null && !validVolume(extras.volume)) throw Error("Invalid volume settings");
+      this.#volume = extras.volume ?? undefined;
+    }
+    if (
+      this.#volume &&
+      (!this.#scene.fieldMenu ||
+        this.#scene.list ||
+        this.#scene.story ||
+        this.#scene.dialogue ||
+        this.#scene.caption)
+    )
+      throw Error("Unexpected volume window");
     if (extras.movie !== undefined) this.#movie = extras.movie;
     if (this.#scene.hero) {
       const [begin, end] = this.#scene.hero;
@@ -650,6 +678,7 @@ export class Decoder {
       ghosts: this.#projected,
       guests: this.#guests,
       scene,
+      ...(this.#volume && { volume: this.#volume }),
       movie: this.#movie && this.#art.movies.resolve(this.#movie, frame),
       ...(pose && {
         walk: {

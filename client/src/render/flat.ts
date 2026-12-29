@@ -11,7 +11,7 @@ import { ART, Artwork } from "./artwork.ts";
 import { ROWS } from "./fonts.ts";
 import { type Fonts, type Letter, placeStamp, WINDOW } from "./letters.ts";
 import type { Chip, Memory } from "./memory.ts";
-import type { SpeechCanvas } from "./speech-flat.ts";
+import type { LocalCanvas } from "./speech-flat.ts";
 
 export const WIDTH = 256;
 export const HEIGHT = 192;
@@ -178,8 +178,8 @@ function brighten(c: number, by: number, up: boolean): number {
 /** Draws one 2D chip's pictures from memory. Keep one for each chip. */
 export class FlatChip {
   readonly picture = new FlatPicture();
-  private local: SpeechCanvas | undefined;
-  set speech(value: SpeechCanvas | undefined) {
+  private local: LocalCanvas | undefined;
+  set speech(value: LocalCanvas | undefined) {
     if (value === this.local) return;
     this.local = value;
     this.backgrounds[2].key = this.backgrounds[3].key = this.sprites.key = "";
@@ -413,10 +413,13 @@ export class FlatChip {
     const { half } = this.chip;
     const local = index >= 2 && this.local?.background;
     const backgrounds = local || this.chip.backgrounds;
-    if (local && index === 2) local.bytes.set(this.chip.backgrounds.bytes.subarray(0, 21 * 32));
-    const { bytes, words, halves, size } = backgrounds;
+    if (local && index === 2 && !this.local?.palette)
+      local.bytes.set(this.chip.backgrounds.bytes.subarray(0, 21 * 32));
+    const { bytes, halves, size } = backgrounds;
+    const window = index === 2 ? this.local?.window : undefined;
     const many = (setup & 0x80) !== 0;
-    const colours = ext >= 0 ? this.memory.banks.halves : this.memory.palettes.halves;
+    const colours =
+      ext >= 0 ? this.memory.banks.halves : (this.local?.palette ?? this.memory.palettes.halves);
     const palette = ext >= 0 ? ext >> 1 : half >> 1;
     const wide = setup & 0x4000 ? 511 : 255;
     const high = setup & 0x8000 ? 511 : 255;
@@ -428,7 +431,8 @@ export class FlatChip {
       for (let x = -(right & 7); x < WIDTH; x += 8) {
         const u = (x + right) & wide;
         const at = row + ((u >> 3) & 31) * 2 + (u > 255 ? 0x800 : 0);
-        const entry = at < size ? (halves[at >> 1] ?? 0) : 0;
+        const localEntry = window?.halves[at >> 1];
+        const entry = localEntry || (at < size ? (halves[at >> 1] ?? 0) : 0);
         const line = entry & 0x800 ? 7 - (v & 7) : v & 7;
         const flip = entry & 0x400 ? 7 : 0;
         const from = Math.max(0, -x);
@@ -442,26 +446,27 @@ export class FlatChip {
             out[o++] = c && ext !== -1 ? (colours[p + c] ?? 0) | SOLID : c ? SOLID : 0;
           }
         } else {
+          const sheet = localEntry && window ? window : backgrounds;
           const tile = tiles + (entry & 0x3ff) * 32 + line * 4;
           if (this.printed && !(entry & 0xc00) && !(setup & 0x40) && (!line || !y))
-            this.printed.tile(backgrounds, tile - line * 4, x, y - line);
-          const dots = tile < size ? (words[tile >> 2] ?? 0) : 0;
+            this.printed.tile(sheet, tile - line * 4, x, y - line);
+          const dots = tile < sheet.size ? (sheet.words[tile >> 2] ?? 0) : 0;
           if (dots === 0) {
             out.fill(0, o, o + to - from);
             continue;
           }
           const p = palette + (entry >> 12) * 16;
-          const writers = !(entry & 0xc00) && !(setup & 0x40) && backgrounds.tiles.get(tile - line * 4);
+          const writers = !(entry & 0xc00) && !(setup & 0x40) && sheet.tiles.get(tile - line * 4);
           if (writers)
             for (let i = from; i < to; i++) {
               const stamp = writers[line * 8 + i];
               marks[o + i - from] = stamp
                 ? placeStamp(stamp, x, y - line)
-                : backgrounds.art.has(tile - line * 4)
+                : sheet.art.has(tile - line * 4)
                   ? ART | (tile - line * 4)
                   : 0;
             }
-          else if (this.printed && backgrounds.art.has(tile - line * 4))
+          else if (this.printed && sheet.art.has(tile - line * 4))
             marks.fill(ART | (tile - line * 4), o, o + to - from);
           for (let i = from; i < to; i++) {
             const c = (dots >>> ((i ^ flip) * 4)) & 15;

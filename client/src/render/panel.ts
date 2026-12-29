@@ -222,7 +222,7 @@ export class Panel {
         if (c) this.dot(x + i, y + j, frame[c] ?? WHITE, true);
       }
   }
-  private layout(text: string, paint?: (glyph: number, x: number) => void) {
+  layout(text: string, paint?: (glyph: number, x: number) => void) {
     let x = 0,
       previous = 255;
     for (const code of text.match(/<[^>]+>|./g) ?? []) {
