@@ -33,7 +33,7 @@ import { Party } from "../src/party.ts";
 import { shownBy } from "../src/picture.ts";
 import { SLOT } from "../src/save.ts";
 import { Visit } from "../src/visit.ts";
-import { addWalking } from "../src/walk.ts";
+import { addWalking } from "./native-walk.ts";
 
 const { DQIX_ROM = "", DQIX_BASE_SAVE = "", DQIX_PARTY_SAVES = "" } = process.env;
 const { a, b, x, right, up, down } = BUTTONS;

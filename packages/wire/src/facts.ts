@@ -104,16 +104,31 @@ export type FieldActor = Point & {
   id: string;
   yaw: number;
   height: number;
+  opacity?: number;
+  floating?: boolean;
+  alwaysVisible?: boolean;
+  halo?: true | (Point & { yaw: number });
+  wings?: { flying: boolean; start: number };
   activity: {
     kind: "idle" | "run" | "walk" | "climb" | "ride" | "gesture" | "script";
     start: number;
     speed: number;
     gesture?: number;
+    motion?: number;
+    motionSet?: string;
+    named?: boolean;
+    phase?: "enter" | "loop" | "exit";
+    reverse?: boolean;
+    once?: boolean;
+    transition?: { from: "idle" | "run" | "walk" | number; start: number; end: number; once?: boolean };
+    ladder?: { alpha: number; ground?: number };
+    rate?: number;
   };
   body:
-    | { kind: "hero" | "companion" | "guest" | "visitor" | "ghost"; look: Look }
-    | { kind: "npc"; style: string }
-    | { kind: "monster"; species: number; variant?: number }
+    | { kind: "hero" | "companion" | "guest" | "visitor"; look: Look }
+    | { kind: "ghost"; look: Look; steering: number; closeup?: Field["closeup"] }
+    | { kind: "npc"; style: string; tint?: number; compact?: boolean; scale?: number; sleepYaw?: number }
+    | { kind: "monster"; species: number; variant?: number; scale: number; missingData?: true }
     | { kind: "ride" | "object"; model: number };
 };
 
@@ -122,6 +137,7 @@ export type Placement = Point & {
   entry: number;
   yaw: number;
   scale: Point;
+  alpha?: number;
   state?: number;
 };
 
@@ -130,35 +146,89 @@ export type Field = {
   place: {
     id: number;
     map: string;
+    minimap: string;
+    /** Party slots sharing the same marked entrance, including hidden followers. */
+    atDoor?: number[];
+    sky: boolean;
+    shadowAlpha: number;
+    /** Last outdoor daylight sample, retained by indoor lighting. */
+    daylight?: { id: number; time: number };
+    /** Active zone time, in 17 ms units with twelve fractional bits. */
+    elapsed: number;
     entry?: number;
-    weather?: number;
+    swayTicks?: number;
+    gathering?: {
+      spots: (Point & { order: number })[];
+      updates: number;
+      /** Field steps that took longer or shorter than the usual 33 ms. */
+      irregular: [step: number, milliseconds: number][];
+    };
+    weather?: { name: string; start: number; sheltered: boolean };
     // Only disclosed cells. The browser never derives unexplored contents from a seed.
     floor?: {
-      instance: string;
+      instance?: string;
       level: number;
       environment: number;
+      /** First outside column, only when the edge is in view. */
+      eastEdge?: number;
       cells: { index: number; variant: number; rotation: number }[];
-      stairs: { up?: Point; down?: Point };
-      revealed: number[];
+      stairs: (Point & { up: boolean; group: number; yaw: number })[];
+      revealed: { index: number; variant: number }[];
     };
     time: number;
     props: Placement[];
+    containers?: (Point & { barrel: boolean })[];
     chests: (Point & { id: number; yaw: number; lid: number; blue: boolean; closed: boolean })[];
+  };
+  flight?: {
+    cars: [Point & { yaw: number }, Point & { yaw: number }, Point & { yaw: number }];
+    sway: number;
+    canLand: boolean;
+  };
+  ship?: Point & {
+    yaw: number;
+    scale: number;
+    sway: number;
+    aboard: boolean;
+    /** A detached wake keeps its launch position as the ship moves on. */
+    wake: { start: number; at?: Point & { yaw: number } }[];
   };
   actors: FieldActor[];
   leader: string;
   travel?: number;
+  walkingEffect?: { kind: number; start: number; repeated: boolean };
   /** Authoritative control yaw, independent of the browser camera. */
   steering: number;
-  prompt?: { kind: number; target: string };
+  /** Start and release ticks of the current close-up, including reversals. */
+  closeup?: { start: number; approach: boolean }[];
+  menu: boolean;
+  tricks?: number[];
+  notice?: { kind: "floor" | "pickup"; text: string };
+  prompt?: { kind: number; icon: number; target: string; start: number; loaded: number; earlier?: number[] };
   contacts?: {
+    /** Marching order can differ from the slots in draw order. */
+    followers?: string[];
     pieces: Piece[];
     pose: Pose;
     blockers: Blocker[];
     accepted: number;
     step: boolean;
+    paused: boolean;
   };
 };
+
+// A missing key retains the prior value. Null removes an optional key.
+// Lists are replaced together, except for a roster with the same IDs in order.
+type Changes<T> = T extends readonly unknown[]
+  ? T
+  : T extends object
+    ? {
+        [K in keyof T]?: Changes<T[K]> | (undefined extends T[K] ? null : never);
+      }
+    : T;
+export type FieldChange =
+  | { start: Field }
+  | { after: number; changes: Changes<Omit<Field, "actors">> & { actors?: Changes<FieldActor>[] } };
 
 // An actor ID persists through a slot change. A new summon gets a new ID.
 export type BattleActor = {

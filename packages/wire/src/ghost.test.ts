@@ -3,7 +3,7 @@ import { Rom } from "@dqix/rom/rom";
 import { ArtIndex, ArtReader } from "./art.ts";
 import { PALETTES } from "./ghost.ts";
 import { REGIONS } from "./picture.ts";
-import { Decoder, Encoder, type DisplayGhost as Ghost, type ModelDeltas, type Shown } from "./stream.ts";
+import { Decoder, Encoder, type DisplayGhost as Ghost, type Shown } from "./stream.ts";
 
 const view: Shown = {
   frame: 1,
@@ -26,11 +26,11 @@ function solid(start: number, size: number, colour: number) {
   };
 }
 
-test("Ghost deltas keep queued frames intact as Heroes move, swap slots and leave", () => {
+test("Inn guest deltas keep queued frames intact as guests move, swap slots and leave", () => {
   const rom = new Rom(() => new Uint8Array(512));
   const encode = new Encoder(new ArtIndex(rom));
   const decode = new Decoder(new ArtReader(rom));
-  const show = (ghosts: Ghost[]) => decode.decode(encode.encode(view, [], 0, ghosts));
+  const show = (ghosts: Ghost[]) => decode.decode(encode.encode({ ...view, guests: ghosts }, [], 0));
   const hero = (pose: number, colour: number): Ghost => ({
     drawing: Uint32Array.of(0x110, pose),
     models: new Map(),
@@ -41,18 +41,18 @@ test("Ghost deltas keep queued frames intact as Heroes move, swap slots and leav
   const first = show([a, b]);
   const next = show([hero(11, 1), b]);
   expect(next.drawing).toBe(first.drawing);
-  expect(next.ghosts[0]?.drawing).toEqual(hero(11, 1).drawing);
-  expect(next.ghosts[0]?.textures).toBe(first.ghosts[0]?.textures);
-  expect(next.ghosts[1]).toBe(first.ghosts[1]);
-  expect(show([b, a]).ghosts).toEqual([b, a]);
+  expect(next.guests[0]?.drawing).toEqual(hero(11, 1).drawing);
+  expect(next.guests[0]?.textures).toBe(first.guests[0]?.textures);
+  expect(next.guests[1]).toBe(first.guests[1]);
+  expect(show([b, a]).guests).toEqual([b, a]);
   const bare = { ...b, textures: [solid(0, 16, 0)] };
-  expect(show([bare]).ghosts).toEqual([bare]);
-  expect(show([]).ghosts).toEqual([]);
-  expect(show([a]).ghosts).toEqual([a]);
-  expect(first.ghosts).toEqual([a, b]);
+  expect(show([bare]).guests).toEqual([bare]);
+  expect(show([]).guests).toEqual([]);
+  expect(show([a]).guests).toEqual([a]);
+  expect(first.guests).toEqual([a, b]);
 });
 
-test("Shared pose deltas respect each viewer’s last received picture", () => {
+test("Guest pose deltas respect each viewer’s last received picture", () => {
   const rom = new Rom(() => new Uint8Array(512));
   const art = new ArtIndex(rom);
   const model = (pose: number): Ghost => ({
@@ -63,8 +63,7 @@ test("Shared pose deltas respect each viewer’s last received picture", () => {
   const viewer = () => {
     const encoder = new Encoder(art);
     const decoder = new Decoder(new ArtReader(rom));
-    return (ghosts: Ghost[], shared: ModelDeltas) =>
-      decoder.decode(encoder.encode(view, [], 0, ghosts, shared)).ghosts;
+    return (guests: Ghost[]) => decoder.decode(encoder.encode({ ...view, guests }, [], 0)).guests;
   };
   const a = viewer(),
     b = viewer(),
@@ -73,28 +72,21 @@ test("Shared pose deltas respect each viewer’s last received picture", () => {
   const first = model(1),
     next = model(2),
     last = model(3);
-  for (const send of [a, b, slow]) send([first], new Map());
-  const second = new Map();
-  expect(a([next], second)).toEqual([next]);
-  expect(b([next], second)).toEqual([next]);
-  expect(second.get(next)?.size).toBe(1);
-  const third = new Map();
-  for (const send of [a, b, slow, joined]) expect(send([last], third)).toEqual([last]);
-  expect(third.get(last)?.size).toBe(3);
-  expect(a([], new Map())).toEqual([]);
-  expect(a([first], new Map())).toEqual([first]);
-
-  const repeated: ModelDeltas = new Map();
-  expect(a([first], repeated)).toEqual([first]);
-  expect(repeated.size).toBe(0);
+  for (const send of [a, b, slow]) send([first]);
+  expect(a([next])).toEqual([next]);
+  expect(b([next])).toEqual([next]);
+  for (const send of [a, b, slow, joined]) expect(send([last])).toEqual([last]);
+  expect(a([])).toEqual([]);
+  expect(a([first])).toEqual([first]);
+  expect(a([first])).toEqual([first]);
 
   const crowd = Array.from({ length: 99 }, (_, i) => model(i + 1));
   const send = viewer();
   for (const count of [63, 64, 99, 64, 1, 0]) {
     const visible = crowd.slice(crowd.length - count);
-    expect(send(visible, new Map())).toEqual(visible);
+    expect(send(visible)).toEqual(visible);
   }
-  expect(() => send([...crowd, last], new Map())).toThrow("Too many field actors");
+  expect(() => send([...crowd, last])).toThrow("Too many field actors");
 });
 
 test("the live stream after the field behind a menu starts from nothing", () => {

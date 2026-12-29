@@ -83,6 +83,9 @@ extern "C"
     /** Leaves this context's stack and carries on with another's: a new one, or where that one left. Returns when somebody switches back. */
     __attribute__((import_module("env"), import_name("host_switch"))) void host_switch(ProcessorContext* from, ProcessorContext* to, bool isNew);
     /** The game waits for the next frame. */
+    __attribute__((import_module("env"), import_name("host_sprite_update"))) void host_sprite_update(const void* sprite, unsigned int tick);
+    // Action clock events. Negative starts a new action, zero steps a blend.
+    __attribute__((import_module("env"), import_name("host_activity"))) void host_activity(const void* actor, int delta);
     __attribute__((import_module("env"), import_name("host_frame"))) void host_frame();
     /** Copies a piece of the cartridge. */
     __attribute__((import_module("env"), import_name("host_read_rom"))) void host_read_rom(unsigned int offset, void* dst, unsigned int length);

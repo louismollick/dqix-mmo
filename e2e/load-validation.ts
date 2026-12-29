@@ -1,4 +1,6 @@
+import { FieldPlayback } from "../client/src/game/field-playback.ts";
 import { Geometry } from "../client/src/render/geometry.ts";
+import { Memory } from "../client/src/render/memory.ts";
 import { ArtReader } from "../packages/wire/src/art.ts";
 import { BITS, COLOURS, formatOf, heightOf, PALETTES, widthOf } from "../packages/wire/src/ghost.ts";
 import type { ClientMessage } from "../packages/wire/src/messages.ts";
@@ -145,6 +147,8 @@ export async function validate({
     if (!user) throw Error("Missing fixture");
     const { hero, token } = user;
     const decoder = i % groupSize < 2 ? new Decoder(new ArtReader(program.rom)) : undefined;
+    const playback = decoder && new FieldPlayback(program.rom);
+    const memory = decoder && new Memory();
     if (decoder) probe.sampled.set(hero, -1);
     const socket = new Client(`${url.origin.replace("http", "ws")}/game?hero=${hero}`, {
       headers: { origin: url.origin, cookie: `session=${token}` },
@@ -164,6 +168,7 @@ export async function validate({
         }
         if (!player.decoder) return;
         const update = player.decoder.decode(new Uint8Array(data));
+        if (memory && playback) playback.prepare(update, memory);
         const background = firstPicture && update.frame === 0;
         firstPicture = false;
         if (background) {

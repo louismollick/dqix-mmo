@@ -48,12 +48,7 @@ test
         const main = new FlatChip(memory, memory.main, new Fonts(fonts));
         return () => {
           const list = readList(c, "test")?.list;
-          const shown = shownBy(
-            c,
-            ++memory.now,
-            undefined,
-            local ? { dialogue: undefined, list } : undefined,
-          );
+          const shown = shownBy(c, ++memory.now, local ? { dialogue: undefined, list } : undefined);
           delete shown.hold;
           const update = decoder.decode(encoder.encode(shown, [], 0));
           for (const m of update.memory) memory.write(m.address, m.data, m.paint);
@@ -108,7 +103,7 @@ test
       expect(check()?.arrow?.row).toBe(1);
       if (before && "records" in before) {
         const dialogue = new Conversation("Test").show(c, 124);
-        const { scene, fieldWindow } = shownBy(c, 124, undefined, { dialogue });
+        const { scene, fieldWindow } = shownBy(c, 124, { dialogue });
         expect(scene.dialogue).toBeDefined();
         if (!fieldWindow || !("records" in fieldWindow)) throw Error("No records menu");
         const rows = recordRows(fieldWindow, scene);

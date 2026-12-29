@@ -4,7 +4,7 @@ import { MODEL } from "@dqix/wire/model";
 import type { Update, Walk } from "@dqix/wire/stream";
 
 export const delta = (a: Point, b: Point) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
-export const position = (d: Uint32Array, i: number) => ({
+export const position = (d: Uint32Array | number[], i: number) => ({
   x: (d[i] ?? 0) | 0,
   y: (d[i + 1] ?? 0) | 0,
   z: (d[i + 2] ?? 0) | 0,
@@ -62,7 +62,7 @@ function pan(d: Uint32Array, hero: number, offset: Point) {
 
 // The game's sprite used an earlier camera and whole screen pixels.
 // Project the displayed head again, retaining subpixel movement.
-function head(d: Uint32Array, hero: number, body: number, height: number) {
+export function head(d: Uint32Array | number[], hero: number, body: number, height: number) {
   const { x, y, z } = position(d, body + 48);
   const view = (column: number) => {
     const at = hero + 17 + column;

@@ -7,7 +7,6 @@ import { Accounts, openDatabase } from "../../server/src/accounts.ts";
 import { BUTTONS, Console, loadProgram } from "../../server/src/console.ts";
 import { Conversation } from "../../server/src/dialogue.ts";
 import { Game } from "../../server/src/game.ts";
-import { FieldModels } from "../../server/src/ghost.ts";
 import { Controls, parseMessage } from "../../server/src/input.ts";
 import { MenuChannel } from "../../server/src/menu-channel.ts";
 import {
@@ -179,7 +178,7 @@ export class Session {
         else if (this.ticks >= this.turn.deadline) throw Error("Turn stalled until native fallback");
       }
       if (stopAfterCommit?.()) return;
-      const shown = publishPlayer(this.game, this.player, this.send, new FieldModels())?.shown;
+      const shown = publishPlayer(this.game, this.player, this.send, [])?.shown;
       if (shown) {
         const sound = this.c.sound;
         this.wire.send(
@@ -187,8 +186,6 @@ export class Session {
             shown,
             sound.publish(shown.frame, this.c.view, this.listen),
             this.player.controls.number,
-            [],
-            new Map(),
           ),
         );
         this.listen = false;

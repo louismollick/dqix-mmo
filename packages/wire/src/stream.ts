@@ -7,13 +7,12 @@
  *
  *   message: number of the frame, number of the last input the game has seen
  *            HOLD and optional sound only, or a picture (RESUME after HOLD)
- *            optional field movement receipt, pose and visible contacts
+ *            FIELD with facts and contacts, or the native regions below
  *            [region + 1][word][words][art or register/sprite data]
  *            optional named texture changes, then 0
  *            zero retains the last drawing, one updates its pose, otherwise
  *            drawing change count + 2, signed changes
- *            Ghost count, then each Hero’s drawing changes and textures
- *            the same for the inn’s guests
+ *            Inn guest count, then each guest’s drawing changes and textures
  *            the Extras that changed, as JSON; or nothing
  */
 import type { Blocker, Piece } from "@dqix/rom/walk";
@@ -29,9 +28,10 @@ import {
   UnclassifiedArt,
 } from "./art.ts";
 import { Reader, Writer } from "./bytes.ts";
-import { MODEL_CONFIG, validateDrawing } from "./commands.ts";
-import type { FieldWindow, Hold } from "./facts.ts";
+import { validateDrawing } from "./commands.ts";
+import type { Field, FieldChange, FieldWindow, Hold } from "./facts.ts";
 import { validDialogue, validFieldWindow, validStory } from "./facts.ts";
+import { applyField, fieldChange } from "./field.ts";
 import type { Ghost } from "./ghost.ts";
 import { type Drawing, ModelResources } from "./model/drawing.ts";
 import type { MovieCue, MovieStart } from "./movies.ts";
@@ -47,11 +47,11 @@ const isArt = (address: number) => address >= 0x05000000 && address < 0x07000000
 const PIECE = 8;
 const EMPTY_BINDINGS: readonly Binding[] = [];
 const TEXTURE_SETS = 128;
-const WALK = 129;
 const HOLD = 127;
 const RESUME = 126;
+const FIELD = 125;
 
-const MAX_GHOSTS = 99;
+const MAX_GUESTS = 99;
 // Counts start after the retain (0) and pose (1) markers.
 export const DRAWING_COUNT_OFFSET = 2;
 
@@ -77,8 +77,6 @@ export type Walk = {
 };
 
 type Extras = {
-  pieces?: Piece[];
-
   scene?: Scene;
   fieldWindow?: FieldWindow | null;
   selection?: Pick<FieldWindow, "arrow" | "input">;
@@ -93,9 +91,45 @@ export type VideoWrites = { pages: Uint8Array; repainted?: Set<number>; reader?:
 /** Regions of a native drawing replaced by local surfaces, in bytes. */
 export type Cover = { at: number; size: number; objects?: true };
 
+// A movement update precedes its visible pose by one display frame.
+// Keep the surface boundary explicit, including a resume after a menu.
+export type FieldFrame = {
+  facts: Field;
+  step: boolean;
+  language: number;
+  fade: number;
+  hud: boolean;
+  map: boolean;
+  accepted: number;
+  locked: boolean;
+};
+type FieldPacket = {
+  change?: FieldChange;
+  scene?: Scene;
+  audio?: AudioCue[];
+};
+
+function checkFieldScene(scene: Scene, facts: Field) {
+  if (
+    !scene ||
+    !["field", "dialogue"].includes(scene.screen) ||
+    scene.hero ||
+    scene.story ||
+    scene.fieldMenu ||
+    (scene.readyStory !== undefined &&
+      (!validStory(scene.readyStory) || scene.screen !== "field" || scene.dialogue || scene.caption)) ||
+    scene.map !== facts.place.map ||
+    scene.place !== facts.place.id ||
+    (scene.dialogue !== undefined && !validDialogue(scene.dialogue)) ||
+    (scene.caption !== undefined &&
+      (scene.dialogue || !validDialogue(scene.caption) || scene.caption.prompt || scene.caption.ahead.length))
+  )
+    throw Error("Invalid field scene");
+}
+
 /** What the game shows now. The memory is the game's own, whole. */
 export type Shown = {
-  walk?: Walk | undefined;
+  field?: FieldFrame;
   /** Keep displaying the last committed picture while the game runs a hidden task. */
   hold?: boolean;
   /** Counts the game's frames, 60 a second. */
@@ -115,25 +149,21 @@ export type Shown = {
   movie: MovieStart | null;
 };
 
-function writeDrawing(out: Writer, drawing: Uint32Array, old: Uint32Array, projected: boolean) {
-  if (writePose(out, drawing, old, projected)) return;
+function writeDrawing(out: Writer, drawing: Uint32Array, old: Uint32Array) {
+  if (writePose(out, drawing, old)) return;
   validateDrawing(drawing);
   const changes = compare(old, drawing);
   out.number(changes.length + DRAWING_COUNT_OFFSET);
   writeChanges(out, changes);
 }
 
-function writeModel(out: Writer, { drawing, textures }: Ghost, old: Ghost | undefined, projected: boolean) {
+function writeModel(out: Writer, { drawing, textures }: Ghost, old: Ghost | undefined) {
   const previous = old?.drawing;
   if (previous && drawing.length === previous.length && next(drawing, previous, 0) === drawing.length)
     out.number(0);
-  else writeDrawing(out, drawing, previous ?? new Uint32Array(), projected);
+  else writeDrawing(out, drawing, previous ?? new Uint32Array());
   writeTextures(out, textures, old?.textures ?? []);
 }
-
-// Discard after the tick. Two viewers may have different baselines after
-// joining, changing visibility, swapping slots or missing a picture.
-export type ModelDeltas = Map<Ghost, Map<Ghost | undefined, Uint8Array>>;
 
 // A sheet can join neighbouring tiles into a printed label. A stamp can
 // change the owner of only a few dots. Compare the source at this tile,
@@ -159,14 +189,12 @@ export class Encoder {
   readonly #sent = REGIONS.map(([, size]) => new Uint32Array(size / 4));
   #drawing: Uint32Array = new Uint32Array(0);
   #drawingNumber = -1;
-  #ghosts: readonly Ghost[] = [];
   #bindings = EMPTY_BINDINGS;
   #guests: readonly Ghost[] = [];
   #extras = "";
   #fieldWindow: string | undefined;
   #selection: string | undefined;
   #movie = "";
-  #pieces: Piece[] = [];
 
   readonly #reader = Symbol();
   #video: VideoWrites | undefined;
@@ -174,6 +202,7 @@ export class Encoder {
   #retry: number[] = [];
   #covered = "";
   #held = false;
+  #field: Field | undefined;
 
   constructor(
     art: ArtIndex,
@@ -187,15 +216,8 @@ export class Encoder {
     this.#drawingNumber = -1;
   }
 
-  /** The next message. It is only valid until the one after it is made.
-   * Ghosts are immutable snapshots. Keep their order stable for smaller deltas. */
-  encode(
-    shown: Shown,
-    audio: AudioCue[],
-    input: number,
-    ghosts: readonly Ghost[] = [],
-    deltas?: ModelDeltas,
-  ) {
+  /** The next message. It is only valid until the one after it is made. */
+  encode(shown: Shown, audio: AudioCue[], input: number) {
     const { memory, video, drawing, drawingNumber, scene, movie } = shown;
     const out = this.#out;
     out.clear();
@@ -211,39 +233,46 @@ export class Encoder {
       out.number(RESUME);
       this.#held = false;
     }
-    if (shown.walk) {
-      const {
-        pose: [x, y, z, yaw, target, speed, moving, phase, accepted],
-        blockers,
-      } = shown.walk;
-      out.number(WALK);
-      out.number((blockers.length << 3) | (shown.walk.paused ? 4 : 0) | (moving << 1) | phase);
+    if (shown.field) {
+      if (drawing.length || shown.guests?.length || shown.bindings?.length || movie || shown.fieldWindow)
+        throw Error("Competing field picture");
+      const { facts, step, hud, map, locked, language, fade, accepted } = shown.field;
+      checkFieldScene(scene, facts);
+      const packet: FieldPacket = {};
+      if (facts !== this.#field) packet.change = fieldChange(facts, this.#field);
+      const key = JSON.stringify(scene);
+      if (!this.#field || key !== this.#extras) packet.scene = scene;
+      if (audio.length) packet.audio = audio;
+      // An unchanged display frame needs only the clock, locks and fade.
+      out.number(FIELD);
+      out.number(
+        (step ? 1 : 0) |
+          (hud ? 2 : 0) |
+          (locked ? 4 : 0) |
+          (map ? 8 : 0) |
+          (language << 4) |
+          ((fade + 16) << 7),
+      );
       out.number(accepted);
-      out.number(shown.walk.scale);
-      out.number(shown.walk.camera >>> 0);
-      const { prompt } = shown.walk;
-      out.number(shown.walk.companions.length | (prompt ? 4 : 0));
-      for (const at of shown.walk.companions) out.number(at);
-      if (prompt) {
-        out.number(prompt.body);
-        out.number(prompt.height >>> 0);
-        out.number(prompt.sprite);
-      }
-      for (const value of [x, y, z, yaw, target, speed]) out.number((value << 1) ^ (value >> 31));
-      // Positive radius for NPCs, zero for pots and negative angles for chests.
-      // Bit 16 of the chest value means the lid is closed. Below
-      // the chest range, a boss pushes before the stride.
-      for (const p of blockers) {
-        const shape =
-          "radius" in p
-            ? p.radius
-            : "boss" in p
-              ? -131072 - p.boss
-              : "pot" in p
-                ? 0
-                : -1 - (p.chest & 65535) - (p.closed ? 65536 : 0);
-        for (const value of [p.x - x, p.y - y, p.z - z, shape]) out.number((value << 1) ^ (value >> 31));
-      }
+      if (packet.change || packet.scene || packet.audio) out.text(JSON.stringify(packet));
+      this.#extras = key;
+      this.#field = facts;
+      return out.bytes;
+    }
+    if (this.#field) {
+      // Native chips were cleared for the local world. Rebuild them even
+      // when the game returns to the very same page and drawing number.
+      this.#field = undefined;
+      this.#video = undefined;
+      this.#retry = [];
+      this.#drawingNumber = -1;
+      this.#drawing = new Uint32Array();
+      this.#bindings = EMPTY_BINDINGS;
+      this.#guests = [];
+      this.#movie = this.#extras = "";
+      this.#selection = undefined;
+      this.#fieldWindow = undefined;
+      for (const region of this.#sent) region.fill(0);
     }
     let missed = false;
     // A restore, another reader or a failed upload
@@ -363,32 +392,18 @@ export class Encoder {
     else {
       if (drawing.length > MAX_DRAWING) throw Error("Oversized drawing");
       const copy = drawing.slice();
-      writeDrawing(out, copy, this.#drawing, false);
+      writeDrawing(out, copy, this.#drawing);
       this.#drawingNumber = drawingNumber;
       this.#drawing = copy;
     }
 
     const guests = shown.guests ?? [];
-    this.#actors(ghosts, this.#ghosts, true, deltas);
-    this.#actors(guests, this.#guests, false);
-    this.#ghosts = ghosts;
+    if (guests.length > MAX_GUESTS) throw new Error("Too many field actors");
+    out.number(guests.length);
+    for (const [i, guest] of guests.entries()) writeModel(out, guest, this.#guests[i]);
     this.#guests = guests;
 
     const extras: Extras = {};
-    const pieces = shown.walk?.pieces;
-    if (
-      pieces &&
-      (pieces.length !== this.#pieces.length ||
-        pieces.some((piece, i) => {
-          const old = this.#pieces[i];
-          if (!old || old.length !== piece.length) return true;
-          for (let j = 0; j < piece.length; j++) if (old[j] !== piece[j]) return true;
-          return false;
-        }))
-    ) {
-      extras.pieces = pieces;
-      this.#pieces = pieces.map((p) => [...p]);
-    }
     const [sceneText, movieText] = [JSON.stringify(scene), JSON.stringify(movie)];
     if (sceneText !== this.#extras) extras.scene = scene;
     // A moving arrow should not resend every map name or party member.
@@ -413,37 +428,6 @@ export class Encoder {
     if (Object.keys(extras).length) out.text(JSON.stringify(extras));
     return out.bytes;
   }
-
-  /** Each model as the changes from the one the client has in the same place. */
-  #actors(actors: readonly Ghost[], before: readonly Ghost[], projected: boolean, deltas?: ModelDeltas) {
-    if (actors.length > MAX_GHOSTS) throw new Error("Too many field actors");
-    const out = this.#out;
-    out.number(actors.length);
-    actors.forEach((ghost, i) => {
-      const previous = before[i];
-      if (ghost === previous) {
-        // This viewer already received this exact immutable snapshot.
-        out.number(0); // drawing
-        out.number(0); // textures
-        return;
-      }
-      let models = deltas?.get(ghost);
-      const delta = models?.get(previous);
-      if (delta) {
-        out.data(delta);
-        return;
-      }
-      const offset = out.length;
-      writeModel(out, ghost, previous, projected);
-      if (deltas) {
-        if (!models) {
-          models = new Map();
-          deltas.set(ghost, models);
-        }
-        models.set(previous, out.bytes.slice(offset));
-      }
-    });
-  }
 }
 
 function readDrawing(from: Reader, size: number, old: Uint32Array) {
@@ -454,6 +438,7 @@ function readDrawing(from: Reader, size: number, old: Uint32Array) {
 type Actor = Pick<Ghost, "drawing"> & { textures: Textures };
 export type DisplayGhost = Actor & Drawing;
 export type Update = {
+  field?: FieldFrame;
   walk?: Walk | undefined;
   frame: number;
   /** The number of the last input the game had seen. */
@@ -471,32 +456,14 @@ export type Update = {
   sound: SoundMessage[];
 };
 
-// A field Hero supplies placement, lighting and models. Substitute only
-// the viewer's camera before evaluating the joints and their skin matrices.
-function inCamera(raw: Uint32Array, camera: Uint32Array) {
-  if (camera[0] !== MODEL_CONFIG || raw[0] !== MODEL_CONFIG) throw Error("Missing field camera");
-  const result = raw.slice();
-  for (let at = 0; at < raw.length; ) {
-    const header = raw[at] ?? 0;
-    if (header === MODEL_CONFIG) {
-      result.set(camera.subarray(1, 29), at + 1);
-    }
-    at += (header >>> 8) + 1;
-  }
-  return result;
-}
-
 /** The client's side: one for each connection. Every message must go through it, in order. */
 export class Decoder {
   readonly #art: ArtReader;
   readonly #resources: ModelResources;
   #models: Drawing["models"] = new Map();
   #drawing: Uint32Array = new Uint32Array(0);
-  #ghosts: Actor[] = [];
   readonly #reader: TextureReader;
   #textures: Textures = [];
-  #projected: DisplayGhost[] = [];
-  #camera?: Uint32Array;
   #guests: DisplayGhost[] = [];
   #fieldWindow: FieldWindow | undefined;
   #scene: Scene = { screen: "field", map: "", place: 0 };
@@ -504,7 +471,7 @@ export class Decoder {
   readonly #playback = new Playback();
   #startsAfresh = false;
   #held = false;
-  #pieces: Piece[] = [];
+  #field: Field | undefined;
 
   constructor(art: ArtReader) {
     this.#art = art;
@@ -534,56 +501,66 @@ export class Decoder {
       this.#held = false;
       first = from.number();
     }
+    if (first === FIELD) {
+      const flags = from.number(),
+        accepted = from.number();
+      const step = !!(flags & 1),
+        hud = !!(flags & 2),
+        locked = !!(flags & 4),
+        map = !!(flags & 8);
+      const language = (flags >> 4) & 7,
+        fade = (flags >>> 7) - 16;
+      const packet: FieldPacket = from.isDone ? {} : JSON.parse(from.text());
+      const { change, scene, audio, ...extra } = packet;
+      if (
+        !from.isDone ||
+        !frame ||
+        Object.keys(extra).length ||
+        accepted > frame ||
+        language < 1 ||
+        language > 5 ||
+        Math.abs(fade) > 16 ||
+        (audio !== undefined && !Array.isArray(audio))
+      )
+        throw Error("Invalid field frame");
+      const facts = change === undefined ? this.#field : applyField(change, this.#field);
+      if (!facts || (!this.#field && !scene)) throw Error("Missing field start");
+      const current = scene ?? this.#scene;
+      checkFieldScene(current, facts);
+      const sound = this.#playback.read(audio ?? [], frame);
+      this.#field = facts;
+      this.#scene = current;
+      return {
+        field: { facts, step, language, fade, hud, map, accepted, locked },
+        frame,
+        input,
+        memory: [],
+        drawing: new Uint32Array(),
+        models: new Map(),
+        textures: [],
+        ghosts: [],
+        guests: [],
+        scene: current,
+        movie: null,
+        sound,
+      };
+    }
+    if (this.#field) {
+      this.#field = undefined;
+      this.#startsAfresh = true;
+      this.#models = new Map();
+      this.#fieldWindow = undefined;
+      this.#movie = null;
+    }
     const memory: Update["memory"] = [];
     if (this.#startsAfresh) {
       this.#drawing = new Uint32Array();
-      this.#textures = this.#ghosts = this.#guests = [];
+      this.#textures = this.#guests = [];
       for (const [address, size] of REGIONS) memory.push({ address, data: new Uint8Array(size) });
     }
     this.#startsAfresh = !frame;
-    let scale = 0,
-      heading = 0;
-    const companions: number[] = [];
-    let prompt: Walk["prompt"];
-    let paused = false;
-    let pose: Walk["pose"] | undefined;
-    const blockers: Walk["blockers"] = [];
     let previousEnd = 0;
     for (let region = first; region; region = from.number()) {
-      if (region === WALK) {
-        const flags = from.number(),
-          accepted = from.number();
-        paused = !!(flags & 4);
-        if (pose || flags >= 520 || accepted > frame) throw Error("Invalid walk");
-        scale = from.number();
-        heading = from.number() | 0;
-        const n = from.number();
-        if (n > 7) throw Error("Invalid companions");
-        for (let i = 0; i < (n & 3); i++) companions.push(from.number());
-        if (n & 4) prompt = { body: from.number(), height: from.number() | 0, sprite: from.number() };
-        const signed = () => {
-          const v = from.number();
-          return (v >>> 1) ^ -(v & 1);
-        };
-        const x = signed(),
-          y = signed(),
-          z = signed();
-        pose = [x, y, z, signed(), signed(), signed(), (flags >> 1) & 1, flags & 1, accepted];
-        for (let i = 0; i < flags >>> 3; i++) {
-          const p = { x: x + signed(), y: y + signed(), z: z + signed() },
-            shape = signed();
-          blockers.push(
-            shape > 0
-              ? { ...p, radius: shape }
-              : shape === 0
-                ? { ...p, pot: true }
-                : shape < -131072
-                  ? { ...p, boss: -131072 - shape }
-                  : { ...p, chest: ((-1 - shape) << 16) >> 16, closed: shape < -65536 },
-          );
-        }
-        continue;
-      }
       if (region === TEXTURE_SETS) {
         this.#textures = this.#reader.read(from, this.#textures, true);
         continue;
@@ -610,18 +587,6 @@ export class Decoder {
       this.#models = this.#resources.resolve(raw);
       this.#drawing = raw;
     }
-    for (const at of companions)
-      if (this.#drawing[at] !== MODEL_CONFIG || this.#drawing[at + 38] !== 0xc19)
-        throw Error("Invalid companion drawing");
-    if (
-      prompt &&
-      (this.#drawing[prompt.body] !== MODEL_CONFIG ||
-        this.#drawing[prompt.body + 38] !== 0xc19 ||
-        this.#drawing[prompt.sprite] !== 0x31c)
-    )
-      throw Error("Invalid prompt drawing");
-    const previous = this.#ghosts;
-    this.#ghosts = this.#actors(from, previous);
     const known = this.#guests;
     this.#guests = this.#actors(from, known).map((model, i) => {
       const old = known[i];
@@ -630,7 +595,6 @@ export class Decoder {
     const extras: Extras = from.isDone ? {} : JSON.parse(from.text());
     if ("sound" in extras || (extras.movie && ("frame" in extras.movie || "subtitle" in extras.movie)))
       throw Error("Unexpected legacy media");
-    if (extras.pieces) this.#pieces = extras.pieces;
     if (extras.scene) {
       if (extras.scene.dialogue !== undefined && !validDialogue(extras.scene.dialogue))
         throw Error("Invalid dialogue");
@@ -696,13 +660,6 @@ export class Decoder {
         throw Error("Invalid Hero range");
     }
     const scene = this.#scene;
-    const camera = this.#scene.hero && this.#drawing.subarray(...this.#scene.hero);
-    this.#projected = this.#ghosts.map((model, i) => {
-      const cached = this.#projected[i];
-      if (cached && previous[i] === model && this.#camera === this.#drawing) return cached;
-      return this.#display(model, camera);
-    });
-    this.#camera = this.#drawing;
     return {
       frame,
       input,
@@ -710,30 +667,18 @@ export class Decoder {
       drawing: this.#drawing,
       models: this.#models,
       textures: this.#textures,
-      ghosts: this.#projected,
+      ghosts: [],
       guests: this.#guests,
       scene,
       ...(this.#fieldWindow && { fieldWindow: this.#fieldWindow }),
       movie: this.#movie && this.#art.movies.resolve(this.#movie, frame),
-      ...(pose && {
-        walk: {
-          pose,
-          scale,
-          camera: heading,
-          companions,
-          ...(prompt && { prompt }),
-          pieces: this.#pieces,
-          blockers,
-          ...(paused && { paused: true as const }),
-        },
-      }),
       sound: this.#playback.read(extras.audio ?? [], frame),
     };
   }
 
   #actors(from: Reader, previous: readonly Actor[]) {
     const count = from.number();
-    if (count > MAX_GHOSTS) throw Error("Too many field actors");
+    if (count > MAX_GUESTS) throw Error("Too many field actors");
     return Array.from({ length: count }, (_, i) => this.#model(from, previous[i]));
   }
 
@@ -746,10 +691,10 @@ export class Decoder {
     return { drawing, textures };
   }
 
-  #display(model: Actor, camera?: Uint32Array): DisplayGhost {
-    const drawing = camera ? inCamera(model.drawing, camera) : model.drawing;
+  #display(model: Actor): DisplayGhost {
+    const { drawing } = model;
     validateDrawing(drawing);
-    return { ...model, drawing, models: this.#resources.resolve(drawing) };
+    return { ...model, models: this.#resources.resolve(drawing) };
   }
 }
 

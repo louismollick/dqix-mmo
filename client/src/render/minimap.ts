@@ -1,17 +1,10 @@
 import { normalizeEllipses } from "../language";
 import { type FlatChip, HEIGHT, WIDTH } from "./flat.ts";
 import type { Ink } from "./ink.ts";
+import { DIAMETER, type MapImage, PLATE_HEIGHT, terrainColour } from "./map-image.ts";
 import type { Memory } from "./memory.ts";
 
-export const DIAMETER = 120;
-export const PLATE_HEIGHT = 16;
-
-/** RGBA pixels for the page. The plate's width depends on the place and language. */
-export type MapImage = {
-  terrain: Uint32Array<ArrayBuffer>;
-  others: { x: number; y: number }[];
-  plate: Uint32Array<ArrayBuffer> | null;
-};
+export { DIAMETER, type MapImage, PLATE_HEIGHT } from "./map-image.ts";
 
 // Compare with what is on the disc, so several small steps can add up.
 export function sameDisc(a: MapImage, b: MapImage, size: number) {
@@ -113,8 +106,7 @@ export class FieldMap {
       for (let x = 0; x < DIAMETER; x++, i++) {
         const col = mark.x + x - DIAMETER / 2;
         const pixel = col >= 0 && col < WIDTH ? (mapLayer[row * WIDTH + col] ?? 0) : 0;
-        const rgb = ((pixel & 31) << 3) | ((pixel & 0x3e0) << 6) | ((pixel & 0x7c00) << 9);
-        const rgba = pixel ? (0xff000000 | rgb | ((rgb >>> 5) & 0x070707)) >>> 0 : 0;
+        const rgba = terrainColour(pixel);
         if (terrain[i] !== rgba) changed = true;
         terrain[i] = rgba;
       }

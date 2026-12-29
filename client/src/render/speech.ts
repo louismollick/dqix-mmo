@@ -9,7 +9,7 @@ import { type LocalCanvas, SpeechCanvas } from "./speech-flat.ts";
 import { storyCanvas } from "./story.ts";
 
 const pixel = 4096;
-function window(out: number[], y: number, width: number, height: number) {
+export function speechWindow(out: number[], y: number, width: number, height: number) {
   out.push(WINDOW, 2 * pixel, y * pixel, width * pixel, height * pixel, 0x7fff, 511);
   // Eight edge materials, each one tile and one 16-colour palette.
   for (let i = 0; i < 8; i++) out.push(0x177e0 - 32 * i, 0x3ad0 - 32 * i);
@@ -106,7 +106,7 @@ export class SpeechArt {
       const out: number[] = [];
       if (active) {
         if (d.page.speaker) this.name(out, d.page.speaker);
-        if (!d.opening) window(out, 116, 252, 74);
+        if (!d.opening) speechWindow(out, 116, 252, 74);
       }
       this.frame = Uint32Array.from(out);
       if (active && d.more) marker(out);
@@ -126,7 +126,7 @@ export class SpeechArt {
   }
   private name(out: number[], speaker: string) {
     const { width, letters } = this.face.heading(speaker);
-    window(out, 97, width, 22);
+    speechWindow(out, 97, width, 22);
     const sheet = glyphTextures(this.rom, "me")[0];
     if (!sheet) throw Error("Missing message sheet");
     const slots = new Map<number, number>();

@@ -153,6 +153,12 @@ export class ModelPlayer {
     return !!(m.polygon & 0x1f0000);
   }
 
+  /** The first visible upright billboard sets the axis for later models in the pass. */
+  billboardAxis(r: ModelRecord) {
+    if (!read(this.resolve, r.model).commands.some((cmd) => cmd.kind === 8)) return;
+    if (this.draw(r)) return Array.from(this.#axis);
+  }
+
   /** The callback borrows the model's material and all 32 matrix slots. */
   draw(r: ModelRecord, visit?: Draw) {
     const data = read(this.resolve, r.model);
@@ -224,5 +230,6 @@ export class ModelPlayer {
           break;
       }
     }
+    return r.refresh && !refresh;
   }
 }

@@ -1,0 +1,195 @@
+import { expect, test } from "bun:test";
+import { Rom } from "@dqix/rom/rom";
+import { ArtIndex, ArtReader } from "./art.ts";
+import type { Field } from "./facts.ts";
+import { applyField, fieldChange } from "./field.ts";
+import { Decoder, Encoder, type Shown } from "./stream.ts";
+
+const initial: Field = {
+  tick: 7,
+  place: {
+    id: 1,
+    map: "test",
+    minimap: "test",
+    sky: true,
+    shadowAlpha: 12,
+    elapsed: 3,
+    time: 10,
+    props: [],
+    chests: [],
+  },
+  actors: [
+    {
+      id: "one",
+      x: 4,
+      y: 5,
+      z: 6,
+      height: 7,
+      yaw: 8,
+      body: { kind: "object", model: 4 },
+      activity: { kind: "walk", start: 5.5, speed: 10, reverse: true },
+    },
+  ],
+  leader: "one",
+  steering: 5,
+  menu: false,
+  prompt: { kind: 1, icon: 2, target: "one", start: 4, loaded: 3 },
+};
+
+test("a field update retains an unchanged outfit and removes expired state", () => {
+  const next = structuredClone(initial);
+  next.tick++;
+  delete next.prompt;
+  for (const actor of next.actors) {
+    actor.x++;
+    delete actor.activity.reverse;
+  }
+  const packet = fieldChange(next, initial);
+  expect(packet).toEqual({
+    after: 7,
+    changes: {
+      tick: 8,
+      prompt: null,
+      actors: [{ x: 5, activity: { reverse: null } }],
+    },
+  });
+  const plain = JSON.parse(JSON.stringify(packet));
+  const result = applyField(plain, initial);
+  expect(result).toEqual(next);
+  expect(result.actors[0]?.body).toBe(initial.actors[0]?.body);
+  expect(initial.actors[0]?.activity.reverse).toBe(true);
+  expect(initial.prompt).toBeDefined();
+  expect(() => applyField(plain)).toThrow();
+  expect(() => applyField(plain, result)).toThrow();
+});
+
+test("a missed step or change of place starts a complete field", () => {
+  for (const next of [
+    { ...initial, tick: 9 },
+    { ...initial, tick: 8, place: { ...initial.place, id: 2 } },
+  ]) {
+    const packet = fieldChange(next, initial);
+    expect(packet).toEqual({ start: next });
+    expect(applyField(packet)).toEqual(next);
+  }
+});
+
+test("reject malformed field data before replacing the baseline", () => {
+  for (const changes of [
+    { place: { matrix: [1] } },
+    { place: { time: null } },
+    { actors: [{ body: { model: "4" } }] },
+    { actors: [{ activity: { kind: "missing" } }] },
+    { actors: initial.actors.concat(initial.actors) },
+    { actors: [] },
+    { leader: "missing" },
+    { prompt: { target: "missing" } },
+    { place: { id: 5 } },
+    { steering: Number.NaN },
+    { tick: 10 },
+  ])
+    expect(() => applyField({ after: 7, changes: { tick: 8, ...changes } }, initial)).toThrow();
+  expect(() => applyField({ start: initial, drawing: [] })).toThrow();
+  expect(() => applyField({ start: { ...initial, place: { ...initial.place, camera: [] } } })).toThrow();
+  expect(applyField({ start: initial })).toEqual(initial);
+});
+
+test("the field owns its surface across a hold and clears native baselines on return", () => {
+  const rom = new Rom(() => new Uint8Array(512)),
+    encoder = new Encoder(new ArtIndex(rom)),
+    decoder = new Decoder(new ArtReader(rom));
+  const shown: Shown = {
+    memory: new Uint8Array(0x07000800),
+    frame: 1,
+    drawingNumber: 4,
+    drawing: Uint32Array.of(0x110, 1),
+    scene: { screen: "pages", map: "test", place: 1 },
+    movie: null,
+  };
+  shown.memory[0x04000001] = 1;
+  const before = decoder.decode(encoder.encode(shown, [], 0));
+  const field = {
+    facts: initial,
+    step: true,
+    accepted: 1,
+    language: 1,
+    locked: false,
+    fade: 0,
+    hud: true,
+    map: true,
+  };
+  const next: Shown = {
+    ...shown,
+    frame: 2,
+    field,
+    scene: { ...shown.scene, screen: "field" },
+    drawing: new Uint32Array(),
+  };
+  expect(() => encoder.encode({ ...next, drawing: shown.drawing }, [], 0)).toThrow("Competing");
+  const packet = encoder.encode(next, [], 1).slice();
+  expect(() => decoder.decode(Uint8Array.from([...packet, 1]))).toThrow();
+  const start = decoder.decode(packet);
+  expect(start.field).toEqual(field);
+  expect(start.memory).toHaveLength(0);
+  expect(start.drawing).toHaveLength(0);
+  expect(decoder.tick(encoder.encode({ ...next, frame: 3, hold: true }, [], 1))).toHaveProperty("hold");
+  const resume = encoder.encode({ ...next, frame: 4, field: { ...field, step: false } }, [], 1);
+  expect(resume.length).toBeLessThan(packet.length);
+  expect(decoder.decode(resume).field?.facts).toBe(start.field?.facts);
+  const delta = encoder.encode(
+    { ...next, frame: 5, field: { ...field, facts: { ...initial, tick: 8 } } },
+    [],
+    1,
+  );
+  expect(() => new Decoder(new ArtReader(rom)).decode(delta)).toThrow();
+  expect(decoder.decode(delta).field?.facts.tick).toBe(8);
+  const after = decoder.decode(encoder.encode({ ...shown, frame: 6 }, [], 1));
+  expect(after.field).toBeUndefined();
+  expect(after.drawing).toEqual(before.drawing);
+  expect(after.memory.at(-1)).toEqual(before.memory.at(-1));
+});
+
+test("signed poses, contacts and door state persist until a cut", () => {
+  const start: Field = {
+    ...initial,
+    steering: -6434,
+    contacts: {
+      step: true,
+      paused: false,
+      accepted: 1,
+      pieces: [[1, 0, 0, -12, 50, 6434, 4]],
+      pose: { x: -300000, y: 12, z: 123456, yaw: 19302, target: 0, speed: -7, moving: false },
+      blockers: [
+        { x: -299777, y: 14, z: 123456, radius: 4096 },
+        { x: -299800, y: 14, z: 123000, boss: 6144 },
+        { x: 12, y: 0, z: 0, pot: true },
+        { x: 70, y: 1, z: 0, chest: -1, closed: false },
+        { x: 71, y: 2, z: 3, chest: 0, closed: true },
+      ],
+    },
+  };
+  const send = (facts: Field, prior?: Field) =>
+    applyField(JSON.parse(JSON.stringify(fieldChange(facts, prior))), prior);
+  const first = send(start);
+  expect(first.contacts).toEqual(start.contacts);
+  const moved = structuredClone(start);
+  if (!moved.contacts) throw Error("No contacts");
+  moved.tick++;
+  moved.contacts.blockers = [];
+  delete moved.prompt;
+  const next = send(moved, first);
+  expect(next.contacts?.pieces).toBe(first.contacts?.pieces);
+  expect(next.contacts?.blockers).toEqual([]);
+  expect(next.prompt).toBeUndefined();
+  expect(first.contacts?.blockers.length).toBe(5);
+  moved.tick++;
+  const door = moved.contacts.pieces[0];
+  if (!door) throw Error("No door");
+  door[6] |= 1;
+  const open = send(moved, next);
+  expect(open.contacts?.pieces[0]?.[6]).toBe(5);
+  expect(first.contacts?.pieces[0]?.[6]).toBe(4);
+  moved.tick++;
+  delete moved.contacts;
+  expect(send(moved, open).contacts).toBeUndefined();
+});

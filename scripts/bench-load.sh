@@ -57,9 +57,9 @@ patch_copy main 'const firsts = commitFrame(groups, ready);' 'const advancing = 
 patch_copy main 'firsts.push(...group.advance(inputs));' 'firsts.push(...group.advance(inputs)); probe.committed(games, performance.now());'
 patch_copy main 'if (news) firsts.push(...news);' 'probe.committed([game], performance.now()); if (news) firsts.push(...news);'
 patch_copy main 'const shown = publishPlayer(' 'let at = performance.now(); const shown = publishPlayer('
-patch_copy main 'const ghosts = data.online' 'probe.timings.add("drawing", at); at = performance.now(); const ghosts = data.online'
+patch_copy main 'data.map = shown.scene.map;' 'probe.timings.add("drawing", at); at = performance.now(); data.map = shown.scene.map;'
 patch_copy main 'const packet = data.encoder.encode(' 'probe.timings.add("visibility", at); at = performance.now(); const packet = data.encoder.encode('
-patch_copy main 'data.listen = false;' 'probe.timings.add("encode", at); probe.picture(game.hero, ghosts); at = performance.now(); data.listen = false;'
+patch_copy main 'data.listen = false;' 'probe.timings.add("encode", at); probe.picture(game.hero, shown.field); at = performance.now(); data.listen = false;'
 patch_copy main 'throw new Error("Dropped frame");' 'throw new Error("Dropped frame"); probe.timings.add("send", at);'
 patch_copy main 'online.refresh();' 'const at = performance.now(); online.refresh(); probe.timings.add("roster", at);'
 patch_copy main 'else data.listen = true;' 'else { probe.backpressure++; data.listen = true; }'
@@ -78,8 +78,8 @@ for name in main game visit; do
 done
 cp game/build/game.{json,wasm} "$stage/game/build"
 cp e2e/{load,load-probe,load-validation}.ts "$stage/e2e/"
-mkdir -p "$stage/client/src/render"
-cp client/src/render/{geometry,mesh}.ts "$stage/client/src/render/"
+mkdir -p "$stage/client"
+cp -R client/src "$stage/client/"
 for package in rom sound wire; do
   mkdir -p "$stage/packages/$package"
   cp -R "packages/$package/src" "packages/$package/package.json" "$stage/packages/$package"

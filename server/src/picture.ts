@@ -4,11 +4,11 @@ import { GLYPH, MESSAGE } from "@dqix/wire/commands";
 import type { Dialogue, StorySummary } from "@dqix/wire/facts";
 import type { MovieStart } from "@dqix/wire/movies";
 import type { NativeList, Scene } from "@dqix/wire/picture";
-import type { Cover, Shown } from "@dqix/wire/stream";
+import type { Cover, FieldFrame, Shown } from "@dqix/wire/stream";
 import type { PartyVitals } from "@dqix/wire/vitals";
 import type { Console } from "./console.ts";
 import { readFieldWindow, readMaps, readRecords } from "./field-window.ts";
-import { FieldModels } from "./ghost.ts";
+import { fieldHero } from "./ghost.ts";
 import { fieldSpeech, flatSpeech } from "./speech-surface.ts";
 import { heroSlot, readVitals } from "./vitals.ts";
 
@@ -16,6 +16,7 @@ import { heroSlot, readVitals } from "./vitals.ts";
 const OVERLAYS = 0x01ffd364;
 /** The game's Zone3D: the place's number, and at 8 a pointer to its map, whose name starts at 5. */
 const ZONE = 0x020fb3f0;
+const empty = new Uint32Array();
 
 // isOpen remains set through the final draw, after the typing state resets.
 function openMessage(view: DataView) {
@@ -220,10 +221,10 @@ function nativeLetters(raw: Uint32Array) {
 export function shownBy(
   game: Console,
   frame: number,
-  fields = new FieldModels(),
   // Only a published picture has a conversation. Raw reference captures
   // include all banks, even materials no active draw currently selects.
   conversation?: {
+    field?: (scene: Scene) => FieldFrame | undefined;
     dialogue: Dialogue | undefined;
     caption?: Dialogue | undefined;
     merchant?: boolean;
@@ -233,7 +234,7 @@ export function shownBy(
   const { dialogue, caption } = conversation ?? {};
   const { memory, view } = game;
   const at = view.getUint32(game.game.gDrawn.value, true);
-  const field = fields.get(game);
+  const vitals = readVitals(game);
   const movie = movieOf(game, frame);
   const raw = new Uint32Array(memory.buffer, at + 4, view.getUint32(at, true));
   const display = dialogue ?? caption;
@@ -267,7 +268,7 @@ export function shownBy(
   const notice = caption && flat.dialogue;
   const scene = sceneOf(
     game,
-    field.vitals,
+    vitals,
     movie,
     dialogue && flat.dialogue,
     !notice || visible ? notice : { ...notice, page: { ...notice.page, text: "" } },
@@ -283,7 +284,29 @@ export function shownBy(
     const ready = readyStory(game);
     if (ready) scene.readyStory = ready;
   }
-  const hero = field.hero;
+  const hold = game.fieldMenu && (!game.fieldMenu.returning || game.fieldMenu.route);
+  if (conversation?.field) {
+    const world =
+      !hold &&
+      !movie &&
+      !fieldWindow &&
+      !scene.fieldMenu &&
+      (scene.screen === "field" || scene.screen === "dialogue") &&
+      view.getUint16(0x04000000, true) & 0x100 &&
+      conversation.field(scene);
+    if (hold || world) {
+      return {
+        frame,
+        scene,
+        movie: null,
+        memory,
+        drawing: empty,
+        drawingNumber: 0,
+        ...(world ? { field: world } : { hold: true }),
+      };
+    }
+  }
+  const hero = !conversation && fieldHero(game, vitals);
   if (hero) scene.hero = [hero.begin, hero.end];
   return {
     frame,

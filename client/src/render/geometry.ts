@@ -130,12 +130,15 @@ export class Geometry {
         this.resources = model.resources;
         this.player.draw(model.record, this.drawPart);
       } else {
-        if (speech && i === drawing.length - 2 && word === 0x150) {
+        // The local field appends scenery for wide screens after the
+        // buffer swap. Its message still belongs before that scenery.
+        if (speech && word === 0x150) {
           for (let j = 0; j < speech.length; ) {
             const entry = speech[j] ?? 0;
             this.entry(entry, speech, j);
             j += 1 + (entry >>> 8);
           }
+          speech = undefined;
         }
         this.entry(word, drawing, i);
       }
@@ -566,7 +569,7 @@ function direction(m: Matrix, x: number, y: number, z: number, i: number) {
 }
 
 /** Affine position rows have an implicit last column of [0, 0, 0, 1]. */
-function project(out: Matrix, a: Matrix, b: Matrix, scale?: readonly number[]) {
+export function project(out: Matrix, a: Matrix, b: Matrix, scale?: readonly number[]) {
   for (let row = 0; row < 4; row++) {
     const factor = scale?.[row];
     const x = scaled(at0(a, row * 3), factor),

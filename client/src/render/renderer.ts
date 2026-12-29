@@ -20,6 +20,7 @@ import type { DisplayGhost, Update } from "@dqix/wire/stream";
 import type { BattleWindows } from "../game/battle-menu.ts";
 import type { Speech } from "../game/dialogue.ts";
 import { visitorHeads } from "../game/field.ts";
+import { FieldPlayback } from "../game/field-playback.ts";
 import { readerLines } from "../game/reader-text";
 import type { Dictionary } from "../language";
 import { Composer, type Screen, Screens } from "./compose.ts";
@@ -111,7 +112,7 @@ export class Renderer {
     return !!this.opening;
   }
   openStory(number: number) {
-    if (!this.readyStory || this.opening || !this.options.fonts || !this.shown.second.isMap) return;
+    if (!this.readyStory || this.opening || !this.options.fonts || !this.showHud) return;
     const canvas = this.art?.flat(undefined, false, this.readyStory);
     if (!canvas) return;
     this.opening = { page: previewStory(canvas, this.options.fonts, !!this.ink?.book), number };
@@ -154,6 +155,7 @@ export class Renderer {
   private mapHero = 0;
   private mapOffset: { x: number; y: number } | undefined;
   private readonly fieldMap = new FieldMap();
+  readonly field: FieldPlayback;
 
   // Input, labels and window bounds always use native canvas coordinates.
   private viewport?: { width: number; height: number; density: number };
@@ -205,6 +207,10 @@ export class Renderer {
 
   minimap() {
     if (this.memory.mainOnTop || !this.shown.main.hasWorld) return null;
+    if (this.field.map)
+      return this.mapOffset
+        ? this.field.map.imageAt(this.mapOffset.x, this.mapOffset.y)
+        : this.field.map.image;
     return this.fieldMap.read(this.second, this.memory, this.mapHero, this.ink, this.mapOffset);
   }
 
@@ -261,6 +267,7 @@ export class Renderer {
     const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false });
     if (!gl) throw new Error("This browser has no WebGL2");
     this.gl = gl;
+    this.field = new FieldPlayback(options.rom);
     const fonts = options.fonts && new Fonts(options.fonts);
     const ink = fonts && new Ink(fonts, options.labels);
     const drawer = ink && new LetterDrawer(gl, ink);
@@ -279,7 +286,7 @@ export class Renderer {
 
   /** The game's next picture, once `memory` is up to date. */
   show(
-    { drawing, models, scene, fieldWindow, input, frame, movie, ghosts, guests, textures }: Update,
+    { drawing, models, scene, fieldWindow, input, frame, movie, ghosts, guests, textures, field }: Update,
     keepWalk = false,
   ) {
     if (!keepWalk) {
@@ -340,7 +347,10 @@ export class Renderer {
     this.screen = this.opening ? "pages" : scene.screen;
     this.showHud =
       scene.screen === "battle" ||
-      (!movie && this.screen !== "pages" && scene.screen !== "cutscene" && this.shown.second.isMap);
+      (!movie &&
+        this.screen !== "pages" &&
+        scene.screen !== "cutscene" &&
+        (field ? field.hud : this.shown.second.isMap));
     this.plan = fieldPlan(
       this.layout,
       {
