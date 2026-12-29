@@ -186,8 +186,6 @@ export class Session {
             shown,
             sound.publish(shown.frame, this.c.view, this.listen),
             this.player.controls.number,
-            [],
-            new Map(),
           ),
         );
         this.listen = false;

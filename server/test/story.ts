@@ -12,7 +12,7 @@ import { shownBy } from "../src/picture.ts";
 import { hasQuickSave, summarize } from "../src/save.ts";
 import { readVitals } from "../src/vitals.ts";
 import { baseline } from "./baseline.ts";
-import { FieldModels } from "./native-ghost.ts";
+import { FieldModels, referenceGuests } from "./native-ghost.ts";
 import { bootTime, referenceMovie } from "./replay.ts";
 
 const digest = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
@@ -282,11 +282,11 @@ function lounge(program: Program, saves: string) {
     for (const c of [viewer, other]) c.frame({ buttons: i < 90 ? BUTTONS.left : 0 });
   const fields = new FieldModels();
   const visible = fields.visible(viewer, [{ console: other, hero: "visitor" }]);
-  const packet = new Encoder(program.art).encode(shownBy(viewer, 240), [], 240, visible);
-  const { ghosts, guests } = new Decoder(new ArtReader(program.rom)).decode(packet);
-  if (ghosts.length !== 1 || guests.length !== 1) throw Error("Expected one Ghost and one inn guest");
+  const packet = new Encoder(program.art).encode(referenceGuests(shownBy(viewer, 240), visible), [], 240);
+  const { guests } = new Decoder(new ArtReader(program.rom)).decode(packet);
+  if (visible.length !== 1 || guests.length !== 2) throw Error("Expected one Ghost and one inn guest");
   const hash = createHash("sha256");
-  for (const actor of [...ghosts, ...guests]) {
+  for (const actor of guests) {
     const polygons = new Geometry().run(actor);
     if (!polygons.count || !actor.textures.length) throw Error("Empty lounge model");
     hash.update(geometryDigest(polygons));

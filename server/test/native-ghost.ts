@@ -1,6 +1,8 @@
 // Preserve the original cross-console projection for the pinned story and
 // native picture comparison tests. Live players receive public actors.
+import { MODEL_CONFIG } from "@dqix/wire/commands";
 import type { Ghost } from "@dqix/wire/ghost";
+import type { Shown } from "@dqix/wire/stream";
 import type { Binding } from "@dqix/wire/textures";
 import type { Console } from "../src/console.ts";
 import type { Game } from "../src/game.ts";
@@ -90,4 +92,29 @@ export class FieldModels {
     }
     return nearest(target.words, ghosts, previous);
   }
+}
+
+// A field Hero supplies placement, lighting and models. Substitute only
+// the viewer's camera before evaluating the joints and their skin matrices.
+function inCamera(raw: Uint32Array, camera: Uint32Array) {
+  if (camera[0] !== MODEL_CONFIG || raw[0] !== MODEL_CONFIG) throw Error("Missing field camera");
+  const result = raw.slice();
+  for (let at = 0; at < raw.length; ) {
+    const header = raw[at] ?? 0;
+    if (header === MODEL_CONFIG) {
+      result.set(camera.subarray(1, 29), at + 1);
+    }
+    at += (header >>> 8) + 1;
+  }
+  return result;
+}
+
+// Only the pinned native reference projects a captured Hero. Carry its
+// resources through the same codec as a native inn guest.
+export function referenceGuests(view: Shown, models: readonly Ghost[]) {
+  const camera = view.scene.hero && view.drawing.subarray(...view.scene.hero);
+  const projected = models.map((model) =>
+    camera ? { ...model, drawing: inCamera(model.drawing, camera) } : model,
+  );
+  return { ...view, guests: [...projected, ...(view.guests ?? [])] };
 }

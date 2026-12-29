@@ -15,7 +15,7 @@ test("only clip clocks and weights can change inside a bound model", () => {
     out.clear();
     const next = old.slice();
     next[i] = (old[i] ?? 0) ^ 0x80000000;
-    const pose = writePose(out, next, old, false);
+    const pose = writePose(out, next, old);
     expect(pose).toBe([12, 13, 24, 25].includes(i));
     if (pose) {
       const reader = new Reader(out.bytes);
@@ -31,6 +31,6 @@ test("only clip clocks and weights can change inside a bound model", () => {
   changed[23] = 9;
   out.clear();
   out.number(42);
-  expect(writePose(out, changed, old, false)).toBeFalse();
+  expect(writePose(out, changed, old)).toBeFalse();
   expect(out.bytes).toEqual(Uint8Array.of(42));
 });

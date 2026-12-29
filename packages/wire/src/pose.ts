@@ -54,18 +54,12 @@ export function poseLayout(now: Uint32Array, old: Uint32Array, projected: boolea
 
 // Marker 1 is a pose. Zero still repeats a drawing. A new light, mesh,
 // clip selection or visibility change needs the regular drawing delta.
-export function writePose(out: Writer, now: Uint32Array, old: Uint32Array, projected: boolean) {
-  const rig = poseLayout(now, old, projected);
+export function writePose(out: Writer, now: Uint32Array, old: Uint32Array) {
+  const rig = poseLayout(now, old, false);
   if (!rig) return false;
-  let camera = 0,
-    last = -1;
+  let last = -1;
   out.number(1);
   for (let next = 0; next < rig.fields.length; next++) {
-    if (projected && next === rig.cameras[camera]) {
-      next += 2;
-      camera++;
-      continue;
-    }
     const k = rig.fields[next] ?? 0;
     const delta = ((now[k] ?? 0) - (old[k] ?? 0)) | 0;
     if (delta) {
