@@ -3,7 +3,7 @@ import type { Pose } from "@dqix/rom/walk";
 import { type Arrival, contains, rotate, type Zone } from "./map.ts";
 
 export type Door = { group: number; entry: number };
-export type Doors = { opened: Door[]; pushes: number; locks?: Record<number, boolean> };
+export type Doors = { opened: Door[]; mask?: number; pushes: number; locks?: Record<number, boolean> };
 export function isOpen(doors: Doors, door: Door) {
   return doors.opened.some((d) => d.group === door.group && d.entry === door.entry);
 }
@@ -57,10 +57,30 @@ export function openDoor(zone: Zone, doors: Doors, index: number, decision: "loc
     doors.pushes = 0;
     return [{ kind: "lockedDoor" as const, group, entry }];
   }
-  doors.opened.push({ group, entry });
+  recordDoor(zone, doors, index);
   const event = { kind: "openDoor" as const, group, entry, sound };
   if (door.destination?.map)
     return [event, { kind: "travel" as const, arrival: decision === "open" ? door.destination : decision }];
   doors.pushes = 0;
   return [event];
+}
+
+// The quick-save bit is the ordinal among door features, not the hinge
+// identifier. A scripted opening can also move the opposite side.
+export function recordDoor(zone: Zone, doors: Doors, index: number) {
+  const d = zone.features[index]?.data;
+  if (d?.type !== "door") throw Error("Missing door");
+  doors.opened.push({ group: d.group, entry: d.entry });
+  const ordinal = zone.features.slice(0, index).filter((f) => f.data.type === "door").length;
+  if (ordinal < 16 && !(d.flags & 0x208)) doors.mask = (doors.mask ?? 0) | (1 << ordinal);
+}
+export function restoreDoors(zone: Zone, doors: Doors, mask: number) {
+  let bit = 1;
+  for (const f of zone.features) {
+    const d = f.data;
+    if (d.type !== "door") continue;
+    if (mask & bit) doors.opened.push({ group: d.group, entry: d.entry });
+    bit <<= 1;
+  }
+  doors.mask = mask;
 }

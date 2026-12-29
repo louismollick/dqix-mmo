@@ -61,7 +61,7 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
             repel: null,
             clockRunning: mode !== "stopped",
           });
-          if (mode === "held") trip.pending = { kind: "reading", id: 2, page: "known" };
+          if (mode === "held") trip.pending = { kind: "reading", id: 2, page: "known", facing: 0, frames: 0 };
           if (mode === "travel") trip.scene = { type: "travel", map: id, entry: 1, mode: 121 };
           const restored = restore(trip);
           set(zone + 8, g.func_02099950(state + 0x468, id));

@@ -1,5 +1,5 @@
 import { Q, sub } from "@dqix/rom/contact";
-import { resolve } from "@dqix/rom/walk";
+import { resolve, step } from "@dqix/rom/walk";
 import { period } from "../clock.ts";
 import type { Hero } from "../hero.ts";
 import type { Calendar, StoryData } from "../story.ts";
@@ -9,7 +9,7 @@ import { battleZone, encounterGroups } from "./encounters.ts";
 import { fly } from "./flight.ts";
 import { appear, bias, moveMonster, touching, updateMonster } from "./monsters.ts";
 import { expired } from "./repel.ts";
-import { walkTrigger } from "./scene.ts";
+import { sceneStep, walkTrigger } from "./scene.ts";
 import { sail } from "./ship.ts";
 import { spawn } from "./spawn.ts";
 import { stepEffects } from "./steps.ts";
@@ -19,7 +19,9 @@ import {
   type ground,
   idlePeople,
   type Places,
+  searchPlace,
   type Trip,
+  updateChest,
   type Walk,
   walk,
 } from "./trip.ts";
@@ -40,7 +42,72 @@ export function fieldStep(
   scenario?: { story: StoryData; now: Calendar },
 ) {
   if (room.id !== trip.place.id) throw Error("Wrong map");
-  if (trip.scene.type !== "field" || trip.pending) return [];
+  if (trip.scene.type !== "field") return [];
+  const task = trip.pending;
+  if (task) {
+    if (task.kind === "summon") {
+      // The summon takes over when the lid animation releases its task.
+      return task.delay > 0 && --task.delay === 0 ? [{ kind: "summon" as const, monster: task.monster }] : [];
+    }
+    if (
+      task.kind !== "breaking" &&
+      task.kind !== "reading" &&
+      task.kind !== "opening" &&
+      task.kind !== "release"
+    )
+      return [];
+    idlePeople(trip, frame.ms, frame.ticks, owned);
+    if (task.kind === "breaking") {
+      trip.pending = { kind: "container", index: task.index };
+      const events = searchPlace(hero, data, trip);
+      if (!trip.pending) trip.pending = { kind: "release", frames: 1 };
+      return events;
+    }
+    if (task.kind === "opening") return updateChest(hero, data, trip, frame.ticks, frame.ms);
+    if (task.kind === "release") {
+      if (--task.frames === 0) trip.pending = null;
+    } else {
+      // The shelf turns the leader when the initial font load finishes.
+      if (++task.frames === 3) trip.leader.target = task.facing;
+      trip.leader = step(trip.leader, 0, geom, blockers(hero, trip));
+      if (hero.quick) hero.setPosition({ ...trip.leader, facing: trip.leader.yaw });
+      if (task.closing) {
+        if (--task.closing === 0) {
+          if (!scenario) throw Error("Closing the page needs a story");
+          const result = sceneStep(
+            hero,
+            data,
+            room,
+            trip,
+            scenario.story,
+            { type: "closeBook" },
+            scenario.now,
+          );
+          if (result.scene.type === "field") trip.pending = { kind: "release", frames: 2 };
+          return [{ kind: "story" as const, result }];
+        }
+      } else if (input.examine && task.frames >= 5 && scenario) task.closing = 3;
+    }
+    return [];
+  }
+  // Crossings commit occupancy once. Keep the remaining leave/enter
+  // scripts on the trip when one of them hands control to an event.
+  const scripts: { kind: "story"; result: ReturnType<typeof walkTrigger> }[] = [];
+  function dispatch() {
+    while (trip.triggers.length) {
+      if (!scenario) throw Error("Pending field triggers need a story");
+      const e = trip.triggers.shift();
+      if (!e) break;
+      const result = walkTrigger(hero, data, room, trip, scenario.story, scenario.now, e);
+      if (result.trace.length) scripts.push({ kind: "story", result });
+      if (result.scene.type !== "field") return true;
+    }
+    return false;
+  }
+  if (trip.triggers.length) {
+    dispatch();
+    return scripts;
+  }
   const { ticks, ms, stamp } = frame;
   if (room.id === 10100) return fly(trip, geom, input, ticks);
   if (trip.ship) return sail(hero, trip, geom, input, ticks);
@@ -87,16 +154,16 @@ export function fieldStep(
         return [trip.pending];
       }
     }
-  const effects = stepEffects(hero, data, trip);
   const areas = trip.ladder.active ? [] : crossings(trip, room.layout);
-  const scripts: { kind: "story"; result: ReturnType<typeof walkTrigger> }[] = [];
-  if (scenario)
-    for (const e of [...effects, ...areas]) {
-      if (e.kind !== "enter" && e.kind !== "leave" && e.kind !== "trigger") continue;
-      const result = walkTrigger(hero, data, room, trip, scenario.story, scenario.now, e);
-      if (result.trace.length) scripts.push({ kind: "story", result });
-      if (result.scene.type !== "field") return [...effects, ...areas, ...scripts];
-    }
+  if (scenario) {
+    trip.triggers.push(...areas);
+    if (dispatch()) return [...areas, ...scripts];
+  }
+  const effects = stepEffects(hero, data, trip);
+  if (scenario) {
+    for (const e of effects) if (e.kind === "trigger") trip.triggers.push({ kind: "trigger" });
+    if (dispatch()) return [...areas, ...effects, ...scripts];
+  }
   const obstacles = blockers(hero, trip);
   const events = walk(
     hero,
@@ -108,6 +175,7 @@ export function fieldStep(
     input.examine && hero.spotSet < 8 ? data.spots(hero.spotSet) : undefined,
     frame,
   );
+  if (hero.quick) hero.setPosition({ ...trip.leader, facing: trip.leader.yaw });
   idlePeople(trip, ms, ticks, owned);
   trip.cooldown = Math.max(0, trip.cooldown - ticks);
   if (trip.repel && expired(trip.repel, data.list, id, stamp, !!trip.pending)) trip.repel = null;
@@ -157,5 +225,5 @@ export function fieldStep(
       m.fall = hit.drop ? Math.min(Q, m.fall + 81) : 0;
     }
   }
-  return [...effects, ...areas, ...scripts, ...events];
+  return [...areas, ...effects, ...scripts, ...events];
 }
