@@ -376,7 +376,12 @@ else {
     const input = required(inputs[8]),
       s = start(input);
     s.trip.pending = { kind: "battle", slot: null };
-    leaveFight(s.trip, "4400000049", input.seed);
+    leaveFight(s.trip, "4400000049", {
+      kind: "cleared",
+      seed: input.seed,
+      elapsedTicks: 0,
+      geom: ground(s.hero, data, s.room, s.trip),
+    });
     s.trip = restore(s.trip);
     step(s, required(input.keys[0]), 0);
     expect(s.trip.pending?.kind).toBe("opening");
@@ -406,7 +411,12 @@ else {
     expect({ held, tasks, nativeId: hit.lead, group: hit.origin }).toEqual(expected);
     s.trip = restore(s.trip);
     expect(quickSave(s.card, s.hero, s.trip, "solo").kind).not.toBe("saved");
-    leaveFight(s.trip, seeds.public, seeds.field);
+    leaveFight(s.trip, seeds.public, {
+      kind: "cleared",
+      seed: seeds.field,
+      elapsedTicks: 0,
+      geom: ground(s.hero, data, s.room, s.trip),
+    });
     expect(boundary(s.trip, "solo").controlled).toBe(true);
   });
 }

@@ -1,3 +1,4 @@
+import type { Point } from "@dqix/rom/contact";
 import { scriptFlag } from "./conditions.ts";
 import { type Cue, cue } from "./cue.ts";
 import type { Hero } from "./hero.ts";
@@ -39,6 +40,7 @@ export type EventContext = {
   argument?: number;
   protagonist?: number;
   leader?: number;
+  fieldNpcs?: Record<number, { point: Point; yaw: number }>;
   lighting?: number;
   wireless?: "host" | "guest";
 };
@@ -55,7 +57,7 @@ export type EventState = Machine &
     flags04: number;
     mapHidden: boolean;
     changingZone: boolean;
-    gesture?: number;
+    eventResult?: number;
     soundHandles: boolean[];
     jingle?: number;
     jingleTicks?: number;
@@ -259,7 +261,8 @@ function command(s: EventState, call: Call, hero?: Hero, rules?: HeroRules): Out
       }
       const member = h.party(slot);
       if (!npc && member.npcKind) kind = member.npcKind + 7;
-      else if (!npc && actor.object > 0 && actor.object < 4) kind = 14;
+      // A solo party member has the companion flag. Type 14 identifies another player.
+      else if (!npc && s.wireless && actor.object > 0 && actor.object < 4) kind = 14;
       write(1, kind);
       if (args.length > 2) write(2, !member.stat("hp") && (npc || member.status.has(0)));
       if (args.length > 3) write(3, npc ? -1 : actor.object);
@@ -276,7 +279,7 @@ function command(s: EventState, call: Call, hero?: Hero, rules?: HeroRules): Out
       write(0, required(s.choice));
       return;
     case 559:
-      s.gesture = first & 255;
+      s.eventResult = (first << 24) >> 24;
       return;
     case 560:
       write(0, s.wireless !== "guest");
@@ -539,8 +542,24 @@ function command(s: EventState, call: Call, hero?: Hero, rules?: HeroRules): Out
     case 832:
     case 839:
       break;
-    default:
-      return stageCommand(s, call, id === 566 ? hero?.order : undefined);
+    default: {
+      const effect = stageCommand(s, call, id === 566 ? hero?.order : undefined);
+      if (effect?.type === "stage" && s.fieldNpcs) {
+        const actor = required(s.actors[effect.actor]);
+        const local = actor.npc === null ? undefined : s.fieldNpcs[actor.npc];
+        if (local) {
+          const { x, y, z } = local.point;
+          actor.position = [x, y, z];
+          actor.rotation[1] = local.yaw;
+        }
+        if (actor.npc === null && actor.object === s.leader && hero?.position) {
+          const { x, y, z, facing } = hero.position;
+          actor.position = [x, y, z];
+          actor.rotation[1] = facing;
+        }
+      }
+      return effect;
+    }
   }
   return { type: "presentation", command: call };
 }
@@ -548,7 +567,7 @@ function command(s: EventState, call: Call, hero?: Hero, rules?: HeroRules): Out
 export function updateEvent(
   file: DataView,
   s: EventState,
-  input: "tick" | "dismiss" | "resume",
+  input: "tick" | "dismiss" | "resume" | "closed",
   hero?: Hero,
   elapsedTimerTicks?: number,
   rules?: HeroRules,
@@ -566,6 +585,11 @@ export function updateEvent(
     s.closing = Math.max(0, s.closing - 2);
     if (!s.closing) s.message = null;
   }
+  if (input === "closed") {
+    // Choice and timed windows signal completion after their own closing animation.
+    if (s.message === null || s.closing) throw Error("No pending message");
+    s.message = null;
+  }
   if (input === "dismiss") {
     if (s.message === null) throw Error("No open message");
     if (s.closing) throw Error("Already closing");
@@ -576,7 +600,6 @@ export function updateEvent(
   }
   if (!s.frames.length) throw Error("Event ended");
   if (s.tick) {
-    advanceActors(s);
     s.camera = s.camera.map((v) => Math.max(0, v - 1));
     for (const key of ["loadRemaining", "saveRemaining", "jingleTicks"] as const) {
       const value = s[key];
@@ -588,6 +611,10 @@ export function updateEvent(
     cues: Cue[] = [],
     effects: Output[] = [];
   const tick = s.tick++;
+  function finish() {
+    advanceActors(s);
+    return { tick, pcs, calls, effects, cues };
+  }
   for (let budget = 10000; budget > 0; budget--) {
     const f = required(s.frames.at(-1));
     pcs.push(f.pc);
@@ -596,13 +623,17 @@ export function updateEvent(
       if (s.entries.length) {
         enter(file, s, required(s.entries.shift()));
         // Loading and main can share an update. Cleanup starts on the next update.
-        if (s.entries.length && !s.flags) continue;
+        // 02154c64 queues both actor models and animation archives.
+        const loading =
+          Object.keys(s.archives).length > 0 ||
+          Object.values(s.cast).some((actor) => [2, 3, 6, 7, 8].includes(actor.kind));
+        if (s.entries.length && !s.flags && !loading) continue;
       }
-      return { tick, pcs, calls, effects, cues };
+      return finish();
     }
     if (step === "wait") {
       effects.push({ type: "wait", ticks: 1 });
-      return { tick, pcs, calls, effects, cues };
+      return finish();
     }
     if (step) {
       calls.push(step);
@@ -622,7 +653,11 @@ export function leaveEvent(hero: Hero, state: EventState) {
   const leader = Object.values(state.actors).find((actor) => actor.npc === null && actor.object === 0);
   if (!leader || !hero.position) throw Error("Missing leader");
   const nearest = Object.values(state.actors).find((actor) => actor.npc === hero.nearestNpcId);
-  if (nearest) hero.setNearestNpcXZ(required(nearest.position[0]), required(nearest.position[2]));
+  if (nearest) {
+    hero.setNearestNpcXZ(required(nearest.position[0]), required(nearest.position[2]));
+    if (nearest.npc !== null && state.fieldNpcs?.[nearest.npc])
+      hero.setNearestNpcHeight(required(nearest.position[1]));
+  }
   hero.setPosition({
     ...hero.position,
     x: required(leader.position[0]),

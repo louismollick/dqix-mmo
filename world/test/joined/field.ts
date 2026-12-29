@@ -88,5 +88,5 @@ export function approach(hero: Hero, data: Places, run: Run & { spawnMs: number 
   }
   trip = restore(trip);
   const fight = beginFight(hero, data, trip, BigInt(run.seeds.cycles));
-  return { ...fight, strides, trip: restore(trip), clockIndex: 3 + run.buttons.length };
+  return { ...fight, strides, geom, trip: restore(trip), clockIndex: 3 + run.buttons.length };
 }

@@ -2,10 +2,14 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Rom, view } from "@dqix/rom/rom";
+import { rules } from "../src/battle/tables.ts";
+import { generation } from "../src/grotto/generate.ts";
 import { Hero, slotSize } from "../src/hero.ts";
 import { readItems } from "../src/items.ts";
 import { visitWings } from "../src/party.ts";
 import { required } from "../src/records.ts";
+import { probe } from "./battle/probe.ts";
+import { battleReplay } from "./joined/battles.ts";
 import { type Observation, questPlayer, type Route } from "./joined/quests.ts";
 
 const { DQIX_JOINED_TRIAL: staged, DQIX_REVIEW_TRIAL: review, DQIX_ROM: path } = process.env;
@@ -14,11 +18,67 @@ else {
   const bytes = readFileSync(path);
   const rom = new Rom((i, n) => bytes.subarray(i, i + n));
   const read = (name: string) => readFileSync(join(review, name));
-  const runs = join(staged, "../joined-runs-1");
-  const routes: Route[] = JSON.parse(readFileSync(join(runs, "quests.inputs.json"), "utf8"));
-  const observed: Observation[][] = JSON.parse(readFileSync(join(runs, "quests.observed.json"), "utf8"));
-  const play = questPlayer(rom, JSON.parse(read("controls.json").toString()), view(read("orders.bin")));
-  if (routes.length < 24 || routes.length !== observed.length) throw Error("Missing quest routes");
+  const routes: Route[] = [],
+    observed: Observation[][] = [],
+    deliveries: Route[] = [];
+  for (const [name, count] of Object.entries({
+    "joined-runs-1": 24,
+    "quest-delivery-1": 24,
+    "quest-delivery-2": 15,
+    "quest-map-reward-1": 9,
+    "quest-scene-1": 6,
+    "quest-scene-2": 9,
+    "quest-equipment-1": 2,
+    "quest-equipment-2": 12,
+    "quest-exchange-1": 1,
+    "quest-gesture-1": 1,
+    "quest-travel-1": 3,
+    "quest-defeat-1": 63,
+    "quest-defeat-2": 6,
+    "quest-shop-1": 12,
+    "quest-walk-1": 1,
+    "quest-hunt-1": 1,
+    "quest-hunt-2": 2,
+    "quest-hunt-3": 3,
+    "quest-hunt-4": 1,
+    "quest-hunt-5": 6,
+    "quest-hunt-walk-1": 1,
+  })) {
+    const runs = join(staged, "..", name);
+    const inputs: Route[] = JSON.parse(readFileSync(join(runs, "quests.inputs.json"), "utf8"));
+    const results: Observation[][] = JSON.parse(readFileSync(join(runs, "quests.observed.json"), "utf8"));
+    if (inputs.length !== count || inputs.length !== results.length) throw Error("Missing quest routes");
+    if (name.startsWith("quest-delivery-")) deliveries.push(...inputs);
+    routes.push(...inputs);
+    observed.push(...results);
+  }
+  const wasm = readFileSync(new URL("../build/rules.wasm", import.meta.url));
+  const code = new WebAssembly.Module(wasm);
+  const p = probe(wasm);
+  const lib = rules(
+    rom,
+    p.code,
+    JSON.parse(readFileSync(new URL("../build/rules.json", import.meta.url), "utf8")),
+  );
+  const play = questPlayer(
+    rom,
+    JSON.parse(read("controls.json").toString()),
+    view(read("orders.bin")),
+    generation(rom, code),
+    battleReplay(lib, p),
+  );
+  // These starts change only the setup before the offer. Cold reload must
+  // re-open repeatable quests on the player's own completed save.
+  expect(new Set(deliveries.map((r) => r.quest)).size).toBe(17);
+  for (const cap of [98, 99]) {
+    const cases = deliveries.filter((r) => r.name.endsWith(`-${cap}`));
+    expect(cases).toHaveLength(17);
+    expect(
+      cases.filter(
+        (r) => r.steps.filter((s) => !Array.isArray(s.action) && s.action.kind === "reload").length === 2,
+      ),
+    ).toHaveLength(5);
+  }
   test("a guest returns the borrowed item and keeps the discovery", () => {
     const items = readItems(rom);
     const guest = Hero.read(read("guest.sav").subarray(slotSize));
@@ -35,7 +95,7 @@ else {
     expect(restored.itemCount).toBe(home.itemCount);
   });
   const unedited = routes.filter((r) => r.name.startsWith("real"));
-  expect(new Set(unedited.map((r) => r.quest)).size).toBeGreaterThanOrEqual(10);
+  expect(new Set(unedited.map((r) => r.quest)).size).toBeGreaterThanOrEqual(13);
   for (const [i, route] of routes.entries())
     test(`${route.name} from refusal to completion and cold reload`, () => {
       const results = play(route);
@@ -47,9 +107,17 @@ else {
         expect(steps[1]?.label).toBe("accept");
         expect(steps.at(-1)?.label).toBe("cold");
       }
-      for (const [j, { card, trace, effects }] of results.entries()) {
+      for (const [
+        j,
+        { card, trace, effects, ticks, credit, combat, purchases, movement },
+      ] of results.entries()) {
         const step = required(steps[j]);
         const label = step.label;
+        expect(credit).toEqual(step.credit);
+        expect(combat).toEqual(step.combat);
+        expect(purchases).toEqual(step.purchases);
+        expect(movement).toEqual(step.movement ?? []);
+        expect(ticks).toEqual(step.ticks ?? []);
         expect(trace).toEqual(step.trace);
         expect(effects).toEqual(step.effects);
         const expected = Buffer.from(step.card, "base64");

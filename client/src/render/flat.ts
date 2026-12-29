@@ -181,7 +181,7 @@ export class FlatChip {
   private local: LocalCanvas | undefined;
   set speech(value: LocalCanvas | undefined) {
     if (value === this.local) return;
-    if (value?.layer === 0 || this.local?.layer === 0) this.backgrounds[0].key = "";
+    if (value?.layer !== undefined || this.local?.layer !== undefined) this.backgrounds[0].key = "";
     if (value?.layer === 1 || this.local?.layer === 1) this.backgrounds[1].key = "";
     this.local = value;
     this.backgrounds[2].key = this.backgrounds[3].key = this.sprites.key = "";
@@ -413,15 +413,17 @@ export class FlatChip {
     ext: number,
   ) {
     const { half } = this.chip;
-    const local = (this.local?.layer === 0 ? index === 0 : index >= 2) && this.local?.background;
+    const local = (this.local?.layer === undefined ? index >= 2 : index === 0) && this.local?.background;
     const backgrounds = local || this.chip.backgrounds;
     // The map plane starts reading its own indices beneath the outgoing
     // skill panel during the final black frames.
-    if (local && index === 0) local.bytes.set(this.chip.backgrounds.bytes.subarray(0x6000, 0x7800), 0x6000);
+    if (local && index === 0 && this.local?.layer === 0)
+      local.bytes.set(this.chip.backgrounds.bytes.subarray(0x6000, 0x7800), 0x6000);
     if (local && index === 2 && !this.local?.palette)
       local.bytes.set(this.chip.backgrounds.bytes.subarray(0, 21 * 32));
     const { bytes, halves, size } = backgrounds;
-    const window = index === (this.local?.layer ?? 2) ? this.local?.window : undefined;
+    const window =
+      index === 3 ? this.local?.popup : index === (this.local?.layer ?? 2) ? this.local?.window : undefined;
     const many = (setup & 0x80) !== 0;
     const colours =
       ext >= 0 ? this.memory.banks.halves : (this.local?.palette ?? this.memory.palettes.halves);
@@ -572,7 +574,8 @@ export class FlatChip {
     this.spriteMarks.fill(0);
     this.spriteWindow.fill(0);
     if (this.local)
-      for (const obj of this.local.sprites) this.drawSprite(0, control, extended, obj.list, obj.sheet);
+      for (const obj of this.local.sprites)
+        this.drawSprite(0, control, extended, obj.list, obj.sheet, obj.ink);
     for (let i = 0; i < 128; i++) this.drawSprite(half + i * 8, control, extended);
     this.printed?.place(sprites.marks, WIDTH, HEIGHT);
     return true;
@@ -585,6 +588,7 @@ export class FlatChip {
     extended: number,
     list: Uint16Array = this.memory.spriteLists.halves,
     sheet = this.chip.sprites,
+    ink?: number,
   ) {
     const { memory, chip, spriteMarks, spriteWindow } = this;
     const [a, b, c] = [list[at >> 1] ?? 0, list[(at >> 1) + 1] ?? 0, list[(at >> 1) + 2] ?? 0];
@@ -693,7 +697,7 @@ export class FlatChip {
             ? (bytes[tile + (u >> 3) * 64 + (v & 7) * 8 + (u & 7)] ?? 0)
             : ((bytes[tile + (u >> 3) * 32 + (v & 7) * 4 + ((u & 7) >> 1)] ?? 0) >> ((u & 1) * 4)) & 15;
           if (dot === 0) continue;
-          colour = (colours[palette + dot] ?? 0) | SOLID;
+          colour = (dot === 15 && ink !== undefined ? ink : (colours[palette + dot] ?? 0)) | SOLID;
         }
         if (isWindow) spriteWindow[o] = 1;
         else {
