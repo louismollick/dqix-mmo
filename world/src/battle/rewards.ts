@@ -150,6 +150,12 @@ export type Spending = {
   choices: readonly { seat: number; member: number; tree: number; points: number }[];
 };
 
+// Item and treasure map drops use the same mask. In solo play one
+// qualifying party member is enough. A visitor qualifies separately.
+export function eligibleForDrops(b: Battle, seat: number) {
+  return b.alive.some((n, i) => (b.party.wallets.length === 1 || i === seat) && 2 * n >= b.round.turns);
+}
+
 // All changes run on copies so an exception cannot partly commit a party.
 export function settle(
   rules: Rules,
@@ -301,8 +307,7 @@ export function settle(
       hero.gold = Math.min(9999999, hero.gold + total(b.round.gold, b.round.goldMultiplier));
       if (!seat && b.round.stealQuest && b.round.stolenItem)
         events.push(...giveItem(hero, required(rules.hero.items.get(b.round.stolenItem)), 1));
-      const eligible = b.alive.some((n, i) => (heroes.length === 1 || i === seat) && 2 * n >= b.round.turns);
-      if (eligible)
+      if (eligibleForDrops(b, seat))
         for (const d of drops) {
           events.push(...receive(hero, required(rules.hero.items.get(d.item)), d.thief, heroes.length > 1));
         }
