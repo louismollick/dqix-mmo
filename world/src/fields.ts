@@ -147,7 +147,7 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
       const active = caves.open(h, state);
       if (active) return active;
       const room = layout(h.map);
-      return h.position ? resumeField(h, data, room, state) : arrive(h, data, room, state);
+      return resumeField(h, data, room, state);
     },
     visit(h, host, home, party) {
       const { x, y, z, yaw } = host.leader;
