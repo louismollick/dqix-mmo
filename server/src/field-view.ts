@@ -958,9 +958,14 @@ export function fieldGhosts(
   const ghosts: FieldActor[] = [];
   const eligible = (c: Console) =>
     c.memory[0x02109da4] === 1 && c.game.party_field_ready() && readVitals(c)?.battle === false;
-  if (!origin || !eligible(viewer)) return ghosts;
+  if (!origin) return ghosts;
+  // Reading party vitals is only necessary for a peer in the same place.
+  let checkedViewer = false;
   for (const { console: c, hero } of others) {
-    if (c === viewer || c.view.getUint16(zone, true) !== field.place.id || !eligible(c)) continue;
+    if (c === viewer || c.view.getUint16(zone, true) !== field.place.id) continue;
+    if (!checkedViewer && !eligible(viewer)) return ghosts;
+    checkedViewer = true;
+    if (!eligible(c)) continue;
     const slot = heroSlot(c.view);
     if (slot >= 4 || c.memory[zone + 0x424]) continue;
     const actor = partyActor(c, field.tick, field.place.id, slot, slot);
