@@ -773,6 +773,11 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
       break;
     case "return":
       if (scene.type !== "service" || scene.name !== action.service) throw Error("Unexpected service result");
+      if (scene.name === "treasureMap") {
+        // The reward task keeps the low byte of its first operand until the window closes.
+        context.travelMode = required(scene.args[0]) & 255;
+        trigger(27);
+      }
       if (scene.farewell) message(scene.farewell.npc, scene.farewell.key);
       break;
     case "battleResult": {

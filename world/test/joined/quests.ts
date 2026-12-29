@@ -2,12 +2,15 @@ import { expect } from "bun:test";
 import { readProgram } from "@dqix/rom/program";
 import { type Rom, view } from "@dqix/rom/rom";
 import { step, terrain } from "@dqix/rom/walk";
-import { addPlayTime } from "../../src/clock.ts";
+import { addPlayTime, period, readDay } from "../../src/clock.ts";
 import type { Choice } from "../../src/dialogue.ts";
 import { readFacilities } from "../../src/facilities.ts";
-import { collision, pieces, snap } from "../../src/field/collision.ts";
+import { collision, pieces, snapNpc } from "../../src/field/collision.ts";
 import { tickSpots } from "../../src/field/gather.ts";
 import { mapList, zone } from "../../src/field/map.ts";
+import { placements, readPeople } from "../../src/field/people.ts";
+import type { Generation } from "../../src/grotto/generate.ts";
+import { awardQuestMap } from "../../src/grotto/maps.ts";
 import { Hero } from "../../src/hero.ts";
 import { inventory } from "../../src/inventory.ts";
 import { readItems } from "../../src/items.ts";
@@ -20,7 +23,12 @@ import { readTricks } from "../../src/tricks.ts";
 import { restore } from "../restore.ts";
 
 type Input =
-  | { kind: "talk"; answers: Choice[]; item?: Extract<Action, { type: "give" }>["item"] }
+  | {
+      kind: "talk";
+      answers: Choice[];
+      mapReward?: { timer: number; keepExisting: boolean };
+      item?: Extract<Action, { type: "give" }>["item"];
+    }
   | { kind: "receive"; items: number[] }
   | { kind: "gesture"; area: number; slot: number }
   | Extract<Parameters<typeof inventory>[2], { kind: "equip" }>
@@ -52,8 +60,10 @@ export type Observation = {
 
 const decode = (value: string) => Buffer.from(value, "base64");
 
-export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: DataView) {
-  const facilities = readFacilities(readProgram(rom)),
+export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: DataView, maps: Generation) {
+  const modules = readProgram(rom),
+    cycle = readDay(rom, modules),
+    facilities = readFacilities(modules),
     list = mapList(rom),
     items = readItems(rom),
     rules = readHeroRules(rom, items);
@@ -113,7 +123,15 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
               point = hero.nearestNpcPosition;
             const ground = terrain(rom, map, pieces(collision(rom, zone(rom, list, map)), 0));
             if (point) {
-              const y = snap(ground, point);
+              const people = placements(
+                hero,
+                readPeople(rom, map),
+                hero.map,
+                period(hero, cycle) === "night",
+              );
+              const local = people.find((p) => p.npc === hero.nearestNpcId);
+              if (!local) break;
+              const y = snapNpc(ground, point, local.flags);
               hero.setNearestNpcHeight(y);
               // The quick save rounds the nearest NPC down to 1/16 units.
               // A formerly touching pair can now overlap on the first update.
@@ -150,8 +168,19 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
           case "talk": {
             const answers = action.answers.slice();
             let s = apply({ type: "talk", npc });
-            let selection = action.item;
+            let selection = action.item,
+              map = action.mapReward;
             for (let i = 0; i < 100; i++) {
+              if (s.type === "service" && s.name === "treasureMap") {
+                if (!map) throw Error("Missing map reward input");
+                // The probe samples the 16-bit timer after the 64-cycle read.
+                const cycles = BigInt((map.timer - 1) & 65535) * 64n;
+                const result = awardQuestMap(maps, hero, cycles, s.args);
+                expect(result.kind).toBe(map.keepExisting ? "full" : "receivedMap");
+                map = undefined;
+                s = apply({ type: "return", service: s.name });
+                continue;
+              }
               if (s.type === "item") {
                 s = apply({ type: "give", item: required(selection) });
                 selection = undefined;
@@ -171,6 +200,7 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
             }
             expect(answers).toHaveLength(0);
             expect(selection).toBeUndefined();
+            expect(map).toBeUndefined();
             break;
           }
         }

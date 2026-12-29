@@ -76,6 +76,23 @@ export function award(lib: Generation, hero: Hero, cycles: bigint, request: Rewa
   const { bytes, random } = lib.reward(protagonist(hero), cycles, request, level);
   return { ...append(hero, bytes), random };
 }
+// Trigger 178 packs map type and quality (or legacy boss) into one word.
+// The optional fixed location replaces the location rolled by the generator.
+export function awardQuestMap(lib: Generation, hero: Hero, cycles: bigint, args: number[]) {
+  const packed = required(args[1]),
+    id = packed & 255,
+    value = required(args[2]) & 65535,
+    location = (required(args[3]) >>> 16) & 255;
+  const { bytes, random } = lib.reward(
+    protagonist(hero),
+    cycles,
+    ((packed >>> 16) & 255) === 2
+      ? { kind: "legacy", id, level: value & 255 }
+      : { kind: "regular", quality: id, seed: value },
+  );
+  if (location) bytes[21] = location;
+  return { ...append(hero, bytes), random };
+}
 // The server keeps this pending result across the discard prompt. The
 // player's choice is the slot to discard, never the reward bytes.
 export function replace(

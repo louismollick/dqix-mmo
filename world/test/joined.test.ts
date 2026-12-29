@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Rom, view } from "@dqix/rom/rom";
+import { generation } from "../src/grotto/generate.ts";
 import { Hero, slotSize } from "../src/hero.ts";
 import { readItems } from "../src/items.ts";
 import { visitWings } from "../src/party.ts";
@@ -21,6 +22,7 @@ else {
     "joined-runs-1": 24,
     "quest-delivery-1": 24,
     "quest-delivery-2": 15,
+    "quest-map-reward-1": 9,
   })) {
     const runs = join(staged, "..", name);
     const inputs: Route[] = JSON.parse(readFileSync(join(runs, "quests.inputs.json"), "utf8"));
@@ -30,7 +32,13 @@ else {
     routes.push(...inputs);
     observed.push(...results);
   }
-  const play = questPlayer(rom, JSON.parse(read("controls.json").toString()), view(read("orders.bin")));
+  const code = new WebAssembly.Module(readFileSync(new URL("../build/rules.wasm", import.meta.url)));
+  const play = questPlayer(
+    rom,
+    JSON.parse(read("controls.json").toString()),
+    view(read("orders.bin")),
+    generation(rom, code),
+  );
   // These starts change only the setup before the offer. Cold reload must
   // re-open repeatable quests on the player's own completed save.
   expect(new Set(deliveries.map((r) => r.quest)).size).toBe(17);
@@ -59,7 +67,7 @@ else {
     expect(restored.itemCount).toBe(home.itemCount);
   });
   const unedited = routes.filter((r) => r.name.startsWith("real"));
-  expect(new Set(unedited.map((r) => r.quest)).size).toBeGreaterThanOrEqual(10);
+  expect(new Set(unedited.map((r) => r.quest)).size).toBeGreaterThanOrEqual(11);
   for (const [i, route] of routes.entries())
     test(`${route.name} from refusal to completion and cold reload`, () => {
       const results = play(route);
