@@ -1,13 +1,21 @@
+import { GLYPH_SIZE, glyphTextures } from "@dqix/rom/glyph";
 import type { Rom } from "@dqix/rom/rom";
+import { GLYPH } from "@dqix/wire/commands";
+import { PALETTES } from "@dqix/wire/ghost";
+import type { Textures } from "@dqix/wire/textures";
 import { type BattlePlayback, openingFade, popupTicks } from "../game/battle/player.ts";
 import { BattleScene } from "../game/battle/scene.ts";
+import { screenDrawing } from "../game/battle/stage.ts";
 import { battleViewport, projectTarget, type Target } from "../game/battle/targets.ts";
+import { SpeechFont } from "../game/dialogue.ts";
 import { member, strings } from "../game/menu-data.ts";
 import { Composer } from "./compose.ts";
 import { FlatPicture, HOW } from "./flat.ts";
-import { characterOf } from "./fonts.ts";
+import { characterOf, type GameFont } from "./fonts.ts";
 import { Polygons } from "./geometry.ts";
 import { GhostModel } from "./ghost.ts";
+import { Ink } from "./ink.ts";
+import { Fonts } from "./letters.ts";
 import { Memory } from "./memory.ts";
 import { Presenter } from "./present.ts";
 import { World } from "./world.ts";
@@ -20,6 +28,47 @@ function lines(text: string) {
     .trim();
 }
 
+// Combat messages use the shadowed sheet and type two characters per
+// update, including spaces. The first update installs the message.
+function battleLine(rom: Rom, face: SpeechFont, text: string, age: number) {
+  const count = 2 * Math.floor((age - 1) / 2);
+  if (count <= 0) return;
+  const body = text.replace(/.\xff/gs, (m) => ([2, 10].includes(m.charCodeAt(0)) ? "\n" : ""));
+  const letters = face.line(body, 14, 154).letters.slice(0, count);
+  const sheet = glyphTextures(rom, "me")[1];
+  if (!sheet) throw Error("Missing shadowed font");
+  const textures: Textures[number][] = [];
+  const commands: number[] = [];
+  for (const letter of letters) {
+    if (!letter) continue;
+    const { x, y, glyph } = letter;
+    const start = textures.length * GLYPH_SIZE;
+    textures.push({
+      start,
+      end: start + GLYPH_SIZE,
+      offset: 0,
+      size: GLYPH_SIZE,
+      name: `message-${glyph}`,
+      bytes: sheet.subarray(glyph * GLYPH_SIZE, (glyph + 1) * GLYPH_SIZE),
+      glyphs: [{ offset: 0, font: 1, glyph, style: 1 }],
+    });
+    commands.push(GLYPH, x, y, 0, start, 0, 0x7fff, 31, y);
+  }
+  const bytes = new Uint8Array(32);
+  bytes[30] = 255;
+  bytes[31] = 127;
+  textures.push({
+    start: PALETTES,
+    end: PALETTES + bytes.length,
+    offset: 0,
+    size: bytes.length,
+    name: "message-white",
+    bytes,
+    glyphs: [],
+  });
+  return screenDrawing(textures, ...commands);
+}
+
 type Canvas = OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
 
 /** Standalone battle surface. It only receives local assets and playback state. */
@@ -30,6 +79,8 @@ export class BattleView {
   readonly #composer;
   readonly #picture = new FlatPicture();
   readonly #world;
+  readonly #message;
+  readonly #face;
   readonly #scene;
   readonly #models: GhostModel[] = [];
   readonly #empty = new Polygons();
@@ -38,11 +89,16 @@ export class BattleView {
   #experience: { title: string; format: string } | undefined;
   constructor(
     private readonly rom: Rom,
+    fonts: readonly GameFont[],
     private readonly mostScale = 4,
   ) {
     const gl = this.#canvas.getContext("webgl2", { alpha: false, antialias: false });
     if (!gl) throw Error("Battle view requires WebGL 2");
     this.#gl = gl;
+    const font = fonts[1];
+    if (!font) throw Error("Missing battle message font");
+    this.#face = new SpeechFont(rom.file("data/pack_lv5/fi_me.bin"), font);
+    this.#message = new GhostModel(gl, new Ink(new Fonts(fonts)));
     this.#presenter = new Presenter(gl);
     this.#composer = new Composer(gl);
     this.#picture.front.fill((HOW.WORLD << 24) | 0x3e3e3e);
@@ -82,6 +138,14 @@ export class BattleView {
     tables.words[0x28 >> 2] = fog.color;
     tables.halves[0x2c >> 1] = fog.offset;
     tables.words.set(fog.density, 0x30 >> 2);
+    const line = state.heldLine?.tick === tick ? state.heldLine.line : state.line;
+    if (line && !state.awards.length) {
+      const drawing = battleLine(this.rom, this.#face, line.text, tick - line.tick);
+      if (drawing) {
+        this.#message.show(drawing);
+        models.push(this.#message);
+      }
+    }
     this.#world.draw(this.#empty, { scale, side }, models);
     this.#picture.fade = openingFade(state, tick);
     const { texture } = this.#composer.compose(this.#picture, this.#world.texture, {
@@ -185,13 +249,9 @@ export class BattleView {
       }
       ctx.restore();
     }
-    if (state.line) {
-      const boxed = !!state.awards.length;
+    if (state.line && state.awards.length) {
       const elapsed = Math.max(0, tick - state.line.tick);
-      const text = lines(state.line.text).slice(
-        0,
-        boxed ? Math.floor(elapsed / 2) : Math.max(0, elapsed - 3) * 2,
-      );
+      const text = lines(state.line.text).slice(0, Math.floor(elapsed / 2));
       if (!text) {
         ctx.restore();
         return targets;
@@ -213,17 +273,15 @@ export class BattleView {
         rows.push(row);
       }
       const line = Math.max(18, 13 * zoom),
-        h = Math.max(boxed ? 4 : 2, rows.length) * line + 14 * zoom;
+        h = Math.max(4, rows.length) * line + 14 * zoom;
       const top = y + 188 * zoom - h;
-      if (boxed) {
-        ctx.fillStyle = "rgba(0,0,0,0.72)";
-        ctx.strokeStyle = "white";
-        ctx.lineWidth = Math.max(1, zoom);
-        ctx.beginPath();
-        ctx.roundRect(left, top, w, h, 4 * zoom);
-        ctx.fill();
-        ctx.stroke();
-      }
+      ctx.fillStyle = "rgba(0,0,0,0.72)";
+      ctx.strokeStyle = "white";
+      ctx.lineWidth = Math.max(1, zoom);
+      ctx.beginPath();
+      ctx.roundRect(left, top, w, h, 4 * zoom);
+      ctx.fill();
+      ctx.stroke();
       ctx.fillStyle = "white";
       ctx.shadowColor = "#000";
       ctx.shadowBlur = zoom;

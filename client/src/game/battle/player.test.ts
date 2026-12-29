@@ -268,3 +268,14 @@ test("battle targets and presentation use the same wide-screen rounding and phon
   expect(battleViewport(1280, 720, 12)).toMatchObject({ side: 43, columns: 342, scale: 6, x: 0 });
   expect(battleViewport(390, 844, 4)).toMatchObject({ side: 0, columns: 256, scale: 3, y: 275 });
 });
+
+test("the old battle line stays on screen for the refresh that clears or replaces it", () => {
+  const player = new BattlePlayer();
+  player.accept({ ...start, tick: 0, seq: 0 });
+  player.accept({ kind: "message", text: "one", key: 1, tick: 1, seq: 1 });
+  player.accept({ kind: "message", text: "two", key: 2, tick: 8, seq: 2 });
+  expect(player.state?.heldLine).toMatchObject({ tick: 8, line: { text: "one" } });
+  player.accept({ kind: "clear", tick: 16, seq: 3 });
+  expect(player.state?.line).toBeUndefined();
+  expect(player.state?.heldLine).toMatchObject({ tick: 16, line: { text: "two" } });
+});

@@ -28,6 +28,7 @@ export type BattlePlayback = {
   action?: Fact<"act">;
   motion?: Fact<"motion">;
   line?: Fact<"message">;
+  heldLine?: { tick: number; line: Fact<"message"> };
   impact?: Fact<"hit" | "redirect">;
   popups: Fact<"popup">[];
   awards: Fact<"award">[];
@@ -127,6 +128,9 @@ export class BattlePlayer {
       if (!actor) throw Error("Unknown battle actor");
       return actor;
     };
+    if (s.heldLine && tick > s.heldLine.tick) delete s.heldLine;
+    if ((fact.kind === "message" || fact.kind === "clear") && s.line && s.line.tick < tick)
+      s.heldLine = { tick, line: s.line };
     switch (fact.kind) {
       case "tempo":
         s.idle?.rates.push(fact);

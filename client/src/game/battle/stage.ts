@@ -193,7 +193,11 @@ export function sky(light: Lighting, camera: number[], scale = 4096): DisplayGho
   const center =
     (row > 0 && row < 192 ? Math.round((row * 4096) / 191) : Number(camera[21]) <= 0 ? 4096 : 0) +
     light.offset;
-  // Same orthographic pass as the field UI, at the far depth plane.
+  return screenDrawing([], SKY, light.outer | (light.inner << 16), scale, center);
+}
+
+/** Map DS screen coordinates to the same depth plane for every overlay. */
+export function screenDrawing(textures: DisplayGhost["textures"], ...entries: number[]): DisplayGhost {
   const w = 1024 * 4096;
   return {
     drawing: Uint32Array.of(
@@ -219,12 +223,9 @@ export function sky(light: Lighting, camera: number[], scale = 4096): DisplayGho
       0x110,
       2,
       0x15, // Reset the model matrix when this drawing slot previously held an actor.
-      SKY,
-      light.outer | (light.inner << 16),
-      scale,
-      center,
+      ...entries,
     ),
     models: new Map(),
-    textures: [],
+    textures,
   };
 }
