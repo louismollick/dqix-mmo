@@ -6,6 +6,18 @@ import type { RoomRules } from "../../src/next/store.ts";
 
 export const loan = 0x5612;
 export const rules: RoomRules = {
+  // Storage and process-kill tests use synthetic map numbers without a ROM.
+  field: {
+    combat: null,
+    open: () => null,
+    visit() {
+      throw Error("No field");
+    },
+    advance(room, tick) {
+      for (const seat of room.seats)
+        if (seat.walk && seat.walk.due <= tick) seat.x += seat.walk.direction === 1 ? 1 : -1;
+    },
+  },
   letters: [],
   equipment: new Uint8Array(20),
   items: new Map([[loan, { id: loan, category: 8, obtained: 0, flags: 0, model: 0, price: 0, sale: 0 }]]),

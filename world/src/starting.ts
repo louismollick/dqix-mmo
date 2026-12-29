@@ -1,9 +1,9 @@
 import { readFont } from "@dqix/rom/glyph";
 import { readProgram } from "@dqix/rom/program";
 import { latin1, type Rom, view } from "@dqix/rom/rom";
-
 import { Member } from "./hero.ts";
 import { type FieldRandom, next } from "./random.ts";
+import { required } from "./records.ts";
 import { type HeroRules, levelEntry, refreshStats } from "./stats.ts";
 import { localized, rows } from "./tables.ts";
 
@@ -23,15 +23,7 @@ export function readStarters(rom: Rom, language = 1, modules = readProgram(rom))
     if (id < 20000 || id > 21100) continue;
     const start = 4 + count * 8 + text.getUint32(8 + 8 * i, true);
     const name = latin1(names.subarray(start, names.indexOf(0, start)));
-    const encoded = [];
-    for (let at = 0; at < name.length; ) {
-      const index = saved.findIndex((x) => x.code.length > 0 && name.startsWith(x.code, at));
-      const glyph = saved[index];
-      if (!glyph) throw Error(`Invalid starter glyph ${name.charCodeAt(at)}`);
-      encoded.push(glyph.code === " " ? 255 : index);
-      at += glyph.code.length;
-    }
-    glyphs.set(id, encoded);
+    glyphs.set(id, encode(saved, name));
   }
   const scale = Array.from({ length: 10 }, (_, i) => bytes.getUint32(0x020e6d98 - main.base + 4 * i, true));
   const creator = modules.find((m) => m.name === "ov009");
@@ -121,4 +113,55 @@ export function startingParty(
     waiting: startingCompanions(data, rules, r),
     active: [{ id: 0, member: m, held: new Int16Array(8).fill(-1) }],
   };
+}
+
+function encode(saved: ReturnType<typeof readFont>, name: string) {
+  const encoded = [];
+  for (let at = 0; at < name.length; ) {
+    const index = saved.findIndex((x) => x.code.length > 0 && name.startsWith(x.code, at));
+    const glyph = saved[index];
+    if (!glyph) throw Error(`Invalid starter glyph ${name.charCodeAt(at)}`);
+    encoded.push(glyph.code === " " ? 255 : index);
+    at += glyph.code.length;
+  }
+
+  return encoded;
+}
+
+// 02166e5c makes an extra battle member from the localized companion
+// table. Its stat order follows 020d39dc, not the vocation level files.
+export function openingCompanion(rom: Rom, language: number, modules: ReturnType<typeof readProgram>) {
+  const main = required(modules.find((m) => m.name === "main"));
+  const at = 0x020f22e0 - main.base;
+  const path = latin1(main.bytes.subarray(at, main.bytes.indexOf(0, at)));
+  const bytes = localized(rom, path.slice(0, -4), language);
+  const { arg } = required([...rows(bytes)].find((row) => row.args.length === 19 && row.arg(0) === 1));
+  const m = new Member(new Uint8Array(572));
+  m.record[1] = 11;
+  m.npcKind = arg(0);
+  m.levels[0] = arg(5);
+  m.equipment.fill(-1);
+  m.vocationEquipment.fill(-1);
+  m.spells.set(arg(16));
+  const offset = view(bytes).getUint32(4, true) + arg(2);
+  const name = latin1(bytes.subarray(offset, bytes.indexOf(0, offset)));
+  const font = readFont(rom.file("data/pack_lv5/fi_me.bin"), rom.file("data/pack_lv5/fd_me.bin"));
+  m.nameGlyphs.set(encode(font, name));
+  const stats = [
+    "strength",
+    "resilience",
+    "agility",
+    "deftness",
+    "charm",
+    "magicalMending",
+    "magicalMight",
+    "maxHp",
+    "maxMp",
+  ] as const;
+  for (const [i, key] of stats.entries()) m.setStat(key, arg(7 + i));
+  m.setStat("hp", m.stat("maxHp"));
+  m.setStat("mp", m.stat("maxMp"));
+  m.setStat("attack", m.stat("strength"));
+  m.setStat("defense", m.stat("resilience"));
+  return m;
 }

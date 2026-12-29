@@ -2,7 +2,7 @@ import { type Hero, Member } from "./hero.ts";
 import { addStack, giveItem, type Items, recordObtained, takeItem } from "./items.ts";
 import { type HeroRules, refreshStats } from "./stats.ts";
 
-function roster(h: Hero) {
+export function roster(h: Hero) {
   const waiting = Array.from({ length: h.standbyCount }, (_, i) => h.standby(i));
   const active = Array.from(h.order, (id, i) => ({ id, member: h.party(i), held: h.held(i) }));
   return { waiting, active };

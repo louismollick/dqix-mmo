@@ -1,0 +1,1131 @@
+import { expect, spyOn, test } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { FightRequest, RoomMessage } from "@dqix/wire/room";
+import { panelItems } from "@dqix/world/battle/arena";
+import { advance, joint, resolve, wait } from "@dqix/world/battle/battle";
+import { settle } from "@dqix/world/battle/rewards";
+import { encounterGroups } from "@dqix/world/field/encounters";
+import type { Container } from "@dqix/world/field/loot";
+import { appear } from "@dqix/world/field/monsters";
+import { fieldStep } from "@dqix/world/field/roam";
+import { advanceTime, area, ground, quickSave, resumeField } from "@dqix/world/field/trip";
+import { previewRewards } from "@dqix/world/fights";
+import { Hero, slotSize } from "@dqix/world/hero";
+import { itemCount } from "@dqix/world/items";
+import { required } from "@dqix/world/records";
+import { step } from "@dqix/world/room";
+import { importCard } from "@dqix/world/save";
+import { Accounts, openDatabase } from "../../src/accounts.ts";
+import { start } from "../../src/next/index.ts";
+import { Rooms } from "../../src/next/store.ts";
+import { loan, signIn } from "./fixture.ts";
+import { harness } from "./harness.ts";
+import { draws } from "./simulate.ts";
+import { fingerprint, loadRules } from "./strides.ts";
+
+const { DQIX_ROM: path, DQIX_PARTY_SAVES: dir } = process.env;
+if (!path || !process.env.DQIX_STORY_TRIAL || !dir) test.skip("room field", () => {});
+else {
+  const { data, lib, loaded } = loadRules(path);
+  const original = readFileSync(join(dir, "f0.sav"));
+  const setup = () => harness(loaded, original);
+  test("regular and quick starts use the field startup path; guests arrive in the host's field", () => {
+    const card = readFileSync(join(dir, "1.sav"));
+    const regular = required(importCard(card).log ?? undefined);
+    const seed = { seed: 37, hi: 2, lo: 9 };
+    const start = Hero.read(regular.seal());
+    const held = required(loaded.field.open(start, seed) ?? undefined);
+    const saved = quickSave(card, start, held, "solo");
+    if (saved.kind !== "saved") throw Error(saved.reason);
+    const quick = required(importCard(saved.card).quick ?? undefined);
+    for (const hero of [regular, quick]) {
+      const other = Hero.read(hero.seal());
+      const trip = loaded.field.open(hero, seed);
+      const direct = resumeField(other, data, area(data, other.map), {
+        random: { seed: 37 },
+        field: { hi: 2, lo: 9 },
+        tick: 0,
+        clock: { index: 0, seconds: 60 },
+        repel: null,
+        cooldown: 0,
+      });
+      expect(Bun.deepEquals(trip, direct)).toBeTrue();
+      expect(Buffer.compare(hero.seal(), other.seal())).toBe(0);
+    }
+    using t = harness(loaded, original);
+    const a = t.player("a"),
+      b = t.player("b", quick.map, saved.card);
+    const home = b.trip();
+    t.sessions.join(a.id, b.id);
+    expect(b.trip().place.id).toBe(a.trip().place.id);
+    expect(b.trip().leader.x).toBe(a.trip().leader.x + 4096);
+    expect(b.trip().leader.z).toBe(a.trip().leader.z);
+    expect(Bun.deepEquals(b.seat().home?.trip, home)).toBeTrue();
+  });
+  test("a guest sea encounter restores as a single shared fight", () => {
+    using t = setup();
+    function sailing(id: string, steps: number) {
+      const card = new Uint8Array(original),
+        h = importCard(card).hero;
+      h.quick = true;
+      h.map = 10000;
+      h.flags.set(0x2b);
+      h.atSea = true;
+      h.seaSteps = steps;
+      h.sailTo({ x: 0, y: 0, z: 0 }, 0);
+      h.setPosition({ x: 0, y: 0, z: 0, facing: 0 });
+      card.set(h.seal(), slotSize);
+      return t.player(id, h.map, card);
+    }
+    const host = sailing("a", 80),
+      guest = sailing("b", 0);
+    t.sessions.join("a", "b");
+    t.advance();
+    expect(host.seat().contactBy).toBe("b");
+    expect(host.trip().pending?.kind).toBe("battle");
+    expect(guest.trip().pending).toBeNull();
+    expect(guest.open().fight?.battle.owner).toBe(1);
+    expect(Bun.deepEquals(host.open().fight, guest.open().fight)).toBeTrue();
+  });
+
+  test("red chests belong to the host, including simultaneous use and later Visits", () => {
+    const h = importCard(original).hero;
+    const eligible = (c: Container) =>
+      c.kind === "chest" && !c.lock && c.loot.type === 1 && c.loot.value > 0 && !h.flags.has(c.id + 0x212);
+    const [map, name] = required(
+      [...data.list.maps].find(([, name]) => data.treasure.maps.get(name)?.some(eligible)),
+    );
+    const chest = required(data.treasure.maps.get(name)?.find(eligible));
+    using t = setup();
+    const host = t.player("a", map),
+      guest = t.player("b");
+    const wallet = Hero.read(guest.seat().slot).gold;
+    for (let i = 0; i < 2; i++) {
+      t.sessions.join("a", "b");
+      for (const p of i ? [guest] : [host, guest]) {
+        p.edit((trip) =>
+          Object.assign(trip.leader, chest.point, { z: chest.point.z - 4096, yaw: 0, target: 0 }),
+        );
+        p.send({ type: "field", revision: p.open().revision, id: `look${i}`, action: { kind: "examine" } });
+      }
+      t.advance();
+      expect(guest.trip().pending).toBeNull();
+      if (!i) expect(host.trip().pending?.kind).toBe("opening");
+      for (let n = 0; n < 55 && host.trip().pending; n++) t.advance();
+      expect(Hero.read(host.seat().slot).flags.has(chest.id + 0x212)).toBeTrue();
+      expect(t.sessions.leave("b")).toBeTrue();
+      expect(Hero.read(guest.seat().slot).gold).toBe(wallet);
+    }
+  });
+
+  test("accepting an invitation commits both queued walks before changing membership", () => {
+    using t = setup();
+    const host = t.player(crypto.randomUUID()),
+      guest = t.player(crypto.randomUUID());
+    host.send({ type: "ask", kind: "invite", to: { id: guest.id } });
+    const ask = required(guest.events.findLast((e) => e.type === "ask"));
+    const revisions = [host, guest].map((p) => p.open().revision);
+    for (const [i, p] of [host, guest].entries())
+      p.send({ type: "walk", revision: revisions[i], id: "step", direction: 0, steps: 5 });
+    guest.send({ type: "answer", id: ask.id, accept: true });
+    expect(host.open().seats).toHaveLength(2);
+    for (const [i, p] of [host, guest].entries()) {
+      expect(t.rooms.receipt(p.id, "step")?.revision).toBe(revisions[i]);
+      expect(p.events.filter((e) => e.type === "receipt" && e.id === "step")).toHaveLength(1);
+    }
+  });
+
+  for (const failure of ["FAIL", "ROLLBACK"])
+    test(`a field ${failure} rolls back only its room and cannot stop the next tick`, () => {
+      using t = setup();
+      const a = t.player("a"),
+        b = t.player("b"),
+        c = t.player("c");
+      const start = [a.trip().tick, b.trip().tick, c.trip().tick];
+      for (const p of [a, b, c])
+        p.send({ type: "walk", revision: p.open().revision, id: "step", steps: 5, direction: 0 });
+      expect(t.timers.size).toBe(1);
+      t.db.exec(`CREATE TRIGGER broken AFTER UPDATE ON rooms
+      WHEN NEW.revision = (SELECT room FROM room_seats WHERE hero='b')
+      BEGIN SELECT RAISE(${failure},'broken'); END`);
+      const errors = spyOn(console, "error").mockImplementation(() => {});
+      try {
+        t.advance();
+        expect(errors).toHaveBeenCalled();
+      } finally {
+        errors.mockRestore();
+      }
+      t.advance();
+      for (const p of [a, b, c]) {
+        expect(!!t.rooms.receipt(p.id, "step")).toBe(p !== b);
+        expect(p.events.filter((e) => e.type === "receipt" && e.id === "step").length).toBe(p === b ? 0 : 1);
+        expect(p.open().cursor).toBe(p === b ? 0 : 3);
+        expect(p.seat().walk?.left).toBe(p === b ? undefined : 3);
+      }
+      expect([a.trip().tick, b.trip().tick, c.trip().tick]).toEqual(
+        start.map((n, i) => n + (i === 1 ? 0 : 2)),
+      );
+    });
+
+  for (const count of [1, 3])
+    test(`restoring each tick matches independent field drivers with ${count} player(s)`, () => {
+      using t = setup();
+      const players = Array.from({ length: count }, (_, i) =>
+        t.player(String.fromCharCode(97 + i), count === 3 ? town : undefined),
+      );
+      const direct = players.map((p, i) => {
+        const s = p.seat(),
+          h = Hero.read(s.slot),
+          trip = p.trip(),
+          a = area(data, s.map);
+        const yaw = i * 6434;
+        p.send({ type: "walk", revision: p.open().revision, id: "first", steps: 6, direction: yaw });
+        return { h, trip, a, geom: ground(h, data, a, trip), p, yaw };
+      });
+      let moving = 0;
+      for (let i = 0; i < 24; i++) {
+        t.advance();
+        for (const { h, trip, a, geom, p, yaw } of direct) {
+          const ms = i % 3 === 2 ? 34 : 33;
+          advanceTime(h, data, trip, 2, ms, true, 0);
+          fieldStep(
+            h,
+            data,
+            a,
+            trip,
+            geom,
+            { yaw: i < 6 ? yaw : null },
+            { ms, trueMs: ms, ticks: 2, stamp: i * 17500 },
+            new Set(),
+          );
+          if (trip.leader.moving) moving++;
+          const s = p.seat();
+          expect(Bun.deepEquals(s.trip, trip)).toBeTrue();
+          expect(Buffer.compare(s.slot, h.seal())).toBe(0);
+        }
+      }
+      expect(moving).toBeGreaterThan(0);
+      for (const p of players) {
+        const seen = p.events.findLast((e) => e.type === "ghosts");
+        expect(seen?.players.length ?? 0).toBe(count - 1);
+        if (seen)
+          for (const other of seen.players) {
+            expect(Object.keys(other).sort()).toEqual(["hero", "map", "moving", "x", "y", "yaw", "z"]);
+            expect(other.hero).not.toBe(p.id);
+          }
+      }
+      for (const p of players) {
+        t.sessions.disconnect(p.peer);
+      }
+      expect(t.timers.size).toBe(0);
+    });
+  const town = importCard(readFileSync(join(dir, "1.sav"))).hero.map;
+  test("the last 29 visible frames and every receipt survive a kill during the next checkpoint", () => {
+    const root = mkdtempSync(join(tmpdir(), "room-walk-"));
+    try {
+      const file = join(root, "walk.sqlite");
+      const db = openDatabase(file);
+      try {
+        const accounts = new Accounts(db),
+          rooms = new Rooms(db, loaded);
+        for (const hero of ["a", "b", "c", "d"]) {
+          const h = importCard(original).hero;
+          h.map = town;
+          h.gold += hero.charCodeAt(0);
+          const card = new Uint8Array(original);
+          card.set(h.seal(), h.quick ? slotSize : 0);
+          db.query("INSERT INTO heroes(id, account,updated,save) VALUES(?,?,0,?)").run(
+            hero,
+            accounts.provision().id,
+            card,
+          );
+          rooms.open(hero);
+          if (hero !== "a") rooms.join("a", hero);
+        }
+      } finally {
+        db.close();
+      }
+      const result = Bun.spawnSync([process.execPath, join(import.meta.dir, "strides.ts"), file], {
+        timeout: 15000,
+      });
+      expect(result.signalCode).toBe("SIGKILL");
+      const cold = openDatabase(file);
+      try {
+        expect(cold.query("SELECT 1 FROM rooms WHERE trail IS NOT NULL").get()).toBeTruthy();
+        const rooms = new Rooms(cold, loaded);
+        const state = required(rooms.open("d"));
+        expect(state.cursor).toBe(4 * (59 + 6));
+        expect(fingerprint(state)).toBe(result.stdout.toString());
+        for (const { hero } of state.seats)
+          for (let i = 0; i < 6; i++) expect(rooms.receipt(hero, `move${i * 10}`)).toBeDefined();
+      } finally {
+        cold.close();
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 20000);
+  test("release cancels remaining strides and the menu stays paused through reconnect", () => {
+    using t = setup();
+    const p = t.player("a", town),
+      revision = p.open().revision;
+    const viewed: number[] = [];
+    const peer = {
+      ...p.peer,
+      present(room: ReturnType<typeof p.open>) {
+        expect(t.db.inTransaction).toBeFalse();
+        viewed.push(room.cursor);
+      },
+    };
+    t.sessions.disconnect(p.peer);
+    t.sessions.connect(peer);
+    const send = (request: object) =>
+      t.sessions.receive(
+        peer,
+        JSON.stringify({
+          ...request,
+          revision,
+          ...("type" in request &&
+            request.type !== "walk" && { choice: p.events.findLast((e) => e.type === "snapshot")?.choice }),
+        }),
+      );
+    send({ type: "walk", id: "move", steps: 10, direction: 1200 });
+    t.advance();
+    expect(p.seat().walk?.left).toBe(9);
+    send({ type: "field", id: "stop", action: { kind: "stop" } });
+    expect(p.seat().walk).toBeNull();
+    send({ type: "menu", id: "pause", action: { kind: "openMenu" } });
+    expect(p.seat().menu).toBeTrue();
+    t.sessions.disconnect(peer);
+    t.sessions.connect(peer);
+    expect(t.timers.size).toBe(0);
+    send({ type: "menu", id: "resume", action: { kind: "closeMenu" } });
+    expect(p.seat().menu).toBeUndefined();
+    t.advance();
+    expect(viewed).toEqual([0, 1, 2, 3, 4, 4, 5, 6]);
+  });
+  test("four players share time and one field without moving a guest's home", () => {
+    using t = setup();
+    const host = t.player("a"),
+      guests = ["b", "c", "d"].map((id) => t.player(id, town));
+    const homes = guests.map((g) => g.trip());
+    const before = guests.map((g) => Hero.read(g.seat().slot));
+    const wings = required(data.items.get(loan));
+    for (const g of guests) t.sessions.join(host.id, g.id);
+    const visit = host.open();
+    expect(visit.seats.length).toBe(4);
+    for (const [i, g] of guests.entries()) {
+      expect(g.trip().place.id).toBe(host.trip().place.id);
+      expect(itemCount(Hero.read(g.seat().slot), wings, true)).toBe(
+        itemCount(required(before[i]), wings, true) + 1,
+      );
+      g.send({ type: "walk", revision: visit.revision, id: "go", direction: 6434 * i, steps: 6 });
+    }
+    const start = host.trip();
+    t.sessions.disconnect(required(guests[2]).peer);
+    for (let i = 0; i < 30; i++) t.advance();
+    expect(host.trip().tick).toBe(start.tick + 30);
+    expect(host.trip().clock.index).toBe((start.clock.index + 30) % 100);
+    const after = host.open();
+    for (const [i, g] of guests.entries()) {
+      const seat = g.seat();
+      expect(seat.frames).toBe(0);
+      expect(seat.visiting).toBe(0);
+      expect(seat.trip?.tick).toBe(start.tick + 30);
+      expect(seat.trip?.place.time).toBe(host.trip().place.time);
+      expect(seat.trip?.monsters).toEqual([]);
+      expect(Bun.deepEquals(seat.home?.trip, homes[i])).toBeTrue();
+      expect(Bun.deepEquals(seat.trip?.leader, visit.seats[i + 1]?.trip?.leader)).toBeFalse();
+      expect(Hero.read(seat.slot).dayTimer).toBe(required(before[i]).dayTimer);
+    }
+    expect(Bun.deepEquals(after, host.open())).toBeTrue();
+    t.sessions.leave(host.id);
+    for (const [i, g] of guests.entries()) {
+      const h = Hero.read(g.seat().slot);
+      const old = required(before[i]);
+      expect(itemCount(h, wings, true)).toBe(itemCount(old, wings, true));
+      expect(h.playTime).toBe(old.playTime + 1);
+      expect(Bun.deepEquals(g.trip(), homes[i])).toBeTrue();
+    }
+  });
+
+  for (const guestMenu of [true, false])
+    test(`in a Visit only the ${guestMenu ? "guest" : "host"} opening a menu stops walking`, () => {
+      using t = setup();
+      const host = t.player("a", town),
+        guest = t.player("b", town);
+      t.sessions.join(host.id, guest.id);
+      const [reader, mover] = guestMenu ? ([guest, host] as const) : ([host, guest] as const);
+      const revision = host.open().revision;
+      reader.send({ type: "menu", id: "menu", revision, action: { kind: "openMenu" } });
+      const pose = reader.trip().leader,
+        other = mover.trip().leader;
+      mover.send({ type: "walk", id: "go", revision, direction: 6434, steps: 6 });
+      for (let i = 0; i < 6; i++) t.advance();
+      expect(reader.trip().leader).toEqual(pose);
+      expect(Bun.deepEquals(mover.trip().leader, other)).toBeFalse();
+      if (guestMenu) {
+        t.sessions.disconnect(reader.peer);
+        expect(t.sessions.leave(host.id)).toBeTrue();
+        expect(guest.seat().menu).toBeUndefined();
+        expect(guest.seat().home).toBeNull();
+      } else {
+        guest.send({ type: "leave", id: "exit", revision });
+        expect(host.seat().menu).toBeTrue();
+        expect(host.open().seats).toHaveLength(1);
+        expect(t.rooms.receipt(guest.id, "exit")?.revision).toBe(revision);
+        expect(guest.seat().home).toBeNull();
+      }
+    });
+  test("a guest uses the host map and takes discoveries and first completions home, leaving world changes behind", () => {
+    using t = setup();
+    const host = t.player("a"),
+      guest = t.player("b", town);
+    const home = Hero.read(guest.seat().slot);
+    const flag = Array.from({ length: 1176 }, (_, i) => 0xc77 + i).find((i) => !home.flags.has(i));
+    t.sessions.join(host.id, guest.id);
+    const h = Hero.read(guest.seat().slot);
+    expect(h.map).toBe(host.seat().map);
+    h.gold += 41;
+    h.story = { ...h.story, step: h.story.step + 1 };
+    h.setQuestStage(5, (home.questStage(5) + 1) % 4);
+    h.questState[0x84] = 17;
+    h.questRecords[0] = 1703;
+    h.flags.set(required(flag));
+    h.flags.set(3, !home.flags.has(3));
+    h.dayTimer += 17;
+    h.roomMasks = { broken: 5, doors: 2 };
+    h.spots[0] = 234;
+    t.db.query("UPDATE room_seats SET slot=? WHERE hero=?").run(h.seal(), guest.id);
+    expect(t.sessions.leave(guest.id)).toBeTrue();
+    const back = Hero.read(guest.seat().slot);
+    expect(back.story).toEqual(home.story);
+    expect(back.questStage(5)).toBe(home.questStage(5));
+    expect(back.map).toBe(home.map);
+    expect(back.flags.has(3)).toBe(home.flags.has(3));
+    expect(back.dayTimer).toBe(home.dayTimer);
+    expect(back.roomMasks).toEqual(home.roomMasks);
+    expect(back.spots[0]).toBe(home.spots[0]);
+    expect(back.flags.has(required(flag))).toBeTrue();
+    expect(back.questState[0x84]).toBe(17);
+    expect(back.questRecords[0]).toBe(1703);
+    expect(back.gold).toBe(home.gold + 41);
+  });
+  test("an exit waits for the party, but a guest can always go home", () => {
+    using t = setup();
+    const host = t.player("a"),
+      guest = t.player("b", town),
+      other = t.player("c");
+    t.sessions.join(host.id, guest.id);
+    const initial = host.trip();
+    const dest = area(data, town);
+    const { point, yaw } = dest.layout.start;
+    host.edit((trip) => {
+      trip.pending = {
+        kind: "travel",
+        arrival: { map: town, entry: 0, option: 0, point, yaw, companions: [point] },
+      };
+    });
+    guest.edit((trip) => {
+      trip.pending = { kind: "door", targets: [1] };
+    });
+    expect(() => t.rooms.join(host.id, other.id)).toThrow("Finish any");
+    t.advance();
+    expect(host.trip().place.id).toBe(initial.place.id);
+    expect(guest.trip().place.id).toBe(initial.place.id);
+    expect(t.sessions.leave(guest.id)).toBeTrue();
+    expect(guest.seat().home).toBeNull();
+    t.sessions.decide(host.open().revision, []);
+    expect(host.trip().place.id).toBe(town);
+    expect(guest.open().seats.length).toBe(1);
+    expect(guest.seat().departing).toBeUndefined();
+  });
+
+  // Every noncombat wait is either a seat overlay, a scene, or a field task.
+  // Stage just the discriminants inspected by scheduling and departure. The
+  // chapter, counter and grotto tests exercise the complete held records.
+  for (const [label, overlay, scene, pending] of [
+    ["menu", { menu: true }],
+    ["reward map", { pendingMap: Array(28).fill(0) }],
+    ["service", {}, { type: "service", name: "bank", args: [] }],
+    ["service timer", { serviceWait: { kind: "sleep" } }, { type: "service", name: "inn", args: [] }],
+    ["mix", { serviceWait: { mix: { phase: "confirm" } } }, { type: "service", name: "alchemy", args: [] }],
+    ["dialogue", {}, { type: "dialogue", npc: 0, key: 0, cursor: { prompt: "yesNo", start: 0, end: 1 } }],
+    ["item", {}, { type: "item" }],
+    ["chapter", { showing: { shared: true, state: { message: 1 } } }, { type: "event", id: 1 }],
+    ["queued battle", {}, { type: "battle", script: 1 }],
+    ["map change", {}, { type: "travel", map: 1, entry: 0, mode: 0 }],
+    ["door", {}, undefined, { kind: "door", targets: [1] }],
+    ["opening", {}, undefined, { kind: "opening", index: 0, ticks: 0, delay: 1, lockedMs: 0 }],
+    ["book", {}, undefined, { kind: "reading", frames: 1 }],
+    ["transport", {}, undefined, { kind: "cabin" }],
+  ] as const)
+    test(`every seat can disconnect and every guest can leave during ${label}`, () => {
+      for (const exit of ["a", "b", "c", "d", "leave-b", "leave-c", "leave-d"]) {
+        using t = setup();
+        const host = t.player("a"),
+          guests = ["b", "c", "d"].map((id) => t.player(id));
+        for (const p of guests) t.sessions.join(host.id, p.id);
+        const leaving = exit.startsWith("leave-");
+        const waiter = leaving ? host : required([host, ...guests].find((p) => p.id === exit));
+        const { slot, hero, ...seat } = waiter.seat();
+        const trip = required(seat.trip ?? undefined);
+        Object.assign(seat, overlay);
+        if (scene) Object.assign(trip, { scene });
+        if (pending) Object.assign(trip, { pending });
+        t.db.query("UPDATE room_seats SET place=? WHERE hero=?").run(JSON.stringify(seat), hero);
+        if (!leaving) t.sessions.disconnect(waiter.peer);
+        const go = leaving
+          ? required(guests.find((p) => exit === `leave-${p.id}`))
+          : waiter === host
+            ? required(guests[0])
+            : waiter;
+        const present = waiter === host ? go : host;
+        const turn = present.events.findLast((e) => e.type === "roster")?.continueTurn;
+        if (!leaving && turn) present.send({ type: "continue", turn });
+        else present.send({ type: "leave", revision: present.open().revision, id: "exit" });
+        expect(go.open().seats).toHaveLength(1);
+        expect(go.seat().home).toBeNull();
+        if (host.open().seats.length > 1) {
+          expect(host.open().seats).toHaveLength(3);
+          for (const p of guests) if (p !== go) expect(t.sessions.leave(p.id)).toBeTrue();
+        }
+        expect(host.open().seats).toHaveLength(1);
+      }
+    });
+
+  function touch(t: ReturnType<typeof setup>, count: 1 | 2 | 4 | "gap" = 2) {
+    const host = t.player("a"),
+      guest = t.player("b", town);
+    const players = [host];
+    if (count !== 1) players.push(guest);
+    if (count === "gap") {
+      const other = t.player("other", town);
+      t.sessions.join(host.id, other.id);
+      t.sessions.join(host.id, guest.id);
+      t.sessions.leave(other.id);
+    } else if (count !== 1) t.sessions.join(host.id, guest.id);
+    if (count === 4)
+      for (const id of ["c", "d"]) {
+        const other = t.player(id, town);
+        players.push(other);
+        t.sessions.join(host.id, other.id);
+      }
+    const s = host.seat(),
+      h = Hero.read(s.slot);
+    const group = required(
+      encounterGroups(data.encounters, s.map, h.story).find((g) =>
+        g.monsters.some((m) => !m.extra && data.species.has(m.id)),
+      ),
+    );
+    const row = required(group.monsters.find((m) => !m.extra && data.species.has(m.id)));
+    guest.edit((trip) => {
+      trip.leader.z += 10 * 4096;
+    });
+    const p = count === 1 ? host.trip().leader : guest.trip().leader;
+    host.edit((trip) => {
+      trip.random.seed = 173;
+      trip.field = { hi: 73, lo: 19 };
+      const m = appear({
+        point: { x: p.x + 1, y: p.y, z: p.z },
+        yaw: 0,
+        node: trip.node,
+        group: group.id,
+        monster: row.id,
+        scale: row.scale,
+      });
+      trip.monsters = [{ ...m, slot: 2, state: 1, wall: null }];
+    });
+    t.advance();
+    return { host, guest, players };
+  }
+
+  test("only the guest touches the host's roaming slot before either moves", () => {
+    using t = setup();
+    const { host, guest } = touch(t);
+    expect(host.seat().contactBy).toBe(guest.id);
+    expect(host.trip().pending).toMatchObject({ kind: "battle", slot: 2 });
+    expect(guest.trip().monsters).toEqual([]);
+    expect(t.sessions.leave(guest.id)).toBeFalse();
+    expect(host.open().seats).toHaveLength(2);
+  });
+  type Player = ReturnType<typeof touch>["host"];
+  function prompt(p: Player) {
+    const m = required(p.events.findLast((e) => e.type === "snapshot"));
+    const fight = required(m.fight);
+    return { revision: m.revision, prompt: fight.prompt, fight };
+  }
+  function submit(p: Player, kind: "attack" | "defend" | "flee" | "recap", id: string) {
+    const { fight, revision, prompt: key } = prompt(p);
+    const base = { revision, prompt: key, id };
+    if (kind === "recap" || kind === "flee") return p.send({ ...base, type: kind });
+    p.send({
+      ...base,
+      type: "submitTurn",
+      commands: fight.members.map((member) =>
+        kind === "attack" ? { member, kind, target: required(fight.enemies[0]) } : { kind, member },
+      ),
+    });
+  }
+  test("a dead enemy target leaves the guest answer open for a valid command", () => {
+    using t = setup();
+    const { host, guest } = touch(t);
+    const { fight, revision } = prompt(guest);
+    const f = required(host.open().fight),
+      b = f.battle;
+    const target = required(fight.enemies[0]);
+    const defeated = required(b.round.actors[b.party.members.length + target - 192]);
+    defeated.hp = 0;
+    t.db.query("UPDATE rooms SET fight=? WHERE revision=?").run(JSON.stringify(f), revision);
+    submit(guest, "attack", "late");
+    expect(t.rooms.receipt(guest.id, "late")?.reason).toBe("choice");
+    expect(host.open().fight?.answers).toHaveLength(0);
+    expect(host.open().fight?.battle.choices).toHaveLength(0);
+    submit(guest, "defend", "retry");
+    expect(required(t.rooms.receipt(guest.id, "retry")).reason).toBeUndefined();
+    expect(host.open().fight?.answers).toHaveLength(1);
+  });
+  test("a guest selects equipped gear on the manual item page and cannot substitute another item", () => {
+    using t = setup();
+    const { host, guest } = touch(t);
+    const { fight, revision } = prompt(guest);
+    const b = required(guest.open().fight).battle;
+    const member = required(fight.members[0]),
+      actor = required(b.party.members.find((m) => m.id === member));
+    const page = panelItems(actor, b.party.itemOrder),
+      gear = Math.ceil(actor.held.filter((id) => id > 0).length / 4) * 4;
+    const slot = page.findIndex((id, i) => i >= gear && id > 0 && !!lib.itemRow(id)?.readUInt16LE(22));
+    expect(slot).toBeGreaterThanOrEqual(gear);
+    const item = required(page[slot]);
+    function choose(id: string, value: number) {
+      guest.send({
+        type: "submitTurn",
+        id,
+        revision,
+        prompt: fight.prompt,
+        commands: [{ member, kind: "item", slot, id: value, target: member }],
+      });
+      return required(t.rooms.receipt(guest.id, id));
+    }
+    expect(choose("wrong", item + 1).reason).toBe("choice");
+    expect(host.open().fight?.answers).toHaveLength(0);
+    expect(choose("use", item).reason).toBeUndefined();
+    expect(host.open().fight?.battle.choices).toEqual([{ kind: "item", slot, target: member, member }]);
+  });
+  function charge(t: ReturnType<typeof setup>, host: Player, players: Player[]) {
+    const room = host.open(),
+      fight = required(room.fight);
+    const { revision } = room;
+    for (const [i, m] of fight.battle.party.members.entries()) {
+      const h = Hero.read(required(room.seats[i]).slot);
+      h.party(0).vocation = i + 1;
+      const { job, joint, coup } = required(lib.party([h]).members[0]);
+      Object.assign(m, { job, joint, coup });
+      required(fight.battle.round.actors[i]).actionFlags |= 1 << 27;
+    }
+    t.db.query("UPDATE rooms SET fight=? WHERE revision=?").run(JSON.stringify(fight), revision);
+    for (const [member, p] of players.entries()) {
+      p.send({
+        type: "submitTurn",
+        id: "charge",
+        revision,
+        prompt: fight.prompt,
+        commands: [{ member, kind: "coup", target: 192 }],
+      });
+      expect(t.rooms.receipt(p.id, "charge")?.reason).toBeUndefined();
+    }
+    return { fight, revision };
+  }
+
+  // Combat waits are per owner. Exercise a drop of every seat and a
+  // requested departure by each guest, including an idle host companion.
+  for (const phase of ["command", "scripted", "companion", "joint", "recap", "rewards"] as const)
+    test(`all absent or departing seats can be continued at ${phase}`, () => {
+      const card = new Uint8Array(original);
+      if (phase === "companion") {
+        const h = importCard(card).hero;
+        h.replaceRoster(
+          [],
+          [0, 2].map((id) => ({ id, member: h.party(0), held: h.held(0) })),
+        );
+        card.set(h.seal(), h.quick ? slotSize : 0);
+      }
+      const size = phase === "companion" ? 2 : 4;
+      for (let scenario = 0; scenario < 2 * size - 1; scenario++) {
+        using t = harness(loaded, card);
+        const { host, players } = touch(t, size);
+        const missing = required(players[scenario < size ? scenario : scenario - size + 1]);
+        const present = required(players.find((p) => p !== missing));
+        const room = host.open(),
+          f = required(room.fight),
+          revision = room.revision;
+        if (phase === "scripted") {
+          f.battle.encounter.script = 1;
+          t.db.query("UPDATE rooms SET fight=? WHERE revision=?").run(JSON.stringify(f), revision);
+        }
+        if (phase === "joint") charge(t, host, players);
+        if (phase === "recap") for (const p of players) submit(p, "defend", "ready");
+        if (phase === "rewards") {
+          f.battle.result = { turns: 1, outcome: "victory", script: null, lead: f.battle.encounter.lead };
+          f.phase = "recap";
+          t.db.query("UPDATE rooms SET fight=? WHERE revision=?").run(JSON.stringify(f), revision);
+          for (const p of players) submit(p, "recap", "ready");
+        }
+        const held = required(host.open().fight);
+        expect(held.phase).toBe(phase === "scripted" || phase === "companion" ? "command" : phase);
+        if (scenario < size) t.sessions.disconnect(missing.peer);
+        else missing.send({ type: "leave", id: "exit", revision });
+        for (const p of players) {
+          if (p === missing) continue;
+          const base = { revision, prompt: held.prompt, id: "respond" };
+          if (phase === "joint") p.send({ ...base, type: "submitTurn", commands: [], coOp: { id: 0 } });
+          else if (phase === "rewards") p.send({ ...base, type: "reward", action: { kind: "defer" } });
+          else submit(p, phase === "recap" ? "recap" : "defend", "respond");
+          expect(required(t.rooms.receipt(p.id, "respond")).reason).toBeUndefined();
+        }
+        const turn = required(present.events.findLast((e) => e.type === "roster")).continueTurn;
+        expect(turn).toBeTruthy();
+        present.send({ type: "continue", turn });
+        expect(present.open().fight?.phase).not.toBe(held.phase);
+        if (phase === "rewards" && scenario >= size) expect(missing.open().seats).toHaveLength(1);
+      }
+    });
+
+  // Input rows and winner indices from the four-console runs. 0 is
+  // the first option here. The final row keeps the four individual moves.
+  for (const [ballots, winner] of [
+    [[0, 0, 1], 0],
+    [[0, 0, 0, 1], 0],
+    [[0, 0, 1, 1], null],
+    [[0, 1, 1, 2], 1],
+    [[1, 2, 0, 2], 2],
+    [[4, 4, 4, 4], null],
+  ] as const)
+    test(`four charged Heroes vote after the intro: ${ballots.join("")}`, () => {
+      using t = setup();
+      const { host, players } = touch(t, 4);
+      const { fight, revision } = charge(t, host, players);
+      const ballot = prompt(host).fight;
+      expect(ballot.phase).toBe("joint");
+      expect(ballot.prompt).not.toBe(fight.prompt);
+      const options = required(ballot.options);
+      expect(options).toHaveLength(5);
+      expect(options.at(-1)).toBe(0);
+      const before = required(host.open().fight).battle;
+      const direct = resolve(lib, winner === null ? before : joint(before, 0, required(options[winner]), 0));
+      const vote = (p: Player, id: number, key = "vote") =>
+        p.send({ type: "submitTurn", id: key, revision, prompt: ballot.prompt, commands: [], coOp: { id } });
+      vote(host, 4095, "bad");
+      expect(t.rooms.receipt(host.id, "bad")?.reason).toBe("choice");
+      for (const [i, p] of players.entries()) {
+        if (i === ballots.length) {
+          t.sessions.disconnect(p.peer);
+          host.send({ type: "online" });
+          const turn = required(host.events.findLast((e) => e.type === "roster")).continueTurn;
+          expect(turn).toBeTruthy();
+          host.send({ type: "continue", turn });
+          expect(host.open().fight?.phase).toBe("recap");
+          break;
+        }
+        vote(p, required(options[required(ballots[i])]));
+        t.sessions.disconnect(p.peer);
+        t.sessions.connect(p.peer);
+        vote(p, 0);
+        expect(t.rooms.receipt(p.id, "vote")?.reason).toBeUndefined();
+        expect(prompt(p).fight.phase).toBe(i === 3 ? "recap" : "joint");
+      }
+      const actual = required(host.open().fight).battle;
+      expect(Bun.deepEquals(actual.events, direct.events)).toBeTrue();
+      expect(Bun.deepEquals(actual.round, direct.round)).toBeTrue();
+    });
+  test("Each player commands only their own Hero. A split vote consumes one turn", () => {
+    using t = setup();
+    const { host, guest } = touch(t);
+    const { fight, revision, prompt: key } = prompt(host);
+    expect(fight.phase).toBe("command");
+    expect(fight.members).toEqual([0]);
+    expect(prompt(guest).fight.members).toEqual([1]);
+    const old = host.open();
+    guest.send({
+      type: "submitTurn",
+      id: "wrong",
+      prompt: key,
+      revision,
+      commands: [{ member: 0, kind: "defend" }],
+    });
+    expect(t.rooms.receipt(guest.id, "wrong")?.reason).toBe("choice");
+    expect(Bun.deepEquals(old.fight, host.open().fight)).toBeTrue();
+    guest.send({ type: "walk", revision, id: "step", direction: 0, steps: 1 });
+    expect(t.rooms.receipt(guest.id, "step")?.reason).toBe("choice");
+    submit(guest, "flee", "leave");
+    t.sessions.disconnect(guest.peer);
+    submit(host, "defend", "stay");
+    expect(prompt(host).fight.split).toBeTrue();
+    expect(prompt(host).fight.round).toBe(fight.round + 1);
+    host.send({ type: "flee", revision, prompt: key, id: "late" });
+    expect(t.rooms.receipt(host.id, "late")?.reason).toBe("choice");
+    submit(host, "recap", "again");
+    const offer = () => required(host.events.findLast((e) => e.type === "roster")).continueTurn;
+    const stale = offer();
+    expect(stale).toBeTruthy();
+    t.sessions.connect(guest.peer);
+    guest.send({ type: "online" });
+    expect(offer()).toBeNull();
+    host.send({ type: "continue", turn: stale });
+    expect(prompt(host).fight.phase).toBe("recap");
+    t.sessions.disconnect(guest.peer);
+    expect(offer()).not.toBe(stale);
+    host.send({ type: "continue", turn: offer() });
+    expect(prompt(host).fight.phase).toBe("command");
+    expect(prompt(host).fight.round).toBe(fight.round + 1);
+    submit(host, "defend", "done");
+    expect(offer()).toBeTruthy();
+    host.send({ type: "continue", turn: offer() });
+    expect(host.open().fight?.phase).toBe("recap");
+    expect(host.open().fight?.battle.owner).toBe(0);
+  });
+
+  test("a vacant party slot survives a fight and two escape votes roll once", () => {
+    using t = setup();
+    const { host, guest } = touch(t, "gap");
+    const f = required(host.open().fight);
+    expect(prompt(guest).fight.members).toEqual([2]);
+    submit(host, "flee", "first");
+    expect(host.open().fight?.battle.fleeResult).toBeNull();
+    submit(guest, "flee", "last");
+    const result = required(guest.open().fight);
+    expect(result.phase).toBe("recap");
+    expect(result.battle.guestFleeAttempts).toEqual([0, 1]);
+    expect(result.battle.round.turns).toBe(
+      f.battle.round.turns + Number(result.battle.result?.outcome !== "escaped"),
+    );
+    expect(t.sessions.leave(guest.id)).toBeFalse();
+    expect(result.battle.result?.outcome).toBe("escaped");
+    submit(host, "recap", "done");
+    submit(guest, "recap", "done");
+    expect(guest.open().seats).toHaveLength(1);
+    expect(host.trip().pending).toBeNull();
+    expect(guest.trip().place.id).toBe(town);
+  });
+
+  for (const count of [1, 4] as const)
+    test(`reloading every command and recap matches uninterrupted combat for ${count} player(s)`, () => {
+      using t = setup();
+      const { host, players } = touch(t, count);
+      let live = host.open();
+      const { revision } = live;
+      let decisions = 0;
+      for (let i = 0; i < 80 && live.fight; i++) {
+        const current = live.fight;
+        for (const player of players) {
+          if (!live.fight || live.fight.prompt !== current.prompt) break;
+          const { fight } = prompt(player);
+          if (!fight.waiting) continue;
+          const basic = { id: `answer${++decisions}`, revision, prompt: fight.prompt };
+          const request: FightRequest =
+            fight.phase === "rewards"
+              ? { ...basic, type: "reward", action: { kind: "defer" } }
+              : fight.phase === "recap"
+                ? { ...basic, type: "recap" }
+                : {
+                    ...basic,
+                    type: "submitTurn",
+                    commands: fight.members.map((member) => ({
+                      kind: "attack",
+                      target: required(fight.enemies[0]),
+                      member,
+                    })),
+                  };
+          const direct = step(
+            live,
+            [{ kind: "fight", hero: player.id, request }],
+            133,
+            loaded.field,
+            false,
+            live.cursor,
+          );
+          live = { ...direct.room, revision, cursor: live.cursor + 1 };
+          player.send(request);
+          expect(Bun.deepEquals(live, host.open())).toBeTrue();
+        }
+      }
+      expect(decisions).toBeGreaterThanOrEqual(count * 2);
+      expect(live.fight).toBeUndefined();
+      expect(live.seats).toHaveLength(count);
+    });
+  for (const seed of [17, 81, 537, 9742])
+    test(`four players retry a fight and field inputs across drops and interrupted commits, seed ${seed}`, () => {
+      using t = harness(loaded, original, true);
+      const random = draws(seed);
+      const { players, host } = touch(t, 4);
+      const { revision, seats } = host.open();
+      const wings = required(data.items.get(loan));
+      const loans = seats.map((s) => itemCount(Hero.read(s.slot), wings, true));
+      let sequence = 0,
+        drops = 0;
+      function retry(p: Player, request: object) {
+        const id = String(++sequence);
+        const packet = { id, revision, ...request };
+        if (random(3) === 0) {
+          t.sessions.disconnect(p.peer);
+          p.send(packet);
+          expect(t.rooms.receipt(p.id, id)).toBeUndefined();
+          t.sessions.connect(p.peer);
+          drops++;
+        }
+        p.send(packet);
+        t.sessions.flush(revision);
+        const receipt = required(t.rooms.receipt(p.id, id));
+        expect(receipt.reason).toBeUndefined();
+        const saved = host.open();
+        if (random(2)) {
+          t.sessions.disconnect(p.peer);
+          t.sessions.connect(p.peer);
+          drops++;
+        }
+        p.send(packet);
+        t.sessions.flush(revision);
+        expect(t.rooms.receipt(p.id, id)).toEqual(receipt);
+        expect(Bun.deepEquals(host.open(), saved)).toBeTrue();
+      }
+      let victory = false;
+      for (let i = 0; i < 250; i++) {
+        const current = host.open().fight;
+        if (!current) break;
+        const waiting = players.filter((p) => prompt(p).fight.waiting);
+        const p = required(waiting[random(waiting.length)]);
+        const { fight } = prompt(p);
+        if (current.battle.result && current.phase === "rewards" && waiting.length === 1) {
+          expect(current.battle.result.outcome).toBe("victory");
+          let battle = current.battle;
+          while (wait(battle).kind === "action") battle = advance(battle);
+          const expected = settle(
+            lib,
+            battle,
+            seats.map((s) => Hero.read(s.slot)),
+            required(loaded.field.combat ?? undefined).quests,
+          );
+          retry(p, { type: "reward", action: { kind: "defer" }, prompt: fight.prompt });
+          for (const [j, s] of host.open().seats.entries())
+            expect(Buffer.compare(s.slot, required(expected.participants[j]).hero.seal())).toBe(0);
+          victory = true;
+        } else
+          retry(
+            p,
+            fight.phase === "rewards"
+              ? { type: "reward", action: { kind: "defer" }, prompt: fight.prompt }
+              : fight.phase === "recap"
+                ? { type: "recap", prompt: fight.prompt }
+                : {
+                    type: "submitTurn",
+                    prompt: fight.prompt,
+                    commands: fight.members.map((member) =>
+                      random(4)
+                        ? { member, kind: "attack", target: required(fight.enemies[0]) }
+                        : { member, kind: "defend" },
+                    ),
+                  },
+          );
+      }
+      expect(victory).toBeTrue();
+      expect(host.open().fight).toBeUndefined();
+      for (let i = 0; i < 34; i++) {
+        const p = required(players[random(4)]);
+        if (p.seat().menu) retry(p, { type: "menu", action: { kind: "closeMenu" } });
+        else if (random(4) === 0) retry(p, { type: "menu", action: { kind: "openMenu" } });
+        else retry(p, { type: "walk", direction: random(25736), steps: random(9) + 1 });
+        t.advance();
+      }
+      for (const p of players) if (p.seat().menu) retry(p, { type: "menu", action: { kind: "closeMenu" } });
+      expect(drops).toBeGreaterThan(0);
+      expect(t.sessions.leave(host.id)).toBeTrue();
+      for (const [j, p] of players.entries()) {
+        expect(p.open().seats).toHaveLength(1);
+        expect(itemCount(Hero.read(p.seat().slot), wings, true)).toBe(required(loans[j]) - Number(j !== 0));
+        if (j) expect(Bun.deepEquals(p.trip(), seats[j]?.home?.trip)).toBeTrue();
+      }
+    }, 60000);
+  test("level awards survive reconnect, an invalid build, passing and deferring", () => {
+    using t = harness(loaded, original, true);
+    const { host, guest, players } = touch(t);
+    const combat = required(loaded.field.combat ?? undefined);
+    let seq = 0;
+    for (let i = 0; i < 80 && !host.open().fight?.battle.result; i++) {
+      const before = required(host.open().fight);
+      for (const p of players) {
+        const { fight } = prompt(p);
+        if (fight.waiting && fight.prompt === before.prompt)
+          submit(p, fight.phase === "recap" ? "recap" : "attack", String(++seq));
+      }
+    }
+    const before = host.open(),
+      f = required(before.fight);
+    expect(f.battle.result?.outcome).toBe("victory");
+    f.battle.round.experience = 10000000;
+    t.db.query("UPDATE rooms SET fight=? WHERE revision=?").run(JSON.stringify(f), before.revision);
+    for (const p of players) submit(p, "recap", "see");
+    const page = host.open(),
+      key = required(page.fight).prompt;
+    const preview = () => previewRewards(host.open(), combat).result.participants;
+    const show = preview();
+    const hero = required(show[0]).hero,
+      m = hero.party(0);
+    const tree = required(lib.vocations[m.vocation]?.find((t) => t > 0 && required(m.skillPoints[t]) < 100));
+    expect(prompt(host).fight.skillMember).toBe(0);
+    expect(prompt(guest).fight.skillMember).toBe(0);
+    function reward(p: Player, id: string, action: object) {
+      p.send({ type: "reward", id, revision: page.revision, prompt: key, action });
+      return required(t.rooms.receipt(p.id, id)).reason;
+    }
+    const build = { kind: "allocate", member: 0, choices: [{ tree, points: 1 }] };
+    expect(reward(host, "wrong", { ...build, member: 1 })).toBe("choice");
+    expect(reward(host, "over", { ...build, choices: [{ tree: 0, points: 1 }] })).toBe("choice");
+    expect(Bun.deepEquals(host.open().fight, page.fight)).toBeTrue();
+    expect(reward(host, "apply", build)).toBeUndefined();
+    t.sessions.disconnect(host.peer);
+    t.sessions.connect(host.peer);
+    expect(prompt(host).fight.skillMember).toBeUndefined();
+    expect(reward(host, "apply", build)).toBeUndefined();
+    expect(reward(host, "again", build)).toBe("choice");
+    expect(reward(guest, "pass", { kind: "pass", member: 0 })).toBeUndefined();
+    const after = preview();
+    expect(after[0]?.hero.party(0).remainingSkillPoints).toBe(m.remainingSkillPoints - 1);
+    expect(after[1]?.hero.party(0).remainingSkillPoints).toBe(show[1]?.hero.party(0).remainingSkillPoints);
+    expect(reward(host, "end", { kind: "defer" })).toBeUndefined();
+    for (const [i, s] of before.seats.entries())
+      expect(Buffer.compare(s.slot, required(host.open().seats[i]).slot)).toBe(0);
+    t.sessions.disconnect(guest.peer);
+    host.send({ type: "online" });
+    const turn = required(host.events.findLast((e) => e.type === "roster")).continueTurn;
+    expect(turn).toBeTruthy();
+    host.send({ type: "continue", turn });
+    expect(host.open().fight).toBeUndefined();
+    for (const [i, s] of host.open().seats.entries())
+      expect(Buffer.compare(s.slot, required(after[i]).hero.seal())).toBe(0);
+  });
+  test("Victory publishes every Hero together, replays a lost receipt and releases the field once", () => {
+    using t = setup();
+    const { host, guest } = touch(t);
+    const { revision } = host.open();
+    const players = [host, guest];
+    let answers = 0;
+    for (let i = 0; i < 80; i++) {
+      const saved = required(host.open().fight);
+      expect(Bun.deepEquals(saved, guest.open().fight)).toBeTrue();
+      if (saved.battle.result) break;
+      for (const player of players) {
+        const { fight } = prompt(player);
+        if (fight.prompt !== saved.prompt || !fight.waiting) continue;
+        const id = `turn${++answers}`;
+        submit(player, fight.phase === "recap" ? "recap" : "attack", id);
+        expect(t.rooms.receipt(player.id, id)?.reason).toBeUndefined();
+      }
+    }
+    const before = host.open(),
+      f = required(before.fight);
+    expect(f.battle.result?.outcome).toBe("victory");
+    expect(f.phase).toBe("recap");
+    expect(answers).toBeGreaterThanOrEqual(2);
+    let b = f.battle;
+    while (wait(b).kind === "action") b = advance(b);
+    const expected = settle(
+      lib,
+      b,
+      before.seats.map((s) => Hero.read(s.slot)),
+      required(loaded.field.combat ?? undefined).quests,
+    );
+    submit(host, "recap", "done");
+    submit(guest, "recap", "done");
+    const rewards = required(host.open().fight);
+    expect(rewards.phase).toBe("rewards");
+    host.send({ type: "reward", action: { kind: "defer" }, revision, id: "defer", prompt: rewards.prompt });
+    const prior = guest.open();
+    const last = {
+      hero: guest.id,
+      request: { type: "reward", action: { kind: "defer" }, id: "last", prompt: rewards.prompt, revision },
+    } as const;
+    t.db.exec(
+      "CREATE TRIGGER broken BEFORE UPDATE OF slot ON room_seats WHEN OLD.hero='b' BEGIN SELECT RAISE(ABORT,'broken'); END",
+    );
+    expect(() => t.rooms.commit(revision, [last], 300)).toThrow("broken");
+    expect(t.rooms.receipt(guest.id, "last")).toBeUndefined();
+    expect(Bun.deepEquals(prior, host.open())).toBeTrue();
+    t.db.exec("DROP TRIGGER broken");
+    t.sessions.disconnect(guest.peer);
+    const turn = required(host.events.findLast((e) => e.type === "roster")).continueTurn;
+    expect(turn).toBeTruthy();
+    t.sessions.connect(guest.peer);
+    host.send({ type: "continue", turn });
+    expect(host.open().fight?.phase).toBe("rewards");
+    guest.send(last.request);
+    const after = host.open();
+    expect(after.fight).toBeUndefined();
+    expect(host.trip().pending).toBeNull();
+    expect(host.trip().monsters).toEqual([]);
+    expect(host.trip().cooldown).toBe(124);
+    for (const [i, s] of after.seats.entries()) {
+      expect(Buffer.compare(s.slot, required(expected.participants[i]).hero.seal())).toBe(0);
+      expect(Buffer.compare(s.slot, required(before.seats[i]).slot)).not.toBe(0);
+    }
+    guest.send(last.request);
+    expect(Bun.deepEquals(after, guest.open())).toBeTrue();
+    expect(guest.events.filter((e) => e.type === "receipt" && e.id === "last")).toHaveLength(2);
+    t.advance();
+    expect(host.trip().cooldown).toBe(122);
+  });
+  test("loopback battle resumes from committed commands and offers only absent turns", async () => {
+    using t = setup();
+    const { host, guest } = touch(t);
+    const { revision, prompt: key } = prompt(guest);
+    submit(guest, "defend", "guest");
+    t.sessions.stop();
+    const server = start(new Rooms(t.db, loaded));
+    const socket = await signIn(server.url.origin, host);
+    const timeout = setTimeout(() => socket.close(), 3000);
+    try {
+      const reader = new ReadableStream<RoomMessage>({
+        start(controller) {
+          socket.onmessage = ({ data }) => controller.enqueue(JSON.parse(data));
+          socket.onclose = () => controller.close();
+        },
+      }).getReader();
+      async function next() {
+        const { value } = await reader.read();
+        return required(value);
+      }
+      const first = await next();
+      if (first.type !== "snapshot" || !first.fight) throw Error("Missing fight");
+      expect(first.fight.members).toEqual([0]);
+      expect(first.fight.prompt).toBe(key);
+      socket.send(JSON.stringify({ type: "online" }));
+      expect(await next()).toMatchObject({ type: "roster", continueTurn: null });
+      const request = {
+        type: "submitTurn",
+        commands: [{ member: 0, kind: "defend" }],
+        revision,
+        prompt: key,
+        id: "host",
+      };
+      socket.send(JSON.stringify(request));
+      expect(await next()).toMatchObject({ type: "snapshot", fight: { phase: "recap" } });
+      expect(await next()).toMatchObject({ type: "receipt", id: "host" });
+      socket.send(JSON.stringify(request));
+      expect(await next()).toMatchObject({ type: "receipt", id: "host" });
+      expect(host.open().fight?.battle.round.turns).toBe(1);
+      const recap = required(host.open().fight);
+      socket.send(JSON.stringify({ type: "recap", revision, prompt: recap.prompt, id: "ack" }));
+      expect(await next()).toMatchObject({ type: "snapshot", fight: { waiting: false } });
+      expect(await next()).toMatchObject({ type: "receipt", id: "ack" });
+      const offer = await next();
+      if (offer.type !== "roster" || !offer.continueTurn) throw Error("Missing continuation");
+      socket.send(JSON.stringify({ type: "continue", turn: offer.continueTurn }));
+      expect(await next()).toMatchObject({ type: "snapshot", fight: { phase: "command" } });
+    } finally {
+      clearTimeout(timeout);
+      socket.close();
+      await server.stop();
+    }
+  });
+}

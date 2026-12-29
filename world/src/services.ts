@@ -1,8 +1,11 @@
+import type { Rom } from "@dqix/rom/rom";
+import { strings } from "@dqix/rom/strings";
 import { day, period, type readDay } from "./clock.ts";
 import type { Hero, Member } from "./hero.ts";
 import { addStack } from "./items.ts";
 import { exportCard } from "./save.ts";
 import { type HeroRules, levelEntry, refreshStats } from "./stats.ts";
+import { localized } from "./tables.ts";
 import { abbeyAction } from "./vocations.ts";
 
 type Refusal = { kind: "refused"; reason: "choice" | "member" | "gold" | "limit" | "noEffect" | "balance" };
@@ -106,6 +109,15 @@ type InnEvent =
   | Paid
   | ReturnType<typeof day>[number]
   | { kind: "rested"; member: number; hp: number; mp: number };
+// UpdateInnLoad selects a localized rate by the one-based counter tag.
+// Reception starts its own inn task and does not consult the rate table.
+export function readInn(rom: Rom, argument: number | "reception", language = 1) {
+  if (argument === "reception") return { variant: argument, pricePerGuest: 3, unattended: false };
+  const variant = Math.max(0, argument - 1);
+  const rate = strings(localized(rom, `data/scenario/str_in${variant}`, language, "nat"))(10000);
+  return { variant, pricePerGuest: rate ? Number.parseInt(rate, 10) : 1, unattended: variant === 14 };
+}
+
 export function inn(h: Hero, cycle: Cycle, pricePerGuest: number) {
   if (!Number.isSafeInteger(pricePerGuest) || pricePerGuest < 0 || pricePerGuest > 0x1fffffff)
     throw RangeError("Invalid inn price");
