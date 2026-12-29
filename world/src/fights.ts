@@ -10,7 +10,7 @@ import { expeditions } from "./expedition.ts";
 import { eventBattle } from "./field/encounters.ts";
 import { beginFight, leaveFight } from "./field/fight.ts";
 import { sceneStep } from "./field/scene.ts";
-import { area, arrive, type Places } from "./field/trip.ts";
+import { area, arrive, ground, type Places } from "./field/trip.ts";
 import { finishBoss } from "./grotto/visit.ts";
 import { Hero } from "./hero.ts";
 import { roster } from "./party.ts";
@@ -290,7 +290,7 @@ export function previewRewards(room: Room, combat: Combat) {
 function finish(
   room: Room,
   b: Battle,
-  { data, desks }: Combat,
+  { data, desks, caves }: Combat,
   tick: number,
   { result, boss }: ReturnType<typeof settlement>,
 ) {
@@ -301,10 +301,26 @@ function finish(
     for (const [i, reward] of boss.rewards.entries())
       if (reward?.kind === "full") required(room.seats[i]).pendingMap = reward.pending;
   }
-  leaveFight(trip, result.publicSeed, result.seed);
   delete host.contactBy;
   const home = required(result.participants[0]).returnMap;
   const destination = home ? area(data, home) : null;
+  const leader = required(result.participants[0]).hero;
+  // Thirteen two-tick updates elapse during the field reload. All seats
+  // currently join combat, so there is no active field roster to preserve.
+  leaveFight(
+    trip,
+    result.publicSeed,
+    destination
+      ? { kind: "transfer", seed: result.seed }
+      : {
+          kind: "cleared",
+          seed: result.seed,
+          elapsedTicks: 26,
+          geom: trip.grotto
+            ? caves.level(leader, trip.grotto).geom
+            : ground(leader, data, area(data, host.map), trip),
+        },
+  );
   for (const [i, { hero }] of result.participants.entries()) {
     const s = required(room.seats[i]);
     const t = required(s.trip ?? undefined);

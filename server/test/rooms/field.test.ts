@@ -765,7 +765,7 @@ else {
     expect(after.fight).toBeUndefined();
     expect(host.trip().pending).toBeNull();
     expect(host.trip().monsters).toEqual([]);
-    expect(host.trip().cooldown).toBe(150);
+    expect(host.trip().cooldown).toBe(124);
     for (const [i, s] of after.seats.entries()) {
       expect(Buffer.compare(s.slot, required(expected.participants[i]).hero.seal())).toBe(0);
       expect(Buffer.compare(s.slot, required(before.seats[i]).slot)).not.toBe(0);
@@ -774,7 +774,7 @@ else {
     expect(Bun.deepEquals(after, guest.open())).toBeTrue();
     expect(guest.events.filter((e) => e.type === "receipt" && e.id === "last")).toHaveLength(2);
     t.advance();
-    expect(host.trip().cooldown).toBe(148);
+    expect(host.trip().cooldown).toBe(122);
   });
   test("loopback battle resumes from committed commands and offers only absent turns", async () => {
     using t = setup();

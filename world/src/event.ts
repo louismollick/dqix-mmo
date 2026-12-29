@@ -571,6 +571,7 @@ export function updateEvent(
   hero?: Hero,
   elapsedTimerTicks?: number,
   rules?: HeroRules,
+  measure?: () => void,
 ) {
   if (s.staffRollTicks !== undefined) {
     if (elapsedTimerTicks === undefined || !Number.isSafeInteger(elapsedTimerTicks) || elapsedTimerTicks < 0)
@@ -612,6 +613,7 @@ export function updateEvent(
     effects: Output[] = [];
   const tick = s.tick++;
   function finish() {
+    measure?.();
     advanceActors(s);
     return { tick, pcs, calls, effects, cues };
   }
