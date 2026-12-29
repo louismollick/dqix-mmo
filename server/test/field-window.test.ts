@@ -2,11 +2,11 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { ArtReader } from "@dqix/wire/art";
 import { Decoder, Encoder } from "@dqix/wire/stream";
+import { FieldWindowArt } from "../../client/src/render/field-window.ts";
 import { FlatChip } from "../../client/src/render/flat.ts";
 import { readGlyphs } from "../../client/src/render/fonts.ts";
 import { Fonts } from "../../client/src/render/letters.ts";
 import { Memory } from "../../client/src/render/memory.ts";
-import { VolumeWindow } from "../../client/src/render/volume.ts";
 import { BUTTONS, loadProgram } from "../src/console.ts";
 import { readList } from "../src/lists.ts";
 import { openMenu, submitMenu } from "../src/menu.ts";
@@ -14,9 +14,9 @@ import { shownBy } from "../src/picture.ts";
 import { field, hold } from "./encounter.ts";
 
 const { DQIX_ROM = "", DQIX_BASE_SAVE = "" } = process.env;
-test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
-  "volume redraws locally through cursor movement, level changes and the last draw after Back",
-  () => {
+test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE).each(["volume", "skills"] as const)(
+  "%s redraws locally through cursor movement, changes and Back",
+  (page) => {
     const program = loadProgram(DQIX_ROM);
     const { rom } = program;
     const fonts = ["s7", "me"].map((file) => ({
@@ -26,13 +26,13 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
     }));
     const face = fonts[0];
     if (!face) throw Error("No small font");
-    const volume = new VolumeWindow(rom, face);
+    const art = new FieldWindowArt(rom, face);
     for (const language of [1, 2, 3, 4, 5] as const) {
       const c = field(program, readFileSync(DQIX_BASE_SAVE), language);
       hold(c, 60);
       c.frame(openMenu);
       for (let i = 0; i < 60 && !c.fieldMenu?.ready; i++) hold(c, 1);
-      c.frame(submitMenu({ kind: "nativePage", page: "volume" }));
+      c.frame(submitMenu({ kind: "nativePage", page }));
       hold(c, 36);
       function display(local: boolean) {
         const encoder = new Encoder(program.art);
@@ -50,19 +50,22 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
           delete shown.hold;
           const update = decoder.decode(encoder.encode(shown, [], 0));
           for (const m of update.memory) memory.write(m.address, m.data, m.paint);
-          if (update.volume) {
-            expect(Bun.deepEquals(volume.list(update.volume), list)).toBeTrue();
-            const window = shown.covers?.find((s) => s.size === 270 * 32);
-            if (!window) throw Error("Missing volume cover");
-            const offset = window.at - 0x6000000;
-            expect(
-              memory.main.backgrounds.bytes.subarray(offset, offset + window.size).some(Boolean),
-            ).toBeFalse();
+          if (update.fieldWindow) {
+            expect(Bun.deepEquals(art.list(update.fieldWindow), list)).toBeTrue();
+            const windows =
+              shown.covers?.filter((s) => s.at >= 0x6000000 && s.at < 0x600f000 && s.size >= 32 * 32) ?? [];
+            expect(windows.length).toBeGreaterThanOrEqual(page === "volume" ? 1 : 2);
+            for (const window of windows) {
+              const offset = window.at - 0x6000000;
+              expect(
+                memory.main.backgrounds.bytes.subarray(offset, offset + window.size).some(Boolean),
+              ).toBeFalse();
+            }
           }
-          main.speech = update.volume ? volume.show(update.volume) : undefined;
+          main.speech = update.fieldWindow ? art.show(update.fieldWindow) : undefined;
           const picture = main.draw();
           main.prepareLetters();
-          return { volume: update.volume, pixels: Bun.hash(picture.front), letters: picture.letters };
+          return { window: update.fieldWindow, pixels: Bun.hash(picture.front), letters: picture.letters };
         };
       }
       const draw = display(true),
@@ -72,7 +75,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
           original = reference();
         expect(local.pixels === original.pixels).toBeTrue();
         expect(Bun.deepEquals(local.letters, original.letters)).toBeTrue();
-        return local.volume;
+        return local.window;
       };
       const before = check();
       expect(before?.language).toBe(language);
@@ -80,8 +83,14 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       check();
       hold(c, 8);
       expect(check()?.arrow?.row).toBe(1);
-      hold(c, 2, before?.effects === 5 ? BUTTONS.left : BUTTONS.right);
-      expect(check()?.effects).not.toBe(before?.effects);
+      if (before && "music" in before) {
+        hold(c, 2, before.effects === 5 ? BUTTONS.left : BUTTONS.right);
+        const after = check();
+        expect(after && "music" in after && after.effects !== before.effects).toBeTrue();
+      } else {
+        const after = check();
+        expect(after && "members" in after && after.selected === 1).toBeTrue();
+      }
       hold(c, 10);
       hold(c, 1, BUTTONS.b);
       expect(check()).toBeDefined();

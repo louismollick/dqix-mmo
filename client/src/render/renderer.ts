@@ -23,6 +23,7 @@ import { visitorHeads } from "../game/field.ts";
 import { readerLines } from "../game/reader-text";
 import type { Dictionary } from "../language";
 import { Composer, type Screen, Screens } from "./compose.ts";
+import { FieldWindowArt } from "./field-window.ts";
 import { FlatChip, type FlatPicture } from "./flat.ts";
 import type { GameFont } from "./fonts.ts";
 import { Geometry, type Polygons } from "./geometry.ts";
@@ -38,7 +39,7 @@ import { type Cut, fit, Presenter } from "./present.ts";
 import { backgroundCrop, extraWidth, stylus } from "./screens.ts";
 import { SpeechArt } from "./speech.ts";
 import { previewStory } from "./story.ts";
-import { VolumeSelection, VolumeWindow } from "./volume.ts";
+import { VolumeSelection } from "./volume.ts";
 import { findFlatParts, findWorldParts } from "./windows.ts";
 import { World } from "./world.ts";
 
@@ -118,11 +119,11 @@ export class Renderer {
     this.showHud = false;
     this.draw();
   }
-  private volume?: VolumeWindow;
-  private settings: Update["volume"];
+  private windowsArt?: FieldWindowArt;
+  private settings: Update["fieldWindow"];
   private readonly levels = new VolumeSelection();
   previewLevel(buttons: number, number: number) {
-    if (!this.settings || this.listCursor) return;
+    if (!this.settings || "members" in this.settings || this.listCursor) return;
     const next = this.levels.press(this.settings, buttons, number);
     if (!next) return;
     this.settings = next;
@@ -130,17 +131,17 @@ export class Renderer {
     this.main.draw();
     this.draw();
   }
-  private volumeWindow() {
+  private windowArt() {
     const font = this.options.fonts?.[0];
-    if (font) this.volume ??= new VolumeWindow(this.options.rom, font);
-    return this.volume;
+    if (font) this.windowsArt ??= new FieldWindowArt(this.options.rom, font);
+    return this.windowsArt;
   }
-  list({ volume, scene }: Update) {
-    return volume ? this.volumeWindow()?.list(volume) : scene.list;
+  list({ fieldWindow, scene }: Update) {
+    return fieldWindow ? this.windowArt()?.list(fieldWindow) : scene.list;
   }
   private canvasFor(turning: boolean) {
     return this.settings
-      ? this.volumeWindow()?.show(this.settings)
+      ? this.windowArt()?.show(this.settings, this.listCursor?.to)
       : this.art?.flat(this.dialogue, turning, this.story);
   }
   private commands: Uint32Array | undefined;
@@ -275,7 +276,7 @@ export class Renderer {
 
   /** The game's next picture, once `memory` is up to date. */
   show(
-    { drawing, models, scene, volume, input, frame, movie, ghosts, guests, textures }: Update,
+    { drawing, models, scene, fieldWindow, input, frame, movie, ghosts, guests, textures }: Update,
     keepWalk = false,
   ) {
     if (!keepWalk) {
@@ -308,7 +309,8 @@ export class Renderer {
     this.turning = !!this.speech?.turning;
     this.story = scene.story;
     this.readyStory = scene.readyStory;
-    this.settings = this.levels.show(volume, input, frame);
+    this.settings =
+      fieldWindow && "members" in fieldWindow ? fieldWindow : this.levels.show(fieldWindow, input, frame);
     this.main.speech = this.canvasFor(this.turning);
     const commands = this.art?.commands(this.turning);
     if (drawing !== this.drawing?.drawing || commands !== this.commands) {

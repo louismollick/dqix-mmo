@@ -7,10 +7,10 @@ import type { NativeList, Scene } from "@dqix/wire/picture";
 import type { Cover, Shown } from "@dqix/wire/stream";
 import type { PartyVitals } from "@dqix/wire/vitals";
 import type { Console } from "./console.ts";
+import { readFieldWindow } from "./field-window.ts";
 import { FieldModels } from "./ghost.ts";
 import { fieldSpeech, flatSpeech } from "./speech-surface.ts";
 import { heroSlot, readVitals } from "./vitals.ts";
-import { volumeWindow } from "./volume.ts";
 
 /** Where the game keeps the numbers of the overlays loaded now: a byte for each place, above 0x3f for none. */
 const OVERLAYS = 0x01ffd364;
@@ -244,7 +244,8 @@ export function shownBy(
     view.getUint32(0x0400000c, true) === 0x1f091e00 &&
     !!((memory[subDisplay(view) + 0xa97] ?? 0) & 1);
   const windows: Cover[] = [];
-  const volume = conversation && !display && memory[OVERLAYS] === 2 ? volumeWindow(game, windows) : undefined;
+  const fieldWindow =
+    conversation && !display && memory[OVERLAYS] === 2 ? readFieldWindow(game, windows) : undefined;
   const flat = conversation
     ? flatSpeech(
         game,
@@ -266,8 +267,8 @@ export function shownBy(
   );
   const list = conversation?.list;
   if (list) {
-    if (volume?.arrow) volume.input = { revision: list.revision, cursor: list.cursor };
-    else if (!volume) scene.list = list;
+    if (fieldWindow?.arrow) fieldWindow.input = { revision: list.revision, cursor: list.cursor };
+    else if (!fieldWindow) scene.list = list;
   }
   if (story && scene.screen === "pages") scene.story = storySummary(game);
   if (conversation && scene.screen === "field" && !display && !list) {
@@ -281,7 +282,7 @@ export function shownBy(
     ...(game.fieldMenu && (!game.fieldMenu.returning || game.fieldMenu.route) && { hold: true }),
     video: game.video,
     covers: flat.covers,
-    ...(volume && { volume }),
+    ...(fieldWindow && { fieldWindow }),
     guests: game.guests,
     bindings: game.textures.bindings(!!conversation && (!!fieldPage || !nativeLetters(raw))),
     origins: game.origins.ranges,

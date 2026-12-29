@@ -13,13 +13,18 @@ import {
 } from "./menu.ts";
 import type { ActionReply } from "./messages.ts";
 
-export type Volume = {
+type WindowSelection = {
   language: number;
-  music: number;
-  effects: number;
   arrow?: { row: number; phase: number };
   input?: { revision: string; cursor: number };
 };
+export type Volume = WindowSelection & { music: number; effects: number };
+export type SkillPoints = WindowSelection & {
+  members: { name: string; hp: number; hpMax: number; points: number }[];
+  selected: number;
+  inactive?: true;
+};
+export type FieldWindow = Volume | SkillPoints;
 
 export type StorySummary = {
   language: number;
@@ -402,18 +407,34 @@ function validPage(page: Page) {
     ["next", "close", "choice", "script", "timer"].includes(page.end)
   );
 }
-export function validVolume(v: Volume) {
+export function validFieldWindow(v: FieldWindow) {
   const within = (n: number, min: number, max: number) => int(n) && n >= min && n <= max;
+  if (!v || typeof v !== "object" || !within(v.language, 1, 5)) return false;
+  let last = 2;
+  if ("members" in v) {
+    if (
+      !Array.isArray(v.members) ||
+      !within(v.members.length, 1, 4) ||
+      !v.members.every(
+        (m) =>
+          m &&
+          typeof m.name === "string" &&
+          m.name.length <= 12 &&
+          within(m.hp, 0, 65535) &&
+          within(m.hpMax, 0, 65535) &&
+          within(m.points, 0, 65535),
+      )
+    )
+      return false;
+    last = v.members.length - 1;
+    if (!within(v.selected, 0, last) || (v.inactive !== undefined && v.inactive !== true)) return false;
+  } else if (!within(v.music, 1, 5) || !within(v.effects, 1, 5)) return false;
   return (
-    !!v &&
-    within(v.language, 1, 5) &&
-    within(v.music, 1, 5) &&
-    within(v.effects, 1, 5) &&
-    (v.arrow === undefined || (!!v.arrow && within(v.arrow.phase, 0, 7) && within(v.arrow.row, 0, 2))) &&
+    (v.arrow === undefined || (!!v.arrow && within(v.arrow.phase, 0, 7) && within(v.arrow.row, 0, last))) &&
     (v.input === undefined ||
       (!!v.input &&
         !!v.arrow &&
-        within(v.input.cursor, 0, 2) &&
+        within(v.input.cursor, 0, last) &&
         typeof v.input.revision === "string" &&
         v.input.revision.length <= 128))
   );
