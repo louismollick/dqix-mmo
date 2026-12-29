@@ -5,7 +5,7 @@ import { Rom, view } from "@dqix/rom/rom";
 import { rules } from "../src/battle/tables.ts";
 import { generation } from "../src/grotto/generate.ts";
 import { Hero, slotSize } from "../src/hero.ts";
-import { readItems } from "../src/items.ts";
+import { itemCount, readItems } from "../src/items.ts";
 import { visitWings } from "../src/party.ts";
 import { required } from "../src/records.ts";
 import { probe } from "./battle/probe.ts";
@@ -20,7 +20,7 @@ else {
   const read = (name: string) => readFileSync(join(review, name));
   const routes: Route[] = [],
     observed: Observation[][] = [],
-    deliveries: Route[] = [];
+    deliveries: { route: Route; steps: Observation[] }[] = [];
   for (const [name, count] of Object.entries({
     "joined-runs-1": 24,
     "quest-delivery-1": 24,
@@ -50,7 +50,8 @@ else {
     const inputs: Route[] = JSON.parse(readFileSync(join(runs, "quests.inputs.json"), "utf8"));
     const results: Observation[][] = JSON.parse(readFileSync(join(runs, "quests.observed.json"), "utf8"));
     if (inputs.length !== count || inputs.length !== results.length) throw Error("Missing quest routes");
-    if (name.startsWith("quest-delivery-")) deliveries.push(...inputs);
+    if (name.startsWith("quest-delivery-"))
+      for (const [i, route] of inputs.entries()) deliveries.push({ route, steps: required(results[i]) });
     routes.push(...inputs);
     observed.push(...results);
   }
@@ -69,20 +70,26 @@ else {
     generation(rom, code),
     battleReplay(lib, p),
   );
-  // These starts change only the setup before the offer. Cold reload must
-  // re-open repeatable quests on the player's own completed save.
-  expect(new Set(deliveries.map((r) => r.quest)).size).toBe(17);
+  // Read the starting stack of every recorded reward, including full bags
+  // where the attempted award leaves the inventory unchanged.
+  const items = readItems(rom);
   for (const cap of [98, 99]) {
-    const cases = deliveries.filter((r) => r.name.endsWith(`-${cap}`));
+    const cases = deliveries.filter(({ route, steps }) => {
+      const start = Hero.read(Buffer.from(route.start, "base64").subarray(slotSize));
+      const rewards = steps.flatMap((s) =>
+        s.effects.flatMap((e) => (e.type === "inventory" && e.delta >= 0 ? [e.id] : [])),
+      );
+      return rewards.length > 0 && rewards.every((id) => itemCount(start, required(items.get(id))) === cap);
+    });
     expect(cases).toHaveLength(17);
+    expect(new Set(cases.map(({ route }) => route.quest)).size).toBe(17);
     expect(
       cases.filter(
-        (r) => r.steps.filter((s) => !Array.isArray(s.action) && s.action.kind === "reload").length === 2,
+        ({ route }) => route.steps.flatMap((s) => s.action).filter((a) => a.kind === "reload").length === 2,
       ),
     ).toHaveLength(5);
   }
   test("a guest returns the borrowed item and keeps the discovery", () => {
-    const items = readItems(rom);
     const guest = Hero.read(read("guest.sav").subarray(slotSize));
     const visiting = Hero.read(read("visiting1.sav").subarray(slotSize));
     const home = Hero.read(read("guest1-reference.sav").subarray(slotSize));
