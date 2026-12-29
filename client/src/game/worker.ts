@@ -475,7 +475,11 @@ class Game {
       touch: previous.touch ? undefined : touch,
     });
     this.send(input);
-    if (!point && buttons === 2048 && !(previous.buttons & 2048)) this.#renderer.openStory(input.number);
+    if (!point && buttons === 2048 && !(previous.buttons & 2048)) {
+      this.#renderer.openStory(input.number);
+      // Publish the page layout now so the party HUD leaves with the field.
+      if (this.#renderer.openingStory) this.#menu.dirty = true;
+    }
     if (!point && !previous.buttons) this.#renderer.previewLevel(buttons, input.number);
     const now = performance.now();
     this.#walk.input(previous.buttons, now, previous.angle);
