@@ -2,7 +2,7 @@ import { buttonYaw, stickYaw } from "@dqix/rom/walk";
 import type { ActionReply, ClientMessage, CreateHero, CreationScreen } from "@dqix/wire/messages";
 import type { FieldAction, RoomMessage, RoomRequest } from "@dqix/wire/room";
 import { Encoder, type Shown } from "@dqix/wire/stream";
-import { running } from "@dqix/world/fields";
+import { openingStage, running } from "@dqix/world/fields";
 import { Hero } from "@dqix/world/hero";
 import type { Seat } from "@dqix/world/room";
 import { Accounts } from "../accounts.ts";
@@ -163,12 +163,14 @@ export class Browser implements Peer {
       room.seats.length,
       this.#frame + 1,
     );
+    const skip = room.seats.length === 1 && !room.fight ? openingStage(seat) : undefined;
     this.#shown = {
       ...blank,
       frame: this.#frame,
       scene: {
         screen: dialogue ? "dialogue" : "field",
         ...(dialogue && { dialogue }),
+        ...(skip && { skip }),
         map: facts.place.map,
         place: seat.map,
         english: this.language === 1,
@@ -283,8 +285,21 @@ export class Browser implements Peer {
         if (!room?.fight || m.revision !== this.#turn) return this.reply(m.id, "stale");
         return this.request({ ...m, revision: room.revision, prompt: room.fight.prompt });
       }
+      case "skip": {
+        const room = this.#room,
+          seat = this.#seat;
+        if (!room || !seat || !this.sessions.owner(this)) return;
+        const stage = openingStage(seat);
+        if (!stage || stage !== m.stage || room.fight || room.seats.length !== 1) return;
+        this.#dirty = true;
+        return this.request({
+          type: "field",
+          id: `key-${crypto.randomUUID()}`,
+          revision: room.revision,
+          action: { kind: "skip", stage },
+        });
+      }
       case "listen":
-      case "skip":
       case "inspect":
         return;
       case "createHero": {

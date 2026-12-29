@@ -1,10 +1,12 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { ArtReader } from "@dqix/wire/art";
 import { validDialogue } from "@dqix/wire/facts";
 import { validField } from "@dqix/wire/field";
 import type { MenuRequest, MenuState } from "@dqix/wire/menu";
 import type { ActionReply, CreateHero } from "@dqix/wire/messages";
+import { Decoder } from "@dqix/wire/stream";
 import { Hero } from "@dqix/world/hero";
 import { required } from "@dqix/world/records";
 import type { Seat } from "@dqix/world/room";
@@ -373,6 +375,27 @@ compare(
       expect(commit({ ...input, id: crypto.randomUUID() }).reason).toBe("stale");
       expect(Bun.deepEquals(room, new Rooms(db, world.room).open(hero))).toBe(true);
       expect(db.query("SELECT id FROM creations").all()).toEqual([{ id: input.id }]);
+      const decoder = new Decoder(new ArtReader(world.places.rom));
+      const stages: (string | undefined)[] = [];
+      const resumed = new Browser(
+        world,
+        sessions,
+        { hero, token: required(accounts.signIn(code) ?? undefined), language: 1 },
+        (data) => {
+          if (typeof data !== "string") stages.push(decoder.decode(data).scene.skip);
+        },
+        () => {
+          throw Error("unexpected disconnect");
+        },
+      );
+      sessions.connect(resumed);
+      expect(stages.at(-1)).toBe("before");
+      resumed.receive(JSON.stringify({ type: "skip", stage: "after" }));
+      expect(rooms.open(hero)?.fight).toBeUndefined();
+      resumed.receive(JSON.stringify({ type: "skip", stage: "before" }));
+      expect(stages.at(-1)).toBeUndefined();
+      expect(!!rooms.open(hero)?.fight).toBe(true);
+      resumed.stop();
     } finally {
       sessions.stop();
       db.close();
