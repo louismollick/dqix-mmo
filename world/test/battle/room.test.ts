@@ -14,6 +14,7 @@ import {
   suspend,
   wait,
 } from "../../src/battle/battle.ts";
+import { readTurn } from "../../src/battle/events.ts";
 import { credit } from "../../src/battle/quests.ts";
 import { restore, snapshot } from "../../src/battle/record.ts";
 import { eligibleForDrops, experience, loot, settle } from "../../src/battle/rewards.ts";
@@ -81,8 +82,7 @@ else {
       fight = resolve(lib, suspend(fight, absent), p.attach);
       const expected = gold.slice();
       for (const { member, amount, credit } of required(observed[i])) {
-        const actor = fight.events.flatMap((e) => e.actors).find((a) => a.id === member && a.gold);
-        expect(actor?.gold).toBe(amount);
+        expect(readTurn(p.mem).coins.get(member)).toBe(amount);
         expected[member] = required(gold[member]) + credit;
       }
       expect(fight.party.wallets).toEqual(expected);
