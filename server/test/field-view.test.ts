@@ -6,6 +6,7 @@ import { view } from "@dqix/rom/rom";
 import { ArtReader } from "@dqix/wire/art";
 import { GLYPH, MODEL_CONFIG, NPC_PIECE, SKY, SPRITE, WINDOW } from "@dqix/wire/commands";
 import type { Field } from "@dqix/wire/facts";
+import { applyField, fieldChange } from "@dqix/wire/field";
 import { BITS, COLOURS, formatOf, heightOf, PALETTES, widthOf } from "@dqix/wire/ghost";
 import { drawingRange, type ModelDraw } from "@dqix/wire/model/drawing";
 import { dictionary } from "@dqix/wire/model/materials";
@@ -228,7 +229,14 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE || !DQIX_PARTY_SAVES)(
         const memory = new Memory(),
           reference = new Memory();
         for (const { address, data, paint } of original.memory) reference.write(address, data, paint);
-        const pic = scene.render(structuredClone(state), memory, previous);
+        const packet = JSON.parse(JSON.stringify(fieldChange(state, previous)));
+        const decoded = applyField(packet, previous);
+        expect(decoded).toEqual(state);
+        if (tick === 1) {
+          expect(() => applyField(packet)).toThrow();
+          expect(() => applyField(packet, decoded)).toThrow();
+        }
+        const pic = scene.render(decoded, memory, previous);
         const submitted = submissions(pic);
         const wanted = submissions(original);
         expect(isDeepStrictEqual(submitted.ordered, wanted.ordered), `draws ${name} tick ${tick}`).toBe(true);
@@ -316,7 +324,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE || !DQIX_PARTY_SAVES)(
           const broken = control.render(shifted, undefined, previous);
           expect(isDeepStrictEqual(outfit(broken, broken.hero), expected)).toBe(!change);
         }
-        previous = state;
+        previous = decoded;
         advance(buttons);
       }
     }
@@ -350,14 +358,18 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     expect(ids).toHaveLength(19);
     const second = fieldGhosts(viewer, state, candidates.filter((a) => a.hero !== "7").reverse(), ids);
     expect(second.map((a) => a.id)).toEqual(ids.with(7, "ghost/20"));
-    const scene = new FieldView(program.rom).render({ ...state, actors: [...state.actors, ...second] });
+    const start = { ...state, actors: [...state.actors, ...first] };
+    const next = { ...state, tick: state.tick + 1, actors: [...state.actors, ...second] };
+    const decoded = applyField(JSON.parse(JSON.stringify(fieldChange(next, start))), start);
+    expect(decoded).toEqual(next);
+    const scene = new FieldView(program.rom).render(decoded);
     expect(scene.ghosts.map((g) => g.id)).toEqual(second.map((a) => a.id));
     const local = outfit(scene, scene.hero);
     for (const ghost of scene.ghosts) {
       expect(ghost.drawing[0]).toBe(MODEL_CONFIG);
       expect(isDeepStrictEqual(outfit(ghost, [0, ghost.drawing.length]), local)).toBe(true);
     }
-    const empty = new FieldView(program.rom).render(state);
+    const empty = new FieldView(program.rom).render({ ...state, tick: next.tick });
     expect(isDeepStrictEqual(submissions(scene), submissions(empty))).toBe(true);
     other.memory[0x02109da4] = 0;
     expect(fieldGhosts(viewer, state, candidates)).toEqual([]);

@@ -184,6 +184,19 @@ export type Field = {
   };
 };
 
+// A missing key retains the prior value. Null removes an optional key.
+// Lists are replaced together, except for a roster with the same IDs in order.
+type Changes<T> = T extends readonly unknown[]
+  ? T
+  : T extends object
+    ? {
+        [K in keyof T]?: Changes<T[K]> | (undefined extends T[K] ? null : never);
+      }
+    : T;
+export type FieldChange =
+  | { start: Field }
+  | { after: number; changes: Changes<Omit<Field, "actors">> & { actors?: Changes<FieldActor>[] } };
+
 // An actor ID persists through a slot change. A new summon gets a new ID.
 export type BattleActor = {
   id: number;
