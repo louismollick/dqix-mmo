@@ -157,7 +157,7 @@ function driver() {
     }
     return { poses, events, checks, cards, ladder: !!s.trip.ladder.active };
   }
-  return { start, step, play, data };
+  return { start, step, play, data, main: required(p.modules.find((m) => m.name === "main")) };
 }
 
 const staged = process.env.DQIX_JOINED_TRIAL;
@@ -182,7 +182,7 @@ else {
     "shelf and save",
     "moving pot",
   ];
-  const { start, step, play, data } = driver();
+  const { start, step, play, data, main } = driver();
   expect(inputs.length).toBe(names.length);
   expect(observed.length).toBe(names.length);
   for (const [index, name] of names.entries())
@@ -266,6 +266,44 @@ else {
         yaw,
       ]);
     });
+  test("a message can leave the speaker facing away", () => {
+    const input = required(inputs[6]);
+    const s = start(input);
+    for (const [i, b] of input.keys.entries()) step(s, b, i);
+    const { hero, room, story, trip } = s;
+    if (trip.pending?.kind !== "talk") throw Error("No speaker");
+    const { npc, key } = trip.pending;
+    trip.pending = null;
+    const { x, y, z } = trip.leader;
+    const actor = required(trip.people.find((person) => person.npc === npc)).actor;
+    actor.point = { x: x - 4096, y, z: z + 4096 };
+    actor.yaw = 0;
+    trip.scene = { type: "service", name: "onlineShop", args: [], farewell: { npc, key } };
+    const speak = () => {
+      const state = restore(trip);
+      const result = sceneStep(
+        Hero.read(hero.seal()),
+        data,
+        room,
+        state,
+        story,
+        { type: "return", service: "onlineShop" },
+        now,
+      );
+      const message = result.effects.find((e) => e.type === "message");
+      if (message?.type !== "message") throw Error("No message");
+      const start = message.offset;
+      return { start, yaw: required(state.people.find((person) => person.npc === npc)).actor.yaw };
+    };
+    const { start: offset, yaw } = speak();
+    expect(yaw).toBe(facing(4096, -4096) & ~255);
+    const file = story.talk(npc, hero.story.chapter);
+    const bytes = new Uint8Array(file.buffer, file.byteOffset, file.byteLength).slice();
+    const prefix = 0x20f0934 - main.base;
+    bytes.set(main.bytes.subarray(prefix, prefix + 8), offset);
+    story.talk = () => new DataView(bytes.buffer);
+    expect(speak().yaw).toBe(0);
+  });
   test("post-battle protection prevents an immediate repeat contact", () => {
     const input = required(inputs[8]),
       s = start(input);

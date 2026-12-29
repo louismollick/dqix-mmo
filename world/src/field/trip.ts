@@ -3,6 +3,7 @@ import { readProgram } from "@dqix/rom/program";
 import { latin1, type Rom, view } from "@dqix/rom/rom";
 import { advance, type Blocker, type Pose, SPEED_CHANGE, STEP, step, terrain } from "@dqix/rom/walk";
 import { day, period, readDay } from "../clock.ts";
+import { readSpeakerTurn } from "../dialogue.ts";
 import type { Hero } from "../hero.ts";
 import { readItems } from "../items.ts";
 import type { FieldRandom } from "../random.ts";
@@ -50,6 +51,7 @@ export function readPlaces(rom: Rom, modules = readProgram(rom)) {
   const spots = new Map<number, ReturnType<typeof gathering>>();
   return {
     exteriors,
+    speakerTurns: readSpeakerTurn(main),
     // MarkZoneVisited groups indoor rooms by hundreds. Remote field maps
     // have aliases in the program, and grotto floors share one flag.
     markVisited(hero: Hero, map: number) {
