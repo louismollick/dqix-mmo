@@ -32,6 +32,7 @@ export class Browser implements Peer {
   #turn: string | undefined;
   #saving: ReturnType<typeof setTimeout> | undefined;
   #dirty = false;
+  #saveId: string | undefined;
   #offers: Offers;
   #talk: Talk;
   #menus = false;
@@ -77,7 +78,8 @@ export class Browser implements Peer {
           });
           return;
         }
-        if (event.id.startsWith("save-")) {
+        if (event.id === this.#saveId) {
+          this.#saveId = undefined;
           if (!event.reason) this.#dirty = false;
           return;
         }
@@ -109,10 +111,11 @@ export class Browser implements Peer {
       accepted = this.#held?.number ?? 0;
     const free = !!running(seat) && !room.fight;
     if (returning) this.#dirty = true;
-    if (free && this.#dirty && !seat.walk && !seat.trip.leader.moving && !this.#saving) {
+    if (free && !this.#saveId && this.#dirty && !seat.walk && !seat.trip.leader.moving && !this.#saving) {
       this.#saving = setTimeout(() => {
         this.#saving = undefined;
         if (
+          !this.#dirty ||
           !this.#seat ||
           !running(this.#seat) ||
           this.#seat.walk ||
@@ -120,9 +123,10 @@ export class Browser implements Peer {
           this.#room?.revision !== room.revision
         )
           return;
+        this.#saveId = `save-${crypto.randomUUID()}`;
         this.request({
           type: "field",
-          id: `save-${crypto.randomUUID()}`,
+          id: this.#saveId,
           revision: room.revision,
           action: { kind: "save" },
         });
@@ -248,7 +252,6 @@ export class Browser implements Peer {
       case "createHero":
       case "invalidAction":
       case "pick":
-
       case "battleMenu":
         return this.reply(m.id, "invalid");
       default:
