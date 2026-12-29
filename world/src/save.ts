@@ -83,6 +83,7 @@ export function exportCard(card: Uint8Array, hero: Hero, state: SaveState, reque
       else saved.clearNearestNpc();
     }
   } else {
+    saved.keepQuickReturn(card.subarray(slotSize));
     saved.quick = false;
     saved.returnMap = map;
   }

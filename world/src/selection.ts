@@ -13,7 +13,7 @@ export function readSelection(rom: Rom) {
     skills: view(rom.file("data/scenario/title_skl.stb")),
   };
 }
-type Context = { month: number; day: number; completedGrotto?: 1 | 2 };
+type Context = { month?: number; day?: number; completedGrotto?: 1 | 2 };
 type Value = { tag: number; bits: number };
 type Script<S> = {
   enter(file: DataView, s: S, entry: number): void;
@@ -84,7 +84,8 @@ export function selectAccolades<S extends { frames: unknown[] }>(
       case 117:
         return [h.bank];
       case 118: {
-        if (!context) throw Error("Missing date for birthday check");
+        if (context?.month === undefined || context.day === undefined)
+          throw Error("Missing date for birthday check");
         const birthday = view(h.profile).getUint32(0, true);
         return [+(((birthday >>> 12) & 15) === context.month && ((birthday >>> 16) & 31) === context.day)];
       }
