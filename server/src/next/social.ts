@@ -17,6 +17,9 @@ export type Connection = {
   online: boolean;
   body: (FieldPose & { hero: string; map: number }) | null;
   ghosts: string[];
+  nearby: Connection[];
+  turn: string | null;
+  fighting: boolean;
   allowance: number;
   received: number;
   credit: number;
@@ -120,9 +123,9 @@ export class Social {
     const p = viewer.body;
     const candidates = [];
     if (p)
-      for (const other of this.peers.values()) {
+      for (const other of viewer.nearby) {
         const q = other.body;
-        if (!q || q.map !== p.map || other.revision === viewer.revision || !this.#visible(viewer, other))
+        if (!q || q.map !== p.map || other.revision === viewer.revision || this.peers.get(q.hero) !== other)
           continue;
         const distance = Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z);
         candidates.push({ body: q, score: distance - (viewer.ghosts.includes(q.hero) ? 6 * STEP : 0) });
@@ -146,11 +149,13 @@ export class Social {
       const owner = this.sessions.owner(c.peer);
       if (!owner) continue;
       const you = c.peer.hero;
-      const nearby = [...this.peers.values()].flatMap((other) =>
-        other !== c && c.map && c.map === other.map && other.player.name && this.#visible(c, other)
-          ? [{ ...other.player, level: other.level, title: null }]
-          : [],
+      // Rebuild visibility on connections, moves between places and privacy changes,
+      // not on every stride. Never draw a replacement socket from a stale roster.
+      c.nearby = [...this.peers.values()].filter(
+        (other) =>
+          other !== c && c.map && c.map === other.map && other.player.name && this.#visible(c, other),
       );
+      const nearby = c.nearby.map((other) => ({ ...other.player, level: other.level, title: null }));
       const visit = c.visit
         .filter((s) => this.#friends.visible(you, s.id))
         .map((s) => ({ ...s, connected: this.peers.has(s.id) }));
@@ -162,7 +167,7 @@ export class Social {
         nearby,
         visit,
         host: host && this.#friends.visible(you, host) ? host : null,
-        continueTurn: null,
+        continueTurn: c.turn,
         code: c.player.name ? this.#friends.card(c.player) : "",
         ...this.#friends.list(owner, you, (id) => {
           const other = this.peers.get(id);
@@ -210,6 +215,10 @@ export class Social {
     }
     if (!c.online) return;
     const now = this.time.now();
+    if (action.type === "continue") {
+      if (!this.sessions.resume(c, action.turn)) notice(c, "This turn has changed.");
+      return;
+    }
     c.credit = Math.min(6, c.credit + (now - c.last) / 1000) - 1;
     c.last = now;
     if (c.credit < 0) {

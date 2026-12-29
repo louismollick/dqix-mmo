@@ -1,5 +1,7 @@
+import type { FightRequest } from "@dqix/wire/room";
 import type { Trip } from "./field/trip.ts";
 import { type Field, position, ready, running } from "./fields.ts";
+import { decideFight, type Fight, type Skip, startFight } from "./fights.ts";
 import { Hero } from "./hero.ts";
 import { dismiss, inInn } from "./inn.ts";
 import type { Items } from "./items.ts";
@@ -20,8 +22,9 @@ export type Seat = Place & {
   home: (Place & { party: number; companions: Companion[]; leader: number }) | null;
   walk: { direction: number; left: number; due: number } | null;
 };
-export type Room = { seats: Seat[] };
+export type Room = { seats: Seat[]; fight?: Fight };
 export type Choice = { hero: string } & (
+  | { kind: "fight"; request: FightRequest | Skip }
   | { kind: "buy"; shop: Shop; order: Buy }
   | { kind: "dismissGuest"; number: number; equipment: Uint8Array }
   | { kind: "walk"; direction: number; steps: number }
@@ -32,6 +35,7 @@ export type RoomEvent = { hero: string } & (
   | { kind: "refusedGuest" }
   | { kind: "walking" }
   | ({ kind: "moved"; map?: number } & ReturnType<typeof position>)
+  | { kind: "answered" }
   | { kind: "refused" }
 );
 
@@ -138,13 +142,23 @@ export function step(
   tick: number,
   field: Field,
   frame = !actions.length,
+  cursor = 0,
 ) {
   const seats = room.seats.map((s) => ({ ...s }));
   const events: RoomEvent[] = [];
+  const next: Room = { seats, ...(room.fight && { fight: room.fight }) };
   for (const action of actions) {
     const { hero } = action;
     const seat = seats.find((s) => s.hero === hero);
     if (!seat) throw Error("No seat");
+    if (room.fight || action.kind === "fight") {
+      const ok =
+        action.kind === "fight" &&
+        field.combat &&
+        decideFight(next, field.combat, seats.indexOf(seat), action.request, cursor + events.length + 1);
+      events.push({ kind: ok ? "answered" : "refused", hero });
+      continue;
+    }
     if (seat.trip && !running(seat)) {
       events.push({ kind: "refused", hero });
       continue;
@@ -166,7 +180,7 @@ export function step(
       events.push({ kind: "purchase", hero, result });
     }
   }
-  if (frame && (seats.some(running) || seats.some((s) => s.walk && s.walk.due <= tick))) {
+  if (!room.fight && frame && (seats.some(running) || seats.some((s) => s.walk && s.walk.due <= tick))) {
     field.advance({ seats }, tick);
     for (const seat of seats) {
       const walk = seat.walk;
@@ -178,5 +192,9 @@ export function step(
       events.push({ kind: "moved", hero: seat.hero, ...position(seat), ...(seat.trip && { map: seat.map }) });
     }
   }
-  return { room: { seats }, events };
+  if (!room.fight && seats[0]?.contactBy) {
+    if (!field.combat) throw Error("Missing battle rules");
+    next.fight = startFight(next, field.combat, BigInt(tick) * 33514n, cursor + events.length);
+  }
+  return { room: next, events };
 }

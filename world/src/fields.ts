@@ -1,4 +1,5 @@
 import { Q } from "@dqix/rom/contact";
+import type { Rules } from "./battle/tables.ts";
 import { addPlayTime, period } from "./clock.ts";
 import { battleZone } from "./field/encounters.ts";
 import { bias, touching } from "./field/monsters.ts";
@@ -18,12 +19,14 @@ import {
   type Trip,
   walk,
 } from "./field/trip.ts";
+import { combat } from "./fights.ts";
 import { Hero } from "./hero.ts";
 import { required } from "./records.ts";
 import type { Room, Seat } from "./room.ts";
 
 export type Seeds = { seed: number; hi: number; lo: number };
 export type Field = {
+  combat: ReturnType<typeof combat> | null;
   open(hero: Hero, seeds: Seeds): Trip | null;
   visit(hero: Hero, host: Trip, home: Trip, party: number): Trip;
   advance(room: Room, tick: number): void;
@@ -73,7 +76,7 @@ function contact(data: Places, trip: Trip, seats: Seat[]) {
 
 // A place shares only immutable layout and terrain. Patrols, containers, doors,
 // story and the encounter generator are part of the saved trip.
-export function fields(data: Places): Field {
+export function fields(data: Places, rules: Rules): Field {
   const maps = new Map<number, ReturnType<typeof area>>();
   const meshes = new Map<string, ReturnType<typeof ground>>();
   function layout(id: number) {
@@ -96,6 +99,7 @@ export function fields(data: Places): Field {
   }
   const owned = new Set<number>();
   return {
+    combat: combat(data, rules),
     open(h, { seed, hi, lo }) {
       const room = layout(h.map);
       const state = {

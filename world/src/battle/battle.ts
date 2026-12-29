@@ -13,6 +13,7 @@ export type Battle = {
   round: Round;
   alive: number[];
   suspended: number[];
+  escapeAttempts?: number;
   choices: Choice[];
   events: BattleAction[];
   cursor: number;
@@ -35,8 +36,9 @@ export function start(
   heroes: readonly Hero[],
   encounter: Encounter,
   observe?: Observe,
+  guestSlots?: readonly number[],
 ): Battle {
-  const party = rules.party(heroes);
+  const party = rules.party(heroes, guestSlots);
   const records = Uint8Array.from(party.records);
   increment(records, 0x3c, 3);
   increment(records, 0x78, 2);
@@ -220,16 +222,18 @@ export function advance(b: Battle): Battle {
 
 // A failed attempt consumes the party's commands for this round.
 export function flee(rules: Rules, b: Battle, observe?: Observe): Battle {
-  if (
-    wait(b).kind !== "choose" ||
-    b.choices.length ||
-    b.party.wallets.length !== 1 ||
-    (b.encounter.surprise === 2 && !b.round.turns)
-  )
+  if (b.party.wallets.length !== 1) throw Error("Unexpected flee attempt");
+  return attemptEscape(rules, b, observe);
+}
+
+// The room checks Visit votes before calling the same roll as a solo escape.
+export function attemptEscape(rules: Rules, b: Battle, observe?: Observe): Battle {
+  if (wait(b).kind !== "choose" || b.choices.length || (b.encounter.surprise === 2 && !b.round.turns))
     throw Error("Unexpected flee attempt");
   const z = rebuild(rules, b, observe);
   const able = b.party.members.filter((_, i) => !(required(b.round.actors[i]).status & 0x80009));
   const escaped = z.rollEscape(able.map((m) => m.id));
+  b = { ...b, escapeAttempts: (b.escapeAttempts ?? 0) + 1 };
   const records = z.mem.subarray(z.G + 0x7540, z.G + 0x75f0);
   increment(records, 0x34, 3);
   increment(records, 0x74, 2);

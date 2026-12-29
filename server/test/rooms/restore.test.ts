@@ -39,7 +39,9 @@ for (const count of process.env.DQIX_DEEP === "1" ? [1, 2, 3, 4] : [1, 4])
             ? { kind: "walk", hero, direction: r.direction, steps: r.steps }
             : r.type === "dismissGuest"
               ? { kind: "dismissGuest", hero, number: r.number, equipment: rules.equipment }
-              : { kind: "buy", hero, shop: rules.shop, order: r.action },
+              : r.type === "menu"
+                ? { kind: "buy", hero, shop: rules.shop, order: r.action }
+                : { kind: "fight", hero, request: r },
         );
         const direct = step(live, actions, tick, rules.field);
         live = direct.room;

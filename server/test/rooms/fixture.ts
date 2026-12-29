@@ -8,6 +8,7 @@ export const loan = 0x5612;
 export const rules: RoomRules = {
   // Storage and process-kill tests use synthetic map numbers without a ROM.
   field: {
+    combat: null,
     open: () => null,
     visit() {
       throw Error("No field");

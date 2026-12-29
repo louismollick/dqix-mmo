@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { Receipt, RoomRequest } from "@dqix/wire/room";
 import { type Field, ready } from "@dqix/world/fields";
+import type { Fight, Skip } from "@dqix/world/fights";
 import { Hero } from "@dqix/world/hero";
 import { canvass, guestNumber, guests, inInn } from "@dqix/world/inn";
 import type { Items } from "@dqix/world/items";
@@ -12,10 +13,10 @@ import { personalDetails } from "../disclosure.ts";
 import { Friends } from "../friends.ts";
 import { storable, validRosters } from "../save.ts";
 
-const version = 2;
+const version = 3;
 export type SavedRoom = Room & { revision: string; cursor: number };
-export type Decision = { hero: string; request: RoomRequest };
-type Header = { revision: string; version: number; cursor: number };
+export type Decision = { hero: string; request: RoomRequest | (Skip & { id: string; revision: string }) };
+type Header = { revision: string; version: number; cursor: number; fight: string | null };
 type Row = { hero: string; slot: Uint8Array; place: string };
 type Card = { save: Uint8Array | null; backup: Uint8Array | null };
 
@@ -76,7 +77,7 @@ export class Rooms {
   ) {
     db.exec(`
       CREATE TABLE IF NOT EXISTS rooms(
-        revision TEXT PRIMARY KEY, version INTEGER NOT NULL, cursor INTEGER NOT NULL, due INTEGER
+        revision TEXT PRIMARY KEY, version INTEGER NOT NULL, cursor INTEGER NOT NULL, due INTEGER, fight TEXT
       );
       CREATE TABLE IF NOT EXISTS room_seats(
         hero TEXT PRIMARY KEY REFERENCES heroes, room TEXT NOT NULL REFERENCES rooms ON DELETE CASCADE,
@@ -118,7 +119,7 @@ export class Rooms {
     const revision = crypto.randomUUID(),
       due = room.seats[0]?.trip ? Infinity : deadline(room);
     this.db
-      .query("INSERT INTO rooms VALUES (?,?,0,?)")
+      .query("INSERT INTO rooms VALUES (?,?,0,?,NULL)")
       .run(revision, version, Number.isFinite(due) ? due : null);
     const insert = this.db.query("INSERT INTO room_seats VALUES (?,?,?,?,?)");
     for (const [i, s] of room.seats.entries()) insert.run(s.hero, revision, i, s.slot, place(s));
@@ -136,8 +137,17 @@ export class Rooms {
         header.cursor >= 0 &&
         rows.length &&
         rows.length <= 4
-      )
-        return { revision: header.revision, cursor: header.cursor, seats: rows.map(restore) };
+      ) {
+        const seats = rows.map(restore);
+        const fight: Fight | null = header.fight && JSON.parse(header.fight);
+        if (
+          Boolean(fight) !== Boolean(seats[0]?.contactBy) ||
+          (fight &&
+            (fight.battle.revisions.length !== seats.length || seats[0]?.trip?.pending?.kind !== "battle"))
+        )
+          throw Error("Invalid fight");
+        return { revision: header.revision, cursor: header.cursor, seats, ...(fight && { fight }) };
+      }
     } catch {
       // A damaged seat invalidates the whole Visit, just like a version mismatch.
     }
@@ -307,11 +317,20 @@ export class Rooms {
               ? { kind: "buy", hero, shop: this.rules.shop, order: request.action }
               : request.type === "dismissGuest"
                 ? { kind: "dismissGuest", hero, number: request.number, equipment: this.rules.equipment }
-                : { kind: "walk", hero, direction: request.direction, steps: request.steps },
+                : request.type === "walk"
+                  ? { kind: "walk", hero, direction: request.direction, steps: request.steps }
+                  : { kind: "fight", hero, request },
           );
       }
       if (decisions.length && !fresh.size) return { room: before, events: [], replies };
-      const { room, events } = step(before, actions, tick, this.rules.field, !decisions.length);
+      const { room, events } = step(
+        before,
+        actions,
+        tick,
+        this.rules.field,
+        !decisions.length,
+        before.cursor,
+      );
       const cursor = before.cursor + events.length;
       for (const [i, event] of events.entries()) {
         if (event.kind === "moved") continue;
@@ -327,16 +346,21 @@ export class Rooms {
       if (events.length) {
         const due = room.seats[0]?.trip ? Infinity : deadline(room);
         this.db
-          .query("UPDATE rooms SET cursor=?,due=? WHERE revision=?")
-          .run(cursor, Number.isFinite(due) ? due : null, revision);
+          .query("UPDATE rooms SET cursor=?,due=?,fight=? WHERE revision=?")
+          .run(
+            cursor,
+            Number.isFinite(due) ? due : null,
+            room.fight ? JSON.stringify(room.fight) : null,
+            revision,
+          );
         for (const [i, s] of room.seats.entries()) {
           const old = before.seats[i];
           if (s.slot !== old?.slot) {
-            this.db.query("UPDATE room_seats SET slot=? WHERE hero=?").run(s.slot, s.hero);
+            this.db.query("UPDATE room_seats SET slot=?,place=? WHERE hero=?").run(s.slot, place(s), s.hero);
             if (!s.trip || decisions.length) this.#save(s, tick);
-          }
-          if (s.trip || s.walk !== old?.walk || s.x !== old.x)
+          } else if (s.walk !== old.walk || s.x !== old.x) {
             this.db.query("UPDATE room_seats SET place=? WHERE hero=?").run(place(s), s.hero);
+          }
         }
       }
       return { room: { ...room, revision, cursor }, events, replies };
