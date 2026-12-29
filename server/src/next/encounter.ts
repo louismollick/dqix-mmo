@@ -13,6 +13,7 @@ import type { Room } from "@dqix/world/room";
 import { localized } from "@dqix/world/tables";
 import { look } from "./field.ts";
 import type { World } from "./load.ts";
+import { Rewards } from "./rewards.ts";
 
 // Models are identified by their position in the player's archive. The
 // field directory can name a different (roaming) model for the same species.
@@ -130,6 +131,10 @@ export class Encounter {
   #prompt = 0;
   #until = 0;
   #actors: Combatant[] = [];
+  #rewards: Rewards | undefined;
+  reward(edge: number) {
+    return this.#rewards?.press(edge);
+  }
   get ready() {
     return performance.now() >= this.#until;
   }
@@ -137,21 +142,35 @@ export class Encounter {
     private world: World,
     private language: number,
   ) {}
-  update(room: Room) {
+  update(room: Room, seat = 0) {
     const fight = room.fight;
     if (!fight) {
       this.#until = 0;
       this.#next = 0;
       this.#prompt = 0;
+      this.#rewards = undefined;
       return null;
     }
-    if (this.#next && this.#prompt === fight.prompt) return [];
+    const duplicate = this.#next && this.#prompt === fight.prompt;
+    if (duplicate && !this.#rewards) return [];
     this.#prompt = fight.prompt;
     const now = performance.now(),
       facts: BattleFact[] = [];
     if (!this.#next) this.#start = now;
-    let tick = Math.max(0, Math.round((Math.max(now, this.#until) - this.#start) / FRAME_MS));
+    let tick = Math.max(
+      Math.floor((now - this.#start) / FRAME_MS),
+      Math.round((this.#until - this.#start) / FRAME_MS),
+    );
     const emit = (event: BattleEvent) => facts.push({ ...event, tick, seq: this.#next++ });
+    const flush = () => {
+      for (const { event, after } of this.#rewards?.drain(room) ?? []) {
+        tick += after;
+        emit(event);
+      }
+      if (facts.length) this.#until = this.#start + tick * FRAME_MS;
+      return facts;
+    };
+    if (duplicate) return flush();
     const { begin, cells } = formation(this.world, room, this.language);
     const { round, events } = fight.battle;
     const enemies = begin.actors.filter((a) => a.slot >= 192 && a.hp).map((a) => a.id);
@@ -167,6 +186,10 @@ export class Encounter {
     }
     if (fight.phase === "command") {
       emit({ kind: "lineup", turn: round.turns, enemies });
+    } else if (fight.phase === "rewards") {
+      this.#rewards = new Rewards(this.world, room, seat, this.language);
+      emit({ kind: "results", cells: cells.filter(({ id }) => id < 4) });
+      return flush();
     } else if (fight.phase === "recap") {
       const known = (id: number) => this.#actors.some((a) => a.id === id);
       for (const event of events) {

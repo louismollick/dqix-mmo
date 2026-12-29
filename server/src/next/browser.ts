@@ -4,6 +4,7 @@ import type { ActionReply, ClientMessage, CreateHero, CreationScreen } from "@dq
 import type { FieldAction, RoomMessage, RoomRequest } from "@dqix/wire/room";
 import { Encoder, type Shown } from "@dqix/wire/stream";
 import { openingStage, running } from "@dqix/world/fields";
+import { fightView } from "@dqix/world/fights";
 import { Hero } from "@dqix/world/hero";
 import type { Seat } from "@dqix/world/room";
 import { Accounts } from "../accounts.ts";
@@ -158,7 +159,7 @@ export class Browser implements Peer {
       : undefined;
     if (battle || returning) {
       this.#turn = battle?.prompt?.revision;
-      const facts = this.#encounter.update(room);
+      const facts = this.#encounter.update(room, room.seats.indexOf(seat));
       this.write(
         JSON.stringify({
           type: "battlePrompt",
@@ -225,7 +226,12 @@ export class Browser implements Peer {
     const edge = press.buttons & ~(before?.buttons ?? 0);
     const base = { id: `key-${crypto.randomUUID()}`, revision: room.revision };
     if (room.fight) {
-      if (room.fight.phase === "recap" && this.#encounter.ready && edge & 0x403)
+      if (!edge || !this.#encounter.ready || !fightView(room.fight, room.seats.indexOf(seat)).waiting) return;
+      if (room.fight.phase === "rewards") {
+        const action = this.#encounter.reward(edge);
+        if (action) this.request({ ...base, type: "reward", prompt: room.fight.prompt, action });
+        else this.present(room, seat);
+      } else if (room.fight.phase === "recap" && edge & 0x403)
         this.request({ ...base, type: "recap", prompt: room.fight.prompt });
       return;
     }

@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import type { BattleFact } from "@dqix/wire/battle-events";
+import { FRAME_MS } from "@dqix/wire/messages";
 import { fightView } from "@dqix/world/fights";
+import { Hero } from "@dqix/world/hero";
 import { required } from "@dqix/world/records";
 import { BattlePlayer } from "../../../client/src/game/battle/player.ts";
 import { BattleScene } from "../../../client/src/game/battle/scene.ts";
@@ -10,9 +12,11 @@ import { BattleEvents } from "../../src/battle-events.ts";
 import { Console, loadProgram } from "../../src/console.ts";
 import { finishCreation } from "../../src/creation.ts";
 import { boot } from "../../src/game.ts";
+import { Browser } from "../../src/next/browser.ts";
 import { create, creation } from "../../src/next/create.ts";
 import { Encounter } from "../../src/next/encounter.ts";
 import { loadWorld } from "../../src/next/load.ts";
+import { Sessions } from "../../src/next/session.ts";
 import { Rooms } from "../../src/next/store.ts";
 import { opening } from "../../src/scene.ts";
 
@@ -114,6 +118,136 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
         player.state?.actors.map((a) => [a.hp, a.mp]),
       );
     } finally {
+      db.close();
+    }
+  },
+  30000,
+);
+
+test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
+  "a browser confirms a skill choice once and cannot spend it again after reconnect",
+  async () => {
+    const world = loadWorld(DQIX_ROM, DQIX_STORY_TRIAL);
+    const db = openDatabase(":memory:");
+    const rooms = new Rooms(db, world.room),
+      sessions = new Sessions(rooms);
+    try {
+      const accounts = new Accounts(db);
+      const account = accounts.provision(),
+        hero = required(accounts.create(account.id)).id;
+      const token = required(accounts.signIn(account.code) ?? undefined);
+      const choice = {
+        ...required(creation(world, hero, 1).defaults[0]).initial,
+        type: "createHero" as const,
+        id: crypto.randomUUID(),
+        revision: hero,
+        name: [6],
+      };
+      expect(create(world, rooms, hero, 1, choice).reason).toBeUndefined();
+      const open = () => required(rooms.open(hero));
+      const { revision } = open();
+      rooms.commit(
+        revision,
+        [
+          {
+            hero,
+            request: { type: "field", id: "skip", revision, action: { kind: "skip", stage: "before" } },
+          },
+        ],
+        123,
+      );
+      for (let i = 0; i < 80; i++) {
+        const f = required(open().fight);
+        if (f.battle.result) break;
+        const view = fightView(f, 0);
+        const base = { id: String(i), revision, prompt: f.prompt };
+        rooms.commit(
+          revision,
+          [
+            {
+              hero,
+              request:
+                f.phase === "recap"
+                  ? { ...base, type: "recap" }
+                  : {
+                      ...base,
+                      type: "submitTurn",
+                      commands: view.members.map((member) => ({
+                        kind: "attack",
+                        target: required(view.enemies[0]),
+                        member,
+                      })),
+                    },
+            },
+          ],
+          124 + i,
+        );
+      }
+      const fight = required(open().fight);
+      expect(fight.battle.result?.outcome).toBe("victory");
+      // Give a genuine victory a level award without relying on a particular save.
+      fight.battle.round.experience = 10000;
+      db.query("UPDATE rooms SET fight=? WHERE revision=?").run(JSON.stringify(fight), revision);
+      rooms.commit(
+        revision,
+        [{ hero, request: { id: "see", revision, prompt: fight.prompt, type: "recap" } }],
+        456,
+      );
+      const facts: BattleFact[] = [];
+      function attach() {
+        const peer = new Browser(
+          world,
+          sessions,
+          { hero, token, language: 1 },
+          (data) => {
+            if (typeof data !== "string") return;
+            const msg = JSON.parse(data);
+            if (msg.type === "battlePrompt" && msg.facts) facts.push(...msg.facts);
+          },
+          () => {
+            throw Error("Unexpected disconnect");
+          },
+        );
+        sessions.connect(peer);
+        return peer;
+      }
+      let peer = attach(),
+        number = 0;
+      const press = (buttons: number) => {
+        const packet = JSON.stringify({ type: "input", number: ++number, buttons });
+        peer.receive(packet);
+        peer.receive(packet);
+        peer.receive(JSON.stringify({ type: "input", number: ++number, buttons: 0 }));
+      };
+      expect(facts.some((f) => f.kind === "award" && f.reward === "xp")).toBeTrue();
+      press(1);
+      expect(facts.some((f) => f.kind === "award" && f.reward === "level")).toBeTrue();
+      await Bun.sleep(100);
+      press(1);
+      const menu = required(facts.findLast((f) => f.kind === "skillMenu"));
+      const skill = required(menu.allocation?.skills[0]);
+      const old = required(menu.allocation).remaining;
+      await Bun.sleep(64 * FRAME_MS);
+      for (const buttons of [1, 64, 1, 2, 1]) press(buttons);
+      expect(open().fight?.rewards?.choices).toHaveLength(0);
+      press(1);
+      expect(open().fight?.rewards?.choices).toEqual([{ seat: 0, member: 0, tree: skill.id, points: 1 }]);
+      expect(facts.some((f) => f.kind === "skillEnd")).toBeTrue();
+      peer.stop();
+      facts.length = 0;
+      peer = attach();
+      press(1);
+      await Bun.sleep(100);
+      press(1);
+      expect(facts.some((f) => f.kind === "skillStart")).toBeFalse();
+      const room = open();
+      expect(room.fight).toBeUndefined();
+      const member = Hero.read(required(room.seats[0]).slot).party(0);
+      expect(member.skillPoints[skill.id]).toBe(skill.points + 1);
+      expect(member.remainingSkillPoints).toBe(old - 1);
+      peer.stop();
+    } finally {
+      sessions.stop();
       db.close();
     }
   },
