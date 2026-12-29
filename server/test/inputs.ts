@@ -5,6 +5,7 @@ import { join } from "node:path";
 export const storyFile = "ground-2/story.json";
 
 const pins = {
+  "battle-rewards-1": "e6e659e99cd4b246e6964496d19cafde64487e7c86e92f214d00346ca4f551e5",
   "battle-coins-1": "be1ba5b4cba689487ab4899a52803a17dd00f540950219b64bb6eb0a740cb90b",
   "battle-spells-1": "ca1c3918aeae6ca4f361a137a81f18ca57b038e50b08561d2d3af1b0e272a566",
   "battle-menu-2": "9b79f309ac6acdd976303b4dbd3eac84be03a00d67d296236b158aa574d90dbc",
@@ -57,6 +58,7 @@ function digest(path: string) {
 export function checkInputs(env = process.env) {
   const paths: Record<string, string | undefined> = {
     ...env,
+    "battle-rewards-1": env.DQIX_BATTLE_TRIAL && join(env.DQIX_BATTLE_TRIAL, "../battle-rewards-1"),
     "battle-coins-1": env.DQIX_BATTLE_TRIAL && join(env.DQIX_BATTLE_TRIAL, "../battle-coins-1"),
     "battle-spells-1": env.DQIX_BATTLE_TRIAL && join(env.DQIX_BATTLE_TRIAL, "../battle-spells-1"),
     "battle-menu-2": env.DQIX_BATTLE_TRIAL && join(env.DQIX_BATTLE_TRIAL, "../battle-menu-2"),

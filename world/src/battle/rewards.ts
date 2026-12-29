@@ -257,11 +257,19 @@ export function settle(
         increment(records, 0x48, 4, share);
         increment(records, 0x8c, 3, share);
       }
-      increment(records, 8, 3, 1, 99999);
-      increment(records, 0x7a, 2);
+      // 021eefd0 counts a win only with a defeat entry. Fleeing enemies
+      // still leave flagged quest records and can end the fight.
+      if (b.round.defeated.length) {
+        increment(records, 8, 3, 1, 99999);
+        increment(records, 0x7a, 2);
+      }
       if (grotto && boss) recordGrotto(hero, boss.kind, grotto.level);
+      // Defeats are grouped by formation slot. Drops belong to the species
+      // and the original records each one once (021f2a48).
+      const recorded = new Set<number>();
       for (const d of b.round.defeated) {
-        const event = bestiary(hero, d, drops);
+        const event = bestiary(hero, d, recorded.has(d.monster) ? [] : drops);
+        recorded.add(d.monster);
         if (event) events.push(event);
       }
     }
