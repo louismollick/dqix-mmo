@@ -20,6 +20,7 @@ export function card(x: number, bought = 0, quick = true) {
   ] as const)
     view.setUint32(at, Bun.hash.crc32(bytes.subarray(start, end)), true);
   const h = Hero.read(bytes);
+  h.story = { chapter: 3, step: 1, subStep: 2, progress: 5 };
   h.map = x + 2;
   h.gold = 10 + x;
   h.bag.ids.fill(-1);

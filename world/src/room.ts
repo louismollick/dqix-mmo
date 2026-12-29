@@ -6,7 +6,7 @@ type Place = { map: number; x: number };
 export type Seat = Place & {
   hero: string;
   slot: Uint8Array;
-  home: Place | null;
+  home: (Place & { party: number }) | null;
   walk: { direction: -1 | 1; left: number; due: number } | null;
 };
 export type Room = { seats: Seat[] };
@@ -25,8 +25,15 @@ export function alone(hero: string, slot: Uint8Array): Room {
   return { seats: [{ hero, slot, map: h.map, x: h.position?.x ?? 0, home: null, walk: null }] };
 }
 
-// The guest keeps their own inventory. Only the place is borrowed for this Visit.
-export function join(room: Room, guest: Room): Room {
+export class VisitRefusal extends Error {}
+
+function unlocked(h: Hero) {
+  // Main story record zero unlocks the inn even during a regional chapter.
+  const [chapter = 0, step = 0] = h.storyRecords;
+  return chapter > 3 || (chapter === 3 && step >= 1);
+}
+
+export function join(room: Room, guest: Room, bothHaveLogs: boolean): Room {
   const host = room.seats[0],
     visitor = guest.seats[0];
   if (
@@ -34,11 +41,27 @@ export function join(room: Room, guest: Room): Room {
     !visitor ||
     guest.seats.length !== 1 ||
     visitor.home ||
-    room.seats.length >= 4 ||
     room.seats.some((s) => s.hero === visitor.hero)
   )
-    throw Error("Invalid Visit");
-  const home = { map: visitor.map, x: visitor.x };
+    throw new VisitRefusal("Finish the current Visit first.");
+  if (room.seats.length >= 4) throw new VisitRefusal("This Visit is full.");
+  if (![...room.seats, visitor].every((s) => s.map))
+    throw new VisitRefusal("Finish any conversations, menus and battles first.");
+  if (!bothHaveLogs) throw new VisitRefusal("Both Heroes need a church save first.");
+  const a = Hero.read(host.slot),
+    b = Hero.read(visitor.slot);
+  if (!unlocked(a) || !unlocked(b))
+    throw new VisitRefusal("Both Heroes need access to Pavo in Stornway first.");
+  if (!a.story.chapter || a.story.chapter !== b.story.chapter)
+    throw new VisitRefusal("These Heroes are at different points in the story.");
+  // Visitors leave companions at home. A departing guest frees their own
+  // party slot without renumbering anyone who is still here.
+  const party = [1, 2, 3].find(
+    (id) => !a.order.includes(id) && room.seats.every((s) => s.home?.party !== id),
+  );
+  if (!party || !a.order.includes(0) || !b.order.includes(0))
+    throw new VisitRefusal("Leave a free party slot and finish any pending actions first.");
+  const home = { map: visitor.map, x: visitor.x, party };
   return { seats: [...room.seats, { ...visitor, home, map: host.map, x: host.x, walk: null }] };
 }
 
@@ -47,7 +70,7 @@ export function leave(room: Room, hero: string): [Room, Room] {
   if (!guest?.home) throw Error("Not a guest");
   return [
     { seats: room.seats.filter((s) => s !== guest) },
-    { seats: [{ ...guest, ...guest.home, home: null, walk: null }] },
+    { seats: [{ ...guest, map: guest.home.map, x: guest.home.x, home: null, walk: null }] },
   ];
 }
 

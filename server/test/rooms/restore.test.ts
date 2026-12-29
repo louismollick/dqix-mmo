@@ -25,7 +25,7 @@ for (const count of process.env.DQIX_DEEP === "1" ? [1, 2, 3, 4] : [1, 4])
       }
       let live = start(host);
       for (const guest of players.slice(1)) {
-        live = join(live, start(guest));
+        live = join(live, start(guest), true);
         expect(open().join(host, guest).seats).toEqual(live.seats);
       }
       const initial = open().open(host);

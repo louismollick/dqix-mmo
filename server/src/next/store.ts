@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { Receipt, RoomRequest } from "@dqix/wire/room";
 import { Hero, slotSize } from "@dqix/world/hero";
-import { alone, type Choice, join, leave, type Room, type Seat, step } from "@dqix/world/room";
+import { alone, type Choice, join, leave, type Room, type Seat, step, VisitRefusal } from "@dqix/world/room";
 import type { Shop } from "@dqix/world/shop";
 import { hasAdventureLog, resumeSlot, storable, validRosters } from "../save.ts";
 
@@ -25,7 +25,11 @@ function restore({ hero, slot, place }: Row, index: number): Seat {
   if (
     !Number.isSafeInteger(map) ||
     !Number.isSafeInteger(x) ||
-    (index === 0 ? home !== null : !Number.isSafeInteger(home?.map) || !Number.isSafeInteger(home?.x)) ||
+    (index === 0
+      ? home !== null
+      : !Number.isSafeInteger(home?.map) ||
+        !Number.isSafeInteger(home?.x) ||
+        ![1, 2, 3].includes(home?.party ?? 0)) ||
     (walk !== null &&
       (!Number.isSafeInteger(walk.due) ||
         !Number.isSafeInteger(walk.left) ||
@@ -74,6 +78,12 @@ export class Rooms {
     return this.db
       .query<Card, [string]>("SELECT save,backup FROM heroes WHERE id=? AND deleted IS NULL")
       .get(hero);
+  }
+
+  #hasLog(hero: string) {
+    const card = this.#card(hero);
+    const save = [card?.save, card?.backup].find((data) => data && resumeSlot(data) !== null);
+    return !!save && hasAdventureLog(save);
   }
 
   #new(room: Room): SavedRoom {
@@ -141,8 +151,8 @@ export class Rooms {
     return this.write(() => {
       const a = this.#find(host),
         b = this.#find(guest);
-      if (!a || !b || a.seats[0]?.hero !== host) throw Error("No host");
-      const room = join(a, b);
+      if (!a || !b || a.seats[0]?.hero !== host) throw new VisitRefusal("Finish the current Visit first.");
+      const room = join(a, b, this.#hasLog(host) && this.#hasLog(guest));
       this.db.query("DELETE FROM rooms WHERE revision IN (?,?)").run(a.revision, b.revision);
       return this.#new(room);
     });
