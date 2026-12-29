@@ -6,9 +6,10 @@ import { Hero } from "../src/hero.ts";
 import { addStack, readItems } from "../src/items.ts";
 import { required } from "../src/records.ts";
 import { exportCard, importCard } from "../src/save.ts";
-import { advanceStay, bookRoom, church, teller, wake } from "../src/services.ts";
+import { advanceStay, bookRoom, church, readInn, teller, wake } from "../src/services.ts";
 import { buy, readShops } from "../src/shop.ts";
 import { readHeroRules } from "../src/stats.ts";
+import { abbeyOffer, readAbbey, revocationUnlocked } from "../src/vocations.ts";
 import { atCounter, program } from "./kit/reference.ts";
 import { deep, restore } from "./restore.ts";
 
@@ -26,6 +27,28 @@ else {
     hero.bank = 13000;
     return hero;
   }
+  test("inn tags select a rate table and reception has its own rate", () => {
+    expect(readInn(rom, 0)).toEqual(readInn(rom, 1));
+    expect(readInn(rom, "reception").pricePerGuest).toBe(3);
+    const inns = Array.from(rom.paths.keys()).flatMap((path) => {
+      const match = /str_in(\d+)\.gp2$/.exec(path);
+      return match ? [readInn(rom, Number(match[1]) + 1)] : [];
+    });
+    expect(inns.some((i) => i.unattended)).toBeTrue();
+    expect(inns.every((i) => Number.isSafeInteger(i.pricePerGuest) && i.pricePerGuest >= 0)).toBeTrue();
+    expect(inns.some((i) => typeof i.variant === "number" && i.variant + 1 !== i.pricePerGuest)).toBeTrue();
+  });
+  test("the revocation option follows the abbey story unlock", () => {
+    const h = fresh(),
+      data = readAbbey(rom);
+    for (const enabled of [false, true]) {
+      h.flags.set(0x796, enabled);
+      expect(revocationUnlocked(h)).toBe(enabled);
+      expect(abbeyOffer(h, data, null).messages[0]).toBe(enabled ? 4 : 2);
+      if (!enabled)
+        expect(() => abbeyOffer(h, data, { kind: "revocate", member: 0 })).toThrow("Revocation locked");
+    }
+  });
   test("the teller, merchant and church settle each choice once across returns", () => {
     const live = fresh();
     live.party(0).status.set(1);

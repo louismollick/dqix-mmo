@@ -65,7 +65,14 @@ function setup(data = rules) {
       if (!message) throw Error(`Missing ${type}`);
       return message;
     };
-    return { peer, client, events, last, id: peer.hero, send: (a: RoomSocial) => client.social(a) };
+    return {
+      peer,
+      client,
+      events,
+      last,
+      id: peer.hero,
+      send: (a: RoomSocial | { type: "leave" }) => client.social(a),
+    };
   }
   return {
     db,
@@ -81,6 +88,27 @@ function setup(data = rules) {
     },
   };
 }
+
+test("a delayed or repeated departure cannot end a different Visit", () => {
+  const t = setup();
+  try {
+    const host = t.player(),
+      guest = t.player(2),
+      other = t.player(3);
+    t.server.join(host.id, guest.id);
+    const leave = { type: "leave", revision: guest.last("snapshot").revision, id: "exit" } as const;
+    guest.send(leave);
+    expect(t.server.rooms.receipt(guest.id, "exit")?.revision).toBe(leave.revision);
+    t.server.join(other.id, guest.id);
+    const revision = guest.last("snapshot").revision;
+    guest.send(leave);
+    guest.send({ ...leave, id: "late" });
+    guest.send({ ...leave, revision });
+    expect(guest.client.view?.seats.map((s) => s.hero)).toEqual([other.id, guest.id]);
+  } finally {
+    t.close();
+  }
+});
 
 test("four seats, a blocked candidate, a fifth Hero, offline guests and a host departure", () => {
   const t = setup();

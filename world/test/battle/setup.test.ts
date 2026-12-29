@@ -5,6 +5,7 @@ import { Rom } from "@dqix/rom/rom";
 import { arena, B, S } from "../../src/battle/arena.ts";
 import { zoneMonster } from "../../src/battle/monster.ts";
 import { rules } from "../../src/battle/tables.ts";
+import type { Encounter } from "../../src/battle/types.ts";
 import { Hero } from "../../src/hero.ts";
 
 type Setup = {
@@ -79,6 +80,32 @@ test.skipIf(!process.env.DQIX_ORIGINAL_RULES || !process.env.DQIX_ROM)(
     expect(ids.size).toBe(438);
     expect(modified).toEqual(ids);
     expect(total).toBe(8052);
+
+    // The lead was already first in all 8,052 setups above. These five
+    // contacts capture both sides of the original model loader.
+    const contacts: (Pick<Encounter, "groups" | "lead"> & {
+      public: string;
+      after: string;
+      stats: string;
+      encounter: string;
+    })[] = JSON.parse(read(`${dir}/../battle-order-1/setup.json`, "utf8"));
+    expect(contacts).toHaveLength(5);
+    const positions = new Set<number>();
+    for (const { lead, groups, public: seed, after, stats, encounter } of contacts) {
+      positions.add(groups.findIndex((g) => g.monster === lead));
+      const input = { lead, groups, surprise: 0, seeds: { battle: "1", public: seed, field: 1 } } as const;
+      const z = arena(lib, party, { ...input, script: null });
+      const compare = (at: number, hex: string) =>
+        expect(Buffer.from(hex, "hex").findIndex((v, i) => z.mem[at + i] !== v)).toBe(-1);
+      compare(B + 0x81b0, encounter);
+      expect(z.mem.readUInt16LE(z.enemyAt(z.allies) + 2)).toBe(lead);
+      compare(S + 0x158, stats);
+      expect(z.mem.readBigUInt64LE(z.pub).toString(16)).toBe(after);
+      const scripted = arena(lib, party, { ...input, script: 1 });
+      for (const [i, group] of groups.entries())
+        expect(scripted.mem.readUInt16LE(B + 0x81b4 + i * 24)).toBe(group.monster);
+    }
+    expect(positions).toEqual(new Set([1, 2]));
   },
   600000,
 );

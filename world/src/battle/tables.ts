@@ -112,7 +112,7 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
       params,
     };
   }
-  function party(heroes: readonly Hero[]) {
+  function party(heroes: readonly Hero[], guestSlots?: readonly number[]) {
     const host = required(heroes[0]);
     if (heroes.length < 1 || heroes.length > 4) throw Error("Battle roster");
     // Visits put the host Hero before their companions. A guest owns only
@@ -120,8 +120,11 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
     const local = heroes.length === 1 ? Array.from(host.order) : [0, ...host.order.filter((id) => id !== 0)];
     const members = local.map((id) => readMember(host, host.order.indexOf(id), id));
     const free = [1, 2, 3].filter((id) => !host.order.includes(id));
-    for (const [i, guest] of heroes.slice(1).entries())
-      members.push(readMember(guest, guest.order.indexOf(0), required(free[i]), i + 1));
+    for (const [i, guest] of heroes.slice(1).entries()) {
+      const id = required((guestSlots ?? free)[i]);
+      if (!free.includes(id) || members.some((m) => m.id === id)) throw Error("Invalid guest slot");
+      members.push(readMember(guest, guest.order.indexOf(0), id, i + 1));
+    }
     return {
       members,
       // Opening Items reads active equipment records in the overlay's menu order.

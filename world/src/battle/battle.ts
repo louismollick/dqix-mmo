@@ -4,6 +4,7 @@ import { addStack, itemCount, removeStack, restrictions, storage } from "../item
 import { refreshStats } from "../stats.ts";
 import { arena, B, member, type Observe, panelItems } from "./arena.ts";
 import { type BattleAction, readTurn } from "./events.ts";
+import { enemyTargets } from "./options.ts";
 import { type Round, restore, snapshot } from "./record.ts";
 import type { Party, Rules } from "./tables.ts";
 import type { BattleResult, Choice, Encounter } from "./types.ts";
@@ -42,8 +43,9 @@ export function start(
   heroes: readonly Hero[],
   encounter: Encounter,
   observe?: Observe,
+  guestSlots?: readonly number[],
 ): Battle {
-  const party = rules.party(heroes);
+  const party = rules.party(heroes, guestSlots);
   const owner = encounter.owner ?? 0;
   if (!Number.isInteger(owner) || owner < 0 || owner >= heroes.length) throw Error("Invalid battle owner");
   const records = Uint8Array.from(party.records);
@@ -210,7 +212,7 @@ export function choose(b: Battle, owner: number, c: Choice): Battle {
     return { ...b, choices: [...other, ...group.map(({ id }) => ({ ...c, member: id }))] };
   }
   if (c.kind !== "defend") {
-    const enemy = c.target >= 192 && b.round.actors[b.party.members.length + c.target - 192]?.enemy;
+    const enemy = enemyTargets(b).includes(c.target);
     if (!Number.isInteger(c.target) || (!enemy && !b.party.members.some((m) => m.id === c.target)))
       throw Error("Invalid target");
     switch (c.kind) {
@@ -246,7 +248,6 @@ export function suspend(b: Battle, absent: readonly number[]): Battle {
   const present = b.party.members.find((m) => !absent.includes(m.seat));
   if (
     b.party.wallets.length < 2 ||
-    (b.encounter.script !== null && b.encounter.boss?.kind !== "legacy") ||
     prompt.kind !== "choose" ||
     !present ||
     absent.some((seat) => !b.party.members.some((m) => m.seat === seat)) ||
@@ -268,7 +269,7 @@ export function joint(b: Battle, owner: number, id: number, target: number): Bat
     !b.party.members.some((m) => m.joint === id) ||
     (b.encounter.script !== null && id === 0x20a) ||
     !Number.isInteger(target) ||
-    (target !== 0 && (target < 192 || !b.round.actors[4 + target - 192]?.enemy))
+    (target !== 0 && !enemyTargets(b).includes(target))
   )
     throw Error("Unavailable joint action");
   return { ...b, choices: b.choices.map(({ member }) => ({ kind: "coup", member, id, target })) };

@@ -1,6 +1,6 @@
 import { type Rom, view } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
-import type { MenuRefusal, Source, Use } from "@dqix/wire/menu";
+import type { Menu, MenuRefusal, Source, Use } from "@dqix/wire/menu";
 import type { Hero, Member } from "./hero.ts";
 import { room } from "./inventory.ts";
 import { addStack, itemCount, itemFile, itemRow, removeHeld, removeStack } from "./items.ts";
@@ -160,14 +160,30 @@ export function fieldActions(m: Member, field: Field) {
     if (field.actions.get(s.field)?.ability && m.skills.has(s.id)) ids.add(s.field);
   return ids;
 }
+export function menuAccess(h: Hero, visit: "solo" | "host" | "guest" = "solo") {
+  return {
+    records: h.flags.has(0x119a),
+    skills: h.flags.has(0x119c),
+    maps: !!h.treasureMaps[0],
+    callToArms: visit === "host" && h.order.includes(0),
+    medals: h.medals,
+  };
+}
+type Request = { kind: "use"; from: Source } | { kind: "cast"; member: number; action: number };
+function scope(a: Action) {
+  if (a.party) return "party";
+  if (a.id === 0xa2 || a.id === 0xa4) return "self";
+  return a.effect === 18 ? "fallen" : "living";
+}
+function costFor(action: Action, caster: Member) {
+  return caster.skills.has(0x106) ? Math.ceil(action.cost * 0.75) : action.cost;
+}
+function effects(request: Request) {
+  return request.kind === "use" ? [2, 7, 18, 26, 29, 79, 80] : [2, 7, 18, 43, 87];
+}
 // The field menu checks ownership and available MP before asking for a
 // target or destination. Pay only once the chosen effect succeeds.
-export function prepareUse(
-  h: Hero,
-  field: Field,
-  request: { kind: "use"; from: Source } | { kind: "cast"; member: number; action: number },
-  effects: readonly number[],
-) {
+function prepare(h: Hero, field: Field, request: Request, effects: readonly number[]) {
   const { rules } = field,
     from = request.kind === "use" ? request.from : undefined;
   const holder = request.kind === "use" ? request.from.member : request.member;
@@ -187,9 +203,9 @@ export function prepareUse(
     if (!a || !fieldActions(caster, field).has(a.id)) return "choice" as const;
     if (!effects.includes(a.effect)) return "native" as const;
   }
-  if (holder !== "bag" && caster.status.has(0)) return "dead" as const;
-  const cost = caster.skills.has(0x106) ? Math.ceil(a.cost * 0.75) : a.cost;
-  if (caster.stat("mp") < cost) return "mp" as const;
+  const cost = costFor(a, caster);
+  const disabled: MenuRefusal | null =
+    holder !== "bag" && caster.status.has(0) ? "dead" : caster.stat("mp") < cost ? "mp" : null;
   function pay(events: FieldEvent[]) {
     if (item && from && item.flags & (1 << 19)) {
       if (from.member === "bag") removeStack(h, item, 1);
@@ -204,7 +220,38 @@ export function prepareUse(
       events.push({ kind: "spent", member: holder, mp: cost });
     }
   }
-  return { a, holder, caster, pay };
+  return { a, holder, caster, pay, cost, disabled };
+}
+
+export function prepareUse(h: Hero, field: Field, request: Request, allowed = effects(request)) {
+  const offer = prepare(h, field, request, allowed);
+  return typeof offer === "string" ? offer : (offer.disabled ?? offer);
+}
+
+type Options = Pick<Menu["members"][number]["actions"][number], "scope" | "targets" | "disabled" | "cost">;
+export function fieldOptions(h: Hero, field: Field, request: Request, visiting = false): Options {
+  const prepared = prepare(h, field, request, effects(request));
+  if (typeof prepared === "string") {
+    const action = request.kind === "cast" ? field.actions.get(request.action) : undefined;
+    const i = request.kind === "cast" ? h.order.indexOf(request.member) : -1;
+    return {
+      scope: "native",
+      targets: [],
+      disabled: prepared,
+      cost: action && i >= 0 ? costFor(action, h.party(i)) : 0,
+    };
+  }
+  const { a, holder, cost } = prepared;
+  const kind = scope(a);
+  const targets = Array.from(h.order).filter((id, i) => {
+    const m = h.party(i);
+    if (m.npcKind || kind === "party") return false;
+    return kind === "self" ? id === holder : m.status.has(0) === (kind === "fallen");
+  });
+  const disabled =
+    prepared.disabled ??
+    (kind === "party" ? (visiting ? "anotherSeat" : null) : !targets.length ? "target" : null);
+  return { scope: kind, targets, disabled, cost };
 }
 
 export function fieldUse(
@@ -213,18 +260,13 @@ export function fieldUse(
   r: FieldRandom,
   request: Exclude<Use, { kind: "healAll" }>,
 ): FieldEvent[] {
-  const prepared = prepareUse(
-    h,
-    field,
-    request,
-    request.kind === "use" ? [2, 7, 18, 26, 29, 79, 80] : [2, 7, 18, 43, 87],
-  );
+  const prepared = prepareUse(h, field, request);
   if (typeof prepared === "string") return refuse(prepared);
   const { a, holder, caster, pay } = prepared;
   const { rules } = field;
   const target = request.target;
   if (a.party !== (target === "party")) return refuse("target");
-  if ((a.id === 0xa2 || a.id === 0xa4) && target !== holder) return refuse("target");
+  if (scope(a) === "self" && target !== holder) return refuse("target");
   const events: FieldEvent[] = [];
   for (const member of target === "party" ? h.order : [target]) {
     const j = h.order.indexOf(member);
