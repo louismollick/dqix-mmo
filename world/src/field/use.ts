@@ -1,6 +1,8 @@
 import type { MenuRefusal, NativeChoice } from "@dqix/wire/menu";
 import { type Field, type FieldEvent, prepareUse } from "../field.ts";
 import type { Hero } from "../hero.ts";
+import { itemCount } from "../items.ts";
+import { takeOff } from "./flight.ts";
 import { canHide } from "./repel.ts";
 import { evac, temple, zoom, zoomList } from "./travel.ts";
 import type { Places, Trip } from "./trip.ts";
@@ -39,6 +41,20 @@ export function usePlace(
 ): Effect[] {
   if (trip.scene.type !== "field" || trip.pending || trip.ladder.active || trip.leader.fall)
     return refused("busy");
+  if (choice.kind === "nativeItem" && choice.from.item === 0x56f0) {
+    const from = choice.from,
+      item = data.items.get(from.item);
+    const i = from.member === "bag" ? 0 : hero.order.indexOf(from.member);
+    if (
+      !item ||
+      i < 0 ||
+      hero.party(i).npcKind ||
+      (from.member === "bag" ? !itemCount(hero, item) : hero.held(i)[from.index] !== from.item)
+    )
+      return refused("choice");
+    const landing = takeOff(data, trip);
+    return landing ? [travel(trip, landing)] : refused("noEffect");
+  }
   const prepared = prepare(hero, field, choice, [54, 82, 84, 85]);
   if (typeof prepared === "string") return refused(prepared);
   const events: FieldEvent[] = [];

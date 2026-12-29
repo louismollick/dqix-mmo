@@ -8,6 +8,7 @@ import { type Action, act, type Calendar, type Scene, type StoryData } from "../
 import { triggerArea } from "./areas.ts";
 import { snap } from "./collision.ts";
 import { isOpen, openDoor } from "./doors.ts";
+import { flightReply, station, touchDown } from "./flight.ts";
 import { reduce } from "./map.ts";
 import { disembark } from "./ship.ts";
 import { type Area, arrive, ground, type Places, phases, searchPlace, type Trip } from "./trip.ts";
@@ -48,6 +49,8 @@ export type SceneAction =
   | Exclude<Action, { type: "talk" | "arrive" | "fieldTrigger" }>
   | { type: "interact" }
   | { type: "shipReply"; accept: boolean }
+  | { type: "flightReply"; accept: boolean }
+  | { type: "station"; stop: number }
   | { type: "closeBook" };
 
 function context(hero: Hero, data: Places, room: number, entry: number, story: StoryData) {
@@ -71,6 +74,10 @@ function applyScene(hero: Hero, room: Area, trip: Trip, result: ReturnType<typeo
   trip.place.time = hero.dayTimer;
   if (result.scene.type === "battle") trip.steps.protectedMap = null;
   for (const e of result.effects) {
+    if (e.type === "stop") hero.setTrainStop(e.destination, hero.flying);
+    if (e.type === "destinations" && trip.scene.type === "field") {
+      trip.scene = result.scene = { type: "service", name: "starflight", args: [e.mode, ...e.stops] };
+    }
     if (e.type === "visible" || e.type === "zoneObject") {
       const group = e.type === "visible" ? (e.group ?? 0) : 0;
       trip.visibility[group] ??= {};
@@ -154,16 +161,22 @@ export function changeArea(
         : null;
   if (!travel) throw Error("No travel requested");
   if (travel.map !== room.id) throw Error("Wrong destination");
+  if (trip.place.id === 10100 && room.id === 0x1901) trip.train = trip.leader;
+  if (room.id === 10100) hero.setTrainStop(0, true);
   const docked =
-    trip.ship && (room.id === 0x76c || (room.id >= 20000 && room.id <= 29999))
-      ? disembark(hero, data, room)
-      : null;
+    trip.place.id === 10100 && room.id >= 20000 && room.id <= 29999
+      ? touchDown(data, room, trip)
+      : trip.ship && (room.id === 0x76c || (room.id >= 20000 && room.id <= 29999))
+        ? disembark(hero, data, room)
+        : null;
   const aboard =
-    room.id === 10000 && hero.ship.atSea
-      ? { point: hero.ship.point, yaw: hero.ship.yaw, entry: travel.entry }
-      : null;
+    room.id === 10100 && trip.train
+      ? { point: trip.train, yaw: trip.train.yaw, entry: travel.entry }
+      : room.id === 10000 && hero.ship.atSea
+        ? { point: hero.ship.point, yaw: hero.ship.yaw, entry: travel.entry }
+        : null;
   const result = enterScene(hero, data, room, trip, story, travel, now, docked ?? aboard ?? landing);
-  if (docked && room.id !== 0x76c) {
+  if (docked && room.id !== 0x76c && room.meshes.length) {
     const { leader } = result.trip;
     leader.y = snap(ground(hero, data, room, result.trip), leader);
     for (const c of result.trip.companions) c.pose.y = leader.y;
@@ -210,6 +223,29 @@ export function sceneStep(
   const { scene, pending, leader } = trip;
   const script = context(hero, data, trip.place.id, trip.place.entry, story);
   const { field } = script;
+  if (scene.type === "service" && scene.name === "board" && input.type === "interact") {
+    if (room.id === 0x4e27 || room.id === 0x4e42) hero.setTrainStop(room.id === 0x4e27 ? 2 : 4, false);
+    trip.scene = {
+      type: "travel",
+      map: 0x1901,
+      entry: -1,
+      mode: 0,
+      position: [0x14cc, 0x199, -0x1000],
+      facing: 0,
+    };
+    return { scene: trip.scene, effects: [trip.scene], events: [], trace: [] };
+  }
+  if (input.type === "station" || input.type === "flightReply") {
+    if (input.type === "station") station(hero, trip, input.stop);
+    else flightReply(hero, trip, input.accept);
+    const effects: ReturnType<typeof act>["effects"] =
+      trip.scene.type === "travel"
+        ? [trip.scene]
+        : trip.scene.type === "event"
+          ? [{ type: "start", id: trip.scene.id }]
+          : [];
+    return { scene: trip.scene, effects, events: trip.pending ? [trip.pending] : [], trace: [] };
+  }
   if (input.type === "shipReply") {
     if (scene.type !== "field" || (pending?.kind !== "shore" && pending?.kind !== "cabin") || !trip.ship)
       throw Error("No ship prompt");

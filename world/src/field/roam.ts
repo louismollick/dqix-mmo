@@ -6,6 +6,7 @@ import type { Calendar, StoryData } from "../story.ts";
 import { crossings } from "./areas.ts";
 import { snap } from "./collision.ts";
 import { battleZone, encounterGroups } from "./encounters.ts";
+import { fly } from "./flight.ts";
 import { appear, bias, moveMonster, touching, updateMonster } from "./monsters.ts";
 import { expired } from "./repel.ts";
 import { walkTrigger } from "./scene.ts";
@@ -41,6 +42,7 @@ export function fieldStep(
   if (room.id !== trip.place.id) throw Error("Wrong map");
   if (trip.scene.type !== "field" || trip.pending) return [];
   const { ticks, ms, stamp } = frame;
+  if (room.id === 10100) return fly(trip, geom, input, ticks);
   if (trip.ship) return sail(hero, trip, geom, input, ticks);
   const { leader, monsters } = trip;
   const { path, id } = room;

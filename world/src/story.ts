@@ -78,7 +78,7 @@ export type Scene =
   | { type: "field" }
   | { type: "dialogue"; npc: number; key: number; quest: number | null; cursor: Cursor; answer?: Choice }
   | { type: "item" }
-  | { type: "event"; id: number };
+  | { type: "event"; id: number; nextEvent?: number };
 export type Effect =
   | Service
   | { type: "sceneTask"; task: number; mode: number }

@@ -24,21 +24,7 @@ export function steer(hero: Hero, ship: Voyage, yaw: number | null, ticks: numbe
   const pose = advance(ship.pose, 0x106, 10 * ticks, 0xc9 * ticks, ticks, "facing");
   pose.moving = yaw !== null;
   if (yaw !== null) pose.target = reduce(yaw);
-  let wrap = 0;
-  if (pose.x >= 0x90000) {
-    pose.x -= 0x120000;
-    wrap |= 1;
-  } else if (pose.x < -0x90000) {
-    pose.x += 0x120000;
-    wrap |= 2;
-  }
-  if (pose.z >= 0x70000) {
-    pose.z -= 0xe0000;
-    wrap |= 4;
-  } else if (pose.z < -0x70000) {
-    pose.z += 0xe0000;
-    wrap |= 8;
-  }
+  const wrap = wrapChart(pose);
   if (wrap) ship.previous = { x: pose.x, y: pose.y, z: pose.z };
   ship.pose = pose;
   hero.sailTo(pose, pose.target);
@@ -126,23 +112,27 @@ export function sail(hero: Hero, trip: Trip, geom: Terrain, input: Walk, ticks: 
   return trip.pending ? [trip.pending] : [];
 }
 
-function portOfCall(features: Feature[], origin: { x: number; z: number }, ship: Point) {
+export function nearestLanding(
+  features: Feature[],
+  origin: { x: number; z: number },
+  ship: Point,
+  kind: 10 | 11,
+) {
   const p = { x: ship.x * 6 - origin.x, y: ship.y * 6, z: ship.z * 6 - origin.z };
   let best = 0x0ffff000,
     nearest = best;
-  type Mooring = Extract<Feature["data"], { type: "mooring" }>;
-  let chosen: Mooring | undefined, fallback: Mooring | undefined;
+  let chosen: Feature | undefined, fallback: Feature | undefined;
   for (let i = features.length - 1; i >= 0; i--) {
     const f = features[i];
-    if (f?.data.type !== "mooring") continue;
+    if (f?.kind !== kind) continue;
     const { x, y, z } = sub(f.center, p);
     const distance = Math.round(Math.sqrt(x * x + y * y + z * z));
     if (distance >= best) continue;
-    if (distance <= f.data.distance) {
-      chosen = f.data;
+    if (distance <= (f.data.type === "mooring" ? f.data.distance : 0)) {
+      chosen = f;
       best = distance;
     } else if (distance < nearest) {
-      fallback = f.data;
+      fallback = f;
       nearest = distance;
     }
   }
@@ -155,11 +145,30 @@ export function disembark(hero: Hero, data: Places, room: Area) {
   if (!origin) throw Error("Unknown coastline");
   const port =
     room.id === 0x76c
-      ? { id: 0, point: data.port, yaw: 0x570 }
-      : portOfCall(room.layout.features, origin, ship.point);
-  if (!port) throw Error("Missing mooring");
-  const point = "landing" in port && port.landing ? port.landing.point : ship.point;
+      ? { type: "mooring" as const, id: 0, point: data.port, yaw: 0x570, landing: null }
+      : nearestLanding(room.layout.features, origin, ship.point, 10)?.data;
+  if (port?.type !== "mooring") throw Error("Missing mooring");
+  const point = port.landing?.point ?? ship.point;
   hero.moveShip({ map: room.id, feature: port.id, ...point });
   hero.atSea = false;
   return { point: port.point, yaw: port.yaw, entry: -1 };
+}
+
+export function wrapChart(pose: Point) {
+  let wrap = 0;
+  if (pose.x >= 0x90000) {
+    pose.x -= 0x120000;
+    wrap |= 1;
+  } else if (pose.x < -0x90000) {
+    pose.x += 0x120000;
+    wrap |= 2;
+  }
+  if (pose.z >= 0x70000) {
+    pose.z -= 0xe0000;
+    wrap |= 4;
+  } else if (pose.z < -0x70000) {
+    pose.z += 0xe0000;
+    wrap |= 8;
+  }
+  return wrap;
 }

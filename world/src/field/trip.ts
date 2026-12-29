@@ -43,9 +43,13 @@ export function readPlaces(rom: Rom, modules = readProgram(rom)) {
   const format = latin1(overlay.bytes.subarray(at, overlay.bytes.indexOf(0, at)));
   const main = modules.find((m) => m.name === "main");
   if (!main) throw Error("Missing field data");
+  const exteriors = new Set<number>(),
+    ids = view(main.bytes);
+  for (let i = 0x20e6ea8 - main.base; ids.getUint16(i, true); i += 2) exteriors.add(ids.getUint16(i, true));
   const port = view(main.bytes.subarray(0x20e909c - main.base));
   const spots = new Map<number, ReturnType<typeof gathering>>();
   return {
+    exteriors,
     port: { x: port.getInt32(0, true), y: port.getInt32(4, true), z: port.getInt32(8, true) },
     dialogue(name: string, chapter: number) {
       if (chapter < 1 || chapter > 19) throw Error("Invalid chapter");
@@ -103,6 +107,7 @@ type Pending =
   | { kind: "seaContact"; group: number }
   | { kind: "shore"; map: number }
   | { kind: "cabin" }
+  | { kind: "flight"; choice: "land" | "carriage" | "return"; map: number | null }
   | { kind: "contact"; slot: number; bias: 0 | 1 | 2; zone: number }
   | { kind: "travel"; arrival: Arrival }
   | { kind: "door"; targets: number[] };
@@ -115,6 +120,7 @@ export type Trip = SpawnState & {
   enteredFrom: number;
   steps: ReturnType<typeof walking>;
   ship: ReturnType<typeof voyage> | null;
+  train: Pose | null;
   leader: Pose;
   companions: Companion[];
   doors: Doors;
@@ -146,6 +152,7 @@ export function arrive(
     enteredFrom?: number;
     steps?: Trip["steps"];
     clockRunning?: boolean;
+    train?: Pose | null;
   },
   start?: Start,
 ): Trip {
@@ -162,6 +169,7 @@ export function arrive(
     // Evac remembers the last type-zero area, even across several floors.
     enteredFrom: data.list.types.get(room.id) === 0 ? room.id : (state.enteredFrom ?? 0),
     steps: state.steps ?? walking(),
+    train: room.id >= 0x1901 && room.id <= 0x1904 ? (state.train ?? null) : null,
     ship: room.id === 0x2710 ? voyage(hero) : null,
     scene: { type: "field" },
     visibility: {},
@@ -282,7 +290,7 @@ export function advanceTime(
 }
 
 // Climbing uses the screen's vertical input, independent of world yaw.
-export type Walk = { yaw: number | null; examine?: boolean; climb?: ClimbDirection };
+export type Walk = { yaw: number | null; examine?: boolean; carriage?: boolean; climb?: ClimbDirection };
 
 // World yaw is in fixed-point radians. The caller supplies one confirmed 30 Hz
 // update, including an explicit release when the stick goes neutral.

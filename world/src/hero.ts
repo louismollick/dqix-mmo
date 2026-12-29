@@ -409,6 +409,22 @@ export class Hero {
   set quick(quick: boolean) {
     this.slot[20] = +quick;
   }
+  get trainStop() {
+    return this.view.getUint8(0x2cfd);
+  }
+  get flying() {
+    return !!this.view.getUint8(0x2cfe);
+  }
+  setTrainStop(stop: number, flying: boolean) {
+    this.view.setUint8(0x2cfd, stop);
+    this.view.setUint8(0x2cfe, Number(flying));
+  }
+  get departures() {
+    return this.view.getUint8(0x2cff);
+  }
+  set departures(n: number) {
+    this.view.setUint8(0x2cff, n);
+  }
   get seaSteps() {
     return this.view.getInt32(0x2cf8, true);
   }
@@ -450,10 +466,7 @@ export class Hero {
       this.moveShip(port);
       this.slot[0x2cfc] = 0;
     }
-    if (starflight) {
-      this.slot[0x2cfd] = 1;
-      this.slot[0x2cfe] = 0;
-    }
+    if (starflight) this.setTrainStop(1, false);
   }
   get realm() {
     return this.view.getUint8(0x2ce3);
