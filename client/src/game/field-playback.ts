@@ -3,6 +3,7 @@ import type { Field } from "@dqix/wire/facts";
 import type { Update } from "@dqix/wire/stream";
 import { WINDOW_TILES } from "@dqix/wire/tiles";
 import type { Memory } from "../render/memory.ts";
+import { pac } from "../render/panel.ts";
 import { FieldView, fieldWalk } from "./field-view.ts";
 
 type Picture = ReturnType<FieldView["render"]>;
@@ -29,6 +30,12 @@ export class FieldPlayback {
     if (active && !this.background) {
       memory.write(0x06000020, this.rom.file(WINDOW_TILES).subarray(16 + 20 * 32, 16 + 40 * 32));
       memory.write(0x05000000, this.rom.file("data/ani/bg_def.bncl").subarray(12, 12 + 512));
+      // SpeechCanvas supplies the position and phase of the choice arrow.
+      // Its six 16x16 frames use the main chip's shared object tiles.
+      const [, , tiles, colours] = pac(this.rom.file("data/ani/obj_def.pac"));
+      if (!tiles || !colours) throw Error("Missing speech cursor");
+      memory.write(0x06400000, tiles.subarray(48, 48 + 6 * 128));
+      memory.write(0x05000200, colours.subarray(40, 40 + 32));
     }
     if (active || this.background) {
       words[0] = active ? 0x11d18 : 0x10108;
