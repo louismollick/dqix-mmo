@@ -13,7 +13,7 @@ export const shop: Shop & { items: Items } = {
 };
 
 // A synthetic card. Different logs and quick saves make a wrong return point visible.
-export function card(x: number, bought = 0, quick = true, visiting = false) {
+export function card(x: number, bought = 0, quick = true, visiting = false, loanLast = false) {
   const bytes = new Uint8Array(slotSize);
   bytes[21] = bytes[7577] = 1;
   bytes[136 + 320] = 18;
@@ -45,12 +45,12 @@ export function card(x: number, bought = 0, quick = true, visiting = false) {
   latest.setPosition({ x, y: 1, z: 2, facing: 0 });
   latest.gold = 100 + x - bought * 3;
   if (visiting) {
-    latest.bag.ids[0] = loan;
-    latest.bag.counts[0] = 1;
+    latest.bag.ids[+loanLast] = loan;
+    latest.bag.counts[+loanLast] = 1;
   }
   if (bought) {
-    latest.bag.ids[+visiting] = 7;
-    latest.bag.counts[+visiting] = bought;
+    latest.bag.ids[+(visiting && !loanLast)] = 7;
+    latest.bag.counts[+(visiting && !loanLast)] = bought;
   }
   save.set(latest.seal(), slotSize);
   return save;

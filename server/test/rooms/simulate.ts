@@ -33,7 +33,7 @@ export function digest(db: Database) {
   });
 }
 
-export function simulate(path: string, seed: number, crash = 0) {
+export function simulate(path: string, seed: number, crash = 0, four = false) {
   const db = openDatabase(path);
   const trace: { before: string; after: string }[] = [];
   class Recorder extends Rooms {
@@ -130,7 +130,7 @@ export function simulate(path: string, seed: number, crash = 0) {
           if (m.type === "receipt") assert.deepEqual(rooms.receipt(hero, m.id), m);
           if (m.type === "event" && m.kind === "purchase") {
             assert.equal(m.hero, hero);
-            if (m.cursor === 3) assert.deepEqual(m.result, [{ kind: "refused", reason: "gold" }]);
+            if (!four && m.cursor === 3) assert.deepEqual(m.result, [{ kind: "refused", reason: "gold" }]);
             else {
               assert.ok(m.result[1]?.kind === "received");
               assert.deepEqual(m.result, [
@@ -138,7 +138,7 @@ export function simulate(path: string, seed: number, crash = 0) {
                 {
                   kind: "received",
                   item: 7,
-                  count: m.cursor <= 2 ? m.inventory.bag.find(([id]) => id === 7)?.[1] : 1,
+                  count: four ? 1 : m.cursor <= 2 ? m.inventory.bag.find(([id]) => id === 7)?.[1] : 1,
                   recipient: "bag",
                 },
               ]);
@@ -189,7 +189,7 @@ export function simulate(path: string, seed: number, crash = 0) {
       assert.equal(client.pending, undefined);
       assert.deepEqual(received.slice(previous), [request.id]);
     }
-    function check(count: number, position: number, number: number, heroes: string[]) {
+    function check(count: number, position: number, number: number, heroes: string[], loanLast = false) {
       const view = client.view;
       assert.ok(view && !closed);
       assert.equal(view.cursor, number);
@@ -202,7 +202,11 @@ export function simulate(path: string, seed: number, crash = 0) {
       const visiting = heroes.length > 1 && heroes[0] !== hero;
       assert.deepEqual(view.inventory, {
         gold: 100 + x - 3 * count,
-        bag: [...(visiting ? [[loan, 1]] : []), ...(count ? [[7, count]] : [])],
+        bag: [
+          ...(visiting && !loanLast ? [[loan, 1]] : []),
+          ...(count ? [[7, count]] : []),
+          ...(visiting && loanLast ? [[loan, 1]] : []),
+        ],
         held: [Array(8).fill(-1)],
       });
       const row = db
@@ -215,7 +219,7 @@ export function simulate(path: string, seed: number, crash = 0) {
       assert.equal(row.room, revision);
       assert.equal(JSON.parse(row.place).x, position);
       const expected = card(x, count);
-      assert.equal(Buffer.compare(row.slot, card(x, count, true, visiting).subarray(SLOT)), 0);
+      assert.equal(Buffer.compare(row.slot, card(x, count, true, visiting, loanLast).subarray(SLOT)), 0);
       assert.equal(Buffer.compare(row.save, expected), 0);
     }
     connect();
@@ -234,6 +238,72 @@ export function simulate(path: string, seed: number, crash = 0) {
     };
   }
   try {
+    if (four) {
+      const team = Array.from({ length: 4 }, (_, i) =>
+        Object.assign(player(`hero${i}`, 10 + i), { bought: 0, loanLast: false }),
+      );
+      const host = team[0];
+      assert.ok(host);
+      const members = [host.hero];
+      const enter = (p: (typeof team)[number]) => {
+        server.join(host.hero, p.hero);
+        drain();
+        p.loanLast = p.bought > 0;
+        members.push(p.hero);
+      };
+      for (const p of team.slice(1)) enter(p);
+      let cursor = 0;
+      function check() {
+        for (const p of team) p.check(p.bought, 10, cursor, members, p.loanLast);
+      }
+      for (let turn = 0; turn < 12; turn++) {
+        const p = team[random(4)];
+        assert.ok(p);
+        if (turn === 3 || random(5) === 0) {
+          server.stop();
+          server = new Sessions(rooms, time);
+          for (const seat of team) seat.reconnect();
+        }
+        if (turn === 6 || random(6) === 0) {
+          const leaving = team[1 + random(3)];
+          assert.ok(leaving);
+          server.leave(leaving.hero);
+          drain();
+          members.splice(members.indexOf(leaving.hero), 1);
+          leaving.check(leaving.bought, 10 + team.indexOf(leaving), 0, [leaving.hero]);
+          enter(leaving);
+          cursor = 0;
+        }
+        // Every player may use the same id. Replays can straddle room changes.
+        const id = `choice${turn}`;
+        if (turn === 4 || random(4) === 0) {
+          const revision = host.revision;
+          server.decide(
+            revision,
+            team.map((s) => ({ hero: s.hero, request: buy(revision, id) })),
+          );
+          drain();
+          for (const seat of team) {
+            seat.bought++;
+            seat.reconnect();
+          }
+          cursor += team.length;
+        } else {
+          p.act(buy(p.revision, id), turn === 0 || random(2) === 0);
+          p.bought++;
+          cursor++;
+          if (random(2) === 0) p.reconnect();
+        }
+        check();
+      }
+      server.leave(host.hero);
+      drain();
+      for (const [i, p] of team.entries()) {
+        p.reconnect();
+        p.check(p.bought, 10 + i, 0, [p.hero]);
+      }
+      return { trace, stats };
+    }
     const host = player("host", 10),
       guest = player("guest", 20);
     const both = ["host", "guest"];
@@ -331,8 +401,8 @@ export function simulate(path: string, seed: number, crash = 0) {
 }
 
 if (import.meta.main) {
-  const [, , path, seed, crash] = process.argv;
+  const [, , path, seed, crash, size] = process.argv;
   if (!path) throw Error("Missing database path");
-  const { trace, stats } = simulate(path, Number(seed), Number(crash));
+  const { trace, stats } = simulate(path, Number(seed), Number(crash), size === "4");
   console.log({ commits: trace.length, stats });
 }

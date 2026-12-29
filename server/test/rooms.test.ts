@@ -11,41 +11,50 @@ import { Rooms } from "../src/next/store.ts";
 import { buy, card, portable, preview, shop } from "./rooms/fixture.ts";
 import { digest, simulate } from "./rooms/simulate.ts";
 
-test("the network, timer and upgrade trace is repeatable", () => {
-  for (const seed of [513, 7, 31, 42, 903]) {
-    const run = simulate(":memory:", seed);
-    expect(run.stats.drops).toBeGreaterThan(0);
-    expect(run.stats.doubles).toBeGreaterThan(0);
-    expect(simulate(":memory:", seed)).toEqual(run);
-  }
-});
+for (const size of [2, 4]) {
+  test(`the network trace with ${size} seats is repeatable`, () => {
+    for (const seed of [513, 7, 31, 42, 903]) {
+      const run = simulate(":memory:", seed, 0, size === 4);
+      expect(run.stats.drops).toBeGreaterThan(0);
+      expect(run.stats.doubles).toBeGreaterThan(0);
+      expect(simulate(":memory:", seed, 0, size === 4)).toEqual(run);
+    }
+  });
 
-test("kill the process immediately before and after each room commit", () => {
-  const dir = mkdtempSync(join(tmpdir(), "room-crash-"));
-  try {
-    const seed = 513;
-    const { trace } = simulate(":memory:", seed);
-    expect(trace.length).toBe(15);
-    for (const [i, change] of trace.entries())
-      for (const side of [-1, 1]) {
-        const index = (i + 1) * side,
-          path = join(dir, `${index}.sqlite`);
-        const result = Bun.spawnSync(
-          [process.execPath, join(import.meta.dir, "rooms/simulate.ts"), path, String(seed), String(index)],
-          { timeout: 10000 },
-        );
-        expect(result.signalCode, result.stderr.toString()).toBe("SIGKILL");
-        const db = openDatabase(path);
-        try {
-          expect(digest(db), `crash ${index}`).toBe(side < 0 ? change.before : change.after);
-        } finally {
-          db.close();
+  test(`kill the process immediately before and after each commit with ${size} seats`, () => {
+    const dir = mkdtempSync(join(tmpdir(), "room-crash-"));
+    try {
+      const seed = 513;
+      const { trace } = simulate(":memory:", seed, 0, size === 4);
+      expect(trace.length).toBe(size === 4 ? 26 : 15);
+      for (const [i, change] of trace.entries())
+        for (const side of [-1, 1]) {
+          const index = (i + 1) * side,
+            path = join(dir, `${index}.sqlite`);
+          const result = Bun.spawnSync(
+            [
+              process.execPath,
+              join(import.meta.dir, "rooms/simulate.ts"),
+              path,
+              String(seed),
+              String(index),
+              String(size),
+            ],
+            { timeout: 10000 },
+          );
+          expect(result.signalCode, result.stderr.toString()).toBe("SIGKILL");
+          const db = openDatabase(path);
+          try {
+            expect(digest(db), `crash ${index}`).toBe(side < 0 ? change.before : change.after);
+          } finally {
+            db.close();
+          }
         }
-      }
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}, 60000);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60000);
+}
 
 test("a failure in the last export rolls back both Heroes, their receipts and the cursor", () => {
   const db = openDatabase(":memory:");
