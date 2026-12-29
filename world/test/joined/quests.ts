@@ -1,21 +1,20 @@
 import { expect } from "bun:test";
 import { readProgram } from "@dqix/rom/program";
 import { type Rom, view } from "@dqix/rom/rom";
-import { step, terrain } from "@dqix/rom/walk";
 import { addPlayTime } from "../../src/clock.ts";
 import type { Choice } from "../../src/dialogue.ts";
 import { readFacilities } from "../../src/facilities.ts";
-import { collision, pieces, snap } from "../../src/field/collision.ts";
 import { tickSpots } from "../../src/field/gather.ts";
-import { mapList, zone } from "../../src/field/map.ts";
+import { fieldStep } from "../../src/field/roam.ts";
+import { type SceneAction, sceneStep } from "../../src/field/scene.ts";
+import { area, arrive, boundary, ground, readPlaces, resumeField } from "../../src/field/trip.ts";
 import { Hero } from "../../src/hero.ts";
 import { inventory } from "../../src/inventory.ts";
-import { readItems } from "../../src/items.ts";
 import { required } from "../../src/records.ts";
 import { reward } from "../../src/rewards.ts";
 import { exportCard, importCard } from "../../src/save.ts";
 import { readHeroRules } from "../../src/stats.ts";
-import { type Action, act, type Scene, type StoryData, triggers } from "../../src/story.ts";
+import { type Action, type act, type Scene, type StoryData, triggers } from "../../src/story.ts";
 import { readTricks } from "../../src/tricks.ts";
 import { restore } from "../restore.ts";
 
@@ -54,32 +53,48 @@ const decode = (value: string) => Buffer.from(value, "base64");
 
 export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: DataView) {
   const facilities = readFacilities(readProgram(rom)),
-    list = mapList(rom),
-    items = readItems(rom),
+    places = readPlaces(rom),
+    items = places.items,
     rules = readHeroRules(rom, items);
   return function play(route: Route, reload = true) {
     const results = [];
     const { quest, npc, target } = route;
     const story: StoryData = {
       facilities,
-      field: { timeOfDay: 0, npcPosition: target },
       items,
       heroRules: rules,
       quests,
       controls,
       rows: triggers(view(decode(route.rows))),
-      talk: () => view(decode(route.talk)),
+      talk: (id) => {
+        if (id !== npc) throw Error("Wrong speaker");
+        return view(decode(route.talk));
+      },
       trickOrder: Int16Array.from(readTricks(rom)),
     };
     let card: Uint8Array = decode(route.start),
       hero = importCard(card).hero;
-    let scene: Scene = { type: "field" };
-    const clock = { index: 0, seconds: 60 };
+    const room = area(places, hero.map);
+    const initial = () => ({
+      random: { seed: 1 },
+      field: { hi: 0, lo: 1 },
+      clock: { index: 0, seconds: 60 },
+      tick: 0,
+      cooldown: 0,
+      repel: null,
+    });
+    const pos = required(hero.position ?? undefined);
+    let trip = arrive(hero, places, room, initial(), { point: pos, yaw: pos.facing, entry: 0 });
+    // The recording starts mid-patrol, before the first refusal.
+    const local = required(trip.people.find((p) => p.npc === hero.nearestNpcId));
+    local.actor.point = { x: target[0], y: target[1], z: target[2] };
+    let geom = ground(hero, places, room, trip);
+    const owned = new Set<number>();
     // The offer save is taken mid-pass. Advance only the clock for work
     // already included in the starting card. No later pass rolls on these maps.
     const prior = Hero.read(hero.seal()),
       random = { seed: 0 };
-    for (const ms of route.prior) tickSpots(prior, clock, random, ms, 0);
+    for (const ms of route.prior) tickSpots(prior, trip.clock, random, ms, 0);
     const noRoll = {
       get seed(): number {
         throw Error("Unexpected gathering roll");
@@ -89,41 +104,55 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
       const waits: Scene[] = [];
       const seen: ReturnType<typeof act>["trace"] = [];
       const emitted: ReturnType<typeof act>["effects"] = [];
-      function apply(a: Action): Scene {
-        const result = act(hero, story, scene, a, { year: 2009, month: 1, day: 1, hour: 0, minute });
+      function apply(a: SceneAction): Scene {
+        if (a.type === "interact") {
+          fieldStep(
+            hero,
+            places,
+            room,
+            trip,
+            geom,
+            { yaw: null, examine: true },
+            { ms: 33, trueMs: 33, ticks: 2, stamp: trip.tick * 17500 },
+            owned,
+          );
+          if (reload) trip = restore(trip);
+        }
+        const result = sceneStep(hero, places, trip, story, a, {
+          year: 2009,
+          month: 1,
+          day: 1,
+          hour: 0,
+          minute,
+        });
         seen.push(...result.trace);
         emitted.push(...result.effects);
-        scene = result.scene;
-        waits.push(structuredClone(scene));
+        waits.push(structuredClone(result.scene));
         if (reload) {
           hero = Hero.read(hero.seal());
-          scene = restore(scene);
+          trip = restore(trip);
         }
-        return scene;
+        return trip.scene;
       }
       for (const action of Array.isArray(inputs) ? inputs : [inputs]) {
         switch (action.kind) {
           case "reload": {
             expect(hero.questStage(quest)).toBe(3);
             hero = importCard(card).hero;
+            trip = resumeField(hero, places, room, initial());
             apply({ type: "reload" });
-            clock.index = 0;
-            clock.seconds = 60;
-            const map = required(list.maps.get(hero.map)),
-              point = hero.nearestNpcPosition;
-            const ground = terrain(rom, map, pieces(collision(rom, zone(rom, list, map)), 0));
-            if (point) {
-              const y = snap(ground, point);
-              hero.setNearestNpcHeight(y);
-              // The quick save rounds the nearest NPC down to 1/16 units.
-              // A formerly touching pair can now overlap on the first update.
-              const p = hero.position;
-              if (p && route.contactRadius) {
-                const pose = { ...p, yaw: p.facing, target: p.facing, moving: false, speed: 0 };
-                const moved = step(pose, 0, ground, [{ ...point, y, radius: route.contactRadius }]);
-                hero.setPosition({ ...moved, facing: moved.yaw });
-              }
-            }
+            geom = ground(hero, places, room, trip);
+            fieldStep(
+              hero,
+              places,
+              room,
+              trip,
+              geom,
+              { yaw: null },
+              { ms: 33, trueMs: 33, ticks: 2, stamp: 0 },
+              owned,
+            );
+            hero.setPosition({ ...trip.leader, facing: trip.leader.yaw });
             break;
           }
           case "receive":
@@ -149,7 +178,7 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
           }
           case "talk": {
             const answers = action.answers.slice();
-            let s = apply({ type: "talk", npc });
+            let s = apply({ type: "interact" });
             let selection = action.item;
             for (let i = 0; i < 100; i++) {
               if (s.type === "item") {
@@ -175,17 +204,15 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
           }
         }
       }
-      expect(scene.type).toBe("field");
-      for (const ms of gather) tickSpots(hero, clock, noRoll, ms, 0);
+      expect(trip.scene.type).toBe("field");
+      for (const ms of gather) tickSpots(hero, trip.clock, noRoll, ms, 0);
       addPlayTime(hero, elapsed);
       const spot = hero.position;
       if (!spot) throw Error("Missing quick save");
-      const result = exportCard(
-        card,
-        hero,
-        { map: hero.map, scene, controlled: true, fight: false, visit: "solo", visible: hero.order.length },
-        { kind: "quick", spot: { ...spot, map: hero.map } },
-      );
+      const result = exportCard(card, hero, boundary(trip, "solo"), {
+        kind: "quick",
+        spot: { ...spot, map: hero.map },
+      });
       if (result.kind !== "saved") throw Error(result.reason);
       card = result.card;
       results.push({ card, waits, trace: seen, effects: emitted });

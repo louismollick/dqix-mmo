@@ -7,7 +7,7 @@ import type { Hero } from "../hero.ts";
 import { readItems } from "../items.ts";
 import type { FieldRandom } from "../random.ts";
 import type { SaveState } from "../save.ts";
-import { collision, ledges, pieces } from "./collision.ts";
+import { collision, ledges, pieces, snap } from "./collision.ts";
 import { type Doors, doorPrompt, isOpen, openDoor } from "./doors.ts";
 import { readEncounters } from "./encounters.ts";
 import { approachLadder, type Companion, companion, walkCompanion } from "./follow.ts";
@@ -88,6 +88,7 @@ type Pending =
 export type Trip = SpawnState & {
   tick: number;
   place: Place;
+  scene: SaveState["scene"];
   enteredFrom: number;
   steps: ReturnType<typeof walking>;
   ship: ReturnType<typeof voyage> | null;
@@ -134,6 +135,7 @@ export function arrive(
     enteredFrom: data.list.types.get(room.id) === 0 ? room.id : (state.enteredFrom ?? 0),
     steps: state.steps ?? walking(),
     ship: room.id === 0x2710 ? voyage(hero) : null,
+    scene: { type: "field" },
     place: { id: room.id, map: room.layout.map, entry: start?.entry ?? 0, time: hero.dayTimer },
     leader,
     companions: Array.from(hero.order.slice(1), () => companion(leader)),
@@ -150,6 +152,22 @@ export function arrive(
     occupied: null,
     pending: null,
   };
+}
+
+// A quick save rounds the nearest actor to 1/16 units. Snap it back to
+// the floor before testing the first stride for a new overlap.
+export function resumeField(hero: Hero, data: Places, room: Area, state: Parameters<typeof arrive>[3]) {
+  const pos = hero.position;
+  if (!pos || hero.map !== room.id) throw Error("No saved position in this room");
+  const trip = arrive(hero, data, room, state, { point: pos, yaw: pos.facing, entry: 0 });
+  const point = hero.nearestNpcPosition;
+  const local = trip.people.find((p) => p.npc === hero.nearestNpcId);
+  if (point && local) {
+    point.y = snap(ground(hero, data, room, trip), point);
+    local.actor.point = point;
+    hero.setNearestNpcHeight(point.y);
+  }
+  return trip;
 }
 
 export function townspeople(hero: Hero, data: Places, room: Area, random: LootRandom) {
@@ -170,7 +188,7 @@ export function idlePeople(
   }
 }
 
-const phases = { night: 0, morning: 1, day: 2, evening: 3 };
+export const phases = { night: 0, morning: 1, day: 2, evening: 3 };
 export function ground(hero: Hero, data: Places, room: Area, trip: Trip) {
   if (room.id !== trip.place.id) throw Error("Wrong map");
   const parts = pieces(room.meshes, phases[period(hero, data.cycle)]);
@@ -230,7 +248,7 @@ export function walk(
   frame = { ticks: 2, ms: 33 },
 ) {
   if (room.id !== trip.place.id) throw Error("Wrong map");
-  if (trip.pending) return [];
+  if (trip.pending || trip.scene.type !== "field") return [];
   const { yaw } = input;
   if (yaw !== null && (!Number.isInteger(yaw) || yaw < 0 || yaw > 25736))
     throw RangeError("Invalid world direction");
@@ -314,7 +332,8 @@ export function answerDoor(trip: Trip, room: Area, decision: Parameters<typeof o
   return events;
 }
 
-export function boundary(trip: Trip, scene: SaveState["scene"], visit: SaveState["visit"]): SaveState {
+export function boundary(trip: Trip, visit: SaveState["visit"]): SaveState {
+  const { scene } = trip;
   const busy = trip.pending || trip.ladder.active || trip.leader.fall || scene.type === "travel";
   return {
     map: busy ? null : trip.place.id,

@@ -34,7 +34,7 @@ export function fieldStep(
   owned: ReadonlySet<number>,
 ) {
   if (room.id !== trip.place.id) throw Error("Wrong map");
-  if (trip.pending) return [];
+  if (trip.scene.type !== "field" || trip.pending) return [];
   const { ticks, ms, stamp } = frame;
   const { leader, monsters } = trip;
   const { path, id } = room;

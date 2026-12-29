@@ -37,7 +37,8 @@ export function usePlace(
   choice: PlaceChoice,
   stamp: number,
 ): Effect[] {
-  if (trip.pending || trip.ladder.active || trip.leader.fall) return refused("busy");
+  if (trip.scene.type !== "field" || trip.pending || trip.ladder.active || trip.leader.fall)
+    return refused("busy");
   const prepared = prepare(hero, field, choice, [54, 82, 84, 85]);
   if (typeof prepared === "string") return refused(prepared);
   const events: FieldEvent[] = [];

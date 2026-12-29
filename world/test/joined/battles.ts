@@ -104,7 +104,7 @@ export function card(hero: Hero, source: Uint8Array, trip?: Trip) {
     source,
     hero,
     trip
-      ? boundary(trip, { type: "field" }, "solo")
+      ? boundary(trip, "solo")
       : {
           map: hero.map,
           scene: { type: "field" },
