@@ -2,8 +2,10 @@ import { readProgram } from "@dqix/rom/program";
 import type { FieldAction } from "@dqix/wire/room";
 import { alchemy, type Pot, readRecipes } from "./alchemy.ts";
 import type { Rules } from "./battle/tables.ts";
+import { chapters } from "./chapters.ts";
+import { leaveEvent } from "./event.ts";
 import { readFacilities } from "./facilities.ts";
-import { fieldStory, sceneStep } from "./field/scene.ts";
+import { fieldStory, landScene, type SceneAction, sceneStep } from "./field/scene.ts";
 import { type Area, boundary, type Places, type Trip } from "./field/trip.ts";
 import { Hero } from "./hero.ts";
 import { menus } from "./menus.ts";
@@ -44,6 +46,9 @@ export function calendar(tick: number) {
 export function scheduled(s: Seat) {
   const t = s.trip;
   if (!t) return false;
+  if (t.scene.type === "event")
+    return !s.showing || s.showing.state.message === null || !!s.showing.state.closing || !!s.showing.dismiss;
+  if (t.scene.type === "battle") return true;
   const task = t.pending?.kind;
   return (
     (!!s.serviceWait && (!("mix" in s.serviceWait) || s.serviceWait.mix.phase !== "confirm")) ||
@@ -60,7 +65,9 @@ export function scheduled(s: Seat) {
 
 export function counters(data: Places, rules: Rules, tables: ScriptTables) {
   const modules = readProgram(data.rom);
+  const chapter = chapters(data.rom, tables.language ?? 1);
   const base = {
+    eventList: chapter.eventList,
     ...tables,
     facilities: readFacilities(modules),
     items: data.items,
@@ -116,6 +123,19 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
     const t = required(s.trip ?? undefined),
       scene = t.scene;
     if (s.pendingMap) return false;
+    if (scene.type === "event") {
+      if (
+        action.kind !== "reply" ||
+        action.choice !== "continue" ||
+        !s.showing ||
+        s.showing.dismiss ||
+        s.showing.state.message === null ||
+        s.showing.state.closing
+      )
+        return false;
+      s.showing = { ...s.showing, dismiss: true };
+      return true;
+    }
     if (s.serviceWait) {
       if (action.kind !== "cancelMix" || !("mix" in s.serviceWait) || s.serviceWait.mix.phase !== "confirm")
         return false;
@@ -160,15 +180,21 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
       if (!wait) return false;
       s.serviceWait = wait;
     } else {
-      const input =
-        action.kind === "reply"
-          ? { type: "reply" as const, choice: action.choice }
-          : action.kind === "close" && scene.type === "service"
-            ? { type: "return" as const, service: scene.name }
-            : action.kind === "examine"
-              ? { type: "interact" as const }
-              : null;
-      if (!input) return false;
+      let input: SceneAction;
+      if (action.kind === "reply") {
+        const task = t.pending?.kind;
+        if (task === "flight" || task === "shore" || task === "cabin") {
+          if (action.choice !== "yes" && action.choice !== "no") return false;
+          input = { type: task === "flight" ? "flightReply" : "shipReply", accept: action.choice === "yes" };
+        } else input = { type: "reply", choice: action.choice };
+      } else if (action.kind === "give" && scene.type === "item") {
+        input = { type: "give", item: { owner: action.owner, slot: action.slot } };
+      } else if (action.kind === "station") input = { type: "station", stop: action.stop };
+      else if (action.kind === "close" && scene.type === "service")
+        input = { type: "return", service: scene.name };
+      else if (action.kind === "close" && t.pending?.kind === "reading") input = { type: "closeBook" };
+      else if (action.kind === "examine") input = { type: "interact" };
+      else return false;
       const copy = structuredClone(t);
       const homeTime = h.dayTimer;
       if (s.home) h.dayTimer = t.place.time;
@@ -180,6 +206,27 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
     return true;
   }
   function progress(s: Seat, h: Hero, t: Trip, a: Area, tick: number, group: Group) {
+    if (t.scene.type === "event") {
+      const id = t.scene.id;
+      const showing = chapter.play(
+        id,
+        s.showing,
+        h,
+        rules.hero,
+        s.home ? "guest" : group.visiting ? "host" : "solo",
+      );
+      if (showing.state.frames.length) s.showing = showing;
+      else {
+        const { state } = showing;
+        if (h.position && Object.values(state.actors).some((a) => a.object === 0 && a.npc === null)) {
+          leaveEvent(h, state);
+          landScene(h, data, a, t);
+        }
+        delete s.showing;
+        sceneStep(h, data, a, t, script(a, s, group), { type: "finish", event: id }, calendar(tick));
+      }
+      return true;
+    }
     const wait = s.serviceWait;
     if (wait) {
       if ("mix" in wait) {

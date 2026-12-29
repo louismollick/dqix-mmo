@@ -47,7 +47,7 @@ function fieldView(room: SavedRoom): FieldView | undefined {
   };
 }
 
-function personalPrompt(s: Seat) {
+function personalPrompt(s: Seat, watching = false) {
   const scene = s.trip?.scene;
   if (scene?.type === "service")
     return {
@@ -66,7 +66,18 @@ function personalPrompt(s: Seat) {
     } = scene;
     return { kind: scene.type, npc, key, start, end, prompt };
   }
-  if (scene?.type === "event") return { kind: scene.type, id: scene.id };
+  if (scene?.type === "event") {
+    const state = s.showing?.state;
+    return {
+      kind: scene.type,
+      id: scene.id,
+      ...(watching && { watching: true as const }),
+      ...(state &&
+        state.message !== null &&
+        !state.closing &&
+        !s.showing?.dismiss && { message: state.message }),
+    };
+  }
   if (scene?.type === "item") return { kind: scene.type };
 }
 
@@ -209,7 +220,11 @@ export class Sessions {
     const { revision, seats } = room;
     const host = seats[0];
     if (!host?.trip) return this.#schedule(revision, deadline(room));
-    if (host.contactBy || !seats.some(active) || !seats.some((s) => this.#connections.has(s.hero)))
+    if (
+      host.contactBy ||
+      !(host.showing?.shared ? active(host) : seats.some(active)) ||
+      !seats.some((s) => this.#connections.has(s.hero))
+    )
       return this.#schedule(revision, Infinity);
     if (!this.#timers.has(revision))
       this.#schedule(revision, this.time.now() + (host.trip.tick % 3 === 2 ? 34 : 33));
@@ -241,7 +256,12 @@ export class Sessions {
     if (room.fight) c.body = null;
     c.visit =
       room.seats.length > 1 ? room.seats.map((s) => ({ id: s.hero, name: profile(s)?.name || "Hero" })) : [];
-    const prompt = room.fight ? undefined : personalPrompt(seat);
+    const host = room.seats[0];
+    const prompt = room.fight
+      ? undefined
+      : host?.showing?.shared
+        ? personalPrompt(host, seat !== host)
+        : personalPrompt(seat);
     const field = fieldView(room),
       grotto = this.rooms.grotto(room);
     c.peer.present?.(room, seat);
