@@ -13,7 +13,7 @@ import { Appearances, type Rig } from "./appearance.ts";
 import { animateFieldClips, type FieldClip } from "./field-clips.ts";
 import { daylight, FieldMap, mapDirectory, materials, placeNames, turn } from "./field-map.ts";
 import { FieldModels, gatheringTimes } from "./field-model.ts";
-import { fieldNotices } from "./field-notice.ts";
+import { fieldNotices, messageBank } from "./field-notice.ts";
 import { fieldShadows } from "./field-shadow.ts";
 import { fieldSprite } from "./field-sprite.ts";
 import { fieldVisibility } from "./field-visibility.ts";
@@ -229,6 +229,8 @@ export class FieldView {
   readonly #rigs = new Map<string, Rig>();
   readonly #firstDraw = new WeakMap<Uint8Array, { tick: number; index: number }>();
   #camera: { tick: number; config: number[]; prompt: number[] } | undefined;
+  #messages?: ReturnType<typeof messageBank>;
+  #textures: DisplayGhost["textures"] = [];
   #notices?: ReturnType<typeof fieldNotices>;
   #weather: ReturnType<typeof weatherLayers> | undefined;
   #map?: FieldMap;
@@ -375,7 +377,8 @@ export class FieldView {
         return model ? [[a, { model, scale: a.body.scale }] as const] : [];
       }),
     );
-    const textures = map.textures.slice();
+    this.#messages ??= messageBank(this.rom, icon);
+    const textures = map.textures.concat(this.#messages);
     let image = map.image,
       palette = map.palette;
     const visible = fieldVisibility(config),
@@ -1042,10 +1045,27 @@ export class FieldView {
     }
     if (field.notice) {
       this.#notices ??= fieldNotices(this.rom);
-      this.#notices(field.notice, words, icon, add);
+      this.#notices(field.notice, words, add);
     }
     if (image > PALETTES || palette > 0x20000) throw Error("Field texture memory exhausted");
     textures.sort((a, b) => a.start - b.start);
+    // Keep GPU bindings across poses that only move joints and the camera.
+    if (
+      textures.length !== this.#textures.length ||
+      textures.some((t, i) => {
+        const prior = this.#textures[i];
+        return (
+          t !== prior &&
+          (!prior ||
+            t.start !== prior.start ||
+            t.bytes !== prior.bytes ||
+            t.offset !== prior.offset ||
+            t.end !== prior.end ||
+            t.name !== prior.name)
+        );
+      })
+    )
+      this.#textures = textures;
     if (place.sky && map.light) {
       const outer = lighting?.background ?? map.light.background ?? 0,
         inner = lighting?.inner ?? map.light.inner ?? 0;
@@ -1070,7 +1090,7 @@ export class FieldView {
     return {
       drawing: Uint32Array.from(words),
       models,
-      textures,
+      textures: this.#textures,
       roots,
       visitors,
       ghosts,
