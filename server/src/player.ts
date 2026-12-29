@@ -82,9 +82,14 @@ export function fieldFrame(
       data.visit && new Set(data.visit.seats.keys()),
     );
     if (!facts) return;
-    const ids = previous?.actors.flatMap((a) => (a.body.kind === "ghost" ? [a.id] : []));
-    facts.actors.push(...fieldGhosts(c, facts, others, ids));
   }
+  // Privacy and room changes take effect on the commit, even between
+  // movement steps. Keep the last poses only while the same peers qualify.
+  const ids = previous?.actors.flatMap((a) => (a.body.kind === "ghost" ? [a.id] : [])) ?? [];
+  const visible = fieldGhosts(c, facts, others, ids);
+  if (facts !== previous) facts.actors.push(...visible);
+  else if (ids.length !== visible.length || visible.some((a, i) => ids[i] !== a.id))
+    facts = { ...facts, actors: [...facts.actors.filter((a) => a.body.kind !== "ghost"), ...visible] };
   data.field = { console: c, frame, facts };
   const light = c.view.getUint16(0x0400006c, true),
     amount = Math.min(16, light & 31);

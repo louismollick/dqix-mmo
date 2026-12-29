@@ -34,7 +34,19 @@ export class FieldPlayback {
       this.displayed = undefined;
     }
     if (!this.picture) memory.clear();
-    if (!this.picture || (!step && facts !== this.displayed) || facts.place.id !== this.displayed?.place.id) {
+    const rosterChanged =
+      step &&
+      this.picture &&
+      (this.picture.ghosts.some((g) => !facts.actors.some((a) => a.id === g.id)) ||
+        facts.actors.some(
+          (a) => a.body.kind === "ghost" && !this.picture?.ghosts.some((g) => g.id === a.id),
+        ));
+    if (
+      !this.picture ||
+      rosterChanged ||
+      (!step && facts !== this.displayed) ||
+      facts.place.id !== this.displayed?.place.id
+    ) {
       this.picture = this.view.render(facts, memory, this.displayed);
       this.displayed = facts;
     }
