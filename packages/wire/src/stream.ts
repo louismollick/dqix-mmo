@@ -225,7 +225,7 @@ export class Encoder {
 
   /** The next message. It is only valid until the one after it is made. */
   encode(shown: Shown, audio: AudioCue[], input: number) {
-    const { memory, video, drawing, drawingNumber, scene, movie } = shown;
+    const { drawing, drawingNumber, scene, movie } = shown;
     const out = this.#out;
     out.clear();
     out.number(shown.frame);
@@ -281,6 +281,50 @@ export class Encoder {
       this.#fieldWindow = undefined;
       for (const region of this.#sent) region.fill(0);
     }
+    this.#writeMemory(shown);
+    if (drawingNumber === this.#drawingNumber) out.number(0);
+    else {
+      if (drawing.length > MAX_DRAWING) throw Error("Oversized drawing");
+      const copy = drawing.slice();
+      writeDrawing(out, copy, this.#drawing);
+      this.#drawingNumber = drawingNumber;
+      this.#drawing = copy;
+    }
+
+    const guests = shown.guests ?? [];
+    if (guests.length > MAX_GUESTS) throw new Error("Too many field actors");
+    out.number(guests.length);
+    for (const [i, guest] of guests.entries()) writeModel(out, guest, this.#guests[i]);
+    this.#guests = guests;
+
+    const extras: Extras = {};
+    const [sceneText, movieText] = [JSON.stringify(scene), JSON.stringify(movie)];
+    if (sceneText !== this.#extras) extras.scene = scene;
+    // A moving arrow should not resend every map name or party member.
+    if (shown.fieldWindow) {
+      const { arrow, input, ...contents } = shown.fieldWindow;
+      const fieldWindow = JSON.stringify(contents);
+      const selection = JSON.stringify([arrow, input]);
+      if (fieldWindow !== this.#fieldWindow) extras.fieldWindow = shown.fieldWindow;
+      else if (selection !== this.#selection)
+        extras.selection = { ...(arrow && { arrow }), ...(input && { input }) };
+      this.#fieldWindow = fieldWindow;
+      this.#selection = selection;
+    } else if (this.#fieldWindow) {
+      extras.fieldWindow = null;
+      this.#fieldWindow = undefined;
+      this.#selection = undefined;
+    }
+    if (movieText !== this.#movie) extras.movie = movie && this.#art.movies.cue(movie);
+    if (audio.length) extras.audio = audio;
+    this.#extras = sceneText;
+    this.#movie = movieText;
+    if (Object.keys(extras).length) out.text(JSON.stringify(extras));
+    return out.bytes;
+  }
+  #writeMemory(shown: Shown) {
+    const { memory, video } = shown;
+    const out = this.#out;
     let missed = false;
     // A restore, another reader or a failed upload
     // invalidates this shortcut. Compare against our own baseline in full.
@@ -395,45 +439,6 @@ export class Encoder {
       video.pages.fill(0);
       video.repainted?.clear();
     }
-    if (drawingNumber === this.#drawingNumber) out.number(0);
-    else {
-      if (drawing.length > MAX_DRAWING) throw Error("Oversized drawing");
-      const copy = drawing.slice();
-      writeDrawing(out, copy, this.#drawing);
-      this.#drawingNumber = drawingNumber;
-      this.#drawing = copy;
-    }
-
-    const guests = shown.guests ?? [];
-    if (guests.length > MAX_GUESTS) throw new Error("Too many field actors");
-    out.number(guests.length);
-    for (const [i, guest] of guests.entries()) writeModel(out, guest, this.#guests[i]);
-    this.#guests = guests;
-
-    const extras: Extras = {};
-    const [sceneText, movieText] = [JSON.stringify(scene), JSON.stringify(movie)];
-    if (sceneText !== this.#extras) extras.scene = scene;
-    // A moving arrow should not resend every map name or party member.
-    if (shown.fieldWindow) {
-      const { arrow, input, ...contents } = shown.fieldWindow;
-      const fieldWindow = JSON.stringify(contents);
-      const selection = JSON.stringify([arrow, input]);
-      if (fieldWindow !== this.#fieldWindow) extras.fieldWindow = shown.fieldWindow;
-      else if (selection !== this.#selection)
-        extras.selection = { ...(arrow && { arrow }), ...(input && { input }) };
-      this.#fieldWindow = fieldWindow;
-      this.#selection = selection;
-    } else if (this.#fieldWindow) {
-      extras.fieldWindow = null;
-      this.#fieldWindow = undefined;
-      this.#selection = undefined;
-    }
-    if (movieText !== this.#movie) extras.movie = movie && this.#art.movies.cue(movie);
-    if (audio.length) extras.audio = audio;
-    this.#extras = sceneText;
-    this.#movie = movieText;
-    if (Object.keys(extras).length) out.text(JSON.stringify(extras));
-    return out.bytes;
   }
 }
 
@@ -566,27 +571,7 @@ export class Decoder {
       for (const [address, size] of REGIONS) memory.push({ address, data: new Uint8Array(size) });
     }
     this.#startsAfresh = !frame;
-    let previousEnd = 0;
-    for (let region = first; region; region = from.number()) {
-      if (region === TEXTURE_SETS) {
-        this.#textures = this.#reader.read(from, this.#textures, true);
-        continue;
-      }
-      const bounds = REGIONS[region - 1];
-      if (!bounds) throw new Error("Invalid display region");
-      const [start, size] = bounds;
-      const address = start + from.number() * 4;
-      const bytes = from.number() * 4;
-      // The encoder visits changed runs once, in ascending address order.
-      if (!bytes || address < previousEnd || address + bytes > start + size)
-        throw new Error("Invalid display span");
-      previousEnd = address + bytes;
-      const paint: Paint[] = [];
-      const data = isArt(start)
-        ? this.#art.read(from, bytes, address, paint)
-        : Uint8Array.from(from.data(bytes));
-      memory.push(paint.length ? { address, data, paint } : { address, data });
-    }
+    this.#readMemory(from, first, memory);
     const size = from.number();
     if (size) {
       const raw = readDrawing(from, size, this.#drawing);
@@ -691,6 +676,30 @@ export class Decoder {
       movie: this.#movie && this.#art.movies.resolve(this.#movie, frame),
       sound: this.#playback.read(extras.audio ?? [], frame),
     };
+  }
+
+  #readMemory(from: Reader, first: number, memory: Update["memory"]) {
+    let previousEnd = 0;
+    for (let region = first; region; region = from.number()) {
+      if (region === TEXTURE_SETS) {
+        this.#textures = this.#reader.read(from, this.#textures, true);
+        continue;
+      }
+      const bounds = REGIONS[region - 1];
+      if (!bounds) throw new Error("Invalid display region");
+      const [start, size] = bounds;
+      const address = start + from.number() * 4;
+      const bytes = from.number() * 4;
+      // The encoder visits changed runs once, in ascending address order.
+      if (!bytes || address < previousEnd || address + bytes > start + size)
+        throw new Error("Invalid display span");
+      previousEnd = address + bytes;
+      const paint: Paint[] = [];
+      const data = isArt(start)
+        ? this.#art.read(from, bytes, address, paint)
+        : Uint8Array.from(from.data(bytes));
+      memory.push(paint.length ? { address, data, paint } : { address, data });
+    }
   }
 
   #actors(from: Reader, previous: readonly Actor[]) {
