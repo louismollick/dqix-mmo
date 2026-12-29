@@ -27,6 +27,7 @@ import type { MapImage } from "../render/minimap.ts";
 import { portrait } from "../render/portrait.ts";
 import { Renderer } from "../render/renderer.ts";
 import { loadFonts } from "../render/typefaces.ts";
+import { BattleConnection } from "./battle/connection.ts";
 import { BattleMenu } from "./battle-menu.ts";
 import { Creator } from "./creation.ts";
 import { DialoguePlayer } from "./dialogue.ts";
@@ -182,6 +183,7 @@ class Game {
   readonly #menu: BrowserMenu;
   readonly #list: ListCursor;
   readonly #battle: BattleMenu;
+  readonly #encounter: BattleConnection;
   #nextBattle: BattleUpdate | undefined;
   #creator: Creator | undefined;
   readonly #rate = new DrawRate();
@@ -219,6 +221,7 @@ class Game {
       rom,
       labels,
     });
+    this.#encounter = new BattleConnection(rom, fonts, isPhone ? 4 : 12, this.#renderer.gl);
     if (perf) this.#renderer.measure(perf);
     const art = new ArtReader(rom);
     this.#decoder = new Decoder(art);
@@ -526,6 +529,7 @@ class Game {
   }
 
   #present(mode: true | "force" | "capture" = true) {
+    if (this.#encounter.active) return this.#encounter.draw(performance.now(), this.#battle.windows);
     this.#renderer.draw(
       mode,
       this.#menu.picture,
@@ -566,7 +570,10 @@ class Game {
       // behind a menu. Capture it before the next update changes the world.
       if (latest?.frame && this.#renderer.plan?.keepsWorld && !this.#menu.picture) this.#renderer.draw(false);
       this.#waiting.shift();
-      if (update.battle) this.#battle.show(update.battle.prompt);
+      if (update.battle) {
+        this.#battle.show(update.battle.prompt);
+        if (update.battle.facts !== undefined) this.#encounter.receive(update.battle.facts, now);
+      }
       if ("hold" in update) {
         this.#play(this.#dialogue.sound(update.sound));
         this.#answered(update.input);
@@ -648,7 +655,7 @@ class Game {
       this.#renderer.previewWalk(walk);
       if (!latest && !this.#menu.dirty) this.#renderer.draw();
     }
-    const redraw = latest || this.#menu.dirty || this.#battle.dirty;
+    const redraw = latest || this.#menu.dirty || this.#battle.dirty || this.#encounter.active;
     if (redraw) {
       this.#battle.dirty = false;
       this.#menu.dirty = false;
@@ -675,6 +682,7 @@ class Game {
             : "field";
       const hud = this.#renderer.showHud && layout !== "pages";
       let party = hud ? (this.#menu.party ?? this.#party) : null;
+      if (party?.battle) party = this.#encounter.vitals(party);
       const member = this.#battle.member;
       if (party?.battle && member !== undefined)
         party = { ...party, active: party.members.findIndex((m) => m.id === member) };

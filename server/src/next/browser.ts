@@ -1,4 +1,5 @@
 import { buttonYaw, stickYaw } from "@dqix/rom/walk";
+import type { BattleUpdate } from "@dqix/wire/battle";
 import type { ActionReply, ClientMessage, CreateHero, CreationScreen } from "@dqix/wire/messages";
 import type { FieldAction, RoomMessage, RoomRequest } from "@dqix/wire/room";
 import { Encoder, type Shown } from "@dqix/wire/stream";
@@ -7,6 +8,7 @@ import { Hero } from "@dqix/world/hero";
 import type { Seat } from "@dqix/world/room";
 import { Accounts } from "../accounts.ts";
 import { parseMessage } from "../input.ts";
+import { Encounter } from "./encounter.ts";
 import { FieldProjection, vitals } from "./field.ts";
 import { orders } from "./fight.ts";
 import type { World } from "./load.ts";
@@ -29,6 +31,7 @@ export class Browser implements Peer {
   readonly language: number;
   #encoder: Encoder;
   #field: FieldProjection;
+  #encounter: Encounter;
   #frame = 0;
   #shown?: Shown;
   #room?: SavedRoom;
@@ -46,7 +49,7 @@ export class Browser implements Peer {
   #create: ((request: CreateHero) => ActionReply) | undefined;
   #pending: string | undefined;
   constructor(
-    world: World,
+    private world: World,
     private sessions: Sessions,
     connection: { hero: string; token: string; language: number },
     private write: (message: string | Uint8Array) => void,
@@ -56,6 +59,7 @@ export class Browser implements Peer {
     this.token = connection.token;
     this.language = connection.language;
     this.#field = new FieldProjection(world.places);
+    this.#encounter = new Encounter(world, this.language);
     this.#encoder = new Encoder(world.art);
     this.#talk = new Talk(world, this.language);
     this.#offers = new Offers(world, this.language);
@@ -149,10 +153,19 @@ export class Browser implements Peer {
         });
       }, 1000);
     }
-    const battle = room.fight ? orders(room, seat, this.language, crypto.randomUUID()) : undefined;
+    const battle = room.fight
+      ? orders(this.world, room, seat, this.language, crypto.randomUUID())
+      : undefined;
     if (battle || returning) {
       this.#turn = battle?.prompt?.revision;
-      this.write(JSON.stringify({ type: "battlePrompt", prompt: battle?.prompt ?? null }));
+      const facts = this.#encounter.update(room);
+      this.write(
+        JSON.stringify({
+          type: "battlePrompt",
+          prompt: battle?.prompt ?? null,
+          facts,
+        } satisfies BattleUpdate),
+      );
     }
     this.offer(seat);
     const facts = this.#field.project(h, seat.trip, accepted, free);
@@ -212,7 +225,7 @@ export class Browser implements Peer {
     const edge = press.buttons & ~(before?.buttons ?? 0);
     const base = { id: `key-${crypto.randomUUID()}`, revision: room.revision };
     if (room.fight) {
-      if (room.fight.phase === "recap" && edge & 0x403)
+      if (room.fight.phase === "recap" && this.#encounter.ready && edge & 0x403)
         this.request({ ...base, type: "recap", prompt: room.fight.prompt });
       return;
     }

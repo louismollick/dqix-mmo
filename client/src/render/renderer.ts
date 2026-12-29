@@ -275,7 +275,7 @@ export class Renderer {
     );
   }
 
-  private readonly gl: WebGL2RenderingContext;
+  readonly gl: WebGL2RenderingContext;
   private readonly main: FlatChip;
   private readonly second: FlatChip;
   private readonly mainScreen: Composer;

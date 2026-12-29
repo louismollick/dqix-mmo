@@ -1,3 +1,4 @@
+import type { BattleFact } from "./battle-events.ts";
 import type { MemberVitals } from "./vitals.ts";
 
 // A command names a member and an action, never a cursor position. Held
@@ -58,4 +59,9 @@ export type BattlePrompt = {
   enemies: Enemy[];
   order: number[];
 };
-export type BattleUpdate = { type: "battlePrompt"; prompt: BattlePrompt | null };
+export type BattleUpdate = {
+  type: "battlePrompt";
+  prompt: BattlePrompt | null;
+  /** Delivered with the committed picture. Null leaves the encounter. */
+  facts?: BattleFact[] | null;
+};

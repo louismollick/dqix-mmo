@@ -198,7 +198,7 @@ type Canvas = OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
 
 /** Standalone battle surface. It only receives local assets and playback state. */
 export class BattleView {
-  readonly #canvas = new OffscreenCanvas(1, 1);
+  readonly #canvas;
   readonly #gl;
   readonly #presenter;
   readonly #composer;
@@ -221,10 +221,12 @@ export class BattleView {
     private readonly rom: Rom,
     fonts: readonly GameFont[],
     private readonly mostScale = 4,
+    shared?: WebGL2RenderingContext,
   ) {
-    const gl = this.#canvas.getContext("webgl2", { alpha: false, antialias: false });
+    const gl = shared ?? new OffscreenCanvas(1, 1).getContext("webgl2", { alpha: false, antialias: false });
     if (!gl) throw Error("Battle view requires WebGL 2");
     this.#gl = gl;
+    this.#canvas = gl.canvas;
     const font = fonts[1];
     if (!font) throw Error("Missing battle message font");
     this.#face = new SpeechFont(rom.file("data/pack_lv5/fi_me.bin"), font);
@@ -246,7 +248,7 @@ export class BattleView {
   }
 
   draw(
-    ctx: Canvas,
+    ctx: Canvas | WebGL2RenderingContext,
     state: BattlePlayback,
     tick: number,
     selected?: number,
@@ -356,6 +358,7 @@ export class BattleView {
         ? { texture: second.texture, layers: this.#commands.layers, side: 0, scale }
         : { texture, layers: null, side, scale },
     );
+    if (!("drawImage" in ctx)) return targets;
     ctx.save();
     ctx.drawImage(this.#canvas, 0, 0);
     ctx.beginPath();
