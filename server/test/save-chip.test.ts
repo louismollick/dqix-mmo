@@ -1,23 +1,8 @@
 import { expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { debug, debugGame } from "./debug-game.ts";
 
-const path = join(process.env.DQIX_BUILD ?? join(import.meta.dir, "../../game/build"), "game.wasm");
-const code = existsSync(path) && new WebAssembly.Module(readFileSync(path));
-const debug = code && WebAssembly.Module.exports(code).some(({ name }) => name === "func_020d05ec");
-
-// Exercise the synchronous SDK path without a ROM or a running scheduler.
 function chip() {
-  if (!code) throw Error("Missing debug build");
-  const env = Object.fromEntries(
-    WebAssembly.Module.imports(code).map(({ name }) => [
-      name,
-      () => {
-        if (name !== "host_copy") throw Error(`Unexpected import ${name}`);
-      },
-    ]),
-  );
-  const game = new WebAssembly.Instance(code, { env }).exports as {
+  const game = debugGame() as {
     memory: WebAssembly.Memory;
     gSaveMemory: WebAssembly.Global<"i32">;
     gHost: WebAssembly.Global<"i32">;

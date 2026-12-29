@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
+export const storyFile = "ground-2/story.json";
+
 const pins = {
   "joined-counters-2": "b6d8461dfe6d6d11607948fac148564fb1fa7da4656510583b089ef4819e2291",
   "joined-boss-2": "a7ce7c112e2bfb71c4a5b2d7d790f7c36c04fdb8469072d1cd0c27013edf0f84",
@@ -24,7 +26,7 @@ const pins = {
   DQIX_REVIEW_TRIAL: "fe5d2164949b80a0ebb6acb14c935aeeed77bc8ae6a3a8e2b4885558b73decbe",
   DQIX_GROTTO: "0ee1bf2d89d2f333befaefe3bd6453ab66620e29b6051c5d203ddb554e31e869",
   "second-movie/selected": "f4f8be1441bf771274304306b0a620eb3d9a318d69d7ce81b15c8c6b6caf3de7",
-  "ground/story.json": "82ab79070dbf335cd57455261d57f2139028be782b2ecf2a810ac3857f0da20d",
+  [storyFile]: "edf41093dc5f00aea2cb4001a38c52dbbb2381e9dfe574d72d2ab9b709c52dc5",
 };
 
 function sha256(file: string) {
@@ -51,7 +53,7 @@ export function checkInputs(env = process.env) {
     "joined-battles-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../joined-battles-1"),
     "joined-runs-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../joined-runs-1"),
     "second-movie/selected": env.DQIX_CARTRIDGE && join(env.DQIX_CARTRIDGE, "../second-movie/selected"),
-    "ground/story.json": env.DQIX_STORY_SAVES && join(env.DQIX_STORY_SAVES, "../ground/story.json"),
+    [storyFile]: env.DQIX_STORY_SAVES && join(env.DQIX_STORY_SAVES, "..", storyFile),
   };
   const errors: string[] = [];
   for (const [name, expected] of Object.entries(pins)) {
