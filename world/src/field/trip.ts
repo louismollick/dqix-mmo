@@ -1,6 +1,7 @@
 import { mul, normalize, type Point, radius } from "@dqix/rom/contact";
 import { readProgram } from "@dqix/rom/program";
 import { latin1, type Rom, view } from "@dqix/rom/rom";
+import { unfold } from "@dqix/rom/unfold";
 import {
   advance,
   type Blocker,
@@ -18,6 +19,7 @@ import { readSpeakerTurn } from "../dialogue.ts";
 import type { Hero } from "../hero.ts";
 import { readItems } from "../items.ts";
 import type { FieldRandom } from "../random.ts";
+import { records, required } from "../records.ts";
 import { exportCard, type SaveState } from "../save.ts";
 import type { triggerArea } from "./areas.ts";
 import { readBooks } from "./books.ts";
@@ -59,9 +61,26 @@ export function readPlaces(rom: Rom, modules = readProgram(rom)) {
     ids = view(main.bytes);
   for (let i = 0x20e6ea8 - main.base; ids.getUint16(i, true); i += 2) exteriors.add(ids.getUint16(i, true));
   const port = view(main.bytes.subarray(0x20e909c - main.base));
+  const questIds = required(unfold(rom.file("data/scenario/questidtbl.bin"))[0]?.()[0]);
+  const extras: number[] = [];
+  for (const { args } of records(view(questIds))) {
+    const [id, number] = args;
+    if (id !== undefined && id < 204 && number !== undefined && number >= 121 && number <= 184)
+      extras.push(id);
+  }
   const spots = new Map<number, ReturnType<typeof gathering>>();
   return {
     exteriors,
+    // Both creation and cold import grant missing download bits before
+    // choosing residents. Keep quest progress and cancellation intact.
+    unlockExtras(hero: Hero) {
+      for (const id of extras) {
+        const quest = hero.quest(id);
+        if (quest.unlocked) continue;
+        hero.setQuest(id, { ...quest, unlocked: true });
+        hero.flags.set(0x797);
+      }
+    },
     speakerTurns: readSpeakerTurn(main),
     // MarkZoneVisited groups indoor rooms by hundreds. Remote field maps
     // have aliases in the program, and grotto floors share one flag.
@@ -281,7 +300,9 @@ export function savedRoom(hero: Hero, data: Places, room: Area, state: Parameter
 }
 
 export function resumeField(hero: Hero, data: Places, room: Area, state: Parameters<typeof arrive>[3]) {
-  const trip = savedRoom(hero, data, room, state);
+  if (hero.map !== room.id) throw Error("Wrong map");
+  data.unlockExtras(hero);
+  const trip = hero.quick ? savedRoom(hero, data, room, state) : arrive(hero, data, room, state);
   // Zone setup requests one ground snap per party member (0219e384).
   // The player uses the walking ray, not the shorter NPC placement ray.
   if (!trip.ladder.active && !trip.ship && !trip.train && room.meshes.length) {
@@ -294,7 +315,7 @@ export function resumeField(hero: Hero, data: Places, room: Area, state: Paramet
       const { x, y, z } = floor;
       Object.assign(leader, { x, y, z });
       for (const member of trip.companions) Object.assign(member.pose, { x, y, z });
-      hero.setPosition({ x, y, z, facing: leader.yaw });
+      if (hero.quick) hero.setPosition({ x, y, z, facing: leader.yaw });
     }
   }
   return trip;

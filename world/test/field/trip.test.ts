@@ -410,3 +410,49 @@ test.skipIf(!directory || !process.env.DQIX_ROM)(
     }
   },
 );
+
+test.skipIf(!directory || !process.env.DQIX_ROM)(
+  "regular saves grant missing quest downloads before placing residents and grounding the party",
+  () => {
+    if (!directory) throw Error("Missing field saves");
+    const p = program(),
+      data = readPlaces(p.rom, p.modules);
+    let additional = 0;
+    for (const name of ["t0", "2"]) {
+      const card = readFileSync(join(directory, `${name}.sav`));
+      const c = ready(p, card);
+      const h = importCard(card).hero;
+      const room = area(data, h.map);
+      const initial = () => ({
+        random: { seed: 15 },
+        field: { hi: 68, lo: 73 },
+        clock: { index: 1, seconds: 5 },
+        tick: 7,
+        cooldown: 0,
+        repel: null,
+      });
+      const before = arrive(h, data, room, initial());
+      const trip = restore(resumeField(h, data, room, initial()));
+      additional += trip.people.length - before.people.length;
+      const original = p.writeQuickSave(c.memory);
+      if (!original) throw Error("No checkpoint");
+      const loaded = importCard(original).hero;
+      expect(Hero.read(h.seal()).position).toBeNull();
+      expect(loaded.position?.y).toBe(trip.leader.y);
+      expect(h.flags.has(0x797)).toBe(loaded.flags.has(0x797));
+      // Offer refresh is a separate story action. Cold placement only
+      // grants the download bits, leaving existing progress intact.
+      const saved = importCard(card).hero;
+      for (let i = 0; i < 204; i++)
+        expect(h.quest(i)).toEqual({ ...saved.quest(i), unlocked: loaded.quest(i).unlocked });
+      const w = (p: number) => c.view.getUint32(p, true);
+      const people = [];
+      for (let i = 0; i < 32; i++) {
+        const actor = w(0x21075f4 + 12 + i * 4);
+        if (actor && w(actor + 12)) people.push(c.view.getUint8(w(actor + 12)));
+      }
+      expect(trip.people.map((p) => p.npc)).toEqual(people);
+    }
+    expect(additional).toBeGreaterThan(0);
+  },
+);
