@@ -272,8 +272,8 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
           if (s.home) h.dayTimer = trip.place.time;
           else {
             data.markVisited(h, landing.map);
-            if (h.quick) h.map = landing.map;
           }
+          if (h.quick) h.map = landing.map;
           s.trip = arrive(h, data, next, t, start);
           h.dayTimer = homeTime;
           s.map = landing.map;

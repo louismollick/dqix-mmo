@@ -51,6 +51,12 @@ function land(h: Hero, state: Start, place: Place, point: Point, yaw: number, vi
     disabled: {},
     areas: [],
     currentArea: -1,
+    blend: 0,
+    wings: 0,
+    gesture: 0,
+    releasing: false,
+    promptDelay: 0,
+    prompt: null,
     pending: null,
     ...(visit && { grotto: visit }),
   };
@@ -99,12 +105,10 @@ export function expeditions(data: Places, code: WebAssembly.Module) {
       s.x = trip.leader.x;
       s.walk = null;
       delete s.touching;
-      if (!s.home) {
-        data.markVisited(h, s.map);
-        if (h.quick) {
-          h.map = s.map;
-          h.setPosition({ ...trip.leader, facing: trip.leader.yaw });
-        }
+      if (!s.home) data.markVisited(h, s.map);
+      if (h.quick) {
+        h.map = s.map;
+        h.setPosition({ ...trip.leader, facing: trip.leader.yaw });
       }
     }
   }
@@ -113,7 +117,7 @@ export function expeditions(data: Places, code: WebAssembly.Module) {
     const a = level(host, v);
     let direction: "up" | "down" | null = null;
     for (const { s, h, t } of players) {
-      if (s.pendingMap) continue;
+      if (s.pendingMap || s.menu) continue;
       const yaw = s.walk?.direction ?? null;
       t.tick++;
       stepEffects(h, data, t);
@@ -126,7 +130,7 @@ export function expeditions(data: Places, code: WebAssembly.Module) {
       } else t.leader = step(t.leader, yaw === null ? 0 : 128, a.geom, [], yaw ?? 0, 0);
       if (!s.home && h.quick) h.setPosition({ ...t.leader, facing: t.leader.yaw });
     }
-    if (direction && players.every(({ s }) => !s.pendingMap))
+    if (direction && players.every(({ s }) => !s.pendingMap && !s.menu))
       move(players, stairs(lib, host, v, direction, trip.place.time, host.playTime));
   }
   function act(r: Room, seat: Seat, action: FieldAction) {
@@ -149,6 +153,7 @@ export function expeditions(data: Places, code: WebAssembly.Module) {
       first !== seat ||
       r.seats.some(
         (s) =>
+          s.menu ||
           s.pendingMap ||
           s.examine ||
           s.trip?.ladder.active ||

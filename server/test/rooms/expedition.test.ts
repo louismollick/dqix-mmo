@@ -73,6 +73,15 @@ else {
     const before = Hero.read(guest.seat().slot);
     expect(guest.trip().grotto).toBeUndefined();
     act(guest, { kind: "enterMap" }, true);
+    const menu = (kind: "openMenu" | "closeMenu") =>
+      guest.send({ type: "menu", action: { kind }, revision: guest.open().revision, id: kind });
+    menu("openMenu");
+    const prior = guest.trip();
+    t.advance();
+    expect(guest.trip().tick).toBe(prior.tick);
+    expect(host.trip().tick).toBeGreaterThan(prior.tick);
+    act(host, { kind: "up" }, true);
+    menu("closeMenu");
     let opened = false;
     for (let floor = 1; floor <= 16; floor++) {
       const a = t.level();

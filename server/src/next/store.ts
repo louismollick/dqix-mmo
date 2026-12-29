@@ -47,6 +47,7 @@ function restore({ hero, slot, place }: Row, index: number): Seat {
       : !Number.isSafeInteger(home?.map) ||
         !Number.isSafeInteger(home?.x) ||
         !home ||
+        typeof home.world !== "string" ||
         ![1, 2, 3].includes(home.party) ||
         !Array.isArray(home.companions) ||
         home.companions.length > 3 ||
@@ -299,7 +300,10 @@ export class Rooms {
       const before = this.#find(hero);
       if (!before) throw Error("No Visit");
       if (before.seats.length < 2) throw Error("No Visit");
-      if (!before.seats.every(ready)) {
+      // Like the original, a host can dismiss a guest reading a settled
+      // menu. Committed item changes already belong to the guest.
+      const hostEnds = before.seats[0]?.hero === hero;
+      if (!before.seats.every((s) => ready(s) || (hostEnds && s.home && s.menu))) {
         const seat = before.seats.find((s) => s.hero === hero);
         if (!seat) throw Error("Missing seat");
         seat.departing = true;

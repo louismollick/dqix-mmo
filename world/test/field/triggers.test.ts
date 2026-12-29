@@ -204,7 +204,7 @@ test.skipIf(!save || !process.env.DQIX_ROM || !process.env.DQIX_STORY_TRIAL)(
     const queued = arrive(h, data, room, state());
     queued.areas = [required(trip.areas[0])];
     queued.currentArea = 12;
-    Object.assign(queued.leader, { x: 0, y: 4096, z: 0 });
+    Object.assign(queued.leader, { x: 0, y: 0, z: 0 });
     install(5, [op(7, 12), op(119, 17)]);
     const leave = required(story.rows[0]);
     install(2, [op(7, 40), op(100, bit)]);
@@ -233,7 +233,7 @@ test.skipIf(!save || !process.env.DQIX_ROM || !process.env.DQIX_STORY_TRIAL)(
     expect(h.flags.has(bit)).toBeFalse();
 
     resumed.currentArea = 12;
-    Object.assign(resumed.leader, { x: 0, y: 4096, z: 0 });
+    Object.assign(resumed.leader, { x: 0, y: 0, z: 0 });
     const enter = required(story.rows[1]);
     install(5, [op(7, 12), op(133, base), 0]);
     story.rows.push(enter);
