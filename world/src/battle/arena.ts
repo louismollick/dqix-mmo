@@ -58,16 +58,13 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     )
   )
     throw Error("Invalid enemy");
-  const foes = e.groups.flatMap((row, group) =>
-    Array.from({ length: row.count }, () => ({ monster: row.monster, group })),
-  );
-  if (!foes.length || foes.length > 8 || e.groups.length > 3) throw Error("Enemy groups");
+  const enemyCount = e.groups.reduce((n, row) => n + row.count, 0);
+  if (!enemyCount || enemyCount > 8 || e.groups.length > 3) throw Error("Enemy groups");
   const scene = 0x11a000;
   let heap = 0x122000;
   let mem: Buffer;
   const r = (a: number) => mem.readUInt32LE(a);
   const stats = p.members.map((_, i) => object(i) + 0x200);
-  for (let i = 0; i < foes.length; i++) stats.push(S + 0x158 + i * 0xa4);
   const panel = (id: number) => U + 0x958 + id * 0x448;
   const count = (at: number, n: number) =>
     Array.from({ length: n }, (_, i) => r(at + 4 * i)).filter(Boolean).length;
@@ -391,6 +388,16 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     mem[formation + 12 + i] = count;
   });
   g.func_ov000_0215d414(B, formation);
+  // LoadBattleMonsters swaps whole groups before assigning enemy slots,
+  // leaving the per-species name counters in the original picker order.
+  const lead = e.script === null ? e.groups.findIndex((g) => g.monster === e.lead) : -1;
+  if (lead > 0) {
+    const first = B + 0x81b4,
+      other = first + 24 * lead;
+    const saved = Buffer.from(mem.subarray(first, first + 24));
+    mem.copyWithin(first, other, other + 24);
+    mem.set(saved, other);
+  }
   if (!restoring) {
     if (e.fixedStats) w(S + 12, 0);
     g.func_ov000_0215ed8c(B);
@@ -425,10 +432,15 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     w(obj + 0x148, mb);
     w(B + 0x8de0 + j * 4, 192 + j);
   }
-  foes.forEach(({ monster: id, group }, j) => {
-    enemy(j, id);
-    mem[object(p.members.length + j) + 0x17c] = group;
-  });
+  let slot = 0;
+  for (let group = 0; group < e.groups.length; group++) {
+    const at = B + 0x81b4 + 24 * group;
+    const count = mem.readUInt8(at + 10) & 15;
+    for (let j = 0; j < count; j++, slot++) {
+      enemy(slot, mem.readUInt16LE(at));
+      mem[object(p.members.length + slot) + 0x17c] = group;
+    }
+  }
   w(scene + 0x29c, B);
   w(scene + 0x2a0, S);
   h(scene + 0xec8, p.zone);
@@ -456,7 +468,12 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
       for (let j = 0; j < r(at + 4); j++) species.add(r(at + 8 + 4 * j));
     }
   }
-  [...species].slice(0, 4).forEach((id, i) => {
+  const models = [...species].slice(0, 4);
+  if (lead > 0) {
+    models[models.indexOf(e.lead)] = required(models[0]);
+    models[0] = e.lead;
+  }
+  models.forEach((id, i) => {
     const at = scene + 0xf00 + i * 4;
     w(scene + 0xeb8 + i * 4, at);
     h(at + 2, id);

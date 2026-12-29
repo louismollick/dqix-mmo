@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Rom, view } from "@dqix/rom/rom";
@@ -45,6 +46,7 @@ else {
     "quest-hunt-6": 1,
     "quest-hunt-walk-2": 1,
     "quest-hunt-repeat-1": 1,
+    "quest-hunt-continuous-1": 1,
   })) {
     const runs = join(staged, "..", name);
     const inputs: Route[] = JSON.parse(readFileSync(join(runs, "quests.inputs.json"), "utf8"));
@@ -106,26 +108,38 @@ else {
   // Multiple recordings can prove the same quest, including earlier
   // synthetic versions. Count the strongest run for each quest only once.
   test("quest coverage follows the inputs used to reach the objective", () => {
-    const whole = new Set<number>(),
-      seeded = new Set<number>(),
-      supplied = new Set<number>();
-    for (const route of routes) {
+    const untouched: Record<number, string[]> = JSON.parse(
+      readFileSync(join(staged, "../quest-starts-1/untouched.json"), "utf8"),
+    );
+    function category(route: Route) {
       const actions = route.steps.flatMap(({ action }) => action);
       if (actions.some((a) => a.kind === "credit" || (a.kind === "receive" && a.items.length > 0)))
-        supplied.add(route.quest);
-      else if (actions.some((a) => a.kind === "fight" && "spawn" in a)) seeded.add(route.quest);
-      else whole.add(route.quest);
+        return supplied;
+      if (actions.some((a) => a.kind === "fight" && "spawn" in a) || route.steps.some((s) => s.townDraws))
+        return seeded;
+      return whole;
     }
-    for (const quest of whole) seeded.delete(quest);
-    for (const quest of [...whole, ...seeded]) supplied.delete(quest);
-    expect({ whole: whole.size, seeded: seeded.size, supplied: supplied.size }).toEqual({
-      whole: 9,
-      seeded: 10,
-      supplied: 44,
+    const whole = new Map<number, boolean>(),
+      seeded = new Map<number, boolean>(),
+      supplied = new Map<number, boolean>();
+    for (const route of routes) {
+      const group = category(route);
+      const hash = createHash("sha256").update(Buffer.from(route.start, "base64")).digest("hex");
+      if (!group.get(route.quest)) group.set(route.quest, untouched[route.quest]?.includes(hash) ?? false);
+    }
+    for (const quest of whole.keys()) seeded.delete(quest);
+    for (const quest of [...whole.keys(), ...seeded.keys()]) supplied.delete(quest);
+    const counts = (group: Map<number, boolean>) => ({
+      total: group.size,
+      unedited: [...group.values()].filter(Boolean).length,
     });
+    expect(counts(whole)).toEqual({ total: 8, unedited: 5 });
+    expect(counts(seeded)).toEqual({ total: 11, unedited: 1 });
+    expect(counts(supplied)).toEqual({ total: 44, unedited: 7 });
   });
   test("repeat offers follow the same player's cold save", () => {
     const repeated = new Set<number>();
+    let continuous = 0;
     for (const [i, route] of routes.entries()) {
       const steps = required(observed[i]);
       const accepted = steps.filter((s) =>
@@ -138,16 +152,18 @@ else {
       expect(accepted.length).toBe(reloads.length);
       expect(completed.length).toBe(reloads.length);
       // A separate recording can restart from the previous route's cold card.
-      if (
-        reloads.length > 1 ||
-        routes.some(
-          (previous, j) =>
-            i !== j && previous.quest === route.quest && observed[j]?.at(-1)?.card === route.start,
-        )
-      )
-        repeated.add(route.quest);
+      const resumed = routes.some(
+        (previous, j) =>
+          i !== j && previous.quest === route.quest && observed[j]?.at(-1)?.card === route.start,
+      );
+      if (reloads.length > 1 || resumed) repeated.add(route.quest);
+      if (resumed) {
+        const fights = route.steps.flatMap((s) => s.action).filter((a) => a.kind === "fight");
+        if (fights.length && fights.every((a) => "walk" in a)) continuous += fights.length;
+      }
     }
     expect(repeated.size).toBe(14);
+    expect(continuous).toBe(14);
   });
   for (const [i, route] of routes.entries())
     test(`${route.name} from refusal to completion and cold reload`, () => {
