@@ -487,7 +487,18 @@ compare(
             rooms.commit(
               room.revision,
               action
-                ? [{ hero, request: { type: "field", id: String(i), revision: room.revision, action } }]
+                ? [
+                    {
+                      hero,
+                      request: {
+                        type: "field",
+                        id: String(i),
+                        revision: room.revision,
+                        choice: room.seats[0]?.choice ?? 0,
+                        action,
+                      },
+                    },
+                  ]
                 : [],
               33 * i,
             ),

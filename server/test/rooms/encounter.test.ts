@@ -60,7 +60,13 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
           [
             {
               hero,
-              request: { type: "field", id: "skip", revision, action: { kind: "skip", stage: "before" } },
+              request: {
+                type: "field",
+                id: "skip",
+                revision,
+                choice: 0,
+                action: { kind: "skip", stage: "before" },
+              },
             },
           ],
           123,
@@ -151,7 +157,13 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
         [
           {
             hero,
-            request: { type: "field", id: "skip", revision, action: { kind: "skip", stage: "before" } },
+            request: {
+              type: "field",
+              id: "skip",
+              revision,
+              choice: 0,
+              action: { kind: "skip", stage: "before" },
+            },
           },
         ],
         123,

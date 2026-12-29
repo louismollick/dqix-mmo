@@ -214,6 +214,8 @@ export class Browser implements Peer {
     this.write(this.#encoder.encode(this.#shown, [], this.#held?.number ?? 0));
   }
   private request(request: RoomRequest) {
+    if (request.type === "field" || request.type === "menu" || request.type === "dismissGuest")
+      request = { ...request, choice: this.#seat?.choice ?? 0 };
     this.sessions.receive(this, JSON.stringify(request));
   }
   private input(press: Press, renew = false) {

@@ -184,6 +184,7 @@ export class Talk {
       return;
     }
     const key = JSON.stringify([
+      seat.choice,
       area.id,
       scene.type === "dialogue"
         ? [scene.npc, scene.cursor.start, scene.cursor.end, scene.cursor.prompt]

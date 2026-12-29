@@ -236,6 +236,7 @@ export class Offers {
   #sequence = 0;
   #menu: Menu | undefined;
   #key = "";
+  #choice: number | undefined;
   revision: string | null = null;
   constructor(
     private world: World,
@@ -252,7 +253,8 @@ export class Offers {
     const shop = scene?.type === "service" && scene.name === "shop";
     const open = !!seat.menu || shop;
     const key = open ? (shop ? "shop" : "menu") : available ? "ready" : "";
-    if (!reply && key === this.#key) return;
+    if (!reply && key === this.#key && (!key || seat.choice === this.#choice)) return;
+    this.#choice = seat.choice;
     const previous = this.revision;
     this.#key = key;
     const envelope = {
