@@ -313,8 +313,20 @@ export class BattleAssets {
       }
       const stand = motions.get("stand");
       if (!stand) throw Error("Missing party stance");
+      const body = this.#looks.resolve(rig.look, { archive: this.#field, motion: stand.bytes });
+      // Restoring a character's outline applies each part's first polygon
+      // ID to all its materials, including those with a different default.
+      for (const part of Object.values(body.parts)) {
+        if (!part) continue;
+        const d = view(part);
+        const at = d.getUint32(8, true);
+        const [first, ...others] = dictionary(d, at + 4, (q) => at + d.getUint32(q, true));
+        if (first === undefined) continue;
+        const id = d.getUint8(first + 15) & 63;
+        for (const m of others) d.setUint8(m + 15, (d.getUint8(m + 15) & 0xc0) | id);
+      }
       kit = {
-        body: this.#looks.resolve(rig.look, { archive: this.#field, motion: stand.bytes }),
+        body,
         clips: motions,
         actions,
       };

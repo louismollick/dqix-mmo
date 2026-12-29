@@ -224,7 +224,8 @@ export class Appearances {
     const cut = hairCut(helmet?.number, look);
     const parts = {
       torso,
-      face: part(item(look.face)),
+      // The field rig hides the face under a closed helmet.
+      face: field && helmet && Math.floor(helmet.number / 100) === 5 ? undefined : part(item(look.face)),
       hair: cut && part(item(look.hair), cut),
       helmet: helmet && part(helmet),
       weapon: weapon && part(weapon),
