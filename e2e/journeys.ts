@@ -172,7 +172,7 @@ for (const crash of ["before", "after"] as const)
     await p.until("recovered Hero", committed, 20);
     await p.until(
       "resumed story",
-      async () => !!server.db.query("SELECT 1 FROM games WHERE frame>60").get(),
+      async () => !!server.db.query("SELECT 1 FROM rooms WHERE cursor>60").get(),
       20,
     );
     expect(sent).toHaveLength(1);
