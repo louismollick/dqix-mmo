@@ -64,6 +64,13 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       const geom = terrain(program.rom, map, initial.pieces);
       if (save === "f0") {
         const view = liveField(c);
+        // Losing the field camera must never switch a playable map to
+        // transmitting the native display.
+        const camera = 0x020f33d8 + 0x3b0;
+        const saved = c.view.getUint32(camera, true);
+        c.view.setUint32(camera, 0, true);
+        expect(() => view(1, 0, 0)).toThrow("Missing playable field");
+        c.view.setUint32(camera, saved, true);
         for (let i = 0; i < 24; i++) c.frame({ buttons: 32 });
         const startPose = picture();
         if (!startPose) throw Error("Missing stride");

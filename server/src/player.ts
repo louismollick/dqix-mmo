@@ -85,7 +85,12 @@ export function fieldFrame(
       data.visit && new Set(data.visit.seats.keys()),
       stance,
     );
-    if (!facts) return;
+    if (!facts) {
+      // A blackout or travel film can still use the field display mode
+      // while the map is unloaded. A playable field must have a local view.
+      if (c.game.party_field_ready()) throw Error("Missing playable field");
+      return;
+    }
   }
   // Privacy and room changes take effect on the commit, even between
   // movement steps. Keep the last poses only while the same peers qualify.
