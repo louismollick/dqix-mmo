@@ -8,7 +8,7 @@ import { eligibleForDrops, recordGrotto, type Spending, settle } from "../battle
 import type { Rules } from "../battle/tables.ts";
 import { required } from "../battle/types.ts";
 import { receive } from "../field/loot.ts";
-import type { Place } from "../field/map.ts";
+import { type Exit, type Place, zoneBox } from "../field/map.ts";
 import { Bits, type Hero } from "../hero.ts";
 import type { Items } from "../items.ts";
 import type { Generation } from "./generate.ts";
@@ -169,6 +169,25 @@ export function leave(lib: Generation, hero: Hero, visit: Visit) {
   hero.grottoResume.fill(0, 0, 512);
   return { kind: "left" as const, visit: null, map: id, point: { ...point, z: point.z + 8192 } };
 }
+// Boss rooms have one exit, attached at load time (0201a600).
+export function bossStairs(visit: Visit): Exit {
+  if (visit.number <= 1) throw Error("No preceding floor");
+  return {
+    ...zoneBox({ x: 0, y: 4096, z: 0x11000 }, { x: 16384, y: 16384, z: 16384 }, 0),
+    kind: 0,
+    option: 0,
+    // The generated floor supplies the landing when the trip changes rooms.
+    destination: {
+      map: 40000 + visit.number - 1,
+      entry: -1,
+      option: 0,
+      point: { x: 0, y: 0, z: 0 },
+      yaw: 0,
+      companions: [],
+    },
+  };
+}
+
 // The field supplies the exit touched by the authoritative walker.
 export function stairs(
   lib: Generation,

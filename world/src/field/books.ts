@@ -17,10 +17,17 @@ function entries(bytes: Uint8Array) {
   const books = [];
   for (const row of commands(bytes)) {
     if (row.op !== 102 || row.number(1) < 0) continue;
+    // The message window types one glyph per tick. Inline controls
+    // such as a line break occupy one code in the stream (02065990).
+    function glyphs(i: number) {
+      const text = row.args[i];
+      return typeof text === "string" ? text.replace(/<[^>]*>/g, " ").length : 0;
+    }
     books.push({
       map: row.number(0),
       id: row.number(1),
       flag: row.number(2) === 1 ? 0x114c + row.number(3) : null,
+      glyphs: { ordinary: glyphs(4), recipe: glyphs(5), known: glyphs(6) },
       ordinary: !!row.args[4],
       recipe: !!row.args[5],
       known: !!row.args[6],
