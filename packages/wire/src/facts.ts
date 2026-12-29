@@ -19,6 +19,7 @@ type WindowSelection = {
   arrow?: { row: number; phase: number };
   input?: { revision: string; cursor: number };
 };
+export type ColourChoice = WindowSelection & { colour: number; frame: number; opening?: true };
 export type Volume = WindowSelection & { music: number; effects: number };
 export type SkillQuestion = {
   language: number;
@@ -81,7 +82,7 @@ export type RecordsMenu = WindowSelection & {
   above: boolean;
   below: boolean;
 };
-export type FieldWindow = Volume | SkillPoints | Allocation | MapList | RecordsMenu;
+export type FieldWindow = Volume | ColourChoice | SkillPoints | Allocation | MapList | RecordsMenu;
 
 export type StorySummary = {
   language: number;
@@ -547,6 +548,14 @@ export function validFieldWindow(v: FieldWindow) {
       )
     )
       return false;
+  } else if ("colour" in v) {
+    return (
+      within(v.colour, 0, 15) &&
+      within(v.frame, 0, 15) &&
+      (v.opening === undefined || v.opening === true) &&
+      v.arrow === undefined &&
+      v.input === undefined
+    );
   } else if (!within(v.music, 1, 5) || !within(v.effects, 1, 5)) return false;
   return (
     (v.touched === undefined || within(v.touched, 0, last)) &&

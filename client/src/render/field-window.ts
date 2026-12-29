@@ -1,6 +1,13 @@
 import { type Rom, view } from "@dqix/rom/rom";
 import { labels, member, string, strings } from "@dqix/rom/strings";
-import type { FieldWindow, MapDetail, RecordStats, RecordsMenu, SkillPanel } from "@dqix/wire/facts";
+import type {
+  ColourChoice,
+  FieldWindow,
+  MapDetail,
+  RecordStats,
+  RecordsMenu,
+  SkillPanel,
+} from "@dqix/wire/facts";
 import type { NativeList, Scene } from "@dqix/wire/picture";
 import { border, letter, smallLetter, Tiles } from "@dqix/wire/tiles";
 import { SPRITE_HEIGHTS, SPRITE_WIDTHS } from "./flat.ts";
@@ -59,6 +66,17 @@ function recordsMenu(v: RecordsMenu, movingTo?: number): LocalCanvas {
   }
   if (v.arrow) add(7 + 16 * v.arrow.row, 0x4004, 0x4134 + 4 * v.arrow.phase);
   return { background: undefined, sprites };
+}
+
+// NCER cell entries give sprite shapes, palette banks and tile offsets.
+// Their offsets are relative to the end of the cell table.
+function cellParts(data: DataView, id: number) {
+  const cell = 128 + id * 8;
+  const start = 128 + 8 * data.getUint16(104, true) + data.getUint32(cell + 4, true);
+  return Array.from({ length: data.getUint16(cell, true) }, (_, i) => {
+    const at = start + i * 6;
+    return [data.getUint16(at, true), data.getUint16(at + 2, true), data.getUint16(at + 4, true)] as const;
+  });
 }
 
 const rows = [132, 145, 165] as const;
@@ -255,14 +273,8 @@ export class FieldWindowArt {
     const sprites: LocalCanvas["sprites"] = [];
     // The local cell table supplies sprite shapes, palettes and tile offsets.
     const group = (id: number, x: number, y: number) => {
-      const cell = 128 + id * 8;
-      const start = 168 + data.getUint32(cell + 4, true);
       const offsets = new Map<number, number>();
-      for (let i = 0; i < data.getUint16(cell, true); i++) {
-        const at = start + i * 6;
-        const a = data.getUint16(at, true),
-          b = data.getUint16(at + 2, true),
-          c = data.getUint16(at + 4, true);
+      for (const [a, b, c] of cellParts(data, id)) {
         sprites.push({ sheet, list: Uint16Array.of(a + y, b + x, c | 1024) });
         const w = SPRITE_WIDTHS[(a >> 14) as 0][(b >> 14) as 0];
         const h = SPRITE_HEIGHTS[(a >> 14) as 0][(b >> 14) as 0];
@@ -322,6 +334,49 @@ export class FieldWindowArt {
     this.allocation ??= strings(member(this.rom, "data/bin/menu/str_su.gp2", [2, 1, 3, 0, 4], language));
     return this.allocation;
   }
+  private colourChoice(v: ColourChoice): LocalCanvas {
+    const sprites: LocalCanvas["sprites"] = [];
+    const art = view(member(this.rom, "data/ani/obj_tm.gp2", [4, 3, 0, 2, 1], v.language));
+    function group(id: number, x: number, y: number, ink?: number) {
+      for (const [a, b, c] of cellParts(art, id)) {
+        const list = Uint16Array.of((a & ~255) | ((a + y) & 255), (b & ~511) | ((b + x) & 511), c);
+        sprites.push({ list, ...(ink !== undefined && { ink }) });
+      }
+    }
+    group(17, 40 + 32 * (v.frame % 4), 32 + 32 * (v.frame >> 2));
+    for (let i = 0; i < 16; i++) group(22 + i, 40 + 32 * (i % 4), 32 + 32 * (i >> 2));
+    const ink = view(this.rom.file("data/bin/percol.bin")).getUint16(36 + 76 * v.colour + 15 * 4, true);
+    group(20, 184, 112, ink);
+    if (v.opening) return { background: undefined, sprites };
+    const popup = new Region(0x10000);
+    const canvas = new Canvas(this.tiles, popup, (x, y) => 0x8000 + y * 128 + x * 4);
+    const box = (x: number, y: number, n: number) => {
+      for (let j = y; j < y + n; j++)
+        for (let i = x; i < x + n; i++) {
+          const tile = j * 32 + i;
+          popup.halves[0x7c00 + tile] = tile;
+        }
+      canvas.frame({ x: x * 8, y: y * 8, width: n * 8, height: n * 8 });
+    };
+    box(4, 3, 17);
+    box(21, 11, 9);
+    canvas.fill(169, 104, 70, 1, 15);
+    const read = this.messages(v.language);
+    const centred = (s: string, y: number) => {
+      const x = 169 + ((73 - this.panel.width(s)) >> 1);
+      this.panel.layout(
+        s,
+        (glyph, left) => {
+          const shape = this.font.glyphs[glyph];
+          if (shape) canvas.brush(x + left - shape.left, y, letter(0, glyph, 15), shape.width, ROWS);
+        },
+        true,
+      );
+    };
+    centred(read(4400), 92);
+    centred(read(4401 + v.colour), 146);
+    return { background: undefined, sprites, popup };
+  }
   private rows(v: Exclude<FieldWindow, RecordsMenu>) {
     if ("maps" in v && v.actions === "active") return [76, 91].map((y) => ({ x: 52, y, text: "" }));
     if ("maps" in v) return Array.from({ length: 8 }, (_, i) => ({ x: 6, y: 43 + i * 13, text: "" }));
@@ -370,6 +425,14 @@ export class FieldWindowArt {
   }
   show(v: FieldWindow, movingTo?: number) {
     if ("records" in v) return recordsMenu(v, movingTo);
+    if ("colour" in v) {
+      const key = JSON.stringify(v);
+      if (!this.shown || this.key !== key) {
+        this.shown = this.colourChoice(v);
+        this.key = key;
+      }
+      return this.shown;
+    }
     // All balances are known. Follow the locally moving cursor immediately.
     if ("selected" in v && movingTo !== undefined && v.input) {
       const selected = this.rows(v).findIndex((row) => row.y === movingTo);
@@ -395,7 +458,7 @@ export class FieldWindowArt {
     }
     return this.shown;
   }
-  private draw(v: Exclude<FieldWindow, RecordsMenu>) {
+  private draw(v: Exclude<FieldWindow, RecordsMenu | ColourChoice>) {
     const sheet = new Region(0x10000);
     const canvas = new Canvas(this.tiles, sheet, (x, y) => y * 128 + x * 4);
     // BG2 is shared with the inactive menu. Only replace these windows.

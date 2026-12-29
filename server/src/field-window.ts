@@ -110,6 +110,40 @@ export function readFieldWindow(c: Console, covers: Cover[]): FieldWindow | unde
     };
   }
 
+  // The colour swatches lead the windows by two ticks and their frame
+  // follows the name change by two ticks. The underlying party stays put.
+  if (page === 28 || page === 24) {
+    const grid = 0x0600f800 + 3 * 64 + 8;
+    const loaded = half(grid) === 417;
+    if (loaded || (page === 28 && count === 10)) {
+      covers.push({ at: 0x06008000 + 336 * 32, size: 370 * 32 });
+      if (half(0x07000060) !== 32 || half(0x07000062) !== 0x4028) return;
+      const col = (half(0x07000042) - 0x8020) / 32,
+        row = (half(0x07000040) - 24) / 32;
+      const colour = half(menu + 0x1c06);
+      if (
+        !Number.isInteger(col) ||
+        !Number.isInteger(row) ||
+        col < 0 ||
+        col > 3 ||
+        row < 0 ||
+        row > 3 ||
+        colour >= 16
+      )
+        return;
+      covers.push(
+        { at: 0x07000040, size: 68 * 8, objects: true },
+        { at: 0x07000000 + 84 * 8, size: 16, objects: true },
+        { at: 0x0500031e, size: 2 },
+      );
+      if (loaded) {
+        for (let i = 0; i < 17; i++) covers.push({ at: grid + 64 * i, size: 34 });
+        for (let i = 0; i < 9; i++) covers.push({ at: 0x0600f800 + (11 + i) * 64 + 42, size: 18 });
+      }
+      return { language, colour, frame: row * 4 + col, ...(!loaded && { opening: true as const }) };
+    }
+  }
+
   // The member list and points are freed before the fade to allocation
   // (or two frames before going back). Follow the mapped slots until cleared.
   let skills = previous.get(c);
