@@ -3,6 +3,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 const pins = {
+  "battle-tactics-1": "d33c821c64afff1b8c1944a125f5ec4978a201da24e49753b2992c0376bdfa58",
   "battle-votes-1": "b1468842e5ca2cb4100c89a33944419e736524790f08700289d87fc98df1dc0a",
   "joined-counters-2": "b6d8461dfe6d6d11607948fac148564fb1fa7da4656510583b089ef4819e2291",
   "joined-boss-2": "a7ce7c112e2bfb71c4a5b2d7d790f7c36c04fdb8469072d1cd0c27013edf0f84",
@@ -46,6 +47,7 @@ function digest(path: string) {
 export function checkInputs(env = process.env) {
   const paths: Record<string, string | undefined> = {
     ...env,
+    "battle-tactics-1": env.DQIX_BATTLE_TRIAL && join(env.DQIX_BATTLE_TRIAL, "../battle-tactics-1"),
     "battle-votes-1": env.DQIX_BATTLE_TRIAL && join(env.DQIX_BATTLE_TRIAL, "../battle-votes-1"),
     "joined-counters-2": env.DQIX_GROTTO && join(env.DQIX_GROTTO, "../joined-counters-2"),
     "joined-boss-2": env.DQIX_GROTTO && join(env.DQIX_GROTTO, "../joined-boss-2"),

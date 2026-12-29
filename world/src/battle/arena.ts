@@ -377,7 +377,7 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
   mem.writeFloatLE(1, B + 0x8e3c);
   mem.writeFloatLE(1, B + 0x8e40);
   mem[B + 0x8e48] = 255;
-  function enemy(j: number, id: number) {
+  function enemy(j: number, id: number, base = id) {
     const i = p.members.length + j,
       obj = object(i),
       s = S + 0x158 + j * 0xa4;
@@ -395,7 +395,9 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     mem[state + 0x56] = 1;
     h(obj + 2, id);
     h(obj + 4, 192 + j);
-    w(obj + 0x134, mb + 0x2c);
+    const statsRow = base === id ? mb : g.FindMonsterBattleData_02070fd0(S + 0x684, base);
+    if (!statsRow) throw Error("Missing enemy base stats");
+    w(obj + 0x134, statsRow + 0x2c);
     w(obj + 0x138, s);
     w(obj + 0x144, md);
     w(obj + 0x148, mb);
