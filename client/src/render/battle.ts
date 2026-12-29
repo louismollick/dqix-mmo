@@ -1,12 +1,15 @@
 import type { Rom } from "@dqix/rom/rom";
-import { type BattlePlayback, popupTicks } from "../game/battle/player.ts";
+import { type BattlePlayback, openingFade, popupTicks } from "../game/battle/player.ts";
 import { BattleScene } from "../game/battle/scene.ts";
 import { battleViewport, projectTarget, type Target } from "../game/battle/targets.ts";
 import { member, strings } from "../game/menu-data.ts";
+import { Composer } from "./compose.ts";
+import { FlatPicture, HOW } from "./flat.ts";
 import { characterOf } from "./fonts.ts";
 import { Polygons } from "./geometry.ts";
 import { GhostModel } from "./ghost.ts";
 import { Memory } from "./memory.ts";
+import { Presenter } from "./present.ts";
 import { World } from "./world.ts";
 
 function lines(text: string) {
@@ -23,6 +26,9 @@ type Canvas = OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
 export class BattleView {
   readonly #canvas = new OffscreenCanvas(1, 1);
   readonly #gl;
+  readonly #presenter;
+  readonly #composer;
+  readonly #picture = new FlatPicture();
   readonly #world;
   readonly #scene;
   readonly #models: GhostModel[] = [];
@@ -30,10 +36,16 @@ export class BattleView {
   readonly #memory = new Memory();
   #language = 0;
   #experience: { title: string; format: string } | undefined;
-  constructor(private readonly rom: Rom) {
+  constructor(
+    private readonly rom: Rom,
+    private readonly mostScale = 4,
+  ) {
     const gl = this.#canvas.getContext("webgl2", { alpha: false, antialias: false });
     if (!gl) throw Error("Battle view requires WebGL 2");
     this.#gl = gl;
+    this.#presenter = new Presenter(gl);
+    this.#composer = new Composer(gl);
+    this.#picture.front.fill((HOW.WORLD << 24) | 0x3e3e3e);
     this.#scene = new BattleScene(rom);
     const memory = this.#memory;
     memory.tables.halves[0x24 >> 1] = 0x7fff;
@@ -42,17 +54,16 @@ export class BattleView {
 
   draw(ctx: Canvas, state: BattlePlayback, tick: number, selected?: number) {
     const { width, height } = ctx.canvas;
-    const viewport = battleViewport(width, height);
+    const viewport = battleViewport(width, height, this.mostScale);
     const { side, columns, scale, zoom, x, y } = viewport;
-    const gl = this.#gl;
-    if (this.#canvas.width !== columns * scale || this.#canvas.height !== 192 * scale) {
-      this.#canvas.width = columns * scale;
-      this.#canvas.height = 192 * scale;
+    if (this.#canvas.width !== width || this.#canvas.height !== height) {
+      this.#canvas.width = width;
+      this.#canvas.height = height;
     }
     const targets: Target[] = [];
     const pieces = this.#scene.frame(state, tick);
     const models = pieces.map(({ drawing, actor }, i) => {
-      this.#models[i] ??= new GhostModel(gl);
+      this.#models[i] ??= new GhostModel(this.#gl);
       const model = this.#models[i];
       model.show(drawing);
       if (actor) {
@@ -72,27 +83,24 @@ export class BattleView {
     tables.halves[0x2c >> 1] = fog.offset;
     tables.words.set(fog.density, 0x30 >> 2);
     this.#world.draw(this.#empty, { scale, side }, models);
-    const screen = this.#world.screen;
-    if (!screen) throw Error("Incomplete battle scene");
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, screen.framebuffer);
-    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
-    gl.disable(gl.SCISSOR_TEST);
-    gl.blitFramebuffer(
-      0,
-      0,
-      screen.width,
-      screen.height,
-      0,
-      0,
-      screen.width,
-      screen.height,
-      gl.COLOR_BUFFER_BIT,
-      gl.NEAREST,
+    this.#picture.fade = openingFade(state, tick);
+    const { texture } = this.#composer.compose(this.#picture, this.#world.texture, {
+      scale,
+      side,
+      isNarrow: false,
+    });
+    const part = { x: -side, y: 0, w: columns, h: 192 };
+    const to = { ...part, x: 0 };
+    this.#presenter.present(
+      {
+        width: columns,
+        height: 192,
+        pieces: [{ from: "main", part, to, light: 1, solid: 1, only: 0 }],
+      },
+      () => ({ texture, layers: null, side, scale }),
     );
     ctx.save();
-    ctx.fillStyle = "#000";
-    ctx.fillRect(0, 0, width, height);
-    ctx.drawImage(this.#canvas, x, y, columns * zoom, 192 * zoom);
+    ctx.drawImage(this.#canvas, 0, 0);
     ctx.beginPath();
     ctx.rect(x, y, columns * zoom, 192 * zoom);
     ctx.clip();

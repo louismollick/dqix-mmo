@@ -93,7 +93,7 @@ export class Presenter {
   }
 
   /** Draws the plan as large as fits, in the middle of the canvas. */
-  present(plan: Plan, cut: (piece: Piece) => Cut | undefined) {
+  present(plan: Pick<Plan, "width" | "height" | "pieces">, cut: (piece: Piece) => Cut | undefined) {
     const { gl, program } = this;
     const [width, height] = [gl.drawingBufferWidth, gl.drawingBufferHeight];
     const { zoom, x, y } = fit(plan, width, height);

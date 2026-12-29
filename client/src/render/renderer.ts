@@ -35,7 +35,7 @@ import { FieldMap } from "./minimap.ts";
 import { Movies } from "./movies.ts";
 import { nameplate } from "./portrait.ts";
 import { type Cut, fit, Presenter } from "./present.ts";
-import { backgroundCrop, extraWidth, stylus } from "./screens.ts";
+import { backgroundCrop, extraWidth, stylus, worldScale } from "./screens.ts";
 import { SpeechArt } from "./speech.ts";
 import { findFlatParts, findWorldParts } from "./windows.ts";
 import { World } from "./world.ts";
@@ -595,7 +595,7 @@ export class Renderer {
       this.options.mostScale,
       Math.floor(this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE) / 512),
     );
-    const normal = Math.max(2, Math.min(most, Math.ceil(zoom * 1.5 - 0.05)));
+    const normal = worldScale(zoom, most);
     const scale = Math.round(normal * (this.stats?.ratio ?? 1));
     const wanted = this.scaleWanted;
     if (scale !== wanted.scale) this.scaleWanted = { scale, since: 0 };

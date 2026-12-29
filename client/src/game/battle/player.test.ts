@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 import type { BattleEvent, BattleHit, Combatant } from "@dqix/wire/battle-events";
 import { actorShot, instructions, shotDelay, timeline } from "./bact.ts";
 import { enemyIdle, partyEntrance } from "./opening.ts";
-import { animationTime, BattlePlayer, brightness } from "./player.ts";
-import { pick } from "./targets.ts";
+import { animationTime, BattlePlayer, brightness, openingFade } from "./player.ts";
+import { battleViewport, pick } from "./targets.ts";
 
 function actor(id: number): Combatant {
   return {
@@ -249,4 +249,22 @@ test("an interrupted fade continues from the old light level through slow motion
   expect(brightness(state, 9)).toBe(2978);
   expect(brightness(state, 11)).toBe(3537);
   expect(brightness(state, 13)).toBe(4096);
+});
+
+test("opening fade starts on the second refresh and keeps its elapsed time through a tempo change", () => {
+  const player = new BattlePlayer();
+  player.accept({ ...start, tick: 0, seq: 0 });
+  player.accept({ kind: "tempo", tick: 2, milliseconds: 50, seq: 1 });
+  player.accept({ kind: "reveal", tick: 6, seq: 2 });
+  const state = player.state;
+  if (!state) throw Error("Missing opening");
+  expect(openingFade(state, 7)).toBe(-16);
+  player.accept({ kind: "tempo", tick: 8, milliseconds: 33, seq: 3 });
+  expect([8, 9, 10, 18, 20].map((t) => openingFade(state, t))).toEqual([-12, -12, -10, -2, 0]);
+  expect(openingFade(structuredClone(state), 10)).toBe(-10);
+});
+
+test("battle targets and presentation use the same wide-screen rounding and phone letterbox", () => {
+  expect(battleViewport(1280, 720, 12)).toMatchObject({ side: 43, columns: 342, scale: 6, x: 0 });
+  expect(battleViewport(390, 844, 4)).toMatchObject({ side: 0, columns: 256, scale: 3, y: 275 });
 });

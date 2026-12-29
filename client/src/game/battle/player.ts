@@ -12,7 +12,7 @@ export type BattlePlayback = {
   seed: number;
   actors: Fighter[];
   ground: Fact<"begin">["ground"];
-  reveal?: number;
+  reveal?: { tick: number; start: number };
   orbit?: Fact<"orbit"> & { choice: number; delays: number[] };
   rows?: Fact<"rows"> & { previous: number };
   idle?: {
@@ -45,6 +45,14 @@ function time({ clock }: BattlePlayback, tick: number, animation: boolean) {
 
 export function animationTime(state: BattlePlayback, tick: number) {
   return time(state, tick, true);
+}
+
+// The master fade advances on the second refresh of each update. It affects
+// the entire composed screen, independently of the stage lighting.
+export function openingFade(state: BattlePlayback, tick: number) {
+  if (!state.reveal || tick <= state.reveal.tick) return -16;
+  const elapsed = Math.max(0, time(state, tick - 1, false) - state.reveal.start);
+  return Math.min(0, Math.ceil((16 * elapsed) / 250) - 16);
 }
 
 export function brightness(state: BattlePlayback, tick: number) {
@@ -176,7 +184,7 @@ export class BattlePlayer {
         };
         break;
       case "reveal":
-        s.reveal = tick;
+        s.reveal = { tick, start: time(s, tick, false) };
         break;
       case "lineup": {
         delete s.staging;

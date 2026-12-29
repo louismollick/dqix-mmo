@@ -8,6 +8,11 @@ export function extraWidth(width: number, height: number) {
   return Math.max(0, Math.min(128, Math.round((96 * width) / height) - 128));
 }
 
+/** Render about one and a half samples per output pixel before presenting. */
+export function worldScale(zoom: number, most: number) {
+  return Math.max(2, Math.min(most, Math.ceil(zoom * 1.5 - 0.05)));
+}
+
 /** A menu can stay open through rotation. Centre-crop the held background
  * to fit the new view without stretching it or sampling outside its edges. */
 export function backgroundCrop(side: number, heldSide: number): Rect {

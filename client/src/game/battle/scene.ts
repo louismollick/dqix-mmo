@@ -236,7 +236,7 @@ export class BattleScene {
       this.#stage = this.#assets.stage(state.map, state.period);
       this.#map = map;
     }
-    if (state.reveal === undefined || tick <= state.reveal) return [];
+    if (state.reveal === undefined || tick <= state.reveal.tick) return [];
     const { actors, action, motion, impact, seed } = state;
     const find = (id?: number) => actors.find((actor) => actor.id === id);
     const source = find(action?.actors[0]);

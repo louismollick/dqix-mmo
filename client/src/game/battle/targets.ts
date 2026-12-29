@@ -1,17 +1,16 @@
 import type { Polygons } from "../../render/geometry.ts";
 import { meshBounds } from "../../render/mesh.ts";
+import { fit } from "../../render/present.ts";
+import { extraWidth, worldScale } from "../../render/screens.ts";
 import type { Fighter } from "./player.ts";
 
 export type Target = { id: number; slot: number; x: number; y: number; width: number; height: number };
 
-export function battleViewport(width: number, height: number) {
-  const side = Math.max(0, Math.min(96, Math.floor(((192 * width) / height - 256) / 2)));
+export function battleViewport(width: number, height: number, mostScale = 4) {
+  const side = extraWidth(width, height);
   const columns = 256 + 2 * side;
-  const zoom = Math.min(width / columns, height / 192);
-  const scale = Math.min(6, Math.ceil(zoom));
-  const x = (width - columns * zoom) / 2,
-    y = (height - 192 * zoom) / 2;
-  return { x, y, side, zoom, columns, scale };
+  const { x, y, zoom } = fit({ width: columns, height: 192 }, width, height);
+  return { x, y, side, zoom, columns, scale: worldScale(zoom, mostScale) };
 }
 
 export function projectTarget(
