@@ -22,7 +22,7 @@ export type StoryData = {
   rows: ReturnType<typeof triggers>;
   quests: DataView;
   events?: DataView;
-  talk: (npc: number) => DataView;
+  talk: (npc: number, chapter?: number) => DataView;
   controls: Controls;
   facilities: ReturnType<typeof readFacilities>;
 };
@@ -60,6 +60,7 @@ type Service = {
   farewell?: { npc: number; key: number };
 };
 export type Action =
+  | { type: "fieldTrigger"; kind: 2 | 5 | 17 | 23 | 24 | 25 }
   | { type: "gesture"; sequence: number[]; area: number }
   | { type: "return"; service: Service["name"] }
   | { type: "talk"; npc: number }
@@ -77,7 +78,7 @@ export type Scene =
   | { type: "field" }
   | { type: "dialogue"; npc: number; key: number; quest: number | null; cursor: Cursor; answer?: Choice }
   | { type: "item" }
-  | { type: "event"; id: number };
+  | { type: "event"; id: number; nextEvent?: number };
 export type Effect =
   | Service
   | { type: "sceneTask"; task: number; mode: number }
@@ -111,7 +112,7 @@ export type Effect =
   | { type: "start"; id: number }
   | { type: "story"; subStep: number }
   | { type: "reloadField" }
-  | { type: "visible"; id: number; on: boolean }
+  | { type: "visible"; group?: number; id: number; on: boolean }
   | { type: "triggerArea"; id: number; bounds: number[]; angle: number };
 export type Calendar = { year: number; month: number; day: number; hour: number; minute: number };
 function stamp(c: Calendar) {
@@ -179,7 +180,14 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
     answer?: Choice,
   ) {
     const male = (index: number) => !(required(hero.party(index).appearance[20]) & 1);
-    const cursor = page(data.talk(npc), data.controls, at, male(0), male(hero.order.indexOf(0)), choice);
+    const cursor = page(
+      data.talk(npc, hero.story.chapter),
+      data.controls,
+      at,
+      male(0),
+      male(hero.order.indexOf(0)),
+      choice,
+    );
     quest = cursor.quest ?? quest;
     if (cursor.prompt === "accept") {
       if (quest === null) throw Error("Offer without quest");
@@ -197,7 +205,7 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
       effects.push(next);
       return;
     }
-    const file = data.talk(id);
+    const file = data.talk(id, hero.story.chapter);
     const { offset, quest } = line(hero, file, context, key);
     const tags = facilities(file, offset, data.facilities);
     const first = tags[0];
@@ -636,7 +644,12 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
           break;
         case 149:
         case 150:
-          effects.push({ type: "visible", id: required(extra[0]) >>> 16, on: code === 150 });
+          effects.push({
+            type: "visible",
+            ...(v ? { group: v } : {}),
+            id: required(extra[0]) >>> 16,
+            on: code === 150,
+          });
           break;
         case 189:
           next = { type: "item" };
@@ -788,7 +801,7 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
       trigger(6);
       trigger(30);
       enterMap(hero, scene.map);
-      if (action.position) hero.setPosition(action.position);
+      if (action.position && hero.quick) hero.setPosition(action.position);
       context.map = scene.map;
       context.entrance = scene.entry;
       trigger(20);
@@ -803,19 +816,24 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
         trigger(5);
       }
       break;
+    case "fieldTrigger":
+      if (scene.type !== "field") throw Error("Not in field");
+      trigger(action.kind);
+      break;
     case "reload":
       if (scene.type !== "field") throw Error("Not in field");
       refreshQuests(hero, quests, context);
       break;
     case "talk":
       if (scene.type !== "field") throw Error("Already talking");
-      if (context.npcPosition && hero.position) {
+      refreshQuests(hero, quests, context, npc);
+      if (!trigger(0)) message(npc, talkKey);
+      // An event can intercept a talk before the ordinary task turns the leader.
+      if (context.npcPosition && hero.position && (next as Scene).type !== "event") {
         const [x, , z] = context.npcPosition,
           p = hero.position;
         hero.setPosition({ ...p, facing: face(x - p.x, z - p.z) });
       }
-      refreshQuests(hero, quests, context, npc);
-      if (!trigger(0)) message(npc, talkKey);
       break;
     case "wait": {
       if (scene.type !== "dialogue" || scene.cursor.prompt !== "time") throw Error("No timed wait");
@@ -848,6 +866,10 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
     case "finish":
       if (scene.type !== "event" || scene.id !== action.event) throw Error("Wrong event");
       trigger(11);
+      if (scene.nextEvent !== undefined && next.type === "field") {
+        next = { type: "event", id: scene.nextEvent };
+        effects.push({ type: "start", id: scene.nextEvent });
+      }
       break;
   }
   return { scene: next as Scene, effects, trace };

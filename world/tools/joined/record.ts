@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { Console } from "../../../server/src/console.ts";
 import { required } from "../../src/records.ts";
 import { instrument, observe } from "../../test/kit/instrument.ts";
-import { program } from "../../test/kit/reference.ts";
+import { program, state } from "../../test/kit/reference.ts";
 
 // Keep entry/exit order and the enclosing tick. The picker passes its origin as argument four.
 const watch =
@@ -162,9 +162,30 @@ export function inspect(c: Console, names: ReturnType<typeof recorder>["names"],
   };
 }
 
+// Keep the comparison independent of world movement and monster readers.
+function fieldFrame(c: Console) {
+  const w = (at: number) => c.view.getInt32(at, true);
+  const h = (at: number) => c.view.getInt16(at, true);
+  const object = (id: number) => w(state + 8 + id * 4);
+  const pose = (at: number) => [w(at + 68), w(at + 72), w(at + 76), w(at + 84), h(at + 174), h(at + 178)];
+  const leader = object(w(state + 0x3ac));
+  const monsters = [];
+  for (let i = 0; i < 12; i++) {
+    const at = object(112 + i);
+    if (at && h(at + 2) >= 0)
+      monsters.push([i, h(at + 2), h(at + 0x168), ...pose(at), w(at + 0x130), w(at + 0x14c), h(at + 0x164)]);
+  }
+  return {
+    pose: [...pose(leader), c.view.getUint8(leader + 190), h(leader + 184)],
+    monsters,
+    spawnMs: w(0x20fdd44 + 8),
+    seed: w(0x20eef30) >>> 0,
+  };
+}
+
 // For solo runs the private input supplies every button, including any final neutral frames.
 if (import.meta.main) {
-  const [input, output] = process.argv.slice(2);
+  const [input, output, mode] = process.argv.slice(2);
   if (!input || !output) throw Error("Supply INPUT.json and a new OUTPUT.audit.json");
   const route: { save: string; buttons: number[]; field: number; public: string } = JSON.parse(
     readFileSync(input, "utf8"),
@@ -177,6 +198,15 @@ if (import.meta.main) {
   }
   c.view.setBigUint64(0x2108ddc, BigInt(`0x${route.public}`), true);
   c.view.setUint32(0x20eef30, route.field, true);
+  if (mode === "--field") {
+    const frames = [fieldFrame(c)];
+    for (const buttons of route.buttons) {
+      c.frame({ buttons });
+      frames.push(fieldFrame(c));
+    }
+    writeFileSync(output, JSON.stringify(frames), { flag: "wx" });
+    process.exit(0);
+  }
   let frame = 0;
   const finish = inspect(c, names, () => frame);
   for (const buttons of route.buttons) {

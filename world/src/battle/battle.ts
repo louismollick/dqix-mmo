@@ -9,6 +9,7 @@ import { required } from "./types.ts";
 export type Battle = {
   encounter: Encounter;
   party: Party;
+  revisions: string[];
   round: Round;
   alive: number[];
   owner: number;
@@ -49,6 +50,7 @@ export function start(
   return {
     encounter,
     party,
+    revisions: heroes.map((h) => h.revision),
     round: snapshot(z, party.members.length),
     alive: party.members.map(() => 0),
     owner,

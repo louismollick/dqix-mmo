@@ -4,7 +4,7 @@ import { readDay } from "../../src/clock.ts";
 import { idle, person } from "../../src/field/idle.ts";
 import { mapList } from "../../src/field/map.ts";
 import { peopleFiles, placements, readPeople, residents, roster } from "../../src/field/people.ts";
-import { talkTarget } from "../../src/field/prompts.ts";
+import { talkPrompt, talkTarget } from "../../src/field/prompts.ts";
 import { importCard } from "../../src/save.ts";
 import { flags, program, ready, state } from "../kit/reference.ts";
 
@@ -23,6 +23,8 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
       _ZN9GameState11SetDayTimerEf(state: number, t: number): void;
       func_02064e2c(data: number, list: number, heap: number, input: number, length: number): void;
       GetZone3D_02012fe4(): number;
+      ResetInteractionPrompt_ov017_0219a674(prompt: number): void;
+      UpdateInteractionTarget_ov017_021a476c(resources: number): void;
       FindTalkTargetNPC_ov017_021a4e88(optional: number, key: number): number;
       InitNPC_020404c0(n: number): void;
       InitNPCSprite_0203c794(s: number): void;
@@ -50,7 +52,8 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
     g._ZN13SafeAllocator11CreateTypeAEPvj(heap, heap + 0x40000, 0x50000);
     for (let i = 0; i < 120; i++) c.frame({ buttons: 0 });
     const seen = new Set<string>();
-    let rooms = 0,
+    let signs = 0,
+      rooms = 0,
       total = 0;
     for (const [map, id] of mapList(p.rom).authored) {
       const files = peopleFiles(p.rom, map)
@@ -235,6 +238,17 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
                   actual,
                   actual < 0 ? 0 : u(scriptKey),
                 ]);
+                const target = talkPrompt(actors, id, choice);
+                if (target?.icon === "read" || target?.icon === "inspect") {
+                  const resources = w(state),
+                    prompt = resources + 0x36b4;
+                  g.ResetInteractionPrompt_ov017_0219a674(prompt);
+                  g.UpdateInteractionTarget_ov017_021a476c(resources);
+                  expect(byte(prompt)).toBe(0);
+                  expect(byte(prompt + 1)).toBe(target.icon === "read" ? 3 : 4);
+                  expect(u(prompt + 2)).toBe(255);
+                  signs++;
+                }
               }
           }
           // A prior interaction can suppress collision until the Hero walks away.
@@ -260,6 +274,7 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
           total += people.length;
         }
     }
+    expect(signs).toBeGreaterThan(0);
     expect(seen.size).toBeGreaterThan(0);
     expect(rooms).toBeGreaterThan(0);
     expect(total).toBeGreaterThan(0);
