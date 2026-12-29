@@ -7,8 +7,8 @@ import { leaveEvent, startEvent, updateEvent } from "../../src/event.ts";
 import { readFacilities } from "../../src/facilities.ts";
 import { tickSpots } from "../../src/field/gather.ts";
 import { fieldStep } from "../../src/field/roam.ts";
-import { fieldStory, landScene, type SceneAction, sceneStep } from "../../src/field/scene.ts";
-import { area, arrive, ground, quickSave, readPlaces, resumeField } from "../../src/field/trip.ts";
+import { enterScene, fieldStory, landScene, type SceneAction, sceneStep } from "../../src/field/scene.ts";
+import { area, ground, quickSave, readPlaces, resumeField } from "../../src/field/trip.ts";
 import type { Generation } from "../../src/grotto/generate.ts";
 import { awardQuestMap } from "../../src/grotto/maps.ts";
 import { Hero } from "../../src/hero.ts";
@@ -22,25 +22,26 @@ import { readTricks } from "../../src/tricks.ts";
 import { restore } from "../restore.ts";
 import { animationLengths } from "./events.ts";
 
+type Script = {
+  list: string;
+  script: string;
+  animations?: Record<number, string>;
+  continuations: number[];
+  dismiss: number[];
+  closed: number[];
+  answer?: Extract<Choice, "accept" | "decline">;
+  talk?: string;
+};
 type Input =
   | {
       kind: "talk";
       answers: Choice[];
-      event?: {
-        list: string;
-        script: string;
-        animations?: Record<number, string>;
-        continuations: number[];
-        dismiss: number[];
-        closed: number[];
-        answer?: Extract<Choice, "accept" | "decline">;
-        talk?: string;
-      };
+      event?: Script;
       mapReward?: { timer: number; keepExisting: boolean };
       item?: Extract<Action, { type: "give" }>["item"];
     }
   | { kind: "receive"; items: number[] }
-  | { kind: "gesture"; area: number; slot: number }
+  | { kind: "gesture"; area: number; slot: number; event?: Script }
   | Extract<Parameters<typeof inventory>[2], { kind: "equip" }>
   | { kind: "reload" };
 export type Route = {
@@ -101,7 +102,19 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
       repel: null,
     });
     const pos = required(hero.position ?? undefined);
-    let trip = arrive(hero, places, room, initial(), { point: pos, yaw: pos.facing, entry: 0 });
+    // Rebuild the area triggers for the pre-offer snapshot. The saved Hero
+    // already includes the original arrival's permanent effects.
+    const prior = Hero.read(hero.seal());
+    let { trip } = enterScene(
+      prior,
+      places,
+      room,
+      initial(),
+      story,
+      { type: "travel", map: hero.map, entry: 0, mode: 121 },
+      { year: 2009, month: 1, day: 1, hour: 0, minute: 0 },
+      { point: pos, yaw: pos.facing, entry: 0 },
+    );
     // The recording starts mid-patrol, before the first refusal.
     const local = required(trip.people.find((p) => p.npc === hero.nearestNpcId));
     local.actor.point = { x: target[0], y: target[1], z: target[2] };
@@ -109,8 +122,7 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
     const owned = new Set<number>();
     // The offer save is taken mid-pass. Advance only the clock for work
     // already included in the starting card. No later pass rolls on these maps.
-    const prior = Hero.read(hero.seal()),
-      random = { seed: 0 };
+    const random = { seed: 0 };
     for (const ms of route.prior) tickSpots(prior, trip.clock, random, ms, 0);
     const noRoll = {
       get seed(): number {
@@ -150,6 +162,62 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
         }
         return trip.scene;
       }
+      function playEvent(s: Extract<Scene, { type: "event" }>, event: Script): Scene {
+        story.events = view(decode(event.list));
+        const npc = speaker ?? hero.nearestNpcId;
+        const person = trip.people.find((p) => p.npc === npc);
+        const point = person?.actor.point;
+        const file = view(decode(event.script));
+        let state = startEvent(s.id, required(story.events), file, {
+          leader: 0,
+          ...(point && npc !== null
+            ? { fieldNpc: { id: npc, position: [point.x, point.y, point.z] as [number, number, number] } }
+            : {}),
+          continuations: event.continuations,
+          animationLengths: animationLengths(file, event.animations ?? {}),
+        });
+        let answer = event.answer;
+        while (state.frames.length) {
+          if (state.tick >= 10000) throw Error("Quest event did not finish");
+          const input = event.closed.includes(state.tick)
+            ? "closed"
+            : event.dismiss.includes(state.tick) && state.message !== null && !state.closing
+              ? "dismiss"
+              : "tick";
+          if (input === "closed" && answer && state.message !== null) {
+            const offer = answerEventOffer(
+              hero,
+              view(decode(required(event.talk))),
+              controls,
+              state.message,
+              answer,
+              now,
+            );
+            if (offer) {
+              emitted.push(offer);
+              state.choice = Number(answer === "decline");
+              answer = undefined;
+            }
+          }
+          const { pcs, calls } = updateEvent(file, state, input, hero, undefined, rules);
+          ticks.push({ pcs, calls });
+          if (reload) {
+            state = restore(state);
+            hero = Hero.read(hero.seal());
+          }
+        }
+        expect(answer).toBeUndefined();
+        leaveEvent(hero, state);
+        const actor = Object.values(state.actors).find((a) => a.npc === npc);
+        if (actor && person) {
+          const [x, y, z] = actor.position;
+          person.actor.point = { x: required(x), y: required(y), z: required(z) };
+        }
+
+        const next = apply({ type: "finish", event: s.id, result: state.eventResult ?? 0 });
+        if (next.type === "field") landScene(hero, places, room, trip);
+        return next;
+      }
       for (const action of Array.isArray(inputs) ? inputs : [inputs]) {
         switch (action.kind) {
           case "reload": {
@@ -183,13 +251,17 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
             break;
           }
           case "gesture": {
+            const feature = room.layout.features[trip.occupied]?.data;
+            const occupied = feature?.type === "trigger" ? feature.id : trip.currentArea;
+            expect(occupied).toBe(action.area);
             const event = apply({
               type: "gesture",
               sequence: [required(hero.tricks[action.slot])],
-              area: action.area,
+              area: occupied,
             });
             if (event.type !== "event") throw Error("Gesture missed");
-            apply({ type: "finish", event: event.id });
+            if (action.event) playEvent(event, action.event);
+            else apply({ type: "finish", event: event.id });
             break;
           }
           case "talk": {
@@ -202,56 +274,8 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
             for (let i = 0; i < 100; i++) {
               if (s.type === "event") {
                 if (!event) throw Error("Missing quest event input");
-                const npc = required(speaker);
-                const person = required(trip.people.find((p) => p.npc === npc));
-                const point = person.actor.point;
-                const file = view(decode(event.script));
-                let state = startEvent(s.id, required(story.events), file, {
-                  leader: 0,
-                  fieldNpc: { id: npc, position: [point.x, point.y, point.z] },
-                  continuations: event.continuations,
-                  animationLengths: animationLengths(file, event.animations ?? {}),
-                });
-                let answer = event.answer;
-                while (state.frames.length) {
-                  if (state.tick >= 10000) throw Error("Quest event did not finish");
-                  const input = event.closed.includes(state.tick)
-                    ? "closed"
-                    : event.dismiss.includes(state.tick) && state.message !== null && !state.closing
-                      ? "dismiss"
-                      : "tick";
-                  if (input === "closed" && answer && state.message !== null) {
-                    const offer = answerEventOffer(
-                      hero,
-                      view(decode(required(event.talk))),
-                      controls,
-                      state.message,
-                      answer,
-                      now,
-                    );
-                    if (offer) {
-                      emitted.push(offer);
-                      state.choice = Number(answer === "decline");
-                      answer = undefined;
-                    }
-                  }
-                  const { pcs, calls } = updateEvent(file, state, input, hero, undefined, rules);
-                  ticks.push({ pcs, calls });
-                  if (reload) {
-                    state = restore(state);
-                    hero = Hero.read(hero.seal());
-                  }
-                }
-                expect(answer).toBeUndefined();
-                leaveEvent(hero, state);
-                const actor = Object.values(state.actors).find((a) => a.npc === npc);
-                if (actor) {
-                  const [x, y, z] = actor.position;
-                  person.actor.point = { x: required(x), y: required(y), z: required(z) };
-                }
+                s = playEvent(s, event);
                 event = undefined;
-                s = apply({ type: "finish", event: s.id, result: state.eventResult ?? 0 });
-                if (s.type === "field") landScene(hero, places, room, trip);
                 continue;
               }
               if (s.type === "service" && s.name === "treasureMap") {

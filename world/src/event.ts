@@ -614,8 +614,10 @@ export function updateEvent(
       if (s.entries.length) {
         enter(file, s, required(s.entries.shift()));
         // Loading and main can share an update. Cleanup starts on the next update.
-        // 02154c64 loads actor models before entering the main script.
-        const loading = Object.values(s.cast).some((actor) => [2, 3, 6, 7, 8].includes(actor.kind));
+        // 02154c64 queues both actor models and animation archives.
+        const loading =
+          Object.keys(s.archives).length > 0 ||
+          Object.values(s.cast).some((actor) => [2, 3, 6, 7, 8].includes(actor.kind));
         if (s.entries.length && !s.flags && !loading) continue;
       }
       return { tick, pcs, calls, effects, cues };
