@@ -206,7 +206,8 @@ export function validField(value: unknown): value is Field {
 function changes(old: Record<string, unknown>, next: Record<string, unknown>) {
   const result: Record<string, unknown> = {};
   for (const key of Object.keys(old)) if (!Object.hasOwn(next, key)) result[key] = null;
-  for (const [key, value] of Object.entries(next)) {
+  for (const key of Object.keys(next)) {
+    const value = next[key];
     const before = old[key];
     if (value === before) continue;
     if (record(before) && record(value)) {
@@ -234,6 +235,15 @@ export function fieldChange(next: Field, previous?: Field): FieldChange {
     const rows = actors.map((a, i) => changes(prior[i] ?? {}, a));
     if (rows.some((row) => Object.keys(row).length)) delta.actors = rows;
   }
+  // During speech most updates advance only the two clocks. The tick
+  // always advances by one, so keep just its baseline and the zone time.
+  if (
+    Object.keys(delta).length === 2 &&
+    record(delta.place) &&
+    Object.keys(delta.place).length === 1 &&
+    delta.place.elapsed !== undefined
+  )
+    return [previous.tick, next.place.elapsed];
   return { after: previous.tick, changes: delta };
 }
 
@@ -253,6 +263,8 @@ function apply(old: Record<string, unknown>, edit: Record<string, unknown>) {
 // Decode against the last committed sample only. Validate the entire candidate
 // before exposing it, leaving the baseline intact on any failure.
 export function applyField(change: unknown, previous?: Field): Field {
+  if (Array.isArray(change) && change.length === 2 && previous)
+    change = { after: change[0], changes: { tick: previous.tick + 1, place: { elapsed: change[1] } } };
   if (!record(change)) throw Error("Invalid field change");
   const keys = Object.keys(change).length;
   if (keys === 1 && validField(change.start)) return change.start;

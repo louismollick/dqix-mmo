@@ -94,7 +94,8 @@ export function fieldFrame(
   }
   // Privacy and room changes take effect on the commit, even between
   // movement steps. Keep the last poses only while the same peers qualify.
-  const ids = previous?.actors.flatMap((a) => (a.body.kind === "ghost" ? [a.id] : [])) ?? [];
+  const ids: string[] = [];
+  if (previous) for (const actor of previous.actors) if (actor.body.kind === "ghost") ids.push(actor.id);
   const visible = fieldGhosts(c, facts, others, ids);
   if (facts !== previous) facts.actors.push(...visible);
   else if (ids.length !== visible.length || visible.some((a, i) => ids[i] !== a.id))

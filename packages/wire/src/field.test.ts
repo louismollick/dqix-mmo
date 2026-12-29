@@ -63,6 +63,21 @@ test("a field update retains an unchanged outfit and removes expired state", () 
   expect(() => applyField(plain, result)).toThrow();
 });
 
+test("a clock-only field update retains its baseline and cannot hide other changes", () => {
+  const next = { ...initial, tick: 8, place: { ...initial.place, elapsed: 9.5 } };
+  const packet = fieldChange(next, initial);
+  expect(packet).toEqual([7, 9.5]);
+  expect(applyField(packet, initial)).toEqual(next);
+  expect(() => applyField(packet)).toThrow();
+  expect(() => applyField(packet, next)).toThrow();
+  for (const bad of [[7], [7, null], [7, "9"], [7, 9, 10]]) expect(() => applyField(bad, initial)).toThrow();
+  for (const changed of [
+    { ...next, menu: true },
+    { ...next, place: { ...next.place, time: 12 } },
+  ])
+    expect(applyField(fieldChange(changed, initial), initial)).toEqual(changed);
+});
+
 test("a missed step or change of place starts a complete field", () => {
   for (const next of [
     { ...initial, tick: 9 },
