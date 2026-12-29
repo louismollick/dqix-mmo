@@ -1,5 +1,5 @@
 import { backwards } from "@dqix/rom/backwards";
-import { angle } from "@dqix/rom/contact";
+import { angle, div, mul } from "@dqix/rom/contact";
 import { type Rom, view } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
 import { normalize } from "@dqix/wire/model/joints";
@@ -7,9 +7,7 @@ import type { BattlePlayback } from "./player.ts";
 
 export type Vector = [number, number, number];
 type Size = { width: number; height: number };
-const mul = (a: number, b: number) => Math.round((a * b) / 4096);
-const div = (a: number, b: number) => Math.round((a * 4096) / b);
-function direction(radians: number) {
+export function direction(radians: number) {
   const theta = quantize(radians);
   return { sin: Math.round(4096 * Math.sin(theta)), cos: Math.round(4096 * Math.cos(theta)) };
 }
@@ -52,15 +50,29 @@ function unit(x: number, y: number, z: number): Vector {
 
 export type View = [...Vector, ...Vector, ...Vector, ...Vector];
 
-export function lookAt(eye: Vector, target: Vector): View {
+export function lookAt(eye: Vector, target: Vector, roll = 0): View {
   const [x, y, z] = eye;
   const [a, b, c] = unit(x - target[0], y - target[1], z - target[2]);
-  const [r, _, s] = unit(c, 0, -a);
-  const upX = mul(b, s),
+  // A tilted shot first rotates the up vector around Z, then turns it
+  // toward the target about the vertical axis.
+  let up: Vector = [0, 4096, 0];
+  if (roll) {
+    const yaw = angle(target[0] - x, target[2] - z);
+    const turn = direction(yaw < 0 ? yaw + 0x6488 : yaw);
+    const tilt = direction(roll);
+    up = [Math.floor((-tilt.sin * turn.cos) / 4096), tilt.cos, Math.floor((tilt.sin * turn.sin) / 4096)];
+  }
+  const [i, j, k] = up;
+  const [r, t, s] = unit(
+    Math.round((j * c - k * b) / 4096),
+    Math.round((k * a - i * c) / 4096),
+    Math.round((i * b - j * a) / 4096),
+  );
+  const upX = Math.round((b * s - c * t) / 4096),
     upY = Math.round((c * r - a * s) / 4096),
-    upZ = -mul(b, r);
+    upZ = Math.round((a * t - b * r) / 4096);
   const shift = (i: number, j: number, k: number) => -Math.round((x * i + y * j + z * k) / 4096);
-  return [r, upX, a, 0, upY, b, s, upZ, c, shift(r, 0, s), shift(upX, upY, upZ), shift(a, b, c)];
+  return [r, upX, a, t, upY, b, s, upZ, c, shift(r, t, s), shift(upX, upY, upZ), shift(a, b, c)];
 }
 
 export function battleData(rom: Rom, address: number) {
@@ -167,15 +179,21 @@ export function lineupCamera(size: Size, lineup: NonNullable<BattlePlayback["lin
   };
 }
 
-export function orbitEye([x, y, z]: Vector, [tx, ty, tz]: Vector, updates?: number): Vector {
+export function orbitParameters([x, y, z]: Vector, [tx, ty, tz]: Vector) {
   let yaw = Math.fround(Math.atan2(x - tx, z - tz));
   if (yaw < 0) yaw = Math.fround(yaw + Math.fround(Math.PI * 2));
-  const angle = direction(Math.trunc(yaw * 4096));
+
   const square = (x: number) => Math.fround(x * x);
   const desired = Math.trunc(
     Math.fround(Math.sqrt(Math.fround(square(z - tz) + Math.fround(square(x - tx) + square(y - ty))))),
   );
   const rise = y - ty;
+  return { yaw: Math.trunc(yaw * 4096), desired, rise };
+}
+
+export function orbitEye([x, y, z]: Vector, [tx, ty, tz]: Vector, updates?: number): Vector {
+  const { yaw, desired, rise } = orbitParameters([x, y, z], [tx, ty, tz]);
+  const angle = direction(yaw);
   let distance = desired,
     dy = rise;
   if (updates !== undefined) {
@@ -191,6 +209,15 @@ export function orbitEye([x, y, z]: Vector, [tx, ty, tz]: Vector, updates?: numb
       dy += mul(rise - dy, 4096 - 0xf33);
     }
   }
+  return orbitPosition([tx, ty, tz], angle, distance, dy);
+}
+
+export function orbitPosition(
+  [tx, ty, tz]: Vector,
+  angle: ReturnType<typeof direction>,
+  distance: number,
+  dy: number,
+): Vector {
   const ground = Math.round(Math.sqrt(Math.max(0, mul(distance, distance) - mul(dy, dy)) * 4096));
   return [
     tx + Math.floor((ground * angle.sin) / 4096),

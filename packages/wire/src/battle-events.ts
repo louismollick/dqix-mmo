@@ -24,6 +24,9 @@ export type Combatant = {
   maxMp: number;
 };
 
+/** Logical 9 x 9 formation. A reservation can precede a move to the current cell. */
+export type BattleCell = { id: number; cell: number; reserved?: number; destination?: number };
+
 export type BattleHit = {
   kind: "hit" | "redirect";
   source: number;
@@ -74,7 +77,7 @@ export type BattleEvent =
   | { kind: "orders"; choices: { member: number; target: number }[] }
   | { kind: "act"; action: number; item: number; actors: number[]; targets: number[]; chain?: number }
   | { kind: "roundEnd" }
-  | { kind: "motion"; entry: number }
+  | { kind: "motion"; entry: number; cells?: BattleCell[] }
   | BattleHit
   | { kind: "popup"; target: number; value: number; style: number; index: number }
   | { kind: "message"; key: number | null; text: string }

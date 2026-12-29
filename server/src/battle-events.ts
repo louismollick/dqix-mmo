@@ -1,6 +1,6 @@
 import { latin1 } from "@dqix/rom/rom";
 import type { Look } from "@dqix/wire/appearance";
-import type { BattleEvent, BattleFact, BattleRig, Combatant } from "@dqix/wire/battle-events";
+import type { BattleCell, BattleEvent, BattleFact, BattleRig, Combatant } from "@dqix/wire/battle-events";
 import { slots as equipment } from "@dqix/wire/menu";
 import { slots as indices, lookOf } from "./appearance.ts";
 import type { Console } from "./console.ts";
@@ -343,9 +343,28 @@ export class BattleEvents {
           this.#active = false;
           break;
         }
-        case Row.Entry:
-          publish({ kind: "motion", entry: a });
+        case Row.Entry: {
+          // PlaceCombatantOnCell may have advanced the current cell while the
+          // actor still stands on the reserved one. Guests need both.
+          const cells: BattleCell[] = [];
+          for (const [slot, id] of this.#occupants) {
+            const object = view.getUint32(state + 8 + slot * 4, true);
+            const grid = object && view.getUint32(object + 0x13c, true);
+            if (!grid) continue;
+            const cell = view.getUint8(grid + 0x1c);
+            const destination = view.getUint8(grid + 0x1d);
+            const reserved = view.getUint8(grid + 0x1e);
+            if (cell < 81)
+              cells.push({
+                id,
+                cell,
+                ...(destination < 81 && { destination }),
+                ...(reserved < 81 && { reserved }),
+              });
+          }
+          publish({ kind: "motion", entry: a, cells });
           break;
+        }
         default:
           throw Error("Unknown battle observation");
       }

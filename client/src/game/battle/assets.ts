@@ -112,7 +112,7 @@ function bind(
   return { model: bytes, tex, layers, textures: [bank(0, 20, 12), bank(PALETTES, 56, 48)] };
 }
 
-type Clip = { bytes: Uint8Array; speed: number };
+export type Clip = { bytes: Uint8Array; speed: number };
 export type Kit = {
   body: Rig | ReturnType<typeof bind>;
   clips: Map<string, Clip>;

@@ -162,6 +162,23 @@ test("only the first action after commands retains the lineup while its script l
   expect(resumed.state?.idle).toBeUndefined();
 });
 
+test("restoring a strike keeps the reserved cells and the camera choices", () => {
+  const player = new BattlePlayer(undefined, (_, n) => n - 1);
+  player.accept({ ...start, tick: 0, seq: 0 });
+  player.accept({ kind: "lineup", turn: 0, enemies: [192], tick: 2, seq: 1 });
+  player.accept({ ...action, tick: 4, seq: 2 });
+  const cells = [
+    { id: 0, cell: 21, reserved: 40, destination: 12 },
+    { id: 192, cell: 3 },
+  ];
+  player.accept({ kind: "motion", entry: 1, cells, tick: 6, seq: 3 });
+  const resumed = new BattlePlayer(JSON.parse(JSON.stringify(player.state)));
+  expect(resumed.state?.motion).toMatchObject({ cells, shot: { choice: 99, side: 3 } });
+  expect(resumed.state?.motion).toEqual(player.state?.motion);
+  resumed.accept({ ...action, tick: 8, seq: 4 });
+  expect(resumed.state?.motion).toBeUndefined();
+});
+
 test("the opening shuffles the party into cumulative delays once, then blends back to idle", () => {
   const rolls = [0, 3, 1, 7, 4];
   const player = new BattlePlayer(undefined, () => rolls.shift() ?? -1);

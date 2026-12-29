@@ -1,5 +1,6 @@
 import type { BattleFact, Combatant } from "@dqix/wire/battle-events";
 import { get } from "@dqix/wire/model/joints";
+import type { Shot } from "./tracking.ts";
 
 type Fact<K extends BattleFact["kind"]> = Extract<BattleFact, { kind: K }>;
 export type Fighter = Combatant & { since: number; last?: Fact<"hit" | "redirect"> };
@@ -27,7 +28,7 @@ export type BattlePlayback = {
   staging?: Fact<"lineup">;
   orders?: Fact<"orders"> & { previous: Fact<"orders">["choices"] };
   action?: Fact<"act">;
-  motion?: Fact<"motion">;
+  motion?: Fact<"motion"> & { shot?: Shot };
   line?: Fact<"message">;
   heldLine?: { tick: number; line: Fact<"message"> };
   pendingChain?: number;
@@ -82,7 +83,7 @@ export class BattlePlayer {
     private readonly choose: (
       seed: number,
       count: number,
-      reason: "shuffle" | "orbit" | "party",
+      reason: "shuffle" | "orbit" | "party" | "view" | "side",
     ) => number = (seed, count) => Math.floor((seed / 2 ** 32) * count),
   ) {}
 
@@ -221,7 +222,12 @@ export class BattlePlayer {
         s.seed = advance(s.seed);
         break;
       case "motion":
-        s.motion = fact;
+        if (fact.entry === 1 && fact.cells?.length) {
+          const choice = this.choose(s.seed, 100, "view");
+          s.seed = advance(s.seed);
+          const side = this.choose(s.seed, 4, "side");
+          s.motion = { ...fact, shot: { choice, side, shake: advance(s.seed) } };
+        } else s.motion = fact;
         break;
       case "hit": {
         const actor = find(fact.target);

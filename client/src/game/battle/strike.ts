@@ -1,0 +1,167 @@
+import { add, angle, div, mul, normalize, type Point, scale, sub } from "@dqix/rom/contact";
+import { view } from "@dqix/rom/rom";
+import type { Clip, Kit } from "./assets.ts";
+import type { Instruction } from "./bact.ts";
+import { quantize } from "./lineup.ts";
+import type { BattlePlayback, Fighter } from "./player.ts";
+import { cellPosition, type trackingCamera } from "./tracking.ts";
+
+const end = (clip: Clip) => (view(clip.bytes).getUint16(4, true) - 1) * 4096;
+const advance = (clip: Clip, step: number) =>
+  mul(Math.trunc(clip.speed * 4096), Math.trunc((step * 4096) / 17));
+const length = (p: Point) => Math.round(Math.hypot(p.x, p.y, p.z));
+const fraction = (n: number) => Math.trunc(4096 * (Number.isInteger(n) ? n / 1000 : n));
+
+// Resolve just the opening movement of a basic strike. An action can choose
+// different clips for near and far targets, even with the same weapon.
+function swing(program: Instruction[], gap: number) {
+  const effects = new Map<number, string>();
+  let animation: string | undefined,
+    approach: { start: number; end: number; gap: number } | undefined,
+    effect: string | undefined;
+  let delay = 6; // Wait for the newly framed target before running the script.
+  let label: number | undefined;
+  for (const {
+    op,
+    args: [a, b, c],
+  } of program) {
+    if (label !== undefined) {
+      if (op === 10 && a === label) label = undefined;
+      continue;
+    }
+    if (op === 9 && typeof a === "number") {
+      const limit = Number(c) * 4096;
+      if (
+        !b ||
+        (b === 1 && gap < limit) ||
+        (b === 2 && gap > limit) ||
+        (b === 3 && gap <= limit) ||
+        (b === 4 && gap >= limit)
+      )
+        label = a;
+    }
+    if (op === 19) delay++;
+    if (op === 20 && typeof a === "number" && typeof b === "string") effects.set(a, b);
+    if (op === 3 && a === 7 && typeof b === "string") animation = b;
+    if (op === 5)
+      approach = { start: fraction(Number(a)), end: fraction(Number(b)), gap: Math.trunc(Number(c) * 4096) };
+    if (op === 21 && typeof a === "number") effect = effects.get(a);
+    if (op === 26 || op === 61) break;
+  }
+  return { animation, approach, effect, delay };
+}
+
+// The original recomputes distance and fixed-point speed from what remains
+// each update. Linear interpolation from the start drifts during the lunge.
+function approach(point: Point, goal: Point, remaining: number, step: number) {
+  if (remaining <= step) return goal;
+  const delta = sub(goal, point);
+  const distance = length(delta);
+  if (!distance) return goal;
+  const amount = mul(distance, Math.trunc(Math.fround(step / remaining) * 4096));
+  return add(point, scale(delta, div(amount, distance)));
+}
+
+export function strikePose(
+  kit: Kit,
+  animation: string,
+  updates: number,
+  step: number,
+  loop = false,
+): { animation: string; time: number; standWeight?: number } | undefined {
+  const clip = kit.clips.get(animation);
+  if (!clip) return;
+  const rate = advance(clip, step);
+  const last = end(clip);
+  const time = updates * rate;
+  if (loop) return { animation, time: last ? time % last : 0 };
+  if (time <= last || !rate) return { animation, time };
+  const blend = updates - Math.ceil(last / rate);
+  if (blend * step < 200)
+    return { animation, time: last, standWeight: Math.trunc((blend * step * 4096) / 200) };
+  return strikePose(kit, "stand", Math.max(0, blend - Math.ceil(200 / step) - 1), step, true);
+}
+
+export function strike(
+  state: BattlePlayback,
+  tick: number,
+  source: Fighter,
+  target: Fighter,
+  kit: Kit,
+  program: Instruction[],
+  sizes: Map<number, { height: number; width: number }>,
+  camera: ReturnType<typeof trackingCamera>,
+) {
+  const { motion, clock } = state;
+  if (!motion?.cells || !motion.shot || !clock?.step || tick <= motion.tick) return;
+  const { step } = clock;
+  const size = (a: Fighter) => (a.slot < 4 ? { width: 4096, height: 0x1800 } : sizes.get(a.monster));
+  const actorSize = size(source),
+    enemySize = size(target);
+  const positions = new Map<number, Point>();
+  for (const { id, cell, reserved } of motion.cells)
+    positions.set(id, cellPosition(id === source.id ? (reserved ?? cell) : cell));
+  const actor = positions.get(source.id),
+    enemy = positions.get(target.id);
+  if (!actor || !enemy || !actorSize || !enemySize) return;
+  const delta = sub(enemy, actor);
+  const gap = length(delta) - (actorSize.width >> 1) - (enemySize.width >> 1);
+  const script = swing(program, gap);
+  if (!script.animation) return;
+  const clip = kit.clips.get(script.animation);
+  if (!clip) return;
+  const follow = camera(
+    { slot: source.slot, height: actorSize.height },
+    { slot: target.slot, height: enemySize.height },
+    motion.shot,
+  );
+  const updates = Math.floor((tick - motion.tick - 1) / 2);
+  const age = updates - script.delay;
+  const aim = normalize(delta.x, delta.y, delta.z);
+  const move = script.approach;
+  const goal = move ? add(actor, scale(aim, gap - move.gap)) : actor;
+  const duration = Math.trunc((Math.fround(16.666) * div(end(clip), Math.trunc(clip.speed * 4096))) / 4096);
+  const start = move ? Math.max(1, Math.ceil(mul(duration, move.start) / step)) : 0;
+  let remaining = move ? Math.trunc((duration * (move.end - move.start)) / 4096) : 0;
+  let point = actor;
+  for (let i = 0; i <= updates; i++) {
+    if (i >= script.delay + start && remaining > 0) {
+      point = approach(point, goal, remaining, step);
+      remaining -= step;
+    }
+    follow.follow(point, enemy);
+  }
+  positions.set(source.id, point);
+  const facing = (from: Point, to: Point) => {
+    const yaw = angle(to.x - from.x, to.z - from.z);
+    return quantize(yaw < 0 ? yaw + 0x6488 : yaw);
+  };
+  let amplitude = 0,
+    signs = 0;
+  if (state.impact?.amount && tick > state.impact.tick) {
+    const command = program.findLast((c) => c.op === 80);
+    const age = Math.floor((tick - state.impact.tick - 1) / 2);
+    let remaining = Number(command?.args[1] ?? 0);
+    amplitude = Math.trunc(Number(command?.args[0] ?? 0) * 4096);
+    for (let i = 0; i <= age && amplitude > 0; i++) {
+      remaining -= 33;
+      amplitude = remaining > 0 ? amplitude - Math.trunc((33 * amplitude) / remaining) : 0;
+    }
+    signs = motion.shot.shake >>> (age * 2);
+  }
+  return {
+    camera: follow.matrix(amplitude, signs),
+    positions,
+    age,
+    effect: script.effect,
+    facing: (fighter: Fighter) =>
+      fighter === source
+        ? facing(actor, enemy)
+        : fighter === target
+          ? facing(enemy, actor)
+          : fighter.slot < 4
+            ? Math.PI
+            : 0,
+    animation: script.animation,
+  };
+}

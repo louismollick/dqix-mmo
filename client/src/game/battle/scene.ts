@@ -17,6 +17,8 @@ import {
 import { enemyIdle, Opening, partyEntrance, shadowPoint } from "./opening.ts";
 import { animationTime, type BattlePlayback, brightness, type Fighter } from "./player.ts";
 import { dim, type Lighting, screenPoint, sky, visibleModel } from "./stage.ts";
+import { strike, strikePose } from "./strike.ts";
+import { trackingCamera } from "./tracking.ts";
 
 type Point = { x: number; z: number };
 type Pose = Point & {
@@ -219,6 +221,7 @@ export class BattleScene {
   readonly #sizes;
   readonly #opening;
   readonly #party;
+  readonly #tracking;
   #stage?: ReturnType<BattleAssets["stage"]>;
   get lighting() {
     return this.#stage?.light;
@@ -229,6 +232,7 @@ export class BattleScene {
     this.#sizes = dimensions(rom);
     this.#opening = new Opening(this.#assets);
     this.#party = partyLineup(rom);
+    this.#tracking = trackingCamera(rom);
   }
 
   frame(state: BattlePlayback, tick: number): Piece[] {
@@ -273,8 +277,28 @@ export class BattleScene {
         : undefined;
     const party = solo ? actors.filter((a) => a.slot < 4) : [];
     const anchor = solo && source ? this.#party(party.length, party.indexOf(source)) : undefined;
+    const attack =
+      state.staging &&
+      !holding &&
+      !victory &&
+      source &&
+      target &&
+      motion?.shot &&
+      source.slot < 4 &&
+      target.slot >= 192
+        ? strike(
+            state,
+            tick,
+            source,
+            target,
+            this.#assets.actor(source.rig),
+            program,
+            this.#sizes,
+            this.#tracking,
+          )
+        : undefined;
     const cues =
-      running && !lineup && !solo
+      running && !lineup && !solo && !attack
         ? timeline(program, impact ? impact.tick - motion.tick : undefined).filter((c) => c.at <= age)
         : [];
     const shot = cues.findLast((c) => c.camera !== undefined)?.camera;
@@ -324,6 +348,7 @@ export class BattleScene {
         : undefined;
     const cameraWords =
       command?.camera ??
+      attack?.camera ??
       intro?.camera ??
       (solo && anchor ? partyCamera(anchor, solo.drop, solo.scale, solo.updates) : undefined) ??
       camera(
@@ -355,7 +380,9 @@ export class BattleScene {
       const kit = this.#assets.actor(actor.rig);
       const acting = !lineup && running && action?.actors.includes(actor.id);
       const x = formationNow?.places.get(actor.id);
+      const placed = attack?.positions.get(actor.id);
       const point =
+        (placed ? { x: placed.x / 4096, z: placed.z / 4096 } : undefined) ??
         (anchor ? { x: anchor.x / 4096, z: anchor.z / 4096 } : undefined) ??
         intro?.positions.get(actor.id) ??
         (x !== undefined
@@ -365,7 +392,7 @@ export class BattleScene {
             : position(actor));
       // Keep the caster in the foreground on the impact shot. This is a
       // stage position only, never written back to the formation.
-      if (acting && close && !enemy && gesture?.motion === "magic" && !oversized) {
+      if (!attack && acting && close && !enemy && gesture?.motion === "magic" && !oversized) {
         point.x = focus.x + Math.sin(yaw) * 2.4 + Math.cos(yaw);
         point.z = focus.z + Math.cos(yaw) * 2.4 - Math.sin(yaw);
       }
@@ -434,16 +461,43 @@ export class BattleScene {
               ),
             }
           : undefined;
+      const current: ReturnType<typeof strikePose> =
+        attack && state.staging && state.idle
+          ? actor === source && attack.age >= 0
+            ? strikePose(kit, attack.animation, attack.age, step)
+            : actor === target && impact && tick > impact.tick
+              ? strikePose(kit, dead ? "death" : "damage", Math.floor((tick - impact.tick - 1) / 2), step)
+              : enemy
+                ? enemyIdle(state.idle, tick, actor.id, kit.clips, !!actor.appear)
+                : strikePose(
+                    kit,
+                    "stand",
+                    Math.max(0, Math.ceil((tick - state.staging.tick) / 2) - Math.ceil(200 / step) - 1),
+                    step,
+                    true,
+                  )
+          : undefined;
       const drawing = draw(
         kit,
         cameraWords,
-        { ...point, y: 0xcc, angle, animation, age: elapsed, scale, ...idle, ...pose },
+        {
+          ...point,
+          y: 0xcc,
+          angle: attack?.facing(actor) ?? angle,
+          animation,
+          age: elapsed,
+          scale,
+          ...idle,
+          ...pose,
+          ...current,
+        },
         light,
         "actor",
       );
       if (intro && "parts" in kit.body && !visibleModel(kit.body.parts.torso, cameraWords, drawing.drawing))
         continue;
-      if (entrance?.standWeight) {
+      const standWeight = entrance?.standWeight ?? current?.standWeight;
+      if (standWeight) {
         const stand = kit.clips.get("stand");
         if (!stand) throw Error("Missing party stance");
         for (const model of drawing.models.values()) {
@@ -451,8 +505,8 @@ export class BattleScene {
           const start = clips[0];
           if (!start) continue;
           model.resources = new Map(model.resources).set(3, stand.bytes);
-          start.weight = 4096 - entrance.standWeight;
-          clips.push({ ...start, handle: 3, time: 0, weight: entrance.standWeight });
+          start.weight = 4096 - standWeight;
+          clips.push({ ...start, handle: 3, time: 0, weight: standWeight });
         }
       }
       const monster = enemy ? this.#sizes.get(actor.monster) : undefined;
