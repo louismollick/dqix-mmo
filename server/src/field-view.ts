@@ -33,7 +33,7 @@ export type FieldHistory = {
   swayTicks?: number;
   closeup?: Field["closeup"];
   daylight?: { id: number; time: number };
-  zone?: { group: number; elapsed: number; weather: number };
+  zone?: { group: number; elapsed: number; weather: number; time: number };
   clocks: Record<number, ActivityClock>;
   prompts?: { loaded: number; revealed: Record<number, { start: number; phase: number }> };
   sprites?: Record<number, { action: number; since: number }>;
@@ -253,7 +253,7 @@ export function observeField(c: Console) {
   observeSprites(c);
   let clock = c.fieldHistory.zone;
   if (clock?.group !== group) {
-    clock = { group, elapsed: 0, weather: 0 };
+    clock = { group, elapsed: 0, weather: 0, time: v.getFloat32(state + 0x3cc, true) };
     c.fieldHistory.zone = clock;
   } else if (!v.getUint32(state + 0x3c8, true)) {
     clock.elapsed += v.getUint32(state + 0x3c0, true);
@@ -407,6 +407,26 @@ function closeupCue(c: Console, tick: number) {
   if (!cue) return;
   const now = c.view.getUint32(0x02114e50, true);
   return { closeup: { ...cue, start: tick - ((now - cue.start) >>> 0) } };
+}
+
+// Story companions can use a single model instead of an equipped body.
+// Keep their native drawing, and travel effects until local playback has
+// their meshes and animation. The ship wake is already drawn locally.
+export function nativeFieldModels(c: Console, field: Field) {
+  const view = c.view;
+  const object = (slot: number) => view.getUint32(state + 8 + slot * 4, true);
+  for (const actor of field.actors) {
+    if (actor.body.kind !== "companion") continue;
+    const p = object(Number(actor.id.slice("party/".length)));
+    if (valid(p, 4) && view.getInt16(p + 2, true) === -1) return true;
+  }
+  for (let i = 0; i < 16; i++) {
+    const p = object(0xd0 + i);
+    if (!valid(p, 0xd4) || !view.getUint32(p + 8, true) || view.getInt16(p + 0xb0, true) > 0) continue;
+    const effect = view.getUint32(p + 0xd0, true);
+    if (!field.ship || (effect !== 20 && effect !== 21)) return true;
+  }
+  return false;
 }
 
 export function readField(
@@ -907,7 +927,11 @@ export function readField(
           },
         }),
       elapsed: c.fieldHistory.zone?.elapsed ?? 0,
-      time: view.getFloat32(state + 0x3cc, true),
+      // Town models are tinted once, when loaded. Outside, two lights
+      // interpolate on every step, using the current time of day.
+      time:
+        (w(zone + 0x410) === 1 ? c.fieldHistory.zone?.time : undefined) ??
+        view.getFloat32(state + 0x3cc, true),
       props,
       ...(containers.length && { containers }),
       chests,

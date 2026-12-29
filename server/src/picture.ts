@@ -7,6 +7,7 @@ import type { NativeList, Scene } from "@dqix/wire/picture";
 import type { Cover, FieldFrame, Shown } from "@dqix/wire/stream";
 import type { PartyVitals } from "@dqix/wire/vitals";
 import type { Console } from "./console.ts";
+import { nativeFieldModels } from "./field-view.ts";
 import { readFieldWindow, readMapDetail, readMaps, readRecords, readSkillPanel } from "./field-window.ts";
 import { fieldHero } from "./ghost.ts";
 import { fieldSpeech, flatSpeech, skillQuestion } from "./speech-surface.ts";
@@ -366,6 +367,7 @@ export function shownBy(
       hold ||
       (world &&
         !nativeWorld(fieldPage?.drawing ?? raw, world) &&
+        !nativeFieldModels(game, world.facts) &&
         !(overlay && (world.facts.tricks || display?.layer === "background")))
     ) {
       return {
