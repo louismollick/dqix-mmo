@@ -1,6 +1,7 @@
 import { expect } from "bun:test";
 import { readProgram } from "@dqix/rom/program";
 import { type Rom, view } from "@dqix/rom/rom";
+import { credit, type QuestBattle, type QuestEvent } from "../../src/battle/quests.ts";
 import { addPlayTime, day, period } from "../../src/clock.ts";
 import type { Choice } from "../../src/dialogue.ts";
 import { leaveEvent, startEvent, updateEvent } from "../../src/event.ts";
@@ -23,6 +24,7 @@ import { inventory } from "../../src/inventory.ts";
 import { required } from "../../src/records.ts";
 import { reward } from "../../src/rewards.ts";
 import { importCard } from "../../src/save.ts";
+import { battleQuests } from "../../src/script.ts";
 import { readHeroRules } from "../../src/stats.ts";
 import { type Action, type act, answerEventOffer, type Scene, type StoryData } from "../../src/story.ts";
 import { readTricks } from "../../src/tricks.ts";
@@ -48,21 +50,23 @@ type Input =
       mapReward?: { timer: number; keepExisting: boolean };
       item?: Extract<Action, { type: "give" }>["item"];
     }
+  | { kind: "credit"; round: Omit<QuestBattle, "publicSeed"> }
   | { kind: "receive"; items: number[] }
   | { kind: "gesture"; area: number; slot: number; event?: Script }
   | Extract<Parameters<typeof inventory>[2], { kind: "equip" }>
   | { kind: "reload" };
 export type Route = {
   start: string;
-  // Original recording metadata. Playback resolves speakers and dialogue on the field.
-  rows: string;
-  talk: string;
+  // Older recordings also captured the dialogue. Playback resolves it on the field.
+  rows?: string;
+  talk?: string;
   npc: number;
   contactRadius?: number;
   name: string;
   quest: number;
   target: [number, number, number];
   people?: { id: number; pos: [number, number, number] }[];
+  publicSeed?: string;
   prior: number[];
   steps: {
     action: Input | Input[];
@@ -75,6 +79,7 @@ export type Route = {
 
 type Tick = Pick<ReturnType<typeof updateEvent>, "pcs" | "calls">;
 export type Observation = {
+  credit?: { calls: number[][]; events: QuestEvent[]; seed: string };
   ticks?: Tick[];
   label: string;
   trace: ReturnType<typeof act>["trace"];
@@ -89,8 +94,10 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
     places = readPlaces(rom),
     items = places.items,
     rules = readHeroRules(rom, items);
+  const program = battleQuests((n) => view(rom.file(`data/scenario/quest_btl_${n}.stb`)));
   return function play(route: Route, reload = true) {
     const results = [];
+    let publicSeed = route.publicSeed;
     const { quest, target } = route;
     let card: Uint8Array = decode(route.start),
       hero = importCard(card).hero;
@@ -148,6 +155,7 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
       },
     };
     for (const { action: inputs, minute, elapsed, gather, day: daylight } of route.steps) {
+      let battle: Observation["credit"];
       const waits: Scene[] = [];
       const ticks: Tick[] = [];
       const seen: ReturnType<typeof act>["trace"] = [];
@@ -258,6 +266,29 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
             hero.setPosition({ ...trip.leader, facing: trip.leader.yaw });
             break;
           }
+          // A staged encounter supplies the defeats. The active quests and all
+          // counters come from the player who accepted them on this route.
+          case "credit": {
+            const calls: number[][] = [];
+            const round = { ...action.round, publicSeed: required(publicSeed) };
+            const events = credit(
+              hero,
+              reload ? restore(round) : round,
+              (id, call) => {
+                const row = [id];
+                calls.push(row);
+                program(id, (n, args) => {
+                  row.push(n);
+                  return call(n, args);
+                });
+              },
+              items,
+            );
+            for (const event of events) if (event.kind === "questRoll") publicSeed = event.seed;
+            battle = { calls, events, seed: required(publicSeed) };
+            if (reload) hero = Hero.read(hero.seal());
+            break;
+          }
           case "receive":
             for (const id of action.items) expect(reward(hero, required(items.get(id)), 1)).toBe(1);
             break;
@@ -347,7 +378,7 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
       const result = quickSave(card, hero, trip, "solo");
       if (result.kind !== "saved") throw Error(result.reason);
       card = result.card;
-      results.push({ card, waits, ticks, trace: seen, effects: emitted });
+      results.push({ card, waits, ticks, credit: battle, trace: seen, effects: emitted });
     }
     return results;
   };

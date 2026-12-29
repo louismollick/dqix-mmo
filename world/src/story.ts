@@ -439,10 +439,11 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
         }
         case 144: {
           const record = activeQuest(hero, v);
+          // The stage occupies bits 11..13. Advancing it keeps battle credit in bit 14.
           if (record && hero.questStage(v) === 2)
             record.setUint16(
               0,
-              (record.getUint16(0, true) & ~0x7800) | (((required(extra[0]) >>> 16) & 15) << 11),
+              (record.getUint16(0, true) & ~0x3800) | (((required(extra[0]) >>> 16) & 7) << 11),
               true,
             );
           break;
