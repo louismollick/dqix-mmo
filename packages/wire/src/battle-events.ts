@@ -102,6 +102,8 @@ export type BattleEvent =
       confirm?: { spend: boolean; selected: number };
     }
   | { kind: "skillEnd" }
+  | { kind: "accolades"; member: number; ids: number[] }
+  | { kind: "accoladeAdvance"; skip: boolean }
   | { kind: "motion"; entry: number; cells?: BattleCell[] }
   | BattleHit
   | { kind: "popup"; target: number; value: number; style: number; index: number }

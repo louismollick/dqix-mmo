@@ -67,6 +67,7 @@ export type BattlePlayback = {
     previous?: Fact<"skillMenu">;
     end?: number;
   };
+  accolades?: Fact<"accolades"> & { pages: { start: number; skip?: number }[]; end?: number };
   awards: Fact<"award">[];
   end?: Fact<"end">;
 };
@@ -455,6 +456,18 @@ export class BattlePlayer {
       case "skillEnd":
         if (s.skills) s.skills.end = tick;
         break;
+      case "accolades":
+        s.accolades = { ...fact, pages: [{ start: tick + 46 }] };
+        break;
+      case "accoladeAdvance": {
+        const a = s.accolades;
+        const page = a?.pages.at(-1);
+        if (!a || !page || a.end !== undefined) break;
+        if (fact.skip) page.skip = tick;
+        else if (a.pages.length < a.ids.length) a.pages.push({ start: tick + 4 });
+        else a.end = tick;
+        break;
+      }
       case "resultsClosed":
         if (s.results) s.results.closed = tick;
         break;

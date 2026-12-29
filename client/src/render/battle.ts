@@ -13,6 +13,7 @@ import { battleViewport, projectTarget, type Target } from "../game/battle/targe
 import type { BattleWindows } from "../game/battle-menu.ts";
 import { SpeechFont } from "../game/dialogue.ts";
 import { member, strings } from "../game/menu-data.ts";
+import { accoladeTransition, BattleAccolades } from "./battle-accolades.ts";
 import { BattleSkills, skillTransition } from "./battle-skills.ts";
 import { Composer, type Screen } from "./compose.ts";
 import { FlatPicture, HOW } from "./flat.ts";
@@ -227,7 +228,8 @@ export class BattleView {
   #pictures = 0;
   #backdrop: number | undefined;
   #skills?: BattleSkills;
-  #skillPage?: Composer;
+  #accolades?: BattleAccolades;
+  #rewardPage?: Composer;
   readonly #ink;
   readonly #rewards;
   readonly #notice;
@@ -278,19 +280,24 @@ export class BattleView {
       this.#canvas.height = height;
     }
     const targets: Target[] = [];
-    const transition = state.skills && skillTransition(state.skills, tick);
+    const accolade = state.accolades && accoladeTransition(state.accolades, tick);
+    const transition = accolade ?? (state.skills && skillTransition(state.skills, tick));
     // Use the last bare picture retained by the same cadence as Layout.
     this.#pictures++;
     const rewards = rewardPage(this.#rewards, this.#face, state, tick);
-    if (!state.results || (transition && !transition.pages && state.skills?.end !== undefined))
+    if (
+      !state.results ||
+      (transition && !transition.pages && (accolade ? state.accolades?.end : state.skills?.end) !== undefined)
+    )
       this.#backdrop = undefined;
     else if (
-      !transition &&
+      (!transition || (!transition.pages && transition.fade === 0)) &&
       !rewards &&
       (this.#backdrop === undefined || this.#pictures % BACKDROP_INTERVAL === 0)
     )
       this.#backdrop = tick;
-    const held = state.skills && transition?.pages ? (this.#backdrop ?? state.skills.start - 1) : tick;
+    const start = accolade ? state.accolades?.tick : state.skills?.start;
+    const held = start !== undefined && transition?.pages ? (this.#backdrop ?? start - 1) : tick;
     const pieces = this.#scene.frame(state, held);
     const models = pieces.map(({ drawing, actor }, i) => {
       this.#models[i] ??= new GhostModel(this.#gl);
@@ -378,11 +385,19 @@ export class BattleView {
       attributeWindow(this.rom, this.#notice, state, tick) ??
       experienceWindow(this.rom, this.#notice, state, tick);
     let upper: Screen | undefined;
-    if (state.skills && transition?.pages) {
-      this.#skills ??= new BattleSkills(this.rom, this.fonts);
-      this.#skillPage ??= new Composer(this.#gl, new LetterDrawer(this.#gl, this.#ink));
-      const pages = this.#skills.draw(state, state.skills, tick, transition.fade);
-      upper = this.#skillPage.compose(pages.upper, null, { scale, side, isNarrow: false });
+    if (transition?.pages) {
+      this.#rewardPage ??= new Composer(this.#gl, new LetterDrawer(this.#gl, this.#ink));
+      let pages: ReturnType<BattleSkills["draw"]>;
+      if (accolade && state.accolades) {
+        const font = this.fonts[1];
+        if (!font) throw Error("Missing accolade font");
+        this.#accolades ??= new BattleAccolades(this.rom, font);
+        pages = this.#accolades.draw(state, state.accolades, tick, transition.fade);
+      } else if (state.skills) {
+        this.#skills ??= new BattleSkills(this.rom, this.fonts);
+        pages = this.#skills.draw(state, state.skills, tick, transition.fade);
+      } else throw Error("Missing reward pages");
+      upper = this.#rewardPage.compose(pages.upper, null, { scale, side, isNarrow: false });
       second = this.#commands.compose(pages.lower, null, { scale, side: 0, isNarrow: false });
       layers[0] = { from: "held", part, to, light: 0.35 * (1 + transition.fade / 16), solid: 1, only: 0 };
       placePages({ width: columns, pieces: layers }, true);
@@ -396,8 +411,8 @@ export class BattleView {
     this.#presenter.present({ width: columns, height: 192, pieces: layers }, ({ from }) =>
       from === "second" && second
         ? { texture: second.texture, layers: this.#commands.layers, side: 0, scale }
-        : from === "main" && upper && this.#skillPage
-          ? { texture: upper.texture, layers: this.#skillPage.layers, side, scale }
+        : from === "main" && upper && this.#rewardPage
+          ? { texture: upper.texture, layers: this.#rewardPage.layers, side, scale }
           : { texture, layers: null, side, scale },
     );
     if (!("drawImage" in ctx)) return targets;

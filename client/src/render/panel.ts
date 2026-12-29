@@ -3,7 +3,7 @@ import { type Rom, view } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
 import { WINDOW_TILES } from "@dqix/wire/tiles";
 import { BRUSH, FlatPicture, HOW, ON_TOP, WIDTH } from "./flat.ts";
-import type { GameFont } from "./fonts.ts";
+import { type GameFont, ROWS } from "./fonts.ts";
 import { spriteParts } from "./sprite.ts";
 
 const WHITE = 0x3e3e3e;
@@ -58,6 +58,7 @@ function backdrop(
   accent?: number,
   width = 256,
   height = 192,
+  transparent = false,
 ) {
   const pixels = blocks[tiles],
     palette = blocks[1],
@@ -73,6 +74,10 @@ function backdrop(
     const u = (x & 7) ^ (entry & 1024 ? 7 : 0),
       w = (y & 7) ^ (entry & 2048 ? 7 : 0);
     const n = ((pixels[16 + 32 * (entry & 1023) + 4 * w + (u >> 1)] ?? 0) >> ((u & 1) * 4)) & 15;
+    if (transparent && !n) {
+      out[i] = 0xffffffff;
+      continue;
+    }
     const ink = colour(colours, 12 + 2 * ((entry >> 12) * 16 + n));
     if (accent !== undefined && n) {
       const offset = n - 7;
@@ -271,6 +276,22 @@ export class Panel {
       });
     });
   }
+  // Only fully visible glyphs can use the scaled font. The one crossing
+  // a wipe boundary still consists of individual dots on the tile layer.
+  revealText(right: number) {
+    const p = this.picture;
+    p.letters = p.letters.filter((letter) => {
+      const columns = this.font.glyphs[letter.glyph]?.columns;
+      if (!columns || letter.x >= right) return false;
+      if (letter.x + columns.length <= right) return true;
+      for (let x = 0; letter.x + x < right; x++)
+        for (let y = 0; y < ROWS; y++) {
+          const at = (letter.y + y) * WIDTH + letter.x + x;
+          if (((columns[x] ?? 0) >> y) & 1 && p.order[at] !== 0) p.front[at] = letter.shown;
+        }
+      return false;
+    });
+  }
   speech(lines: string[], y = 123) {
     this.picture.letters = [];
     for (const line of lines) {
@@ -350,6 +371,20 @@ export class Panel {
       this.#archives.set(key, blocks);
     }
     return blocks;
+  }
+  // Additional screen maps in a PAC share the base layer's tiles and palette.
+  banner(path: string, map: number, x: number, y: number, w: number, h: number, fromY: number) {
+    const key = `${path}:${map}`;
+    let pixels = this.#backgrounds.get(key);
+    if (!pixels) {
+      pixels = backdrop(this.blocks(path, 0), 0, map, undefined, w, h, true);
+      this.#backgrounds.set(key, pixels);
+    }
+    for (let i = Math.max(fromY, -y) * w; i < pixels.length; i++) {
+      const colour = pixels[i];
+      if (colour !== undefined && colour !== 0xffffffff)
+        this.dot(x + (i % w), y + Math.floor(i / w), colour, true);
+    }
   }
   // The localized equipment sort labels are small background maps.
   sortLabel(index: number, map: number) {
