@@ -475,7 +475,7 @@ export class Sessions {
   leave(guest: string, request?: ExitVisit) {
     const revision = this.#connections.get(guest)?.revision ?? this.rooms.open(guest)?.revision;
     if (revision) this.flush(revision);
-    const groups = this.rooms.leave(guest, new Set(this.#connections.keys()), request);
+    const groups = this.rooms.leave(guest, request);
     if (!groups.length) return false;
     for (const room of groups) this.changed(room);
     this.#social.refresh();
@@ -489,8 +489,7 @@ export class Sessions {
   }
 
   #finishExits(room: SavedRoom) {
-    if (room.fight || (room.seats.every((s) => this.#connections.has(s.hero)) && !room.seats.every(ready)))
-      return;
+    if (room.fight) return;
     for (const seat of room.seats) if (seat.departing && this.leave(seat.hero) && !seat.home) break;
   }
 

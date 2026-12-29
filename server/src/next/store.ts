@@ -359,7 +359,7 @@ export class Rooms {
     });
   }
 
-  leave(hero: string, connected?: ReadonlySet<string>, request?: ExitVisit) {
+  leave(hero: string, request?: ExitVisit) {
     return this.write(() => {
       const before = this.#find(hero);
       if (!before) throw Error("No Visit");
@@ -376,16 +376,9 @@ export class Rooms {
           .run(hero, request.id, JSON.stringify(reply));
       }
       if (before.seats.length < 2) throw Error("No Visit");
-      // Like the original, a host can dismiss a guest reading a settled
-      // menu. Committed item changes already belong to the guest.
-      const hostEnds = before.seats[0]?.hero === hero;
-      // Outside combat the guest can restore their home snapshot without
-      // answering another player's prompt. Never discard an unsettled fight.
-      const absent = connected && before.seats.some((s) => !connected.has(s.hero));
-      if (
-        (before.fight || !absent) &&
-        !before.seats.every((s) => ready(s) || (hostEnds && s.home && s.menu))
-      ) {
+      // Only a fight needs all participants present through settlement.
+      // Every other wait belongs to the seat that created it.
+      if (before.fight) {
         const seat = before.seats.find((s) => s.hero === hero);
         if (!seat) throw Error("Missing seat");
         seat.departing = true;

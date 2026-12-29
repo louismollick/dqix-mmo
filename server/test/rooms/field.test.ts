@@ -372,8 +372,10 @@ else {
         expect(guest.seat().menu).toBeUndefined();
         expect(guest.seat().home).toBeNull();
       } else {
-        expect(t.sessions.leave(host.id)).toBeFalse();
-        reader.send({ type: "menu", id: "close", revision, action: { kind: "closeMenu" } });
+        guest.send({ type: "leave", id: "exit", revision });
+        expect(host.seat().menu).toBeTrue();
+        expect(host.open().seats).toHaveLength(1);
+        expect(t.rooms.receipt(guest.id, "exit")?.revision).toBe(revision);
         expect(guest.seat().home).toBeNull();
       }
     });
@@ -411,7 +413,7 @@ else {
     expect(back.questRecords[0]).toBe(1703);
     expect(back.gold).toBe(home.gold + 41);
   });
-  test("a held field stops admission and travel and defers the return until everybody is ready", () => {
+  test("an exit waits for the party, but a guest can always go home", () => {
     using t = setup();
     const host = t.player("a"),
       guest = t.player("b", town),
@@ -433,16 +435,66 @@ else {
     t.advance();
     expect(host.trip().place.id).toBe(initial.place.id);
     expect(guest.trip().place.id).toBe(initial.place.id);
-    expect(t.sessions.leave(guest.id)).toBeFalse();
-    expect(guest.seat().departing).toBeTrue();
-    guest.edit((trip) => {
-      trip.pending = null;
-    });
+    expect(t.sessions.leave(guest.id)).toBeTrue();
+    expect(guest.seat().home).toBeNull();
     t.sessions.decide(host.open().revision, []);
     expect(host.trip().place.id).toBe(town);
     expect(guest.open().seats.length).toBe(1);
     expect(guest.seat().departing).toBeUndefined();
   });
+
+  // Every noncombat wait is either a seat overlay, a scene, or a field task.
+  // Stage just the discriminants inspected by scheduling and departure. The
+  // chapter, counter and grotto tests exercise the complete held records.
+  for (const [label, overlay, scene, pending] of [
+    ["menu", { menu: true }],
+    ["reward map", { pendingMap: Array(28).fill(0) }],
+    ["service", {}, { type: "service", name: "bank", args: [] }],
+    ["service timer", { serviceWait: { kind: "sleep" } }, { type: "service", name: "inn", args: [] }],
+    ["mix", { serviceWait: { mix: { phase: "confirm" } } }, { type: "service", name: "alchemy", args: [] }],
+    ["dialogue", {}, { type: "dialogue", npc: 0, key: 0, cursor: { prompt: "yesNo", start: 0, end: 1 } }],
+    ["item", {}, { type: "item" }],
+    ["chapter", { showing: { shared: true, state: { message: 1 } } }, { type: "event", id: 1 }],
+    ["queued battle", {}, { type: "battle", script: 1 }],
+    ["map change", {}, { type: "travel", map: 1, entry: 0, mode: 0 }],
+    ["door", {}, undefined, { kind: "door", targets: [1] }],
+    ["opening", {}, undefined, { kind: "opening", index: 0, ticks: 0, delay: 1, lockedMs: 0 }],
+    ["book", {}, undefined, { kind: "reading", frames: 1 }],
+    ["transport", {}, undefined, { kind: "cabin" }],
+  ] as const)
+    test(`every seat can disconnect and every guest can leave during ${label}`, () => {
+      for (const exit of ["a", "b", "c", "d", "leave-b", "leave-c", "leave-d"]) {
+        using t = setup();
+        const host = t.player("a"),
+          guests = ["b", "c", "d"].map((id) => t.player(id));
+        for (const p of guests) t.sessions.join(host.id, p.id);
+        const leaving = exit.startsWith("leave-");
+        const waiter = leaving ? host : required([host, ...guests].find((p) => p.id === exit));
+        const { slot, hero, ...seat } = waiter.seat();
+        const trip = required(seat.trip ?? undefined);
+        Object.assign(seat, overlay);
+        if (scene) Object.assign(trip, { scene });
+        if (pending) Object.assign(trip, { pending });
+        t.db.query("UPDATE room_seats SET place=? WHERE hero=?").run(JSON.stringify(seat), hero);
+        if (!leaving) t.sessions.disconnect(waiter.peer);
+        const go = leaving
+          ? required(guests.find((p) => exit === `leave-${p.id}`))
+          : waiter === host
+            ? required(guests[0])
+            : waiter;
+        const present = waiter === host ? go : host;
+        const turn = present.events.findLast((e) => e.type === "roster")?.continueTurn;
+        if (!leaving && turn) present.send({ type: "continue", turn });
+        else present.send({ type: "leave", revision: present.open().revision, id: "exit" });
+        expect(go.open().seats).toHaveLength(1);
+        expect(go.seat().home).toBeNull();
+        if (host.open().seats.length > 1) {
+          expect(host.open().seats).toHaveLength(3);
+          for (const p of guests) if (p !== go) expect(t.sessions.leave(p.id)).toBeTrue();
+        }
+        expect(host.open().seats).toHaveLength(1);
+      }
+    });
 
   function touch(t: ReturnType<typeof setup>, count: 1 | 2 | 4 | "gap" = 2) {
     const host = t.player("a"),
