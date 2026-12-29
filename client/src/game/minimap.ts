@@ -2,7 +2,11 @@ import { mul, type Point, Q } from "@dqix/rom/contact";
 import { type Rom, view } from "@dqix/rom/rom";
 import { namedArchive } from "@dqix/rom/unfold";
 import type { Field, FieldActor } from "@dqix/wire/facts";
+import type { PartyVitals } from "@dqix/wire/vitals";
+import type { GameFont } from "../render/fonts.ts";
+import { Fonts } from "../render/letters.ts";
 import { DIAMETER, type MapImage, terrainColour } from "../render/map-image.ts";
+import { Panel, tint } from "../render/panel.ts";
 import { commands } from "./bcfg.ts";
 import { mapLabel } from "./map-label.ts";
 
@@ -59,6 +63,7 @@ type Surface = {
   top: number;
   mode?: number;
   pin?: Point;
+  paper?: string;
 };
 
 function marker(surface: Surface, actor: FieldActor, place: Field["place"]) {
@@ -86,21 +91,22 @@ function marker(surface: Surface, actor: FieldActor, place: Field["place"]) {
   return { x, y };
 }
 
-function disc(surface: Surface, at: { x: number; y: number }) {
+function terrain(surface: Surface, col: number, row: number) {
   const { pixels, width, height, mode } = surface;
-  const terrain = new Uint32Array(DIAMETER * DIAMETER);
+  if (col < 0 || col >= width) return 0;
+  // The vertically scrolling background fills uncovered rows with tile zero.
+  if (row < 0 || row >= height) return mode === 3 ? (pixels[(row & 7) * width + (col & 7)] ?? 0) : 0;
+  return pixels[row * width + col] ?? 0;
+}
+
+function disc(surface: Surface, at: { x: number; y: number }) {
+  const pixels = new Uint32Array(DIAMETER * DIAMETER);
   for (let y = 0, i = 0; y < DIAMETER; y++) {
-    const row = at.y + y - DIAMETER / 2;
-    for (let x = 0; x < DIAMETER; x++, i++) {
-      const col = at.x + x - DIAMETER / 2;
-      if (col < 0 || col >= width) continue;
-      // The vertically scrolling background fills uncovered rows with tile zero.
-      const offset =
-        row < 0 || row >= height ? (mode === 3 ? (row & 7) * width + (col & 7) : -1) : row * width + col;
-      terrain[i] = terrainColour(pixels[offset] ?? 0);
+    for (let x = 0; x < DIAMETER; x++) {
+      pixels[i++] = terrainColour(terrain(surface, at.x + x - DIAMETER / 2, at.y + y - DIAMETER / 2));
     }
   }
-  return terrain;
+  return pixels;
 }
 
 // The minimap is separate from the visible set of 3D terrain. Keep the
@@ -159,7 +165,70 @@ export class Minimap {
       this.#image = { terrain: this.#terrain, plate: this.#plate, others };
       return this.#image;
     };
-    return { image: imageAt(), imageAt, marker: at, scale: surface.pin ? 0 : surface.scale, name };
+    // Y opens before the server has started the page transition. Only
+    // compose the companion page when the player actually asks for it.
+    const preview = (font: GameFont, party: PartyVitals) => {
+      const chart = place.chart;
+      if (!chart) return;
+      const panel = new Panel(this.rom, font);
+      panel.clear(false);
+      const { mode, scale, left, top } = surface;
+      const x = mode === 4 ? -left - 128 : !mode ? chart.x - left - 128 : 0;
+      const y = mode === 1 ? 0 : (mode === 4 ? -chart.y : chart.y) - top - 96;
+      const paper = this.paper(surface.paper);
+      for (let j = 0, i = 0; j < 192; j++)
+        for (let u = 0; u < 256; u++, i++)
+          panel.picture.front[i] = tint(terrain(surface, x + u, y + j) || paper?.[i] || 0);
+      const sheet = "data/ani/obj_mm.pac";
+      if (chart.dock) {
+        const u = Math.trunc((chart.dock.x * scale) / Q) - left - x;
+        const v = Math.trunc((chart.dock.z * scale) / Q) - top - y;
+        panel.obj(sheet, 0, 391, 7, u - 4, v - 4, 8, 8);
+      }
+      for (const [i, member] of party.members.entries()) {
+        const { id, name } = member;
+        const colour = chart.colours[id];
+        const slot = `party/${id}`;
+        const actor = actors.find((a) => a.id === slot);
+        if (actor || place.atDoor?.includes(id)) {
+          const dot = marker(surface, actor ?? { ...leader, id: slot }, place);
+          panel.obj(sheet, 0, 320, 4 + id, dot.x - x - 4, dot.y - y - 4, 8, 8, colour, 3);
+        }
+        panel.obj(sheet, 0, 0, id, 64 * i, 176, 64, 16, colour, 2);
+        panel.text(64 * i + 32 - (panel.width(name) >> 1), 179, name);
+      }
+      if (this.#plate) {
+        const middle = this.#plate.length / 16 - 15;
+        panel.obj(sheet, 0, 351, 8, 240 - middle, 0, 8, 16);
+        for (let i = 0; i < middle; i += 8) panel.obj(sheet, 0, 353, 8, 248 - middle + i, 0, 8, 16);
+        panel.obj(sheet, 0, 389, 8, 248, 0, 8, 16);
+        panel.text(248 - middle + ((middle - panel.width(name) + 1) >> 1), 3, name);
+      }
+      // Match the flat renderer's background under sharp lettering. Every
+      // stroke inherits the neighbouring ink to its left before scaling.
+      const fonts = new Fonts([font]);
+      for (const letter of panel.picture.letters) {
+        const { front } = panel.picture;
+        fonts.eachDot(letter, 256, 192, (at) => {
+          front[at] = front[at - 1] ?? 0;
+        });
+        letter.place = 0;
+        letter.isSprite = true;
+      }
+      return panel.finish();
+    };
+    return { image: imageAt(), imageAt, marker: at, scale: surface.pin ? 0 : surface.scale, name, preview };
+  }
+
+  private paper(name?: string) {
+    const file = name && this.#open(name);
+    if (!file) return;
+    const sheet = background(file);
+    if (!sheet.width || !sheet.height) return;
+    const paper = new Uint16Array(256 * 192);
+    for (let y = 0; y < 192; y += sheet.height * 8)
+      for (let x = 0; x < 256; x += sheet.width * 8) paint(sheet, paper, 256, x, y);
+    return paper;
   }
   private floor(floor: NonNullable<Field["place"]["floor"]>): Surface | undefined {
     const stem = `z0${floor.environment}`;
@@ -200,8 +269,10 @@ export class Minimap {
     const images = new Map<number, Image>();
     const layers: { image: Image; x: number; y: number }[] = [];
     let pin: Point | undefined;
+    let paper: string | undefined;
     commands(file, (op, arg, text, n) => {
       if (op === 109) mode = arg(0);
+      if (op === 106) paper = `${text(0)}.obg`;
       if (op === 105) scale = Math.trunc(Q * arg(0));
       if (op === 100) {
         left = arg(0) * 8;
@@ -225,6 +296,6 @@ export class Minimap {
     const height = Math.max(...layers.map((l) => l.y + l.image.height * 8));
     const pixels = new Uint16Array(width * height);
     for (const { image, x, y } of layers) paint(image, pixels, width, x, y);
-    return { pixels, width, height, scale, left, top, mode, ...(pin && { pin }) };
+    return { pixels, width, height, scale, left, top, mode, ...(paper && { paper }), ...(pin && { pin }) };
   }
 }

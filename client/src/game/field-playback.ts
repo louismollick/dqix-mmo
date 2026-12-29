@@ -119,6 +119,7 @@ export class FieldPlayback {
   }
 
   get map() {
-    return this.showMap ? this.picture?.minimap : undefined;
+    // The upper display scrolls on input receipt, ahead of the world.
+    return this.showMap ? (this.next?.picture ?? this.picture)?.minimap : undefined;
   }
 }
