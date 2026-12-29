@@ -24,9 +24,21 @@ export function placeNames(rom: Rom, language: number) {
 export function mapDirectory(rom: Rom) {
   const file = unfold(rom.file("data/map/maplist9.bin"))[0]?.()[0];
   if (!file) throw Error("Missing map directory");
-  const places = new Map<number, { map: string; orbit: number; environment: string }>();
+  // The filesystem resolves case-insensitively. Some directory records
+  // differ from the archive only in case, others alias an environment.
+  const archives = new Map<string, string>();
+  for (const path of rom.paths.keys())
+    if (path.startsWith("data/map/") && path.endsWith(".ambl")) {
+      const key = path.slice(9, -5);
+      archives.set(key.toLowerCase(), key);
+    }
+  const places = new Map<number, { map: string; source: string; orbit: number; environment: string }>();
   commands(file, (op, arg, text) => {
-    if (op === 103) places.set(arg(0), { map: text(4), orbit: arg(10), environment: text(11) });
+    if (op !== 103) return;
+    const map = text(4),
+      environment = text(11);
+    const source = archives.get(map.slice(0, 6).toLowerCase()) ?? environment.slice(0, -2);
+    places.set(arg(0), { map, source, orbit: arg(10), environment });
   });
   return places;
 }
@@ -308,6 +320,7 @@ export class FieldMap {
     const files = rom.paths.has(`${path}.amdj`)
       ? archive(rom.file(`${path}.amdj`))
       : new Map([...archive(rom.file(`${path}a.amdj`)), ...archive(rom.file(`${path}b.amdj`))]);
+    const assets = new Map(Array.from(files, ([name, open]) => [name.toLowerCase(), open]));
     const features = archive(rom.file(`data/map/${map}.ambl`));
     const groups = new Map<string, number>();
     const sets = new Map<string, ReturnType<FieldMap["texture"]>>();
@@ -358,7 +371,7 @@ export class FieldMap {
         if (!key) return;
         let model = bound.get(key);
         if (!model) {
-          const data = files.get(`${key}.nsbmd`)?.();
+          const data = assets.get(`${key.toLowerCase()}.nsbmd`)?.();
           if (!data) return;
           const entry = firstEntry(data);
           model = Uint8Array.from(entry.subarray(0, view(entry).getUint32(0, true)));
@@ -384,7 +397,7 @@ export class FieldMap {
             [8, "nsbtp"],
           ] as const) {
             if (mode & 16 || !(mode & bit)) continue;
-            const clip = files.get(`${key}.${ext}`)?.();
+            const clip = assets.get(`${key.toLowerCase()}.${ext}`)?.();
             if (clip) clips.push(fieldClip(model, firstEntry(clip), set?.tex));
           }
           if (clips.length) this.clips.set(model, clips);

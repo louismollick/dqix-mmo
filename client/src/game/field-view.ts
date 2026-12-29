@@ -248,11 +248,7 @@ export class FieldView {
     const zone = this.#places.get(place.id);
     if (!zone || zone.map.slice(0, 6) !== place.map) throw Error("Unknown field location");
     const { floor } = place;
-    const source = floor
-      ? `Z0${floor.environment}M01`
-      : this.rom.paths.has(`data/map/${place.map}.ambl`)
-        ? place.map
-        : zone.environment.slice(0, -2);
+    const source = floor ? `Z0${floor.environment}M01` : zone.source;
     // Zone3D selects a new lighting script every four grotto floors,
     // independently of the shared tile and stair models.
     const environment = floor ? `${source}0${(floor.level - 1) >> 2}` : zone.environment;
