@@ -165,6 +165,7 @@ export class BattleEvents {
   #revealed = false;
   #lineup = false;
   #backRows: number | undefined;
+  #pages: string[] = [];
   #line: false | "typing" | "waiting" = false;
   #playing = false;
   #results = false;
@@ -238,6 +239,7 @@ export class BattleEvents {
           this.#lineup = false;
           this.#backRows = 0;
           this.#line = false;
+          this.#pages = [];
           this.#playing = false;
           this.#results = false;
           this.#orders.clear();
@@ -365,7 +367,12 @@ export class BattleEvents {
           break;
         case Row.Message: {
           if (a < 0 || a > (n - 1) * 4) throw Error("Invalid battle message");
-          const text = latin1(memory.subarray(p + 4, p + 4 + a));
+          const body = latin1(memory.subarray(p + 4, p + 4 + a));
+          // The result tutorial is submitted once. Its later pages start
+          // only after the player advances the current one.
+          const [text = "", ...pages] =
+            view.getUint32(battleScene(view) + 0xea8, true) === 9 ? body.split("\r\xff") : [body];
+          this.#pages = pages;
           // Auto page tags leave their wait in the window, outside the glyph stream.
           const window = text.includes("\x0b\xff") && view.getUint32(0x0210781c, true);
           publish({
@@ -381,6 +388,7 @@ export class BattleEvents {
         case Row.Clear:
           if (this.#line) publish({ kind: "clear" });
           this.#line = false;
+          this.#pages = [];
           break;
         case Row.Summon: {
           const actor = combatant(this.c, a, this.#next++, word(2));
@@ -457,9 +465,17 @@ export class BattleEvents {
         this.#results = false;
         publish({ kind: "resultsClosed" });
       }
-      if (this.#line === "typing" && word(0xea8) === 9) {
+      if (this.#line && word(0xea8) === 9) {
         const window = view.getUint32(0x0210781c, true);
-        if (window && view.getUint32(window + 0x9a0, true) === 3 && view.getUint8(window + 0x19ca)) {
+        const status = window && view.getUint32(window + 0x9a0, true);
+        if (this.#line === "waiting" && status === 5 && this.#pages.length) {
+          this.#line = "typing";
+          publish({ kind: "message", key: null, text: this.#pages.shift() ?? "" });
+        } else if (
+          this.#line === "typing" &&
+          (status === 3 || status === 1) &&
+          view.getUint8(window + 0x19ca)
+        ) {
           this.#line = "waiting";
           publish({ kind: "awaitAdvance" });
         }

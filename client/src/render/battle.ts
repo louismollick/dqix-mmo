@@ -50,12 +50,7 @@ function rewardPage(panel: Panel, face: SpeechFont, state: BattlePlayback, tick:
   const resume = state.release?.resume;
   if (resume === undefined || tick < resume + 2 || !state.line) return;
   const line = state.heldLine && tick <= state.heldLine.tick + 2 ? state.heldLine.line : state.line;
-  const closed = state.results?.closed;
-  const opening =
-    line.tick === resume ||
-    (closed !== undefined &&
-      line.tick > closed &&
-      !state.awards.some((a) => a.reward === "level" && a.tick > closed && a.tick <= line.tick));
+  const opening = !line.continued;
   if (opening && tick < line.tick + 2) return;
   const updates = Math.floor((tick - line.tick - 1) / 2) - (opening ? 2 : 1);
   panel.clear();

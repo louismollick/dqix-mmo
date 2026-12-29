@@ -363,6 +363,23 @@ test("partner orders replace the previous confirmed targets and clear on action"
   expect(resumed.state).toEqual(player.state);
 });
 
+test("advancing a tutorial after a resume keeps the reward window until it is cleared", () => {
+  const player = new BattlePlayer();
+  player.accept({ ...start, tick: 0, seq: 0 });
+  player.accept({ kind: "roundEnd", tick: 2, seq: 1 });
+  const page = { kind: "message", key: null, text: "one" } as const;
+  player.accept({ ...page, tick: 4, seq: 2 });
+  player.accept({ kind: "awaitAdvance", tick: 8, seq: 3 });
+  const resumed = new BattlePlayer(JSON.parse(JSON.stringify(player.state)));
+  resumed.accept({ ...page, text: "two", tick: 12, seq: 4 });
+  expect(resumed.state?.line?.continued).toBe(true);
+  expect(resumed.state?.line?.waiting).toBeUndefined();
+  expect(resumed.state?.heldLine?.line.waiting).toBe(8);
+  resumed.accept({ kind: "clear", tick: 16, seq: 5 });
+  resumed.accept({ ...page, tick: 20, seq: 6 });
+  expect(resumed.state?.line?.continued).toBeUndefined();
+});
+
 test("the results camera keeps its chosen living member across a save before rewards", () => {
   const player = new BattlePlayer(undefined, (_, range, why) => {
     if (why === "results") expect(range).toBe(1);

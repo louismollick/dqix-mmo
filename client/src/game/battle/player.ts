@@ -5,7 +5,7 @@ import { get } from "@dqix/wire/model/joints";
 import type { Shot } from "./tracking.ts";
 
 type Fact<K extends BattleFact["kind"]> = Extract<BattleFact, { kind: K }>;
-type Line = Fact<"message"> & { waiting?: number };
+type Line = Fact<"message"> & { waiting?: number; continued?: true };
 export type Fighter = Combatant & {
   since: number;
   last?: Fact<"hit" | "redirect">;
@@ -392,7 +392,7 @@ export class BattlePlayer {
       }
       case "message":
         if (s.release) s.release.resume ??= tick;
-        s.line = fact;
+        s.line = s.line && s.release ? { ...fact, continued: true } : fact;
         break;
       case "awaitAdvance":
         if (s.line) s.line = { ...s.line, waiting: tick };
