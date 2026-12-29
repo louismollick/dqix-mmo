@@ -1,6 +1,18 @@
 import { view } from "@dqix/rom/rom";
 import type { FightRequest, FightView } from "@dqix/wire/room";
-import { advance, type Battle, choose, flee, joint, resolve, start, suspend, wait } from "./battle/battle.ts";
+import {
+  advance,
+  type Battle,
+  changeWeapon,
+  choose,
+  configure,
+  flee,
+  joint,
+  resolve,
+  start,
+  suspend,
+  wait,
+} from "./battle/battle.ts";
 import { battleSeed, encounter } from "./battle/encounter.ts";
 import { enemyTargets, jointMoves, jointOptions } from "./battle/options.ts";
 import { type Spending, settle } from "./battle/rewards.ts";
@@ -338,6 +350,20 @@ export function decideFight(
       !pending.every((i) => r.absent.includes(required(room.seats[i]).hero))
     )
       return false;
+  } else if (r.type === "configure" || r.type === "changeWeapon") {
+    if (f.phase !== "command" || !waiting(f).includes(seat)) return false;
+    try {
+      f.battle =
+        r.type === "configure"
+          ? configure(f.battle, seat, r.action)
+          : changeWeapon(rules, f.battle, seat, Hero.read(required(room.seats[seat]).slot), r.member, r.item);
+    } catch {
+      return false;
+    }
+    // A changed weapon or tactic can change the next set of legal orders.
+    f.prompt = next;
+    if (waiting(f).length) return true;
+    // The last manual member switched to AI. Resolve with the orders already in.
   } else if (f.rewards) {
     if (r.type !== "reward" || !waiting(f).includes(seat)) return false;
     const action = r.action,
