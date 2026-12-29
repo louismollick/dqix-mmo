@@ -1,6 +1,7 @@
 import type { Rom } from "@dqix/rom/rom";
 import type { Field } from "@dqix/wire/facts";
 import type { Update } from "@dqix/wire/stream";
+import { WINDOW_TILES } from "@dqix/wire/tiles";
 import type { Memory } from "../render/memory.ts";
 import { FieldView, fieldWalk } from "./field-view.ts";
 
@@ -14,7 +15,26 @@ export class FieldPlayback {
   private picture: Picture | undefined;
   private displayed: Field | undefined;
 
+  private background = false;
+
   constructor(private rom: Rom) {}
+
+  // Field dialogue can use either a world window or two tiled layers.
+  // SpeechCanvas draws the latter over the field's own mask and palette.
+  private messagePlanes(memory: Memory, active: boolean) {
+    const { words, halves } = memory.main.registers;
+    if (active && !this.background) {
+      memory.write(0x06000020, this.rom.file(WINDOW_TILES).subarray(16 + 20 * 32, 16 + 40 * 32));
+      memory.write(0x05000000, this.rom.file("data/ani/bg_def.bncl").subarray(12, 12 + 512));
+    }
+    if (active || this.background) {
+      words[0] = active ? 0x11d18 : 0x10108;
+      halves[4] = active ? 3 : 0;
+      words[3] = active ? 0x1f081e01 : 0;
+      words[0x50 >> 2] = active ? 0x060a0144 : 0;
+    }
+    this.background = active;
+  }
 
   prepare(update: Update, memory: Memory) {
     const frame = update.field;
@@ -22,6 +42,7 @@ export class FieldPlayback {
       if (this.picture) {
         memory.clear();
         this.picture = undefined;
+        this.background = false;
         this.displayed = undefined;
       }
       return;
@@ -33,7 +54,10 @@ export class FieldPlayback {
       this.picture = undefined;
       this.displayed = undefined;
     }
-    if (!this.picture) memory.clear();
+    if (!this.picture) {
+      this.background = false;
+      memory.clear();
+    }
     const rosterChanged =
       step &&
       this.picture &&
@@ -51,6 +75,7 @@ export class FieldPlayback {
       this.displayed = facts;
     }
     const { drawing, models, textures, hero, roots, ghosts, minimap, walk, visitors } = this.picture;
+    this.messagePlanes(memory, (update.scene.dialogue ?? update.scene.caption)?.layer === "background");
     memory.main.registers.halves[0x36] = fade ? (fade > 0 ? 0x4000 : 0x8000) | Math.abs(fade) : 0;
     update.drawing = drawing;
     update.models = models;

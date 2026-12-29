@@ -130,12 +130,15 @@ export class Geometry {
         this.resources = model.resources;
         this.player.draw(model.record, this.drawPart);
       } else {
-        if (speech && i === drawing.length - 2 && word === 0x150) {
+        // The local field appends scenery for wide screens after the
+        // buffer swap. Its message still belongs before that scenery.
+        if (speech && word === 0x150) {
           for (let j = 0; j < speech.length; ) {
             const entry = speech[j] ?? 0;
             this.entry(entry, speech, j);
             j += 1 + (entry >>> 8);
           }
+          speech = undefined;
         }
         this.entry(word, drawing, i);
       }
