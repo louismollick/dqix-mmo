@@ -614,6 +614,85 @@ else {
     expect(choose("use", item).reason).toBeUndefined();
     expect(host.open().fight?.battle.choices).toEqual([{ kind: "item", slot, target: member, member }]);
   });
+  function charge(t: ReturnType<typeof setup>, host: Player, players: Player[]) {
+    const room = host.open(),
+      fight = required(room.fight);
+    const { revision } = room;
+    for (const [i, m] of fight.battle.party.members.entries()) {
+      const h = Hero.read(required(room.seats[i]).slot);
+      h.party(0).vocation = i + 1;
+      const { job, joint, coup } = required(lib.party([h]).members[0]);
+      Object.assign(m, { job, joint, coup });
+      required(fight.battle.round.actors[i]).actionFlags |= 1 << 27;
+    }
+    t.db.query("UPDATE rooms SET fight=? WHERE revision=?").run(JSON.stringify(fight), revision);
+    for (const [member, p] of players.entries()) {
+      p.send({
+        type: "submitTurn",
+        id: "charge",
+        revision,
+        prompt: fight.prompt,
+        commands: [{ member, kind: "coup", target: 192 }],
+      });
+      expect(t.rooms.receipt(p.id, "charge")?.reason).toBeUndefined();
+    }
+    return { fight, revision };
+  }
+
+  // Combat waits are per owner. Exercise a drop of every seat and a
+  // requested departure by each guest, including an idle host companion.
+  for (const phase of ["command", "scripted", "companion", "joint", "recap", "rewards"] as const)
+    test(`all absent or departing seats can be continued at ${phase}`, () => {
+      const card = new Uint8Array(original);
+      if (phase === "companion") {
+        const h = importCard(card).hero;
+        h.replaceRoster(
+          [],
+          [0, 2].map((id) => ({ id, member: h.party(0), held: h.held(0) })),
+        );
+        card.set(h.seal(), h.quick ? slotSize : 0);
+      }
+      const size = phase === "companion" ? 2 : 4;
+      for (let scenario = 0; scenario < 2 * size - 1; scenario++) {
+        using t = harness(loaded, card);
+        const { host, players } = touch(t, size);
+        const missing = required(players[scenario < size ? scenario : scenario - size + 1]);
+        const present = required(players.find((p) => p !== missing));
+        const room = host.open(),
+          f = required(room.fight),
+          revision = room.revision;
+        if (phase === "scripted") {
+          f.battle.encounter.script = 1;
+          t.db.query("UPDATE rooms SET fight=? WHERE revision=?").run(JSON.stringify(f), revision);
+        }
+        if (phase === "joint") charge(t, host, players);
+        if (phase === "recap") for (const p of players) submit(p, "defend", "ready");
+        if (phase === "rewards") {
+          f.battle.result = { turns: 1, outcome: "victory", script: null, lead: f.battle.encounter.lead };
+          f.phase = "recap";
+          t.db.query("UPDATE rooms SET fight=? WHERE revision=?").run(JSON.stringify(f), revision);
+          for (const p of players) submit(p, "recap", "ready");
+        }
+        const held = required(host.open().fight);
+        expect(held.phase).toBe(phase === "scripted" || phase === "companion" ? "command" : phase);
+        if (scenario < size) t.sessions.disconnect(missing.peer);
+        else missing.send({ type: "leave", id: "exit", revision });
+        for (const p of players) {
+          if (p === missing) continue;
+          const base = { revision, prompt: held.prompt, id: "respond" };
+          if (phase === "joint") p.send({ ...base, type: "submitTurn", commands: [], coOp: { id: 0 } });
+          else if (phase === "rewards") p.send({ ...base, type: "reward", action: { kind: "defer" } });
+          else submit(p, phase === "recap" ? "recap" : "defend", "respond");
+          expect(required(t.rooms.receipt(p.id, "respond")).reason).toBeUndefined();
+        }
+        const turn = required(present.events.findLast((e) => e.type === "roster")).continueTurn;
+        expect(turn).toBeTruthy();
+        present.send({ type: "continue", turn });
+        expect(present.open().fight?.phase).not.toBe(held.phase);
+        if (phase === "rewards" && scenario >= size) expect(missing.open().seats).toHaveLength(1);
+      }
+    });
+
   // Input rows and winner indices from the four-console runs. 0 is
   // the first option here. The final row keeps the four individual moves.
   for (const [ballots, winner] of [
@@ -627,27 +706,7 @@ else {
     test(`four charged Heroes vote after the intro: ${ballots.join("")}`, () => {
       using t = setup();
       const { host, players } = touch(t, 4);
-      const room = host.open(),
-        fight = required(room.fight);
-      const { revision } = room;
-      for (const [i, m] of fight.battle.party.members.entries()) {
-        const h = Hero.read(required(room.seats[i]).slot);
-        h.party(0).vocation = i + 1;
-        const { job, joint, coup } = required(lib.party([h]).members[0]);
-        Object.assign(m, { job, joint, coup });
-        required(fight.battle.round.actors[i]).actionFlags |= 1 << 27;
-      }
-      t.db.query("UPDATE rooms SET fight=? WHERE revision=?").run(JSON.stringify(fight), revision);
-      for (const [member, p] of players.entries()) {
-        p.send({
-          type: "submitTurn",
-          id: "charge",
-          revision,
-          prompt: fight.prompt,
-          commands: [{ member, kind: "coup", target: 192 }],
-        });
-        expect(t.rooms.receipt(p.id, "charge")?.reason).toBeUndefined();
-      }
+      const { fight, revision } = charge(t, host, players);
       const ballot = prompt(host).fight;
       expect(ballot.phase).toBe("joint");
       expect(ballot.prompt).not.toBe(fight.prompt);

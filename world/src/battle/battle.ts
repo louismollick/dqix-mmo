@@ -248,7 +248,6 @@ export function suspend(b: Battle, absent: readonly number[]): Battle {
   const present = b.party.members.find((m) => !absent.includes(m.seat));
   if (
     b.party.wallets.length < 2 ||
-    (b.encounter.script !== null && b.encounter.boss?.kind !== "legacy") ||
     prompt.kind !== "choose" ||
     !present ||
     absent.some((seat) => !b.party.members.some((m) => m.seat === seat)) ||
