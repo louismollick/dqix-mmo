@@ -9,7 +9,7 @@ import type { FieldRandom } from "../random.ts";
 import { exportCard, type SaveState } from "../save.ts";
 import type { triggerArea } from "./areas.ts";
 import { readBooks } from "./books.ts";
-import { collision, ledges, pieces, snap } from "./collision.ts";
+import { collision, ledges, pieces, snapNpc } from "./collision.ts";
 import { type Doors, doorPrompt, isOpen } from "./doors.ts";
 import { readEncounters } from "./encounters.ts";
 import { approachLadder, type Companion, companion, walkCompanion } from "./follow.ts";
@@ -168,13 +168,14 @@ export function arrive(
     train?: Pose | null;
   },
   start?: Start,
+  beforePlacement?: (trip: Trip) => void,
 ): Trip {
   const { point, yaw } = start ?? room.layout.start;
   const leader = { ...point, yaw: reduce(yaw), target: reduce(yaw), speed: 0, moving: false };
   const { tick, random, field, clock } = state;
   if (state.steps && state.steps.protectedMap !== room.id) state.steps.protectedMap = null;
   const active = start?.ladder ? resumeClimb(room.layout, leader, start.ladder) : null;
-  return {
+  const trip: Trip = {
     tick,
     random,
     field,
@@ -206,21 +207,27 @@ export function arrive(
     currentArea: -1,
     pending: null,
   };
+  // The loader applies scripted collision changes or saved coordinates
+  // before resolving sprite and model heights (021a2c14).
+  beforePlacement?.(trip);
+  if (trip.people.length) {
+    const geom = ground(hero, data, room, trip);
+    for (const { actor } of trip.people) actor.point.y = snapNpc(geom, actor.point, actor.flags);
+  }
+  return trip;
 }
 
-// A quick save rounds the nearest actor to 1/16 units. Snap it back to
-// the floor before testing the first stride for a new overlap.
+// A quick save rounds the nearest actor to 1/16 units. Restore that position
+// before checking the first stride for a new overlap.
 export function resumeField(hero: Hero, data: Places, room: Area, state: Parameters<typeof arrive>[3]) {
   const pos = hero.position;
   if (!pos || hero.map !== room.id) throw Error("No saved position in this room");
-  const trip = arrive(hero, data, room, state, { point: pos, yaw: pos.facing, entry: 0 });
   const point = hero.nearestNpcPosition;
-  const local = trip.people.find((p) => p.npc === hero.nearestNpcId);
-  if (point && local) {
-    point.y = snap(ground(hero, data, room, trip), point);
-    local.actor.point = point;
-    hero.setNearestNpcHeight(point.y);
-  }
+  const trip = arrive(hero, data, room, state, { point: pos, yaw: pos.facing, entry: 0 }, (trip) => {
+    const local = trip.people.find((p) => p.npc === hero.nearestNpcId);
+    if (point && local) local.actor.point = point;
+  });
+  if (point) hero.setNearestNpcHeight(point.y);
   return trip;
 }
 

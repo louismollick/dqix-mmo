@@ -138,8 +138,7 @@ export function enterScene(
     now,
   );
   data.markVisited(hero, room.id);
-  const trip = arrive(hero, data, room, state, landing);
-  applyScene(hero, room, trip, result);
+  const trip = arrive(hero, data, room, state, landing, (trip) => applyScene(hero, room, trip, result));
   return { ...result, trip };
 }
 
