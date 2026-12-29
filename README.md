@@ -119,7 +119,7 @@ bun run --cwd world rules
 bun run --cwd world deep
 ```
 
-Keep the split quest runs beside `DQIX_JOINED_TRIAL` in `joined-runs-1`. Reproduce them with `bun world/tools/joined/quests.ts /private/new-directory` using the two joined trials above. Keep the battle and chapter runs in sibling directories `joined-battles-1` and `joined-chapter-1`. From the private audit directory use `python3 /path/to/world/tools/joined/battles.py /private/new-directory /private/start-cards` and the same command with `chapter.py` and a different output directory. Only the comparison reads observations.
+Keep the split quest runs beside `DQIX_JOINED_TRIAL` in `joined-runs-1`. Reproduce them with `bun world/tools/joined/quests.ts /private/new-directory` using the two joined trials above. Keep the battle and chapter runs in sibling directories `joined-battles-3` and `joined-chapter-2`. From the private audit directory use `python3 /path/to/world/tools/joined/battles.py /private/new-directory /private/start-cards /private/field-frames`. Generate the field frames with `bun world/tools/joined/record.ts INPUT.json /private/field-frames/NAME.json --field` per solo run. Run `chapter.py` with a different output directory and the starting cards only. Only the comparison reads observations.
 
 The deep runner uses the cartridge, original-rules, story-saves, second-movie/saves and player-saves directories under `DQIX_FIXTURES`. It runs the comparison kit and world tests and fails if inputs are missing. `scripts/check-deploy.sh` builds the world rules first and requires the trial variables above.
 

@@ -31,7 +31,7 @@ export class RoomClient {
       if (message.type === "snapshot") {
         if (message.you !== this.hero) return reset();
         if (view?.revision === message.revision && message.cursor <= view.cursor) return;
-        if (view?.revision !== message.revision) this.changePage();
+        if (view?.revision !== message.revision || message.fight || view.fight) this.changePage();
         this.view = message;
         this.retry();
       } else if (message.type === "event") {
@@ -46,6 +46,10 @@ export class RoomClient {
           const seat = view.seats.find((s) => s.hero === message.hero);
           if (!seat) return reset();
           seat.x = message.x;
+          if (message.field) view.field = message.field;
+          if (message.map !== undefined) seat.map = message.map;
+          if (message.y !== undefined)
+            Object.assign(seat, { y: message.y, z: message.z, yaw: message.yaw, moving: message.moving });
           if (message.hero === this.hero) this.#step = undefined;
         }
       } else if (message.type === "receipt") {
@@ -98,7 +102,7 @@ export class RoomClient {
   }
 
   #repeat() {
-    if (!this.view || this.pending || this.#step || !this.#held) return;
+    if (!this.view || this.pending || this.#step || this.#held === undefined) return;
     this.#step = crypto.randomUUID();
     this.act({ type: "walk", revision: this.view.revision, id: this.#step, direction: this.#held, steps: 1 });
   }

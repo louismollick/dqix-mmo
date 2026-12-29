@@ -1,4 +1,5 @@
-import type { RoomMessage, RoomSocial } from "@dqix/wire/room";
+import { STEP } from "@dqix/rom/walk";
+import type { FieldPose, RoomMessage, RoomSocial } from "@dqix/wire/room";
 import type { AskKind, Player, Target } from "@dqix/wire/social";
 import { inInn } from "@dqix/world/inn";
 import { VisitRefusal } from "@dqix/world/room";
@@ -14,6 +15,11 @@ export type Connection = {
   player: Player;
   level: number;
   online: boolean;
+  body: (FieldPose & { hero: string; map: number }) | null;
+  ghosts: string[];
+  nearby: Connection[];
+  turn: string | null;
+  fighting: boolean;
   allowance: number;
   received: number;
   credit: number;
@@ -67,9 +73,13 @@ export class Social {
   }
 
   scheduleInn() {
-    if (this.#cancelInn) return;
     const present = () => [...this.peers.values()].filter((c) => c.online && !c.visit.length && inInn(c.map));
-    if (present().length < 2) return;
+    if (present().length < 2) {
+      this.#cancelInn?.();
+      this.#cancelInn = undefined;
+      return;
+    }
+    if (this.#cancelInn) return;
     this.#cancelInn = this.time.at(this.time.now() + 1000, () => {
       this.#cancelInn = undefined;
       const here = present();
@@ -106,6 +116,29 @@ export class Social {
     this.#asks.clear();
   }
 
+  // Only public poses cross worlds. A short distance advantage keeps
+  // neighbours from flickering at the edge of the nineteen visible slots.
+  ghosts(viewer: Connection) {
+    if (!viewer.online) return;
+    const p = viewer.body;
+    const candidates = [];
+    if (p)
+      for (const other of viewer.nearby) {
+        const q = other.body;
+        if (!q || q.map !== p.map || other.revision === viewer.revision || this.peers.get(q.hero) !== other)
+          continue;
+        const distance = Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z);
+        candidates.push({ body: q, score: distance - (viewer.ghosts.includes(q.hero) ? 6 * STEP : 0) });
+      }
+    if (!candidates.length && !viewer.ghosts.length) return;
+    const players = candidates
+      .sort((a, b) => a.score - b.score)
+      .slice(0, 19)
+      .map((c) => c.body);
+    viewer.ghosts = players.map((p) => p.hero);
+    send(viewer, { type: "ghosts", players });
+  }
+
   refresh() {
     this.scheduleInn();
     for (const [id, ask] of this.#asks)
@@ -116,11 +149,13 @@ export class Social {
       const owner = this.sessions.owner(c.peer);
       if (!owner) continue;
       const you = c.peer.hero;
-      const nearby = [...this.peers.values()].flatMap((other) =>
-        other !== c && c.map && c.map === other.map && other.player.name && this.#visible(c, other)
-          ? [{ ...other.player, level: other.level, title: null }]
-          : [],
+      // Rebuild visibility on connections, moves between places and privacy changes,
+      // not on every stride. Never draw a replacement socket from a stale roster.
+      c.nearby = [...this.peers.values()].filter(
+        (other) =>
+          other !== c && c.map && c.map === other.map && other.player.name && this.#visible(c, other),
       );
+      const nearby = c.nearby.map((other) => ({ ...other.player, level: other.level, title: null }));
       const visit = c.visit
         .filter((s) => this.#friends.visible(you, s.id))
         .map((s) => ({ ...s, connected: this.peers.has(s.id) }));
@@ -132,7 +167,7 @@ export class Social {
         nearby,
         visit,
         host: host && this.#friends.visible(you, host) ? host : null,
-        continueTurn: null,
+        continueTurn: c.turn,
         code: c.player.name ? this.#friends.card(c.player) : "",
         ...this.#friends.list(owner, you, (id) => {
           const other = this.peers.get(id);
@@ -142,6 +177,7 @@ export class Social {
       const next = JSON.stringify(event);
       if (next !== c.roster) c.peer.send(next);
       c.roster = next;
+      this.ghosts(c);
     }
   }
 
@@ -179,6 +215,10 @@ export class Social {
     }
     if (!c.online) return;
     const now = this.time.now();
+    if (action.type === "continue") {
+      if (!this.sessions.resume(c, action.turn)) notice(c, "This turn has changed.");
+      return;
+    }
     c.credit = Math.min(6, c.credit + (now - c.last) / 1000) - 1;
     c.last = now;
     if (c.credit < 0) {
@@ -190,7 +230,7 @@ export class Social {
       if (!c.visit.length) return;
       const visit = c.visit,
         host = visit[0]?.id === from.id;
-      this.sessions.leave(from.id);
+      if (!this.sessions.leave(from.id)) return notice(c, "You’ll leave when everyone is back in the field.");
       if (host) notice(c, "You ended the Visit.");
       for (const player of visit) {
         const member = this.peers.get(player.id);

@@ -3,10 +3,15 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 const pins = {
+  "joined-turns-1": "7a051e4cdc26c1ed9c3dd4a78bffc9c21484df318a3d6d39dd574901c7440c9d",
+  "joined-journeys-1": "20fd6ccfd2c674676dba12649c0c03399ec61b26220f899ab39dfbd2ead0c842",
+  "joined-chapter-2": "02155a3e7678965fcd4234ac56653c9956b5ba8961089bda9de25ad0ef6a4511",
+  "joined-battles-3": "c9b8c532b4bd8dc7308085e5a25d8dcbef25c4147911f20a30a42e39a94a3ccc",
+  "battle-scenes-1": "5d1a5e0f5643382446b9284a7926d540fa9a01ad8dd3e7b43dafd561920a5eba",
+  "battle-tactics-3": "906c0bcff253f2f0436bc8479c05c67588d49e3c4dbe73a1b55d3458d6480aaa",
+  "battle-votes-1": "b1468842e5ca2cb4100c89a33944419e736524790f08700289d87fc98df1dc0a",
   "joined-counters-2": "b6d8461dfe6d6d11607948fac148564fb1fa7da4656510583b089ef4819e2291",
   "joined-boss-2": "a7ce7c112e2bfb71c4a5b2d7d790f7c36c04fdb8469072d1cd0c27013edf0f84",
-  "joined-chapter-1": "342548d4d5efcff8b0a9b473d1e82190c541e61d3497ecb18d1f343b5f9a7c2f",
-  "joined-battles-1": "d55d027cd2505dab51aec04026794595bd365b6a80b17d167d103323a0903420",
   "joined-runs-1": "ab5a63b5a2035df9638f5cd65826da2aaa39a9208adc08e7ba35654d8fa28b2e",
   DQIX_ROM: "a5bbe96f69256d973c145d92e69bb8813b6f07edf28abfd9d69b9c2c75599b32",
   DQIX_BASE_SAVE: "cf0f43b43e52a3e03952424806c873a25681e85f42141ebc08556ab5781c24a8",
@@ -45,10 +50,15 @@ function digest(path: string) {
 export function checkInputs(env = process.env) {
   const paths: Record<string, string | undefined> = {
     ...env,
+    "joined-turns-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../joined-turns-1"),
+    "joined-journeys-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../joined-journeys-1"),
+    "joined-chapter-2": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../joined-chapter-2"),
+    "joined-battles-3": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../joined-battles-3"),
+    "battle-scenes-1": env.DQIX_BATTLE_TRIAL && join(env.DQIX_BATTLE_TRIAL, "../battle-scenes-1"),
+    "battle-tactics-3": env.DQIX_BATTLE_TRIAL && join(env.DQIX_BATTLE_TRIAL, "../battle-tactics-3"),
+    "battle-votes-1": env.DQIX_BATTLE_TRIAL && join(env.DQIX_BATTLE_TRIAL, "../battle-votes-1"),
     "joined-counters-2": env.DQIX_GROTTO && join(env.DQIX_GROTTO, "../joined-counters-2"),
     "joined-boss-2": env.DQIX_GROTTO && join(env.DQIX_GROTTO, "../joined-boss-2"),
-    "joined-chapter-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../joined-chapter-1"),
-    "joined-battles-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../joined-battles-1"),
     "joined-runs-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../joined-runs-1"),
     "second-movie/selected": env.DQIX_CARTRIDGE && join(env.DQIX_CARTRIDGE, "../second-movie/selected"),
     "ground/story.json": env.DQIX_STORY_SAVES && join(env.DQIX_STORY_SAVES, "../ground/story.json"),

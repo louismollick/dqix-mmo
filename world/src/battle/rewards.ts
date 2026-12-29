@@ -5,7 +5,7 @@ import { allocate, gainExperience } from "../progression.ts";
 import { next } from "../random.ts";
 import * as vm from "../script.ts";
 import { selectAccolades } from "../selection.ts";
-import { type Battle, increment, unwinnable, wait } from "./battle.ts";
+import { type Battle, increment, partySurvived, recordEscape, unwinnable, wait } from "./battle.ts";
 import { fieldRoll } from "./encounter.ts";
 import { credit, type QuestScript } from "./quests.ts";
 import type { Round } from "./record.ts";
@@ -168,6 +168,10 @@ export function settle(
 ) {
   if (!b.result || wait(b).kind !== "result" || heroes.length !== b.party.wallets.length)
     throw Error("Not ready to settle");
+  // Check every seat before awarding the first one. A stale party must not
+  // overwrite a changed wallet, member, or quest, even after a room restore.
+  if (heroes.some((hero, seat) => hero.revision !== b.revisions[seat]))
+    throw Error("Hero changed during battle");
   const victory = b.result.outcome === "victory" && !unwinnable(b),
     defeat = b.result.outcome === "defeat";
   const boss = b.encounter.boss;
@@ -211,6 +215,12 @@ export function settle(
     } else {
       increment(records, 0x3c, 3);
       increment(records, 0x78, 2);
+      if (b.guestFleeAttempts[seat])
+        recordEscape(
+          records,
+          required(b.guestFleeAttempts[seat]),
+          b.owner === seat && b.result?.outcome === "escaped" && partySurvived(b),
+        );
       // The calculation has one local records table. Apply guest credit
       // only to the attacking Hero (RecordEnemyDefeat_ov000_021554f4).
       for (const kill of b.round.kills) {

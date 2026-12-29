@@ -1,4 +1,6 @@
-import type { Inventory, RoomInput, RoomMessage, RoomRequest, Update } from "@dqix/wire/room";
+import type { FieldView, Inventory, RoomInput, RoomMessage, RoomRequest, Update } from "@dqix/wire/room";
+import { position, ready, running } from "@dqix/world/fields";
+import { canSkip, fightView, waiting } from "@dqix/world/fights";
 import { Hero, readName } from "@dqix/world/hero";
 import { guestNumber, guests, inInn } from "@dqix/world/inn";
 import type { Seat } from "@dqix/world/room";
@@ -24,6 +26,23 @@ function profile(seat: Seat) {
   return { name: readName(hero.nameGlyphs.subarray(0, 10)), level: hero.levels[hero.vocation] };
 }
 
+function fieldView(room: SavedRoom): FieldView | undefined {
+  const trip = room.seats[0]?.trip;
+  if (!trip || room.fight) return;
+  return {
+    time: trip.place.time,
+    monsters: trip.monsters.map(({ slot, monster, point, facing, alpha }) => ({
+      slot,
+      monster,
+      x: point.x,
+      y: point.y,
+      z: point.z,
+      yaw: facing,
+      alpha,
+    })),
+  };
+}
+
 function inventory(seat: Seat): Inventory {
   const h = Hero.read(seat.slot),
     { ids, counts } = h.bag;
@@ -38,6 +57,7 @@ function parse(text: string | Buffer): RoomInput | undefined {
   if (message?.type === "menu" && message.action.kind === "buy" && !message.action.equip.length)
     return { ...message, action: message.action } satisfies RoomRequest;
   switch (message?.type) {
+    case "continue":
     case "online":
     case "chat":
     case "ask":
@@ -57,7 +77,7 @@ function parse(text: string | Buffer): RoomInput | undefined {
       return message;
     }
   }
-  if (text.length > 256) return;
+  if (text.length > 1024) return;
   try {
     const value: unknown = JSON.parse(text);
     if (!value || typeof value !== "object") return;
@@ -70,6 +90,14 @@ function parse(text: string | Buffer): RoomInput | undefined {
     )
       return;
     const keys = Object.keys(value).length;
+    const { prompt, ...other }: Record<string, unknown> = { ...value };
+    if (typeof prompt === "number" && Number.isSafeInteger(prompt) && prompt > 0) {
+      if (type === "recap" && keys === 4) return { type, id, revision, prompt };
+      if (type === "submitTurn" || type === "flee") {
+        const turn = parseMessage(JSON.stringify(other));
+        if (turn?.type === "submitTurn" || turn?.type === "flee") return { ...turn, prompt };
+      }
+    }
     if (
       type === "dismissGuest" &&
       keys === 4 &&
@@ -82,7 +110,10 @@ function parse(text: string | Buffer): RoomInput | undefined {
     if (
       type === "walk" &&
       keys === 5 &&
-      (direction === 1 || direction === -1) &&
+      typeof direction === "number" &&
+      Number.isInteger(direction) &&
+      direction >= 0 &&
+      direction <= 25736 &&
       typeof steps === "number" &&
       Number.isInteger(steps) &&
       steps >= 1 &&
@@ -136,11 +167,29 @@ export class Sessions {
     );
   }
 
+  #wake(room: SavedRoom) {
+    const { revision, seats } = room;
+    const host = seats[0];
+    if (!host?.trip) return this.#schedule(revision, deadline(room));
+    if (host.contactBy || !seats.some(running) || !seats.some((s) => this.#connections.has(s.hero)))
+      return this.#schedule(revision, Infinity);
+    if (!this.#timers.has(revision))
+      this.#schedule(revision, this.time.now() + (host.trip.tick % 3 === 2 ? 34 : 33));
+  }
+
   stop() {
     for (const cancel of this.#timers.values()) cancel();
     this.#timers.clear();
     this.#social.stop();
     this.#connections.clear();
+  }
+
+  #place(c: Connection, seat: Seat) {
+    const p = seat.trip?.leader;
+    c.body =
+      p && running(seat) && !(seat.map >= 40001 && seat.map <= 41505)
+        ? { hero: seat.hero, map: seat.map, x: p.x, y: p.y, z: p.z, yaw: p.yaw, moving: p.moving }
+        : null;
   }
 
   #snapshot(room: SavedRoom, seat: Seat) {
@@ -149,17 +198,23 @@ export class Sessions {
     if (room.revision !== c.revision) this.#schedule(c.revision, Infinity);
     c.revision = room.revision;
     c.map = seat.map;
+    this.#place(c, seat);
+    c.fighting = !!room.fight;
+    if (room.fight) c.body = null;
     c.visit =
       room.seats.length > 1 ? room.seats.map((s) => ({ id: s.hero, name: profile(s)?.name || "Hero" })) : [];
+    const field = fieldView(room);
     send(c.peer, {
       type: "snapshot",
       revision: room.revision,
       cursor: room.cursor,
       you: seat.hero,
       inventory: inventory(seat),
+      ...(field && { field }),
+      ...(room.fight && { fight: fightView(room.fight, room.seats.indexOf(seat)) }),
       ...(inInn(seat.map) &&
         !c.visit.length && { guests: [...guests(Hero.read(seat.slot))].map(guestNumber).filter(Boolean) }),
-      seats: room.seats.map(({ hero, map, x }) => ({ hero, map, x })),
+      seats: room.seats.map((s) => ({ hero: s.hero, map: s.map, ...position(s) })),
     });
   }
 
@@ -182,6 +237,11 @@ export class Sessions {
       player: { id: hero, name: member?.name ?? "" },
       level: member?.level ?? 0,
       online: false,
+      turn: null,
+      fighting: false,
+      body: null,
+      ghosts: [],
+      nearby: [],
       allowance: this.messagesPerSecond,
       received: this.time.now(),
       credit: 6,
@@ -189,15 +249,48 @@ export class Sessions {
     });
     previous?.peer.close(4002);
     this.#snapshot(room, seat);
-    if (!this.#timers.has(room.revision)) this.#schedule(room.revision, deadline(room));
+    if (room.fight) this.#offer(room);
+    this.#wake(room);
+    this.#finishExits(room);
   }
 
   disconnect(peer: Peer) {
     const c = this.#connections.get(peer.hero);
     if (c?.peer !== peer) return;
     this.#connections.delete(peer.hero);
+    if (![...this.#connections.values()].some((other) => other.revision === c.revision))
+      this.#schedule(c.revision, Infinity);
     this.#social.forget(c);
+    if (c.fighting) {
+      const room = this.rooms.open(peer.hero);
+      if (room) this.#offer(room);
+    }
     if (c.online) this.#social.refresh();
+  }
+
+  // An offer is tied to the current connections and the pending seats.
+  // Never reuse it after a reconnect, a new command or a restart.
+  #offer(room: SavedRoom) {
+    const peers = room.seats.map((s) => this.#connections.get(s.hero));
+    const pending = room.fight && canSkip(room.fight) ? waiting(room.fight) : [];
+    const offer = pending.length && pending.every((i) => !peers[i]) ? crypto.randomUUID() : null;
+    for (const c of peers) if (c) c.turn = offer;
+    this.#social.refresh();
+  }
+
+  resume(c: Connection, turn: string) {
+    if (c.turn !== turn) return false;
+    const room = this.rooms.open(c.peer.hero);
+    if (!room?.fight || room.revision !== c.revision) return false;
+    const absent = room.seats.filter((s) => !this.#connections.has(s.hero)).map((s) => s.hero);
+    if (!waiting(room.fight).every((i) => !this.#connections.has(room.seats[i]?.hero ?? ""))) return false;
+    this.decide(room.revision, [
+      {
+        hero: c.peer.hero,
+        request: { type: "skip", revision: room.revision, id: turn, absent, prompt: room.fight.prompt },
+      },
+    ]);
+    return true;
   }
 
   owner(peer: Peer) {
@@ -218,13 +311,21 @@ export class Sessions {
   }
 
   leave(guest: string) {
-    for (const room of this.rooms.leave(guest)) this.changed(room);
+    const groups = this.rooms.leave(guest);
+    if (!groups.length) return false;
+    for (const room of groups) this.changed(room);
     this.#social.refresh();
+    return true;
   }
 
   changed(room: SavedRoom) {
     for (const seat of room.seats) this.#snapshot(room, seat);
-    this.#schedule(room.revision, deadline(room));
+    this.#wake(room);
+  }
+
+  #finishExits(room: SavedRoom) {
+    if (!room.seats.every(ready)) return;
+    for (const seat of room.seats) if (seat.departing && this.leave(seat.hero) && !seat.home) break;
   }
 
   receive(peer: Peer, text: string | Buffer) {
@@ -243,7 +344,7 @@ export class Sessions {
     if (!owner) return;
     const request = parse(text);
     if (!request) return peer.close(1008);
-    if (request.type !== "menu" && request.type !== "walk" && request.type !== "dismissGuest") {
+    if (!("revision" in request)) {
       try {
         this.#social.receive(c, owner, request);
       } catch (error) {
@@ -274,23 +375,46 @@ export class Sessions {
     }
 
     const { room, events, replies } = change;
-    this.#schedule(revision, deadline(room));
+    this.#wake(room);
     if (events.some((event) => event.kind === "dismissed")) this.#social.scheduleInn();
+    if (events.length && (room.fight || events.some((e) => e.kind === "answered"))) {
+      for (const seat of room.seats) {
+        this.#snapshot(room, seat);
+        const c = this.#connections.get(seat.hero),
+          reply = replies.get(seat.hero);
+        if (c && reply) send(c.peer, reply);
+      }
+      this.#offer(room);
+      this.#finishExits(room);
+      return;
+    }
+    let refresh = false;
+    const field = events.some((e) => e.kind === "moved") ? fieldView(room) : undefined;
     for (const s of room.seats) {
       const c = this.#connections.get(s.hero);
       if (c?.revision !== revision || !this.owner(c.peer)) continue;
+      if (c.map !== s.map) {
+        c.map = s.map;
+        refresh = true;
+      }
+      this.#place(c, s);
       let cursor = room.cursor - events.length;
       for (const event of events) {
         const detail =
-          event.kind !== "purchase"
-            ? event
-            : event.hero === s.hero
-              ? { ...event, inventory: inventory(s) }
-              : { hero: event.hero, kind: "private" as const };
+          field && event.kind === "moved" && event.hero === room.seats[0]?.hero
+            ? { ...event, field }
+            : event.kind !== "purchase"
+              ? event
+              : event.hero === s.hero
+                ? { ...event, inventory: inventory(s) }
+                : { hero: event.hero, kind: "private" as const };
         send(c.peer, { type: "event", revision, cursor: ++cursor, ...detail } satisfies Update);
       }
       const reply = replies.get(s.hero);
       if (reply) send(c.peer, reply);
+      if (s.trip) this.#social.ghosts(c);
     }
+    if (refresh) this.#social.refresh();
+    this.#finishExits(room);
   }
 }
