@@ -33,13 +33,28 @@ function lines(text: string) {
     .trim();
 }
 
-// Combat messages use the shadowed sheet and type two characters per
-// update, including spaces. The first update installs the message.
-function battleLine(rom: Rom, face: SpeechFont, text: string, age: number) {
-  const count = 2 * Math.floor((age - 1) / 2);
-  if (count <= 0) return;
-  const body = text.replace(/.\xff/gs, (m) => ([2, 10].includes(m.charCodeAt(0)) ? "\n" : ""));
-  const letters = face.line(body, 14, 154).letters.slice(0, count);
+// Opening messages type two characters per update. Fast action messages
+// process sixteen at a time but stay hidden until the page is complete.
+function battleLine(rom: Rom, face: SpeechFont, line: NonNullable<BattlePlayback["line"]>, tick: number) {
+  const updates = Math.floor((tick - line.tick - 1) / 2);
+  if (updates <= 0) return;
+  const body = line.text.replace(/.\xff/gs, (m) => ([2, 10].includes(m.charCodeAt(0)) ? "\n" : ""));
+  const fast = line.key !== null;
+  if (fast && face.glyphs(body).length > updates * 16) return;
+  const rows: string[] = [];
+  for (const paragraph of body.split("\n")) {
+    let row = "";
+    for (const word of paragraph.split(" ")) {
+      const next = row ? `${row} ${word}` : word;
+      if (row && face.line(next, 0, 0).width > 252 - 24) {
+        rows.push(row);
+        row = word;
+      } else row = next;
+    }
+    rows.push(row);
+  }
+  const page = face.line(rows.join("\n"), 14, 154).letters;
+  const letters = fast ? page : page.slice(0, updates * 2);
   const sheet = glyphTextures(rom, "me")[1];
   if (!sheet) throw Error("Missing shadowed font");
   const textures: Textures[number][] = [];
@@ -189,7 +204,7 @@ export class BattleView {
     }
     const line = state.heldLine?.tick === tick ? state.heldLine.line : state.line;
     if (line && !state.awards.length) {
-      const drawing = battleLine(this.rom, this.#face, line.text, tick - line.tick);
+      const drawing = battleLine(this.rom, this.#face, line, tick);
       if (drawing) {
         this.#message.show(drawing);
         models.push(this.#message);
@@ -221,7 +236,7 @@ export class BattleView {
     ctx.rect(x, y, columns * zoom, 192 * zoom);
     ctx.clip();
     const hit = state.impact;
-    if (hit?.amount && tick - hit.tick < 32) {
+    if (!state.motion?.shot && hit?.amount && tick - hit.tick < 32) {
       ctx.fillStyle = "rgba(0,0,0,0.27)";
       ctx.fillRect(x, y, columns * zoom, 192 * zoom);
     }

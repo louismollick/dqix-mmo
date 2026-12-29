@@ -62,6 +62,30 @@ function approach(point: Point, goal: Point, remaining: number, step: number) {
   return add(point, scale(delta, div(amount, distance)));
 }
 
+// Successive markers appear every other update and fade independently.
+function trail(actor: Point, enemy: Point, aim: Point, width: number, updates: number) {
+  const markers: { x: number; z: number; alpha: number }[] = [];
+  if (updates < 0 || updates >= 33 || length(sub(enemy, actor)) < width) return markers;
+  const start = add(actor, scale(aim, width >> 1));
+  const distance = length(sub(enemy, start));
+  const count = 1 + Math.floor(div(distance, 0xc00) / 4096);
+  const stride = scale(aim, count > 10 ? div(distance, 0xa000) : 0xc00);
+  for (let i = 0; i < Math.min(10, count); i++) {
+    const age = updates - i * 2;
+    if (age < 0 || age >= 15) continue;
+    const { x, z } = add(start, scale(stride, i * 4096));
+    markers.push({ x: x / 4096, z: z / 4096, alpha: 29 - age * 2 });
+  }
+  return markers;
+}
+
+export function effectTime(kit: Kit, updates: number, step: number) {
+  const clip = kit.clips.values().next().value;
+  if (!clip || updates < 0) return;
+  const time = (clip.start ?? 0) * 4096 + updates * advance(clip, step);
+  if (time < (clip.end === undefined ? end(clip) : clip.end * 4096)) return time;
+}
+
 export function strikePose(
   kit: Kit,
   animation: string,
@@ -149,7 +173,11 @@ export function strike(
     }
     signs = motion.shot.shake >>> (age * 2);
   }
+  const contact = sub(enemy, scale(aim, enemySize.width >> 1));
+  contact.y += (actorSize.height + enemySize.height) >> 2;
   return {
+    contact,
+    trail: trail(actor, enemy, aim, actorSize.width, updates - 6),
     camera: follow.matrix(amplitude, signs),
     positions,
     age,

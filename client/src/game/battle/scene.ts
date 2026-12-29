@@ -17,7 +17,7 @@ import {
 import { enemyIdle, Opening, partyEntrance, shadowPoint } from "./opening.ts";
 import { animationTime, type BattlePlayback, brightness, type Fighter } from "./player.ts";
 import { dim, type Lighting, screenPoint, sky, visibleModel } from "./stage.ts";
-import { strike, strikePose } from "./strike.ts";
+import { effectTime, strike, strikePose } from "./strike.ts";
 import { trackingCamera } from "./tracking.ts";
 
 type Point = { x: number; z: number };
@@ -78,7 +78,7 @@ function draw(
   camera: number[],
   pose: Pose,
   light: Lighting,
-  pass: "actor" | "effect" | "shadow" | "status" | { first: boolean },
+  pass: "actor" | "effect" | "trail" | "shadow" | "status" | { first: boolean },
 ): DisplayGhost {
   const stage = typeof pass === "object" ? pass : undefined;
   const { body, clips } = kit;
@@ -136,7 +136,9 @@ function draw(
             return [
               {
                 handle,
-                time: (stage ? age : fixed(age * 0.5)) % (Math.max(1, layer.frames) * 4096),
+                time:
+                  (stage ? age : !animation && pose.time !== undefined ? pose.time : fixed(age * 0.5)) %
+                  (Math.max(1, layer.frames) * 4096),
                 texture: layer.pattern ? 3 : 0,
                 weight: 4096,
                 tracks: layer.tracks,
@@ -148,7 +150,7 @@ function draw(
       record: {
         model: 1,
         flags,
-        single: pass === "shadow" ? { material: 0, mesh: 0 } : undefined,
+        single: pass === "shadow" || pass === "trail" ? { material: 0, mesh: 0 } : undefined,
         hook: stage ? 8 : 0,
         refresh: true,
         upright: [0, 4096, 0],
@@ -208,7 +210,7 @@ function draw(
     }
   } else {
     // The map and combatants save different root matrices for their joints.
-    if (stage || pass === "actor" || pass === "status") words.push(0x113, stage ? 1 : 0);
+    if (stage || pass === "actor" || pass === "status" || pass === "trail") words.push(0x113, stage ? 1 : 0);
     submit(body.model, true, stage?.first ? 1 : 0);
   }
   words.push(0x150, 1);
@@ -373,6 +375,20 @@ export class BattleScene {
         ),
       }));
     const markers: Piece[] = [];
+    if (attack && source) {
+      const angle = attack.facing(source);
+      for (const { x, z, alpha } of attack.trail) {
+        pieces.push({
+          drawing: draw(
+            this.#assets.trail(alpha),
+            cameraWords,
+            { x, z, y: 0x400, angle, animation: "", age: 0, scale: 0x10a / 4096 },
+            light,
+            "trail",
+          ),
+        });
+      }
+    }
     for (const actor of actors) {
       if (solo && actor !== source) continue;
       const enemy = actor.slot >= 192;
@@ -550,6 +566,31 @@ export class BattleScene {
       }
     }
     pieces.push(...markers);
+    if (attack && source && target) {
+      const { body } = this.#assets.actor(source.rig);
+      const scale = "parts" in body ? body : 0x10a / 4096;
+      const effect = (key: string | number, age: number, anchor: Point & { y: number }, angle: number) => {
+        if (age < 0) return;
+        const kit = this.#assets.effect(key);
+        if (!kit) return;
+        const time = effectTime(kit, age, step);
+        if (time === undefined) return;
+        const { x, y, z } = anchor;
+        pieces.push({
+          drawing: draw(
+            kit,
+            cameraWords,
+            { x: x / 4096, y, z: z / 4096, angle, animation: "", age, scale, time },
+            light,
+            typeof key === "number" ? "actor" : "effect",
+          ),
+        });
+      };
+      const point = attack.positions.get(source.id);
+      if (attack.effect && point) effect(attack.effect, attack.age, point, attack.facing(source));
+      if (impact?.amount)
+        effect(34, Math.floor((tick - impact.tick - 1) / 2), attack.contact, attack.facing(target));
+    }
     for (const cue of cues) {
       if (!cue.effect || age - cue.at >= 72) continue;
       const effect = this.#assets.effect(cue.effect);

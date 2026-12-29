@@ -112,7 +112,18 @@ function bind(
   return { model: bytes, tex, layers, textures: [bank(0, 20, 12), bank(PALETTES, 56, 48)] };
 }
 
-export type Clip = { bytes: Uint8Array; speed: number };
+function tintedMesh(body: ReturnType<typeof bind>, alpha: number, color?: number): Kit {
+  const d = view(body.model);
+  const at = d.getUint32(8, true);
+  const material = dictionary(d, at + 4, (q) => at + d.getUint32(q, true))[0];
+  if (material === undefined) throw Error("Missing battle mesh material");
+  if (color !== undefined)
+    d.setUint16(material + 4, (d.getUint16(material + 4, true) & 0x8000) | color, true);
+  d.setUint8(material + 14, (d.getUint8(material + 14) & 0xe0) | (alpha & 31));
+  return { body, clips: new Map(), actions: [] };
+}
+
+export type Clip = { bytes: Uint8Array; speed: number; start?: number; end?: number };
 export type Kit = {
   body: Rig | ReturnType<typeof bind>;
   clips: Map<string, Clip>;
@@ -120,9 +131,9 @@ export type Kit = {
   shadowSlot?: number | undefined;
 };
 
-function clips(parts: Uint8Array[]) {
+function clips(parts: Uint8Array[], effect = false) {
   const result = new Map<string, Clip>();
-  const speeds = new Map<string, number>();
+  const settings = new Map<string, Omit<Clip, "bytes">>();
   for (const file of parts) {
     if (magic(file) === "BCA0") {
       const { key, data } = first(file);
@@ -130,10 +141,12 @@ function clips(parts: Uint8Array[]) {
     } else if (file.length >= 18 && view(file).getUint16(16, true) === 100) {
       for (const { op, args } of instructions(file))
         if (op === 102 && typeof args[0] === "string" && typeof args[3] === "number")
-          speeds.set(args[0], args[3]);
+          settings.set(args[0], { start: Number(args[1]), end: Number(args[2]), speed: args[3] });
     }
   }
-  for (const [key, clip] of result) clip.speed = speeds.get(key) ?? clip.speed;
+  // Effects can name their sole playback range independently of the joint track.
+  const range = effect && settings.size === 1 ? settings.values().next().value : undefined;
+  for (const [key, clip] of result) Object.assign(clip, settings.get(key) ?? range);
   return result;
 }
 
@@ -173,7 +186,7 @@ export class BattleAssets {
   readonly #defaults: Instruction[];
   readonly #skills = new Map<number, () => Uint8Array[]>();
   readonly #bodies = new Map<string, Kit>();
-  readonly #effects = new Map<string, Kit | null>();
+  readonly #effects = new Map<string | number, Kit | null>();
   #shadow?: { key: number; kit: Kit };
   #confusion?: Kit;
   #coffin?: Kit;
@@ -299,13 +312,7 @@ export class BattleAssets {
     const file = unfold(this.rom.file("data/bin/icon.nsarc"))[23]?.()[0];
     if (!file) throw Error("Missing ground shadow");
     const body = bind(file, file, "shadow");
-    const d = view(body.model);
-    const at = d.getUint32(8, true);
-    const material = dictionary(d, at + 4, (q) => at + d.getUint32(q, true))[0];
-    if (material === undefined) throw Error("Missing shadow material");
-    d.setUint16(material + 4, (d.getUint16(material + 4, true) & 0x8000) | color, true);
-    d.setUint8(material + 14, (d.getUint8(material + 14) & 0xe0) | (alpha & 31));
-    const kit: Kit = { body, clips: new Map(), actions: [] };
+    const kit = tintedMesh(body, alpha, color);
     this.#shadow = { key, kit };
     return kit;
   }
@@ -333,14 +340,31 @@ export class BattleAssets {
     });
     return { pieces, light };
   }
-  effect(path: string) {
+  trail(alpha: number) {
+    const key = `trail-${alpha}`;
+    const cached = this.#effects.get(key);
+    if (cached) return cached;
+    const file = unfold(this.rom.file("data/bin/btarc.nsarc"))[39]?.().find((p) => magic(p) === "BMD0");
+    if (!file) throw Error("Missing attack direction marker");
+    const kit = tintedMesh(bind(file, file, key), alpha);
+    this.#effects.set(key, kit);
+    return kit;
+  }
+  effect(path: string | number) {
     if (!this.#effects.has(path)) {
       const file = this.rom.paths.get(`data/${path}`);
-      const parts = file === undefined ? [] : unfold(this.rom.file(file)).flatMap((open) => open());
+      const parts =
+        typeof path === "number"
+          ? (unfold(this.rom.file("data/bin/btarc.nsarc"))[path]?.() ?? [])
+          : file === undefined
+            ? []
+            : unfold(this.rom.file(file)).flatMap((open) => open());
       const model = parts.find((b) => magic(b) === "BMD0" && view(b).getUint16(14, true) > 1);
       this.#effects.set(
         path,
-        model ? { body: bind(model, model, path, parts), clips: clips(parts), actions: [] } : null,
+        model
+          ? { body: bind(model, model, String(path), parts), clips: clips(parts, true), actions: [] }
+          : null,
       );
     }
     return this.#effects.get(path);
