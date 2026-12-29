@@ -14,12 +14,6 @@ const wrap = (a: number) => ((a % 0x6488) + 0x6488) % 0x6488;
 const difference = (from: number, to: number) => wrap(to - from + 0x3244) - 0x3244;
 const length = ({ x, y, z }: Point) => Math.round(Math.hypot(x, y, z));
 
-export function cellPosition(cell: number): Point {
-  const row = Math.floor(cell / 9);
-  const x = Math.fround(-42566.87890625 + Math.fround(10641.7197265625 * (cell % 9)));
-  return { x: Math.trunc(Math.fround(x + 5320.85986328125 * (row % 2))), y: 0xcc, z: (row - 4) * 0x2400 };
-}
-
 type Subject = { slot: number; height: number };
 export type Shot = { choice: number; side: number; shake: number };
 

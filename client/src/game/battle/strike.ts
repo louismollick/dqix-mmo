@@ -1,10 +1,11 @@
+import { cellPosition } from "@dqix/rom/battle-placement";
 import { add, angle, div, mul, normalize, type Point, scale, sub } from "@dqix/rom/contact";
 import { view } from "@dqix/rom/rom";
 import type { Clip, Kit } from "./assets.ts";
 import type { Instruction } from "./bact.ts";
 import { quantize } from "./lineup.ts";
 import type { BattlePlayback, Fighter } from "./player.ts";
-import { cellPosition, type trackingCamera } from "./tracking.ts";
+import type { trackingCamera } from "./tracking.ts";
 
 const end = (clip: Clip) => (view(clip.bytes).getUint16(4, true) - 1) * 4096;
 const advance = (clip: Clip, step: number) =>
