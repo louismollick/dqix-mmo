@@ -5,7 +5,7 @@ import { allocate, gainExperience } from "../progression.ts";
 import { next } from "../random.ts";
 import * as vm from "../script.ts";
 import { selectAccolades } from "../selection.ts";
-import { type Battle, increment, unwinnable, wait } from "./battle.ts";
+import { type Battle, increment, partySurvived, recordEscape, unwinnable, wait } from "./battle.ts";
 import { fieldRoll } from "./encounter.ts";
 import { credit, type QuestScript } from "./quests.ts";
 import type { Round } from "./record.ts";
@@ -211,6 +211,12 @@ export function settle(
     } else {
       increment(records, 0x3c, 3);
       increment(records, 0x78, 2);
+      if (b.guestFleeAttempts[seat])
+        recordEscape(
+          records,
+          required(b.guestFleeAttempts[seat]),
+          b.owner === seat && b.result?.outcome === "escaped" && partySurvived(b),
+        );
       // The calculation has one local records table. Apply guest credit
       // only to the attacking Hero (RecordEnemyDefeat_ov000_021554f4).
       for (const kill of b.round.kills) {

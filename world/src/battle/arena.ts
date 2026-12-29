@@ -451,11 +451,11 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     for (const s of stats) w(s + 42, -1);
     for (let j = 0; j < 3; j++) mem[B + 0x81bf + 24 * j] = 0;
     p.members.forEach((m, i) => {
-      if (flee || suspended.includes(m.id)) {
+      const cmd = choices.find((c) => c.member === m.id);
+      if (flee || cmd?.kind === "flee" || suspended.includes(m.id)) {
         w(object(i) + 0x300, 0);
         return;
       }
-      const cmd = choices.find((c) => c.member === m.id);
       const q = panel(m.id);
       let action = 1,
         target = 0;
