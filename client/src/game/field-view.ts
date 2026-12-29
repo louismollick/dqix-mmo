@@ -504,14 +504,14 @@ export class FieldView {
         glyphs: [],
         bytes,
       });
-    const drawIcon = (index: number, screen?: Point, age?: number) => {
+    const drawIcon = (index: number, screen?: Point, prompt?: Field["prompt"]) => {
       const key = `icon/${index}`;
       let sprite = this.#sprites.get(key);
       if (!sprite) {
         sprite = fieldSprite(icon(index));
         this.#sprites.set(key, sprite);
       }
-      const frame = age === undefined ? sprite.frames[0] : sprite.prompt(age);
+      const frame = prompt ? sprite.prompt(tick - prompt.start, tick - prompt.loaded) : sprite.frames[0];
       if (!frame) return;
       if (screen)
         words.push(
@@ -921,8 +921,8 @@ export class FieldView {
       0x110,
       2,
     );
-    const overlay = (index: number, x: number, y: number, z: number, age?: number) =>
-      drawIcon(index, { x, y, z }, age);
+    const overlay = (index: number, x: number, y: number, z: number, prompt?: Field["prompt"]) =>
+      drawIcon(index, { x, y, z }, prompt);
     if (field.menu) overlay(45, 212, 40, -Q);
     const minimap = this.#minimap.show(place, leader);
     const walk = fieldWalk(field, roots, minimap?.scale ?? 0);
@@ -937,11 +937,11 @@ export class FieldView {
         if (point && walk) walk.prompt = { body, height, sprite: words.length + 1 };
         if (point)
           overlay(
-            prompt.icon === 2 ? 18 : prompt.icon === 3 ? 22 : 21,
+            prompt.icon === 2 ? 18 : prompt.icon === 3 ? 22 : prompt.icon === 15 ? 20 : 21,
             point.x - 12,
             point.y,
             0,
-            tick - prompt.start,
+            prompt,
           );
       }
     }

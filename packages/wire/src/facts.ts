@@ -165,7 +165,7 @@ export type Field = {
   steering: number;
   menu: boolean;
   notice?: { kind: "floor" | "pickup"; text: string };
-  prompt?: { kind: number; icon: number; target: string; start: number };
+  prompt?: { kind: number; icon: number; target: string; start: number; loaded: number };
   contacts?: {
     pieces: Piece[];
     pose: Pose;

@@ -32,18 +32,32 @@ type ActivityClock = {
   faded: boolean;
 };
 const clocks = new WeakMap<Console, Map<number, ActivityClock>>();
-const prompts = new WeakMap<Console, { icon: number; since: number }>();
+const prompts = new WeakMap<Console, { loaded: number; revealed: Map<number, number> }>();
 const sprites = new WeakMap<Console, Map<number, { action: number; since: number }>>();
+
+// Prompt sprites load together, before the first interaction is offered.
+// A loading pause can briefly clear the candidate without reloading it.
+function observePrompts(c: Console) {
+  const v = c.view;
+  const resources = v.getInt32(state, true);
+  if (!valid(resources, 0x36b6)) {
+    prompts.delete(c);
+    return;
+  }
+  const now = v.getUint32(0x02114e50, true);
+  let group = prompts.get(c);
+  if (!group || !v.getUint16(zone, true)) {
+    group = { loaded: now, revealed: new Map() };
+    prompts.set(c, group);
+  }
+  const icon = v.getUint8(resources + 0x36b5);
+  if (icon < 17 && !group.revealed.has(icon)) group.revealed.set(icon, now);
+}
 
 // Sprite durations use their own counter. Latch it when the directional
 // action changes, before the next animation frame resets the timestamp.
 function observeSprites(c: Console) {
   const w = (p: number) => c.view.getInt32(p, true);
-  const resources = w(state);
-  if (valid(resources, 0x36b6)) {
-    const icon = c.view.getUint8(resources + 0x36b5);
-    if (prompts.get(c)?.icon !== icon) prompts.set(c, { icon, since: w(0x02114e50) });
-  }
   let starts = sprites.get(c);
   if (!starts) {
     starts = new Map();
@@ -184,6 +198,7 @@ export function observeField(c: Console) {
   const v = c.view,
     group = v.getUint32(zone + 0x41c, true);
   observeGathering(c);
+  observePrompts(c);
   if (!v.getUint32(state + 0x3c8, true)) {
     observeActivities(c);
     // Keep counting during loading. A delayed step can cover three ticks.
@@ -193,7 +208,6 @@ export function observeField(c: Console) {
   }
   if (!group || v.getUint8(zone + 0x424) || !v.getUint32(zone + 0x428, true)) {
     zones.delete(c);
-    prompts.delete(c);
     sprites.delete(c);
     return;
   }
@@ -687,6 +701,8 @@ export function readField(
     !queued(0x3720) &&
     ![10, 20, 1, 16, 7, 11, 27, 4, 47, 9, 6, 42, 29, 30, 21, 43].some((i) => queued(0x3afc + 4 * i));
   const prompt = prompts.get(c);
+  const icon = b(resources + 0x36b5);
+  const since = (time?: number) => (time === undefined ? tick : tick - ((w(0x02114e50) - time) >>> 0));
   const source = daylight.get(c);
   const kind = b(resources + 0x36b4),
     target = h(resources + 0x36b6);
@@ -752,13 +768,14 @@ export function readField(
     ...(view.getInt8(hero + 0x17c) <= 0 &&
       !head &&
       !(kind === 0 && w(resources + 4) & 8) &&
-      b(resources + 0x36b5) < 17 &&
+      icon < 17 &&
       actors.some((a) => a.id === anchor) && {
         prompt: {
           kind,
-          icon: b(resources + 0x36b5),
+          icon,
           target: anchor,
-          start: prompt ? tick - ((w(0x02114e50) - prompt.since) >>> 0) : tick,
+          start: since(prompt?.revealed.get(icon)),
+          loaded: since(prompt?.loaded),
         },
       }),
     ...(pieces?.length && {
