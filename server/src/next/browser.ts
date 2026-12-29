@@ -12,6 +12,7 @@ import type { World } from "./load.ts";
 import { Offers } from "./menu.ts";
 import type { Peer, Sessions } from "./session.ts";
 import type { SavedRoom } from "./store.ts";
+import { Talk } from "./talk.ts";
 
 const blank = { memory: new Uint8Array(), drawing: new Uint32Array(), drawingNumber: 0, movie: null };
 type Press = Extract<ClientMessage, { type: "input" }>;
@@ -32,6 +33,7 @@ export class Browser implements Peer {
   #saving: ReturnType<typeof setTimeout> | undefined;
   #dirty = false;
   #offers: Offers;
+  #talk: Talk;
   #menus = false;
   #pending: string | undefined;
   constructor(
@@ -46,6 +48,7 @@ export class Browser implements Peer {
     this.language = connection.language;
     this.#field = new FieldProjection(world.places);
     this.#encoder = new Encoder(world.art);
+    this.#talk = new Talk(world, this.language);
     this.#offers = new Offers(world, this.language);
   }
   stop() {
@@ -132,15 +135,25 @@ export class Browser implements Peer {
     }
     this.offer(seat);
     const facts = this.#field.project(h, seat.trip, accepted, free);
+    const dialogue = this.#talk.show(
+      h,
+      seat,
+      this.#field.layout(seat.map),
+      room.seats.length,
+      this.#frame + 1,
+    );
     this.#shown = {
       ...blank,
       frame: this.#frame,
       scene: {
-        screen: "field",
+        screen: dialogue ? "dialogue" : "field",
+        ...(dialogue && { dialogue }),
         map: facts.place.map,
         place: seat.map,
         english: this.language === 1,
-        vitals: battle?.panels ?? { members: vitals(h), battle: !!room.fight, active: -1 },
+        vitals: dialogue
+          ? null
+          : (battle?.panels ?? { members: vitals(h), battle: !!room.fight, active: -1 }),
       },
       field: {
         facts,
@@ -213,6 +226,15 @@ export class Browser implements Peer {
         this.#pending = m.id;
         return this.request({ ...m, revision: this.#room.revision });
       }
+      case "advance":
+      case "choose": {
+        if (!this.#room || !this.sessions.owner(this)) return;
+        const old = this.sessions.rooms.receipt(this.hero, m.id);
+        if (old) return this.reply(m.id, old.reason);
+        const action = this.#talk.answer(m.revision, m.type === "choose" ? m.option : "advance");
+        if (!action) return this.reply(m.id, "stale");
+        return this.request({ type: "field", id: m.id, revision: this.#room.revision, action });
+      }
       case "submitTurn":
       case "flee": {
         const room = this.#room;
@@ -226,8 +248,6 @@ export class Browser implements Peer {
       case "createHero":
       case "invalidAction":
       case "pick":
-      case "advance":
-      case "choose":
 
       case "battleMenu":
         return this.reply(m.id, "invalid");

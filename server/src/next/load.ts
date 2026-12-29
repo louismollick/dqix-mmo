@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { readFont } from "@dqix/rom/glyph";
 import { readProgram } from "@dqix/rom/program";
 import { Rom, view } from "@dqix/rom/rom";
 import { ArtIndex } from "@dqix/wire/art";
@@ -12,6 +11,7 @@ import { innEquipment } from "@dqix/world/inn";
 import { readVocations } from "@dqix/world/progression";
 import { required } from "@dqix/world/records";
 import type { RoomRules } from "./store.ts";
+import { messageFont } from "./talk.ts";
 
 export function loadWorld(path: string, story: string) {
   const bytes = readFileSync(path);
@@ -27,9 +27,8 @@ export function loadWorld(path: string, story: string) {
     quests: view(readFileSync(join(story, "orders.bin"))),
     controls: JSON.parse(readFileSync(join(story, "controls.json"), "utf8")),
   });
-  const letters = readFont(rom.file("data/pack_lv5/fi_me.bin"), rom.file("data/pack_lv5/fd_me.bin")).map(
-    (g) => g.code,
-  );
+  const font = messageFont(rom);
+  const letters = font.glyphs.map((g) => g.code);
   const room: RoomRules = {
     field,
     letters,
@@ -41,6 +40,7 @@ export function loadWorld(path: string, story: string) {
   };
   return {
     room,
+    font,
     places,
     battle,
     actions: readField(rom, battle.hero),
