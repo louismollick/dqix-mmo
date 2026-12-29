@@ -2,10 +2,13 @@ import { Q, sub } from "@dqix/rom/contact";
 import { resolve } from "@dqix/rom/walk";
 import { period } from "../clock.ts";
 import type { Hero } from "../hero.ts";
+import type { Calendar, StoryData } from "../story.ts";
+import { crossings } from "./areas.ts";
 import { snap } from "./collision.ts";
 import { battleZone, encounterGroups } from "./encounters.ts";
 import { appear, bias, moveMonster, touching, updateMonster } from "./monsters.ts";
 import { expired } from "./repel.ts";
+import { walkTrigger } from "./scene.ts";
 import { spawn } from "./spawn.ts";
 import { stepEffects } from "./steps.ts";
 import {
@@ -32,6 +35,7 @@ export function fieldStep(
   input: Walk,
   frame: Frame,
   owned: ReadonlySet<number>,
+  scenario?: { story: StoryData; now: Calendar },
 ) {
   if (room.id !== trip.place.id) throw Error("Wrong map");
   if (trip.scene.type !== "field" || trip.pending) return [];
@@ -80,6 +84,15 @@ export function fieldStep(
       }
     }
   const effects = stepEffects(hero, data, trip);
+  const areas = trip.ladder.active ? [] : crossings(trip, room.layout);
+  const scripts: { kind: "story"; result: ReturnType<typeof walkTrigger> }[] = [];
+  if (scenario)
+    for (const e of [...effects, ...areas]) {
+      if (e.kind !== "enter" && e.kind !== "leave" && e.kind !== "trigger") continue;
+      const result = walkTrigger(hero, data, room, trip, scenario.story, scenario.now, e);
+      if (result.trace.length) scripts.push({ kind: "story", result });
+      if (result.scene.type !== "field") return [...effects, ...areas, ...scripts];
+    }
   const obstacles = blockers(hero, trip);
   const events = walk(
     hero,
@@ -140,5 +153,5 @@ export function fieldStep(
       m.fall = hit.drop ? Math.min(Q, m.fall + 81) : 0;
     }
   }
-  return [...effects, ...events];
+  return [...effects, ...areas, ...scripts, ...events];
 }

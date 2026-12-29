@@ -91,7 +91,7 @@ test.skipIf(!save || !process.env.DQIX_ROM || !process.env.DQIX_STORY_TRIAL)(
           h.map = map;
           const read = h.flags.has(flag);
           const initial = h.alchemy.slice();
-          sceneStep(h, data, trip, story, { type: "interact" }, now);
+          sceneStep(h, data, room, trip, story, { type: "interact" }, now);
           if (trip.pending?.kind !== "reading") throw Error("No page");
           expect(trip.pending.page).toBe(
             unlocked
@@ -107,7 +107,7 @@ test.skipIf(!save || !process.env.DQIX_ROM || !process.env.DQIX_STORY_TRIAL)(
           expect(h.flags.has(flag)).toBe(read);
           expect(h.alchemy).toEqual(initial);
           const restored = restore(trip);
-          const { events } = sceneStep(h, data, restored, story, { type: "closeBook" }, now);
+          const { events } = sceneStep(h, data, room, restored, story, { type: "closeBook" }, now);
           expect(restored.pending).toBeNull();
           h.map = oldMap;
           if (original) h.setPosition(original);

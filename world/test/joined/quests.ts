@@ -115,10 +115,11 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
             { yaw: null, examine: true },
             { ms: 33, trueMs: 33, ticks: 2, stamp: trip.tick * 17500 },
             owned,
+            { story, now: { year: 2009, month: 1, day: 1, hour: 0, minute } },
           );
           if (reload) trip = restore(trip);
         }
-        const result = sceneStep(hero, places, trip, story, a, {
+        const result = sceneStep(hero, places, room, trip, story, a, {
           year: 2009,
           month: 1,
           day: 1,

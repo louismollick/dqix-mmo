@@ -7,9 +7,10 @@ import type { Hero } from "../hero.ts";
 import { readItems } from "../items.ts";
 import type { FieldRandom } from "../random.ts";
 import type { SaveState } from "../save.ts";
+import type { triggerArea } from "./areas.ts";
 import { readBooks } from "./books.ts";
 import { collision, ledges, pieces, snap } from "./collision.ts";
-import { type Doors, doorPrompt, isOpen, openDoor } from "./doors.ts";
+import { type Doors, doorPrompt, isOpen } from "./doors.ts";
 import { readEncounters } from "./encounters.ts";
 import { approachLadder, type Companion, companion, walkCompanion } from "./follow.ts";
 import { type GatherClock, gather, gathering, tickSpots } from "./gather.ts";
@@ -108,7 +109,10 @@ export type Trip = SpawnState & {
   node: number;
   repel: Repel | null;
   cooldown: number;
-  occupied: number | null;
+  occupied: number;
+  disabled: Record<number, boolean>;
+  areas: ReturnType<typeof triggerArea>[];
+  currentArea: number;
   pending: Pending | null;
   field: FieldRandom;
   clock: GatherClock;
@@ -158,7 +162,10 @@ export function arrive(
     node: nearest(room.path, leader),
     repel: canHide(data.list, room.id) ? state.repel : null,
     cooldown: state.cooldown,
-    occupied: null,
+    occupied: -1,
+    disabled: {},
+    areas: [],
+    currentArea: -1,
     pending: null,
   };
 }
@@ -247,7 +254,6 @@ export function advanceTime(
 
 // Climbing uses the screen's vertical input, independent of world yaw.
 export type Walk = { yaw: number | null; examine?: boolean; climb?: ClimbDirection };
-type WalkEvent = Pending | { kind: "leave" | "enter"; area: number };
 
 // World yaw is in fixed-point radians. The caller supplies one confirmed 30 Hz
 // update, including an explicit release when the stick goes neutral.
@@ -266,7 +272,7 @@ export function walk(
   const { yaw } = input;
   if (yaw !== null && (!Number.isInteger(yaw) || yaw < 0 || yaw > 25736))
     throw RangeError("Invalid world direction");
-  const events: WalkEvent[] = [];
+  const events: Pending[] = [];
   const leader = trip.leader;
   trip.tick++;
   if (trip.ladder.active) {
@@ -299,13 +305,6 @@ export function walk(
   }
   const talk = talkTarget(trip.people, leader);
   const doors = doorPrompt(room.layout, trip.doors, leader, yaw);
-  const trigger = room.layout.features.findLast((f) => f.data.type === "trigger" && contains(f, leader));
-  const occupied = trigger?.data.type === "trigger" ? trigger.data.id : null;
-  if (occupied !== trip.occupied) {
-    if (trip.occupied !== null) events.push({ kind: "leave", area: trip.occupied });
-    if (occupied !== null) events.push({ kind: "enter", area: occupied });
-    trip.occupied = occupied;
-  }
   if (input.examine && !doors.open) {
     const choice = focus(hero, trip, room.layout, talk, doors.targets, spots);
     if (choice) {
@@ -334,15 +333,6 @@ export function walk(
       events.push(trip.pending);
     }
   }
-  return events;
-}
-
-export function answerDoor(trip: Trip, room: Area, decision: Parameters<typeof openDoor>[3]) {
-  if (room.id !== trip.place.id || trip.pending?.kind !== "door") throw Error("No door requested");
-  const events = trip.pending.targets.flatMap<ReturnType<typeof openDoor>[number]>((i) =>
-    openDoor(room.layout, trip.doors, i, decision),
-  );
-  trip.pending = events.find((e) => e.kind === "travel") ?? null;
   return events;
 }
 

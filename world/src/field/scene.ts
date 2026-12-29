@@ -3,8 +3,10 @@ import { period } from "../clock.ts";
 import type { Hero } from "../hero.ts";
 import { required } from "../records.ts";
 import { type Action, act, type Calendar, type Scene, type StoryData } from "../story.ts";
+import { triggerArea } from "./areas.ts";
+import { isOpen, openDoor } from "./doors.ts";
 import { reduce } from "./map.ts";
-import { type Area, arrive, ground, type Places, phases, type Trip } from "./trip.ts";
+import { type Area, arrive, ground, type Places, phases, searchPlace, type Trip } from "./trip.ts";
 
 export type SceneAction =
   | Exclude<Action, { type: "talk" | "arrive" | "fieldTrigger" }>
@@ -27,7 +29,7 @@ function context(hero: Hero, data: Places, room: number, entry: number, story: S
   };
 }
 
-function applyScene(hero: Hero, trip: Trip, result: ReturnType<typeof act>) {
+function applyScene(hero: Hero, room: Area, trip: Trip, result: ReturnType<typeof act>) {
   trip.scene = result.scene;
   trip.place.time = hero.dayTimer;
   if (result.scene.type === "battle") trip.steps.protectedMap = null;
@@ -36,6 +38,28 @@ function applyScene(hero: Hero, trip: Trip, result: ReturnType<typeof act>) {
       const group = e.type === "visible" ? (e.group ?? 0) : 0;
       trip.visibility[group] ??= {};
       trip.visibility[group][e.id] = e.on;
+    }
+    if (e.type === "triggerArea") trip.areas.push(triggerArea(e));
+    if (e.type === "lockFeature") trip.disabled[e.id] = e.locked;
+    if (e.type === "door") {
+      const doors = trip.doors;
+      for (const [i, f] of room.layout.features.entries()) {
+        const d = f.data;
+        if (
+          d.type !== "door" ||
+          d.group !== e.id ||
+          d.entry !== e.side ||
+          f.facing !== e.angle ||
+          isOpen(doors, d)
+        )
+          continue;
+        if (e.operation === "open" || e.operation === "force")
+          doors.opened.push({ group: d.group, entry: d.entry });
+        else {
+          doors.locks ??= {};
+          doors.locks[i] = e.operation === "lock";
+        }
+      }
     }
     if (e.type === "time" && e.running !== undefined) trip.clockRunning = e.running;
   }
@@ -70,8 +94,30 @@ export function enterScene(
     now,
   );
   const trip = arrive(hero, data, room, state, landing);
-  applyScene(hero, trip, result);
+  applyScene(hero, room, trip, result);
   return { ...result, trip };
+}
+
+export function walkTrigger(
+  hero: Hero,
+  data: Places,
+  room: Area,
+  trip: Trip,
+  story: StoryData,
+  now: Calendar,
+  event: { kind: "enter" | "leave"; area: number } | { kind: "trigger" },
+) {
+  const script = context(hero, data, room.id, trip.place.entry, story);
+  if (event.kind !== "trigger") script.field.entrance = event.area;
+  const result = act(
+    hero,
+    script,
+    trip.scene,
+    { type: "fieldTrigger", kind: event.kind === "enter" ? 2 : event.kind === "leave" ? 5 : 25 },
+    now,
+  );
+  applyScene(hero, room, trip, result);
+  return result;
 }
 
 // The saved prompt owns the target and the counter's dialogue key. No target id
@@ -79,14 +125,62 @@ export function enterScene(
 export function sceneStep(
   hero: Hero,
   data: Places,
+  room: Area,
   trip: Trip,
   story: StoryData,
   input: SceneAction,
   now: Calendar,
 ) {
+  if (room.id !== trip.place.id) throw Error("Wrong room");
   const { scene, pending, leader } = trip;
   const script = context(hero, data, trip.place.id, trip.place.entry, story);
   const { field } = script;
+  if (scene.type === "field" && input.type === "interact" && pending?.kind === "door") {
+    const effects: ReturnType<typeof act>["effects"] = [],
+      trace: ReturnType<typeof act>["trace"] = [],
+      events: ReturnType<typeof openDoor>[number][] = [];
+    trip.pending = null;
+    for (const i of pending.targets) {
+      const f = required(room.layout.features[i]),
+        d = f.data;
+      if (d.type !== "door") throw Error("Missing door");
+      field.door = { id: d.group, side: d.entry, angle: f.facing };
+      const result = act(hero, script, scene, { type: "fieldTrigger", kind: 17 }, now);
+      effects.push(...result.effects);
+      trace.push(...result.trace);
+      applyScene(hero, room, trip, result);
+      const locked = !!trip.doors.locks?.[i];
+      // A lock set on this attempt is consumed even if the script opens a message.
+      if (locked && trip.doors.locks) trip.doors.locks[i] = false;
+      const opened = openDoor(room.layout, trip.doors, i, locked ? "locked" : "open");
+      for (const e of opened) {
+        if (e.kind === "travel") {
+          if (result.scene.type === "travel") continue;
+          trip.pending = e;
+        }
+        events.push(e);
+      }
+      if (result.scene.type !== "field") break;
+    }
+    return { scene: trip.scene, effects, trace, events };
+  }
+  if (
+    scene.type === "field" &&
+    input.type === "interact" &&
+    (pending?.kind === "gather" || pending?.kind === "container" || pending?.kind === "cupboard")
+  ) {
+    const c = pending.kind === "container" ? trip.loot[pending.index] : undefined;
+    if (c?.kind === "pot" || c?.kind === "barrel") {
+      field.selection = c.id;
+      const result = act(hero, script, scene, { type: "fieldTrigger", kind: 23 }, now);
+      if (result.trace.some(([k]) => k === "match")) {
+        trip.pending = null;
+        applyScene(hero, room, trip, result);
+        return { ...result, events: [] };
+      }
+    }
+    return { scene, effects: [], trace: [], events: searchPlace(hero, data, trip) };
+  }
   if (scene.type === "field" && input.type === "interact" && pending?.kind === "book") {
     const { id, facing } = pending;
     leader.yaw = leader.target = reduce(facing);
@@ -101,7 +195,7 @@ export function sceneStep(
     field.selection = pending.id;
     trip.pending = null;
     const result = act(hero, script, scene, { type: "fieldTrigger", kind: 24 }, now);
-    applyScene(hero, trip, result);
+    applyScene(hero, room, trip, result);
     return { ...result, events };
   }
   let action: Action;
@@ -123,7 +217,7 @@ export function sceneStep(
     if (hero.position) leader.yaw = leader.target = hero.position.facing;
     trip.pending = null;
   }
-  applyScene(hero, trip, result);
+  applyScene(hero, room, trip, result);
   return { ...result, events: [] };
 }
 

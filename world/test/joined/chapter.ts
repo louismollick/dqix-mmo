@@ -94,6 +94,7 @@ export function playChapter(
       { yaw, examine },
       { ms: 33, trueMs: 33, ticks: 2, stamp: trip.tick * 17500 },
       owned,
+      { story, now },
     );
     h.setPosition({ ...trip.leader, facing: trip.leader.yaw });
   }
@@ -178,12 +179,12 @@ export function playChapter(
     if (trip.pending?.kind !== "talk") throw Error("Missed speaker");
     npc.push(trip.pending.npc);
     trip = restore(trip);
-    const talk = sceneStep(h, places, trip, story, { type: "interact" }, now);
+    const talk = sceneStep(h, places, room, trip, story, { type: "interact" }, now);
     if (talk.scene.type !== "event") throw Error("No introduction");
     play(talk.scene);
     checkpoint(i ? 10632 : 1787);
     trip = restore(trip);
-    const battle = sceneStep(h, places, trip, story, { type: "finish", event: talk.scene.id }, now);
+    const battle = sceneStep(h, places, room, trip, story, { type: "finish", event: talk.scene.id }, now);
     if (battle.scene.type !== "battle") throw Error("No battle");
     const input = required(run.fights[i]);
     const fieldDraws: number[] = [],
@@ -284,7 +285,15 @@ export function playChapter(
     h = required(result.participants[0]).hero;
     elapsed(i ? 14196 : 7395);
     trip = restore(trip);
-    const victory = sceneStep(h, places, trip, story, { type: "battleResult", result: result.result }, now);
+    const victory = sceneStep(
+      h,
+      places,
+      room,
+      trip,
+      story,
+      { type: "battleResult", result: result.result },
+      now,
+    );
     records.push(Buffer.from(h.storyRecords).toString("hex"));
     const trace = [...talk.trace, ...battle.trace, ...victory.trace];
     traces.push(trace);

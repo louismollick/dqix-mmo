@@ -3,7 +3,7 @@ import type { Pose } from "@dqix/rom/walk";
 import { type Arrival, contains, rotate, type Zone } from "./map.ts";
 
 export type Door = { group: number; entry: number };
-export type Doors = { opened: Door[]; pushes: number };
+export type Doors = { opened: Door[]; pushes: number; locks?: Record<number, boolean> };
 export function isOpen(doors: Doors, door: Door) {
   return doors.opened.some((d) => d.group === door.group && d.entry === door.entry);
 }
@@ -21,7 +21,13 @@ export function doorPrompt(zone: Zone, doors: Doors, leader: Pose, input: number
   const facing = direction(input ?? leader.yaw);
   for (let i = zone.features.length - 1; i >= 0 && targets.length < 2; i--) {
     const f = zone.features[i];
-    if (f?.data.type !== "door" || f.data.flags & 5 || isOpen(doors, f.data) || !contains(f, leader))
+    if (
+      f?.data.type !== "door" ||
+      f.data.flags & 1 ||
+      (doors.locks?.[i] ?? !!(f.data.flags & 4)) ||
+      isOpen(doors, f.data) ||
+      !contains(f, leader)
+    )
       continue;
     const axis = direction(f.facing),
       alignment = dot(axis, facing);
@@ -45,7 +51,7 @@ export function doorPrompt(zone: Zone, doors: Doors, leader: Pose, input: number
 export function openDoor(zone: Zone, doors: Doors, index: number, decision: "locked" | "open" | Arrival) {
   const door = zone.features[index]?.data;
   if (door?.type !== "door") throw RangeError("Not a door");
-  if (door.flags & 5 || isOpen(doors, door)) return [];
+  if (door.flags & 1 || (doors.locks?.[index] ?? !!(door.flags & 4)) || isOpen(doors, door)) return [];
   const { group, entry, sound } = door;
   if (decision === "locked") {
     doors.pushes = 0;
