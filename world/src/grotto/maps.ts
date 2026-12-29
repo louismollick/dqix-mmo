@@ -86,11 +86,14 @@ export function replace(
   if (count(hero) !== 99 || full.pending.length !== 28) throw Error("No replacement pending");
   return [discard(hero, index), append(hero, full.pending)] as const;
 }
-export function share(from: Hero, index: number, to: Hero) {
-  if (from === to || readMap(from, index).state !== "cleared") throw Error("Cannot share this map");
+export function sharedMap(from: Hero, index: number) {
   const copy = record(from, index).slice();
   copy[0] = (required(copy[0]) & 0xd8) | 1;
-  return append(to, copy);
+  return copy;
+}
+export function share(from: Hero, index: number, to: Hero) {
+  if (from === to || readMap(from, index).state !== "cleared") throw Error("Cannot share this map");
+  return append(to, sharedMap(from, index));
 }
 export function bury(hero: Hero) {
   const index = following(hero);

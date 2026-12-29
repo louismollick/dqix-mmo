@@ -336,6 +336,30 @@ export class Hero {
     const at = 0x300c + (id >> 1);
     this.view.setUint8(at, packed(this.view.getUint8(at), (id & 1) * 4, 3, stage));
   }
+  get playerId() {
+    return this.slot.subarray(0x2d00, 0x2d06);
+  }
+  get guestbook() {
+    return this.slot.subarray(0x3f48, 0x5a78);
+  }
+  get occupants() {
+    return this.view.getUint32(0x5a78, true);
+  }
+  set occupants(n: number) {
+    this.view.setUint32(0x5a78, n, true);
+  }
+  get guestTotal() {
+    return this.view.getUint32(0x5a7c, true);
+  }
+  set guestTotal(n: number) {
+    this.view.setUint32(0x5a7c, n, true);
+  }
+  get canvassed() {
+    return (this.view.getUint32(0x3ea8, true) >>> 9) & 16383;
+  }
+  set canvassed(n: number) {
+    this.view.setUint32(0x3ea8, packed(this.view.getUint32(0x3ea8, true), 9, 16383, n), true);
+  }
   get profile() {
     return this.slot.subarray(0x6964, 0x69e0);
   }
