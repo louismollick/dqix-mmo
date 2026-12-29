@@ -210,7 +210,7 @@ export function playChapter(
       const commands = i
         ? prompt.members.map((member) => ({ member, kind: "attack" as const, target: 192 }))
         : required(run.commands[turn]);
-      for (const command of commands) fight = copy(choose(fight, 0, command));
+      for (const command of commands) fight = copy(choose(lib, fight, 0, command));
       fight = copy(resolve(lib, fight, p.attach));
       turns.push(p.draws.slice());
       const events = [];

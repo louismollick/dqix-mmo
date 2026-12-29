@@ -4,7 +4,7 @@ import { addStack, itemCount, removeStack, restrictions, storage } from "../item
 import { refreshStats } from "../stats.ts";
 import { arena, B, member, type Observe, panelItems } from "./arena.ts";
 import { type BattleAction, readTurn } from "./events.ts";
-import { enemyTargets } from "./options.ts";
+import { enemyTargets, options, resolveTarget } from "./options.ts";
 import { type Round, restore, snapshot } from "./record.ts";
 import type { Party, Rules } from "./tables.ts";
 import type { BattleResult, Choice, Encounter } from "./types.ts";
@@ -200,7 +200,14 @@ export function changeWeapon(
   return { ...b, party, weapons, round: { ...b.round, actors } };
 }
 
-export function choose(b: Battle, owner: number, c: Choice): Battle {
+type Order = { member: number; target?: number } & (
+  | { kind: "attack" | "defend" | "flee" }
+  | { kind: "item"; slot: number; id?: number }
+  | { kind: "coup"; id?: number }
+  | { kind: "spell" | "ability"; id: number }
+);
+
+export function choose(rules: Rules, b: Battle, owner: number, c: Order): Battle {
   const prompt = wait(b);
   const m = b.party.members.find((m) => m.id === c.member);
   if (!m || prompt.kind !== "choose" || !prompt.members.includes(m.id) || owner !== m.seat)
@@ -210,36 +217,30 @@ export function choose(b: Battle, owner: number, c: Choice): Battle {
     // A console casts one vote for its Hero and all its companions.
     const group = b.party.members.filter((actor) => actor.seat === owner);
     const other = b.choices.filter((choice) => !group.some((actor) => actor.id === choice.member));
-    return { ...b, choices: [...other, ...group.map(({ id }) => ({ ...c, member: id }))] };
+    return { ...b, choices: [...other, ...group.map(({ id }) => ({ kind: "flee" as const, member: id }))] };
   }
-  if (c.kind !== "defend") {
-    const enemy = enemyTargets(b).includes(c.target);
-    if (!Number.isInteger(c.target) || (!enemy && !b.party.members.some((m) => m.id === c.target)))
-      throw Error("Invalid target");
-    switch (c.kind) {
-      case "attack":
-        if (!enemy) throw Error("Invalid attack");
-        break;
-      case "item":
-        if (!Number.isInteger(c.slot) || (panelItems(m, b.party.itemOrder)[c.slot] ?? -1) <= 0)
-          throw Error("Missing item");
-        break;
-      case "coup": {
-        const actor = required(b.round.actors[b.party.members.indexOf(m)]);
-        if (!(actor.actionFlags & (1 << 27)) || c.id !== m.coup) throw Error("Unavailable coup");
-        break;
-      }
-      case "spell":
-        if (!m.magic.includes(c.id)) throw Error("Unknown spell");
-        break;
-      case "ability":
-        if (!m.abilities.some((a) => a.id === c.id && a.usable)) throw Error("Unavailable ability");
-        break;
-      default:
-        throw Error("Unknown command");
-    }
-  }
-  return { ...b, choices: [...b.choices, c] };
+  const page = options(rules, b, c.member);
+  const { member, kind } = c;
+  let order: Choice;
+  if (kind === "defend") {
+    if (c.target !== undefined) throw Error("Invalid target");
+    order = { kind, member };
+  } else if (kind === "attack") {
+    if (c.target !== undefined && b.party.members.some((a) => a.id === c.target))
+      throw Error("Invalid attack");
+    order = { kind, member, target: resolveTarget(b, member, page.attack, c.target) };
+  } else if (kind === "item") {
+    const move = page.items.find((a) => a.slot === c.slot);
+    if (!move || (c.id !== undefined && move.id !== c.id)) throw Error("Missing item");
+    order = { kind, member, slot: c.slot, target: resolveTarget(b, member, move, c.target) };
+  } else if (kind === "coup") {
+    if (c.id !== undefined && c.id !== m.coup) throw Error("Unavailable coup");
+    order = { kind, member, id: m.coup, target: resolveTarget(b, member, page.coup, c.target) };
+  } else if (kind === "spell" || kind === "ability") {
+    const move = (kind === "spell" ? page.spells : page.abilities).find((a) => a.id === c.id);
+    order = { kind, member, id: c.id, target: resolveTarget(b, member, move, c.target) };
+  } else throw Error("Unknown command");
+  return { ...b, choices: [...b.choices, order] };
 }
 
 // Called after the room has agreed on the missing commands. Suspended

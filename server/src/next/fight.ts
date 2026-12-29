@@ -1,5 +1,6 @@
 import type { BattlePrompt } from "@dqix/wire/battle";
 import type { PartyVitals } from "@dqix/wire/vitals";
+import { jointMoves, options } from "@dqix/world/battle/options";
 import { fightView } from "@dqix/world/fights";
 import { Hero } from "@dqix/world/hero";
 import { required } from "@dqix/world/records";
@@ -31,7 +32,8 @@ export function orders(world: World, room: Room, viewer: Seat, language: number,
     };
   });
   const panels: PartyVitals = { members, battle: true, active: -1 };
-  if (view.phase !== "command" || !view.waiting) return { panels, prompt: null };
+  const vote = view.phase === "joint";
+  if ((!vote && view.phase !== "command") || !view.waiting) return { panels, prompt: null };
   const enemies = view.enemies.map((id, slot) => {
     const actor = required(round.actors[party.members.length + id - 192]);
     return {
@@ -48,7 +50,10 @@ export function orders(world: World, room: Room, viewer: Seat, language: number,
     language,
     partyRow: 0,
     commands: ["fight", "flee"],
-    coOp: [],
+    coOp:
+      vote || (view.members.length === 4 && round.actors.slice(0, 4).every((a) => a.actionFlags & (1 << 27)))
+        ? jointMoves(world.battle, fight.battle)
+        : [],
     order: view.members,
     enemies,
     members: members.map(({ id, name, level, mp }, i) => {
@@ -64,15 +69,12 @@ export function orders(world: World, room: Room, viewer: Seat, language: number,
           ? "manual"
           : actor.seat !== room.seats.indexOf(viewer)
             ? "remote"
-            : members[i]?.hp
+            : members[i]?.hp && !(required(round.actors[i]).status & 0x80019)
               ? "ai"
               : "incapacitated",
-        attack: manual ? { id: 0, scope: "enemy", targets: view.enemies } : undefined,
-        defend: manual ? { id: 0, scope: "self" } : undefined,
-        coup: undefined,
-        spells: [],
-        abilities: [],
-        items: [],
+        ...(manual
+          ? options(world.battle, fight.battle, id)
+          : { attack: undefined, defend: undefined, coup: undefined, spells: [], abilities: [], items: [] }),
         spell: 0,
         ability: 0,
       };

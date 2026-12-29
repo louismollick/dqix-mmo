@@ -127,3 +127,19 @@ export function jointMoves(rules: Rules, b: Battle): BattleMove[] {
   const { move } = panel(rules, b, required(b.party.members[0]).id);
   return ids.map((id) => (id ? move(id) : { id, scope: "none" }));
 }
+
+// The UI omits a target when the panel picks it automatically. Store the
+// resolved actor in the round so reloading it never needs a cursor position.
+export function resolveTarget(b: Battle, member: number, move: BattleMove | undefined, target?: number) {
+  if (!move || move.disabled) throw Error("Unavailable command");
+  if (move.targets) {
+    if (target === undefined || !move.targets.includes(target)) throw Error("Invalid target");
+    return target;
+  }
+  const automatic =
+    move.scope === "enemy" || move.scope === "group" || move.scope === "allEnemies"
+      ? required(enemyTargets(b)[0])
+      : member;
+  if (target !== undefined && target !== automatic) throw Error("Invalid target");
+  return automatic;
+}

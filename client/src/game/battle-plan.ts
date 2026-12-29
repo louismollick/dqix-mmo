@@ -20,14 +20,21 @@ export class BattlePlan {
   constructor(readonly prompt: BattlePrompt) {
     // The game remembers the opener row when returning from a native submenu.
     if (prompt.commands[prompt.partyRow]) this.root = prompt.partyRow;
+    if (this.joint) this.page = "joint";
   }
   get member() {
+    if (this.vote) return this.prompt.members.find((m) => m.control !== "remote" && m.control !== "absent");
     const id = this.prompt.order[Math.min(this.chosen.length, this.prompt.order.length - 1)];
     return this.prompt.members.find((m) => m.id === id);
   }
+  // A Visit votes after the four players have submitted their own coups.
+  private get vote() {
+    return !this.prompt.order.length && !!this.prompt.coOp.length;
+  }
   get joint() {
     return (
-      this.chosen.length === 4 && !!this.prompt.coOp.length && this.chosen.every((c) => c.kind === "coup")
+      this.vote ||
+      (this.chosen.length === 4 && !!this.prompt.coOp.length && this.chosen.every((c) => c.kind === "coup"))
     );
   }
   get kind() {
@@ -159,6 +166,7 @@ export class BattlePlan {
   private back() {
     if (this.page === "target") this.page = this.joint ? "joint" : this.kind === "attack" ? "member" : "list";
     else if (this.page === "list") this.page = "member";
+    else if (this.page === "joint" && this.vote) return;
     else if (this.page === "joint" || this.page === "member") {
       this.page = this.chosen.pop() ? "member" : "party";
       this.command = 0;

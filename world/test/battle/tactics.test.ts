@@ -20,6 +20,7 @@ import { type Encounter, required } from "../../src/battle/types.ts";
 import { Hero } from "../../src/hero.ts";
 import { storage } from "../../src/items.ts";
 import { deep } from "../restore.ts";
+import { coupOrder, recorded } from "./panel.ts";
 import { probe } from "./probe.ts";
 
 type Fight = {
@@ -83,10 +84,9 @@ else {
       if (!turns.length && input.joint) {
         const first = required(commands[0]);
         if (first.kind !== "coup") throw Error("Missing joint command");
-        for (const member of b.party.members)
-          b = pause(choose(b, 0, { member: member.id, kind: "coup", id: member.coup, target: first.target }));
+        for (const member of b.party.members) b = pause(choose(lib, b, 0, coupOrder(lib, b, member.id)));
         b = pause(joint(b, 0, input.joint, first.target));
-      } else for (const cmd of commands) b = pause(choose(b, 0, cmd));
+      } else for (const cmd of commands) b = pause(recorded(lib, b, 0, cmd));
       b = resolve(lib, b, p.attach);
       const stats: Turn["stats"] = b.round.actors.flatMap((actor, i): Turn["stats"] => {
         const member = b.party.members[i];

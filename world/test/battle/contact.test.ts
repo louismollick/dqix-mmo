@@ -124,7 +124,7 @@ else {
           );
         }
       }
-      fight = choose(fight, 0, { member: 0, kind: "attack", target: 192 });
+      fight = choose(lib, fight, 0, { member: 0, kind: "attack", target: 192 });
       fight = resolve(lib, fight, p.attach);
       expect(p.draws).toEqual(expected.turn);
       while (wait(fight).kind === "action") fight = advance(fight);
@@ -185,7 +185,7 @@ else {
       const prompt = wait(battle);
       if (prompt.kind !== "choose") throw Error("No player turn");
       for (const member of prompt.members)
-        battle = choose(battle, 0, { member, kind: "attack", target: 192 });
+        battle = choose(lib, battle, 0, { member, kind: "attack", target: 192 });
       battle = resolve(lib, battle, p.attach);
       expect(p.draws).toEqual(turn.draws);
       while (wait(battle).kind === "action") battle = advance(battle);

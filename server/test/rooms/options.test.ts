@@ -1,10 +1,12 @@
 import { expect, setSystemTime, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { start, wait } from "@dqix/world/battle/battle";
+import type { BattleMove, Command } from "@dqix/wire/battle";
+import { choose, start, wait } from "@dqix/world/battle/battle";
 import { jointMoves, options } from "@dqix/world/battle/options";
 import { required } from "@dqix/world/records";
 import { importCard } from "@dqix/world/save";
+import { BattlePlan } from "../../../client/src/game/battle-plan.ts";
 import { Accounts, openDatabase } from "../../src/accounts.ts";
 import { battlePrompt } from "../../src/battle.ts";
 import { BUTTONS, type Console, loadProgram } from "../../src/console.ts";
@@ -63,6 +65,24 @@ function compare(world: ReturnType<typeof loadWorld>, c: Console, saves: Buffer[
   for (const m of p.members) {
     if (m.control !== "manual") continue;
     const actual = options(world.battle, b, m.id);
+    const member = m.id;
+    function check(move: BattleMove | undefined, command: Command) {
+      if (!move) throw Error("Missing command");
+      const use = (target?: number) =>
+        choose(world.battle, b, seat, target === undefined ? command : { ...command, target });
+      if (move.disabled) expect(() => use(move.targets?.[0])).toThrow();
+      else if (move.targets) {
+        expect(() => use()).toThrow();
+        for (const target of move.targets) expect(use(target).choices).toHaveLength(1);
+      } else expect(use().choices).toHaveLength(1);
+      expect(() => use(255)).toThrow();
+    }
+    check(m.attack, { kind: "attack", member });
+    check(m.defend, { kind: "defend", member });
+    check(m.coup, { kind: "coup", member });
+    for (const a of m.spells) check(a, { kind: "spell", member, id: a.id });
+    for (const a of m.abilities) check(a, { kind: "ability", member, id: a.id });
+    for (const a of m.items) check(a, { kind: "item", member, id: a.id, slot: a.slot });
     for (const key of ["attack", "defend", "spells", "abilities", "items", "coup"] as const) {
       expect(Bun.deepEquals(actual[key], m[key]), key).toBeTrue();
       rows += [m[key]].flat().length;
@@ -110,6 +130,13 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL || !DQIX_BASE_SAVE || !DQIX_QUESTS)(
       if (seed === 1) {
         expect(p.coOp.length).toBeGreaterThan(1);
         expect(Bun.deepEquals(p.coOp, jointMoves(world.battle, b)), "joint").toBeTrue();
+        const plan = new BattlePlan({ ...p, order: [], revision: "ballot" });
+        expect(plan.page).toBe("joint");
+        plan.press(2);
+        expect(plan.page).toBe("joint");
+        plan.press(64);
+        const vote = plan.press(1);
+        expect(vote).toMatchObject({ type: "submitTurn", commands: [], coOp: { id: 0 } });
         for (const key of ["spells", "abilities", "items"] as const)
           expect(p.members.some((m) => m[key].length)).toBeTrue();
       }

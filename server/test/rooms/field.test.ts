@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { FightRequest, RoomMessage } from "@dqix/wire/room";
 import { panelItems } from "@dqix/world/battle/arena";
 import { advance, joint, resolve, wait } from "@dqix/world/battle/battle";
+import { options as battleOptions, jointMoves } from "@dqix/world/battle/options";
 import { settle } from "@dqix/world/battle/rewards";
 import { encounterGroups } from "@dqix/world/field/encounters";
 import type { Container } from "@dqix/world/field/loot";
@@ -632,7 +633,9 @@ else {
         id: "charge",
         revision,
         prompt: fight.prompt,
-        commands: [{ member, kind: "coup", target: 192 }],
+        commands: [
+          { member, kind: "coup", target: battleOptions(lib, fight.battle, member).coup?.targets?.[0] },
+        ],
       });
       expect(t.rooms.receipt(p.id, "charge")?.reason).toBeUndefined();
     }
@@ -714,9 +717,21 @@ else {
       expect(options).toHaveLength(5);
       expect(options.at(-1)).toBe(0);
       const before = required(host.open().fight).battle;
-      const direct = resolve(lib, winner === null ? before : joint(before, 0, required(options[winner]), 0));
+      const target = (id: number) => jointMoves(lib, before).find((m) => m.id === id)?.targets?.[0];
+      const winning = winner === null ? null : required(options[winner]);
+      const direct = resolve(
+        lib,
+        winning === null ? before : joint(before, 0, winning, target(winning) ?? 0),
+      );
       const vote = (p: Player, id: number, key = "vote") =>
-        p.send({ type: "submitTurn", id: key, revision, prompt: ballot.prompt, commands: [], coOp: { id } });
+        p.send({
+          type: "submitTurn",
+          id: key,
+          revision,
+          prompt: ballot.prompt,
+          commands: [],
+          coOp: { id, ...(target(id) !== undefined && { target: required(target(id)) }) },
+        });
       vote(host, 4095, "bad");
       expect(t.rooms.receipt(host.id, "bad")?.reason).toBe("choice");
       for (const [i, p] of players.entries()) {
