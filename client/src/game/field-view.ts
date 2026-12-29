@@ -20,6 +20,15 @@ import { fieldVisibility } from "./field-visibility.ts";
 import { weatherLayers, weatherTiles } from "./field-weather.ts";
 import { Minimap } from "./minimap.ts";
 
+// Joint clips bind tracks in order. All actors with the same joint count
+// can use the same immutable binding table.
+const jointTracks: Uint16Array[] = [];
+function tracks(bytes: Uint8Array) {
+  const length = bytes[6] ?? 0;
+  jointTracks[length] ??= Uint16Array.from({ length }, (_, i) => 256 + i);
+  return jointTracks[length];
+}
+
 // DrawNPCSprite tilts a sleeping figure about its centre, then rolls
 // through the angle left over after choosing the nearest eighth turn.
 function sleepingView(inverse: number[], yaw: number) {
@@ -258,6 +267,10 @@ export class FieldView {
   readonly #looks;
   readonly #sprites = new Map<string, ReturnType<typeof fieldSprite>>();
   readonly #rigs = new Map<string, Rig>();
+  readonly #tinted = new WeakMap<
+    Uint8Array,
+    { alpha: number | undefined; colour: number | undefined; data: Uint8Array }
+  >();
   readonly #firstDraw = new WeakMap<Uint8Array, { tick: number; index: number }>();
   #camera: { tick: number; config: number[]; prompt: number[] } | undefined;
   #messages?: ReturnType<typeof messageBank>;
@@ -472,7 +485,7 @@ export class FieldView {
         time,
         weight,
         texture: 0,
-        tracks: Uint16Array.from({ length: bytes[6] ?? 0 }, (_, i) => 256 + i),
+        tracks: tracks(bytes),
       });
       words.push(MODEL | 256, ++id);
       const record: ModelDraw["record"] = {
@@ -497,10 +510,19 @@ export class FieldView {
       if (clips) animateFieldClips(record, resources, clips, place.elapsed, motion ? time : undefined);
       models.set(at, { resources, record });
     }
-    function fade(data: Uint8Array | undefined, alpha: number | undefined) {
-      if (!data || alpha === undefined) return data;
+    // The model reader caches by resource identity. Keep just the last
+    // material variant per source so steady lighting and shadows can reuse it.
+    const tinted = this.#tinted;
+    function fade(data: Uint8Array | undefined, alpha: number | undefined, colour?: number) {
+      if (!data || (alpha === undefined && colour === undefined)) return data;
+      const last = tinted.get(data);
+      if (last && last.alpha === alpha && last.colour === colour) return last.data;
       const copy = Uint8Array.from(data);
-      materials(copy, (d, m) => d.setUint8(m + 14, (d.getUint8(m + 14) & 224) | alpha));
+      materials(copy, (d, m) => {
+        if (alpha !== undefined) d.setUint8(m + 14, (d.getUint8(m + 14) & 224) | alpha);
+        if (colour !== undefined) d.setUint16(m + 4, (d.getUint16(m + 4, true) & 0x8000) | colour, true);
+      });
+      tinted.set(data, { alpha, colour, data: copy });
       return copy;
     }
     function shade(a: Point, size: number, opacity = 31, alpha?: number) {
@@ -689,15 +711,8 @@ export class FieldView {
               weight: blendWeight(tick - prior.end),
             }
           : undefined;
-      // Object3D::SetDiffuseColor updates each material on an NPC.
-      // Keep the shared model intact for other actors and later ticks.
-      let data = model.body;
-      if (a.body.kind === "npc") {
-        data = data.slice();
-        materials(data, (d, m) => d.setUint16(m + 4, (d.getUint16(m + 4, true) & 0x8000) | diffuse, true));
-      }
       draw(
-        fade(data, a.opacity),
+        fade(model.body, a.opacity, a.body.kind === "npc" ? diffuse : undefined),
         0,
         0,
         motion,
