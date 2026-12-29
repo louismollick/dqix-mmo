@@ -132,8 +132,12 @@ export class Panel {
     // Later punctuation variants include padding. Use them only for their explicit codes.
     font.glyphs.forEach((g, i) => {
       if (g.text && !this.#glyphs.has(g.text)) this.#glyphs.set(g.text, i);
-      this.#glyphs.set(g.code, i);
     });
+    // Exact codes override the Unicode aliases. The first matching code wins.
+    for (let i = font.glyphs.length - 1; i >= 0; i--) {
+      const glyph = font.glyphs[i];
+      if (glyph) this.#glyphs.set(glyph.code, i);
+    }
     this.#kern = kerning(rom.file(this.face ? "data/pack_lv5/fi_me.bin" : "data/pack_lv5/fi_s7.bin"));
     const sheet = unfold(rom.file("data/ani/obj_tm.gp2"))[4]?.()[0];
     if (!sheet) throw Error("Missing menu arrow");

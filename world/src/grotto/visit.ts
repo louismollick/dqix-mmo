@@ -3,12 +3,13 @@ import { type Blocker, type Pose, step, type Terrain } from "@dqix/rom/walk";
 import { mapKey } from "@dqix/wire/collection";
 import type { Battle } from "../battle/battle.ts";
 import type { Boss } from "../battle/grotto.ts";
-import type { QuestScript } from "../battle/quests.ts";
+import type { QuestGrotto, QuestScript } from "../battle/quests.ts";
 import { eligibleForDrops, recordGrotto, type Spending, settle } from "../battle/rewards.ts";
 import type { Rules } from "../battle/tables.ts";
 import { required } from "../battle/types.ts";
+import { placeLeader } from "../field/collision.ts";
 import { receive } from "../field/loot.ts";
-import type { Place } from "../field/map.ts";
+import { type Exit, type Place, zoneBox } from "../field/map.ts";
 import { Bits, type Hero } from "../hero.ts";
 import type { Items } from "../items.ts";
 import type { Generation } from "./generate.ts";
@@ -26,6 +27,13 @@ function active(lib: Generation, hero: Hero, visit: Visit) {
   if (!Number.isInteger(visit.number) || visit.number < 1 || visit.number > last)
     throw Error("Invalid floor");
   return { map, regular, last };
+}
+export function questGrotto(lib: Generation, hero: Hero, visit: Visit): QuestGrotto {
+  const { map } = active(lib, hero, visit);
+  const floor = visit.number;
+  return map.kind === "legacy"
+    ? { kind: "legacy", floor }
+    : { kind: "regular", floor, ...lib.questDetails(map.seed, map.quality) };
 }
 function explored(hero: Hero, n: number) {
   return new Bits(hero.grottoResume.subarray(32 * (n - 1), 32 * n));
@@ -147,7 +155,8 @@ export function enter(
   return arrive(lib, hero, visit, time, true);
 }
 // Unlike reconnecting to a running trip, a cold card only retains the
-// current play clock. Loading the zone rolls unopened boxes again.
+// current play clock. Loading rerolls unopened boxes and grounds the
+// saved position before the field takes its first step.
 export function resume(lib: Generation, hero: Hero) {
   const index = following(hero);
   if (!hero.quick || index < 0 || hero.map < 40001 || hero.map > 41505) return null;
@@ -161,6 +170,11 @@ export function resume(lib: Generation, hero: Hero) {
   const visit = { key: mapKey(map), number, seconds: hero.playTime };
   const area = room(lib, hero, visit, hero.dayTimer);
   if (area.place.id !== hero.map) throw Error("Wrong saved zone");
+  const point = required(hero.position ?? undefined);
+  const geom =
+    area.kind === "floor" ? lib.ground(area.floor.asset, area.floor.pieces) : lib.ground(area.asset);
+  const placed = placeLeader(geom, point, point.facing);
+  if (placed) hero.setPosition({ ...placed, facing: point.facing });
   return { visit, area };
 }
 export function leave(lib: Generation, hero: Hero, visit: Visit) {
@@ -169,6 +183,25 @@ export function leave(lib: Generation, hero: Hero, visit: Visit) {
   hero.grottoResume.fill(0, 0, 512);
   return { kind: "left" as const, visit: null, map: id, point: { ...point, z: point.z + 8192 } };
 }
+// Boss rooms have one exit, attached at load time (0201a600).
+export function bossStairs(visit: Visit): Exit {
+  if (visit.number <= 1) throw Error("No preceding floor");
+  return {
+    ...zoneBox({ x: 0, y: 4096, z: 0x11000 }, { x: 16384, y: 16384, z: 16384 }, 0),
+    kind: 0,
+    option: 0,
+    // The generated floor supplies the landing when the trip changes rooms.
+    destination: {
+      map: 40000 + visit.number - 1,
+      entry: -1,
+      option: 0,
+      point: { x: 0, y: 0, z: 0 },
+      yaw: 0,
+      companions: [],
+    },
+  };
+}
+
 // The field supplies the exit touched by the authoritative walker.
 export function stairs(
   lib: Generation,
@@ -317,7 +350,10 @@ export function finishBoss(
     !battle.round.defeated.some((d) => d.monster === area.monster)
   )
     throw Error("Wrong grotto victory");
-  const result = settle(rules, battle, heroes, run, spending, { level: area.level, offerExperience });
+  const result = settle(rules, battle, heroes, run, spending, {
+    ...questGrotto(lib, hero, visit),
+    clear: { level: area.level, offerExperience },
+  });
   const host = required(result.participants[0]),
     next = { ...visit };
   const timer = (seat: number) => (typeof cycles === "bigint" ? cycles : required(cycles[seat]));

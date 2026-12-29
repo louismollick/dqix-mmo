@@ -5,9 +5,18 @@ import { allocate, gainExperience } from "../progression.ts";
 import { next } from "../random.ts";
 import * as vm from "../script.ts";
 import { selectAccolades } from "../selection.ts";
-import { type Battle, increment, unwinnable, wait } from "./battle.ts";
+import { refreshStats } from "../stats.ts";
+import {
+  type Battle,
+  increment,
+  partySurvived,
+  recordEscape,
+  restoreWeapons,
+  unwinnable,
+  wait,
+} from "./battle.ts";
 import { fieldRoll } from "./encounter.ts";
-import { credit, type QuestScript } from "./quests.ts";
+import { credit, type QuestGrotto, type QuestScript } from "./quests.ts";
 import type { Round } from "./record.ts";
 import type { Rules } from "./tables.ts";
 import { required } from "./types.ts";
@@ -164,7 +173,7 @@ export function settle(
   heroes: readonly Hero[],
   run: QuestScript,
   spending?: Spending,
-  grotto?: { level: number; offerExperience: boolean },
+  visit?: QuestGrotto & { clear?: { level: number; offerExperience: boolean } },
 ) {
   if (!b.result || wait(b).kind !== "result" || heroes.length !== b.party.wallets.length)
     throw Error("Not ready to settle");
@@ -175,6 +184,7 @@ export function settle(
   const victory = b.result.outcome === "victory" && !unwinnable(b),
     defeat = b.result.outcome === "defeat";
   const boss = b.encounter.boss;
+  const grotto = visit?.clear;
   if (grotto && (!victory || !boss)) throw Error("No grotto victory");
   if (grotto?.offerExperience && (boss?.kind !== "legacy" || boss.level >= 99))
     throw Error("Cannot offer experience");
@@ -207,6 +217,7 @@ export function settle(
     }
     const local = seat ? [0] : b.party.local;
     const player = b.party.members.findIndex((m) => m.seat === seat && (seat !== 0 || m.id === 0));
+    restoreWeapons(rules, b, seat, hero);
     hero.gold = required(b.party.wallets[seat]);
     const records = hero.records.subarray(60);
     if (!seat) {
@@ -215,6 +226,12 @@ export function settle(
     } else {
       increment(records, 0x3c, 3);
       increment(records, 0x78, 2);
+      if (b.guestFleeAttempts[seat])
+        recordEscape(
+          records,
+          required(b.guestFleeAttempts[seat]),
+          b.owner === seat && b.result?.outcome === "escaped" && partySurvived(b),
+        );
       // The calculation has one local records table. Apply guest credit
       // only to the attacking Hero (RecordEnemyDefeat_ov000_021554f4).
       for (const kill of b.round.kills) {
@@ -241,11 +258,19 @@ export function settle(
         increment(records, 0x48, 4, share);
         increment(records, 0x8c, 3, share);
       }
-      increment(records, 8, 3, 1, 99999);
-      increment(records, 0x7a, 2);
+      // 021eefd0 counts a win only with a defeat entry. Fleeing enemies
+      // still leave flagged quest records and can end the fight.
+      if (b.round.defeated.length) {
+        increment(records, 8, 3, 1, 99999);
+        increment(records, 0x7a, 2);
+      }
       if (grotto && boss) recordGrotto(hero, boss.kind, grotto.level);
+      // Defeats are grouped by formation slot. Drops belong to the species
+      // and the original records each one once (021f2a48).
+      const recorded = new Set<number>();
       for (const d of b.round.defeated) {
-        const event = bestiary(hero, d, drops);
+        const event = bestiary(hero, d, recorded.has(d.monster) ? [] : drops);
+        recorded.add(d.monster);
         if (event) events.push(event);
       }
     }
@@ -256,12 +281,17 @@ export function settle(
         member = hero.party(partyIndex);
       const a = required(b.round.actors[i]);
       member.tactic = m.tactic;
+      member.backRow = m.backRow;
       member.remainingSkillPoints = m.remainingSkillPoints;
       member.seedBonuses.set(m.seed, m.job * 12);
       // Manuals grant skills while held. The original copies the refreshed
       // skills back even if this member did not use a command.
       const learned = new Set(m.learned);
       for (let skill = 0; skill < 287; skill++) member.skills.set(skill, learned.has(skill));
+      if (member.equipment.some((id, j) => id !== required(m.equipment[j]).item)) {
+        member.equipment.set(m.equipment.slice(0, member.equipment.length).map((row) => row.item));
+        refreshStats(member, rules.hero);
+      }
       member.setStat("hp", a.hp);
       member.setStat("mp", a.mp);
       member.status.bytes[0] = (m.status & ~7) | (a.status & 7);
@@ -322,7 +352,12 @@ export function settle(
       // guest check. Only the host then runs scripts on the shared generator.
       const quest = seat
         ? []
-        : credit(hero, { ...b.round, publicSeed: treasure.publicSeed }, run, rules.hero.items);
+        : credit(
+            hero,
+            { ...b.round, publicSeed: treasure.publicSeed, ...(visit && { grotto: visit }) },
+            run,
+            rules.hero.items,
+          );
       for (const event of quest) {
         if (event.kind !== "questRoll") continue;
         treasure.publicSeed = event.seed;

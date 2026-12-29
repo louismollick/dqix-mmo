@@ -6,7 +6,7 @@ import type { GameFont } from "./fonts.ts";
 import { Region } from "./memory.ts";
 
 type Rect = { x: number; y: number; width: number; height: number };
-type Sprite = { list: Uint16Array; sheet?: Region };
+type Sprite = { list: Uint16Array; sheet?: Region; ink?: number };
 
 function mask(sheet: Region, { x, y, width, height }: Rect, top: number, bottom: number) {
   const left = x >> 3,
@@ -72,6 +72,7 @@ export type LocalCanvas = {
   background: Region | undefined;
   palette?: Uint16Array;
   window?: Region;
+  popup?: Region;
   layer?: 0 | 1;
   sprites: Sprite[];
 };

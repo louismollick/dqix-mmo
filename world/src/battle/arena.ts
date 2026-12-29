@@ -31,6 +31,19 @@ export function instance(rules: Rules, env: Record<string, (...args: number[]) =
   return new WebAssembly.Instance(rules.code, { env: imports }).exports as Exports;
 }
 
+// Tactics use FillPartyMemberPanel's seven save slots. Opening Items
+// replaces that page with eight active records, including the accessory.
+export function panelItems(m: Party["members"][number], order?: readonly number[]) {
+  const items = m.held.filter((id) => id > 0);
+  while (items.length % 4) items.push(-1);
+  if (order) return items.concat(order.map((j) => required(m.equipment[j]).active).filter((id) => id > 0));
+  for (const j of [7, 8, 0, 1, 6, 4, 5]) {
+    const id = required(m.equipment[j]).item;
+    if (id > 0 && m.equipment.some((row) => row.active === id)) items.push(id);
+  }
+  return items;
+}
+
 export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, restoring = false) {
   const { slots, monsters: data, battle, actions } = rules;
   if (
@@ -101,6 +114,8 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
       if (count !== 1 || !bag || overflow || bagFirst) throw Error("Unsupported battle item transfer");
       return takeItem(id, item);
     },
+    // The shared battle record carries equipment changes instead of DS packets.
+    SendPartyMemberEquippedItems_ov017_021c3fb4: () => {},
     SetMotion_02033b88: () => {},
     // Summons use the scene's free enemy slots and check the available
     // species. Object motion, names and drawing never enter the rule record.
@@ -279,15 +294,17 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     w(s + 20, m.status);
     h(s + 34, m.status & 2 ? 1 : 0);
     init(t + 0x8ec, 36);
-    init(t + 0x910, 9);
-    for (const n of m.spellIds) setBit(t + 0x910, n);
+    bytes(t + 0x910, m.learnedSpells);
     for (const n of m.learned) setBit(t + 0x8ec, n);
     m.equipment.forEach(({ item, active }, j) => {
       const row = rules.hero.items.get(active),
         data = row?.gear?.data;
       h(t + 0x488 + 2 * j, item);
+      init(t + 0x194 + 32 * j, 32);
       h(t + 0x1ac + 32 * j, active);
       w(t + 0x19c + 32 * j, row?.flags ?? 0);
+      // UnequipCategory clears the accessory's name on break.
+      if (j === 10) w(t + 0x198 + 32 * j, t + 0x6c0);
       const d = t + 0x6f0 + 32 * j;
       w(t + 0x194 + 32 * j, data === undefined ? 0 : d);
       if (data !== undefined) bytes(d, new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
@@ -325,6 +342,8 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
       bytes(s + 4, mem.subarray(t + 0x6c, t + 0x7c));
       bytes(s + 0x3e, mem.subarray(t + 0x7c, t + 0x92));
     }
+    // Enemy targeting reads position from base stats, never the current buffed copy.
+    if (m.backRow) setBit(t + 0x78, 30);
     const q = panel(m.id);
     w(q + 0x4c, m.id);
     let ability = 0,
@@ -339,16 +358,21 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
       }
       if (kind === 2) w(q + 0x9c + 4 * spell++, a);
     }
-    m.held.forEach((id, j) => {
-      h(t + 0x454 + 2 * j, id);
-      const row = rules.itemRow(id);
-      if (row) {
-        const ptr = obj + 0xe00 + 32 * j;
-        bytes(ptr, row);
-        w(q + 0x3f0 + 4 * j, ptr);
-      }
-    });
+    for (const [j, id] of m.held.entries()) h(t + 0x454 + 2 * j, id);
+    fillItems(i, m.weaponPanel ?? panelItems(m));
   });
+  function fillItems(i: number, items: number[]) {
+    const obj = object(i),
+      q = panel(required(p.members[i]).id);
+    init(q + 0x3f0, 16 * 4);
+    items.forEach((id, slot) => {
+      const row = rules.itemRow(id);
+      if (!row) return;
+      const ptr = obj + 0xe00 + 32 * slot;
+      bytes(ptr, row);
+      w(q + 0x3f0 + 4 * slot, ptr);
+    });
+  }
   const pub = g._Z11GetBTRandomv();
   const setSeed = (ptr: number, n: string) => {
     const v = BigInt(`0x${n}`);
@@ -438,6 +462,60 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     h(at + 2, id);
   });
   const enemyAt = (i: number) => r(G + 8 + 4 * (192 + i - p.members.length));
+  // Slots have stable target IDs. Removing a displaced group leaves holes
+  // which a later summon can claim before extending the roster.
+  function vacate(j: number) {
+    stats[p.members.length + j] = S + 0x158 + j * 0xa4;
+    w(G + 8 + (192 + j) * 4, 0);
+  }
+  function installReplacements() {
+    // The summon animation installs a fresh enemy object before round-end
+    // recovery. Reused slots need the new letter so their next replacement
+    // releases the right one (RebuildEnemyAsNextMonster, 02161c0c).
+    let replaced = 0;
+    for (let j = 0; j < 8; j++) {
+      const i = p.members.length + j,
+        old = enemyAt(i);
+      if (!old || !mem[old + 0x184]) continue;
+      const id = mem.readUInt16LE(old + 0x186),
+        group = mem.readUInt8(old + 0x18c),
+        letter = mem.readUInt8(old + 0x18d);
+      replaced |= 1 << j;
+      enemy(j, id);
+      const record = B + 0x81b4 + 24 * group;
+      for (let k = 0; k < mem.readUInt8(record + 21); k++) vacate(mem.readUInt8(record + 13 + k));
+      init(record + 13, 9);
+      const obj = enemyAt(i),
+        s = required(stats[i]),
+        row = r(obj + 0x148);
+      mem[obj + 0x17c] = group;
+      mem[obj + 0x18d] = letter;
+      mem[s + 37] = letter;
+      bytes(s + 62, mem.subarray(row + 108, row + 132));
+      if (letter === 2) {
+        for (let k = 0; k < 8; k++) {
+          const other = enemyAt(p.members.length + k);
+          if (!other || other === obj || r(other + 0x144) !== r(obj + 0x144)) continue;
+          const at = r(other + 0x138) + 37;
+          if (!mem[at] && !mem[other + 0x18d]) {
+            mem[at] = mem[other + 0x18d] = 1;
+            break;
+          }
+        }
+      }
+    }
+    if (!replaced) return;
+    // The full reload keeps the new lineup. A merge keeps only its actor
+    // (RunBACTReloadEnemiesCommand and func_ov025_021e7890).
+    for (let k = 0; k < r(B + 0x8e24); k++) {
+      const action = B + 0x821c + 40 * k;
+      const id = mem.readUInt16LE(action);
+      if (id !== 0x20a && id !== 0x153 && id !== 0x31a) continue;
+      const keep = id === 0x20a ? replaced : 1 << (mem.readUInt16LE(r(action + 16) + 32) - 192);
+      if (!(keep & replaced)) continue;
+      for (let j = 0; j < 8; j++) if (!(keep & (1 << j)) && enemyAt(p.members.length + j)) vacate(j);
+    }
+  }
   function rollEscape(able: number[]) {
     const indices = S + 0x720;
     able.forEach((v, i) => {
@@ -445,17 +523,26 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     });
     return !!g.RollFleeSuccess_ov000_0215f7a8(B, indices, able.length);
   }
+  // The model reload task clamps MP, then reapplies the existing buffs.
+  function refreshWeapon(i: number, cursed: boolean) {
+    const s = required(stats[i]);
+    const max = mem.readUInt16LE(member(i) + 0x6e);
+    h(s + 6, max);
+    h(s + 2, Math.min(mem.readUInt16LE(s + 2), max));
+    if (cursed) setBit(s + 20, 2);
+    g._Z19ApplyCombatantBuffsii(B, required(p.members[i]).id);
+  }
   function turn(choices: Choice[], flee = false, suspended: number[] = []) {
     for (const id of suspended) setBit(0xb0200, id);
     g.ResetBattleActions_ov000_0215d090(B);
     for (const s of stats) w(s + 42, -1);
     for (let j = 0; j < 3; j++) mem[B + 0x81bf + 24 * j] = 0;
     p.members.forEach((m, i) => {
-      if (flee || suspended.includes(m.id)) {
+      const cmd = choices.find((c) => c.member === m.id);
+      if (flee || cmd?.kind === "flee" || suspended.includes(m.id)) {
         w(object(i) + 0x300, 0);
         return;
       }
-      const cmd = choices.find((c) => c.member === m.id);
       const q = panel(m.id);
       let action = 1,
         target = 0;
@@ -464,9 +551,11 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
         else {
           target = cmd.target;
           if (cmd.kind === "item") {
-            const id = m.held[cmd.slot],
+            const items = panelItems(m, p.itemOrder);
+            fillItems(i, items);
+            const id = items[cmd.slot],
               row = id === undefined ? undefined : rules.itemRow(id);
-            if (!row || id === undefined) throw Error("Missing held item");
+            if (!row || id === undefined) throw Error("Missing battle item");
             action = row.readUInt16LE(22);
             h(q + 0x22, cmd.slot);
             h(q + 0x2c, id);
@@ -474,9 +563,13 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
         }
       }
       if (!moves.has(action)) throw Error("Unknown action");
-      w(object(i) + 0x300, action | (target << 16));
+      // Group attacks and retargeting read the high byte independently
+      // of the selected enemy ID (CollectPartyMemberActionTargets).
+      const group = target >= 192 ? mem.readUInt8(enemyAt(p.members.length + target - 192) + 0x17c) : 0;
+      w(object(i) + 0x300, action | (target << 16) | (group << 24));
     });
     g.ProcessCombatTurn(B, 0);
+    installReplacements();
     g.EndBattleRound_ov000_0215e6e8(B);
     for (let i = stats.length; i < p.members.length + 8 && enemyAt(i); i++) stats.push(r(enemyAt(i) + 0x138));
   }
@@ -486,6 +579,7 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     moves,
     turn,
     rollEscape,
+    refreshWeapon,
     steals,
     takeItem,
     G,
@@ -493,6 +587,7 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
 
     allies: p.members.length,
     enemyAt,
+    vacate,
     enemy,
     form: (i: number, id: number) => w(enemyAt(i) + 0x148, g.FindMonsterBattleData_02070fd0(S + 0x684, id)),
   };

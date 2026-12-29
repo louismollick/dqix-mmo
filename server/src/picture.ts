@@ -9,7 +9,14 @@ import type { Cover, FieldFrame, Shown } from "@dqix/wire/stream";
 import type { PartyVitals } from "@dqix/wire/vitals";
 import type { Console } from "./console.ts";
 import { nativeFieldModels } from "./field-view.ts";
-import { readFieldWindow, readMapDetail, readMaps, readRecords, readSkillPanel } from "./field-window.ts";
+import {
+  readFieldWindow,
+  readMapDetail,
+  readMaps,
+  readRecordStats,
+  readRecords,
+  readSkillPanel,
+} from "./field-window.ts";
 import { fieldHero } from "./ghost.ts";
 import { fieldSpeech, flatSpeech, skillQuestion } from "./speech-surface.ts";
 import { heroSlot, readVitals } from "./vitals.ts";
@@ -314,6 +321,11 @@ export function shownBy(
       ? skillQuestion(game, raw, windows, fieldWindow.language, display)
       : undefined;
   const fieldPage = !question && display?.layer === "world" ? fieldSpeech(raw, display) : undefined;
+  const stats =
+    conversation &&
+    memory[OVERLAYS] === 3 &&
+    memory[OVERLAYS + 1] === 8 &&
+    readRecordStats(game, subDisplay(view), windows);
   const mapDetail =
     conversation &&
     memory[OVERLAYS] === 4 &&
@@ -341,6 +353,7 @@ export function shownBy(
     question?.facts,
   );
   if (question) scene.skillQuestion = question.facts;
+  if (stats) scene.recordStats = stats;
   if (mapDetail) scene.mapDetail = mapDetail;
   if (panel) scene.skillPanel = panel;
   const list = conversation?.list;

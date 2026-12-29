@@ -1,16 +1,28 @@
-import { type Point, radius } from "@dqix/rom/contact";
+import { mul, normalize, type Point, radius } from "@dqix/rom/contact";
 import { readProgram } from "@dqix/rom/program";
 import { latin1, type Rom, view } from "@dqix/rom/rom";
-import { advance, type Blocker, type Pose, resolve, SPEED_CHANGE, STEP, step, terrain } from "@dqix/rom/walk";
+import { unfold } from "@dqix/rom/unfold";
+import {
+  advance,
+  type Blocker,
+  buttonYaw,
+  land,
+  type Pose,
+  SPEED_CHANGE,
+  STEP,
+  step,
+  terrain,
+} from "@dqix/rom/walk";
 import { day, period, readDay } from "../clock.ts";
 import { readSpeakerTurn } from "../dialogue.ts";
 import type { Hero } from "../hero.ts";
 import { readItems } from "../items.ts";
 import type { FieldRandom } from "../random.ts";
+import { records, required } from "../records.ts";
 import { exportCard, type SaveState } from "../save.ts";
 import type { triggerArea } from "./areas.ts";
 import { readBooks } from "./books.ts";
-import { collision, ledges, pieces, snapNpc } from "./collision.ts";
+import { collision, ledges, pieces, placeLeader, snapNpc } from "./collision.ts";
 import { type Doors, doorPrompt, isOpen, restoreDoors } from "./doors.ts";
 import { readEncounters } from "./encounters.ts";
 import { approachLadder, type Companion, companion, walkCompanion } from "./follow.ts";
@@ -48,9 +60,26 @@ export function readPlaces(rom: Rom, modules = readProgram(rom)) {
     ids = view(main.bytes);
   for (let i = 0x20e6ea8 - main.base; ids.getUint16(i, true); i += 2) exteriors.add(ids.getUint16(i, true));
   const port = view(main.bytes.subarray(0x20e909c - main.base));
+  const questIds = required(unfold(rom.file("data/scenario/questidtbl.bin"))[0]?.()[0]);
+  const extras: number[] = [];
+  for (const { args } of records(view(questIds))) {
+    const [id, number] = args;
+    if (id !== undefined && id < 204 && number !== undefined && number >= 121 && number <= 184)
+      extras.push(id);
+  }
   const spots = new Map<number, ReturnType<typeof gathering>>();
   return {
     exteriors,
+    // Both creation and cold import grant missing download bits before
+    // choosing residents. Keep quest progress and cancellation intact.
+    unlockExtras(hero: Hero) {
+      for (const id of extras) {
+        const quest = hero.quest(id);
+        if (quest.unlocked) continue;
+        hero.setQuest(id, { ...quest, unlocked: true });
+        hero.flags.set(0x797);
+      }
+    },
     speakerTurns: readSpeakerTurn(main),
     // MarkZoneVisited groups indoor rooms by hundreds. Remote field maps
     // have aliases in the program, and grotto floors share one flag.
@@ -96,10 +125,10 @@ export function readPlaces(rom: Rom, modules = readProgram(rom)) {
   };
 }
 export type Places = ReturnType<typeof readPlaces>;
-export function area(data: Places, id: number) {
+export function area(data: Places, id: number, asset?: string) {
   const name = data.list.maps.get(id);
-  // The inn's private rooms share geometry but use individual treasure files.
-  const map = id >= 0xc546 && id <= 0xc55b ? data.list.maps.get(0xc545) : name;
+  // Grotto bosses and private inn rooms share geometry across zone ids.
+  const map = asset ?? (id >= 0xc546 && id <= 0xc55b ? data.list.maps.get(0xc545) : name);
   if (!map || !name) throw Error(`Unknown zone ${id}`);
   const layout = zone(data.rom, data.list, map);
   return {
@@ -114,11 +143,18 @@ export function area(data: Places, id: number) {
   };
 }
 export type Area = ReturnType<typeof area>;
-type Pending =
+type Prompt =
   | Focus
+  | { kind: "travel"; arrival: Arrival }
+  | { kind: "door"; targets: number[]; push?: { from: Pose; stride: Pose } };
+type Pending =
+  | Prompt
+  | { kind: "menu"; menu: "field"; cursor: number; misc: number; saved: boolean }
+  | { kind: "menu"; menu: "story" }
+  | { kind: "gesture"; slot: number; sequence: number[] }
   | { kind: "breaking"; index: number }
   | { kind: "opening"; index: number; ticks: number; delay: number; lockedMs: number }
-  | { kind: "release"; frames: number }
+  | { kind: "release"; frames: number; cooldown?: number }
   | { kind: "summon"; monster: number; delay: number }
   | {
       kind: "reading";
@@ -134,9 +170,7 @@ type Pending =
   | { kind: "shore"; map: number }
   | { kind: "cabin" }
   | { kind: "flight"; choice: "land" | "carriage" | "return"; map: number | null }
-  | { kind: "contact"; slot: number; bias: 0 | 1 | 2; zone: number }
-  | { kind: "travel"; arrival: Arrival }
-  | { kind: "door"; targets: number[] };
+  | { kind: "contact"; slot: number; bias: 0 | 1 | 2; zone: number };
 export type Trip = SpawnState & {
   tick: number;
   place: Place;
@@ -162,6 +196,12 @@ export type Trip = SpawnState & {
   disabled: Record<number, boolean>;
   areas: ReturnType<typeof triggerArea>[];
   currentArea: number;
+  blend: number;
+  wings: number;
+  gesture: number;
+  releasing: boolean;
+  promptDelay: number;
+  prompt: Prompt | null;
   pending: Pending | null;
   field: FieldRandom;
   clock: GatherClock;
@@ -218,6 +258,12 @@ export function arrive(
     disabled: {},
     areas: [],
     currentArea: -1,
+    blend: 0,
+    wings: 0,
+    gesture: 0,
+    releasing: false,
+    promptDelay: 0,
+    prompt: null,
     pending: null,
   };
   // The loader applies scripted collision changes or saved coordinates
@@ -237,7 +283,7 @@ function breakables(trip: Trip) {
 
 // A quick save rounds the nearest actor to 1/16 units. Restore that position
 // before checking the first stride for a new overlap.
-export function resumeField(hero: Hero, data: Places, room: Area, state: Parameters<typeof arrive>[3]) {
+export function savedRoom(hero: Hero, data: Places, room: Area, state: Parameters<typeof arrive>[3]) {
   const pos = hero.position;
   if (!pos || hero.map !== room.id) throw Error("No saved position in this room");
   const point = hero.nearestNpcPosition;
@@ -249,16 +295,23 @@ export function resumeField(hero: Hero, data: Places, room: Area, state: Paramet
     if (point && local) local.actor.point = point;
   });
   if (point) hero.setNearestNpcHeight(point.y);
+  return trip;
+}
+
+export function resumeField(hero: Hero, data: Places, room: Area, state: Parameters<typeof arrive>[3]) {
+  if (hero.map !== room.id) throw Error("Wrong map");
+  data.unlockExtras(hero);
+  const trip = hero.quick ? savedRoom(hero, data, room, state) : arrive(hero, data, room, state);
   // Zone setup requests one ground snap per party member (0219e384).
   // The player uses the walking ray, not the shorter NPC placement ray.
   if (!trip.ladder.active && !trip.ship && !trip.train && room.meshes.length) {
-    const geom = { ...ground(hero, data, room, trip), snapToGround: true };
     const leader = trip.leader;
-    const floor = resolve(geom, leader, [], null, leader.yaw, undefined, leader.y, false);
+    const floor = placeLeader(ground(hero, data, room, trip), leader, leader.yaw);
     if (floor) {
-      leader.y = floor.y;
-      for (const member of trip.companions) member.pose.y = leader.y;
-      hero.setPosition({ ...pos, y: leader.y });
+      const { x, y, z } = floor;
+      Object.assign(leader, { x, y, z });
+      for (const member of trip.companions) Object.assign(member.pose, { x, y, z });
+      if (hero.quick) hero.setPosition({ x, y, z, facing: leader.yaw });
     }
   }
   return trip;
@@ -296,7 +349,23 @@ export function ground(hero: Hero, data: Places, room: Area, trip: Trip) {
     if (isOpen(trip.doors, mesh)) piece[6] |= 1;
   }
   // The browser stops prediction on an exit. Here we resolve the actual destination.
-  return { ...terrain(data.rom, room.layout.map, parts), exits: [], ledges: data.offsets };
+  const geom = terrain(data.rom, room.layout.map, parts);
+  if (trip.doors.opened.length || trip.doors.locks) {
+    // An open or locked door no longer slows the approach.
+    geom.prompts = geom.prompts.filter(
+      (p) =>
+        p.kind !== 2 ||
+        !room.layout.features.some(
+          (f, i) =>
+            f.data.type === "door" &&
+            f.center.x === p.x &&
+            f.center.y === p.y &&
+            f.center.z === p.z &&
+            (isOpen(trip.doors, f.data) || trip.doors.locks?.[i]),
+        ),
+    );
+  }
+  return { ...geom, exits: [], ledges: data.offsets };
 }
 
 export function blockers(hero: Hero, trip: Trip) {
@@ -308,7 +377,8 @@ export function blockers(hero: Hero, trip: Trip) {
   }
   for (const c of trip.loot) {
     if (c.kind === "pot" || c.kind === "barrel") {
-      if (!trip.broken.includes(c.id)) actors.push({ ...c.point, pot: true });
+      if (!trip.broken.includes(c.id))
+        actors.push({ ...c.point, pot: true, suppressPrompt: trip.wings === 1 });
     } else if (c.kind !== "cupboard")
       actors.push({ ...c.point, chest: c.orientation, closed: !looted(hero, c) });
   }
@@ -343,7 +413,50 @@ export function advanceTime(
 }
 
 // Climbing uses the screen's vertical input, independent of world yaw.
-export type Walk = { yaw: number | null; examine?: boolean; carriage?: boolean; climb?: ClimbDirection };
+export type Walk = {
+  yaw: number | null;
+  examine?: boolean;
+  advancePage?: boolean;
+  aim?: Point;
+  gesture?: "press" | "hold" | undefined;
+  trick?: number | undefined;
+  menu?: "field" | "story" | undefined;
+  carriage?: boolean;
+  climb?: ClimbDirection;
+};
+
+// A and the menu keys act on the press. A new direction during a held B
+// selects a trick, in the same priority order as the field controller.
+export function fieldButtons(
+  buttons: number,
+  previous: number,
+  camera: number,
+  view?: { eye: Pick<Point, "x" | "z">; leader: Point },
+): Walk {
+  const pressed = buttons & ~previous;
+  // D-pad movement uses camera yaw. The door check instead takes the
+  // vector from the leader to the camera eye, which can lag behind.
+  let aim: Point | undefined;
+  if (view && buttons & 240) {
+    const x = view.eye.x - view.leader.x,
+      z = view.eye.z - view.leader.z;
+    const dx = buttons & 16 ? 1 : buttons & 32 ? -1 : 0;
+    const dz = buttons & 128 ? 1 : buttons & 64 ? -1 : 0;
+    aim = normalize(x * dz + z * dx, 0, z * dz - x * dx);
+  }
+  return {
+    ...(aim && { aim }),
+    yaw: buttons & 240 ? reduce(buttonYaw(buttons) + camera) : null,
+    examine: !!(pressed & 1),
+    // The message window tests each mask as one button. Switching
+    // directly from B to A, or left to up, is not a new press.
+    advancePage: (!!(buttons & 0x403) && !(previous & 0x403)) || (!!(buttons & 240) && !(previous & 240)),
+    gesture: pressed & 2 ? "press" : buttons & 2 ? "hold" : undefined,
+    trick: pressed & 64 ? 0 : pressed & 16 ? 2 : pressed & 32 ? 1 : pressed & 128 ? 3 : undefined,
+    menu: pressed & 1024 ? "field" : pressed & 2048 ? "story" : undefined,
+    climb: buttons & 64 ? "up" : buttons & 128 ? "down" : "hold",
+  };
+}
 
 // World yaw is in fixed-point radians. The caller supplies one confirmed 30 Hz
 // update, including an explicit release when the stick goes neutral.
@@ -359,14 +472,17 @@ export function walk(
 ) {
   if (room.id !== trip.place.id) throw Error("Wrong map");
   if (trip.pending || trip.scene.type !== "field") return [];
+  trip.prompt = null;
   const { yaw } = input;
   if (yaw !== null && (!Number.isInteger(yaw) || yaw < 0 || yaw > 25736))
     throw RangeError("Invalid world direction");
   const events: Pending[] = [];
   const leader = trip.leader;
   trip.tick++;
+  trip.releasing = false;
   if (trip.ladder.active) {
     trip.node = trackNode(room.path, leader);
+    const before = { ...leader };
     const result = stepClimb(
       room.layout,
       room.clips,
@@ -380,6 +496,11 @@ export function walk(
       approachLadder(member, leader, trip.ladder.active.step.phase, frame.ticks, geom);
     if (result) {
       trip.ladder.active = null;
+      if (result.kind === "landed") {
+        // Terrain and actor pushes resume on the last dismount update.
+        trip.leader = land(before, leader, geom, actors, true);
+        trip.releasing = true;
+      }
       if (result.kind === "travel") {
         trip.pending = result;
         events.push(result);
@@ -387,48 +508,96 @@ export function walk(
     }
     return events;
   }
+  trip.blend = Math.max(0, trip.blend - frame.ms);
   const talk = talkTarget(trip.people, leader);
-  const route = ladder(room.layout, leader, yaw, trip.ladder);
+  // Holding B or X skips the approach counter entirely (021975e4).
+  const route = !input.gesture && !input.menu && ladder(room.layout, leader, yaw, trip.ladder);
   if (route) {
     // The mount starts after the last stride, bypassing normal wall pushes.
     trip.leader = advance(leader, STEP / 2, SPEED_CHANGE, 804 * frame.ticks, frame.ticks);
-    trip.ladder.active = beginClimb(route, trip.leader);
+    trip.ladder.active = beginClimb(route, trip.leader, trip.blend ? 0 : 200);
     for (const member of trip.companions) approachLadder(member, trip.leader, "mount", frame.ticks, geom);
-    const target = input.examine && talkPrompt(trip.people, trip.place.id, talk);
+    trip.prompt = talkPrompt(trip.people, trip.place.id, talk) ?? null;
+    const target = input.examine && trip.prompt;
     if (target) {
       trip.pending = target;
       events.push(target);
     }
     return events;
   }
-  const doors = doorPrompt(room.layout, trip.doors, leader, yaw);
-  // Prompts use the pre-stride pose. Pot contacts and exits see the
-  // completed stride, and only then can A give control to a task.
-  const next = step(leader, yaw === null ? 0 : 128, geom, actors, yaw ?? 0, 0, (point) => {
-    trip.node = trackNode(room.path, point);
-  });
-  const choice =
-    input.examine && !doors.open
-      ? focus(hero, trip, room.layout, talk, doors.targets, spots, next)
-      : undefined;
+  const doors = doorPrompt(room.layout, trip.doors, leader, yaw, input.aim);
+  if (input.aim && geom.prompts.some((p) => p.kind === 2)) {
+    if (doors.slow) leader.speed = mul(leader.speed, 3276);
+    geom = { ...geom, prompts: geom.prompts.filter((p) => p.kind !== 2) };
+  }
+  // Most prompts use the pre-stride pose. Breakables see the stride
+  // before the wall pass, and exits see the final landing.
+  const holding = trip.gesture > 0;
+  const menu = input.menu && !holding && !leader.fall && !doors.open ? input.menu : null;
+  const frozen = holding || !!menu;
+  let stride = leader;
+  const next = step(
+    frozen ? { ...leader, moving: false, speed: 0 } : leader,
+    frozen || yaw === null ? 0 : 128,
+    geom,
+    actors,
+    yaw ?? 0,
+    0,
+    (point) => {
+      stride = point;
+      trip.node = trackNode(room.path, point);
+    },
+  );
+  const exit = !next.fall && room.layout.exits.find((e) => e.kind !== 1 && contains(e, next));
+  // B takes control after the stride. Facing and collision keep updating
+  // even on the release tick. The gesture menu loads in four updates.
+  const slot = !exit && input.gesture && trip.gesture >= 4 ? input.trick : undefined;
+  if ((input.gesture === "press" || (holding && input.gesture)) && !next.fall && !menu && !exit) {
+    next.speed = 0;
+    next.moving = false;
+    trip.gesture++;
+  } else {
+    trip.gesture = 0;
+    trip.releasing = holding;
+  }
+  trip.prompt =
+    holding || trip.promptDelay
+      ? null
+      : (focus(hero, trip, room.layout, talk, doors.targets, spots, next, stride) ??
+        (doors.targets.length ? { kind: "door", targets: doors.targets } : null));
+  if (leader.moving !== next.moving) trip.blend = trip.blend ? 0 : 200;
+  if (leader.fall && !next.fall) trip.releasing = true;
   trip.leader = next;
   let ahead = trip.leader;
   for (const [i, member] of trip.companions.entries()) {
     walkCompanion(member, ahead, geom, hero.party(i).status.has(0) && hero.party(i + 1).status.has(0));
     ahead = member.pose;
   }
-  const exit = !next.fall && room.layout.exits.find((e) => e.kind !== 1 && contains(e, next));
-  if (exit) trip.pending = { kind: "travel", arrival: exit.destination };
-  else if (choice) trip.pending = choice;
-  else if (doors.targets.length && (doors.open || input.examine))
-    trip.pending = { kind: "door", targets: doors.targets };
+  if (slot !== undefined) {
+    const sequence = Array.from(hero.tricks.subarray(slot, slot === 3 ? 7 : slot + 1)).filter(
+      (id) => id >= 0,
+    );
+    if (sequence.length) trip.pending = { kind: "gesture", slot, sequence };
+  } else if (menu)
+    trip.pending =
+      menu === "field" ? { kind: "menu", menu, cursor: 0, misc: -1, saved: false } : { kind: "menu", menu };
+  else if (exit) trip.pending = { kind: "travel", arrival: exit.destination };
+  else if (doors.open)
+    trip.pending = { kind: "door", targets: doors.targets, push: { from: leader, stride } };
+  else if (input.examine) trip.pending = trip.prompt;
   if (trip.pending) events.push(trip.pending);
   return events;
 }
 
 export function boundary(trip: Trip, visit: SaveState["visit"]): SaveState {
   const { scene } = trip;
-  const busy = trip.pending || trip.ladder.active || trip.leader.fall || scene.type === "travel";
+  const busy =
+    trip.gesture ||
+    trip.releasing ||
+    trip.pending ||
+    trip.ladder.active ||
+    trip.leader.fall ||
+    scene.type === "travel";
   return {
     map: busy ? null : trip.place.id,
     scene,

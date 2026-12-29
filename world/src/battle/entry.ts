@@ -9,6 +9,7 @@ export const entry = [
   "_Z23CalculatePhysicalDamageiiP6Random",
   "_Z19GetAttackBaseDamagePiiiS_S_",
   "CalculatePartyMemberStats_02083e28",
+  "_Z19ApplyCombatantBuffsii",
   "ProcessCombatTurn",
   "EndBattleRound_ov000_0215e6e8",
   "ResetBattleActions_ov000_0215d090",

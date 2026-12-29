@@ -1,10 +1,20 @@
 import { string } from "@dqix/rom/strings";
-import type { FieldWindow, MapDetail, MapList, RecordsMenu, SkillPanel, SkillPoints } from "@dqix/wire/facts";
+import type {
+  FieldWindow,
+  MapDetail,
+  MapList,
+  PartyTricks,
+  RecordStats,
+  RecordsMenu,
+  SkillPanel,
+  SkillPoints,
+} from "@dqix/wire/facts";
 import type { Cover } from "@dqix/wire/stream";
 import type { Console } from "./console.ts";
-import { readVitals } from "./vitals.ts";
+import { heroSlot, readVitals } from "./vitals.ts";
 
 type Window = { map: number; offset: number; width: number; height: number };
+const lastTricks = new WeakMap<Console, PartyTricks>();
 const previous = new WeakMap<
   Console,
   { points: SkillPoints; name: Window; balance: Window; rows: number[] }
@@ -30,18 +40,22 @@ export function readFieldWindow(c: Console, covers: Cover[]): FieldWindow | unde
     offset: word(w + 0xa0),
   });
   const visible = (w: Window) => (half(w.map) & 1023) === w.offset / 32;
-  function cover(w: Window) {
-    covers.push({ at: 0x06000000 + w.offset, size: w.width * w.height * 32 });
+  function cover(w: Window, bank = 0) {
+    covers.push({ at: 0x06000000 + bank + w.offset, size: w.width * w.height * 32 });
     if (!visible(w)) return false;
     for (let i = 0; i < w.height; i++) covers.push({ at: w.map + 64 * i, size: w.width * 2 });
     return true;
   }
   // Touch leaves the row highlighted until the next window refresh. The
   // cursor bounds start one pixel above its label, ahead of the animated arrow.
-  function touch(win: number, count: number) {
+  function touch(win: number, count: number, grid = false) {
     if (view.getUint8(win + 0xc5) & 2) {
       for (let i = 0; i < count; i++)
-        if (half(win + 48 + 2 * i) === half(win + 0xbe) + 1) return { touched: i };
+        if (
+          (!grid || half(win + 12 + 2 * i) === half(win + 0xbc) + 8) &&
+          half(win + 48 + 2 * i) === half(win + 0xbe) + 1
+        )
+          return { touched: i };
     }
     return {};
   }
@@ -100,6 +114,95 @@ export function readFieldWindow(c: Console, covers: Cover[]): FieldWindow | unde
       ...(open <= 1 && { inactive: true as const }),
       ...(cursor && { arrow: cursor }),
     };
+  }
+
+  if (page === 33 || page === 34) {
+    const list = { map: 0x0600f042, offset: word(slot(3) + 0xa0), width: 19, height: 23 };
+    const popup = { map: 0x0600f848, offset: 6 * 32, width: 28, height: 19 };
+    const icons = half(0x07000038) === 34 && half(0x0700003c) === 0x201c;
+    // The tiles are ready four ticks before the list, and the icons lead it by two.
+    if (!list.offset || (!icons && (count !== 4 || memory[slot(3) + 0xc4] !== 33))) return;
+    const loaded = cover(list);
+    if (!icons) return;
+    covers.push({ at: 0x07000038, size: 32, objects: true });
+    const result: PartyTricks = {
+      language,
+      tricks: Array.from({ length: 7 }, (_, i) =>
+        Math.max(0, view.getInt8(menu + 0x1c7c + word(0x0216ca88 + 4 * i))),
+      ),
+    };
+    if (!loaded) return { ...result, opening: true };
+    if (half(list.map) & 4096) result.inactive = true;
+    if (count === 5) result.pinned = half(menu + 0x1c0a);
+    // The second window keeps its tiles for two ticks after the choice closes.
+    if (cover(popup, 0x8000)) {
+      const page = memory[menu + 0x2484] ?? 0;
+      const unlocked = word(menu + 0x2480);
+      result.choices = {
+        page,
+        ids: Array.from({ length: 16 }, (_, i) => {
+          const id = half(0x020e87c0 + 2 * ((page * 16 + i + 1) % 32));
+          return id && !(unlocked & (1 << (id - 1))) ? -1 : id;
+        }),
+      };
+    }
+    // The touch highlight survives the release of the window descriptor.
+    const last = lastTricks.get(c);
+    if (count < (result.choices ? 5 : 4) && last && !!last.choices === !!result.choices) {
+      if (last.touched !== undefined) result.touched = last.touched;
+    } else Object.assign(result, result.choices ? touch(slot(4), 16, true) : touch(slot(3), 8));
+    lastTricks.set(c, result);
+    const rows = [32, 56, 80, 104, 120, 136, 152, 172];
+    for (let i = 0; i < 7; i++) {
+      const at = 0x07000000 + 8 * i,
+        x = half(at + 2) - 0x4000,
+        y = half(at);
+      const row = result.choices ? 2 * ((y - 12) / 16) + (x === 132 ? 1 : 0) : rows.indexOf(y);
+      if (
+        result.choices
+          ? (x !== 28 && x !== 132) || (y - 12) % 16 || row < 0 || row >= 16
+          : x !== 35 || row < 0
+      )
+        continue;
+      result.arrow = { row, phase: i };
+      covers.push({ at: 0x07000000, size: 56, objects: true });
+      break;
+    }
+    return result;
+  }
+
+  // The colour swatches lead the windows by two ticks and their frame
+  // follows the name change by two ticks. The underlying party stays put.
+  if (page === 28 || page === 24) {
+    const grid = 0x0600f800 + 3 * 64 + 8;
+    const loaded = half(grid) === 417;
+    if (loaded || (page === 28 && count === 10)) {
+      covers.push({ at: 0x06008000 + 336 * 32, size: 370 * 32 });
+      if (half(0x07000060) !== 32 || half(0x07000062) !== 0x4028) return;
+      const col = (half(0x07000042) - 0x8020) / 32,
+        row = (half(0x07000040) - 24) / 32;
+      const colour = half(menu + 0x1c06);
+      if (
+        !Number.isInteger(col) ||
+        !Number.isInteger(row) ||
+        col < 0 ||
+        col > 3 ||
+        row < 0 ||
+        row > 3 ||
+        colour >= 16
+      )
+        return;
+      covers.push(
+        { at: 0x07000040, size: 68 * 8, objects: true },
+        { at: 0x07000000 + 84 * 8, size: 16, objects: true },
+        { at: 0x0500031e, size: 2 },
+      );
+      if (loaded) {
+        for (let i = 0; i < 17; i++) covers.push({ at: grid + 64 * i, size: 34 });
+        for (let i = 0; i < 9; i++) covers.push({ at: 0x0600f800 + (11 + i) * 64 + 42, size: 18 });
+      }
+      return { language, colour, frame: row * 4 + col, ...(!loaded && { opening: true as const }) };
+    }
   }
 
   // The member list and points are freed before the fade to allocation
@@ -269,6 +372,59 @@ export function readMaps(c: Console, covers: Cover[]): MapList | undefined {
     result.arrow = { row, phase: half(0x07000004) / 4 };
   }
   return result;
+}
+
+// The sheet appears before its text and stays up through the menu fade.
+export function readRecordStats(c: Console, display: number, covers: Cover[]): RecordStats | undefined {
+  const { view, memory } = c;
+  const word = (a: number) => view.getUint32(a, true);
+  const half = (a: number) => view.getUint16(a, true);
+  if (word(0x04001008) !== 0x0f080e01 || half(0x06207002) !== 1 || !display) return;
+  const root = word(display + 0x201c);
+  if (root < 0x02000000 || root + 0xb48 >= 0x02400000 || word(root + 0xb34)) return;
+  const language = word(c.game.gInput.value + 28);
+  covers.push(
+    { at: 0x06200000, size: 0x3000 },
+    { at: 0x06207000, size: 0x600 },
+    { at: 0x06207800, size: 0x600 },
+    { at: 0x06208000, size: 509 * 32 },
+  );
+  if (half(0x06207804) !== 21) return { language };
+  const state = 0x020f33d8,
+    records = state + 0x7540;
+  const hero = word(word(state + 8 + 4 * heroSlot(view)) + 0x150);
+  const female = !!(view.getUint8(hero + 0x49c) & 1);
+  const id = (half(state + 0x56a2) << 18) >> 21;
+  const flag = (id: number) => !!(view.getUint8(0x021088d0 + (id >> 3)) & (1 << (id & 7)));
+  const alchemy = flag(0x1198);
+  const guests = flag(0x1199);
+  const counts = [
+    Math.min(99999, word(records + 8) & 0xffffff),
+    alchemy ? Math.min(99999, word(state + 0x7ac0)) : null,
+    Math.max(0, (half(records + 16) & 511) - Number(!!word(root + 0xb0c))),
+    view.getUint8(records + 11) || null,
+    Math.min(9999, (word(records + 12) >>> 14) & 16383) || null,
+    guests ? Math.min(9999, (half(records + 17) >> 1) & 16383) : null,
+  ];
+  const percent = (n: number, max: number) => (n ? Math.max(1, Math.floor((n * 100) / max)) : 0);
+  const completion = [
+    percent(half(records + 20) & 511, 307),
+    percent((half(records + 22) >> 2) & 2047, 944),
+    percent((half(records + 21) >> 1) & 511, 232),
+  ];
+  if (alchemy) completion.push(percent(half(records + 18) >> 7, 448));
+  const time = (p: number) => half(p) * 60 + view.getUint8(p + 2);
+  return {
+    language,
+    details: {
+      hero: string(memory, hero + 0x3c),
+      female,
+      title: id > 0 ? id : (female ? 750 : 700) + view.getUint8(hero + 0x950),
+      times: [time(root + 0xb40), time(root + 0xb44)],
+      counts,
+      completion,
+    },
+  };
 }
 
 // The records buttons are localized rows in a single ROM sheet. Read which

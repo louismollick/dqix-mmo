@@ -1,4 +1,4 @@
-import type { Dialogue, MapDetail, SkillPanel, SkillQuestion, StorySummary } from "./facts.ts";
+import type { Dialogue, MapDetail, RecordStats, SkillPanel, SkillQuestion, StorySummary } from "./facts.ts";
 import type { Opening } from "./messages.ts";
 /**
  * What the game shows at one moment, in the terms the game itself draws in:
@@ -86,6 +86,7 @@ export type Scene = {
   vitals?: PartyVitals | null;
   skillPanel?: SkillPanel;
   mapDetail?: MapDetail;
+  recordStats?: RecordStats;
   skillQuestion?: SkillQuestion;
   story?: StorySummary;
   readyStory?: StorySummary;

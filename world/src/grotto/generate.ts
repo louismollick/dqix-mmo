@@ -1,12 +1,12 @@
 import { readProgram } from "@dqix/rom/program";
 import type { Rom } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
-import type { Piece } from "@dqix/rom/walk";
+import { type Piece, terrain } from "@dqix/rom/walk";
 import { regions } from "../battle/entry.ts";
 import { grottoTables } from "../battle/grotto.ts";
 import { required } from "../battle/types.ts";
 import { archive } from "../field/archive.ts";
-import { collision } from "../field/collision.ts";
+import { collision, pieces } from "../field/collision.ts";
 import { distribution, sample } from "../field/loot.ts";
 import { mapList, zone as readZone } from "../field/map.ts";
 import type { Member } from "../hero.ts";
@@ -173,12 +173,24 @@ export function generation(rom: Rom, code: WebAssembly.Module, language = 1) {
     else g._ZN19TreasureMapMetadata25InitialiseAsLegacyBossMapEjj(detail, request.id, request.level);
     return { bytes: Array.from(m.subarray(detail, detail + 28)), random: m.readUInt32LE(state) };
   }
-  function regular(seed: number, quality: number) {
+  function populateRegular(seed: number, quality: number) {
     g._ZN23DetailedTreasureMapData14RegularMapData8PopulateEth(
       detail,
       integer(seed, 0, 65535),
       integer(quality, 2, 248),
     );
+  }
+  function questDetails(seed: number, quality: number) {
+    populateRegular(seed, quality);
+    return {
+      environment: m.readUInt8(detail + 4),
+      prefix: m.readUInt8(detail + 22),
+      suffix: m.readUInt8(detail + 23),
+      localeRank: m.readUInt8(detail + 24),
+    };
+  }
+  function regular(seed: number, quality: number) {
+    populateRegular(seed, quality);
     return {
       seed,
       quality,
@@ -322,6 +334,21 @@ export function generation(rom: Rom, code: WebAssembly.Module, language = 1) {
       asset: tile.map,
     };
   }
-  return { regular, legacy, reward, entrance, floor, populate, boss, ahead, maps: list.maps };
+  function ground(asset: string, tiles?: Piece[]) {
+    return terrain(rom, asset, tiles ?? pieces(collision(rom, readZone(rom, list, asset)), 0));
+  }
+  return {
+    regular,
+    questDetails,
+    legacy,
+    reward,
+    entrance,
+    floor,
+    populate,
+    boss,
+    ahead,
+    maps: list.maps,
+    ground,
+  };
 }
 export type Generation = ReturnType<typeof generation>;

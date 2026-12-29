@@ -1,7 +1,7 @@
 import { add, floorContact, type Point, Q, sub } from "@dqix/rom/contact";
 import { readProgram } from "@dqix/rom/program";
 import { type Rom, view } from "@dqix/rom/rom";
-import type { Piece, Terrain } from "@dqix/rom/walk";
+import { type Piece, resolve, type Terrain } from "@dqix/rom/walk";
 import { archive, commands } from "./archive.ts";
 import { reduce, rotate, type Zone } from "./map.ts";
 
@@ -96,6 +96,15 @@ export function ledges(rom: Rom, modules = readProgram(rom)) {
     x: data.getInt32(start + i * 4, true),
     z: data.getInt32(start + 32 + i * 4, true),
   }));
+}
+
+// Zone placement snaps to the floor and resolves walls without a
+// preceding stride to discard small pushes (0219e384, 021c4854).
+export function placeLeader(geom: Terrain, point: Point, yaw: number) {
+  const hit = resolve({ ...geom, snapToGround: true }, point, [], null, yaw, undefined);
+  if (!hit) return;
+  const { x, y, z } = hit;
+  return { x, y, z };
 }
 
 // Spawns use a shorter ray than a moving object. Each placement starts from
