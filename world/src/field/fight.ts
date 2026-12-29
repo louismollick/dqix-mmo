@@ -1,8 +1,12 @@
+import type { Terrain } from "@dqix/rom/walk";
 import { encounter } from "../battle/encounter.ts";
 import type { Rules } from "../battle/tables.ts";
 import { period } from "../clock.ts";
 import type { Hero } from "../hero.ts";
+import { snapNpc } from "./collision.ts";
 import { battleGroup, battleRows, battleZone, contact, encounterGroups, pickGroup } from "./encounters.ts";
+import { companion } from "./follow.ts";
+import { person } from "./idle.ts";
 import type { Places, Trip } from "./trip.ts";
 
 export function groundContact(
@@ -78,13 +82,38 @@ export function formation(hero: Hero, data: Places, trip: Trip, rules: Rules, cy
   return encounter(rules, rules.party([hero]), hit, seeds);
 }
 
-export function leaveFight(trip: Trip, publicSeed: string, fieldSeed: number) {
+// A guest outside combat can keep the zone running. Supply its surviving
+// roster at return, since even the contacted slot may have been reused.
+// The seed includes ambient draws through battle teardown. The reload
+// consumes field draws for residents and ticks of contact protection.
+type FieldReturn = { seed: number } & (
+  | { kind: "transfer" }
+  | ({ geom: Terrain; elapsedTicks: number } & (
+      | { kind: "cleared" }
+      | { kind: "live"; roster: Trip["monsters"] }
+    ))
+);
+
+export function leaveFight(trip: Trip, publicSeed: string, field: FieldReturn) {
   if (trip.pending?.kind !== "battle") throw Error("No field battle");
-  const { slot } = trip.pending;
   const state = BigInt(`0x${publicSeed}`);
   trip.field = { hi: Number(state >> 32n), lo: Number(state & 0xffffffffn) };
-  trip.random.seed = fieldSeed;
-  trip.monsters = trip.monsters.filter((m) => m.slot !== slot);
-  trip.cooldown = 150;
+  trip.random.seed = field.seed;
   trip.pending = null;
+  trip.monsters = field.kind === "live" ? field.roster : [];
+  trip.spawnMs = 0;
+  // A wipe sends the party home. The destination handles its own setup.
+  if (field.kind === "transfer") {
+    trip.cooldown = 0;
+    return;
+  }
+  trip.cooldown = Math.max(0, 150 - field.elapsedTicks);
+  const { x, y, z, yaw } = trip.leader;
+  trip.leader = { x, y, z, yaw, target: yaw, moving: false, speed: 0 };
+  trip.companions = trip.companions.map(() => companion(trip.leader));
+  for (const local of trip.people) {
+    const actor = person(local, trip.random);
+    actor.point.y = snapNpc(field.geom, actor.point, actor.flags);
+    local.actor = actor;
+  }
 }

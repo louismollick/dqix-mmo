@@ -6,8 +6,9 @@ import type { Items } from "./items.ts";
 import { advance, clearFlags, enterMap, firstClear, offers, refreshQuests } from "./progress.ts";
 import { type Command, records, required, type triggers } from "./records.ts";
 import { reward, surrender } from "./rewards.ts";
+import { numberOf } from "./script.ts";
 import { facing as face } from "./stage.ts";
-import type { HeroRules } from "./stats.ts";
+import { type HeroRules, outfitStyles } from "./stats.ts";
 import { recordGesture } from "./tricks.ts";
 
 export { triggers } from "./records.ts";
@@ -67,18 +68,19 @@ export type Action =
   | { type: "reply"; choice: Choice }
   | { type: "wait"; ticks: number }
   | { type: "give"; item: Item }
-  | { type: "finish"; event: number }
+  | { type: "finish"; event: number; result?: number }
   | { type: "battleResult"; result: BattleResult }
   | { type: "arrive"; map: number; position?: NonNullable<Hero["position"]> }
   | { type: "reload" };
-export type Scene =
+export type Scene = (
   | Service
   | { type: "battle"; script: number }
   | Travel
   | { type: "field" }
   | { type: "dialogue"; npc: number; key: number; quest: number | null; cursor: Cursor; answer?: Choice }
   | { type: "item" }
-  | { type: "event"; id: number; nextEvent?: number };
+  | { type: "event"; id: number; nextEvent?: number }
+) & { offerIds?: number[] };
 export type Effect =
   | Service
   | { type: "sceneTask"; task: number; mode: number }
@@ -118,6 +120,37 @@ export type Calendar = { year: number; month: number; day: number; hour: number;
 function stamp(c: Calendar) {
   return (c.year - 2000) | (c.month << 7) | (c.day << 11) | (c.hour << 16) | (c.minute << 21);
 }
+// Script messages use a direct message id instead of the field's NPC line selector.
+// A timed window can also close before the quest question appears.
+export function answerEventQuestion(
+  hero: Hero,
+  file: DataView,
+  controls: Controls,
+  message: number,
+  answer: Extract<Choice, "accept" | "decline" | "yes" | "no">,
+  now: Calendar,
+): { choice: number; offer?: Extract<Effect, { type: "question" }> } | undefined {
+  const row = required(Array.from(records(file)).find((r) => r.args[0] === message));
+  const male = (index: number) => !(required(hero.party(index).appearance[20]) & 1);
+  let at = file.getUint32(4, true) + required(row.args[1]);
+  let quest: number | undefined;
+  while (at < file.byteLength) {
+    const cursor = page(file, controls, at, male(0), male(hero.order.indexOf(0)));
+    quest = cursor.quest ?? quest;
+    if (cursor.prompt === "yesNo") {
+      if (answer !== "yes" && answer !== "no") throw Error("Missing response");
+      return { choice: Number(answer === "no") };
+    }
+    if (cursor.prompt === "accept") {
+      if (answer !== "accept" && answer !== "decline") throw Error("Missing quest answer");
+      if (quest === undefined) throw Error("Offer without quest");
+      if (answer === "accept") hero.questRecords[quest] = stamp(now);
+      return { choice: Number(answer === "decline"), offer: { type: "question", quest } };
+    }
+    if (cursor.prompt !== "page" && cursor.prompt !== "time") return;
+    at = cursor.next;
+  }
+}
 function pick(hero: Hero, item: Item) {
   const { owner, slot } = item;
   const ids = owner === "bag" ? hero.bag.ids : hero.held(owner);
@@ -155,7 +188,10 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
   // FindTalkTargetNPC supplies the key of the area the player is standing
   // in. Both the trigger conditions and the fallback line receive it.
   const talkKey = action.type === "talk" ? (data.field?.message ?? 0) : 0;
-  const quests = offers(data.quests, hero);
+  // 02094d88 builds the area list on entry. Completing a prerequisite
+  // does not add its follow-up to the current visit (02095924).
+  let offerIds = action.type === "reload" || action.type === "arrive" ? undefined : scene.offerIds;
+  const quests = offers(data.quests, hero, offerIds);
   const context: FieldContext = {
     ...data.field,
     npc,
@@ -169,6 +205,21 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
     day: now.day,
   };
   function test(cmd: Command) {
+    if ((cmd.code === 45 || cmd.code === 46) && context.styles === undefined) {
+      const items = required(data.items);
+      const player = hero.party(hero.order.indexOf(0));
+      const bonuses = outfitStyles(Array.from(player.equipment, (id) => items.get(id)));
+      // 02083e28 puts the first bonus in the last of the six character stats.
+      context.styles = Array.from(bonuses, (_, i) =>
+        Math.min(999, Math.max(0, player.stat("charm") + required(bonuses[(i + 1) % 6]))),
+      );
+    }
+    if (cmd.code === 47 && context.gearMarks === undefined) {
+      const items = required(data.items);
+      context.gearMarks = Array.from(hero.party(0).equipment).filter(
+        (id) => (items.get(id)?.flags ?? 0) & (1 << 18),
+      ).length;
+    }
     return condition(hero, context, cmd);
   }
   function show(
@@ -351,6 +402,7 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
           if (hero.questStage(v) === 2) service("cancelQuest", v);
           break;
         case 127: {
+          offerIds ??= quests.map((q) => required(q[0]));
           let i = 0;
           while (i < count && (active.getUint16(i * 16, true) & 511) !== v) i++;
           if (hero.flags.has(0x1138)) hero.storyCounters[5] = required(hero.storyCounters[5]) + 1;
@@ -392,10 +444,11 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
         }
         case 144: {
           const record = activeQuest(hero, v);
+          // The stage occupies bits 11..13. Advancing it keeps battle credit in bit 14.
           if (record && hero.questStage(v) === 2)
             record.setUint16(
               0,
-              (record.getUint16(0, true) & ~0x7800) | (((required(extra[0]) >>> 16) & 15) << 11),
+              (record.getUint16(0, true) & ~0x3800) | (((required(extra[0]) >>> 16) & 7) << 11),
               true,
             );
           break;
@@ -730,12 +783,18 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
           effects.push(next);
           break;
         case 121:
+        case 225:
+          travel = { type: "travel", map: v, entry: 0, mode: code };
+          break;
         case 133:
         case 138:
-        case 225:
-        case 226:
-          travel = { type: "travel", map: v, entry: (extra[0] ?? 0) >>> 16, mode: code };
+        case 226: {
+          // 0206f81c writes the second operand to the arrival event slot.
+          const event = required(extra[0]) >>> 16;
+          travel = { type: "travel", map: v, entry: 0, mode: code };
+          if (event) travel.event = event;
           break;
+        }
         case 122:
           position = extra.map(coordinate);
           break;
@@ -759,8 +818,8 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
           break;
         }
         case 141:
-          effects.push({ type: "reloadField" });
-          reload = true;
+          // 0206f81c queues a field object reload without a type 20 trigger.
+          if (v) effects.push({ type: "reloadField" });
           break;
         default:
           throw Error(`Unsupported deferred action ${code}`);
@@ -786,6 +845,11 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
       break;
     case "return":
       if (scene.type !== "service" || scene.name !== action.service) throw Error("Unexpected service result");
+      if (scene.name === "treasureMap") {
+        // The reward task keeps the low byte of its first operand until the window closes.
+        context.travelMode = required(scene.args[0]) & 255;
+        trigger(27);
+      }
       if (scene.farewell) message(scene.farewell.npc, scene.farewell.key);
       break;
     case "battleResult": {
@@ -865,12 +929,22 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
       break;
     case "finish":
       if (scene.type !== "event" || scene.id !== action.event) throw Error("Wrong event");
+      context.eventResult = action.result ?? context.eventResult ?? 0;
       trigger(11);
       if (scene.nextEvent !== undefined && next.type === "field") {
         next = { type: "event", id: scene.nextEvent };
         effects.push({ type: "start", id: scene.nextEvent });
       }
+      // 021bc77c applies the listed return position after the finish trigger.
+      // Battle and travel take over before the party regroups in the field.
+      if (data.events && next.type === "field") {
+        const row = Array.from(records(data.events)).find((r) => r.op === 102 && r.args[5] === action.event);
+        if (row?.args[16]) {
+          const fixed = (i: number) => Math.trunc(numberOf({ tag: 1, bits: required(row.args[i]) }) * 4096);
+          hero.setPosition({ x: fixed(12), y: fixed(13), z: fixed(14), facing: fixed(15) });
+        }
+      }
       break;
   }
-  return { scene: next as Scene, effects, trace };
+  return { scene: offerIds ? { ...(next as Scene), offerIds } : (next as Scene), effects, trace };
 }

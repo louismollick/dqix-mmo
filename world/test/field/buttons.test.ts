@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { rules } from "../../src/battle/tables.ts";
 import { addPlayTime } from "../../src/clock.ts";
-import { formation } from "../../src/field/fight.ts";
+import { formation, leaveFight } from "../../src/field/fight.ts";
 import type { Person } from "../../src/field/idle.ts";
 import { fieldStep } from "../../src/field/roam.ts";
 import { fieldStory, sceneStep } from "../../src/field/scene.ts";
@@ -30,6 +30,12 @@ import { deep, restore } from "../restore.ts";
 import { buttons } from "./buttons.ts";
 
 type Leg = Pick<Trip, "wings" | "clock" | "areas" | "currentArea" | "node" | "spawnMs"> & {
+  after?: {
+    seed: number;
+    publicSeed: string;
+    elapsedTicks: number;
+    frames: [buttons: number, yaw: number, ms: number, trueMs: number, ticks: number][];
+  };
   random: number;
   actors: Omit<Person, "waypoint">[];
   boss?: [number, number, number, number];
@@ -77,6 +83,10 @@ function prompt(t: Trip) {
     default:
       throw Error("Unhandled prompt");
   }
+}
+
+function roaming(t: Trip) {
+  return t.monsters.map((m) => [m.slot, m.monster, m.group, m.point.x, m.point.y, m.point.z, m.yaw, m.state]);
 }
 
 function driver() {
@@ -170,16 +180,7 @@ function driver() {
           if (t.scene.type === "field") pose = [t.leader.x, t.leader.y, t.leader.z, t.leader.yaw];
         }
       }
-      const monsters = t.monsters.map((m) => [
-        m.slot,
-        m.monster,
-        m.group,
-        m.point.x,
-        m.point.y,
-        m.point.z,
-        m.yaw,
-        m.state,
-      ]);
+      const monsters = roaming(t);
       if (boss && !boss.defeated) monsters.push([0, boss.monster, -1, ...required(input.boss), 1]);
       let task = 0,
         menu = 0,
@@ -280,7 +281,34 @@ function driver() {
         }
       }
     }
-    return { final, rows, detail, checkpoint };
+    const after = [];
+    if (input.after) {
+      // Combat owns the two generators until teardown. Resume with its
+      // output and the reload clock, before the first idle field update.
+      if (reconnect) t = restore(t);
+      const { publicSeed, seed, elapsedTicks, frames } = input.after;
+      leaveFight(t, publicSeed, { kind: "cleared", seed, elapsedTicks, geom });
+      const snapshot = () => ({
+        pose: [t.leader.x, t.leader.y, t.leader.z, t.leader.yaw],
+        mob: roaming(t),
+        cooldown: t.cooldown,
+        spawn: t.spawnMs,
+        seed: t.random.seed,
+        public: ((BigInt(t.field.hi) << 32n) | BigInt(t.field.lo)).toString(16),
+      });
+      after.push(snapshot());
+      for (const [i, [key, yaw, ms, trueMs, ticks]] of frames.entries()) {
+        if (reconnect && i % 30 === 0) t = restore(t);
+        const pad = fieldButtons(key, frames[i - 1]?.[0] ?? 0, yaw);
+        advanceTime(hero, data, t, ticks, ms, true, 0);
+        fieldStep(hero, data, room, t, geom, pad, { ticks, ms, trueMs, stamp: i * 17500 }, owned, {
+          story,
+          now,
+        });
+        after.push(snapshot());
+      }
+    }
+    return { final, rows, detail, checkpoint, after };
   }
   return function run(input: Input, reconnect: boolean) {
     let card: Uint8Array = Buffer.from(input.start, "base64"),
@@ -304,6 +332,8 @@ test.skipIf(!root || !process.env.DQIX_ROM)(
     const files = readdirSync(dir)
       .filter((name) => name.endsWith(".json"))
       .sort();
+    const returns = join(required(root), "../joined-return-1");
+    files.push(join(returns, "win.json"), join(returns, "escape.json"));
     const walks = files.filter((name) => name.startsWith("walk-"));
     expect(walks.length).toBeGreaterThanOrEqual(60);
     for (const file of files) {
@@ -312,7 +342,7 @@ test.skipIf(!root || !process.env.DQIX_ROM)(
       const index = walks.indexOf(file);
       if (!deep && index >= 0 && Math.floor(index / 20) !== (index % 20) % (walks.length / 20)) continue;
       const { input, expected }: { input: Input; expected: ReturnType<typeof run> } = JSON.parse(
-        readFileSync(join(dir, file), "utf8"),
+        readFileSync(resolve(dir, file), "utf8"),
       );
       for (const reconnect of [false, true]) {
         const actual = run(input, reconnect);
@@ -321,6 +351,9 @@ test.skipIf(!root || !process.env.DQIX_ROM)(
           const result = required(actual[i]);
           expect(result.rows.length, file).toBe(leg.rows.length);
           for (const [j, row] of leg.rows.entries()) expect(result.rows[j], `${file} step ${j}`).toEqual(row);
+          expect(result.after.length, file).toBe(leg.after?.length ?? 0);
+          for (const [j, row] of (leg.after ?? []).entries())
+            expect(result.after[j], `${file} return ${j}`).toEqual(row);
           expect(result.detail, file).toEqual(leg.detail);
           expect(result.checkpoint, file).toBe(leg.checkpoint);
           expect(result.reload === leg.reload, `${file} reload`).toBeTrue();

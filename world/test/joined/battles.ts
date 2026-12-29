@@ -133,7 +133,88 @@ export function update(
   for (const ticks of time.day) day(hero, cycle, { kind: "tick", ticks, running: true });
 }
 
+export type Combat = Pick<Run, "lineup" | "camera" | "commands" | "choices" | "final">;
+
+// Both joined routes and quests replay player decisions through the same settlement.
+// The reference consumes additional field draws while loading and animating the battle.
+export function battleReplay(lib: Rules, p: ReturnType<typeof probe>) {
+  return function play(
+    heroes: Hero[],
+    hit: Contact,
+    seeds: Parameters<typeof encounter>[3],
+    run: Combat,
+    quests: Parameters<typeof settle>[3],
+    afterDraw: (seed: number) => number,
+  ) {
+    let fieldSeed = seeds.field;
+    const picker: [number | string, string][] = [];
+    const selected = encounter(
+      lib,
+      lib.party([required(heroes[1] ?? heroes[0])]),
+      hit,
+      seeds,
+      p.attach,
+      (role, seed) => {
+        picker.push([
+          seed,
+          role === "surprise" ? "RollSurpriseSide_ov017_021970a0" : "RollScriptedBattleId_ov017_021b8a34",
+        ]);
+        fieldSeed = afterDraw(seed);
+      },
+    );
+    picker.push(...p.draws);
+    const formation = {
+      groups: selected.groups,
+      surprise: selected.surprise,
+      public: selected.seeds.public,
+      lead: selected.script === null ? selected.lead : 0,
+    };
+    let fight = copy(start(lib, heroes, selected, p.attach));
+    const setup = p.draws.slice(),
+      lineup: string[] = [],
+      camera: string[] = [],
+      final: string[] = [];
+    for (let i = 0; i < run.lineup; i++) {
+      fight.round.publicSeed = next(fight.round.publicSeed);
+      lineup.push(fight.round.publicSeed);
+    }
+    const turns = [],
+      actions = [];
+    for (const [i, commands] of run.commands.entries()) {
+      for (const command of commands) {
+        const owner = required(fight.party.members.find((m) => m.id === command.member)).seat;
+        fight = copy(choose(fight, owner, command));
+      }
+      fight = copy(resolve(lib, fight, p.attach));
+      turns.push(p.draws.slice());
+      const events = [];
+      for (let at = wait(fight); at.kind === "action"; at = wait(fight)) {
+        events.push(at.event);
+        fight = copy(advance(fight));
+      }
+      actions.push(events);
+      for (let n = required(run.camera[i]); n > 0; n--) {
+        fight.round.battleSeed = next(fight.round.battleSeed);
+        camera.push(fight.round.battleSeed);
+      }
+    }
+    fight.encounter.seeds.field = fieldSeed;
+    const result = settle(lib, fight, heroes, quests, {
+      month: 1,
+      day: 1,
+      choices: run.choices,
+    });
+    for (const seed of result.rolls) fieldSeed = afterDraw(seed);
+    for (let i = 0; i < run.final; i++) {
+      fight.round.battleSeed = next(fight.round.battleSeed);
+      final.push(fight.round.battleSeed);
+    }
+    return { result, fieldSeed, formation, picker, setup, lineup, camera, final, turns, actions };
+  };
+}
+
 export function battlePlayer(rom: Rom, lib: Rules, p: ReturnType<typeof probe>) {
+  const replay = battleReplay(lib, p);
   const data = readPlaces(rom);
   const { list: maps, items, cycle } = data;
   const quests = battleQuests((n) => view(rom.file(`data/scenario/quest_btl_${n}.stb`)));
@@ -185,69 +266,20 @@ export function battlePlayer(rom: Rom, lib: Rules, p: ReturnType<typeof probe>) 
       };
     }
     const { hit, seeds } = "contact" in run ? visitFight(run.contact) : required(solo ?? undefined);
-    const picker: [number | string, string][] = [];
-    const selected = encounter(lib, lib.party([heroes[1] ?? host]), hit, seeds, p.attach, (role, seed) => {
-      picker.push([
-        seed,
-        role === "surprise" ? "RollSurpriseSide_ov017_021970a0" : "RollScriptedBattleId_ov017_021b8a34",
-      ]);
-      field.push(seed);
-      random.seed = seed;
-      ambient();
-    });
-    picker.push(...p.draws);
-    const formation = {
-      groups: selected.groups,
-      surprise: selected.surprise,
-      public: selected.seeds.public,
-      lead: selected.script === null ? selected.lead : 0,
-    };
-    let fight = copy(start(lib, heroes, selected, p.attach));
-    const setup = p.draws.slice(),
-      lineup: string[] = [],
-      camera: string[] = [],
-      final: string[] = [];
-    for (let i = 0; i < run.lineup; i++) {
-      fight.round.publicSeed = next(fight.round.publicSeed);
-      lineup.push(fight.round.publicSeed);
-    }
-    const turns = [],
-      actions = [];
-    for (const [i, commands] of run.commands.entries()) {
-      for (const command of commands) {
-        const owner = required(fight.party.members.find((m) => m.id === command.member)).seat;
-        fight = copy(choose(fight, owner, command));
-      }
-      fight = copy(resolve(lib, fight, p.attach));
-      turns.push(p.draws.slice());
-      const events = [];
-      for (let at = wait(fight); at.kind === "action"; at = wait(fight)) {
-        events.push(at.event);
-        fight = copy(advance(fight));
-      }
-      actions.push(events);
-      for (let n = required(run.camera[i]); n > 0; n--) {
-        fight.round.battleSeed = next(fight.round.battleSeed);
-        camera.push(fight.round.battleSeed);
-      }
-    }
-    fight.encounter.seeds.field = random.seed;
-    const result = settle(lib, fight, heroes, quests, {
-      month: 1,
-      day: 1,
-      choices: run.choices,
-    });
-    for (const seed of result.rolls) {
+    const { result, fieldSeed, ...observed } = replay(heroes, hit, seeds, run, quests, (seed) => {
       random.seed = seed;
       field.push(seed);
       ambient();
-    }
+      return random.seed;
+    });
     if (index !== run.ambient.length) throw Error("Unused field clock");
-    for (let i = 0; i < run.final; i++) {
-      fight.round.battleSeed = next(fight.round.battleSeed);
-      final.push(fight.round.battleSeed);
-    }
-    if (solo) leaveFight(solo.trip, result.publicSeed, random.seed);
+    if (solo)
+      leaveFight(solo.trip, result.publicSeed, {
+        kind: "cleared",
+        seed: fieldSeed,
+        elapsedTicks: 0,
+        geom: solo.geom,
+      });
     const settlement = result.participants.map(({ events, gold }) => ({ events, gold }));
     const cards = result.participants.map((participant, i) => {
       const start = required(starts[i]),
@@ -284,14 +316,7 @@ export function battlePlayer(rom: Rom, lib: Rules, p: ReturnType<typeof probe>) 
       group: hit.group,
       cards,
       field,
-      formation,
-      picker,
-      setup,
-      lineup,
-      camera,
-      final,
-      turns,
-      actions,
+      ...observed,
       settlement,
     };
   };
