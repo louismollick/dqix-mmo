@@ -437,6 +437,22 @@ function fieldAt(id: number) {
   return { state, expected, draw };
 }
 
+test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)("NPCs keep their placement motion and palette", () => {
+  const motion = fieldAt(1204);
+  const scripted = motion.state.actors.find((a) => a.activity.motionSet);
+  if (!scripted) throw Error("Missing scripted NPC");
+  expect(isDeepStrictEqual(motion.draw(), motion.expected)).toBe(true);
+  delete scripted.activity.motionSet;
+  expect(isDeepStrictEqual(motion.draw(), motion.expected)).toBe(false);
+
+  const palette = fieldAt(2311);
+  const tinted = palette.state.actors.find((a) => a.body.kind === "npc" && a.body.tint);
+  if (tinted?.body.kind !== "npc") throw Error("Missing tinted NPC");
+  expect(isDeepStrictEqual(palette.draw(), palette.expected)).toBe(true);
+  delete tinted.body.tint;
+  expect(isDeepStrictEqual(palette.draw(), palette.expected)).toBe(false);
+});
+
 test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)("field camera blends across the feature plane", () => {
   const { state, expected, draw } = fieldAt(4400);
   expect(isDeepStrictEqual(draw(), expected)).toBe(true);

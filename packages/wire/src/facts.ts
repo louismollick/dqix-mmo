@@ -89,6 +89,8 @@ export type FieldActor = Point & {
     speed: number;
     gesture?: number;
     motion?: number;
+    motionSet?: string;
+    named?: boolean;
     phase?: "enter" | "loop" | "exit";
     reverse?: boolean;
     transition?: { from: "idle" | "run" | "walk"; start: number; end: number };

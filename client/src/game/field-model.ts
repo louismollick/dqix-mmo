@@ -23,8 +23,8 @@ function speciesNames(rom: Rom) {
   return names;
 }
 
-function readModel(map: FieldMap, key: string, file: Uint8Array | Uint8Array[], tint = 0) {
-  let body: Uint8Array | undefined;
+function readModel(map: FieldMap, key: string, file: Uint8Array | Uint8Array[], tint = 0, base?: Uint8Array) {
+  let body = base;
   const actions: { name: string; start: number; end: number; rate: number }[] = [];
   let root = "waist";
   const motions = new Map<string, Uint8Array>();
@@ -49,7 +49,7 @@ function readModel(map: FieldMap, key: string, file: Uint8Array | Uint8Array[], 
         if (op === 113) root = text(0);
       });
     }
-    if (type === "BMD0") body = map.embedded(key, data, tint);
+    if (!base && type === "BMD0") body = map.embedded(key, data, tint);
     if (type === "BCA0" || type === "BTA0" || type === "BMA0" || type === "BTP0") {
       const d = view(data),
         dict = d.getUint32(16, true) + 8;
@@ -111,6 +111,17 @@ export class FieldModels {
     const file = this.enemy(`${key}.mon`) ?? this.enemy(`${name}.mon`);
     if (!file) return;
     const model = readModel(this.map, key, file);
+    this.models.set(key, model);
+    return model;
+  }
+  npc(name: string, tint = 0, motionSet?: string) {
+    const base = this.object(name, tint) ?? this.enemyModel(name);
+    if (!motionSet || !base) return base;
+    const key = `${name}/${tint}/${motionSet}`;
+    const cached = this.models.get(key);
+    if (cached) return cached;
+    const file = this.rom.file(`data/event_lv5/${motionSet}.chr`);
+    const model = readModel(this.map, key, file, tint, base.body);
     this.models.set(key, model);
     return model;
   }

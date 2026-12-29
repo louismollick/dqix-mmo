@@ -445,6 +445,11 @@ export function readField(
     const since = image ? sprites.get(c)?.get(image)?.since : undefined;
     const action = !image && w(model + 20);
     const start = action && valid(action, 28) ? origin(c, model, tick, w(action + 24)) : tick;
+    // A named action can come from the second package attached by
+    // the placement. Expose its local archive stem and action index.
+    const pkg = !image && w(model + 16);
+    const extra = pkg && valid(pkg, 4) && ((w(pkg) >> 1) & 255) === 1 && w(placement + 84);
+    const motionSet = extra && valid(extra, 40) && /^event_lv5\/(\w+)\.chr$/.exec(text(extra, 40))?.[1];
     const walking = image && w(image + 92) & 9;
     const compact = image && b(image + 149);
     const tint = !image && b(placement + 10) & 128 && h(placement + 32) & 0x7fff;
@@ -471,6 +476,8 @@ export function readField(
         start: since === undefined ? start : tick - ((w(0x02114e50) - since) >>> 0),
         speed: 0,
         ...(image ? { rate: view.getFloat32(image + 64, true) } : { motion: b(model + 24) }),
+        ...(motionSet && { motionSet }),
+        ...(!image && w(model + 204) && { named: true }),
       },
     });
     // Moving NPCs with a saved position still draw, but the original

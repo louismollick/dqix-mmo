@@ -167,7 +167,10 @@ function blendWeight(age: number) {
 
 function motionTime(motion: Uint8Array, age: number, rate: number, start = 0) {
   const period = (view(motion).getUint16(4, true) - 1) * Q;
-  return period > 0 ? (start + Math.round(Math.max(0, age) * mul(7951, rate))) % period : 0;
+  const elapsed = start + Math.round(Math.max(0, age) * mul(7951, rate));
+  // A one-frame animation still advances its clock. Subtracting the
+  // zero-length loop never changes it.
+  return period > 0 ? elapsed % period : elapsed;
 }
 
 function poseFor(a: FieldActor, rig: Rig, tick: number, previous?: Rig) {
@@ -327,7 +330,7 @@ export class FieldView {
           a.body.kind === "monster"
             ? this.#models?.monster(a.body.species)
             : a.body.kind === "npc" && a.body.scale !== undefined
-              ? (this.#models?.object(a.body.style, a.body.tint) ?? this.#models?.enemyModel(a.body.style))
+              ? this.#models?.npc(a.body.style, a.body.tint, a.activity.motionSet)
               : undefined;
         if (!("scale" in a.body) || a.body.scale === undefined) return [];
         return model ? [[a, { model, scale: a.body.scale }] as const] : [];
@@ -612,7 +615,7 @@ export class FieldView {
               motion,
               tick - a.activity.start,
               action?.rate ?? 409,
-              a.body.kind === "npc" ? action?.start : 0,
+              a.body.kind === "npc" && !a.activity.named ? action?.start : 0,
             )
           : 0,
         false,
