@@ -94,19 +94,36 @@ else {
     expect(restored.bag).toEqual(home.bag);
     expect(restored.itemCount).toBe(home.itemCount);
   });
-  const unedited = routes.filter((r) => r.name.startsWith("real"));
-  expect(new Set(unedited.map((r) => r.quest)).size).toBeGreaterThanOrEqual(13);
+  // Multiple recordings can prove the same quest, including earlier
+  // synthetic versions. Count the strongest run for each quest only once.
+  test("quest coverage follows the inputs used to reach the objective", () => {
+    const whole = new Set<number>(),
+      seeded = new Set<number>(),
+      supplied = new Set<number>();
+    for (const route of routes) {
+      const actions = route.steps.flatMap(({ action }) => action);
+      if (actions.some((a) => a.kind === "credit" || (a.kind === "receive" && a.items.length > 0)))
+        supplied.add(route.quest);
+      else if (actions.some((a) => a.kind === "fight" && "spawn" in a)) seeded.add(route.quest);
+      else whole.add(route.quest);
+    }
+    for (const quest of whole) seeded.delete(quest);
+    for (const quest of [...whole, ...seeded]) supplied.delete(quest);
+    expect({ whole: whole.size, seeded: seeded.size, supplied: supplied.size }).toEqual({
+      whole: 9,
+      seeded: 9,
+      supplied: 45,
+    });
+  });
   for (const [i, route] of routes.entries())
     test(`${route.name} from refusal to completion and cold reload`, () => {
       const results = play(route);
       expect(results).toEqual(play(route, false));
       const steps = required(observed[i]);
       expect(results).toHaveLength(steps.length);
-      if (route.name.startsWith("real")) {
-        expect(steps[0]?.label).toBe("decline");
-        expect(steps[1]?.label).toBe("accept");
-        expect(steps.at(-1)?.label).toBe("cold");
-      }
+      expect(["decline", "refuse"]).toContain(required(steps[0]).label);
+      expect(steps[1]?.label).toBe("accept");
+      expect(steps.at(-1)?.label).toBe("cold");
       for (const [
         j,
         { card, trace, effects, ticks, credit, combat, purchases, movement },
