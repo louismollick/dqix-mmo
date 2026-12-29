@@ -13,6 +13,7 @@ export class FieldPlayback {
   private view?: FieldView;
   private language?: number;
   private picture: Picture | undefined;
+  private next: { facts: Field; picture: Picture } | undefined;
   private displayed: Field | undefined;
 
   private background = false;
@@ -42,6 +43,7 @@ export class FieldPlayback {
       if (this.picture) {
         memory.clear();
         this.picture = undefined;
+        this.next = undefined;
         this.background = false;
         this.displayed = undefined;
       }
@@ -52,6 +54,7 @@ export class FieldPlayback {
       this.language = language;
       this.view = new FieldView(this.rom, language);
       this.picture = undefined;
+      this.next = undefined;
       this.displayed = undefined;
     }
     if (!this.picture) {
@@ -72,9 +75,17 @@ export class FieldPlayback {
       (!step && facts !== this.displayed) ||
       facts.place.id !== this.displayed?.place.id
     ) {
-      this.picture = this.view.render(facts, memory, this.displayed);
+      this.picture =
+        this.next?.facts === facts ? this.next.picture : this.view.render(facts, undefined, this.displayed);
+      this.picture.install(memory);
       this.displayed = facts;
-    } else this.view.gestures(memory, facts.tricks);
+      this.next = undefined;
+    } else {
+      this.view.gestures(memory, facts.tricks);
+      if (step && this.next?.facts !== facts && facts !== this.displayed) {
+        this.next = { facts, picture: this.view.render(facts, undefined, this.displayed) };
+      }
+    }
     const { drawing, models, textures, hero, roots, ghosts, minimap, walk, visitors } = this.picture;
     this.messagePlanes(memory, (update.scene.dialogue ?? update.scene.caption)?.layer === "background");
     memory.main.registers.halves[0x36] = fade ? (fade > 0 ? 0x4000 : 0x8000) | Math.abs(fade) : 0;

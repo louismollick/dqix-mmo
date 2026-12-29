@@ -188,7 +188,10 @@ export class Renderer {
 
   minimap() {
     if (this.memory.mainOnTop || !this.shown.main.hasWorld) return null;
-    if (this.field.map) return this.field.map.imageAt(this.mapOffset?.x, this.mapOffset?.y);
+    if (this.field.map)
+      return this.mapOffset
+        ? this.field.map.imageAt(this.mapOffset.x, this.mapOffset.y)
+        : this.field.map.image;
     return this.fieldMap.read(this.second, this.memory, this.mapHero, this.ink, this.mapOffset);
   }
 

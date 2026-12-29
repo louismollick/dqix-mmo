@@ -304,6 +304,7 @@ export class FieldView {
     memory?: Memory,
     previous?: Field,
   ): DisplayGhost & {
+    install: (memory: Memory) => void;
     roots: Map<string, number>;
     visitors: Map<number, number>;
     ghosts: (DisplayGhost & { id: string })[];
@@ -381,7 +382,9 @@ export class FieldView {
     const lighting = map.light?.at?.(place.time);
     const diffuse = lighting?.diffuse ?? map.light?.diffuse ?? 0x7fff;
     const spriteColour = lighting?.sprite ?? map.light?.sprite ?? 0x7fff;
-    if (memory) {
+    // A movement update arrives before its display tick. Build the pose
+    // immediately but leave the current picture's lighting untouched.
+    const install = (memory: Memory) => {
       memory.write(0x04000304, Uint8Array.of(2, 0x02));
       memory.main.registers.words[0] = 0x10108;
       this.gestures(memory, field.tricks);
@@ -396,7 +399,8 @@ export class FieldView {
         memory.tables.halves[22] = fog[5] ?? 0;
         memory.tables.words.set(fog.slice(6, 14), 12);
       }
-    }
+    };
+    if (memory) install(memory);
     if (lighting) {
       config[29] = lighting.primary.direction;
       config[30] = lighting.secondary.direction | 0x40000000;
@@ -1161,6 +1165,7 @@ export class FieldView {
     }
     return {
       drawing: Uint32Array.from(words),
+      install,
       models,
       textures: this.#textures,
       roots,
