@@ -1,6 +1,7 @@
 import { div, mul, normalize, type Point, Q, sub } from "@dqix/rom/contact";
 import { latin1, type Rom, view } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
+import { tinted } from "@dqix/wire/art";
 import { PALETTES } from "@dqix/wire/ghost";
 import { dictionary } from "@dqix/wire/model/materials";
 import type { Textures } from "@dqix/wire/textures";
@@ -394,12 +395,20 @@ export class FieldMap {
       });
     }
   }
-  embedded(key: string, file: Uint8Array) {
+  embedded(key: string, file: Uint8Array, tint = 0) {
     const cached = this.models.get(key);
     if (cached) return cached;
     const entry = firstEntry(file);
     const model = Uint8Array.from(entry.subarray(0, view(entry).getUint32(0, true)));
     const set = this.texture(key, file, 20);
+    if (tint) {
+      // The texture is a private copy. Its palette range also backs
+      // the texture list used by the renderer.
+      const d = view(set.tex);
+      const start = d.getUint32(56, true);
+      const inks = set.tex.subarray(start, start + 8 * d.getUint16(48, true));
+      inks.set(tinted(inks, tint, false));
+    }
     bindMaterials(model, set.tex, set.image, set.palette);
     this.embeddedTextures.set(model, set.tex);
     this.models.set(key, model);

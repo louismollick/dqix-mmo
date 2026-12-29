@@ -327,7 +327,7 @@ export class FieldView {
           a.body.kind === "monster"
             ? this.#models?.monster(a.body.species)
             : a.body.kind === "npc" && a.body.scale !== undefined
-              ? (this.#models?.object(a.body.style) ?? this.#models?.enemyModel(a.body.style))
+              ? (this.#models?.object(a.body.style, a.body.tint) ?? this.#models?.enemyModel(a.body.style))
               : undefined;
         if (!("scale" in a.body) || a.body.scale === undefined) return [];
         return model ? [[a, { model, scale: a.body.scale }] as const] : [];
@@ -595,8 +595,15 @@ export class FieldView {
       const motion = model.motions.get(name);
       words.push(0x113, 0);
       const body = words.length;
+      // Object3D::SetDiffuseColor updates each material on an NPC.
+      // Keep the shared model intact for other actors and later ticks.
+      let data = model.body;
+      if (a.body.kind === "npc") {
+        data = data.slice();
+        materials(data, (d, m) => d.setUint16(m + 4, (d.getUint16(m + 4, true) & 0x8000) | diffuse, true));
+      }
       draw(
-        fade(model.body, a.opacity),
+        fade(data, a.opacity),
         0,
         0,
         motion,

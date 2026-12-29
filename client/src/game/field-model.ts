@@ -23,7 +23,7 @@ function speciesNames(rom: Rom) {
   return names;
 }
 
-function readModel(map: FieldMap, key: string, file: Uint8Array | Uint8Array[]) {
+function readModel(map: FieldMap, key: string, file: Uint8Array | Uint8Array[], tint = 0) {
   let body: Uint8Array | undefined;
   const actions: { name: string; start: number; end: number; rate: number }[] = [];
   let root = "waist";
@@ -49,7 +49,7 @@ function readModel(map: FieldMap, key: string, file: Uint8Array | Uint8Array[]) 
         if (op === 113) root = text(0);
       });
     }
-    if (type === "BMD0") body = map.embedded(key, data);
+    if (type === "BMD0") body = map.embedded(key, data, tint);
     if (type === "BCA0" || type === "BTA0" || type === "BMA0" || type === "BTP0") {
       const d = view(data),
         dict = d.getUint32(16, true) + 8;
@@ -114,13 +114,14 @@ export class FieldModels {
     this.models.set(key, model);
     return model;
   }
-  object(name: string) {
-    const cached = this.models.get(name);
+  object(name: string, tint = 0) {
+    const key = tint ? `${name}/${tint}` : name;
+    const cached = this.models.get(key);
     if (cached) return cached;
     const path = `data/chara_sub/${name}.chr`;
     if (!this.rom.paths.has(path)) return;
-    const model = readModel(this.map, name, this.rom.file(path));
-    this.models.set(name, model);
+    const model = readModel(this.map, key, this.rom.file(path), tint);
+    this.models.set(key, model);
     return model;
   }
 }

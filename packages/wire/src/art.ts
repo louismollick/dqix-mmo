@@ -136,7 +136,7 @@ function tileRun(length: number, first: number, consecutive: boolean) {
 }
 
 // A zone can cast a colour over an NPC. Saturate each RGB555 channel separately.
-function tinted(data: Uint8Array, tint: number, scale: boolean) {
+export function tinted(data: Uint8Array, tint: number, scale: boolean) {
   const out = new Uint8Array(data.length);
   for (let i = 0; i < data.length; i += 2) {
     const colour = (data[i] ?? 0) | ((data[i + 1] ?? 0) << 8);

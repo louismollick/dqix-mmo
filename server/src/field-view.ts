@@ -447,6 +447,7 @@ export function readField(
     const start = action && valid(action, 28) ? origin(c, model, tick, w(action + 24)) : tick;
     const walking = image && w(image + 92) & 9;
     const compact = image && b(image + 149);
+    const tint = !image && b(placement + 10) & 128 && h(placement + 32) & 0x7fff;
     actors.push({
       ...pos,
       ...(valid(halo, 88) && { halo: { ...point(halo + 68), yaw: w(halo + 84) } }),
@@ -457,6 +458,7 @@ export function readField(
             kind: "npc",
             style,
             ...(compact && { compact: true }),
+            ...(tint && { tint }),
             ...(!image && { scale: h(model + 92) }),
             ...(image && w(image + 80) & 8 && { sleepYaw: w(image + 144) }),
           },
