@@ -93,7 +93,9 @@ function driver() {
   const shops = readShops(p.rom, data.items);
   const owned = new Set<number>();
   function open(hero: Hero) {
-    const grotto = resume(lib, hero);
+    // Only consult the generated map here. A live controller snapshot
+    // has already received its placement push.
+    const grotto = hero.map >= 40001 && hero.map <= 41505 ? resume(lib, Hero.read(hero.seal())) : null;
     const boss = grotto?.area.kind === "boss" ? grotto.area : null;
     const room = area(data, hero.map, boss?.asset);
     if (boss && grotto && grotto.visit.number > 1) room.layout.exits.push(bossStairs(grotto.visit));

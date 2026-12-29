@@ -8,7 +8,6 @@ import {
   buttonYaw,
   land,
   type Pose,
-  resolve,
   SPEED_CHANGE,
   STEP,
   step,
@@ -23,7 +22,7 @@ import { records, required } from "../records.ts";
 import { exportCard, type SaveState } from "../save.ts";
 import type { triggerArea } from "./areas.ts";
 import { readBooks } from "./books.ts";
-import { collision, ledges, pieces, snapNpc } from "./collision.ts";
+import { collision, ledges, pieces, placeLeader, snapNpc } from "./collision.ts";
 import { type Doors, doorPrompt, isOpen, restoreDoors } from "./doors.ts";
 import { readEncounters } from "./encounters.ts";
 import { approachLadder, type Companion, companion, walkCompanion } from "./follow.ts";
@@ -306,11 +305,8 @@ export function resumeField(hero: Hero, data: Places, room: Area, state: Paramet
   // Zone setup requests one ground snap per party member (0219e384).
   // The player uses the walking ray, not the shorter NPC placement ray.
   if (!trip.ladder.active && !trip.ship && !trip.train && room.meshes.length) {
-    const geom = { ...ground(hero, data, room, trip), snapToGround: true };
     const leader = trip.leader;
-    // Zone placement runs wall collision too, with no preceding stride
-    // to discard small pushes (021c4854).
-    const floor = resolve(geom, leader, [], null, leader.yaw, undefined, leader.y);
+    const floor = placeLeader(ground(hero, data, room, trip), leader, leader.yaw);
     if (floor) {
       const { x, y, z } = floor;
       Object.assign(leader, { x, y, z });
