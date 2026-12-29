@@ -1,4 +1,5 @@
 import type { Look } from "./appearance.ts";
+import type { Allocation, SkillPanel } from "./facts.ts";
 
 export type BattleRig = { look: Look } | { file: number; member: number; part: number };
 
@@ -91,6 +92,16 @@ export type BattleEvent =
   /** The party regroups before any reward is announced. */
   | { kind: "results"; cells: BattleCell[] }
   | { kind: "resultsClosed" }
+  /** Elapsed time in earlier choices, including the command phase. */
+  | { kind: "skillStart"; selectionTicks?: number }
+  | {
+      kind: "skillMenu";
+      panel: SkillPanel;
+      vocation: number;
+      allocation?: Allocation;
+      confirm?: { spend: boolean; selected: number };
+    }
+  | { kind: "skillEnd" }
   | { kind: "motion"; entry: number; cells?: BattleCell[] }
   | BattleHit
   | { kind: "popup"; target: number; value: number; style: number; index: number }

@@ -508,6 +508,8 @@ export class BattleScene {
     const light = dim(this.#stage.light, scale);
     if (
       cast?.hidden ||
+      // The stage disappears one refresh before the fade reaches black.
+      (state.skills && tick - state.skills.start === 15) ||
       (state.end?.outcome === "victory" && Math.floor((tick - state.end.tick - 1) / 2) * step >= 250)
     )
       return light.sky ? [{ drawing: sky(light, cameraWords, scale) }] : [];

@@ -66,6 +66,8 @@ export type Shown = {
 const NARROW_MAPS = ["M01M12", "X01M01"];
 /** The background a battle's command windows are drawn on. */
 const COMMANDS = 1 << 2;
+export const BACKDROP_INTERVAL = 10;
+
 export class Layout {
   private held: { place: number; isBare: boolean; isThere: boolean } = {
     place: 0,
@@ -106,7 +108,7 @@ export class Layout {
       const { held } = this;
       const isBare = world.windows < 1 && flat.windows === 0;
       const isBetter = !held.isThere || (isBare && !held.isBare);
-      if (isBetter || (this.pictures % 10 === 0 && isBare === held.isBare)) {
+      if (isBetter || (this.pictures % BACKDROP_INTERVAL === 0 && isBare === held.isBare)) {
         plan.keepsWorld = true;
         this.held.isBare = isBare;
         this.held.isThere = true;
@@ -251,7 +253,7 @@ function bounds(is: (i: number) => boolean): Rect | undefined {
   return right >= 0 ? { x: left, y: top, w: right - left + 1, h: bottom - top + 1 } : undefined;
 }
 
-export function placePages(plan: Plan, mainOnTop: boolean) {
+export function placePages(plan: Pick<Plan, "width" | "pieces">, mainOnTop: boolean) {
   const scale = Math.min((plan.width - 12) / 512, 184 / 192);
   const [w, h] = [256 * scale, 192 * scale];
   const left = (plan.width - 2 * w - 4) / 2;

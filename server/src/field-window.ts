@@ -1,5 +1,13 @@
 import { string } from "@dqix/rom/strings";
-import type { FieldWindow, MapDetail, MapList, RecordsMenu, SkillPanel, SkillPoints } from "@dqix/wire/facts";
+import type {
+  Allocation,
+  FieldWindow,
+  MapDetail,
+  MapList,
+  RecordsMenu,
+  SkillPanel,
+  SkillPoints,
+} from "@dqix/wire/facts";
 import type { Cover } from "@dqix/wire/stream";
 import type { Console } from "./console.ts";
 import { readVitals } from "./vitals.ts";
@@ -9,6 +17,34 @@ const previous = new WeakMap<
   Console,
   { points: SkillPoints; name: Window; balance: Window; rows: number[] }
 >();
+
+// Battle and field both use the same allocation task.
+export function readAllocation(c: Console, allocation: number, visibleStatus = true): Allocation {
+  const { view, memory } = c;
+  const word = (at: number) => view.getUint32(at, true);
+  const half = (at: number) => view.getUint16(at, true);
+  const language = word(c.game.gInput.value + 28);
+  const skills = Array.from({ length: 5 }, (_, i) => ({
+    id: view.getUint8(allocation + 0x6a9 + i),
+    points: word(allocation + 0x674 + 4 * i),
+    added: word(allocation + 0x688 + 4 * i),
+    maxed: !!memory[allocation + 0x69c + i],
+  }));
+  return {
+    language,
+    skills,
+    ...(visibleStatus && {
+      status: {
+        name: string(memory, word(allocation + 0x6a4)),
+        level: word(allocation + 0x6b0),
+        revocations: word(allocation + 0x6b8),
+        stats: Array.from({ length: 7 }, (_, i) => half(allocation + 0x6be + i * 2)),
+      },
+    }),
+    selected: word(allocation + 0x65c),
+    remaining: word(allocation + 0x66c),
+  };
+}
 
 export function readFieldWindow(c: Console, covers: Cover[]): FieldWindow | undefined {
   const { view, memory } = c;
@@ -68,12 +104,6 @@ export function readFieldWindow(c: Console, covers: Cover[]): FieldWindow | unde
     if (!win || memory[win + 0xc4] !== (open ? 0 : 255) || word(win + 0xa4) !== 390 * 32) return;
     const list = open ? window(win) : { map: 0x0600f002, offset: word(win + 0xa0), width: 30, height: 13 };
     if (!cover(list)) return;
-    const skills = Array.from({ length: 5 }, (_, i) => ({
-      id: view.getUint8(allocation + 0x6a9 + i),
-      points: word(allocation + 0x674 + 4 * i),
-      added: word(allocation + 0x688 + 4 * i),
-      maxed: !!memory[allocation + 0x69c + i],
-    }));
     // The lower pane stays mapped for two frames after its slot is freed.
     const status = {
       map: list.map + 64 * list.height,
@@ -84,18 +114,7 @@ export function readFieldWindow(c: Console, covers: Cover[]): FieldWindow | unde
     const visibleStatus = visible(status) && cover(status);
     const cursor = arrow(4, [18, 31, 44, 57, 70, 86], 14);
     return {
-      language,
-      skills,
-      ...(visibleStatus && {
-        status: {
-          name: string(memory, word(allocation + 0x6a4)),
-          level: word(allocation + 0x6b0),
-          revocations: word(allocation + 0x6b8),
-          stats: Array.from({ length: 7 }, (_, i) => half(allocation + 0x6be + i * 2)),
-        },
-      }),
-      selected: word(allocation + 0x65c),
-      remaining: word(allocation + 0x66c),
+      ...readAllocation(c, allocation, visibleStatus),
       ...touch(win, 6),
       ...(open <= 1 && { inactive: true as const }),
       ...(cursor && { arrow: cursor }),

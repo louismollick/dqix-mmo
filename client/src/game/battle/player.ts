@@ -55,6 +55,18 @@ export type BattlePlayback = {
   popups: (Fact<"popup"> & { offset?: { x: number; y: number } })[];
   release?: { tick: number; resume?: number };
   results?: Fact<"results"> & { facing: number; closed?: number };
+  skills?: {
+    start: number;
+    selectionTicks: number;
+    ready?: number;
+    opened?: number;
+    confirm?: number;
+    returned?: number;
+    pauses?: number;
+    menu?: Fact<"skillMenu">;
+    previous?: Fact<"skillMenu">;
+    end?: number;
+  };
   awards: Fact<"award">[];
   end?: Fact<"end">;
 };
@@ -422,6 +434,27 @@ export class BattlePlayer {
         s.results = { ...fact, facing: facing ?? -1 };
         break;
       }
+      case "skillStart":
+        s.skills = { start: tick, selectionTicks: fact.selectionTicks ?? 0 };
+        break;
+      case "skillMenu": {
+        s.skills ??= { start: tick, selectionTicks: 0 };
+        const session = s.skills;
+        session.ready ??= tick;
+        if (fact.allocation) session.opened ??= tick;
+        if (!!fact.confirm !== !!session.menu?.confirm) {
+          // The cursor animation pauses for two updates at each switch.
+          session.pauses = (session.pauses ?? 0) + 1;
+          if (fact.confirm) session.confirm = tick;
+          else session.returned = tick;
+        }
+        if (session.menu) session.previous = session.menu;
+        session.menu = fact;
+        break;
+      }
+      case "skillEnd":
+        if (s.skills) s.skills.end = tick;
+        break;
       case "resultsClosed":
         if (s.results) s.results.closed = tick;
         break;

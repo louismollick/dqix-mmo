@@ -191,7 +191,14 @@ export class Panel {
     p.brushes[i] = border ? BRUSH.BORDER : 0;
     p.order[i] = border ? 11 : 0;
   }
-  window(x: number, y: number, w: number, h: number, fill?: number) {
+  window(
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    fill?: number,
+    ink?: (x: number, y: number, index: number) => number,
+  ) {
     const p = this.picture;
     p.letters = p.letters.filter((l) => l.y < y || l.y >= y + h || l.x < x || l.x >= x + w);
     this.rect(
@@ -210,13 +217,13 @@ export class Panel {
         const tx = col === 2 ? i - w + 8 : i % 8,
           ty = j >= h - 8 ? j - h + 8 : j % 8;
         const c = ((this.#borders[tile * 32 + ty * 4 + (tx >> 1)] ?? 0) >> ((tx & 1) * 4)) & 15;
-        if (c) this.dot(x + i, y + j, frame[c] ?? WHITE, true);
+        if (c) this.dot(x + i, y + j, ink?.(x + i, y + j, c) ?? frame[c] ?? WHITE, true);
         else if (col !== 1 && j >= h - 8 && j < ((h - 1) & ~7) && h & 7) {
           // A partial last row overlaps the side tiles. Clear pixels
           // of the corner still show the border stamped underneath.
           const side = col === 0 ? 3 : 4;
           const under = ((this.#borders[side * 32 + (j % 8) * 4 + (tx >> 1)] ?? 0) >> ((tx & 1) * 4)) & 15;
-          if (under) this.dot(x + i, y + j, frame[under] ?? WHITE, true);
+          if (under) this.dot(x + i, y + j, ink?.(x + i, y + j, under) ?? frame[under] ?? WHITE, true);
         }
       }
   }

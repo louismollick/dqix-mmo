@@ -574,3 +574,47 @@ test("a single-target cast starts on its magic fade and keeps the camera while w
   expect(resumed.state?.motion?.shot).toBeDefined();
   expect(resumed.state?.motion?.shot).toEqual(player.state?.motion?.shot);
 });
+
+test("skill allocations retain the cursor on Back and reset for the next party member", () => {
+  let player = new BattlePlayer();
+  let seq = 0;
+  function accept(tick: number, event: BattleEvent) {
+    player.accept({ tick, seq: seq++, ...event });
+  }
+  accept(0, start);
+  accept(10, { kind: "skillStart", selectionTicks: 14 });
+  const panel = { language: 1, member: 0, skill: 4, points: 2 };
+  const entry = { kind: "skillMenu", panel, vocation: 3 } as const;
+  const allocation = {
+    language: 1,
+    selected: 1,
+    remaining: 5,
+    skills: [{ id: 4, points: 2, added: 1, maxed: false }],
+  };
+  accept(40, entry);
+  accept(72, { ...entry, allocation });
+  const confirm = { ...entry, allocation, confirm: { spend: true, selected: 0 } };
+  accept(90, confirm);
+  accept(100, { ...confirm, confirm: { spend: true, selected: 1 } });
+  player = new BattlePlayer(JSON.parse(JSON.stringify(player.state)));
+  accept(110, { ...entry, allocation });
+  expect(player.state?.skills).toMatchObject({
+    start: 10,
+    selectionTicks: 14,
+    ready: 40,
+    opened: 72,
+    confirm: 90,
+    returned: 110,
+    pauses: 2,
+    previous: { confirm: { selected: 1 } },
+    menu: { allocation },
+  });
+  accept(120, { ...entry, allocation, confirm: { spend: false, selected: 0 } });
+  accept(140, { kind: "skillEnd" });
+  expect(player.state?.skills?.end).toBe(140);
+  accept(170, { kind: "skillStart", selectionTicks: 66 });
+  expect(player.state?.skills).toEqual({ start: 170, selectionTicks: 66 });
+  accept(200, { ...entry, panel: { ...panel, member: 1 } });
+  expect(player.state?.skills?.menu?.panel.member).toBe(1);
+  expect(player.state?.skills?.opened).toBeUndefined();
+});
