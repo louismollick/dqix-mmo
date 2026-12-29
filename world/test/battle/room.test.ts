@@ -237,6 +237,16 @@ else {
     for (const n of [2, 3, 4]) {
       const { b } = begin("guest", {}, n);
       const submitted = choose(b, 0, defend);
+      expect(() => suspend(submitted, [0])).toThrow("Cannot suspend");
+      expect(() =>
+        suspend(
+          submitted,
+          b.party.members.map((m) => m.id),
+        ),
+      ).toThrow("Cannot suspend");
+      expect(() => suspend(submitted, [...b.party.members.slice(1).map((m) => m.id), n])).toThrow(
+        "Cannot suspend",
+      );
       const pending = suspend(
         submitted,
         submitted.party.members.slice(1).map((m) => m.id),
@@ -249,6 +259,8 @@ else {
       expect(p.mem.readUInt32LE(0xb0200)).toBe((1 << n) - 2);
       expect(done.events.some((e) => e.action === 3 && e.actors.some((a) => a.id === 0))).toBeTrue();
       expect(done.events.flatMap((e) => e.actors).some((a) => a.id > 0 && a.id < n)).toBeFalse();
+      const rejoined = choose(JSON.parse(JSON.stringify(done)), 1, { ...defend, member: 1 });
+      expect(rejoined.choices).toEqual([{ ...defend, member: 1 }]);
       expect(done.party.wallets.length).toBe(n);
       expect(done.alive).toEqual(new Array(n).fill(1));
       expect(wait(done)).toEqual({ kind: "choose", members: b.party.members.map((m) => m.id) });
