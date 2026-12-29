@@ -355,7 +355,8 @@ export function stageCommand(s: Stage & Machine, call: Call, party?: Uint8Array)
       delete s.archives[object(first)];
       break;
     case 235:
-      required(s.slots[first]);
+      // The native attachment skips a missing child or parent (0215cd50).
+      if (!s.slots[first] || !s.slots[n(1)]) return;
       track().parent = { object: required(s.slots[n(1)]).object, joint: args[2]?.bits ?? null };
       break;
     case 236:

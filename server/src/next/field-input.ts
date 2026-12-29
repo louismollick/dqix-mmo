@@ -6,6 +6,7 @@ function numberIn(x: unknown, max: number): x is number {
 export function fieldAction(value: object): FieldAction | undefined {
   const {
     kind,
+    stage,
     owner,
     slot,
     stop,
@@ -19,6 +20,7 @@ export function fieldAction(value: object): FieldAction | undefined {
     ...value,
   };
   const n = Object.keys(value).length;
+  if (n === 2 && kind === "skip" && (stage === "before" || stage === "after")) return { kind, stage };
   if (n === 2 && kind === "station" && numberIn(stop, 256)) return { kind, stop };
   if (
     n === 3 &&

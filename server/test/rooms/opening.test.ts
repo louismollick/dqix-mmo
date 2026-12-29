@@ -1,7 +1,10 @@
 import { expect, test } from "bun:test";
+import { openingStage } from "@dqix/world/fields";
+import { fightView } from "@dqix/world/fights";
 import { playerId, readOpening, startGame } from "@dqix/world/opening";
 import { required } from "@dqix/world/records";
 import { Accounts, openDatabase } from "../../src/accounts.ts";
+import { fieldAction } from "../../src/next/field-input.ts";
 import { Rooms } from "../../src/next/store.ts";
 import { loadRules } from "./strides.ts";
 
@@ -40,6 +43,76 @@ else {
       );
       expect(() => rooms.start(hero, opening)).toThrow(/empty Hero/);
       expect(Bun.deepEquals(room, rooms.open(hero))).toBeTrue();
+    } finally {
+      db.close();
+    }
+  });
+  test("opening skips stop for battle and for field control and cannot replay a committed chain", () => {
+    const db = openDatabase(":memory:");
+    try {
+      const accounts = new Accounts(db),
+        hero = required(accounts.create(accounts.provision().id)).id;
+      const rooms = new Rooms(db, loaded);
+      const { revision } = rooms.start(hero, create());
+      let tick = 100;
+      const open = () => required(new Rooms(db, loaded).open(hero));
+      const skip = (stage: "before" | "after", id: string) => {
+        const request = {
+          type: "field" as const,
+          id,
+          revision,
+          action: required(fieldAction({ kind: "skip", stage })),
+        };
+        const result = required(rooms.commit(revision, [{ hero, request }], ++tick));
+        expect(Bun.deepEquals(open(), result.room)).toBeTrue();
+        return required(result.replies.get(hero));
+      };
+      expect(skip("after", "wrong").reason).toBe("choice");
+      for (let i = 0; i < 3; i++) {
+        tick += 33;
+        rooms.commit(revision, [], tick);
+      }
+      expect(openingStage(required(open().seats[0]))).toBe("before");
+      const first = skip("before", "intro");
+      expect(first.reason).toBeUndefined();
+      expect(skip("before", "intro")).toEqual(first);
+      expect(open().fight).toBeDefined();
+      for (let i = 0; i < 100; i++) {
+        const f = open().fight;
+        if (!f) break;
+        const view = fightView(f, 0);
+        const base = { id: String(i), revision, prompt: f.prompt };
+        rooms.commit(
+          revision,
+          [
+            {
+              hero,
+              request:
+                view.phase === "recap"
+                  ? { ...base, type: "recap" }
+                  : {
+                      ...base,
+                      type: "submitTurn",
+                      commands: view.members.map((member) => ({
+                        kind: "attack",
+                        target: required(view.enemies[0]),
+                        member,
+                      })),
+                    },
+            },
+          ],
+          ++tick,
+        );
+      }
+      expect(openingStage(required(open().seats[0]))).toBe("after");
+      expect(skip("before", "again").reason).toBe("choice");
+      const last = skip("after", "land");
+      expect(last.reason).toBeUndefined();
+      expect(skip("after", "land")).toEqual(last);
+      expect(open().seats[0]?.map).toBe(4105);
+      expect(open().seats[0]?.trip?.scene.type).toBe("field");
+      expect(open().seats[0]?.showing).toBeUndefined();
+      expect(skip("after", "replay").reason).toBe("choice");
     } finally {
       db.close();
     }
