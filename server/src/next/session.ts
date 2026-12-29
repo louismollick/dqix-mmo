@@ -139,6 +139,22 @@ function parse(text: string | Buffer): RoomInput | undefined {
     }
     const { prompt, ...other }: Record<string, unknown> = { ...value };
     if (typeof prompt === "number" && Number.isSafeInteger(prompt) && prompt > 0) {
+      if (type === "reward" && keys === 5 && other.action && typeof other.action === "object") {
+        const { kind, member }: Record<string, unknown> = { ...other.action };
+        const size = Object.keys(other.action).length;
+        if (kind === "defer" && size === 1) return { type, id, revision, prompt, action: { kind } };
+        if (
+          kind === "pass" &&
+          size === 2 &&
+          typeof member === "number" &&
+          Number.isInteger(member) &&
+          member >= 0 &&
+          member < 4
+        )
+          return { type, id, revision, prompt, action: { kind, member } };
+        const action = fieldAction(other.action);
+        if (action?.kind === "allocate") return { type, id, revision, prompt, action };
+      }
       if (type === "recap" && keys === 5 && typeof other.offer === "boolean")
         return { type, id, revision, prompt, offer: other.offer };
       if (type === "recap" && keys === 4) return { type, id, revision, prompt };

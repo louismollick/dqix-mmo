@@ -152,17 +152,19 @@ else {
             hero: required(room.seats[seat]).hero,
             kind: "fight",
             request:
-              f.phase === "recap"
-                ? { type: "recap", ...base }
-                : {
-                    type: "submitTurn",
-                    ...base,
-                    commands: f.members.map((member) => ({
-                      member,
-                      kind: "attack",
-                      target: required(f.enemies[0]),
-                    })),
-                  },
+              f.phase === "rewards"
+                ? { ...base, type: "reward", action: { kind: "defer" } }
+                : f.phase === "recap"
+                  ? { type: "recap", ...base }
+                  : {
+                      type: "submitTurn",
+                      ...base,
+                      commands: f.members.map((member) => ({
+                        member,
+                        kind: "attack",
+                        target: required(f.enemies[0]),
+                      })),
+                    },
           });
         }
         expect(won).toBeTrue();

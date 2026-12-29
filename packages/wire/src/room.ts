@@ -2,13 +2,19 @@ import type { BattleRequest } from "./battle.ts";
 import type { MenuRefusal, MenuRequest } from "./menu.ts";
 import type { SocialAction, SocialEvent } from "./social.ts";
 
+export type RewardAction =
+  | Extract<PartyChoice, { kind: "allocate" }>
+  | { kind: "pass"; member: number }
+  | { kind: "defer" };
 export type FightRequest = { prompt: number } & (
   | Extract<BattleRequest, { type: "flee" | "submitTurn" }>
+  | { type: "reward"; revision: string; id: string; action: RewardAction }
   | { type: "recap"; revision: string; id: string; offer?: boolean }
 );
 export type FightView = {
   prompt: number;
-  phase: "command" | "joint" | "recap";
+  phase: "command" | "joint" | "recap" | "rewards";
+  skillMember?: number;
   options?: number[];
   round: number;
   waiting: boolean;
