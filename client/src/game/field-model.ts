@@ -99,14 +99,20 @@ export class FieldModels {
     const species = this.monsters.get(id);
     if (!species) return;
     const { name, shadow } = species;
-    const cached = this.models.get(name);
-    if (cached) return { ...cached, shadow };
+    const model = this.enemyModel(name, true);
+    if (model) return { ...model, shadow };
+  }
+  enemyModel(name: string, field = false) {
+    // NPCs use the regular archive even when the roaming version exists.
+    const key = field ? `${name}_f` : name;
+    const cached = this.models.get(key);
+    if (cached) return cached;
     this.enemy ??= namedArchive(this.rom.file("data/pack_lv5/enemy.gp2"));
-    const file = this.enemy(`${name}_f.mon`) ?? this.enemy(`${name}.mon`);
+    const file = this.enemy(`${key}.mon`) ?? this.enemy(`${name}.mon`);
     if (!file) return;
-    const model = readModel(this.map, name, file);
-    this.models.set(name, model);
-    return { ...model, shadow };
+    const model = readModel(this.map, key, file);
+    this.models.set(key, model);
+    return model;
   }
   object(name: string) {
     const cached = this.models.get(name);

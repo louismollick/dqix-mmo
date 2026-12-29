@@ -321,16 +321,18 @@ export class FieldView {
     const waves = field.ship?.wake.length ? this.#models?.wake() : undefined;
     const halo = actors.some((a) => a.halo) && this.#models?.object("s069");
     const wings = actors.some((a) => a.wings) && this.#models?.object("s023n2");
-    const creatures = actors.flatMap((a) => {
-      const model =
-        a.body.kind === "monster"
-          ? this.#models?.monster(a.body.species)
-          : a.body.kind === "npc" && a.body.scale !== undefined
-            ? this.#models?.object(a.body.style)
-            : undefined;
-      if (!("scale" in a.body) || a.body.scale === undefined) return [];
-      return model ? [{ a, model, scale: a.body.scale }] : [];
-    });
+    const creatures = new Map(
+      actors.flatMap((a) => {
+        const model =
+          a.body.kind === "monster"
+            ? this.#models?.monster(a.body.species)
+            : a.body.kind === "npc" && a.body.scale !== undefined
+              ? (this.#models?.object(a.body.style) ?? this.#models?.enemyModel(a.body.style))
+              : undefined;
+        if (!("scale" in a.body) || a.body.scale === undefined) return [];
+        return model ? [[a, { model, scale: a.body.scale }] as const] : [];
+      }),
+    );
     const textures = map.textures.slice();
     let image = map.image,
       palette = map.palette;
@@ -579,6 +581,46 @@ export class FieldView {
       const data = map.models.get(`${prop.group}/${prop.entry}`);
       scenery(data, transform(prop, prop.yaw), prop.scale, prop.alpha);
     }
+    function drawCreature(a: FieldActor) {
+      const creature = creatures.get(a);
+      if (!creature) return;
+      const { model, scale } = creature;
+      const matrix = transform(a, a.yaw),
+        size = { x: scale, y: scale, z: scale };
+      if (visible(model.body, matrix, size) !== "inside") return;
+      roots.set(a.id, words.length);
+      placeModel(matrix, size);
+      const action = model.actions[a.activity.motion ?? 0];
+      const name = action?.name ?? "stand";
+      const motion = model.motions.get(name);
+      words.push(0x113, 0);
+      const body = words.length;
+      draw(
+        fade(model.body, a.opacity),
+        0,
+        0,
+        motion,
+        motion
+          ? motionTime(
+              motion,
+              tick - a.activity.start,
+              action?.rate ?? 409,
+              a.body.kind === "npc" ? action?.start : 0,
+            )
+          : 0,
+        false,
+        undefined,
+        model.clips.get(name),
+      );
+      if (!a.floating && a.body.kind === "npc") shade(a, Q);
+      else if (!a.floating) {
+        const shadowScale =
+          "shadow" in model && typeof model.shadow === "number" ? mul(model.shadow, scale * 15) : Q;
+        shade(shadowSource(models.get(body), model.slot, matrix, size, a), shadowScale, a.opacity);
+      }
+    }
+    // DrawNPC visits slots in order, interleaving models, sprites
+    // and their shadows before field monsters.
     for (const a of actors) {
       if (halo && a.halo && a.halo !== true) {
         const size = { x: 266, y: 266, z: 266 };
@@ -589,7 +631,11 @@ export class FieldView {
           draw(halo.body, 0, 0);
         }
       }
-      if (a.body.kind !== "npc" || a.body.scale !== undefined) continue;
+      if (a.body.kind !== "npc") continue;
+      if (a.body.scale !== undefined) {
+        drawCreature(a);
+        continue;
+      }
       const sleeping = a.body.sleepYaw !== undefined;
       const { style } = a.body;
       const alternate = `data/ani/${style}_s.spr`;
@@ -652,41 +698,7 @@ export class FieldView {
       if (!a.floating) shade(a, Q);
     }
     const hero: [number, number] = [0, 0];
-    for (const { a, model, scale } of creatures) {
-      const matrix = transform(a, a.yaw),
-        size = { x: scale, y: scale, z: scale };
-      if (visible(model.body, matrix, size) !== "inside") continue;
-      roots.set(a.id, words.length);
-      placeModel(matrix, size);
-      const action = model.actions[a.activity.motion ?? 0];
-      const name = action?.name ?? "stand";
-      const motion = model.motions.get(name);
-      words.push(0x113, 0);
-      const body = words.length;
-      draw(
-        fade(model.body, a.opacity),
-        0,
-        0,
-        motion,
-        motion
-          ? motionTime(
-              motion,
-              tick - a.activity.start,
-              action?.rate ?? 409,
-              a.body.kind === "npc" ? action?.start : 0,
-            )
-          : 0,
-        false,
-        undefined,
-        model.clips.get(name),
-      );
-      if (!a.floating && a.body.kind === "npc") shade(a, Q);
-      else if (!a.floating) {
-        const shadowScale =
-          "shadow" in model && typeof model.shadow === "number" ? mul(model.shadow, scale * 15) : Q;
-        shade(shadowSource(models.get(body), model.slot, matrix, size, a), shadowScale, a.opacity);
-      }
-    }
+    for (const a of actors) if (a.body.kind === "monster") drawCreature(a);
     if (field.ship && ship) {
       // UpdateShip advances sway in binary angle units. Only the hull
       // follows the wave, leaving the camera and contact point level.
