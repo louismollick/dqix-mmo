@@ -2,7 +2,7 @@ import type { BattleRequest } from "@dqix/wire/battle";
 import type { Field } from "@dqix/wire/facts";
 import type { MenuRequest } from "@dqix/wire/menu";
 import type { ActionReply, ClientMessage, MenuAnswer } from "@dqix/wire/messages";
-import type { Scene } from "@dqix/wire/picture";
+import { playerMark, type Scene } from "@dqix/wire/picture";
 import type { FieldFrame } from "@dqix/wire/stream";
 import type { Console, Guest, Input } from "./console.ts";
 import type { Conversation } from "./dialogue.ts";
@@ -107,6 +107,12 @@ export function fieldFrame(
   const upper = c.view.getUint16(0x0400106c, true);
   const hidden = upper >> 14 === 2 && (upper & 31) >= 16;
   const hud = (control & 0x108) === 0x100 && (c.view.getUint8(0x04001008) & 3) === 1;
+  const mark =
+    hud &&
+    !hidden &&
+    (control & 0x1080) === 0x1000 &&
+    playerMark(new Uint16Array(c.memory.buffer, c.memory.byteOffset + 0x07000000, 1024), scene.mapHero ?? 0);
+  if (!previous && mark && facts.place.chart) facts.place.chart.initial = mark;
   return {
     facts,
     accepted,
@@ -115,7 +121,7 @@ export function fieldFrame(
     fade: light >> 14 === 1 ? amount : light >> 14 === 2 ? -amount : 0,
     // The party stays up while a doorway fades the map to black.
     hud,
-    map: hud && !hidden && (control & 0x1080) === 0x1000,
+    map: !!mark,
     locked: !!(scene.dialogue || game.skippable || (!stance && !c.game.party_field_ready())),
   };
 }

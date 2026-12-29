@@ -120,7 +120,13 @@ const check = shape<Field>({
     minimap: text,
     atDoor: optional(list(int)),
     chart: optional(
-      shape({ x: int, y: int, colours: list(int, 4, 4), dock: optional(shape({ x: int, z: int })) }),
+      shape({
+        x: int,
+        y: int,
+        colours: list(int, 4, 4),
+        initial: optional(shape({ x: int, y: int })),
+        dock: optional(shape({ x: int, z: int })),
+      }),
     ),
     sky: bool,
     shadowAlpha: int,

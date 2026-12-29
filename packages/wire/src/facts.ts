@@ -175,7 +175,14 @@ export type Field = {
     /** Party slots sharing the same marked entrance, including hidden followers. */
     atDoor?: number[];
     /** Centre of the independently scrolling map and the party's chosen inks, by slot. */
-    chart?: { x: number; y: number; colours: number[]; dock?: { x: number; z: number } };
+    chart?: {
+      x: number;
+      y: number;
+      colours: number[];
+      dock?: { x: number; z: number };
+      /** Marker on the first display, before a prior pose is available. */
+      initial?: { x: number; y: number };
+    };
     sky: boolean;
     shadowAlpha: number;
     /** Last outdoor daylight sample, retained by indoor lighting. */

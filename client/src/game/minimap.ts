@@ -124,7 +124,7 @@ export class Minimap {
   constructor(private rom: Rom) {
     this.#open = namedArchive(rom.file("data/pack_lv5/minimap.gp2"));
   }
-  show({ place, actors }: Field, leader: FieldActor, name: string) {
+  show({ place, actors }: Field, leader: FieldActor, name: string, cold = false) {
     const floor = place.floor;
     const key = [place.id, place.minimap, floor?.environment, JSON.stringify(floor?.revealed)].join("/");
     if (this.#key !== key) {
@@ -141,7 +141,16 @@ export class Minimap {
     }
     const surface = this.#surface;
     if (!surface) return;
-    const at = marker(surface, leader, place);
+    // A cold stream can begin mid-stride. Until the first pair of poses,
+    // use the displayed dot relative to the scrolling chart's centre.
+    const chart = place.chart;
+    const at =
+      cold && chart?.initial && surface.mode === 0 && !surface.pin
+        ? {
+            x: chart.x - surface.left - 128 + chart.initial.x,
+            y: chart.y - surface.top - 96 + chart.initial.y,
+          }
+        : marker(surface, leader, place);
     const markers = actors.flatMap((actor) =>
       actor.body.kind === "guest" && actor.opacity !== 0 ? [marker(surface, actor, place)] : [],
     );
@@ -168,7 +177,6 @@ export class Minimap {
     // Y opens before the server has started the page transition. Only
     // compose the companion page when the player actually asks for it.
     const preview = (font: GameFont, party: PartyVitals) => {
-      const chart = place.chart;
       if (!chart) return;
       const panel = new Panel(this.rom, font);
       panel.clear(false);
@@ -191,7 +199,7 @@ export class Minimap {
         const slot = `party/${id}`;
         const actor = actors.find((a) => a.id === slot);
         if (actor || place.atDoor?.includes(id)) {
-          const dot = marker(surface, actor ?? { ...leader, id: slot }, place);
+          const dot = slot === leader.id ? at : marker(surface, actor ?? { ...leader, id: slot }, place);
           panel.obj(sheet, 0, 320, 4 + id, dot.x - x - 4, dot.y - y - 4, 8, 8, colour, 3);
         }
         panel.obj(sheet, 0, 0, id, 64 * i, 176, 64, 16, colour, 2);

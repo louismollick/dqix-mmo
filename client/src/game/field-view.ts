@@ -1095,7 +1095,7 @@ export class FieldView {
     const minimap =
       last && previous && previous.place.floor?.instance === floor?.instance
         ? this.#minimap.show(previous, last, name)
-        : this.#minimap.show(field, leader, name);
+        : this.#minimap.show(field, leader, name, true);
     const walk = fieldWalk(field, roots, minimap?.scale ?? 0);
     const prompt = field.prompt;
     if (prompt) {

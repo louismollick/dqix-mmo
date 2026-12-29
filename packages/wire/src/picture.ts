@@ -23,6 +23,22 @@ export const REGIONS = [
   [0x07000000, 0x800], // sprite lists
 ] as const;
 
+// The host uses sprite 88. Companions occupy 89–91, visiting Heroes 92–94.
+export function playerMark(words: Uint16Array, id: number) {
+  // While flying the Express, landmarks occupy 88 and the Hero moves to 68.
+  const base = 0x400 >> 1;
+  const host = words[base + 88 * 4 + 2] === 0x815e ? 68 : 88;
+  const at = base + (id === 0 ? host : 91 + id) * 4;
+  const y = words[at] ?? 192;
+  const attr = words[at + 1] ?? 256;
+  // Fallen Heroes use a larger coffin sprite with the same map anchor.
+  const coffin = words[at + 2] === 0x6141;
+  const x = coffin ? attr - 0x4000 : attr;
+  if (y >= 192 || x < 0 || x >= 256) return null;
+  if (!coffin && words[at + 2] !== 0x4140 + id * 0x1000) return null;
+  return { x: x + 4, y: y + 4 };
+}
+
 /** Word capacity of one draw buffer. */
 export const MAX_DRAWING = 0x20000;
 
