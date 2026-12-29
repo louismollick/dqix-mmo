@@ -175,6 +175,8 @@ export type Field = {
   notice?: { kind: "floor" | "pickup"; text: string };
   prompt?: { kind: number; icon: number; target: string; start: number; loaded: number; earlier?: number[] };
   contacts?: {
+    /** Marching order can differ from the slots in draw order. */
+    followers?: string[];
     pieces: Piece[];
     pose: Pose;
     blockers: Blocker[];

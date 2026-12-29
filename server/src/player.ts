@@ -69,9 +69,12 @@ export function fieldFrame(
   scene: Scene,
   others: Iterable<Game>,
   accepted: number,
+  holdingB = false,
 ): FieldFrame | undefined {
   const c = game.console,
     frame = game.frame;
+  const stance =
+    holdingB && c.memory.subarray(0x01ffd364, 0x01ffd36a).includes(17) && !c.game.party_field_ready();
   const previous = data.field?.console === c && data.field.frame === frame - 1 ? data.field.facts : undefined;
   let facts = previous;
   if (!facts || c.fieldStep || facts.place.id !== scene.place) {
@@ -80,6 +83,7 @@ export function fieldFrame(
       (previous?.tick ?? -1) + 1,
       accepted,
       data.visit && new Set(data.visit.seats.keys()),
+      stance,
     );
     if (!facts) return;
   }
@@ -101,7 +105,7 @@ export function fieldFrame(
     language: c.view.getUint32(c.game.gInput.value + 28, true),
     fade: light >> 14 === 1 ? amount : light >> 14 === 2 ? -amount : 0,
     hud: (control & 0x108) === 0x100 && (c.view.getUint8(0x04001008) & 3) === 1,
-    locked: !!(scene.dialogue || game.skippable || !c.game.party_field_ready()),
+    locked: !!(scene.dialogue || game.skippable || (!stance && !c.game.party_field_ready())),
   };
 }
 
@@ -121,7 +125,14 @@ export function publishPlayer(
     others &&
     shownBy(game.console, game.frame, {
       field: (scene) =>
-        fieldFrame(game, data, scene, others, data.controls.number ? game.frame - data.controls.age : 0),
+        fieldFrame(
+          game,
+          data,
+          scene,
+          others,
+          data.controls.number ? game.frame - data.controls.age : 0,
+          data.controls.stance,
+        ),
       dialogue: speech,
       list: data.conversation.list,
       caption,

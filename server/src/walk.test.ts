@@ -18,6 +18,25 @@ import { fieldFrame, type Player } from "./player.ts";
 
 const { DQIX_ROM = "", DQIX_PARTY_SAVES = "", DQIX_QUESTS = "" } = process.env;
 
+function liveField(c: Console) {
+  const { program } = c.models;
+  const encoder = new Encoder(program.art),
+    decoder = new Decoder(new ArtReader(program.rom));
+  const playback = new FieldPlayback(program.rom),
+    memory = new Memory();
+  const player: Pick<Player, "field" | "visit"> = {};
+  return (frame: number, input: number, accepted: number, stance = false) => {
+    const shown = shownBy(c, frame, {
+      dialogue: undefined,
+      field: (scene) =>
+        fieldFrame({ console: c, frame, skippable: undefined }, player, scene, [], accepted, stance),
+    });
+    const update = decoder.decode(encoder.encode(shown, [], input));
+    playback.prepare(update, memory);
+    return update;
+  };
+}
+
 test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
   "replay six movement updates from the picture on town and field routes",
   () => {
@@ -44,8 +63,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       const map = shownBy(c, 1).scene.map;
       const geom = terrain(program.rom, map, initial.pieces);
       if (save === "f0") {
-        const encoder = new Encoder(program.art),
-          decoder = new Decoder(new ArtReader(program.rom));
+        const view = liveField(c);
         for (let i = 0; i < 24; i++) c.frame({ buttons: 32 });
         const startPose = picture();
         if (!startPose) throw Error("Missing stride");
@@ -60,8 +78,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
           c.frame(controls.advance());
           const shown = shownBy(c, 2 * i + 2);
           if (i < 4) expect(shown.scene.hero).toBeUndefined();
-          addWalking(c, shown, shown.frame - controls.age, controls.stance);
-          const update = decoder.decode(encoder.encode(shown, [], i < 4 ? 1 : 2));
+          const update = view(shown.frame, i < 4 ? 1 : 2, shown.frame - controls.age, controls.stance);
           expect(!!update.walk?.paused).toBe(i <= 4);
           expect(update.walk?.pose.slice(0, 7)).toEqual([
             pose.x,
@@ -229,10 +246,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     expect(still.walk?.companions).toEqual([]);
     for (let i = 0; i < 80; i++) c.frame({ buttons: 32 });
     const shown = shownBy(c, 81);
-    addWalking(c, shown, 2);
-    const update = new Decoder(new ArtReader(program.rom)).decode(
-      new Encoder(program.art).encode(shown, [], 1),
-    );
+    const update = liveField(c)(shown.frame, 1, 2);
     expect(update.walk?.companions).toHaveLength(3);
     const controls = new HeldButtons();
     const walk = new FieldWalk(program.rom, controls);
@@ -422,10 +436,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     for (let i = 0; i < 2000 && !c.game.party_ready(0); i++) c.frame({ buttons: i % 60 < 4 ? 1 : 0 });
     for (let i = 0; i < 120; i++) c.frame({ buttons: 0 });
     const shown = shownBy(c, 1);
-    addWalking(c, shown, 0);
-    const update = new Decoder(new ArtReader(program.rom)).decode(
-      new Encoder(program.art).encode(shown, [], 0),
-    );
+    const update = liveField(c)(shown.frame, 0, 0);
     if (!update.walk) throw Error("Missing pose");
     // Simulate an unmodelled obstacle that holds the Hero in place.
     update.walk.pose[5] = 393;
@@ -477,14 +488,11 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     for (let i = 0; i < 2000 && !c.game.party_ready(0); i++) c.frame({ buttons: i % 60 < 4 ? 1 : 0 });
     for (let i = 0; i < 120; i++) c.frame({ buttons: 0 });
     if (!c.fieldStep) c.frame({ buttons: 0 });
-    const encoder = new Encoder(program.art),
-      decoder = new Decoder(new ArtReader(program.rom));
+    const view = liveField(c);
     const pictures = Array.from({ length: 82 }, (_, i) => {
       const input = i < 20 ? 0 : i < 46 ? 1 : 2;
       c.frame({ buttons: input === 1 ? 32 : 0 });
-      const shown = shownBy(c, i + 1);
-      addWalking(c, shown, input === 2 ? 47 : input === 1 ? 21 : 0);
-      return decoder.decode(encoder.encode(shown, [], input));
+      return view(i + 1, input, input === 2 ? 47 : input === 1 ? 21 : 0);
     });
     // After a long pause the server only catches up a few ticks.
     // Time spent suspended must not turn into extra strides.
@@ -576,8 +584,7 @@ const { left, right, up } = BUTTONS;
 function* replayTravel(save: string, route: number[], seed?: number) {
   const program = loadProgram(DQIX_ROM);
   const { c } = startTravel(program, save, seed);
-  const encoder = new Encoder(program.art);
-  const decoder = new Decoder(new ArtReader(program.rom));
+  const view = liveField(c);
   const runs = [0, 6, 18].map((delay) => {
     const controls = new HeldButtons();
     return { delay, controls, walk: new FieldWalk(program.rom, controls), x: 0, z: 0 };
@@ -593,10 +600,8 @@ function* replayTravel(save: string, route: number[], seed?: number) {
       input++;
     }
     c.frame({ buttons });
-    const shown = shownBy(c, frame);
-    addWalking(c, shown, accepted);
-    const update = decoder.decode(encoder.encode(shown, [], input));
-    const feet = c.view.getUint32(c.game.DrawnHero(), true) + 48;
+    const update = view(frame, input, accepted);
+    const feet = (update.scene.hero?.[0] ?? 0) + 48;
     for (const run of runs) {
       const { delay, controls, walk } = run;
       const now = (frame + delay) * FRAME_MS;

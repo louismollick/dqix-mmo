@@ -360,6 +360,7 @@ export function readField(
   tick: number,
   accepted: number,
   visitSeats?: ReadonlySet<number>,
+  stance = false,
 ): Field | undefined {
   const { view, memory } = c;
   const w = (p: number) => view.getInt32(p, true),
@@ -751,12 +752,24 @@ export function readField(
           ? `party/${target}`
           : leader;
   let pieces =
-    c.game.party_field_ready() && h(hero + 180) === 393 && h(hero + 182) === 40
+    (stance || c.game.party_field_ready()) && h(hero + 180) === 393 && h(hero + 182) === 40
       ? contactPieces(c, map)
       : undefined;
   if (floor && pieces) {
     const stairs = floor.stairs.some((s) => s.up);
     pieces = pieces.filter((p) => (p[8] === 256 ? stairs : p[8] !== undefined && nearby.has(p[8])));
+  }
+  const followers: string[] = [];
+  if (pieces) {
+    for (let i = 1; i < Math.min(4, b(0x020f8af9)); i++) {
+      const slot = b(0x020f8af5 + i);
+      const id = `party/${slot}`;
+      if (
+        actors.some((a) => a.id === id && a.body.kind === "companion") &&
+        w(w(state + 8 + 4 * slot)) & 0x1000
+      )
+        followers.push(id);
+    }
   }
   const pose = {
     ...point(hero + 68),
@@ -827,12 +840,14 @@ export function readField(
       }),
     ...(pieces?.length && {
       contacts: {
+        ...(followers.length && { followers }),
         pieces,
         pose,
         blockers,
         accepted,
         step: c.fieldStep,
-        paused: encounter || !!flight || !!ship?.aboard || nearTransition(c, pose.x, pose.y, pose.z),
+        paused:
+          stance || encounter || !!flight || !!ship?.aboard || nearTransition(c, pose.x, pose.y, pose.z),
       },
     }),
   };

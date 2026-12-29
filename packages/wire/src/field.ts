@@ -154,6 +154,7 @@ const check = shape<Field>({
   ),
   contacts: optional(
     shape({
+      followers: optional(list(text, 0, 3)),
       pieces: list(list(int, 7, 9)),
       accepted: int,
       step: bool,
@@ -177,6 +178,13 @@ export function validField(value: unknown): value is Field {
   if (!check(value)) return false;
   const { actors, leader, prompt } = value as Field;
   const ids = new Set(actors.map((a) => a.id));
+  const followers = (value as Field).contacts?.followers;
+  if (
+    followers &&
+    (new Set(followers).size !== followers.length ||
+      followers.some((id) => !actors.some((a) => a.id === id && a.body.kind === "companion")))
+  )
+    return false;
   return ids.size === actors.length && ids.has(leader) && (!prompt || ids.has(prompt.target));
 }
 

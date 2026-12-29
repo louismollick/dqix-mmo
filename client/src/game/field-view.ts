@@ -1118,9 +1118,9 @@ export function fieldWalk(
     pieces,
     camera: field.steering,
     scale,
-    companions: field.actors.flatMap((a) => {
-      const at = roots.get(a.id);
-      return a.body.kind === "companion" && at !== undefined ? [at] : [];
+    companions: (contact.followers ?? []).flatMap((id) => {
+      const at = roots.get(id);
+      return at !== undefined ? [at] : [];
     }),
     pose: [
       pose.x,

@@ -16,7 +16,13 @@ const valid = (p: number, n: number) => p >= 0x2000000 && p + n <= 0x2400000;
 
 // A missing walk is an explicit lock. This runs only after commit, on
 // the picture for the player who owns this console.
-export function addWalking(c: Console, shown: Shown, accepted: number, holdingB = false) {
+export function addWalking(
+  c: Console,
+  shown: Shown,
+  accepted: number,
+  holdingB = false,
+): asserts shown is Shown & { walk?: Walk | undefined } {
+  const local: Shown & { walk?: Walk | undefined } = shown;
   const { scene, frame, drawing } = shown;
   if (!frame || scene.skip || scene.dialogue || shown.movie || scene.fieldMenu) return;
   // During a B stance the game stops accepting movement. Its camera
@@ -30,9 +36,9 @@ export function addWalking(c: Console, shown: Shown, accepted: number, holdingB 
     if (!hero) return;
     scene.hero = [hero.begin, hero.end];
   }
-  shown.walk = walking(c, scene.map, accepted, drawing);
-  if (shown.walk) {
-    if (stance) shown.walk.paused = true;
+  local.walk = walking(c, scene.map, accepted, drawing);
+  if (local.walk) {
+    if (stance) local.walk.paused = true;
   }
 }
 

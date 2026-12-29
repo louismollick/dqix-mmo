@@ -139,3 +139,48 @@ test("the field owns its surface across a hold and clears native baselines on re
   expect(after.drawing).toEqual(before.drawing);
   expect(after.memory.at(-1)).toEqual(before.memory.at(-1));
 });
+
+test("signed poses, contacts and door state persist until a cut", () => {
+  const start: Field = {
+    ...initial,
+    steering: -6434,
+    contacts: {
+      step: true,
+      paused: false,
+      accepted: 1,
+      pieces: [[1, 0, 0, -12, 50, 6434, 4]],
+      pose: { x: -300000, y: 12, z: 123456, yaw: 19302, target: 0, speed: -7, moving: false },
+      blockers: [
+        { x: -299777, y: 14, z: 123456, radius: 4096 },
+        { x: -299800, y: 14, z: 123000, boss: 6144 },
+        { x: 12, y: 0, z: 0, pot: true },
+        { x: 70, y: 1, z: 0, chest: -1, closed: false },
+        { x: 71, y: 2, z: 3, chest: 0, closed: true },
+      ],
+    },
+  };
+  const send = (facts: Field, prior?: Field) =>
+    applyField(JSON.parse(JSON.stringify(fieldChange(facts, prior))), prior);
+  const first = send(start);
+  expect(first.contacts).toEqual(start.contacts);
+  const moved = structuredClone(start);
+  if (!moved.contacts) throw Error("No contacts");
+  moved.tick++;
+  moved.contacts.blockers = [];
+  delete moved.prompt;
+  const next = send(moved, first);
+  expect(next.contacts?.pieces).toBe(first.contacts?.pieces);
+  expect(next.contacts?.blockers).toEqual([]);
+  expect(next.prompt).toBeUndefined();
+  expect(first.contacts?.blockers.length).toBe(5);
+  moved.tick++;
+  const door = moved.contacts.pieces[0];
+  if (!door) throw Error("No door");
+  door[6] |= 1;
+  const open = send(moved, next);
+  expect(open.contacts?.pieces[0]?.[6]).toBe(5);
+  expect(first.contacts?.pieces[0]?.[6]).toBe(4);
+  moved.tick++;
+  delete moved.contacts;
+  expect(send(moved, open).contacts).toBeUndefined();
+});
