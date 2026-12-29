@@ -258,7 +258,7 @@ function finish(
     const s = required(room.seats[i]);
     const t = required(s.trip ?? undefined);
     if (destination) {
-      if (!i && hero.quick) hero.map = destination.id;
+      if (hero.quick) hero.map = destination.id;
       s.trip = arrive(hero, data, destination, t);
       s.map = destination.id;
       s.x = s.trip.leader.x;

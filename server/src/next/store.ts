@@ -47,6 +47,7 @@ function restore({ hero, slot, place }: Row, index: number): Seat {
       : !Number.isSafeInteger(home?.map) ||
         !Number.isSafeInteger(home?.x) ||
         !home ||
+        typeof home.world !== "string" ||
         ![1, 2, 3].includes(home.party) ||
         !Array.isArray(home.companions) ||
         home.companions.length > 3 ||

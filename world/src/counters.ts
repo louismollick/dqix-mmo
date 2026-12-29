@@ -151,7 +151,10 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
               : null;
       if (!input) return false;
       const copy = structuredClone(t);
+      const homeTime = h.dayTimer;
+      if (s.home) h.dayTimer = t.place.time;
       sceneStep(h, data, a, copy, script(a, s, size), input, calendar(tick));
+      if (s.home) h.dayTimer = homeTime;
       s.trip = copy;
     }
     s.slot = h.seal();

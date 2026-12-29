@@ -99,12 +99,10 @@ export function expeditions(data: Places, code: WebAssembly.Module) {
       s.x = trip.leader.x;
       s.walk = null;
       delete s.touching;
-      if (!s.home) {
-        data.markVisited(h, s.map);
-        if (h.quick) {
-          h.map = s.map;
-          h.setPosition({ ...trip.leader, facing: trip.leader.yaw });
-        }
+      if (!s.home) data.markVisited(h, s.map);
+      if (h.quick) {
+        h.map = s.map;
+        h.setPosition({ ...trip.leader, facing: trip.leader.yaw });
       }
     }
   }

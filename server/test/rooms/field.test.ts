@@ -200,6 +200,40 @@ else {
     }
   });
 
+  test("a guest uses the host map and takes discoveries and first completions home, leaving world changes behind", () => {
+    using t = setup();
+    const host = t.player("a"),
+      guest = t.player("b", town);
+    const home = Hero.read(guest.seat().slot);
+    const flag = Array.from({ length: 1176 }, (_, i) => 0xc77 + i).find((i) => !home.flags.has(i));
+    t.sessions.join(host.id, guest.id);
+    const h = Hero.read(guest.seat().slot);
+    expect(h.map).toBe(host.seat().map);
+    h.gold += 41;
+    h.story = { ...h.story, step: h.story.step + 1 };
+    h.setQuestStage(5, (home.questStage(5) + 1) % 4);
+    h.questState[0x84] = 17;
+    h.questRecords[0] = 1703;
+    h.flags.set(required(flag));
+    h.flags.set(3, !home.flags.has(3));
+    h.dayTimer += 17;
+    h.roomMasks = { broken: 5, doors: 2 };
+    h.spots[0] = 234;
+    t.db.query("UPDATE room_seats SET slot=? WHERE hero=?").run(h.seal(), guest.id);
+    expect(t.sessions.leave(guest.id)).toBeTrue();
+    const back = Hero.read(guest.seat().slot);
+    expect(back.story).toEqual(home.story);
+    expect(back.questStage(5)).toBe(home.questStage(5));
+    expect(back.map).toBe(home.map);
+    expect(back.flags.has(3)).toBe(home.flags.has(3));
+    expect(back.dayTimer).toBe(home.dayTimer);
+    expect(back.roomMasks).toEqual(home.roomMasks);
+    expect(back.spots[0]).toBe(home.spots[0]);
+    expect(back.flags.has(required(flag))).toBeTrue();
+    expect(back.questState[0x84]).toBe(17);
+    expect(back.questRecords[0]).toBe(1703);
+    expect(back.gold).toBe(home.gold + 41);
+  });
   test("a held field stops admission and travel and defers the return until everybody is ready", () => {
     using t = setup();
     const host = t.player("a"),

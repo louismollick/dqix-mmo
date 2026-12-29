@@ -29,7 +29,7 @@ export type Seat = Place & {
   // Fractions of play time survive changes of map and party.
   frames?: number;
   visiting?: number;
-  home: (Place & { party: number; companions: Companion[]; leader: number }) | null;
+  home: (Place & { party: number; companions: Companion[]; leader: number; world: string }) | null;
   walk: { direction: number; left: number; due: number } | null;
 };
 export type Room = { seats: Seat[]; fight?: Fight };
@@ -101,11 +101,22 @@ export function join(room: Room, guest: Room, bothHaveLogs: boolean, items: Item
   const leader = b.order.indexOf(0);
   const companions = reserveVisit(b);
   visitWings(b, items, "arrive");
-  const home = { map: visitor.map, x: visitor.x, trip: visitor.trip, party, companions, leader };
+  const home = {
+    world: b.suspendWorld(),
+    map: visitor.map,
+    x: visitor.x,
+    trip: visitor.trip,
+    party,
+    companions,
+    leader,
+  };
   const guestSeat = { ...visitor, slot: b.seal(), home, map: host.map, x: host.x, walk: null };
   if (host.trip) {
     if (!field || !visitor.trip) throw Error("Missing field");
+    b.quick = true;
+    b.map = host.map;
     guestSeat.trip = field.visit(b, host.trip, visitor.trip, party);
+    guestSeat.slot = b.seal();
     guestSeat.x = guestSeat.trip.leader.x;
   }
   return { seats: [...room.seats, guestSeat] };
@@ -115,6 +126,7 @@ export function returnHome(guest: Seat, items: Items): Seat {
   const { home } = guest;
   if (!home) throw Error("Not a guest");
   const h = Hero.read(guest.slot);
+  h.resumeWorld(home.world);
   visitWings(h, items, "leave");
   if (home.companions.length) {
     releaseVisit(h, home.companions);
