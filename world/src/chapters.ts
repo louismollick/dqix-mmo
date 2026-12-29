@@ -15,9 +15,10 @@ function name(file: DataView, offset: number) {
   return latin1(bytes.subarray(start, bytes.indexOf(0, start)));
 }
 
-// Only immutable program inputs are cached. The suspended machine, including the
-// current message and its closing delay, travels in the owner's seat.
-export function chapters(rom: Rom, language: number) {
+const lists = new WeakMap<Rom, Map<number, { list: DataView; path: string; map: number }>>();
+function chapterIndex(rom: Rom) {
+  const cached = lists.get(rom);
+  if (cached) return cached;
   const index = new Map<number, { list: DataView; path: string; map: number }>();
   for (const prefix of ["event/eventlist6", "event/evl_quest", "evspt_lv5/eventlist_lv5"]) {
     const list = view(required(unfold(rom.file(`data/${prefix}.bin`))[0]?.()[0]));
@@ -28,6 +29,18 @@ export function chapters(rom: Rom, language: number) {
       index.set(id, { list, path, map: required(args[4]) });
     }
   }
+  lists.set(rom, index);
+  return index;
+}
+
+export function chapterPath(rom: Rom, id: number) {
+  return required(chapterIndex(rom).get(id)).path;
+}
+
+// Only immutable program inputs are cached. The suspended machine, including the
+// current message and its closing delay, travels in the owner's seat.
+export function chapters(rom: Rom, language: number) {
+  const index = chapterIndex(rom);
   function load(id: number) {
     const { list, path } = required(index.get(id));
     const stem = path.slice(path.lastIndexOf("/") + 1);
