@@ -14,7 +14,6 @@ import { mapList, zone } from "../../src/field/map.ts";
 import { approachVisitor, touchVisitors, visitTarget, walkingPoison } from "../../src/field/stride.ts";
 import { Hero, slotSize } from "../../src/hero.ts";
 import { readItems } from "../../src/items.ts";
-import { visitWings } from "../../src/party.ts";
 import { required } from "../../src/records.ts";
 import { alone, join, leave } from "../../src/room.ts";
 import { exportCard, importCard } from "../../src/save.ts";
@@ -137,7 +136,13 @@ export function battlePlayer(rom: Rom, lib: Rules, p: ReturnType<typeof probe>) 
     const starts = run.seats.map((s) => Buffer.from(s.start, "base64"));
     const seat = (i: number) => alone(String(i), required(starts[i]).subarray(slotSize));
     let room = seat(0);
-    for (let i = 1; i < starts.length; i++) room = join(room, seat(i));
+    for (let i = 1; i < starts.length; i++)
+      room = join(
+        room,
+        seat(i),
+        !!importCard(required(starts[0])).log && !!importCard(required(starts[i])).log,
+        items,
+      );
     const heroes = room.seats.map((s) => Hero.read(s.slot)),
       host = required(heroes[0]),
       multi = heroes.length > 1;
@@ -145,7 +150,6 @@ export function battlePlayer(rom: Rom, lib: Rules, p: ReturnType<typeof probe>) 
     const ground = terrain(rom, map, pieces(collision(rom, zone(rom, maps, map)), 0));
     if (multi) {
       visit(host, ground, run.buttons);
-      for (const guest of heroes.slice(1)) visitWings(guest, items, "arrive");
     } else walk(host, ground, run.buttons);
     const field: number[] = [],
       random = { seed: run.seeds.field };
@@ -205,7 +209,10 @@ export function battlePlayer(rom: Rom, lib: Rules, p: ReturnType<typeof probe>) 
     const turns = [],
       actions = [];
     for (const [i, commands] of run.commands.entries()) {
-      for (const command of commands) fight = copy(choose(fight, multi ? command.member : 0, command));
+      for (const command of commands) {
+        const owner = required(fight.party.members.find((m) => m.id === command.member)).seat;
+        fight = copy(choose(fight, owner, command));
+      }
       fight = copy(resolve(lib, fight, p.attach));
       turns.push(p.draws.slice());
       const events = [];
@@ -242,10 +249,9 @@ export function battlePlayer(rom: Rom, lib: Rules, p: ReturnType<typeof probe>) 
       let hero = participant.hero;
       addPlayTime(hero, input.elapsed);
       if (input.visit) addPlayTime(hero, input.visit, true);
-      if (i) visitWings(hero, items, "leave");
       required(room.seats[i ? 1 : 0]).slot = hero.seal();
       if (i) {
-        const [remaining, home] = leave(room, String(i));
+        const [remaining, home] = leave(room, String(i), items);
         room = remaining;
         hero = Hero.read(required(home.seats[0]).slot);
       }

@@ -15,7 +15,7 @@ import {
 } from "../../src/battle/battle.ts";
 import { credit } from "../../src/battle/quests.ts";
 import { restore, snapshot } from "../../src/battle/record.ts";
-import { experience, loot, settle } from "../../src/battle/rewards.ts";
+import { eligibleForDrops, experience, loot, settle } from "../../src/battle/rewards.ts";
 import { rules } from "../../src/battle/tables.ts";
 import { type Encounter, required } from "../../src/battle/types.ts";
 import { Hero } from "../../src/hero.ts";
@@ -62,6 +62,75 @@ else {
     }
     expect(h.flags.has(3)).toBe(false);
     expect(h.returnMap).toBe(1);
+  });
+  test("Visit actors and rewards follow each Hero and the host's companions across formation changes", () => {
+    for (const companion of [1, 2]) {
+      const { b: source, heroes } = begin("guest");
+      const host = required(heroes[0]),
+        guest = required(heroes[1]);
+      for (const [seat, h] of [host, guest].entries()) {
+        const other = required(heroes[seat + 2]);
+        h.replaceRoster(
+          [],
+          [
+            { id: companion, member: other.party(0), held: other.held(0) },
+            { id: 0, member: h.party(0), held: h.held(0) },
+          ],
+        );
+        h.party(0).setStat("hp", 12 + seat);
+        h.party(1).setStat("hp", 16 + seat);
+      }
+      const waiting = guest.party(0).record.slice();
+      const seats = [host, guest];
+      const visitor = companion === 1 ? 2 : 1;
+      expect(lib.party([host]).members.map((m) => [m.id, m.hp])).toEqual([
+        [companion, 12],
+        [0, 16],
+      ]);
+      const fight = start(lib, seats, source.encounter, p.attach);
+      expect(fight.party.members.map((m) => [m.id, m.hp])).toEqual([
+        [0, 16],
+        [companion, 12],
+        [visitor, 17],
+      ]);
+      expect(fight.party.local).toEqual([0, companion]);
+      expect(() => choose(fight, 1, { kind: "defend", member: companion })).toThrow("Unexpected command");
+      let round = choose(fight, 0, { kind: "defend", member: companion });
+      round = choose(round, 0, { kind: "defend", member: 0 });
+      round = choose(round, 1, { kind: "defend", member: visitor });
+      round = drain(resolve(lib, JSON.parse(JSON.stringify(round)), p.attach));
+      expect(round.party.wallets).toEqual(seats.map((h) => h.gold));
+      // Distinct damage and survival counts make a swap visible in both records.
+      round.result = { outcome: "victory", turns: 3, script: null, lead: round.encounter.lead };
+      round.round.turns = 3;
+      round.alive = [1, 2, 0];
+      expect(eligibleForDrops(round, 0)).toBeTrue();
+      expect(eligibleForDrops(round, 1)).toBeFalse();
+      round.alive = [1, 2, 3];
+      round.round.experience = 12;
+      round.round.experienceMultiplier = 1;
+      round.party.wallets = [400, 500];
+      round.round.gold = 0;
+      for (const [i, hp] of [9, 8, 7].entries()) required(round.round.actors[i]).hp = hp;
+      const shares = experience(lib, round);
+      expect(shares.every((x) => x > 0)).toBeTrue();
+      const { participants } = settle(lib, round, seats, noQuests);
+      const a = required(participants[0]),
+        b = required(participants[1]);
+      expect(a.hero.gold).toBe(400);
+      expect(b.hero.gold).toBe(500);
+      expect(a.hero.party(1).stat("hp")).toBe(9);
+      expect(a.hero.party(0).stat("hp")).toBe(8);
+      expect(b.hero.party(1).stat("hp")).toBe(7);
+      expect(b.hero.party(0).record).toEqual(waiting);
+      expect(a.events.filter((e) => e.kind === "experience")).toEqual([
+        { kind: "experience", member: 0, xp: required(shares[0]) },
+        { kind: "experience", member: companion, xp: required(shares[1]) },
+      ]);
+      expect(b.events.filter((e) => e.kind === "experience")).toEqual([
+        { kind: "experience", member: 0, xp: required(shares[2]) },
+      ]);
+    }
   });
   test("party order, actor identity and member data match each command seat", () => {
     for (const name of ["fin2", "guest", "ivor", "guard"]) {
