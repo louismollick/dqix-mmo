@@ -58,9 +58,13 @@ function texture(source: Uint8Array, external: boolean) {
 
 // A material dictionary maps a name to a list of material indices. Hair
 // gets its colour from a separate texture file with the same names.
-function bindMaterials(bytes: Uint8Array, texture: Uint8Array, imageBase: number, paletteBase: number) {
-  const d = view(bytes),
-    set = textureSet(texture);
+function bindMaterials(
+  bytes: Uint8Array,
+  set: ReturnType<typeof textureSet>,
+  imageBase: number,
+  paletteBase: number,
+) {
+  const d = view(bytes);
   const at = d.getUint32(8, true);
   const materials = dictionary(d, at + 4, (q) => at + d.getUint32(q, true));
   for (const palette of [false, true]) {
@@ -184,7 +188,7 @@ export class Appearances {
       let image = original;
       const entry = firstEntry(file);
       const bytes = entry.slice(0, view(entry).getUint32(0, true));
-      bindMaterials(bytes, tex, imageBase, paletteBase);
+      const set = textureSet(tex);
       if (kind === "f") {
         palette.set(ramp(0, 4, hairColour), 4);
         palette.set(ramp(264, 4, eyes), 8);
@@ -198,7 +202,13 @@ export class Appearances {
         const name = `p_${detail.kind}${digits(detail.number, 3)}`;
         const file = archive(`${name}.nsbtx`);
         if (file) {
-          const { image: dots, palette: colours } = texture(file, true);
+          const { tex: detailTex, image: dots, palette: colours } = texture(file, true);
+          // Keep the shared mesh's address, but use the replacement's
+          // texture format (in particular, whether colour zero is opaque).
+          for (const [key, detail] of textureSet(detailTex).images) {
+            const base = set.images.get(key);
+            if (base) base.params = (base.params & 65535) | (detail.params & ~65535);
+          }
           tint(colours, detail.skin, 4);
           image = Uint8Array.from(original);
           image.set(dots, image.length - dots.length);
@@ -206,6 +216,7 @@ export class Appearances {
           binding += `/${name}`;
         }
       }
+      bindMaterials(bytes, set, imageBase, paletteBase);
       add(imageBase, image, binding);
       add(PALETTES + paletteBase, palette, [binding, skin, eyes, hairColour].join("/"));
       imageBase += image.length;
