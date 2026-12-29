@@ -714,10 +714,10 @@ export class BattleScene {
       const base = slot === undefined ? point : shadowPoint(drawing, slot);
       if (death !== undefined && death >= 0 && monster) {
         const size = Math.round(((4096 + Math.round((monster.shadow - 4096) / 2)) * 0x10a) / 4096);
-        // The burst stays at the final waist transform. Re-projecting
-        // through a moving camera can otherwise shift it by one fixed unit.
+        // The burst reads the last completed waist transform, one update
+        // before it appears. Later camera movement must not shift it.
         const first =
-          death && slot !== undefined ? this.#sample(state, tick - 2 * death, actor)[0] : undefined;
+          slot !== undefined ? this.#sample(state, tick - 2 * (death + 1), actor)[0] : undefined;
         const origin = first?.actor === actor && slot !== undefined ? shadowPoint(first.drawing, slot) : base;
         effect(
           36,
