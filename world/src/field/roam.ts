@@ -7,7 +7,7 @@ import { crossings } from "./areas.ts";
 import { snap } from "./collision.ts";
 import { battleZone, encounterGroups } from "./encounters.ts";
 import { fly } from "./flight.ts";
-import { appear, bias, moveMonster, touching, updateMonster } from "./monsters.ts";
+import { appear, bias, engage, moveMonster, touching, updateMonster } from "./monsters.ts";
 import { expired } from "./repel.ts";
 import { sceneStep, walkTrigger } from "./scene.ts";
 import { sail } from "./ship.ts";
@@ -42,7 +42,14 @@ export function fieldStep(
   scenario?: { story: StoryData; now: Calendar },
 ) {
   if (room.id !== trip.place.id) throw Error("Wrong map");
-  if (trip.scene.type !== "field") return [];
+  trip.prompt = null;
+  if (trip.promptDelay) trip.promptDelay--;
+  const scene = trip.scene;
+  if (scene.type !== "field") return [];
+  if (trip.pending?.kind === "release" && --trip.pending.frames === 0) {
+    trip.promptDelay = trip.pending.cooldown ?? 0;
+    trip.pending = null;
+  }
   const task = trip.pending;
   if (task) {
     if (task.kind === "summon") {
@@ -57,20 +64,30 @@ export function fieldStep(
     )
       return [];
     idlePeople(trip, frame.ms, frame.ticks, owned);
+    // Motion and collision continue while the task owns control. The
+    // chest gives back movement two updates before leaving the queue.
+    function move(yaw: number | null) {
+      trip.leader = step(trip.leader, yaw === null ? 0 : 128, geom, blockers(hero, trip), yaw ?? 0, 0);
+      if (hero.quick) hero.setPosition({ ...trip.leader, facing: trip.leader.yaw });
+    }
     if (task.kind === "breaking") {
+      move(null);
       trip.pending = { kind: "container", index: task.index };
       const events = searchPlace(hero, data, trip);
       if (!trip.pending) trip.pending = { kind: "release", frames: 1 };
       return events;
     }
-    if (task.kind === "opening") return updateChest(hero, data, trip, frame.ticks, frame.ms);
+    if (task.kind === "opening") {
+      const events = updateChest(hero, data, trip, frame.ticks, frame.ms);
+      move(trip.pending?.kind === "release" ? input.yaw : null);
+      return events;
+    }
     if (task.kind === "release") {
-      if (--task.frames === 0) trip.pending = null;
+      move(task.cooldown ? null : input.yaw);
     } else {
       // The shelf turns the leader when the initial font load finishes.
       if (++task.frames === 3) trip.leader.target = task.facing;
-      trip.leader = step(trip.leader, 0, geom, blockers(hero, trip));
-      if (hero.quick) hero.setPosition({ ...trip.leader, facing: trip.leader.yaw });
+      move(null);
       if (task.closing) {
         if (--task.closing === 0) {
           if (!scenario) throw Error("Closing the page needs a story");
@@ -83,10 +100,16 @@ export function fieldStep(
             { type: "closeBook" },
             scenario.now,
           );
-          if (result.scene.type === "field") trip.pending = { kind: "release", frames: 2 };
+          if (result.scene.type === "field") trip.pending = { kind: "release", frames: 2, cooldown: 12 };
           return [{ kind: "story" as const, result }];
         }
-      } else if (input.examine && task.frames >= 5 && scenario) task.closing = 3;
+      } else if ((input.advancePage ?? input.examine) && scenario) {
+        const book = data.books.lookup(trip.place.map, room.id, task.id);
+        const glyphs = task.page === "missing" || task.page === "empty" ? 0 : (book?.glyphs[task.page] ?? 0);
+        // The script loads for five updates. A press on the update
+        // that prints the end marker still belongs to the message.
+        if (task.frames > 5 + Math.ceil((glyphs + 1) / 2)) task.closing = 3;
+      }
     }
     return [];
   }
@@ -138,6 +161,8 @@ export function fieldStep(
   if (!trip.cooldown && !leader.fall && !trip.ladder.active)
     for (const m of monsters) {
       if (m.state && m.alpha === 31 && touching(m, getSpecies(m.monster), leader)) {
+        engage(m);
+        trip.gesture = 0;
         trip.pending = {
           kind: "contact",
           slot: m.slot,
@@ -149,7 +174,15 @@ export function fieldStep(
     }
   const areas = trip.ladder.active ? [] : crossings(trip, room.layout);
   for (const event of areas) dispatch(event);
-  if (trip.scene.type !== "field") return [...areas, ...scripts];
+  if (trip.scene.type !== "field") {
+    // A crossing can take control before movement reads the pad. The
+    // stride requested on the previous update still lands.
+    if (trip.scene.type === "event") {
+      trip.leader = step(leader, 0, geom, blockers(hero, trip));
+      if (hero.quick) hero.setPosition({ ...trip.leader, facing: trip.leader.yaw });
+    }
+    return [...areas, ...scripts];
+  }
   const effects = stepEffects(hero, data, trip);
   for (const effect of effects) if (effect.kind === "trigger") dispatch(effect);
   if (trip.scene.type !== "field") return [...areas, ...effects, ...scripts];
@@ -161,7 +194,7 @@ export function fieldStep(
     geom,
     obstacles,
     input,
-    input.examine && hero.spotSet < 8 ? data.spots(hero.spotSet) : undefined,
+    hero.spotSet < 8 ? data.spots(hero.spotSet) : undefined,
     frame,
   );
   if (hero.quick) hero.setPosition({ ...trip.leader, facing: trip.leader.yaw });
@@ -171,6 +204,9 @@ export function fieldStep(
   const member = hero.party(0);
   const target = {
     ...trip.leader,
+    // Monster detection sees this update's walk request before the
+    // gesture menu takes ownership of the next stride.
+    moving: trip.leader.moving || (trip.gesture === 1 && input.yaw !== null),
     hidden: !!trip.repel,
     fallen: member.status.has(0),
     cooldown: trip.cooldown,

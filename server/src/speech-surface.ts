@@ -1,6 +1,6 @@
 import { firstEndingAfter, type Origin } from "@dqix/wire/art";
-import { GLYPH, MESSAGE, TRIANGLE, WINDOW } from "@dqix/wire/commands";
-import type { Dialogue } from "@dqix/wire/facts";
+import { GLYPH, MESSAGE, SKY, TRIANGLE, WINDOW } from "@dqix/wire/commands";
+import type { Dialogue, SkillQuestion } from "@dqix/wire/facts";
 import type { Cover } from "@dqix/wire/stream";
 import type { Console } from "./console.ts";
 
@@ -211,4 +211,66 @@ function planes(c: Console, d: Dialogue | undefined, frame: number) {
       };
   }
   return { covers, dialogue };
+}
+
+const lastQuestion = new WeakMap<Console, string>();
+
+// The allocation task owns both the choice and the message. Its drawing
+// still contains the last line for one frame after the task releases input.
+export function skillQuestion(
+  c: Console,
+  raw: Uint32Array,
+  covers: Cover[],
+  language: number,
+  display: Dialogue | undefined,
+) {
+  const end = raw.length - 6;
+  if (raw[end] !== SKY || raw[end + 4] !== 0x150) return;
+  let start = 0;
+  while (start < end && raw[start] !== WINDOW) start += 1 + ((raw[start] ?? 0) >>> 8);
+  if (start >= end) return;
+  const { view } = c;
+  const text = display?.page.text ?? lastQuestion.get(c);
+  if (!text) return;
+  lastQuestion.set(c, text);
+  const facts: SkillQuestion = { language, text, visible: 0 };
+  let body = false,
+    row = -1;
+  for (let i = start; i < end; i += 1 + ((raw[i] ?? 0) >>> 8)) {
+    switch (raw[i]) {
+      case WINDOW:
+        body = raw[i + 2] === 116 << 12;
+        if (!body) facts.choices = { visible: 0 };
+        break;
+      case 0x11:
+        row++;
+        break;
+      case 0x112:
+        break;
+      case GLYPH:
+        if (body) facts.visible++;
+        else if (facts.choices) {
+          facts.choices.visible++;
+          if (raw[i + 6] === 0xf0a) facts.choices.touched = row;
+        }
+        break;
+      default:
+        return;
+    }
+  }
+  if (!body) return;
+  if (facts.choices) {
+    for (let i = 0; i < 8; i++) {
+      const at = 0x07000000 + 8 * i,
+        y = view.getUint16(at, true);
+      if ((y === 152 || y === 168) && view.getUint16(at + 2, true) >> 14 === 1) {
+        facts.choices.arrow = { row: (y - 152) / 16, phase: i };
+        covers.push({ at: 0x07000000, size: 64, objects: true });
+        break;
+      }
+    }
+  }
+  const drawing = raw.slice(0, start + 6);
+  drawing.set(raw.subarray(end), start);
+  return { facts, drawing };
 }

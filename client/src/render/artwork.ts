@@ -2,7 +2,7 @@ import { type GameFont, type Glyph, ROWS } from "./fonts.ts";
 import type { Letter } from "./letters.ts";
 import type { Region } from "./memory.ts";
 
-type Piece = { x: number; y: number; at: number; offset: number };
+type Piece = { region: Region; x: number; y: number; at: number; offset: number };
 type Shape = Pick<Letter, "font" | "glyph"> & Pick<Glyph, "columns" | "ink" | "text">;
 export const ART = 0x80000000;
 
@@ -32,11 +32,11 @@ export class Artwork {
     if (!source || y < -7 || x < -7 || y >= 192 || x >= 256) return;
     const key = source.sheet;
     const group = this.groups.get(key) ?? [];
-    group.push({ x, y, at, offset: source.offset });
+    group.push({ region, x, y, at, offset: source.offset });
     this.groups.set(key, group);
   }
 
-  place(region: Region, marks: Uint32Array, width: number, height: number) {
+  place(marks: Uint32Array, width: number, height: number) {
     for (const [sheet, pieces] of this.groups) {
       let left = Infinity,
         top = Infinity,
@@ -54,7 +54,7 @@ export class Artwork {
       let labels = this.cache.get(key);
       if (!labels) {
         const dots = new Uint8Array(w * h);
-        for (const { x, y, at } of pieces.toReversed())
+        for (const { region, x, y, at } of pieces.toReversed())
           for (let j = 0; j < 8; j++) {
             const row = region.art.get(at)?.base?.[j] ?? region.words[(at >> 2) + j] ?? 0;
             for (let i = 0; i < 8; i++) {

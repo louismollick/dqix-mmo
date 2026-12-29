@@ -419,9 +419,13 @@ class Game {
     const touch = point && this.#renderer.pen(point);
     // A local summary can already be read while the game is still loading
     // the menu. Forward one early dismissal when that page accepts input.
-    if (this.#renderer.openingStory && !point && (buttons === 1 || buttons === 2 || buttons === 2048)) {
-      if (buttons & this.#menu.buttons.edges) this.#earlyStoryPress ||= buttons;
-      return;
+    if (!point && (buttons === 1 || buttons === 2 || buttons === 2048)) {
+      const pressed = buttons & this.#menu.buttons.edges;
+      if (pressed && buttons !== 1 && this.#renderer.closeStory()) this.#menu.dirty = true;
+      if (this.#renderer.openingStory) {
+        if (pressed && (!this.#earlyStoryPress || buttons !== 1)) this.#earlyStoryPress = buttons;
+        return;
+      }
     }
     const closing = this.#dialogue.closing;
     if (this.#dialogue.input(buttons, touch, now)) {
@@ -600,7 +604,7 @@ class Game {
       }
       this.#free = update.scene.hero ? this.#free + 1 : 0;
       this.#skip = update.scene.skip;
-      this.#party = update.scene.vitals ?? null;
+      if (!this.#renderer.keepingStoryField) this.#party = update.scene.vitals ?? null;
       this.#labels = update.scene;
       this.#play(this.#dialogue.sound(update.sound));
       this.#answered(update.input);
