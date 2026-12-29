@@ -194,6 +194,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       let moved = false,
         locked = false,
         arrived = false,
+        faded = false,
         fadedMap = false;
       for (let f = 1; f <= 350; f++) {
         const talk = buttons === 64 && f > 90;
@@ -207,6 +208,10 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
         const update = decoder.decode(encoder.encode(shown, [], f < 7 ? 0 : 1));
         walk.received(update, f * FRAME_MS);
         playback.prepare(update, memory);
+        if (update.field?.fade) {
+          expect(memory.main.registers.halves[0x36]).toBe(c.view.getUint16(0x0400006c, true));
+          faded = true;
+        }
         walk.show(update, f * FRAME_MS);
         if (f === 1) {
           controls.submit(buttons);
@@ -247,7 +252,10 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
           break;
         }
       }
-      if (buttons === 128) expect(fadedMap).toBe(true);
+      if (buttons === 128) {
+        expect(faded).toBe(true);
+        expect(fadedMap).toBe(true);
+      }
       expect({ moved, locked, arrived }).toEqual({ moved: true, locked: true, arrived: true });
     }
   },

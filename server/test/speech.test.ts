@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { ArtReader } from "@dqix/wire/art";
 import { GLYPH, WINDOW } from "@dqix/wire/commands";
 import { Decoder, Encoder } from "@dqix/wire/stream";
+import { FieldPlayback } from "../../client/src/game/field-playback.ts";
 import { FlatChip } from "../../client/src/render/flat.ts";
 import { readGlyphs } from "../../client/src/render/fonts.ts";
 import { Fonts } from "../../client/src/render/letters.ts";
@@ -68,6 +69,15 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES || !DQIX_QUESTS)(
           const foreign = Uint32Array.of(...original.slice(0, -2), 0x11, ...original.slice(-2));
           expect(fieldSpeech(foreign, page)).toBeUndefined();
         } else {
+          const local = shownBy(c, i, {
+            dialogue: d,
+            field: (scene) => fieldFrame({ console: c, frame: i, skippable: undefined }, {}, scene, [], 0),
+          });
+          const frame = new Decoder(new ArtReader(rom)).decode(new Encoder(program.art).encode(local, [], 0));
+          expect(frame.field).toBeDefined();
+          const memory = new Memory();
+          new FieldPlayback(rom).prepare(frame, memory);
+          expect((memory.main.registers.words[0] ?? 0) & 0xc00).toBe(0xc00);
           const p = page.prompt;
           if (!p) throw Error("Missing question");
           expect(p).not.toHaveProperty("width");

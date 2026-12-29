@@ -12,6 +12,7 @@ import { drawingRange, type ModelDraw } from "@dqix/wire/model/drawing";
 import { dictionary } from "@dqix/wire/model/materials";
 import { Decoder, type DisplayGhost, Encoder } from "@dqix/wire/stream";
 import { textureBytes, textureGlyph } from "@dqix/wire/textures";
+import { FieldPlayback } from "../../client/src/game/field-playback.ts";
 import { FieldView } from "../../client/src/game/field-view.ts";
 import { FlatChip, WIDTH } from "../../client/src/render/flat.ts";
 import { readGlyphs } from "../../client/src/render/fonts.ts";
@@ -647,6 +648,28 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
           const original = new Decoder(art).decode(new Encoder(program.art).encode(shownBy(c, 1), [], 0));
           const memory = new Memory();
           for (const { address, data, paint } of original.memory) memory.write(address, data, paint);
+          if (compared < 2) {
+            // The wire keys labels by seat. The renderer looks them up by body.
+            const peer = p === host ? guest : host;
+            const body = pic.visitors.get(peer.slot);
+            if (body === undefined) throw Error("Missing visitor");
+            const local = {
+              ...original,
+              scene: { ...original.scene, visitors: { [peer.slot]: peer.game.hero } },
+              field: {
+                facts: field,
+                step: false,
+                language: 1,
+                hud: true,
+                map: true,
+                locked: false,
+                fade: 0,
+                accepted: 0,
+              },
+            };
+            new FieldPlayback(program.rom).prepare(local, new Memory());
+            expect(local.scene.visitors).toEqual({ [body]: peer.game.hero });
+          }
           // Host and first visitor have distinct sprite slots on both consoles.
           const words = memory.spriteLists.halves;
           const base = memory.second.half >> 1;
