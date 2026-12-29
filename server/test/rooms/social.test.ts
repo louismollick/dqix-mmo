@@ -4,6 +4,8 @@ import { join } from "node:path";
 import type { RoomMessage, RoomSocial } from "@dqix/wire/room";
 import type { SocialEvent } from "@dqix/wire/social";
 import { Hero, slotSize } from "@dqix/world/hero";
+import { innEquipment } from "@dqix/world/inn";
+import { readItems } from "@dqix/world/items";
 import { RoomClient } from "../../../client/src/room.ts";
 import { Accounts, openDatabase } from "../../src/accounts.ts";
 import { loadProgram } from "../../src/console.ts";
@@ -192,11 +194,16 @@ const { DQIX_ROM = "", DQIX_PARTY_SAVES = "" } = process.env;
 test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
   "replay both invitation directions, chat and returns against Online",
   async () => {
-    const t = setup();
+    const program = loadProgram(DQIX_ROM);
+    const t = setup({
+      ...rules,
+      items: readItems(program.rom, program.modules),
+      letters: program.letters,
+      equipment: innEquipment(program.modules),
+    });
     try {
       const sockets = new Map<string, Socket>(),
         online = new Online(sockets, t.accounts);
-      const program = loadProgram(DQIX_ROM);
       async function boot(file: string) {
         const save = readFileSync(join(DQIX_PARTY_SAVES, file));
         const { id, code } = t.accounts.provision(save);
@@ -226,7 +233,10 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       const a = await boot("1.sav"),
         b = await boot("2.sav");
       online.refresh();
-      const players = [a, b];
+      const c = await boot("3.sav"),
+        d = await boot("f0.sav"),
+        full = await boot("f1.sav");
+      const players = [a, b, c, d, full];
       function compare() {
         for (const { p, events, socket } of players) {
           function facts(messages: (SocialEvent | RoomMessage)[]) {
@@ -265,6 +275,11 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       run(a, invite);
       run(a, invite);
       run(b, { type: "answer", id: b.p.last("ask").id, accept: false });
+      run(a, invite);
+      setSystemTime(new Date(t.advance(60000)));
+      online.refresh();
+      compare();
+      run(b, { type: "answer", id: b.p.last("ask").id, accept: true });
       for (const hostEnds of [false, true]) {
         const sender = hostEnds ? b : a,
           receiver = hostEnds ? a : b;
@@ -277,6 +292,15 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
         run(a, { type: "chat", text: "hello", room: before });
         run(a, { type: "chat", text: "hello", room: a.p.last("roster").room });
         run(a, invite);
+        if (hostEnds) {
+          for (const next of [c, d, full]) {
+            run(a, { ...invite, to: { id: next.p.id } });
+            run(next, { type: "answer", id: next.p.last("ask").id, accept: true });
+            if (next !== full) for (let i = 0; i < 800; i++) visit.advance([]);
+          }
+          expect(visit.seats.size).toBe(4);
+          expect(full.p.client.view?.seats.length).toBe(1);
+        }
         // The reference keeps an ending host until its final frame.
         const actor = hostEnds ? a : b;
         online.receive(actor.socket, { type: "leave" });
