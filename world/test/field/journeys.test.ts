@@ -13,6 +13,7 @@ import { changeArea, fieldStory, sceneStep, walkTrigger } from "../../src/field/
 import {
   advanceTime,
   area,
+  arrive,
   boundary,
   ground,
   quickSave,
@@ -84,8 +85,12 @@ function driver() {
     const card = Uint8Array.from(Buffer.from(input.start, "base64"));
     const hero = importCard(card).hero;
     const room = area(data, hero.map);
-    const trip = resumeField(hero, data, room, timing(input.actors ? 15 : input.seed));
-    // These recordings begin after loading. Patrols have already advanced.
+    // Patrol snapshots begin in a running room. The original loader already
+    // resolved heights before the recorded approach was staged.
+    const pos = required(hero.position ?? undefined);
+    const trip = input.actors
+      ? arrive(hero, data, room, timing(), { point: pos, yaw: pos.facing, entry: 0 })
+      : resumeField(hero, data, room, timing(input.seed));
     for (const { placement, bounds, ...actor } of input.actors ?? []) {
       const local = trip.people.find((x) => x.npc === actor.npc);
       if (!local) continue;
