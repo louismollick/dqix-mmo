@@ -1,5 +1,5 @@
 import type { Module } from "@dqix/rom/program";
-import { readMap, sharedMap } from "./grotto/maps.ts";
+import { innMap } from "./grotto/maps.ts";
 import type { Hero, Member } from "./hero.ts";
 
 export function innEquipment(modules: readonly Module[]) {
@@ -48,23 +48,12 @@ function summary(h: Hero, m: Member, out: DataView) {
   out.setUint8(79, m.colour);
 }
 
-function firstMap(h: Hero) {
-  for (let i = 0; i < Math.min(99, h.treasureMaps[0] ?? 0); i++) {
-    try {
-      const map = readMap(h, i);
-      if (map.state === "cleared" && map.discoveredBy && map.clearedBy) return sharedMap(h, i);
-    } catch {
-      // Skip a malformed imported map without blocking later valid ones.
-    }
-  }
-}
-
 export type Arrival = { year: number; month: number; day: number; greeting: boolean };
 function card(from: Hero, number: number, date: Arrival) {
   const data = new Uint8Array(232),
     view = new DataView(data.buffer);
   const m = from.party(from.order.indexOf(0));
-  const map = firstMap(from);
+  const map = innMap(from);
   for (let i = 0; i < 10 && m.nameGlyphs[i]; i++) data[i] = m.nameGlyphs[i] ?? 0;
   data[11] = (map ? 128 : 0) | (date.year % 100);
   view.setUint32(

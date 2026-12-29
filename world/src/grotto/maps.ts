@@ -30,8 +30,10 @@ export function record(hero: Hero, index: number) {
   return hero.treasureMaps.subarray(2 + 28 * index, 30 + 28 * index);
 }
 export function readMap(hero: Hero, index: number) {
-  const m = record(hero, index),
-    flags = required(m[0]),
+  return decode(record(hero, index));
+}
+function decode(m: Uint8Array) {
+  const flags = required(m[0]),
     id = required(m[23]),
     value = required(m[26]) + (required(m[27]) << 8);
   const state = ({ 1: "undiscovered", 2: "discovered", 4: "cleared" } as const)[(flags & 7) as 1 | 2 | 4];
@@ -86,14 +88,26 @@ export function replace(
   if (count(hero) !== 99 || full.pending.length !== 28) throw Error("No replacement pending");
   return [discard(hero, index), append(hero, full.pending)] as const;
 }
-export function sharedMap(from: Hero, index: number) {
-  const copy = record(from, index).slice();
+function sharedMap(bytes: Uint8Array) {
+  const copy = bytes.slice();
   copy[0] = (required(copy[0]) & 0xd8) | 1;
   return copy;
 }
+// The server scans at most the 99 physical records in an imported book.
+// A damaged entry must not hide a later cleared, named map.
+export function innMap(h: Hero) {
+  const list = h.treasureMaps;
+  for (let i = 0; i < Math.min(99, required(list[0])); i++) {
+    const bytes = list.subarray(2 + i * 28, 30 + i * 28);
+    try {
+      const map = decode(bytes);
+      if (map.state === "cleared" && map.discoveredBy && map.clearedBy) return sharedMap(bytes);
+    } catch {}
+  }
+}
 export function share(from: Hero, index: number, to: Hero) {
   if (from === to || readMap(from, index).state !== "cleared") throw Error("Cannot share this map");
-  return append(to, sharedMap(from, index));
+  return append(to, sharedMap(record(from, index)));
 }
 export function bury(hero: Hero) {
   const index = following(hero);
