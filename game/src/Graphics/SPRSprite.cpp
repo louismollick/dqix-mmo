@@ -1,3 +1,4 @@
+#include "host.h"
 #include "NitroSDK/Memory.h"
 #include "Graphics/SPRSprite.h"
 #include "Graphics/VRAMStaging.h"
@@ -56,6 +57,7 @@ void SPRSprite::Update()
         return;
     }
 
+    host_sprite_update(this, data_02114e50);
     unsigned int timeSpentOnFrame = data_02114e50 - frameStartTimestamp_;
     if (currentFrameDuration_ >= timeSpentOnFrame)
         return;

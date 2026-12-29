@@ -529,7 +529,7 @@ export class FieldView {
         sprite = fieldSprite(icon(index));
         this.#sprites.set(key, sprite);
       }
-      const frame = prompt ? sprite.prompt(tick - prompt.start, tick - prompt.loaded) : sprite.frames[0];
+      const frame = prompt ? sprite.prompt(tick, prompt) : sprite.frames[0];
       if (!frame) return;
       if (screen)
         words.push(

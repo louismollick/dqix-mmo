@@ -21,7 +21,7 @@ import type { VideoWrites } from "@dqix/wire/stream";
 import { border, letter, smallLetter, WINDOW_TILES } from "@dqix/wire/tiles";
 import { type BattleInput, forgetBattle } from "./battle.ts";
 import { readMap } from "./collection.ts";
-import { type FieldHistory, observeField } from "./field-view.ts";
+import { type FieldHistory, observeActivity, observeField, observePrompt } from "./field-view.ts";
 import { modelOf } from "./ghost.ts";
 import { advanceMenu, type MenuCommand, type MenuRefusal, type MenuSession } from "./menu.ts";
 import { Models } from "./models.ts";
@@ -344,6 +344,8 @@ export class Console {
     const windowTiles = Math.min(256, (program.rom.file(WINDOW_TILES).length - 16) / 32);
     const instance = new WebAssembly.Instance(program.code, {
       env: {
+        host_sprite_update: (sprite: number, tick: number) => observePrompt(this, sprite, tick),
+        host_activity: (actor: number, delta: number) => observeActivity(this, actor, delta),
         host_model: this.models.begin.bind(this.models),
         host_switch: (from: number, to: number, isNew: number) =>
           this.#leave({ slot: this.#slotOf(to), isNew: isNew !== 0 }, from),

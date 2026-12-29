@@ -23,7 +23,6 @@ type ActivityClock = {
   transition: { from: (typeof moves)[number]; duration: number; age: number } | undefined;
   model: number;
   action: number;
-  held: boolean;
   elapsed: number;
   faded: boolean;
 };
@@ -34,7 +33,7 @@ export type FieldHistory = {
   daylight?: { id: number; time: number };
   zone?: { group: number; elapsed: number; weather: number };
   clocks: Record<number, ActivityClock>;
-  prompts?: { loaded: number; revealed: Record<number, number> };
+  prompts?: { loaded: number; revealed: Record<number, [number, number][]> };
   sprites?: Record<number, { action: number; since: number }>;
   hits?: { kind: number; since: number; repeated: boolean };
   gathering?: {
@@ -61,8 +60,19 @@ function observePrompts(c: Console) {
     group = { loaded: now, revealed: {} };
     c.fieldHistory.prompts = group;
   }
-  const icon = v.getUint8(resources + 0x36b5);
-  if (icon < 17 && group.revealed[icon] === undefined) group.revealed[icon] = now;
+}
+
+// Only visible prompts receive updates. After an interruption they advance
+// at most one frame, regardless of how much time passed while hidden.
+export function observePrompt(c: Console, sprite: number, now: number) {
+  const offset = sprite - c.view.getUint32(state, true) - 0x2b90;
+  const icon = offset / 0x88;
+  const group = c.fieldHistory.prompts;
+  if (!group || !Number.isInteger(icon) || icon < 0 || icon >= 18) return;
+  const ranges = (group.revealed[icon] ??= []);
+  const last = ranges.at(-1);
+  if (!last || now > last[1] + 1) ranges.push([now, now]);
+  else last[1] = now;
 }
 
 // Sprite durations use their own counter. Latch it when the directional
@@ -84,70 +94,39 @@ function observeSprites(c: Console) {
   }
 }
 
-function observeActivities(c: Console) {
-  const view = c.view,
-    w = (p: number) => view.getInt32(p, true);
-  const delta = w(state + 0x3c0);
+// A Visit can update a single party member zero, one or twice in a tick.
+// Count the time each action actually runs, including holds during loading.
+// No draw state or animation timer is read here.
+export function observeActivity(c: Console, p: number, delta: number) {
+  const view = c.view;
   const current = c.fieldHistory.clocks;
-  const resources = w(state);
-  const advance = (p: number, spawn = false) => {
-    if (!valid(p, 126) || !w(p + 8)) return;
-    const action = w(p + 20);
-    if (!valid(action, 28)) {
-      delete current[p];
-      return;
-    }
-    const model = w(p + 8);
-    const prior = current[p];
-    const last = prior?.model === model ? prior : undefined;
-    const held = !!(w(p + 56) || view.getUint8(p + 64) & 2);
-    const same = last?.action === action;
+  const model = view.getUint32(p + 8, true);
+  const action = view.getUint32(p + 20, true);
+  if (!valid(action, 28)) return;
+  let clock = current[p];
+  if (delta < 0 || !clock || clock.action !== action || clock.model !== model) {
     const move = view.getUint8(p + 24);
-    const rate = w(action + 24);
-    // On a transition the outgoing action advances before the new action
-    // starts. Retain its origin, including for a viewer joining mid-blend.
+    const rate = view.getInt32(action + 24, true);
+    const last = clock?.model === model ? clock : undefined;
     let transition: ActivityClock["transition"];
-    if (w(p + 56) && last && moves[move]) {
-      const from = moves[last.move];
-      if (same && last.transition) transition = { ...last.transition, age: last.transition.age + 1 };
-      else if (from && last.rate > 0) {
-        const step = Math.round((7951 * last.rate) / 4096);
-        transition = {
-          from,
-          duration: (last.elapsed + Math.round((delta * last.rate) / 4096)) / step,
-          age: 0,
-        };
-      }
+    const from = last && moves[last.move];
+    if (last && last.rate > 0 && moves[move] && from && view.getUint32(p + 56, true)) {
+      transition = {
+        from,
+        duration: last.elapsed / Math.round((7951 * last.rate) / 4096),
+        age: 0,
+      };
     }
-    let elapsed = same ? last.elapsed : 0;
-    if (!(same ? last.held : held || spawn) && !(w(p + 108) & 0x41000)) {
-      const step = Math.round((delta * rate) / 4096);
-      const speed = view.getInt16(p + 124, true);
-      const increment = Math.round((step * speed) / 4096);
-      elapsed += view.getUint8(p + 25) & 4 ? -increment : increment;
-    }
-    // Model3D::SetAlpha writes every material on a fade, including
-    // translucent ones when the final step restores full opacity.
-    const faded = last?.faded || (view.getUint16(p + 64, true) & 0x1ff8) !== 0x1ff8;
-    current[p] = { model, action, elapsed, held, faded, move, rate, transition };
-  };
-  for (let n = 0; n < 4; n++) advance(w(state + 8 + n * 4));
-  for (let i = 0; i < 32; i++) {
-    const npc = w(0x021075f4 + 12 + i * 4);
-    if (valid(npc, 28) && !w(npc + 20)) advance(w(npc + 24), true);
+    clock = { model, action, move, rate, elapsed: 0, faded: !!last?.faded, transition };
+    current[p] = clock;
   }
-  if (!valid(resources, 0x433c)) return;
-  advance(w(resources + 0x4334));
-  for (let i = 0; i < 16; i++) {
-    const p = 0x021079ec + 8 + 0xd4 * i;
-    const id = w(p + 0xd0);
-    if (w(state + 8 + (0xd0 + i) * 4) === p && (id === 20 || id === 21)) advance(p, true);
-    else delete current[p];
-  }
-  const active = w(resources + 0x36f8);
-  if (!valid(active, 4)) return;
-  const first = 0x70 + 12 * (view.getUint16(active + 2, true) & 3);
-  for (let n = first; n < first + 12; n++) advance(w(state + 8 + n * 4), true);
+  if ((view.getUint16(p + 64, true) & 0x1ff8) !== 0x1ff8) clock.faded = true;
+  if (delta === 0 && clock.transition) clock.transition.age++;
+  if (delta <= 0) return;
+  const step = Math.round((delta * clock.rate) / 4096);
+  const speed = view.getInt16(p + 124, true);
+  const increment = Math.round((step * speed) / 4096);
+  clock.elapsed += view.getUint8(p + 25) & 4 ? -increment : increment;
 }
 
 function origin(c: Console, p: number, tick: number, rate: number) {
@@ -226,7 +205,6 @@ export function observeField(c: Console) {
   observeWalkingEffect(c);
   observePrompts(c);
   if (!v.getUint32(state + 0x3c8, true)) {
-    observeActivities(c);
     // Keep counting during loading. A delayed step can cover three ticks.
     const camera = v.getUint32(state + 0x3b0, true);
     if (camera >= 0x02000000 && camera + 0x1f8 < v.byteLength && v.getUint8(camera + 0x1f8))
@@ -301,7 +279,7 @@ function partyActor(c: Console, tick: number, id: number, slot: number, n: numbe
   const gestureIndex = b(p + 0x17d);
   const gesture =
     view.getInt8(p + 0x17c) > 0 && gestureIndex < 4 ? view.getInt8(p + 0x178 + gestureIndex) : -1;
-  const prior = c.fieldHistory.clocks[p]?.transition;
+  const prior = w(p + 56) && c.fieldHistory.clocks[p]?.transition;
   const ladder = b(p + 0x26c) && b(p + 0x26d);
   const ground = ladder === 2 || ladder === 6;
   const move = b(p + 24);
@@ -754,6 +732,7 @@ export function readField(
   const prompt = c.fieldHistory.prompts;
   const icon = b(resources + 0x36b5);
   const since = (time?: number) => (time === undefined ? tick : tick - ((w(0x02114e50) - time) >>> 0));
+  const periods = prompt?.revealed[icon];
   const source = c.fieldHistory.daylight;
   const kind = b(resources + 0x36b4),
     target = h(resources + 0x36b6);
@@ -832,7 +811,11 @@ export function readField(
           kind,
           icon,
           target: anchor,
-          start: since(prompt?.revealed[icon]),
+          start: since(periods?.at(-1)?.[0]),
+          ...(periods &&
+            periods.length > 1 && {
+              earlier: periods.slice(0, -1).flatMap(([start, end]) => [since(start), since(end)]),
+            }),
           loaded: since(prompt?.loaded),
         },
       }),

@@ -147,7 +147,9 @@ const check = shape<Field>({
   ),
   walkingEffect: optional(shape({ kind: int, start: int, repeated: bool })),
   notice: optional(shape({ kind: one("floor", "pickup"), text })),
-  prompt: optional(shape({ kind: int, icon: int, target: text, start: num, loaded: num })),
+  prompt: optional(
+    shape({ kind: int, icon: int, target: text, start: num, loaded: num, earlier: optional(list(int)) }),
+  ),
   contacts: optional(
     shape({
       pieces: list(list(int, 7, 9)),
