@@ -269,6 +269,8 @@ else
             const choices: NonNullable<Fixture["input"]["allocations"]> = JSON.parse(
               read(`${review}/${key}.json`, "utf8"),
             ).choices;
+            // This variant deliberately starts settlement from a different reference card.
+            variant.revisions = [source.revision];
             const result = settle(lib, variant, [source], quest, { month: 1, day: 1, choices });
             const { hero, events, gold } = required(result.participants[0]);
             expect([{ events, gold }]).toEqual(required(settlement[key]));

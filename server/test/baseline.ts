@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
+import { storyFile } from "./inputs.ts";
 
 export const secondMovie = join(process.env.DQIX_CARTRIDGE ?? "", "../second-movie/selected");
 
@@ -48,7 +49,7 @@ const keys = (a: object, b: object) => new Set([...Object.keys(a), ...Object.key
 const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8" }).trim();
 
 export function baseline(rebuild: boolean) {
-  const file = join(required("DQIX_STORY_SAVES"), "../ground/story.json");
+  const file = join(required("DQIX_STORY_SAVES"), "..", storyFile);
   const old: Baseline = JSON.parse(readFileSync(file, "utf8"));
   if (!/^[a-f0-9]{40}$/.test(old.commit)) throw Error("Invalid reference commit");
   git("cat-file", "-e", `${old.commit}^{commit}`);

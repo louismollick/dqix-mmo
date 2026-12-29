@@ -90,8 +90,8 @@ boss("Lleviathan", {
   map: 5500,
   monster: 261,
   command(active, hp, mp, round) {
-    // Heal the last mage, then return to the offensive spell.
-    if (active === 0 && round === 5) return [down, a, up, a, up, a];
+    // Heal the third party member, then return to the offensive spell.
+    if (active === 0 && round === 5) return [down, a, up, a, up, up, a];
     if (active === 0 && round === 6) return [down, a, down, a];
     return castSpells(active, hp, mp, round);
   },

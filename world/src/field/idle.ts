@@ -17,10 +17,13 @@ export type Person = {
 };
 const pause = (r: LootRandom) => 2000 + (draw(r) % 2000);
 const model = (local: Local) => local.type === 2 || local.type === 5;
+export function personYaw(local: Local, angle: number) {
+  return model(local) ? angle : angle & ~255;
+}
 export function person(local: Local, r: LootRandom): Person {
   const p = local.placement,
     wait = pause(r),
-    yaw = model(local) ? p.yaw : p.yaw & ~255;
+    yaw = personYaw(local, p.yaw);
   // The sprite's initial animation offset consumes the next draw.
   if (!model(local)) draw(r);
   return {
