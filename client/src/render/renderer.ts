@@ -352,7 +352,11 @@ export class Renderer {
     this.settings =
       fieldWindow && !("music" in fieldWindow) ? fieldWindow : this.levels.show(fieldWindow, input, frame);
     this.main.speech = this.canvasFor(this.turning);
-    this.second.speech = scene.skillPanel ? this.windowArt()?.skillPanel(scene.skillPanel) : undefined;
+    this.second.speech = scene.mapDetail
+      ? this.windowArt()?.mapDetail(scene.mapDetail)
+      : scene.skillPanel
+        ? this.windowArt()?.skillPanel(scene.skillPanel)
+        : undefined;
     const commands = this.art?.commands(this.turning);
     if (drawing !== this.drawing?.drawing || commands !== this.commands) {
       this.commands = commands;

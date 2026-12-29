@@ -1,8 +1,9 @@
 import { type Rom, view } from "@dqix/rom/rom";
 import { labels, member, string, strings } from "@dqix/rom/strings";
-import type { FieldWindow, RecordsMenu, SkillPanel } from "@dqix/wire/facts";
+import type { FieldWindow, MapDetail, RecordsMenu, SkillPanel } from "@dqix/wire/facts";
 import type { NativeList, Scene } from "@dqix/wire/picture";
 import { border, letter, smallLetter, Tiles } from "@dqix/wire/tiles";
+import { SPRITE_HEIGHTS, SPRITE_WIDTHS } from "./flat.ts";
 import { type GameFont, ROWS } from "./fonts.ts";
 import { Region } from "./memory.ts";
 import { Panel, pac } from "./panel.ts";
@@ -139,6 +140,66 @@ export class FieldWindowArt {
       });
     this.entryKey = key;
     this.entries = { background, sprites, layer: 0 };
+    return this.entries;
+  }
+  mapDetail(v: MapDetail): LocalCanvas {
+    const key = JSON.stringify(v);
+    if (this.entries && key === this.entryKey) return this.entries;
+    const asset = member(this.rom, "data/ani/tmuo.gp2", [3, 2, 0, 4, 1], v.language);
+    const data = view(asset);
+    const sheet = new Region(0x3000);
+    sheet.bytes.set(asset.subarray(768, 768 + sheet.size));
+    // Keep the unprinted tiles so labels baked into the artwork stay sharp.
+    const base = sheet.words.slice();
+    for (let i = 0; i < sheet.size; i += 32)
+      if (!sheet.emptyTile(i))
+        sheet.art.set(i, { sheet: `map-${v.language}`, offset: i, base: base.subarray(i / 4, i / 4 + 8) });
+    const sprites: LocalCanvas["sprites"] = [];
+    // The local cell table supplies sprite shapes, palettes and tile offsets.
+    const group = (id: number, x: number, y: number) => {
+      const cell = 128 + id * 8;
+      const start = 168 + data.getUint32(cell + 4, true);
+      const offsets = new Map<number, number>();
+      for (let i = 0; i < data.getUint16(cell, true); i++) {
+        const at = start + i * 6;
+        const a = data.getUint16(at, true),
+          b = data.getUint16(at + 2, true),
+          c = data.getUint16(at + 4, true);
+        sprites.push({ sheet, list: Uint16Array.of(a + y, b + x, c | 1024) });
+        const w = SPRITE_WIDTHS[(a >> 14) as 0][(b >> 14) as 0];
+        const h = SPRITE_HEIGHTS[(a >> 14) as 0][(b >> 14) as 0];
+        for (let j = 0; j < h; j += 8)
+          for (let k = 0; k < w; k += 8)
+            offsets.set(((a & 255) + j) * 256 + (b & 511) + k, (c & 1023) * 32 + (j * w) / 2 + k * 4);
+      }
+      const canvas = new Canvas(this.tiles, sheet, (x, y) => offsets.get(y * 256 + x) ?? sheet.size);
+      return (text: string, x: number, y: number) =>
+        this.panel.layout(
+          text,
+          (glyph, left) => {
+            const shape = this.font.glyphs[glyph];
+            if (shape) canvas.brush(x + left - shape.left, y, letter(0, glyph, 15), shape.width, ROWS);
+          },
+          true,
+        );
+    };
+    const title = group(0, v.wireless ? 19 : 5, 5);
+    title(v.level, title(v.name, 6, 2) + 9, 2);
+    const treasure = group(1, 106, 130);
+    v.treasure.forEach(({ name, rate }, i) => {
+      treasure(name, 10, 16 + i * 13);
+      treasure(
+        rate,
+        rate.length === 1 ? 125 : rate.length === 2 ? 120 : 116,
+        (rate.length === 1 ? 15 : 16) + i * 13,
+      );
+    });
+    if (v.turns !== undefined) group(2, 5, v.wireless ? 41 : 30)(v.turns, v.language >= 4 ? 184 : 176, 6);
+    const by = group(3, 0, 129);
+    by(v.discovered, 96 - this.panel.width(v.discovered), 20);
+    by(v.cleared, 96 - this.panel.width(v.cleared), 44);
+    this.entryKey = key;
+    this.entries = { background: undefined, sprites };
     return this.entries;
   }
   private messages(language: number) {

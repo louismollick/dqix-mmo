@@ -45,6 +45,16 @@ export type Allocation = WindowSelection & {
   remaining: number;
   inactive?: true;
 };
+export type MapDetail = {
+  language: number;
+  name: string;
+  level: string;
+  treasure: { name: string; rate: string }[];
+  turns?: string;
+  discovered: string;
+  cleared: string;
+  wireless?: true;
+};
 export type MapList = WindowSelection & {
   maps: { name: string; level: string }[];
   sort: number;
@@ -557,6 +567,25 @@ export function validSkillQuestion(q: SkillQuestion) {
       within(c.visible, 128) &&
       (c.touched === undefined || within(c.touched, 1)) &&
       (c.arrow === undefined || (!!c.arrow && within(c.arrow.row, 1) && within(c.arrow.phase, 7))))
+  );
+}
+
+export function validMapDetail(v: MapDetail) {
+  const text = (value: string, limit: number) => typeof value === "string" && value.length < limit;
+  return (
+    !!v &&
+    int(v.language) &&
+    v.language >= 1 &&
+    v.language <= 5 &&
+    text(v.name, 64) &&
+    text(v.level, 8) &&
+    text(v.discovered, 48) &&
+    text(v.cleared, 48) &&
+    (v.wireless === undefined || v.wireless === true) &&
+    (v.turns === undefined || text(v.turns, 8)) &&
+    Array.isArray(v.treasure) &&
+    v.treasure.length === 3 &&
+    v.treasure.every((t) => t && text(t.name, 72) && text(t.rate, 8))
   );
 }
 

@@ -123,7 +123,12 @@ test
           if (panel) {
             expect(memory.second.backgrounds.bytes.subarray(0, 0x6000).some(Boolean)).toBeFalse();
           }
-          second.speech = panel && art.skillPanel(panel);
+          const map = update.scene.mapDetail;
+          if (local && update.fieldWindow && "maps" in update.fieldWindow) {
+            expect(map?.treasure.length).toBe(3);
+            expect(memory.second.sprites.bytes.subarray(0, 0x2d80).some(Boolean)).toBeFalse();
+          }
+          second.speech = map ? art.mapDetail(map) : panel && art.skillPanel(panel);
           const detail = second.draw();
           second.prepareLetters();
           return {

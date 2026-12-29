@@ -31,7 +31,14 @@ import {
 import { Reader, Writer } from "./bytes.ts";
 import { MODEL_CONFIG, validateDrawing } from "./commands.ts";
 import type { FieldWindow, Hold } from "./facts.ts";
-import { validDialogue, validFieldWindow, validSkillPanel, validSkillQuestion, validStory } from "./facts.ts";
+import {
+  validDialogue,
+  validFieldWindow,
+  validMapDetail,
+  validSkillPanel,
+  validSkillQuestion,
+  validStory,
+} from "./facts.ts";
 import type { Ghost } from "./ghost.ts";
 import { type Drawing, ModelResources } from "./model/drawing.ts";
 import type { MovieCue, MovieStart } from "./movies.ts";
@@ -640,6 +647,11 @@ export class Decoder {
         (!validDialogue(caption) || caption.prompt || caption.ahead.length || extras.scene.dialogue)
       )
         throw Error("Invalid caption");
+      if (
+        extras.scene.mapDetail !== undefined &&
+        (!validMapDetail(extras.scene.mapDetail) || extras.scene.skillPanel)
+      )
+        throw Error("Invalid map detail");
       if (extras.scene.skillPanel !== undefined && !validSkillPanel(extras.scene.skillPanel))
         throw Error("Invalid skill panel");
       if (extras.scene.skillQuestion !== undefined && !validSkillQuestion(extras.scene.skillQuestion))

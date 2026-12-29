@@ -135,12 +135,12 @@ const newLayer = (): Layer => ({
   drawnAt: 0,
 });
 
-const SPRITE_WIDTHS = [
+export const SPRITE_WIDTHS = [
   [8, 16, 32, 64],
   [16, 32, 32, 64],
   [8, 8, 16, 32],
 ] as const;
-const SPRITE_HEIGHTS = [
+export const SPRITE_HEIGHTS = [
   [8, 16, 32, 64],
   [8, 8, 16, 32],
   [16, 32, 32, 64],
@@ -481,7 +481,7 @@ export class FlatChip {
         }
       }
     }
-    this.printed?.place(backgrounds, marks, WIDTH, HEIGHT);
+    this.printed?.place(marks, WIDTH, HEIGHT);
   }
 
   /** A background that can be turned and scaled: tiles, or a picture of its own. */
@@ -574,7 +574,7 @@ export class FlatChip {
     if (this.local)
       for (const obj of this.local.sprites) this.drawSprite(0, control, extended, obj.list, obj.sheet);
     for (let i = 0; i < 128; i++) this.drawSprite(half + i * 8, control, extended);
-    this.printed?.place(chip.sprites, sprites.marks, WIDTH, HEIGHT);
+    this.printed?.place(sprites.marks, WIDTH, HEIGHT);
     return true;
   }
 
