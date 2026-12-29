@@ -337,6 +337,18 @@ export function generation(rom: Rom, code: WebAssembly.Module, language = 1) {
   function ground(asset: string, tiles?: Piece[]) {
     return terrain(rom, asset, tiles ?? pieces(collision(rom, readZone(rom, list, asset)), 0));
   }
-  return { regular, questDetails, legacy, reward, entrance, floor, populate, boss, ahead, maps: list.maps, ground };
+  return {
+    regular,
+    questDetails,
+    legacy,
+    reward,
+    entrance,
+    floor,
+    populate,
+    boss,
+    ahead,
+    maps: list.maps,
+    ground,
+  };
 }
 export type Generation = ReturnType<typeof generation>;
