@@ -3,7 +3,9 @@ import { readFileSync as read } from "node:fs";
 import { join } from "node:path";
 import { angle } from "@dqix/rom/contact";
 import type { FieldAction } from "@dqix/wire/room";
+import { learnRecipe, readRecipes, recipeState } from "@dqix/world/alchemy";
 import { Hero, slotSize } from "@dqix/world/hero";
+import { addStack, itemCount } from "@dqix/world/items";
 import { required } from "@dqix/world/records";
 import { importCard } from "@dqix/world/save";
 import { inn } from "@dqix/world/services";
@@ -36,6 +38,83 @@ else {
     copy.set(h.seal(), h.quick ? slotSize : 0);
     return copy;
   }
+  for (const rare of [false, true])
+    test(
+      rare
+        ? "a rare result commits with one card and receipt before reveal"
+        : "manual mixing survives a pause and consumes ingredients once",
+      () => {
+        const recipes = readRecipes(data.rom);
+        const recipe = required([...recipes.values()].find((r) => r.base <= 0 && r.variant > 0 === rare));
+        const input = character(6),
+          h = importCard(input).hero;
+        for (const { item, count } of recipe.ingredients) addStack(h, required(data.items.get(item)), count);
+        if (rare) learnRecipe(h, recipe);
+        input.set(h.seal(), h.quick ? slotSize : 0);
+        using t = harness(loaded, input);
+        const p = t.player("a");
+        const player = () => Hero.read(p.seat().slot);
+        const first = required(recipe.ingredients[0]),
+          component = required(data.items.get(first.item));
+        const count = () => itemCount(player(), component, true),
+          initial = count();
+        const card = () =>
+          required(
+            t.db
+              .query<{ save: Uint8Array; backup: Uint8Array | null }, []>(
+                "SELECT save,backup FROM heroes WHERE id='a'",
+              )
+              .get() ?? undefined,
+          );
+        const before = card().save;
+        const start: FieldAction = rare
+          ? { kind: "recipe", recipe: recipe.id, count: 1 }
+          : { kind: "manual", ingredients: recipe.ingredients };
+        send(p, "early", start);
+        expect(t.rooms.receipt(p.id, "early")?.reason).toBe("choice");
+        p.edit((t) => {
+          t.scene = { type: "service", name: "alchemy", args: [] };
+        });
+        if (rare) {
+          send(p, "ask", start);
+          send(p, "cancel", { kind: "cancelMix" });
+          expect(p.seat().serviceWait).toBeUndefined();
+          expect(count()).toBe(initial);
+        }
+        send(p, "make", start);
+        send(p, "make", start);
+        expect(t.rooms.receipt(p.id, "make")?.reason).toBeUndefined();
+        const wait = p.seat().serviceWait;
+        if (!wait || !("mix" in wait)) throw Error("Not mixing");
+        const result = wait.mix.result;
+        expect(wait.mix.phase).toBe(rare ? "confirm" : "mix");
+        expect(count()).toBe(initial);
+        send(p, "exit", { kind: "close" });
+        expect(t.rooms.receipt(p.id, "exit")?.reason).toBe("choice");
+        if (rare) {
+          expect(t.timers.size).toBe(0);
+          expect(JSON.stringify(p.events).includes('"result":')).toBeFalse();
+          send(p, "confirm", { kind: "confirmMix" });
+          send(p, "confirm", { kind: "confirmMix" });
+          expect(t.rooms.receipt(p.id, "confirm")?.reason).toBeUndefined();
+          expect(Buffer.compare(required(card().backup ?? undefined), before)).toBe(0);
+          expect(recipeState(importCard(card().save).hero, result).made).toBeTrue();
+          expect(count()).toBe(initial - first.count);
+        }
+        for (let i = 0; i < 12; i++) t.advance();
+        expect(p.seat().serviceWait).toBeDefined();
+        t.sessions.disconnect(p.peer);
+        t.sessions.connect(p.peer);
+        t.advance();
+        expect(p.seat().serviceWait).toBeUndefined();
+        expect(recipeState(player(), result).made).toBeTrue();
+        expect(count()).toBe(initial - first.count);
+        send(p, "again", { kind: "confirmMix" });
+        expect(t.rooms.receipt(p.id, "again")?.reason).toBe("choice");
+        expect(count()).toBe(initial - first.count);
+        if (!rare) expect(Buffer.compare(card().save, before)).toBe(0);
+      },
+    );
   test("a staffed change applies at the original update, survives a pause and locks the desk through recovery", () => {
     using t = harness(loaded, character(5));
     const p = t.player("a");

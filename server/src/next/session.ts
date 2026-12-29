@@ -54,7 +54,8 @@ function personalPrompt(s: Seat) {
       kind: scene.type,
       name: scene.name,
       args: scene.args,
-      busy: !!s.serviceWait,
+      busy: !!s.serviceWait && (!("mix" in s.serviceWait) || s.serviceWait.mix.phase !== "confirm"),
+      ...(s.serviceWait && "mix" in s.serviceWait && { mix: s.serviceWait.mix.phase }),
       ...(scene.name === "bank" && { balance: Hero.read(s.slot).bank }),
     };
   if (scene?.type === "dialogue") {

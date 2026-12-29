@@ -35,7 +35,7 @@ export type Seat = Place & {
 export type Room = { seats: Seat[]; fight?: Fight };
 export type Choice = { hero: string } & (
   | { kind: "field"; action: FieldAction }
-  | { kind: "save"; previous: Uint8Array; items: Items }
+  | { kind: "save" | "confirmMix"; previous: Uint8Array; items: Items }
   | { kind: "menu"; action: MenuRequest["action"] }
   | { kind: "fight"; request: FightRequest | Skip }
   | { kind: "buy"; shop: Shop; order: Buy }
@@ -159,7 +159,6 @@ function saveAt(seat: Seat, multi: boolean, card: Uint8Array, items: Items) {
   if (t.scene.type === "service") {
     const state = boundary(t, visit);
     if (t.scene.name === "church") return exportCard(card, h, state, { kind: "church", map: seat.map });
-    if (t.scene.name === "alchemy") return exportCard(card, h, state, { kind: "alchemy" });
     return;
   }
   return quickSave(card, h, t, visit);
@@ -208,8 +207,21 @@ export function step(
       events.push({ kind: ok ? "answered" : "refused", hero });
       continue;
     }
-    if (action.kind === "save") {
-      const result = saveAt(seat, seats.length > 1, action.previous, action.items);
+    if ("previous" in action) {
+      let result =
+        action.kind === "save"
+          ? saveAt(seat, seats.length > 1, action.previous, action.items)
+          : field.desks?.confirmMix(seat, action.previous, seats.length > 1);
+      // The guest mixes with the travelling roster but saves the home roster.
+      if (action.kind === "confirmMix" && result?.kind === "saved" && seat.home && seat.trip) {
+        result = exportCard(
+          action.previous,
+          Hero.read(returnHome(seat, action.items).slot),
+          boundary(seat.trip, "guest"),
+          { kind: "alchemy" },
+        );
+        if (result.kind !== "saved") throw Error("Failed to save the guest mixture");
+      }
       if (result?.kind === "saved") saves.set(hero, result.card);
       events.push({ kind: result?.kind === "saved" ? "answered" : "refused", hero });
       continue;
