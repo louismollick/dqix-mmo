@@ -10,7 +10,7 @@ export type Fighter = Combatant & {
   since: number;
   last?: Fact<"hit" | "redirect">;
   heading?: number;
-  stance?: { tick: number; damage?: boolean };
+  stance?: { tick: number; damage?: boolean; guard?: boolean };
 };
 export type BattlePlayback = {
   map: string;
@@ -27,7 +27,7 @@ export type BattlePlayback = {
   rows?: Fact<"rows"> & { previous: number };
   idle?: {
     initial: boolean;
-    lineup?: number;
+    formation?: Fact<"lineup">;
     firstMs: number;
     order: number[];
     rates: { tick: number; milliseconds: number }[];
@@ -224,7 +224,7 @@ export class BattlePlayer {
         delete s.staging;
         const enemies = fact.enemies.map(find);
         if (fact.turn && s.clock) this.stagger(s, enemies, s.clock.step, tick);
-        if (s.idle) s.idle.lineup = tick;
+        if (s.idle) s.idle.formation = fact;
         delete s.poison;
         if (s.actors.some((a) => a.slot < 4 && (a.last?.status ?? a.status ?? 0) & 2)) {
           s.poison = { tick: tick + 8, seed: s.seed, ...(s.orbit && { opening: s.orbit }) };
@@ -274,6 +274,8 @@ export class BattlePlayer {
         s.seed = advance(s.seed);
         break;
       case "motion":
+        if (fact.entry === 3 && s.action)
+          for (const id of s.action.actors) find(id).stance = { tick, guard: true };
         if (fact.entry === 1 && fact.cells?.length) {
           const choice = this.choose(s.seed, 100, "view");
           s.seed = advance(s.seed);
@@ -294,7 +296,7 @@ export class BattlePlayer {
         const actor = find(fact.target);
         const { hp, mp, maxHp, maxMp } = fact;
         Object.assign(actor, { hp, mp, maxHp, maxMp, last: fact });
-        if (actor.slot < 4 && fact.flags & 2) actor.stance = { tick, damage: true };
+        if (actor.slot < 4 && fact.flags & 2 && !actor.stance?.guard) actor.stance = { tick, damage: true };
         s.impact = fact;
         break;
       }

@@ -19,6 +19,7 @@ import {
 } from "./lineup.ts";
 import { enemyIdle, inverse, Opening, partyEntrance, shadowPoint } from "./opening.ts";
 import { animationTime, type BattlePlayback, brightness, type Fighter } from "./player.ts";
+import { enemySpell, singleTargetSpell } from "./spell.ts";
 import { dim, type Lighting, screenPoint, sky, visibleModel } from "./stage.ts";
 import { clipDuration, effectTime, strike, strikePose, walkPose } from "./strike.ts";
 import { trackingCamera } from "./tracking.ts";
@@ -265,6 +266,11 @@ export class BattleScene {
     this.#walk = battleWalk(rom);
   }
 
+  // Only the two signs are random. Repeated renders of a tick agree.
+  shake(seed: number, tick: number) {
+    return (Math.imul(seed ^ Math.ceil(tick / 2), 0x41c64e6d) >>> 16) & 3;
+  }
+
   frame(state: BattlePlayback, tick: number): Piece[] {
     this.flash = 0;
     return this.#sample(state, tick);
@@ -289,17 +295,35 @@ export class BattleScene {
     const active = since < 46;
     const running = source && motion && !victory && age < 210 && (!impact || active);
     const program =
-      source && motion && (running || state.staging || motion.shot || source === target)
+      source && motion && !state.lineup
         ? this.#assets.action(this.#assets.actor(source.rig), motion.entry)
         : [];
     // A turn's first action can load a separate entry before staging the
     // camera. Its first rendered update reaches the screen one tick later.
     const updates = Math.ceil(age / 2) - shotDelay(program);
+    const spellAction =
+      source && source.slot >= 192 && target && target.slot < 4 && singleTargetSpell(program);
+    const spell =
+      spellAction && source && target
+        ? enemySpell(
+            state,
+            tick,
+            source,
+            target,
+            this.#assets.actor(source.rig),
+            program,
+            this.#sizes,
+            this.shake(seed, tick),
+          )
+        : undefined;
     if (
       state.previous &&
       action &&
       !state.lineup &&
-      (tick <= action.tick || !motion || (state.previous.motion?.shot && updates <= 0))
+      (tick <= action.tick ||
+        !motion ||
+        (spellAction && age <= 10) ||
+        (updates <= 0 && !motion.shot && !state.staging))
     ) {
       // The outgoing camera continues until the incoming script is ready.
       const { previous, action: _action, staging, motion: _motion, impact: _impact, ...rest } = state;
@@ -333,15 +357,28 @@ export class BattleScene {
         : undefined;
     if (!only) this.flash = cast?.fade ?? 0;
     const solo = cast ?? (framed ? actorShot(program, step, updates) : undefined);
-    const subject = cast?.onTarget ? target : source;
+    const subject = spell?.actor ?? (cast?.onTarget ? target : source);
     const party = solo ? actors.filter((a) => a.slot < 4) : [];
     const field = cast?.recovery && motion?.cells?.find((c) => c.id === subject?.id);
+    const previous = state.previous;
+    const caster = find(previous?.action?.actors[0]);
+    const centred =
+      field &&
+      caster &&
+      previous?.motion &&
+      previous.impact?.target === field.id &&
+      this.#assets
+        .action(this.#assets.actor(caster.rig), previous.motion.entry)
+        .some((c) => c.op === 41 && c.args[1] === 255);
     const anchor =
-      field && subject
-        ? { ...cellPosition(field.cell), angle: quantize(subject.heading ?? 0x3244) }
+      spell?.anchor ??
+      (field && subject
+        ? centred
+          ? { x: 0, y: 0xcc, z: 0, angle: 0 }
+          : { ...cellPosition(field.cell), angle: quantize(subject.heading ?? 0x3244) }
         : solo && subject
           ? this.#party(party.length, party.indexOf(subject))
-          : undefined;
+          : undefined);
     const attack =
       !lineup &&
       (!victory || state.results) &&
@@ -362,7 +399,7 @@ export class BattleScene {
           )
         : undefined;
     const cues =
-      running && !lineup && !solo && !attack
+      running && !lineup && !solo && !attack && !spell
         ? timeline(program, impact ? impact.tick - motion.tick : undefined).filter((c) => c.at <= age)
         : [];
     const shot = cues.findLast((c) => c.camera !== undefined)?.camera;
@@ -415,6 +452,7 @@ export class BattleScene {
     const cameraWords =
       results?.camera ??
       command?.camera ??
+      spell?.camera ??
       attack?.camera ??
       intro?.camera ??
       (solo && anchor
@@ -485,7 +523,7 @@ export class BattleScene {
     const firstParty = attack && actors.find((a) => a.slot < 4);
     for (const actor of subjects) {
       if (only && only !== actor) continue;
-      if (solo && actor !== subject) continue;
+      if ((spell || solo) && actor !== subject) continue;
       const enemy = actor.slot >= 192;
       if ((results && enemy) || (lineup && !enemy) || (intro && enemy)) continue;
       const kit = this.#assets.actor(actor.rig);
@@ -581,21 +619,24 @@ export class BattleScene {
               ? 0
               : Math.PI;
       const clip = solo && kit.clips.get(solo.motion);
-      const lineupTick = actor.stance?.tick ?? state.staging?.tick ?? state.idle?.lineup;
+      const lineupTick = actor.stance?.tick ?? state.staging?.tick ?? state.idle?.formation?.tick;
       const stand = (at = tick) =>
         lineupTick === undefined
           ? undefined
-          : actor.stance?.damage
-            ? strikePose(kit, "damage", Math.max(0, Math.floor((at - lineupTick - 1) / 2)), step)
-            : strikePose(
-                kit,
-                "stand",
-                Math.max(0, Math.ceil((at - lineupTick) / 2) - Math.ceil(200 / step) - 1),
-                step,
-                true,
-              );
-      const pose =
-        cast?.onTarget && anchor
+          : actor.stance?.guard
+            ? strikePose(kit, "guard", Math.max(0, Math.ceil((at - lineupTick) / 2) - 2), step, true)
+            : actor.stance?.damage
+              ? strikePose(kit, "damage", Math.max(0, Math.floor((at - lineupTick - 1) / 2)), step)
+              : strikePose(
+                  kit,
+                  "stand",
+                  Math.max(0, Math.ceil((at - lineupTick) / 2) - Math.ceil(200 / step) - 1),
+                  step,
+                  true,
+                );
+      const pose = spell
+        ? { angle: spell.anchor.angle, y: spell.anchor.y, ...(spell.pose ?? stand()) }
+        : cast?.onTarget && anchor
           ? {
               angle: anchor.angle,
               y: anchor.y,
@@ -661,7 +702,7 @@ export class BattleScene {
           hideWeapon: actor === source && !!cast?.hideWeapon,
           firstVisible: !!(cast?.returning && actor === target && impact && impact.flags & 8),
           flash: !!(
-            attack &&
+            (attack || spell) &&
             actor === target &&
             impact?.amount &&
             since > 0 &&
@@ -705,6 +746,13 @@ export class BattleScene {
         fixed(point.z),
       );
       if (alpha) pieces.push({ actor, drawing, ...(head && { head }) });
+      if (spell?.effect?.first) {
+        const fx = spell.effect;
+        const range = Array.from(this.#assets.effect(fx.key)?.clips ?? []).find(
+          ([, clip]) => clip.start === fx.first,
+        )?.[0];
+        effect(fx.key, fx.age, spell.anchor, spell.anchor.angle, range, fx.scale);
+      }
       if (enemy && actor === source && attack?.effect && placed)
         effect(attack.effect, attack.age, placed, attack.facing(actor), attack.range);
       const status = actor.last?.status ?? 0;
@@ -716,8 +764,7 @@ export class BattleScene {
         const size = Math.round(((4096 + Math.round((monster.shadow - 4096) / 2)) * 0x10a) / 4096);
         // The burst reads the last completed waist transform, one update
         // before it appears. Later camera movement must not shift it.
-        const first =
-          slot !== undefined ? this.#sample(state, tick - 2 * (death + 1), actor)[0] : undefined;
+        const first = slot !== undefined ? this.#sample(state, tick - 2 * (death + 1), actor)[0] : undefined;
         const origin = first?.actor === actor && slot !== undefined ? shadowPoint(first.drawing, slot) : base;
         effect(
           36,
@@ -781,7 +828,7 @@ export class BattleScene {
           // Hidden party members keep the last waist transform from
           // their entrance. Later waves follow the pose at birth only.
           const first = state.previous?.action ?? state.action;
-          const entrance = first && born < first.tick && cue.opening && state.idle?.lineup;
+          const entrance = first && born < first.tick && cue.opening && state.idle?.formation?.tick;
           let sample = state;
           if (entrance && cue.opening) {
             const { action, motion, impact, staging, previous, release, ...rest } = state;
@@ -797,6 +844,15 @@ export class BattleScene {
       }
     }
     pieces.push(...markers, ...bursts);
+    if (spell?.effect && !spell.effect.first)
+      effect(
+        spell.effect.key,
+        spell.effect.age,
+        { ...spell.anchor, y: 0 },
+        spell.anchor.angle,
+        undefined,
+        spell.effect.scale,
+      );
     if (cast && anchor)
       for (const fx of cast.effects)
         effect(fx.key, fx.age, cast.recovery ? { ...anchor, y: 0xccc } : anchor, anchor.angle, fx.range);

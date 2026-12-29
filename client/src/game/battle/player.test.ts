@@ -183,7 +183,7 @@ test("only the first action after commands retains the lineup while its script l
   expect(resumed.state?.idle?.order).toEqual([192]);
   resumed.accept({ ...action, tick: 8, seq: 4 });
   expect(resumed.state?.staging).toBeUndefined();
-  expect(resumed.state?.idle?.lineup).toBe(2);
+  expect(resumed.state?.idle?.formation?.tick).toBe(2);
   expect(resumed.state?.previous?.motion?.tick).toBe(6);
   resumed.accept({ ...action, tick: 10, seq: 5 });
   expect(resumed.state?.previous?.action?.tick).toBe(8);
@@ -463,4 +463,19 @@ test("command menus preserve the last heading and hold the damage pose only duri
   expect(resumed.state?.actors[0]?.stance).toEqual({ tick: 62, damage: true });
   expect(resumed.state?.actors[1]?.stance).toEqual({ tick: 18 });
   expect(resumed.state?.actors[0]?.heading).toBe(player.state?.actors[0]?.heading);
+});
+
+test("guard, formation and a queued spell survive a resume between two casters", () => {
+  const player = new BattlePlayer();
+  player.accept({ ...start, actors: [actor(0), actor(192), actor(193)], tick: 8, seq: 0 });
+  player.accept({ kind: "lineup", turn: 0, enemies: [193, 192], tick: 12, seq: 1 });
+  player.accept({ ...action, actors: [0], targets: [0], action: 3, tick: 24, seq: 2 });
+  player.accept({ kind: "motion", entry: 3, tick: 26, seq: 3 });
+  player.accept({ ...action, actors: [192], targets: [0], tick: 64, seq: 4 });
+  player.accept({ ...hit, source: 192, intended: 0, flags: 2, tick: 92, seq: 5 });
+  const resumed = new BattlePlayer(JSON.parse(JSON.stringify(player.state)));
+  resumed.accept({ ...action, actors: [193], targets: [0], tick: 124, seq: 6 });
+  expect(resumed.state?.actors[0]?.stance).toEqual({ tick: 26, guard: true });
+  expect(resumed.state?.idle?.formation?.enemies).toEqual([193, 192]);
+  expect(resumed.state?.previous?.impact?.source).toBe(192);
 });
