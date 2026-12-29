@@ -27,8 +27,8 @@ import { Presenter } from "./present.ts";
 import { Sprites } from "./sprite.ts";
 import { World } from "./world.ts";
 
-function messageText(face: SpeechFont, line: NonNullable<BattlePlayback["line"]>, countWrap = false) {
-  const body = line.text.replace(/.\xff/gs, (m) => ([2, 10].includes(m.charCodeAt(0)) ? "\n" : ""));
+function messageText(face: SpeechFont, text: string, countWrap = false) {
+  const body = text.replace(/.\xff/gs, (m) => ([2, 10].includes(m.charCodeAt(0)) ? "\n" : ""));
   const rows: string[] = [];
   for (const paragraph of body.split("\n")) {
     let row = "";
@@ -54,7 +54,7 @@ function rewardPage(panel: Panel, face: SpeechFont, state: BattlePlayback, tick:
   panel.clear();
   panel.window(2, 116, 252, 74);
   // A soft wrap consumes the separating space as well as a line break.
-  const text = messageText(face, line, true);
+  const text = messageText(face, line.text, true);
   panel.picture.letters = face
     .line(text, 14, 126)
     .letters.slice(0, Math.max(0, updates) * 2)
@@ -114,10 +114,19 @@ function experienceWindow(rom: Rom, panel: Panel, state: BattlePlayback, tick: n
 // Opening messages type two characters per update. Fast action messages
 // process sixteen at a time but stay hidden until the page is complete.
 function battleLine(rom: Rom, face: SpeechFont, line: NonNullable<BattlePlayback["line"]>, tick: number) {
-  const updates = Math.floor((tick - line.tick - 1) / 2);
+  let updates = Math.floor((tick - line.tick - 1) / 2);
   if (updates <= 0) return;
   const fast = line.key !== null;
-  const body = messageText(face, line, fast);
+  const [first = "", ...more] = line.text.split("\x0b\xff");
+  let body = messageText(face, first, fast);
+  for (const page of more) {
+    // The automatic wait starts when typing reaches the page marker.
+    const next =
+      Math.ceil((face.glyphs(body).length + 1) / (fast ? 16 : 2)) + Math.ceil((line.autoTicks ?? 0) / 2);
+    if (updates < next) break;
+    updates -= next;
+    body = messageText(face, page, fast);
+  }
   // Even on the fast path a soft wrap advances over both a space and a break.
   if (fast && face.glyphs(body).length > updates * 16) return;
   // The texture contains the glyph's own left bearing.

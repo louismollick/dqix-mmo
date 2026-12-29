@@ -92,7 +92,7 @@ export type BattleEvent =
   | { kind: "motion"; entry: number; cells?: BattleCell[] }
   | BattleHit
   | { kind: "popup"; target: number; value: number; style: number; index: number }
-  | { kind: "message"; key: number | null; text: string }
+  | { kind: "message"; key: number | null; text: string; autoTicks?: number }
   /** The current message is waiting for acknowledgement. */
   | { kind: "awaitAdvance" }
   | { kind: "clear" }

@@ -325,12 +325,21 @@ export class BattleEvents {
         case Row.MessageKey:
           key = a;
           break;
-        case Row.Message:
+        case Row.Message: {
           if (a < 0 || a > (n - 1) * 4) throw Error("Invalid battle message");
-          publish({ kind: "message", key, text: latin1(memory.subarray(p + 4, p + 4 + a)) });
+          const text = latin1(memory.subarray(p + 4, p + 4 + a));
+          // Auto page tags leave their wait in the window, outside the glyph stream.
+          const window = text.includes("\x0b\xff") && view.getUint32(0x0210781c, true);
+          publish({
+            kind: "message",
+            key,
+            text,
+            ...(window && { autoTicks: view.getUint8(window + 0x195e) }),
+          });
           key = null;
           this.#line = "typing";
           break;
+        }
         case Row.Clear:
           if (this.#line) publish({ kind: "clear" });
           this.#line = false;
