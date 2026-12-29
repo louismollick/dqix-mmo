@@ -1,4 +1,5 @@
 import { instance, type Observe } from "./arena.ts";
+import { regions } from "./entry.ts";
 import type { Party, Rules } from "./tables.ts";
 import { type Encounter, required } from "./types.ts";
 
@@ -17,6 +18,7 @@ export type Contact = {
   limit?: number;
   bias: 0 | 1 | 2;
   joining?: boolean;
+  ship?: boolean;
   special?: { id: number; chance: number; groups: Encounter["groups"] | undefined };
 };
 export function scripted(special: Contact["special"], roll: (source: "script") => number) {
@@ -55,7 +57,7 @@ export function encounter(
     const chance = Math.trunc(f(f(2 + f(f(0.05) * best)) + (bias === 1 ? 10 : 0)));
     if (bias !== 2 && roll("surprise") < chance) surprise = 1;
     else if (bias !== 1 && roll("surprise") < (bias === 2 ? 12 : 2)) surprise = 2;
-    if (rules.noSurprise.has(lead)) surprise = 0;
+    if (!contact.ship && rules.noSurprise.has(lead)) surprise = 0;
   }
   // The field tests the original roaming group for a fixed formation
   // before the public generator chooses a normal group on this surface.
@@ -82,7 +84,7 @@ export function encounter(
     out = zone + 512;
   m.set(rows, table);
   mark?.(table, 6 * 76);
-  if (!Array.from({ length: 6 }, (_, i) => m.readUInt16LE(table + i * 76)).includes(group))
+  if (!contact.ship && !Array.from({ length: 6 }, (_, i) => m.readUInt16LE(table + i * 76)).includes(group))
     throw Error("Missing encounter group");
   m.fill(0, zone, out + 12);
   mark?.(zone, 524);
@@ -94,7 +96,15 @@ export function encounter(
   const pub = g._Z11GetBTRandomv(),
     state = BigInt(`0x${seeds.public}`);
   g._Z12SeedRandom32P6Randomjj(pub, Number(state >> 32n), Number(state & 0xffffffffn));
-  g.PickBattleEncounterMonsters_0209afd4(table, lead, group, origin, out, zone);
+  if (contact.ship) {
+    // Ship formations consume the field rand() stream before the public shuffle.
+    const [, base, , at] = regions[0];
+    const state = at + 0x20eef30 - base;
+    m.writeUInt32LE(field, state);
+    mark?.(state, 4);
+    g.func_0209b448(table, group, out, zone);
+    field = m.readUInt32LE(state);
+  } else g.PickBattleEncounterMonsters_0209afd4(table, lead, group, origin, out, zone);
   const groups = Array.from({ length: 3 }, (_, i) => ({
     monster: m.readUInt16LE(out + i * 2),
     count: m.readUInt16LE(out + 6 + i * 2),

@@ -4,7 +4,7 @@ import type { Hero } from "../hero.ts";
 import { type gathering, nearby } from "./gather.ts";
 import type { Container } from "./loot.ts";
 import { looted } from "./loot.ts";
-import { contains, reduce, type Zone } from "./map.ts";
+import { type Arrival, contains, reduce, type Zone } from "./map.ts";
 import type { Trip } from "./trip.ts";
 
 type Facing = Point & { yaw: number };
@@ -123,11 +123,33 @@ export function talkTarget(people: Trip["people"], at: Facing, optional = true) 
 }
 
 export type Focus =
-  | { kind: "talk"; npc: number; key: number }
-  | { kind: "book"; id: number }
+  | { kind: "talk"; npc: number; key: number; icon: "read" | "inspect" | "visit" | "talk" }
+  | { kind: "book"; id: number; facing: number }
   | { kind: "container"; index: number }
   | { kind: "cupboard"; id: number }
+  | { kind: "board"; index: number }
   | { kind: "gather" };
+// A sign has a talk script, but its prompt omits the pointer to a speaker.
+export function talkPrompt(
+  people: Trip["people"],
+  map: number,
+  talk: ReturnType<typeof talkTarget>,
+): Extract<Focus, { kind: "talk" }> | undefined {
+  if (!talk || talk.offset >= (map === 0x1901 && talk.npc === 0x6a ? 0x25b3 : 0x1922)) return;
+  const local = people[talk.index];
+  if (!local) return;
+  const { mode } = local.placement;
+  if (mode === 4) return;
+  const icon =
+    mode === 1 || (mode === 0 && local.type === 1)
+      ? "read"
+      : mode === 2
+        ? "inspect"
+        : mode === 3
+          ? "visit"
+          : "talk";
+  return { kind: "talk", npc: talk.npc, key: talk.key, icon };
+}
 export function focus(
   hero: Hero,
   trip: Trip,
@@ -135,17 +157,16 @@ export function focus(
   talk: ReturnType<typeof talkTarget>,
   doors: number[],
   spots?: ReturnType<typeof gathering>,
+  after = trip.leader,
 ) {
   const at = trip.leader;
+  if (spots && nearby(hero, spots, trip.place.map, at)) return { kind: "gather" as const };
   let best = 12868,
-    choice: Focus | undefined;
-  if (
-    talk &&
-    talk.offset < (trip.place.id === 0x1901 && talk.npc === 0x6a ? 0x25b3 : 0x1922) &&
-    trip.people[talk.index]?.placement.mode !== 4
-  ) {
+    choice: Focus | { kind: "travel"; arrival: Arrival } | undefined;
+  const target = talkPrompt(trip.people, trip.place.id, talk);
+  if (target && talk) {
     best = talk.offset;
-    choice = { kind: "talk", npc: talk.npc, key: talk.key };
+    choice = target;
   }
   const chest = chestPrompt(hero, trip.loot, at);
   if (chest && chest.offset <= best) {
@@ -172,10 +193,30 @@ export function focus(
     best = fixture.offset;
     const data = fixture.feature.data;
     if (data.type === "cupboard") choice = { kind: "cupboard", id: data.id };
-    if (data.type === "marker") choice = { kind: "book", id: data.id };
+    if (data.type === "marker") choice = { kind: "book", id: data.id, facing: fixture.feature.facing };
   }
-  if (spots && best === 12868 && nearby(hero, spots, trip.place.map, at)) choice = { kind: "gather" };
-  const pot = breakablePrompt(trip.loot, trip.broken, at);
-  if (pot && pot.offset <= best) choice = { kind: "container", index: trip.loot.indexOf(pot.container) };
+  if (best === 12868) {
+    const ship = hero.ship;
+    if (ship.map === trip.place.id) {
+      const index = zone.features.findLastIndex(
+        (f) => f.data.type === "mooring" && f.data.id === ship.feature && contains(f, at),
+      );
+      if (index !== -1) choice = { kind: "board", index };
+    }
+  }
+  const pot = breakablePrompt(trip.loot, trip.broken, after);
+  if (pot && pot.offset <= best) {
+    best = pot.offset;
+    choice = { kind: "container", index: trip.loot.indexOf(pot.container) };
+  }
+  if (!after.fall)
+    for (const exit of zone.exits) {
+      if (exit.kind !== 1 || !contains(exit, after)) continue;
+      const offset = Math.abs(angle(after, exit.center));
+      if (offset <= best) {
+        best = offset;
+        choice = { kind: "travel", arrival: exit.destination };
+      }
+    }
   return choice;
 }

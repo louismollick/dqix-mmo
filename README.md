@@ -119,7 +119,7 @@ bun run --cwd world rules
 bun run --cwd world deep
 ```
 
-Keep the split quest runs beside `DQIX_JOINED_TRIAL` in `joined-runs-1`. Reproduce them with `bun world/tools/joined/quests.ts /private/new-directory` using the two joined trials above. Keep the battle and chapter runs in sibling directories `joined-battles-1` and `joined-chapter-1`. From the private audit directory use `python3 /path/to/world/tools/joined/battles.py /private/new-directory /private/start-cards` and the same command with `chapter.py` and a different output directory. Only the comparison reads observations.
+Keep the split quest runs beside `DQIX_JOINED_TRIAL` in `joined-runs-1`. Reproduce them with `bun world/tools/joined/quests.ts /private/new-directory` using the two joined trials above. Keep the battle and chapter runs in sibling directories `joined-battles-3` and `joined-chapter-2`. From the private audit directory use `python3 /path/to/world/tools/joined/battles.py /private/new-directory /private/start-cards /private/field-frames`. Generate the field frames with `bun world/tools/joined/record.ts INPUT.json /private/field-frames/NAME.json --field` per solo run. Run `chapter.py` with a different output directory and the starting cards only. Only the comparison reads observations.
 
 The deep runner uses the cartridge, original-rules, story-saves, second-movie/saves and player-saves directories under `DQIX_FIXTURES`. It runs the comparison kit and world tests and fails if inputs are missing. `scripts/check-deploy.sh` builds the world rules first and requires the trial variables above.
 
@@ -151,9 +151,11 @@ The interpreter formats an empty save chip before movie playback. It retains the
 
 ### Story baseline
 
-Keep `$DQIX_STORY_SAVES/../ground/story.json` private. It records the reference commit, SHA-256 hashes of the debug build and test fixtures, and the expected results for every Quick Save and the lounge. The lounge uses `1.sav` and `2.sav` from `DQIX_PARTY_SAVES`.
+Keep `$DQIX_STORY_SAVES/../ground-2/story.json` private. It records the reference commit, SHA-256 hashes of the debug build and test fixtures, and the expected results for every Quick Save and the lounge. The lounge uses `1.sav` and `2.sav` from `DQIX_PARTY_SAVES`.
 
 Run `bun run story:check` with the deploy fixtures. To split the run, pass a part such as `0/4` through `3/4`. To replay against the checked build, keep the pinned debug build in place and run `DQIX_BUILD="$PWD/game/build/checked" bun run story:check`.
+
+For a new version, copy the previous baseline into a new sibling directory and update `storyFile` in `server/test/inputs.ts`. After rebuilding, pin the new file’s SHA-256 there.
 
 To replace the reference, use a clean commit and unset `DQIX_BUILD`. Run `bun run story:rebuild` to compile the debug build and print every change. It keeps the old file until each change has a reason. Make a private JSON object mapping each exact output line containing `->` to its explanation, then run `bun run story:rebuild /private/reasons.json`. Keys include both hashes so a later change needs a fresh review. For each save, row 0 is the input, rows 1 through 360 are movie ticks, row 361 is the export or busy result, rows 362 through 481 are menu ticks and row 482 is the final card.
 

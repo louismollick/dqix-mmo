@@ -83,7 +83,6 @@ test.skipIf(!process.env.DQIX_ROM || !process.env.DQIX_CARTRIDGE)(
       expect(hero.party(order.indexOf(0)).equipment).toEqual(worn);
       const trip = arrive(hero, data, room, {
         random: { seed: 0 },
-        spawning: { random: { seed: 1 }, elapsed: 0 },
         cooldown: 0,
         repel: null,
         field: { hi: 0, lo: 0 },

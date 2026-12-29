@@ -1,5 +1,6 @@
 export const entry = [
   "PickBattleEncounterMonsters_0209afd4",
+  "func_0209b448",
   "RollFleeSuccess_ov000_0215f7a8",
   "func_ov000_0215fb54",
   // Export explicitly to keep wasm-ld from running UI constructors on entry.
