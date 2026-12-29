@@ -493,3 +493,21 @@ test("confusion keeps rotating through repeated hits and restarts only after cle
   apply(4, 32);
   expect(player.state?.actors[2]?.confusedSince).toBe(24);
 });
+
+test("the second strike holds the first reaction for one refresh and keeps its own number apart", () => {
+  const player = new BattlePlayer();
+  player.accept({ ...start, tick: 0, seq: 0 });
+  player.accept({ ...action, tick: 6, seq: 1 });
+  player.accept({ ...hit, status: 0x20, tick: 10, seq: 2 });
+  player.accept({ ...popup, tick: 10, seq: 3 });
+  player.accept({ ...hit, status: 1, hp: 0, tick: 36, seq: 4 });
+  const resumed = new BattlePlayer(JSON.parse(JSON.stringify(player.state)));
+  resumed.accept({ ...popup, tick: 36, seq: 5 });
+  expect(resumed.state?.actors[0]?.hp).toBe(0);
+  expect(resumed.state?.heldHit?.impact.hp).toBe(30);
+  expect(resumed.state?.heldHit?.confusedSince).toBe(10);
+  expect(resumed.state?.popups[1]?.offset).toEqual({ x: 24, y: -4 });
+  resumed.accept({ kind: "clear", tick: 80, seq: 6 });
+  expect(resumed.state?.heldHit).toBeUndefined();
+  expect(resumed.state?.popups[0]?.offset).toEqual({ x: 24, y: -4 });
+});

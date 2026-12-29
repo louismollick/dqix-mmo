@@ -273,6 +273,17 @@ export class BattleScene {
 
   frame(state: BattlePlayback, tick: number): Piece[] {
     this.flash = 0;
+    // The second hit is already final in the rules, while the screen
+    // still carries the first reaction and any marker over the target.
+    if (state.heldHit?.tick === tick) {
+      const { impact, confusedSince } = state.heldHit;
+      const actors = state.actors.map((actor) =>
+        actor.id === impact.target
+          ? { ...actor, hp: impact.hp, last: impact, ...(confusedSince !== undefined && { confusedSince }) }
+          : actor,
+      );
+      return this.#sample({ ...state, actors, impact }, tick);
+    }
     return this.#sample(state, tick);
   }
 

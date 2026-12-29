@@ -46,7 +46,8 @@ export type BattlePlayback = {
   pendingChain?: number;
   chain?: { level: number; previous: number; tick: number; hide?: number };
   impact?: Fact<"hit" | "redirect">;
-  popups: Fact<"popup">[];
+  heldHit?: { tick: number; impact: Fact<"hit" | "redirect">; confusedSince?: number };
+  popups: (Fact<"popup"> & { offset?: { x: number; y: number } })[];
   release?: { tick: number; resume?: number };
   results?: Fact<"results"> & { facing: number; closed?: number };
   awards: Fact<"award">[];
@@ -152,6 +153,7 @@ export class BattlePlayer {
     };
     if (s.chain?.hide !== undefined && tick > s.chain.hide + 10) delete s.chain;
     if (s.heldLine && tick > s.heldLine.tick + 1) delete s.heldLine;
+    if (s.heldHit && tick > s.heldHit.tick) delete s.heldHit;
     if ((fact.kind === "message" || fact.kind === "clear") && s.line && s.line.tick < tick)
       s.heldLine = { tick, line: s.line };
     switch (fact.kind) {
@@ -298,6 +300,13 @@ export class BattlePlayer {
       case "hit": {
         const actor = find(fact.target);
         const { hp, mp, maxHp, maxMp } = fact;
+        if (s.impact?.kind === "hit" && s.impact.tick < tick && s.impact.target === fact.target) {
+          s.heldHit = {
+            tick,
+            impact: s.impact,
+            ...(actor.confusedSince !== undefined && { confusedSince: actor.confusedSince }),
+          };
+        }
         if ((fact.status & 0x39) === 0x20) actor.confusedSince ??= tick;
         else delete actor.confusedSince;
         Object.assign(actor, { hp, mp, maxHp, maxMp, last: fact });
@@ -324,7 +333,34 @@ export class BattlePlayer {
             s.chain = { level, previous: s.chain?.level ?? 0, tick };
           }
         }
-        s.popups.push(fact);
+        // Hits on the same spot stack in two staggered columns. Keep the
+        // chosen slot even after the first number finishes fading.
+        const same = s.popups.filter(
+          (p) =>
+            p.target === fact.target &&
+            p.index === fact.index &&
+            tick - p.tick < popupTicks &&
+            (p.style !== 4 || fact.style !== 4),
+        );
+        let x = 0,
+          y = 0,
+          row = 0;
+        for (
+          let i = 0;
+          i < 16 && same.some((p) => (p.offset?.x ?? 0) === x && (p.offset?.y ?? 0) === y);
+          i++
+        ) {
+          if (!x) {
+            x = 24;
+            y = 20 * row - 4;
+            row = -row;
+          } else {
+            x = 0;
+            y = 20 * row;
+            if (row <= 0) row--;
+          }
+        }
+        s.popups.push(x || y ? { ...fact, offset: { x, y } } : fact);
         break;
       }
       case "message":

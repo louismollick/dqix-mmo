@@ -34,8 +34,8 @@ export function numberSprites(rom: Rom) {
     const alpha = left < 10 ? (left - 5) * 7 : 31;
     const { style, index } = popup;
     const offset = (at: number) => (style < 2 && index < 6 ? offsets.getInt32(at + 4 * index, true) : 0);
-    const x = Math.max(16, Math.min(240, head.x + offset(0)));
-    const y = Math.max(16, Math.min(176, head.y + offset(24) - 20));
+    const x = Math.max(16, Math.min(240, head.x + offset(0) + (popup.offset?.x ?? 0)));
+    const y = Math.max(16, Math.min(176, head.y + offset(24) + (popup.offset?.y ?? 0) - 20));
     const digits = String(popup.value);
     const digit = get(images, style);
     // Digits pop from left to right, with the rightmost nearest the camera.
