@@ -12,6 +12,7 @@ export type Combatant = {
   narrow?: boolean;
   backRow?: boolean;
   doubleStrike?: boolean;
+  status?: number;
   /** Mobile enemies in an ordinary encounter play an entrance before idling. */
   appear?: boolean;
   rig: BattleRig;

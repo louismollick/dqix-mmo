@@ -16,6 +16,7 @@ export type BattlePlayback = {
   ground: Fact<"begin">["ground"];
   reveal?: { tick: number; start: number };
   orbit?: Fact<"orbit"> & { choice: number; delays: number[] };
+  poison?: { tick: number; seed: number; opening?: NonNullable<BattlePlayback["orbit"]> };
   rows?: Fact<"rows"> & { previous: number };
   idle?: {
     initial: boolean;
@@ -61,6 +62,10 @@ export function animationTime(state: BattlePlayback, tick: number) {
 // the entire composed screen, independently of the stage lighting.
 export function openingFade(state: BattlePlayback, tick: number) {
   if (!state.reveal || tick <= state.reveal.tick) return -16;
+  if (state.end?.outcome === "victory") {
+    const updates = Math.max(0, Math.floor((tick - state.end.tick) / 2) - 1);
+    return Math.max(-16, Math.ceil((-16 * updates * (state.clock?.step ?? 0)) / 250)) || 0;
+  }
   const elapsed = Math.max(0, time(state, tick - 1, false) - state.reveal.start);
   return Math.min(0, Math.ceil((16 * elapsed) / 250) - 16);
 }
@@ -206,6 +211,10 @@ export class BattlePlayer {
         const enemies = fact.enemies.map(find);
         if (fact.turn && s.clock) this.stagger(s, enemies, s.clock.step, tick);
         if (s.idle) s.idle.lineup = tick;
+        delete s.poison;
+        if (s.actors.some((a) => a.slot < 4 && (a.last?.status ?? a.status ?? 0) & 2)) {
+          s.poison = { tick: tick + 8, seed: s.seed, ...(s.orbit && { opening: s.orbit }) };
+        }
         delete s.previous;
         s.lineup = fact;
         break;

@@ -395,3 +395,30 @@ test("the results camera keeps its chosen living member across a save before rew
   expect(resumed.state?.results?.closed).toBe(10);
   expect(resumed.state?.results?.facing).toBe(1);
 });
+
+test("poison waves keep their birth clock and seed across actions and a resume", () => {
+  const player = new BattlePlayer();
+  player.accept({ ...start, actors: [{ ...actor(0), status: 2 }, actor(1), actor(192)], tick: 8, seq: 0 });
+  player.accept({ kind: "lineup", turn: 0, enemies: [192], tick: 12, seq: 1 });
+  const cue = structuredClone(player.state?.poison);
+  expect(cue).toEqual({ tick: 20, seed: 12 });
+  player.accept({ ...action, tick: 46, seq: 2 });
+  const resumed = new BattlePlayer(JSON.parse(JSON.stringify(player.state)));
+  expect(resumed.state?.poison).toEqual(cue);
+  resumed.accept({ ...hit, tick: 56, seq: 3 });
+  resumed.accept({ kind: "lineup", turn: 1, enemies: [192], tick: 74, seq: 4 });
+  expect(resumed.state?.poison).toBeUndefined();
+});
+
+test("victory fades the whole compositor out on the second refresh of each update", () => {
+  const player = new BattlePlayer();
+  player.accept({ ...start, tick: 4, seq: 0 });
+  player.accept({ kind: "tempo", milliseconds: 33, tick: 6, seq: 1 });
+  player.accept({ kind: "reveal", tick: 8, seq: 2 });
+  player.accept({ kind: "end", outcome: "victory", tick: 50, seq: 3 });
+  const state = new BattlePlayer(JSON.parse(JSON.stringify(player.state))).state;
+  if (!state) throw Error("Missing end");
+  expect([51, 53, 54, 55, 66, 68, 70].map((t) => openingFade(state, t))).toEqual([
+    0, 0, -2, -2, -14, -16, -16,
+  ]);
+});

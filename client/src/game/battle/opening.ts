@@ -112,7 +112,7 @@ function transform(m: number[], x: number, y: number, z: number): Vector {
 
 // The tracking hook reads the bone in view space and multiplies by the
 // inverse view. Rounding in that round trip affects the next update's eye.
-function inverse(view: View) {
+export function inverse(view: View) {
   const [a, b, c, d, e, f, g, h, i, x, y, z] = view;
   // Nitro rounds the first column of cofactors, then truncates the others.
   const A = fixed(e * i - f * h + 2048),

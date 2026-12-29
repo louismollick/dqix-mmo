@@ -14,8 +14,9 @@ import {
   perspective,
   quantize,
   resultsCamera,
+  type View,
 } from "./lineup.ts";
-import { enemyIdle, Opening, partyEntrance, shadowPoint } from "./opening.ts";
+import { enemyIdle, inverse, Opening, partyEntrance, shadowPoint } from "./opening.ts";
 import { animationTime, type BattlePlayback, brightness, type Fighter } from "./player.ts";
 import { dim, type Lighting, screenPoint, sky, visibleModel } from "./stage.ts";
 import { clipDuration, effectTime, strike, strikePose, walkPose } from "./strike.ts";
@@ -84,7 +85,7 @@ function draw(
   camera: number[],
   pose: Pose,
   light: Lighting,
-  pass: "actor" | "effect" | "trail" | "shadow" | "status" | { first: boolean },
+  pass: "particle" | "actor" | "effect" | "trail" | "shadow" | "status" | { first: boolean },
 ): DisplayGhost {
   const stage = typeof pass === "object" ? pass : undefined;
   const { body, clips } = kit;
@@ -130,7 +131,14 @@ function draw(
     words.push(MODEL);
     const flash = pose.flash && "parts" in body && bytes !== body.parts.weapon && bytes !== body.parts.shield;
     const resources = new Map<number, Uint8Array>([
-      [1, flash ? untextured(bytes) : pose.alpha === undefined ? bytes : faded(bytes, pose.alpha)],
+      [
+        1,
+        flash
+          ? untextured(bytes)
+          : pose.alpha === undefined
+            ? bytes
+            : faded(bytes, pose.alpha, pass === "particle"),
+      ],
     ]);
     const joints = animated ? clip : undefined;
     if (joints) resources.set(2, joints.bytes);
@@ -222,7 +230,12 @@ function draw(
   } else {
     // The map and combatants save different root matrices for their joints.
     if (stage || pass === "actor" || pass === "status" || pass === "trail") words.push(0x113, stage ? 1 : 0);
-    submit(body.model, true, stage?.first ? 1 : 0);
+    if (pass === "particle") {
+      // A billboard cancels the view rotation, including camera roll.
+      words.splice(39, 9, ...inverse(camera.slice(16) as View).slice(0, 9));
+      words[54] = 4096;
+    }
+    submit(body.model, pass !== "particle", stage?.first ? 1 : 0);
   }
   words.push(0x150, 1);
   return { drawing: Uint32Array.from(words), textures: body.textures, models };
@@ -253,6 +266,12 @@ export class BattleScene {
 
   frame(state: BattlePlayback, tick: number): Piece[] {
     this.flash = 0;
+    return this.#sample(state, tick);
+  }
+
+  // For a particle's birth position, evaluate just its actor, without
+  // rebuilding the map, the other fighters, or any of their effects.
+  #sample(state: BattlePlayback, tick: number, only?: Fighter): Piece[] {
     const map = state.map + state.period;
     if (!this.#stage || this.#map !== map) {
       this.#stage = this.#assets.stage(state.map, state.period);
@@ -305,7 +324,7 @@ export class BattleScene {
             age % 2 === 0,
           )
         : undefined;
-    this.flash = cast?.fade ?? 0;
+    if (!only) this.flash = cast?.fade ?? 0;
     const solo = cast ?? (framed ? actorShot(program, step, updates) : undefined);
     const subject = cast?.onTarget ? target : source;
     const party = solo ? actors.filter((a) => a.slot < 4) : [];
@@ -396,18 +415,24 @@ export class BattleScene {
       );
     const scale = brightness(state, tick);
     const light = dim(this.#stage.light, scale);
-    if (cast?.hidden) return light.sky ? [{ drawing: sky(light, cameraWords, scale) }] : [];
-    const pieces: Piece[] = this.#stage.pieces
-      .filter((kit) => visibleModel(kit.body.model, cameraWords))
-      .map((kit) => ({
-        drawing: draw(
-          kit,
-          cameraWords,
-          { ...origin, angle: 0, scale: 1, animation: "", age: animationTime(state, tick) },
-          light,
-          { first: state.clock?.elapsed === 0 && tick <= state.clock.tick + 2 },
-        ),
-      }));
+    if (
+      cast?.hidden ||
+      (state.end?.outcome === "victory" && Math.floor((tick - state.end.tick - 1) / 2) * step >= 250)
+    )
+      return light.sky ? [{ drawing: sky(light, cameraWords, scale) }] : [];
+    const pieces: Piece[] = only
+      ? []
+      : this.#stage.pieces
+          .filter((kit) => visibleModel(kit.body.model, cameraWords))
+          .map((kit) => ({
+            drawing: draw(
+              kit,
+              cameraWords,
+              { ...origin, angle: 0, scale: 1, animation: "", age: animationTime(state, tick) },
+              light,
+              { first: state.clock?.elapsed === 0 && tick <= state.clock.tick + 2 },
+            ),
+          }));
     const markers: Piece[] = [];
     const bursts: Piece[] = [];
     const body = subject && this.#assets.actor(subject.rig).body;
@@ -444,13 +469,14 @@ export class BattleScene {
       : actors;
     const firstParty = attack && actors.find((a) => a.slot < 4);
     for (const actor of subjects) {
+      if (only && only !== actor) continue;
       if (solo && actor !== subject) continue;
       const enemy = actor.slot >= 192;
       if ((results && enemy) || (lineup && !enemy) || (intro && enemy)) continue;
       const kit = this.#assets.actor(actor.rig);
       const acting = !lineup && running && action?.actors.includes(actor.id);
       const x = formationNow?.places.get(actor.id);
-      if (attack && source && firstParty === actor) {
+      if (!only && attack && source && firstParty === actor) {
         const angle = attack.facing(source);
         for (const { x, z, alpha } of attack.trail) {
           pieces.push({
@@ -649,6 +675,7 @@ export class BattleScene {
           clips.push({ ...start, handle: 3, time: 0, weight });
         }
       }
+      if (only) return [{ actor, drawing }];
       const monster = enemy ? this.#sizes.get(actor.monster) : undefined;
       const head =
         (monster && lineup) || attack
@@ -699,6 +726,39 @@ export class BattleScene {
     if (source && source.slot < 4 && attack?.effect) {
       const point = attack.positions.get(source.id);
       if (point) effect(attack.effect, attack.age, point, attack.facing(source), attack.range);
+    }
+    if (!only && state.poison && !results && !lineup) {
+      const cue = state.poison;
+      for (const actor of actors) {
+        if (
+          actor.slot >= 4 ||
+          !actor.hp ||
+          ((actor.last?.status ?? actor.status ?? 0) & 0x3b) !== 2 ||
+          !pieces.some((p) => p.actor === actor)
+        )
+          continue;
+        const kit = this.#assets.effect(41);
+        const body = this.#assets.actor(actor.rig).body;
+        const slot = "parts" in body ? body.slots.get("waist") : undefined;
+        if (!kit || slot === undefined) continue;
+        const waves = this.#assets.poison().sample(cue, actor.id, tick, (born) => {
+          // Hidden party members keep the last waist transform from
+          // their entrance. Later waves follow the pose at birth only.
+          const first = state.previous?.action ?? state.action;
+          const entrance = first && born < first.tick && cue.opening && state.idle?.lineup;
+          let sample = state;
+          if (entrance && cue.opening) {
+            const { action, motion, impact, staging, previous, release, ...rest } = state;
+            sample = { ...rest, orbit: cue.opening };
+          }
+          const [origin] = this.#sample(sample, entrance ? entrance - 1 : born + 1, actor);
+          if (origin?.actor === actor) return shadowPoint(origin.drawing, slot);
+        });
+        for (const wave of waves)
+          markers.push({
+            drawing: draw(kit, cameraWords, { ...wave, angle: 0, age: 0, animation: "" }, light, "particle"),
+          });
+      }
     }
     pieces.push(...markers, ...bursts);
     if (cast && anchor) for (const fx of cast.effects) effect(fx.key, fx.age, anchor, anchor.angle, fx.range);

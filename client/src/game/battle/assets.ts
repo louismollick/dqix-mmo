@@ -6,6 +6,7 @@ import { dictionary, name, textureSet } from "@dqix/wire/model/materials";
 import type { Textures } from "@dqix/wire/textures";
 import { Appearances, attachments, type Rig } from "../appearance.ts";
 import { type Instruction, instructions } from "./bact.ts";
+import { Poison } from "./particles.ts";
 import { archive, layers, lighting } from "./stage.ts";
 
 const magic = (bytes: Uint8Array) => latin1(bytes.subarray(0, 4));
@@ -125,11 +126,15 @@ export function untextured(bytes: Uint8Array) {
 
 // A defeated enemy and its shadow fade independently of the stage.
 // Keep the original material bytes available to other instances.
-export function faded(bytes: Uint8Array, alpha: number) {
+export function faded(bytes: Uint8Array, alpha: number, particle = false) {
   const copy = new Uint8Array(bytes);
   const d = view(copy);
   const at = d.getUint32(8, true);
   for (const material of dictionary(d, at + 4, (q) => at + d.getUint32(q, true))) {
+    // Particles of similar opacity share a polygon ID. This controls
+    // whether overlapping translucent pixels blend twice.
+    if (particle)
+      d.setUint8(material + 15, (d.getUint8(material + 15) & 0xc0) | (alpha > 16 ? alpha + 14 : alpha + 31));
     const value = d.getUint8(material + 14);
     d.setUint8(material + 14, (value & 0xe0) | Math.trunc(((value & 31) * alpha) / 31));
   }
@@ -218,6 +223,7 @@ export class BattleAssets {
   readonly #effects = new Map<string | number, Kit | null>();
   #shadow?: { key: number; kit: Kit };
   #confusion?: Kit;
+  #poison?: Poison;
   #coffin?: Kit;
   constructor(private readonly rom: Rom) {
     this.#looks = new Appearances(rom);
@@ -334,6 +340,10 @@ export class BattleAssets {
       this.#coffin = { body: bind(file, file, "coffin"), clips: new Map(), actions: [] };
     }
     return this.#coffin;
+  }
+  poison() {
+    this.#poison ??= new Poison(this.rom);
+    return this.#poison;
   }
   confusion() {
     if (!this.#confusion) {
