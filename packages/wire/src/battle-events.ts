@@ -105,6 +105,8 @@ export type BattleEvent =
       recipient: number;
       reward: "xp" | "gold" | "level" | "skill" | "item";
       amount: number;
+      /** Level changes without equipment, in status order from strength to max MP. */
+      attributes?: { before: number; after: number }[];
       item?: number;
       monster?: number;
     }

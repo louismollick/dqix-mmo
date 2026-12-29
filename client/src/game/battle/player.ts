@@ -423,7 +423,7 @@ export class BattlePlayer {
         break;
       }
       case "resultsClosed":
-        if (s.results) s.results.closed ??= tick;
+        if (s.results) s.results.closed = tick;
         break;
       case "award":
         s.awards.push(fact);

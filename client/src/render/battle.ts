@@ -19,7 +19,7 @@ import type { GameFont } from "./fonts.ts";
 import { Polygons } from "./geometry.ts";
 import { GhostModel } from "./ghost.ts";
 import { Ink, LetterDrawer } from "./ink.ts";
-import { battleWindow, commandWindows, isBattleNotice, type Piece } from "./layout.ts";
+import { battleWindow, commandWindows, isBattleNotice, type Piece, type Rect } from "./layout.ts";
 import { Fonts } from "./letters.ts";
 import { Memory } from "./memory.ts";
 import { Panel } from "./panel.ts";
@@ -28,7 +28,7 @@ import { Sprites } from "./sprite.ts";
 import { World } from "./world.ts";
 
 function messageText(face: SpeechFont, text: string, countWrap = false) {
-  const body = text.replace(/.\xff/gs, (m) => ([2, 10].includes(m.charCodeAt(0)) ? "\n" : ""));
+  const body = text.replace(/.\xff/gs, (m) => ([2, 10, 0x18].includes(m.charCodeAt(0)) ? "\n" : ""));
   const rows: string[] = [];
   for (const paragraph of body.split("\n")) {
     let row = "";
@@ -50,8 +50,12 @@ function rewardPage(panel: Panel, face: SpeechFont, state: BattlePlayback, tick:
   const resume = state.release?.resume;
   if (resume === undefined || tick < resume + 2 || !state.line) return;
   const line = state.heldLine && tick <= state.heldLine.tick + 2 ? state.heldLine.line : state.line;
+  const closed = state.results?.closed;
   const opening =
-    line.tick === resume || (state.results?.closed !== undefined && line.tick > state.results.closed);
+    line.tick === resume ||
+    (closed !== undefined &&
+      line.tick > closed &&
+      !state.awards.some((a) => a.reward === "level" && a.tick > closed && a.tick <= line.tick));
   if (opening && tick < line.tick + 2) return;
   const updates = Math.floor((tick - line.tick - 1) / 2) - (opening ? 2 : 1);
   panel.clear();
@@ -72,6 +76,34 @@ function rewardPage(panel: Panel, face: SpeechFont, state: BattlePlayback, tick:
   return panel.finish();
 }
 
+function resultPanel(panel: Panel, title: string, { x, y, w, h }: Rect) {
+  panel.background("data/ani/bg_btl3.pac", 0);
+  panel.window(x, y, w, h, 0x0c0c0c);
+  panel.text(x + ((w - panel.width(title) + 1) >> 1), y + 3, title);
+  panel.rect(x + 1, y + 16, w - 2, 1, 0x3e3e3e);
+}
+
+function attributeWindow(rom: Rom, panel: Panel, state: BattlePlayback, tick: number) {
+  const level = state.awards.findLast((a) => a.reward === "level");
+  if (!level?.attributes || (state.results?.closed ?? 0) >= level.tick || tick < level.tick + 6) return;
+  const label = strings(member(rom, "data/bin/menu/str_btl.gp2", [2, 1, 3, 0, 4], state.language));
+  const title = label(0x7602);
+  const x = 24,
+    y = 16,
+    w = 208,
+    h = 160;
+  resultPanel(panel, title, { x, y, w, h });
+  for (const [i, { before, after }] of level.attributes.entries()) {
+    if (tick < level.tick + 10 + 8 * i) break;
+    const row = y + 21 + 15 * i;
+    panel.text(x + 24, row, label(0x760c + i));
+    panel.number(x + 131, row, before);
+    panel.text(x + 139, row, "<r_arrow>");
+    panel.number(x + 178, row, after, after > before ? 0x063014 : undefined);
+  }
+  return { picture: panel.finish(), bounds: { x, y, w, h } };
+}
+
 function experienceWindow(rom: Rom, panel: Panel, state: BattlePlayback, tick: number) {
   const { results } = state;
   if (!results || (results.closed !== undefined && tick >= results.closed)) return;
@@ -86,10 +118,7 @@ function experienceWindow(rom: Rom, panel: Panel, state: BattlePlayback, tick: n
   const stringsFor = strings(member(rom, "data/bin/menu/str_btl.gp2", [2, 1, 3, 0, 4], state.language));
   const title = stringsFor(0x75f8);
   const format = stringsFor(0x75f9);
-  panel.background("data/ani/bg_btl3.pac", 0);
-  panel.window(x, y, w, h, 0x0c0c0c);
-  panel.text(x + ((w - panel.width(title) + 1) >> 1), y + 3, title);
-  panel.rect(x + 1, y + 16, w - 2, 1, 0x3e3e3e);
+  resultPanel(panel, title, { x, y, w, h });
   const gap = xp.length > 1 ? Math.trunc((h - 29 - xp.length * 10) / (xp.length - 1)) : 0;
   for (const [i, reward] of xp.entries()) {
     // Row one arrives with the panel. Later rows redraw on the
@@ -192,7 +221,7 @@ export class BattleView {
   readonly #empty = new Polygons();
   readonly #memory = new Memory();
   readonly #rewards;
-  readonly #experience;
+  readonly #notice;
   constructor(
     private readonly rom: Rom,
     fonts: readonly GameFont[],
@@ -213,7 +242,7 @@ export class BattleView {
     this.#rewards = new Panel(rom, font, 1);
     const small = fonts[0];
     if (!small) throw Error("Missing battle menu font");
-    this.#experience = new Panel(rom, small);
+    this.#notice = new Panel(rom, small);
     this.#picture.front.fill((HOW.WORLD << 24) | 0x3e3e3e);
     this.#scene = new BattleScene(rom);
     const memory = this.#memory;
@@ -317,10 +346,12 @@ export class BattleView {
     const to = { ...part, x: 0 };
     const layers: Piece[] = [{ from: "main", part, to, light: 1, solid: 1, only: 0 }];
     let second: Screen | undefined;
-    const experience = experienceWindow(this.rom, this.#experience, state, tick);
-    if (experience) {
-      layers.push(battleWindow(columns, experience.bounds, true));
-      second = this.#commands.compose(experience.picture, null, { scale, side: 0, isNarrow: false });
+    const notice =
+      attributeWindow(this.rom, this.#notice, state, tick) ??
+      experienceWindow(this.rom, this.#notice, state, tick);
+    if (notice) {
+      layers.push(battleWindow(columns, notice.bounds, true));
+      second = this.#commands.compose(notice.picture, null, { scale, side: 0, isNarrow: false });
     } else if (menu && menu.mode !== "waiting") {
       layers.push(...commandWindows({ width: columns, side }, menu, now));
       second = this.#commands.compose(menu.picture, null, { scale, side: 0, isNarrow: false });

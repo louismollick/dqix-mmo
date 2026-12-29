@@ -40,6 +40,43 @@ function battleScene(view: DataView) {
   return word(word(word(state) + 0x3718) + 0x6ac);
 }
 
+// The level-up display excludes equipment, even for the current vocation.
+// Read the pre-award record for learned skills and seeds, then add the
+// gains from the battle summary (which may cover more than one level).
+function levelAttributes(view: DataView, slot: number) {
+  const word = (at: number) => view.getUint32(at, true);
+  const scene = battleScene(view);
+  const panel = word(scene + 0x5588);
+  if (!panel) return;
+  const levels = scene + 0x5770 + 0x54 * slot;
+  const packed = (at: number, i: number) => (word(at + 4 * Math.floor(i / 3)) >>> (10 * (i % 3))) & 1023;
+  const effects = [6, 8, 7, 9, 10, 15, 16, 11, 12];
+  for (let row = 0; row < view.getUint8(panel + 0x11e); row++) {
+    const record = word(panel + 0x120) + row * 0x99c;
+    if (view.getUint8(record) !== slot) continue;
+    const member = record + 0x38;
+    const seeds = member + 0x850 + 12 * view.getUint8(record + 1);
+    const values = effects.map((_, i) => packed(levels + 8, i) + packed(seeds, i));
+    const skills = word(state + 0x572c);
+    const count = Math.min(287, word(state + 0x5730));
+    for (let j = 0; j < count; j++) {
+      const entry = skills + j * 12;
+      const key = view.getUint16(entry, true);
+      const id = key & 2047;
+      if (!(view.getUint8(member + 0x8ec + (id >> 3)) & (1 << (id & 7)))) continue;
+      const i = effects.indexOf(key >> 11);
+      const skill = word(entry + 4);
+      // Wand MP only applies while the weapon is equipped.
+      if (i < 0 || (i === 8 && (skill & 31) === 4)) continue;
+      values[i] = (values[i] ?? 0) + ((skill >>> 12) & 255);
+    }
+    return values.map((value, i) => {
+      const cap = (n: number) => Math.min(999, Math.max(i === 7 ? 1 : 0, n));
+      return { before: cap(value), after: cap(value + packed(levels + 0x30, i)) };
+    });
+  }
+}
+
 // Resolve the actor's model at formation time. Never send live model handles,
 // material patches, poses, drawing commands or projected target coordinates.
 function rigFor(c: Console, actor: number, party: boolean): BattleRig {
@@ -360,7 +397,8 @@ export class BattleEvents {
         case Row.Gold:
         case Row.Level:
         case Row.Points:
-        case Row.Drop:
+        case Row.Drop: {
+          const attributes = kind === Row.Level && levelAttributes(view, a);
           publish({
             kind: "award",
             recipient: id(a),
@@ -375,9 +413,11 @@ export class BattleEvents {
                     : kind === Row.Points
                       ? "skill"
                       : "item",
+            ...(attributes && { attributes }),
             ...(kind === Row.Drop && { item: word(2), monster: word(3) }),
           });
           break;
+        }
         case Row.Finish: {
           // A successful flee leaves the ordinary battle outcome unset.
           const escaped = view.getUint8(battleScene(view) + 0x5950) === 2;
