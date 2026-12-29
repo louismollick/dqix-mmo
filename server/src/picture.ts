@@ -1,14 +1,15 @@
 import { filmStart } from "@dqix/rom/film";
 import { latin1 } from "@dqix/rom/rom";
 import { GLYPH, MESSAGE } from "@dqix/wire/commands";
-import type { Dialogue } from "@dqix/wire/facts";
+import type { Dialogue, StorySummary } from "@dqix/wire/facts";
 import type { MovieStart } from "@dqix/wire/movies";
-import type { Scene } from "@dqix/wire/picture";
-import type { Shown } from "@dqix/wire/stream";
+import type { NativeList, Scene } from "@dqix/wire/picture";
+import type { Cover, Shown } from "@dqix/wire/stream";
 import type { PartyVitals } from "@dqix/wire/vitals";
 import type { Console } from "./console.ts";
+import { readFieldWindow, readMapDetail, readMaps, readRecords, readSkillPanel } from "./field-window.ts";
 import { FieldModels } from "./ghost.ts";
-import { fieldSpeech, flatSpeech } from "./speech-surface.ts";
+import { fieldSpeech, flatSpeech, skillQuestion } from "./speech-surface.ts";
 import { heroSlot, readVitals } from "./vitals.ts";
 
 /** Where the game keeps the numbers of the overlays loaded now: a byte for each place, above 0x3f for none. */
@@ -48,6 +49,11 @@ export function dialogueGlyphs(view: DataView, window = openMessage(view)) {
   return glyphs.length ? glyphs : undefined;
 }
 
+function subDisplay(view: DataView) {
+  const resources = view.getUint32(0x020f33d8, true);
+  return resources >= 0x02000000 && resources <= 0x023fc000 ? view.getUint32(resources + 0x36d0, true) : 0;
+}
+
 // Use the display the game has set up for this frame. Overlay 0 can stay
 // loaded for an entire walk outside, long before there is a BattleScene.
 function screen(
@@ -80,9 +86,7 @@ function screen(
   if ((!map || !world) && (sub & 0x700) !== 0) {
     // DrawSubScreenDisplay checks these flags before choosing between
     // treasure map details and the regular party/map display.
-    const resources = view.getUint32(0x020f33d8, true);
-    const display =
-      resources >= 0x02000000 && resources <= 0x023fc000 && view.getUint32(resources + 0x36d0, true);
+    const display = subDisplay(view);
     // The Y summary keeps the map. UpdateFieldMenuButtons hides the party
     // on it until func_ov004_0216acf8 closes the page. Wait for 3D to stop.
     if (!world && display && (memory[display + 0xa97] ?? 0) & 1) return "pages";
@@ -93,12 +97,62 @@ function screen(
   return talking ? "dialogue" : "field";
 }
 
+// ShowStorySoFar chooses the guest entry and writes the count to message
+// parameter zero before it makes the page visible. Leave Y and dismissal to
+// the game, including the case where Y puts away a treasure map instead.
+function storySummary({ view, game, memory }: Console, count?: number): StorySummary {
+  const state = 0x020f33d8;
+  const word = (at: number) => view.getUint32(at, true);
+  const member = (slot: number) => word(word(state + 8 + slot * 4) + 0x150);
+  const hero = member(heroSlot(view));
+  const leader = member(view.getUint8(0x020f8af5));
+  const guest = word(0x020fefec) && view.getUint16(0x021015a0, true);
+  return {
+    chapter: guest ? 1000 : view.getInt16(state + 0x5cbc, true),
+    count: count ?? word(word(0x0210781c) + 0x8b0),
+    language: word(game.gInput.value + 28),
+    hero: textAt(memory, hero + 0x3c, 12),
+    leader: textAt(memory, leader + 0x3c, 12),
+    female: !!(view.getUint8(hero + 0x49c) & 1),
+  };
+}
+
+// UpdateFieldMenuButtons gives putting away a treasure map priority over Y.
+// Only offer the shortcut on a controllable field with no competing action.
+function readyStory(c: Console) {
+  const { view, memory } = c;
+  if (c.fieldMenu || !(c.game.field_menu() & 1)) return;
+  const state = 0x020f33d8;
+  const word = (p: number) => view.getUint32(p, true);
+  const resources = word(state);
+  const leader = word(state + 8 + 4 * view.getUint8(state + 0x397c));
+  if (
+    !leader ||
+    memory[leader + 0x26c] ||
+    word(resources + 0x41c0) ||
+    word(resources + 0x42e4) ||
+    (memory[state + 0x63e4] && !(view.getUint8(word(ZONE + 8) + 12) & 15))
+  )
+    return;
+  // ShowStorySoFar reads these seven flags before filling message parameter zero.
+  const module = c.models.program.modules.find((m) => m.name === "ov004");
+  if (!module) return;
+  const flags = new DataView(module.bytes.buffer, module.bytes.byteOffset, module.bytes.byteLength);
+  let count = 0;
+  for (let i = 0; i < 7; i++) {
+    const flag = flags.getInt32(0x02170138 - module.base + 4 * i, true);
+    if (flag >= 0 && view.getUint8(0x02108844 + 0x8c + (flag >> 3)) & (1 << (flag & 7))) count++;
+  }
+  return storySummary(c, count);
+}
+
 function sceneOf(
   console: Console,
   vitals: PartyVitals | null,
   movie: MovieStart | null,
   dialogue?: Dialogue,
   caption?: Dialogue,
+  question?: Scene["skillQuestion"],
 ): Scene {
   const { memory, view, game } = console;
   const window = openMessage(view);
@@ -107,7 +161,7 @@ function sceneOf(
   // A fresh connection inside dialogue has never seen the party panel.
   const hidden = vitals ? null : readVitals(console, true);
   const english = view.getUint32(game.gInput.value + 28, true) === 1;
-  const glyphs = !dialogue && !caption && english && dialogueGlyphs(view, window);
+  const glyphs = !question && !dialogue && !caption && english && dialogueGlyphs(view, window);
   const mapHero = heroSlot(view);
   const map = view.getUint32(ZONE + 8, true);
   const menu = game.field_root() !== 0;
@@ -170,7 +224,12 @@ export function shownBy(
   fields = new FieldModels(),
   // Only a published picture has a conversation. Raw reference captures
   // include all banks, even materials no active draw currently selects.
-  conversation?: { dialogue: Dialogue | undefined; caption?: Dialogue | undefined; merchant?: boolean },
+  conversation?: {
+    dialogue: Dialogue | undefined;
+    caption?: Dialogue | undefined;
+    merchant?: boolean;
+    list?: NativeList | undefined;
+  },
 ): Shown {
   const { dialogue, caption } = conversation ?? {};
   const { memory, view } = game;
@@ -179,13 +238,45 @@ export function shownBy(
   const movie = movieOf(game, frame);
   const raw = new Uint32Array(memory.buffer, at + 4, view.getUint32(at, true));
   const display = dialogue ?? caption;
-  const fieldPage = display?.layer === "world" ? fieldSpeech(raw, display) : undefined;
+  const story =
+    !!conversation &&
+    memory[OVERLAYS] === 4 &&
+    view.getUint32(0x0400000c, true) === 0x1f091e00 &&
+    !!((memory[subDisplay(view) + 0xa97] ?? 0) & 1);
+  const windows: Cover[] = [];
+  function windowFacts() {
+    if (!conversation) return;
+    const overlay = memory[OVERLAYS];
+    if (overlay === 3 && memory[OVERLAYS + 1] === 8) return readRecords(game, windows);
+    if (
+      overlay === 2 &&
+      (!display || (display.layer === "world" && view.getUint16(0x0400000c, true) === 0x1e00))
+    )
+      return readFieldWindow(game, windows);
+    // The follow-up message draws in 3D over the still-visible action box.
+    if (overlay === 4 && memory[OVERLAYS + 1] === 11 && (!display || display.layer === "world"))
+      return readMaps(game, windows);
+  }
+  const fieldWindow = windowFacts();
+  const question =
+    fieldWindow && "skills" in fieldWindow && fieldWindow.inactive
+      ? skillQuestion(game, raw, windows, fieldWindow.language, display)
+      : undefined;
+  const fieldPage = !question && display?.layer === "world" ? fieldSpeech(raw, display) : undefined;
+  const mapDetail =
+    conversation &&
+    memory[OVERLAYS] === 4 &&
+    memory[OVERLAYS + 1] === 11 &&
+    readMapDetail(game, subDisplay(view), windows);
+  const panel = conversation && memory[OVERLAYS] === 2 && readSkillPanel(game, windows);
   const flat = conversation
     ? flatSpeech(
         game,
         display?.layer === "world" ? fieldPage?.dialogue : display,
         frame,
         conversation.merchant,
+        story,
+        windows,
       )
     : { covers: [], dialogue: undefined };
   const visible = fieldPage?.body ?? caption?.waiting;
@@ -196,7 +287,22 @@ export function shownBy(
     movie,
     dialogue && flat.dialogue,
     !notice || visible ? notice : { ...notice, page: { ...notice.page, text: "" } },
+    question?.facts,
   );
+  if (question) scene.skillQuestion = question.facts;
+  if (mapDetail) scene.mapDetail = mapDetail;
+  if (panel) scene.skillPanel = panel;
+  const list = conversation?.list;
+  if (list) {
+    if (fieldWindow?.arrow && !("records" in fieldWindow))
+      fieldWindow.input = { revision: list.revision, cursor: list.cursor };
+    else scene.list = list;
+  }
+  if (story && scene.screen === "pages") scene.story = storySummary(game);
+  if (conversation && scene.screen === "field" && !display && !list) {
+    const ready = readyStory(game);
+    if (ready) scene.readyStory = ready;
+  }
   const hero = field.hero;
   if (hero) scene.hero = [hero.begin, hero.end];
   return {
@@ -204,12 +310,14 @@ export function shownBy(
     ...(game.fieldMenu && (!game.fieldMenu.returning || game.fieldMenu.route) && { hold: true }),
     video: game.video,
     covers: flat.covers,
+    ...(fieldWindow && { fieldWindow }),
     guests: game.guests,
-    bindings: game.textures.bindings(!!conversation && (!!fieldPage || !nativeLetters(raw))),
+    bindings: game.textures.bindings(!!conversation && (!!fieldPage || !!question || !nativeLetters(raw))),
     origins: game.origins.ranges,
     memory,
-    drawing: fieldPage?.drawing ?? raw,
-    drawingNumber: view.getUint32(game.game.gDrawnCount.value, true) + (fieldPage ? 0x100000000 : 0),
+    drawing: question?.drawing ?? fieldPage?.drawing ?? raw,
+    drawingNumber:
+      view.getUint32(game.game.gDrawnCount.value, true) + (fieldPage || question ? 0x100000000 : 0),
     scene,
     movie,
   };

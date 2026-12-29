@@ -1,4 +1,4 @@
-import type { Dialogue } from "./facts.ts";
+import type { Dialogue, MapDetail, SkillPanel, SkillQuestion, StorySummary } from "./facts.ts";
 import type { Opening } from "./messages.ts";
 /**
  * What the game shows at one moment, in the terms the game itself draws in:
@@ -68,6 +68,11 @@ export type Scene = {
   /** The place's number; 0 before a game is running (the title, a new game). */
   place: number;
   vitals?: PartyVitals | null;
+  skillPanel?: SkillPanel;
+  mapDetail?: MapDetail;
+  skillQuestion?: SkillQuestion;
+  story?: StorySummary;
+  readyStory?: StorySummary;
   dialogue?: Dialogue;
   /** A non-interactive line before or after a live offer. */
   caption?: Dialogue;

@@ -8,49 +8,58 @@ import { Accounts, openDatabase } from "../src/accounts.ts";
 import { start } from "../src/next";
 import { type Peer, Sessions } from "../src/next/session.ts";
 import { Rooms } from "../src/next/store.ts";
-import { buy, card, portable, preview, shop } from "./rooms/fixture.ts";
+import { buy, card, portable, preview, rules, signIn } from "./rooms/fixture.ts";
 import { digest, simulate } from "./rooms/simulate.ts";
 
-test("the network, timer and upgrade trace is repeatable", () => {
-  for (const seed of [513, 7, 31, 42, 903]) {
-    const run = simulate(":memory:", seed);
-    expect(run.stats.drops).toBeGreaterThan(0);
-    expect(run.stats.doubles).toBeGreaterThan(0);
-    expect(simulate(":memory:", seed)).toEqual(run);
-  }
-});
+for (const size of [2, 4]) {
+  test(`the network trace with ${size} seats is repeatable`, () => {
+    for (const seed of [513, 7, 31, 42, 903]) {
+      const run = simulate(":memory:", seed, 0, size === 4);
+      expect(run.stats.drops).toBeGreaterThan(0);
+      expect(run.stats.doubles).toBeGreaterThan(0);
+      expect(simulate(":memory:", seed, 0, size === 4)).toEqual(run);
+    }
+  });
 
-test("kill the process immediately before and after each room commit", () => {
-  const dir = mkdtempSync(join(tmpdir(), "room-crash-"));
-  try {
-    const seed = 513;
-    const { trace } = simulate(":memory:", seed);
-    expect(trace.length).toBe(15);
-    for (const [i, change] of trace.entries())
-      for (const side of [-1, 1]) {
-        const index = (i + 1) * side,
-          path = join(dir, `${index}.sqlite`);
-        const result = Bun.spawnSync(
-          [process.execPath, join(import.meta.dir, "rooms/simulate.ts"), path, String(seed), String(index)],
-          { timeout: 10000 },
-        );
-        expect(result.signalCode, result.stderr.toString()).toBe("SIGKILL");
-        const db = openDatabase(path);
-        try {
-          expect(digest(db), `crash ${index}`).toBe(side < 0 ? change.before : change.after);
-        } finally {
-          db.close();
+  test(`kill the process immediately before and after each commit with ${size} seats`, () => {
+    const dir = mkdtempSync(join(tmpdir(), "room-crash-"));
+    try {
+      const seed = 513;
+      const { trace } = simulate(":memory:", seed, 0, size === 4);
+      expect(trace.length).toBe(size === 4 ? 26 : 15);
+      for (const [i, change] of trace.entries())
+        for (const side of [-1, 1]) {
+          const index = (i + 1) * side,
+            path = join(dir, `${index}.sqlite`);
+          const result = Bun.spawnSync(
+            [
+              process.execPath,
+              join(import.meta.dir, "rooms/simulate.ts"),
+              path,
+              String(seed),
+              String(index),
+              String(size),
+            ],
+            { timeout: 10000 },
+          );
+          expect(result.signalCode, result.stderr.toString()).toBe("SIGKILL");
+          const db = openDatabase(path);
+          try {
+            expect(digest(db), `crash ${index}`).toBe(side < 0 ? change.before : change.after);
+          } finally {
+            db.close();
+          }
         }
-      }
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}, 60000);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60000);
+}
 
 test("a failure in the last export rolls back both Heroes, their receipts and the cursor", () => {
   const db = openDatabase(":memory:");
   try {
-    const rooms = new Rooms(db, shop, portable);
+    const rooms = new Rooms(db, rules, portable);
     const heroes = ["a", "b"];
     for (const hero of heroes) {
       preview(new Accounts(db), hero, 1);
@@ -75,7 +84,7 @@ test("a failure in the last export rolls back both Heroes, their receipts and th
 test("a damaged Visit falls back together to a church log and a quick save, leaving other rooms alone", () => {
   const db = openDatabase(":memory:");
   try {
-    const rooms = new Rooms(db, shop, portable);
+    const rooms = new Rooms(db, rules, portable);
     for (const hero of ["a", "b", "c"]) {
       preview(new Accounts(db), hero, 1, hero !== "a");
       rooms.open(hero);
@@ -105,7 +114,7 @@ test("a damaged Visit falls back together to a church log and a quick save, leav
 
 test("only signed-in owners can act, validation rejects extra fields and chat respects mutes", () => {
   const db = openDatabase(":memory:");
-  const sessions = new Sessions(new Rooms(db, shop));
+  const sessions = new Sessions(new Rooms(db, rules));
   try {
     const accounts = new Accounts(db);
     const log: (RoomMessage | number)[] = [];
@@ -138,16 +147,22 @@ test("only signed-in owners can act, validation rejects extra fields and chat re
       sessions.receive(a, JSON.stringify(bad));
     expect(log).toEqual([1008, 1008, 1008, 1008]);
     log.length = 0;
+    sessions.receive(a, JSON.stringify({ type: "online" }));
+    sessions.receive(b, JSON.stringify({ type: "online" }));
+    const roster = log.at(-1);
+    if (!roster || typeof roster === "number" || roster.type !== "roster") throw Error("No roster");
+    log.length = 0;
     const chat = (text: string) =>
-      sessions.receive(a, JSON.stringify({ type: "chat", room: revision, text }));
+      sessions.receive(a, JSON.stringify({ type: "chat", room: roster.room, text }));
     chat("hello");
     chat("https://example.com");
-    expect(log.length).toBe(2);
+    expect(log.length).toBe(3);
+    expect(log.at(-1)).toMatchObject({ type: "notice" });
     db.exec(
       "INSERT INTO protections SELECT b.account,a.account,'a','mute','A' FROM heroes a, heroes b WHERE a.id='a' AND b.id='b'",
     );
     chat("hi");
-    expect(log.length).toBe(3);
+    expect(log.length).toBe(4);
     accounts.signOut(a.token);
     sessions.receive(a, JSON.stringify(buy(revision, "no")));
     expect(log.at(-1)).toBe(4001);
@@ -158,21 +173,108 @@ test("only signed-in owners can act, validation rejects extra fields and chat re
   }
 });
 
+test("loopback Visit keeps purchases private, retries once and closes both views on leave", async () => {
+  const db = openDatabase(":memory:");
+  const accounts = new Accounts(db);
+  const server = start(new Rooms(db, rules, portable));
+  const sockets: WebSocket[] = [];
+  async function player(map: number) {
+    const account = preview(accounts, crypto.randomUUID(), map);
+    const socket = await signIn(server.url.origin, account);
+    sockets.push(socket);
+    const messages: RoomMessage[] = [];
+    let client!: RoomClient;
+    const stream = new ReadableStream<RoomMessage>({
+      start(controller) {
+        client = new RoomClient(account.hero, (message) => {
+          messages.push(message);
+          controller.enqueue(message);
+        });
+        socket.onclose = () => controller.close();
+        client.connect(socket);
+      },
+    });
+    const reader = stream.getReader();
+    async function next<T extends RoomMessage["type"]>(type: T) {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) throw Error(`Closed before ${type}`);
+        if (value.type === type) return value as Extract<RoomMessage, { type: T }>;
+      }
+    }
+    const home = await next("snapshot");
+    expect(home.seats).toEqual([{ hero: account.hero, map, x: map }]);
+    expect(Object.keys(home).sort()).toEqual(["cursor", "inventory", "revision", "seats", "type", "you"]);
+    client.social({ type: "online" });
+    await next("roster");
+    return { client, next, messages, id: account.hero };
+  }
+  const timer = setTimeout(() => {
+    for (const socket of sockets) socket.close();
+  }, 5000);
+  try {
+    const host = await player(1),
+      guest = await player(2);
+    host.client.social({ type: "ask", kind: "invite", to: { id: guest.id } });
+    guest.client.social({ type: "answer", id: (await guest.next("ask")).id, accept: true });
+    const { revision } = await host.next("snapshot");
+    expect((await guest.next("snapshot")).revision).toBe(revision);
+    host.client.act(buy(revision, "order", 2));
+    host.client.retry();
+    expect((await host.next("receipt")).cursor).toBe(1);
+    expect(await guest.next("event")).toEqual({
+      type: "event",
+      kind: "private",
+      cursor: 1,
+      revision,
+      hero: host.id,
+    });
+    expect(host.client.view?.inventory.bag).toEqual([[7, 2]]);
+    expect(guest.client.view?.inventory.gold).toBe(102);
+
+    // A final choice can be in flight before the client sees its return home.
+    guest.client.social({ type: "leave" });
+    guest.client.act(buy(revision, "last"));
+    const home = await guest.next("snapshot");
+    expect(home.seats).toEqual([{ hero: guest.id, map: 2, x: 2 }]);
+    expect(home.inventory.bag).toEqual([]);
+    expect(await guest.next("receipt")).toMatchObject({ id: "last", reason: "stale", cursor: 0 });
+    const solo = await host.next("snapshot");
+    expect(solo.seats).toEqual([{ hero: host.id, map: 1, x: 1 }]);
+    expect(solo.inventory.gold).toBe(95);
+
+    guest.client.social({ type: "protect", mode: "block", id: host.id });
+    expect((await guest.next("roster")).protections).toMatchObject([{ id: host.id, mode: "block" }]);
+    await host.next("notice"); // The guest left.
+    guest.messages.length = 0;
+    host.client.social({ type: "chat", text: "hello", to: { id: guest.id } });
+    host.client.social({ type: "ask", kind: "invite", to: { id: guest.id } });
+    for (let i = 0; i < 2; i++) expect((await host.next("notice")).text).toContain("unavailable");
+    for (const [p, view] of [
+      [host, solo],
+      [guest, home],
+    ] as const) {
+      p.client.act(buy(view.revision, "home"));
+      expect(await p.next("receipt")).toMatchObject({ id: "home", cursor: 1 });
+    }
+    expect(guest.messages.filter((m) => m.type === "ask" || m.type === "line")).toHaveLength(0);
+    expect(guest.client.view?.inventory.gold).toBe(99);
+    expect(host.client.view?.inventory.gold).toBe(92);
+  } finally {
+    clearTimeout(timer);
+    for (const socket of sockets) socket.close();
+    await server.stop();
+    db.close();
+  }
+}, 10000);
+
 test("the loopback entry and browser client exchange a snapshot, purchase, receipt and timed step", async () => {
   const db = openDatabase(":memory:");
   const { code, hero } = preview(new Accounts(db), "solo", 1);
-  const server = start(new Rooms(db, shop));
+  const server = start(new Rooms(db, rules));
   let ws: WebSocket | undefined;
   try {
-    const origin = server.url.origin;
-    const response = await fetch(new URL("/api/session", origin), {
-      method: "POST",
-      headers: { origin },
-      body: code,
-    });
-    expect(response.status).toBe(204);
-    const cookie = response.headers.get("set-cookie")?.split(";")[0] ?? "";
-    ws = new WebSocket(`${origin.replace("http", "ws")}/game?hero=${hero}`, { headers: { origin, cookie } });
+    ws = await signIn(server.url.origin, { hero, code });
     const seen: string[] = [];
     await new Promise<void>((resolve, reject) => {
       if (!ws) throw Error("No socket");
@@ -197,7 +299,7 @@ test("the loopback entry and browser client exchange a snapshot, purchase, recei
 test("a full Visit keeps the right homes, receipts and deadlines through a middle departure", () => {
   const db = openDatabase(":memory:");
   try {
-    const rooms = new Rooms(db, shop, portable);
+    const rooms = new Rooms(db, rules, portable);
     const group = ["a", "b", "c", "d"];
     for (const [i, hero] of [...group, "extra"].entries()) {
       preview(new Accounts(db), hero, i + 1);
@@ -208,7 +310,7 @@ test("a full Visit keeps the right homes, receipts and deadlines through a middl
     if (!visit) throw Error("No Visit");
     const { revision } = visit;
     expect(() => rooms.join("a", "extra")).toThrow();
-    expect(() => rooms.leave("a")).toThrow();
+    expect(() => rooms.leave("extra")).toThrow();
     const orders = group.map((hero, i) => ({ hero, request: buy(revision, "shared", i + 1) }));
     expect(rooms.commit(revision, orders, 1)?.room.cursor).toBe(4);
     rooms.commit(

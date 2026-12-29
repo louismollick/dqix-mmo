@@ -193,6 +193,9 @@ export class SpeechFont {
     }
     return ids;
   }
+  advance(previous: number, glyph: number) {
+    return (this.font.glyphs[glyph]?.width ?? 3) + 1 + (this.kern.get(previous + 256 * glyph) ?? 0);
+  }
   line(text: string, x: number, y: number, origin: "ink" | "cell" = "ink") {
     return layout(this.glyphs(text), this.font, this.kern, x, y, origin);
   }

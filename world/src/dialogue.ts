@@ -1,6 +1,34 @@
+import type { Module } from "@dqix/rom/program";
+import { latin1 } from "@dqix/rom/rom";
 import { type FieldContext, questMatches } from "./conditions.ts";
 import type { Hero } from "./hero.ts";
 import { records, required } from "./records.ts";
+
+// ApplyMessageStartTags (0206a3c0) only considers consecutive leading
+// formatting tags. The first three names are case-sensitive.
+export function readSpeakerTurn(main: Module) {
+  const tags: string[] = [];
+  for (let at = 0x20f0934 - main.base; at <= 0x20f0972 - main.base; ) {
+    const end = main.bytes.indexOf(0, at);
+    if (end <= at) throw Error("Missing message prefix");
+    const name = latin1(main.bytes.subarray(at, end));
+    tags.push(tags.length < 3 ? name : name.toLowerCase());
+    at = end + 1;
+  }
+  return (file: DataView, at: number) => {
+    const bytes = new Uint8Array(file.buffer, file.byteOffset, file.byteLength);
+    while (bytes[at] === 60) {
+      const end = bytes.indexOf(62, at);
+      if (end < 0) break;
+      const tag = latin1(bytes.subarray(at, end + 1));
+      const match = tags.findIndex((prefix, i) => (i < 3 ? tag : tag.toLowerCase()).startsWith(prefix));
+      if (match === 0) return false;
+      if (match < 0) break;
+      at = end + 1;
+    }
+    return true;
+  };
+}
 
 export function line(hero: Hero, file: DataView, context: FieldContext, key: number) {
   let offset: number | undefined,
@@ -115,7 +143,8 @@ export function page(
           : branch === "no"
             ? "no"
             : null;
-  let seeking = !!find;
+  let seeking = !!find,
+    negativeOnly = false;
   let quest: number | undefined;
   while (file.getUint8(at)) {
     if (file.getUint8(at++) !== 60) continue;
@@ -130,6 +159,9 @@ export function page(
     at++;
     const tag = controls[required(key)];
     if (seeking) {
+      // At the pot only a refusal has inline text. Accepting returns
+      // directly to the field trigger that opens the menu.
+      if (find === "yes" && tag === "no") negativeOnly = true;
       if (tag === find) {
         seeking = false;
         start = at;
@@ -154,6 +186,7 @@ export function page(
       return { start, end, next: at, prompt: tag, ticks, ...(quest === undefined ? {} : { quest }) };
     }
   }
+  if (seeking && negativeOnly) return { start: at, end: at, next: at, prompt: "close", ticks: 0 };
   if (seeking) throw Error(`Missing dialogue branch ${branch}`);
   return { start, end: at, next: at, prompt: "close", ticks: 0 };
 }

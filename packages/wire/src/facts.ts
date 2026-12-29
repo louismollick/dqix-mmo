@@ -13,6 +13,74 @@ import {
 } from "./menu.ts";
 import type { ActionReply } from "./messages.ts";
 
+type WindowSelection = {
+  touched?: number;
+  language: number;
+  arrow?: { row: number; phase: number };
+  input?: { revision: string; cursor: number };
+};
+export type Volume = WindowSelection & { music: number; effects: number };
+export type SkillQuestion = {
+  language: number;
+  text: string;
+  visible: number;
+  choices?: { visible: number; touched?: number; arrow?: { row: number; phase: number } };
+};
+export type SkillPanel = {
+  language: number;
+  member: number;
+  skill: number;
+  points: number;
+  icon?: number;
+};
+export type SkillPoints = WindowSelection & {
+  members: { name: string; hp: number; hpMax: number; points: number }[];
+  selected: number;
+  inactive?: true;
+};
+export type Allocation = WindowSelection & {
+  status?: { name: string; level: number; revocations: number; stats: number[] };
+  skills: { id: number; points: number; added: number; maxed: boolean }[];
+  selected: number;
+  remaining: number;
+  inactive?: true;
+};
+export type MapDetail = {
+  language: number;
+  name: string;
+  level: string;
+  treasure: { name: string; rate: string }[];
+  turns?: string;
+  discovered: string;
+  cleared: string;
+  wireless?: true;
+};
+export type MapList = WindowSelection & {
+  maps: { name: string; level: string }[];
+  sort: number;
+  actions?: "opening" | "active";
+  page: number;
+  pages: number;
+  inactive?: true;
+};
+export type RecordsMenu = WindowSelection & {
+  records: number[];
+  highlight: number;
+  inactive?: true;
+  above: boolean;
+  below: boolean;
+};
+export type FieldWindow = Volume | SkillPoints | Allocation | MapList | RecordsMenu;
+
+export type StorySummary = {
+  language: number;
+  chapter: number;
+  count: number;
+  hero: string;
+  leader: string;
+  female: boolean;
+};
+
 // A number retains a row by member or item ID in the previous revision.
 // Sending the order also covers a sort, the last copy sold, and empty lists.
 export type Rows<T> = (number | T)[];
@@ -338,6 +406,182 @@ function validPage(page: Page) {
     ["next", "close", "choice", "script", "timer"].includes(page.end)
   );
 }
+export function validFieldWindow(v: FieldWindow) {
+  const within = (n: number, min: number, max: number) => int(n) && n >= min && n <= max;
+  if (!v || typeof v !== "object" || !within(v.language, 1, 5)) return false;
+  if ("inactive" in v && v.inactive !== true) return false;
+  let last = 2;
+  if ("members" in v) {
+    if (
+      !Array.isArray(v.members) ||
+      !within(v.members.length, 1, 4) ||
+      !v.members.every(
+        (m) =>
+          m &&
+          typeof m.name === "string" &&
+          m.name.length <= 12 &&
+          within(m.hp, 0, 65535) &&
+          within(m.hpMax, 0, 65535) &&
+          within(m.points, 0, 65535),
+      )
+    )
+      return false;
+    last = v.members.length - 1;
+    if (!within(v.selected, 0, last)) return false;
+  } else if ("records" in v) {
+    if (
+      !Array.isArray(v.records) ||
+      !within(v.records.length, 1, 6) ||
+      !v.records.every((id) => within(id, 0, 7)) ||
+      !within(v.highlight, 0, v.records.length - 1) ||
+      typeof v.above !== "boolean" ||
+      typeof v.below !== "boolean" ||
+      v.input !== undefined
+    )
+      return false;
+    last = v.records.length - 1;
+  } else if ("maps" in v) {
+    if (
+      !Array.isArray(v.maps) ||
+      !within(v.maps.length, 1, 8) ||
+      !within(v.sort, 0, 2) ||
+      (v.actions !== undefined && v.actions !== "opening" && v.actions !== "active") ||
+      !within(v.pages, 1, 13) ||
+      !within(v.page, 0, v.pages - 1) ||
+      !v.maps.every(
+        (m) =>
+          m &&
+          typeof m.name === "string" &&
+          m.name.length <= 64 &&
+          typeof m.level === "string" &&
+          m.level.length <= 8,
+      )
+    )
+      return false;
+    last = v.actions === "active" ? 1 : 7;
+  } else if ("skills" in v) {
+    last = 5;
+    const { status } = v;
+    if (
+      status !== undefined &&
+      (!status ||
+        typeof status.name !== "string" ||
+        status.name.length > 12 ||
+        !within(status.level, 0, 99) ||
+        !within(status.revocations, 0, 10) ||
+        !Array.isArray(status.stats) ||
+        status.stats.length !== 7 ||
+        !status.stats.every((n) => within(n, 0, 65535)))
+    )
+      return false;
+    if (
+      !Array.isArray(v.skills) ||
+      v.skills.length !== last ||
+      !within(v.selected, 0, last) ||
+      !within(v.remaining, 0, 65535) ||
+      !v.skills.every(
+        (s) =>
+          s &&
+          within(s.id, 0, 255) &&
+          within(s.points, 0, 65535) &&
+          within(s.added, 0, 65535) &&
+          typeof s.maxed === "boolean",
+      )
+    )
+      return false;
+  } else if (!within(v.music, 1, 5) || !within(v.effects, 1, 5)) return false;
+  return (
+    (v.touched === undefined || within(v.touched, 0, last)) &&
+    (v.arrow === undefined || (!!v.arrow && within(v.arrow.phase, 0, 7) && within(v.arrow.row, 0, last))) &&
+    (v.input === undefined ||
+      (!!v.input &&
+        !!v.arrow &&
+        within(v.input.cursor, 0, last) &&
+        typeof v.input.revision === "string" &&
+        v.input.revision.length <= 128))
+  );
+}
+
+export function validSkillQuestion(q: SkillQuestion) {
+  const within = (v: number, n: number) => int(v) && v >= 0 && v <= n;
+  if (
+    !q ||
+    !within(q.language, 5) ||
+    !q.language ||
+    typeof q.text !== "string" ||
+    q.text.length > 5120 ||
+    !within(q.visible, 320)
+  )
+    return false;
+  const c = q.choices;
+  return (
+    c === undefined ||
+    (!!c &&
+      within(c.visible, 128) &&
+      (c.touched === undefined || within(c.touched, 1)) &&
+      (c.arrow === undefined || (!!c.arrow && within(c.arrow.row, 1) && within(c.arrow.phase, 7))))
+  );
+}
+
+export function validMapDetail(v: MapDetail) {
+  const text = (value: string, limit: number) => typeof value === "string" && value.length < limit;
+  return (
+    !!v &&
+    int(v.language) &&
+    v.language >= 1 &&
+    v.language <= 5 &&
+    text(v.name, 64) &&
+    text(v.level, 8) &&
+    text(v.discovered, 48) &&
+    text(v.cleared, 48) &&
+    (v.wireless === undefined || v.wireless === true) &&
+    (v.turns === undefined || text(v.turns, 8)) &&
+    Array.isArray(v.treasure) &&
+    v.treasure.length === 3 &&
+    v.treasure.every((t) => t && text(t.name, 72) && text(t.rate, 8))
+  );
+}
+
+export function validSkillPanel(v: SkillPanel) {
+  return (
+    !!v &&
+    int(v.language) &&
+    v.language >= 1 &&
+    v.language <= 5 &&
+    int(v.member) &&
+    v.member >= 0 &&
+    v.member <= 3 &&
+    int(v.skill) &&
+    v.skill > 0 &&
+    v.skill <= 63 &&
+    int(v.points) &&
+    v.points >= 0 &&
+    v.points <= 255 &&
+    (v.icon === undefined || (int(v.icon) && v.icon >= 0 && v.icon < 64))
+  );
+}
+
+export function validStory(s: StorySummary) {
+  return (
+    !!s &&
+    Object.keys(s).length === 6 &&
+    int(s.language) &&
+    s.language >= 1 &&
+    s.language <= 5 &&
+    int(s.chapter) &&
+    s.chapter >= -32768 &&
+    s.chapter <= 32767 &&
+    int(s.count) &&
+    s.count >= 0 &&
+    s.count <= 7 &&
+    typeof s.hero === "string" &&
+    s.hero.length <= 12 &&
+    typeof s.leader === "string" &&
+    s.leader.length <= 12 &&
+    bool(s.female)
+  );
+}
+
 export function validDialogue(d: Dialogue) {
   const p = d?.prompt;
   return (

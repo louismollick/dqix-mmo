@@ -15,7 +15,7 @@ import {
 } from "../../src/battle/battle.ts";
 import { credit } from "../../src/battle/quests.ts";
 import { restore, snapshot } from "../../src/battle/record.ts";
-import { experience, loot, settle } from "../../src/battle/rewards.ts";
+import { eligibleForDrops, experience, loot, settle } from "../../src/battle/rewards.ts";
 import { rules } from "../../src/battle/tables.ts";
 import { type Encounter, required } from "../../src/battle/types.ts";
 import { Hero } from "../../src/hero.ts";
@@ -42,18 +42,61 @@ else {
     p.code,
     JSON.parse(read(new URL("../../build/rules.json", import.meta.url), "utf8")),
   );
-  function begin(name: string, changes: Partial<Encounter> = {}, seats?: number) {
+  function begin(
+    name: string,
+    changes: Partial<Encounter> = {},
+    seats?: number,
+    prepare?: (heroes: Hero[]) => void,
+  ) {
     const { input }: { input: { heroes: string[]; encounter: Encounter } } = JSON.parse(
       read(`${dir}/${name}.json`, "utf8"),
     );
     const heroes = input.heroes.slice(0, seats).map((s) => Hero.read(Buffer.from(s, "hex")));
+    prepare?.(heroes);
     return { b: start(lib, heroes, { ...input.encounter, ...changes }, p.attach), heroes };
   }
+  test("settlement refuses changes in any seat before paying the party", () => {
+    for (const name of ["guard", "guest"]) {
+      const { b, heroes } = begin(name);
+      const cards = heroes.map((h) => h.seal());
+      for (const outcome of ["escaped", "defeat", "victory"] as const) {
+        b.result = { outcome, turns: 1, script: null, lead: b.encounter.lead };
+        const restored: Battle = JSON.parse(JSON.stringify(b));
+        expect(
+          settle(
+            lib,
+            restored,
+            cards.map((h) => Hero.read(h)),
+            noQuests,
+          ).participants.length,
+        ).toBe(heroes.length);
+        for (const seat of heroes.keys()) {
+          for (const change of [
+            (h: Hero) => h.gold++,
+            (h: Hero) => h.party(0).setStat("hp", h.party(0).stat("hp") + 1),
+            (h: Hero) => h.flags.set(3, !h.flags.has(3)),
+          ]) {
+            const current = cards.map((h) => Hero.read(h));
+            change(required(current[seat]));
+            const before = current.map((h) => h.seal());
+            expect(() => settle(lib, restored, current, noQuests)).toThrow("Hero changed during battle");
+            expect(current.every((h, i) => !Buffer.compare(required(before[i]), h.seal()))).toBeTrue();
+          }
+        }
+        if (heroes.length > 1)
+          expect(() => settle(lib, restored, [...heroes].reverse(), noQuests)).toThrow(
+            "Hero changed during battle",
+          );
+      }
+    }
+  });
   test("the ending battle sets the return point only on victory", () => {
-    const { b, heroes } = begin("fin2", { script: 25 });
+    const { b, heroes } = begin("fin2", { script: 25 }, undefined, (hs) => {
+      const h = required(hs[0]);
+      h.flags.set(3, false);
+      h.returnMap = 1;
+    });
     const h = required(heroes[0]);
-    h.flags.set(3, false);
-    h.returnMap = 1;
     for (const outcome of ["escaped", "defeat", "victory"] as const) {
       b.result = { script: 25, lead: b.encounter.lead, outcome, turns: 1 };
       const { hero } = required(settle(lib, b, heroes, noQuests).participants[0]);
@@ -62,6 +105,75 @@ else {
     }
     expect(h.flags.has(3)).toBe(false);
     expect(h.returnMap).toBe(1);
+  });
+  test("Visit actors and rewards follow each Hero and the host's companions across formation changes", () => {
+    for (const companion of [1, 2]) {
+      const { b: source, heroes } = begin("guest");
+      const host = required(heroes[0]),
+        guest = required(heroes[1]);
+      for (const [seat, h] of [host, guest].entries()) {
+        const other = required(heroes[seat + 2]);
+        h.replaceRoster(
+          [],
+          [
+            { id: companion, member: other.party(0), held: other.held(0) },
+            { id: 0, member: h.party(0), held: h.held(0) },
+          ],
+        );
+        h.party(0).setStat("hp", 12 + seat);
+        h.party(1).setStat("hp", 16 + seat);
+      }
+      const waiting = guest.party(0).record.slice();
+      const seats = [host, guest];
+      const visitor = companion === 1 ? 2 : 1;
+      expect(lib.party([host]).members.map((m) => [m.id, m.hp])).toEqual([
+        [companion, 12],
+        [0, 16],
+      ]);
+      const fight = start(lib, seats, source.encounter, p.attach);
+      expect(fight.party.members.map((m) => [m.id, m.hp])).toEqual([
+        [0, 16],
+        [companion, 12],
+        [visitor, 17],
+      ]);
+      expect(fight.party.local).toEqual([0, companion]);
+      expect(() => choose(fight, 1, { kind: "defend", member: companion })).toThrow("Unexpected command");
+      let round = choose(fight, 0, { kind: "defend", member: companion });
+      round = choose(round, 0, { kind: "defend", member: 0 });
+      round = choose(round, 1, { kind: "defend", member: visitor });
+      round = drain(resolve(lib, JSON.parse(JSON.stringify(round)), p.attach));
+      expect(round.party.wallets).toEqual(seats.map((h) => h.gold));
+      // Distinct damage and survival counts make a swap visible in both records.
+      round.result = { outcome: "victory", turns: 3, script: null, lead: round.encounter.lead };
+      round.round.turns = 3;
+      round.alive = [1, 2, 0];
+      expect(eligibleForDrops(round, 0)).toBeTrue();
+      expect(eligibleForDrops(round, 1)).toBeFalse();
+      round.alive = [1, 2, 3];
+      round.round.experience = 12;
+      round.round.experienceMultiplier = 1;
+      round.party.wallets = [400, 500];
+      round.round.gold = 0;
+      for (const [i, hp] of [9, 8, 7].entries()) required(round.round.actors[i]).hp = hp;
+      const shares = experience(lib, round);
+      expect(shares.every((x) => x > 0)).toBeTrue();
+      const { participants } = settle(lib, round, seats, noQuests);
+      const a = required(participants[0]),
+        b = required(participants[1]);
+      expect(a.hero.gold).toBe(400);
+      expect(b.hero.gold).toBe(500);
+      expect(a.hero.party(1).stat("hp")).toBe(9);
+      expect(a.hero.party(0).stat("hp")).toBe(8);
+      expect(b.hero.party(1).stat("hp")).toBe(7);
+      expect(b.hero.party(0).record).toEqual(waiting);
+      expect(a.events.filter((e) => e.kind === "experience")).toEqual([
+        { kind: "experience", member: 0, xp: required(shares[0]) },
+        { kind: "experience", member: companion, xp: required(shares[1]) },
+      ]);
+      expect(b.events.filter((e) => e.kind === "experience")).toEqual([
+        { kind: "experience", member: 0, xp: required(shares[2]) },
+      ]);
+    }
   });
   test("party order, actor identity and member data match each command seat", () => {
     for (const name of ["fin2", "guest", "ivor", "guard"]) {
@@ -472,15 +584,17 @@ else {
     expect(records.readUIntLE(0x8c, 3)).toBe(expected.records[1][0]);
   });
   test("each guest records only their metal XP share, capped at each counter width", () => {
-    const { b, heroes } = begin("guest");
+    const { b, heroes } = begin("guest", {}, undefined, (heroes) => {
+      const last = required(heroes[3]).records;
+      last.fill(255, 60 + 0x48, 60 + 0x4c);
+      last.fill(255, 60 + 0x8c, 60 + 0x8f);
+    });
     b.round.metalExperience = 4096;
     b.round.experience = 5000;
     b.alive = [1, 2, 3, 4];
     b.round.turns = 4;
     b.result = { outcome: "victory", turns: 4, lead: b.encounter.lead, script: null };
-    const last = required(heroes[3]).records;
-    last.fill(255, 60 + 0x48, 60 + 0x4c);
-    last.fill(255, 60 + 0x8c, 60 + 0x8f);
+
     const shares = experience(lib, b, b.round.metalExperience);
     const { participants } = settle(lib, b, heroes, noQuests);
     for (const [i, { hero }] of participants.entries()) {
@@ -514,8 +628,14 @@ else {
       expect(source.party(0).remainingSkillPoints).toBe(points);
     }
   });
+  function activeQuest(heroes: Hero[]) {
+    const source = required(heroes[0]);
+    source.questState.fill(0);
+    source.questState[0] = 1;
+    new DataView(source.questState.buffer, source.questState.byteOffset).setUint32(4, 0x10001, true);
+  }
   test("victory grants level thresholds and skill points atomically with quest credit", () => {
-    const { b, heroes } = begin("ivor"),
+    const { b, heroes } = begin("ivor", {}, undefined, activeQuest),
       source = required(heroes[0]),
       m = source.party(0),
       job = m.vocation;
@@ -526,9 +646,7 @@ else {
     b.alive = b.party.members.map((_, i) => Number(i === 0));
     b.round.experience = next.xp - required(m.xp[job]);
     b.result = { outcome: "victory", script: null, lead: b.encounter.lead, turns: 1 };
-    source.questState.fill(0);
-    source.questState[0] = 1;
-    new DataView(source.questState.buffer, source.questState.byteOffset).setUint32(4, 0x10001, true);
+
     const before = source.seal();
     expect(() =>
       settle(lib, b, heroes, () => {
@@ -554,12 +672,10 @@ else {
     expect(source.seal()).toEqual(before);
   });
   test("quest rolls and important items settle on the copied Hero", () => {
-    const { b, heroes } = begin("ivor"),
+    const { b, heroes } = begin("ivor", {}, undefined, activeQuest),
       source = required(heroes[0]);
     b.result = { outcome: "victory", script: null, lead: b.encounter.lead, turns: 1 };
-    source.questState.fill(0);
-    source.questState[0] = 1;
-    new DataView(source.questState.buffer, source.questState.byteOffset).setUint32(4, 0x10001, true);
+
     const item = required(
       [...lib.hero.items.values()].find((i) => i.category === 9 && !source.importantBag.ids.includes(i.id)),
     );
@@ -576,16 +692,20 @@ else {
     expect(result.publicRolls).toEqual([result.publicSeed]);
     expect(events.find((e) => e.kind === "questRoll")?.seed).toBe(result.publicSeed);
   });
-  test("only the host runs accepted battle quests, in slot order", () => {
-    const { b, heroes } = begin("guest", {}, 2);
+  test("host quests run in slot order before battle accolades for both Heroes", () => {
+    const { b, heroes } = begin("guest", {}, 2, (heroes) => {
+      for (const hero of heroes) {
+        hero.records.fill(0, 0, 60);
+        const protagonist = hero.party(0);
+        protagonist.levels[protagonist.vocation] = 99;
+        hero.questState.fill(0);
+        hero.questState[0] = 2;
+        const slots = new DataView(hero.questState.buffer, hero.questState.byteOffset);
+        slots.setUint32(4, 0x10002, true);
+        slots.setUint32(20, 0x10001, true);
+      }
+    });
     b.result = { outcome: "victory", script: null, lead: b.encounter.lead, turns: 1 };
-    for (const hero of heroes) {
-      hero.questState.fill(0);
-      hero.questState[0] = 2;
-      const slots = new DataView(hero.questState.buffer, hero.questState.byteOffset);
-      slots.setUint32(4, 0x10002, true);
-      slots.setUint32(20, 0x10001, true);
-    }
     const seen: number[] = [];
     const result = settle(lib, b, heroes, (id, call) => {
       seen.push(id);
@@ -600,6 +720,9 @@ else {
       { kind: "questReady", quest: 2 },
       { kind: "questReady", quest: 1 },
     ]);
+    const lastQuest = host.events.findLastIndex((event) => event.kind === "questReady");
+    expect(host.events.findIndex((event) => event.kind === "accolade")).toBeGreaterThan(lastQuest);
+    expect(guest.events.some((event) => event.kind === "accolade")).toBeTrue();
     expect(guest.hero.questState).toEqual(required(heroes[1]).questState);
     expect(guest.events.some((e) => e.kind.startsWith("quest"))).toBeFalse();
   });

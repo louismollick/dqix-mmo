@@ -220,7 +220,7 @@ export class Panel {
         }
       }
   }
-  private layout(text: string, paint?: (glyph: number, x: number) => void) {
+  layout(text: string, paint?: (glyph: number, x: number) => void, kern = !paint || !!this.face) {
     let x = 0,
       previous = 255;
     for (const code of text.match(/<[^>]+>|./g) ?? []) {
@@ -234,7 +234,7 @@ export class Panel {
       if (!glyph || id === undefined) continue;
       // The small font measures with kerning, but its tile painter advances
       // by the glyph width alone. The message font kerns both passes.
-      if (!paint || this.face) x += this.#kern.get(previous + 256 * id) ?? 0;
+      if (kern) x += this.#kern.get(previous + 256 * id) ?? 0;
       if (glyph.ink) paint?.(id, x + glyph.left);
       x += glyph.width + 1;
       previous = id;
