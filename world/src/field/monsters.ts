@@ -105,6 +105,9 @@ function change(m: Monster, state: number) {
   m.state = state;
   m.time = 0;
 }
+export function engage(m: Monster) {
+  if (m.state !== 9) change(m, 8);
+}
 export function search(m: Monster, s: Species, hero: Target) {
   if (
     (m.state !== 1 && m.state !== 2) ||
@@ -208,8 +211,12 @@ function chooseNode(
   const fresh = !m.entered;
   const free = (id: number) => !others.some((other) => other !== m && other.node === id);
   if (s.move === 2 && m.state === 1) m.entered = true;
-  if (s.move !== 2 && [4, 5, 6].includes(m.previous)) m.node = path.nodes[nearest(path, m.point)]?.id ?? 0;
-  else if (!m.entered) {
+  if (s.move !== 2 && [4, 5, 6].includes(m.previous)) {
+    // 02028638 initializes the result to zero, even when the first
+    // node is closest and its authored id is nonzero.
+    const index = nearest(path, m.point);
+    m.node = index ? (path.nodes[index]?.id ?? 0) : 0;
+  } else if (!m.entered) {
     if (!free(m.node)) return;
     m.entered = true;
   } else {

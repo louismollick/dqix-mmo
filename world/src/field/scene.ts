@@ -1,20 +1,20 @@
 import { view } from "@dqix/rom/rom";
 import { namedArchive, unfold } from "@dqix/rom/unfold";
-import { step } from "@dqix/rom/walk";
+import { land, step } from "@dqix/rom/walk";
 import { period } from "../clock.ts";
 import type { Hero } from "../hero.ts";
 import { required, triggers } from "../records.ts";
 import { facing } from "../stage.ts";
 import { type Action, act, type Calendar, type Scene, type StoryData } from "../story.ts";
 import { triggerArea } from "./areas.ts";
-import { snap } from "./collision.ts";
+import { snap, snapNpc } from "./collision.ts";
 import { isOpen, openDoor, recordDoor } from "./doors.ts";
 import { flightReply, station, touchDown } from "./flight.ts";
 import { personYaw } from "./idle.ts";
 import { keyLevel } from "./loot.ts";
 import { reduce } from "./map.ts";
 import { disembark } from "./ship.ts";
-import { type Area, arrive, ground, type Places, phases, searchPlace, type Trip } from "./trip.ts";
+import { type Area, arrive, blockers, ground, type Places, phases, searchPlace, type Trip } from "./trip.ts";
 
 // Include the departing zone for leave triggers. A single script can describe
 // multiple rooms, so read each prefix at most once per transition.
@@ -107,6 +107,7 @@ function applyScene(
   trip.place.time = hero.dayTimer;
   if (result.scene.type === "battle") trip.steps.protectedMap = null;
   for (const e of result.effects) {
+    if (e.type === "wings") trip.wings = e.mode;
     if (e.type === "stop") hero.setTrainStop(e.destination, hero.flying);
     if (e.type === "destinations" && trip.scene.type === "field") {
       trip.scene = result.scene = { type: "service", name: "starflight", args: [e.mode, ...e.stops] };
@@ -115,6 +116,10 @@ function applyScene(
       const group = e.type === "visible" ? (e.group ?? 0) : 0;
       trip.visibility[group] ??= {};
       trip.visibility[group][e.id] = e.on;
+    }
+    if (e.type === "reloadField" && trip.people.length) {
+      const geom = ground(hero, data, room, trip);
+      for (const { actor } of trip.people) actor.point.y = snapNpc(geom, actor.point, actor.flags);
     }
     if (e.type === "triggerArea") trip.areas.push(triggerArea(e));
     if (e.type === "lockFeature") trip.disabled[e.id] = e.locked;
@@ -339,6 +344,16 @@ export function sceneStep(
         events.push(e);
       }
     }
+    // A fourth push opens the hinge before collision. A transfer
+    // consumes the stride, while a local door lets it through.
+    if (pending.push && events.some((e) => e.kind === "openDoor")) {
+      const { from, stride } = pending.push;
+      trip.leader =
+        trip.pending?.kind === "travel"
+          ? { ...from, yaw: stride.yaw, speed: 0, moving: false }
+          : land(from, stride, ground(hero, data, room, trip), blockers(hero, trip), true);
+      if (hero.quick) hero.setPosition({ ...trip.leader, facing: trip.leader.yaw });
+    }
     return { scene: trip.scene, effects, trace, events };
   }
   if (
@@ -349,13 +364,17 @@ export function sceneStep(
     const c = pending.kind === "container" ? trip.loot[pending.index] : undefined;
     if (c?.kind === "chest" || c?.kind === "blue") {
       if (pending.kind !== "container") throw Error("Missing chest index");
+      // Interrupting an active animation blend skips the new one.
+      // Otherwise the lid waits another seven updates for the turn.
+      const blend = leader.moving ? !trip.blend : !!trip.blend;
       leader.speed = 0;
       leader.moving = false;
+      if (pending.facing !== undefined) leader.target = pending.facing;
       trip.pending = {
         kind: "opening",
         index: pending.index,
         ticks: 0,
-        delay: 1 + (c.lock && c.lock <= keyLevel(hero) ? 15 : 0),
+        delay: 1 + (blend ? 7 : 0) + (c.lock && c.lock <= keyLevel(hero) ? 15 : 0),
         lockedMs: 0,
       };
       return { scene, effects: [], trace: [], events: [trip.pending] };
@@ -425,7 +444,7 @@ export function landScene(hero: Hero, data: Places, room: Area, trip: Trip) {
     { ...pos, yaw: pos.facing, target: pos.facing, speed: 0, moving: false },
     0,
     ground(hero, data, room, trip),
-    [],
+    blockers(hero, trip),
   );
   hero.setPosition({ ...trip.leader, facing: trip.leader.yaw });
 }

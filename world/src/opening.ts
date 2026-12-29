@@ -1,6 +1,5 @@
 import { readProgram } from "@dqix/rom/program";
 import { type Rom, view } from "@dqix/rom/rom";
-import { unfold } from "@dqix/rom/unfold";
 import { addPlayTime } from "./clock.ts";
 import { createHero, readCreator } from "./creation.ts";
 import { initSpots, tickSpots } from "./field/gather.ts";
@@ -10,7 +9,7 @@ import { area, arrive, readPlaces } from "./field/trip.ts";
 import { Hero, type Member, slotSize } from "./hero.ts";
 import { recordObtained } from "./items.ts";
 import { type FieldRandom, next } from "./random.ts";
-import { records, required } from "./records.ts";
+import { required } from "./records.ts";
 import { readStarters, startingParty } from "./starting.ts";
 import { readHeroRules } from "./stats.ts";
 
@@ -19,16 +18,8 @@ export function readOpening(rom: Rom, language = 1, modules = readProgram(rom)) 
   const bytes = (address: number, length: number) =>
     main.bytes.subarray(address - main.base, address - main.base + length);
   const places = readPlaces(rom, modules);
-  const ids = required(unfold(rom.file("data/scenario/questidtbl.bin"))[0]?.()[0]);
-  const extras: number[] = [];
-  for (const { args } of records(view(ids))) {
-    const [id, number] = args;
-    if (id !== undefined && id < 204 && number !== undefined && number >= 121 && number <= 184)
-      extras.push(id);
-  }
   return {
     places,
-    extras,
     creator: readCreator(rom, modules),
     starters: readStarters(rom, language, modules),
     rules: readHeroRules(rom, places.items),
@@ -159,8 +150,7 @@ export function startGame(
   for (let i = 0; i < 5; i++) hero.storyRecords.set([1, 1, 1], 28 * i);
   hero.story = { chapter: 1, step: 1, subStep: 1, progress: 1 };
   hero.dayTimer = data.places.cycle.day;
-  if (data.extras.length) hero.flags.set(0x797);
-  for (const id of data.extras) hero.setQuest(id, { stage: 0, cancelled: false, unlocked: true });
+  data.places.unlockExtras(hero);
   hero.spotSet = 8;
   initSpots(hero, data.places.spots(draw(random) % 8));
   // RunGameLoop also rolls a seed for the first field load.
