@@ -562,6 +562,7 @@ class Game {
       }
       latest = update;
       memory.now++;
+      this.#renderer.field.prepare(update, memory);
       for (const { address, data, paint } of update.memory) memory.write(address, data, paint);
       this.#dialogue.show(update.scene.dialogue, update.frame, now);
       this.#menu.buttons.nativeText(

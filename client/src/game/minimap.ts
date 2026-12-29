@@ -112,6 +112,7 @@ export class Minimap {
   #label?: ReturnType<typeof mapLabel>;
   #plate: MapImage["plate"] = null;
   #terrain: MapImage["terrain"] | undefined;
+  #image?: MapImage;
   #x = 0;
   #y = 0;
   constructor(private rom: Rom) {
@@ -135,21 +136,30 @@ export class Minimap {
     const surface = this.#surface;
     if (!surface) return;
     const at = marker(surface, leader, place);
-    if (!this.#terrain || at.x !== this.#x || at.y !== this.#y) {
-      this.#terrain = disc(surface, at);
-      this.#x = at.x;
-      this.#y = at.y;
-    }
-    const others: MapImage["others"] = [];
-    for (const actor of actors) {
-      if (actor.body.kind !== "guest" || actor.opacity === 0) continue;
-      const guest = marker(surface, actor, place);
-      const x = guest.x - at.x,
-        y = guest.y - at.y;
-      if (Math.hypot(x, y) < DIAMETER / 2) others.push({ x, y });
-    }
-    const image: MapImage = { terrain: this.#terrain, plate: this.#plate, others };
-    return { image, marker: at, scale: surface.pin ? 0 : surface.scale };
+    const markers = actors.flatMap((actor) =>
+      actor.body.kind === "guest" && actor.opacity !== 0 ? [marker(surface, actor, place)] : [],
+    );
+    const imageAt = (dx = 0, dy = 0): MapImage => {
+      const x = at.x + dx,
+        y = at.y + dy;
+      if (!this.#terrain || x !== this.#x || y !== this.#y) {
+        this.#terrain = disc(surface, { x, y });
+        this.#x = x;
+        this.#y = y;
+      }
+      const others = markers
+        .map((m) => ({ x: m.x - x, y: m.y - y }))
+        .filter((m) => Math.hypot(m.x, m.y) < DIAMETER / 2);
+      if (
+        this.#image?.terrain === this.#terrain &&
+        this.#image.others.length === others.length &&
+        this.#image.others.every((m, i) => m.x === others[i]?.x && m.y === others[i]?.y)
+      )
+        return this.#image;
+      this.#image = { terrain: this.#terrain, plate: this.#plate, others };
+      return this.#image;
+    };
+    return { image: imageAt(), imageAt, marker: at, scale: surface.pin ? 0 : surface.scale, name };
   }
   private floor(floor: NonNullable<Field["place"]["floor"]>): Surface | undefined {
     const stem = `z0${floor.environment}`;

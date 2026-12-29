@@ -252,6 +252,7 @@ export class FieldView {
     previous?: Field,
   ): DisplayGhost & {
     roots: Map<string, number>;
+    visitors: Map<number, number>;
     ghosts: (DisplayGhost & { id: string })[];
     hero: [number, number];
     name: string;
@@ -344,6 +345,7 @@ export class FieldView {
     const main = { words: [] as number[], models: new Map<number, ModelDraw>() };
     let { words, models } = main;
     const roots = new Map<string, number>();
+    const visitors = new Map<number, number>();
     const ghosts: (DisplayGhost & { id: string })[] = [];
     const icon = (i: number) => {
       const file = this.#icons[i]?.()[0];
@@ -872,6 +874,7 @@ export class FieldView {
       words.push(0x113, 0);
       const body = words.length;
       draw(fade(parts.torso, a.opacity), 1, 0, motion, time, false, blend);
+      if (a.body.kind === "guest") visitors.set(Number(a.id.slice("party/".length)), id);
       const attach = (name: string) => {
         const slot = slots.get(name);
         if (slot === undefined) return false;
@@ -1058,6 +1061,7 @@ export class FieldView {
       models,
       textures,
       roots,
+      visitors,
       ghosts,
       hero,
       walk,
