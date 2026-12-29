@@ -31,7 +31,7 @@ import {
 import { Reader, Writer } from "./bytes.ts";
 import { MODEL_CONFIG, validateDrawing } from "./commands.ts";
 import type { FieldWindow, Hold } from "./facts.ts";
-import { validDialogue, validFieldWindow, validSkillPanel, validStory } from "./facts.ts";
+import { validDialogue, validFieldWindow, validSkillPanel, validSkillQuestion, validStory } from "./facts.ts";
 import type { Ghost } from "./ghost.ts";
 import { type Drawing, ModelResources } from "./model/drawing.ts";
 import type { MovieCue, MovieStart } from "./movies.ts";
@@ -642,6 +642,8 @@ export class Decoder {
         throw Error("Invalid caption");
       if (extras.scene.skillPanel !== undefined && !validSkillPanel(extras.scene.skillPanel))
         throw Error("Invalid skill panel");
+      if (extras.scene.skillQuestion !== undefined && !validSkillQuestion(extras.scene.skillQuestion))
+        throw Error("Invalid skill question");
       const ready = extras.scene.readyStory;
       if (
         ready !== undefined &&
@@ -682,7 +684,8 @@ export class Decoder {
           : !this.#scene.fieldMenu) ||
         (this.#scene.list && this.#fieldWindow.input) ||
         this.#scene.story ||
-        (!("records" in this.#fieldWindow) && (this.#scene.dialogue || this.#scene.caption)))
+        (!("records" in this.#fieldWindow || "skills" in this.#fieldWindow) &&
+          (this.#scene.dialogue || this.#scene.caption)))
     )
       throw Error("Unexpected field window");
     if (extras.movie !== undefined) this.#movie = extras.movie;

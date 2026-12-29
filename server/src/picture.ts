@@ -9,7 +9,7 @@ import type { PartyVitals } from "@dqix/wire/vitals";
 import type { Console } from "./console.ts";
 import { readFieldWindow, readMaps, readRecords, readSkillPanel } from "./field-window.ts";
 import { FieldModels } from "./ghost.ts";
-import { fieldSpeech, flatSpeech } from "./speech-surface.ts";
+import { fieldSpeech, flatSpeech, skillQuestion } from "./speech-surface.ts";
 import { heroSlot, readVitals } from "./vitals.ts";
 
 /** Where the game keeps the numbers of the overlays loaded now: a byte for each place, above 0x3f for none. */
@@ -152,6 +152,7 @@ function sceneOf(
   movie: MovieStart | null,
   dialogue?: Dialogue,
   caption?: Dialogue,
+  question?: Scene["skillQuestion"],
 ): Scene {
   const { memory, view, game } = console;
   const window = openMessage(view);
@@ -160,7 +161,7 @@ function sceneOf(
   // A fresh connection inside dialogue has never seen the party panel.
   const hidden = vitals ? null : readVitals(console, true);
   const english = view.getUint32(game.gInput.value + 28, true) === 1;
-  const glyphs = !dialogue && !caption && english && dialogueGlyphs(view, window);
+  const glyphs = !question && !dialogue && !caption && english && dialogueGlyphs(view, window);
   const mapHero = heroSlot(view);
   const map = view.getUint32(ZONE + 8, true);
   const menu = game.field_root() !== 0;
@@ -237,7 +238,6 @@ export function shownBy(
   const movie = movieOf(game, frame);
   const raw = new Uint32Array(memory.buffer, at + 4, view.getUint32(at, true));
   const display = dialogue ?? caption;
-  const fieldPage = display?.layer === "world" ? fieldSpeech(raw, display) : undefined;
   const story =
     !!conversation &&
     memory[OVERLAYS] === 4 &&
@@ -248,11 +248,20 @@ export function shownBy(
     if (!conversation) return;
     const overlay = memory[OVERLAYS];
     if (overlay === 3 && memory[OVERLAYS + 1] === 8) return readRecords(game, windows);
+    if (
+      overlay === 2 &&
+      (!display || (display.layer === "world" && view.getUint16(0x0400000c, true) === 0x1e00))
+    )
+      return readFieldWindow(game, windows);
     if (display) return;
-    if (overlay === 2) return readFieldWindow(game, windows);
     if (overlay === 4 && memory[OVERLAYS + 1] === 11) return readMaps(game, windows);
   }
   const fieldWindow = windowFacts();
+  const question =
+    fieldWindow && "skills" in fieldWindow && fieldWindow.inactive
+      ? skillQuestion(game, raw, windows, fieldWindow.language, display)
+      : undefined;
+  const fieldPage = !question && display?.layer === "world" ? fieldSpeech(raw, display) : undefined;
   const panel = conversation && memory[OVERLAYS] === 2 && readSkillPanel(game, windows);
   const flat = conversation
     ? flatSpeech(
@@ -272,7 +281,9 @@ export function shownBy(
     movie,
     dialogue && flat.dialogue,
     !notice || visible ? notice : { ...notice, page: { ...notice.page, text: "" } },
+    question?.facts,
   );
+  if (question) scene.skillQuestion = question.facts;
   if (panel) scene.skillPanel = panel;
   const list = conversation?.list;
   if (list) {
@@ -294,11 +305,12 @@ export function shownBy(
     covers: flat.covers,
     ...(fieldWindow && { fieldWindow }),
     guests: game.guests,
-    bindings: game.textures.bindings(!!conversation && (!!fieldPage || !nativeLetters(raw))),
+    bindings: game.textures.bindings(!!conversation && (!!fieldPage || !!question || !nativeLetters(raw))),
     origins: game.origins.ranges,
     memory,
-    drawing: fieldPage?.drawing ?? raw,
-    drawingNumber: view.getUint32(game.game.gDrawnCount.value, true) + (fieldPage ? 0x100000000 : 0),
+    drawing: question?.drawing ?? fieldPage?.drawing ?? raw,
+    drawingNumber:
+      view.getUint32(game.game.gDrawnCount.value, true) + (fieldPage || question ? 0x100000000 : 0),
     scene,
     movie,
   };

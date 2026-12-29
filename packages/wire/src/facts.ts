@@ -20,6 +20,12 @@ type WindowSelection = {
   input?: { revision: string; cursor: number };
 };
 export type Volume = WindowSelection & { music: number; effects: number };
+export type SkillQuestion = {
+  language: number;
+  text: string;
+  visible: number;
+  choices?: { visible: number; touched?: number; arrow?: { row: number; phase: number } };
+};
 export type SkillPanel = {
   language: number;
   member: number;
@@ -526,6 +532,27 @@ export function validFieldWindow(v: FieldWindow) {
         within(v.input.cursor, 0, last) &&
         typeof v.input.revision === "string" &&
         v.input.revision.length <= 128))
+  );
+}
+
+export function validSkillQuestion(q: SkillQuestion) {
+  const within = (v: number, n: number) => int(v) && v >= 0 && v <= n;
+  if (
+    !q ||
+    !within(q.language, 5) ||
+    !q.language ||
+    typeof q.text !== "string" ||
+    q.text.length > 5120 ||
+    !within(q.visible, 320)
+  )
+    return false;
+  const c = q.choices;
+  return (
+    c === undefined ||
+    (!!c &&
+      within(c.visible, 128) &&
+      (c.touched === undefined || within(c.touched, 1)) &&
+      (c.arrow === undefined || (!!c.arrow && within(c.arrow.row, 1) && within(c.arrow.phase, 7))))
   );
 }
 

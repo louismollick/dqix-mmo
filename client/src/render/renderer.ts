@@ -177,6 +177,7 @@ export class Renderer {
   }
   private canvasFor(turning: boolean) {
     const menu = this.settings && this.windowArt()?.show(this.settings, this.listCursor?.to);
+    if (menu && this.art?.choiceArrow) return { ...menu, sprites: [...menu.sprites, this.art.choiceArrow] };
     if (menu && this.settings && !("records" in this.settings)) return menu;
     const speech = this.art?.flat(this.dialogue, turning, this.story);
     if (menu && speech) return { ...speech, sprites: [...speech.sprites, ...menu.sprites] };
@@ -326,7 +327,7 @@ export class Renderer {
     this.ink?.language(scene);
     this.dialogue = scene.dialogue ?? scene.caption;
     if (scene.caption && !this.speech) this.speech = this.art?.caption(scene.caption);
-    textures = this.art?.field(this.dialogue, textures) ?? textures;
+    textures = this.art?.field(this.dialogue, textures, scene.skillQuestion) ?? textures;
     if (textures !== this.memory.textures) {
       this.memory.textures = textures;
       this.world.textures.bind(textures);
