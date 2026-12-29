@@ -64,7 +64,7 @@ E2E_BROWSER=webkit bun run e2e
 
 Each scenario runs a separate loopback server and temporary database. The cases cover creation, solo combat, recovery, chat, a two-player Visit and phone controls. Set `DQIX_QUESTS` to include the touch check for finishing and closing the last page of a conversation. Both engines check that a damaged packet reconnects only the affected player. Recovery kills the server with a menu open, then tests the downloaded save in a second account. Set `E2E_SHOTS` to a private directory outside the checkout for local inspection. WebKit and phone-sized windows are useful compatibility checks. Test on hardware before drawing conclusions about phone performance.
 
-The server sends changes to draws, model placements and animation times in one stream, with a full picture on reconnect. The browser reads models and clips from the local ROM, evaluates the joints and materials, and draws cached meshes on the GPU.
+The field stream starts with the place, party, visible actors and movement state. After that the server sends changes. The browser builds the field, other Heroes, prompts and minimap from those facts and the local ROM. Native screens such as battles use drawing changes on the same connection. Reconnecting starts with a complete picture.
 
 Each solo game or Visit commits before sending pictures or rewards. A failed write stops only that game or group. SQLite uses WAL with `synchronous=NORMAL`. After a process crash the server replays inputs through the last committed frame. A power cut can lose recent commits while leaving the database consistent.
 
@@ -151,7 +151,7 @@ The interpreter formats an empty save chip before movie playback. It retains the
 
 ### Story baseline
 
-Keep `$DQIX_STORY_SAVES/../ground-2/story.json` private. It records the reference commit, SHA-256 hashes of the debug build and test fixtures, and the expected results for every Quick Save and the lounge. The lounge uses `1.sav` and `2.sav` from `DQIX_PARTY_SAVES`.
+Keep `$DQIX_STORY_SAVES/../ground-3/story.json` private. It records the reference commit, SHA-256 hashes of the debug build and test fixtures, and the expected results for every Quick Save and the lounge. The lounge uses `1.sav` and `2.sav` from `DQIX_PARTY_SAVES`.
 
 Run `bun run story:check` with the deploy fixtures. To split the run, pass a part such as `0/4` through `3/4`. To replay against the checked build, keep the pinned debug build in place and run `DQIX_BUILD="$PWD/game/build/checked" bun run story:check`.
 

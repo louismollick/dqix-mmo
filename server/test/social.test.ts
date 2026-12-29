@@ -5,7 +5,9 @@ import { join } from "node:path";
 import { ArtReader } from "@dqix/wire/art";
 import type { SocialAction, SocialEvent } from "@dqix/wire/social";
 import { Decoder } from "@dqix/wire/stream";
+import { FieldPlayback } from "../../client/src/game/field-playback.ts";
 import { Geometry } from "../../client/src/render/geometry.ts";
+import { Memory } from "../../client/src/render/memory.ts";
 import { Accounts, openDatabase } from "../src/accounts.ts";
 import { loadProgram, type Program } from "../src/console.ts";
 import { Game } from "../src/game.ts";
@@ -52,11 +54,14 @@ function clients(p: Program, accounts: Accounts, origin: string) {
       };
     });
     const views: { frame: number; models: number; ids: string[]; meshes: number }[] = [];
+    const playback = new FieldPlayback(p.rom);
+    const memory = new Memory();
     const decoder = new Decoder(new ArtReader(p.rom));
     socket.onmessage = ({ data }) => {
       if (typeof data === "string") events.push(JSON.parse(data));
       else {
         const picture = decoder.decode(new Uint8Array(data));
+        playback.prepare(picture, memory);
         views.push({
           frame: picture.frame,
           models: picture.ghosts.length,

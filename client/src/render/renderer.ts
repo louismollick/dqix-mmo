@@ -20,6 +20,7 @@ import type { DisplayGhost, Update } from "@dqix/wire/stream";
 import type { BattleWindows } from "../game/battle-menu.ts";
 import type { Speech } from "../game/dialogue.ts";
 import { visitorHeads } from "../game/field.ts";
+import { FieldPlayback } from "../game/field-playback.ts";
 import { readerLines } from "../game/reader-text";
 import type { Dictionary } from "../language";
 import { ColourSelection } from "./colour.ts";
@@ -107,7 +108,10 @@ export class Renderer {
   private readonly art: SpeechArt | undefined;
   private story: Scene["story"];
   private readyStory: Scene["readyStory"];
-  private opening: { page: FlatPicture; number: number; since?: number } | undefined;
+  private party: Scene["vitals"];
+  private opening:
+    | { page: FlatPicture; map: FlatPicture | undefined; number: number; since?: number }
+    | undefined;
   private storyField: { plan: Plan; map: MapImage | null; closed: boolean } | undefined;
   get keepingStoryField() {
     return !!this.storyField;
@@ -116,14 +120,7 @@ export class Renderer {
     return !!this.opening;
   }
   openStory(number: number) {
-    if (
-      !this.readyStory ||
-      this.opening ||
-      this.storyField ||
-      !this.options.fonts ||
-      !this.shown.second.isMap
-    )
-      return;
+    if (!this.readyStory || this.opening || this.storyField || !this.options.fonts || !this.showHud) return;
     const canvas = this.art?.flat(undefined, false, this.readyStory);
     if (!canvas) return;
     // Keep the last field in the same texture the two-page layout uses
@@ -142,7 +139,9 @@ export class Renderer {
         };
       }
     }
-    this.opening = { page: previewStory(canvas, this.options.fonts, !!this.ink?.book), number };
+    const font = this.options.fonts[0];
+    const map = font && this.party ? this.field.map?.preview(font, this.party) : undefined;
+    this.opening = { page: previewStory(canvas, this.options.fonts, !!this.ink?.book), map, number };
     this.screen = "pages";
     this.showHud = false;
     this.draw();
@@ -198,6 +197,7 @@ export class Renderer {
   private mapHero = 0;
   private mapOffset: { x: number; y: number } | undefined;
   private readonly fieldMap = new FieldMap();
+  readonly field: FieldPlayback;
 
   // Input, labels and window bounds always use native canvas coordinates.
   private viewport?: { width: number; height: number; density: number };
@@ -250,6 +250,10 @@ export class Renderer {
   minimap() {
     if (this.storyField?.closed) return this.storyField.map;
     if (this.memory.mainOnTop || !this.shown.main.hasWorld) return null;
+    if (this.field.map)
+      return this.mapOffset
+        ? this.field.map.imageAt(this.mapOffset.x, this.mapOffset.y)
+        : this.field.map.image;
     return this.fieldMap.read(this.second, this.memory, this.mapHero, this.ink, this.mapOffset);
   }
 
@@ -306,6 +310,7 @@ export class Renderer {
     const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false });
     if (!gl) throw new Error("This browser has no WebGL2");
     this.gl = gl;
+    this.field = new FieldPlayback(options.rom);
     const fonts = options.fonts && new Fonts(options.fonts);
     const ink = fonts && new Ink(fonts, options.labels);
     const drawer = ink && new LetterDrawer(gl, ink);
@@ -324,7 +329,7 @@ export class Renderer {
 
   /** The game's next picture, once `memory` is up to date. */
   show(
-    { drawing, models, scene, fieldWindow, input, frame, movie, ghosts, guests, textures }: Update,
+    { drawing, models, scene, fieldWindow, input, frame, movie, ghosts, guests, textures, field }: Update,
     keepWalk = false,
   ) {
     if (!keepWalk) {
@@ -357,6 +362,7 @@ export class Renderer {
     this.turning = !!this.speech?.turning;
     this.story = scene.story;
     this.readyStory = scene.readyStory;
+    this.party = scene.vitals;
     const levels = this.levels.show(
       fieldWindow && "music" in fieldWindow ? fieldWindow : undefined,
       input,
@@ -409,7 +415,10 @@ export class Renderer {
     this.showHud =
       !!this.storyField?.closed ||
       scene.screen === "battle" ||
-      (!movie && this.screen !== "pages" && scene.screen !== "cutscene" && this.shown.second.isMap);
+      (!movie &&
+        this.screen !== "pages" &&
+        scene.screen !== "cutscene" &&
+        (field ? field.hud : this.shown.second.isMap));
     this.plan = fieldPlan(
       this.layout,
       {
@@ -483,7 +492,7 @@ export class Renderer {
       plan = this.storyField.plan;
     } else if (this.opening && !preview) {
       preview = this.opening.page;
-      info = { ...this.shown.second, fade: 0 };
+      info = this.opening.map ?? { ...this.shown.second, fade: 0 };
     }
     if (preview) {
       plan = menuPlan(plan, preview, this.showing === this.geometry ? undefined : this.showing.polygons);

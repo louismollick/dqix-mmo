@@ -1,17 +1,11 @@
+import { playerMark } from "@dqix/wire/picture";
 import { normalizeEllipses } from "../language";
-import { type FlatChip, HEIGHT, WIDTH } from "./flat.ts";
+import { type FlatChip, WIDTH } from "./flat.ts";
 import type { Ink } from "./ink.ts";
+import { DIAMETER, type MapImage, PLATE_HEIGHT, terrainColour } from "./map-image.ts";
 import type { Memory } from "./memory.ts";
 
-export const DIAMETER = 120;
-export const PLATE_HEIGHT = 16;
-
-/** RGBA pixels for the page. The plate's width depends on the place and language. */
-export type MapImage = {
-  terrain: Uint32Array<ArrayBuffer>;
-  others: { x: number; y: number }[];
-  plate: Uint32Array<ArrayBuffer> | null;
-};
+export { DIAMETER, type MapImage, PLATE_HEIGHT } from "./map-image.ts";
 
 // Compare with what is on the disc, so several small steps can add up.
 export function sameDisc(a: MapImage, b: MapImage, size: number) {
@@ -30,23 +24,6 @@ export function sameDisc(a: MapImage, b: MapImage, size: number) {
     if (x * x + y * y < radius * radius) return false;
   }
   return true;
-}
-
-// The host uses sprite 88. Companions occupy 89–91, visiting Heroes 92–94.
-function playerMark(memory: Memory, id: number) {
-  const words = memory.spriteLists.halves;
-  // While flying the Express, landmarks occupy 88 and the Hero moves to 68.
-  const base = memory.second.half >> 1;
-  const host = words[base + 88 * 4 + 2] === 0x815e ? 68 : 88;
-  const at = base + (id === 0 ? host : 91 + id) * 4;
-  const y = words[at] ?? HEIGHT;
-  const attr = words[at + 1] ?? WIDTH;
-  // Fallen Heroes use a larger coffin sprite with the same map anchor.
-  const coffin = words[at + 2] === 0x6141;
-  const x = coffin ? attr - 0x4000 : attr;
-  if (y >= HEIGHT || x < 0 || x >= WIDTH) return null;
-  if (!coffin && words[at + 2] !== 0x4140 + id * 0x1000) return null;
-  return { x: x + 4, y: y + 4 };
 }
 
 /** The gold line inside the dark rim of the place name, in FlatPicture's six-bit channels. */
@@ -78,7 +55,7 @@ export class FieldMap {
     if (!picture.isMap || picture.fade === -16) return null;
     const control = memory.second.registers.words[0] ?? 0;
     if (!memory.isOn(memory.second) || !(control & 0x1000) || control & 0x80) return null;
-    const mark = playerMark(memory, hero);
+    const mark = playerMark(memory.spriteLists.halves, hero);
     if (!mark) return null;
     mark.x += offset?.x ?? 0;
     mark.y += offset?.y ?? 0;
@@ -87,7 +64,7 @@ export class FieldMap {
     let markers = `${mark.x},${mark.y}`;
     for (let id = 0; id < 4; id++) {
       if (id === hero) continue;
-      const dot = playerMark(memory, id);
+      const dot = playerMark(memory.spriteLists.halves, id);
       if (!dot) continue;
       const x = dot.x - mark.x,
         y = dot.y - mark.y;
@@ -113,8 +90,7 @@ export class FieldMap {
       for (let x = 0; x < DIAMETER; x++, i++) {
         const col = mark.x + x - DIAMETER / 2;
         const pixel = col >= 0 && col < WIDTH ? (mapLayer[row * WIDTH + col] ?? 0) : 0;
-        const rgb = ((pixel & 31) << 3) | ((pixel & 0x3e0) << 6) | ((pixel & 0x7c00) << 9);
-        const rgba = pixel ? (0xff000000 | rgb | ((rgb >>> 5) & 0x070707)) >>> 0 : 0;
+        const rgba = terrainColour(pixel);
         if (terrain[i] !== rgba) changed = true;
         terrain[i] = rgba;
       }

@@ -12,9 +12,11 @@ import {
 import { MODEL_CONFIG } from "@dqix/wire/commands";
 import { FRAME_MS } from "@dqix/wire/messages";
 import type { Update, Walk } from "@dqix/wire/stream";
-
 import type { HeldButtons } from "./dialogue.ts";
 import { delta, fieldPicture, position } from "./field.ts";
+import { fieldWalk } from "./field-view.ts";
+
+const noRoots = new Map<string, number>();
 
 type Direction = { buttons: number; angle: number | undefined };
 type Edge = Direction & { number: number; at: number; tick: number };
@@ -148,7 +150,15 @@ export class FieldWalk {
     this.#settleBy = 0;
     this.#menuStop = undefined;
   }
-  received({ frame, input, walk }: Update, now: number) {
+  received({ frame, input, walk, field }: Update, now: number) {
+    // Movement receipts arrive before the display queue prepares local models.
+    if (field && !field.locked && this.#anchor) {
+      walk = fieldWalk(field.facts, noRoots, 0);
+      if (walk) {
+        walk.pose[7] = Number(field.step);
+        walk.pose[8] = field.accepted;
+      }
+    }
     const a = this.#anchor;
     if (!walk || !a || walk.paused) return;
     const edge = this.#pending.at(-1);

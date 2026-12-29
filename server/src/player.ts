@@ -1,16 +1,18 @@
 import type { BattleRequest } from "@dqix/wire/battle";
+import type { Field } from "@dqix/wire/facts";
 import type { MenuRequest } from "@dqix/wire/menu";
 import type { ActionReply, ClientMessage, MenuAnswer } from "@dqix/wire/messages";
-import type { Guest, Input } from "./console.ts";
+import { playerMark, type Scene } from "@dqix/wire/picture";
+import type { FieldFrame } from "@dqix/wire/stream";
+import type { Console, Guest, Input } from "./console.ts";
 import type { Conversation } from "./dialogue.ts";
+import { delayedFieldDraw, fieldGhosts, readField } from "./field-view.ts";
 import type { Game } from "./game.ts";
-import type { FieldModels } from "./ghost.ts";
 import type { Controls } from "./input.ts";
 import { closeMenu } from "./menu.ts";
 import type { MenuChannel } from "./menu-channel.ts";
 import { shownBy } from "./picture.ts";
 import type { Visit } from "./visit.ts";
-import { addWalking } from "./walk.ts";
 
 export type Player = {
   controls: Controls;
@@ -18,6 +20,7 @@ export type Player = {
   menus?: MenuChannel;
   closeMenuOnResume?: boolean;
   visit?: Visit;
+  field?: { console: Console; frame: number; facts: Field };
 };
 
 export function isMenuAnswer(m: ClientMessage) {
@@ -58,21 +61,95 @@ export function commitPlayer(game: Game, data: Player, guests?: Iterable<Guest>)
   return { input, firsts: game.advance(input, guests) };
 }
 
+// Read movement once per field update. Its first receipt advances prediction.
+// The following display frame presents the same snapshot with the new scene.
+export function fieldFrame(
+  game: Pick<Game, "console" | "frame" | "skippable">,
+  data: Pick<Player, "field" | "visit">,
+  scene: Scene,
+  others: Iterable<Game>,
+  accepted: number,
+  holdingB = false,
+): FieldFrame | undefined {
+  const c = game.console,
+    frame = game.frame;
+  const stance =
+    holdingB && c.memory.subarray(0x01ffd364, 0x01ffd36a).includes(17) && !c.game.party_field_ready();
+  const previous = data.field?.console === c && data.field.frame === frame - 1 ? data.field.facts : undefined;
+  let facts = previous;
+  if (!facts || c.fieldStep || delayedFieldDraw(c) || facts.place.id !== scene.place) {
+    facts = readField(
+      c,
+      (previous?.tick ?? -1) + 1,
+      accepted,
+      data.visit && new Set(data.visit.seats.keys()),
+      stance,
+    );
+    if (!facts) {
+      // A blackout or travel film can still use the field display mode
+      // while the map is unloaded. A playable field must have a local view.
+      if (c.game.party_field_ready()) throw Error("Missing playable field");
+      return;
+    }
+  }
+  // Privacy and room changes take effect on the commit, even between
+  // movement steps. Keep the last poses only while the same peers qualify.
+  const ids: string[] = [];
+  if (previous) for (const actor of previous.actors) if (actor.body.kind === "ghost") ids.push(actor.id);
+  const visible = fieldGhosts(c, facts, others, ids);
+  if (facts !== previous) facts.actors.push(...visible);
+  else if (ids.length !== visible.length || visible.some((a, i) => ids[i] !== a.id))
+    facts = { ...facts, actors: [...facts.actors.filter((a) => a.body.kind !== "ghost"), ...visible] };
+  data.field = { console: c, frame, facts };
+  const light = c.view.getUint16(0x0400006c, true),
+    amount = Math.min(16, light & 31);
+  const control = c.view.getUint16(0x04001000, true);
+  const upper = c.view.getUint16(0x0400106c, true);
+  const hidden = upper >> 14 === 2 && (upper & 31) >= 16;
+  const hud = (control & 0x108) === 0x100 && (c.view.getUint8(0x04001008) & 3) === 1;
+  const mark =
+    hud &&
+    !hidden &&
+    (control & 0x1080) === 0x1000 &&
+    playerMark(new Uint16Array(c.memory.buffer, c.memory.byteOffset + 0x07000000, 1024), scene.mapHero ?? 0);
+  if (!previous && mark && facts.place.chart) facts.place.chart.initial = mark;
+  return {
+    facts,
+    accepted,
+    step: c.fieldStep,
+    language: c.view.getUint32(c.game.gInput.value + 28, true),
+    fade: light >> 14 === 1 ? amount : light >> 14 === 2 ? -amount : 0,
+    // The party stays up while a doorway fades the map to black.
+    hud,
+    map: !!mark,
+    locked: !!(scene.dialogue || game.skippable || (!stance && !c.game.party_field_ready())),
+  };
+}
+
 export function publishPlayer(
   game: Game,
   data: Player,
   send: (reply: ActionReply) => void,
-  models?: FieldModels,
+  others?: Iterable<Game>,
 ) {
   // A new tab has no field picture to hold behind the hidden X menu.
   if (data.closeMenuOnResume && game.console.fieldMenu) return;
   delete data.closeMenuOnResume;
   data.menus?.publish(data.visit?.room);
   const speech = data.conversation.show(game.console, game.frame);
-  const caption = models && !speech ? data.conversation.caption(game.console, game.frame) : undefined;
+  const caption = others && !speech ? data.conversation.caption(game.console, game.frame) : undefined;
   const shown =
-    models &&
-    shownBy(game.console, game.frame, models, {
+    others &&
+    shownBy(game.console, game.frame, {
+      field: (scene) =>
+        fieldFrame(
+          game,
+          data,
+          scene,
+          others,
+          data.controls.number ? game.frame - data.controls.age : 0,
+          data.controls.stance,
+        ),
       dialogue: speech,
       list: data.conversation.list,
       caption,
@@ -84,8 +161,7 @@ export function publishPlayer(
   if (shown) {
     const stage = !data.visit && game.skippable;
     if (stage) shown.scene.skip = stage;
-    const { controls } = data;
-    addWalking(game.console, shown, controls.number ? game.frame - controls.age : 0, controls.stance);
+    if (!shown.field) delete data.field;
   }
   return { speech: shown ? shown.scene.dialogue : speech, shown };
 }

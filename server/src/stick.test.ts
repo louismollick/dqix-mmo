@@ -3,9 +3,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { signed, step, stickYaw, terrain } from "@dqix/rom/walk";
 import { stickButtons } from "@dqix/wire/messages";
+import { walking } from "../test/native-walk.ts";
 import { Console, loadProgram } from "./console.ts";
 import { shownBy } from "./picture.ts";
-import { walking } from "./walk.ts";
 
 const { DQIX_ROM = "", DQIX_PARTY_SAVES = "" } = process.env;
 test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(

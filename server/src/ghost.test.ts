@@ -10,8 +10,9 @@ import { Decoder, Encoder } from "@dqix/wire/stream";
 import { TextureReader, textureBytes } from "@dqix/wire/textures";
 import { Geometry } from "../../client/src/render/geometry.ts";
 import { JOINT_WORDS } from "../../client/src/render/mesh.ts";
+import { FieldModels, nearest, referenceGuests } from "../test/native-ghost.ts";
 import { BUTTONS, Console, loadProgram } from "./console.ts";
-import { FieldModels, fieldHero, GHOST_LIMIT, nearest } from "./ghost.ts";
+import { fieldHero, GHOST_LIMIT } from "./ghost.ts";
 import { shownBy } from "./picture.ts";
 import { SLOT } from "./save.ts";
 import { texturePaletteSlots, textureSlots } from "./textures.ts";
@@ -121,18 +122,18 @@ withSaves("a Ghost keeps the moving Hero's gear and projects every vertex into t
   function draw() {
     const sent = new FieldModels().visible(viewer, [player(openElsewhere, "elsewhere"), player(other)]);
     expect(sent.map((g) => g.hero)).toEqual(["other"]);
-    const packet = encoder.encode(view, [], 0, sent);
+    const packet = encoder.encode(referenceGuests(view, sent), [], 0);
     // Includes the full pose on arrival, but no bulk mesh or texture dump.
     expect(packet.length).toBeLessThan(6000);
     const update = decoder.decode(packet);
     expect(update.memory).toEqual([]);
     // Physical addresses and source spans are private to the encoder.
     expect(sent[0]?.textures.length).toBeGreaterThan(0);
-    expect(update.ghosts[0]?.models.size).toBeGreaterThan(0);
-    expect(update.ghosts[0]?.textures.map(({ bytes, glyphs, ...name }) => name)).toEqual([
+    expect(update.guests[0]?.models.size).toBeGreaterThan(0);
+    expect(update.guests[0]?.textures.map(({ bytes, glyphs, ...name }) => name)).toEqual([
       ...(sent[0]?.textures ?? []),
     ]);
-    const [ghost] = update.ghosts;
+    const [ghost] = update.guests;
     if (!ghost) throw new Error("Missing field Hero");
     const result = projected(ghost);
     const { polygons } = result;
@@ -166,8 +167,8 @@ withSaves("a Ghost keeps the moving Hero's gear and projects every vertex into t
   const crowd = Array.from({ length: 100 }, (_, i) => ({ ...visitor, hero: String(i) }));
   const limited = nearest(target.words, crowd);
   const scene = { ...view.scene, ghosts: limited.map((model) => model.hero) };
-  const full = decoder.decode(encoder.encode({ ...view, scene }, [], 0, limited));
-  expect(full.ghosts).toHaveLength(GHOST_LIMIT);
+  const full = decoder.decode(encoder.encode(referenceGuests({ ...view, scene }, limited), [], 0));
+  expect(full.guests).toHaveLength(GHOST_LIMIT);
   expect(full.scene.ghosts).toEqual(scene.ghosts);
 
   const idle = draw();
@@ -311,7 +312,7 @@ withSaves("field Heroes use the same commands across movement, camera turns, men
     viewer.frame({ buttons: i < 20 ? BUTTONS.r : i === 93 ? BUTTONS.x : i === 125 ? BUTTONS.b : 0 });
     const fields = new FieldModels();
     if (i % 7 === 6 && i !== 20) continue;
-    const shown = shownBy(viewer, i + 1, fields);
+    const shown = shownBy(viewer, i + 1);
     const active = i === 36 ? [] : [...peers];
     const models = fields.visible(viewer, active);
     if (i === 133) {
@@ -319,30 +320,32 @@ withSaves("field Heroes use the same commands across movement, camera turns, men
       expect(restored.drawing).toEqual(shown.drawing);
       expect(restored.scene.hero).toBeDefined();
     }
-    const actual = live.decoder.decode(live.encoder.encode(shown, [], 0, models));
+    const actual = live.decoder.decode(live.encoder.encode(referenceGuests(shown, models), [], 0));
     // Send just the 3D commands and actors to a fresh decoder, independent
     // of both the live delta history and the current menu's video uploads.
     const fresh = connection();
     const entire = fresh.encoder.encode(
-      {
-        frame: shown.frame,
-        drawingNumber: shown.drawingNumber,
-        memory,
-        drawing: shown.drawing,
-        scene: shown.scene,
-        movie: null,
-      },
+      referenceGuests(
+        {
+          frame: shown.frame,
+          drawingNumber: shown.drawingNumber,
+          memory,
+          drawing: shown.drawing,
+          scene: shown.scene,
+          movie: null,
+        },
+        models,
+      ),
       [],
       0,
-      models,
     );
     const expected = fresh.decoder.decode(entire);
-    expect(Bun.deepEquals(actual.ghosts, expected.ghosts), `tick ${i}`).toBe(true);
+    expect(Bun.deepEquals(actual.guests, expected.guests), `tick ${i}`).toBe(true);
     expect(actual.drawing).toEqual(expected.drawing);
     expect(actual.models).toEqual(expected.models);
-    expect(actual.ghosts).toHaveLength(models.length);
-    received += actual.ghosts.length;
-    const [regular, changed] = actual.ghosts;
+    expect(actual.guests).toHaveLength(models.length);
+    received += actual.guests.length;
+    const [regular, changed] = actual.guests;
     if (i === 0) expect(regular?.models).not.toEqual(changed?.models);
     if (i === 20) {
       const [second] = fields.visible(peers[1].console, active);

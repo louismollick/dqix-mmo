@@ -1,12 +1,14 @@
 import { filmStart } from "@dqix/rom/film";
 import { latin1 } from "@dqix/rom/rom";
-import { GLYPH, MESSAGE } from "@dqix/wire/commands";
+import { FADE, GLYPH, MESSAGE, QUAD, TRIANGLE, WINDOW } from "@dqix/wire/commands";
 import type { Dialogue, StorySummary } from "@dqix/wire/facts";
+import { MODEL } from "@dqix/wire/model";
 import type { MovieStart } from "@dqix/wire/movies";
 import type { NativeList, Scene } from "@dqix/wire/picture";
-import type { Cover, Shown } from "@dqix/wire/stream";
+import type { Cover, FieldFrame, Shown } from "@dqix/wire/stream";
 import type { PartyVitals } from "@dqix/wire/vitals";
 import type { Console } from "./console.ts";
+import { nativeFieldModels } from "./field-view.ts";
 import {
   readFieldWindow,
   readMapDetail,
@@ -15,7 +17,7 @@ import {
   readRecords,
   readSkillPanel,
 } from "./field-window.ts";
-import { FieldModels } from "./ghost.ts";
+import { fieldHero } from "./ghost.ts";
 import { fieldSpeech, flatSpeech, skillQuestion } from "./speech-surface.ts";
 import { heroSlot, readVitals } from "./vitals.ts";
 
@@ -23,6 +25,7 @@ import { heroSlot, readVitals } from "./vitals.ts";
 const OVERLAYS = 0x01ffd364;
 /** The game's Zone3D: the place's number, and at 8 a pointer to its map, whose name starts at 5. */
 const ZONE = 0x020fb3f0;
+const empty = new Uint32Array();
 
 // isOpen remains set through the final draw, after the typing state resets.
 function openMessage(view: DataView) {
@@ -224,14 +227,62 @@ function nativeLetters(raw: Uint32Array) {
   return false;
 }
 
+// Keep the main chip’s native layers when a panel still needs them.
+// A world dialogue can share the screen with a tiled service window, a
+// cursor or a banner. Only ignore planes and objects already replaced.
+function nativeOverlay({ view }: Console, covers: Cover[], { facts }: FieldFrame) {
+  const control = view.getUint32(0x04000000, true);
+
+  if (control & 0x1000) {
+    for (let at = 0x07000000; at < 0x07000400; at += 8) {
+      const flags = view.getUint16(at, true);
+      // The game parks unused objects immediately below the display.
+      if (flags === 192 || (flags & 0x300) === 0x200) continue;
+      if (!covers.some((c) => c.objects && at >= c.at && at < c.at + c.size)) return true;
+    }
+  }
+  for (let i = 1; i < 4; i++) {
+    if (!(control & (0x100 << i))) continue;
+    const setup = view.getUint16(0x04000008 + i * 2, true);
+    if (facts.tricks && ((i === 1 && setup === 0x1d01) || (i === 2 && setup === 0x1e00))) continue;
+    const map = 0x06000000 + ((control >>> 27) & 7) * 0x10000 + ((setup >>> 8) & 31) * 0x800;
+    if (setup & 0xc000) return true;
+    if (covers.some((c) => map >= c.at && map + 0x800 <= c.at + c.size)) continue;
+    // Enabled text planes often have a cleared map. Tile zero must itself
+    // be transparent before it is safe to leave that plane out.
+    const tiles = 0x06000000 + ((control >>> 24) & 7) * 0x10000 + ((setup >>> 2) & 15) * 0x4000;
+    for (let at = tiles; at < tiles + (setup & 0x80 ? 64 : 32); at += 4)
+      if (view.getUint32(at, true)) return true;
+    // The lower eight rows can already contain the next menu while it is off screen.
+    const size = view.getUint16(0x04000012 + 4 * i, true) ? 0x800 : 24 * 64;
+    for (let at = map; at < map + size; at += 4) if (view.getUint32(at, true)) return true;
+  }
+  return false;
+}
+
+function nativeWorld(drawing: Uint32Array, { facts }: FieldFrame) {
+  let models = false;
+  for (let i = 0; i < drawing.length; ) {
+    const h = drawing[i] ?? 0;
+    if ((h & 255) === MODEL) models = true;
+    if (h === MESSAGE || h === QUAD || h === TRIANGLE) return true;
+    if (h === WINDOW && facts.notice?.kind !== "floor") return true;
+    if (h === GLYPH && !facts.notice) return true;
+    if (h === FADE && (!facts.walkingEffect || drawing[i + 1] !== 0)) return true;
+    i += 1 + (h >>> 8);
+  }
+  // The scene can still say field for the cleared frame of a transition.
+  return !models;
+}
+
 /** What the encoder compares with what a client has. `frame` counts the game's frames. */
 export function shownBy(
   game: Console,
   frame: number,
-  fields = new FieldModels(),
   // Only a published picture has a conversation. Raw reference captures
   // include all banks, even materials no active draw currently selects.
   conversation?: {
+    field?: (scene: Scene) => FieldFrame | undefined;
     dialogue: Dialogue | undefined;
     caption?: Dialogue | undefined;
     merchant?: boolean;
@@ -241,7 +292,7 @@ export function shownBy(
   const { dialogue, caption } = conversation ?? {};
   const { memory, view } = game;
   const at = view.getUint32(game.game.gDrawn.value, true);
-  const field = fields.get(game);
+  const vitals = readVitals(game);
   const movie = movieOf(game, frame);
   const raw = new Uint32Array(memory.buffer, at + 4, view.getUint32(at, true));
   const display = dialogue ?? caption;
@@ -295,7 +346,7 @@ export function shownBy(
   const notice = caption && flat.dialogue;
   const scene = sceneOf(
     game,
-    field.vitals,
+    vitals,
     movie,
     dialogue && flat.dialogue,
     !notice || visible ? notice : { ...notice, page: { ...notice.page, text: "" } },
@@ -316,7 +367,39 @@ export function shownBy(
     const ready = readyStory(game);
     if (ready) scene.readyStory = ready;
   }
-  const hero = field.hero;
+  const hold = game.fieldMenu && (!game.fieldMenu.returning || game.fieldMenu.route);
+  if (conversation?.field) {
+    const world =
+      !hold &&
+      !movie &&
+      !fieldWindow &&
+      !mapDetail &&
+      !panel &&
+      !scene.fieldMenu &&
+      (scene.screen === "field" || scene.screen === "dialogue") &&
+      (view.getUint32(0x04000000, true) & 0xc003018f) === 0x10108 &&
+      conversation.field(scene);
+    const overlay = world && nativeOverlay(game, flat.covers, world);
+    if (
+      hold ||
+      (world &&
+        !nativeWorld(fieldPage?.drawing ?? raw, world) &&
+        !nativeFieldModels(game, world.facts) &&
+        !(overlay && (world.facts.tricks || display?.layer === "background")))
+    ) {
+      return {
+        frame,
+        scene,
+        movie: null,
+        memory,
+        drawing: empty,
+        drawingNumber: 0,
+        ...(world ? { field: overlay ? { ...world, overlay: true } : world } : { hold: true }),
+        ...(overlay && { covers: flat.covers, origins: game.origins.ranges, video: game.video }),
+      };
+    }
+  }
+  const hero = !conversation && fieldHero(game, vitals);
   if (hero) scene.hero = [hero.begin, hero.end];
   return {
     frame,

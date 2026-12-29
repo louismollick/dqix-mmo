@@ -21,6 +21,7 @@ import type { VideoWrites } from "@dqix/wire/stream";
 import { border, letter, smallLetter, WINDOW_TILES } from "@dqix/wire/tiles";
 import { type BattleInput, forgetBattle } from "./battle.ts";
 import { readMap } from "./collection.ts";
+import { type FieldHistory, observeActivity, observeField, observePrompt } from "./field-view.ts";
 import { modelOf } from "./ghost.ts";
 import { advanceMenu, type MenuCommand, type MenuRefusal, type MenuSession } from "./menu.ts";
 import { Models } from "./models.ts";
@@ -55,7 +56,7 @@ export type Program = {
 
 // Bump for incompatible changes to the checkpoint or its meaning, including
 // the field menu, dialogue, guest drawings and the saved background picture.
-export const CHECKPOINT_FORMAT = 2;
+export const CHECKPOINT_FORMAT = 3;
 
 /** The compiled game (game/tools/build.ts). DQIX_BUILD picks another, such as the checked one. */
 const BUILD = process.env.DQIX_BUILD ?? join(import.meta.dir, "../../game/build");
@@ -343,6 +344,8 @@ export class Console {
     const windowTiles = Math.min(256, (program.rom.file(WINDOW_TILES).length - 16) / 32);
     const instance = new WebAssembly.Instance(program.code, {
       env: {
+        host_sprite_update: (sprite: number, tick: number) => observePrompt(this, sprite, tick),
+        host_activity: (actor: number, delta: number) => observeActivity(this, actor, delta),
         host_model: this.models.begin.bind(this.models),
         host_switch: (from: number, to: number, isNew: number) =>
           this.#leave({ slot: this.#slotOf(to), isNew: isNew !== 0 }, from),
@@ -550,6 +553,7 @@ export class Console {
       JSON.stringify({
         answer: this.answer,
         fieldMenu: this.fieldMenu,
+        fieldHistory: this.fieldHistory,
         sound: this.sound.state,
         movieClock: this.movieClock,
         origins: this.origins.ranges,
@@ -583,17 +587,16 @@ export class Console {
     for (const at of this.#pieces()) this.memory.fill(0, at, at + PIECE);
     const count = view.getUint32(8, true);
     const metadataAt = STATE_HEADER + count * (4 + PIECE);
-    const { sound, movieClock, origins, modelSources, guests, textures, answer, fieldMenu } = JSON.parse(
-      new TextDecoder().decode(state.subarray(metadataAt, metadataAt + view.getUint32(12, true))),
-    );
+    const { sound, movieClock, origins, modelSources, guests, textures, answer, fieldMenu, fieldHistory } =
+      JSON.parse(new TextDecoder().decode(state.subarray(metadataAt, metadataAt + view.getUint32(12, true))));
     this.answer = answer;
     this.fieldMenu = fieldMenu;
+    this.fieldHistory = fieldHistory;
     this.menuResult = undefined;
     this.sound.state = sound;
     this.movieClock = movieClock;
     this.origins.ranges = origins;
     this.textures.restore(textures);
-    this.models.margin.clear();
     this.models.sources = new Map(modelSources);
     this.guests = guests.map((guest: Ghost) => ({ ...guest, drawing: Uint32Array.from(guest.drawing) }));
     for (let i = 0; i < count; i++) {
@@ -771,6 +774,7 @@ export class Console {
   }
 
   // Field simulation and publishing the resulting drawing alternate.
+  fieldHistory: FieldHistory = { clocks: {} };
   fieldStep = false;
 
   /** Runs the game until it waits for the next frame. */
@@ -817,6 +821,7 @@ export class Console {
     if (input.dialogue && !this.view.getUint32(at + 32, true)) this.answer = input.dialogue.action;
     this.fieldStep = drawing === this.view.getUint32(this.game.gDrawnCount.value, true);
     this.models.prune();
+    observeField(this);
   }
 
   /** Starts or carries on the current slot's context, until it stops again. */

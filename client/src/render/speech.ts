@@ -10,7 +10,7 @@ import { type LocalCanvas, SpeechCanvas } from "./speech-flat.ts";
 import { storyCanvas } from "./story.ts";
 
 const pixel = 4096;
-function window(out: number[], y: number, width: number, height: number, x = 2) {
+export function speechWindow(out: number[], y: number, width: number, height: number, x = 2) {
   out.push(WINDOW, x * pixel, y * pixel, width * pixel, height * pixel, 0x7fff, 511);
   // Eight edge materials, each one tile and one 16-colour palette.
   for (let i = 0; i < 8; i++) out.push(0x177e0 - 32 * i, 0x3ad0 - 32 * i);
@@ -114,7 +114,7 @@ export class SpeechArt {
       if (question) this.skillQuestion(out, question);
       else if (active) {
         if (d.page.speaker) this.name(out, d.page.speaker);
-        if (!d.opening) window(out, 116, 252, 74);
+        if (!d.opening) speechWindow(out, 116, 252, 74);
       }
       this.frame = Uint32Array.from(out);
       if (active && d.more) marker(out);
@@ -134,7 +134,7 @@ export class SpeechArt {
   }
   private name(out: number[], speaker: string) {
     const { width, letters } = this.face.heading(speaker);
-    window(out, 97, width, 22);
+    speechWindow(out, 97, width, 22);
     const draw = this.printer(out);
     for (const { x, glyph } of letters) if (glyph >= 0) draw(glyph, x, 102);
   }
@@ -171,7 +171,7 @@ export class SpeechArt {
       const labels = [read(10), read(11)];
       const width = 24 + Math.max(...labels.map((label) => this.face.line(label, 0, 0).width));
       const x = 254 - width;
-      window(out, 146, width, 44, x);
+      speechWindow(out, 146, width, 44, x);
       const rows = labels.map((s, i) => line(s, x + 12, 154 + 16 * i));
       // The first pass can only draw letters already loaded for the question.
       const warming = choice.visible < rows.flat().length;
@@ -192,7 +192,7 @@ export class SpeechArt {
           list: Uint16Array.of(152 + 16 * choice.arrow.row, 0x4000 + x - 4, choice.arrow.phase * 4),
         };
     }
-    window(out, 116, 252, 74);
+    speechWindow(out, 116, 252, 74);
     for (const l of message.slice(0, q.visible))
       draw(l.glyph, l.x - (this.font.glyphs[l.glyph]?.left ?? 0), l.y, 0x7fff, 124);
   }

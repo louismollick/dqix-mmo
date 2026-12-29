@@ -82,7 +82,7 @@ test
         return (confirm: boolean) => {
           const list = readList(c, "test")?.list;
           const dialogue = confirm ? conversation.show(c, memory.now + 1) : undefined;
-          const shown = shownBy(c, ++memory.now, undefined, local ? { dialogue, list } : undefined);
+          const shown = shownBy(c, ++memory.now, local ? { dialogue, list } : undefined);
           delete shown.hold;
           const update = decoder.decode(encoder.encode(shown, [], 0));
           for (const m of update.memory) memory.write(m.address, m.data, m.paint);
@@ -229,7 +229,7 @@ test
       }
       if (before && "records" in before) {
         const dialogue = new Conversation("Test").show(c, 124);
-        const { scene, fieldWindow } = shownBy(c, 124, undefined, { dialogue });
+        const { scene, fieldWindow } = shownBy(c, 124, { dialogue });
         expect(scene.dialogue).toBeDefined();
         if (!fieldWindow || !("records" in fieldWindow)) throw Error("No records menu");
         const rows = recordRows(fieldWindow, scene);

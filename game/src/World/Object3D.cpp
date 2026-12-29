@@ -261,6 +261,7 @@ void Object3D::AdvanceAnimations_v0()
     prevFrameAnimationTime_ = timer;
     if (!unknown_40_bit_1_)
     {
+        if (shouldAdvanceTimer && deltaTime > 0) host_activity(this, deltaTime);
         if (!(animationFlags_ & OBJECT_ANIMATION_REVERSE))
         {
             fix32_t product = FIX32_MULTIPLY(record->frameRate, deltaTime);
@@ -349,6 +350,7 @@ void Object3D::AdvanceAnimations_v1()
         return;
     if (priorAnimationBlend_.blendTimeRemaining > 0)
     {
+        host_activity(this, 0);
         unsigned int blendDeltaTime = gameState->GetEffectiveDeltaTime();
         unsigned int newTimeRemaining;
         if (priorAnimationBlend_.blendTimeRemaining < blendDeltaTime)
@@ -379,6 +381,7 @@ void Object3D::AdvanceAnimations_v1()
         prevFrameAnimationTime_ = timer;
         if (!unknown_40_bit_1_)
         {
+            if (shouldAdvanceTimer && deltaTime > 0) host_activity(this, deltaTime);
             if (!(animationFlags_ & OBJECT_ANIMATION_REVERSE))
             {
                 fix32_t duration = GetAnimationFrameCountFix32(anim3D->GetBasicAnimationData()) - 0x1000;
@@ -1452,6 +1455,7 @@ bool Object3D::MaybeSetRegularAnimation(const char *animName, int flags)
             priorAnimationBlend_.Clear();
     }
 
+    host_activity(this, -1);
     flags_ &= ~(1 << OBJECT3D_FLAG_18);
     return true;
 }
@@ -1482,6 +1486,7 @@ bool Object3D::MaybeSetBCFGAnimation(int index, int flags)
     unknown_40_bit_1_ = true;
     activeAnimationRecord_ = record;
     activeAnimationPackage_ = loadedAnimationPackageList_;
+    host_activity(this, -1);
     flags_ &= ~(1 << OBJECT3D_FLAG_18);
 
     return true;

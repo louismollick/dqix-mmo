@@ -6,13 +6,66 @@ import { ArtReader } from "@dqix/wire/art";
 import { FRAME_MS } from "@dqix/wire/messages";
 import { Decoder, Encoder } from "@dqix/wire/stream";
 import { HeldButtons } from "../../client/src/game/dialogue.ts";
+import { FieldPlayback } from "../../client/src/game/field-playback.ts";
 import { FieldWalk } from "../../client/src/game/walk.ts";
+import { Memory } from "../../client/src/render/memory.ts";
+import { addWalking, walking } from "../test/native-walk.ts";
+import { boarding, chase, hold, startTravel } from "../test/travel.ts";
 import { BUTTONS, Console, loadProgram } from "./console.ts";
 import { Controls } from "./input.ts";
 import { shownBy } from "./picture.ts";
-import { addWalking, walking } from "./walk.ts";
+import { fieldFrame, type Player } from "./player.ts";
 
 const { DQIX_ROM = "", DQIX_PARTY_SAVES = "", DQIX_QUESTS = "" } = process.env;
+
+function liveField(c: Console) {
+  const { program } = c.models;
+  const encoder = new Encoder(program.art),
+    decoder = new Decoder(new ArtReader(program.rom));
+  const playback = new FieldPlayback(program.rom),
+    memory = new Memory();
+  const player: Pick<Player, "field" | "visit"> = {};
+  return (frame: number, input: number, accepted: number, stance = false) => {
+    const shown = shownBy(c, frame, {
+      dialogue: undefined,
+      field: (scene) =>
+        fieldFrame({ console: c, frame, skippable: undefined }, player, scene, [], accepted, stance),
+    });
+    const update = decoder.decode(encoder.encode(shown, [], input));
+    playback.prepare(update, memory);
+    return update;
+  };
+}
+
+test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
+  "a service panel or cursor keeps the native picture until its last visible tick",
+  () => {
+    const c = new Console(loadProgram(DQIX_ROM), {
+      save: readFileSync(join(DQIX_PARTY_SAVES, "t0.sav")),
+      bootTime: 1760000000,
+    });
+    for (let i = 0; i < 2000 && !c.game.party_ready(0); i++) c.frame({ buttons: i % 60 < 4 ? 1 : 0 });
+    for (let i = 0; i < 120; i++) c.frame({ buttons: 0 });
+    const show = () =>
+      shownBy(c, 1, {
+        dialogue: undefined,
+        field: (scene) => fieldFrame({ console: c, frame: 1, skippable: undefined }, {}, scene, [], 0),
+      });
+    expect(show().field?.overlay).toBeUndefined();
+    // An enabled but empty text plane is common while walking. A single
+    // occupied cell or an independent cursor needs the original surface.
+    c.view.setUint32(0x04000000, 0x11318, true);
+    c.view.setUint16(0x0400000a, 4, true);
+    c.view.setUint16(0x06000000, 1, true);
+    expect(show().drawing).toHaveLength(0);
+    expect(show().field?.overlay).toBe(true);
+    c.view.setUint16(0x06000000, 0, true);
+    c.view.setUint16(0x07000000, 32, true);
+    expect(show().field?.overlay).toBe(true);
+    c.view.setUint16(0x07000000, 192, true);
+    expect(show().field?.overlay).toBeUndefined();
+  },
+);
 
 test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
   "replay six movement updates from the picture on town and field routes",
@@ -40,8 +93,14 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       const map = shownBy(c, 1).scene.map;
       const geom = terrain(program.rom, map, initial.pieces);
       if (save === "f0") {
-        const encoder = new Encoder(program.art),
-          decoder = new Decoder(new ArtReader(program.rom));
+        const view = liveField(c);
+        // Losing the field camera must never switch a playable map to
+        // transmitting the native display.
+        const camera = 0x020f33d8 + 0x3b0;
+        const saved = c.view.getUint32(camera, true);
+        c.view.setUint32(camera, 0, true);
+        expect(() => view(1, 0, 0)).toThrow("Missing playable field");
+        c.view.setUint32(camera, saved, true);
         for (let i = 0; i < 24; i++) c.frame({ buttons: 32 });
         const startPose = picture();
         if (!startPose) throw Error("Missing stride");
@@ -56,8 +115,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
           c.frame(controls.advance());
           const shown = shownBy(c, 2 * i + 2);
           if (i < 4) expect(shown.scene.hero).toBeUndefined();
-          addWalking(c, shown, shown.frame - controls.age, controls.stance);
-          const update = decoder.decode(encoder.encode(shown, [], i < 4 ? 1 : 2));
+          const update = view(shown.frame, i < 4 ? 1 : 2, shown.frame - controls.age, controls.stance);
           expect(!!update.walk?.paused).toBe(i <= 4);
           expect(update.walk?.pose.slice(0, 7)).toEqual([
             pose.x,
@@ -130,17 +188,30 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
         decoder = new Decoder(new ArtReader(program.rom));
       const controls = new HeldButtons();
       const walk = new FieldWalk(program.rom, controls);
+      const playback = new FieldPlayback(program.rom),
+        memory = new Memory();
+      const p: Pick<Player, "field" | "visit"> = {};
       let moved = false,
         locked = false,
-        arrived = false;
+        arrived = false,
+        faded = false,
+        fadedMap = false;
       for (let f = 1; f <= 350; f++) {
         const talk = buttons === 64 && f > 90;
         c.frame({ buttons: f < 7 ? 0 : talk ? (f < 97 ? 65 : 0) : buttons });
-        const shown = shownBy(c, f);
-        const before = shown.drawing.slice();
-        addWalking(c, shown, f < 7 ? 0 : 7);
+        const before = shownBy(c, f).drawing.slice();
+        const shown = shownBy(c, f, {
+          dialogue: undefined,
+          field: (scene) =>
+            fieldFrame({ console: c, frame: f, skippable: undefined }, p, scene, [], f < 7 ? 0 : 7),
+        });
         const update = decoder.decode(encoder.encode(shown, [], f < 7 ? 0 : 1));
         walk.received(update, f * FRAME_MS);
+        playback.prepare(update, memory);
+        if (update.field?.fade) {
+          expect(memory.main.registers.halves[0x36]).toBe(c.view.getUint16(0x0400006c, true));
+          faded = true;
+        }
         walk.show(update, f * FRAME_MS);
         if (f === 1) {
           controls.submit(buttons);
@@ -148,9 +219,20 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
         }
         const preview = walk.draw(f * FRAME_MS);
         if (f === 3) {
-          expect(shown.drawing.length).toBeGreaterThan(before.length);
+          expect(shown.drawing.length).toBe(0);
+          expect(shown.bindings).toBeUndefined();
+          expect(update.field).toBeDefined();
+          expect(update.field?.hud).toBe(true);
+          expect(memory.mainOnTop).toBe(false);
+          expect(playback.map?.image).toBeDefined();
+          expect(update.models.size).toBeGreaterThan(0);
+          expect(update.memory.length).toBe(0);
           expect(shownBy(c, f).drawing).toEqual(before);
           expect(new FieldWalk(program.rom, new HeldButtons()).draw(f * FRAME_MS)).toBeUndefined();
+        }
+        if (update.field?.hud && !update.field.map) {
+          expect(playback.map).toBeUndefined();
+          fadedMap = true;
         }
         if (!update.walk) {
           expect(preview).toBeUndefined();
@@ -169,6 +251,10 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
           arrived = true;
           break;
         }
+      }
+      if (buttons === 128) {
+        expect(faded).toBe(true);
+        expect(fadedMap).toBe(true);
       }
       expect({ moved, locked, arrived }).toEqual({ moved: true, locked: true, arrived: true });
     }
@@ -214,10 +300,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     expect(still.walk?.companions).toEqual([]);
     for (let i = 0; i < 80; i++) c.frame({ buttons: 32 });
     const shown = shownBy(c, 81);
-    addWalking(c, shown, 2);
-    const update = new Decoder(new ArtReader(program.rom)).decode(
-      new Encoder(program.art).encode(shown, [], 1),
-    );
+    const update = liveField(c)(shown.frame, 1, 2);
     expect(update.walk?.companions).toHaveLength(3);
     const controls = new HeldButtons();
     const walk = new FieldWalk(program.rom, controls);
@@ -407,10 +490,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     for (let i = 0; i < 2000 && !c.game.party_ready(0); i++) c.frame({ buttons: i % 60 < 4 ? 1 : 0 });
     for (let i = 0; i < 120; i++) c.frame({ buttons: 0 });
     const shown = shownBy(c, 1);
-    addWalking(c, shown, 0);
-    const update = new Decoder(new ArtReader(program.rom)).decode(
-      new Encoder(program.art).encode(shown, [], 0),
-    );
+    const update = liveField(c)(shown.frame, 0, 0);
     if (!update.walk) throw Error("Missing pose");
     // Simulate an unmodelled obstacle that holds the Hero in place.
     update.walk.pose[5] = 393;
@@ -462,14 +542,11 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     for (let i = 0; i < 2000 && !c.game.party_ready(0); i++) c.frame({ buttons: i % 60 < 4 ? 1 : 0 });
     for (let i = 0; i < 120; i++) c.frame({ buttons: 0 });
     if (!c.fieldStep) c.frame({ buttons: 0 });
-    const encoder = new Encoder(program.art),
-      decoder = new Decoder(new ArtReader(program.rom));
+    const view = liveField(c);
     const pictures = Array.from({ length: 82 }, (_, i) => {
       const input = i < 20 ? 0 : i < 46 ? 1 : 2;
       c.frame({ buttons: input === 1 ? 32 : 0 });
-      const shown = shownBy(c, i + 1);
-      addWalking(c, shown, input === 2 ? 47 : input === 1 ? 21 : 0);
-      return decoder.decode(encoder.encode(shown, [], input));
+      return view(i + 1, input, input === 2 ? 47 : input === 1 ? 21 : 0);
     });
     // After a long pause the server only catches up a few ticks.
     // Time spent suspended must not turn into extra strides.
@@ -557,24 +634,11 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
 );
 
 const { DQIX_STORY_SAVES = "" } = process.env;
-const { left, right, up, a } = BUTTONS;
-const hold = (ticks: number, buttons: number) => Array<number>(ticks).fill(buttons);
-const chase = [...hold(70, left), ...hold(610, up | left)];
+const { left, right, up } = BUTTONS;
 function* replayTravel(save: string, route: number[], seed?: number) {
   const program = loadProgram(DQIX_ROM);
-  const c = new Console(program, {
-    save: readFileSync(save),
-    bootTime: 1760000000,
-    language: 1,
-  });
-  for (let i = 0; i < 2000 && !c.game.party_ready(0); i++) c.frame({ buttons: i % 60 < 4 ? a : 0 });
-  for (let i = 0; i < 120; i++) c.frame({ buttons: 0 });
-  if (seed !== undefined) {
-    c.view.setBigUint64(0x02108ddc, BigInt(seed), true);
-    c.view.setUint32(0x020eef30, seed, true);
-  }
-  const encoder = new Encoder(program.art);
-  const decoder = new Decoder(new ArtReader(program.rom));
+  const { c } = startTravel(program, save, seed);
+  const view = liveField(c);
   const runs = [0, 6, 18].map((delay) => {
     const controls = new HeldButtons();
     return { delay, controls, walk: new FieldWalk(program.rom, controls), x: 0, z: 0 };
@@ -590,10 +654,8 @@ function* replayTravel(save: string, route: number[], seed?: number) {
       input++;
     }
     c.frame({ buttons });
-    const shown = shownBy(c, frame);
-    addWalking(c, shown, accepted);
-    const update = decoder.decode(encoder.encode(shown, [], input));
-    const feet = c.view.getUint32(c.game.DrawnHero(), true) + 48;
+    const update = view(frame, input, accepted);
+    const feet = (update.scene.hero?.[0] ?? 0) + 48;
     for (const run of runs) {
       const { delay, controls, walk } = run;
       const now = (frame + delay) * FRAME_MS;
@@ -620,9 +682,7 @@ for (const { event, save, route, approach, seed } of [
   { event: "monster contact", save: "0666219", route: [...chase, ...hold(29, up)], approach: 594 },
   {
     event: "boarding",
-    seed: 1, // Keep wandering monsters off the route to the ship.
-    save: "0666219",
-    route: [...chase, ...hold(101, up), ...hold(181, up | left), ...hold(80, up), ...hold(3, up | a)],
+    ...boarding,
     approach: 984,
   },
   {

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { ArtReader } from "@dqix/wire/art";
 import { GLYPH, WINDOW } from "@dqix/wire/commands";
 import { Decoder, Encoder } from "@dqix/wire/stream";
+import { FieldPlayback } from "../../client/src/game/field-playback.ts";
 import { FlatChip } from "../../client/src/render/flat.ts";
 import { readGlyphs } from "../../client/src/render/fonts.ts";
 import { Fonts } from "../../client/src/render/letters.ts";
@@ -13,6 +14,7 @@ import { previewStory } from "../../client/src/render/story.ts";
 import { BUTTONS, loadProgram } from "../src/console.ts";
 import { Conversation } from "../src/dialogue.ts";
 import { shownBy } from "../src/picture.ts";
+import { fieldFrame } from "../src/player.ts";
 import { fieldSpeech } from "../src/speech-surface.ts";
 import { heroSlot } from "../src/vitals.ts";
 import { field, hold } from "./encounter.ts";
@@ -41,7 +43,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES || !DQIX_QUESTS)(
         c.frame({ buttons: i % 150 < 4 ? 1 : 0 });
         const d = talk.show(c, i);
         if (!d?.waiting || (named ? !d.page.speaker : !d.prompt || i - d.frame < 10)) continue;
-        const shown = shownBy(c, i, undefined, { dialogue: d });
+        const shown = shownBy(c, i, { dialogue: d });
         const decoder = new Decoder(new ArtReader(rom));
         const update = decoder.decode(new Encoder(program.art).encode(shown, [], 0));
         const page = update.scene.dialogue;
@@ -67,6 +69,18 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES || !DQIX_QUESTS)(
           const foreign = Uint32Array.of(...original.slice(0, -2), 0x11, ...original.slice(-2));
           expect(fieldSpeech(foreign, page)).toBeUndefined();
         } else {
+          const local = shownBy(c, i, {
+            dialogue: d,
+            field: (scene) => fieldFrame({ console: c, frame: i, skippable: undefined }, {}, scene, [], 0),
+          });
+          const frame = new Decoder(new ArtReader(rom)).decode(new Encoder(program.art).encode(local, [], 0));
+          expect(frame.field).toBeDefined();
+          const memory = new Memory();
+          new FieldPlayback(rom).prepare(frame, memory);
+          expect((memory.main.registers.words[0] ?? 0) & 0xc00).toBe(0xc00);
+          expect(memory.spriteLists.halves[0]).toBe(0x200);
+          expect(memory.main.sprites.bytes.slice(0, 6 * 128)).toEqual(c.memory.slice(0x6400000, 0x6400300));
+          expect(memory.palettes.bytes.slice(0x200, 0x220)).toEqual(c.memory.slice(0x5000200, 0x5000220));
           const p = page.prompt;
           if (!p) throw Error("Missing question");
           expect(p).not.toHaveProperty("width");
@@ -119,7 +133,13 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
         c.memory.set(Buffer.from("AveryJyn\0"), hero + 0x3c);
         c.view.setUint32(state + 0x5cbc, 1, true);
       }
-      const offer = shownBy(c, 1, undefined, { dialogue: undefined }).scene.readyStory;
+      const start = shownBy(c, 1, {
+        dialogue: undefined,
+        field: (scene) => fieldFrame({ console: c, frame: 1, skippable: undefined }, {}, scene, [], 0),
+      });
+      const received = new Decoder(new ArtReader(rom)).decode(new Encoder(program.art).encode(start, [], 0));
+      expect(received.field?.hud).toBe(true);
+      const offer = received.scene.readyStory;
       if (!offer) throw Error("Missing field summary");
       const canvas = art.flat(undefined, false, offer);
       if (!canvas) throw Error("Missing summary art");
@@ -132,7 +152,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
         const memory = new Memory();
         const main = new FlatChip(memory, memory.main, new Fonts(fonts));
         return () => {
-          const shown = shownBy(c, ++memory.now, undefined, local ? { dialogue: undefined } : undefined);
+          const shown = shownBy(c, ++memory.now, local ? { dialogue: undefined } : undefined);
           const update = decoder.decode(encoder.encode(shown, [], 0));
           for (const m of update.memory) memory.write(m.address, m.data, m.paint);
           if (local) expect(memory.main.backgrounds.tiles.size).toBe(0);

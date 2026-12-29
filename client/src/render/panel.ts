@@ -365,6 +365,7 @@ export class Panel {
     w: number,
     h: number,
     accent?: number,
+    accentIndex = 15,
   ) {
     const parts = this.blocks(path, index);
     const pixels = parts.find((b) => b[0] === 82 && b[1] === 71);
@@ -377,7 +378,7 @@ export class Panel {
         const c = ((pixels[48 + 32 * n + (j & 7) * 4 + ((i & 7) >> 1)] ?? 0) >> ((i & 1) * 4)) & 15;
         const at = 40 + 32 * palette + 2 * c;
         if (c && at + 2 <= colours.length) {
-          this.dot(x + i, y + j, c === 15 && accent !== undefined ? tint(accent) : colour(v, at));
+          this.dot(x + i, y + j, c === accentIndex && accent !== undefined ? tint(accent) : colour(v, at));
         }
       }
   }

@@ -1,4 +1,4 @@
-import type { Ghost } from "../packages/wire/src/ghost.ts";
+import type { FieldFrame } from "../packages/wire/src/stream.ts";
 import type { Socket } from "../server/src/main.ts";
 
 const initial = {
@@ -118,7 +118,8 @@ export const probe = {
     this.snapshots.clear();
     this.exports.clear();
   },
-  picture(hero: string, ghosts: readonly Ghost[]) {
+  picture(hero: string, field: FieldFrame | undefined) {
+    const ghosts = field?.facts.actors.filter((a) => a.body.kind === "ghost") ?? [];
     this.pictures++;
     this.ghosts += ghosts.length;
     this.minGhosts = Math.min(this.minGhosts, ghosts.length);

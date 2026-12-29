@@ -33,6 +33,16 @@ const scene = (...entries: number[]) => ({
 });
 const draw = (...entries: number[]) => new Geometry().run(scene(...entries));
 
+test("field speech appears once before scenery outside the native viewport", () => {
+  const speech = Uint32Array.of(MESSAGE, 0x1234, 0x220);
+  const p = new Geometry().run(
+    scene(0x150, 1, SPRITE, 0x100, 0x80, 0x42810021, 0x10002, 7, 45, 0x4321),
+    speech,
+  );
+  expect([...p.dialogue]).toEqual([0]);
+  expect([...p.textures.slice(0, 2)]).toEqual([0x6e501234, 0x29100020]);
+});
+
 test("a scrolling glyph clips its top while the next message stays at full height", () => {
   const p = draw(GLYPH, -3, -5, -12, 0x10000, 0x120, 0x3333, 18, 1, MESSAGE, 0x1234, 0x220);
   expect(p.count).toBe(2);
