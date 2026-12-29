@@ -137,8 +137,7 @@ export class Renderer {
     return this.windowsArt;
   }
   list({ fieldWindow, scene }: Update) {
-    if (fieldWindow && "records" in fieldWindow && !scene.list && !scene.dialogue && !scene.nativeTyping)
-      return recordRows(fieldWindow);
+    if (fieldWindow && "records" in fieldWindow) return recordRows(fieldWindow, scene);
     return fieldWindow?.input ? this.windowArt()?.list(fieldWindow) : scene.list;
   }
   private canvasFor(turning: boolean) {

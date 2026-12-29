@@ -8,6 +8,7 @@ import { readGlyphs } from "../../client/src/render/fonts.ts";
 import { Fonts } from "../../client/src/render/letters.ts";
 import { Memory } from "../../client/src/render/memory.ts";
 import { BUTTONS, loadProgram } from "../src/console.ts";
+import { Conversation } from "../src/dialogue.ts";
 import { readList } from "../src/lists.ts";
 import { openMenu, submitMenu } from "../src/menu.ts";
 import { shownBy } from "../src/picture.ts";
@@ -106,7 +107,12 @@ test
       hold(c, 8);
       expect(check()?.arrow?.row).toBe(1);
       if (before && "records" in before) {
-        const rows = recordRows(before);
+        const dialogue = new Conversation("Test").show(c, 124);
+        const { scene, fieldWindow } = shownBy(c, 124, undefined, { dialogue });
+        expect(scene.dialogue).toBeDefined();
+        if (!fieldWindow || !("records" in fieldWindow)) throw Error("No records menu");
+        const rows = recordRows(fieldWindow, scene);
+        expect(rows?.cursor).toBe(1);
         expect(rows?.pick).toBeFalse();
         expect(rows?.rows[0]?.[2]).toBe(-1);
         expect(rows?.rows.at(-1)?.[3]).toBe(-1);

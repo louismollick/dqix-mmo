@@ -1,7 +1,7 @@
 import type { Rom } from "@dqix/rom/rom";
 import { member, strings } from "@dqix/rom/strings";
 import type { FieldWindow, RecordsMenu } from "@dqix/wire/facts";
-import type { NativeList } from "@dqix/wire/picture";
+import type { NativeList, Scene } from "@dqix/wire/picture";
 import { border, letter, smallLetter, Tiles } from "@dqix/wire/tiles";
 import { type GameFont, ROWS } from "./fonts.ts";
 import { Region } from "./memory.ts";
@@ -10,8 +10,10 @@ import { Canvas, type LocalCanvas } from "./speech-flat.ts";
 
 // This menu has no server pick offer. Only preview movement between visible
 // rows. Confirm, scrolling and held repeats go through the original input.
-export function recordRows(v: RecordsMenu): NativeList | undefined {
-  if (!v.arrow || v.inactive) return;
+export function recordRows(v: RecordsMenu, scene: Scene): NativeList | undefined {
+  // The commentary stays visible after it releases input. The worker gives
+  // active dialogue first refusal on each press.
+  if (scene.list || scene.dialogue?.prompt || !v.arrow || v.inactive) return scene.list;
   return {
     revision: `records-${v.records.join("-")}`,
     drawn: v.arrow.row,
