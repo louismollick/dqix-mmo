@@ -187,7 +187,6 @@ export type Climbing = { route: Ladder; step: ClimbStep };
 export function beginClimb(route: Ladder, leader: Pose, blend = 200): Climbing {
   const { x, y, z } = leader;
   leader.moving = false;
-  leader.speed = 0;
   leader.target = approach(route, leader);
   return { route, step: { phase: "mount", from: { x, y, z }, clock: clipClock(blend) } };
 }
@@ -222,7 +221,7 @@ export function stepClimb(
     const result = walkOff(leader, step.target, STEP / 2);
     Object.assign(leader, result.point);
     if (result.done) {
-      leader.moving = false;
+      leader.moving = true;
       return { kind: "landed" } as const;
     }
     return;
