@@ -74,3 +74,14 @@ export function portable(seat: Seat, save: Uint8Array) {
 export function buy(revision: string, id: string, count = 1): RoomRequest {
   return { type: "menu", revision, id, action: { kind: "buy", item: 7, count, recipient: "bag", equip: [] } };
 }
+
+export async function signIn(origin: string, { hero, code }: { hero: string; code: string }) {
+  const response = await fetch(new URL("/api/session", origin), {
+    method: "POST",
+    headers: { origin },
+    body: code,
+  });
+  if (response.status !== 204) throw Error("Sign-in failed");
+  const cookie = response.headers.get("set-cookie")?.split(";")[0] ?? "";
+  return new WebSocket(`${origin.replace("http", "ws")}/game?hero=${hero}`, { headers: { origin, cookie } });
+}

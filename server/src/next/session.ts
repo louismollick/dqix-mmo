@@ -33,6 +33,7 @@ function inventory(seat: Seat): Inventory {
 }
 
 function parse(text: string | Buffer): RoomInput | undefined {
+  if (typeof text !== "string") return;
   const message = parseMessage(text);
   if (message?.type === "menu" && message.action.kind === "buy" && !message.action.equip.length)
     return { ...message, action: message.action } satisfies RoomRequest;
@@ -47,10 +48,16 @@ function parse(text: string | Buffer): RoomInput | undefined {
     case "friend":
     case "request":
     case "rotate":
-    case "report":
+    case "report": {
+      // The shared decoder normalizes social actions and omits extra fields.
+      // Room messages must match the complete wire shape, including targets.
+      const raw: Record<string, unknown> = JSON.parse(text);
+      if (Object.keys(raw).length !== Object.keys(message).length) return;
+      if ("to" in message && Object.keys(raw.to ?? {}).length !== 1) return;
       return message;
+    }
   }
-  if (typeof text !== "string" || text.length > 256) return;
+  if (text.length > 256) return;
   try {
     const value: unknown = JSON.parse(text);
     if (!value || typeof value !== "object") return;
@@ -108,6 +115,7 @@ export class Sessions {
   constructor(
     readonly rooms: Rooms,
     private time = clock,
+    private readonly messagesPerSecond = 120,
   ) {
     this.#accounts = new Accounts(rooms.db);
     this.#friends = new Friends(rooms.db);
@@ -174,7 +182,7 @@ export class Sessions {
       player: { id: hero, name: member?.name ?? "" },
       level: member?.level ?? 0,
       online: false,
-      allowance: 120,
+      allowance: this.messagesPerSecond,
       received: this.time.now(),
       credit: 6,
       last: this.time.now(),
@@ -224,7 +232,8 @@ export class Sessions {
     const c = this.#connections.get(hero);
     if (c?.peer !== peer) return;
     const now = this.time.now();
-    c.allowance = Math.min(120, c.allowance + (now - c.received) * 0.12) - 1;
+    const rate = this.messagesPerSecond;
+    c.allowance = Math.min(rate, c.allowance + (now - c.received) * (rate / 1000)) - 1;
     c.received = now;
     if (c.allowance < 0) {
       this.disconnect(peer);

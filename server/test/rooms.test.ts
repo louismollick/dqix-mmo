@@ -8,7 +8,7 @@ import { Accounts, openDatabase } from "../src/accounts.ts";
 import { start } from "../src/next";
 import { type Peer, Sessions } from "../src/next/session.ts";
 import { Rooms } from "../src/next/store.ts";
-import { buy, card, portable, preview, rules } from "./rooms/fixture.ts";
+import { buy, card, portable, preview, rules, signIn } from "./rooms/fixture.ts";
 import { digest, simulate } from "./rooms/simulate.ts";
 
 for (const size of [2, 4]) {
@@ -172,17 +172,6 @@ test("only signed-in owners can act, validation rejects extra fields and chat re
     db.close();
   }
 });
-
-async function signIn(origin: string, { hero, code }: { hero: string; code: string }) {
-  const response = await fetch(new URL("/api/session", origin), {
-    method: "POST",
-    headers: { origin },
-    body: code,
-  });
-  expect(response.status).toBe(204);
-  const cookie = response.headers.get("set-cookie")?.split(";")[0] ?? "";
-  return new WebSocket(`${origin.replace("http", "ws")}/game?hero=${hero}`, { headers: { origin, cookie } });
-}
 
 test("loopback Visit keeps purchases private, retries once and closes both views on leave", async () => {
   const db = openDatabase(":memory:");
