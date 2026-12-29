@@ -54,8 +54,10 @@ export function readFieldWindow(c: Console, covers: Cover[]): FieldWindow | unde
     const allocation = menu + 0x1d70;
     const windows = allocation + 0x38;
     const win = word(windows + 0x9c);
-    if (!memory[windows + 0xb4] || memory[win + 0xc4] !== 0 || word(win + 0xa4) !== 390 * 32) return;
-    const list = window(win);
+    const open = view.getUint8(windows + 0xb4);
+    // Confirm frees the list four ticks before its display map is cleared.
+    if (!win || memory[win + 0xc4] !== (open ? 0 : 255) || word(win + 0xa4) !== 390 * 32) return;
+    const list = open ? window(win) : { map: 0x0600f002, offset: word(win + 0xa0), width: 30, height: 13 };
     if (!cover(list)) return;
     const skills = Array.from({ length: 5 }, (_, i) => ({
       id: view.getUint8(allocation + 0x6a9 + i),
@@ -85,7 +87,7 @@ export function readFieldWindow(c: Console, covers: Cover[]): FieldWindow | unde
       }),
       selected: word(allocation + 0x65c),
       remaining: word(allocation + 0x66c),
-      ...(memory[windows + 0xb4] === 1 && { inactive: true as const }),
+      ...(open <= 1 && { inactive: true as const }),
       ...(cursor && { arrow: cursor }),
     };
   }

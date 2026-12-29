@@ -64,7 +64,11 @@ test
             expect(Bun.deepEquals(art.list(update.fieldWindow), list)).toBeTrue();
             const windows =
               shown.covers?.filter((s) => s.at >= 0x6000000 && s.at < 0x600f000 && s.size >= 32 * 32) ?? [];
-            expect(windows.length).toBeGreaterThanOrEqual(page === "volume" || page === "maps" ? 1 : 2);
+            const panes =
+              "members" in update.fieldWindow || ("skills" in update.fieldWindow && update.fieldWindow.status)
+                ? 2
+                : 1;
+            expect(windows.length).toBeGreaterThanOrEqual(panes);
             for (const window of windows) {
               const offset = window.at - 0x6000000;
               expect(
@@ -134,6 +138,18 @@ test
         hold(c, 1, BUTTONS.b);
         const undone = check();
         expect(undone && "skills" in undone && undone.remaining === before.remaining).toBeTrue();
+        hold(c, 13);
+        for (const key of [BUTTONS.right, BUTTONS.up, BUTTONS.up, BUTTONS.a]) {
+          hold(c, 3, key);
+          hold(c, 11);
+        }
+        hold(c, 66);
+        const prompt = check();
+        expect(prompt && "skills" in prompt && prompt.inactive).toBeTrue();
+        hold(c, 2, BUTTONS.a);
+        expect(check()).toBeDefined();
+        hold(c, 6);
+        expect(check()).toBeUndefined();
         continue;
       }
       if (before && "music" in before) {
