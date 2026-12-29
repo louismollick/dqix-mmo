@@ -351,7 +351,14 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
     const second = fieldGhosts(viewer, state, candidates.filter((a) => a.hero !== "7").reverse(), ids);
     expect(second.map((a) => a.id)).toEqual(ids.with(7, "ghost/20"));
     const scene = new FieldView(program.rom).render({ ...state, actors: [...state.actors, ...second] });
-    for (const a of second) expect(scene.roots.has(a.id)).toBe(true);
+    expect(scene.ghosts.map((g) => g.id)).toEqual(second.map((a) => a.id));
+    const local = outfit(scene, scene.hero);
+    for (const ghost of scene.ghosts) {
+      expect(ghost.drawing[0]).toBe(MODEL_CONFIG);
+      expect(isDeepStrictEqual(outfit(ghost, [0, ghost.drawing.length]), local)).toBe(true);
+    }
+    const empty = new FieldView(program.rom).render(state);
+    expect(isDeepStrictEqual(submissions(scene), submissions(empty))).toBe(true);
     other.memory[0x02109da4] = 0;
     expect(fieldGhosts(viewer, state, candidates)).toEqual([]);
   },

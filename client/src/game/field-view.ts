@@ -237,6 +237,7 @@ export class FieldView {
     previous?: Field,
   ): DisplayGhost & {
     roots: Map<string, number>;
+    ghosts: (DisplayGhost & { id: string })[];
     hero: [number, number];
     name: string;
     minimap: ReturnType<Minimap["show"]>;
@@ -325,9 +326,10 @@ export class FieldView {
       config[33] = lighting.primary.colour;
       config[34] = lighting.secondary.colour | 0x40000000;
     }
-    const words: number[] = [],
-      models = new Map<number, ModelDraw>(),
-      roots = new Map<string, number>();
+    const main = { words: [] as number[], models: new Map<number, ModelDraw>() };
+    let { words, models } = main;
+    const roots = new Map<string, number>();
+    const ghosts: (DisplayGhost & { id: string })[] = [];
     const icon = (i: number) => {
       const file = this.#icons[i]?.()[0];
       if (!file) throw Error("Missing field icon");
@@ -790,19 +792,25 @@ export class FieldView {
         }
       }
     }
-    // Place non-party roots before the local party. Walking interpolates
-    // adjacent party parts together even when another visitor overlaps.
+    // A public Hero has an independent set of textures and polygons.
+    // The renderer uses it for depth sorting, interpolation and labels.
+    const shared = actors.some((a) => a.body.kind === "ghost")
+      ? map.textures.filter((t) => /^(shadow|s069|s023n2)\//.test(t.name))
+      : [];
     const dressOrder = actors.toSorted(
       (a, b) => Number(a.id.startsWith("party/")) - Number(b.id.startsWith("party/")),
     );
     for (const a of dressOrder) {
       if (!("look" in a.body) || vehicle) continue;
       const { look } = a.body;
+      const ghost = a.body.kind === "ghost";
+      const imageBase = ghost ? map.image : image;
+      const paletteBase = ghost ? map.palette : palette;
       const resolve = (action: string | number) => {
-        const key = JSON.stringify([look, action, image, palette]);
+        const key = JSON.stringify([look, action, imageBase, paletteBase]);
         let rig = this.#rigs.get(key);
         if (!rig) {
-          rig = this.#looks.resolve(look, action, image, palette);
+          rig = this.#looks.resolve(look, action, imageBase, paletteBase);
           if (this.#rigs.size >= 32) this.#rigs.clear();
           this.#rigs.set(key, rig);
         }
@@ -811,11 +819,12 @@ export class FieldView {
       const rig = resolve(outfitAction(a.activity));
       const from = a.activity.transition?.from;
       const prior = from && resolve(from === "idle" ? "stand" : from);
-      for (const t of rig.textures) {
-        textures.push(t);
-        if (t.start >= PALETTES) palette = (t.end - PALETTES + 31) & ~31;
-        else image = t.end;
-      }
+      if (!ghost)
+        for (const t of rig.textures) {
+          textures.push(t);
+          if (t.start >= PALETTES) palette = (t.end - PALETTES + 31) & ~31;
+          else image = t.end;
+        }
       const { parts, slots, motion, width, height } = rig;
       const { time, blend } = poseFor(a, rig, tick, prior);
       const scale = {
@@ -830,8 +839,13 @@ export class FieldView {
         visible(parts.torso, transform(a, a.yaw), scale) !== "inside"
       )
         continue;
-      if (a === leader) hero[0] = words.length;
-      roots.set(a.id, words.length);
+      if (ghost) {
+        words = [];
+        models = new Map();
+      } else {
+        if (a === leader) hero[0] = words.length;
+        roots.set(a.id, words.length);
+      }
       root(a, a.yaw, scale);
       words.push(0x113, 0);
       const body = words.length;
@@ -893,7 +907,15 @@ export class FieldView {
         const point = ladder?.ground === undefined ? source : { ...source, y: ladder.ground };
         shade(point, 3686, a.opacity, ladder?.alpha);
       }
-      if (a === leader) hero[1] = words.length;
+      if (ghost) {
+        ghosts.push({
+          id: a.id,
+          drawing: Uint32Array.from(words),
+          models,
+          textures: [...shared, ...rig.textures].sort((a, b) => a.start - b.start),
+        });
+        ({ words, models } = main);
+      } else if (a === leader) hero[1] = words.length;
     }
     if (place.gathering && glint) {
       const size = { x: 266, y: 266, z: 266 };
@@ -1016,6 +1038,7 @@ export class FieldView {
       models,
       textures,
       roots,
+      ghosts,
       hero,
       walk,
       minimap,
