@@ -1,4 +1,12 @@
-import type { FieldView, Inventory, RoomInput, RoomMessage, RoomRequest, Update } from "@dqix/wire/room";
+import type {
+  ExitVisit,
+  FieldView,
+  Inventory,
+  RoomInput,
+  RoomMessage,
+  RoomRequest,
+  Update,
+} from "@dqix/wire/room";
 import { active, position, ready, running } from "@dqix/world/fields";
 import { canSkip, fightView, waiting } from "@dqix/world/fights";
 import { Hero, readName } from "@dqix/world/hero";
@@ -118,7 +126,6 @@ function parseBare(text: string): RoomInput | undefined {
     case "chat":
     case "ask":
     case "answer":
-    case "leave":
     case "protect":
     case "privacy":
     case "friend":
@@ -146,6 +153,7 @@ function parseBare(text: string): RoomInput | undefined {
     )
       return;
     const keys = Object.keys(value).length;
+    if (type === "leave" && keys === 3) return { type, id, revision };
     if (
       type === "field" &&
       keys === 4 &&
@@ -460,8 +468,8 @@ export class Sessions {
     this.#social.refresh();
   }
 
-  leave(guest: string) {
-    const groups = this.rooms.leave(guest, new Set(this.#connections.keys()));
+  leave(guest: string, request?: ExitVisit) {
+    const groups = this.rooms.leave(guest, new Set(this.#connections.keys()), request);
     if (!groups.length) return false;
     for (const room of groups) this.changed(room);
     this.#social.refresh();
@@ -502,7 +510,7 @@ export class Sessions {
       return;
     }
     this.flush(c.revision);
-    if (!("revision" in request)) {
+    if (request.type === "leave" || !("revision" in request)) {
       try {
         this.#social.receive(c, owner, request);
       } catch (error) {

@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import type { Receipt, RoomRequest } from "@dqix/wire/room";
+import type { ExitVisit, Receipt, RoomRequest } from "@dqix/wire/room";
 import { type Field, ready } from "@dqix/world/fields";
 import type { Fight, Skip } from "@dqix/world/fights";
 import { Hero, slotSize } from "@dqix/world/hero";
@@ -359,10 +359,22 @@ export class Rooms {
     });
   }
 
-  leave(hero: string, connected?: ReadonlySet<string>) {
+  leave(hero: string, connected?: ReadonlySet<string>, request?: ExitVisit) {
     return this.write(() => {
       const before = this.#find(hero);
       if (!before) throw Error("No Visit");
+      if (request) {
+        if (request.revision !== before.revision || this.receipt(hero, request.id)) return [];
+        const reply: Receipt = {
+          type: "receipt",
+          id: request.id,
+          revision: before.revision,
+          cursor: before.cursor,
+        };
+        this.db
+          .query("INSERT INTO room_receipts VALUES (?,?,?)")
+          .run(hero, request.id, JSON.stringify(reply));
+      }
       if (before.seats.length < 2) throw Error("No Visit");
       // Like the original, a host can dismiss a guest reading a settled
       // menu. Committed item changes already belong to the guest.

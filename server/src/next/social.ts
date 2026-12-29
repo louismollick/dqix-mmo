@@ -227,10 +227,16 @@ export class Social {
     }
     const from = c.player;
     if (action.type === "leave") {
-      if (!c.visit.length) return;
+      if (
+        !c.visit.length ||
+        action.revision !== c.revision ||
+        this.sessions.rooms.receipt(from.id, action.id)
+      )
+        return;
       const visit = c.visit,
         host = visit[0]?.id === from.id;
-      if (!this.sessions.leave(from.id)) return notice(c, "You’ll leave when everyone is back in the field.");
+      if (!this.sessions.leave(from.id, action))
+        return notice(c, "You’ll leave when everyone is back in the field.");
       if (host) notice(c, "You ended the Visit.");
       for (const player of visit) {
         const member = this.peers.get(player.id);

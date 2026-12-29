@@ -107,8 +107,11 @@ export class RoomClient {
     this.act({ type: "walk", revision: this.view.revision, id: this.#step, direction: this.#held, steps: 1 });
   }
 
-  social(action: RoomSocial) {
-    if (this.view) this.#socket?.send(JSON.stringify(action));
+  social(action: RoomSocial | { type: "leave" }) {
+    if (!this.view) return;
+    if (action.type === "leave" && !("id" in action))
+      action = { ...action, id: crypto.randomUUID(), revision: this.view.revision };
+    this.#socket?.send(JSON.stringify(action));
   }
 
   act(request: RoomRequest) {

@@ -123,5 +123,6 @@ export type RoomMessage =
   | Extract<SocialEvent, { type: "line" | "notice" | "ask" | "dismiss" | "roster" }>;
 
 // Social messages belong to the connection. Only RoomRequests are retried.
-export type RoomSocial = Exclude<SocialAction, { type: "inspect" }>;
+export type ExitVisit = { type: "leave"; id: string; revision: string };
+export type RoomSocial = Exclude<SocialAction, { type: "inspect" | "leave" }> | ExitVisit;
 export type RoomInput = RoomRequest | RoomSocial;
