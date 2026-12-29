@@ -155,6 +155,12 @@ export class Hero {
     this.view = new DataView(slot.buffer, slot.byteOffset, slot.length);
   }
 
+  static create(slot: Uint8Array, ...members: Parameters<Hero["replaceRoster"]>) {
+    if (slot.length !== slotSize) throw Error("Invalid new slot");
+    const hero = new Hero(slot.slice());
+    hero.replaceRoster(...members);
+    return hero;
+  }
   static read(bytes: Uint8Array) {
     if (bytes.length !== slotSize || bytes[21] !== 1) throw new Error("Missing save slot");
     const hero = new Hero(new Uint8Array(bytes));

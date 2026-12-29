@@ -50,6 +50,19 @@ export function readPlaces(rom: Rom, modules = readProgram(rom)) {
   const spots = new Map<number, ReturnType<typeof gathering>>();
   return {
     exteriors,
+    // MarkZoneVisited groups indoor rooms by hundreds. Remote field maps
+    // have aliases in the program, and grotto floors share one flag.
+    markVisited(hero: Hero, map: number) {
+      if (map >= 100 && map < 10000) hero.flags.set(0xa96 + Math.trunc(map / 100));
+      else if (map >= 40001 && map <= 41505) hero.flags.set(0x79d);
+      else {
+        let index = map - 20000;
+        if (index >= 60 && index <= 63) index = ids.getInt8(0x20e6ddc - main.base + index - 60);
+        else if (map === ids.getUint16(0x20e6dc2 - main.base, true))
+          index = ids.getInt8(0x20e6dc0 - main.base);
+        if (index >= 0 && index < 60) hero.flags.set(0xa5a + index);
+      }
+    },
     port: { x: port.getInt32(0, true), y: port.getInt32(4, true), z: port.getInt32(8, true) },
     dialogue(name: string, chapter: number) {
       if (chapter < 1 || chapter > 19) throw Error("Invalid chapter");
