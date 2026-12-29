@@ -39,6 +39,8 @@ export class RoomClient {
         if (message.cursor <= view.cursor) return;
         if (message.cursor !== view.cursor + 1) return reset();
         view.cursor = message.cursor;
+        if (message.kind === "dismissed" && view.guests)
+          view.guests = view.guests.filter((n) => n !== message.number);
         if (message.kind === "purchase") view.inventory = message.inventory;
         if (message.kind === "moved") {
           const seat = view.seats.find((s) => s.hero === message.hero);

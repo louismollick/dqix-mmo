@@ -8,7 +8,7 @@ import { Accounts, openDatabase } from "../src/accounts.ts";
 import { start } from "../src/next";
 import { type Peer, Sessions } from "../src/next/session.ts";
 import { Rooms } from "../src/next/store.ts";
-import { buy, card, portable, preview, shop } from "./rooms/fixture.ts";
+import { buy, card, portable, preview, rules } from "./rooms/fixture.ts";
 import { digest, simulate } from "./rooms/simulate.ts";
 
 for (const size of [2, 4]) {
@@ -59,7 +59,7 @@ for (const size of [2, 4]) {
 test("a failure in the last export rolls back both Heroes, their receipts and the cursor", () => {
   const db = openDatabase(":memory:");
   try {
-    const rooms = new Rooms(db, shop, portable);
+    const rooms = new Rooms(db, rules, portable);
     const heroes = ["a", "b"];
     for (const hero of heroes) {
       preview(new Accounts(db), hero, 1);
@@ -84,7 +84,7 @@ test("a failure in the last export rolls back both Heroes, their receipts and th
 test("a damaged Visit falls back together to a church log and a quick save, leaving other rooms alone", () => {
   const db = openDatabase(":memory:");
   try {
-    const rooms = new Rooms(db, shop, portable);
+    const rooms = new Rooms(db, rules, portable);
     for (const hero of ["a", "b", "c"]) {
       preview(new Accounts(db), hero, 1, hero !== "a");
       rooms.open(hero);
@@ -114,7 +114,7 @@ test("a damaged Visit falls back together to a church log and a quick save, leav
 
 test("only signed-in owners can act, validation rejects extra fields and chat respects mutes", () => {
   const db = openDatabase(":memory:");
-  const sessions = new Sessions(new Rooms(db, shop));
+  const sessions = new Sessions(new Rooms(db, rules));
   try {
     const accounts = new Accounts(db);
     const log: (RoomMessage | number)[] = [];
@@ -176,7 +176,7 @@ test("only signed-in owners can act, validation rejects extra fields and chat re
 test("the loopback entry and browser client exchange a snapshot, purchase, receipt and timed step", async () => {
   const db = openDatabase(":memory:");
   const { code, hero } = preview(new Accounts(db), "solo", 1);
-  const server = start(new Rooms(db, shop));
+  const server = start(new Rooms(db, rules));
   let ws: WebSocket | undefined;
   try {
     const origin = server.url.origin;
@@ -212,7 +212,7 @@ test("the loopback entry and browser client exchange a snapshot, purchase, recei
 test("a full Visit keeps the right homes, receipts and deadlines through a middle departure", () => {
   const db = openDatabase(":memory:");
   try {
-    const rooms = new Rooms(db, shop, portable);
+    const rooms = new Rooms(db, rules, portable);
     const group = ["a", "b", "c", "d"];
     for (const [i, hero] of [...group, "extra"].entries()) {
       preview(new Accounts(db), hero, i + 1);

@@ -1,5 +1,6 @@
 import type { Inventory, RoomInput, RoomMessage, RoomRequest, Update } from "@dqix/wire/room";
 import { Hero } from "@dqix/world/hero";
+import { guestNumber, guests, inInn } from "@dqix/world/inn";
 import type { Seat } from "@dqix/world/room";
 import { Accounts } from "../accounts.ts";
 import { Friends } from "../friends.ts";
@@ -44,14 +45,28 @@ function parse(text: string | Buffer): RoomInput | undefined {
   if (typeof text !== "string" || text.length > 256) return;
   try {
     const value: unknown = JSON.parse(text);
-    if (!value || typeof value !== "object" || Object.keys(value).length !== 5) return;
-    const { type, id, revision, direction, steps }: Record<string, unknown> = { ...value };
+    if (!value || typeof value !== "object") return;
+    const { type, id, revision, direction, steps, number }: Record<string, unknown> = { ...value };
+    if (
+      typeof id !== "string" ||
+      !/^[a-zA-Z0-9_-]{1,64}$/.test(id) ||
+      typeof revision !== "string" ||
+      revision.length !== 36
+    )
+      return;
+    const keys = Object.keys(value).length;
+    if (
+      type === "dismissGuest" &&
+      keys === 4 &&
+      typeof number === "number" &&
+      Number.isInteger(number) &&
+      number > 0 &&
+      number < 2 ** 30
+    )
+      return { type, id, revision, number };
     if (
       type === "walk" &&
-      typeof id === "string" &&
-      /^[a-zA-Z0-9_-]{1,64}$/.test(id) &&
-      typeof revision === "string" &&
-      revision.length === 36 &&
+      keys === 5 &&
       (direction === 1 || direction === -1) &&
       typeof steps === "number" &&
       Number.isInteger(steps) &&
@@ -128,6 +143,8 @@ export class Sessions {
       cursor: room.cursor,
       you: seat.hero,
       inventory: inventory(seat),
+      ...(inInn(seat.map) &&
+        !c.visit.length && { guests: [...guests(Hero.read(seat.slot))].map(guestNumber).filter(Boolean) }),
       seats: room.seats.map(({ hero, map, x }) => ({ hero, map, x })),
     });
   }
@@ -180,16 +197,16 @@ export class Sessions {
     const room = this.rooms.join(host, guest);
     const c = this.#connections.get(guest);
     if (c) this.#social.forget(c);
-    this.#changed(room);
+    this.changed(room);
     this.#social.refresh();
   }
 
   leave(guest: string) {
-    for (const room of this.rooms.leave(guest)) this.#changed(room);
+    for (const room of this.rooms.leave(guest)) this.changed(room);
     this.#social.refresh();
   }
 
-  #changed(room: SavedRoom) {
+  changed(room: SavedRoom) {
     for (const seat of room.seats) this.#snapshot(room, seat);
     this.#schedule(room.revision, deadline(room));
   }
@@ -202,7 +219,7 @@ export class Sessions {
     if (!owner) return;
     const request = parse(text);
     if (!request) return peer.close(1008);
-    if (request.type !== "menu" && request.type !== "walk") {
+    if (request.type !== "menu" && request.type !== "walk" && request.type !== "dismissGuest") {
       try {
         this.#social.receive(c, owner, request);
       } catch (error) {

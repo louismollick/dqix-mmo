@@ -6,7 +6,7 @@ import { Accounts, openDatabase } from "../../src/accounts.ts";
 import { type Peer, Sessions } from "../../src/next/session.ts";
 import { Rooms } from "../../src/next/store.ts";
 import { SLOT } from "../../src/save.ts";
-import { buy, card, loan, portable, preview, shop } from "./fixture.ts";
+import { buy, card, loan, portable, preview, rules } from "./fixture.ts";
 
 // Compare every stored byte across process death. Canonicalize fresh UUIDs in
 // first-use order so another run can reproduce the trace without fixing secrets.
@@ -64,7 +64,7 @@ export function simulate(path: string, seed: number, crash = 0, four = false) {
       };
     },
   };
-  const rooms = new Recorder(db, shop, portable);
+  const rooms = new Recorder(db, rules, portable);
   let server = new Sessions(rooms, time);
   const stats = { drops: 0, doubles: 0, packets: 0, reconnects: 0 };
   const random = (n: number) => {

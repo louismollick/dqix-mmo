@@ -1,5 +1,6 @@
 import type { RoomMessage, RoomSocial } from "@dqix/wire/room";
 import type { AskKind, Player, Target } from "@dqix/wire/social";
+import { inInn } from "@dqix/world/inn";
 import { VisitRefusal } from "@dqix/world/room";
 import { personalDetails } from "../disclosure.ts";
 import { Friends } from "../friends.ts";
@@ -27,6 +28,7 @@ function notice(c: Connection, text: string) {
 }
 
 export class Social {
+  #cancelInn: (() => void) | undefined;
   #asks = new Map<string, Invitation>();
   #friends: Friends;
   // A restored room keeps its receipt revision but has a new chat audience.
@@ -62,12 +64,48 @@ export class Social {
     for (const [id, ask] of this.#asks) if (ask.from === c || ask.to === c) this.#dismiss(id, ask);
   }
 
+  #scheduleInn() {
+    if (this.#cancelInn) return;
+    const present = () => [...this.peers.values()].filter((c) => c.online && !c.visit.length && inInn(c.map));
+    if (present().length < 2) return;
+    this.#cancelInn = this.time.at(this.time.now() + 1000, () => {
+      this.#cancelInn = undefined;
+      const here = present();
+      let added = false;
+      for (const viewer of here) {
+        if (viewer.visit.length) continue;
+        const owner = this.sessions.owner(viewer.peer);
+        if (!owner) continue;
+        for (const other of here) {
+          if (viewer === other || other.visit.length || viewer.map !== other.map) continue;
+          const sender = this.sessions.owner(other.peer);
+          if (!sender || !this.hears(viewer, other, sender) || !this.hears(other, viewer, owner)) continue;
+          try {
+            const room = this.sessions.rooms.meet(viewer.peer.hero, other.peer.hero, this.time.now());
+            if (!room) continue;
+            added = true;
+            this.sessions.changed(room);
+          } catch (error) {
+            console.error("Inn exchange failed", error);
+            this.sessions.disconnect(viewer.peer);
+            viewer.peer.close(4003);
+          }
+          break;
+        }
+      }
+      if (added) this.#scheduleInn();
+    });
+  }
+
   stop() {
+    this.#cancelInn?.();
+    this.#cancelInn = undefined;
     for (const ask of this.#asks.values()) ask.cancel();
     this.#asks.clear();
   }
 
   refresh() {
+    this.#scheduleInn();
     for (const [id, ask] of this.#asks)
       if (ask.expires <= this.time.now() || !this.#allowed(ask.from, ask.to, ask.kind))
         this.#dismiss(id, ask);

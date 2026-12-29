@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { RoomMessage, RoomSocial } from "@dqix/wire/room";
 import type { SocialEvent } from "@dqix/wire/social";
+import { Hero, slotSize } from "@dqix/world/hero";
 import { RoomClient } from "../../../client/src/room.ts";
 import { Accounts, openDatabase } from "../../src/accounts.ts";
 import { loadProgram } from "../../src/console.ts";
@@ -11,14 +12,14 @@ import type { Socket } from "../../src/main.ts";
 import { type Peer, Sessions } from "../../src/next/session.ts";
 import { Rooms } from "../../src/next/store.ts";
 import { Online } from "../../src/online.ts";
-import { preview, shop } from "./fixture.ts";
+import { card, preview, rules } from "./fixture.ts";
 
-function setup() {
+function setup(data = rules) {
   const db = openDatabase(":memory:"),
     accounts = new Accounts(db);
   let tick = Date.now();
   const timers = new Map<() => void, number>();
-  const server = new Sessions(new Rooms(db, shop), {
+  const server = new Sessions(new Rooms(db, data), {
     now: () => tick,
     at(due, wake) {
       timers.set(wake, due);
@@ -291,3 +292,66 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
   },
   30000,
 );
+
+test("the inn respects both mutes, strips contact details and remembers dismissal after reopening", () => {
+  const data = { ...rules, letters: ["", "@", "x"] };
+  const t = setup(data);
+  try {
+    function player(n: number) {
+      const credentials = preview(t.accounts, crypto.randomUUID(), 2);
+      const save = card(2),
+        h = Hero.read(save.subarray(slotSize));
+      h.map = 0xc3b5;
+      h.profile.set([n, 0, 2], 8);
+      h.playerId.fill(n);
+      h.canvassed = n + 7;
+      h.guestTotal = n + 11;
+      save.set(h.seal(), slotSize);
+      t.db.query("UPDATE heroes SET save=? WHERE id=?").run(save, credentials.hero);
+      return t.connect(credentials);
+    }
+    const a = player(1),
+      b = player(2);
+    const read = (id: string) => {
+      const slot = new Rooms(t.db, data).open(id)?.seats[0]?.slot;
+      if (!slot) throw Error("Missing guestbook");
+      return Hero.read(slot);
+    };
+    a.send({ type: "protect", mode: "mute", id: b.id });
+    t.advance();
+    expect(read(a.id).occupants + read(b.id).occupants).toBe(0);
+    a.send({ type: "protect", mode: "allow", id: b.id });
+    t.db.exec(
+      "CREATE TRIGGER broken BEFORE UPDATE OF slot ON room_seats BEGIN SELECT RAISE(ABORT,'disk error'); END",
+    );
+    expect(() => t.server.rooms.meet(a.id, b.id, 1)).toThrow("disk error");
+    expect(t.db.query("SELECT * FROM canvassed").all()).toHaveLength(0);
+    t.db.exec("DROP TRIGGER broken");
+    t.advance(1000);
+    expect(a.client.view?.guests).toEqual([13]);
+    expect(b.client.view?.guests).toEqual([14]);
+    expect(read(a.id).guestbook[116]).toBe(2);
+    expect(read(b.id).guestbook[116]).toBe(0);
+    expect(t.db.query("SELECT * FROM canvassed").all()).toHaveLength(2);
+    const request = {
+      type: "dismissGuest",
+      revision: a.last("snapshot").revision,
+      number: 13,
+      id: "dismiss",
+    } as const;
+    a.client.act(request);
+    a.client.act(request);
+    expect(a.client.view?.guests).toEqual([]);
+    expect(a.events.filter((e) => e.type === "event" && e.kind === "dismissed")).toHaveLength(1);
+    a.client.act({ ...request, id: "again" });
+    expect(a.last("receipt").reason).toBe("choice");
+    t.server.stop();
+    const cold = new Rooms(t.db, data);
+    expect(cold.meet(a.id, b.id, 10000)).toBeUndefined();
+    expect(read(a.id).occupants).toBe(0);
+    expect(read(a.id).canvassed).toBe(9);
+    expect(read(b.id).occupants).toBe(1);
+  } finally {
+    t.close();
+  }
+});

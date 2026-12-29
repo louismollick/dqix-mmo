@@ -17,6 +17,11 @@ export function* guests(hero: Hero) {
   for (let i = 0; i < 30; i++) yield hero.guestbook.subarray(i * 232, (i + 1) * 232);
 }
 
+export function guestNumber(entry: Uint8Array) {
+  const state = new DataView(entry.buffer, entry.byteOffset).getUint32(16, true);
+  return state & 3 ? state >>> 2 : 0;
+}
+
 function summary(h: Hero, m: Member, out: DataView) {
   const view = new DataView(h.records.buffer, h.records.byteOffset + 0x3c);
   const word = (at: number) => view.getUint32(at, true);
@@ -145,8 +150,7 @@ export function dismiss(h: Hero, number: number, equipment: Uint8Array) {
   if (!number || !h.occupants || equipment.length !== 20) return false;
   for (const entry of guests(h)) {
     const view = new DataView(entry.buffer, entry.byteOffset);
-    const state = view.getUint32(16, true);
-    if (!(state & 3) || state >>> 2 !== number) continue;
+    if (guestNumber(entry) !== number) continue;
     h.occupants--;
     entry.fill(0, 0, 13);
     entry[13] = view.getUint8(13) & 127;

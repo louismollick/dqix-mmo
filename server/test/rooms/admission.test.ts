@@ -9,7 +9,7 @@ import { Game } from "../../src/game.ts";
 import { Rooms } from "../../src/next/store.ts";
 import { canJoin } from "../../src/online.ts";
 import { resumeSlot } from "../../src/save.ts";
-import { card, loan, preview, shop } from "./fixture.ts";
+import { card, loan, preview, rules } from "./fixture.ts";
 
 const { DQIX_ROM = "", DQIX_PARTY_SAVES = "" } = process.env;
 
@@ -37,7 +37,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       function compare() {
         let reason: string | undefined;
         try {
-          join(a.room(), b.room(), a.game.hasLog && b.game.hasLog, shop.items);
+          join(a.room(), b.room(), a.game.hasLog && b.game.hasLog, rules.items);
         } catch (e) {
           if (!(e instanceof VisitRefusal)) throw e;
           reason = e.message;
@@ -75,7 +75,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
 test("a Quick Save cannot replace a church log and host companions keep their seats", () => {
   const db = openDatabase(":memory:");
   try {
-    const rooms = new Rooms(db, shop),
+    const rooms = new Rooms(db, rules),
       accounts = new Accounts(db);
     for (const hero of ["a", "b", "c", "d"]) {
       preview(accounts, hero, 3);
@@ -120,11 +120,11 @@ test("guest companions, held items and formation survive both ways out of a rest
       }
       save.set(guest.seal(), slotSize);
       db.query("UPDATE heroes SET save=? WHERE id='b'").run(save);
-      const rooms = new Rooms(db, shop);
+      const rooms = new Rooms(db, rules);
       rooms.open("a");
       rooms.open("b");
       rooms.join("a", "b");
-      const cold = new Rooms(db, shop);
+      const cold = new Rooms(db, rules);
       const slot = cold.open("b")?.seats[1]?.slot;
       if (!slot) throw Error("Missing guest");
       const visiting = Hero.read(slot);

@@ -3,6 +3,7 @@ import type { SocialAction, SocialEvent } from "./social.ts";
 
 export type RoomRequest =
   | (MenuRequest & { action: Extract<MenuRequest["action"], { kind: "buy" }> })
+  | { type: "dismissGuest"; id: string; revision: string; number: number }
   | { type: "walk"; id: string; revision: string; direction: 1 | -1; steps: number };
 
 export type Inventory = { gold: number; bag: [number, number][]; held: number[][] };
@@ -12,6 +13,7 @@ export type RoomView = {
   you: string;
   seats: { hero: string; map: number; x: number }[];
   inventory: Inventory;
+  guests?: number[];
 };
 
 type Refusal = "choice" | "member" | "gold" | "full";
@@ -24,6 +26,8 @@ export type Receipt = {
 };
 export type Update = { type: "event"; revision: string; cursor: number; hero: string } & (
   | { kind: "walking" | "private" }
+  | { kind: "dismissed"; number: number }
+  | { kind: "refusedGuest" }
   | { kind: "moved"; x: number }
   | {
       kind: "purchase";

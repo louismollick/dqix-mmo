@@ -4,7 +4,7 @@ import { slotSize } from "@dqix/world/hero";
 import { alone, type Choice, join, leave, step } from "@dqix/world/room";
 import { Accounts, openDatabase } from "../../src/accounts.ts";
 import { Rooms } from "../../src/next/store.ts";
-import { buy, card, portable, preview, shop } from "./fixture.ts";
+import { buy, card, portable, preview, rules } from "./fixture.ts";
 
 // Keep one room entirely in memory. The other reads each seat through the
 // server's actual JSON place record, sealed slot and receipt journal.
@@ -15,7 +15,7 @@ for (const count of process.env.DQIX_DEEP === "1" ? [1, 2, 3, 4] : [1, 4])
       const accounts = new Accounts(db);
       const players = Array.from({ length: count }, (_, i) => String(i + 1));
       const host = "1";
-      const open = () => new Rooms(db, shop, portable);
+      const open = () => new Rooms(db, rules, portable);
       function start(hero: string) {
         const x = Number(hero) * 11;
         preview(accounts, hero, x);
@@ -25,7 +25,7 @@ for (const count of process.env.DQIX_DEEP === "1" ? [1, 2, 3, 4] : [1, 4])
       }
       let live = start(host);
       for (const guest of players.slice(1)) {
-        live = join(live, start(guest), true, shop.items);
+        live = join(live, start(guest), true, rules.items);
         expect(open().join(host, guest).seats).toEqual(live.seats);
       }
       const initial = open().open(host);
@@ -37,7 +37,9 @@ for (const count of process.env.DQIX_DEEP === "1" ? [1, 2, 3, 4] : [1, 4])
         const actions: Choice[] = decisions.map(({ hero, request: r }) =>
           r.type === "walk"
             ? { kind: "walk", hero, direction: r.direction, steps: r.steps }
-            : { kind: "buy", hero, shop, order: r.action },
+            : r.type === "dismissGuest"
+              ? { kind: "dismissGuest", hero, number: r.number, equipment: rules.equipment }
+              : { kind: "buy", hero, shop: rules.shop, order: r.action },
         );
         const direct = step(live, actions, tick);
         live = direct.room;
@@ -75,7 +77,7 @@ for (const count of process.env.DQIX_DEEP === "1" ? [1, 2, 3, 4] : [1, 4])
       }));
       for (let i = 0; i < 5; i++) commit(217 + i * 100);
       for (const guest of players.slice(1).reverse()) {
-        const [remaining, home] = leave(live, guest, shop.items);
+        const [remaining, home] = leave(live, guest, rules.items);
         const [saved, returned] = open().leave(guest);
         expect(saved?.seats).toEqual(remaining.seats);
         expect(returned?.seats).toEqual(home.seats);

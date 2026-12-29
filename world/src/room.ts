@@ -1,4 +1,5 @@
 import { Hero } from "./hero.ts";
+import { dismiss, inInn } from "./inn.ts";
 import type { Items } from "./items.ts";
 import { type Seat as Companion, releaseVisit, reserveVisit, visitWings } from "./party.ts";
 import { type Buy, roomPurchase, type Shop } from "./shop.ts";
@@ -14,10 +15,13 @@ export type Seat = Place & {
 export type Room = { seats: Seat[] };
 export type Choice = { hero: string } & (
   | { kind: "buy"; shop: Shop; order: Buy }
+  | { kind: "dismissGuest"; number: number; equipment: Uint8Array }
   | { kind: "walk"; direction: -1 | 1; steps: number }
 );
 export type RoomEvent = { hero: string } & (
   | { kind: "purchase"; result: ReturnType<typeof roomPurchase> }
+  | { kind: "dismissed"; number: number }
+  | { kind: "refusedGuest" }
   | { kind: "walking" }
   | { kind: "moved"; x: number }
 );
@@ -111,6 +115,12 @@ export function step(room: Room, actions: readonly Choice[], tick: number) {
       // Changing direction cannot bring a step forward or postpone one indefinitely.
       seat.walk = { direction: action.direction, left: action.steps, due: seat.walk?.due ?? tick + walkMs };
       events.push({ kind: "walking", hero });
+    } else if (action.kind === "dismissGuest") {
+      const h = Hero.read(seat.slot);
+      if (seats.length === 1 && inInn(seat.map) && dismiss(h, action.number, action.equipment)) {
+        seat.slot = h.seal();
+        events.push({ kind: "dismissed", hero, number: action.number });
+      } else events.push({ kind: "refusedGuest", hero });
     } else {
       const h = Hero.read(seat.slot);
       const result = roomPurchase(h, action.shop, action.order);
