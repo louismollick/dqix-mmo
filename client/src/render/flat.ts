@@ -181,7 +181,7 @@ export class FlatChip {
   private local: LocalCanvas | undefined;
   set speech(value: LocalCanvas | undefined) {
     if (value === this.local) return;
-    if (value?.layer === 0 || this.local?.layer === 0) this.backgrounds[0].key = "";
+    if (value?.layer !== undefined || this.local?.layer !== undefined) this.backgrounds[0].key = "";
     if (value?.layer === 1 || this.local?.layer === 1) this.backgrounds[1].key = "";
     this.local = value;
     this.backgrounds[2].key = this.backgrounds[3].key = this.sprites.key = "";
@@ -413,11 +413,12 @@ export class FlatChip {
     ext: number,
   ) {
     const { half } = this.chip;
-    const local = (this.local?.layer === 0 ? index === 0 : index >= 2) && this.local?.background;
+    const local = (this.local?.layer === undefined ? index >= 2 : index === 0) && this.local?.background;
     const backgrounds = local || this.chip.backgrounds;
     // The map plane starts reading its own indices beneath the outgoing
     // skill panel during the final black frames.
-    if (local && index === 0) local.bytes.set(this.chip.backgrounds.bytes.subarray(0x6000, 0x7800), 0x6000);
+    if (local && index === 0 && this.local?.layer === 0)
+      local.bytes.set(this.chip.backgrounds.bytes.subarray(0x6000, 0x7800), 0x6000);
     if (local && index === 2 && !this.local?.palette)
       local.bytes.set(this.chip.backgrounds.bytes.subarray(0, 21 * 32));
     const { bytes, halves, size } = backgrounds;

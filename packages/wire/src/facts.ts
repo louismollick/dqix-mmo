@@ -63,6 +63,17 @@ export type MapList = WindowSelection & {
   pages: number;
   inactive?: true;
 };
+export type RecordStats = {
+  language: number;
+  details?: {
+    hero: string;
+    female: boolean;
+    title: number;
+    times: number[];
+    counts: (number | null)[];
+    completion: number[];
+  };
+};
 export type RecordsMenu = WindowSelection & {
   records: number[];
   highlight: number;
@@ -567,6 +578,26 @@ export function validSkillQuestion(q: SkillQuestion) {
       within(c.visible, 128) &&
       (c.touched === undefined || within(c.touched, 1)) &&
       (c.arrow === undefined || (!!c.arrow && within(c.arrow.row, 1) && within(c.arrow.phase, 7))))
+  );
+}
+
+export function validRecordStats(v: RecordStats) {
+  if (!v || !int(v.language) || v.language < 1 || v.language > 5) return false;
+  const d = v.details;
+  const score = (n: number) => int(n) && n >= 0 && n <= 0xffffff;
+  return (
+    d === undefined ||
+    (!!d &&
+      typeof d.hero === "string" &&
+      d.hero.length <= 12 &&
+      bool(d.female) &&
+      score(d.title) &&
+      list(d.times, score) &&
+      d.times.length === 2 &&
+      list(d.counts, (n) => n === null || score(n)) &&
+      d.counts.length === 6 &&
+      list(d.completion, score) &&
+      (d.completion.length === 3 || d.completion.length === 4))
   );
 }
 

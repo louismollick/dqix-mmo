@@ -1,6 +1,6 @@
 import { type Rom, view } from "@dqix/rom/rom";
 import { labels, member, string, strings } from "@dqix/rom/strings";
-import type { FieldWindow, MapDetail, RecordsMenu, SkillPanel } from "@dqix/wire/facts";
+import type { FieldWindow, MapDetail, RecordStats, RecordsMenu, SkillPanel } from "@dqix/wire/facts";
 import type { NativeList, Scene } from "@dqix/wire/picture";
 import { border, letter, smallLetter, Tiles } from "@dqix/wire/tiles";
 import { SPRITE_HEIGHTS, SPRITE_WIDTHS } from "./flat.ts";
@@ -140,6 +140,104 @@ export class FieldWindowArt {
       });
     this.entryKey = key;
     this.entries = { background, sprites, layer: 0 };
+    return this.entries;
+  }
+  recordStats(v: RecordStats): LocalCanvas {
+    const key = JSON.stringify(v);
+    if (this.entries && key === this.entryKey) return this.entries;
+    const background = new Region(0x10000);
+    const art = member(this.rom, "data/ani/bg_jrs.gp2", [4, 3, 0, 2, 1], v.language);
+    background.bytes.set(art.subarray(96, 96 + 0x3000));
+    background.bytes.set(art.subarray(13088, 13088 + 0x600), 0x7000);
+    for (let i = 0; i < 0x3000; i += 32)
+      if (!background.emptyTile(i)) background.art.set(i, { sheet: `records-${v.language}`, offset: i });
+    const d = v.details;
+    if (d) {
+      const read = strings(member(this.rom, "data/bin/menu/str_jr.gp2", [2, 1, 3, 0, 4], v.language));
+      const print = (s: string, x: number, y: number, ink = 15) =>
+        this.panel.layout(
+          s,
+          (glyph, left) => {
+            const shape = this.font.glyphs[glyph];
+            if (shape) canvas.brush(x + left - shape.left, y, letter(0, glyph, ink), shape.width, ROWS);
+          },
+          true,
+        );
+      const canvas = new Canvas(
+        this.tiles,
+        background,
+        (x, y) => 0x8000 + 32 * ((background.halves[0x3c00 + (y >> 3) * 32 + (x >> 3)] ?? 0) & 1023),
+      );
+      const box = (x: number, y: number, w: number, h: number, tile: number, bank = 0) => {
+        for (let j = 0; j < h; j++)
+          for (let i = 0; i < w; i++)
+            background.halves[0x3c00 + (y + j) * 32 + x + i] = (bank << 12) + tile + j * w + i;
+      };
+      box(7, 7, 5, 2, 1);
+      box(7, 12, 5, 2, 11);
+      box(2, 0, 30, 3, 21);
+      box(13, 3, 18, 11, 111);
+      box(1, 15, 22, 8, 309, 1);
+      box(27, 15, 3, 8, 485, 1);
+      const title =
+        d.title < 700
+          ? strings(
+              member(
+                this.rom,
+                `data/bin/ttlname${+d.female}.gp2`,
+                d.female ? [2, 3, 1, 4, 0] : [1, 2, 4, 0, 3],
+                v.language,
+              ),
+            )(d.title)
+          : labels(member(this.rom, "data/bin/profstr.gp2", [4, 3, 0, 2, 1], v.language))(20000 + d.title);
+      const heading = read(100)
+        .replace(
+          /<IF_VOWEL_FR_TARGET>(.*?)<ELSE_CONSONANT_FR_TARGET>(.*?)<ENDIF_VOWEL_FR_TARGET>/g,
+          /^(?:[aeiouhy]|<.[aeiouy]>)/i.test(d.hero) ? "$1" : "$2",
+        )
+        .replace(
+          /<IF_TARGET_M>(.*?)<IF_TARGET_F>(.*?)<IF_TARGET_N>.*?<ENDIF_TARGET_MFN>/g,
+          d.female ? "$2" : "$1",
+        )
+        .replace("<TARGET>", () => d.hero)
+        .replace("<str_1>", () => title)
+        .replace(/<Cap>(.)/g, (_, s: string) => s.toUpperCase());
+      // Long titles share the same 24-pixel strip on two lines.
+      const lines = [""];
+      for (const word of heading.split(" ")) {
+        const last = lines.at(-1);
+        const line = last ? `${last} ${word}` : word;
+        if (last && this.panel.width(line) > 238) lines.push(word);
+        else lines[lines.length - 1] = line;
+      }
+      lines.forEach((s, i) => {
+        print(s, 17, lines.length === 1 ? 7 : 2 + 10 * i);
+      });
+      const number = (n: number) => String(n).padStart(2, "0");
+      d.times.forEach((time, i) => {
+        const hours = number(Math.floor(time / 60)),
+          minutes = number(time % 60),
+          y = 58 + 40 * i;
+        print(hours, 77 - this.panel.width(hours), y, 14);
+        print(":", 79, y, 14);
+        print(minutes, 93 - this.panel.width(minutes), y, 14);
+      });
+      let y = 31;
+      d.counts.forEach((value, i) => {
+        if (value === null) return;
+        print(read(120 + i).split("<val_")[0] ?? "", 106, y, 14);
+        print(String(value), 243 - this.panel.width(String(value)), y, 14);
+        y += 14;
+      });
+      d.completion.forEach((value, i) => {
+        const y = 124 + 15 * i;
+        print(read(130 + i), 12, y);
+        const text = read(140 + i).replace(/<val_\d>/, String(value));
+        print(text, 241 - this.panel.width(text), y);
+      });
+    }
+    this.entryKey = key;
+    this.entries = { background, window: background, sprites: [], layer: 1 };
     return this.entries;
   }
   mapDetail(v: MapDetail): LocalCanvas {

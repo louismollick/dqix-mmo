@@ -130,7 +130,18 @@ test
             expect(map?.treasure.length).toBe(3);
             expect(memory.second.sprites.bytes.subarray(0, 0x2d80).some(Boolean)).toBeFalse();
           }
-          second.speech = map ? art.mapDetail(map) : panel && art.skillPanel(panel);
+          const stats = update.scene.recordStats;
+          if (local && update.fieldWindow && "records" in update.fieldWindow) {
+            expect(stats?.details?.counts).toHaveLength(6);
+            expect(
+              memory.second.backgrounds.bytes.subarray(0x8000, 0x8000 + 509 * 32).some(Boolean),
+            ).toBeFalse();
+          }
+          second.speech = stats
+            ? art.recordStats(stats)
+            : map
+              ? art.mapDetail(map)
+              : panel && art.skillPanel(panel);
           const detail = second.draw();
           second.prepareLetters();
           return {

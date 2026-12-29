@@ -1,8 +1,16 @@
 import { string } from "@dqix/rom/strings";
-import type { FieldWindow, MapDetail, MapList, RecordsMenu, SkillPanel, SkillPoints } from "@dqix/wire/facts";
+import type {
+  FieldWindow,
+  MapDetail,
+  MapList,
+  RecordStats,
+  RecordsMenu,
+  SkillPanel,
+  SkillPoints,
+} from "@dqix/wire/facts";
 import type { Cover } from "@dqix/wire/stream";
 import type { Console } from "./console.ts";
-import { readVitals } from "./vitals.ts";
+import { heroSlot, readVitals } from "./vitals.ts";
 
 type Window = { map: number; offset: number; width: number; height: number };
 const previous = new WeakMap<
@@ -269,6 +277,59 @@ export function readMaps(c: Console, covers: Cover[]): MapList | undefined {
     result.arrow = { row, phase: half(0x07000004) / 4 };
   }
   return result;
+}
+
+// The sheet appears before its text and stays up through the menu fade.
+export function readRecordStats(c: Console, display: number, covers: Cover[]): RecordStats | undefined {
+  const { view, memory } = c;
+  const word = (a: number) => view.getUint32(a, true);
+  const half = (a: number) => view.getUint16(a, true);
+  if (word(0x04001008) !== 0x0f080e01 || half(0x06207002) !== 1 || !display) return;
+  const root = word(display + 0x201c);
+  if (root < 0x02000000 || root + 0xb48 >= 0x02400000 || word(root + 0xb34)) return;
+  const language = word(c.game.gInput.value + 28);
+  covers.push(
+    { at: 0x06200000, size: 0x3000 },
+    { at: 0x06207000, size: 0x600 },
+    { at: 0x06207800, size: 0x600 },
+    { at: 0x06208000, size: 509 * 32 },
+  );
+  if (half(0x06207804) !== 21) return { language };
+  const state = 0x020f33d8,
+    records = state + 0x7540;
+  const hero = word(word(state + 8 + 4 * heroSlot(view)) + 0x150);
+  const female = !!(view.getUint8(hero + 0x49c) & 1);
+  const id = (half(state + 0x56a2) << 18) >> 21;
+  const flag = (id: number) => !!(view.getUint8(0x021088d0 + (id >> 3)) & (1 << (id & 7)));
+  const alchemy = flag(0x1198);
+  const guests = flag(0x1199);
+  const counts = [
+    Math.min(99999, word(records + 8) & 0xffffff),
+    alchemy ? Math.min(99999, word(state + 0x7ac0)) : null,
+    Math.max(0, (half(records + 16) & 511) - Number(!!word(root + 0xb0c))),
+    view.getUint8(records + 11) || null,
+    Math.min(9999, (word(records + 12) >>> 14) & 16383) || null,
+    guests ? Math.min(9999, (half(records + 17) >> 1) & 16383) : null,
+  ];
+  const percent = (n: number, max: number) => (n ? Math.max(1, Math.floor((n * 100) / max)) : 0);
+  const completion = [
+    percent(half(records + 20) & 511, 307),
+    percent((half(records + 22) >> 2) & 2047, 944),
+    percent((half(records + 21) >> 1) & 511, 232),
+  ];
+  if (alchemy) completion.push(percent(half(records + 18) >> 7, 448));
+  const time = (p: number) => half(p) * 60 + view.getUint8(p + 2);
+  return {
+    language,
+    details: {
+      hero: string(memory, hero + 0x3c),
+      female,
+      title: id > 0 ? id : (female ? 750 : 700) + view.getUint8(hero + 0x950),
+      times: [time(root + 0xb40), time(root + 0xb44)],
+      counts,
+      completion,
+    },
+  };
 }
 
 // The records buttons are localized rows in a single ROM sheet. Read which
