@@ -46,7 +46,7 @@ const look = shape<Look>({
   colour: int,
   worn: shape(Object.fromEntries(slots.map((slot) => [slot, optional(int)]))),
 });
-const closeup = optional(list(shape({ start: int, approach: bool })));
+const closeup = optional(shape({ start: int, approach: bool, from: int }));
 const dressed = shape({ kind: one("hero", "companion", "guest", "visitor"), look });
 const ghost = shape({ kind: one("ghost"), look, steering: int, closeup });
 const npc = shape({
@@ -162,9 +162,7 @@ const check = shape<Field>({
   ),
   walkingEffect: optional(shape({ kind: int, start: int, repeated: bool })),
   notice: optional(shape({ kind: one("floor", "pickup"), text })),
-  prompt: optional(
-    shape({ kind: int, icon: int, target: text, start: num, loaded: num, earlier: optional(list(int)) }),
-  ),
+  prompt: optional(shape({ kind: int, icon: int, target: text, start: int, phase: int })),
   contacts: optional(
     shape({
       followers: optional(list(text, 0, 3)),

@@ -33,7 +33,7 @@ const initial: Field = {
   leader: "one",
   steering: 5,
   menu: false,
-  prompt: { kind: 1, icon: 2, target: "one", start: 4, loaded: 3 },
+  prompt: { kind: 1, icon: 2, target: "one", start: 4, phase: 0 },
 };
 
 test("a field update retains an unchanged outfit and removes expired state", () => {

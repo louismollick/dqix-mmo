@@ -351,6 +351,8 @@ export function shownBy(
       !hold &&
       !movie &&
       !fieldWindow &&
+      !mapDetail &&
+      !panel &&
       !scene.fieldMenu &&
       (scene.screen === "field" || scene.screen === "dialogue") &&
       view.getUint16(0x04000000, true) & 0x100 &&

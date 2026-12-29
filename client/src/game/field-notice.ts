@@ -1,6 +1,7 @@
 import { GLYPH_SIZE, glyphTextures } from "@dqix/rom/glyph";
 import { palettes } from "@dqix/rom/palettes";
 import type { Rom } from "@dqix/rom/rom";
+import type { MessageGlyph } from "@dqix/wire/art";
 import { GLYPH } from "@dqix/wire/commands";
 import type { Field } from "@dqix/wire/facts";
 import { PALETTES } from "@dqix/wire/ghost";
@@ -35,7 +36,7 @@ export function fieldNotices(rom: Rom) {
   return (
     notice: NonNullable<Field["notice"]>,
     words: number[],
-    add: (start: number, data: Uint8Array, key: string) => void,
+    add: (start: number, data: Uint8Array, key: string, glyphs: MessageGlyph[]) => void,
   ) => {
     const floor = notice.kind === "floor";
     const sheet = sheets[floor ? 0 : 1];
@@ -58,6 +59,7 @@ export function fieldNotices(rom: Rom) {
           at,
           sheet.subarray(glyph * GLYPH_SIZE, (glyph + 1) * GLYPH_SIZE),
           `notice/${notice.kind}/${glyph}`,
+          [{ offset: 0, font: 1, glyph, style: floor ? 0 : 1 }],
         );
       }
       words.push(GLYPH, left + x - (glyphs[glyph]?.left ?? 0), y, 0, at, 0x3990, 0x7fff, 31, top);

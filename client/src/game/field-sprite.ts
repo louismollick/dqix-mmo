@@ -78,25 +78,12 @@ export function fieldSprite(bytes: Uint8Array) {
     const frame = frames[anim.index[i] ?? 0];
     return frame && { ...frame, flip };
   }
-  // The initial frame ages while hidden. The first advance needs both
-  // a visible prompt and an expired frame, then uses the old duration.
-  function prompt(tick: number, { loaded, start, earlier }: NonNullable<Field["prompt"]>) {
+  // A prompt can become visible before its first update. Even after a
+  // long interruption the sprite advances only once on that first tick.
+  function prompt(tick: number, { phase, start }: NonNullable<Field["prompt"]>) {
     const anim = animations.get(names[1] ?? "");
     if (!anim?.next.length) return frames[0];
-    const period = anim.duration.reduce((sum, n) => sum + n + 1, 0);
-    let next = loaded + (anim.duration[0] ?? 0) + 1;
-    let i = 0;
-    function show(first: number, last: number) {
-      if (!anim || last < next) return;
-      next = Math.max(first, next);
-      next += Math.floor((last - next) / period) * period;
-      for (let n = 0; next <= last && n < anim.next.length; n++) {
-        next += (anim.duration[i] ?? 0) + 1;
-        i = anim.next[i] ?? 0;
-      }
-    }
-    if (earlier) for (let n = 0; n + 1 < earlier.length; n += 2) show(earlier[n] ?? 0, earlier[n + 1] ?? 0);
-    show(start, tick);
+    const i = tick - start > (anim.duration[phase] ?? 0) ? (anim.next[phase] ?? 0) : phase;
     return frames[anim.index[i] ?? 0];
   }
   return { format, palette, pose, frames, prompt };
