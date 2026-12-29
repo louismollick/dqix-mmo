@@ -30,6 +30,7 @@ type Pose = Point & {
   time?: number;
   flash?: boolean;
   hideWeapon?: boolean;
+  firstVisible?: boolean;
 };
 export type Piece = {
   drawing: DisplayGhost;
@@ -209,7 +210,9 @@ function draw(
     }
     if (parts.legs) {
       words.push(...root);
-      submit(parts.legs, true, 0);
+      // On the first visible frame after a revival the leg model still
+      // uses its own bind pose. It shares the torso's joints next update.
+      submit(parts.legs, !pose.firstVisible, pose.firstVisible ? 1 : 0);
     }
   } else {
     // The map and combatants save different root matrices for their joints.
@@ -425,6 +428,7 @@ export class BattleScene {
     const subjects = attack
       ? [...actors.filter((a) => a.slot >= 192), ...actors.filter((a) => a.slot < 192)]
       : actors;
+    const firstParty = attack && actors.find((a) => a.slot < 4);
     for (const actor of subjects) {
       if (solo && actor !== subject) continue;
       const enemy = actor.slot >= 192;
@@ -432,12 +436,12 @@ export class BattleScene {
       const kit = this.#assets.actor(actor.rig);
       const acting = !lineup && running && action?.actors.includes(actor.id);
       const x = formationNow?.places.get(actor.id);
-      if (attack && source === actor) {
-        const angle = attack.facing(actor);
+      if (attack && source && firstParty === actor) {
+        const angle = attack.facing(source);
         for (const { x, z, alpha } of attack.trail) {
           pieces.push({
             drawing: draw(
-              this.#assets.trail(alpha, enemy),
+              this.#assets.trail(alpha, source.slot >= 192),
               cameraWords,
               { x, z, y: 0x400, angle, animation: "", age: 0, scale: 0x10a / 4096 },
               light,
@@ -569,6 +573,7 @@ export class BattleScene {
           animation,
           age: elapsed,
           hideWeapon: actor === source && !!cast?.hideWeapon,
+          firstVisible: !!(cast?.returning && actor === target && impact && impact.flags & 8),
           flash: !!(
             attack &&
             actor === target &&

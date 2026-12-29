@@ -138,7 +138,8 @@ export function partyCast(
   if (!shot) return;
   const effects: { key: string; age: number; range?: string }[] = [];
   let fade = 0,
-    hidden = false;
+    hidden = false,
+    returning = false;
   if (onTarget) {
     let at = 0;
     const files = new Map<number, string>();
@@ -169,6 +170,7 @@ export function partyCast(
         // a fully white screen has already been skipped on the first.
         fade = sample(elapsed - at + Number(refresh));
         hidden = sample(elapsed - at + 1) === 16;
+        returning = !hidden && sample(elapsed - at) === 16;
       }
     }
   }
@@ -180,6 +182,7 @@ export function partyCast(
     effects,
     fade,
     hidden,
+    returning,
     updates: onTarget ? elapsed + 1 : updates,
     drop: Number(shot.args[3] ?? 0),
     scale: Number(shot.args[4] ?? 1.8),
