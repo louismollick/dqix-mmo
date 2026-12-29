@@ -148,7 +148,6 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
               { ms: 33, trueMs: 33, ticks: 2, stamp: 0 },
               owned,
             );
-            hero.setPosition({ ...trip.leader, facing: trip.leader.yaw });
             break;
           }
           case "receive":

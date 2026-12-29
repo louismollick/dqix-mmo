@@ -96,7 +96,6 @@ export function playChapter(
       owned,
       { story, now },
     );
-    h.setPosition({ ...trip.leader, facing: trip.leader.yaw });
   }
   const cards: string[] = [],
     traces: ReturnType<typeof act>["trace"][] = [],
