@@ -174,6 +174,18 @@ function available(h: Hero, items: Items, r: Recipe, count: number) {
     return ingredient && itemCount(h, ingredient, true) >= count * i.count;
   });
 }
+// Selecting a known recipe does not roll or consume anything until
+// the player accepts the ingredients and chooses the batch size.
+export function recipeOffer(h: Hero, items: Items, r: Recipe) {
+  if (r.base > 0 || !recipeState(h, r.id).known) return null;
+  let limit = 0;
+  while (limit < 9 && available(h, items, r, limit + 1)) limit++;
+  return { recipe: r.id, limit, message: limit ? 3 : 2 };
+}
+export function alchemyWarning(chance: number, sex: number) {
+  const odds = chance === 100 ? 22 + sex : chance >= 10 ? 18 : chance >= 3 ? 17 : 16;
+  return [13, 14 + sex, odds, ...(chance === 100 ? [24] : [19, 20, 21])];
+}
 function deliver(h: Hero, item: Item, count: number, events: Event[]) {
   function give(n: number, recipient: number | "bag") {
     for (const e of giveItem(h, item, n, recipient)) {

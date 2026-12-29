@@ -70,6 +70,7 @@ export function exportCard(card: Uint8Array, hero: Hero, state: SaveState, reque
     saved.map = map;
     saved.setPosition(request.spot);
   } else {
+    saved.keepQuickReturn(card.subarray(slotSize));
     saved.quick = false;
     saved.returnMap = map;
   }

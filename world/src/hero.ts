@@ -403,6 +403,12 @@ export class Hero {
     this.view.setUint8(16026, Math.floor(seconds / 60) % 60);
     this.view.setUint8(16027, seconds % 60);
   }
+  // A log write starts from the card's second slot. Neither the field
+  // position nor the grotto return area is written outside Quick Save.
+  keepQuickReturn(slot: Uint8Array) {
+    this.slot.set(slot.subarray(0x69e0, 0x69fc), 0x69e0);
+    this.slot.set(slot.subarray(0x6dd0, 0x6fe4), 0x6dd0);
+  }
   get quick() {
     return this.slot[20] === 1;
   }
