@@ -3,6 +3,7 @@ import { latin1, type Rom, view } from "@dqix/rom/rom";
 import { member, strings } from "@dqix/rom/strings";
 import type { Dialogue, Page } from "@dqix/wire/facts";
 import type { FieldAction } from "@dqix/wire/room";
+import { chapterPath } from "@dqix/world/chapters";
 import type { Area } from "@dqix/world/field/trip";
 import { type Hero, readName } from "@dqix/world/hero";
 import { required } from "@dqix/world/records";
@@ -128,9 +129,7 @@ function format(story: StoryData, h: Hero, font: Font, raw: string) {
 // Only the line held by the chapter is public. Read its localized text
 // separately for each viewer, even when the host owns the event clock.
 function chapterLine(rom: Rom, language: number, event: number, message: number) {
-  const stem = `ev${String(event).padStart(5, "0")}`;
-  const path = rom.paths.has(`data/event/${stem}.gp2`) ? `data/event/${stem}` : `data/evspt_lv5/${stem}`;
-  const data = localized(rom, path, language);
+  const data = localized(rom, chapterPath(rom, event), language);
   for (const { arg } of rows(data)) {
     if (arg(0) !== message) continue;
     const start = view(data).getUint32(4, true) + arg(1);

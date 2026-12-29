@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ArtReader } from "@dqix/wire/art";
+import type { BattlePrompt } from "@dqix/wire/battle";
 import { validDialogue } from "@dqix/wire/facts";
 import { validField } from "@dqix/wire/field";
 import type { MenuRequest, MenuState } from "@dqix/wire/menu";
@@ -13,7 +14,9 @@ import type { Seat } from "@dqix/world/room";
 import { importCard } from "@dqix/world/save";
 import { MenuStream } from "../../../client/src/game/menu-stream.ts";
 import { Accounts, openDatabase } from "../../src/accounts.ts";
+import { battlePrompt } from "../../src/battle.ts";
 import { BUTTONS, Console, loadProgram } from "../../src/console.ts";
+import { finishCreation } from "../../src/creation.ts";
 import { creationScreen } from "../../src/creation-screen.ts";
 import { Conversation } from "../../src/dialogue.ts";
 import { readField } from "../../src/field-view.ts";
@@ -21,10 +24,12 @@ import { boot } from "../../src/game.ts";
 import { Browser, fieldDirection } from "../../src/next/browser.ts";
 import { create, creation } from "../../src/next/create.ts";
 import { FieldProjection, vitals } from "../../src/next/field.ts";
+import { orders } from "../../src/next/fight.ts";
 import { loadWorld } from "../../src/next/load.ts";
 import { Sessions } from "../../src/next/session.ts";
 import { Rooms } from "../../src/next/store.ts";
 import { Talk } from "../../src/next/talk.ts";
+import { finishOpening, opening } from "../../src/scene.ts";
 import { readVitals } from "../../src/vitals.ts";
 import { harness } from "./harness.ts";
 
@@ -429,4 +434,76 @@ compare(
     }
   },
   30000,
+);
+
+compare(
+  "watched and skipped openings offer the original battle party and only its manual commands",
+  async () => {
+    const world = loadWorld(DQIX_ROM, DQIX_STORY_TRIAL);
+    const console = new Console(loadProgram(DQIX_ROM), { bootTime: 0 });
+    await boot(console, async () => {});
+    const revision = crypto.randomUUID();
+    const input = {
+      ...required(creation(world, revision, 1).defaults[0]).initial,
+      type: "createHero" as const,
+      id: crypto.randomUUID(),
+      revision,
+      name: [6],
+    };
+    const state = await finishCreation(console, input, () => true);
+    if (!state || state === "name") throw Error("Missing original creation");
+    console.restore(state.state);
+    for (let i = 0; i < 2000 && opening(console) !== "before"; i++) console.frame({ buttons: 0 });
+    expect(opening(console)).toBe("before");
+    const summary = (p: Pick<BattlePrompt, "members" | "order">) => ({
+      order: p.order,
+      members: p.members
+        .filter((m) => m.control !== "absent")
+        .map(({ id, name, control, level }) => ({ id, name, control, level })),
+    });
+    const counts: number[] = [],
+      matches: boolean[] = [];
+    for (const skip of [true, false]) {
+      const original = skip ? required(await finishOpening(console, "before", () => true)) : console.copy();
+      for (let i = 0; i < 12000 && !battlePrompt(original); i++)
+        original.frame({ buttons: i % 8 < 4 ? 1 : 0 });
+      const expected = summary(required(battlePrompt(original) ?? undefined));
+      expect(expected.members.length).toBe(2);
+      const db = openDatabase(":memory:");
+      try {
+        const accounts = new Accounts(db),
+          hero = required(accounts.create(accounts.provision().id)).id;
+        const rooms = new Rooms(db, world.room);
+        expect(create(world, rooms, hero, 1, { ...input, revision: hero }).reason).toBeUndefined();
+        let room = required(rooms.open(hero));
+        for (let i = 0; i < 12000 && !room.fight; i++) {
+          const showing = room.seats[0]?.showing;
+          const action = skip
+            ? ({ kind: "skip", stage: "before" } as const)
+            : showing && showing.state.message !== null && !showing.state.closing && !showing.dismiss
+              ? ({ kind: "reply", choice: "continue" } as const)
+              : undefined;
+          room = required(
+            rooms.commit(
+              room.revision,
+              action
+                ? [{ hero, request: { type: "field", id: String(i), revision: room.revision, action } }]
+                : [],
+              33 * i,
+            ),
+          ).room;
+        }
+        const actual = summary(
+          required(orders(world, room, required(room.seats[0]), 1, revision).prompt ?? undefined),
+        );
+        counts.push(actual.members.length);
+        matches.push(Bun.deepEquals(actual, expected));
+      } finally {
+        db.close();
+      }
+    }
+    expect(counts).toEqual([2, 2]);
+    expect(matches).toEqual([true, true]);
+  },
+  60000,
 );
