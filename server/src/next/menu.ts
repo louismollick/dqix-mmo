@@ -1,8 +1,7 @@
 import type { MenuFact } from "@dqix/wire/facts";
 import { type Member, type Menu, type MenuRefusal, type Source, slots, tactics } from "@dqix/wire/menu";
 import type { ActionReply } from "@dqix/wire/messages";
-import { fieldActions, prepareUse } from "@dqix/world/field";
-import { count } from "@dqix/world/grotto/maps";
+import { fieldActions, fieldOptions, menuAccess } from "@dqix/world/field";
 import { type Hero, Member as SavedMember } from "@dqix/world/hero";
 import { type Item, restrictions, storage } from "@dqix/world/items";
 import { required } from "@dqix/world/records";
@@ -32,7 +31,7 @@ function refusal(mask: number): MenuRefusal | null {
   return mask ? "choice" : null;
 }
 
-export function menu(world: World, h: Hero, seat: Seat): Menu {
+export function menu(world: World, h: Hero, seat: Seat, visit: "guest" | "host" | "solo" = "solo"): Menu {
   const {
     actions,
     trees,
@@ -45,47 +44,12 @@ export function menu(world: World, h: Hero, seat: Seat): Menu {
       ? world.room.field.desks?.shops.get(scene.args[0] ?? -1)
       : undefined;
   const party = vitals(h);
-  const living = party.filter((m) => m.hp > 0).map((m) => m.id),
-    fallen = party.filter((m) => !m.hp).map((m) => m.id);
-  function options(
-    request: { kind: "use"; from: Source } | { kind: "cast"; member: number; action: number },
-  ) {
-    const prepared = prepareUse(
-      h,
-      actions,
-      request,
-      request.kind === "use" ? [2, 7, 18, 26, 29, 79, 80] : [2, 7, 18, 43, 87],
-    );
-    const a =
-      request.kind === "use" ? actions.items.get(request.from.item) : actions.actions.get(request.action);
-    const scope: Member["actions"][number]["scope"] =
-      !a || prepared === "native"
-        ? "native"
-        : a.party
-          ? "party"
-          : a.effect === 18
-            ? "fallen"
-            : a.id === 0xa2 || a.id === 0xa4
-              ? "self"
-              : "living";
-    const targets =
-      scope === "self" && request.kind === "cast"
-        ? [request.member]
-        : scope === "living"
-          ? living
-          : scope === "fallen"
-            ? fallen
-            : [];
-    const disabled: MenuRefusal | null =
-      typeof prepared === "string" ? prepared : scope !== "party" && !targets.length ? "target" : null;
-    return { scope, targets, disabled };
-  }
   function entry(from: Source) {
     const item = from.item,
       flags = items.get(item)?.flags ?? 0,
       discard = (flags >>> 14) & 3;
     const a = actions.items.get(item);
-    const { targets, disabled } = options({ kind: "use", from });
+    const { targets, disabled } = fieldOptions(h, actions, { kind: "use", from }, visit !== "solo");
     return {
       item,
       places: [],
@@ -153,9 +117,8 @@ export function menu(world: World, h: Hero, seat: Seat): Menu {
           const a = required(actions.actions.get(id));
           return {
             id,
-            cost: a.cost,
             ability: a.ability,
-            ...options({ kind: "cast", member: v.id, action: id }),
+            ...fieldOptions(h, actions, { kind: "cast", member: v.id, action: id }, visit !== "solo"),
           };
         })
       : [];
@@ -239,14 +202,10 @@ export function menu(world: World, h: Hero, seat: Seat): Menu {
     important,
     bank: h.bank,
     gold: h.gold,
-    medals: 0,
     minutes: Math.floor(h.playTime / 60),
     lastItems: seat.lastItems ?? "everyday",
     tactics: tactics.map((id) => ({ id, gameString: 0x109c + id })),
-    maps: !!count(h),
-    records: h.flags.has(0x119a),
-    skills: h.flags.has(0x119c),
-    callToArms: false,
+    ...menuAccess(h, visit),
   };
   if (shop) {
     const sales: NonNullable<Menu["shop"]>["sales"] = {};
@@ -282,7 +241,13 @@ export class Offers {
     private world: World,
     private language: number,
   ) {}
-  update(seat: Seat, hero: Hero, available: boolean, reply?: ActionReply): MenuFact | undefined {
+  update(
+    seat: Seat,
+    hero: Hero,
+    available: boolean,
+    visit: "guest" | "host" | "solo",
+    reply?: ActionReply,
+  ): MenuFact | undefined {
     const scene = seat.trip?.scene;
     const shop = scene?.type === "service" && scene.name === "shop";
     const open = !!seat.menu || shop;
@@ -301,7 +266,7 @@ export class Offers {
       this.revision = null;
       return { ...envelope, revision: null };
     }
-    const next = menu(this.world, hero, seat);
+    const next = menu(this.world, hero, seat, visit);
     const changes = menuChanges(this.#menu, next);
     this.#menu = next;
     this.revision = crypto.randomUUID();

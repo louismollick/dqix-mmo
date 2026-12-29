@@ -7,6 +7,7 @@ import { Hero } from "@dqix/world/hero";
 import type { Seat } from "@dqix/world/room";
 import { parseMessage } from "../input.ts";
 import { FieldProjection, vitals } from "./field.ts";
+import { orders } from "./fight.ts";
 import type { World } from "./load.ts";
 import { Offers } from "./menu.ts";
 import type { Peer, Sessions } from "./session.ts";
@@ -27,6 +28,9 @@ export class Browser implements Peer {
   #seat?: Seat;
   #held?: Press;
   #walking = false;
+  #turn: string | undefined;
+  #saving: ReturnType<typeof setTimeout> | undefined;
+  #dirty = false;
   #offers: Offers;
   #menus = false;
   #pending: string | undefined;
@@ -45,6 +49,7 @@ export class Browser implements Peer {
     this.#offers = new Offers(world, this.language);
   }
   stop() {
+    clearTimeout(this.#saving);
     this.sessions.disconnect(this);
   }
   // Only public social events and replies pass through. The room's internal
@@ -69,6 +74,10 @@ export class Browser implements Peer {
           });
           return;
         }
+        if (event.id.startsWith("save-")) {
+          if (!event.reason) this.#dirty = false;
+          return;
+        }
         if (event.id.startsWith("key-")) return;
         this.reply(event.id, event.reason);
         break;
@@ -83,17 +92,44 @@ export class Browser implements Peer {
       seat,
       Hero.read(seat.slot),
       !!running(seat) && !this.#room?.fight,
+      seat.home ? "guest" : this.#room?.seats.length === 1 ? "solo" : "host",
       reply,
     );
     if (offer) this.write(JSON.stringify(offer));
   }
   present(room: SavedRoom, seat: Seat) {
+    const returning = !!this.#room?.fight && !room.fight;
     this.#room = room;
     this.#seat = seat;
     if (!seat.trip) return this.close(4003);
     const h = Hero.read(seat.slot),
       accepted = this.#held?.number ?? 0;
     const free = !!running(seat) && !room.fight;
+    if (returning) this.#dirty = true;
+    if (free && this.#dirty && !seat.walk && !seat.trip.leader.moving && !this.#saving) {
+      this.#saving = setTimeout(() => {
+        this.#saving = undefined;
+        if (
+          !this.#seat ||
+          !running(this.#seat) ||
+          this.#seat.walk ||
+          this.#room?.fight ||
+          this.#room?.revision !== room.revision
+        )
+          return;
+        this.request({
+          type: "field",
+          id: `save-${crypto.randomUUID()}`,
+          revision: room.revision,
+          action: { kind: "save" },
+        });
+      }, 1000);
+    }
+    const battle = room.fight ? orders(room, seat, this.language, crypto.randomUUID()) : undefined;
+    if (battle || returning) {
+      this.#turn = battle?.prompt?.revision;
+      this.write(JSON.stringify({ type: "battlePrompt", prompt: battle?.prompt ?? null }));
+    }
     this.offer(seat);
     const facts = this.#field.project(h, seat.trip, accepted, free);
     this.#shown = {
@@ -104,7 +140,7 @@ export class Browser implements Peer {
         map: facts.place.map,
         place: seat.map,
         english: this.language === 1,
-        vitals: { members: vitals(h), battle: !!room.fight, active: -1 },
+        vitals: battle?.panels ?? { members: vitals(h), battle: !!room.fight, active: -1 },
       },
       field: {
         facts,
@@ -136,11 +172,17 @@ export class Browser implements Peer {
     this.#held = press;
     const edge = press.buttons & ~(before?.buttons ?? 0);
     const base = { id: `key-${crypto.randomUUID()}`, revision: room.revision };
-    if (room.fight || !running(seat)) return;
+    if (room.fight) {
+      if (room.fight.phase === "recap" && edge & 0x403)
+        this.request({ ...base, type: "recap", prompt: room.fight.prompt });
+      return;
+    }
+    if (!running(seat)) return;
     if (edge & 1) return this.request({ ...base, type: "field", action: { kind: "examine" } });
     if (press.buttons & 240 && !(press.buttons & 2)) {
       const yaw = press.angle === undefined ? buttonYaw(press.buttons) : stickYaw(press.angle);
       const direction = (yaw + (this.#shown?.field?.facts.steering ?? 0) + 25736) % 25736;
+      this.#dirty = true;
       this.#walking = true;
       return this.request({ ...base, type: "walk", direction, steps: 10 });
     }
@@ -171,6 +213,12 @@ export class Browser implements Peer {
         this.#pending = m.id;
         return this.request({ ...m, revision: this.#room.revision });
       }
+      case "submitTurn":
+      case "flee": {
+        const room = this.#room;
+        if (!room?.fight || m.revision !== this.#turn) return this.reply(m.id, "stale");
+        return this.request({ ...m, revision: room.revision, prompt: room.fight.prompt });
+      }
       case "listen":
       case "skip":
       case "inspect":
@@ -180,8 +228,7 @@ export class Browser implements Peer {
       case "pick":
       case "advance":
       case "choose":
-      case "submitTurn":
-      case "flee":
+
       case "battleMenu":
         return this.reply(m.id, "invalid");
       default:
