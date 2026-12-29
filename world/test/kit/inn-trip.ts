@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { BUTTONS } from "../../../server/src/console.ts";
 import { addPlayTime, readDay } from "../../src/clock.ts";
 import { Hero, slotSize } from "../../src/hero.ts";
-import { advanceStay, bookRoom, wake } from "../../src/services.ts";
+import { advanceStay, bookRoom, readInn, wake } from "../../src/services.ts";
 import { act } from "../../src/story.ts";
 import { observe } from "./instrument.ts";
 import { counterStory, party, probe, ready, state } from "./reference.ts";
@@ -86,8 +86,8 @@ function visit(save: Uint8Array, choice: "day" | "night" | "leave") {
   };
   const { scene } = act(h, story, { type: "field" }, { type: "talk", npc }, now);
   assert(scene.type === "service" && scene.name === "inn" && scene.counter);
-  const price = scene.args[0];
-  assert(price !== undefined);
+  assert(scene.args[0] !== undefined);
+  const { pricePerGuest: price } = readInn(p.rom, scene.args[0]);
   const plan = bookRoom(h, cycle, price, choice);
   let gold = h.gold;
   for (; tick < controls.length; tick++) {
