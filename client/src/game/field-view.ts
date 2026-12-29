@@ -282,6 +282,8 @@ export class FieldView {
     const cold = !this.#camera;
     this.#camera = { tick, config, prompt: promptCamera };
     const lighting = map.light?.at?.(place.time);
+    const diffuse = lighting?.diffuse ?? map.light?.diffuse ?? 0x7fff;
+    const spriteColour = lighting?.sprite ?? map.light?.sprite ?? 0x7fff;
     if (memory) {
       memory.write(0x04000304, Uint8Array.of(2, 0x82));
       memory.main.registers.words[0] = 0x10108;
@@ -404,7 +406,7 @@ export class FieldView {
               ]
             : [],
         },
-        materials: { model: 1, diffuse: 0x7fff, specular: 0x4210c210, polygon: 0x1f008f, clips: [] },
+        materials: { model: 1, diffuse, specular: 0x4210c210, polygon: 0x1f008f, clips: [] },
         end: at + 2,
       };
       if (clips) animateFieldClips(record, resources, clips, place.elapsed, motion ? time : undefined);
@@ -638,7 +640,7 @@ export class FieldView {
           (image >> 3) | (sprite.format << 26) | 0x60000000 | (w << 20) | (h << 23),
           palette >> 4,
           0x3d0080c0 | ((a.opacity ?? 31) << 16),
-          pose.flip ? 0x27fff : 0x7fff,
+          spriteColour | (pose.flip ? 0x20000 : 0),
           x | (y << 16),
           (8 << w) | ((8 << h) << 16),
           width | (height << 16),

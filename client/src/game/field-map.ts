@@ -155,6 +155,8 @@ function lighting(rom: Rom, environment: string, time: number) {
           secondary: light(2, secondary),
           ambient: colorAt(13),
           container: colorAt(14),
+          sprite: colorAt(15),
+          diffuse: colorAt(16),
           background: colorAt(11),
           inner: colorAt(12),
           edge: colorAt(17),
@@ -183,6 +185,8 @@ function lighting(rom: Rom, environment: string, time: number) {
     offset,
     inner: a(5),
     container: a(6),
+    sprite: a(9),
+    diffuse: a(10),
     edge: a(11),
     background: a(4),
     tint: (word: number) =>
