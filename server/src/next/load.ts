@@ -15,6 +15,7 @@ import { readVocations } from "@dqix/world/progression";
 import { required } from "@dqix/world/records";
 import { readStarters } from "@dqix/world/starting";
 import { readAbbey } from "@dqix/world/vocations";
+import { battleDirectory } from "./encounter.ts";
 import type { RoomRules } from "./store.ts";
 import { messageFont } from "./talk.ts";
 
@@ -59,6 +60,9 @@ export function loadWorld(path: string, story: string) {
   const rom = new Rom((start, length) => bytes.subarray(start, start + length));
   const modules = readProgram(rom);
   const overlay = required(modules.find((m) => m.name === "ov017"));
+  const combat = required(modules.find((m) => m.name === "ov000"));
+  // PlacePartyInFormation and its monster counterpart index by group size.
+  const cells = combat.bytes.subarray(0x02183108 - combat.base, 0x02183158 - combat.base);
   const at = 0x021d64a0 - overlay.base;
   const icons = overlay.bytes.slice(at, at + 16);
   // RunMapListScript writes the home orbit angle used by both the
@@ -101,6 +105,8 @@ export function loadWorld(path: string, story: string) {
       return data;
     },
     room,
+    enemies: battleDirectory(rom),
+    cells,
     font,
     places,
     battle,

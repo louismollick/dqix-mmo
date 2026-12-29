@@ -5,17 +5,20 @@ import { Hero } from "@dqix/world/hero";
 import { required } from "@dqix/world/records";
 import type { Room, Seat } from "@dqix/world/room";
 import { vitals } from "./field.ts";
+import type { World } from "./load.ts";
 
 // Project the viewer's command order. Remote members have public vitals
 // but never disclose their hands, spells or choices.
-export function orders(room: Room, viewer: Seat, language: number, revision: string) {
+export function orders(world: World, room: Room, viewer: Seat, language: number, revision: string) {
   const fight = required(room.fight),
     { party, round } = fight.battle;
   const view = fightView(fight, room.seats.indexOf(viewer));
+  const colours: number[] = [];
   const members = party.members.map((actor, i) => {
     const h = Hero.read(required(room.seats[actor.seat]).slot);
     const index = actor.seat === 0 ? h.order.indexOf(actor.id) : h.order.indexOf(0);
     const v = required(vitals(h)[index]);
+    colours.push(h.party(index).colour);
     const { hp, mp, maxHp: hpMax, maxMp: mpMax } = required(round.actors[i]);
     return {
       ...v,
@@ -35,7 +38,7 @@ export function orders(room: Room, viewer: Seat, language: number, revision: str
       id,
       slot,
       group: required(actor.enemy ?? undefined).group,
-      name: `Enemy ${slot + 1}`,
+      name: world.enemies(language, required(actor.enemy ?? undefined).monster, actor.letter).name,
       x: Math.round((256 * (slot + 1)) / (view.enemies.length + 1)),
       y: 80,
     };
@@ -56,7 +59,7 @@ export function orders(room: Room, viewer: Seat, language: number, revision: str
         name,
         level,
         mp,
-        colour: 0,
+        colour: required(colours[i]),
         control: manual
           ? "manual"
           : actor.seat !== room.seats.indexOf(viewer)
