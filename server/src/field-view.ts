@@ -428,7 +428,7 @@ export function readField(
   }
   for (let i = 0; i < 32; i++) {
     const p = w(0x021075f4 + 12 + i * 4);
-    if (!valid(p, 32) || w(p) & 0x48000) continue;
+    if (!valid(p, 32) || w(p) & 0x8000 || (w(0x021075f4 + 0x98) && !(w(p) & 0x10000))) continue;
     const info = w(p + 8),
       placement = w(p + 12),
       image = w(p + 20),
@@ -471,6 +471,9 @@ export function readField(
         ...(image ? { rate: view.getFloat32(image + 64, true) } : { motion: b(model + 24) }),
       },
     });
+    // Moving NPCs with a saved position still draw, but the original
+    // movement preview leaves them out of its static blockers.
+    if (w(p) & 0x40000) continue;
     const circle = w(placement + 92);
     if (circle && !valid(circle, 16)) continue;
     const radius = (circle ? w(circle + 12) : model ? w(model + 100) >> 1 : 2048) + (w(hero + 100) >> 1);

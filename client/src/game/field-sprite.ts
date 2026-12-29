@@ -58,7 +58,9 @@ export function fieldSprite(bytes: Uint8Array) {
         : ["down", "r_down", "right", "r_up", "up", "l_up", "left", "l_down"][
             flip ? 8 - facing(8) : facing(8)
           ];
-    const anim = animations.get(`${action}_${dir}`) ?? animations.get("stand_down");
+    // Newly loaded sprites start at action 1. A missing directional
+    // action leaves that initial pose in place.
+    const anim = animations.get(`${action}_${dir}`) ?? animations.get(names[1] ?? "");
     if (!anim) return;
     const duration = (n: number) => Math.trunc(Math.fround(n / (speed || 1))) + 1;
     const period = anim.duration.reduce((sum, n) => sum + duration(n), 0);
