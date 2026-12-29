@@ -125,7 +125,8 @@ function parse(text: string | Buffer): RoomInput | undefined {
         ...value.action,
       };
       const n = Object.keys(value.action).length;
-      if (n === 1 && (kind === "close" || kind === "stop")) return { type, id, revision, action: { kind } };
+      if (n === 1 && (kind === "close" || kind === "stop" || kind === "save"))
+        return { type, id, revision, action: { kind } };
       if (
         n === 2 &&
         kind === "reply" &&
