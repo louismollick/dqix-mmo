@@ -122,6 +122,7 @@ export class Geometry {
   run({ drawing, models }: Drawing, speech?: Uint32Array): Polygons {
     this.polygons.clear();
     this.isViewportNew = true;
+    // Menu messages precede the sky pass. Keep the same depth and draw order.
     for (let i = 0; i < drawing.length; ) {
       const word = drawing[i] ?? 0;
       if ((word & 0xff) === MODEL) {
@@ -130,12 +131,16 @@ export class Geometry {
         this.resources = model.resources;
         this.player.draw(model.record, this.drawPart);
       } else {
-        if (speech && i === drawing.length - 2 && word === 0x150) {
+        if (
+          speech &&
+          ((i === drawing.length - 2 && word === 0x150) || (i === drawing.length - 6 && word === SKY))
+        ) {
           for (let j = 0; j < speech.length; ) {
             const entry = speech[j] ?? 0;
             this.entry(entry, speech, j);
             j += 1 + (entry >>> 8);
           }
+          speech = undefined;
         }
         this.entry(word, drawing, i);
       }
