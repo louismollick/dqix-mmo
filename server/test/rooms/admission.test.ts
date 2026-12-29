@@ -3,13 +3,14 @@ import { readFileSync } from "node:fs";
 import { join as path } from "node:path";
 import { Hero, slotSize } from "@dqix/world/hero";
 import { alone, join, VisitRefusal } from "@dqix/world/room";
+import { exportCard, importCard } from "@dqix/world/save";
 import { Accounts, openDatabase } from "../../src/accounts.ts";
 import { loadProgram } from "../../src/console.ts";
 import { Game } from "../../src/game.ts";
 import { Rooms } from "../../src/next/store.ts";
 import { canJoin } from "../../src/online.ts";
 import { resumeSlot } from "../../src/save.ts";
-import { card, loan, preview, rules } from "./fixture.ts";
+import { buy, card, loan, preview, rules } from "./fixture.ts";
 
 const { DQIX_ROM = "", DQIX_PARTY_SAVES = "" } = process.env;
 
@@ -157,6 +158,56 @@ test("admission uses the same backup as recovery when the sealed primary has an 
     rooms.open("a");
     expect(rooms.open("b")?.seats[0]?.map).toBe(4);
     expect(rooms.join("a", "b").seats.length).toBe(2);
+  } finally {
+    db.close();
+  }
+});
+
+test("a purchase after a damaged quick save uses the same church log as admission", () => {
+  const db = openDatabase(":memory:");
+  try {
+    const accounts = new Accounts(db);
+    const rooms = new Rooms(db, rules, (seat, previous) => {
+      const result = exportCard(
+        previous,
+        Hero.read(seat.slot),
+        {
+          map: seat.map,
+          scene: { type: "field" },
+          fight: false,
+          visit: "solo",
+          controlled: true,
+          visible: 1,
+        },
+        { kind: "quick", spot: { map: seat.map, x: seat.x, y: 1, z: 2, facing: 0 } },
+      );
+      if (result.kind !== "saved") throw Error(result.reason);
+      return result.card;
+    });
+    const damaged = card(4);
+    damaged[slotSize + 136] = 55;
+    expect(importCard(damaged).quick).toBeNull();
+    for (const hero of ["no-backup", "older-backup"]) {
+      preview(accounts, hero, 1);
+      db.query("UPDATE heroes SET save=?,backup=? WHERE id=?").run(
+        damaged,
+        hero === "no-backup" ? null : card(1),
+        hero,
+      );
+      const room = rooms.open(hero);
+      if (!room) throw Error("Missing room");
+      expect(room.seats[0]?.map).toBe(6);
+      const request = buy(room.revision, "order");
+      const purchase = rooms.commit(room.revision, [{ hero, request }], 1);
+      expect(purchase?.replies.get(hero)?.cursor).toBe(1);
+      const row = db.query<{ save: Uint8Array }, [string]>("SELECT save FROM heroes WHERE id=?").get(hero);
+      if (!row) throw Error("Missing card");
+      expect(Buffer.compare(row.save.subarray(0, slotSize), damaged.subarray(0, slotSize))).toBe(0);
+      const { quick } = importCard(row.save);
+      expect(quick?.gold).toBe(11);
+      expect(quick?.bag.ids[0]).toBe(7);
+      expect(quick?.bag.counts[0]).toBe(1);
+    }
   } finally {
     db.close();
   }

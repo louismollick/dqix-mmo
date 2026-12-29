@@ -88,19 +88,15 @@ export class Rooms {
       .all();
   }
 
-  #card(hero: string) {
-    return this.db
+  // Resume, Visit admission and export must agree even if only one slot is usable.
+  #source(hero: string) {
+    const card = this.db
       .query<Card, [string]>("SELECT save,backup FROM heroes WHERE id=? AND deleted IS NULL")
       .get(hero);
-  }
-
-  // Admission must use the same usable card that the Hero can resume.
-  #source(hero: string) {
-    const card = this.#card(hero);
     for (const save of [card?.save, card?.backup]) {
       if (!save) continue;
       try {
-        return importCard(save);
+        return { ...importCard(save), save };
       } catch {
         // A sealed card may have an unreadable roster. Try its backup.
       }
@@ -243,10 +239,7 @@ export class Rooms {
 
   #save(seat: Seat, tick: number) {
     if (!this.portable) return;
-    const card = this.#card(seat.hero);
-    const previous = [card?.save, card?.backup].find(
-      (data) => data && storable(data, null) && validRosters(data),
-    );
+    const previous = this.#source(seat.hero)?.save;
     if (!previous) throw Error("Missing card");
     const save = this.portable(seat, new Uint8Array(previous));
     if (!save) return;
