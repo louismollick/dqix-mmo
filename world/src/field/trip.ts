@@ -1,6 +1,7 @@
 import { mul, normalize, type Point, radius } from "@dqix/rom/contact";
 import { readProgram } from "@dqix/rom/program";
 import { latin1, type Rom, view } from "@dqix/rom/rom";
+import { unfold } from "@dqix/rom/unfold";
 import {
   advance,
   type Blocker,
@@ -18,6 +19,7 @@ import { readSpeakerTurn } from "../dialogue.ts";
 import type { Hero } from "../hero.ts";
 import { readItems } from "../items.ts";
 import type { FieldRandom } from "../random.ts";
+import { records, required } from "../records.ts";
 import { exportCard, type SaveState } from "../save.ts";
 import type { triggerArea } from "./areas.ts";
 import { readBooks } from "./books.ts";
@@ -59,9 +61,26 @@ export function readPlaces(rom: Rom, modules = readProgram(rom)) {
     ids = view(main.bytes);
   for (let i = 0x20e6ea8 - main.base; ids.getUint16(i, true); i += 2) exteriors.add(ids.getUint16(i, true));
   const port = view(main.bytes.subarray(0x20e909c - main.base));
+  const questIds = required(unfold(rom.file("data/scenario/questidtbl.bin"))[0]?.()[0]);
+  const extras: number[] = [];
+  for (const { args } of records(view(questIds))) {
+    const [id, number] = args;
+    if (id !== undefined && id < 204 && number !== undefined && number >= 121 && number <= 184)
+      extras.push(id);
+  }
   const spots = new Map<number, ReturnType<typeof gathering>>();
   return {
     exteriors,
+    // Both creation and cold import grant missing download bits before
+    // choosing residents. Keep quest progress and cancellation intact.
+    unlockExtras(hero: Hero) {
+      for (const id of extras) {
+        const quest = hero.quest(id);
+        if (quest.unlocked) continue;
+        hero.setQuest(id, { ...quest, unlocked: true });
+        hero.flags.set(0x797);
+      }
+    },
     speakerTurns: readSpeakerTurn(main),
     // MarkZoneVisited groups indoor rooms by hundreds. Remote field maps
     // have aliases in the program, and grotto floors share one flag.
@@ -281,7 +300,9 @@ export function savedRoom(hero: Hero, data: Places, room: Area, state: Parameter
 }
 
 export function resumeField(hero: Hero, data: Places, room: Area, state: Parameters<typeof arrive>[3]) {
-  const trip = savedRoom(hero, data, room, state);
+  if (hero.map !== room.id) throw Error("Wrong map");
+  data.unlockExtras(hero);
+  const trip = hero.quick ? savedRoom(hero, data, room, state) : arrive(hero, data, room, state);
   // Zone setup requests one ground snap per party member (0219e384).
   // The player uses the walking ray, not the shorter NPC placement ray.
   if (!trip.ladder.active && !trip.ship && !trip.train && room.meshes.length) {
@@ -294,7 +315,7 @@ export function resumeField(hero: Hero, data: Places, room: Area, state: Paramet
       const { x, y, z } = floor;
       Object.assign(leader, { x, y, z });
       for (const member of trip.companions) Object.assign(member.pose, { x, y, z });
-      hero.setPosition({ x, y, z, facing: leader.yaw });
+      if (hero.quick) hero.setPosition({ x, y, z, facing: leader.yaw });
     }
   }
   return trip;
@@ -360,7 +381,8 @@ export function blockers(hero: Hero, trip: Trip) {
   }
   for (const c of trip.loot) {
     if (c.kind === "pot" || c.kind === "barrel") {
-      if (!trip.broken.includes(c.id)) actors.push({ ...c.point, pot: true });
+      if (!trip.broken.includes(c.id))
+        actors.push({ ...c.point, pot: true, suppressPrompt: trip.wings === 1 });
     } else if (c.kind !== "cupboard")
       actors.push({ ...c.point, chest: c.orientation, closed: !looted(hero, c) });
   }
@@ -398,8 +420,9 @@ export function advanceTime(
 export type Walk = {
   yaw: number | null;
   examine?: boolean;
+  advancePage?: boolean;
   aim?: Point;
-  gesture?: boolean;
+  gesture?: "press" | "hold" | undefined;
   trick?: number | undefined;
   menu?: "field" | "story" | undefined;
   carriage?: boolean;
@@ -429,7 +452,10 @@ export function fieldButtons(
     ...(aim && { aim }),
     yaw: buttons & 240 ? reduce(buttonYaw(buttons) + camera) : null,
     examine: !!(pressed & 1),
-    gesture: !!(buttons & 2),
+    // The message window tests each mask as one button. Switching
+    // directly from B to A, or left to up, is not a new press.
+    advancePage: (!!(buttons & 0x403) && !(previous & 0x403)) || (!!(buttons & 240) && !(previous & 240)),
+    gesture: pressed & 2 ? "press" : buttons & 2 ? "hold" : undefined,
     trick: pressed & 64 ? 0 : pressed & 16 ? 2 : pressed & 32 ? 1 : pressed & 128 ? 3 : undefined,
     menu: pressed & 1024 ? "field" : pressed & 2048 ? "story" : undefined,
     climb: buttons & 64 ? "up" : buttons & 128 ? "down" : "hold",
@@ -488,7 +514,8 @@ export function walk(
   }
   trip.blend = Math.max(0, trip.blend - frame.ms);
   const talk = talkTarget(trip.people, leader);
-  const route = ladder(room.layout, leader, yaw, trip.ladder);
+  // Holding B or X skips the approach counter entirely (021975e4).
+  const route = !input.gesture && !input.menu && ladder(room.layout, leader, yaw, trip.ladder);
   if (route) {
     // The mount starts after the last stride, bypassing normal wall pushes.
     trip.leader = advance(leader, STEP / 2, SPEED_CHANGE, 804 * frame.ticks, frame.ticks);
@@ -529,7 +556,7 @@ export function walk(
   // B takes control after the stride. Facing and collision keep updating
   // even on the release tick. The gesture menu loads in four updates.
   const slot = !exit && input.gesture && trip.gesture >= 4 ? input.trick : undefined;
-  if (input.gesture && !next.fall && !menu && !exit) {
+  if ((input.gesture === "press" || (holding && input.gesture)) && !next.fall && !menu && !exit) {
     next.speed = 0;
     next.moving = false;
     trip.gesture++;

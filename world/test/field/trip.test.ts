@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { stickYaw } from "@dqix/rom/walk";
+import { land, stickYaw } from "@dqix/rom/walk";
 import { stickButtons } from "@dqix/wire/messages";
 import { period } from "../../src/clock.ts";
 import { reduce, zone } from "../../src/field/map.ts";
@@ -255,7 +255,9 @@ test.skipIf(!directory || !process.env.DQIX_ROM)(
         if (exit?.type !== "ladder") throw Error("Missing ladder exit");
         let copy = restore(trip),
           other = Hero.read(hero.seal());
+        let previous = { ...trip.leader };
         for (let i = 0; trip.ladder.active; i++) {
+          previous = { ...trip.leader };
           if (i > 4000) throw Error("Climb did not terminate");
           seen.add(trip.ladder.active.step.phase);
           expect(boundary(trip, "solo").controlled).toBeFalse();
@@ -297,7 +299,17 @@ test.skipIf(!directory || !process.env.DQIX_ROM)(
         } else {
           const target = top ? active.route.down : active.route.up;
           expect(trip.pending).toBeNull();
-          expect([trip.leader.x, trip.leader.y, trip.leader.z]).toEqual([target.x, target.y, target.z]);
+          // The authored walk-off target is the end of the animation.
+          // Collision runs on that same update, including on slopes.
+          const { x, y, z } = land(
+            previous,
+            { ...trip.leader, x: target.x, y: target.y, z: target.z },
+            geom,
+            [],
+            true,
+          );
+          expect([trip.leader.x, trip.leader.y, trip.leader.z]).toEqual([x, y, z]);
+          expect(boundary(trip, "solo").controlled).toBeFalse();
         }
       }
     }
@@ -396,5 +408,51 @@ test.skipIf(!directory || !process.env.DQIX_ROM)(
         expect(trip.leader.y).toBe(raised.y);
       }
     }
+  },
+);
+
+test.skipIf(!directory || !process.env.DQIX_ROM)(
+  "regular saves grant missing quest downloads before placing residents and grounding the party",
+  () => {
+    if (!directory) throw Error("Missing field saves");
+    const p = program(),
+      data = readPlaces(p.rom, p.modules);
+    let additional = 0;
+    for (const name of ["t0", "2"]) {
+      const card = readFileSync(join(directory, `${name}.sav`));
+      const c = ready(p, card);
+      const h = importCard(card).hero;
+      const room = area(data, h.map);
+      const initial = () => ({
+        random: { seed: 15 },
+        field: { hi: 68, lo: 73 },
+        clock: { index: 1, seconds: 5 },
+        tick: 7,
+        cooldown: 0,
+        repel: null,
+      });
+      const before = arrive(h, data, room, initial());
+      const trip = restore(resumeField(h, data, room, initial()));
+      additional += trip.people.length - before.people.length;
+      const original = p.writeQuickSave(c.memory);
+      if (!original) throw Error("No checkpoint");
+      const loaded = importCard(original).hero;
+      expect(Hero.read(h.seal()).position).toBeNull();
+      expect(loaded.position?.y).toBe(trip.leader.y);
+      expect(h.flags.has(0x797)).toBe(loaded.flags.has(0x797));
+      // Offer refresh is a separate story action. Cold placement only
+      // grants the download bits, leaving existing progress intact.
+      const saved = importCard(card).hero;
+      for (let i = 0; i < 204; i++)
+        expect(h.quest(i)).toEqual({ ...saved.quest(i), unlocked: loaded.quest(i).unlocked });
+      const w = (p: number) => c.view.getUint32(p, true);
+      const people = [];
+      for (let i = 0; i < 32; i++) {
+        const actor = w(0x21075f4 + 12 + i * 4);
+        if (actor && w(actor + 12)) people.push(c.view.getUint8(w(actor + 12)));
+      }
+      expect(trip.people.map((p) => p.npc)).toEqual(people);
+    }
+    expect(additional).toBeGreaterThan(0);
   },
 );
