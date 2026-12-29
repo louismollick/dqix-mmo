@@ -39,14 +39,15 @@ export function enter(file: DataView, s: Machine, entry: number, args: Value[] =
     s.frames.push(frame(file, file.getInt32(4, true), args));
     return;
   }
+  const at = entryOffset(file, entry);
+  if (at === undefined) throw Error(`Missing script entry ${entry}`);
+  s.frames.push(frame(file, at, args));
+}
+function entryOffset(file: DataView, entry: number) {
   for (let i = 0; i < file.getInt32(16, true); i++) {
     const at = file.getInt32(12, true) + 8 * i;
-    if (file.getInt32(at, true) === entry) {
-      s.frames.push(frame(file, file.getInt32(at + 4, true), args));
-      return;
-    }
+    if (file.getInt32(at, true) === entry) return file.getInt32(at + 4, true);
   }
-  throw Error(`Missing script entry ${entry}`);
 }
 function store(s: Machine, ref: Value, value: Value, copyTag: boolean) {
   if (ref.tag !== 3) throw Error("Expected script reference");
@@ -250,6 +251,9 @@ export function battleQuests(program: (index: number) => DataView): import("./ba
     const file = program(Math.floor(quest / 50) + 1);
     const state: Machine = { frames: [], globals: [] };
     for (const entry of [-1, quest]) {
+      // UpdateQuestBattleScript checks for the entry first. Some offers
+      // request a battle update even though their file has no such entry.
+      if (entry >= 0 && entryOffset(file, entry) === undefined) return;
       enter(file, state, entry);
       for (let budget = 10000; state.frames.length; budget--) {
         if (!budget) throw Error(`Quest ${quest} did not return`);
@@ -262,7 +266,7 @@ export function battleQuests(program: (index: number) => DataView): import("./ba
         const result = call(step.id, values);
         if (refs.length !== Number(result !== undefined))
           throw Error(`Unexpected output of quest command ${step.id}`);
-        if (result !== undefined) writeRef(state, required(refs[0]), integer(result));
+        if (result != null) writeRef(state, required(refs[0]), integer(result));
       }
     }
   };

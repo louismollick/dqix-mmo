@@ -33,6 +33,19 @@ test("only integer zero is false and a taken branch can leave its result on the 
 
 import { advanceActors, stage, stageCommand } from "../src/stage.ts";
 
+test("the next queued move starts when the preceding move lands", () => {
+  let state = { ...stage(), frames: [], globals: [] };
+  stageCommand(state, { id: 203, args: [integer(0)] });
+  for (const x of [4, 8])
+    stageCommand(state, { id: 207, args: [integer(0), float(x), float(0), float(0), integer(2)] });
+  for (const x of [0, 2, 4, 6, 8]) {
+    advanceActors(state);
+    state = JSON.parse(JSON.stringify(state));
+    expect(state.actors[0]?.position[0]).toBe(x * 4096);
+  }
+  expect(state.actors[0]?.queues.position).toHaveLength(0);
+});
+
 test("actor paths and animation delays survive a restored queue", () => {
   let state = { ...stage(), frames: [], globals: [] };
   const command = (id: number, ...args: Value[]) => stageCommand(state, { id, args: [integer(0), ...args] });
@@ -89,6 +102,9 @@ test("stage getters write only the requested components and preserve slot types"
   const send = (id: number, ...args: Value[]) => stageCommand(s, { id, args: [integer(0), ...args] });
   send(203);
   send(206, float(1), float(-1), float(0));
+  send(543, x);
+  expect(frame.locals).toEqual([integer(0)]);
+  advanceActors(s);
   send(543, x);
   expect(frame.locals).toEqual([integer(float(1).bits)]);
   expect(s.globals).toEqual([float(3)]);

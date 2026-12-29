@@ -20,6 +20,7 @@ import { rules } from "../../src/battle/tables.ts";
 import { type Encounter, required } from "../../src/battle/types.ts";
 import { Hero } from "../../src/hero.ts";
 import { giveItem, itemCount } from "../../src/items.ts";
+import { scriptRoll } from "../../src/script.ts";
 import { levelEntry } from "../../src/stats.ts";
 import { probe } from "./probe.ts";
 
@@ -815,9 +816,9 @@ else {
     new DataView(hero.questState.buffer, hero.questState.byteOffset).setUint32(4, 0x10001, true);
     b.round.questCounters[0] = 7;
     const events = credit(hero, b.round, (id, call) => {
-      const n = required(call(41, [0]));
+      const n = required(call(41, [0]) ?? undefined);
       call(37, [id, n]);
-      call(34, [0, required(call(14, [id]))]);
+      call(34, [0, required(call(14, [id]) ?? undefined)]);
       call(33, [1]);
       call(15, [id]);
     });
@@ -831,7 +832,7 @@ else {
       }),
     ).toEqual([]);
   });
-  test("regular map bosses and all legacy levels roll map treasure before thief attempts", () => {
+  function bossSamples() {
     const sample: {
       boss: NonNullable<Encounter["boss"]>;
       monster: number;
@@ -840,6 +841,49 @@ else {
       commonGuaranteed: boolean;
       expected: Pick<ReturnType<typeof loot>, "publicSeed" | "drops" | "discovered" | "map">;
     }[] = JSON.parse(read(`${dir}/maps.json`, "utf8"));
+    return sample;
+  }
+  test("the quest draw starts after the boss treasure draws in one settlement", () => {
+    const { boss, monster, seed, rareGuaranteed, commonGuaranteed, expected } = required(bossSamples()[0]);
+    const { b, heroes } = begin(
+      "guard",
+      { boss, script: 1, lead: monster, groups: [{ monster, count: 1 }] },
+      undefined,
+      activeQuest,
+    );
+    b.round.publicSeed = seed;
+    b.round.turns = 2;
+    b.alive = [2];
+    b.round.defeated = [
+      {
+        monster,
+        count: 1,
+        unrewarded: 0,
+        rareGuaranteed,
+        commonGuaranteed,
+        category: 0,
+        listEntry: 0,
+        flags: 0,
+        credited: 0,
+      },
+    ];
+    b.result = { outcome: "victory", turns: 2, script: null, lead: b.encounter.lead };
+    const next = scriptRoll(BigInt(`0x${expected.publicSeed}`), 100);
+    const result = settle(lib, b, heroes, (_, call) => {
+      call(19, [99]);
+    });
+    expect(result.publicRolls).toHaveLength(7);
+    expect(result.publicRolls[5]).toBe(expected.publicSeed);
+    expect(result.publicSeed).toBe(next.seed.toString(16));
+    expect(required(result.participants[0]).events).toContainEqual({
+      kind: "questRoll",
+      quest: 1,
+      seed: result.publicSeed,
+      value: next.value,
+    });
+  });
+  test("regular map bosses and all legacy levels roll map treasure before thief attempts", () => {
+    const sample = bossSamples();
     expect(sample.length).toBe(1299);
     const { b, heroes } = begin("guard");
     required(heroes[0]).map = 0x9c41;

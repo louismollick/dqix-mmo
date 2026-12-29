@@ -173,12 +173,24 @@ export function generation(rom: Rom, code: WebAssembly.Module, language = 1) {
     else g._ZN19TreasureMapMetadata25InitialiseAsLegacyBossMapEjj(detail, request.id, request.level);
     return { bytes: Array.from(m.subarray(detail, detail + 28)), random: m.readUInt32LE(state) };
   }
-  function regular(seed: number, quality: number) {
+  function populateRegular(seed: number, quality: number) {
     g._ZN23DetailedTreasureMapData14RegularMapData8PopulateEth(
       detail,
       integer(seed, 0, 65535),
       integer(quality, 2, 248),
     );
+  }
+  function questDetails(seed: number, quality: number) {
+    populateRegular(seed, quality);
+    return {
+      environment: m.readUInt8(detail + 4),
+      prefix: m.readUInt8(detail + 22),
+      suffix: m.readUInt8(detail + 23),
+      localeRank: m.readUInt8(detail + 24),
+    };
+  }
+  function regular(seed: number, quality: number) {
+    populateRegular(seed, quality);
     return {
       seed,
       quality,
@@ -325,6 +337,6 @@ export function generation(rom: Rom, code: WebAssembly.Module, language = 1) {
   function ground(asset: string, tiles?: Piece[]) {
     return terrain(rom, asset, tiles ?? pieces(collision(rom, readZone(rom, list, asset)), 0));
   }
-  return { regular, legacy, reward, entrance, floor, populate, boss, ahead, maps: list.maps, ground };
+  return { regular, questDetails, legacy, reward, entrance, floor, populate, boss, ahead, maps: list.maps, ground };
 }
 export type Generation = ReturnType<typeof generation>;
