@@ -257,7 +257,8 @@ export function resultsCamera(state: BattlePlayback, tick: number, heading: numb
     distance = 0xc000;
   }
   const target: Vector = [x, 0x800, z];
-  const yaw = heading - 0x648 + 14 * Math.ceil((tick - results.tick) / 2);
+  const start = actors.some((a) => a.remainsOnDefeat) ? -0x999 : heading - 0x648;
+  const yaw = (start + 14 * Math.ceil((tick - results.tick) / 2) + 0x6488) % 0x6488;
   const eye = orbitPosition(target, direction(yaw), distance, 0x1000);
   return { places, camera: [...perspective(15), ...lookAt(eye, target)] };
 }

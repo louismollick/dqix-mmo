@@ -413,6 +413,9 @@ export class BattlePlayer {
         s.actors = s.actors.filter((a) => a.id !== fact.id);
         break;
       case "results": {
+        // The panel is allocated again for each level-up. Only the first
+        // allocation moves the party and starts the results camera.
+        if (s.results) break;
         const living = s.actors.filter((a) => a.slot < 4 && a.hp > 0);
         s.seed = advance(s.seed);
         const facing = living.length ? living[this.choose(s.seed, living.length, "results")]?.id : undefined;
@@ -420,7 +423,7 @@ export class BattlePlayer {
         break;
       }
       case "resultsClosed":
-        if (s.results) s.results.closed = tick;
+        if (s.results) s.results.closed ??= tick;
         break;
       case "award":
         s.awards.push(fact);

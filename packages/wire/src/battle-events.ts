@@ -15,6 +15,8 @@ export type Combatant = {
   status?: number;
   /** Mobile enemies in an ordinary encounter play an entrance before idling. */
   appear?: boolean;
+  /** Some encounters keep the defeated enemy on the field during results. */
+  remainsOnDefeat?: boolean;
   rig: BattleRig;
   /** Initial formation in world coordinates, fixed-point with 12 fractional bits. */
   x: number;

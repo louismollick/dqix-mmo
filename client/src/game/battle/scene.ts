@@ -563,7 +563,7 @@ export class BattleScene {
       if (only && only !== actor) continue;
       if ((spell || solo) && actor !== subject) continue;
       const enemy = actor.slot >= 192;
-      if ((results && enemy) || (lineup && !enemy) || (intro && enemy)) continue;
+      if ((results && enemy && !actor.remainsOnDefeat) || (lineup && !enemy) || (intro && enemy)) continue;
       const kit = this.#assets.actor(actor.rig);
       const acting = !lineup && running && action?.actors.includes(actor.id);
       const x = formationNow?.places.get(actor.id);
@@ -614,14 +614,20 @@ export class BattleScene {
         continue;
       }
       const death =
-        dead && enemy && attack && actor.last && step > 0
+        dead && enemy && !actor.remainsOnDefeat && attack && actor.last && step > 0
           ? Math.floor((reaction - 1) / 2) - (clipDuration(kit, "death", step) ?? 0) - 1
           : undefined;
       // The 500 ms alpha tween restarts from the truncated 5-bit value
       // each update. The burst stays at the final shadow after it vanishes.
       const alpha =
         death !== undefined && death > 0 ? Math.max(0, 31 - death * Math.ceil((31 * step) / 500)) : 31;
-      if (dead && enemy && (death === undefined ? reaction > 45 : death * step > 1000)) continue;
+      if (
+        dead &&
+        enemy &&
+        !actor.remainsOnDefeat &&
+        (death === undefined ? reaction > 45 : death * step > 1000)
+      )
+        continue;
       let animation = "stand",
         elapsed = tick - actor.since;
       if (dead && reaction < 32) {
@@ -732,7 +738,7 @@ export class BattleScene {
         {
           ...point,
           y: 0xcc,
-          angle: attack?.facing(actor) ?? angle,
+          angle: results && actor.remainsOnDefeat ? 0 : (attack?.facing(actor) ?? angle),
           animation,
           age: elapsed,
           ...(alpha < 31 && { alpha }),

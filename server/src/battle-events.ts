@@ -102,6 +102,7 @@ function combatant(c: Console, slot: number, id: number, group?: number): Combat
     x: view.getInt32(actor + 0x44, true),
     z: view.getInt32(actor + 0x4c, true),
     monster,
+    ...(!party && view.getUint8(actor + 0xc2) & 0x10 && { remainsOnDefeat: true }),
     ...(word(stats + 0x14) && { status: word(stats + 0x14) }),
     ...(member &&
       view.getInt16(member + 0x2ac, true) > 0 &&
