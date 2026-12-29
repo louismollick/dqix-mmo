@@ -5,23 +5,20 @@ import { addPlayTime, period } from "./clock.ts";
 import { calendar, counters, type ScriptTables, scheduled } from "./counters.ts";
 import type { Journey } from "./expedition.ts";
 import { battleZone } from "./field/encounters.ts";
-import { bias, touching } from "./field/monsters.ts";
+import { bias, engage, touching } from "./field/monsters.ts";
 import { fieldStep } from "./field/roam.ts";
-import { sceneStep } from "./field/scene.ts";
-import { stepEffects } from "./field/steps.ts";
+import { changeArea, sceneStep } from "./field/scene.ts";
+
 import { touchVisitors, visitTarget } from "./field/stride.ts";
 import {
   advanceTime,
   area,
   arrive,
-  blockers,
   boundary,
   ground,
-  idlePeople,
   type Places,
   resumeField,
   type Trip,
-  walk,
 } from "./field/trip.ts";
 import { combat } from "./fights.ts";
 import { Hero } from "./hero.ts";
@@ -79,6 +76,7 @@ function contact(data: Places, trip: Trip, seats: Seat[]) {
     if (!p) continue;
     for (const m of trip.monsters) {
       if (!m.state || m.alpha !== 31 || !touching(m, required(data.species.get(m.monster)), p)) continue;
+      engage(m);
       trip.pending = {
         kind: "contact",
         slot: m.slot,
@@ -129,13 +127,10 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
           action.kind === "replaceMap"
         )
           return caves.act(room, seat, action);
-        return desks.respond(
-          seat,
-          layout(seat.map),
-          action,
-          tick,
-          Hero.read(required(room.seats[0]).slot).order.length + room.seats.length - 1,
-        );
+        return desks.respond(seat, layout(seat.map), action, tick, {
+          size: Hero.read(required(room.seats[0]).slot).order.length + room.seats.length - 1,
+          visiting: room.seats.length > 1,
+        });
       } catch {
         return false;
       }
@@ -195,7 +190,7 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
         }
         return;
       }
-      const size = h.order.length + players.length - 1;
+      const group = { size: h.order.length + players.length - 1, visiting: multi };
       const initiator = multi ? contact(data, trip, seats) : undefined;
       if (initiator) host.contactBy = initiator;
       const peers = players.map(({ t }) => visitTarget(t.leader));
@@ -205,38 +200,28 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
         delete s.examine;
         if (host.contactBy || !active(s)) continue;
         const a = layout(s.map);
-        if (desks.progress(s, h, t, a, tick, size)) continue;
-        const input = { yaw: s.walk?.direction ?? null, ...(examine && { examine }) };
-        if (!i || t.pending) {
-          fieldStep(
-            h,
-            data,
-            a,
-            t,
-            geometry(h, t),
-            input,
-            frame,
-            owned,
-            t.pending ? { story: desks.script(a, s, size), now: calendar(tick) } : undefined,
-          );
-          if (t.pending?.kind === "summon" && !t.pending.delay) {
-            if (i) {
-              host.challenge = { monster: t.pending.monster };
-              t.pending = null;
-            }
-            host.contactBy = s.hero;
-          }
-          if (t.pending?.kind === "contact" || t.pending?.kind === "seaContact") host.contactBy = s.hero;
-        } else {
-          // The guest's home clock and roaming population stay frozen.
-          const homeTime = h.dayTimer;
-          h.dayTimer = t.place.time = trip.place.time;
-          stepEffects(h, data, t);
-          walk(h, t, a, geometry(h, t), blockers(h, t), input, undefined, frame);
-          idlePeople(t, ms, frame.ticks, owned);
-          t.cooldown = trip.cooldown;
-          h.dayTimer = homeTime;
+        const homeTime = h.dayTimer;
+        if (i) h.dayTimer = t.place.time = trip.place.time;
+        if (desks.progress(s, h, t, a, tick, group)) {
+          if (i) h.dayTimer = homeTime;
+          continue;
         }
+        const story = desks.script(a, s, group);
+        const yaw = s.walk?.direction ?? null;
+        const climb = yaw === null ? "hold" : yaw < 6434 || yaw > 19302 ? "down" : "up";
+        fieldStep(h, data, a, t, geometry(h, t), { yaw, climb, ...(examine && { examine }) }, frame, owned, {
+          story,
+          now: calendar(tick),
+          ...(multi && { visitors: peers.slice(1) }),
+        });
+        if (t.pending?.kind === "summon" && !t.pending.delay) {
+          if (i) {
+            host.challenge = { monster: t.pending.monster };
+            t.pending = null;
+          }
+          host.contactBy = s.hero;
+        }
+        if (t.pending?.kind === "contact" || t.pending?.kind === "seaContact") host.contactBy = s.hero;
         const task = t.pending?.kind;
         if (
           task === "talk" ||
@@ -246,7 +231,11 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
           task === "cupboard" ||
           task === "book"
         )
-          sceneStep(h, data, a, t, desks.script(a, s, size), { type: "interact" }, calendar(tick));
+          sceneStep(h, data, a, t, story, { type: "interact" }, calendar(tick));
+        if (i) {
+          h.dayTimer = homeTime;
+          t.cooldown = trip.cooldown;
+        }
         if (multi)
           s.touching = touchVisitors(
             t.leader,
@@ -256,27 +245,32 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
       }
 
       // Resolve simultaneous exits in seat order once the whole party is ready.
-      const travel = players.find((p) => p.t.pending?.kind === "travel")?.t.pending;
-      if (
-        !host.contactBy &&
-        travel?.kind === "travel" &&
-        players.every(({ s, t }) => ready(s) || t.pending?.kind === "travel")
-      ) {
-        const landing = travel.arrival;
-        const next = layout(landing.map);
+      const travelling = (t: Trip) => t.pending?.kind === "travel" || t.scene.type === "travel";
+      const travel = players.find((p) => travelling(p.t))?.t;
+      if (!host.contactBy && travel && players.every(({ s, t }) => ready(s) || travelling(t))) {
+        const landing = travel.pending?.kind === "travel" ? travel.pending.arrival : undefined;
+        const scene = travel.scene.type === "travel" ? travel.scene : undefined;
+        const next = layout(required(scene?.map ?? landing?.map));
         for (const { s, h, t } of players) {
-          const start = s.home
-            ? { ...landing, point: landing.companions[s.home.party - 1] ?? landing.point }
-            : landing;
           const homeTime = h.dayTimer;
-          if (s.home) h.dayTimer = trip.place.time;
-          else {
-            data.markVisited(h, landing.map);
+          if (s.home) {
+            h.dayTimer = trip.place.time;
+            const start = landing
+              ? { ...landing, point: landing.companions[s.home.party - 1] ?? landing.point }
+              : { point: trip.leader, yaw: trip.leader.yaw, entry: trip.place.entry };
+            h.map = next.id;
+            s.trip = arrive(h, data, next, t, start);
+            h.dayTimer = homeTime;
+          } else {
+            if (!h.quick) {
+              h.quick = true;
+              h.map = t.place.id;
+            }
+            if (scene) t.scene = scene;
+            t.pending = landing ? { kind: "travel", arrival: landing } : null;
+            changeArea(h, data, next, t, desks.script(next, s, group, t), calendar(tick));
           }
-          if (h.quick) h.map = landing.map;
-          s.trip = arrive(h, data, next, t, start);
-          h.dayTimer = homeTime;
-          s.map = landing.map;
+          s.map = next.id;
           s.walk = null;
           delete s.touching;
         }

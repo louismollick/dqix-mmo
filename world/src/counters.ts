@@ -14,6 +14,7 @@ import type { StoryData } from "./story.ts";
 import { readTricks } from "./tricks.ts";
 import { abbeyOffer, advanceAbbey, confirmAbbey, readAbbey } from "./vocations.ts";
 
+type Group = { size: number; visiting: boolean };
 export type ScriptTables = Pick<StoryData, "controls" | "quests" | "events"> & { language?: number };
 export type ServiceWait =
   | { mix: NonNullable<Pot["pending"]> }
@@ -38,6 +39,7 @@ export function scheduled(s: Seat) {
   return (
     (!!s.serviceWait && (!("mix" in s.serviceWait) || s.serviceWait.mix.phase !== "confirm")) ||
     (t.scene.type === "dialogue" && t.scene.cursor.prompt === "time") ||
+    t.scene.type === "travel" ||
     task === "travel" ||
     task === "breaking" ||
     task === "reading" ||
@@ -60,16 +62,22 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
   const abbey = readAbbey(data.rom, modules);
   const scripts = new Map<number, StoryData>();
   const { shops, apply } = menus(data, rules.hero, tables.language ?? 1);
-  function script(a: Area, s: Seat, size: number, from?: Trip) {
+  function script(a: Area, s: Seat, group: Group, from?: Trip) {
     let story = from ? undefined : scripts.get(a.id);
     if (!story) {
       story = fieldStory(data, a, base, from);
       if (!from) scripts.set(a.id, story);
     }
-    const party = s.home ? "guest" : size > 1 ? "host" : "solo";
+    const party = s.home ? "guest" : group.visiting ? "host" : "solo";
     return {
       ...story,
-      field: { party, partySize: size, zoneSignal: 0, zoneFloor: s.trip?.grotto?.number ?? 0, zoneLevel: 0 },
+      field: {
+        party,
+        partySize: group.size,
+        zoneSignal: 0,
+        zoneFloor: s.trip?.grotto?.number ?? 0,
+        zoneLevel: 0,
+      },
     } satisfies StoryData;
   }
   function confirmMix(s: Seat, card: Uint8Array, multi: boolean) {
@@ -95,7 +103,7 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
     s.serviceWait = { mix: pot.pending };
     return saved;
   }
-  function respond(s: Seat, a: Area, action: FieldAction, tick: number, size: number) {
+  function respond(s: Seat, a: Area, action: FieldAction, tick: number, group: Group) {
     const t = required(s.trip ?? undefined),
       scene = t.scene;
     if (s.pendingMap) return false;
@@ -153,14 +161,14 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
       const copy = structuredClone(t);
       const homeTime = h.dayTimer;
       if (s.home) h.dayTimer = t.place.time;
-      sceneStep(h, data, a, copy, script(a, s, size), input, calendar(tick));
+      sceneStep(h, data, a, copy, script(a, s, group), input, calendar(tick));
       if (s.home) h.dayTimer = homeTime;
       s.trip = copy;
     }
     s.slot = h.seal();
     return true;
   }
-  function progress(s: Seat, h: Hero, t: Trip, a: Area, tick: number, size: number) {
+  function progress(s: Seat, h: Hero, t: Trip, a: Area, tick: number, group: Group) {
     const wait = s.serviceWait;
     if (wait) {
       if ("mix" in wait) {
@@ -183,7 +191,7 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
       return true;
     }
     if (t.scene.type === "dialogue" && t.scene.cursor.prompt === "time") {
-      sceneStep(h, data, a, t, script(a, s, size), { type: "wait", ticks: 2 }, calendar(tick));
+      sceneStep(h, data, a, t, script(a, s, group), { type: "wait", ticks: 2 }, calendar(tick));
       return true;
     }
     return false;
