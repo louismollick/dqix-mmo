@@ -432,24 +432,36 @@ export class Rooms {
   // Each room gets its own SQLite savepoint. Publish only once the outer
   // transaction has committed, including on ticks when a room fails.
   frame(fields: ReadonlyMap<string, Decision[]>, tick: number) {
-    try {
-      return this.write(() =>
-        Array.from(fields, ([revision, walks]) => {
-          try {
-            return this.db.transaction(() => {
-              const accepted = walks.length ? [this.#commit(revision, walks, tick, true)] : [];
-              return [...accepted, this.#commit(revision, [], tick, true)];
-            })();
-          } catch (error) {
-            this.#hot.delete(revision);
-            console.error("Room frame failed", error);
-            return [undefined];
-          }
-        }),
-      );
-    } catch (error) {
-      this.#hot.clear();
-      throw error;
+    const failed = new Set<string>();
+    for (;;) {
+      let rolledBack = false;
+      try {
+        return this.write(() =>
+          Array.from(fields, ([revision, walks]) => {
+            if (failed.has(revision)) return [undefined];
+            try {
+              return this.db.transaction(() => {
+                const accepted = walks.length ? [this.#commit(revision, walks, tick, true)] : [];
+                return [...accepted, this.#commit(revision, [], tick, true)];
+              })();
+            } catch (error) {
+              this.#hot.delete(revision);
+              failed.add(revision);
+              console.error("Room frame failed", error);
+              // RAISE(ROLLBACK) destroys even the outer transaction. Stop
+              // before any further writes and replay only the surviving rooms.
+              if (!this.db.inTransaction) {
+                rolledBack = true;
+                throw error;
+              }
+              return [undefined];
+            }
+          }),
+        );
+      } catch (error) {
+        this.#hot.clear();
+        if (!rolledBack) throw error;
+      }
     }
   }
 

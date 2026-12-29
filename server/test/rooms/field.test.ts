@@ -120,26 +120,37 @@ else {
     }
   });
 
-  test("a failed field update rolls back only its room and cannot stop the next tick", () => {
-    using t = setup();
-    const a = t.player("a"),
-      b = t.player("b"),
-      c = t.player("c");
-    const start = [a.trip().tick, b.trip().tick, c.trip().tick];
-    expect(t.timers.size).toBe(1);
-    t.db.exec(`CREATE TRIGGER broken AFTER UPDATE ON rooms
+  for (const failure of ["FAIL", "ROLLBACK"])
+    test(`a field ${failure} rolls back only its room and cannot stop the next tick`, () => {
+      using t = setup();
+      const a = t.player("a"),
+        b = t.player("b"),
+        c = t.player("c");
+      const start = [a.trip().tick, b.trip().tick, c.trip().tick];
+      for (const p of [a, b, c])
+        p.send({ type: "walk", revision: p.open().revision, id: "step", steps: 5, direction: 0 });
+      expect(t.timers.size).toBe(1);
+      t.db.exec(`CREATE TRIGGER broken AFTER UPDATE ON rooms
       WHEN NEW.revision = (SELECT room FROM room_seats WHERE hero='b')
-      BEGIN SELECT RAISE(FAIL,'broken'); END`);
-    const errors = spyOn(console, "error").mockImplementation(() => {});
-    try {
+      BEGIN SELECT RAISE(${failure},'broken'); END`);
+      const errors = spyOn(console, "error").mockImplementation(() => {});
+      try {
+        t.advance();
+        expect(errors).toHaveBeenCalled();
+      } finally {
+        errors.mockRestore();
+      }
       t.advance();
-      expect(errors).toHaveBeenCalled();
-    } finally {
-      errors.mockRestore();
-    }
-    t.advance();
-    expect([a.trip().tick, b.trip().tick, c.trip().tick]).toEqual(start.map((n, i) => n + (i === 1 ? 0 : 2)));
-  });
+      for (const p of [a, b, c]) {
+        expect(!!t.rooms.receipt(p.id, "step")).toBe(p !== b);
+        expect(p.events.filter((e) => e.type === "receipt" && e.id === "step").length).toBe(p === b ? 0 : 1);
+        expect(p.open().cursor).toBe(p === b ? 0 : 3);
+        expect(p.seat().walk?.left).toBe(p === b ? undefined : 3);
+      }
+      expect([a.trip().tick, b.trip().tick, c.trip().tick]).toEqual(
+        start.map((n, i) => n + (i === 1 ? 0 : 2)),
+      );
+    });
 
   for (const count of [1, 3])
     test(`restoring each tick matches independent field drivers with ${count} player(s)`, () => {
