@@ -19,7 +19,7 @@ import { DIAMETER, PLATE_HEIGHT, terrainColour } from "../../client/src/render/m
 import { Memory } from "../../client/src/render/memory.ts";
 import { Accounts, openDatabase } from "../src/accounts.ts";
 import { BUTTONS, Console, loadProgram } from "../src/console.ts";
-import { fieldGhosts, observeField, readField } from "../src/field-view.ts";
+import { fieldGhosts, readField } from "../src/field-view.ts";
 import { Game } from "../src/game.ts";
 import { shownBy } from "../src/picture.ts";
 import { Visit } from "../src/visit.ts";
@@ -213,7 +213,6 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE || !DQIX_PARTY_SAVES)(
       });
       const advance = (buttons: number) => {
         c.frame({ buttons });
-        observeField(c);
       };
       for (let i = 0; i < 2400 && !c.game.party_ready(0); i++) advance(i % 24 < 4 ? BUTTONS.a : 0);
       for (let i = 0; i < 60; i++) advance(0);
@@ -221,10 +220,15 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE || !DQIX_PARTY_SAVES)(
         control = new FieldView(program.rom);
       let previous: Field | undefined;
       for (let tick = 0; tick < 50; tick++) {
-        const state = readField(c, tick, 0, previous);
+        const state = readField(c, tick, 0);
         const buttons = tick < 5 ? 0 : tick < 26 ? BUTTONS.left : tick < 40 ? BUTTONS.up : 0;
         if (!state) throw Error(`Missing view for ${name} at ${tick}`);
+        const restored = tick === 14 ? c.copy() : undefined;
         advance(buttons);
+        if (restored) {
+          restored.frame({ buttons });
+          expect(readField(restored, tick + 1, 0)).toEqual(readField(c, tick + 1, 0));
+        }
 
         const original = new Decoder(art).decode(new Encoder(program.art).encode(shownBy(c, 1), [], 0));
         if (!original.scene.hero) throw Error("Missing original Hero");
@@ -397,7 +401,6 @@ test.skipIf(!DQIX_ROM || !DQIX_CARTRIDGE)(
       const c = new Console(program, { bootTime, save: readFileSync(join(dir, "input.sav")) });
       const advance = (buttons: number) => {
         c.frame({ buttons });
-        observeField(c);
       };
       for (let i = 0; i < 2400 && !c.game.party_ready(0); i++) advance(i % 24 < 4 ? BUTTONS.a : 0);
       const keys = readFileSync(join(dir, "controls"), "utf8")
@@ -436,7 +439,6 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_SAVES)(
       program,
       join(DQIX_STORY_SAVES, `${boarding.save}.sav`),
       boarding.seed,
-      observeField,
     );
     const route = [...boarding.route, ...hold(180, 0), ...hold(150, BUTTONS.up)];
     const scene = new FieldView(program.rom);
@@ -445,7 +447,7 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_SAVES)(
     // follow the coast until a previously clipped model enters view.
     for (let i = -24; i < 1320; i += 2) {
       advance(route[i] ?? 0);
-      const state = readField(c, i / 2, 0, previous);
+      const state = readField(c, i / 2, 0);
       advance(route[i + 1] ?? 0);
       if (i >= 1200) {
         const wake = state?.ship?.wake[0];
@@ -478,7 +480,6 @@ function fieldAt(id: number) {
   });
   const advance = (buttons = 0) => {
     c.frame({ buttons });
-    observeField(c);
   };
   for (let i = 0; i < 2400 && !c.game.party_ready(0); i++) advance(i % 24 < 4 ? BUTTONS.a : 0);
   for (let i = 0; i < 60; i++) advance();
@@ -582,7 +583,6 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
         const game = await Game.open(db, program, hero, save);
         for (let i = 0; i < 2000 && !game.console.game.party_ready(0); i++) {
           game.advance({ buttons: i % 60 < 4 ? BUTTONS.a : 0 });
-          observeField(game.console);
         }
         return { game, slot, view: new FieldView(program.rom), previous: undefined as Field | undefined };
       }
@@ -593,7 +593,6 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
         seats = new Set(players.map((p) => p.slot));
       function advance(first = 0, second = 0) {
         visit.advance([{ buttons: first }, { buttons: second }]);
-        for (const p of players) observeField(p.game.console);
       }
       for (let i = 0; i < 800; i++) advance();
       const scales = ({ drawing, models }: DisplayGhost) => {
@@ -608,7 +607,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       let compared = 0,
         changed = false;
       for (let i = 0; i < 100; i++) {
-        const states = players.map((p) => readField(p.game.console, i >> 1, 0, p.previous, seats));
+        const states = players.map((p) => readField(p.game.console, i >> 1, 0, seats));
         advance(i < 35 ? BUTTONS.down : 0, i >= 40 && i < 56 ? BUTTONS.left : 0);
         for (const p of players) {
           const c = p.game.console;

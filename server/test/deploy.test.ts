@@ -33,7 +33,7 @@ test("checkpoint packages cover the server's transitive sound and ROM imports on
   ).toEqual([...expected].sort());
 });
 
-test.skipIf(!DQIX_ROM)("checkpoint format 2 pins the header, page stride and serialized fields", () => {
+test.skipIf(!DQIX_ROM)("checkpoint format 3 pins the header, page stride and serialized fields", () => {
   const program = loadProgram(DQIX_ROM);
   const c = new Console(program, { bootTime: 0 });
   c.answer = { type: "pick", id: "a", revision: "b", row: 1 };
@@ -41,7 +41,7 @@ test.skipIf(!DQIX_ROM)("checkpoint format 2 pins the header, page stride and ser
   c.guests = [{ drawing: Uint32Array.of(7), textures: [] }];
   c.memory[0] = 123;
   const state = Buffer.from(c.state());
-  expect(CHECKPOINT_FORMAT).toBe(2);
+  expect(CHECKPOINT_FORMAT).toBe(3);
   // Wire keys saved in origins and the Visit link record are also on disk.
   expect(lzOrigin(0, 7)).toBe(0x10000007);
   expect(lzOrigin(2, 7)).toBe(0x22000007);
@@ -55,6 +55,7 @@ test.skipIf(!DQIX_ROM)("checkpoint format 2 pins the header, page stride and ser
   expect(JSON.parse(state.toString("utf8", start))).toEqual({
     answer: c.answer,
     fieldMenu: c.fieldMenu,
+    fieldHistory: { clocks: {} },
     sound: c.sound.state,
     movieClock: c.movieClock,
     origins: c.origins.ranges,

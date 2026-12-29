@@ -10,12 +10,7 @@ export const boarding = {
   route: [...chase, ...hold(101, up), ...hold(181, up | left), ...hold(80, up), ...hold(3, up | a)],
 };
 
-export function startTravel(
-  program: ReturnType<typeof loadProgram>,
-  save: string,
-  seed?: number,
-  observe?: (c: Console) => void,
-) {
+export function startTravel(program: ReturnType<typeof loadProgram>, save: string, seed?: number) {
   const c = new Console(program, {
     save: readFileSync(save),
     bootTime: 1760000000,
@@ -23,7 +18,6 @@ export function startTravel(
   });
   const advance = (buttons: number) => {
     c.frame({ buttons });
-    observe?.(c);
   };
   for (let i = 0; i < 2000 && !c.game.party_ready(0); i++) advance(i % 60 < 4 ? a : 0);
   for (let i = 0; i < 120; i++) advance(0);

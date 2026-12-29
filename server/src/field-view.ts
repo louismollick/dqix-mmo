@@ -13,10 +13,6 @@ const zone = 0x020fb3f0,
   state = 0x020f33d8;
 const valid = (at: number, n: number) => at >= 0x02000000 && at + n <= 0x02400000;
 
-const swayTicks = new WeakMap<Console, number>();
-const daylight = new WeakMap<Console, { id: number; time: number }>();
-const zones = new WeakMap<Console, { group: number; elapsed: number; weather: number }>();
-
 // Build activity origins from updates, including the first partially loaded
 // frame and 50 ms steps. The first update after a blend only clears a hold.
 // An observer joining mid-loop need not read a rendered animation timer.
@@ -31,9 +27,24 @@ type ActivityClock = {
   elapsed: number;
   faded: boolean;
 };
-const clocks = new WeakMap<Console, Map<number, ActivityClock>>();
-const prompts = new WeakMap<Console, { loaded: number; revealed: Map<number, number> }>();
-const sprites = new WeakMap<Console, Map<number, { action: number; since: number }>>();
+// These are observation clocks, not network state. A saved console can
+// resume mid-action, including a Visit where each seat has its own clocks.
+export type FieldHistory = {
+  swayTicks?: number;
+  daylight?: { id: number; time: number };
+  zone?: { group: number; elapsed: number; weather: number };
+  clocks: Record<number, ActivityClock>;
+  prompts?: { loaded: number; revealed: Record<number, number> };
+  sprites?: Record<number, { action: number; since: number }>;
+  hits?: { kind: number; since: number; repeated: boolean };
+  gathering?: {
+    pass: number;
+    order: Record<number, number>;
+    next: number;
+    updates: number;
+    irregular: [number, number][];
+  };
+};
 
 // Prompt sprites load together, before the first interaction is offered.
 // A loading pause can briefly clear the candidate without reloading it.
@@ -41,27 +52,27 @@ function observePrompts(c: Console) {
   const v = c.view;
   const resources = v.getInt32(state, true);
   if (!valid(resources, 0x36b6)) {
-    prompts.delete(c);
+    delete c.fieldHistory.prompts;
     return;
   }
   const now = v.getUint32(0x02114e50, true);
-  let group = prompts.get(c);
+  let group = c.fieldHistory.prompts;
   if (!group || !v.getUint16(zone, true)) {
-    group = { loaded: now, revealed: new Map() };
-    prompts.set(c, group);
+    group = { loaded: now, revealed: {} };
+    c.fieldHistory.prompts = group;
   }
   const icon = v.getUint8(resources + 0x36b5);
-  if (icon < 17 && !group.revealed.has(icon)) group.revealed.set(icon, now);
+  if (icon < 17 && group.revealed[icon] === undefined) group.revealed[icon] = now;
 }
 
 // Sprite durations use their own counter. Latch it when the directional
 // action changes, before the next animation frame resets the timestamp.
 function observeSprites(c: Console) {
   const w = (p: number) => c.view.getInt32(p, true);
-  let starts = sprites.get(c);
+  let starts = c.fieldHistory.sprites;
   if (!starts) {
-    starts = new Map();
-    sprites.set(c, starts);
+    starts = {};
+    c.fieldHistory.sprites = starts;
   }
   for (let i = 0; i < 32; i++) {
     const npc = w(0x021075f4 + 12 + 4 * i);
@@ -69,7 +80,7 @@ function observeSprites(c: Console) {
     const image = w(npc + 20);
     if (!valid(image, 150)) continue;
     const action = w(image + 48);
-    if (starts.get(image)?.action !== action) starts.set(image, { action, since: w(0x02114e50) });
+    if (starts[image]?.action !== action) starts[image] = { action, since: w(0x02114e50) };
   }
 }
 
@@ -77,21 +88,17 @@ function observeActivities(c: Console) {
   const view = c.view,
     w = (p: number) => view.getInt32(p, true);
   const delta = w(state + 0x3c0);
-  let current = clocks.get(c);
-  if (!current) {
-    current = new Map();
-    clocks.set(c, current);
-  }
+  const current = c.fieldHistory.clocks;
   const resources = w(state);
   const advance = (p: number, spawn = false) => {
     if (!valid(p, 126) || !w(p + 8)) return;
     const action = w(p + 20);
     if (!valid(action, 28)) {
-      current.delete(p);
+      delete current[p];
       return;
     }
     const model = w(p + 8);
-    const prior = current.get(p);
+    const prior = current[p];
     const last = prior?.model === model ? prior : undefined;
     const held = !!(w(p + 56) || view.getUint8(p + 64) & 2);
     const same = last?.action === action;
@@ -122,7 +129,7 @@ function observeActivities(c: Console) {
     // Model3D::SetAlpha writes every material on a fade, including
     // translucent ones when the final step restores full opacity.
     const faded = last?.faded || (view.getUint16(p + 64, true) & 0x1ff8) !== 0x1ff8;
-    current.set(p, { model, action, elapsed, held, faded, move, rate, transition });
+    current[p] = { model, action, elapsed, held, faded, move, rate, transition };
   };
   for (let n = 0; n < 4; n++) advance(w(state + 8 + n * 4));
   for (let i = 0; i < 32; i++) {
@@ -135,7 +142,7 @@ function observeActivities(c: Console) {
     const p = 0x021079ec + 8 + 0xd4 * i;
     const id = w(p + 0xd0);
     if (w(state + 8 + (0xd0 + i) * 4) === p && (id === 20 || id === 21)) advance(p, true);
-    else current.delete(p);
+    else delete current[p];
   }
   const active = w(resources + 0x36f8);
   if (!valid(active, 4)) return;
@@ -144,7 +151,7 @@ function observeActivities(c: Console) {
 }
 
 function origin(c: Console, p: number, tick: number, rate: number) {
-  const clock = clocks.get(c)?.get(p);
+  const clock = c.fieldHistory.clocks[p];
   const step = Math.round((7951 * rate) / 4096);
   return clock && step > 0 ? tick - Math.abs(clock.elapsed) / step : tick;
 }
@@ -158,29 +165,18 @@ function opacity(p: number, view: DataView, faded = false) {
 // The gathering pass also runs during loading, when a single field step can
 // span several display frames. Its elapsed seconds change once per pass.
 // Keep spawn order stable if the player picks up an earlier spot.
-const gathering = new WeakMap<
-  Console,
-  {
-    pass: number;
-    order: Map<number, number>;
-    updates: number;
-    irregular: [number, number][];
-  }
->();
-
 // A walking effect starts a five-frame flash with a twenty-frame return.
 // A hit on any party member uses the same overlay. Identify the effect
 // from its configured pulse, without copying the animated fade level.
-const hits = new WeakMap<Console, { kind: number; since: number; repeated: boolean }>();
 function observeWalkingEffect(c: Console) {
   const view = c.view,
     fade = 0x02108d5c;
   if (!view.getUint8(fade + 4)) {
-    hits.delete(c);
+    delete c.fieldHistory.hits;
     return;
   }
   if (view.getInt32(fade + 16, true) !== 20 || view.getUint8(fade + 4) !== 15) return;
-  const previous = hits.get(c);
+  const previous = c.fieldHistory.hits;
   const now = view.getUint32(0x02114e50, true);
   if (previous && (now - previous.since) >>> 0 < 3) return;
   for (const offset of [4, 0x24, 0x40, 0x5c, 0x78]) {
@@ -190,7 +186,7 @@ function observeWalkingEffect(c: Console) {
       (view.getInt32(effect + 16, true) << 5) |
       (view.getInt32(effect + 20, true) << 10);
     if (view.getUint16(fade + 2, true) === colour) {
-      hits.set(c, { kind: view.getUint8(effect + 4), since: now, repeated: !!previous });
+      c.fieldHistory.hits = { kind: view.getUint8(effect + 4), since: now, repeated: !!previous };
       return;
     }
   }
@@ -200,18 +196,19 @@ function observeGathering(c: Console) {
   const w = (at: number) => c.view.getUint32(at, true);
   const first = w(0x0210902c);
   if (!valid(first, 24) || !w(0x02109028)) {
-    gathering.delete(c);
+    delete c.fieldHistory.gathering;
     return;
   }
   const pass = w(0x02109024);
-  let group = gathering.get(c);
+  let group = c.fieldHistory.gathering;
   if (!group) {
-    group = { pass, order: new Map(), updates: 0, irregular: [] };
-    for (let p = first; valid(p, 24) && !group.order.has(p); p = w(p + 20))
-      group.order.set(p, group.order.size);
-    gathering.set(c, group);
+    group = { pass, order: {}, next: 0, updates: 0, irregular: [] };
+    for (let p = first; valid(p, 24) && group.order[p] === undefined; p = w(p + 20))
+      group.order[p] = group.next++;
+    c.fieldHistory.gathering = group;
   }
   if (group.pass !== pass) {
+    for (let p = first; valid(p, 24); p = w(p + 20)) group.order[p] ??= group.next++;
     group.pass = pass;
     const delta = w(state + 0x3b4);
     if (delta !== 33) group.irregular.push([group.updates, delta]);
@@ -233,22 +230,22 @@ export function observeField(c: Console) {
     // Keep counting during loading. A delayed step can cover three ticks.
     const camera = v.getUint32(state + 0x3b0, true);
     if (camera >= 0x02000000 && camera + 0x1f8 < v.byteLength && v.getUint8(camera + 0x1f8))
-      swayTicks.set(c, (swayTicks.get(c) ?? 0) + v.getUint32(state + 0x3c4, true));
+      c.fieldHistory.swayTicks = (c.fieldHistory.swayTicks ?? 0) + v.getUint32(state + 0x3c4, true);
   }
   if (!group || v.getUint8(zone + 0x424) || !v.getUint32(zone + 0x428, true)) {
-    zones.delete(c);
-    sprites.delete(c);
+    delete c.fieldHistory.zone;
+    delete c.fieldHistory.sprites;
     return;
   }
   // RecomputeAdvancedLighting leaves ambient colour untouched indoors.
   // Remember the previous source, so a late join can resolve it locally.
   if (v.getInt32(zone + 0x410, true) === 2)
-    daylight.set(c, { id: v.getUint16(zone, true), time: v.getFloat32(state + 0x3cc, true) });
+    c.fieldHistory.daylight = { id: v.getUint16(zone, true), time: v.getFloat32(state + 0x3cc, true) };
   observeSprites(c);
-  let clock = zones.get(c);
+  let clock = c.fieldHistory.zone;
   if (clock?.group !== group) {
     clock = { group, elapsed: 0, weather: 0 };
-    zones.set(c, clock);
+    c.fieldHistory.zone = clock;
   } else if (!v.getUint32(state + 0x3c8, true)) {
     clock.elapsed += v.getUint32(state + 0x3c0, true);
     // The effect is loaded before the field is active. The visibility
@@ -304,7 +301,7 @@ function partyActor(c: Console, tick: number, id: number, slot: number, n: numbe
   const gestureIndex = b(p + 0x17d);
   const gesture =
     view.getInt8(p + 0x17c) > 0 && gestureIndex < 4 ? view.getInt8(p + 0x178 + gestureIndex) : -1;
-  const prior = clocks.get(c)?.get(p)?.transition;
+  const prior = c.fieldHistory.clocks[p]?.transition;
   const ladder = b(p + 0x26c) && b(p + 0x26d);
   const ground = ladder === 2 || ladder === 6;
   const move = b(p + 24);
@@ -340,7 +337,7 @@ function partyActor(c: Console, tick: number, id: number, slot: number, n: numbe
       ...(prior && {
         transition: { from: prior.from, start: tick - prior.age - prior.duration, end: tick - prior.age },
       }),
-      ...((clocks.get(c)?.get(p)?.elapsed ?? 0) < 0 && { reverse: true }),
+      ...((c.fieldHistory.clocks[p]?.elapsed ?? 0) < 0 && { reverse: true }),
       ...((ground || ladder === 1 || ladder === 4) && {
         ladder: { alpha: h(p + 0x2bc), ...(ground && { ground: w(p + 0x2b8) }) },
       }),
@@ -382,7 +379,6 @@ export function readField(
   c: Console,
   tick: number,
   accepted: number,
-  previous?: Field,
   visitSeats?: ReadonlySet<number>,
 ): Field | undefined {
   const { view, memory } = c;
@@ -415,16 +411,6 @@ export function readField(
   for (let n = 0; n < 4; n++) {
     const actor = partyActor(c, tick, id, slot, n);
     if (actor) {
-      // Without a clock, keep the first observed origin across snapshots.
-      if (!clocks.has(c) && previous?.place.id === id && previous.tick + 1 === tick) {
-        const last = previous.actors.find((a) => a.id === actor.id)?.activity;
-        const current = actor.activity;
-        if (last && current.kind !== "climb")
-          current.start =
-            last.kind === current.kind && last.phase === current.phase && last.gesture === current.gesture
-              ? last.start
-              : tick;
-      }
       if (n !== slot && visitSeats?.has(n) && "look" in actor.body)
         actor.body = { kind: "guest", look: actor.body.look };
       actors.push(actor);
@@ -556,7 +542,7 @@ export function readField(
     if (floor && !local(at)) continue;
     const pos = point(at),
       halo = w(p + 16);
-    const since = image ? sprites.get(c)?.get(image)?.since : undefined;
+    const since = image ? c.fieldHistory.sprites?.[image]?.since : undefined;
     const action = !image && w(model + 20);
     const start = action && valid(action, 28) ? origin(c, model, tick, w(action + 24)) : tick;
     // A named action can come from the second package attached by
@@ -653,7 +639,7 @@ export function readField(
       const move = b(p + 24);
       candidates.push({
         ...pos,
-        ...opacity(p, view, clocks.get(c)?.get(p)?.faded),
+        ...opacity(p, view, c.fieldHistory.clocks[p]?.faded),
         id: `monster/${i}`,
         yaw: w(p + 84),
         height: w(p + 104),
@@ -745,12 +731,11 @@ export function readField(
   };
   const queue = w(resources + 0x36fc);
   const head = valid(queue, 4) ? w(queue) : 0;
-  const group = gathering.get(c);
+  const group = c.fieldHistory.gathering;
   const spots: NonNullable<Field["place"]["gathering"]>["spots"] = [];
   if (group && !(valid(head, 1) && b(head) === 10) && !(w(resources + 4) & 2)) {
     for (let p = w(0x0210902c); valid(p, 24); p = w(p + 20)) {
-      const order = group.order.get(p) ?? group.order.size;
-      group.order.set(p, order);
+      const order = group.order[p] ?? group.next;
       spots.push({ ...point(p + 4), order });
     }
   }
@@ -765,11 +750,11 @@ export function readField(
     !queued(0x3710) &&
     !queued(0x3720) &&
     ![10, 20, 1, 16, 7, 11, 27, 4, 47, 9, 6, 42, 29, 30, 21, 43].some((i) => queued(0x3afc + 4 * i));
-  const hit = hits.get(c);
-  const prompt = prompts.get(c);
+  const hit = c.fieldHistory.hits;
+  const prompt = c.fieldHistory.prompts;
   const icon = b(resources + 0x36b5);
   const since = (time?: number) => (time === undefined ? tick : tick - ((w(0x02114e50) - time) >>> 0));
-  const source = daylight.get(c);
+  const source = c.fieldHistory.daylight;
   const kind = b(resources + 0x36b4),
     target = h(resources + 0x36b6);
   const anchor =
@@ -803,7 +788,7 @@ export function readField(
       minimap: text(zone + 0x26, 8),
       ...(atDoor.length > 1 && { atDoor }),
       shadowAlpha: w(zone + 60),
-      ...(b(camera + 0x1f8) && { swayTicks: swayTicks.get(c) ?? 0 }),
+      ...(b(camera + 0x1f8) && { swayTicks: c.fieldHistory.swayTicks ?? 0 }),
       ...(group &&
         spots.length && {
           gathering: { spots, updates: group.updates, irregular: group.irregular.slice() },
@@ -815,11 +800,11 @@ export function readField(
           weather: {
             name: text(zone + 22, 16),
             // The first active draw starts at zero and scrolls afterwards.
-            start: tick - Math.max(0, (zones.get(c)?.weather ?? 0) - 1),
+            start: tick - Math.max(0, (c.fieldHistory.zone?.weather ?? 0) - 1),
             sheltered: (h(hero + 0x116) & 0x3e0) === 0x40,
           },
         }),
-      elapsed: zones.get(c)?.elapsed ?? 0,
+      elapsed: c.fieldHistory.zone?.elapsed ?? 0,
       time: view.getFloat32(state + 0x3cc, true),
       props,
       ...(containers.length && { containers }),
@@ -847,7 +832,7 @@ export function readField(
           kind,
           icon,
           target: anchor,
-          start: since(prompt?.revealed.get(icon)),
+          start: since(prompt?.revealed[icon]),
           loaded: since(prompt?.loaded),
         },
       }),
