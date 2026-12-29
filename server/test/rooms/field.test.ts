@@ -120,6 +120,23 @@ else {
     }
   });
 
+  test("accepting an invitation commits both queued walks before changing membership", () => {
+    using t = setup();
+    const host = t.player(crypto.randomUUID()),
+      guest = t.player(crypto.randomUUID());
+    host.send({ type: "ask", kind: "invite", to: { id: guest.id } });
+    const ask = required(guest.events.findLast((e) => e.type === "ask"));
+    const revisions = [host, guest].map((p) => p.open().revision);
+    for (const [i, p] of [host, guest].entries())
+      p.send({ type: "walk", revision: revisions[i], id: "step", direction: 0, steps: 5 });
+    guest.send({ type: "answer", id: ask.id, accept: true });
+    expect(host.open().seats).toHaveLength(2);
+    for (const [i, p] of [host, guest].entries()) {
+      expect(t.rooms.receipt(p.id, "step")?.revision).toBe(revisions[i]);
+      expect(p.events.filter((e) => e.type === "receipt" && e.id === "step")).toHaveLength(1);
+    }
+  });
+
   for (const failure of ["FAIL", "ROLLBACK"])
     test(`a field ${failure} rolls back only its room and cannot stop the next tick`, () => {
       using t = setup();

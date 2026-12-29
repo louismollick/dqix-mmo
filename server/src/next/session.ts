@@ -461,6 +461,10 @@ export class Sessions {
 
   // Invitation eligibility belongs to the caller. Never take a seat id from an action.
   join(host: string, guest: string) {
+    for (const hero of [host, guest]) {
+      const current = this.#connections.get(hero);
+      if (current) this.flush(current.revision);
+    }
     const room = this.rooms.join(host, guest);
     const c = this.#connections.get(guest);
     if (c) this.#social.forget(c);
@@ -469,6 +473,8 @@ export class Sessions {
   }
 
   leave(guest: string, request?: ExitVisit) {
+    const revision = this.#connections.get(guest)?.revision ?? this.rooms.open(guest)?.revision;
+    if (revision) this.flush(revision);
     const groups = this.rooms.leave(guest, new Set(this.#connections.keys()), request);
     if (!groups.length) return false;
     for (const room of groups) this.changed(room);
