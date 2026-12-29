@@ -12,7 +12,7 @@ import { type Chapter, playChapter } from "./chapter.ts";
 const { DQIX_JOINED_TRIAL: staged, DQIX_STORY_TRIAL: story, DQIX_ROM: path } = process.env;
 test.skipIf(!staged || !story || !path)("both chapter battles, level thresholds, return and arrival", () => {
   if (!staged || !story || !path) throw Error("Missing chapter inputs");
-  const dir = join(staged, "../joined-chapter-1");
+  const dir = join(staged, "../joined-chapter-2");
   const bytes = read(path);
   const rom = new Rom((i, n) => bytes.subarray(i, i + n));
   const p = probe(read(new URL("../../build/rules.wasm", import.meta.url)));

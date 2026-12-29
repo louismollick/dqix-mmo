@@ -110,3 +110,8 @@ export function snap(geom: Terrain, p: Point) {
   }
   return y;
 }
+
+// The field loader leaves these actors at their placed or saved height (021a2c14).
+export function snapNpc(geom: Terrain, p: Point, flags: number) {
+  return flags & 0x1800 ? p.y : snap(geom, p);
+}

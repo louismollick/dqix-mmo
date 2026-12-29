@@ -317,7 +317,7 @@ function chestContact(chest: Point & { chest: number }, x: number, y: number, z:
 }
 
 export function resolve(
-  { blocks, tiles, ledges }: Terrain,
+  { blocks, tiles, ledges, snapToGround }: Terrain & { snapToGround?: boolean },
   { x, y, z }: Point,
   actors: Blocker[],
   previous: Pose | null,
@@ -434,7 +434,9 @@ export function resolve(
     const floor = floorContact(floors, local);
     const highest = (floor?.height ?? -Infinity) + block.y;
     if (highest > ground) {
-      if (startHeight - highest >= R) {
+      // The first collision after placement can reach a floor 1.5 units
+      // below the feet or lift the party through a high step (02192b48).
+      if (startHeight - highest >= (snapToGround ? 6144 : R)) {
         const supported = ledges?.some(({ x, z }) => {
           const h = floorHeight(floors, local, x, z);
           if (h === undefined) return false;
@@ -442,7 +444,7 @@ export function resolve(
           return d > 0 && d < R;
         });
         if (!supported) drop = true;
-      } else if (highest - startHeight < Q) {
+      } else if (snapToGround || highest - startHeight < Q) {
         ground = highest;
         if (!tile || block === tile) surface = floor?.surface;
         drop = false;
@@ -490,7 +492,7 @@ const half = 12868,
 export const signed = (a: number) => (a > half ? a - turn : a < -half ? a + turn : a);
 const wrap = (a: number) => (a < 0 ? a + turn : a > turn ? a - turn : a);
 
-function buttonYaw(buttons: number) {
+export function buttonYaw(buttons: number) {
   const x = Number(!!(buttons & 16)) - Number(!!(buttons & 32));
   const z = Number(!!(buttons & 128)) - Number(!!(buttons & 64));
   return Math.round((Math.atan2(x, z) * half) / Math.PI);

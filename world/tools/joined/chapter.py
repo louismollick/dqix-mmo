@@ -59,7 +59,7 @@ reloads = read("reload-clock.json")
 settlement = read(review / "settlement.json")
 checkpoints = [561, 1787, 7423, 9225, 10632, 14195, 14300, 19143]
 inputs = dict(
-    start=encode(starts / "fin2-start.sav"), scenes=scenes, npc=[intro["npc"], follow["npc"]],
+    start=encode(starts / "fin2-start.sav"), scenes=scenes,
     seeds=first["initial"], intro=controls("fin2-path.json", 16, 562),
     approach=controls("fin2-second.json", 7424, 9226),
     prior=clocks["fin2Boot"]["gather"] + clocks["fin2"]["gather"][:2],
@@ -70,6 +70,7 @@ inputs = dict(
     fights=[], thresholds=[],
 )
 observed = dict(
+    npc=[intro["npc"], follow["npc"]],
     cards=[encode(f"chapter-{t}.sav") for t in checkpoints],
     reload=encode("fin2-reload.sav"), returned=encode("fin2-reference.sav"),
     traces=[intro["trace"],follow["trace"]], story=[intro["after"],follow["after"]],

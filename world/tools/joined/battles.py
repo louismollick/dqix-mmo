@@ -1,4 +1,4 @@
-"""From the audit directory run battles.py NEW_DIRECTORY START_CARDS.
+"""From the audit directory run battles.py NEW_DIRECTORY START_CARDS FIELD_FRAMES.
 Project only controls, starting state and external clocks into playback inputs.
 Keep all random values after the initial seeds on the comparison side.
 """
@@ -10,7 +10,7 @@ from pathlib import Path
 
 from field_draws import external
 
-destination, starts = map(Path, sys.argv[1:])
+destination, starts, frames = map(Path, sys.argv[1:])
 trial = Path(os.environ["DQIX_BATTLE_TRIAL"])
 review = Path(os.environ["DQIX_REVIEW_TRIAL"])
 
@@ -31,7 +31,7 @@ def seconds(frame):
 timing = {
     "ivor": (917, 8, 14, 1158, 1920),
     "leaf": (997, 8, 14, 1026, 3140),
-    "guard": (997, 0, 4, 272, 7560),
+    "guard": (997, 0, 8, 272, 7560),
     "toxic": (997, 8, 14, 1026, 2990),
     "guest": (1416, 0, 1, 700, 2508),
 }
@@ -52,6 +52,8 @@ def project(name):
     # Record counts between rule calls, so the player must produce every seed itself.
     ambient = [0]
     for t, _, value, _, _, caller in field:
+        if name != "guest" and t < end:
+            continue  # The solo approach advances its own generators through contact.
         if caller in external:
             ambient[-1] += 1
         elif caller.startswith(("UpdateFieldItemSpots_", "RollSurpriseSide_", "RollScriptedBattleId_", "RollBattleDrops_")):
@@ -85,17 +87,28 @@ def project(name):
     assert all(r[5].startswith("AimBattleCameraAtParty_") for r in final)
     turns = commands["commands"]
     assert len(turns) == len(audit["battles"])
+    contact = audit["contacts"][0].copy()
+    group = contact.pop("group")
+    del contact["time"]
+    if name == "guest":
+        approach = dict(contact=contact)
+        strides = []
+    else:
+        raw = read(frames / (name + ".json"))
+        approach = dict(spawnMs=raw[first]["spawnMs"])
+        strides = raw[first + 1:end:2]
+        assert len(strides) * 2 == end - first
     inputs = dict(
-        name=name, seats=seats, buttons=controls if name == "guest" else controls[first:end:2],
+        name=name, seats=seats, buttons=controls if name == "guest" else controls[first:end + 1:2],
         prior=before["gather"] + time["gather"][:skip],
         time={k: time[k][skip:] for k in ("day", "gather")},
-        seeds=dict(**audit["initial"], cycles=cycles), contact=audit["contacts"][0],
+        seeds=dict(**audit["initial"], cycles=cycles), **approach,
         commands=turns, choices=commands.get("allocations", []), ambient=ambient,
         lineup=len(lineup), final=len(final),
         camera=[sum(r[4] == i+1 for r in camera) for i in range(len(turns))],
     )
     expected = dict(
-        cards=cards, field=[r[2] for r in field], formation=audit["encounters"][0],
+        strides=strides, contact=contact, group=group, cards=cards, field=[r[2] for r in field], formation=audit["encounters"][0],
         picker=[[r[2],r[5]] for r in rolls if r[3]=="pick" or r[5].startswith(("RollSurpriseSide","RollScriptedBattleId"))],
         setup=[[r[2],r[5]] for r in rolls if r[5].startswith("InitEnemyCombatStats_")],
         lineup=[r[2] for r in lineup], camera=[r[2] for r in camera], final=[r[2] for r in final],
