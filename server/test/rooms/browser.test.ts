@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { validDialogue } from "@dqix/wire/facts";
 import { validField } from "@dqix/wire/field";
 import type { MenuRequest, MenuState } from "@dqix/wire/menu";
-import type { ActionReply } from "@dqix/wire/messages";
+import type { ActionReply, CreateHero } from "@dqix/wire/messages";
 import { Hero } from "@dqix/world/hero";
 import { required } from "@dqix/world/records";
 import type { Seat } from "@dqix/world/room";
@@ -12,9 +12,12 @@ import { importCard } from "@dqix/world/save";
 import { MenuStream } from "../../../client/src/game/menu-stream.ts";
 import { Accounts, openDatabase } from "../../src/accounts.ts";
 import { BUTTONS, Console, loadProgram } from "../../src/console.ts";
+import { creationScreen } from "../../src/creation-screen.ts";
 import { Conversation } from "../../src/dialogue.ts";
 import { readField } from "../../src/field-view.ts";
+import { boot } from "../../src/game.ts";
 import { Browser, fieldDirection } from "../../src/next/browser.ts";
+import { create, creation } from "../../src/next/create.ts";
 import { FieldProjection, vitals } from "../../src/next/field.ts";
 import { loadWorld } from "../../src/next/load.ts";
 import { Sessions } from "../../src/next/session.ts";
@@ -315,6 +318,64 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL || !DQIX_PARTY_SAVES || !DQIX_BASE_SA
         break;
       }
       expect(found).toBe(true);
+    }
+  },
+  30000,
+);
+
+compare(
+  "a blank Hero accepts a single named creation and resumes the same opening after a lost reply",
+  async () => {
+    const world = loadWorld(DQIX_ROM, DQIX_STORY_TRIAL);
+    const db = openDatabase(":memory:");
+    const accounts = new Accounts(db);
+    const rooms = new Rooms(db, world.room);
+    const sessions = new Sessions(rooms);
+    try {
+      const { id, code } = accounts.provision();
+      const hero = required(accounts.create(id) ?? undefined).id;
+      const form = creation(world, hero, 1);
+      const console = new Console(loadProgram(DQIX_ROM), { bootTime: 0 });
+      await boot(console, async () => {});
+      expect(Bun.deepEquals(creationScreen(console, hero), form)).toBe(true);
+      const input = {
+        ...required(form.defaults[0]).initial,
+        type: "createHero" as const,
+        id: crypto.randomUUID(),
+        revision: hero,
+        name: [6],
+      };
+      const commit = (m: CreateHero) => create(world, rooms, hero, 1, m);
+      expect(commit({ ...input, revision: crypto.randomUUID() }).reason).toBe("stale");
+      expect(commit({ ...input, name: [255] }).reason).toBe("name");
+      expect(!!accounts.list(id)[0]?.summary).toBe(false);
+      let closed = 0;
+      const token = required(accounts.signIn(code) ?? undefined);
+      const viewer = new Browser(
+        world,
+        sessions,
+        { hero, token, language: 1 },
+        () => {},
+        (code) => {
+          closed = code;
+        },
+      );
+      viewer.beginCreation(form, commit);
+      accounts.signOut(token);
+      viewer.receive(JSON.stringify(input));
+      expect(closed).toBe(4001);
+      expect(!!accounts.list(id)[0]?.summary).toBe(false);
+      expect(commit(input).reason).toBeUndefined();
+      expect(!!accounts.list(id)[0]?.summary).toBe(true);
+      const room = required(rooms.open(hero));
+      expect(room.seats[0]?.trip?.scene.type).toBe("event");
+      expect(commit(input).reason).toBeUndefined();
+      expect(commit({ ...input, id: crypto.randomUUID() }).reason).toBe("stale");
+      expect(Bun.deepEquals(room, new Rooms(db, world.room).open(hero))).toBe(true);
+      expect(db.query("SELECT id FROM creations").all()).toEqual([{ id: input.id }]);
+    } finally {
+      sessions.stop();
+      db.close();
     }
   },
   30000,

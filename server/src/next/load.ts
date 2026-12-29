@@ -8,11 +8,12 @@ import { rules } from "@dqix/world/battle/tables";
 import { readField } from "@dqix/world/field";
 import { commands } from "@dqix/world/field/archive";
 import { reduce } from "@dqix/world/field/map";
-import { readPlaces } from "@dqix/world/field/trip";
 import { fields } from "@dqix/world/fields";
 import { innEquipment } from "@dqix/world/inn";
+import { readOpening } from "@dqix/world/opening";
 import { readVocations } from "@dqix/world/progression";
 import { required } from "@dqix/world/records";
+import { readStarters } from "@dqix/world/starting";
 import { readAbbey } from "@dqix/world/vocations";
 import type { RoomRules } from "./store.ts";
 import { messageFont } from "./talk.ts";
@@ -65,7 +66,8 @@ export function loadWorld(path: string, story: string) {
   const steering = new Map<number, number>();
   for (const row of commands(required(unfold(rom.file("data/map/maplist9.bin"))[0]?.()[0])))
     if (row.op === 103) steering.set(row.number(0), reduce(row.fixed(13)));
-  const places = { ...readPlaces(rom, modules), steering, icons, promptDurations: promptDurations(rom) };
+  const initial = readOpening(rom, 1, modules);
+  const places = { ...initial.places, steering, icons, promptDurations: promptDurations(rom) };
   const build = new URL("../../../world/build/", import.meta.url);
   const battle = rules(
     rom,
@@ -87,7 +89,16 @@ export function loadWorld(path: string, story: string) {
     // current service selects its own merchant.
     shop: required(field.desks?.shops.values().next().value),
   };
+  const openings = new Map([[1, initial]]);
   return {
+    opening(language: number) {
+      let data = openings.get(language);
+      if (!data) {
+        data = { ...initial, starters: readStarters(rom, language, modules) };
+        openings.set(language, data);
+      }
+      return data;
+    },
     room,
     font,
     places,

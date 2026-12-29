@@ -7,6 +7,7 @@ import { readCollection, registry } from "../collection.ts";
 import { clientEntry } from "../main.ts";
 import { summarize } from "../save.ts";
 import { Browser } from "./browser.ts";
+import { create, creation } from "./create.ts";
 import { loadWorld, type World } from "./load.ts";
 import { Sessions } from "./session.ts";
 import { Rooms } from "./store.ts";
@@ -70,6 +71,10 @@ export function play(world: World, rooms: Rooms, site: string, port = 0) {
           headers: { "Set-Cookie": "session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0" },
         });
       }
+      if (path === "/api/heroes" && request.method === "POST") {
+        const created = accounts.create(account);
+        return created ? json(created) : empty(409);
+      }
       if (path === "/api/heroes" && get) {
         const response = json(accounts.list(account));
         response.headers.set("X-Client-Build", build);
@@ -112,7 +117,15 @@ export function play(world: World, rooms: Rooms, site: string, port = 0) {
           (code) => ws.close(code),
         );
         ws.data.player = player;
-        sessions.connect(player);
+        const { token, hero, language } = ws.data;
+        const owner = accounts.authenticate(token);
+        const row = owner && accounts.hero(owner, hero);
+        if (!row) return ws.close(4001);
+        if (row.save) sessions.connect(player);
+        else
+          player.beginCreation(creation(world, hero, language), (action) =>
+            create(world, rooms, hero, language, action),
+          );
       },
       message(ws, text) {
         ws.data.player?.receive(text);

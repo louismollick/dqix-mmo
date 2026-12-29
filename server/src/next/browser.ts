@@ -1,10 +1,11 @@
 import { buttonYaw, stickYaw } from "@dqix/rom/walk";
-import type { ActionReply, ClientMessage } from "@dqix/wire/messages";
+import type { ActionReply, ClientMessage, CreateHero, CreationScreen } from "@dqix/wire/messages";
 import type { FieldAction, RoomMessage, RoomRequest } from "@dqix/wire/room";
 import { Encoder, type Shown } from "@dqix/wire/stream";
 import { running } from "@dqix/world/fields";
 import { Hero } from "@dqix/world/hero";
 import type { Seat } from "@dqix/world/room";
+import { Accounts } from "../accounts.ts";
 import { parseMessage } from "../input.ts";
 import { FieldProjection, vitals } from "./field.ts";
 import { orders } from "./fight.ts";
@@ -42,6 +43,7 @@ export class Browser implements Peer {
   #talk: Talk;
   #service: { id: string; action: FieldAction } | undefined;
   #menus = false;
+  #create: ((request: CreateHero) => ActionReply) | undefined;
   #pending: string | undefined;
   constructor(
     world: World,
@@ -57,6 +59,10 @@ export class Browser implements Peer {
     this.#encoder = new Encoder(world.art);
     this.#talk = new Talk(world, this.language);
     this.#offers = new Offers(world, this.language);
+  }
+  beginCreation(screen: CreationScreen, commit: (request: CreateHero) => ActionReply) {
+    this.#create = commit;
+    this.write(JSON.stringify(screen));
   }
   stop() {
     clearTimeout(this.#saving);
@@ -221,6 +227,21 @@ export class Browser implements Peer {
   receive(text: string | Buffer) {
     const m = parseMessage(text);
     if (!m) return this.close(1008);
+    if (this.#create) {
+      if (m.type === "menus") this.#menus = true;
+      if (m.type === "invalidAction") return this.reply(m.id, "invalid");
+      if (m.type !== "createHero") return;
+      const accounts = new Accounts(this.sessions.rooms.db);
+      const owner = accounts.authenticate(this.token);
+      if (!owner || !accounts.hero(owner, this.hero)) return this.close(4001);
+      const result = this.#create(m);
+      this.write(JSON.stringify(result));
+      if (!result.reason) {
+        this.#create = undefined;
+        this.sessions.connect(this);
+      }
+      return;
+    }
     switch (m.type) {
       case "input":
         return this.input(m);
@@ -266,7 +287,13 @@ export class Browser implements Peer {
       case "skip":
       case "inspect":
         return;
-      case "createHero":
+      case "createHero": {
+        if (!this.sessions.owner(this)) return;
+        const old = this.sessions.rooms.db
+          .query<{ id: string }, [string]>("SELECT id FROM creations WHERE hero=?")
+          .get(this.hero);
+        return this.reply(m.id, old?.id === m.id ? undefined : "stale");
+      }
       case "invalidAction":
       case "pick":
       case "battleMenu":
