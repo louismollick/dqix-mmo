@@ -1,5 +1,5 @@
 import { string } from "@dqix/rom/strings";
-import type { FieldWindow, MapList, RecordsMenu, SkillPoints } from "@dqix/wire/facts";
+import type { FieldWindow, MapDetail, MapList, RecordsMenu, SkillPanel, SkillPoints } from "@dqix/wire/facts";
 import type { Cover } from "@dqix/wire/stream";
 import type { Console } from "./console.ts";
 import { readVitals } from "./vitals.ts";
@@ -153,6 +153,42 @@ export function readFieldWindow(c: Console, covers: Cover[]): FieldWindow | unde
   };
 }
 
+// The original uploads the new text one tick before switching the turn counter.
+const lastDetail = new WeakMap<Console, MapDetail>();
+export function readMapDetail(c: Console, display: number, covers: Cover[]): MapDetail | undefined {
+  if (display < 0x02000000 || display + 0x778 >= 0x02400000) return;
+  const { view, memory } = c;
+  const slot = 0x07000400 + 8 * 31;
+  const half = (at: number) => view.getUint16(at, true);
+  const loaded = view.getUint32(display + 0x774, true) === 0x3400;
+  const visible = half(slot) === 0x4005 && half(slot + 4) === 0x4400;
+  if (loaded || visible) covers.push({ at: 0x06600000, size: 0x2d80 });
+  if (!visible) {
+    lastDetail.delete(c);
+    return;
+  }
+  covers.push({ at: slot, size: 38 * 8, objects: true });
+  const pending = memory[display + 0x778];
+  const last = lastDetail.get(c);
+  if (pending && last) return last;
+  const read = (offset: number) => string(memory, display + offset);
+  const detail: MapDetail = {
+    language: view.getUint32(c.game.gInput.value + 28, true),
+    name: read(0x5b4),
+    level: read(0x5f4),
+    treasure: Array.from({ length: 3 }, (_, i) => ({
+      name: read(0x5fc + 72 * i),
+      rate: read(0x6d4 + 8 * i),
+    })),
+    ...(half(slot + 20 * 8) !== 192 && { turns: read(0x6ec) }),
+    discovered: read(0x6f4),
+    cleared: read(0x724),
+    ...(half(slot + 2) === 0x8013 && { wireless: true }),
+  };
+  lastDetail.set(c, detail);
+  return detail;
+}
+
 const closingMaps = new WeakMap<Console, MapList>();
 // RefreshTreasureMapList resolves the eight localized names after each sort or page change.
 export function readMaps(c: Console, covers: Cover[]): MapList | undefined {
@@ -168,7 +204,13 @@ export function readMaps(c: Console, covers: Cover[]): MapList | undefined {
   let result: MapList;
   if (!root && previous) {
     // After leaving, the screen is released before its display map.
-    result = { language: previous.language, maps: previous.maps, page: previous.page, pages: previous.pages };
+    result = {
+      language: previous.language,
+      maps: previous.maps,
+      sort: previous.sort,
+      page: previous.page,
+      pages: previous.pages,
+    };
   } else {
     if (root < 0x02000000 || root + 0x1900 > 0x02400000) return;
     const page = half(root + 0x18f6),
@@ -184,16 +226,33 @@ export function readMaps(c: Console, covers: Cover[]): MapList | undefined {
       const level = detail + (type === 1 ? 0xa7 : 0x13c);
       maps.push({ name: string(memory, name), level: string(memory, level) });
     }
-    result = { language: word(c.game.gInput.value + 28), maps, page, pages };
+    const sort = view.getUint8(root + 0x18fa);
+    if (sort > 2) return;
+    result = { language: word(c.game.gInput.value + 28), maps, sort, page, pages };
   }
-  covers.push({ at: 0x06000000 + tile * 32, size: 30 * 16 * 32 });
+  const action = 519;
+  // All three labels and the action sheet upload before their map is visible.
+  covers.push({ at: 0x06000000 + 3 * 32, size: (action + 18 * 5 - 3) * 32 });
   if ((half(start) & 1023) !== tile) return;
   closingMaps.set(c, result);
+  const bg = 0x0600e800;
+  for (const [x, y] of [
+    [2, 1],
+    [22, 3],
+  ] as const)
+    for (let j = 0; j < 2; j++) covers.push({ at: bg + 64 * (y + j) + 2 * x, size: 18 });
+  if ((half(bg + 9 * 64 + 14) & 1023) === action) {
+    result.actions = "opening";
+  }
   for (let row = 0; row < 16; row++) {
     const at = start + 64 * row;
     let run = 0;
     for (let i = 0; i <= 30; i++) {
-      if (i < 30 && (half(at + i * 2) & 1023) === tile + 30 * row + i) run++;
+      const expected =
+        result.actions && row >= 4 && row < 9 && i >= 6 && i < 24
+          ? action + 18 * (row - 4) + i - 6
+          : tile + 30 * row + i;
+      if (i < 30 && (half(at + i * 2) & 1023) === expected) run++;
       else if (run) {
         covers.push({ at: at + (i - run) * 2, size: run * 2 });
         run = 0;
@@ -201,8 +260,11 @@ export function readMaps(c: Console, covers: Cover[]): MapList | undefined {
     }
   }
   if (half(start) & 0x1000) result.inactive = true;
-  const row = (half(0x07000000) - 43) / 13;
-  if (Number.isInteger(row) && row >= 0 && row < 8 && half(0x07000002) === 0x4006) {
+  // The list keeps its arrow for two frames while the action box opens.
+  const popup = result.actions && half(0x07000002) === 0x4034;
+  const row = popup ? (half(0x07000000) - 76) / 15 : (half(0x07000000) - 43) / 13;
+  if (Number.isInteger(row) && row >= 0 && (popup ? row < 2 : row < 8 && half(0x07000002) === 0x4006)) {
+    if (popup) result.actions = "active";
     covers.push({ at: 0x07000000, size: 8, objects: true });
     result.arrow = { row, phase: half(0x07000004) / 4 };
   }
@@ -246,5 +308,48 @@ export function readRecords(c: Console, covers: Cover[]): RecordsMenu | undefine
     [63, 1],
   ] as const)
     covers.push({ at: 0x07000000 + slot * 8, size: count * 8, objects: true });
+  return result;
+}
+
+const lastSkill = new WeakMap<Console, SkillPanel>();
+
+// The second screen is loaded before the allocation list and survives it.
+// While the game loads the next skill it still shows the previous entries.
+export function readSkillPanel(c: Console, covers: Cover[]): SkillPanel | undefined {
+  const { view } = c;
+  const word = (at: number) => view.getUint32(at, true);
+  const half = (at: number) => view.getUint16(at, true);
+  const menu = word(0x021d83ac);
+  if ((half(0x06207dfe) & 1023) !== 767 || c.game.field_root() !== -2 || word(menu + 0x1bb8) !== 30) {
+    lastSkill.delete(c);
+    return;
+  }
+  const panel = menu + 0x1d04;
+  const member = view.getUint8(panel + 0x67);
+  const row = view.getUint8(panel + 0x68);
+  if (member > 3 || row > 4) return;
+  const actor = word(word(0x020f33d8 + 8 + 4 * member) + 0x150);
+  const skill = view.getUint8(0x020ee748 + 5 * view.getUint8(actor + 0x950) + row);
+  if (!skill) return;
+  const last = lastSkill.get(c);
+  const language = word(c.game.gInput.value + 28);
+  const points = view.getUint8(actor + 0x464 + skill);
+  const loading = view.getUint8(panel + 0x69) & 1;
+  const result: SkillPanel = loading && last ? last : { language, member, skill, points };
+  // Icons retire separately from the text during a row change.
+  const icon = view.getInt8(panel + 0x6a);
+  if (!loading && icon >= 0) {
+    for (let i = 0; i < 10; i++)
+      if (half(0x07000500 + 8 * i) < 192) {
+        result.icon = icon;
+        break;
+      }
+  }
+  lastSkill.set(c, result);
+  covers.push(
+    { at: 0x06200000, size: 0x6000 },
+    { at: 0x06207800, size: 0x600 },
+    { at: 0x07000500, size: 80, objects: true },
+  );
   return result;
 }

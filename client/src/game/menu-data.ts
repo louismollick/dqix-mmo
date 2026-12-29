@@ -1,19 +1,7 @@
 import { type Rom, view } from "@dqix/rom/rom";
-import { member, string, strings } from "@dqix/rom/strings";
+import { labels, member, string, strings } from "@dqix/rom/strings";
 
 export { member, strings };
-
-// Status scripts share strings across IDs. Their text pool is not an index.
-function labels(bytes: Uint8Array) {
-  const v = view(bytes),
-    base = v.getUint32(4, true);
-  const entries = new Map<number, string>();
-  for (let at = 40; at + 12 <= base && v.getUint16(at, true) === 0x67; at += 12) {
-    const offset = v.getUint32(at + 8, true);
-    if (offset !== 0xffffffff) entries.set(v.getUint32(at + 4, true), string(bytes, base + offset));
-  }
-  return (id: number) => entries.get(id) ?? "";
-}
 
 export function menuData(rom: Rom, language: number) {
   const read = (name: string, order: number[]) => member(rom, `data/${name}.gp2`, order, language);

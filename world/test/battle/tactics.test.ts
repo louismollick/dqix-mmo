@@ -159,6 +159,7 @@ else {
     ["normal", "battle-tactics-3", 29],
     ["items", "battle-items-1", 6],
     ["menu", "battle-menu-2", 6],
+    ["spells", "battle-spells-1", 1],
     ["deep", "battle-tactics-3", 209],
   ] as const) {
     if (set === "deep" && !deep) continue;

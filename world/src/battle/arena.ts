@@ -294,8 +294,7 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     w(s + 20, m.status);
     h(s + 34, m.status & 2 ? 1 : 0);
     init(t + 0x8ec, 36);
-    init(t + 0x910, 9);
-    for (const n of m.spellIds) setBit(t + 0x910, n);
+    bytes(t + 0x910, m.learnedSpells);
     for (const n of m.learned) setBit(t + 0x8ec, n);
     m.equipment.forEach(({ item, active }, j) => {
       const row = rules.hero.items.get(active),

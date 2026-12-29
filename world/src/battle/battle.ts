@@ -3,7 +3,7 @@ import { Hero } from "../hero.ts";
 import { addStack, itemCount, removeStack, restrictions, storage } from "../items.ts";
 import { refreshStats } from "../stats.ts";
 import { arena, B, member, type Observe, panelItems } from "./arena.ts";
-import { actions, type BattleAction } from "./events.ts";
+import { type BattleAction, readTurn } from "./events.ts";
 import { type Round, restore, snapshot } from "./record.ts";
 import type { Party, Rules } from "./tables.ts";
 import type { BattleResult, Choice, Encounter } from "./types.ts";
@@ -303,7 +303,7 @@ export function resolve(rules: Rules, b: Battle, observe?: Observe): Battle {
 }
 function run(b: Battle, z: ReturnType<typeof arena>, flee: boolean): Battle {
   z.turn(b.choices, flee, b.suspended);
-  const events = actions(z.mem);
+  const { events, coins } = readTurn(z.mem);
   // The original credits a steal on the thief's console. A single shared
   // calculation runs on the host, so award guest steals from the action.
   for (const event of events) {
@@ -345,7 +345,10 @@ function run(b: Battle, z: ReturnType<typeof arena>, flee: boolean): Battle {
       wallets: b.party.wallets.map((_, seat) => {
         if (!seat) return z.mem.readUInt32LE(z.G + 0x2a04 + 0xf6c);
         const actor = required(members.find((m) => m.seat === seat));
-        return z.mem.readUInt32LE(B + 0x8e84 + actor.id * 4);
+        // 021e5c7c credits only the acting Hero's console. The host already
+        // received its local awards. Guest spending is in the remote wallet.
+        const gold = z.mem.readUInt32LE(B + 0x8e84 + actor.id * 4);
+        return Math.min(9999999, gold + (coins.get(actor.id) ?? 0));
       }),
       records: round.records,
       monsters: Array.from(z.mem.subarray(z.G + 0x75f0, z.G + 0x7ac0)),

@@ -6,6 +6,8 @@ export const storyFile = "ground-2/story.json";
 
 const pins = {
   "joined-random-3": "266f9d565ad12167c4289699a7e664913001284ed1866294d01505380058836c",
+  "battle-coins-1": "be1ba5b4cba689487ab4899a52803a17dd00f540950219b64bb6eb0a740cb90b",
+  "battle-spells-1": "ca1c3918aeae6ca4f361a137a81f18ca57b038e50b08561d2d3af1b0e272a566",
   "battle-menu-2": "9b79f309ac6acdd976303b4dbd3eac84be03a00d67d296236b158aa574d90dbc",
   "battle-items-1": "530d6d00f1be41939f27098709811c2bbc97f86b9f5fcdb20c3c966670a00acc",
   "battle-scenes-1": "5d1a5e0f5643382446b9284a7926d540fa9a01ad8dd3e7b43dafd561920a5eba",
@@ -56,6 +58,8 @@ export function checkInputs(env = process.env) {
   const paths: Record<string, string | undefined> = {
     ...env,
     "joined-random-3": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../joined-random-3"),
+    "battle-coins-1": env.DQIX_BATTLE_TRIAL && join(env.DQIX_BATTLE_TRIAL, "../battle-coins-1"),
+    "battle-spells-1": env.DQIX_BATTLE_TRIAL && join(env.DQIX_BATTLE_TRIAL, "../battle-spells-1"),
     "battle-menu-2": env.DQIX_BATTLE_TRIAL && join(env.DQIX_BATTLE_TRIAL, "../battle-menu-2"),
     "battle-items-1": env.DQIX_BATTLE_TRIAL && join(env.DQIX_BATTLE_TRIAL, "../battle-items-1"),
     "battle-scenes-1": env.DQIX_BATTLE_TRIAL && join(env.DQIX_BATTLE_TRIAL, "../battle-scenes-1"),
