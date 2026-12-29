@@ -105,7 +105,9 @@ test
           const canvas = update.fieldWindow ? art.show(update.fieldWindow) : undefined;
           main.speech = canvas;
           let question: number[] = [];
-          if (confirm) {
+          if (confirm && page === "maps") {
+            expect(dialogue?.layer).toBe("world");
+          } else if (confirm) {
             const q = update.scene.skillQuestion;
             if (local) {
               expect(q?.choices).toBeDefined();
@@ -212,6 +214,14 @@ test
         hold(c, 3, BUTTONS.down);
         hold(c, 9);
         expect(check()?.arrow?.row).toBe(1);
+        // Follow the second action into its message, and also cover direct Back.
+        if (language === 1) {
+          hold(c, 3, BUTTONS.a);
+          hold(c, 24);
+          const under = check(true);
+          expect(under && "maps" in under && under.inactive).toBeTrue();
+          continue;
+        }
         hold(c, 3, BUTTONS.b);
         hold(c, 14);
         const closed = check();

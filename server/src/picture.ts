@@ -253,8 +253,9 @@ export function shownBy(
       (!display || (display.layer === "world" && view.getUint16(0x0400000c, true) === 0x1e00))
     )
       return readFieldWindow(game, windows);
-    if (display) return;
-    if (overlay === 4 && memory[OVERLAYS + 1] === 11) return readMaps(game, windows);
+    // The follow-up message draws in 3D over the still-visible action box.
+    if (overlay === 4 && memory[OVERLAYS + 1] === 11 && (!display || display.layer === "world"))
+      return readMaps(game, windows);
   }
   const fieldWindow = windowFacts();
   const question =

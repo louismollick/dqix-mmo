@@ -696,7 +696,7 @@ export class Decoder {
           : !this.#scene.fieldMenu) ||
         (this.#scene.list && this.#fieldWindow.input) ||
         this.#scene.story ||
-        (!("records" in this.#fieldWindow || "skills" in this.#fieldWindow) &&
+        (!("records" in this.#fieldWindow || "skills" in this.#fieldWindow || "maps" in this.#fieldWindow) &&
           (this.#scene.dialogue || this.#scene.caption)))
     )
       throw Error("Unexpected field window");
