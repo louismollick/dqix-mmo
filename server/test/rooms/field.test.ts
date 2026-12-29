@@ -1,16 +1,14 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Rom } from "@dqix/rom/rom";
 import type { FightRequest, RoomMessage } from "@dqix/wire/room";
 import { advance, wait } from "@dqix/world/battle/battle";
 import { settle } from "@dqix/world/battle/rewards";
-import { rules as readRules } from "@dqix/world/battle/tables";
 import { encounterGroups } from "@dqix/world/field/encounters";
 import { appear } from "@dqix/world/field/monsters";
 import { fieldStep } from "@dqix/world/field/roam";
-import { advanceTime, area, ground, readPlaces } from "@dqix/world/field/trip";
-import { fields } from "@dqix/world/fields";
+import { advanceTime, area, ground } from "@dqix/world/field/trip";
 import { Hero, slotSize } from "@dqix/world/hero";
 import { itemCount } from "@dqix/world/items";
 import { required } from "@dqix/world/records";
@@ -20,20 +18,13 @@ import { Accounts, openDatabase } from "../../src/accounts.ts";
 import { start } from "../../src/next/index.ts";
 import { Sessions } from "../../src/next/session.ts";
 import { Rooms } from "../../src/next/store.ts";
-import { loan, rules, signIn } from "./fixture.ts";
+import { loan, signIn } from "./fixture.ts";
+import { fingerprint, loadRules } from "./strides.ts";
 
 const { DQIX_ROM: path, DQIX_PARTY_SAVES: dir } = process.env;
 if (!path || !dir) test.skip("room field", () => {});
 else {
-  const bytes = readFileSync(path),
-    rom = new Rom((i, n) => bytes.subarray(i, i + n));
-  const data = readPlaces(rom);
-  const lib = readRules(
-    rom,
-    new WebAssembly.Module(readFileSync(new URL("../../../world/build/rules.wasm", import.meta.url))),
-    JSON.parse(readFileSync(new URL("../../../world/build/rules.json", import.meta.url), "utf8")),
-  );
-  const loaded = { ...rules, items: data.items, field: fields(data, lib) };
+  const { data, lib, loaded } = loadRules(path);
   const original = readFileSync(join(dir, "f0.sav"));
   function setup() {
     const db = openDatabase(":memory:"),
@@ -158,6 +149,51 @@ else {
       expect(t.timers.size).toBe(0);
     });
   const town = importCard(readFileSync(join(dir, "1.sav"))).hero.map;
+  test("the last 29 visible frames and every receipt survive a kill during the next checkpoint", () => {
+    const root = mkdtempSync(join(tmpdir(), "room-walk-"));
+    try {
+      const file = join(root, "walk.sqlite");
+      const db = openDatabase(file);
+      try {
+        const accounts = new Accounts(db),
+          rooms = new Rooms(db, loaded);
+        for (const hero of ["a", "b", "c", "d"]) {
+          const h = importCard(original).hero;
+          h.map = town;
+          h.gold += hero.charCodeAt(0);
+          const card = new Uint8Array(original);
+          card.set(h.seal(), h.quick ? slotSize : 0);
+          db.query("INSERT INTO heroes(id, account,updated,save) VALUES(?,?,0,?)").run(
+            hero,
+            accounts.provision().id,
+            card,
+          );
+          rooms.open(hero);
+          if (hero !== "a") rooms.join("a", hero);
+        }
+      } finally {
+        db.close();
+      }
+      const result = Bun.spawnSync([process.execPath, join(import.meta.dir, "strides.ts"), file], {
+        timeout: 15000,
+      });
+      expect(result.signalCode).toBe("SIGKILL");
+      const cold = openDatabase(file);
+      try {
+        expect(cold.query("SELECT 1 FROM rooms WHERE trail IS NOT NULL").get()).toBeTruthy();
+        const rooms = new Rooms(cold, loaded);
+        const state = required(rooms.open("d"));
+        expect(state.cursor).toBe(4 * (59 + 6));
+        expect(fingerprint(state)).toBe(result.stdout.toString());
+        for (const { hero } of state.seats)
+          for (let i = 0; i < 6; i++) expect(rooms.receipt(hero, `move${i * 10}`)).toBeDefined();
+      } finally {
+        cold.close();
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 20000);
   test("four players share time and one field without moving a guest's home", () => {
     using t = setup();
     const host = t.player("a"),

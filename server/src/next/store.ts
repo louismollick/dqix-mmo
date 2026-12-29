@@ -13,10 +13,17 @@ import { personalDetails } from "../disclosure.ts";
 import { Friends } from "../friends.ts";
 import { storable, validRosters } from "../save.ts";
 
-const version = 3;
+const version = 4;
 export type SavedRoom = Room & { revision: string; cursor: number };
 export type Decision = { hero: string; request: RoomRequest | (Skip & { id: string; revision: string }) };
-type Header = { revision: string; version: number; cursor: number; fight: string | null };
+type Header = {
+  revision: string;
+  version: number;
+  cursor: number;
+  fight: string | null;
+  trail: string | null;
+};
+type Stride = number | [tick: number, walks: Extract<Choice, { kind: "walk" }>[]];
 type Row = { hero: string; slot: Uint8Array; place: string };
 type Card = { save: Uint8Array | null; backup: Uint8Array | null };
 
@@ -69,6 +76,10 @@ export type RoomRules = {
   letters: readonly string[];
 };
 export class Rooms {
+  // A bounded copy of checkpoint + pending strides. Only commit uses this
+  // shortcut. A reconnect always rebuilds from the actual database.
+  #hot = new Map<string, { cursor: number; rows: Row[] }>();
+
   constructor(
     readonly db: Database,
     private rules: RoomRules,
@@ -77,7 +88,7 @@ export class Rooms {
   ) {
     db.exec(`
       CREATE TABLE IF NOT EXISTS rooms(
-        revision TEXT PRIMARY KEY, version INTEGER NOT NULL, cursor INTEGER NOT NULL, due INTEGER, fight TEXT
+        revision TEXT PRIMARY KEY, version INTEGER NOT NULL, cursor INTEGER NOT NULL, due INTEGER, fight TEXT, trail TEXT
       );
       CREATE TABLE IF NOT EXISTS room_seats(
         hero TEXT PRIMARY KEY REFERENCES heroes, room TEXT NOT NULL REFERENCES rooms ON DELETE CASCADE,
@@ -119,14 +130,30 @@ export class Rooms {
     const revision = crypto.randomUUID(),
       due = room.seats[0]?.trip ? Infinity : deadline(room);
     this.db
-      .query("INSERT INTO rooms VALUES (?,?,0,?,NULL)")
+      .query("INSERT INTO rooms VALUES (?,?,0,?,NULL,NULL)")
       .run(revision, version, Number.isFinite(due) ? due : null);
     const insert = this.db.query("INSERT INTO room_seats VALUES (?,?,?,?,?)");
     for (const [i, s] of room.seats.entries()) insert.run(s.hero, revision, i, s.slot, place(s));
     return { ...room, revision, cursor: 0 };
   }
 
-  #read(header: Header) {
+  #checkpoint(room: Room) {
+    const save = this.db.query("UPDATE room_seats SET slot=?,place=? WHERE hero=?");
+    for (const seat of room.seats) save.run(seat.slot, place(seat), seat.hero);
+  }
+
+  #read(header: Header, strides: Stride[], hot = false): SavedRoom | undefined {
+    const cache = hot && header.trail && this.#hot.get(header.revision);
+    if (cache && cache.cursor === header.cursor)
+      return {
+        revision: header.revision,
+        cursor: header.cursor,
+        seats: cache.rows.map(({ hero, slot, place }) => ({
+          ...JSON.parse(place),
+          hero,
+          slot: new Uint8Array(slot),
+        })),
+      };
     const rows = this.db
       .query<Row, [string]>("SELECT hero,slot,place FROM room_seats WHERE room=? ORDER BY seat")
       .all(header.revision);
@@ -146,9 +173,20 @@ export class Rooms {
             (fight.battle.revisions.length !== seats.length || seats[0]?.trip?.pending?.kind !== "battle"))
         )
           throw Error("Invalid fight");
-        return { revision: header.revision, cursor: header.cursor, seats, ...(fight && { fight }) };
+        let room: Room = { seats, ...(fight && { fight }) };
+        for (const stride of strides) {
+          const [tick, actions] = typeof stride === "number" ? [stride, []] : stride;
+          room = step(room, actions, tick, this.rules.field).room;
+          if (room.fight) throw Error("Unexpected fight in field replay");
+        }
+        if (!hot && strides.length) {
+          this.#checkpoint(room);
+          this.db.query("UPDATE rooms SET trail=NULL WHERE revision=?").run(header.revision);
+        }
+        return { revision: header.revision, cursor: header.cursor, ...room };
       }
-    } catch {
+    } catch (error) {
+      if (strides.length) throw error;
       // A damaged seat invalidates the whole Visit, just like a version mismatch.
     }
     this.db.query("DELETE FROM rooms WHERE revision=?").run(header.revision);
@@ -158,7 +196,7 @@ export class Rooms {
     const header = this.db
       .query<Header, [string]>("SELECT r.* FROM rooms r JOIN room_seats ON room=revision WHERE hero=?")
       .get(hero);
-    return header && this.#read(header);
+    return header && this.#read(header, header.trail ? JSON.parse(header.trail) : []);
   }
 
   open(hero: string) {
@@ -293,9 +331,11 @@ export class Rooms {
   // A decision may include one choice from each Hero. Re-read inside the write lock,
   // so a delayed timer or an old connection can never replace a newer room.
   commit(revision: string, decisions: readonly Decision[], tick: number) {
-    return this.write(() => {
+    const change = this.write(() => {
       const header = this.db.query<Header, [string]>("SELECT * FROM rooms WHERE revision=?").get(revision);
-      const before = header && this.#read(header);
+      if (!header) return;
+      const trail: Stride[] = header.trail ? JSON.parse(header.trail) : [];
+      const before = this.#read(header, trail, true);
       if (!before) return;
       const fresh = new Map<string, Receipt>(),
         replies = new Map<string, Receipt>(),
@@ -345,25 +385,56 @@ export class Rooms {
         this.db.query("INSERT INTO room_receipts VALUES (?,?,?)").run(hero, reply.id, JSON.stringify(reply));
       if (events.length) {
         const due = room.seats[0]?.trip ? Infinity : deadline(room);
+        // A field frame is deterministic given the last checkpoint,
+        // accepted directions and server timestamps. Persist those before
+        // delivery. Bound replay even for someone changing direction rapidly.
+        const walks = actions.filter((a) => a.kind === "walk");
+        if (
+          room.seats[0]?.trip &&
+          !room.fight &&
+          events.every((e) => e.kind === "moved" || e.kind === "walking") &&
+          trail.length < 48 &&
+          (walks.length || room.seats[0].frames)
+        ) {
+          trail.push(walks.length ? [tick, walks] : tick);
+          this.db
+            .query("UPDATE rooms SET cursor=?,trail=? WHERE revision=?")
+            .run(cursor, JSON.stringify(trail), revision);
+          return { room: { ...room, revision, cursor }, events, replies, walking: true };
+        }
         this.db
-          .query("UPDATE rooms SET cursor=?,due=?,fight=? WHERE revision=?")
+          .query("UPDATE rooms SET cursor=?,due=?,fight=?,trail=NULL WHERE revision=?")
           .run(
             cursor,
             Number.isFinite(due) ? due : null,
             room.fight ? JSON.stringify(room.fight) : null,
             revision,
           );
+        if (trail.length) this.#checkpoint(room);
         for (const [i, s] of room.seats.entries()) {
           const old = before.seats[i];
           if (s.slot !== old?.slot) {
-            this.db.query("UPDATE room_seats SET slot=?,place=? WHERE hero=?").run(s.slot, place(s), s.hero);
+            if (!trail.length)
+              this.db
+                .query("UPDATE room_seats SET slot=?,place=? WHERE hero=?")
+                .run(s.slot, place(s), s.hero);
             if (!s.trip || decisions.length) this.#save(s, tick);
-          } else if (s.walk !== old.walk || s.x !== old.x) {
+          } else if (!trail.length && (s.walk !== old.walk || s.x !== old.x)) {
             this.db.query("UPDATE room_seats SET place=? WHERE hero=?").run(place(s), s.hero);
           }
         }
       }
       return { room: { ...room, revision, cursor }, events, replies };
     });
+
+    if (change?.walking) {
+      if (this.#hot.size >= 256) this.#hot.delete(this.#hot.keys().next().value ?? "");
+      const { room } = change;
+      this.#hot.set(revision, {
+        cursor: room.cursor,
+        rows: room.seats.map((s) => ({ hero: s.hero, slot: new Uint8Array(s.slot), place: place(s) })),
+      });
+    } else this.#hot.delete(revision);
+    return change;
   }
 }
