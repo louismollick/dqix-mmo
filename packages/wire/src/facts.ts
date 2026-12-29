@@ -20,6 +20,19 @@ type WindowSelection = {
   input?: { revision: string; cursor: number };
 };
 export type Volume = WindowSelection & { music: number; effects: number };
+export type SkillQuestion = {
+  language: number;
+  text: string;
+  visible: number;
+  choices?: { visible: number; touched?: number; arrow?: { row: number; phase: number } };
+};
+export type SkillPanel = {
+  language: number;
+  member: number;
+  skill: number;
+  points: number;
+  icon?: number;
+};
 export type SkillPoints = WindowSelection & {
   members: { name: string; hp: number; hpMax: number; points: number }[];
   selected: number;
@@ -32,8 +45,20 @@ export type Allocation = WindowSelection & {
   remaining: number;
   inactive?: true;
 };
+export type MapDetail = {
+  language: number;
+  name: string;
+  level: string;
+  treasure: { name: string; rate: string }[];
+  turns?: string;
+  discovered: string;
+  cleared: string;
+  wireless?: true;
+};
 export type MapList = WindowSelection & {
   maps: { name: string; level: string }[];
+  sort: number;
+  actions?: "opening" | "active";
   page: number;
   pages: number;
   inactive?: true;
@@ -539,6 +564,8 @@ export function validFieldWindow(v: FieldWindow) {
     if (
       !Array.isArray(v.maps) ||
       !within(v.maps.length, 1, 8) ||
+      !within(v.sort, 0, 2) ||
+      (v.actions !== undefined && v.actions !== "opening" && v.actions !== "active") ||
       !within(v.pages, 1, 13) ||
       !within(v.page, 0, v.pages - 1) ||
       !v.maps.every(
@@ -551,7 +578,7 @@ export function validFieldWindow(v: FieldWindow) {
       )
     )
       return false;
-    last = 7;
+    last = v.actions === "active" ? 1 : 7;
   } else if ("skills" in v) {
     last = 5;
     const { status } = v;
@@ -592,6 +619,65 @@ export function validFieldWindow(v: FieldWindow) {
         within(v.input.cursor, 0, last) &&
         typeof v.input.revision === "string" &&
         v.input.revision.length <= 128))
+  );
+}
+
+export function validSkillQuestion(q: SkillQuestion) {
+  const within = (v: number, n: number) => int(v) && v >= 0 && v <= n;
+  if (
+    !q ||
+    !within(q.language, 5) ||
+    !q.language ||
+    typeof q.text !== "string" ||
+    q.text.length > 5120 ||
+    !within(q.visible, 320)
+  )
+    return false;
+  const c = q.choices;
+  return (
+    c === undefined ||
+    (!!c &&
+      within(c.visible, 128) &&
+      (c.touched === undefined || within(c.touched, 1)) &&
+      (c.arrow === undefined || (!!c.arrow && within(c.arrow.row, 1) && within(c.arrow.phase, 7))))
+  );
+}
+
+export function validMapDetail(v: MapDetail) {
+  const text = (value: string, limit: number) => typeof value === "string" && value.length < limit;
+  return (
+    !!v &&
+    int(v.language) &&
+    v.language >= 1 &&
+    v.language <= 5 &&
+    text(v.name, 64) &&
+    text(v.level, 8) &&
+    text(v.discovered, 48) &&
+    text(v.cleared, 48) &&
+    (v.wireless === undefined || v.wireless === true) &&
+    (v.turns === undefined || text(v.turns, 8)) &&
+    Array.isArray(v.treasure) &&
+    v.treasure.length === 3 &&
+    v.treasure.every((t) => t && text(t.name, 72) && text(t.rate, 8))
+  );
+}
+
+export function validSkillPanel(v: SkillPanel) {
+  return (
+    !!v &&
+    int(v.language) &&
+    v.language >= 1 &&
+    v.language <= 5 &&
+    int(v.member) &&
+    v.member >= 0 &&
+    v.member <= 3 &&
+    int(v.skill) &&
+    v.skill > 0 &&
+    v.skill <= 63 &&
+    int(v.points) &&
+    v.points >= 0 &&
+    v.points <= 255 &&
+    (v.icon === undefined || (int(v.icon) && v.icon >= 0 && v.icon < 64))
   );
 }
 
