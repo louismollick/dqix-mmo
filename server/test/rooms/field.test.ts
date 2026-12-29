@@ -528,6 +528,7 @@ else {
   // Input rows and winner indices from the four-console runs. 0 is
   // the first option here. The final row keeps the four individual moves.
   for (const [ballots, winner] of [
+    [[0, 0, 1], 0],
     [[0, 0, 0, 1], 0],
     [[0, 0, 1, 1], null],
     [[0, 1, 1, 2], 1],
@@ -571,6 +572,15 @@ else {
       vote(host, 4095, "bad");
       expect(t.rooms.receipt(host.id, "bad")?.reason).toBe("choice");
       for (const [i, p] of players.entries()) {
+        if (i === ballots.length) {
+          t.sessions.disconnect(p.peer);
+          host.send({ type: "online" });
+          const turn = required(host.events.findLast((e) => e.type === "roster")).continueTurn;
+          expect(turn).toBeTruthy();
+          host.send({ type: "continue", turn });
+          expect(host.open().fight?.phase).toBe("recap");
+          break;
+        }
         vote(p, required(options[required(ballots[i])]));
         t.sessions.disconnect(p.peer);
         t.sessions.connect(p.peer);
@@ -891,6 +901,12 @@ else {
     expect(t.rooms.receipt(guest.id, "last")).toBeUndefined();
     expect(Bun.deepEquals(prior, host.open())).toBeTrue();
     t.db.exec("DROP TRIGGER broken");
+    t.sessions.disconnect(guest.peer);
+    const turn = required(host.events.findLast((e) => e.type === "roster")).continueTurn;
+    expect(turn).toBeTruthy();
+    t.sessions.connect(guest.peer);
+    host.send({ type: "continue", turn });
+    expect(host.open().fight?.phase).toBe("rewards");
     guest.send(last.request);
     const after = host.open();
     expect(after.fight).toBeUndefined();
