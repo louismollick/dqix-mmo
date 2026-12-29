@@ -7,6 +7,7 @@ import type { QuestScript } from "../battle/quests.ts";
 import { eligibleForDrops, recordGrotto, type Spending, settle } from "../battle/rewards.ts";
 import type { Rules } from "../battle/tables.ts";
 import { required } from "../battle/types.ts";
+import { placeLeader } from "../field/collision.ts";
 import { receive } from "../field/loot.ts";
 import { type Exit, type Place, zoneBox } from "../field/map.ts";
 import { Bits, type Hero } from "../hero.ts";
@@ -147,7 +148,8 @@ export function enter(
   return arrive(lib, hero, visit, time, true);
 }
 // Unlike reconnecting to a running trip, a cold card only retains the
-// current play clock. Loading the zone rolls unopened boxes again.
+// current play clock. Loading rerolls unopened boxes and grounds the
+// saved position before the field takes its first step.
 export function resume(lib: Generation, hero: Hero) {
   const index = following(hero);
   if (!hero.quick || index < 0 || hero.map < 40001 || hero.map > 41505) return null;
@@ -161,6 +163,11 @@ export function resume(lib: Generation, hero: Hero) {
   const visit = { key: mapKey(map), number, seconds: hero.playTime };
   const area = room(lib, hero, visit, hero.dayTimer);
   if (area.place.id !== hero.map) throw Error("Wrong saved zone");
+  const point = required(hero.position ?? undefined);
+  const geom =
+    area.kind === "floor" ? lib.ground(area.floor.asset, area.floor.pieces) : lib.ground(area.asset);
+  const placed = placeLeader(geom, point, point.facing);
+  if (placed) hero.setPosition({ ...placed, facing: point.facing });
   return { visit, area };
 }
 export function leave(lib: Generation, hero: Hero, visit: Visit) {
