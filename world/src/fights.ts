@@ -32,7 +32,7 @@ type Answer = {
 export type Fight = {
   battle: Battle;
   prompt: number;
-  phase: "command" | "recap";
+  phase: FightView["phase"];
   answers: Answer[];
 };
 // Only the server can supply the absent seats. A browser gets an opaque offer id.
@@ -89,7 +89,7 @@ function members(f: Fight, seat: number) {
 
 export function waiting(f: Fight) {
   return f.battle.party.wallets.flatMap((_, i) =>
-    !f.answers.some((a) => a.seat === i) && (f.phase === "recap" || members(f, i).length) ? [i] : [],
+    !f.answers.some((a) => a.seat === i) && (f.phase !== "command" || members(f, i).length) ? [i] : [],
   );
 }
 
@@ -99,9 +99,42 @@ export function canSkip(f: Fight) {
   const b = f.battle;
   return (
     f.phase === "recap" ||
-    (b.party.members.length === b.party.wallets.length &&
+    (f.phase === "command" &&
+      b.party.members.length === b.party.wallets.length &&
       (b.encounter.script === null || b.encounter.boss?.kind === "legacy"))
   );
+}
+
+// BattleCoOpOptions lists unique actions in vocation order, then the
+// option to keep each member's individual move.
+function jointOptions(b: Battle) {
+  const options = new Set<number>();
+  for (const m of b.party.members.toSorted((a, b) => a.job - b.job))
+    if (m.joint && (b.encounter.script === null || m.joint !== 0x20a)) options.add(m.joint);
+  return [...options, 0];
+}
+function validVote(b: Battle, vote: NonNullable<Answer["joint"]>) {
+  const { id, target = 0 } = vote;
+  return (
+    jointOptions(b).includes(id) &&
+    (target === 0 || (!!id && target >= 192 && !!b.round.actors[4 + target - 192]?.enemy))
+  );
+}
+
+// The original counts one ballot per console, including one for a host
+// with companions. A unique plurality wins. Ties leave four separate moves.
+function winningVote(votes: Answer[]) {
+  const groups = new Map<number, { count: number; id: number; target: number }>();
+  for (const { joint } of votes) {
+    if (!joint) continue;
+    const { id, target = 0 } = joint;
+    const key = id * 256 + target;
+    const entry = groups.get(key) ?? { count: 0, id, target };
+    entry.count++;
+    groups.set(key, entry);
+  }
+  const [first, second] = [...groups.values()].sort((a, b) => b.count - a.count);
+  return first && first.count !== second?.count ? first : undefined;
 }
 
 function canOffer(b: Battle, seat: number) {
@@ -114,6 +147,7 @@ export function fightView(f: Fight, seat: number): FightView {
     pending = waiting(f).includes(seat);
   return {
     phase: f.phase,
+    ...(pending && f.phase === "joint" && { options: jointOptions(b) }),
     prompt: f.prompt,
     round: b.round.turns,
     waiting: pending,
@@ -141,6 +175,9 @@ function answer(f: Fight, seat: number, r: FightRequest, tick: number) {
   if (r.type === "recap") {
     if (f.phase !== "recap" || (r.offer !== undefined && !canOffer(f.battle, seat))) return false;
     if (r.offer) vote.offer = true;
+  } else if (f.phase === "joint") {
+    if (r.type !== "submitTurn" || r.commands.length || !r.coOp || !validVote(f.battle, r.coOp)) return false;
+    vote.joint = r.coOp;
   } else if (f.phase !== "command") return false;
   else if (r.type === "flee" && f.battle.party.wallets.length > 1) {
     f.battle = choose(f.battle, seat, { kind: "flee", member: required(members(f, seat)[0]) });
@@ -154,25 +191,24 @@ function answer(f: Fight, seat: number, r: FightRequest, tick: number) {
         if (kind === "defend") {
           if (target !== undefined) return false;
           b = choose(b, seat, { member, kind });
+        } else if (kind === "coup") {
+          b = choose(b, seat, { member, kind, target: target ?? 0, id: actor.coup });
         } else {
           if (target === undefined) return false;
           if (kind === "item") {
             if (actor.held[c.slot] !== c.id) return false;
             b = choose(b, seat, { member, kind, slot: c.slot, target });
           } else if (kind === "attack") b = choose(b, seat, { member, kind, target });
-          else if (kind === "coup") b = choose(b, seat, { member, kind, target, id: actor.coup });
           else if (kind === "ability" || kind === "spell")
             b = choose(b, seat, { member, kind, target, id: c.id });
         }
       }
       if (r.coOp) {
-        const { id, target = 0 } = r.coOp;
         if (
+          b.party.wallets.length !== 1 ||
+          r.commands.length !== 4 ||
           !r.commands.every((c) => c.kind === "coup") ||
-          b.party.members.length !== 4 ||
-          (id && !b.party.members.some((m) => m.joint === id)) ||
-          (id === 0x20a && b.encounter.script !== null) ||
-          (target !== 0 && (target < 192 || target >= 192 + b.round.actors.length - 4))
+          !validVote(b, r.coOp)
         )
           return false;
         vote.joint = r.coOp;
@@ -276,13 +312,18 @@ export function decideFight(
         b,
         room.seats.flatMap((s, i) => (r.absent.includes(s.hero) ? [i] : [])),
       );
-    const choice = votes[0]?.joint;
     if (
-      choice?.id &&
+      f.phase === "command" &&
+      b.party.wallets.length > 1 &&
       b.choices.length === 4 &&
-      votes.every((v) => v.joint?.id === choice.id && v.joint.target === choice.target)
-    )
-      b = joint(b, 0, choice.id, choice.target ?? 0);
+      b.choices.every((c) => c.kind === "coup") &&
+      jointOptions(b).length > 1
+    ) {
+      f.phase = "joint";
+      return true;
+    }
+    const choice = winningVote(votes);
+    if (choice?.id) b = joint(b, 0, choice.id, choice.target);
     f.battle = resolve(rules, b);
   }
   f.phase = "recap";

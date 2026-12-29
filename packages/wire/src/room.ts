@@ -8,7 +8,8 @@ export type FightRequest = { prompt: number } & (
 );
 export type FightView = {
   prompt: number;
-  phase: "command" | "recap";
+  phase: "command" | "joint" | "recap";
+  options?: number[];
   round: number;
   waiting: boolean;
   members: number[];
