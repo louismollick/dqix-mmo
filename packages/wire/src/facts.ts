@@ -166,6 +166,7 @@ export type Field = {
   actors: FieldActor[];
   leader: string;
   travel?: number;
+  walkingEffect?: { kind: number; start: number; repeated: boolean };
   /** Authoritative control yaw, independent of the browser camera. */
   steering: number;
   menu: boolean;

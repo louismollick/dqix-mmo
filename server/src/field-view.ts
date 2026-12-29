@@ -168,6 +168,34 @@ const gathering = new WeakMap<
   }
 >();
 
+// A walking effect starts a five-frame flash with a twenty-frame return.
+// A hit on any party member uses the same overlay. Identify the effect
+// from its configured pulse, without copying the animated fade level.
+const hits = new WeakMap<Console, { kind: number; since: number; repeated: boolean }>();
+function observeWalkingEffect(c: Console) {
+  const view = c.view,
+    fade = 0x02108d5c;
+  if (!view.getUint8(fade + 4)) {
+    hits.delete(c);
+    return;
+  }
+  if (view.getInt32(fade + 16, true) !== 20 || view.getUint8(fade + 4) !== 15) return;
+  const previous = hits.get(c);
+  const now = view.getUint32(0x02114e50, true);
+  if (previous && (now - previous.since) >>> 0 < 3) return;
+  for (const offset of [4, 0x24, 0x40, 0x5c, 0x78]) {
+    const effect = 0x02108f0c + offset;
+    const colour =
+      view.getInt32(effect + 12, true) |
+      (view.getInt32(effect + 16, true) << 5) |
+      (view.getInt32(effect + 20, true) << 10);
+    if (view.getUint16(fade + 2, true) === colour) {
+      hits.set(c, { kind: view.getUint8(effect + 4), since: now, repeated: !!previous });
+      return;
+    }
+  }
+}
+
 function observeGathering(c: Console) {
   const w = (at: number) => c.view.getUint32(at, true);
   const first = w(0x0210902c);
@@ -198,6 +226,7 @@ export function observeField(c: Console) {
   const v = c.view,
     group = v.getUint32(zone + 0x41c, true);
   observeGathering(c);
+  observeWalkingEffect(c);
   observePrompts(c);
   if (!v.getUint32(state + 0x3c8, true)) {
     observeActivities(c);
@@ -715,6 +744,7 @@ export function readField(
     !queued(0x3710) &&
     !queued(0x3720) &&
     ![10, 20, 1, 16, 7, 11, 27, 4, 47, 9, 6, 42, 29, 30, 21, 43].some((i) => queued(0x3afc + 4 * i));
+  const hit = hits.get(c);
   const prompt = prompts.get(c);
   const icon = b(resources + 0x36b5);
   const since = (time?: number) => (time === undefined ? tick : tick - ((w(0x02114e50) - time) >>> 0));
@@ -777,6 +807,10 @@ export function readField(
     actors,
     ...(ship && { ship }),
     ...(flight && { flight }),
+    ...(hit &&
+      (w(0x02114e50) - hit.since) >>> 0 < 14 && {
+        walkingEffect: { kind: hit.kind, start: since(hit.since), repeated: hit.repeated },
+      }),
     ...(notice && { notice }),
     leader,
     steering: w(camera + 112),

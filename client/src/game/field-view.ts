@@ -1,7 +1,7 @@
 import { add, mul, normalize, type Point, Q, scale } from "@dqix/rom/contact";
 import { type Rom, view } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
-import { MODEL_CONFIG, NPC_PIECE, SKY, SPRITE } from "@dqix/wire/commands";
+import { FADE, MODEL_CONFIG, NPC_PIECE, SKY, SPRITE } from "@dqix/wire/commands";
 import type { Field, FieldActor } from "@dqix/wire/facts";
 import { PALETTES } from "@dqix/wire/ghost";
 import { MODEL } from "@dqix/wire/model";
@@ -949,6 +949,18 @@ export class FieldView {
     );
     const overlay = (index: number, x: number, y: number, z: number, prompt?: Field["prompt"]) =>
       drawIcon(index, { x, y, z }, prompt);
+    if (field.walkingEffect) {
+      const { kind, start, repeated } = field.walkingEffect;
+      const colour = kind === 0 ? 31 | (20 << 10) : kind === 3 ? 25 : 28 | (28 << 5);
+      const age = tick - start + 1;
+      const base = Number(repeated);
+      // Overshoot on the rise is discarded before the return begins.
+      const level =
+        age <= 3
+          ? base + (15 - base) * Math.min(1, (age * 33) / 83)
+          : 15 - 14 * Math.min(1, ((age - 3) * 33) / 333);
+      words.push(FADE, 0, colour, Math.trunc(level));
+    }
     if (field.menu) overlay(45, 212, 40, -Q);
     const minimap = this.#minimap.show(place, leader);
     const walk = fieldWalk(field, roots, minimap?.scale ?? 0);
