@@ -13,6 +13,7 @@ import { sceneStep } from "./field/scene.ts";
 import { area, arrive, type Places } from "./field/trip.ts";
 import { finishBoss } from "./grotto/visit.ts";
 import { Hero } from "./hero.ts";
+import { roster } from "./party.ts";
 import { required } from "./records.ts";
 import type { Room } from "./room.ts";
 import { battleQuests } from "./script.ts";
@@ -52,7 +53,7 @@ function command(f: Fight, rules: Rules) {
     f.phase = "recap";
   }
 }
-export function startFight(room: Room, { rules, data }: Combat, cycles: bigint, prompt: number) {
+export function startFight(room: Room, { rules, data, desks }: Combat, cycles: bigint, prompt: number) {
   const host = required(room.seats[0]),
     trip = required(host.trip ?? undefined);
   const heroes = room.seats.map((s) => Hero.read(s.slot));
@@ -86,6 +87,13 @@ export function startFight(room: Room, { rules, data }: Combat, cycles: bigint, 
   } else {
     const { hit, seeds } = beginFight(required(heroes[0]), data, trip, cycles);
     formation = encounter(rules, rules.party([caller]), hit, seeds);
+  }
+  // 02163db4 supplies a temporary ally only when object 1 is free.
+  if (formation.script === 0x1a && !caller.order.includes(1) && room.seats.length === 1) {
+    const { waiting, active } = roster(caller);
+    active.push({ id: 1, member: desks.openingCompanion(), held: new Int16Array(8).fill(-1) });
+    caller.replaceRoster(waiting, active);
+    host.slot = caller.seal();
   }
   const slots = room.seats.slice(1).map((s) => required(s.home?.party));
   const battle = start(rules, heroes, { ...formation, owner }, undefined, slots);
@@ -274,6 +282,13 @@ function finish(
   for (const [i, { hero }] of result.participants.entries()) {
     const s = required(room.seats[i]);
     const t = required(s.trip ?? undefined);
+    if (b.encounter.script === 0x1a && !i && b.party.members.some((m) => m.id === 1 && m.npc === 1)) {
+      const { waiting, active } = roster(hero);
+      hero.replaceRoster(
+        waiting,
+        active.filter((m) => m.id !== 1),
+      );
+    }
     if (t.scene.type === "battle" && i === b.encounter.owner) {
       const a = area(data, s.map);
       const group = { size: b.party.members.length, visiting: room.seats.length > 1 };
