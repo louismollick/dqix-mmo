@@ -206,6 +206,9 @@ export class Sessions {
   #connections = new Map<string, Connection>();
   #social: Social;
   #timers = new Map<string, () => void>();
+  #fields = new Set<string>();
+  #cancelFrame: (() => void) | undefined;
+  #frame = 0;
   #accounts: Accounts;
   #friends: Friends;
   constructor(
@@ -220,6 +223,10 @@ export class Sessions {
   }
 
   #schedule(revision: string, due: number) {
+    if (this.#fields.delete(revision) && !this.#fields.size) {
+      this.#cancelFrame?.();
+      this.#cancelFrame = undefined;
+    }
     this.#timers.get(revision)?.();
     this.#timers.delete(revision);
     if (!Number.isFinite(due)) return;
@@ -242,11 +249,37 @@ export class Sessions {
       !seats.some((s) => this.#connections.has(s.hero))
     )
       return this.#schedule(revision, Infinity);
-    if (!this.#timers.has(revision))
-      this.#schedule(revision, this.time.now() + (host.trip.tick % 3 === 2 ? 34 : 33));
+    this.#fields.add(revision);
+    if (!this.#cancelFrame)
+      this.#cancelFrame = this.time.at(this.time.now() + (this.#frame++ % 3 === 2 ? 34 : 33), () =>
+        this.#advance(),
+      );
+  }
+
+  #advance() {
+    this.#cancelFrame = undefined;
+    const revisions = [...this.#fields];
+    this.#fields.clear();
+    if (revisions.length === 1 && revisions[0]) return this.decide(revisions[0], []);
+    let changes: ReturnType<Rooms["frame"]> = [];
+    try {
+      changes = this.rooms.frame(revisions, this.time.now());
+    } catch (error) {
+      console.error("Field commit failed", error);
+    }
+    for (const [i, revision] of revisions.entries()) {
+      try {
+        this.#deliver(revision, changes[i]);
+      } catch (error) {
+        console.error("Field delivery failed", error);
+      }
+    }
   }
 
   stop() {
+    this.#cancelFrame?.();
+    this.#cancelFrame = undefined;
+    this.#fields.clear();
     for (const cancel of this.#timers.values()) cancel();
     this.#timers.clear();
     this.#social.stop();
@@ -445,6 +478,10 @@ export class Sessions {
     } catch (error) {
       console.error("Room commit failed", error);
     }
+    this.#deliver(revision, change);
+  }
+
+  #deliver(revision: string, change: ReturnType<Rooms["commit"]>) {
     if (!change) {
       this.#schedule(revision, Infinity);
       for (const c of this.#connections.values()) {

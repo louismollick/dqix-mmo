@@ -372,10 +372,35 @@ export class Rooms {
     this.db.query("UPDATE heroes SET backup=?,save=?,updated=? WHERE id=?").run(previous, save, tick, hero);
   }
 
+  // Each room gets its own SQLite savepoint. Publish only once the outer
+  // transaction has committed, including on ticks when a room fails.
+  frame(revisions: readonly string[], tick: number) {
+    try {
+      return this.write(() =>
+        revisions.map((revision) => {
+          try {
+            return this.#commit(revision, [], tick, true);
+          } catch (error) {
+            this.#hot.delete(revision);
+            console.error("Room frame failed", error);
+            return undefined;
+          }
+        }),
+      );
+    } catch (error) {
+      this.#hot.clear();
+      throw error;
+    }
+  }
+
   // A decision may include one choice from each Hero. Re-read inside the write lock,
   // so a delayed timer or an old connection can never replace a newer room.
   commit(revision: string, decisions: readonly Decision[], tick: number) {
-    const change = this.write(() => {
+    return this.#commit(revision, decisions, tick, false);
+  }
+
+  #commit(revision: string, decisions: readonly Decision[], tick: number, nested: boolean) {
+    const apply = () => {
       const header = this.db.query<Header, [string]>("SELECT * FROM rooms WHERE revision=?").get(revision);
       if (!header) return;
       const trail: Stride[] = header.trail ? JSON.parse(header.trail) : [];
@@ -487,7 +512,8 @@ export class Rooms {
         }
       }
       return { room: { ...room, revision, cursor }, events, replies };
-    });
+    };
+    const change = nested ? this.db.transaction(apply)() : this.write(apply);
 
     if (change?.walking) {
       if (this.#hot.size >= 256) this.#hot.delete(this.#hot.keys().next().value ?? "");

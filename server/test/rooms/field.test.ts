@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -63,6 +63,27 @@ else {
     expect(b.trip().leader.z).toBe(a.trip().leader.z);
     expect(Bun.deepEquals(b.seat().home?.trip, home)).toBeTrue();
   });
+  test("a failed field update rolls back only its room and cannot stop the next tick", () => {
+    using t = setup();
+    const a = t.player("a"),
+      b = t.player("b"),
+      c = t.player("c");
+    const start = [a.trip().tick, b.trip().tick, c.trip().tick];
+    expect(t.timers.size).toBe(1);
+    t.db.exec(`CREATE TRIGGER broken AFTER UPDATE ON rooms
+      WHEN NEW.revision = (SELECT room FROM room_seats WHERE hero='b')
+      BEGIN SELECT RAISE(FAIL,'broken'); END`);
+    const errors = spyOn(console, "error").mockImplementation(() => {});
+    try {
+      t.advance();
+      expect(errors).toHaveBeenCalled();
+    } finally {
+      errors.mockRestore();
+    }
+    t.advance();
+    expect([a.trip().tick, b.trip().tick, c.trip().tick]).toEqual(start.map((n, i) => n + (i === 1 ? 0 : 2)));
+  });
+
   for (const count of [1, 3])
     test(`restoring each tick matches independent field drivers with ${count} player(s)`, () => {
       using t = setup();
