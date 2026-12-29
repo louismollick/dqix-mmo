@@ -7,6 +7,7 @@ import type { Hero } from "../hero.ts";
 import { readItems } from "../items.ts";
 import type { FieldRandom } from "../random.ts";
 import type { SaveState } from "../save.ts";
+import { readBooks } from "./books.ts";
 import { collision, ledges, pieces, snap } from "./collision.ts";
 import { type Doors, doorPrompt, isOpen, openDoor } from "./doors.ts";
 import { readEncounters } from "./encounters.ts";
@@ -37,6 +38,7 @@ import type { PlaceChoice } from "./use.ts";
 export function readPlaces(rom: Rom, modules = readProgram(rom)) {
   const spots = new Map<number, ReturnType<typeof gathering>>();
   return {
+    books: readBooks(rom, modules),
     items: readItems(rom, modules),
     spots(set: number) {
       let data = spots.get(set);
@@ -80,6 +82,7 @@ export function area(data: Places, id: number) {
 export type Area = ReturnType<typeof area>;
 type Pending =
   | Focus
+  | { kind: "reading"; id: number; page: ReturnType<Places["books"]["page"]> }
   | { kind: "zoom"; choice: PlaceChoice }
   | { kind: "battle"; slot: number }
   | { kind: "contact"; slot: number; bias: 0 | 1 | 2; zone: number }

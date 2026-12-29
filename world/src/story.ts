@@ -60,6 +60,7 @@ type Service = {
   farewell?: { npc: number; key: number };
 };
 export type Action =
+  | { type: "fieldTrigger"; kind: 2 | 5 | 17 | 23 | 24 | 25 }
   | { type: "gesture"; sequence: number[]; area: number }
   | { type: "return"; service: Service["name"] }
   | { type: "talk"; npc: number }
@@ -807,6 +808,10 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
         trigger(3);
         trigger(5);
       }
+      break;
+    case "fieldTrigger":
+      if (scene.type !== "field") throw Error("Not in field");
+      trigger(action.kind);
       break;
     case "reload":
       if (scene.type !== "field") throw Error("Not in field");

@@ -124,7 +124,7 @@ export function talkTarget(people: Trip["people"], at: Facing, optional = true) 
 
 export type Focus =
   | { kind: "talk"; npc: number; key: number }
-  | { kind: "book"; id: number }
+  | { kind: "book"; id: number; facing: number }
   | { kind: "container"; index: number }
   | { kind: "cupboard"; id: number }
   | { kind: "gather" };
@@ -172,7 +172,7 @@ export function focus(
     best = fixture.offset;
     const data = fixture.feature.data;
     if (data.type === "cupboard") choice = { kind: "cupboard", id: data.id };
-    if (data.type === "marker") choice = { kind: "book", id: data.id };
+    if (data.type === "marker") choice = { kind: "book", id: data.id, facing: fixture.feature.facing };
   }
   if (spots && best === 12868 && nearby(hero, spots, trip.place.map, at)) choice = { kind: "gather" };
   const pot = breakablePrompt(trip.loot, trip.broken, at);

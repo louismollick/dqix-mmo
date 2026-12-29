@@ -3,9 +3,13 @@ import { period } from "../clock.ts";
 import type { Hero } from "../hero.ts";
 import { required } from "../records.ts";
 import { type Action, act, type Calendar, type Scene, type StoryData } from "../story.ts";
+import { reduce } from "./map.ts";
 import { type Area, arrive, ground, type Places, phases, type Trip } from "./trip.ts";
 
-export type SceneAction = Exclude<Action, { type: "talk" | "arrive" }> | { type: "interact" };
+export type SceneAction =
+  | Exclude<Action, { type: "talk" | "arrive" | "fieldTrigger" }>
+  | { type: "interact" }
+  | { type: "closeBook" };
 
 function context(hero: Hero, data: Places, room: number, entry: number, story: StoryData) {
   const { night, morning, day, evening } = data.cycle;
@@ -83,6 +87,23 @@ export function sceneStep(
   const { scene, pending, leader } = trip;
   const script = context(hero, data, trip.place.id, trip.place.entry, story);
   const { field } = script;
+  if (scene.type === "field" && input.type === "interact" && pending?.kind === "book") {
+    const { id, facing } = pending;
+    leader.yaw = leader.target = reduce(facing);
+    if (hero.quick) hero.setPosition({ ...leader, facing: leader.yaw });
+    const page = data.books.page(hero, trip.place.map, trip.place.id, id);
+    trip.pending = { kind: "reading", id, page };
+    return { scene, effects: [], trace: [], events: [trip.pending] };
+  }
+  if (input.type === "closeBook") {
+    if (scene.type !== "field" || pending?.kind !== "reading") throw Error("No open book");
+    const events = data.books.close(hero, trip.place.map, trip.place.id, pending.id);
+    field.selection = pending.id;
+    trip.pending = null;
+    const result = act(hero, script, scene, { type: "fieldTrigger", kind: 24 }, now);
+    applyScene(hero, trip, result);
+    return { ...result, events };
+  }
   let action: Action;
   if (input.type === "interact") {
     if (scene.type !== "field" || pending?.kind !== "talk") throw Error("No held conversation");
@@ -103,7 +124,7 @@ export function sceneStep(
     trip.pending = null;
   }
   applyScene(hero, trip, result);
-  return result;
+  return { ...result, events: [] };
 }
 
 // The final scripted position can be above the ground. Resolve one neutral
