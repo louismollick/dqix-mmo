@@ -1,5 +1,5 @@
 import { string } from "@dqix/rom/strings";
-import type { FieldWindow, SkillPoints } from "@dqix/wire/facts";
+import type { FieldWindow, MapList, SkillPoints } from "@dqix/wire/facts";
 import type { Cover } from "@dqix/wire/stream";
 import type { Console } from "./console.ts";
 import { readVitals } from "./vitals.ts";
@@ -138,4 +138,60 @@ export function readFieldWindow(c: Console, covers: Cover[]): FieldWindow | unde
     effects: view.getUint8(menu + 0x1c2d),
     ...(cursor && { arrow: cursor }),
   };
+}
+
+const closingMaps = new WeakMap<Console, MapList>();
+// RefreshTreasureMapList resolves the eight localized names after each sort or page change.
+export function readMaps(c: Console, covers: Cover[]): MapList | undefined {
+  const { view, memory } = c;
+  const word = (a: number) => view.getUint32(a, true);
+  const half = (a: number) => view.getUint16(a, true);
+  if (word(0x0400000c) !== 0x1f0b1e02 || half(0x0400000a) !== 0x1d01) return;
+  const root = word(0x02171010);
+  const start = 0x0600e800 + 64 * 5 + 2;
+  const tile = 39;
+  const previous = closingMaps.get(c);
+  closingMaps.delete(c);
+  let result: MapList;
+  if (!root && previous) {
+    // After leaving, the screen is released before its display map.
+    result = { language: previous.language, maps: previous.maps, page: previous.page, pages: previous.pages };
+  } else {
+    if (root < 0x02000000 || root + 0x1900 > 0x02400000) return;
+    const page = half(root + 0x18f6),
+      pages = half(root + 0x18f8);
+    const count = Math.min(8, view.getUint8(root + 0x18f4) - 8 * page);
+    if (count < 1 || !pages || page >= pages) return;
+    const maps: MapList["maps"] = [];
+    for (let i = 0; i < count; i++) {
+      const detail = root + 0xad4 + i * 0x1c4;
+      const type = memory[detail + 1];
+      if (type !== 1 && type !== 2) return;
+      const name = detail + (type === 1 ? 0x67 : 0xbc);
+      const level = detail + (type === 1 ? 0xa7 : 0x13c);
+      maps.push({ name: string(memory, name), level: string(memory, level) });
+    }
+    result = { language: word(c.game.gInput.value + 28), maps, page, pages };
+  }
+  covers.push({ at: 0x06000000 + tile * 32, size: 30 * 16 * 32 });
+  if ((half(start) & 1023) !== tile) return;
+  closingMaps.set(c, result);
+  for (let row = 0; row < 16; row++) {
+    const at = start + 64 * row;
+    let run = 0;
+    for (let i = 0; i <= 30; i++) {
+      if (i < 30 && (half(at + i * 2) & 1023) === tile + 30 * row + i) run++;
+      else if (run) {
+        covers.push({ at: at + (i - run) * 2, size: run * 2 });
+        run = 0;
+      }
+    }
+  }
+  if (half(start) & 0x1000) result.inactive = true;
+  const row = (half(0x07000000) - 43) / 13;
+  if (Number.isInteger(row) && row >= 0 && row < 8 && half(0x07000002) === 0x4006) {
+    covers.push({ at: 0x07000000, size: 8, objects: true });
+    result.arrow = { row, phase: half(0x07000004) / 4 };
+  }
+  return result;
 }

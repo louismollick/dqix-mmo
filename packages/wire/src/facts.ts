@@ -31,7 +31,13 @@ export type Allocation = WindowSelection & {
   remaining: number;
   inactive?: true;
 };
-export type FieldWindow = Volume | SkillPoints | Allocation;
+export type MapList = WindowSelection & {
+  maps: { name: string; level: string }[];
+  page: number;
+  pages: number;
+  inactive?: true;
+};
+export type FieldWindow = Volume | SkillPoints | Allocation | MapList;
 
 export type StorySummary = {
   language: number;
@@ -436,6 +442,23 @@ export function validFieldWindow(v: FieldWindow) {
       return false;
     last = v.members.length - 1;
     if (!within(v.selected, 0, last)) return false;
+  } else if ("maps" in v) {
+    if (
+      !Array.isArray(v.maps) ||
+      !within(v.maps.length, 1, 8) ||
+      !within(v.pages, 1, 13) ||
+      !within(v.page, 0, v.pages - 1) ||
+      !v.maps.every(
+        (m) =>
+          m &&
+          typeof m.name === "string" &&
+          m.name.length <= 64 &&
+          typeof m.level === "string" &&
+          m.level.length <= 8,
+      )
+    )
+      return false;
+    last = 7;
   } else if ("skills" in v) {
     last = 5;
     const { status } = v;

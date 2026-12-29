@@ -14,7 +14,7 @@ import { shownBy } from "../src/picture.ts";
 import { field, hold } from "./encounter.ts";
 
 const { DQIX_ROM = "", DQIX_BASE_SAVE = "" } = process.env;
-test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE).each(["volume", "skills", "allocation"] as const)(
+test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE).each(["volume", "skills", "allocation", "maps"] as const)(
   "%s redraws locally through cursor movement, changes and Back",
   (page) => {
     const program = loadProgram(DQIX_ROM);
@@ -33,7 +33,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE).each(["volume", "skills", "allocation"
       c.frame(openMenu);
       for (let i = 0; i < 60 && !c.fieldMenu?.ready; i++) hold(c, 1);
       c.frame(submitMenu({ kind: "nativePage", page: page === "allocation" ? "skills" : page }));
-      hold(c, page === "allocation" ? 45 : 36);
+      hold(c, page === "allocation" ? 45 : page === "maps" ? 114 : 36);
       if (page === "allocation") {
         hold(c, 1, BUTTONS.a);
         hold(c, 92);
@@ -58,7 +58,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE).each(["volume", "skills", "allocation"
             expect(Bun.deepEquals(art.list(update.fieldWindow), list)).toBeTrue();
             const windows =
               shown.covers?.filter((s) => s.at >= 0x6000000 && s.at < 0x600f000 && s.size >= 32 * 32) ?? [];
-            expect(windows.length).toBeGreaterThanOrEqual(page === "volume" ? 1 : 2);
+            expect(windows.length).toBeGreaterThanOrEqual(page === "volume" || page === "maps" ? 1 : 2);
             for (const window of windows) {
               const offset = window.at - 0x6000000;
               expect(
@@ -87,6 +87,21 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE).each(["volume", "skills", "allocation"
       check();
       hold(c, 8);
       expect(check()?.arrow?.row).toBe(1);
+      if (before && "maps" in before) {
+        hold(c, 3, BUTTONS.left);
+        hold(c, 7);
+        const last = check();
+        expect(last && "maps" in last && last.page === last.pages - 1).toBeTrue();
+        hold(c, 3, BUTTONS.right);
+        hold(c, 7);
+        const first = check();
+        expect(first && "maps" in first && first.page === 0).toBeTrue();
+        hold(c, 3, BUTTONS.b);
+        check();
+        hold(c, 35);
+        expect(check()).toBeUndefined();
+        continue;
+      }
       if (before && "skills" in before) {
         hold(c, 2, BUTTONS.right);
         const added = check();

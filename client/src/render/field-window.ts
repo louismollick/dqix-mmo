@@ -2,7 +2,7 @@ import type { Rom } from "@dqix/rom/rom";
 import { member, strings } from "@dqix/rom/strings";
 import type { FieldWindow } from "@dqix/wire/facts";
 import type { NativeList } from "@dqix/wire/picture";
-import { border, letter, Tiles } from "@dqix/wire/tiles";
+import { border, letter, smallLetter, Tiles } from "@dqix/wire/tiles";
 import { type GameFont, ROWS } from "./fonts.ts";
 import { Region } from "./memory.ts";
 import { Panel } from "./panel.ts";
@@ -55,6 +55,7 @@ export class FieldWindowArt {
     return this.allocation;
   }
   private rows(v: FieldWindow) {
+    if ("maps" in v) return Array.from({ length: 8 }, (_, i) => ({ x: 6, y: 43 + i * 13, text: "" }));
     if ("skills" in v) {
       const read = this.skillMessages(v.language);
       return [
@@ -76,20 +77,30 @@ export class FieldWindowArt {
   list(v: FieldWindow): NativeList | undefined {
     if (!v.input || !v.arrow) return;
     const entries = this.rows(v);
-    const n = entries.length;
+    const n = "maps" in v ? v.maps.length : entries.length;
     return {
       ...v.input,
       drawn: v.arrow.row,
       second: false,
       pick: !("skills" in v),
-      paged: false,
-      rows: entries.map(({ x, y }, i) => [x, y, (i + n - 1) % n, (i + 1) % n, -1, -1]),
-      touch: entries.map(({ x, y, text }) => [x + 16, y + 3, this.panel.width(text) + 1, 12]),
+      paged: "maps" in v && v.pages > 1,
+      rows: entries.map(({ x, y }, i) => {
+        if (i >= n) return [-256, -256, i === n ? n - 1 : -1, i === n ? 0 : -1, -1, -1];
+        return [x, y, n === 1 ? -1 : (i + n - 1) % n, n === 1 ? -1 : (i + 1) % n, -1, -1];
+      }),
+      ...(!("maps" in v) && {
+        touch: entries.map(({ x, y, text }): [number, number, number, number] => [
+          x + 16,
+          y + 3,
+          this.panel.width(text) + 1,
+          12,
+        ]),
+      }),
     };
   }
   show(v: FieldWindow, movingTo?: number) {
     // All balances are known. Follow the locally moving cursor immediately.
-    if (!("music" in v) && movingTo !== undefined && v.input) {
+    if ("selected" in v && movingTo !== undefined && v.input) {
       const selected = this.rows(v).findIndex((row) => row.y === movingTo);
       if (selected >= 0) v = { ...v, selected };
     }
@@ -107,6 +118,7 @@ export class FieldWindowArt {
       this.shown = {
         background: undefined,
         window: this.page,
+        ...("maps" in v && { layer: 1 as const }),
         sprites: v.arrow && at ? [{ list: Uint16Array.of(at.y, 0x4000 + at.x, v.arrow.phase * 4) }] : [],
       };
     }
@@ -137,6 +149,27 @@ export class FieldWindowArt {
         kern,
       );
     };
+    if ("maps" in v) {
+      for (let y = 40; y < 168; y += 8)
+        for (let x = 8; x < 248; x += 8) {
+          const index = y * 4 + x / 8;
+          sheet.halves[0x7400 + index] = index | (v.inactive ? 4096 : 0);
+        }
+      canvas.frame({ x: 8, y: 40, width: 240, height: 128 });
+      v.maps.forEach(({ name, level }, i) => {
+        print(name, 38, 46 + i * 13, 15, false);
+        print(level, 216, 46 + i * 13, 15, false);
+      });
+      if (v.pages > 1) {
+        canvas.brush(12, 157, smallLetter(15));
+        canvas.brush(237, 157, smallLetter(14));
+        const page = String(v.page + 1);
+        print(page, 126 - this.panel.width(page), 155);
+        print("/", 127, 155);
+        print(String(v.pages), 132, 155);
+      }
+      return sheet;
+    }
     const marker = (x: number, y: number) => {
       for (let i = 0; i < 4; i++) canvas.brush(x + 2 + 8 * (i & 1), y + 8 * (i >> 1), border(16 + i));
     };

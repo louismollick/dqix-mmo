@@ -81,6 +81,7 @@ type Extras = {
 
   scene?: Scene;
   fieldWindow?: FieldWindow | null;
+  selection?: Pick<FieldWindow, "arrow" | "input">;
   movie?: MovieCue | null;
   audio?: AudioCue[];
 };
@@ -163,6 +164,7 @@ export class Encoder {
   #guests: readonly Ghost[] = [];
   #extras = "";
   #fieldWindow: string | undefined;
+  #selection: string | undefined;
   #movie = "";
   #pieces: Piece[] = [];
 
@@ -389,10 +391,21 @@ export class Encoder {
     }
     const [sceneText, movieText] = [JSON.stringify(scene), JSON.stringify(movie)];
     if (sceneText !== this.#extras) extras.scene = scene;
-    // Keep an animated selection from resending the full party and scene.
-    const fieldWindow = shown.fieldWindow && JSON.stringify(shown.fieldWindow);
-    if (fieldWindow !== this.#fieldWindow) extras.fieldWindow = shown.fieldWindow ?? null;
-    this.#fieldWindow = fieldWindow;
+    // A moving arrow should not resend every map name or party member.
+    if (shown.fieldWindow) {
+      const { arrow, input, ...contents } = shown.fieldWindow;
+      const fieldWindow = JSON.stringify(contents);
+      const selection = JSON.stringify([arrow, input]);
+      if (fieldWindow !== this.#fieldWindow) extras.fieldWindow = shown.fieldWindow;
+      else if (selection !== this.#selection)
+        extras.selection = { ...(arrow && { arrow }), ...(input && { input }) };
+      this.#fieldWindow = fieldWindow;
+      this.#selection = selection;
+    } else if (this.#fieldWindow) {
+      extras.fieldWindow = null;
+      this.#fieldWindow = undefined;
+      this.#selection = undefined;
+    }
     if (movieText !== this.#movie) extras.movie = movie && this.#art.movies.cue(movie);
     if (audio.length) extras.audio = audio;
     this.#extras = sceneText;
@@ -641,6 +654,18 @@ export class Decoder {
         throw Error("Invalid story summary");
       this.#scene = extras.scene;
     }
+    if (extras.selection !== undefined) {
+      if (!this.#fieldWindow || extras.fieldWindow !== undefined || !extras.selection)
+        throw Error("Unexpected selection");
+      const { arrow, input } = extras.selection;
+      const next = { ...this.#fieldWindow };
+      delete next.arrow;
+      delete next.input;
+      if (arrow) next.arrow = arrow;
+      if (input) next.input = input;
+      if (!validFieldWindow(next)) throw Error("Invalid selection");
+      this.#fieldWindow = next;
+    }
     if (extras.fieldWindow !== undefined) {
       if (extras.fieldWindow !== null && !validFieldWindow(extras.fieldWindow))
         throw Error("Invalid field window");
@@ -648,8 +673,10 @@ export class Decoder {
     }
     if (
       this.#fieldWindow &&
-      (!this.#scene.fieldMenu ||
-        this.#scene.list ||
+      (("maps" in this.#fieldWindow
+        ? this.#scene.screen !== "pages" && this.#scene.screen !== "field"
+        : !this.#scene.fieldMenu) ||
+        (this.#scene.list && this.#fieldWindow.input) ||
         this.#scene.story ||
         this.#scene.dialogue ||
         this.#scene.caption)

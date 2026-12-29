@@ -137,7 +137,7 @@ export class Renderer {
     return this.windowsArt;
   }
   list({ fieldWindow, scene }: Update) {
-    return fieldWindow ? this.windowArt()?.list(fieldWindow) : scene.list;
+    return fieldWindow?.input ? this.windowArt()?.list(fieldWindow) : scene.list;
   }
   private canvasFor(turning: boolean) {
     return this.settings
