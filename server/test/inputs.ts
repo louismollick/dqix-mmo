@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 const pins = {
-  "joined-random-2": "f79f6c241a6da93073cade9bb2f4248f83a2b65ba9f498b6560ad26c0d52c925",
+  "joined-random-3": "266f9d565ad12167c4289699a7e664913001284ed1866294d01505380058836c",
   "joined-turns-1": "7a051e4cdc26c1ed9c3dd4a78bffc9c21484df318a3d6d39dd574901c7440c9d",
   "joined-journeys-1": "20fd6ccfd2c674676dba12649c0c03399ec61b26220f899ab39dfbd2ead0c842",
   "joined-chapter-2": "02155a3e7678965fcd4234ac56653c9956b5ba8961089bda9de25ad0ef6a4511",
@@ -51,7 +51,7 @@ function digest(path: string) {
 export function checkInputs(env = process.env) {
   const paths: Record<string, string | undefined> = {
     ...env,
-    "joined-random-2": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../joined-random-2"),
+    "joined-random-3": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../joined-random-3"),
     "joined-turns-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../joined-turns-1"),
     "joined-journeys-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../joined-journeys-1"),
     "joined-chapter-2": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../joined-chapter-2"),

@@ -27,7 +27,12 @@ export type Pose = Point & {
   surface?: Surface | undefined;
 };
 export type Blocker = Point &
-  ({ radius: number } | { boss: number } | { pot: true } | { chest: number; closed: boolean });
+  (
+    | { radius: number }
+    | { boss: number }
+    | { pot: true; suppressPrompt?: boolean }
+    | { chest: number; closed: boolean }
+  );
 export const OPENING = 1 << 16;
 export type Piece = [
   member: number,
@@ -373,6 +378,7 @@ export function resolve(
         x = p.x + unit.x;
         z = p.z + unit.z;
       }
+      if (p.suppressPrompt) continue;
       const relative = Math.abs(signed(angle(p.x - x, p.z - z) - yaw));
       if (relative < offset) {
         pot = p;
