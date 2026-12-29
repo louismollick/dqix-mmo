@@ -1,14 +1,15 @@
 import type { Database } from "bun:sqlite";
 import type { Receipt, RoomRequest } from "@dqix/wire/room";
-import { Hero, slotSize } from "@dqix/world/hero";
+import { Hero } from "@dqix/world/hero";
 import { canvass, guestNumber, guests, inInn } from "@dqix/world/inn";
 import type { Items } from "@dqix/world/items";
 import { releaseVisit } from "@dqix/world/party";
 import { alone, type Choice, join, leave, type Room, type Seat, step, VisitRefusal } from "@dqix/world/room";
+import { importCard } from "@dqix/world/save";
 import type { Shop } from "@dqix/world/shop";
 import { personalDetails } from "../disclosure.ts";
 import { Friends } from "../friends.ts";
-import { hasAdventureLog, resumeSlot, storable, validRosters } from "../save.ts";
+import { storable, validRosters } from "../save.ts";
 
 const version = 1;
 export type SavedRoom = Room & { revision: string; cursor: number };
@@ -93,10 +94,17 @@ export class Rooms {
       .get(hero);
   }
 
-  #hasLog(hero: string) {
+  // Admission must use the same usable card that the Hero can resume.
+  #source(hero: string) {
     const card = this.#card(hero);
-    const save = [card?.save, card?.backup].find((data) => data && resumeSlot(data) !== null);
-    return !!save && hasAdventureLog(save);
+    for (const save of [card?.save, card?.backup]) {
+      if (!save) continue;
+      try {
+        return importCard(save);
+      } catch {
+        // A sealed card may have an unreadable roster. Try its backup.
+      }
+    }
   }
 
   #new(room: Room): SavedRoom {
@@ -140,28 +148,14 @@ export class Rooms {
     return this.write(() => {
       const room = this.#find(hero);
       if (room) return room;
-      const card = this.#card(hero);
-      for (const save of [card?.save, card?.backup]) {
-        if (!save) continue;
-        const at = resumeSlot(save);
-        if (at === null) continue;
-        // A quick save can be sealed but unreadable by this build.
-        for (const offset of at && hasAdventureLog(save) ? [at, 0] : [at]) {
-          let solo: Room;
-          try {
-            solo = alone(hero, save.subarray(offset, offset + slotSize));
-          } catch {
-            continue;
-          }
-          // An imported book predates our meeting receipts. A dismissal
-          // must not allow the same guest to earn a second credit.
-          const h = Hero.read(save.subarray(offset, offset + slotSize));
-          for (const entry of guests(h))
-            if (guestNumber(entry))
-              this.db.query("INSERT OR IGNORE INTO canvassed VALUES (?,?)").run(hero, entry.subarray(20, 26));
-          return this.#new(solo);
-        }
-      }
+      const source = this.#source(hero);
+      if (!source) return;
+      // An imported book predates our meeting receipts. A dismissal
+      // must not allow the same guest to earn a second credit.
+      for (const entry of guests(source.hero))
+        if (guestNumber(entry))
+          this.db.query("INSERT OR IGNORE INTO canvassed VALUES (?,?)").run(hero, entry.subarray(20, 26));
+      return this.#new(alone(hero, source.hero.seal()));
     });
   }
 
@@ -216,7 +210,7 @@ export class Rooms {
       const a = this.#find(host),
         b = this.#find(guest);
       if (!a || !b || a.seats[0]?.hero !== host) throw new VisitRefusal("Finish the current Visit first.");
-      const room = join(a, b, this.#hasLog(host) && this.#hasLog(guest), this.rules.items);
+      const room = join(a, b, !!this.#source(host)?.log && !!this.#source(guest)?.log, this.rules.items);
       this.db.query("DELETE FROM rooms WHERE revision IN (?,?)").run(a.revision, b.revision);
       return this.#new(room);
     });

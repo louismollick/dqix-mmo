@@ -168,6 +168,8 @@ export class Sessions {
       player: { id: hero, name: profile?.name ?? "" },
       level: profile?.level ?? 0,
       online: false,
+      allowance: 120,
+      received: this.time.now(),
       credit: 6,
       last: this.time.now(),
     });
@@ -215,6 +217,13 @@ export class Sessions {
     const { hero } = peer;
     const c = this.#connections.get(hero);
     if (c?.peer !== peer) return;
+    const now = this.time.now();
+    c.allowance = Math.min(120, c.allowance + (now - c.received) * 0.12) - 1;
+    c.received = now;
+    if (c.allowance < 0) {
+      this.disconnect(peer);
+      return peer.close(1008);
+    }
     const owner = this.owner(peer);
     if (!owner) return;
     const request = parse(text);

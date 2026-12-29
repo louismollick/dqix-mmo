@@ -355,3 +355,26 @@ test("the inn respects both mutes, strips contact details and remembers dismissa
     t.close();
   }
 });
+
+test("the total message budget refills and includes repeated online handshakes", () => {
+  const t = setup();
+  try {
+    const codes: number[] = [];
+    const peer = {
+      ...preview(t.accounts, crypto.randomUUID(), 2),
+      send() {},
+      close(code: number) {
+        codes.push(code);
+      },
+    };
+    t.server.connect(peer);
+    for (let i = 0; i < 120; i++) t.server.receive(peer, '{"type":"online"}');
+    t.advance(100);
+    for (let i = 0; i < 12; i++) t.server.receive(peer, '{"type":"online"}');
+    expect(codes).toEqual([]);
+    t.server.receive(peer, '{"type":"online"}');
+    expect(codes).toEqual([1008]);
+  } finally {
+    t.close();
+  }
+});

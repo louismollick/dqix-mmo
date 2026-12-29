@@ -14,6 +14,8 @@ export type Connection = {
   player: Player;
   level: number;
   online: boolean;
+  allowance: number;
+  received: number;
   credit: number;
   last: number;
   roster?: string;

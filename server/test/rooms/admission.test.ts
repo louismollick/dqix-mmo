@@ -138,3 +138,26 @@ test("guest companions, held items and formation survive both ways out of a rest
     }
   }
 });
+
+test("admission uses the same backup as recovery when the sealed primary has an unreadable roster", () => {
+  const db = openDatabase(":memory:");
+  try {
+    const accounts = new Accounts(db);
+    for (const id of ["a", "b"]) preview(accounts, id, 4);
+    const save = card(2);
+    save[21] = 0;
+    save[slotSize + 7577] = 0;
+    new DataView(save.buffer).setUint32(
+      slotSize + 132,
+      Bun.hash.crc32(save.subarray(slotSize + 136, slotSize + 28644)),
+      true,
+    );
+    db.query("UPDATE heroes SET backup=save,save=? WHERE id='b'").run(save);
+    const rooms = new Rooms(db, rules);
+    rooms.open("a");
+    expect(rooms.open("b")?.seats[0]?.map).toBe(4);
+    expect(rooms.join("a", "b").seats.length).toBe(2);
+  } finally {
+    db.close();
+  }
+});
