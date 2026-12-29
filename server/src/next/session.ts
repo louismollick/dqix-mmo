@@ -1,11 +1,11 @@
-import type { Inventory, RoomMessage, RoomRequest, Update } from "@dqix/wire/room";
-import { Hero } from "@dqix/world/hero";
+import type { Inventory, RoomInput, RoomMessage, RoomRequest, Update } from "@dqix/wire/room";
+import { Hero, readName } from "@dqix/world/hero";
+import { guestNumber, guests, inInn } from "@dqix/world/inn";
 import type { Seat } from "@dqix/world/room";
 import { Accounts } from "../accounts.ts";
-import { personalDetails } from "../disclosure.ts";
 import { Friends } from "../friends.ts";
 import { parseMessage } from "../input.ts";
-import { summarize } from "../save.ts";
+import { type Connection, Social } from "./social.ts";
 import { type Decision, deadline, type Rooms, type SavedRoom } from "./store.ts";
 
 export type Peer = {
@@ -15,6 +15,15 @@ export type Peer = {
   close: (code: number) => void;
 };
 
+// Formation order can put a companion in front of the account's Hero.
+function profile(seat: Seat) {
+  const h = Hero.read(seat.slot),
+    index = h.order.indexOf(0);
+  if (index < 0) return;
+  const hero = h.party(index);
+  return { name: readName(hero.nameGlyphs.subarray(0, 10)), level: hero.levels[hero.vocation] };
+}
+
 function inventory(seat: Seat): Inventory {
   const h = Hero.read(seat.slot),
     { ids, counts } = h.bag;
@@ -23,22 +32,56 @@ function inventory(seat: Seat): Inventory {
   return { gold: h.gold, bag, held: Array.from(h.order, (_, i) => Array.from(h.held(i))) };
 }
 
-function parse(text: string | Buffer) {
+function parse(text: string | Buffer): RoomInput | undefined {
+  if (typeof text !== "string") return;
   const message = parseMessage(text);
   if (message?.type === "menu" && message.action.kind === "buy" && !message.action.equip.length)
     return { ...message, action: message.action } satisfies RoomRequest;
-  if (message?.type === "chat") return message;
-  if (typeof text !== "string" || text.length > 256) return;
+  switch (message?.type) {
+    case "online":
+    case "chat":
+    case "ask":
+    case "answer":
+    case "leave":
+    case "protect":
+    case "privacy":
+    case "friend":
+    case "request":
+    case "rotate":
+    case "report": {
+      // The shared decoder normalizes social actions and omits extra fields.
+      // Room messages must match the complete wire shape, including targets.
+      const raw: Record<string, unknown> = JSON.parse(text);
+      if (Object.keys(raw).length !== Object.keys(message).length) return;
+      if ("to" in message && Object.keys(raw.to ?? {}).length !== 1) return;
+      return message;
+    }
+  }
+  if (text.length > 256) return;
   try {
     const value: unknown = JSON.parse(text);
-    if (!value || typeof value !== "object" || Object.keys(value).length !== 5) return;
-    const { type, id, revision, direction, steps }: Record<string, unknown> = { ...value };
+    if (!value || typeof value !== "object") return;
+    const { type, id, revision, direction, steps, number }: Record<string, unknown> = { ...value };
+    if (
+      typeof id !== "string" ||
+      !/^[a-zA-Z0-9_-]{1,64}$/.test(id) ||
+      typeof revision !== "string" ||
+      revision.length !== 36
+    )
+      return;
+    const keys = Object.keys(value).length;
+    if (
+      type === "dismissGuest" &&
+      keys === 4 &&
+      typeof number === "number" &&
+      Number.isInteger(number) &&
+      number > 0 &&
+      number < 2 ** 30
+    )
+      return { type, id, revision, number };
     if (
       type === "walk" &&
-      typeof id === "string" &&
-      /^[a-zA-Z0-9_-]{1,64}$/.test(id) &&
-      typeof revision === "string" &&
-      revision.length === 36 &&
+      keys === 5 &&
       (direction === 1 || direction === -1) &&
       typeof steps === "number" &&
       Number.isInteger(steps) &&
@@ -64,16 +107,19 @@ const clock = {
 };
 
 export class Sessions {
-  #connections = new Map<string, { peer: Peer; revision: string; name: string }>();
+  #connections = new Map<string, Connection>();
+  #social: Social;
   #timers = new Map<string, () => void>();
   #accounts: Accounts;
   #friends: Friends;
   constructor(
     readonly rooms: Rooms,
     private time = clock,
+    private readonly messagesPerSecond = 120,
   ) {
     this.#accounts = new Accounts(rooms.db);
     this.#friends = new Friends(rooms.db);
+    this.#social = new Social(this, this.#connections, time);
     for (const { revision, due } of rooms.waiting()) this.#schedule(revision, due);
   }
 
@@ -93,20 +139,26 @@ export class Sessions {
   stop() {
     for (const cancel of this.#timers.values()) cancel();
     this.#timers.clear();
+    this.#social.stop();
     this.#connections.clear();
   }
 
   #snapshot(room: SavedRoom, seat: Seat) {
     const c = this.#connections.get(seat.hero);
-    if (!c || !this.#owner(c.peer)) return;
+    if (!c || !this.owner(c.peer)) return;
     if (room.revision !== c.revision) this.#schedule(c.revision, Infinity);
     c.revision = room.revision;
+    c.map = seat.map;
+    c.visit =
+      room.seats.length > 1 ? room.seats.map((s) => ({ id: s.hero, name: profile(s)?.name || "Hero" })) : [];
     send(c.peer, {
       type: "snapshot",
       revision: room.revision,
       cursor: room.cursor,
       you: seat.hero,
       inventory: inventory(seat),
+      ...(inInn(seat.map) &&
+        !c.visit.length && { guests: [...guests(Hero.read(seat.slot))].map(guestNumber).filter(Boolean) }),
       seats: room.seats.map(({ hero, map, x }) => ({ hero, map, x })),
     });
   }
@@ -120,17 +172,36 @@ export class Sessions {
       seat = room?.seats.find((s) => s.hero === hero);
     if (!room || !seat) return peer.close(4003);
     const previous = this.#connections.get(hero);
-    this.#connections.set(hero, { peer, revision: room.revision, name: summarize(save)?.name ?? "" });
+    if (previous) this.#social.forget(previous);
+    const member = profile(seat);
+    this.#connections.set(hero, {
+      peer,
+      revision: room.revision,
+      map: seat.map,
+      visit: [],
+      player: { id: hero, name: member?.name ?? "" },
+      level: member?.level ?? 0,
+      online: false,
+      allowance: this.messagesPerSecond,
+      received: this.time.now(),
+      credit: 6,
+      last: this.time.now(),
+    });
     previous?.peer.close(4002);
     this.#snapshot(room, seat);
     if (!this.#timers.has(room.revision)) this.#schedule(room.revision, deadline(room));
   }
 
   disconnect(peer: Peer) {
-    if (this.#connections.get(peer.hero)?.peer === peer) this.#connections.delete(peer.hero);
+    const c = this.#connections.get(peer.hero);
+    if (c?.peer !== peer) return;
+    this.#connections.delete(peer.hero);
+    this.#social.forget(c);
+    if (c.online) this.#social.refresh();
   }
 
-  #owner(peer: Peer) {
+  owner(peer: Peer) {
+    if (this.#connections.get(peer.hero)?.peer !== peer) return;
     const owner = this.#accounts.authenticate(peer.token);
     if (owner && this.#friends.owner(peer.hero) === owner) return owner;
     this.disconnect(peer);
@@ -139,14 +210,19 @@ export class Sessions {
 
   // Invitation eligibility belongs to the caller. Never take a seat id from an action.
   join(host: string, guest: string) {
-    this.#changed(this.rooms.join(host, guest));
+    const room = this.rooms.join(host, guest);
+    const c = this.#connections.get(guest);
+    if (c) this.#social.forget(c);
+    this.changed(room);
+    this.#social.refresh();
   }
 
   leave(guest: string) {
-    for (const room of this.rooms.leave(guest)) this.#changed(room);
+    for (const room of this.rooms.leave(guest)) this.changed(room);
+    this.#social.refresh();
   }
 
-  #changed(room: SavedRoom) {
+  changed(room: SavedRoom) {
     for (const seat of room.seats) this.#snapshot(room, seat);
     this.#schedule(room.revision, deadline(room));
   }
@@ -155,33 +231,25 @@ export class Sessions {
     const { hero } = peer;
     const c = this.#connections.get(hero);
     if (c?.peer !== peer) return;
-    const owner = this.#owner(peer);
+    const now = this.time.now();
+    const rate = this.messagesPerSecond;
+    c.allowance = Math.min(rate, c.allowance + (now - c.received) * (rate / 1000)) - 1;
+    c.received = now;
+    if (c.allowance < 0) {
+      this.disconnect(peer);
+      return peer.close(1008);
+    }
+    const owner = this.owner(peer);
     if (!owner) return;
     const request = parse(text);
     if (!request) return peer.close(1008);
-    if (request.type === "chat") {
-      if (
-        !("room" in request) ||
-        request.room !== c.revision ||
-        !c.name ||
-        personalDetails(request.text) ||
-        this.#friends.includesCode(request.text)
-      )
-        return;
-      for (const target of this.#connections.values()) {
-        if (target.revision !== c.revision) continue;
-        const viewer = this.#owner(target.peer);
-        if (
-          viewer &&
-          (peer === target.peer ||
-            (this.#friends.visible(hero, target.peer.hero) && !this.#friends.muted(viewer, owner)))
-        )
-          send(target.peer, {
-            type: "line",
-            scope: "visit",
-            from: { id: hero, name: c.name },
-            text: request.text,
-          });
+    if (request.type !== "menu" && request.type !== "walk" && request.type !== "dismissGuest") {
+      try {
+        this.#social.receive(c, owner, request);
+      } catch (error) {
+        console.error("Social request failed", error);
+        this.disconnect(peer);
+        peer.close(4003);
       }
       return;
     }
@@ -207,9 +275,10 @@ export class Sessions {
 
     const { room, events, replies } = change;
     this.#schedule(revision, deadline(room));
+    if (events.some((event) => event.kind === "dismissed")) this.#social.scheduleInn();
     for (const s of room.seats) {
       const c = this.#connections.get(s.hero);
-      if (c?.revision !== revision || !this.#owner(c.peer)) continue;
+      if (c?.revision !== revision || !this.owner(c.peer)) continue;
       let cursor = room.cursor - events.length;
       for (const event of events) {
         const detail =
