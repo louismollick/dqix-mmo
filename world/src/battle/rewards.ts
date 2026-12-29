@@ -146,6 +146,10 @@ export function settle(
 ) {
   if (!b.result || wait(b).kind !== "result" || heroes.length !== b.party.wallets.length)
     throw Error("Not ready to settle");
+  // Check every seat before awarding the first one. A stale party must not
+  // overwrite a changed wallet, member, or quest, even after a room restore.
+  if (heroes.some((hero, seat) => hero.revision !== b.revisions[seat]))
+    throw Error("Hero changed during battle");
   const victory = b.result.outcome === "victory" && !unwinnable(b),
     defeat = b.result.outcome === "defeat";
   const spending = decision && "choices" in decision ? decision : undefined;

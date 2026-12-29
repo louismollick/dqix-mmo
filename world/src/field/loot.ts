@@ -5,7 +5,7 @@ import { giveItem, type Items } from "../items.ts";
 import { archive, commands } from "./archive.ts";
 
 export type LootRandom = { seed: number };
-// The cartridge uses the C library generator here, separate from monster spawns.
+// Containers, gathering, NPCs and roaming monsters share the C library generator.
 export function draw(random: LootRandom) {
   random.seed = (Math.imul(random.seed, 0x41c64e6d) + 0x3039) >>> 0;
   return (random.seed >>> 16) & 0x7fff;

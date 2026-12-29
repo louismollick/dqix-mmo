@@ -2,10 +2,15 @@ import { Q, sub } from "@dqix/rom/contact";
 import { resolve } from "@dqix/rom/walk";
 import { period } from "../clock.ts";
 import type { Hero } from "../hero.ts";
+import type { Calendar, StoryData } from "../story.ts";
+import { crossings } from "./areas.ts";
 import { snap } from "./collision.ts";
 import { battleZone, encounterGroups } from "./encounters.ts";
+import { fly } from "./flight.ts";
 import { appear, bias, moveMonster, touching, updateMonster } from "./monsters.ts";
 import { expired } from "./repel.ts";
+import { walkTrigger } from "./scene.ts";
+import { sail } from "./ship.ts";
 import { spawn } from "./spawn.ts";
 import { stepEffects } from "./steps.ts";
 import {
@@ -32,18 +37,21 @@ export function fieldStep(
   input: Walk,
   frame: Frame,
   owned: ReadonlySet<number>,
+  scenario?: { story: StoryData; now: Calendar },
 ) {
   if (room.id !== trip.place.id) throw Error("Wrong map");
-  if (trip.pending) return [];
+  if (trip.scene.type !== "field" || trip.pending) return [];
   const { ticks, ms, stamp } = frame;
-  const { leader, monsters, spawning } = trip;
+  if (room.id === 10100) return fly(trip, geom, input, ticks);
+  if (trip.ship) return sail(hero, trip, geom, input, ticks);
+  const { leader, monsters } = trip;
   const { path, id } = room;
   const groups = encounterGroups(data.encounters, id, hero.story);
   const night = period(hero, data.cycle) === "night";
   if (groups.length && path.nodes.length && !(id >= 400 && id <= 409 && hero.flags.has(0x79a))) {
     const party = [leader, ...trip.companions.map((c) => c.pose)];
     const request = spawn(
-      spawning,
+      trip,
       frame.trueMs,
       path,
       groups,
@@ -80,6 +88,15 @@ export function fieldStep(
       }
     }
   const effects = stepEffects(hero, data, trip);
+  const areas = trip.ladder.active ? [] : crossings(trip, room.layout);
+  const scripts: { kind: "story"; result: ReturnType<typeof walkTrigger> }[] = [];
+  if (scenario)
+    for (const e of [...effects, ...areas]) {
+      if (e.kind !== "enter" && e.kind !== "leave" && e.kind !== "trigger") continue;
+      const result = walkTrigger(hero, data, room, trip, scenario.story, scenario.now, e);
+      if (result.trace.length) scripts.push({ kind: "story", result });
+      if (result.scene.type !== "field") return [...effects, ...areas, ...scripts];
+    }
   const obstacles = blockers(hero, trip);
   const events = walk(
     hero,
@@ -104,6 +121,7 @@ export function fieldStep(
     power: member.stat("attack") + member.stat("defense"),
   };
   const chests = obstacles.filter((p) => "chest" in p);
+  const party = [trip.leader, ...trip.companions.map((c) => c.pose)];
   for (const m of monsters) {
     const s = getSpecies(m.monster),
       group = groups.find((g) => g.id === m.group);
@@ -116,19 +134,22 @@ export function fieldStep(
       path,
       ((group?.settings ?? 0) >>> 13) & 255,
       monsters,
-      spawning.random,
+      trip.random,
       ms,
       m.wall ?? undefined,
     );
-    const d = sub(m.point, target);
-    if (!alive || Math.max(Math.abs(d.x), Math.abs(d.y), Math.abs(d.z)) > 25 * Q) {
+    const nearby = party.some((member) => {
+      const d = sub(m.point, member);
+      return Math.max(Math.abs(d.x), Math.abs(d.y), Math.abs(d.z)) <= 25 * Q;
+    });
+    if (!alive || !nearby) {
       trip.monsters = trip.monsters.filter((a) => a !== m);
       continue;
     }
     if ((before === 2 || before === 6) && m.state === 1) m.point.y = snap(geom, m.point);
     m.point.y -= m.fall;
     if (m.point.y < -30 * Q) m.point.y = 30 * Q;
-    const walls = m.state !== 2 && m.state !== 3 && m.state !== 12;
+    const walls = m.state === 2 ? m.patrolWalls : m.state !== 3 && m.state !== 12;
     const hit = resolve(geom, m.point, chests, null, m.yaw, undefined, m.point.y, walls, s.body);
     if (hit) {
       m.point = { x: hit.x, y: hit.y, z: hit.z };
@@ -136,5 +157,5 @@ export function fieldStep(
       m.fall = hit.drop ? Math.min(Q, m.fall + 81) : 0;
     }
   }
-  return [...effects, ...events];
+  return [...effects, ...areas, ...scripts, ...events];
 }

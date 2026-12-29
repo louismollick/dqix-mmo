@@ -490,7 +490,7 @@ const half = 12868,
 export const signed = (a: number) => (a > half ? a - turn : a < -half ? a + turn : a);
 const wrap = (a: number) => (a < 0 ? a + turn : a > turn ? a - turn : a);
 
-function buttonYaw(buttons: number) {
+export function buttonYaw(buttons: number) {
   const x = Number(!!(buttons & 16)) - Number(!!(buttons & 32));
   const z = Number(!!(buttons & 128)) - Number(!!(buttons & 64));
   return Math.round((Math.atan2(x, z) * half) / Math.PI);

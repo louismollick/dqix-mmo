@@ -287,7 +287,8 @@ export function condition(hero: Hero, c: FieldContext, cmd: Command): number {
     case 74:
       return yes((c.item ?? 0) === x);
     case 75:
-      return yes((c.selection ?? 0) === x);
+    case 76:
+      return yes((c.selection ?? 0) === b);
     case 78: {
       const n = activeQuest(hero, v)?.getUint16(counter(a), true);
       return yes(n !== undefined && (y === 0 ? n >= b : y === 1 ? n < b : y === 2 && n === b));

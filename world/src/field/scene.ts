@@ -1,0 +1,376 @@
+import { view } from "@dqix/rom/rom";
+import { namedArchive, unfold } from "@dqix/rom/unfold";
+import { step } from "@dqix/rom/walk";
+import { period } from "../clock.ts";
+import type { Hero } from "../hero.ts";
+import { required, triggers } from "../records.ts";
+import { type Action, act, type Calendar, type Scene, type StoryData } from "../story.ts";
+import { triggerArea } from "./areas.ts";
+import { snap } from "./collision.ts";
+import { isOpen, openDoor } from "./doors.ts";
+import { flightReply, station, touchDown } from "./flight.ts";
+import { reduce } from "./map.ts";
+import { disembark } from "./ship.ts";
+import { type Area, arrive, ground, type Places, phases, searchPlace, type Trip } from "./trip.ts";
+
+// Include the departing zone for leave triggers. A single script can describe
+// multiple rooms, so read each prefix at most once per transition.
+export function fieldStory(
+  data: Places,
+  room: Area,
+  base: Omit<StoryData, "rows" | "talk">,
+  from?: Trip,
+): StoryData {
+  const name = room.name.toUpperCase();
+  const prefixes = new Set(
+    [name, from?.place.map.toUpperCase() ?? name].map((n) => n.slice(0, n.startsWith("F") ? 1 : 3)),
+  );
+  const rows = Array.from(prefixes).flatMap((prefix) => {
+    const path = `data/scenario/trigger${prefix}.bin`;
+    if (!data.rom.paths.has(path)) return [];
+    return triggers(view(required(unfold(data.rom.file(path))[0]?.()[0])));
+  });
+  let chapter = -1,
+    file: ReturnType<typeof namedArchive> | undefined;
+  return {
+    ...base,
+    rows,
+    talk(id, current) {
+      if (!file || chapter !== current) {
+        chapter = required(current);
+        file = namedArchive(data.rom.file(data.dialogue(name, chapter)));
+      }
+      return view(required(file(`${String(id).padStart(3, "0")}_en.bin`)));
+    },
+  };
+}
+
+export type SceneAction =
+  | Exclude<Action, { type: "talk" | "arrive" | "fieldTrigger" }>
+  | { type: "interact" }
+  | { type: "shipReply"; accept: boolean }
+  | { type: "flightReply"; accept: boolean }
+  | { type: "station"; stop: number }
+  | { type: "closeBook" };
+
+function context(hero: Hero, data: Places, room: number, entry: number, story: StoryData) {
+  const { night, morning, day, evening } = data.cycle;
+  return {
+    ...story,
+    dayThresholds: Float32Array.of(night, morning, day, evening),
+    field: {
+      ...story.field,
+      timeOfDay: phases[period(hero, data.cycle)],
+      zoneEntry: entry,
+      zoneType: data.list.types.get(room) ?? 0,
+      party: "solo" as const,
+      partySize: hero.order.length,
+    },
+  };
+}
+
+function applyScene(hero: Hero, room: Area, trip: Trip, result: ReturnType<typeof act>) {
+  trip.scene = result.scene;
+  trip.place.time = hero.dayTimer;
+  if (result.scene.type === "battle") trip.steps.protectedMap = null;
+  for (const e of result.effects) {
+    if (e.type === "stop") hero.setTrainStop(e.destination, hero.flying);
+    if (e.type === "destinations" && trip.scene.type === "field") {
+      trip.scene = result.scene = { type: "service", name: "starflight", args: [e.mode, ...e.stops] };
+    }
+    if (e.type === "visible" || e.type === "zoneObject") {
+      const group = e.type === "visible" ? (e.group ?? 0) : 0;
+      trip.visibility[group] ??= {};
+      trip.visibility[group][e.id] = e.on;
+    }
+    if (e.type === "triggerArea") trip.areas.push(triggerArea(e));
+    if (e.type === "lockFeature") trip.disabled[e.id] = e.locked;
+    if (e.type === "door") {
+      const doors = trip.doors;
+      for (const [i, f] of room.layout.features.entries()) {
+        const d = f.data;
+        if (
+          d.type !== "door" ||
+          d.group !== e.id ||
+          d.entry !== e.side ||
+          f.facing !== e.angle ||
+          isOpen(doors, d)
+        )
+          continue;
+        if (e.operation === "open" || e.operation === "force")
+          doors.opened.push({ group: d.group, entry: d.entry });
+        else {
+          doors.locks ??= {};
+          doors.locks[i] = e.operation === "lock";
+        }
+      }
+    }
+    if (e.type === "time" && e.running !== undefined) trip.clockRunning = e.running;
+  }
+}
+
+// Run arrival triggers before selecting residents and building the collision mesh.
+export function enterScene(
+  hero: Hero,
+  data: Places,
+  room: Area,
+  state: Parameters<typeof arrive>[3],
+  story: StoryData,
+  travel: Extract<Scene, { type: "travel" }>,
+  now: Calendar,
+  start?: Parameters<typeof arrive>[4],
+) {
+  if (travel.map !== room.id) throw Error("Wrong destination");
+  const destination = travel.position;
+  const point = destination
+    ? { x: required(destination[0]), y: required(destination[1]), z: required(destination[2]) }
+    : room.layout.start.point;
+  const landing = start ?? { point, yaw: travel.facing ?? room.layout.start.yaw, entry: travel.entry };
+  const result = act(
+    hero,
+    context(hero, data, room.id, travel.entry, story),
+    travel,
+    {
+      type: "arrive",
+      map: room.id,
+      position: { ...landing.point, facing: landing.yaw },
+    },
+    now,
+  );
+  data.markVisited(hero, room.id);
+  const trip = arrive(hero, data, room, state, landing, (trip) => applyScene(hero, room, trip, result));
+  return { ...result, trip };
+}
+
+// A door, exit, ladder, spell or item stores a concrete landing. Story travel
+// can instead name an arrival event. Neither accepts a second destination.
+export function changeArea(
+  hero: Hero,
+  data: Places,
+  room: Area,
+  trip: Trip,
+  story: StoryData,
+  now: Calendar,
+) {
+  const landing = trip.pending?.kind === "travel" ? trip.pending.arrival : undefined;
+  const travel =
+    trip.scene.type === "travel"
+      ? trip.scene
+      : trip.scene.type === "field" && landing
+        ? { type: "travel" as const, map: landing.map, entry: landing.entry, mode: landing.option }
+        : null;
+  if (!travel) throw Error("No travel requested");
+  if (travel.map !== room.id) throw Error("Wrong destination");
+  if (trip.place.id === 10100 && room.id === 0x1901) trip.train = trip.leader;
+  if (room.id === 10100) hero.setTrainStop(0, true);
+  const docked =
+    trip.place.id === 10100 && room.id >= 20000 && room.id <= 29999
+      ? touchDown(data, room, trip)
+      : trip.ship && (room.id === 0x76c || (room.id >= 20000 && room.id <= 29999))
+        ? disembark(hero, data, room)
+        : null;
+  const aboard =
+    room.id === 10100 && trip.train
+      ? { point: trip.train, yaw: trip.train.yaw, entry: travel.entry }
+      : room.id === 10000 && hero.ship.atSea
+        ? { point: hero.ship.point, yaw: hero.ship.yaw, entry: travel.entry }
+        : null;
+  const result = enterScene(hero, data, room, trip, story, travel, now, docked ?? aboard ?? landing);
+  if (docked && room.id !== 0x76c && room.meshes.length) {
+    const { leader } = result.trip;
+    leader.y = snap(ground(hero, data, room, result.trip), leader);
+    for (const c of result.trip.companions) c.pose.y = leader.y;
+    if (hero.quick) hero.setPosition({ ...leader, facing: leader.yaw });
+  }
+  Object.assign(trip, result.trip);
+  return { ...result, trip };
+}
+
+export function walkTrigger(
+  hero: Hero,
+  data: Places,
+  room: Area,
+  trip: Trip,
+  story: StoryData,
+  now: Calendar,
+  event: { kind: "enter" | "leave"; area: number } | { kind: "trigger" },
+) {
+  const script = context(hero, data, room.id, trip.place.entry, story);
+  if (event.kind !== "trigger") script.field.entrance = event.area;
+  const result = act(
+    hero,
+    script,
+    trip.scene,
+    { type: "fieldTrigger", kind: event.kind === "enter" ? 2 : event.kind === "leave" ? 5 : 25 },
+    now,
+  );
+  applyScene(hero, room, trip, result);
+  return result;
+}
+
+// The saved prompt owns the target and the counter's dialogue key. No target id
+// or position comes from the button that confirms it.
+export function sceneStep(
+  hero: Hero,
+  data: Places,
+  room: Area,
+  trip: Trip,
+  story: StoryData,
+  input: SceneAction,
+  now: Calendar,
+) {
+  if (room.id !== trip.place.id) throw Error("Wrong room");
+  const { scene, pending, leader } = trip;
+  const script = context(hero, data, trip.place.id, trip.place.entry, story);
+  const { field } = script;
+  if (scene.type === "service" && scene.name === "board" && input.type === "interact") {
+    if (room.id === 0x4e27 || room.id === 0x4e42) hero.setTrainStop(room.id === 0x4e27 ? 2 : 4, false);
+    trip.scene = {
+      type: "travel",
+      map: 0x1901,
+      entry: -1,
+      mode: 0,
+      position: [0x14cc, 0x199, -0x1000],
+      facing: 0,
+    };
+    return { scene: trip.scene, effects: [trip.scene], events: [], trace: [] };
+  }
+  if (input.type === "station" || input.type === "flightReply") {
+    if (input.type === "station") station(hero, trip, input.stop);
+    else flightReply(hero, trip, input.accept);
+    const effects: ReturnType<typeof act>["effects"] =
+      trip.scene.type === "travel"
+        ? [trip.scene]
+        : trip.scene.type === "event"
+          ? [{ type: "start", id: trip.scene.id }]
+          : [];
+    return { scene: trip.scene, effects, events: trip.pending ? [trip.pending] : [], trace: [] };
+  }
+  if (input.type === "shipReply") {
+    if (scene.type !== "field" || (pending?.kind !== "shore" && pending?.kind !== "cabin") || !trip.ship)
+      throw Error("No ship prompt");
+    trip.pending = null;
+    if (!input.accept) return { scene, effects: [], events: [], trace: [] };
+    trip.scene =
+      pending.kind === "cabin"
+        ? {
+            type: "travel",
+            map: 0x170c,
+            position: [0x5f0a, 0x3614, 0x570],
+            facing: 0x4b66,
+            entry: -1,
+            mode: 0,
+          }
+        : { type: "travel", map: pending.map, entry: -1, mode: 0 };
+    return { scene: trip.scene, effects: [trip.scene], trace: [], events: [] };
+  }
+  if (scene.type === "field" && input.type === "interact" && pending?.kind === "board") {
+    const d = room.layout.features[pending.index]?.data;
+    if (d?.type !== "mooring" || !d.landing || hero.ship.map !== room.id || hero.ship.feature !== d.id)
+      throw Error("No ship moored");
+    hero.sailTo(d.landing.point, d.landing.yaw);
+    hero.atSea = true;
+    trip.pending = {
+      kind: "travel",
+      arrival: { map: 0x2710, ...d.landing, option: 0, entry: -1, companions: [] },
+    };
+    return { scene, effects: [], events: [trip.pending], trace: [] };
+  }
+  if (scene.type === "field" && input.type === "interact" && pending?.kind === "door") {
+    const effects: ReturnType<typeof act>["effects"] = [],
+      trace: ReturnType<typeof act>["trace"] = [],
+      events: ReturnType<typeof openDoor>[number][] = [];
+    trip.pending = null;
+    for (const i of pending.targets) {
+      const f = required(room.layout.features[i]),
+        d = f.data;
+      if (d.type !== "door") throw Error("Missing door");
+      field.door = { id: d.group, side: d.entry, angle: f.facing };
+      const result = act(hero, script, scene, { type: "fieldTrigger", kind: 17 }, now);
+      effects.push(...result.effects);
+      trace.push(...result.trace);
+      applyScene(hero, room, trip, result);
+      const locked = !!trip.doors.locks?.[i];
+      // A lock set on this attempt is consumed even if the script opens a message.
+      if (locked && trip.doors.locks) trip.doors.locks[i] = false;
+      const opened = openDoor(room.layout, trip.doors, i, locked ? "locked" : "open");
+      for (const e of opened) {
+        if (e.kind === "travel") {
+          if (result.scene.type === "travel") continue;
+          trip.pending = e;
+        }
+        events.push(e);
+      }
+      if (result.scene.type !== "field") break;
+    }
+    return { scene: trip.scene, effects, trace, events };
+  }
+  if (
+    scene.type === "field" &&
+    input.type === "interact" &&
+    (pending?.kind === "gather" || pending?.kind === "container" || pending?.kind === "cupboard")
+  ) {
+    const c = pending.kind === "container" ? trip.loot[pending.index] : undefined;
+    if (c?.kind === "pot" || c?.kind === "barrel") {
+      field.selection = c.id;
+      const result = act(hero, script, scene, { type: "fieldTrigger", kind: 23 }, now);
+      if (result.trace.some(([k]) => k === "match")) {
+        trip.pending = null;
+        applyScene(hero, room, trip, result);
+        return { ...result, events: [] };
+      }
+    }
+    return { scene, effects: [], trace: [], events: searchPlace(hero, data, trip) };
+  }
+  if (scene.type === "field" && input.type === "interact" && pending?.kind === "book") {
+    const { id, facing } = pending;
+    leader.yaw = leader.target = reduce(facing);
+    if (hero.quick) hero.setPosition({ ...leader, facing: leader.yaw });
+    const page = data.books.page(hero, trip.place.map, trip.place.id, id);
+    trip.pending = { kind: "reading", id, page };
+    return { scene, effects: [], trace: [], events: [trip.pending] };
+  }
+  if (input.type === "closeBook") {
+    if (scene.type !== "field" || pending?.kind !== "reading") throw Error("No open book");
+    const events = data.books.close(hero, trip.place.map, trip.place.id, pending.id);
+    field.selection = pending.id;
+    trip.pending = null;
+    const result = act(hero, script, scene, { type: "fieldTrigger", kind: 24 }, now);
+    applyScene(hero, room, trip, result);
+    return { ...result, events };
+  }
+  let action: Action;
+  if (input.type === "interact") {
+    if (scene.type !== "field" || pending?.kind !== "talk") throw Error("No held conversation");
+    const local = trip.people.find((p) => p.npc === pending.npc);
+    if (!local) throw Error("Missing speaker");
+    const { x, y, z } = local.actor.point;
+    field.npcPosition = [x, y, z];
+    field.message = pending.key;
+    action = { type: "talk", npc: pending.npc };
+    if (hero.quick) hero.setPosition({ ...leader, facing: leader.yaw });
+  } else {
+    if (pending) throw Error("Resolve the field prompt first");
+    action = input;
+  }
+  const result = act(hero, script, scene, action, now);
+  if (action.type === "talk") {
+    if (hero.position) leader.yaw = leader.target = hero.position.facing;
+    trip.pending = null;
+  }
+  applyScene(hero, room, trip, result);
+  return { ...result, events: [] };
+}
+
+// The final scripted position can be above the ground. Resolve one neutral
+// stride before giving the controller back, without firing new prompts.
+export function landScene(hero: Hero, data: Places, room: Area, trip: Trip) {
+  const pos = required(hero.position ?? undefined);
+  trip.leader = step(
+    { ...pos, yaw: pos.facing, target: pos.facing, speed: 0, moving: false },
+    0,
+    ground(hero, data, room, trip),
+    [],
+  );
+  hero.setPosition({ ...trip.leader, facing: trip.leader.yaw });
+}

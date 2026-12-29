@@ -141,10 +141,10 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
             }
           }
           const initial = {
-            elapsed: sample === 6 ? 500 : sample === 7 ? 2500 : 10000,
+            spawnMs: sample === 6 ? 500 : sample === 7 ? 2500 : 10000,
             random: { seed: id + index + yaw },
           };
-          set(zone + 8, initial.elapsed);
+          set(zone + 8, initial.spawnMs);
           set(seed, initial.random.seed);
           actual = undefined;
           g.trace.value = 1;
