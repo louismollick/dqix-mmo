@@ -59,6 +59,33 @@ else {
     rom = new Rom((i, n) => bytes.subarray(i, i + n)),
     items = readItems(rom);
   const program = battleQuests((n) => view(rom.file(`data/scenario/quest_btl_${n}.stb`)));
+  test("two active quests each count the same defeat once", () => {
+    const pair = (part: string) => readFileSync(join(joined, "../quest-pair-1", `${part}.json`), "utf8");
+    const { start, round }: { start: string; round: QuestBattle } = JSON.parse(pair("input"));
+    const expected: { quest: string; calls: number[][] } = JSON.parse(pair("observed"));
+    expect(round.kills).toHaveLength(1);
+    expect(expected.calls).toHaveLength(2);
+    for (const reload of [false, true]) {
+      const initial = Hero.read(Buffer.from(start, "base64"));
+      const hero = reload ? Hero.read(initial.seal()) : initial;
+      const calls: number[][] = [];
+      credit(
+        hero,
+        reload ? restore(round) : round,
+        (id, call) => {
+          const row = [id];
+          calls.push(row);
+          program(id, (native, args) => {
+            row.push(native);
+            return call(native, args);
+          });
+        },
+        items,
+      );
+      expect(calls).toEqual(expected.calls);
+      expect(Buffer.from(hero.questState).toString("hex")).toBe(expected.quest);
+    }
+  });
   test("quest map checks read the generated floor, boss room and map name parts", () => {
     const file = (name: string) => readFileSync(join(joined, "../quest-grotto-2", name), "utf8");
     const floors: { seed: number; quality: number; map: number; floor: number }[] = JSON.parse(
