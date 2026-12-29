@@ -4,6 +4,7 @@ import { addStack, itemCount, removeStack, restrictions, storage } from "../item
 import { refreshStats } from "../stats.ts";
 import { arena, B, member, type Observe, panelItems } from "./arena.ts";
 import { type BattleAction, readTurn } from "./events.ts";
+import { enemyTargets } from "./options.ts";
 import { type Round, restore, snapshot } from "./record.ts";
 import type { Party, Rules } from "./tables.ts";
 import type { BattleResult, Choice, Encounter } from "./types.ts";
@@ -211,7 +212,7 @@ export function choose(b: Battle, owner: number, c: Choice): Battle {
     return { ...b, choices: [...other, ...group.map(({ id }) => ({ ...c, member: id }))] };
   }
   if (c.kind !== "defend") {
-    const enemy = c.target >= 192 && b.round.actors[b.party.members.length + c.target - 192]?.enemy;
+    const enemy = enemyTargets(b).includes(c.target);
     if (!Number.isInteger(c.target) || (!enemy && !b.party.members.some((m) => m.id === c.target)))
       throw Error("Invalid target");
     switch (c.kind) {
@@ -269,7 +270,7 @@ export function joint(b: Battle, owner: number, id: number, target: number): Bat
     !b.party.members.some((m) => m.joint === id) ||
     (b.encounter.script !== null && id === 0x20a) ||
     !Number.isInteger(target) ||
-    (target !== 0 && (target < 192 || !b.round.actors[4 + target - 192]?.enemy))
+    (target !== 0 && !enemyTargets(b).includes(target))
   )
     throw Error("Unavailable joint action");
   return { ...b, choices: b.choices.map(({ member }) => ({ kind: "coup", member, id, target })) };

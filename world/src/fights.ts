@@ -3,6 +3,7 @@ import type { FightRequest, FightView } from "@dqix/wire/room";
 import { panelItems } from "./battle/arena.ts";
 import { advance, type Battle, choose, flee, joint, resolve, start, suspend, wait } from "./battle/battle.ts";
 import { battleSeed, encounter } from "./battle/encounter.ts";
+import { enemyTargets } from "./battle/options.ts";
 import { type Spending, settle } from "./battle/rewards.ts";
 import type { Rules } from "./battle/tables.ts";
 import { calendar, type counters } from "./counters.ts";
@@ -138,10 +139,7 @@ function jointOptions(b: Battle) {
 }
 function validVote(b: Battle, vote: NonNullable<Answer["joint"]>) {
   const { id, target = 0 } = vote;
-  return (
-    jointOptions(b).includes(id) &&
-    (target === 0 || (!!id && target >= 192 && !!b.round.actors[4 + target - 192]?.enemy))
-  );
+  return jointOptions(b).includes(id) && (target === 0 || (!!id && enemyTargets(b).includes(target)));
 }
 
 // The original counts one ballot per console, including one for a host
@@ -176,7 +174,7 @@ export function fightView(f: Fight, seat: number): FightView {
     round: b.round.turns,
     waiting: pending,
     members: pending ? members(f, seat) : [],
-    enemies: b.round.actors.slice(b.party.members.length).flatMap((a, i) => (a.hp ? [192 + i] : [])),
+    enemies: enemyTargets(b),
     ...(pending && f.phase === "recap" && canOffer(b, seat) && { canOffer: true }),
     split: f.phase === "recap" && b.fleeResult === "split",
     ...(b.result && { outcome: b.result.outcome }),
