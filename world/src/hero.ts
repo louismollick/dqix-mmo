@@ -166,6 +166,11 @@ export class Hero {
     if (hero.storyIndex >= 5) throw Error("Invalid story index");
     return hero;
   }
+  // Compare the canonical slot so saving and reloading an unchanged Hero
+  // does not invalidate a running fight.
+  get revision() {
+    return Bun.hash.xxHash64(this.seal()).toString(16);
+  }
   seal() {
     this.validateRoster(this.standbyCount, this.order);
     const out = this.slot.slice(),

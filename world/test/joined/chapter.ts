@@ -252,6 +252,8 @@ export function playChapter(
         leader.levels[j] = required(staged.levels[j]);
         required(variant.party.members[0]).level = leader.levels[j];
         leader.xp[j] = required(staged.xp[j]);
+        // This variant deliberately starts settlement from a different reference card.
+        variant.revisions = [hero.revision];
         const alt = settle(lib, variant, [hero], quests, { month: 1, day: 1, choices: change.choices });
         const other = required(alt.participants[0]).hero;
         addPlayTime(other, change.before);
