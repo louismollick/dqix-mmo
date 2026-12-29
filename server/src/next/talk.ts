@@ -1,5 +1,5 @@
 import { kerning, readFont } from "@dqix/rom/glyph";
-import { latin1, type Rom } from "@dqix/rom/rom";
+import { latin1, type Rom, view } from "@dqix/rom/rom";
 import { member, strings } from "@dqix/rom/strings";
 import type { Dialogue, Page } from "@dqix/wire/facts";
 import type { FieldAction } from "@dqix/wire/room";
@@ -8,6 +8,7 @@ import { type Hero, readName } from "@dqix/world/hero";
 import { required } from "@dqix/world/records";
 import type { Seat } from "@dqix/world/room";
 import type { StoryData } from "@dqix/world/story";
+import { localized, rows } from "@dqix/world/tables";
 import { counter, type Next, type Window } from "./counter.ts";
 import type { World } from "./load.ts";
 
@@ -124,6 +125,20 @@ function format(story: StoryData, h: Hero, font: Font, raw: string) {
   return pages;
 }
 
+// Only the line held by the chapter is public. Read its localized text
+// separately for each viewer, even when the host owns the event clock.
+function chapterLine(rom: Rom, language: number, event: number, message: number) {
+  const stem = `ev${String(event).padStart(5, "0")}`;
+  const path = rom.paths.has(`data/event/${stem}.gp2`) ? `data/event/${stem}` : `data/evspt_lv5/${stem}`;
+  const data = localized(rom, path, language);
+  for (const { arg } of rows(data)) {
+    if (arg(0) !== message) continue;
+    const start = view(data).getUint32(4, true) + arg(1);
+    return latin1(data.subarray(start, data.indexOf(0, start)));
+  }
+  throw Error("Missing chapter line");
+}
+
 export class Talk {
   #label;
   #owner = crypto.randomUUID().slice(0, 12).replaceAll("-", "");
@@ -151,9 +166,17 @@ export class Talk {
     if (action.kind === "save" && success) this.#saved = true;
     this.#key = "";
   }
-  show(h: Hero, seat: Seat, area: Area, size: number, frame: number): Dialogue | undefined {
+  show(h: Hero, seat: Seat, area: Area, size: number, frame: number, watching = false): Dialogue | undefined {
     const scene = seat.trip?.scene;
-    if (scene?.type !== "dialogue" && !(scene?.type === "service" && scene.name !== "shop")) {
+    const showing = seat.showing;
+    const message =
+      scene?.type === "event" && showing && !showing.state.closing && !showing.dismiss
+        ? showing.state.message
+        : null;
+    if (
+      !scene ||
+      (message === null && scene.type !== "dialogue" && !(scene.type === "service" && scene.name !== "shop"))
+    ) {
       this.#key = "";
       this.#offer = undefined;
       this.#answers.clear();
@@ -167,6 +190,8 @@ export class Talk {
         ? [scene.npc, scene.cursor.start, scene.cursor.end, scene.cursor.prompt]
         : scene,
       !!seat.serviceWait,
+      message,
+      watching,
     ]);
     if (key === this.#key) return this.#offer;
     this.#key = key;
@@ -176,6 +201,10 @@ export class Talk {
     });
     let window = this.#next;
     this.#next = undefined;
+    if (!window && scene.type === "event" && message !== null) {
+      window = { text: chapterLine(this.world.places.rom, this.language, scene.id, message) };
+      if (!watching) window.advance = { kind: "reply", choice: "continue" };
+    }
     if (!window && scene.type === "dialogue") {
       const { start, end, prompt } = scene.cursor;
       const file = story.talk(scene.npc, h.story.chapter);

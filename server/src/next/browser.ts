@@ -156,12 +156,15 @@ export class Browser implements Peer {
     }
     this.offer(seat);
     const facts = this.#field.project(h, seat.trip, accepted, free);
+    const host = room.seats[0];
+    const speaker = host?.showing?.shared ? host : seat;
     const dialogue = this.#talk.show(
-      h,
-      seat,
-      this.#field.layout(seat.map),
+      speaker === seat ? h : Hero.read(speaker.slot),
+      speaker,
+      this.#field.layout(speaker.map),
       room.seats.length,
       this.#frame + 1,
+      speaker !== seat,
     );
     const skip = room.seats.length === 1 && !room.fight ? openingStage(seat) : undefined;
     this.#shown = {

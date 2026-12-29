@@ -375,14 +375,37 @@ compare(
       expect(commit({ ...input, id: crypto.randomUUID() }).reason).toBe("stale");
       expect(Bun.deepEquals(room, new Rooms(db, world.room).open(hero))).toBe(true);
       expect(db.query("SELECT id FROM creations").all()).toEqual([{ id: input.id }]);
+      for (let tick = 0; tick < 600; tick++) {
+        const s = required(rooms.commit(room.revision, [], tick * 33)).room.seats[0];
+        if (s?.showing?.state.message != null) break;
+      }
+      const held = required(rooms.open(hero)?.seats[0]);
+      const layout = new FieldProjection(world.places).layout(held.map);
+      for (const language of [1, 2, 3, 4, 5]) {
+        const talk = new Talk(world, language);
+        const line = required(talk.show(Hero.read(held.slot), held, layout, 1, 1));
+        expect(validDialogue(line)).toBe(true);
+        expect(line.page.text.length).toBeGreaterThan(0);
+        const message = required(talk.show(Hero.read(held.slot), held, layout, 2, 2, true));
+        expect(talk.answer(line.page.revision, "advance")).toBeUndefined();
+        expect(talk.answer(message.page.revision, "advance")).not.toEqual({
+          kind: "reply",
+          choice: "continue",
+        });
+      }
       const decoder = new Decoder(new ArtReader(world.places.rom));
       const stages: (string | undefined)[] = [];
+      let page: string | undefined;
       const resumed = new Browser(
         world,
         sessions,
         { hero, token: required(accounts.signIn(code) ?? undefined), language: 1 },
         (data) => {
-          if (typeof data !== "string") stages.push(decoder.decode(data).scene.skip);
+          if (typeof data !== "string") {
+            const { scene } = decoder.decode(data);
+            stages.push(scene.skip);
+            page = scene.dialogue?.page.revision;
+          }
         },
         () => {
           throw Error("unexpected disconnect");
@@ -390,6 +413,10 @@ compare(
       );
       sessions.connect(resumed);
       expect(stages.at(-1)).toBe("before");
+      expect(!!page).toBeTrue();
+      for (let i = 0; i < 8 && page; i++)
+        resumed.receive(JSON.stringify({ type: "advance", revision: page, id: `${page}_${i}` }));
+      expect(page).toBeUndefined();
       resumed.receive(JSON.stringify({ type: "skip", stage: "after" }));
       expect(rooms.open(hero)?.fight).toBeUndefined();
       resumed.receive(JSON.stringify({ type: "skip", stage: "before" }));
