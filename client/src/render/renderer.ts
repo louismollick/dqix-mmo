@@ -23,7 +23,7 @@ import { visitorHeads } from "../game/field.ts";
 import { readerLines } from "../game/reader-text";
 import type { Dictionary } from "../language";
 import { Composer, type Screen, Screens } from "./compose.ts";
-import { FieldWindowArt } from "./field-window.ts";
+import { FieldWindowArt, recordRows } from "./field-window.ts";
 import { FlatChip, type FlatPicture } from "./flat.ts";
 import type { GameFont } from "./fonts.ts";
 import { Geometry, type Polygons } from "./geometry.ts";
@@ -137,6 +137,8 @@ export class Renderer {
     return this.windowsArt;
   }
   list({ fieldWindow, scene }: Update) {
+    if (fieldWindow && "records" in fieldWindow && !scene.list && !scene.dialogue && !scene.nativeTyping)
+      return recordRows(fieldWindow);
     return fieldWindow?.input ? this.windowArt()?.list(fieldWindow) : scene.list;
   }
   private canvasFor(turning: boolean) {

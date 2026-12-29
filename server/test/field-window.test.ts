@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { ArtReader } from "@dqix/wire/art";
 import { Decoder, Encoder } from "@dqix/wire/stream";
-import { FieldWindowArt } from "../../client/src/render/field-window.ts";
+import { FieldWindowArt, recordRows } from "../../client/src/render/field-window.ts";
 import { FlatChip } from "../../client/src/render/flat.ts";
 import { readGlyphs } from "../../client/src/render/fonts.ts";
 import { Fonts } from "../../client/src/render/letters.ts";
@@ -94,6 +94,11 @@ test
       hold(c, 8);
       expect(check()?.arrow?.row).toBe(1);
       if (before && "records" in before) {
+        const rows = recordRows(before);
+        expect(rows?.pick).toBeFalse();
+        expect(rows?.rows[0]?.[2]).toBe(-1);
+        expect(rows?.rows.at(-1)?.[3]).toBe(-1);
+        expect(rows?.rows[0]?.[3]).toBe(1);
         for (let i = 0; i < 5; i++) {
           hold(c, 3, BUTTONS.down);
           hold(c, 9);

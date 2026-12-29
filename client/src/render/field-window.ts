@@ -8,15 +8,31 @@ import { Region } from "./memory.ts";
 import { Panel } from "./panel.ts";
 import { Canvas, type LocalCanvas } from "./speech-flat.ts";
 
+// This menu has no server pick offer. Only preview movement between visible
+// rows. Confirm, scrolling and held repeats go through the original input.
+export function recordRows(v: RecordsMenu): NativeList | undefined {
+  if (!v.arrow || v.inactive) return;
+  return {
+    revision: `records-${v.records.join("-")}`,
+    drawn: v.arrow.row,
+    cursor: v.highlight,
+    second: false,
+    pick: false,
+    paged: false,
+    rows: v.records.map((_, i) => [4, 7 + 16 * i, i - 1, i + 1 < v.records.length ? i + 1 : -1, -1, -1]),
+  };
+}
+
 // Button strips and cursor frames share the original localized sprite sheet.
-function recordsMenu(v: RecordsMenu): LocalCanvas {
+function recordsMenu(v: RecordsMenu, movingTo?: number): LocalCanvas {
+  const highlight = movingTo === undefined ? v.highlight : (movingTo - 7) / 16;
   const sprites: LocalCanvas["sprites"] = [];
   function add(y: number, x: number, tile: number) {
     sprites.push({ list: Uint16Array.of(y, x, tile) });
   }
   v.records.forEach((id, row) => {
     const y = 8 + 16 * row;
-    const colour = row === v.highlight ? 2 : v.inactive ? 3 : 1;
+    const colour = row === highlight ? 2 : v.inactive ? 3 : 1;
     const first = (colour << 12) + 0x400 + (id ? 36 + (id - 1) * 34 : 0);
     if (!id) {
       add(y, 0x4000 + 136, first);
@@ -133,7 +149,7 @@ export class FieldWindowArt {
     };
   }
   show(v: FieldWindow, movingTo?: number) {
-    if ("records" in v) return recordsMenu(v);
+    if ("records" in v) return recordsMenu(v, movingTo);
     // All balances are known. Follow the locally moving cursor immediately.
     if ("selected" in v && movingTo !== undefined && v.input) {
       const selected = this.rows(v).findIndex((row) => row.y === movingTo);
