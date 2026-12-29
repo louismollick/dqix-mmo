@@ -51,6 +51,25 @@ export function fieldAction(value: object): FieldAction | undefined {
   if (n === 2 && kind === "revocate" && numberIn(member, 4)) return { kind, member };
   if (n === 3 && kind === "change" && numberIn(member, 4) && "job" in value && numberIn(value.job, 13))
     return { kind, member, job: value.job };
+  const { recipe, count, ingredients }: Record<string, unknown> = { ...value };
+  if (n === 1 && (kind === "confirmMix" || kind === "cancelMix")) return { kind };
+  if (n === 3 && kind === "recipe" && numberIn(recipe, 65536) && numberIn(count, 10))
+    return { kind, recipe, count };
+  if (
+    n === 2 &&
+    kind === "manual" &&
+    Array.isArray(ingredients) &&
+    ingredients.length <= 3 &&
+    ingredients.every(
+      (c) =>
+        c &&
+        typeof c === "object" &&
+        Object.keys(c).length === 2 &&
+        numberIn(c.item, 32768) &&
+        numberIn(c.count, 10),
+    )
+  )
+    return { kind, ingredients };
   const { id, ids, standby, choices }: Record<string, unknown> = { ...value };
   if (
     n === 2 &&

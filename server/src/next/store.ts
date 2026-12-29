@@ -366,10 +366,13 @@ export class Rooms {
         replies.set(hero, reply);
         fresh.set(hero, reply);
         if (request.revision !== revision) reply.reason = "stale";
-        else if (request.type === "field" && request.action.kind === "save") {
+        else if (
+          request.type === "field" &&
+          (request.action.kind === "save" || request.action.kind === "confirmMix")
+        ) {
           const previous = this.#source(hero)?.save;
           if (!previous) throw Error("Missing card");
-          actions.push({ hero, kind: "save", previous, items: this.rules.items });
+          actions.push({ hero, kind: request.action.kind, previous, items: this.rules.items });
         } else
           actions.push(
             request.type === "field"
@@ -395,7 +398,7 @@ export class Rooms {
         before.cursor,
       );
       for (const action of actions)
-        if (action.kind === "save") {
+        if (action.kind === "save" || action.kind === "confirmMix") {
           const card = saves.get(action.hero);
           if (card) this.#storeCard(action.hero, action.previous, card, tick);
         }
@@ -448,7 +451,7 @@ export class Rooms {
               this.db
                 .query("UPDATE room_seats SET slot=?,place=? WHERE hero=?")
                 .run(s.slot, place(s), s.hero);
-            if (!s.trip || decisions.length) this.#save(s, tick);
+            if (!saves.has(s.hero) && (!s.trip || decisions.length)) this.#save(s, tick);
           } else if (!checkpoint && (s.walk !== old.walk || s.x !== old.x)) {
             this.db.query("UPDATE room_seats SET place=? WHERE hero=?").run(place(s), s.hero);
           }

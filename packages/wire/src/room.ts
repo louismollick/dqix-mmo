@@ -27,6 +27,9 @@ export type PartyChoice =
   | { kind: "zoom"; id: number | null };
 export type FieldAction =
   | PartyChoice
+  | { kind: "recipe"; recipe: number; count: number }
+  | { kind: "manual"; ingredients: { item: number; count: number }[] }
+  | { kind: "confirmMix" | "cancelMix" }
   | { kind: "change"; member: number; job: number }
   | { kind: "revocate"; member: number }
   | { kind: "reply"; choice: "continue" | "yes" | "no" | "accept" | "decline" }
@@ -60,7 +63,14 @@ export type RoomView = {
   menu?: true;
   pendingMap?: boolean;
   prompt?:
-    | { kind: "service"; name: string; args: number[]; busy: boolean; balance?: number }
+    | {
+        kind: "service";
+        name: string;
+        args: number[];
+        busy: boolean;
+        balance?: number;
+        mix?: "confirm" | "mix" | "reveal";
+      }
     | { kind: "dialogue"; npc: number; key: number; start: number; end: number; prompt: string }
     | { kind: "event"; id: number }
     | { kind: "item" };

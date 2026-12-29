@@ -1,9 +1,10 @@
 import { readProgram } from "@dqix/rom/program";
 import type { FieldAction } from "@dqix/wire/room";
+import { alchemy, type Pot, readRecipes } from "./alchemy.ts";
 import type { Rules } from "./battle/tables.ts";
 import { readFacilities } from "./facilities.ts";
 import { fieldStory, sceneStep } from "./field/scene.ts";
-import type { Area, Places, Trip } from "./field/trip.ts";
+import { type Area, boundary, type Places, type Trip } from "./field/trip.ts";
 import { Hero } from "./hero.ts";
 import { menus } from "./menus.ts";
 import { required } from "./records.ts";
@@ -15,6 +16,7 @@ import { abbeyOffer, advanceAbbey, confirmAbbey, readAbbey } from "./vocations.t
 
 export type ScriptTables = Pick<StoryData, "controls" | "quests" | "events"> & { language?: number };
 export type ServiceWait =
+  | { mix: NonNullable<Pot["pending"]> }
   | Extract<ReturnType<typeof bookRoom>, { kind: "sleep" }>
   | NonNullable<ReturnType<typeof confirmAbbey>["wait"]>
   | NonNullable<ReturnType<typeof confirmPrayer>["wait"]>;
@@ -34,7 +36,7 @@ export function scheduled(s: Seat) {
   if (!t) return false;
   const task = t.pending?.kind;
   return (
-    !!s.serviceWait ||
+    (!!s.serviceWait && (!("mix" in s.serviceWait) || s.serviceWait.mix.phase !== "confirm")) ||
     (t.scene.type === "dialogue" && t.scene.cursor.prompt === "time") ||
     task === "travel" ||
     task === "breaking" ||
@@ -54,6 +56,7 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
     heroRules: rules.hero,
     trickOrder: Int16Array.from(readTricks(data.rom, modules)),
   };
+  const recipes = readRecipes(data.rom);
   const abbey = readAbbey(data.rom, modules);
   const scripts = new Map<number, StoryData>();
   const { shops, apply } = menus(data, rules.hero, tables.language ?? 1);
@@ -69,17 +72,53 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
       field: { party, partySize: size, zoneSignal: 0, zoneFloor: s.trip?.grotto?.number ?? 0, zoneLevel: 0 },
     } satisfies StoryData;
   }
+  function confirmMix(s: Seat, card: Uint8Array, multi: boolean) {
+    const t = s.trip;
+    if (
+      t?.scene.type !== "service" ||
+      t.scene.name !== "alchemy" ||
+      !s.serviceWait ||
+      !("mix" in s.serviceWait) ||
+      s.serviceWait.mix.phase !== "confirm"
+    )
+      return;
+    const h = Hero.read(s.slot);
+    const pot: Pot = { random: t.field, pending: s.serviceWait.mix };
+    const result = alchemy(h, data.items, recipes, pot, {
+      kind: "confirm",
+      card,
+      boundary: boundary(t, s.home ? "guest" : multi ? "host" : "solo"),
+    });
+    const saved = result.find((e) => e.kind === "saved");
+    if (!saved || !pot.pending) return;
+    s.slot = h.seal();
+    s.serviceWait = { mix: pot.pending };
+    return saved;
+  }
   function respond(s: Seat, a: Area, action: FieldAction, tick: number, size: number) {
     const t = required(s.trip ?? undefined),
       scene = t.scene;
-    if (s.serviceWait || s.pendingMap) return false;
+    if (s.pendingMap) return false;
+    if (s.serviceWait) {
+      if (action.kind !== "cancelMix" || !("mix" in s.serviceWait) || s.serviceWait.mix.phase !== "confirm")
+        return false;
+      delete s.serviceWait;
+      return true;
+    }
     if (action.kind === "examine" && scene.type === "field" && (!t.pending || t.pending.kind === "reading")) {
       if (s.examine) return false;
       s.examine = true;
       return true;
     }
     const h = Hero.read(s.slot);
-    if (action.kind === "deposit" || action.kind === "withdraw") {
+    if (action.kind === "recipe" || action.kind === "manual") {
+      if (scene.type !== "service" || scene.name !== "alchemy") return false;
+      const pot: Pot = { random: { ...t.field }, pending: null };
+      alchemy(h, data.items, recipes, pot, action);
+      if (!pot.pending) return false;
+      s.trip = { ...t, field: pot.random };
+      s.serviceWait = { mix: pot.pending };
+    } else if (action.kind === "deposit" || action.kind === "withdraw") {
       if (scene.type !== "service" || scene.name !== "bank" || bank(h, action)[0]?.kind === "refused")
         return false;
     } else if (action.kind === "stay") {
@@ -121,7 +160,12 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
   function progress(s: Seat, h: Hero, t: Trip, a: Area, tick: number, size: number) {
     const wait = s.serviceWait;
     if (wait) {
-      if ("request" in wait || "treatment" in wait) {
+      if ("mix" in wait) {
+        const pot: Pot = { random: t.field, pending: { ...wait.mix } };
+        alchemy(h, data.items, recipes, pot, { kind: "tick" });
+        if (pot.pending) s.serviceWait = { mix: pot.pending };
+        else delete s.serviceWait;
+      } else if ("request" in wait || "treatment" in wait) {
         const result =
           "request" in wait ? advanceAbbey(h, rules.hero, abbey, wait) : advancePrayer(h, rules.hero, wait);
         if (result.wait) s.serviceWait = result.wait;
@@ -141,5 +185,5 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
     }
     return false;
   }
-  return { shops, apply, script, respond, progress };
+  return { shops, apply, script, respond, progress, confirmMix };
 }
