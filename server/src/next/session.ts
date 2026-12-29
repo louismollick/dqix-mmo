@@ -365,7 +365,7 @@ export class Sessions {
     });
     previous?.peer.close(4002);
     this.#snapshot(room, seat);
-    if (room.fight) this.#offer(room);
+    if (room.seats.length > 1) this.#offer(room);
     this.#wake(room);
     this.#finishExits(room);
   }
@@ -378,9 +378,12 @@ export class Sessions {
     if (![...this.#connections.values()].some((other) => other.revision === c.revision))
       this.#schedule(c.revision, Infinity);
     this.#social.forget(c);
-    if (c.fighting) {
+    if (c.visit.length) {
       const room = this.rooms.open(peer.hero);
-      if (room) this.#offer(room);
+      if (room) {
+        this.#offer(room);
+        this.#finishExits(room);
+      }
     }
     if (c.online) this.#social.refresh();
   }
@@ -390,7 +393,10 @@ export class Sessions {
   #offer(room: SavedRoom) {
     const peers = room.seats.map((s) => this.#connections.get(s.hero));
     const pending = room.fight && canSkip(room.fight) ? waiting(room.fight) : [];
-    const offer = pending.length && pending.every((i) => !peers[i]) ? crypto.randomUUID() : null;
+    const blocked = room.fight
+      ? pending.length && pending.every((i) => !peers[i])
+      : room.seats.some((s, i) => !peers[i] && !ready(s));
+    const offer = blocked ? crypto.randomUUID() : null;
     for (const c of peers) if (c) c.turn = offer;
     this.#social.refresh();
   }
@@ -398,8 +404,15 @@ export class Sessions {
   resume(c: Connection, turn: string) {
     if (c.turn !== turn) return false;
     const room = this.rooms.open(c.peer.hero);
-    if (!room?.fight || room.revision !== c.revision) return false;
+    if (!room || room.revision !== c.revision) return false;
     const absent = room.seats.filter((s) => !this.#connections.has(s.hero)).map((s) => s.hero);
+    if (!room.fight) {
+      const missing = room.seats.find((s) => absent.includes(s.hero) && !ready(s));
+      if (!missing) return false;
+      // Only a host can dismiss another seat. A guest returns home
+      // without advancing the absent host's chapter or counter choice.
+      return this.leave(room.seats[0]?.hero === c.peer.hero ? missing.hero : c.peer.hero);
+    }
     if (!waiting(room.fight).every((i) => !this.#connections.has(room.seats[i]?.hero ?? ""))) return false;
     this.decide(room.revision, [
       {
@@ -428,7 +441,7 @@ export class Sessions {
   }
 
   leave(guest: string) {
-    const groups = this.rooms.leave(guest);
+    const groups = this.rooms.leave(guest, new Set(this.#connections.keys()));
     if (!groups.length) return false;
     for (const room of groups) this.changed(room);
     this.#social.refresh();
@@ -437,11 +450,13 @@ export class Sessions {
 
   changed(room: SavedRoom) {
     for (const seat of room.seats) this.#snapshot(room, seat);
+    this.#offer(room);
     this.#wake(room);
   }
 
   #finishExits(room: SavedRoom) {
-    if (!room.seats.every(ready)) return;
+    if (room.fight || (room.seats.every((s) => this.#connections.has(s.hero)) && !room.seats.every(ready)))
+      return;
     for (const seat of room.seats) if (seat.departing && this.leave(seat.hero) && !seat.home) break;
   }
 

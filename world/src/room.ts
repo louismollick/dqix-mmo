@@ -152,6 +152,11 @@ export function returnHome(guest: Seat, items: Items): Seat {
     home: null,
     walk: null,
   };
+  // Unfinished personal prompts belong to the Visit, never the home field.
+  delete seat.serviceWait;
+  delete seat.showing;
+  delete seat.pendingMap;
+  delete seat.examine;
   delete seat.menu;
   delete seat.departing;
   delete seat.touching;

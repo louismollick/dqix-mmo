@@ -234,6 +234,28 @@ else {
       expect(h.bank).toBe(old.bank + required(paid.get(p.id)));
     }
   });
+  for (const away of ["host", "guest"])
+    test(`an absent ${away} at the bank cannot trap the other player`, () => {
+      using t = harness(loaded, character(3));
+      const host = t.player("a"),
+        guest = t.player("b");
+      const [visitor, present] = away === "host" ? [host, guest] : [guest, host];
+      t.sessions.join(host.id, guest.id);
+      approach(visitor, 8);
+      t.advance();
+      send(visitor, "paid", { kind: "deposit", amount: 1000 });
+      const paid = Hero.read(visitor.seat().slot);
+      t.sessions.disconnect(visitor.peer);
+      const turn = required(present.events.findLast((e) => e.type === "roster")).continueTurn;
+      expect(turn).toBeTruthy();
+      present.send({ type: "continue", turn });
+      expect(guest.open().seats).toHaveLength(1);
+      expect(guest.seat().home).toBeNull();
+      expect(guest.trip().scene.type).toBe("field");
+      expect(Hero.read(visitor.seat().slot).gold).toBe(paid.gold);
+      expect(Hero.read(visitor.seat().slot).bank).toBe(paid.bank);
+    });
+
   test("an actual bank counter binds the owner's choice, retry and private balance", () => {
     using t = harness(loaded, character(3));
     const p = t.player("a"),
