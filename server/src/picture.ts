@@ -2,6 +2,7 @@ import { filmStart } from "@dqix/rom/film";
 import { latin1 } from "@dqix/rom/rom";
 import { FADE, GLYPH, MESSAGE, QUAD, TRIANGLE, WINDOW } from "@dqix/wire/commands";
 import type { Dialogue, StorySummary } from "@dqix/wire/facts";
+import { MODEL } from "@dqix/wire/model";
 import type { MovieStart } from "@dqix/wire/movies";
 import type { NativeList, Scene } from "@dqix/wire/picture";
 import type { Cover, FieldFrame, Shown } from "@dqix/wire/stream";
@@ -253,15 +254,18 @@ function nativeOverlay({ view }: Console, covers: Cover[], { facts }: FieldFrame
 }
 
 function nativeWorld(drawing: Uint32Array, { facts }: FieldFrame) {
+  let models = false;
   for (let i = 0; i < drawing.length; ) {
     const h = drawing[i] ?? 0;
+    if ((h & 255) === MODEL) models = true;
     if (h === MESSAGE || h === QUAD || h === TRIANGLE) return true;
     if (h === WINDOW && facts.notice?.kind !== "floor") return true;
     if (h === GLYPH && !facts.notice) return true;
     if (h === FADE && (!facts.walkingEffect || drawing[i + 1] !== 0)) return true;
     i += 1 + (h >>> 8);
   }
-  return false;
+  // The scene can still say field for the cleared frame of a transition.
+  return !models;
 }
 
 /** What the encoder compares with what a client has. `frame` counts the game's frames. */
