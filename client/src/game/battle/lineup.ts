@@ -101,10 +101,15 @@ export function partyCamera(
   drop: number,
   scale: number,
   updates: number,
+  previousFov: number,
 ) {
   const { x, y, z, angle } = anchor;
   const height = y + 4096 - Math.trunc(drop * 4096);
-  const distance = Math.max(0x3000, 0x4000 + mul(0x1800, Math.trunc(scale * 4096)) - 20 * updates);
+  // The lens changes after the minimum distance has been calculated.
+  const { sin, cos } = direction(previousFov * 71);
+  const minimum = Math.trunc((0x1800 * cos) / sin);
+  const start = Math.max(minimum, 0x4000 + mul(0x1800, Math.trunc(scale * 4096)));
+  const distance = Math.max(0x3000, start - 20 * updates);
   const radius = Math.round(Math.sqrt(mul(distance, distance) * 4096));
   const offset = (axis: number) => Math.floor((radius * Math.round(axis * 4096)) / 4096);
   const eye: Vector = [x + offset(Math.sin(angle)), height, z + offset(Math.cos(angle))];

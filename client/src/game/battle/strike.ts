@@ -251,17 +251,18 @@ export function strike(
   positions.set(source.id, point);
   const facing = (fighter: Fighter, from: Point, to: Point) => {
     const yaw = angle(to.x - from.x, to.z - from.z);
-    const start = fighter.slot < 4 ? 0x3244 : 0;
+    const start = fighter.heading ?? (fighter.slot < 4 ? 0x3244 : 0);
     const turn = yaw - start;
-    const delta = turn < -0x3244 ? turn + 0x6488 : turn;
+    const delta = turn < -0x3244 ? turn + 0x6488 : turn > 0x3244 ? turn - 0x6488 : turn;
     const limit =
-      path?.length && fighter === target
-        ? Math.max(0, updates - path.length + 1) * 0x324
+      (path?.length || fighter.heading !== undefined) && fighter === target
+        ? Math.max(0, updates - (path?.length ?? 5) + 1) * 0x324
         : fighter === source
           ? (updates + 1) * 0x324
           : Math.max(0, updates - 4) * 0x648;
-    const heading = state.staging ? yaw : start + Math.max(-limit, Math.min(limit, delta));
-    return heading < 0 ? heading + 0x6488 : heading;
+    const heading =
+      state.staging && fighter.heading === undefined ? yaw : start + Math.max(-limit, Math.min(limit, delta));
+    return heading < 0 ? heading + 0x6488 : heading % 0x6488;
   };
   let amplitude = 0,
     signs = 0;
@@ -289,9 +290,7 @@ export function strike(
         : facing(fighter, actor, enemy)
       : fighter === target
         ? facing(fighter, enemy, actor)
-        : fighter.slot < 4
-          ? 0x3244
-          : 0;
+        : (fighter.heading ?? (fighter.slot < 4 ? 0x3244 : 0));
   return {
     contact,
     trail: trail(actor, enemy, aim, actorSize.width, updates - wait),

@@ -1,3 +1,4 @@
+import { cellPosition } from "@dqix/rom/battle-placement";
 import { type Rom, view } from "@dqix/rom/rom";
 import { MODEL_CONFIG } from "@dqix/wire/commands";
 import { MODEL } from "@dqix/wire/model";
@@ -278,10 +279,6 @@ export class BattleScene {
       this.#map = map;
     }
     if (state.reveal === undefined || tick <= state.reveal.tick) return [];
-    if (state.previous && state.action && tick <= state.action.tick) {
-      const { previous, action, staging, motion, impact, ...rest } = state;
-      state = { ...rest, ...previous };
-    }
     const { actors, action, motion, impact, seed } = state;
     const find = (id?: number) => actors.find((actor) => actor.id === id);
     const source = find(action?.actors[0]);
@@ -292,12 +289,22 @@ export class BattleScene {
     const active = since < 46;
     const running = source && motion && !victory && age < 210 && (!impact || active);
     const program =
-      source && motion && (running || state.staging || motion.shot)
+      source && motion && (running || state.staging || motion.shot || source === target)
         ? this.#assets.action(this.#assets.actor(source.rig), motion.entry)
         : [];
     // A turn's first action can load a separate entry before staging the
     // camera. Its first rendered update reaches the screen one tick later.
     const updates = Math.ceil(age / 2) - shotDelay(program);
+    if (
+      state.previous &&
+      action &&
+      !state.lineup &&
+      (tick <= action.tick || !motion || (state.previous.motion?.shot && updates <= 0))
+    ) {
+      // The outgoing camera continues until the incoming script is ready.
+      const { previous, action: _action, staging, motion: _motion, impact: _impact, ...rest } = state;
+      return this.#sample({ ...rest, ...previous }, tick, only);
+    }
     const holding = state.staging && !victory && (!motion || updates <= 0);
     const lineup = holding
       ? state.staging
@@ -306,7 +313,7 @@ export class BattleScene {
         : undefined;
     const step = state.clock?.step ?? 0;
     const framed =
-      state.staging &&
+      (state.staging || (source === target && !lineup)) &&
       source &&
       source.slot < 4 &&
       !holding &&
@@ -328,9 +335,15 @@ export class BattleScene {
     const solo = cast ?? (framed ? actorShot(program, step, updates) : undefined);
     const subject = cast?.onTarget ? target : source;
     const party = solo ? actors.filter((a) => a.slot < 4) : [];
-    const anchor = solo && subject ? this.#party(party.length, party.indexOf(subject)) : undefined;
+    const field = cast?.recovery && motion?.cells?.find((c) => c.id === subject?.id);
+    const anchor =
+      field && subject
+        ? { ...cellPosition(field.cell), angle: quantize(subject.heading ?? 0x3244) }
+        : solo && subject
+          ? this.#party(party.length, party.indexOf(subject))
+          : undefined;
     const attack =
-      !holding &&
+      !lineup &&
       (!victory || state.results) &&
       source &&
       target &&
@@ -404,7 +417,9 @@ export class BattleScene {
       command?.camera ??
       attack?.camera ??
       intro?.camera ??
-      (solo && anchor ? partyCamera(anchor, solo.drop, solo.scale, solo.updates) : undefined) ??
+      (solo && anchor
+        ? partyCamera(anchor, solo.drop, solo.scale, solo.updates, state.staging && !cast?.onTarget ? 22 : 15)
+        : undefined) ??
       camera(
         focus,
         oversized && !victory ? distance + 7 : distance,
@@ -566,20 +581,26 @@ export class BattleScene {
               ? 0
               : Math.PI;
       const clip = solo && kit.clips.get(solo.motion);
-      const lineupTick = state.staging?.tick ?? state.idle?.lineup;
+      const lineupTick = actor.stance?.tick ?? state.staging?.tick ?? state.idle?.lineup;
       const stand = (at = tick) =>
         lineupTick === undefined
           ? undefined
-          : strikePose(
-              kit,
-              "stand",
-              Math.max(0, Math.ceil((at - lineupTick) / 2) - Math.ceil(200 / step) - 1),
-              step,
-              true,
-            );
+          : actor.stance?.damage
+            ? strikePose(kit, "damage", Math.max(0, Math.floor((at - lineupTick - 1) / 2)), step)
+            : strikePose(
+                kit,
+                "stand",
+                Math.max(0, Math.ceil((at - lineupTick) / 2) - Math.ceil(200 / step) - 1),
+                step,
+                true,
+              );
       const pose =
         cast?.onTarget && anchor
-          ? { angle: anchor.angle, y: anchor.y, ...stand() }
+          ? {
+              angle: anchor.angle,
+              y: anchor.y,
+              ...stand(cast.recovery && state.release ? Math.min(tick, state.release.tick) : tick),
+            }
           : clip && anchor && solo
             ? {
                 angle: anchor.angle,
@@ -677,10 +698,12 @@ export class BattleScene {
       }
       if (only) return [{ actor, drawing }];
       const monster = enemy ? this.#sizes.get(actor.monster) : undefined;
-      const head =
-        (monster && lineup) || attack
-          ? screenPoint(cameraWords, fixed(point.x), 0xcc + (monster?.height ?? 0x1800), fixed(point.z))
-          : undefined;
+      const head = screenPoint(
+        cameraWords,
+        fixed(point.x),
+        0xcc + (monster?.height ?? 0x1800),
+        fixed(point.z),
+      );
       if (alpha) pieces.push({ actor, drawing, ...(head && { head }) });
       if (enemy && actor === source && attack?.effect && placed)
         effect(attack.effect, attack.age, placed, attack.facing(actor), attack.range);
@@ -774,7 +797,9 @@ export class BattleScene {
       }
     }
     pieces.push(...markers, ...bursts);
-    if (cast && anchor) for (const fx of cast.effects) effect(fx.key, fx.age, anchor, anchor.angle, fx.range);
+    if (cast && anchor)
+      for (const fx of cast.effects)
+        effect(fx.key, fx.age, cast.recovery ? { ...anchor, y: 0xccc } : anchor, anchor.angle, fx.range);
     if (attack && source && target) {
       if (impact?.amount)
         effect(34, Math.floor((tick - impact.tick - 1) / 2), attack.contact, attack.facing(target));

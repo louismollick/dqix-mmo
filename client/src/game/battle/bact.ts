@@ -121,16 +121,16 @@ export function partyCast(
   refresh: boolean,
 ) {
   const subject = program.findIndex((c) => c.op === 12 && c.args[0] === 5);
-  const target = program.findIndex((c) => c.op === 12 && c.args[0] === 6);
-  if (subject < 0 || target <= subject) return;
+  if (subject < 0) return;
+  const cut = program.findIndex((c) => c.op === 12 && c.args[0] === 6);
+  // Automatic recovery keeps the field stance, with no cast animation.
+  const recovery = cut < 0 && program.some((c) => c.op === 66) && !program.some((c) => c.op === 3);
+  const target = recovery ? subject : cut;
+  if (target < subject) return;
   const opening = program.slice(subject, target);
   const motion = opening.find((c) => c.op === 3 && c.args[0] === 7)?.args[1];
-  if (
-    typeof motion !== "string" ||
-    !opening.some((c) => c.op === 26 && c.args[0] === 7 && c.args.length === 1)
-  )
-    return;
-  const length = duration(motion);
+  if (!recovery && !opening.some((c) => c.op === 26 && c.args[0] === 7 && c.args.length === 1)) return;
+  const length = recovery ? -1 : typeof motion === "string" ? duration(motion) : undefined;
   if (length === undefined) return;
   const elapsed = updates - length - 2;
   const onTarget = elapsed >= 0;
@@ -175,7 +175,8 @@ export function partyCast(
     }
   }
   return {
-    motion: onTarget ? "stand" : motion,
+    motion: onTarget || typeof motion !== "string" ? "stand" : motion,
+    recovery,
     hideWeapon:
       !onTarget && program.slice(0, subject).some((c) => c.op === 22 && c.args[0] === 34 && c.args[1] === 0),
     onTarget,

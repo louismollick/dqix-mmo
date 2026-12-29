@@ -422,3 +422,45 @@ test("victory fades the whole compositor out on the second refresh of each updat
     0, 0, -2, -2, -14, -16, -16,
   ]);
 });
+
+test("recovery waits for its result without restarting the fighter's motion", () => {
+  const script = [
+    { op: 20, args: [1, "light"] },
+    { op: 12, args: [5] },
+    { op: 8, args: [70] },
+    { op: 61, args: [] },
+    { op: 66, args: [1] },
+  ];
+  const sample = (n: number, age?: number) => partyCast(script, () => undefined, 33, n, age, false);
+  expect(sample(1)).toMatchObject({ recovery: true, updates: 1, effects: [] });
+  expect(sample(5)).toMatchObject({ effects: [] });
+  expect(sample(9, 2)).toMatchObject({ updates: 9, effects: [{ key: "light", age: 2 }] });
+});
+
+test("command menus preserve the last heading and hold the damage pose only during round end", () => {
+  const player = new BattlePlayer();
+  player.accept({ ...start, tick: 8, seq: 0 });
+  player.accept({ kind: "lineup", turn: 0, enemies: [192], tick: 12, seq: 1 });
+  player.accept({ ...action, actors: [192], targets: [0], tick: 46, seq: 2 });
+  player.accept({
+    kind: "motion",
+    entry: 1,
+    cells: [
+      { id: 0, cell: 50 },
+      { id: 192, cell: 22, reserved: 31 },
+    ],
+    tick: 48,
+    seq: 3,
+  });
+  player.accept({ ...hit, source: 192, intended: 0, flags: 2, tick: 56, seq: 4 });
+  player.accept({ ...action, actors: [0], targets: [0], tick: 72, seq: 5 });
+  const resumed = new BattlePlayer(JSON.parse(JSON.stringify(player.state)));
+  expect(resumed.state?.actors[0]?.heading).toBeNumber();
+  expect(resumed.state?.actors[2]?.heading).not.toBe(resumed.state?.actors[0]?.heading);
+  resumed.accept({ ...hit, amount: -4, tick: 80, seq: 6 });
+  resumed.accept({ kind: "roundEnd", tick: 98, seq: 7 });
+  resumed.accept({ kind: "lineup", turn: 1, enemies: [192], tick: 104, seq: 8 });
+  expect(resumed.state?.actors[0]?.stance).toEqual({ tick: 62, damage: true });
+  expect(resumed.state?.actors[1]?.stance).toEqual({ tick: 18 });
+  expect(resumed.state?.actors[0]?.heading).toBe(player.state?.actors[0]?.heading);
+});

@@ -6,7 +6,7 @@ import { PALETTES } from "@dqix/wire/ghost";
 import type { Textures } from "@dqix/wire/textures";
 import { chainSprites } from "../game/battle/chain.ts";
 import { numberSprites } from "../game/battle/numbers.ts";
-import { type BattlePlayback, openingFade, popupTicks } from "../game/battle/player.ts";
+import { type BattlePlayback, openingFade } from "../game/battle/player.ts";
 import { BattleScene } from "../game/battle/scene.ts";
 import { screenDrawing } from "../game/battle/stage.ts";
 import { battleViewport, projectTarget, type Target } from "../game/battle/targets.ts";
@@ -322,45 +322,17 @@ export class BattleView {
     ctx.beginPath();
     ctx.rect(x, y, columns * zoom, 192 * zoom);
     ctx.clip();
-    const hit = state.impact;
-    if (hit?.amount && !heads.has(hit.target) && tick - hit.tick < 32) {
-      ctx.fillStyle = "rgba(0,0,0,0.27)";
-      ctx.fillRect(x, y, columns * zoom, 192 * zoom);
-    }
-    ctx.lineJoin = "round";
-    ctx.textAlign = "center";
-    ctx.lineWidth = 2 * zoom;
-    ctx.strokeStyle = "#000";
-    const label = (text: string, x: number, y: number, colour: string, size: number) => {
-      ctx.font = `bold ${size * zoom}px sans-serif`;
-      ctx.fillStyle = colour;
-      ctx.strokeText(text, x, y);
-      ctx.fillText(text, x, y);
-    };
-    for (const target of targets) {
-      const head = target.y - target.height / 2;
-      if (target.slot === selected) label("▼", target.x, head - 3 * zoom, "#ffdf41", 13);
-      let stack = 0;
-      for (const p of state.popups) {
-        const age = tick - p.tick;
-        if (heads.has(p.target) || p.target !== target.id || age < 0 || age >= popupTicks) continue;
-        const colour = ["#ff8735", "#ffc456", "#7cff76", "#73dfff", "#fff"][p.style] ?? "#fff";
-        const lift = 14 + Math.sin(Math.min(age / 18, 1) * Math.PI) * 6;
-        const direction = head - y < 72 * zoom ? 1 : -1;
-        const first = Math.min(y + 168 * zoom, Math.max(y + 18 * zoom, head - lift * zoom));
-        const cy = first + direction * stack++ * 25 * zoom;
-        if (age < 36 && p.style < 2) {
-          ctx.beginPath();
-          for (let i = 0; i < 24; i++) {
-            const angle = (i * Math.PI) / 12;
-            const size = (i % 2 ? 9 : 16) * zoom * Math.min(1, (age + 1) / 6);
-            ctx.lineTo(target.x + Math.cos(angle) * size, cy + Math.sin(angle) * size);
-          }
-          ctx.fillStyle = "#ffcb42";
-          ctx.fill();
-        }
-        if (age >= 5) label(String(p.value), target.x, cy + 5 * zoom, colour, 14);
-      }
+    const target = targets.find((t) => t.slot === selected);
+    if (target) {
+      ctx.lineJoin = "round";
+      ctx.textAlign = "center";
+      ctx.lineWidth = 2 * zoom;
+      ctx.strokeStyle = "#000";
+      ctx.font = `bold ${13 * zoom}px sans-serif`;
+      ctx.fillStyle = "#ffdf41";
+      const top = target.y - target.height / 2 - 3 * zoom;
+      ctx.strokeText("▼", target.x, top);
+      ctx.fillText("▼", target.x, top);
     }
     ctx.restore();
     return targets;

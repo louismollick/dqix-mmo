@@ -1,10 +1,17 @@
+import { cellPosition } from "@dqix/rom/battle-placement";
+import { angle } from "@dqix/rom/contact";
 import type { BattleFact, Combatant } from "@dqix/wire/battle-events";
 import { get } from "@dqix/wire/model/joints";
 import type { Shot } from "./tracking.ts";
 
 type Fact<K extends BattleFact["kind"]> = Extract<BattleFact, { kind: K }>;
 type Line = Fact<"message"> & { waiting?: number };
-export type Fighter = Combatant & { since: number; last?: Fact<"hit" | "redirect"> };
+export type Fighter = Combatant & {
+  since: number;
+  last?: Fact<"hit" | "redirect">;
+  heading?: number;
+  stance?: { tick: number; damage?: boolean };
+};
 export type BattlePlayback = {
   map: string;
   period: number;
@@ -206,6 +213,13 @@ export class BattlePlayer {
         s.reveal = { tick, start: time(s, tick, false) };
         break;
       case "lineup": {
+        // Command poses temporarily replace the fighters' field poses.
+        // Their idle clocks pause only during the round-end hold.
+        for (const actor of s.actors)
+          if (actor.slot < 4) {
+            if (!actor.stance) actor.stance = { tick };
+            else if (s.release) actor.stance.tick += tick - s.release.tick;
+          }
         delete s.release;
         delete s.staging;
         const enemies = fact.enemies.map(find);
@@ -223,6 +237,19 @@ export class BattlePlayer {
         s.orders = { ...fact, previous: s.orders?.choices ?? [] };
         break;
       case "act":
+        if (s.motion?.shot && s.motion.cells && s.action) {
+          // Retain the final heading after switching away from a lunge.
+          const source = s.motion.cells.find((c) => c.id === s.action?.actors[0]);
+          const target = s.motion.cells.find((c) => c.id === (s.impact?.target ?? s.action?.targets[0]));
+          if (source && target) {
+            const a = cellPosition(source.destination ?? source.reserved ?? source.cell),
+              b = cellPosition(target.cell);
+            for (const actor of s.actors) {
+              if (actor.id === source.id) actor.heading = angle(b.x - a.x, b.z - a.z);
+              if (actor.id === target.id) actor.heading = angle(a.x - b.x, a.z - b.z);
+            }
+          }
+        }
         delete s.release;
         delete s.orders;
         if (s.lineup) s.staging = s.lineup;
@@ -267,6 +294,7 @@ export class BattlePlayer {
         const actor = find(fact.target);
         const { hp, mp, maxHp, maxMp } = fact;
         Object.assign(actor, { hp, mp, maxHp, maxMp, last: fact });
+        if (actor.slot < 4 && fact.flags & 2) actor.stance = { tick, damage: true };
         s.impact = fact;
         break;
       }
