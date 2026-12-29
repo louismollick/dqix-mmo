@@ -6,12 +6,15 @@ import { ArtReader } from "@dqix/wire/art";
 import { FRAME_MS } from "@dqix/wire/messages";
 import { Decoder, Encoder } from "@dqix/wire/stream";
 import { HeldButtons } from "../../client/src/game/dialogue.ts";
+import { FieldPlayback } from "../../client/src/game/field-playback.ts";
 import { FieldWalk } from "../../client/src/game/walk.ts";
+import { Memory } from "../../client/src/render/memory.ts";
+import { addWalking, walking } from "../test/native-walk.ts";
 import { boarding, chase, hold, startTravel } from "../test/travel.ts";
 import { BUTTONS, Console, loadProgram } from "./console.ts";
 import { Controls } from "./input.ts";
 import { shownBy } from "./picture.ts";
-import { addWalking, walking } from "./walk.ts";
+import { fieldFrame, type Player } from "./player.ts";
 
 const { DQIX_ROM = "", DQIX_PARTY_SAVES = "", DQIX_QUESTS = "" } = process.env;
 
@@ -131,17 +134,24 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
         decoder = new Decoder(new ArtReader(program.rom));
       const controls = new HeldButtons();
       const walk = new FieldWalk(program.rom, controls);
+      const playback = new FieldPlayback(program.rom),
+        memory = new Memory();
+      const p: Pick<Player, "field" | "visit"> = {};
       let moved = false,
         locked = false,
         arrived = false;
       for (let f = 1; f <= 350; f++) {
         const talk = buttons === 64 && f > 90;
         c.frame({ buttons: f < 7 ? 0 : talk ? (f < 97 ? 65 : 0) : buttons });
-        const shown = shownBy(c, f);
-        const before = shown.drawing.slice();
-        addWalking(c, shown, f < 7 ? 0 : 7);
+        const before = shownBy(c, f).drawing.slice();
+        const shown = shownBy(c, f, {
+          dialogue: undefined,
+          field: (scene) =>
+            fieldFrame({ console: c, frame: f, skippable: undefined }, p, scene, [], f < 7 ? 0 : 7),
+        });
         const update = decoder.decode(encoder.encode(shown, [], f < 7 ? 0 : 1));
         walk.received(update, f * FRAME_MS);
+        playback.prepare(update, memory);
         walk.show(update, f * FRAME_MS);
         if (f === 1) {
           controls.submit(buttons);
@@ -149,7 +159,11 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
         }
         const preview = walk.draw(f * FRAME_MS);
         if (f === 3) {
-          expect(shown.drawing.length).toBeGreaterThan(before.length);
+          expect(shown.drawing.length).toBe(0);
+          expect(shown.bindings).toBeUndefined();
+          expect(update.field).toBeDefined();
+          expect(update.models.size).toBeGreaterThan(0);
+          expect(update.memory.length).toBe(0);
           expect(shownBy(c, f).drawing).toEqual(before);
           expect(new FieldWalk(program.rom, new HeldButtons()).draw(f * FRAME_MS)).toBeUndefined();
         }

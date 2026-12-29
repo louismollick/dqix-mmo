@@ -10,8 +10,9 @@ import { Decoder, Encoder } from "@dqix/wire/stream";
 import { TextureReader, textureBytes } from "@dqix/wire/textures";
 import { Geometry } from "../../client/src/render/geometry.ts";
 import { JOINT_WORDS } from "../../client/src/render/mesh.ts";
+import { FieldModels, nearest } from "../test/native-ghost.ts";
 import { BUTTONS, Console, loadProgram } from "./console.ts";
-import { FieldModels, fieldHero, GHOST_LIMIT, nearest } from "./ghost.ts";
+import { fieldHero, GHOST_LIMIT } from "./ghost.ts";
 import { shownBy } from "./picture.ts";
 import { SLOT } from "./save.ts";
 import { texturePaletteSlots, textureSlots } from "./textures.ts";
@@ -311,7 +312,7 @@ withSaves("field Heroes use the same commands across movement, camera turns, men
     viewer.frame({ buttons: i < 20 ? BUTTONS.r : i === 93 ? BUTTONS.x : i === 125 ? BUTTONS.b : 0 });
     const fields = new FieldModels();
     if (i % 7 === 6 && i !== 20) continue;
-    const shown = shownBy(viewer, i + 1, fields);
+    const shown = shownBy(viewer, i + 1);
     const active = i === 36 ? [] : [...peers];
     const models = fields.visible(viewer, active);
     if (i === 133) {

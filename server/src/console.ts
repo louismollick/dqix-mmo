@@ -597,7 +597,6 @@ export class Console {
     this.movieClock = movieClock;
     this.origins.ranges = origins;
     this.textures.restore(textures);
-    this.models.margin.clear();
     this.models.sources = new Map(modelSources);
     this.guests = guests.map((guest: Ghost) => ({ ...guest, drawing: Uint32Array.from(guest.drawing) }));
     for (let i = 0; i < count; i++) {

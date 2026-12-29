@@ -63,11 +63,16 @@ export function commitPlayer(game: Game, data: Player, guests?: Iterable<Guest>)
 
 // Read movement once per field update. Its first receipt advances prediction.
 // The following display frame presents the same snapshot with the new scene.
-function fieldFrame(game: Game, data: Player, scene: Scene, others: Iterable<Game>): FieldFrame | undefined {
+export function fieldFrame(
+  game: Pick<Game, "console" | "frame" | "skippable">,
+  data: Pick<Player, "field" | "visit">,
+  scene: Scene,
+  others: Iterable<Game>,
+  accepted: number,
+): FieldFrame | undefined {
   const c = game.console,
     frame = game.frame;
   const previous = data.field?.console === c && data.field.frame === frame - 1 ? data.field.facts : undefined;
-  const accepted = data.controls.number ? frame - data.controls.age : 0;
   let facts = previous;
   if (!facts || c.fieldStep || facts.place.id !== scene.place) {
     facts = readField(
@@ -109,8 +114,9 @@ export function publishPlayer(
   const caption = others && !speech ? data.conversation.caption(game.console, game.frame) : undefined;
   const shown =
     others &&
-    shownBy(game.console, game.frame, undefined, {
-      field: (scene) => fieldFrame(game, data, scene, others),
+    shownBy(game.console, game.frame, {
+      field: (scene) =>
+        fieldFrame(game, data, scene, others, data.controls.number ? game.frame - data.controls.age : 0),
       dialogue: speech,
       list: data.conversation.list,
       caption,

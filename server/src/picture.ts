@@ -7,7 +7,7 @@ import type { NativeList, Scene } from "@dqix/wire/picture";
 import type { Cover, FieldFrame, Shown } from "@dqix/wire/stream";
 import type { PartyVitals } from "@dqix/wire/vitals";
 import type { Console } from "./console.ts";
-import { FieldModels } from "./ghost.ts";
+import { fieldHero } from "./ghost.ts";
 import { fieldSpeech, flatSpeech } from "./speech-surface.ts";
 import { heroSlot, readVitals } from "./vitals.ts";
 import { volumeWindow } from "./volume.ts";
@@ -192,7 +192,6 @@ function nativeLetters(raw: Uint32Array) {
 export function shownBy(
   game: Console,
   frame: number,
-  fields?: FieldModels,
   // Only a published picture has a conversation. Raw reference captures
   // include all banks, even materials no active draw currently selects.
   conversation?: {
@@ -206,7 +205,7 @@ export function shownBy(
   const { dialogue, caption } = conversation ?? {};
   const { memory, view } = game;
   const at = view.getUint32(game.game.gDrawn.value, true);
-  const field = conversation?.field ? undefined : (fields ?? new FieldModels()).get(game);
+  const vitals = readVitals(game);
   const movie = movieOf(game, frame);
   const raw = new Uint32Array(memory.buffer, at + 4, view.getUint32(at, true));
   const display = dialogue ?? caption;
@@ -232,7 +231,7 @@ export function shownBy(
   const notice = caption && flat.dialogue;
   const scene = sceneOf(
     game,
-    field ? field.vitals : readVitals(game),
+    vitals,
     movie,
     dialogue && flat.dialogue,
     !notice || visible ? notice : { ...notice, page: { ...notice.page, text: "" } },
@@ -265,7 +264,7 @@ export function shownBy(
       };
     }
   }
-  const hero = field?.hero;
+  const hero = !conversation && fieldHero(game, vitals);
   if (hero) scene.hero = [hero.begin, hero.end];
   return {
     frame,
