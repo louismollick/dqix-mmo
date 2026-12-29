@@ -126,7 +126,7 @@ export type Field = {
     /** Active zone time, in 17 ms units with twelve fractional bits. */
     elapsed: number;
     entry?: number;
-    weather?: number;
+    weather?: { name: string; start: number; sheltered: boolean };
     // Only disclosed cells. The browser never derives unexplored contents from a seed.
     floor?: {
       instance?: string;

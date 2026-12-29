@@ -17,6 +17,7 @@ import { fieldNotices } from "./field-notice.ts";
 import { fieldShadows } from "./field-shadow.ts";
 import { fieldSprite } from "./field-sprite.ts";
 import { fieldVisibility } from "./field-visibility.ts";
+import { weatherLayers, weatherTiles } from "./field-weather.ts";
 import { Minimap } from "./minimap.ts";
 
 // DrawNPCSprite tilts a sleeping figure about its centre, then rolls
@@ -203,6 +204,7 @@ export class FieldView {
   readonly #firstDraw = new WeakMap<Uint8Array, { tick: number; index: number }>();
   #camera: { tick: number; config: number[]; prompt: number[] } | undefined;
   #notices?: ReturnType<typeof fieldNotices>;
+  #weather: ReturnType<typeof weatherLayers> | undefined;
   #map?: FieldMap;
   #models?: FieldModels;
   #name = "";
@@ -243,9 +245,14 @@ export class FieldView {
     // independently of the shared tile and stair models.
     const environment = floor ? `${source}0${(floor.level - 1) >> 2}` : zone.environment;
     const prior = place.daylight && this.#places.get(place.daylight.id);
-    const name = [source, environment, daylight(place.time), prior?.environment, place.daylight?.time].join(
-      "/",
-    );
+    const name = [
+      source,
+      environment,
+      place.weather?.name,
+      daylight(place.time),
+      prior?.environment,
+      place.daylight?.time,
+    ].join("/");
     if (!this.#map || this.#name !== name) {
       this.#map = new FieldMap(
         this.rom,
@@ -255,6 +262,7 @@ export class FieldView {
         prior && place.daylight ? { environment: prior.environment, time: place.daylight.time } : undefined,
       );
       this.#models = new FieldModels(this.rom, this.#map);
+      this.#weather = place.weather && weatherLayers(this.rom, this.#map, place.weather.name);
       this.#name = name;
       this.#rigs.clear();
       this.#sprites.clear();
@@ -922,6 +930,16 @@ export class FieldView {
       const outer = lighting?.background ?? map.light.background ?? 0,
         inner = lighting?.inner ?? map.light.inner ?? 0;
       words.push(SKY, outer | (inner << 16), Q, horizon(config, front) + map.light.offset);
+    }
+    if (place.weather && this.#weather) {
+      const { start, sheltered } = place.weather;
+      for (const tile of weatherTiles(this.#weather, config, tick - start, place.time, sheltered)) {
+        words.push(...tile.config, 0xc19, ...tile.matrix, 0x31b, Q, Q, Q, 0x113, 0);
+        const at = words.length;
+        draw(fade(tile.layer.model, tile.layer.alpha === 31 ? undefined : tile.layer.alpha), 0, 0);
+        const model = models.get(at);
+        if (model) model.record.materials.polygon = tile.polygon;
+      }
     }
     words.push(0x150, 1);
     for (const { data, matrix, scale } of margins) {

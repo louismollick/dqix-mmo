@@ -33,7 +33,7 @@ export function mapDirectory(rom: Rom) {
 
 // Map archives use flat NARC directories. Read their filenames because
 // models, collision, scripts and animations can occur in any order.
-function archive(bytes: Uint8Array) {
+export function archive(bytes: Uint8Array) {
   const d = view(bytes),
     names = 24 + d.getUint32(20, true);
   let at = names + d.getUint32(names, true);

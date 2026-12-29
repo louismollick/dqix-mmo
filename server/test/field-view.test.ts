@@ -453,6 +453,14 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)("NPCs keep their placement motion and 
   expect(isDeepStrictEqual(palette.draw(), palette.expected)).toBe(false);
 });
 
+test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)("scrolling weather uses its activation tick", () => {
+  const { state, expected, draw } = fieldAt(7402);
+  if (!state.place.weather) throw Error("Missing weather");
+  expect(isDeepStrictEqual(draw(), expected)).toBe(true);
+  state.place.weather.start--;
+  expect(isDeepStrictEqual(draw(), expected)).toBe(false);
+});
+
 test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)("field camera blends across the feature plane", () => {
   const { state, expected, draw } = fieldAt(4400);
   expect(isDeepStrictEqual(draw(), expected)).toBe(true);

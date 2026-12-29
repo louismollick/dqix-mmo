@@ -14,7 +14,7 @@ const zone = 0x020fb3f0,
 const valid = (at: number, n: number) => at >= 0x02000000 && at + n <= 0x02400000;
 
 const daylight = new WeakMap<Console, { id: number; time: number }>();
-const zones = new WeakMap<Console, { group: number; elapsed: number }>();
+const zones = new WeakMap<Console, { group: number; elapsed: number; weather: number }>();
 
 // Build activity origins from updates, including the first partially loaded
 // frame and 50 ms steps. The first update after a blend only clears a hold.
@@ -158,9 +158,21 @@ export function observeField(c: Console) {
   if (v.getInt32(zone + 0x410, true) === 2)
     daylight.set(c, { id: v.getUint16(zone, true), time: v.getFloat32(state + 0x3cc, true) });
   observeSprites(c);
-  const clock = zones.get(c);
-  if (clock?.group !== group) zones.set(c, { group, elapsed: 0 });
-  else if (!v.getUint32(state + 0x3c8, true)) clock.elapsed += v.getUint32(state + 0x3c0, true);
+  let clock = zones.get(c);
+  if (clock?.group !== group) {
+    clock = { group, elapsed: 0, weather: 0 };
+    zones.set(c, clock);
+  } else if (!v.getUint32(state + 0x3c8, true)) {
+    clock.elapsed += v.getUint32(state + 0x3c0, true);
+    // The effect is loaded before the field is active. The visibility
+    // dirty bit clears on activation. Scrolling advances once per step.
+    if (
+      v.getUint32(zone + 0xf4, true) &&
+      !(v.getUint8(zone + 0x108) & 128) &&
+      !(v.getUint8(zone + 0x105) & 1)
+    )
+      clock.weather++;
+  }
 }
 
 function outfit(view: DataView, at: number, colour: number): Look {
@@ -657,6 +669,15 @@ export function readField(
       shadowAlpha: w(zone + 60),
       ...(source && source.id !== id && { daylight: source }),
       sky: !(w(resources + 4) & 0x800),
+      ...(w(zone + 0xf4) &&
+        !(b(zone + 0x105) & 1) && {
+          weather: {
+            name: text(zone + 22, 16),
+            // The first active draw starts at zero and scrolls afterwards.
+            start: tick - Math.max(0, (zones.get(c)?.weather ?? 0) - 1),
+            sheltered: (h(hero + 0x116) & 0x3e0) === 0x40,
+          },
+        }),
       elapsed: zones.get(c)?.elapsed ?? 0,
       time: view.getFloat32(state + 0x3cc, true),
       props,
