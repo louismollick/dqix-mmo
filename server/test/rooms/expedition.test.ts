@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { FieldAction } from "@dqix/wire/room";
 import type { Round } from "@dqix/world/battle/record";
 import { award, count, following, readMap, record } from "@dqix/world/grotto/maps";
-import { finishBoss } from "@dqix/world/grotto/visit";
+import { finishBoss, resume } from "@dqix/world/grotto/visit";
 import { Hero, slotSize } from "@dqix/world/hero";
 import { required } from "@dqix/world/records";
 import { importCard } from "@dqix/world/save";
@@ -74,6 +74,21 @@ else {
     const level = () => caves.level(Hero.read(host.seat().slot), required(host.trip().grotto));
     return { ...t, host, guest, guests, act, level, revision };
   }
+  for (const regular of [true, false])
+    test(`opening an underground quick return grounds the party before movement (regular ${regular})`, () => {
+      using t = setup(regular);
+      const h = Hero.read(t.host.seat().slot);
+      const pos = required(h.position ?? undefined);
+      h.setPosition({ ...pos, y: pos.y + 0x1000 });
+      const direct = Hero.read(h.seal());
+      const expected = required(resume(caves.lib, direct) ?? undefined);
+      const trip = required(loaded.field.open(h, { seed: 7, hi: 3, lo: 5 }) ?? undefined);
+      expect(trip.grotto).toEqual(expected.visit);
+      expect(trip.place.id).toBe(expected.area.place.id);
+      expect(trip.leader).toMatchObject({ x: pos.x, z: pos.z, y: required(direct.position ?? undefined).y });
+      expect(Buffer.compare(h.seal(), direct.seal())).toBe(0);
+      expect(trip.people).toHaveLength(0);
+    });
   test("the host owns the floor, a visitor can reach the stairs, and the same box cannot pay twice", () => {
     using t = setup(true);
     const { host, guest, act } = t;

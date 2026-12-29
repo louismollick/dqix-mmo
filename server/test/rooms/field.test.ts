@@ -9,7 +9,7 @@ import { settle } from "@dqix/world/battle/rewards";
 import { encounterGroups } from "@dqix/world/field/encounters";
 import { appear } from "@dqix/world/field/monsters";
 import { fieldStep } from "@dqix/world/field/roam";
-import { advanceTime, area, ground } from "@dqix/world/field/trip";
+import { advanceTime, area, ground, quickSave, resumeField } from "@dqix/world/field/trip";
 import { previewRewards } from "@dqix/world/fights";
 import { Hero, slotSize } from "@dqix/world/hero";
 import { itemCount } from "@dqix/world/items";
@@ -30,6 +30,39 @@ else {
   const { data, lib, loaded } = loadRules(path);
   const original = readFileSync(join(dir, "f0.sav"));
   const setup = () => harness(loaded, original);
+  test("regular and quick starts use the field startup path; guests arrive in the host's field", () => {
+    const card = readFileSync(join(dir, "1.sav"));
+    const regular = required(importCard(card).log ?? undefined);
+    const seed = { seed: 37, hi: 2, lo: 9 };
+    const start = Hero.read(regular.seal());
+    const held = required(loaded.field.open(start, seed) ?? undefined);
+    const saved = quickSave(card, start, held, "solo");
+    if (saved.kind !== "saved") throw Error(saved.reason);
+    const quick = required(importCard(saved.card).quick ?? undefined);
+    for (const hero of [regular, quick]) {
+      const other = Hero.read(hero.seal());
+      const trip = loaded.field.open(hero, seed);
+      const direct = resumeField(other, data, area(data, other.map), {
+        random: { seed: 37 },
+        field: { hi: 2, lo: 9 },
+        tick: 0,
+        clock: { index: 0, seconds: 60 },
+        repel: null,
+        cooldown: 0,
+      });
+      expect(Bun.deepEquals(trip, direct)).toBeTrue();
+      expect(Buffer.compare(hero.seal(), other.seal())).toBe(0);
+    }
+    using t = harness(loaded, original);
+    const a = t.player("a"),
+      b = t.player("b", quick.map, saved.card);
+    const home = b.trip();
+    t.sessions.join(a.id, b.id);
+    expect(b.trip().place.id).toBe(a.trip().place.id);
+    expect(b.trip().leader.x).toBe(a.trip().leader.x + 4096);
+    expect(b.trip().leader.z).toBe(a.trip().leader.z);
+    expect(Bun.deepEquals(b.seat().home?.trip, home)).toBeTrue();
+  });
   for (const count of [1, 3])
     test(`restoring each tick matches independent field drivers with ${count} player(s)`, () => {
       using t = setup();
