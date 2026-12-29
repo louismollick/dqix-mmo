@@ -41,6 +41,7 @@ export class FieldPlayback {
     const frame = update.field;
     if (!frame) {
       if (this.picture) {
+        this.view?.gestures(memory);
         memory.clear();
         this.picture = undefined;
         this.next = undefined;

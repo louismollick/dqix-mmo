@@ -641,6 +641,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
         }
       }
       let gesturing = 0,
+        selector = false,
         zooming = 0,
         rejected = false;
       for (let i = 0; i < 160; i++) {
@@ -658,6 +659,18 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
           if (field.actors.some((a) => a.activity.kind === "gesture")) gesturing++;
           const original = new Decoder(art).decode(new Encoder(program.art).encode(shownBy(c, 1), [], 0));
           const expected = submissions(original).ordered;
+          if (field.tricks && !selector) {
+            const reference = new Memory(),
+              local = new Memory();
+            for (const { address, data, paint } of original.memory) reference.write(address, data, paint);
+            pic.install(local);
+            const overlay = (memory: Memory) => new FlatChip(memory, memory.main).draw().front;
+            const wanted = overlay(reference);
+            expect(isDeepStrictEqual(overlay(local), wanted)).toBe(true);
+            p.view.gestures(local);
+            expect(isDeepStrictEqual(overlay(local), wanted)).toBe(false);
+            selector = true;
+          }
           expect(
             isDeepStrictEqual(submissions(pic).ordered, expected),
             `gesture seat ${p.slot} at ${i}`,
@@ -673,6 +686,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
         }
       }
       expect(gesturing).toBeGreaterThan(0);
+      expect(selector).toBe(true);
       expect(zooming).toBeGreaterThan(0);
       expect(rejected).toBe(true);
       expect(compared).toBe(100);
