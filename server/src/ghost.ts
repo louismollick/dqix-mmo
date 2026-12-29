@@ -5,7 +5,6 @@ import { BITS, COLOURS, formatOf, type Ghost, heightOf, PALETTES, widthOf } from
 import { MODEL, readModel } from "@dqix/wire/model";
 import { dictionary } from "@dqix/wire/model/materials";
 import { MAX_DRAWING } from "@dqix/wire/picture";
-import { poseLayout } from "@dqix/wire/pose";
 import { type Binding, select } from "@dqix/wire/textures";
 import type { Console } from "./console.ts";
 import { readVitals } from "./vitals.ts";
@@ -29,7 +28,6 @@ export function localHero(c: Console, vitals = readVitals(c), stance = false) {
   return { place, words, begin, end };
 }
 
-type VisibleGhost = Ghost & { hero: string };
 // A Visit and the viewer's companions are part of the local drawing.
 // Only Heroes from other worlds compete for these slots.
 export const GHOST_LIMIT = 19;
@@ -63,17 +61,11 @@ export function nearestBy<T>(
   return result;
 }
 
-type Capture = {
-  bindings: readonly Binding[];
-  model: VisibleGhost;
-};
 const readers = new WeakMap<Console["models"]["program"], ArtReader>();
 
-export function modelOf(source: Uint32Array, other: Console, old?: Capture): Ghost | undefined {
+export function modelOf(source: Uint32Array, other: Console): Ghost | undefined {
   const drawing = source.slice();
   const bindings = other.textures.bindings();
-  if (old?.bindings === bindings && poseLayout(drawing, old.model.drawing, true))
-    return { drawing, textures: old.model.textures };
   if (!bindings.length) return;
   const needed = new Map<number, number>();
   function include(start: number, length: number) {

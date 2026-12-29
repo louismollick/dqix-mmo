@@ -2,6 +2,7 @@
 // native picture comparison tests. Live players receive public actors.
 import { MODEL_CONFIG } from "@dqix/wire/commands";
 import type { Ghost } from "@dqix/wire/ghost";
+import { poseLayout } from "@dqix/wire/pose";
 import type { Shown } from "@dqix/wire/stream";
 import type { Binding } from "@dqix/wire/textures";
 import type { Console } from "../src/console.ts";
@@ -57,7 +58,10 @@ class Field {
       this.current = old.model;
       return this.current;
     }
-    const model = modelOf(words, this.c, old);
+    const model =
+      old?.bindings === bindings && poseLayout(words, old.model.drawing)
+        ? { drawing: words.slice(), textures: old.model.textures }
+        : modelOf(words, this.c);
     if (!model) {
       this.current = null;
       return;
