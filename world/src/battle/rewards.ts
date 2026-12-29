@@ -113,12 +113,13 @@ function bestiary(h: Hero, d: Round["defeated"][number], drops: Drop[]) {
 
 // Ordinary drops go to the first living member with a free slot. A thief
 // gets first claim on their own roll. Some items always go to the bag.
-function receive(hero: Hero, item: Item, thief: number | null, visiting: boolean) {
+function receive(hero: Hero, item: Item, thief: number | null, local: readonly number[]) {
   if (item.category !== 8 || item.flags & (1 << 25)) return giveItem(hero, item, 1);
-  if (thief !== null) return giveItem(hero, item, 1, visiting ? required(hero.order[0]) : thief);
-  const recipient = hero.order.find(
-    (_, i) => !hero.party(i).npcKind && hero.party(i).stat("hp") > 0 && hero.held(i).some((id) => id <= 0),
-  );
+  if (thief !== null) return giveItem(hero, item, 1, local.includes(thief) ? thief : 0);
+  const recipient = local.find((id) => {
+    const i = hero.order.indexOf(id);
+    return !hero.party(i).npcKind && hero.party(i).stat("hp") > 0 && hero.held(i).some((item) => item <= 0);
+  });
   return giveItem(hero, item, 1, recipient ?? "bag");
 }
 
@@ -150,10 +151,10 @@ export type Spending = {
   choices: readonly { seat: number; member: number; tree: number; points: number }[];
 };
 
-// Item and treasure map drops use the same mask. In solo play one
-// qualifying party member is enough. A visitor qualifies separately.
+// Both item and map drops need one qualifying member of the player's group.
+// Host companions count for the host. A visitor qualifies separately.
 export function eligibleForDrops(b: Battle, seat: number) {
-  return b.alive.some((n, i) => (b.party.wallets.length === 1 || i === seat) && 2 * n >= b.round.turns);
+  return b.alive.some((n, i) => b.party.members[i]?.seat === seat && 2 * n >= b.round.turns);
 }
 
 // All changes run on copies so an exception cannot partly commit a party.
@@ -200,6 +201,8 @@ export function settle(
       const ids = selectAccolades(hero, rules.hero, context, script, vm, { frames: [], globals: [] });
       events.push(...award(hero, rules.accolades, ids));
     }
+    const local = seat ? [0] : b.party.local;
+    const player = b.party.members.findIndex((m) => m.seat === seat && (seat !== 0 || m.id === 0));
     hero.gold = required(b.party.wallets[seat]);
     const records = hero.records.subarray(60);
     if (!seat) {
@@ -211,7 +214,7 @@ export function settle(
       // The calculation has one local records table. Apply guest credit
       // only to the attacking Hero (RecordEnemyDefeat_ov000_021554f4).
       for (const kill of b.round.kills) {
-        if (kill.attacker !== seat || kill.flags & 0x37) continue;
+        if (kill.attacker !== required(b.party.members[player]).id || kill.flags & 0x37) continue;
         increment(records, 0x44, 4);
         increment(records, 0x88, 3);
         increment(records, 0x26, 2);
@@ -230,7 +233,7 @@ export function settle(
         hero.returnMap = 0x6d;
       }
       if (metal) {
-        const share = required(metal[seat]);
+        const share = required(metal[player]);
         increment(records, 0x48, 4, share);
         increment(records, 0x8c, 3, share);
       }
@@ -244,8 +247,8 @@ export function settle(
     }
     const gains: { member: number; xp: number }[] = [];
     b.party.members.forEach((m, i) => {
-      if (heroes.length > 1 && i !== seat) return;
-      const partyIndex = heroes.length > 1 ? 0 : i,
+      if (m.seat !== seat) return;
+      const partyIndex = hero.order.indexOf(seat ? 0 : m.id),
         member = hero.party(partyIndex);
       const a = required(b.round.actors[i]);
       member.tactic = m.tactic;
@@ -290,7 +293,7 @@ export function settle(
       titles(rules.skillTitles);
     }
     for (const steal of b.party.steals) {
-      if (heroes.length > 1 && seat !== steal.member) continue;
+      if (seat !== required(b.party.members.find((m) => m.id === steal.member)).seat) continue;
       const item = required(rules.hero.items.get(steal.item));
       if (steal.held) {
         // Already in the actor's slots, possibly used on a later turn.
@@ -299,7 +302,7 @@ export function settle(
           kind: "received",
           item: item.id,
           count: 1,
-          recipient: heroes.length > 1 ? required(hero.order[0]) : steal.member,
+          recipient: seat ? 0 : steal.member,
         });
       } else events.push(...giveItem(hero, item, 1));
     }
@@ -309,7 +312,7 @@ export function settle(
         events.push(...giveItem(hero, required(rules.hero.items.get(b.round.stolenItem)), 1));
       if (eligibleForDrops(b, seat))
         for (const d of drops) {
-          events.push(...receive(hero, required(rules.hero.items.get(d.item)), d.thief, heroes.length > 1));
+          events.push(...receive(hero, required(rules.hero.items.get(d.item)), d.thief, local));
         }
       // UpdateBattleEndQuestPhase handles quest theft above the wireless
       // guest check. Only the host then runs scripts on the shared generator.

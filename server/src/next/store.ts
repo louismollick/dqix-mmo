@@ -1,9 +1,15 @@
 import type { Database } from "bun:sqlite";
 import type { Receipt, RoomRequest } from "@dqix/wire/room";
-import { Hero, slotSize } from "@dqix/world/hero";
-import { alone, type Choice, join, leave, type Room, type Seat, step } from "@dqix/world/room";
+import { Hero } from "@dqix/world/hero";
+import { canvass, guestNumber, guests, inInn } from "@dqix/world/inn";
+import type { Items } from "@dqix/world/items";
+import { releaseVisit } from "@dqix/world/party";
+import { alone, type Choice, join, leave, type Room, type Seat, step, VisitRefusal } from "@dqix/world/room";
+import { importCard } from "@dqix/world/save";
 import type { Shop } from "@dqix/world/shop";
-import { hasAdventureLog, resumeSlot, storable, validRosters } from "../save.ts";
+import { personalDetails } from "../disclosure.ts";
+import { Friends } from "../friends.ts";
+import { storable, validRosters } from "../save.ts";
 
 const version = 1;
 export type SavedRoom = Room & { revision: string; cursor: number };
@@ -25,7 +31,17 @@ function restore({ hero, slot, place }: Row, index: number): Seat {
   if (
     !Number.isSafeInteger(map) ||
     !Number.isSafeInteger(x) ||
-    (index === 0 ? home !== null : !Number.isSafeInteger(home?.map) || !Number.isSafeInteger(home?.x)) ||
+    (index === 0
+      ? home !== null
+      : !Number.isSafeInteger(home?.map) ||
+        !Number.isSafeInteger(home?.x) ||
+        !home ||
+        ![1, 2, 3].includes(home.party) ||
+        !Array.isArray(home.companions) ||
+        home.companions.length > 3 ||
+        !Number.isInteger(home.leader) ||
+        home.leader < 0 ||
+        home.leader > home.companions.length) ||
     (walk !== null &&
       (!Number.isSafeInteger(walk.due) ||
         !Number.isSafeInteger(walk.left) ||
@@ -34,14 +50,16 @@ function restore({ hero, slot, place }: Row, index: number): Seat {
         (walk.direction !== -1 && walk.direction !== 1)))
   )
     throw Error("Invalid place");
-  Hero.read(slot);
+  const h = Hero.read(slot);
+  if (home) releaseVisit(h, home.companions);
   return { hero, slot, map, x, home, walk };
 }
 
+export type RoomRules = { shop: Shop; items: Items; equipment: Uint8Array; letters: readonly string[] };
 export class Rooms {
   constructor(
     readonly db: Database,
-    private shop: Shop,
+    private rules: RoomRules,
     // Only the world can supply a portable save at a legal return point.
     private portable?: (seat: Seat, previous: Uint8Array) => Uint8Array | undefined,
   ) {
@@ -70,10 +88,19 @@ export class Rooms {
       .all();
   }
 
-  #card(hero: string) {
-    return this.db
+  // Resume, Visit admission and export must agree even if only one slot is usable.
+  #source(hero: string) {
+    const card = this.db
       .query<Card, [string]>("SELECT save,backup FROM heroes WHERE id=? AND deleted IS NULL")
       .get(hero);
+    for (const save of [card?.save, card?.backup]) {
+      if (!save) continue;
+      try {
+        return { ...importCard(save), save };
+      } catch {
+        // A sealed card may have an unreadable roster. Try its backup.
+      }
+    }
   }
 
   #new(room: Room): SavedRoom {
@@ -117,22 +144,59 @@ export class Rooms {
     return this.write(() => {
       const room = this.#find(hero);
       if (room) return room;
-      const card = this.#card(hero);
-      for (const save of [card?.save, card?.backup]) {
-        if (!save) continue;
-        const at = resumeSlot(save);
-        if (at === null) continue;
-        // A quick save can be sealed but unreadable by this build.
-        for (const offset of at && hasAdventureLog(save) ? [at, 0] : [at]) {
-          let solo: Room;
-          try {
-            solo = alone(hero, save.subarray(offset, offset + slotSize));
-          } catch {
-            continue;
-          }
-          return this.#new(solo);
-        }
+      const source = this.#source(hero);
+      if (!source) return;
+      // An imported book predates our meeting receipts. A dismissal
+      // must not allow the same guest to earn a second credit.
+      for (const entry of guests(source.hero))
+        if (guestNumber(entry))
+          this.db.query("INSERT OR IGNORE INTO canvassed VALUES (?,?)").run(hero, entry.subarray(20, 26));
+      return this.#new(alone(hero, source.hero.seal()));
+    });
+  }
+
+  // Both card and meeting receipt become visible together. Read the
+  // sender again inside the transaction, never accept a card from a client.
+  meet(hero: string, other: string, tick: number) {
+    return this.write(() => {
+      const room = this.#find(hero),
+        sender = this.#find(other);
+      const seat = room?.seats[0],
+        guest = sender?.seats[0];
+      if (
+        !seat ||
+        !guest ||
+        room.seats.length !== 1 ||
+        sender.seats.length !== 1 ||
+        seat.map !== guest.map ||
+        !inInn(seat.map)
+      )
+        return;
+      const from = Hero.read(guest.slot);
+      if (this.db.query("SELECT 1 FROM canvassed WHERE hero=? AND player=?").get(hero, from.playerId)) return;
+      let text = "";
+      for (const id of from.profile.subarray(8, 65)) {
+        if (!id) break;
+        text += id === 255 ? " " : (this.rules.letters[id] ?? " ");
       }
+      const date = new Date(tick),
+        to = Hero.read(seat.slot);
+      const greeting = !personalDetails(text) && !new Friends(this.db).includesCode(text);
+      if (
+        !canvass(to, from, {
+          year: date.getUTCFullYear(),
+          month: date.getUTCMonth() + 1,
+          day: date.getUTCDate(),
+          greeting,
+        })
+      )
+        return;
+      seat.slot = to.seal();
+      this.db.query("INSERT INTO canvassed VALUES (?,?)").run(hero, from.playerId);
+      this.db.query("UPDATE room_seats SET slot=? WHERE hero=?").run(seat.slot, hero);
+      this.db.query("UPDATE rooms SET cursor=? WHERE revision=?").run(++room.cursor, room.revision);
+      this.#save(seat, tick);
+      return room;
     });
   }
 
@@ -141,8 +205,8 @@ export class Rooms {
     return this.write(() => {
       const a = this.#find(host),
         b = this.#find(guest);
-      if (!a || !b || a.seats[0]?.hero !== host) throw Error("No host");
-      const room = join(a, b);
+      if (!a || !b || a.seats[0]?.hero !== host) throw new VisitRefusal("Finish the current Visit first.");
+      const room = join(a, b, !!this.#source(host)?.log && !!this.#source(guest)?.log, this.rules.items);
       this.db.query("DELETE FROM rooms WHERE revision IN (?,?)").run(a.revision, b.revision);
       return this.#new(room);
     });
@@ -152,7 +216,15 @@ export class Rooms {
     return this.write(() => {
       const before = this.#find(hero);
       if (!before) throw Error("No Visit");
-      const [host, guest] = leave(before, hero);
+      if (before.seats[0]?.hero === hero) {
+        if (before.seats.length === 1) throw Error("No Visit");
+        const rooms = before.seats.map((s) =>
+          s.home ? leave(before, s.hero, this.rules.items)[1] : { seats: [s] },
+        );
+        this.db.query("DELETE FROM rooms WHERE revision=?").run(before.revision);
+        return rooms.map((room) => this.#new(room));
+      }
+      const [host, guest] = leave(before, hero, this.rules.items);
       this.db.query("DELETE FROM rooms WHERE revision=?").run(before.revision);
       return [this.#new(host), this.#new(guest)];
     });
@@ -167,10 +239,7 @@ export class Rooms {
 
   #save(seat: Seat, tick: number) {
     if (!this.portable) return;
-    const card = this.#card(seat.hero);
-    const previous = [card?.save, card?.backup].find(
-      (data) => data && storable(data, null) && validRosters(data),
-    );
+    const previous = this.#source(seat.hero)?.save;
     if (!previous) throw Error("Missing card");
     const save = this.portable(seat, new Uint8Array(previous));
     if (!save) return;
@@ -204,8 +273,10 @@ export class Rooms {
         else
           actions.push(
             request.type === "menu"
-              ? { kind: "buy", hero, shop: this.shop, order: request.action }
-              : { kind: "walk", hero, direction: request.direction, steps: request.steps },
+              ? { kind: "buy", hero, shop: this.rules.shop, order: request.action }
+              : request.type === "dismissGuest"
+                ? { kind: "dismissGuest", hero, number: request.number, equipment: this.rules.equipment }
+                : { kind: "walk", hero, direction: request.direction, steps: request.steps },
           );
       }
       if (decisions.length && !fresh.size) return { room: before, events: [], replies };
@@ -216,6 +287,7 @@ export class Rooms {
         const reply = replies.get(event.hero);
         if (!reply) throw Error("Missing receipt");
         reply.cursor = before.cursor + i + 1;
+        if (event.kind === "refusedGuest") reply.reason = "choice";
         if (event.kind === "purchase" && event.result[0]?.kind === "refused")
           reply.reason = event.result[0].reason;
       }

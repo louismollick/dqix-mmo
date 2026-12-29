@@ -38,7 +38,7 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
   const noSurprise = new Set(field.bytes.subarray(exempt, exempt + 3));
   const combat = required(modules.find((m) => m.name === "ov000"));
   const coups = Buffer.from(combat.bytes);
-  function readMember(hero: Hero, i: number, id: number) {
+  function readMember(hero: Hero, i: number, id: number, seat = 0) {
     const m = hero.party(i),
       npc = m.npcKind,
       job = m.vocation,
@@ -77,6 +77,7 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
     const spellIds = job ? availableSpells(m, heroRules) : range(66).filter((n) => m.spells.has(n));
     const magic = spellIds.flatMap((n) => spells.get(n) ?? []);
     return {
+      seat,
       held,
       status: required(m.status.bytes[0]),
       abilities,
@@ -111,10 +112,13 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
   function party(heroes: readonly Hero[]) {
     const host = required(heroes[0]);
     if (heroes.length < 1 || heroes.length > 4) throw Error("Battle roster");
-    const members =
-      heroes.length === 1
-        ? Array.from(host.order, (id, i) => readMember(host, i, id))
-        : heroes.map((h, i) => readMember(h, 0, i));
+    // Visits put the host Hero before their companions. A guest owns only
+    // their Hero, whose battle ID uses a free slot in the host's group.
+    const local = heroes.length === 1 ? Array.from(host.order) : [0, ...host.order.filter((id) => id !== 0)];
+    const members = local.map((id) => readMember(host, host.order.indexOf(id), id));
+    const free = [1, 2, 3].filter((id) => !host.order.includes(id));
+    for (const [i, guest] of heroes.slice(1).entries())
+      members.push(readMember(guest, guest.order.indexOf(0), required(free[i]), i + 1));
     return {
       members,
       wallets: heroes.map((h) => h.gold),
@@ -126,7 +130,7 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
         ),
       ),
       steals: [] as { member: number; item: number; held: boolean }[],
-      local: heroes.length === 1 ? Array.from(host.order) : [0],
+      local,
       zone: host.map,
       records: Array.from(host.records.subarray(60)),
     };
