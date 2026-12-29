@@ -762,12 +762,18 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
           effects.push(next);
           break;
         case 121:
+        case 225:
+          travel = { type: "travel", map: v, entry: 0, mode: code };
+          break;
         case 133:
         case 138:
-        case 225:
-        case 226:
-          travel = { type: "travel", map: v, entry: (extra[0] ?? 0) >>> 16, mode: code };
+        case 226: {
+          // 0206f81c writes the second operand to the arrival event slot.
+          const event = required(extra[0]) >>> 16;
+          travel = { type: "travel", map: v, entry: 0, mode: code };
+          if (event) travel.event = event;
           break;
+        }
         case 122:
           position = extra.map(coordinate);
           break;

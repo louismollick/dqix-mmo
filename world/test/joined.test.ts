@@ -28,6 +28,7 @@ else {
     "quest-equipment-1": 2,
     "quest-exchange-1": 1,
     "quest-gesture-1": 1,
+    "quest-travel-1": 3,
   })) {
     const runs = join(staged, "..", name);
     const inputs: Route[] = JSON.parse(readFileSync(join(runs, "quests.inputs.json"), "utf8"));

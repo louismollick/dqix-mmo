@@ -3,6 +3,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 const pins = {
+  "quest-travel-1": "275d155be0270df4cb20a3d0ee07c766d08d5d958fda19f1f099e3fb21648b68",
   "quest-gesture-1": "6806e0a8f163359b47d7334ab9a4ed61d562a998dd674b360f06eb303ed7cfe8",
   "quest-exchange-1": "5abfc382004827c17c7d847ad4e447e37cb3f83cc2496be352df19f9d33ffc20",
   "quest-equipment-1": "2912e37d16c8a807d91fdfd4f352c0fcd34261c6d9cd9c1155229e9ca072e4bb",
@@ -56,6 +57,7 @@ function digest(path: string) {
 export function checkInputs(env = process.env) {
   const paths: Record<string, string | undefined> = {
     ...env,
+    "quest-travel-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../quest-travel-1"),
     "quest-gesture-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../quest-gesture-1"),
     "quest-exchange-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../quest-exchange-1"),
     "quest-equipment-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../quest-equipment-1"),

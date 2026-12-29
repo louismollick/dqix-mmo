@@ -1,14 +1,21 @@
 import { expect } from "bun:test";
 import { readProgram } from "@dqix/rom/program";
 import { type Rom, view } from "@dqix/rom/rom";
-import { addPlayTime } from "../../src/clock.ts";
+import { addPlayTime, day, period } from "../../src/clock.ts";
 import type { Choice } from "../../src/dialogue.ts";
 import { leaveEvent, startEvent, updateEvent } from "../../src/event.ts";
 import { readFacilities } from "../../src/facilities.ts";
 import { tickSpots } from "../../src/field/gather.ts";
 import { fieldStep } from "../../src/field/roam.ts";
-import { enterScene, fieldStory, landScene, type SceneAction, sceneStep } from "../../src/field/scene.ts";
-import { area, ground, quickSave, readPlaces, resumeField } from "../../src/field/trip.ts";
+import {
+  changeArea,
+  enterScene,
+  fieldStory,
+  landScene,
+  type SceneAction,
+  sceneStep,
+} from "../../src/field/scene.ts";
+import { area, ground, phases, quickSave, readPlaces, resumeField } from "../../src/field/trip.ts";
 import type { Generation } from "../../src/grotto/generate.ts";
 import { awardQuestMap } from "../../src/grotto/maps.ts";
 import { Hero } from "../../src/hero.ts";
@@ -25,6 +32,7 @@ import { animationLengths } from "./events.ts";
 type Script = {
   list: string;
   script: string;
+  jingleLengths?: Record<number, number>;
   animations?: Record<number, string>;
   continuations: number[];
   dismiss: number[];
@@ -60,6 +68,7 @@ export type Route = {
     minute: number;
     elapsed: number;
     gather: number[];
+    day?: number[];
   }[];
 };
 
@@ -84,15 +93,16 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
     const { quest, target } = route;
     let card: Uint8Array = decode(route.start),
       hero = importCard(card).hero;
-    const room = area(places, hero.map);
-    const story = fieldStory(places, room, {
+    let room = area(places, hero.map);
+    const base = {
       facilities,
       items,
       heroRules: rules,
       quests,
       controls,
       trickOrder: Int16Array.from(readTricks(rom)),
-    });
+    };
+    let story = fieldStory(places, room, base);
     const initial = () => ({
       random: { seed: 1 },
       field: { hi: 0, lo: 1 },
@@ -129,7 +139,7 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
         throw Error("Unexpected gathering roll");
       },
     };
-    for (const { action: inputs, minute, elapsed, gather } of route.steps) {
+    for (const { action: inputs, minute, elapsed, gather, day: daylight } of route.steps) {
       const waits: Scene[] = [];
       const ticks: Tick[] = [];
       const seen: ReturnType<typeof act>["trace"] = [];
@@ -152,7 +162,9 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
           if (reload) trip = restore(trip);
           if (trip.pending?.kind === "talk") speaker = trip.pending.npc;
         }
-        const result = sceneStep(hero, places, room, trip, story, a, now);
+        return observe(sceneStep(hero, places, room, trip, story, a, now));
+      }
+      function observe(result: ReturnType<typeof act>): Scene {
         seen.push(...result.trace);
         emitted.push(...result.effects);
         waits.push(structuredClone(result.scene));
@@ -170,6 +182,8 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
         const file = view(decode(event.script));
         let state = startEvent(s.id, required(story.events), file, {
           leader: 0,
+          lighting: phases[period(hero, places.cycle)],
+          jingleLengths: event.jingleLengths ?? {},
           ...(point && npc !== null
             ? { fieldNpc: { id: npc, position: [point.x, point.y, point.z] as [number, number, number] } }
             : {}),
@@ -272,6 +286,15 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
               map = action.mapReward,
               event = action.event;
             for (let i = 0; i < 100; i++) {
+              if (s.type === "travel") {
+                room = area(places, s.map);
+                story = fieldStory(places, room, base, trip);
+                speaker = undefined;
+                const arrival = changeArea(hero, places, room, trip, story, now);
+                s = observe(arrival);
+                geom = ground(hero, places, room, trip);
+                continue;
+              }
               if (s.type === "event") {
                 if (!event) throw Error("Missing quest event input");
                 s = playEvent(s, event);
@@ -315,6 +338,7 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
       }
       expect(trip.scene.type).toBe("field");
       for (const ms of gather) tickSpots(hero, trip.clock, noRoll, ms, 0);
+      for (const ticks of daylight ?? []) day(hero, places.cycle, { kind: "tick", ticks, running: true });
       addPlayTime(hero, elapsed);
       const result = quickSave(card, hero, trip, "solo");
       if (result.kind !== "saved") throw Error(result.reason);
