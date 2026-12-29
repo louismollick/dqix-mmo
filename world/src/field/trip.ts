@@ -360,7 +360,8 @@ export function blockers(hero: Hero, trip: Trip) {
   }
   for (const c of trip.loot) {
     if (c.kind === "pot" || c.kind === "barrel") {
-      if (!trip.broken.includes(c.id)) actors.push({ ...c.point, pot: true });
+      if (!trip.broken.includes(c.id))
+        actors.push({ ...c.point, pot: true, suppressPrompt: trip.wings === 1 });
     } else if (c.kind !== "cupboard")
       actors.push({ ...c.point, chest: c.orientation, closed: !looted(hero, c) });
   }
@@ -398,6 +399,7 @@ export function advanceTime(
 export type Walk = {
   yaw: number | null;
   examine?: boolean;
+  advancePage?: boolean;
   aim?: Point;
   gesture?: "press" | "hold" | undefined;
   trick?: number | undefined;
@@ -429,6 +431,9 @@ export function fieldButtons(
     ...(aim && { aim }),
     yaw: buttons & 240 ? reduce(buttonYaw(buttons) + camera) : null,
     examine: !!(pressed & 1),
+    // The message window tests each mask as one button. Switching
+    // directly from B to A, or left to up, is not a new press.
+    advancePage: (!!(buttons & 0x403) && !(previous & 0x403)) || (!!(buttons & 240) && !(previous & 240)),
     gesture: pressed & 2 ? "press" : buttons & 2 ? "hold" : undefined,
     trick: pressed & 64 ? 0 : pressed & 16 ? 2 : pressed & 32 ? 1 : pressed & 128 ? 3 : undefined,
     menu: pressed & 1024 ? "field" : pressed & 2048 ? "story" : undefined,
@@ -488,7 +493,8 @@ export function walk(
   }
   trip.blend = Math.max(0, trip.blend - frame.ms);
   const talk = talkTarget(trip.people, leader);
-  const route = ladder(room.layout, leader, yaw, trip.ladder);
+  // Holding B or X skips the approach counter entirely (021975e4).
+  const route = !input.gesture && !input.menu && ladder(room.layout, leader, yaw, trip.ladder);
   if (route) {
     // The mount starts after the last stride, bypassing normal wall pushes.
     trip.leader = advance(leader, STEP / 2, SPEED_CHANGE, 804 * frame.ticks, frame.ticks);

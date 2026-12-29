@@ -103,7 +103,7 @@ export function fieldStep(
           if (result.scene.type === "field") trip.pending = { kind: "release", frames: 2, cooldown: 12 };
           return [{ kind: "story" as const, result }];
         }
-      } else if (input.examine && scenario) {
+      } else if ((input.advancePage ?? input.examine) && scenario) {
         const book = data.books.lookup(trip.place.map, room.id, task.id);
         const glyphs = task.page === "missing" || task.page === "empty" ? 0 : (book?.glyphs[task.page] ?? 0);
         // The script loads for five updates. A press on the update
@@ -204,6 +204,9 @@ export function fieldStep(
   const member = hero.party(0);
   const target = {
     ...trip.leader,
+    // Monster detection sees this update's walk request before the
+    // gesture menu takes ownership of the next stride.
+    moving: trip.leader.moving || (trip.gesture === 1 && input.yaw !== null),
     hidden: !!trip.repel,
     fallen: member.status.has(0),
     cooldown: trip.cooldown,
