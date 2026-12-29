@@ -17,6 +17,7 @@ export class FieldPlayback {
   private displayed: Field | undefined;
 
   private background = false;
+  private showMap = false;
 
   constructor(private rom: Rom) {}
 
@@ -51,6 +52,7 @@ export class FieldPlayback {
       return;
     }
     const { facts, language, step, accepted, fade } = frame;
+    this.showMap = frame.map;
     if (!this.view || language !== this.language) {
       this.language = language;
       this.view = new FieldView(this.rom, language);
@@ -117,6 +119,6 @@ export class FieldPlayback {
   }
 
   get map() {
-    return this.picture?.minimap;
+    return this.showMap ? this.picture?.minimap : undefined;
   }
 }

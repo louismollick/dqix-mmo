@@ -98,6 +98,7 @@ export type FieldFrame = {
   language: number;
   fade: number;
   hud: boolean;
+  map: boolean;
   accepted: number;
   locked: boolean;
 };
@@ -231,7 +232,7 @@ export class Encoder {
     if (shown.field) {
       if (drawing.length || shown.guests?.length || shown.bindings?.length || movie || shown.volume)
         throw Error("Competing field picture");
-      const { facts, step, hud, locked, language, fade, accepted } = shown.field;
+      const { facts, step, hud, map, locked, language, fade, accepted } = shown.field;
       checkFieldScene(scene, facts);
       const packet: FieldPacket = {};
       if (facts !== this.#field) packet.change = fieldChange(facts, this.#field);
@@ -240,7 +241,14 @@ export class Encoder {
       if (audio.length) packet.audio = audio;
       // An unchanged display frame needs only the clock, locks and fade.
       out.number(FIELD);
-      out.number((step ? 1 : 0) | (hud ? 2 : 0) | (locked ? 4 : 0) | (language << 3) | ((fade + 16) << 6));
+      out.number(
+        (step ? 1 : 0) |
+          (hud ? 2 : 0) |
+          (locked ? 4 : 0) |
+          (map ? 8 : 0) |
+          (language << 4) |
+          ((fade + 16) << 7),
+      );
       out.number(accepted);
       if (packet.change || packet.scene || packet.audio) out.text(JSON.stringify(packet));
       this.#extras = key;
@@ -482,9 +490,10 @@ export class Decoder {
         accepted = from.number();
       const step = !!(flags & 1),
         hud = !!(flags & 2),
-        locked = !!(flags & 4);
-      const language = (flags >> 3) & 7,
-        fade = (flags >>> 6) - 16;
+        locked = !!(flags & 4),
+        map = !!(flags & 8);
+      const language = (flags >> 4) & 7,
+        fade = (flags >>> 7) - 16;
       const packet: FieldPacket = from.isDone ? {} : JSON.parse(from.text());
       const { change, scene, audio, ...extra } = packet;
       if (
@@ -506,7 +515,7 @@ export class Decoder {
       this.#field = facts;
       this.#scene = current;
       return {
-        field: { facts, step, language, fade, hud, accepted, locked },
+        field: { facts, step, language, fade, hud, map, accepted, locked },
         frame,
         input,
         memory: [],

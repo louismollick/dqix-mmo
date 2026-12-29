@@ -163,7 +163,8 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       const p: Pick<Player, "field" | "visit"> = {};
       let moved = false,
         locked = false,
-        arrived = false;
+        arrived = false,
+        fadedMap = false;
       for (let f = 1; f <= 350; f++) {
         const talk = buttons === 64 && f > 90;
         c.frame({ buttons: f < 7 ? 0 : talk ? (f < 97 ? 65 : 0) : buttons });
@@ -194,6 +195,10 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
           expect(shownBy(c, f).drawing).toEqual(before);
           expect(new FieldWalk(program.rom, new HeldButtons()).draw(f * FRAME_MS)).toBeUndefined();
         }
+        if (update.field?.hud && !update.field.map) {
+          expect(playback.map).toBeUndefined();
+          fadedMap = true;
+        }
         if (!update.walk) {
           expect(preview).toBeUndefined();
           locked = true;
@@ -212,6 +217,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
           break;
         }
       }
+      if (buttons === 128) expect(fadedMap).toBe(true);
       expect({ moved, locked, arrived }).toEqual({ moved: true, locked: true, arrived: true });
     }
   },

@@ -108,7 +108,16 @@ test("the field owns its surface across a hold and clears native baselines on re
   };
   shown.memory[0x04000001] = 1;
   const before = decoder.decode(encoder.encode(shown, [], 0));
-  const field = { facts: initial, step: true, accepted: 1, language: 1, locked: false, fade: 0, hud: true };
+  const field = {
+    facts: initial,
+    step: true,
+    accepted: 1,
+    language: 1,
+    locked: false,
+    fade: 0,
+    hud: true,
+    map: true,
+  };
   const next: Shown = {
     ...shown,
     frame: 2,

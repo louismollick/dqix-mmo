@@ -105,13 +105,16 @@ export function fieldFrame(
   const control = c.view.getUint16(0x04001000, true);
   const upper = c.view.getUint16(0x0400106c, true);
   const hidden = upper >> 14 === 2 && (upper & 31) >= 16;
+  const hud = (control & 0x108) === 0x100 && (c.view.getUint8(0x04001008) & 3) === 1;
   return {
     facts,
     accepted,
     step: c.fieldStep,
     language: c.view.getUint32(c.game.gInput.value + 28, true),
     fade: light >> 14 === 1 ? amount : light >> 14 === 2 ? -amount : 0,
-    hud: !hidden && (control & 0x1188) === 0x1100 && (c.view.getUint8(0x04001008) & 3) === 1,
+    // The party stays up while a doorway fades the map to black.
+    hud,
+    map: hud && !hidden && (control & 0x1080) === 0x1000,
     locked: !!(scene.dialogue || game.skippable || (!stance && !c.game.party_field_ready())),
   };
 }
