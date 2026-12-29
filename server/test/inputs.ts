@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 const pins = {
-  "joined-journeys-1": "82d769a6497343e16a0c141dfbce990092a1c848bc0571574a48553cd4bcf36d",
+  "joined-journeys-1": "20fd6ccfd2c674676dba12649c0c03399ec61b26220f899ab39dfbd2ead0c842",
   "joined-chapter-2": "02155a3e7678965fcd4234ac56653c9956b5ba8961089bda9de25ad0ef6a4511",
   "joined-battles-3": "c9b8c532b4bd8dc7308085e5a25d8dcbef25c4147911f20a30a42e39a94a3ccc",
   "joined-counters-2": "b6d8461dfe6d6d11607948fac148564fb1fa7da4656510583b089ef4819e2291",
