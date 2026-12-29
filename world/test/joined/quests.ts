@@ -92,13 +92,14 @@ export type Route = {
   target: [number, number, number];
   people?: { id: number; pos: [number, number, number] }[];
   publicSeed?: string;
-  wild?: { field: number; public: string };
+  generators?: { field: number; public: string };
   prior: number[];
   steps: {
     action: Input | Input[];
     minute: number;
     elapsed: number;
     gather: number[];
+    townDraws?: number;
     day?: number[];
   }[];
 };
@@ -139,7 +140,7 @@ export function questPlayer(
   return function play(route: Route, reload = true) {
     const results = [];
     let publicSeed = route.publicSeed;
-    let wild = route.wild;
+
     const { quest, target } = route;
     let card: Uint8Array = decode(route.start),
       hero = importCard(card).hero;
@@ -187,6 +188,17 @@ export function questPlayer(
     }
     let geom = ground(hero, places, room, trip);
     const owned = new Set<number>();
+    if (route.generators) {
+      // These states are sampled before the first refusal. The snapshot
+      // starts mid-patrol without NPC timers. Hold residents at their recorded
+      // positions until departure and replay the recorded patrol and marker
+      // draws. Roaming and combat consume both streams from there on.
+      for (const p of trip.people) owned.add(p.npc);
+      const seed = BigInt(`0x${route.generators.public}`);
+      trip.field = { hi: Number(seed >> 32n), lo: Number(seed & 0xffffffffn) };
+      trip.random.seed = route.generators.field;
+    }
+
     // The offer save is taken mid-pass. Advance only the clock for work
     // already included in the starting card. No later pass rolls on these maps.
     const random = { seed: 0 };
@@ -196,7 +208,7 @@ export function questPlayer(
         throw Error("Unexpected gathering roll");
       },
     };
-    for (const { action: inputs, minute, elapsed, gather, day: daylight } of route.steps) {
+    for (const { action: inputs, minute, elapsed, gather, townDraws = 0, day: daylight } of route.steps) {
       const purchases: PurchaseEvent[] = [];
       const movement: number[][] = [];
       let battle: Observation["credit"];
@@ -330,6 +342,7 @@ export function questPlayer(
             observe(sceneStep(hero, places, room, trip, story, { type: "interact" }, now));
           if (trip.pending?.kind === "travel") {
             room = area(places, trip.pending.arrival.map);
+            owned.clear();
             story = fieldStory(places, room, base, trip);
             observe(changeArea(hero, places, room, trip, story, now));
             geom = ground(hero, places, room, trip);
@@ -352,8 +365,21 @@ export function questPlayer(
               hero.setPosition({ ...action.point, facing: action.yaw });
               room = area(places, hero.map);
               story = fieldStory(places, room, base);
-            } else expect(hero.questStage(quest)).toBe(3);
-            trip = resumeField(hero, places, room, initial());
+              // The arrival script can open doors before the field is saved.
+              trip = enterScene(
+                hero,
+                places,
+                room,
+                initial(),
+                story,
+                { type: "travel", map: hero.map, entry: 0, mode: 121 },
+                now,
+                { point: action.point, yaw: action.yaw, entry: 0 },
+              ).trip;
+            } else {
+              expect(hero.questStage(quest)).toBe(3);
+              trip = resumeField(hero, places, room, initial());
+            }
             apply({ type: "reload" });
             geom = ground(hero, places, room, trip);
             fieldStep(
@@ -497,14 +523,6 @@ export function questPlayer(
           }
           case "walk": {
             walk(action);
-            // The town patrol started before the snapshot. Sample the live
-            // generators once on reaching the wilds, then carry them across fights.
-            if (wild) {
-              const seed = BigInt(`0x${wild.public}`);
-              trip.field = { hi: Number(seed >> 32n), lo: Number(seed & 0xffffffffn) };
-              trip.random.seed = wild.field;
-              wild = undefined;
-            }
             land(action.landing);
             break;
           }
@@ -603,6 +621,7 @@ export function questPlayer(
           }
         }
       }
+      for (let j = 0; j < townDraws; j++) draw(trip.random);
       expect(trip.scene.type).toBe("field");
       for (const ms of gather) tickSpots(hero, trip.clock, noRoll, ms, 0);
       for (const ticks of daylight ?? []) day(hero, places.cycle, { kind: "tick", ticks, running: true });
