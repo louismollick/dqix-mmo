@@ -10,6 +10,7 @@ import { fields } from "@dqix/world/fields";
 import { innEquipment } from "@dqix/world/inn";
 import { readVocations } from "@dqix/world/progression";
 import { required } from "@dqix/world/records";
+import { readAbbey } from "@dqix/world/vocations";
 import type { RoomRules } from "./store.ts";
 import { messageFont } from "./talk.ts";
 
@@ -29,11 +30,12 @@ export function loadWorld(path: string, story: string) {
   });
   const font = messageFont(rom);
   const letters = font.glyphs.map((g) => g.code);
+  const modules = readProgram(rom);
   const room: RoomRules = {
     field,
     letters,
     items: places.items,
-    equipment: innEquipment(readProgram(rom)),
+    equipment: innEquipment(modules),
     // The test-only rooms without a Trip use this default. In play the
     // current service selects its own merchant.
     shop: required(field.desks?.shops.values().next().value),
@@ -45,6 +47,7 @@ export function loadWorld(path: string, story: string) {
     battle,
     actions: readField(rom, battle.hero),
     trees: readVocations(rom),
+    abbey: readAbbey(rom, modules),
     art: new ArtIndex(rom),
   };
 }

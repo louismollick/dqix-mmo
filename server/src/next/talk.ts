@@ -4,10 +4,11 @@ import { member, strings } from "@dqix/rom/strings";
 import type { Dialogue, Page } from "@dqix/wire/facts";
 import type { FieldAction } from "@dqix/wire/room";
 import type { Area } from "@dqix/world/field/trip";
-import type { Hero } from "@dqix/world/hero";
+import { type Hero, readName } from "@dqix/world/hero";
 import { required } from "@dqix/world/records";
 import type { Seat } from "@dqix/world/room";
 import type { StoryData } from "@dqix/world/story";
+import { counter, type Next, type Window } from "./counter.ts";
 import type { World } from "./load.ts";
 
 export function messageFont(rom: Rom) {
@@ -17,57 +18,111 @@ export function messageFont(rom: Rom) {
   return { glyphs, ids, kern: kerning(table) };
 }
 
-// Only the selected span can be visible. The page cursor, choices and
-// deadlines stay with the room. Never forward a script or the next branch.
-function line(story: StoryData, h: Hero, bytes: Uint8Array) {
-  const parts: string[] = [];
-  let skip = 0;
-  for (const token of latin1(bytes).split(/(<[^>]*>)/g)) {
-    if (token.startsWith("<")) {
-      const tag = story.controls[token.slice(1, -1).split("=")[0] ?? ""];
-      if (tag === "male" || tag === "heroMale") {
-        if (skip || h.party(tag === "male" ? 0 : h.order.indexOf(0)).sex) skip++;
-      } else if (tag === "female" || tag === "heroFemale") {
-        if (skip <= 1) skip = 1 - skip;
-      } else if ((tag === "endIf" || tag === "heroEndIf") && skip) skip--;
-    } else if (!skip) parts.push(token);
-  }
-  const text = parts.join("").trim();
-  const heading = /^\/\/([^/]+)\/\/\s*/.exec(text);
-  return { text: text.slice(heading?.[0].length ?? 0), ...(heading?.[1] && { speaker: heading[1] }) };
-}
+type Font = ReturnType<typeof messageFont>;
 
-function wrap(font: ReturnType<typeof messageFont>, text: string) {
-  const out: string[] = [];
+// Keep named signs as single glyphs. Width, wrapping, and the reveal limit
+// need the same unit as the browser's SpeechFont.
+function lines(font: Font, text: string) {
+  const out: string[][] = [[]];
   let width = 0,
     previous = 255,
     space = -1,
     through = 0;
-  for (const char of text) {
+  let row = required(out[0]);
+  for (const char of text.match(/<[^<>]+>|\/\/|[\s\S]/g) ?? []) {
     if (char === "\n") {
+      row = [];
+      out.push(row);
       width = 0;
       previous = 255;
       space = -1;
-    } else if (char === " ") {
+      continue;
+    }
+    const id = font.ids.get(char);
+    if (char === " ") {
       width += 4;
       previous = 255;
-      space = out.length;
+      space = row.length;
       through = width;
-    } else {
-      const id = font.ids.get(char);
-      if (id === undefined) continue;
+    } else if (id !== undefined) {
       const step = (font.glyphs[id]?.width ?? 3) + (font.kern.get(previous + (id << 8)) ?? 0);
       if (width + step > 227 && space >= 0) {
-        out[space] = "\n";
+        const tail = row.splice(space);
+        row = tail.slice(1);
+        out.push(row);
         width -= through;
         space = -1;
       }
       width += step + 1;
       previous = id;
-    }
-    out.push(char);
+    } else if (char !== "\t") continue;
+    row.push(char);
   }
-  return out.join("");
+  return out;
+}
+
+function format(story: StoryData, h: Hero, font: Font, raw: string) {
+  const parts: string[] = [];
+  const leader = h.party(0),
+    hero = h.party(h.order.indexOf(0));
+  const visible: boolean[] = [];
+  let cap = false;
+  for (const token of raw
+    .replaceAll("\\n", "\n")
+    .replaceAll("[-]", "")
+    .split(/(<[^<>]*>)/g)) {
+    let chunk = token;
+    if (token.startsWith("<")) {
+      const name = token.slice(1, -1).split("=")[0] ?? "";
+      const tag = story.controls[name];
+      if (tag === "male" || tag === "heroMale") {
+        visible.push(!(tag === "male" ? leader : hero).sex);
+        continue;
+      }
+      if (name === "IF_SOLO") {
+        visible.push(h.order.length === 1);
+        continue;
+      }
+      if (tag === "female" || tag === "heroFemale" || name === "ELSE_NOT_SOLO") {
+        if (visible.length) visible[visible.length - 1] = !visible.at(-1);
+        continue;
+      }
+      if (tag === "endIf" || tag === "heroEndIf" || name === "ENDIF_SOLO") {
+        visible.pop();
+        continue;
+      }
+      if (visible.includes(false)) continue;
+      if (name === "Cap") {
+        cap = true;
+        continue;
+      }
+      if (name === "HERO" || name === "LEADER")
+        chunk = readName((name === "HERO" ? hero : leader).nameGlyphs) ?? "";
+      else if (name === "PAGE" || name === "PAD_WAIT") chunk = "\f";
+      else if (!font.ids.has(token)) continue;
+    }
+    if (!chunk || visible.includes(false)) continue;
+    if (cap) chunk = chunk.charAt(0).toUpperCase() + chunk.slice(1);
+    parts.push(chunk);
+    cap = false;
+  }
+  const pages = [];
+  let speaker: string | undefined;
+  for (const block of parts.join("").trim().split("\f")) {
+    const value = block.trim();
+    const heading = /^\/\/([^/]+)\/\/\s*/.exec(value);
+    if (heading?.[1]) speaker = heading[1].trim();
+    const rows = lines(font, value.slice(heading?.[0].length ?? 0));
+    for (let i = 0; i < rows.length; i += 3) {
+      const part = rows.slice(i, i + 3);
+      pages.push({
+        text: part.map((r) => r.join("")).join("\n"),
+        ...(speaker && { speaker }),
+        limit: part.reduce((n, r) => n + r.length, part.length - 1),
+      });
+    }
+  }
+  return pages;
 }
 
 export class Talk {
@@ -76,15 +131,26 @@ export class Talk {
   #page = 0;
   #key = "";
   #offer: Dialogue | undefined;
-  #answers = new Map<string, FieldAction>();
+  #answers = new Map<string, Next>();
+  #next: Window | undefined;
+  #saved = false;
   constructor(
     private world: World,
-    language: number,
+    private language: number,
   ) {
     this.#label = strings(member(world.places.rom, "data/bin/strstd.gp2", [4, 3, 0, 2, 1], language));
   }
   answer(revision: string, option: string) {
-    if (this.#offer?.page.revision === revision) return this.#answers.get(option);
+    if (this.#offer?.page.revision !== revision) return;
+    const next = this.#answers.get(option);
+    if (typeof next !== "function") return next;
+    this.#next = next();
+    this.#key = "";
+    return "page" as const;
+  }
+  settled(action: FieldAction, success: boolean) {
+    if (action.kind === "save" && success) this.#saved = true;
+    this.#key = "";
   }
   show(h: Hero, seat: Seat, area: Area, size: number, frame: number): Dialogue | undefined {
     const scene = seat.trip?.scene;
@@ -92,59 +158,87 @@ export class Talk {
       this.#key = "";
       this.#offer = undefined;
       this.#answers.clear();
+      this.#next = undefined;
+      this.#saved = false;
       return;
     }
-    const key = JSON.stringify([area.id, scene, !!seat.serviceWait]);
+    const key = JSON.stringify([
+      area.id,
+      scene.type === "dialogue"
+        ? [scene.npc, scene.cursor.start, scene.cursor.end, scene.cursor.prompt]
+        : scene,
+      !!seat.serviceWait,
+    ]);
     if (key === this.#key) return this.#offer;
     this.#key = key;
-    this.#answers.clear();
-    const revision = `${this.#owner}-${++this.#page}`;
-    const options: { id: string; label: string }[] = [];
-    const add = (id: string, label: string, action: FieldAction) => {
-      options.push({ id, label });
-      this.#answers.set(id, action);
-    };
-    let page: Page;
-    if (scene.type === "dialogue") {
-      const story = required(this.world.room.field.desks).script(area, seat, size);
+    const story = required(this.world.room.field.desks).script(area, seat, size);
+    let window = this.#next;
+    this.#next = undefined;
+    if (!window && scene.type === "dialogue") {
       const { start, end, prompt } = scene.cursor;
       const file = story.talk(scene.npc, h.story.chapter);
-      const span = new Uint8Array(file.buffer, file.byteOffset + start, end - start);
-      const message = line(story, h, span);
-      const question = prompt === "yesNo" || prompt === "accept";
-      if (question) {
-        const positive = prompt === "accept" ? "accept" : "yes",
-          negative = prompt === "accept" ? "decline" : "no";
-        add(positive, this.#label(27), { kind: "reply", choice: positive });
-        add(negative, this.#label(28), { kind: "reply", choice: negative });
-        this.#answers.set("cancel", { kind: "reply", choice: negative });
-      } else if (prompt !== "time") this.#answers.set("advance", { kind: "reply", choice: "continue" });
-      page = {
-        revision,
-        ...message,
-        text: wrap(this.world.font, message.text),
-        end: question ? "choice" : prompt === "time" ? "timer" : prompt === "page" ? "next" : "close",
-      };
-    } else {
-      const close = { kind: "close" } as const;
-      const church = scene.name === "church";
-      if (church) {
-        add("save", "Save", { kind: "save" });
-        add("leave", "Leave", close);
-        this.#answers.set("cancel", close);
-      } else this.#answers.set("advance", close);
-      page = { revision, text: scene.name, end: church ? "choice" : "close" };
+      if (start < 0 || end > file.byteLength || end < start) throw Error("Invalid page span");
+      const text = latin1(new Uint8Array(file.buffer, file.byteOffset + start, end - start));
+      window = { text };
+      if (prompt === "yesNo" || prompt === "accept") {
+        const yes = prompt === "accept" ? "accept" : "yes",
+          no = prompt === "accept" ? "decline" : "no";
+        window.options = [
+          { id: yes, label: this.#label(27), next: { kind: "reply", choice: yes } },
+          { id: no, label: this.#label(28), next: { kind: "reply", choice: no } },
+        ];
+        window.cancel = { kind: "reply", choice: no };
+      } else if (prompt !== "time") window.advance = { kind: "reply", choice: "continue" };
     }
+    if (!window && scene.type === "service") {
+      window = counter(this.world, h, scene, seat.serviceWait, this.language, this.#label, this.#saved);
+    }
+    const current = required(window);
+    const pages = format(story, h, this.world.font, current.text);
+    const { limit, ...content } = required(pages[0]);
+    const options = current.options;
+    this.#answers.clear();
+    let end: Page["end"] = "timer";
+    if (pages.length > 1) {
+      // A local page break never consumes a second story action.
+      const tail = pages
+        .slice(1)
+        .map((p) => p.text)
+        .join("<PAGE>");
+      const rest = { ...current, text: (content.speaker ? `//${content.speaker}// ` : "") + tail };
+      this.#answers.set("advance", () => rest);
+      end = "next";
+    } else if (options) {
+      for (const row of options) this.#answers.set(row.id, row.next);
+      if (current.cancel) this.#answers.set("cancel", current.cancel);
+      end = scene.type === "service" ? "script" : "choice";
+    } else if (current.advance) {
+      this.#answers.set("advance", current.advance);
+      end =
+        typeof current.advance === "function" || (scene.type === "dialogue" && scene.cursor.prompt === "page")
+          ? "next"
+          : "close";
+    }
+    const revision = `${this.#owner}-${++this.#page}`;
     this.#offer = {
-      page,
+      page: { revision, ...content, end },
       ahead: [],
       muted: false,
       layer: "world",
       frame,
       position: 0,
-      limit: Math.min(320, page.text.length),
-      waiting: true,
-      ...(options.length && { prompt: { options, cancel: true, cursor: 0, wrap: true } }),
+      limit,
+      waiting: false,
+      ...(options &&
+        pages.length === 1 && {
+          prompt: {
+            options: options.map(({ id, label }) => ({ id, label })),
+            cancel: !!current.cancel,
+            cursor: 0,
+            wrap: true,
+            ...(scene.type === "service" && { service: true as const }),
+          },
+        }),
     };
     return this.#offer;
   }

@@ -1,9 +1,11 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { validDialogue } from "@dqix/wire/facts";
 import { validField } from "@dqix/wire/field";
 import type { MenuRequest, MenuState } from "@dqix/wire/menu";
 import type { ActionReply } from "@dqix/wire/messages";
+import { Hero } from "@dqix/world/hero";
 import { required } from "@dqix/world/records";
 import { importCard } from "@dqix/world/save";
 import { MenuStream } from "../../../client/src/game/menu-stream.ts";
@@ -15,7 +17,9 @@ import { FieldProjection, vitals } from "../../src/next/field.ts";
 import { loadWorld } from "../../src/next/load.ts";
 import { Sessions } from "../../src/next/session.ts";
 import { Rooms } from "../../src/next/store.ts";
+import { Talk } from "../../src/next/talk.ts";
 import { readVitals } from "../../src/vitals.ts";
+import { harness } from "./harness.ts";
 
 const { DQIX_ROM = "", DQIX_STORY_TRIAL = "", DQIX_PARTY_SAVES = "", DQIX_BASE_SAVE = "" } = process.env;
 const compare = test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL || !DQIX_PARTY_SAVES || !DQIX_BASE_SAVE);
@@ -157,6 +161,67 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL || !DQIX_QUESTS || !DQIX_STORY_SAVES)
       const facts = projection.project(hero, trip, 0, true);
       expect(validField(facts)).toBe(true);
       expect("facing" in required(facts.contacts).pose).toBe(false);
+    }
+  },
+  30000,
+);
+
+compare(
+  "counter pages only submit a chosen, confirmed room action",
+  () => {
+    const world = loadWorld(DQIX_ROM, DQIX_STORY_TRIAL);
+    using t = harness(world.room, readFileSync(join(DQIX_PARTY_SAVES, "1.sav")));
+    const p = t.player("a");
+    t.sessions.disconnect(p.peer);
+    const seat = p.seat(),
+      h = Hero.read(seat.slot),
+      trip = required(seat.trip ?? undefined);
+    h.gold = 12345;
+    const layout = new FieldProjection(world.places).layout(seat.map);
+    for (const language of [1, 2, 3, 4, 5]) {
+      const talk = new Talk(world, language);
+      let frame = 0;
+      function page() {
+        const d = required(talk.show(h, seat, layout, 1, ++frame));
+        expect(validDialogue(d)).toBe(true);
+        expect(d.page.text.split("\n").length <= 3).toBe(true);
+        return d;
+      }
+      function choose(id: string) {
+        let current = page();
+        for (let i = 0; i < 24 && !current.prompt && current.page.end === "next"; i++) {
+          expect(talk.answer(current.page.revision, "advance") === "page").toBe(true);
+          current = page();
+        }
+        expect(!!current.prompt).toBe(true);
+        expect(talk.answer(current.page.revision, "unknown")).toBeUndefined();
+        return talk.answer(current.page.revision, id);
+      }
+      trip.scene = { type: "service", name: "church", args: [0] };
+      expect(choose("save")).toBe("page");
+      expect(choose("yes")).toEqual({ kind: "save" });
+      talk.settled({ kind: "save" }, false);
+      expect(choose("save")).toBe("page");
+      expect(choose("yes")).toEqual({ kind: "save" });
+      talk.settled({ kind: "save" }, true);
+      for (let i = 0; i < 12 && page().page.end === "next"; i++)
+        expect(talk.answer(page().page.revision, "advance")).toBe("page");
+      expect(talk.answer(page().page.revision, "advance")).toEqual({ kind: "close" });
+      trip.scene = { type: "field" };
+      talk.show(h, seat, layout, 1, ++frame);
+      trip.scene = { type: "service", name: "bank", args: [] };
+      expect(choose("deposit")).toBe("page");
+      expect(choose("increase")).toBe("page");
+      expect(choose("confirm")).toEqual({ kind: "deposit", amount: 2000 });
+      expect(h.gold).toBe(12345);
+      trip.scene = { type: "service", name: "inn", args: [3] };
+      expect(choose("day")).toEqual({ kind: "stay", until: "day" });
+      trip.scene = { type: "service", name: "abbey", args: [] };
+      expect(choose("change")).toBe("page");
+      if (h.order.length > 1) expect(choose("member-0")).toBe("page");
+      const job = h.party(h.order.indexOf(0)).vocation === 1 ? 2 : 1;
+      expect(choose(`job-${job}`)).toBe("page");
+      expect(choose("yes")).toEqual({ kind: "change", member: 0, job });
     }
   },
   30000,

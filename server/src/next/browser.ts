@@ -1,6 +1,6 @@
 import { buttonYaw, stickYaw } from "@dqix/rom/walk";
 import type { ActionReply, ClientMessage } from "@dqix/wire/messages";
-import type { RoomMessage, RoomRequest } from "@dqix/wire/room";
+import type { FieldAction, RoomMessage, RoomRequest } from "@dqix/wire/room";
 import { Encoder, type Shown } from "@dqix/wire/stream";
 import { running } from "@dqix/world/fields";
 import { Hero } from "@dqix/world/hero";
@@ -35,6 +35,7 @@ export class Browser implements Peer {
   #saveId: string | undefined;
   #offers: Offers;
   #talk: Talk;
+  #service: { id: string; action: FieldAction } | undefined;
   #menus = false;
   #pending: string | undefined;
   constructor(
@@ -69,6 +70,11 @@ export class Browser implements Peer {
         this.write(text);
         break;
       case "receipt":
+        if (event.id === this.#service?.id && this.#room && this.#seat) {
+          this.#talk.settled(this.#service.action, !event.reason);
+          this.#service = undefined;
+          this.present(this.#room, this.#seat);
+        }
         if (event.id === this.#pending && this.#seat) {
           this.#pending = undefined;
           this.offer(this.#seat, {
@@ -237,6 +243,13 @@ export class Browser implements Peer {
         if (old) return this.reply(m.id, old.reason);
         const action = this.#talk.answer(m.revision, m.type === "choose" ? m.option : "advance");
         if (!action) return this.reply(m.id, "stale");
+        if (action === "page" && this.#seat) {
+          this.present(this.#room, this.#seat);
+          return this.reply(m.id);
+        }
+        if (action === "page") return this.reply(m.id, "stale");
+        if (this.#seat?.trip?.scene.type === "service" && action.kind !== "close")
+          this.#service = { id: m.id, action };
         return this.request({ type: "field", id: m.id, revision: this.#room.revision, action });
       }
       case "submitTurn":
