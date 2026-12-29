@@ -94,6 +94,15 @@ else {
         [visitor, 17],
       ]);
       expect(fight.party.local).toEqual([0, companion]);
+      const hostVote = choose(fight, 0, { kind: "flee", member: 0 });
+      expect(wait(hostVote)).toEqual({ kind: "choose", members: [visitor] });
+      expect(suspend(hostVote, [1]).suspended).toEqual([visitor]);
+      const guestVote = choose(fight, 1, { kind: "flee", member: visitor });
+      const missingHost = suspend(guestVote, [0]);
+      expect(missingHost.owner).toBe(1);
+      expect(missingHost.suspended).toEqual([0, companion]);
+      const unanimous = choose(hostVote, 1, { kind: "flee", member: visitor });
+      expect(resolve(lib, JSON.parse(JSON.stringify(unanimous)), p.attach).fleeResult).not.toBe("split");
       expect(() => choose(fight, 1, { kind: "defend", member: companion })).toThrow("Unexpected command");
       let round = choose(fight, 0, { kind: "defend", member: companion });
       round = choose(round, 0, { kind: "defend", member: 0 });

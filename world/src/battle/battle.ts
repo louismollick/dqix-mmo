@@ -90,7 +90,12 @@ export function choose(b: Battle, owner: number, c: Choice): Battle {
     throw Error("Unexpected command");
   if (c.kind === "flee") {
     if (b.party.wallets.length === 1) throw Error("Not a Visit");
-  } else if (c.kind !== "defend") {
+    // A console casts one vote for its Hero and all its companions.
+    const group = b.party.members.filter((actor) => actor.seat === owner);
+    const other = b.choices.filter((choice) => !group.some((actor) => actor.id === choice.member));
+    return { ...b, choices: [...other, ...group.map(({ id }) => ({ ...c, member: id }))] };
+  }
+  if (c.kind !== "defend") {
     const enemy = c.target >= 192 && b.round.actors[b.party.members.length + c.target - 192]?.enemy;
     if (!Number.isInteger(c.target) || (!enemy && !b.party.members.some((m) => m.id === c.target)))
       throw Error("Invalid target");
@@ -123,18 +128,18 @@ export function choose(b: Battle, owner: number, c: Choice): Battle {
 // players remain targets and participate in end-of-round effects.
 export function suspend(b: Battle, absent: readonly number[]): Battle {
   const prompt = wait(b);
-  const present = b.party.members.find((m) => !absent.includes(m.id));
+  const present = b.party.members.find((m) => !absent.includes(m.seat));
   if (
     b.party.wallets.length < 2 ||
     (b.encounter.script !== null && b.encounter.boss?.kind !== "legacy") ||
     prompt.kind !== "choose" ||
     !present ||
-    absent.some((seat) => !b.party.members.some((m) => m.id === seat)) ||
+    absent.some((seat) => !b.party.members.some((m) => m.seat === seat)) ||
     !prompt.members.length ||
-    !prompt.members.every((seat) => absent.includes(seat))
+    !prompt.members.every((id) => b.party.members.some((m) => m.id === id && absent.includes(m.seat)))
   )
     throw Error("Cannot suspend");
-  return { ...b, owner: absent.includes(b.owner) ? present.id : b.owner, suspended: prompt.members };
+  return { ...b, owner: absent.includes(b.owner) ? present.seat : b.owner, suspended: prompt.members };
 }
 
 export function joint(b: Battle, owner: number, id: number, target: number): Battle {
