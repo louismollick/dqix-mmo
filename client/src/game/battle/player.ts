@@ -25,6 +25,7 @@ export type BattlePlayback = {
   fade?: { tick: number; prior: number; start: number; from: number; to: number; duration: number };
   lineup?: Fact<"lineup">;
   staging?: Fact<"lineup">;
+  orders?: Fact<"orders"> & { previous: Fact<"orders">["choices"] };
   action?: Fact<"act">;
   motion?: Fact<"motion">;
   line?: Fact<"message">;
@@ -200,7 +201,11 @@ export class BattlePlayer {
         s.lineup = fact;
         break;
       }
+      case "orders":
+        s.orders = { ...fact, previous: s.orders?.choices ?? [] };
+        break;
       case "act":
+        delete s.orders;
         if (s.lineup) s.staging = s.lineup;
         else {
           delete s.staging;

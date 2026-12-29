@@ -176,19 +176,27 @@ export function visibleModel(model: Uint8Array, camera: number[], placement?: Ui
   return !outside;
 }
 
+// The DS projects onto the inclusive 0..255 and 0..191 viewport.
+export function screenPoint(camera: number[], x: number, y: number, z: number) {
+  const component = (i: number) =>
+    Math.floor((x * get(camera, 16 + i) + y * get(camera, 19 + i) + z * get(camera, 22 + i)) / 4096) +
+    get(camera, 25 + i);
+  const depth = -component(2);
+  const reciprocal = depth ? Math.trunc(2 ** 44 / depth) : 0;
+  const axis = (i: number, span: number) => {
+    const value = Math.floor((component(i) * get(camera, i * 5)) / 4096);
+    const normalized = Math.trunc((Math.round((reciprocal * value) / 2 ** 32) + 4096) / 2);
+    return Math.round((normalized * span) / 4096);
+  };
+  return { x: axis(0, 255), y: 191 - axis(1, 191) };
+}
+
 // Project a point 2048 units down the camera's horizontal ray. The gradient
 // centre is quantized to a screen row before the map's offset is added.
 export function sky(light: Lighting, camera: number[], scale = 4096): DisplayGhost {
   const ray = Int32Array.of(-Number(camera[18]), 0, -Number(camera[24]));
   normalize(ray, 0);
-  const component = (i: number) =>
-    Math.floor((Number(ray[0]) * Number(camera[16 + i]) + Number(ray[2]) * Number(camera[22 + i])) / 2) +
-    Number(camera[25 + i]);
-  const y = Math.floor((component(1) * Number(camera[5])) / 4096);
-  const depth = -component(2);
-  const reciprocal = depth ? Math.trunc(2 ** 44 / depth) : 0;
-  const normalized = Math.trunc((Math.round((reciprocal * y) / 2 ** 32) + 4096) / 2);
-  const row = 191 - Math.round((normalized * 191) / 4096);
+  const { y: row } = screenPoint(camera, get(ray, 0) * 2048, 0, get(ray, 2) * 2048);
   const center =
     (row > 0 && row < 192 ? Math.round((row * 4096) / 191) : Number(camera[21]) <= 0 ? 4096 : 0) +
     light.offset;

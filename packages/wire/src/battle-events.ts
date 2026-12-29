@@ -70,6 +70,8 @@ export type BattleEvent =
       /** Authored preset for this encounter and turn, before orbit and easing. */
       preset?: [number, number, number, number, number, number];
     }
+  /** Confirmed enemy choices while the rest of the party is deciding. */
+  | { kind: "orders"; choices: { member: number; target: number }[] }
   | { kind: "act"; action: number; item: number; actors: number[]; targets: number[]; chain?: number }
   | { kind: "roundEnd" }
   | { kind: "motion"; entry: number }

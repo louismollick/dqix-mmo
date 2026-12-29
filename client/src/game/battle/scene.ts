@@ -16,7 +16,7 @@ import {
 } from "./lineup.ts";
 import { enemyIdle, Opening, partyEntrance, shadowPoint } from "./opening.ts";
 import { animationTime, type BattlePlayback, brightness, type Fighter } from "./player.ts";
-import { dim, type Lighting, sky, visibleModel } from "./stage.ts";
+import { dim, type Lighting, screenPoint, sky, visibleModel } from "./stage.ts";
 
 type Point = { x: number; z: number };
 type Pose = Point & {
@@ -30,6 +30,7 @@ type Pose = Point & {
 export type Piece = {
   drawing: DisplayGhost;
   actor?: Fighter;
+  head?: { x: number; y: number };
 };
 
 const fixed = (n: number) => Math.round(n * 4096);
@@ -454,13 +455,17 @@ export class BattleScene {
           clips.push({ ...start, handle: 3, time: 0, weight: entrance.standWeight });
         }
       }
-      pieces.push({ actor, drawing });
+      const monster = enemy ? this.#sizes.get(actor.monster) : undefined;
+      const head =
+        monster && lineup
+          ? screenPoint(cameraWords, fixed(point.x), 0xcc + monster.height, fixed(point.z))
+          : undefined;
+      pieces.push({ actor, drawing, ...(head && { head }) });
       const status = actor.last?.status ?? 0;
       const confused = lineup && enemy && !dead && (status & 0x39) === 0x20;
       if (!state.ground?.alpha && !confused) continue;
       const slot = "parts" in kit.body ? kit.body.slots.get("waist") : kit.shadowSlot;
       const base = slot === undefined ? point : shadowPoint(drawing, slot);
-      const monster = enemy ? this.#sizes.get(actor.monster) : undefined;
       if (state.ground?.alpha) {
         const { color, alpha } = state.ground;
         const size = enemy ? monster?.shadow : Math.trunc(0.9 * 4096);

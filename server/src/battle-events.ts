@@ -124,6 +124,7 @@ export class BattleEvents {
   #backRows: number | undefined;
   #line = false;
   #playing = false;
+  #orders = new Map<number, number>();
   #occupants = new Map<number, number>();
   #next = 200;
 
@@ -166,6 +167,7 @@ export class BattleEvents {
           this.#backRows = 0;
           this.#line = false;
           this.#playing = false;
+          this.#orders.clear();
           this.#sequence = 0;
           this.#next = 200;
           this.#occupants.clear();
@@ -384,6 +386,40 @@ export class BattleEvents {
       }
       const lineup = command && memory[scene + 0xc18 + 0x220] === 2;
       if (lineup) this.#backRows = undefined;
+      // Other consoles can confirm choices while this one waits. Read only
+      // confirmed panels and translate target list slots to stable identities.
+      if ((lineup || this.#orders.size) && this.#tempo && (tick - this.#tempo.tick) % 2 === 0) {
+        const orders = new Map<number, number>();
+        if (lineup && step === 4 && !memory[scene + 0x7712]) {
+          const ui = scene + 0x3760;
+          for (let i = 0; i < 4; i++) {
+            const panel = ui + 0x958 + i * 0x448;
+            const member = view.getInt32(panel + 0x4c, true);
+            const top = view.getUint8(panel + 0x18);
+            const enemy = view.getUint8(panel + 0x1d);
+            if (
+              member < 0 ||
+              member >= 4 ||
+              enemy >= 8 ||
+              top >= 8 ||
+              memory[panel + 0x10 + top] !== 100 ||
+              memory[panel + 0x1c] === 6 ||
+              view.getUint8(panel + 0x2e) < 4 ||
+              view.getUint32(panel + 0x28, true) & 0x80019
+            )
+              continue;
+            const slot = view.getUint32(ui + 0x1d3c + enemy * 4, true);
+            if (slot >= 192 && this.#occupants.has(slot)) orders.set(member, id(slot));
+          }
+        }
+        if (orders.size !== this.#orders.size || [...orders].some(([m, t]) => this.#orders.get(m) !== t)) {
+          publish({
+            kind: "orders",
+            choices: Array.from(orders, ([member, target]) => ({ member, target })),
+          });
+          this.#orders = orders;
+        }
+      }
       if (this.#backRows !== undefined) {
         let back = 0;
         for (let slot = 0; slot < 4; slot++) {

@@ -302,3 +302,18 @@ test("a chain only advances on the first damage result and finishes sliding afte
   live.accept({ kind: "clear", seq: 6, tick: 77 });
   expect(live.state?.chain).toBeUndefined();
 });
+
+test("partner orders replace the previous confirmed targets and clear on action", () => {
+  const player = new BattlePlayer();
+  player.accept({ ...start, seq: 0, tick: 0 });
+  const first = [{ member: 0, target: 192 }];
+  player.accept({ kind: "orders", choices: first, tick: 2, seq: 1 });
+  const resumed = new BattlePlayer(JSON.parse(JSON.stringify(player.state)));
+  for (const p of [player, resumed]) {
+    p.accept({ kind: "orders", choices: [...first, { member: 1, target: 192 }], tick: 4, seq: 2 });
+    expect(p.state?.orders?.previous).toEqual(first);
+    p.accept({ ...action, tick: 6, seq: 3 });
+    expect(p.state?.orders).toBeUndefined();
+  }
+  expect(resumed.state).toEqual(player.state);
+});

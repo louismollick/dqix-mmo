@@ -1,5 +1,6 @@
 import { GLYPH_SIZE, glyphTextures } from "@dqix/rom/glyph";
-import type { Rom } from "@dqix/rom/rom";
+import { type Rom, view } from "@dqix/rom/rom";
+import { unfold } from "@dqix/rom/unfold";
 import { GLYPH } from "@dqix/wire/commands";
 import { PALETTES } from "@dqix/wire/ghost";
 import type { Textures } from "@dqix/wire/textures";
@@ -86,6 +87,7 @@ export class BattleView {
   readonly #world;
   readonly #message;
   readonly #overlays;
+  #arrow: Uint8Array | undefined;
   #chain?: ReturnType<typeof chainSprites>;
   readonly #face;
   readonly #scene;
@@ -155,10 +157,30 @@ export class BattleView {
     tables.words[0x28 >> 2] = fog.color;
     tables.halves[0x2c >> 1] = fog.offset;
     tables.words.set(fog.density, 0x30 >> 2);
-    if (state.chain) {
+    const orders = state.orders;
+    const choices = orders && (tick <= orders.tick ? orders.previous : orders.choices);
+    if (state.chain || choices?.length) {
       const sprites = new Sprites();
-      this.#chain ??= chainSprites(this.rom);
-      this.#chain(sprites, state.chain, state.language, tick);
+      if (state.chain) {
+        this.#chain ??= chainSprites(this.rom);
+        this.#chain(sprites, state.chain, state.language, tick);
+      }
+      if (choices?.length) {
+        this.#arrow ??= unfold(this.rom.file("data/bin/btarc.nsarc"))[29]?.()[0];
+        if (!this.#arrow) throw Error("Missing target arrow");
+        const colours = view(this.rom.file("data/bin/percol.bin"));
+        const offsets = new Map<number, number>();
+        for (const { target } of choices) offsets.set(target, (offsets.get(target) ?? 0) - 5);
+        for (const { member, target } of choices) {
+          const head = pieces.find((p) => p.actor?.id === target)?.head;
+          const rig = state.actors.find((a) => a.id === member)?.rig;
+          if (!head || !rig || !("look" in rig)) continue;
+          const tint = colours.getUint16(36 + 76 * rig.look.colour + 15 * 4, true);
+          const offset = offsets.get(target) ?? 0;
+          sprites.draw("confirmed", this.#arrow, head.x + offset, head.y - 24, 0, 62, 31, tint);
+          offsets.set(target, offset + 10);
+        }
+      }
       const { textures, entries } = sprites.finish();
       if (entries.length) {
         this.#overlays.show(screenDrawing(textures, ...entries));
