@@ -2,7 +2,7 @@ import { day, period, type readDay } from "./clock.ts";
 import type { Hero, Member } from "./hero.ts";
 import { addStack } from "./items.ts";
 import { exportCard } from "./save.ts";
-import { type HeroRules, levelEntry } from "./stats.ts";
+import { type HeroRules, levelEntry, refreshStats } from "./stats.ts";
 import { abbeyAction } from "./vocations.ts";
 
 type Refusal = { kind: "refused"; reason: "choice" | "member" | "gold" | "limit" | "noEffect" | "balance" };
@@ -207,15 +207,58 @@ export function church(h: Hero, rules: HeroRules, a: Prayer): ChurchEvent[] {
     }
     return events;
   }
+  const result = pay(h, a);
+  if (result.kind === "refused") return [result];
+  return [result, ...applyTreatment(h, rules, a)];
+}
+
+function pay(h: Hero, a: Treatment): Paid | Refusal {
   const { member, kind } = a,
     i = h.order.indexOf(member);
-  if (i < 0 || h.party(i).npcKind) return [{ kind: "refused", reason: "member" }];
-  const m = h.party(i),
-    cost = churchFee(m, kind);
-  if (cost === null) return [{ kind: "refused", reason: "noEffect" }];
-  if (cost > h.gold) return [{ kind: "refused", reason: "gold" }];
+  if (i < 0 || h.party(i).npcKind) return { kind: "refused", reason: "member" };
+  const cost = churchFee(h.party(i), kind);
+  if (cost === null) return { kind: "refused", reason: "noEffect" };
+  if (cost > h.gold) return { kind: "refused", reason: "gold" };
   h.gold -= cost;
-  events.push({ kind: "paid", gold: h.gold });
+  return { kind: "paid", gold: h.gold };
+}
+
+const prayers = { resurrect: 1030, purify: 1040, uncurse: 1050 };
+export function churchOffer(h: Hero, kind: Treatment["kind"], member: number | null) {
+  const first = prayers[kind];
+  if (member === null) return { messages: [first, 1060, 1070], request: null };
+  const i = h.order.indexOf(member);
+  if (i < 0 || h.party(i).npcKind) throw Error("Invalid church member");
+  const fee = churchFee(h.party(i), kind);
+  if (fee === null) return { messages: [first, first + 2, 1070], request: null };
+  return { messages: [first, 1061, 1070], request: { kind, member, fee } };
+}
+
+type Blessing = { treatment: Treatment; jingle: number };
+// The fee is taken on acceptance. The status survives until the
+// blessing finishes, including a reconnect between these two steps.
+export function confirmPrayer(
+  h: Hero,
+  request: Treatment & { fee: number },
+  yes: boolean,
+): { messages: number[]; wait: Blessing | null } {
+  if (!yes) return { messages: [1062, 1070], wait: null };
+  const { kind, member, fee } = request;
+  const i = h.order.indexOf(member);
+  if (i < 0 || churchFee(h.party(i), kind) !== fee) throw Error("Stale church fee");
+  const event = pay(h, request);
+  if (event.kind === "refused") {
+    if (event.reason !== "gold") throw Error("Stale prayer");
+    return { messages: [1063, 1070], wait: null };
+  }
+  return { messages: [prayers[kind] + 1], wait: { treatment: { kind, member }, jingle: 59 } };
+}
+export function finishPrayer(h: Hero, rules: HeroRules, wait: Blessing) {
+  return { messages: [1070], events: applyTreatment(h, rules, wait.treatment) };
+}
+function applyTreatment(h: Hero, rules: HeroRules, { member, kind }: Treatment) {
+  const events: ChurchEvent[] = [],
+    m = h.party(h.order.indexOf(member));
   if (kind === "resurrect") {
     if (!m.stat("hp")) m.setStat("hp", m.stat("maxHp"));
     m.status.bytes[0] = (m.status.bytes[0] ?? 0) & 4;
@@ -233,6 +276,7 @@ export function church(h: Hero, rules: HeroRules, a: Prayer): ChurchEvent[] {
         if (slot !== 7 && slot !== 8) h.flags.set(0x113f);
         events.push({ kind: "removed", member, item: id, returned });
       }
+      if (events.length) refreshStats(m, rules);
     }
     events.push({ kind: "cured", member, status: kind === "purify" ? "poison" : "curse" });
   }
