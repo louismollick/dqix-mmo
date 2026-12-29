@@ -1,0 +1,152 @@
+import { expect, test } from "bun:test";
+import { readFileSync as read } from "node:fs";
+import { join } from "node:path";
+import type { FieldAction } from "@dqix/wire/room";
+import type { Round } from "@dqix/world/battle/record";
+import { award, count, following, readMap, record } from "@dqix/world/grotto/maps";
+import { finishBoss } from "@dqix/world/grotto/visit";
+import { Hero, slotSize } from "@dqix/world/hero";
+import { required } from "@dqix/world/records";
+import { importCard } from "@dqix/world/save";
+import { harness } from "./harness.ts";
+import { loadRules } from "./strides.ts";
+
+const { DQIX_ROM: path, DQIX_GROTTO: root } = process.env;
+if (!path || !process.env.DQIX_STORY_TRIAL || !root) test.skip("Visit grotto", () => {});
+else {
+  const { loaded, lib } = loadRules(path);
+  const combat = required(loaded.field.combat ?? undefined),
+    caves = combat.caves;
+  const dir = join(root, "../joined-boss-2");
+  const input: {
+    seats: string[];
+    round: Pick<
+      Round,
+      | "publicSeed"
+      | "turns"
+      | "experience"
+      | "gold"
+      | "experienceMultiplier"
+      | "goldMultiplier"
+      | "records"
+      | "defeated"
+    >;
+    actors: { hp: number; mp: number; status: number; alive: number }[];
+    offer: boolean;
+  } = JSON.parse(read(join(dir, "visit.json"), "utf8"));
+  const cards = input.seats.map((s) => Buffer.from(s, "base64"));
+  const original = required(cards[0]);
+  function setup(regular: boolean) {
+    const t = harness(loaded, original),
+      card = new Uint8Array(original);
+    const h = importCard(card).hero;
+    h.grottoResume.fill(0);
+    if (regular) {
+      h.treasureMaps.fill(0);
+      award(caves.lib, h, 1234567n, { kind: "regular", quality: 221, seed: 44 });
+    }
+    const e = caves.lib.entrance(readMap(h, 0).location);
+    h.map = e.map;
+    h.setPosition({ ...e.point, facing: 0 });
+    card.set(h.seal(), slotSize);
+    const host = t.player("a", e.map, card),
+      guest = t.player("b", e.map, required(cards[1]));
+    t.sessions.join(host.id, guest.id);
+    const revision = host.open().revision;
+    let id = 0;
+    function act(p: typeof host, action: FieldAction, refused = false) {
+      const key = String(++id);
+      p.send({ type: "field", revision, id: key, action });
+      expect(required(t.rooms.receipt(p.id, key)).reason).toBe(refused ? "choice" : undefined);
+    }
+    act(guest, { kind: "followMap", index: 0 }, true);
+    if (following(h) < 0) act(host, { kind: "followMap", index: 0 });
+    host.edit((trip) => Object.assign(trip.leader, e.point));
+    if (readMap(h, 0).state === "undiscovered") act(host, { kind: "enterMap" });
+    act(host, { kind: "enterMap" });
+    const level = () => caves.level(Hero.read(host.seat().slot), required(host.trip().grotto));
+    return { ...t, host, guest, act, level, revision };
+  }
+  test("the host owns the floor, a visitor can reach the stairs, and the same box cannot pay twice", () => {
+    using t = setup(true);
+    const { host, guest, act } = t;
+    const before = Hero.read(guest.seat().slot);
+    expect(guest.trip().grotto).toBeUndefined();
+    act(guest, { kind: "enterMap" }, true);
+    let opened = false;
+    for (let floor = 1; floor <= 16; floor++) {
+      const a = t.level();
+      if (a.kind === "boss") break;
+      expect(a.floor.number).toBe(floor);
+      const index = a.floor.chests.findIndex((c) => c.loot.type !== 3);
+      if (!opened && index >= 0) {
+        const { point } = required(a.floor.chests[index]);
+        host.edit((trip) => Object.assign(trip.leader, point, { z: point.z - 4096, yaw: 0 }));
+        act(guest, { kind: "chest", index }, true);
+        act(host, { kind: "chest", index });
+        const saved = host.seat().slot;
+        act(host, { kind: "chest", index }, true);
+        expect(Buffer.compare(saved, host.seat().slot)).toBe(0);
+        opened = true;
+      }
+      guest.edit((trip) => Object.assign(trip.leader, a.floor.down.point));
+      t.advance();
+      expect(host.trip().grotto?.number).toBe(floor + 1);
+      expect(host.seat().map).toBe(guest.seat().map);
+    }
+    expect(opened).toBeTrue();
+    expect(t.level().kind).toBe("boss");
+    act(host, { kind: "up" });
+    expect(t.level().kind).toBe("floor");
+    expect(Buffer.compare(before.grottoResume, Hero.read(guest.seat().slot).grottoResume)).toBe(0);
+  });
+  test("the boss offer is the host's, settlement and the two separate rewards survive retry", () => {
+    using t = setup(false);
+    const { host, guest, revision, act } = t;
+    const a = t.level();
+    if (a.kind !== "boss") throw Error("Expected boss");
+    act(host, { kind: "examine" }, true);
+    host.edit((trip) => Object.assign(trip.leader, a.point, { z: a.point.z + 12288 }));
+    act(host, { kind: "examine" });
+    const state = host.open(),
+      fight = required(state.fight),
+      b = fight.battle;
+    const heroes = state.seats.map((s) => Hero.read(s.slot));
+    Object.assign(b.round, input.round);
+    b.alive = input.actors.map(({ alive, ...stats }, i) => {
+      Object.assign(required(b.round.actors[i]), stats);
+      return alive;
+    });
+    b.result = { turns: b.round.turns, outcome: "victory", script: 1, lead: a.monster };
+    fight.phase = "recap";
+    t.db.query("UPDATE rooms SET fight=? WHERE revision=?").run(JSON.stringify(fight), revision);
+    const expected = finishBoss(
+      caves.lib,
+      lib,
+      heroes,
+      required(host.trip().grotto),
+      b,
+      combat.quests,
+      input.offer,
+      3351400n,
+    );
+    const recap = { type: "recap", revision, prompt: fight.prompt, id: "done" };
+    guest.send({ ...recap, id: "wrong", offer: true });
+    expect(t.rooms.receipt("b", "wrong")?.reason).toBe("choice");
+    host.send({ ...recap, offer: input.offer });
+    expect(guest.open().fight?.answers[0]?.seat).toBe(0);
+    guest.send(recap);
+    guest.send(recap);
+    const final = host.open();
+    expect(final.fight).toBeUndefined();
+    for (const [i, s] of final.seats.entries()) {
+      const h = Hero.read(s.slot),
+        old = required(heroes[i]);
+      expect(Buffer.compare(s.slot, required(expected.result.participants[i]).hero.seal())).toBe(0);
+      expect(count(h)).toBe(count(old) + 1);
+      if (i) expect(Buffer.compare(record(h, 0), record(old, 0))).toBe(0);
+      else expect(readMap(h, 0).state).toBe("cleared");
+    }
+    act(host, { kind: "examine" }, true);
+  });
+}

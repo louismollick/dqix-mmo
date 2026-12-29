@@ -105,6 +105,19 @@ export class Rooms {
     return this.db.transaction(commit).immediate();
   }
 
+  grotto(room: SavedRoom) {
+    const seat = room.seats[0],
+      v = seat?.trip?.grotto,
+      caves = this.rules.field.combat?.caves;
+    if (!v || !seat || !caves) return;
+    const a = caves.level(Hero.read(seat.slot), v);
+    return {
+      floor: v.number,
+      boxes: a.kind === "floor" ? a.floor.chests.length : 0,
+      ...(a.kind === "boss" && !a.defeated && { boss: a.monster }),
+    };
+  }
+
   waiting() {
     return this.db
       .query<{ revision: string; due: number }, []>("SELECT revision,due FROM rooms WHERE due IS NOT NULL")
@@ -353,13 +366,15 @@ export class Rooms {
         if (request.revision !== revision) reply.reason = "stale";
         else
           actions.push(
-            request.type === "menu"
-              ? { kind: "buy", hero, shop: this.rules.shop, order: request.action }
-              : request.type === "dismissGuest"
-                ? { kind: "dismissGuest", hero, number: request.number, equipment: this.rules.equipment }
-                : request.type === "walk"
-                  ? { kind: "walk", hero, direction: request.direction, steps: request.steps }
-                  : { kind: "fight", hero, request },
+            request.type === "field"
+              ? { kind: "field", hero, action: request.action }
+              : request.type === "menu"
+                ? { kind: "buy", hero, shop: this.rules.shop, order: request.action }
+                : request.type === "dismissGuest"
+                  ? { kind: "dismissGuest", hero, number: request.number, equipment: this.rules.equipment }
+                  : request.type === "walk"
+                    ? { kind: "walk", hero, direction: request.direction, steps: request.steps }
+                    : { kind: "fight", hero, request },
           );
       }
       if (decisions.length && !fresh.size) return { room: before, events: [], replies };
@@ -392,7 +407,7 @@ export class Rooms {
         if (
           room.seats[0]?.trip &&
           !room.fight &&
-          events.every((e) => e.kind === "moved" || e.kind === "walking") &&
+          events.every((e) => (e.kind === "moved" && !e.changed) || e.kind === "walking") &&
           trail.length < 48 &&
           (walks.length || room.seats[0].frames)
         ) {
@@ -410,16 +425,17 @@ export class Rooms {
             room.fight ? JSON.stringify(room.fight) : null,
             revision,
           );
-        if (trail.length) this.#checkpoint(room);
+        const checkpoint = trail.length || actions.some((a) => a.kind === "field");
+        if (checkpoint) this.#checkpoint(room);
         for (const [i, s] of room.seats.entries()) {
           const old = before.seats[i];
           if (s.slot !== old?.slot) {
-            if (!trail.length)
+            if (!checkpoint)
               this.db
                 .query("UPDATE room_seats SET slot=?,place=? WHERE hero=?")
                 .run(s.slot, place(s), s.hero);
             if (!s.trip || decisions.length) this.#save(s, tick);
-          } else if (!trail.length && (s.walk !== old.walk || s.x !== old.x)) {
+          } else if (!checkpoint && (s.walk !== old.walk || s.x !== old.x)) {
             this.db.query("UPDATE room_seats SET place=? WHERE hero=?").run(place(s), s.hero);
           }
         }

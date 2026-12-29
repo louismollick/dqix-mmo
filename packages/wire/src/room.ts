@@ -4,7 +4,7 @@ import type { SocialAction, SocialEvent } from "./social.ts";
 
 export type FightRequest = { prompt: number } & (
   | Extract<BattleRequest, { type: "flee" | "submitTurn" }>
-  | { type: "recap"; revision: string; id: string }
+  | { type: "recap"; revision: string; id: string; offer?: boolean }
 );
 export type FightView = {
   prompt: number;
@@ -14,10 +14,20 @@ export type FightView = {
   members: number[];
   enemies: number[];
   split: boolean;
+  canOffer?: boolean;
   outcome?: "victory" | "escaped" | "defeat";
   actions: { action: number; actors: number[]; targets: { id: number; amounts: number[] }[] }[];
 };
+export type FieldAction =
+  | { kind: "reply"; choice: "continue" | "yes" | "no" | "accept" | "decline" }
+  | { kind: "close" }
+  | { kind: "deposit" | "withdraw"; amount: number }
+  | { kind: "stay"; until: "day" | "night" }
+  | { kind: "prayer"; treatment: "resurrect" | "purify" | "uncurse"; member: number }
+  | { kind: "followMap" | "replaceMap" | "chest"; index: number }
+  | { kind: "enterMap" | "up" | "examine" };
 export type RoomRequest =
+  | { type: "field"; revision: string; id: string; action: FieldAction }
   | FightRequest
   | (MenuRequest & { action: Extract<MenuRequest["action"], { kind: "buy" }> })
   | { type: "dismissGuest"; id: string; revision: string; number: number }
@@ -37,6 +47,13 @@ export type RoomView = {
   seats: Body[];
   inventory: Inventory;
   guests?: number[];
+  pendingMap?: boolean;
+  prompt?:
+    | { kind: "service"; name: string; args: number[]; busy: boolean; balance?: number }
+    | { kind: "dialogue"; npc: number; key: number; start: number; end: number; prompt: string }
+    | { kind: "event"; id: number }
+    | { kind: "item" };
+  grotto?: { floor: number; boss?: number; boxes: number };
   fight?: FightView;
   field?: FieldView;
 };

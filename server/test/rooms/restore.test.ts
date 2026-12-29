@@ -35,13 +35,15 @@ for (const count of process.env.DQIX_DEEP === "1" ? [1, 2, 3, 4] : [1, 4])
       function commit(tick: number, request?: (hero: string) => RoomRequest) {
         const decisions = request ? players.map((hero) => ({ hero, request: request(hero) })) : [];
         const actions: Choice[] = decisions.map(({ hero, request: r }) =>
-          r.type === "walk"
-            ? { kind: "walk", hero, direction: r.direction, steps: r.steps }
-            : r.type === "dismissGuest"
-              ? { kind: "dismissGuest", hero, number: r.number, equipment: rules.equipment }
-              : r.type === "menu"
-                ? { kind: "buy", hero, shop: rules.shop, order: r.action }
-                : { kind: "fight", hero, request: r },
+          r.type === "field"
+            ? { kind: "field", hero, action: r.action }
+            : r.type === "walk"
+              ? { kind: "walk", hero, direction: r.direction, steps: r.steps }
+              : r.type === "dismissGuest"
+                ? { kind: "dismissGuest", hero, number: r.number, equipment: rules.equipment }
+                : r.type === "menu"
+                  ? { kind: "buy", hero, shop: rules.shop, order: r.action }
+                  : { kind: "fight", hero, request: r },
         );
         const direct = step(live, actions, tick, rules.field);
         live = direct.room;

@@ -16,86 +16,17 @@ import { step } from "@dqix/world/room";
 import { importCard } from "@dqix/world/save";
 import { Accounts, openDatabase } from "../../src/accounts.ts";
 import { start } from "../../src/next/index.ts";
-import { Sessions } from "../../src/next/session.ts";
 import { Rooms } from "../../src/next/store.ts";
 import { loan, signIn } from "./fixture.ts";
+import { harness } from "./harness.ts";
 import { fingerprint, loadRules } from "./strides.ts";
 
 const { DQIX_ROM: path, DQIX_PARTY_SAVES: dir } = process.env;
-if (!path || !dir) test.skip("room field", () => {});
+if (!path || !process.env.DQIX_STORY_TRIAL || !dir) test.skip("room field", () => {});
 else {
   const { data, lib, loaded } = loadRules(path);
   const original = readFileSync(join(dir, "f0.sav"));
-  function setup() {
-    const db = openDatabase(":memory:"),
-      accounts = new Accounts(db);
-    const rooms = new Rooms(db, loaded);
-    const timers = new Map<() => void, number>();
-    let tick = 100;
-    const sessions = new Sessions(rooms, {
-      now: () => tick,
-      at(due, wake) {
-        timers.set(wake, due);
-        return () => timers.delete(wake);
-      },
-    });
-    function player(id: string, map = importCard(original).hero.map) {
-      const save = new Uint8Array(original),
-        h = importCard(save).hero;
-      h.gold += id.charCodeAt(0);
-      h.map = map;
-      save.set(h.seal(), h.quick ? slotSize : 0);
-      const { id: account, code } = accounts.provision();
-      db.query("INSERT INTO heroes(id, account,updated,save) VALUES(?,?,0,?)").run(id, account, save);
-      const events: RoomMessage[] = [];
-      const token = required(accounts.signIn(code) ?? undefined);
-      const peer = {
-        hero: id,
-        token,
-        send(text: string) {
-          expect(db.inTransaction).toBeFalse();
-          events.push(JSON.parse(text));
-        },
-        close() {
-          throw Error("Connection closed");
-        },
-      };
-      sessions.connect(peer);
-      const send = (action: object) => sessions.receive(peer, JSON.stringify(action));
-      send({ type: "online" });
-      const open = () => required(new Rooms(db, loaded).open(id));
-      const seat = () => required(open().seats.find((s) => s.hero === id));
-      const trip = () => required(seat().trip ?? undefined);
-      function edit(change: (t: ReturnType<typeof trip>) => void) {
-        const { hero, slot, ...state } = seat();
-        change(required(state.trip ?? undefined));
-        db.query("UPDATE room_seats SET place=? WHERE hero=?").run(JSON.stringify(state), hero);
-      }
-      return { id, hero: id, code, peer, events, send, open, seat, trip, edit };
-    }
-    function advance() {
-      tick = Math.min(...timers.values());
-      if (!Number.isFinite(tick)) throw Error("No field deadline");
-      for (const [wake, due] of [...timers])
-        if (due <= tick) {
-          timers.delete(wake);
-          wake();
-        }
-    }
-    return {
-      rooms,
-      db,
-      sessions,
-      player,
-      advance,
-      timers,
-      [Symbol.dispose]() {
-        sessions.stop();
-        db.close();
-      },
-    };
-  }
-
+  const setup = () => harness(loaded, original);
   for (const count of [1, 3])
     test(`restoring each tick matches independent field drivers with ${count} player(s)`, () => {
       using t = setup();

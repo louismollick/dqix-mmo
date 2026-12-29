@@ -1,5 +1,5 @@
 import type { FieldView, Inventory, RoomInput, RoomMessage, RoomRequest, Update } from "@dqix/wire/room";
-import { position, ready, running } from "@dqix/world/fields";
+import { active, position, ready, running } from "@dqix/world/fields";
 import { canSkip, fightView, waiting } from "@dqix/world/fights";
 import { Hero, readName } from "@dqix/world/hero";
 import { guestNumber, guests, inInn } from "@dqix/world/inn";
@@ -41,6 +41,28 @@ function fieldView(room: SavedRoom): FieldView | undefined {
       alpha,
     })),
   };
+}
+
+function personalPrompt(s: Seat) {
+  const scene = s.trip?.scene;
+  if (scene?.type === "service")
+    return {
+      kind: scene.type,
+      name: scene.name,
+      args: scene.args,
+      busy: !!s.serviceWait,
+      ...(scene.name === "bank" && { balance: Hero.read(s.slot).bank }),
+    };
+  if (scene?.type === "dialogue") {
+    const {
+      npc,
+      key,
+      cursor: { start, end, prompt },
+    } = scene;
+    return { kind: scene.type, npc, key, start, end, prompt };
+  }
+  if (scene?.type === "event") return { kind: scene.type, id: scene.id };
+  if (scene?.type === "item") return { kind: scene.type };
 }
 
 function inventory(seat: Seat): Inventory {
@@ -90,8 +112,63 @@ function parse(text: string | Buffer): RoomInput | undefined {
     )
       return;
     const keys = Object.keys(value).length;
+    if (
+      type === "field" &&
+      keys === 4 &&
+      "action" in value &&
+      value.action &&
+      typeof value.action === "object"
+    ) {
+      const { kind, index, choice, until, amount, treatment, member }: Record<string, unknown> = {
+        ...value.action,
+      };
+      const n = Object.keys(value.action).length;
+      if (n === 1 && kind === "close") return { type, id, revision, action: { kind } };
+      if (
+        n === 2 &&
+        kind === "reply" &&
+        (choice === "continue" ||
+          choice === "yes" ||
+          choice === "no" ||
+          choice === "accept" ||
+          choice === "decline")
+      )
+        return { type, id, revision, action: { kind, choice } };
+      if (n === 2 && kind === "stay" && (until === "day" || until === "night"))
+        return { type, id, revision, action: { kind, until } };
+      if (
+        n === 2 &&
+        (kind === "deposit" || kind === "withdraw") &&
+        typeof amount === "number" &&
+        Number.isSafeInteger(amount)
+      )
+        return { type, id, revision, action: { kind, amount } };
+      if (
+        n === 3 &&
+        kind === "prayer" &&
+        (treatment === "resurrect" || treatment === "purify" || treatment === "uncurse") &&
+        typeof member === "number" &&
+        Number.isInteger(member) &&
+        member >= 0 &&
+        member < 4
+      )
+        return { type, id, revision, action: { kind, treatment, member } };
+      if (n === 1 && (kind === "up" || kind === "examine" || kind === "enterMap"))
+        return { type, id, revision, action: { kind } };
+      if (
+        n === 2 &&
+        (kind === "followMap" || kind === "replaceMap" || kind === "chest") &&
+        typeof index === "number" &&
+        Number.isInteger(index) &&
+        index >= (kind === "replaceMap" ? -1 : 0) &&
+        index < 99
+      )
+        return { type, id, revision, action: { kind, index } };
+    }
     const { prompt, ...other }: Record<string, unknown> = { ...value };
     if (typeof prompt === "number" && Number.isSafeInteger(prompt) && prompt > 0) {
+      if (type === "recap" && keys === 5 && typeof other.offer === "boolean")
+        return { type, id, revision, prompt, offer: other.offer };
       if (type === "recap" && keys === 4) return { type, id, revision, prompt };
       if (type === "submitTurn" || type === "flee") {
         const turn = parseMessage(JSON.stringify(other));
@@ -171,7 +248,7 @@ export class Sessions {
     const { revision, seats } = room;
     const host = seats[0];
     if (!host?.trip) return this.#schedule(revision, deadline(room));
-    if (host.contactBy || !seats.some(running) || !seats.some((s) => this.#connections.has(s.hero)))
+    if (host.contactBy || !seats.some(active) || !seats.some((s) => this.#connections.has(s.hero)))
       return this.#schedule(revision, Infinity);
     if (!this.#timers.has(revision))
       this.#schedule(revision, this.time.now() + (host.trip.tick % 3 === 2 ? 34 : 33));
@@ -203,7 +280,9 @@ export class Sessions {
     if (room.fight) c.body = null;
     c.visit =
       room.seats.length > 1 ? room.seats.map((s) => ({ id: s.hero, name: profile(s)?.name || "Hero" })) : [];
-    const field = fieldView(room);
+    const prompt = room.fight ? undefined : personalPrompt(seat);
+    const field = fieldView(room),
+      grotto = this.rooms.grotto(room);
     send(c.peer, {
       type: "snapshot",
       revision: room.revision,
@@ -211,6 +290,9 @@ export class Sessions {
       you: seat.hero,
       inventory: inventory(seat),
       ...(field && { field }),
+      ...(grotto && { grotto }),
+      ...(seat.pendingMap && { pendingMap: true }),
+      ...(prompt && { prompt }),
       ...(room.fight && { fight: fightView(room.fight, room.seats.indexOf(seat)) }),
       ...(inInn(seat.map) &&
         !c.visit.length && { guests: [...guests(Hero.read(seat.slot))].map(guestNumber).filter(Boolean) }),
@@ -377,7 +459,10 @@ export class Sessions {
     const { room, events, replies } = change;
     this.#wake(room);
     if (events.some((event) => event.kind === "dismissed")) this.#social.scheduleInn();
-    if (events.length && (room.fight || events.some((e) => e.kind === "answered"))) {
+    if (
+      events.length &&
+      (room.fight || events.some((e) => e.kind === "answered" || (e.kind === "moved" && e.changed)))
+    ) {
       for (const seat of room.seats) {
         this.#snapshot(room, seat);
         const c = this.#connections.get(seat.hero),

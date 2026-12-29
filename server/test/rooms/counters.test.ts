@@ -1,0 +1,98 @@
+import { expect, test } from "bun:test";
+import { readFileSync as read } from "node:fs";
+import { join } from "node:path";
+import { angle } from "@dqix/rom/contact";
+import type { FieldAction } from "@dqix/wire/room";
+import { Hero, slotSize } from "@dqix/world/hero";
+import { required } from "@dqix/world/records";
+import { importCard } from "@dqix/world/save";
+import { inn } from "@dqix/world/services";
+import { harness } from "./harness.ts";
+import { loadRules } from "./strides.ts";
+
+type Player = ReturnType<ReturnType<typeof harness>["player"]>;
+function send(p: Player, id: string, action: FieldAction) {
+  p.send({ type: "field", id, revision: p.open().revision, action });
+}
+function approach(p: Player, index: number) {
+  p.edit((t) => {
+    const { actor, placement } = required(t.people[index]);
+    const [x = 0, z = 0, u = 0, v = 0] = required(placement.trigger[0]);
+    Object.assign(t.leader, { x: (x + u) >> 1, z: (z + v) >> 1 });
+    t.leader.yaw = t.leader.target = angle(actor.point.x - t.leader.x, actor.point.z - t.leader.z);
+  });
+  send(p, "examine", { kind: "examine" });
+}
+const { DQIX_CARTRIDGE: dir, DQIX_ROM: path, DQIX_PARTY_SAVES: saves } = process.env;
+if (!dir || !path || !saves || !process.env.DQIX_STORY_TRIAL) test.skip("service desks", () => {});
+else {
+  const { loaded, data } = loadRules(path);
+  const card = read(join(saves, "1.sav"));
+  function character(id: number) {
+    const copy = new Uint8Array(card);
+    const h = importCard(copy).hero;
+    h.gold = 12345 + id;
+    h.playerId[0] = id;
+    copy.set(h.seal(), h.quick ? slotSize : 0);
+    return copy;
+  }
+  test("an actual bank counter binds the owner's choice, retry and private balance", () => {
+    using t = harness(loaded, character(3));
+    const p = t.player("a"),
+      other = t.player("b");
+    send(p, "remote", { kind: "deposit", amount: 1000 });
+    expect(t.rooms.receipt(p.id, "remote")?.reason).toBe("choice");
+    approach(p, 8);
+    t.advance();
+    expect(p.trip().scene).toMatchObject({ type: "service", name: "bank" });
+    const old = Hero.read(p.seat().slot);
+    for (let i = 0; i < 2; i++) send(p, "save", { kind: "deposit", amount: 1000 });
+    const h = Hero.read(p.seat().slot);
+    expect(h.bank).toBe(old.bank + 1000);
+    expect(h.gold).toBe(old.gold - 1000);
+    expect(other.events.some((e) => e.type === "snapshot" && e.prompt)).toBeFalse();
+    send(p, "done", { kind: "close" });
+    expect(p.trip().scene.type).toBe("field");
+  });
+  test("a booked stay survives disconnect and charges only when the wait ends", () => {
+    using t = harness(loaded, read(join(dir, "field/inn/input.sav")));
+    const p = t.player("a");
+    approach(p, 2);
+    t.advance();
+    const scene = p.trip().scene;
+    if (scene.type !== "service" || scene.name !== "inn") throw Error("Expected inn counter");
+    const h = Hero.read(p.seat().slot);
+    const { price } = inn(h, data.cycle, required(scene.args[0]));
+    send(p, "sleep", { kind: "stay", until: "day" });
+    expect(p.seat().serviceWait).toBeTruthy();
+    for (let i = 0; i < 89; i++) t.advance();
+    t.sessions.disconnect(p.peer);
+    t.sessions.connect(p.peer);
+    expect(Hero.read(p.seat().slot).gold).toBe(h.gold);
+    t.advance();
+    expect(p.seat().serviceWait).toBeUndefined();
+    expect(Hero.read(p.seat().slot).gold).toBe(h.gold - price);
+    send(p, "sleep", { kind: "stay", until: "day" });
+    expect(p.seat().serviceWait).toBeUndefined();
+  });
+  test("a canvassed guest can be dismissed only at the inn desk, once", () => {
+    using t = harness(loaded, character(1));
+    const p = t.player("a"),
+      q = t.player("b", p.seat().map, character(2));
+    const room = required(t.rooms.meet(p.id, q.id, 100));
+    t.sessions.changed(room);
+    const number = required(p.events.findLast((e) => e.type === "snapshot")?.guests?.[0]);
+    const dismiss = { type: "dismissGuest", revision: room.revision, number };
+    p.send({ ...dismiss, id: "remote" });
+    expect(t.rooms.receipt(p.id, "remote")?.reason).toBe("choice");
+    approach(p, 13);
+    t.advance();
+    expect(p.trip().scene).toMatchObject({ type: "service", name: "reception" });
+    const previous = Hero.read(p.seat().slot);
+    p.send({ ...dismiss, id: "here" });
+    expect(t.rooms.receipt(p.id, "here")?.reason).toBeUndefined();
+    send(p, "done", { kind: "close" });
+    expect(Hero.read(p.seat().slot).occupants).toBe(previous.occupants - 1);
+    expect(t.rooms.meet(p.id, q.id, 200)).toBeUndefined();
+  });
+}

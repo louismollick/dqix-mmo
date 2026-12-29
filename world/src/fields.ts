@@ -1,9 +1,13 @@
 import { Q } from "@dqix/rom/contact";
+import type { FieldAction } from "@dqix/wire/room";
 import type { Rules } from "./battle/tables.ts";
 import { addPlayTime, period } from "./clock.ts";
+import { calendar, counters, type ScriptTables, scheduled } from "./counters.ts";
+import type { Journey } from "./expedition.ts";
 import { battleZone } from "./field/encounters.ts";
 import { bias, touching } from "./field/monsters.ts";
 import { fieldStep } from "./field/roam.ts";
+import { sceneStep } from "./field/scene.ts";
 import { stepEffects } from "./field/steps.ts";
 import { touchVisitors, visitTarget } from "./field/stride.ts";
 import {
@@ -27,7 +31,9 @@ import type { Room, Seat } from "./room.ts";
 export type Seeds = { seed: number; hi: number; lo: number };
 export type Field = {
   combat: ReturnType<typeof combat> | null;
-  open(hero: Hero, seeds: Seeds): Trip | null;
+  desks?: ReturnType<typeof counters>;
+  open(hero: Hero, seeds: Seeds): Journey | null;
+  act?(room: Room, seat: Seat, action: FieldAction, tick: number): boolean;
   visit(hero: Hero, host: Trip, home: Trip, party: number): Trip;
   advance(room: Room, tick: number): void;
 };
@@ -38,11 +44,20 @@ export function position(s: Seat) {
 }
 
 export function running(s: Seat) {
-  return s.trip && !s.trip.pending && s.trip.scene.type === "field";
+  return !s.pendingMap && s.trip && !s.trip.pending && s.trip.scene.type === "field";
+}
+
+export function active(s: Seat) {
+  return running(s) || scheduled(s);
 }
 
 export function ready(s: Seat) {
-  return !!s.map && (!s.trip || boundary(s.trip, s.home ? "guest" : "solo").controlled);
+  return (
+    !s.examine &&
+    !s.pendingMap &&
+    !!s.map &&
+    (!s.trip || boundary(s.trip, s.home ? "guest" : "solo").controlled)
+  );
 }
 
 function play(s: Seat, h: Hero, multi: boolean) {
@@ -76,7 +91,7 @@ function contact(data: Places, trip: Trip, seats: Seat[]) {
 
 // A place shares only immutable layout and terrain. Patrols, containers, doors,
 // story and the encounter generator are part of the saved trip.
-export function fields(data: Places, rules: Rules): Field {
+export function fields(data: Places, rules: Rules, tables: ScriptTables): Field {
   const maps = new Map<number, ReturnType<typeof area>>();
   const meshes = new Map<string, ReturnType<typeof ground>>();
   function layout(id: number) {
@@ -98,10 +113,33 @@ export function fields(data: Places, rules: Rules): Field {
     return g;
   }
   const owned = new Set<number>();
+  const battles = combat(data, rules);
+  const desks = counters(data, rules, tables);
+  const { caves } = battles;
   return {
-    combat: combat(data, rules),
+    combat: battles,
+    desks,
+    act(room, seat, action, tick) {
+      try {
+        if (
+          room.seats[0]?.trip?.grotto ||
+          action.kind === "enterMap" ||
+          action.kind === "followMap" ||
+          action.kind === "replaceMap"
+        )
+          return caves.act(room, seat, action);
+        return desks.respond(
+          seat,
+          layout(seat.map),
+          action,
+          tick,
+          Hero.read(required(room.seats[0]).slot).order.length + room.seats.length - 1,
+        );
+      } catch {
+        return false;
+      }
+    },
     open(h, { seed, hi, lo }) {
-      const room = layout(h.map);
       const state = {
         tick: 0,
         random: { seed },
@@ -110,6 +148,9 @@ export function fields(data: Places, rules: Rules): Field {
         repel: null,
         cooldown: 0,
       };
+      const active = caves.open(h, state);
+      if (active) return active;
+      const room = layout(h.map);
       return h.position ? resumeField(h, data, room, state) : arrive(h, data, room, state);
     },
     visit(h, host, home, party) {
@@ -134,7 +175,7 @@ export function fields(data: Places, rules: Rules): Field {
       h.dayTimer = time;
       return guest;
     },
-    advance({ seats }) {
+    advance({ seats }, tick) {
       const host = required(seats[0]);
       const trip = required(host.trip ?? undefined);
       if (host.contactBy) return;
@@ -144,16 +185,46 @@ export function fields(data: Places, rules: Rules): Field {
       const ms = trip.tick % 3 === 2 ? 34 : 33;
       const frame = { ticks: 2, ms, trueMs: ms, stamp: trip.tick * 17500 };
       advanceTime(h, data, trip, frame.ticks, ms, true, seats.length - 1);
+      if (trip.grotto) {
+        for (const { s, h } of players) play(s, h, multi);
+        caves.advance(players, trip.grotto);
+        for (const { s, h } of players) {
+          s.x = required(s.trip ?? undefined).leader.x;
+          s.slot = h.seal();
+        }
+        return;
+      }
+      const size = h.order.length + players.length - 1;
       const initiator = multi ? contact(data, trip, seats) : undefined;
       if (initiator) host.contactBy = initiator;
       const peers = players.map(({ t }) => visitTarget(t.leader));
       for (const [i, { s, h, t }] of players.entries()) {
         play(s, h, multi);
-        if (host.contactBy || !running(s)) continue;
-        const a = layout(s.map),
-          input = { yaw: s.walk?.direction ?? null };
-        if (!i) {
-          fieldStep(h, data, a, t, geometry(h, t), input, frame, owned);
+        const examine = s.examine;
+        delete s.examine;
+        if (host.contactBy || !active(s)) continue;
+        const a = layout(s.map);
+        if (desks.progress(s, h, t, a, tick, size)) continue;
+        const input = { yaw: s.walk?.direction ?? null, ...(examine && { examine }) };
+        if (!i || t.pending) {
+          fieldStep(
+            h,
+            data,
+            a,
+            t,
+            geometry(h, t),
+            input,
+            frame,
+            owned,
+            t.pending ? { story: desks.script(a, s, size), now: calendar(tick) } : undefined,
+          );
+          if (t.pending?.kind === "summon" && !t.pending.delay) {
+            if (i) {
+              host.challenge = { monster: t.pending.monster };
+              t.pending = null;
+            }
+            host.contactBy = s.hero;
+          }
           if (t.pending?.kind === "contact" || t.pending?.kind === "seaContact") host.contactBy = s.hero;
         } else {
           // The guest's home clock and roaming population stay frozen.
@@ -165,6 +236,16 @@ export function fields(data: Places, rules: Rules): Field {
           t.cooldown = trip.cooldown;
           h.dayTimer = homeTime;
         }
+        const task = t.pending?.kind;
+        if (
+          task === "talk" ||
+          task === "door" ||
+          task === "gather" ||
+          task === "container" ||
+          task === "cupboard" ||
+          task === "book"
+        )
+          sceneStep(h, data, a, t, desks.script(a, s, size), { type: "interact" }, calendar(tick));
         if (multi)
           s.touching = touchVisitors(
             t.leader,
