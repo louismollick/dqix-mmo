@@ -102,7 +102,7 @@ export type FieldFrame = {
   accepted: number;
   locked: boolean;
 };
-type FieldPacket = Omit<FieldFrame, "facts"> & {
+type FieldPacket = {
   change?: FieldChange;
   scene?: Scene;
   audio?: AudioCue[];
@@ -251,15 +251,18 @@ export class Encoder {
         shown.volume
       )
         throw Error("Competing field picture");
-      const { facts, ...state } = shown.field;
+      const { facts, step, hud, locked, language, fade, accepted } = shown.field;
       checkFieldScene(scene, facts);
-      const packet: FieldPacket = state;
+      const packet: FieldPacket = {};
       if (facts !== this.#field) packet.change = fieldChange(facts, this.#field);
       const key = JSON.stringify(scene);
       if (!this.#field || key !== this.#extras) packet.scene = scene;
       if (audio.length) packet.audio = audio;
+      // An unchanged display frame needs only the clock, locks and fade.
       out.number(FIELD);
-      out.text(JSON.stringify(packet));
+      out.number((step ? 1 : 0) | (hud ? 2 : 0) | (locked ? 4 : 0) | (language << 3) | ((fade + 16) << 6));
+      out.number(accepted);
+      if (packet.change || packet.scene || packet.audio) out.text(JSON.stringify(packet));
       this.#extras = key;
       this.#field = facts;
       return out.bytes;
@@ -544,22 +547,22 @@ export class Decoder {
       first = from.number();
     }
     if (first === FIELD) {
-      const packet: FieldPacket = JSON.parse(from.text());
-      const { change, scene, audio, language, fade, hud, step, accepted, locked, ...extra } = packet;
+      const flags = from.number(),
+        accepted = from.number();
+      const step = !!(flags & 1),
+        hud = !!(flags & 2),
+        locked = !!(flags & 4);
+      const language = (flags >> 3) & 7,
+        fade = (flags >>> 6) - 16;
+      const packet: FieldPacket = from.isDone ? {} : JSON.parse(from.text());
+      const { change, scene, audio, ...extra } = packet;
       if (
         !from.isDone ||
         !frame ||
         Object.keys(extra).length ||
-        typeof hud !== "boolean" ||
-        typeof step !== "boolean" ||
-        typeof locked !== "boolean" ||
-        !Number.isInteger(accepted) ||
-        accepted < 0 ||
         accepted > frame ||
-        !Number.isInteger(language) ||
-        language < 0 ||
+        language < 1 ||
         language > 5 ||
-        !Number.isInteger(fade) ||
         Math.abs(fade) > 16 ||
         (audio !== undefined && !Array.isArray(audio))
       )
