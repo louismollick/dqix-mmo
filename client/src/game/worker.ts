@@ -185,6 +185,7 @@ class Game {
   #nextBattle: BattleUpdate | undefined;
   #creator: Creator | undefined;
   readonly #rate = new DrawRate();
+  #earlyStoryPress = 0;
   /** Pictures that came in and aren't due yet. */
   #waiting: ((Update | Hold) & { battle?: BattleUpdate })[] = [];
   #reader = "[]";
@@ -416,6 +417,12 @@ class Game {
     if (this.#creator) return this.#creator.input(buttons, point && this.#renderer.pen(point));
     const now = performance.now();
     const touch = point && this.#renderer.pen(point);
+    // A local summary can already be read while the game is still loading
+    // the menu. Forward one early dismissal when that page accepts input.
+    if (this.#renderer.openingStory && !point && (buttons === 1 || buttons === 2 || buttons === 2048)) {
+      if (buttons & this.#menu.buttons.edges) this.#earlyStoryPress ||= buttons;
+      return;
+    }
     const closing = this.#dialogue.closing;
     if (this.#dialogue.input(buttons, touch, now)) {
       if (this.#dialogue.closing) {
@@ -468,6 +475,11 @@ class Game {
       touch: previous.touch ? undefined : touch,
     });
     this.send(input);
+    if (!point && buttons === 2048 && !(previous.buttons & 2048)) {
+      this.#renderer.openStory(input.number);
+      // Publish the page layout now so the party HUD leaves with the field.
+      if (this.#renderer.openingStory) this.#menu.dirty = true;
+    }
     if (!point && !previous.buttons) this.#renderer.previewLevel(buttons, input.number);
     const now = performance.now();
     this.#walk.input(previous.buttons, now, previous.angle);
@@ -597,6 +609,13 @@ class Game {
     // A menu update can arrive before the first picture. Keep the connecting
     // message until there is a scene to draw behind it.
     if (!this.#renderer.plan) return;
+    if (this.#earlyStoryPress && !this.#renderer.openingStory) {
+      if (latest?.scene.story) {
+        this.#submit(this.#earlyStoryPress);
+        this.#submit(this.#menu.buttons.held & 240);
+      }
+      this.#earlyStoryPress = 0;
+    }
     if (!latest && this.#dialogue.tick(now, this.#menu.buttons.held)) {
       this.#renderer.speech = this.#dialogue.speech;
       this.#present();

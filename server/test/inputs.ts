@@ -2,15 +2,19 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
+export const storyFile = "ground-2/story.json";
+
 const pins = {
   "joined-random-3": "266f9d565ad12167c4289699a7e664913001284ed1866294d01505380058836c",
+  "battle-menu-2": "9b79f309ac6acdd976303b4dbd3eac84be03a00d67d296236b158aa574d90dbc",
+  "battle-items-1": "530d6d00f1be41939f27098709811c2bbc97f86b9f5fcdb20c3c966670a00acc",
+  "battle-scenes-1": "5d1a5e0f5643382446b9284a7926d540fa9a01ad8dd3e7b43dafd561920a5eba",
+  "battle-tactics-3": "906c0bcff253f2f0436bc8479c05c67588d49e3c4dbe73a1b55d3458d6480aaa",
+  "battle-votes-1": "b1468842e5ca2cb4100c89a33944419e736524790f08700289d87fc98df1dc0a",
   "joined-turns-1": "7a051e4cdc26c1ed9c3dd4a78bffc9c21484df318a3d6d39dd574901c7440c9d",
   "joined-journeys-1": "20fd6ccfd2c674676dba12649c0c03399ec61b26220f899ab39dfbd2ead0c842",
   "joined-chapter-2": "02155a3e7678965fcd4234ac56653c9956b5ba8961089bda9de25ad0ef6a4511",
   "joined-battles-3": "c9b8c532b4bd8dc7308085e5a25d8dcbef25c4147911f20a30a42e39a94a3ccc",
-  "battle-scenes-1": "5d1a5e0f5643382446b9284a7926d540fa9a01ad8dd3e7b43dafd561920a5eba",
-  "battle-tactics-3": "906c0bcff253f2f0436bc8479c05c67588d49e3c4dbe73a1b55d3458d6480aaa",
-  "battle-votes-1": "b1468842e5ca2cb4100c89a33944419e736524790f08700289d87fc98df1dc0a",
   "joined-counters-2": "b6d8461dfe6d6d11607948fac148564fb1fa7da4656510583b089ef4819e2291",
   "joined-boss-2": "a7ce7c112e2bfb71c4a5b2d7d790f7c36c04fdb8469072d1cd0c27013edf0f84",
   "joined-runs-1": "ab5a63b5a2035df9638f5cd65826da2aaa39a9208adc08e7ba35654d8fa28b2e",
@@ -30,7 +34,7 @@ const pins = {
   DQIX_REVIEW_TRIAL: "fe5d2164949b80a0ebb6acb14c935aeeed77bc8ae6a3a8e2b4885558b73decbe",
   DQIX_GROTTO: "0ee1bf2d89d2f333befaefe3bd6453ab66620e29b6051c5d203ddb554e31e869",
   "second-movie/selected": "f4f8be1441bf771274304306b0a620eb3d9a318d69d7ce81b15c8c6b6caf3de7",
-  "ground/story.json": "82ab79070dbf335cd57455261d57f2139028be782b2ecf2a810ac3857f0da20d",
+  [storyFile]: "edf41093dc5f00aea2cb4001a38c52dbbb2381e9dfe574d72d2ab9b709c52dc5",
 };
 
 function sha256(file: string) {
@@ -52,18 +56,20 @@ export function checkInputs(env = process.env) {
   const paths: Record<string, string | undefined> = {
     ...env,
     "joined-random-3": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../joined-random-3"),
+    "battle-menu-2": env.DQIX_BATTLE_TRIAL && join(env.DQIX_BATTLE_TRIAL, "../battle-menu-2"),
+    "battle-items-1": env.DQIX_BATTLE_TRIAL && join(env.DQIX_BATTLE_TRIAL, "../battle-items-1"),
+    "battle-scenes-1": env.DQIX_BATTLE_TRIAL && join(env.DQIX_BATTLE_TRIAL, "../battle-scenes-1"),
+    "battle-tactics-3": env.DQIX_BATTLE_TRIAL && join(env.DQIX_BATTLE_TRIAL, "../battle-tactics-3"),
+    "battle-votes-1": env.DQIX_BATTLE_TRIAL && join(env.DQIX_BATTLE_TRIAL, "../battle-votes-1"),
     "joined-turns-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../joined-turns-1"),
     "joined-journeys-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../joined-journeys-1"),
     "joined-chapter-2": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../joined-chapter-2"),
     "joined-battles-3": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../joined-battles-3"),
-    "battle-scenes-1": env.DQIX_BATTLE_TRIAL && join(env.DQIX_BATTLE_TRIAL, "../battle-scenes-1"),
-    "battle-tactics-3": env.DQIX_BATTLE_TRIAL && join(env.DQIX_BATTLE_TRIAL, "../battle-tactics-3"),
-    "battle-votes-1": env.DQIX_BATTLE_TRIAL && join(env.DQIX_BATTLE_TRIAL, "../battle-votes-1"),
     "joined-counters-2": env.DQIX_GROTTO && join(env.DQIX_GROTTO, "../joined-counters-2"),
     "joined-boss-2": env.DQIX_GROTTO && join(env.DQIX_GROTTO, "../joined-boss-2"),
     "joined-runs-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../joined-runs-1"),
     "second-movie/selected": env.DQIX_CARTRIDGE && join(env.DQIX_CARTRIDGE, "../second-movie/selected"),
-    "ground/story.json": env.DQIX_STORY_SAVES && join(env.DQIX_STORY_SAVES, "../ground/story.json"),
+    [storyFile]: env.DQIX_STORY_SAVES && join(env.DQIX_STORY_SAVES, "..", storyFile),
   };
   const errors: string[] = [];
   for (const [name, expected] of Object.entries(pins)) {

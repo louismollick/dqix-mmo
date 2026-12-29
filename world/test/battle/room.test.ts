@@ -6,6 +6,7 @@ import {
   advance,
   type Battle,
   choose,
+  configure,
   flee,
   joint,
   resolve,
@@ -266,6 +267,18 @@ else {
       expect(copy.mem.subarray(at, at + n), at.toString(16)).toEqual(m.subarray(at, at + n));
   });
   const defend = { kind: "defend", member: 0 } as const;
+  test("each seat controls its lineup before giving orders and Heroes stay manual", () => {
+    const { b } = begin("guest");
+    const back = { kind: "setLineup", member: 1, row: "back" } as const;
+    expect(() => configure(b, 0, back)).toThrow();
+    expect(() => configure(b, 1, { kind: "setTactics", member: 1, tactic: 0 })).toThrow();
+    expect(() => configure(b, 0, { kind: "setTactics", member: 0, tactic: 0 })).toThrow();
+    const hostReady = choose(b, 0, defend);
+    expect(() => configure(hostReady, 0, { ...back, member: 0 })).toThrow();
+    const guest = configure(hostReady, 1, back);
+    expect(guest.choices).toEqual([defend]);
+    expect(guest.party.members.find((m) => m.id === 1)?.backRow).toBeTrue();
+  });
   test("missing choices, dead actors and foreign seats never consume a turn", () => {
     const { b } = begin("guest");
     expect(() => resolve(lib, b, p.attach)).toThrow("Not ready");
@@ -276,10 +289,11 @@ else {
     expect(() => choose(b, 0, { member: 0, kind: "attack", target: 0 })).toThrow("Invalid attack");
     for (const kind of ["ability", "spell"] as const)
       expect(() => choose(b, 0, { member: 0, kind, id: -1, target: 192 })).toThrow();
-    // The full bag is followed by seven equipment entries on this card.
+    // Opening Items places all eight pieces of equipment after this full bag.
     const equipped = { member: 0, kind: "item", slot: 8, target: 0 } as const;
     expect(choose(b, 0, equipped).choices).toEqual([equipped]);
-    for (const slot of [-1, 0.5, 15, 16])
+    expect(choose(b, 0, { ...equipped, slot: 15 }).choices).toHaveLength(1);
+    for (const slot of [-1, 0.5, 16])
       expect(() => choose(b, 0, { member: 0, kind: "item", slot, target: 0 })).toThrow();
     expect(() => suspend(begin("guest", { script: 1 }).b, [1])).toThrow();
     required(b.round.actors[2]).hp = 0;

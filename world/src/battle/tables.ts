@@ -92,6 +92,7 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
       level,
       npc,
       tactic: npc ? 0 : m.tactic,
+      backRow: m.backRow,
       hp: m.stat("hp"),
       mp: m.stat("mp"),
       maxHp: m.stat("maxHp"),
@@ -106,6 +107,7 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
       learned: [...known],
       resists: required(resistances[job]).slice(),
       equipment,
+      weaponPanel: null as number[] | null,
       params,
     };
   }
@@ -124,6 +126,8 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
     }
     return {
       members,
+      // Opening Items reads active equipment records in the overlay's menu order.
+      itemOrder: range(8).map((i) => coups.readUInt8(0x2183380 - combat.base + i)),
       wallets: heroes.map((h) => h.gold),
       quests: Array.from(host.questState),
       monsters: Array.from(host.monsters),

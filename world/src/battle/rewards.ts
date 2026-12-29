@@ -5,7 +5,16 @@ import { allocate, gainExperience } from "../progression.ts";
 import { next } from "../random.ts";
 import * as vm from "../script.ts";
 import { selectAccolades } from "../selection.ts";
-import { type Battle, increment, partySurvived, recordEscape, unwinnable, wait } from "./battle.ts";
+import { refreshStats } from "../stats.ts";
+import {
+  type Battle,
+  increment,
+  partySurvived,
+  recordEscape,
+  restoreWeapons,
+  unwinnable,
+  wait,
+} from "./battle.ts";
 import { fieldRoll } from "./encounter.ts";
 import { credit, type QuestScript } from "./quests.ts";
 import type { Round } from "./record.ts";
@@ -207,6 +216,7 @@ export function settle(
     }
     const local = seat ? [0] : b.party.local;
     const player = b.party.members.findIndex((m) => m.seat === seat && (seat !== 0 || m.id === 0));
+    restoreWeapons(rules, b, seat, hero);
     hero.gold = required(b.party.wallets[seat]);
     const records = hero.records.subarray(60);
     if (!seat) {
@@ -262,12 +272,17 @@ export function settle(
         member = hero.party(partyIndex);
       const a = required(b.round.actors[i]);
       member.tactic = m.tactic;
+      member.backRow = m.backRow;
       member.remainingSkillPoints = m.remainingSkillPoints;
       member.seedBonuses.set(m.seed, m.job * 12);
       // Manuals grant skills while held. The original copies the refreshed
       // skills back even if this member did not use a command.
       const learned = new Set(m.learned);
       for (let skill = 0; skill < 287; skill++) member.skills.set(skill, learned.has(skill));
+      if (member.equipment.some((id, j) => id !== required(m.equipment[j]).item)) {
+        member.equipment.set(m.equipment.slice(0, member.equipment.length).map((row) => row.item));
+        refreshStats(member, rules.hero);
+      }
       member.setStat("hp", a.hp);
       member.setStat("mp", a.mp);
       member.status.bytes[0] = (m.status & ~7) | (a.status & 7);

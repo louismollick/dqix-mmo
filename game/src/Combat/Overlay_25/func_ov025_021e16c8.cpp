@@ -41,9 +41,12 @@ extern "C" ARM void PlanCombatantDestination_ov025_021e16c8(Struct_ov025_021e16c
     unsigned char cellDistances[81];
     unsigned char targetDistances[81];
     unsigned char nearDistances[81];
-    unsigned char outerCells[12];
+    // A large target can produce more than six inner and twelve outer cells.
+    // ARM reads the outer list twelve bytes after the inner start. Keep its
+    // write order, including overlap, inside one bounded array.
+    unsigned char innerCells[12 + 81];
+    unsigned char* outerCells = innerCells + 12;
     Struct_ov025_021e16c8_7 blockedCells;
-    unsigned char innerCells[6];
     Struct_ov025_021e16c8_7 adjacentCells;
     func_ov025_021e169c(cellMap, combatantEntry->cellMark_1_);
     memcpy(cellDistances, cellMap, 81);

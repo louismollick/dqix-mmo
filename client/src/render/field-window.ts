@@ -1,0 +1,332 @@
+import type { Rom } from "@dqix/rom/rom";
+import { member, strings } from "@dqix/rom/strings";
+import type { FieldWindow, RecordsMenu } from "@dqix/wire/facts";
+import type { NativeList, Scene } from "@dqix/wire/picture";
+import { border, letter, smallLetter, Tiles } from "@dqix/wire/tiles";
+import { type GameFont, ROWS } from "./fonts.ts";
+import { Region } from "./memory.ts";
+import { Panel } from "./panel.ts";
+import { Canvas, type LocalCanvas } from "./speech-flat.ts";
+
+// This menu has no server pick offer. Only preview movement between visible
+// rows. Confirm, scrolling and held repeats go through the original input.
+export function recordRows(v: RecordsMenu, scene: Scene): NativeList | undefined {
+  // The commentary stays visible after it releases input. The worker gives
+  // active dialogue first refusal on each press.
+  if (scene.list || scene.dialogue?.prompt || !v.arrow || v.inactive) return scene.list;
+  return {
+    revision: `records-${v.records.join("-")}`,
+    drawn: v.arrow.row,
+    cursor: v.highlight,
+    second: false,
+    pick: false,
+    paged: false,
+    rows: v.records.map((_, i) => [4, 7 + 16 * i, i - 1, i + 1 < v.records.length ? i + 1 : -1, -1, -1]),
+  };
+}
+
+// Button strips and cursor frames share the original localized sprite sheet.
+function recordsMenu(v: RecordsMenu, movingTo?: number): LocalCanvas {
+  const highlight = movingTo === undefined ? v.highlight : (movingTo - 7) / 16;
+  const sprites: LocalCanvas["sprites"] = [];
+  function add(y: number, x: number, tile: number) {
+    sprites.push({ list: Uint16Array.of(y, x, tile) });
+  }
+  v.records.forEach((id, row) => {
+    const y = 8 + 16 * row;
+    const colour = row === highlight ? 2 : v.inactive ? 3 : 1;
+    const first = (colour << 12) + 0x400 + (id ? 36 + (id - 1) * 34 : 0);
+    if (!id) {
+      add(y, 0x4000 + 136, first);
+      // The first button is packed from the right, with an overlapping end cap.
+      for (let i = 0; i < 4; i++) add(0x4000 + y, 0x8000 + Math.min(104, 112 - 32 * i), first + 4 + 8 * i);
+    } else {
+      for (let i = 0; i < 4; i++) add(0x4000 + y, 0x8000 + 16 + 32 * i, first + 8 * i);
+      add(0x8000 + y, 144, first + 32);
+    }
+  });
+  if (v.above) add(0x4001, 70, 0x554c);
+  if (v.below) add(0x4068, 70, 0x554e);
+  // The localized footer has a short second piece in three languages.
+  if (v.language === 3 || v.language === 4) {
+    const wide = v.language === 4;
+    add(98 + (wide ? 0 : 0x8000), 232 + (wide ? 0x4000 : 0), 0x6550);
+    add(0x4062, 0x8000 + 200, 0x6550 + (wide ? 4 : 2));
+  } else {
+    add(0x4062, 0x8000 + 200, 0x6550);
+    if (v.language === 2) add(0x8062, 232, 0x6558);
+  }
+  if (v.arrow) add(7 + 16 * v.arrow.row, 0x4004, 0x4134 + 4 * v.arrow.phase);
+  return { background: undefined, sprites };
+}
+
+const rows = [132, 145, 165] as const;
+// The party rows are centred below the heading in an integral number of tiles.
+function partyTop(n: number) {
+  const height = Math.max(40, 16 * (n + 1));
+  return 69 + Math.ceil((height - 13 * n) / 2);
+}
+export class FieldWindowArt {
+  private panel;
+  private tiles;
+  private language = 0;
+  private read?: (id: number) => string;
+  private allocation: ((id: number) => string) | undefined;
+  private level = "";
+  private key = "";
+  private page?: Region;
+  private shown: LocalCanvas | undefined;
+  private cursor = -1;
+  constructor(
+    private rom: Rom,
+    private font: GameFont,
+  ) {
+    this.panel = new Panel(rom, font);
+    this.tiles = new Tiles(rom);
+  }
+  private messages(language: number) {
+    if (!this.read || this.language !== language) {
+      this.language = language;
+      this.allocation = undefined;
+      this.level = strings(member(this.rom, "data/bin/strstd.gp2", [4, 3, 0, 2, 1], language))(1011);
+      this.read = strings(member(this.rom, "data/bin/menu/str_tm.gp2", [3, 2, 0, 4, 1], language));
+    }
+    return this.read;
+  }
+
+  private origin(language: number) {
+    const read = this.messages(language);
+    const longest = Math.max(
+      ...[4001, 4002, 4003, 4004, 4005, 4006, 4008, 4009].map((id) => this.panel.width(read(id))),
+    );
+    return 8 + ((longest + 24) & ~7);
+  }
+  private skillMessages(language: number) {
+    this.messages(language);
+    this.allocation ??= strings(member(this.rom, "data/bin/menu/str_su.gp2", [2, 1, 3, 0, 4], language));
+    return this.allocation;
+  }
+  private rows(v: Exclude<FieldWindow, RecordsMenu>) {
+    if ("maps" in v) return Array.from({ length: 8 }, (_, i) => ({ x: 6, y: 43 + i * 13, text: "" }));
+    if ("skills" in v) {
+      const read = this.skillMessages(v.language);
+      return [
+        ...v.skills.map((s, i) => ({ x: 4, y: 18 + 13 * i, text: read(100 + s.id) })),
+        {
+          x: 14,
+          y: 86,
+          text: read(10007).split(/<[^>]*[=,]120>/)[0] ?? "",
+        },
+      ];
+    }
+    if ("members" in v) {
+      const x = this.origin(v.language) - 5;
+      return v.members.map((m, i) => ({ x, y: partyTop(v.members.length) + 13 * i, text: m.name }));
+    }
+    const message = this.messages(v.language);
+    return rows.map((y, i) => ({ x: 4, y, text: message(4600 + i) }));
+  }
+  list(v: FieldWindow): NativeList | undefined {
+    if ("records" in v || !v.input || !v.arrow) return;
+    const entries = this.rows(v);
+    const n = "maps" in v ? v.maps.length : entries.length;
+    return {
+      ...v.input,
+      drawn: v.arrow.row,
+      second: false,
+      pick: !("skills" in v),
+      paged: "maps" in v && v.pages > 1,
+      rows: entries.map(({ x, y }, i) => {
+        if (i >= n) return [-256, -256, i === n ? n - 1 : -1, i === n ? 0 : -1, -1, -1];
+        return [x, y, n === 1 ? -1 : (i + n - 1) % n, n === 1 ? -1 : (i + 1) % n, -1, -1];
+      }),
+      ...(!("maps" in v) && {
+        touch: entries.map(({ x, y, text }): [number, number, number, number] => [
+          x + 16,
+          y + 3,
+          this.panel.width(text) + 1,
+          12,
+        ]),
+      }),
+    };
+  }
+  show(v: FieldWindow, movingTo?: number) {
+    if ("records" in v) return recordsMenu(v, movingTo);
+    // All balances are known. Follow the locally moving cursor immediately.
+    if ("selected" in v && movingTo !== undefined && v.input) {
+      const selected = this.rows(v).findIndex((row) => row.y === movingTo);
+      if (selected >= 0) v = { ...v, selected };
+    }
+    const { arrow, input, ...contents } = v;
+    const key = JSON.stringify(contents);
+    const cursor = v.arrow ? v.arrow.phase * 8 + v.arrow.row : -1;
+    if (!this.page || key !== this.key) {
+      this.key = key;
+      this.page = this.draw(v);
+      this.shown = undefined;
+    }
+    if (!this.shown || cursor !== this.cursor) {
+      this.cursor = cursor;
+      const at = v.arrow && this.rows(v)[v.arrow.row];
+      this.shown = {
+        background: undefined,
+        window: this.page,
+        ...("maps" in v && { layer: 1 as const }),
+        sprites: v.arrow && at ? [{ list: Uint16Array.of(at.y, 0x4000 + at.x, v.arrow.phase * 4) }] : [],
+      };
+    }
+    return this.shown;
+  }
+  private draw(v: Exclude<FieldWindow, RecordsMenu>) {
+    const sheet = new Region(0x10000);
+    const canvas = new Canvas(this.tiles, sheet, (x, y) => y * 128 + x * 4);
+    // BG2 is shared with the inactive menu. Only replace these windows.
+    const frame = (x: number, y: number, width: number, height: number, joined = false) => {
+      for (let j = y; j < y + height; j += 8)
+        for (let i = x; i < x + width; i += 8) {
+          const index = j * 4 + i / 8;
+          sheet.halves[0x7800 + index] = index;
+        }
+      if (joined) canvas.brush(x, y, border(8));
+      canvas.frame({ x, y, width, height });
+      canvas.fill(x + 1, y + 16, width - 2, 1, 15);
+    };
+    const message = this.messages(v.language);
+    const print = (id: number | string, x: number, y: number, ink = 15, kern = false) => {
+      return this.panel.layout(
+        typeof id === "string" ? id : message(id),
+        (glyph, left) => {
+          const shape = this.font.glyphs[glyph];
+          if (shape) canvas.brush(x + left - shape.left, y, letter(0, glyph, ink), shape.width, ROWS);
+        },
+        kern,
+      );
+    };
+    if ("maps" in v) {
+      for (let y = 40; y < 168; y += 8)
+        for (let x = 8; x < 248; x += 8) {
+          const index = y * 4 + x / 8;
+          sheet.halves[0x7400 + index] = index | (v.inactive ? 4096 : 0);
+        }
+      canvas.frame({ x: 8, y: 40, width: 240, height: 128 });
+      v.maps.forEach(({ name, level }, i) => {
+        print(name, 38, 46 + i * 13, 15, false);
+        print(level, 216, 46 + i * 13, 15, false);
+      });
+      if (v.pages > 1) {
+        canvas.brush(12, 157, smallLetter(15));
+        canvas.brush(237, 157, smallLetter(14));
+        const page = String(v.page + 1);
+        print(page, 126 - this.panel.width(page), 155);
+        print("/", 127, 155);
+        print(String(v.pages), 132, 155);
+      }
+      return sheet;
+    }
+    const marker = (x: number, y: number) => {
+      for (let i = 0; i < 4; i++) canvas.brush(x + 2 + 8 * (i & 1), y + 8 * (i >> 1), border(16 + i));
+    };
+    if ("members" in v) {
+      const x = this.origin(v.language);
+      const n = v.members.length;
+      const y = (10 + 2 * n + Number(n === 1)) * 8;
+      frame(x, 64, 72, y - 64, true);
+      print(4100, x + 11, 67);
+      v.members.forEach(({ name, hp, hpMax }, i) => {
+        const ratio = hpMax ? hp / hpMax : 0;
+        print(
+          name,
+          x + 11,
+          partyTop(n) + 3 + 13 * i,
+          v.touched === i ? 5 : ratio <= 0 ? 9 : ratio <= 0.08 ? 11 : ratio <= 0.25 ? 13 : 15,
+        );
+      });
+      if (v.inactive) marker(x - 5, partyTop(n) + 13 * v.selected);
+      const title = this.panel.width(message(4101));
+      const width = (title + 23) & ~7;
+      frame(x, y, width, 32);
+      print(4101, x + ((width - title + 1) >> 1), y + 3);
+      const value = String(v.members[v.selected]?.points ?? 0);
+      print(value, x + 63 - this.panel.width(value), y + 18);
+      return sheet;
+    }
+    if ("skills" in v) {
+      const read = this.skillMessages(v.language);
+      if (v.status) {
+        frame(8, 104, 120, 88);
+        const { name, level, revocations, stats } = v.status;
+        const caption = this.level + level;
+        const width = this.panel.width(name) + 18 + this.panel.width(caption) + (revocations ? 9 : 0);
+        const x = 8 + ((122 - width) >> 1);
+        let at = x + print(name, x, 108) + 18;
+        if (revocations) {
+          const rank = read(300 + revocations);
+          print(rank, at - 2, 108, revocations === 10 ? 13 : 5);
+          at += 2 + this.panel.width(rank);
+        }
+        print(caption, at, 108, 15, true);
+        for (let i = 0; i < 5; i++) {
+          const y = 125 + 13 * i;
+          print(read(400 + i), 14, y);
+          if (i < 2) {
+            const current = String(stats[2 * i]);
+            print(current, 92 - this.panel.width(current), y);
+            print("/", 92, y);
+          }
+          const value = String(stats[i < 2 ? 2 * i + 1 : i + 2]);
+          print(value, 111 - this.panel.width(value), y);
+        }
+      }
+      const title = read(10008);
+      frame(8, 0, 240, 104);
+      print(title, 8 + ((241 - this.panel.width(title)) >> 1), 3);
+      canvas.fill(9, 87, 238, 1, 15);
+      canvas.fill(98, 16, 1, 71, 15);
+      const symbols =
+        read(10003)
+          .match(/<[^>]+>/g)
+          ?.filter((code) => this.panel.width(code) > 0) ?? [];
+      v.skills.forEach(({ id, points, added, maxed }, i) => {
+        const y = 22 + 13 * i,
+          ink = maxed ? 3 : 15;
+        print(read(100 + id), 20, y - 1, v.touched === i ? 5 : ink);
+        const right = (n: number, x: number) => print(String(n), x - this.panel.width(String(n)), y, ink);
+        if (!maxed && v.selected === i) {
+          print(symbols[0] ?? "", 102, y);
+          print(symbols[1] ?? "", 133, y);
+        }
+        right(added, 127);
+        right(points, 182);
+        if (added) {
+          print("+", 108, y);
+          print(symbols[2] ?? "", 187, y);
+          right(points + added, 215);
+        }
+      });
+      const footer = read(10007).split(/<[^>]*[=,]120>/);
+      print(footer[0] ?? "", 30, 89, v.touched === 5 ? 5 : 15);
+      print(footer.slice(1).join("").replace("%4d", String(v.remaining).padStart(4)), 128, 89);
+      if (v.inactive) {
+        const row = this.rows(v)[v.selected];
+        if (row) marker(row.x, row.y);
+      }
+      return sheet;
+    }
+    const { music, effects } = v;
+    frame(8, 112, 240, 72, true);
+    print(4006, (257 - this.panel.width(message(4006))) >> 1, 116);
+    rows.forEach((y, i) => {
+      print(4600 + i, 20, y + 3, v.touched === i ? 5 : 15);
+    });
+    [music, effects].forEach((level, i) => {
+      const y = 135 + i * 13;
+      print(4603, 98, y, 3);
+      for (let j = 0; j < 5; j++) print(4604 + j, 133 + 16 * j, y, level === j + 1 ? 5 : 15);
+      print(4609, 214, y, 3);
+      print(4610, 128 + 16 * (level - 1), y + 1);
+    });
+    canvas.fill(86, 128, 1, 36, 15);
+    canvas.fill(9, 164, 238, 1, 15);
+    return sheet;
+  }
+}
