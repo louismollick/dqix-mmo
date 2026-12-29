@@ -36,7 +36,7 @@ else {
   } = JSON.parse(read(join(dir, "visit.json"), "utf8"));
   const cards = input.seats.map((s) => Buffer.from(s, "base64"));
   const original = required(cards[0]);
-  function setup(regular: boolean, four = true) {
+  function setup(regular: boolean, four = true, full = false) {
     const t = harness(loaded, original, true),
       card = new Uint8Array(original);
     const h = importCard(card).hero;
@@ -49,8 +49,15 @@ else {
     h.map = e.map;
     h.setPosition({ ...e.point, facing: 0 });
     card.set(h.seal(), slotSize);
+    const guestCard = new Uint8Array(required(cards[1]));
+    if (full) {
+      const guest = importCard(guestCard).hero;
+      for (let i = count(guest); i < 99; i++)
+        award(caves.lib, guest, BigInt(100000 + i), { kind: "regular", quality: 221, seed: i + 1 });
+      guestCard.set(guest.seal(), guest.quick ? slotSize : 0);
+    }
     const host = t.player("a", e.map, card),
-      guest = t.player("b", e.map, required(cards[1]));
+      guest = t.player("b", e.map, guestCard);
     t.sessions.join(host.id, guest.id);
     const guests = [guest];
     if (four)
@@ -136,9 +143,13 @@ else {
     expect(t.level().kind).toBe("floor");
     expect(Buffer.compare(before.grottoResume, Hero.read(guest.seat().slot).grottoResume)).toBe(0);
   });
-  for (const four of [false, true])
-    test(`the boss offer is the host's, settlement and ${four ? 4 : 2} separate rewards survive retry`, () => {
-      using t = setup(false, four);
+  for (const [four, full] of [
+    [false, false],
+    [true, false],
+    [false, true],
+  ] as const)
+    test(`the boss offer is the host's, settlement and ${four ? 4 : 2} separate rewards survive retry (full book ${full})`, () => {
+      using t = setup(false, four, full);
       const { host, guest, revision, act } = t;
       const a = t.level();
       if (a.kind !== "boss") throw Error("Expected boss");
@@ -198,9 +209,31 @@ else {
         const h = Hero.read(s.slot),
           old = required(heroes[i]);
         expect(Buffer.compare(s.slot, required(expected.result.participants[i]).hero.seal())).toBe(0);
-        expect(count(h)).toBe(count(old) + 1);
+        expect(count(h)).toBe(Math.min(99, count(old) + 1));
         if (i) expect(Buffer.compare(record(h, 0), record(old, 0))).toBe(0);
         else expect(readMap(h, 0).state).toBe("cleared");
+      }
+      if (full) {
+        const pending = required(guest.seat().pendingMap);
+        expect(pending.length).toBe(28);
+        t.sessions.disconnect(guest.peer);
+        const turn = required(host.events.findLast((e) => e.type === "roster")).continueTurn;
+        expect(turn).toBeTruthy();
+        host.send({ type: "continue", turn });
+        expect(guest.open().seats).toHaveLength(1);
+        expect(guest.seat().pendingMap).toEqual(pending);
+        t.sessions.connect(guest.peer);
+        const home = guest.open();
+        const index = following(Hero.read(guest.seat().slot)) === 0 ? 1 : 0;
+        guest.send({
+          type: "field",
+          id: "keep",
+          revision: home.revision,
+          action: { kind: "replaceMap", index },
+        });
+        expect(guest.seat().pendingMap).toBeUndefined();
+        expect([...record(Hero.read(guest.seat().slot), 98)]).toEqual(pending);
+        return;
       }
       act(host, { kind: "examine" }, true);
     });
