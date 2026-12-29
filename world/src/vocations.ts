@@ -80,9 +80,21 @@ function changed(h: Hero, m: Member) {
     if (((value >>> shift) & 1023) < 1023) records.setUint32(offset, value + (1 << shift), true);
   }
 }
+function trackChange(h: Hero) {
+  for (let i = 0; i < (h.questState[0] ?? 0); i++) {
+    const at = 6 + 16 * i,
+      b = h.questState[at] ?? 0;
+    if (b & 2) h.questState[at] = b | 4;
+  }
+}
+
 // Resolve the confirmed selection. At the abbey both gauges refill.
 // A portable change preserves their ratios with single precision rounding.
 export function abbeyAction(h: Hero, rules: HeroRules, data: Abbey, a: Request): Event[] {
+  return applySelection(h, rules, data, a, false);
+}
+
+function applySelection(h: Hero, rules: HeroRules, data: Abbey, a: Request, deferFinish: boolean): Event[] {
   const member = a.member,
     m = owner(h, member)?.member;
   if (!m) return [{ kind: "refused", reason: "member" }];
@@ -106,11 +118,8 @@ export function abbeyAction(h: Hero, rules: HeroRules, data: Abbey, a: Request):
         m.spells.set(spell.id);
         events.push({ kind: "learnedSpell", member, spell: spell.id });
       }
-    for (let i = 0; i < (h.questState[0] ?? 0); i++) {
-      const at = 6 + 16 * i,
-        b = h.questState[at] ?? 0;
-      if (b & 2) h.questState[at] = b | 4;
-    }
+    if (deferFinish) return events;
+    trackChange(h);
   } else {
     m.levels[job] = 1;
     m.xp[job] = 0;
@@ -132,4 +141,114 @@ export function abbeyAction(h: Hero, rules: HeroRules, data: Abbey, a: Request):
   m.setStat("hp", Math.max(1, Math.trunc(Math.fround(hp * m.stat("maxHp")))));
   m.setStat("mp", Math.trunc(Math.fround(mp * m.stat("maxMp"))));
   return events;
+}
+
+type Selection = { member: number } & ({ kind: "change"; job: number } | { kind: "revocate" });
+type AbbeyWait = { request: Request; elapsed: number; jingle: number };
+type Retry = { member: number };
+type Offer = { messages: number[]; selection: Selection | null; retry: Retry | null };
+
+export function chooseVocation(h: Hero, data: Abbey, { member }: Retry, job: number | null): Offer {
+  if (job === null) return { messages: [7], selection: null, retry: null };
+  if (!vocations(h, data).includes(job)) throw Error("Unavailable vocation");
+  const m = owner(h, member)?.member;
+  if (!m || m.npcKind) throw Error("Invalid abbey member");
+  if (job === m.vocation) return { messages: [48, 9], selection: null, retry: { member } };
+  return { messages: [10], selection: { kind: "change", member, job }, retry: null };
+}
+
+// At the staffed abbey, revocation only appears after its story flag.
+// A portable vocation change has its own entry point and healing rule.
+export function abbeyOffer(
+  h: Hero,
+  data: Abbey,
+  choice: Selection | { kind: "cancelMember"; service: Selection["kind"] } | null,
+): Offer {
+  const unlocked = h.flags.has(0x796);
+  const messages = [unlocked ? 4 : 2];
+  const stop = (...keys: number[]) => ({ messages: [...messages, ...keys], selection: null, retry: null });
+  if (!choice) return stop(unlocked ? 5 : 3);
+  const service = choice.kind === "cancelMember" ? choice.service : choice.kind;
+  if (service === "revocate") {
+    if (!unlocked) throw Error("Revocation locked");
+    messages.push(14);
+    if (
+      !h.order.some((_, i) => {
+        const a = h.party(i);
+        return a.levels[a.vocation] === 99;
+      })
+    )
+      return stop(66);
+    if (h.order.length > 1) messages.push(15);
+  } else if (h.order.length > 1) messages.push(6);
+  if (choice.kind === "cancelMember") {
+    if (h.order.length === 1) throw Error("No member prompt");
+    return stop(7);
+  }
+  const { member } = choice;
+  const m = owner(h, member)?.member;
+  if (!m || m.npcKind) throw Error("Invalid abbey member");
+  if (choice.kind === "change") {
+    if (m.status.has(0)) return stop(49);
+    if (m.status.has(2)) return stop(8);
+    const next = chooseVocation(h, data, { member }, choice.job);
+    return { ...next, messages: [...messages, 9, ...next.messages] };
+  } else {
+    if (m.levels[m.vocation] !== 99) return stop(16);
+    messages.push(17);
+    if (m.status.has(0)) return stop(65);
+    if (m.status.has(2)) return stop(18);
+    messages.push(19);
+  }
+  return { messages, selection: choice, retry: null };
+}
+export function confirmAbbey(
+  selection: Selection,
+  yes: boolean,
+): { messages: number[]; wait: AbbeyWait | null; retry: Retry | null } {
+  const change = selection.kind === "change";
+  if (!yes)
+    return {
+      messages: change ? [11] : [20],
+      wait: null,
+      retry: change ? { member: selection.member } : null,
+    };
+  return {
+    messages: [change ? 12 : 21],
+    retry: null,
+    wait: {
+      request: change ? { ...selection, portable: false } : selection,
+      elapsed: 0,
+      jingle: 52,
+    },
+  };
+}
+
+// One staffed counter update spans two game ticks. The job changes
+// after tick 140. Both effects finish on update 187, when the abbey
+// restores the gauges and marks quests, or applies the revocation.
+export function advanceAbbey(h: Hero, rules: HeroRules, data: Abbey, wait: AbbeyWait) {
+  const { request } = wait;
+  const elapsed = wait.elapsed + 2;
+  let events: Event[] = [];
+  if (request.kind === "change" && wait.elapsed <= 140 && elapsed > 140)
+    events = applySelection(h, rules, data, request, true);
+  if (events[0]?.kind === "refused") throw Error("Stale abbey selection");
+  if (elapsed < 374) return { wait: { ...wait, elapsed }, messages: [], events };
+  if (request.kind === "change") {
+    const m = owner(h, request.member)?.member;
+    if (!m || m.vocation !== request.job) throw Error("Stale abbey change");
+    refreshStats(m, rules);
+    m.setStat("hp", m.stat("maxHp"));
+    m.setStat("mp", m.stat("maxMp"));
+    trackChange(h);
+    return { wait: null, messages: [13], events };
+  }
+  events = abbeyAction(h, rules, data, request);
+  if (events[0]?.kind === "refused") throw Error("Stale abbey selection");
+  return {
+    wait: null,
+    messages: events.some((e) => e.kind === "received") ? [22, 23, 24, 25] : [22, 25],
+    events,
+  };
 }
