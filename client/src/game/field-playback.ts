@@ -34,6 +34,8 @@ export class FieldPlayback {
       // Its six 16x16 frames use the main chip's shared object tiles.
       const [, , tiles, colours] = pac(this.rom.file("data/ani/obj_def.pac"));
       if (!tiles || !colours) throw Error("Missing speech cursor");
+      // Zeroed sprite slots would now paint tile zero in the upper left.
+      for (let i = 0; i < 128; i++) memory.spriteLists.halves[i * 4] = 0x200;
       memory.write(0x06400000, tiles.subarray(48, 48 + 6 * 128));
       memory.write(0x05000200, colours.subarray(40, 40 + 32));
     }

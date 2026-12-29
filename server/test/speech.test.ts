@@ -78,6 +78,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES || !DQIX_QUESTS)(
           const memory = new Memory();
           new FieldPlayback(rom).prepare(frame, memory);
           expect((memory.main.registers.words[0] ?? 0) & 0xc00).toBe(0xc00);
+          expect(memory.spriteLists.halves[0]).toBe(0x200);
           expect(memory.main.sprites.bytes.slice(0, 6 * 128)).toEqual(c.memory.slice(0x6400000, 0x6400300));
           expect(memory.palettes.bytes.slice(0x200, 0x220)).toEqual(c.memory.slice(0x5000200, 0x5000220));
           const p = page.prompt;
