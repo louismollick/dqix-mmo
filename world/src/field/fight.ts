@@ -2,7 +2,7 @@ import { encounter } from "../battle/encounter.ts";
 import type { Rules } from "../battle/tables.ts";
 import { period } from "../clock.ts";
 import type { Hero } from "../hero.ts";
-import { battleGroup, contact, encounterGroups } from "./encounters.ts";
+import { battleGroup, battleRows, contact, encounterGroups } from "./encounters.ts";
 import type { Places, Trip } from "./trip.ts";
 
 export function groundContact(
@@ -23,17 +23,35 @@ export function groundContact(
 // The returned formation belongs to battle. Keep the occupied slot until
 // settlement, so restoring in either phase cannot reroll the same contact.
 export function beginFight(hero: Hero, data: Places, trip: Trip, cycles: bigint) {
-  if (trip.pending?.kind !== "contact") throw Error("No contact");
-  const { slot, bias, zone } = trip.pending;
-  const monster = trip.monsters.find((m) => m.slot === slot);
-  if (!monster) throw Error("Missing monster");
-  const { group: origin, monster: lead } = monster;
-  const hit = groundContact(hero, data, trip.place.id, zone, lead, origin, bias);
+  if (trip.pending?.kind !== "contact" && trip.pending?.kind !== "seaContact") throw Error("No contact");
   const seeds = {
     public: ((BigInt(trip.field.hi) << 32n) | BigInt(trip.field.lo)).toString(16),
     field: trip.random.seed,
     cycles,
   };
+  if (trip.pending.kind === "seaContact") {
+    const { group } = trip.pending,
+      groups = encounterGroups(data.encounters, trip.place.id, hero.story);
+    const record = groups.find((g) => g.id === group);
+    const limit = record ? (record.settings >>> 10) & 7 : 0;
+    const hit = {
+      ship: true,
+      rows: battleRows(data.encounters, groups),
+      group,
+      origin: group,
+      lead: 0,
+      bias: 0 as const,
+      ...(limit ? { limit } : {}),
+    };
+    trip.steps.protectedMap = null;
+    trip.pending = { kind: "battle", slot: null };
+    return { hit, seeds };
+  }
+  const { slot, bias, zone } = trip.pending;
+  const monster = trip.monsters.find((m) => m.slot === slot);
+  if (!monster) throw Error("Missing monster");
+  const { group: origin, monster: lead } = monster;
+  const hit = groundContact(hero, data, trip.place.id, zone, lead, origin, bias);
   trip.steps.protectedMap = null;
   trip.pending = { kind: "battle", slot };
   return { hit, seeds };

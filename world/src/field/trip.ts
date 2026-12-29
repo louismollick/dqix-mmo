@@ -95,7 +95,8 @@ type Pending =
   | Focus
   | { kind: "reading"; id: number; page: ReturnType<Places["books"]["page"]> }
   | { kind: "zoom"; choice: PlaceChoice }
-  | { kind: "battle"; slot: number }
+  | { kind: "battle"; slot: number | null }
+  | { kind: "seaContact"; group: number }
   | { kind: "contact"; slot: number; bias: 0 | 1 | 2; zone: number }
   | { kind: "travel"; arrival: Arrival }
   | { kind: "door"; targets: number[] };

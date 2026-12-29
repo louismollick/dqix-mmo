@@ -1,6 +1,7 @@
 import { normalize, type Point, Q, sub } from "@dqix/rom/contact";
 import { advance, type Pose } from "@dqix/rom/walk";
 import type { Hero } from "../hero.ts";
+import { type FieldRandom, next } from "../random.ts";
 import { reduce, rotate } from "./map.ts";
 
 export function voyage(hero: Hero) {
@@ -76,4 +77,13 @@ export function approachShore(
   const kind = (bits >>> 26) & 31;
   const map = 20000 + (bits & 31) * 100 + ((bits >>> 5) & 31) * 10 + ((bits >>> 10) & 31);
   return kind === 1 ? 0x76c : map;
+}
+
+// The countdown resets before surprise and formation rolls. Even a surface
+// without a matching table starts the original fallback encounter.
+export function shipContact(hero: Hero, field: FieldRandom, surface: number) {
+  if (!hero.flags.has(0x2b) || hero.seaSteps > 0) return null;
+  hero.seaSteps = 30 + Math.min(70, Math.trunc(Math.fround(next(field) * 71)));
+  const group = (surface & 31) * 100 + ((surface >>> 5) & 31) * 10 + ((surface >>> 10) & 31);
+  return { kind: "seaContact" as const, group };
 }
