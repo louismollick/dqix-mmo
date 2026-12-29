@@ -42,7 +42,7 @@ function questionCommands(drawing: Uint32Array, textures: Textures) {
 
 test
   .skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)
-  .each(["volume", "skills", "allocation", "maps", "records", "colour"] as const)(
+  .each(["volume", "skills", "allocation", "maps", "records", "colour", "tricks"] as const)(
   "%s redraws locally through cursor movement, changes and Back",
   (page) => {
     const program = loadProgram(DQIX_ROM);
@@ -203,6 +203,30 @@ test
       }
       hold(c, 8);
       expect(check()?.arrow?.row).toBe(1);
+      if (before && "tricks" in before) {
+        hold(c, 3, BUTTONS.a);
+        hold(c, 9);
+        const first = check();
+        expect(first && "tricks" in first && first.choices?.page).toBe(0);
+        const target = first && art.list(first)?.touch?.[1];
+        if (!target) throw Error("Missing trick choice");
+        const touch = { x: target[0] + 1, y: target[1] + 1 };
+        c.frame({ buttons: 0, touch });
+        c.frame({ buttons: 0, touch });
+        expect(check()?.touched).toBe(1);
+        hold(c, 9);
+        hold(c, 3, BUTTONS.right);
+        hold(c, 9);
+        const second = check();
+        expect(second && "tricks" in second && second.choices?.page).toBe(1);
+        hold(c, 3, BUTTONS.b);
+        hold(c, 9);
+        expect(check()?.arrow?.row).toBe(1);
+        hold(c, 3, BUTTONS.b);
+        hold(c, 10);
+        expect(check()).toBeUndefined();
+        continue;
+      }
       if (before && "records" in before) {
         const dialogue = new Conversation("Test").show(c, 124);
         const { scene, fieldWindow } = shownBy(c, 124, undefined, { dialogue });

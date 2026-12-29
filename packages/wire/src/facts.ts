@@ -82,7 +82,21 @@ export type RecordsMenu = WindowSelection & {
   above: boolean;
   below: boolean;
 };
-export type FieldWindow = Volume | ColourChoice | SkillPoints | Allocation | MapList | RecordsMenu;
+export type PartyTricks = WindowSelection & {
+  tricks: number[];
+  opening?: true;
+  pinned?: number;
+  inactive?: true;
+  choices?: { page: number; ids: number[] };
+};
+export type FieldWindow =
+  | PartyTricks
+  | Volume
+  | ColourChoice
+  | SkillPoints
+  | Allocation
+  | MapList
+  | RecordsMenu;
 
 export type StorySummary = {
   language: number;
@@ -487,6 +501,21 @@ export function validFieldWindow(v: FieldWindow) {
       return false;
     last = v.members.length - 1;
     if (!within(v.selected, 0, last)) return false;
+  } else if ("tricks" in v) {
+    if (!Array.isArray(v.tricks) || v.tricks.length !== 7 || !v.tricks.every((id) => within(id, 0, 31)))
+      return false;
+    if (v.opening !== undefined && v.opening !== true) return false;
+    if (v.pinned !== undefined && !within(v.pinned, 0, 6)) return false;
+    last = v.choices ? 15 : 7;
+    if (
+      v.choices !== undefined &&
+      (!v.choices ||
+        !within(v.choices.page, 0, 1) ||
+        !Array.isArray(v.choices.ids) ||
+        v.choices.ids.length !== 16 ||
+        !v.choices.ids.every((id) => within(id, -1, 31)))
+    )
+      return false;
   } else if ("records" in v) {
     if (
       !Array.isArray(v.records) ||

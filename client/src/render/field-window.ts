@@ -4,6 +4,7 @@ import type {
   ColourChoice,
   FieldWindow,
   MapDetail,
+  PartyTricks,
   RecordStats,
   RecordsMenu,
   SkillPanel,
@@ -79,6 +80,7 @@ function cellParts(data: DataView, id: number) {
   });
 }
 
+const trickRows = [32, 56, 80, 104, 120, 136, 152, 172];
 const rows = [132, 145, 165] as const;
 // The party rows are centred below the heading in an integral number of tiles.
 function partyTop(n: number) {
@@ -93,7 +95,7 @@ export class FieldWindowArt {
   private allocation: ((id: number) => string) | undefined;
   private level = "";
   private key = "";
-  private page?: Region;
+  private page?: LocalCanvas;
   private shown: LocalCanvas | undefined;
   private cursor = -1;
   constructor(
@@ -378,6 +380,20 @@ export class FieldWindowArt {
     return { background: undefined, sprites, popup };
   }
   private rows(v: Exclude<FieldWindow, RecordsMenu>) {
+    if ("tricks" in v) {
+      const read = this.messages(v.language);
+      if (v.choices)
+        return v.choices.ids.map((id, i) => ({
+          x: 28 + 104 * (i % 2),
+          y: 12 + 16 * (i >> 1),
+          text: read(0x119d + id),
+        }));
+      return trickRows.map((y, i) => ({
+        x: 35,
+        y,
+        text: read(i === 7 ? 0x11fa : 0x119d + (v.tricks[i] ?? 0)),
+      }));
+    }
     if ("maps" in v && v.actions === "active") return [76, 91].map((y) => ({ x: 52, y, text: "" }));
     if ("maps" in v) return Array.from({ length: 8 }, (_, i) => ({ x: 6, y: 43 + i * 13, text: "" }));
     if ("skills" in v) {
@@ -402,26 +418,92 @@ export class FieldWindowArt {
     if ("records" in v || !v.input || !v.arrow) return;
     const entries = this.rows(v);
     const maps = "maps" in v && v.actions !== "active";
+    const choices = "tricks" in v && !!v.choices;
     const n = maps ? v.maps.length : entries.length;
     return {
       ...v.input,
       drawn: v.arrow.row,
       second: false,
       pick: !("skills" in v),
-      paged: maps && v.pages > 1,
+      paged: choices || (maps && v.pages > 1),
       rows: entries.map(({ x, y }, i) => {
+        if (choices) return [x, y, (i + 14) % 16, (i + 2) % 16, i % 2 ? i - 1 : -1, i % 2 ? -1 : i + 1];
         if (i >= n) return [-256, -256, i === n ? n - 1 : -1, i === n ? 0 : -1, -1, -1];
         return [x, y, n === 1 ? -1 : (i + n - 1) % n, n === 1 ? -1 : (i + 1) % n, -1, -1];
       }),
       ...(!("maps" in v) && {
-        touch: entries.map(({ x, y, text }): [number, number, number, number] => [
+        touch: entries.map(({ x, y, text }, i): [number, number, number, number] => [
           x + 16,
           y + 3,
-          this.panel.width(text) + 1,
+          "tricks" in v && !choices && i < 7 ? 101 : this.panel.width(text) + 1,
           12,
         ]),
       }),
     };
+  }
+  private partyTricks(v: PartyTricks): LocalCanvas {
+    const sprites = Array.from({ length: 4 }, (_, i) => ({
+      list: Uint16Array.of(34 + 24 * i, 0x400e, 0x201c + 4 * i),
+    }));
+    if (v.opening) return { background: undefined, sprites };
+    const window = new Region(0x10000);
+    let canvas = new Canvas(this.tiles, window, (x, y) => y * 128 + x * 4);
+    for (let y = 1; y < 24; y++)
+      for (let x = 1; x < 20; x++) {
+        if (v.choices && x >= 4 && y < 20) continue;
+        const tile = y * 32 + x;
+        window.halves[0x7800 + tile] = tile | (v.inactive ? 4096 : 0);
+      }
+    canvas.frame({ x: 8, y: 8, width: 152, height: 184 });
+    for (const y of [25, 170]) canvas.fill(9, y, 150, 1, 15);
+    const print = (s: string, x: number, y: number, ink = 15) =>
+      this.panel.layout(
+        s,
+        (glyph, left) => {
+          const shape = this.font.glyphs[glyph];
+          if (shape) canvas.brush(x + left - shape.left, y, letter(0, glyph, ink), shape.width, ROWS);
+        },
+        true,
+      );
+    const read = this.messages(v.language);
+    const title = read(0x1194);
+    print(title, 8 + ((153 - this.panel.width(title)) >> 1), 13);
+    const rows = this.rows(v);
+    trickRows.forEach((y, i) => {
+      const text = read(i === 7 ? 0x11fa : 0x119d + (v.tricks[i] ?? 0));
+      if (i < 7) {
+        for (const dy of [1, 15]) canvas.fill(50, y + dy, 102, 1, 3);
+        for (const x of [49, 152]) canvas.fill(x, y + 2, 1, 13, 3);
+      }
+      print(
+        text,
+        51 + (v.tricks[i] === 0 ? 1 + ((100 - this.panel.width(text)) >> 1) : 0),
+        y + 3,
+        !v.choices && v.touched === i ? 5 : 15,
+      );
+      if (v.pinned === i)
+        for (let k = 0; k < 4; k++) canvas.brush(37 + 8 * (k & 1), y + 8 * (k >> 1), border(16 + k));
+    });
+    if (!v.choices) return { background: undefined, window, sprites };
+    const popup = new Region(0x10000);
+    canvas = new Canvas(this.tiles, popup, (x, y) => 0x8000 + y * 128 + x * 4);
+    for (let y = 1; y < 20; y++)
+      for (let x = 4; x < 32; x++) {
+        const tile = y * 32 + x;
+        popup.halves[0x7c00 + tile] = tile;
+      }
+    canvas.brush(32, 8, border(12));
+    canvas.frame({ x: 32, y: 8, width: 224, height: 152 });
+    rows.forEach(({ text, x, y }, i) => {
+      print(text, x + 16, y + 3, v.touched === i ? 5 : 15);
+    });
+    const page = String(v.choices.page + 1);
+    print(page, 142 - this.panel.width(page), 147);
+    print("/", 143, 147);
+    print("2", 148, 147);
+    canvas.brush(36, 149, smallLetter(15));
+    canvas.brush(245, 149, smallLetter(14));
+    return { background: undefined, window, popup, sprites };
   }
   show(v: FieldWindow, movingTo?: number) {
     if ("records" in v) return recordsMenu(v, movingTo);
@@ -440,25 +522,34 @@ export class FieldWindowArt {
     }
     const { arrow, input, ...contents } = v;
     const key = JSON.stringify(contents);
-    const cursor = v.arrow ? v.arrow.phase * 8 + v.arrow.row : -1;
+    const cursor = v.arrow ? v.arrow.phase * 16 + v.arrow.row : -1;
     if (!this.page || key !== this.key) {
       this.key = key;
-      this.page = this.draw(v);
+      this.page =
+        "tricks" in v
+          ? this.partyTricks(v)
+          : {
+              background: undefined,
+              window: this.draw(v),
+              ...("maps" in v && { layer: 1 as const }),
+              sprites: [],
+            };
       this.shown = undefined;
     }
     if (!this.shown || cursor !== this.cursor) {
       this.cursor = cursor;
       const at = v.arrow && this.rows(v)[v.arrow.row];
       this.shown = {
-        background: undefined,
-        window: this.page,
-        ...("maps" in v && { layer: 1 as const }),
-        sprites: v.arrow && at ? [{ list: Uint16Array.of(at.y, 0x4000 + at.x, v.arrow.phase * 4) }] : [],
+        ...this.page,
+        sprites:
+          v.arrow && at
+            ? [{ list: Uint16Array.of(at.y, 0x4000 + at.x, v.arrow.phase * 4) }, ...this.page.sprites]
+            : this.page.sprites,
       };
     }
     return this.shown;
   }
-  private draw(v: Exclude<FieldWindow, RecordsMenu | ColourChoice>) {
+  private draw(v: Exclude<FieldWindow, RecordsMenu | ColourChoice | PartyTricks>) {
     const sheet = new Region(0x10000);
     const canvas = new Canvas(this.tiles, sheet, (x, y) => y * 128 + x * 4);
     // BG2 is shared with the inactive menu. Only replace these windows.
