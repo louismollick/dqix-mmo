@@ -23,7 +23,7 @@ function replay(hero: Hero, { round, checks }: Probe) {
       call(12, [0, 2, 1]);
       call(n, args);
       call(16, [id, slot]);
-      value = required(call(17, [id, slot]));
+      value = required(call(17, [id, slot]) ?? undefined);
     });
     return { matches, after: Buffer.from(hero.questState).toString("hex"), value };
   });

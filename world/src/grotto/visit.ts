@@ -3,7 +3,7 @@ import { type Blocker, type Pose, step, type Terrain } from "@dqix/rom/walk";
 import { mapKey } from "@dqix/wire/collection";
 import type { Battle } from "../battle/battle.ts";
 import type { Boss } from "../battle/grotto.ts";
-import type { QuestScript } from "../battle/quests.ts";
+import type { QuestGrotto, QuestScript } from "../battle/quests.ts";
 import { settle } from "../battle/rewards.ts";
 import type { Rules } from "../battle/tables.ts";
 import { required } from "../battle/types.ts";
@@ -26,6 +26,13 @@ function active(lib: Generation, hero: Hero, visit: Visit) {
   if (!Number.isInteger(visit.number) || visit.number < 1 || visit.number > last)
     throw Error("Invalid floor");
   return { map, regular, last };
+}
+export function questGrotto(lib: Generation, hero: Hero, visit: Visit): QuestGrotto {
+  const { map } = active(lib, hero, visit);
+  const floor = visit.number;
+  return map.kind === "legacy"
+    ? { kind: "legacy", floor }
+    : { kind: "regular", floor, ...lib.questDetails(map.seed, map.quality) };
 }
 function explored(hero: Hero, n: number) {
   return new Bits(hero.grottoResume.subarray(32 * (n - 1), 32 * n));
@@ -307,7 +314,7 @@ export function finishBoss(
     !battle.round.defeated.some((d) => d.monster === area.monster)
   )
     throw Error("Wrong grotto victory");
-  const result = settle(rules, battle, [hero], run, { offerExperience });
+  const result = settle(rules, battle, [hero], run, { offerExperience }, questGrotto(lib, hero, visit));
   const host = required(result.participants[0]),
     next = { ...visit };
   const completion = clear(

@@ -692,9 +692,9 @@ else {
     new DataView(hero.questState.buffer, hero.questState.byteOffset).setUint32(4, 0x10001, true);
     b.round.questCounters[0] = 7;
     const events = credit(hero, b.round, (id, call) => {
-      const n = required(call(41, [0]));
+      const n = required(call(41, [0]) ?? undefined);
       call(37, [id, n]);
-      call(34, [0, required(call(14, [id]))]);
+      call(34, [0, required(call(14, [id]) ?? undefined)]);
       call(33, [1]);
       call(15, [id]);
     });

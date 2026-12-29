@@ -7,7 +7,7 @@ import * as vm from "../script.ts";
 import { selectAccolades } from "../selection.ts";
 import { type Battle, increment, unwinnable, wait } from "./battle.ts";
 import { fieldRoll } from "./encounter.ts";
-import { credit, type QuestScript } from "./quests.ts";
+import { credit, type QuestGrotto, type QuestScript } from "./quests.ts";
 import type { Round } from "./record.ts";
 import type { Rules } from "./tables.ts";
 import { required } from "./types.ts";
@@ -142,6 +142,7 @@ export function settle(
   heroes: readonly Hero[],
   run: QuestScript,
   decision?: Spending | { offerExperience: boolean },
+  grotto?: QuestGrotto,
 ) {
   if (!b.result || wait(b).kind !== "result" || heroes.length !== b.party.wallets.length)
     throw Error("Not ready to settle");
@@ -292,7 +293,12 @@ export function settle(
       // guest check. Only the host then runs scripts on the shared generator.
       const quest = seat
         ? []
-        : credit(hero, { ...b.round, publicSeed: treasure.publicSeed }, run, rules.hero.items);
+        : credit(
+            hero,
+            { ...b.round, publicSeed: treasure.publicSeed, ...(grotto && { grotto }) },
+            run,
+            rules.hero.items,
+          );
       for (const event of quest) {
         if (event.kind !== "questRoll") continue;
         treasure.publicSeed = event.seed;
