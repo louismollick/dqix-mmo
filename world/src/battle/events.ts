@@ -2,7 +2,8 @@ import { B } from "./arena.ts";
 
 // Follow the action lists in execution order. Pool indices, including the
 // message pool's allocation order, are not the order of effects on screen.
-export function actions(mem: Buffer, base = B, address = base) {
+export function readTurn(mem: Buffer, base = B, address = base) {
+  const coins = new Map<number, number>();
   const byte = (p: number) => mem.readUInt8(p);
   const short = (p: number) => mem.readUInt16LE(p);
   const word = (p: number) => mem.readUInt32LE(p);
@@ -29,14 +30,20 @@ export function actions(mem: Buffer, base = B, address = base) {
       messages: chain(r + 8, 4).map(short),
     }));
   }
-  return Array.from({ length: word(base + 0x8e24) }, (_, i) => {
+  const events = Array.from({ length: word(base + 0x8e24) }, (_, i) => {
     const at = base + 0x821c + 40 * i;
-    const actors = chain(at + 16, 48).map((p) => ({
-      id: short(p + 32),
-      drained: mem.readInt16LE(p + 28),
-      results: results(p + 16),
-      extra: results(p + 20),
-    }));
+    const actors = chain(at + 16, 48).map((p) => {
+      // The coin award goes on actor list 2, separate from damage and healing.
+      const id = short(p + 32);
+      for (const r of results(p + 8))
+        if (r.messages.includes(0x172)) coins.set(id, (coins.get(id) ?? 0) + r.amount);
+      return {
+        id,
+        drained: mem.readInt16LE(p + 28),
+        results: results(p + 16),
+        extra: results(p + 20),
+      };
+    });
     // A follow-up can copy a single target with its original next pointer
     // intact (0215b278). Its target count bounds the list in that case.
     const targets = chain(at + 20, 32, byte(at + 9)).map((p) => ({
@@ -57,5 +64,10 @@ export function actions(mem: Buffer, base = B, address = base) {
       messages: Array.from({ length: 7 }, (_, i) => short(at + 24 + 2 * i)),
     };
   });
+  return { events, coins };
+}
+
+export function actions(mem: Buffer, base = B, address = base) {
+  return readTurn(mem, base, address).events;
 }
 export type BattleAction = ReturnType<typeof actions>[number];

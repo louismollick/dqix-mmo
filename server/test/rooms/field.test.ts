@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { FightRequest, RoomMessage } from "@dqix/wire/room";
+import { panelItems } from "@dqix/world/battle/arena";
 import { advance, joint, resolve, wait } from "@dqix/world/battle/battle";
 import { settle } from "@dqix/world/battle/rewards";
 import { encounterGroups } from "@dqix/world/field/encounters";
@@ -366,6 +367,33 @@ else {
       ),
     });
   }
+  test("a guest selects equipped gear on the manual item page and cannot substitute another item", () => {
+    using t = setup();
+    const { host, guest } = touch(t);
+    const { fight, revision } = prompt(guest);
+    const b = required(guest.open().fight).battle;
+    const member = required(fight.members[0]),
+      actor = required(b.party.members.find((m) => m.id === member));
+    const page = panelItems(actor, b.party.itemOrder),
+      gear = Math.ceil(actor.held.filter((id) => id > 0).length / 4) * 4;
+    const slot = page.findIndex((id, i) => i >= gear && id > 0 && !!lib.itemRow(id)?.readUInt16LE(22));
+    expect(slot).toBeGreaterThanOrEqual(gear);
+    const item = required(page[slot]);
+    function choose(id: string, value: number) {
+      guest.send({
+        type: "submitTurn",
+        id,
+        revision,
+        prompt: fight.prompt,
+        commands: [{ member, kind: "item", slot, id: value, target: member }],
+      });
+      return required(t.rooms.receipt(guest.id, id));
+    }
+    expect(choose("wrong", item + 1).reason).toBe("choice");
+    expect(host.open().fight?.answers).toHaveLength(0);
+    expect(choose("use", item).reason).toBeUndefined();
+    expect(host.open().fight?.battle.choices).toEqual([{ kind: "item", slot, target: member, member }]);
+  });
   // Input rows and winner indices from the four-console runs. 0 is
   // the first option here. The final row keeps the four individual moves.
   for (const [ballots, winner] of [

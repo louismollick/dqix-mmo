@@ -1,5 +1,6 @@
 import { view } from "@dqix/rom/rom";
 import type { FightRequest, FightView } from "@dqix/wire/room";
+import { panelItems } from "./battle/arena.ts";
 import { advance, type Battle, choose, flee, joint, resolve, start, suspend, wait } from "./battle/battle.ts";
 import { battleSeed, encounter } from "./battle/encounter.ts";
 import { settle } from "./battle/rewards.ts";
@@ -181,7 +182,7 @@ export function fightView(f: Fight, seat: number): FightView {
 
 // Validate the whole owner's batch against an immutable battle before accepting
 // any command. A bad second member must not use the first member's turn.
-function answer(f: Fight, seat: number, r: FightRequest, tick: number) {
+function answer(f: Fight, seat: number, r: FightRequest, tick: number, rules: Rules) {
   if (!waiting(f).includes(seat)) return false;
   const vote: Answer = { seat, tick, flee: r.type === "flee" };
   if (r.type === "recap") {
@@ -208,7 +209,11 @@ function answer(f: Fight, seat: number, r: FightRequest, tick: number) {
         } else {
           if (target === undefined) return false;
           if (kind === "item") {
-            if (actor.held[c.slot] !== c.id) return false;
+            if (
+              panelItems(actor, b.party.itemOrder)[c.slot] !== c.id ||
+              !rules.itemRow(c.id)?.readUInt16LE(22)
+            )
+              return false;
             b = choose(b, seat, { member, kind, slot: c.slot, target });
           } else if (kind === "attack") b = choose(b, seat, { member, kind, target });
           else if (kind === "ability" || kind === "spell")
@@ -314,7 +319,7 @@ export function decideFight(
     )
       return false;
   } else {
-    if (!answer(f, seat, r, tick)) return false;
+    if (!answer(f, seat, r, tick, rules)) return false;
     if (waiting(f).length) return true;
   }
   f.prompt = next;
