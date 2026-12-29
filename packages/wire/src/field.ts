@@ -217,14 +217,17 @@ function changes(old: Record<string, unknown>, next: Record<string, unknown>) {
 }
 
 export function fieldChange(next: Field, previous?: Field): FieldChange {
-  if (!validField(next)) throw Error("Invalid field facts");
   if (
     !previous ||
     previous.tick + 1 !== next.tick ||
     previous.place.id !== next.place.id ||
     next.place.floor?.instance !== previous.place.floor?.instance
-  )
+  ) {
+    // Validate a new source once. During playback the decoder still checks
+    // every reconstructed snapshot before exposing it to the renderer.
+    if (!validField(next)) throw Error("Invalid field facts");
     return { start: next };
+  }
   const { actors, ...rest } = next;
   const { actors: prior, ...base } = previous;
   const delta = changes(base, rest);

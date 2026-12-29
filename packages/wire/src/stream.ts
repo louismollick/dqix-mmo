@@ -57,6 +57,18 @@ const TEXTURE_SETS = 128;
 const HOLD = 127;
 const RESUME = 126;
 const FIELD = 125;
+const CLOCK = 1 << 13;
+const OVERLAY = 1 << 14;
+
+// A field panel needs the main chip's text planes and objects. Keep the
+// map, 3D settings and textures owned by the local field renderer.
+const overlayBytes = new Map<number, number>([
+  [0x04000000, 0x60],
+  [0x05000000, 0x400],
+  [0x06000000, 0x80000],
+  [0x06400000, 0x40000],
+  [0x07000000, 0x400],
+]);
 
 const MAX_GUESTS = 99;
 // Counts start after the retain (0) and pose (1) markers.
@@ -101,6 +113,7 @@ export type Cover = { at: number; size: number; objects?: true };
 // A movement update precedes its visible pose by one display frame.
 // Keep the surface boundary explicit, including a resume after a menu.
 export type FieldFrame = {
+  overlay?: true;
   facts: Field;
   step: boolean;
   language: number;
@@ -205,10 +218,11 @@ export class Encoder {
 
   readonly #reader = Symbol();
   #video: VideoWrites | undefined;
-  #origins?: Origin[];
+  #origins: Origin[] | undefined;
   #retry: number[] = [];
   #covered = "";
   #held = false;
+  #overlay = false;
   #field: Field | undefined;
 
   constructor(
@@ -246,7 +260,9 @@ export class Encoder {
       const { facts, step, hud, map, locked, language, fade, accepted } = shown.field;
       checkFieldScene(scene, facts);
       const packet: FieldPacket = {};
-      if (facts !== this.#field) packet.change = fieldChange(facts, this.#field);
+      const delta = facts !== this.#field ? fieldChange(facts, this.#field) : undefined;
+      const clock = Array.isArray(delta) && delta.every((n) => n >>> 0 === n) ? delta : undefined;
+      if (!clock && delta) packet.change = delta;
       const key = JSON.stringify(scene);
       if (!this.#field || key !== this.#extras) packet.scene = scene;
       if (audio.length) packet.audio = audio;
@@ -258,9 +274,25 @@ export class Encoder {
           (locked ? 4 : 0) |
           (map ? 8 : 0) |
           (language << 4) |
-          ((fade + 16) << 7),
+          ((fade + 16) << 7) |
+          (clock ? CLOCK : 0) |
+          (shown.field.overlay ? OVERLAY : 0),
       );
       out.number(accepted);
+      if (clock) {
+        out.number(clock[0]);
+        out.number(clock[1]);
+      }
+      if (shown.field.overlay) {
+        if (!this.#overlay) {
+          this.#video = undefined;
+          this.#retry = [];
+          this.#origins = undefined;
+          for (const region of this.#sent) region.fill(0);
+        }
+        this.#writeMemory(shown);
+      }
+      this.#overlay = !!shown.field.overlay;
       if (packet.change || packet.scene || packet.audio) out.text(JSON.stringify(packet));
       this.#extras = key;
       this.#field = facts;
@@ -270,6 +302,7 @@ export class Encoder {
       // Native chips were cleared for the local world. Rebuild them even
       // when the game returns to the very same page and drawing number.
       this.#field = undefined;
+      this.#overlay = false;
       this.#video = undefined;
       this.#retry = [];
       this.#drawingNumber = -1;
@@ -355,7 +388,9 @@ export class Encoder {
       this.#origins = current;
     }
     let cursor = 0;
-    REGIONS.forEach(([address, size], region) => {
+    REGIONS.forEach(([address, length], region) => {
+      const size = shown.field ? overlayBytes.get(address) : length;
+      if (!size) return;
       while ((repaint[cursor] ?? Infinity) < address) cursor++;
       const named = (repaint[cursor] ?? Infinity) < address + size;
       if (tracked && !named && address >= 0x06000000 && address < 0x07000000) {
@@ -426,7 +461,7 @@ export class Encoder {
       }
     });
     const sets = shown.bindings ?? EMPTY_BINDINGS;
-    if (sets !== this.#bindings) {
+    if (!shown.field && sets !== this.#bindings) {
       out.number(TEXTURE_SETS);
       writeTextures(out, sets, this.#bindings);
       this.#bindings = sets;
@@ -521,12 +556,18 @@ export class Decoder {
         locked = !!(flags & 4),
         map = !!(flags & 8);
       const language = (flags >> 4) & 7,
-        fade = (flags >>> 7) - 16;
+        fade = ((flags & (CLOCK - 1)) >>> 7) - 16;
+      const clock = flags & CLOCK ? [from.number(), from.number()] : undefined;
+      const overlay = !!(flags & OVERLAY);
+      const memory: Update["memory"] = [];
+      if (overlay) this.#readMemory(from, from.number(), memory, true);
       const packet: FieldPacket = from.isDone ? {} : JSON.parse(from.text());
       const { change, scene, audio, ...extra } = packet;
       if (
         !from.isDone ||
         !frame ||
+        flags >= 2 * OVERLAY ||
+        (clock && change !== undefined) ||
         Object.keys(extra).length ||
         accepted > frame ||
         language < 1 ||
@@ -535,7 +576,8 @@ export class Decoder {
         (audio !== undefined && !Array.isArray(audio))
       )
         throw Error("Invalid field frame");
-      const facts = change === undefined ? this.#field : applyField(change, this.#field);
+      const delta = clock ?? change;
+      const facts = delta === undefined ? this.#field : applyField(delta, this.#field);
       if (!facts || (!this.#field && !scene)) throw Error("Missing field start");
       const current = scene ?? this.#scene;
       checkFieldScene(current, facts);
@@ -543,10 +585,10 @@ export class Decoder {
       this.#field = facts;
       this.#scene = current;
       return {
-        field: { facts, step, language, fade, hud, map, accepted, locked },
+        field: { facts, step, language, fade, hud, map, accepted, locked, ...(overlay && { overlay: true }) },
         frame,
         input,
-        memory: [],
+        memory,
         drawing: new Uint32Array(),
         models: new Map(),
         textures: [],
@@ -678,16 +720,18 @@ export class Decoder {
     };
   }
 
-  #readMemory(from: Reader, first: number, memory: Update["memory"]) {
+  #readMemory(from: Reader, first: number, memory: Update["memory"], overlay = false) {
     let previousEnd = 0;
     for (let region = first; region; region = from.number()) {
-      if (region === TEXTURE_SETS) {
+      if (!overlay && region === TEXTURE_SETS) {
         this.#textures = this.#reader.read(from, this.#textures, true);
         continue;
       }
       const bounds = REGIONS[region - 1];
       if (!bounds) throw new Error("Invalid display region");
-      const [start, size] = bounds;
+      const [start, length] = bounds;
+      const size = overlay ? overlayBytes.get(start) : length;
+      if (!size) throw Error("Invalid field overlay");
       const address = start + from.number() * 4;
       const bytes = from.number() * 4;
       // The encoder visits changed runs once, in ascending address order.

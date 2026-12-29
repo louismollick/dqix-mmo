@@ -17,6 +17,7 @@ export class FieldPlayback {
   private displayed: Field | undefined;
 
   private background = false;
+  private overlay = false;
   private showMap = false;
 
   constructor(private rom: Rom) {}
@@ -47,6 +48,7 @@ export class FieldPlayback {
         this.picture = undefined;
         this.next = undefined;
         this.background = false;
+        this.overlay = false;
         this.displayed = undefined;
       }
       return;
@@ -60,10 +62,14 @@ export class FieldPlayback {
       this.next = undefined;
       this.displayed = undefined;
     }
-    if (!this.picture) {
+    if (!this.picture || this.overlay !== !!frame.overlay) {
+      this.view.gestures(memory);
       this.background = false;
+      this.overlay = !!frame.overlay;
       memory.clear();
+      this.picture?.install(memory);
     }
+    const display = memory.main.registers.words[0] ?? 0;
     // Drop a departed or hidden Hero immediately. Rebuilding the whole
     // scene on this receipt would advance the viewer's pose a frame early.
     if (step && this.picture?.ghosts.length) {
@@ -90,7 +96,10 @@ export class FieldPlayback {
       }
     }
     const { drawing, models, textures, hero, roots, ghosts, minimap, walk, visitors } = this.picture;
-    this.messagePlanes(memory, (update.scene.dialogue ?? update.scene.caption)?.layer === "background");
+    // The local picture installs a default display mode. A native panel
+    // owns that register across frames, even when only a cursor changes.
+    if (this.overlay) memory.main.registers.words[0] = display;
+    else this.messagePlanes(memory, (update.scene.dialogue ?? update.scene.caption)?.layer === "background");
     memory.main.registers.halves[0x36] = fade ? (fade > 0 ? 0x4000 : 0x8000) | Math.abs(fade) : 0;
     update.drawing = drawing;
     update.models = models;

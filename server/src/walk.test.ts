@@ -51,20 +51,19 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
         dialogue: undefined,
         field: (scene) => fieldFrame({ console: c, frame: 1, skippable: undefined }, {}, scene, [], 0),
       });
-    const native = shownBy(c, 1);
-    expect(show().field).toBeDefined();
+    expect(show().field?.overlay).toBeUndefined();
     // An enabled but empty text plane is common while walking. A single
     // occupied cell or an independent cursor needs the original surface.
     c.view.setUint32(0x04000000, 0x11318, true);
     c.view.setUint16(0x0400000a, 4, true);
     c.view.setUint16(0x06000000, 1, true);
-    expect(show().drawing).toEqual(native.drawing);
-    expect(show().field).toBeUndefined();
+    expect(show().drawing).toHaveLength(0);
+    expect(show().field?.overlay).toBe(true);
     c.view.setUint16(0x06000000, 0, true);
     c.view.setUint16(0x07000000, 32, true);
-    expect(show().field).toBeUndefined();
+    expect(show().field?.overlay).toBe(true);
     c.view.setUint16(0x07000000, 192, true);
-    expect(show().field).toBeDefined();
+    expect(show().field?.overlay).toBeUndefined();
   },
 );
 
