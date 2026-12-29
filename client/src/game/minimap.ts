@@ -1,8 +1,10 @@
 import { mul, type Point, Q } from "@dqix/rom/contact";
 import { type Rom, view } from "@dqix/rom/rom";
 import { namedArchive } from "@dqix/rom/unfold";
-import type { Field } from "@dqix/wire/facts";
+import type { Field, FieldActor } from "@dqix/wire/facts";
+import { DIAMETER, type MapImage, terrainColour } from "../render/map-image.ts";
 import { commands } from "./bcfg.ts";
+import { mapLabel } from "./map-label.ts";
 
 type Image = {
   width: number;
@@ -55,8 +57,51 @@ type Surface = {
   scale: number;
   left: number;
   top: number;
+  mode?: number;
   pin?: Point;
 };
+
+function marker(surface: Surface, actor: FieldActor, place: Field["place"]) {
+  const { pin, left, top, scale, mode } = surface;
+  if (place.id === 10000 || place.id === 10100)
+    return {
+      x: Math.max(5, Math.min(251, 128 + Math.round(actor.x / Q))),
+      y: Math.max(5, Math.min(187, 96 + Math.round(actor.z / Q))),
+    };
+  const at = pin ?? actor;
+  const pixels = (v: number) => Math.trunc(mul(v, scale) / Q);
+  let x = pixels(at.x) - left;
+  let y = (mode === 4 ? -pixels(at.y) : pixels(at.z)) - top;
+  if (pin && place.atDoor) {
+    const n = place.atDoor.length;
+    const i = place.atDoor.findIndex((slot) => actor.id === `party/${slot}`);
+    if (i >= 0 && n === 3) {
+      x += i === 0 ? 0 : i === 1 ? -4 : 4;
+      y += i === 0 ? -4 : 4;
+    } else if (i >= 0 && n > 1) {
+      x += i & 1 ? 4 : -4;
+      if (n === 4) y += i < 2 ? -4 : 4;
+    }
+  }
+  return { x, y };
+}
+
+function disc(surface: Surface, at: { x: number; y: number }) {
+  const { pixels, width, height, mode } = surface;
+  const terrain = new Uint32Array(DIAMETER * DIAMETER);
+  for (let y = 0, i = 0; y < DIAMETER; y++) {
+    const row = at.y + y - DIAMETER / 2;
+    for (let x = 0; x < DIAMETER; x++, i++) {
+      const col = at.x + x - DIAMETER / 2;
+      if (col < 0 || col >= width) continue;
+      // The vertically scrolling background fills uncovered rows with tile zero.
+      const offset =
+        row < 0 || row >= height ? (mode === 3 ? (row & 7) * width + (col & 7) : -1) : row * width + col;
+      terrain[i] = terrainColour(pixels[offset] ?? 0);
+    }
+  }
+  return terrain;
+}
 
 // The minimap is separate from the visible set of 3D terrain. Keep the
 // bitmap while walking, and update the moving marker independently.
@@ -64,24 +109,47 @@ export class Minimap {
   readonly #open;
   #key = "";
   #surface: Surface | undefined;
-  constructor(rom: Rom) {
+  #label?: ReturnType<typeof mapLabel>;
+  #plate: MapImage["plate"] = null;
+  #terrain: MapImage["terrain"] | undefined;
+  #x = 0;
+  #y = 0;
+  constructor(private rom: Rom) {
     this.#open = namedArchive(rom.file("data/pack_lv5/minimap.gp2"));
   }
-  show(place: Field["place"], leader: Point) {
+  show({ place, actors }: Field, leader: FieldActor, name: string) {
     const floor = place.floor;
     const key = [place.id, place.minimap, floor?.environment, JSON.stringify(floor?.revealed)].join("/");
     if (this.#key !== key) {
       this.#surface = floor ? this.floor(floor) : this.map(place);
+      const labelled =
+        name && !(place.id >= 40001 && place.id <= 41505) && place.id !== 10000 && place.id !== 10100;
+      this.#plate = null;
+      if (labelled) {
+        this.#label ??= mapLabel(this.rom);
+        this.#plate = this.#label(name);
+      }
+      this.#terrain = undefined;
       this.#key = key;
     }
     const surface = this.#surface;
     if (!surface) return;
-    const { pin, scale, left, top } = surface;
-    const at = pin ?? leader;
-    return {
-      ...surface,
-      marker: { x: Math.trunc(mul(at.x, scale) / Q) - left, y: Math.trunc(mul(at.z, scale) / Q) - top },
-    };
+    const at = marker(surface, leader, place);
+    if (!this.#terrain || at.x !== this.#x || at.y !== this.#y) {
+      this.#terrain = disc(surface, at);
+      this.#x = at.x;
+      this.#y = at.y;
+    }
+    const others: MapImage["others"] = [];
+    for (const actor of actors) {
+      if (actor.body.kind !== "guest" || actor.opacity === 0) continue;
+      const guest = marker(surface, actor, place);
+      const x = guest.x - at.x,
+        y = guest.y - at.y;
+      if (Math.hypot(x, y) < DIAMETER / 2) others.push({ x, y });
+    }
+    const image: MapImage = { terrain: this.#terrain, plate: this.#plate, others };
+    return { image, marker: at, scale: surface.pin ? 0 : surface.scale };
   }
   private floor(floor: NonNullable<Field["place"]["floor"]>): Surface | undefined {
     const stem = `z0${floor.environment}`;
@@ -117,11 +185,13 @@ export class Minimap {
     if (!file) return;
     let left = 0,
       top = 0,
+      mode = 0,
       scale = Q;
     const images = new Map<number, Image>();
     const layers: { image: Image; x: number; y: number }[] = [];
     let pin: Point | undefined;
     commands(file, (op, arg, text, n) => {
+      if (op === 109) mode = arg(0);
       if (op === 105) scale = Math.trunc(Q * arg(0));
       if (op === 100) {
         left = arg(0) * 8;
@@ -145,6 +215,6 @@ export class Minimap {
     const height = Math.max(...layers.map((l) => l.y + l.image.height * 8));
     const pixels = new Uint16Array(width * height);
     for (const { image, x, y } of layers) paint(image, pixels, width, x, y);
-    return { pixels, width, height, scale, left, top, ...(pin && { pin }) };
+    return { pixels, width, height, scale, left, top, mode, ...(pin && { pin }) };
   }
 }

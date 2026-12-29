@@ -253,7 +253,7 @@ export class FieldView {
     // independently of the shared tile and stair models.
     const environment = floor ? `${source}0${(floor.level - 1) >> 2}` : zone.environment;
     const prior = place.daylight && this.#places.get(place.daylight.id);
-    const name = [
+    const mapKey = [
       source,
       environment,
       place.weather?.name,
@@ -261,7 +261,7 @@ export class FieldView {
       prior?.environment,
       place.daylight?.time,
     ].join("/");
-    if (!this.#map || this.#name !== name) {
+    if (!this.#map || this.#name !== mapKey) {
       this.#map = new FieldMap(
         this.rom,
         source,
@@ -271,7 +271,7 @@ export class FieldView {
       );
       this.#models = new FieldModels(this.rom, this.#map);
       this.#weather = place.weather && weatherLayers(this.rom, this.#map, place.weather.name);
-      this.#name = name;
+      this.#name = mapKey;
       this.#rigs.clear();
       this.#sprites.clear();
       this.#camera = undefined;
@@ -962,7 +962,8 @@ export class FieldView {
       words.push(FADE, 0, colour, Math.trunc(level));
     }
     if (field.menu) overlay(45, 212, 40, -Q);
-    const minimap = this.#minimap.show(place, leader);
+    const name = this.#names.get(place.id) ?? "";
+    const minimap = this.#minimap.show(field, leader, name);
     const walk = fieldWalk(field, roots, minimap?.scale ?? 0);
     const prompt = field.prompt;
     if (prompt) {
@@ -1018,7 +1019,7 @@ export class FieldView {
       hero,
       walk,
       minimap,
-      name: this.#names.get(place.id) ?? "",
+      name,
     };
   }
 }

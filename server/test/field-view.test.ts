@@ -12,7 +12,9 @@ import { dictionary } from "@dqix/wire/model/materials";
 import { Decoder, type DisplayGhost, Encoder } from "@dqix/wire/stream";
 import { textureBytes } from "@dqix/wire/textures";
 import { FieldView } from "../../client/src/game/field-view.ts";
+import { FlatChip, WIDTH } from "../../client/src/render/flat.ts";
 import { Geometry } from "../../client/src/render/geometry.ts";
+import { DIAMETER, PLATE_HEIGHT, terrainColour } from "../../client/src/render/map-image.ts";
 import { Memory } from "../../client/src/render/memory.ts";
 import { BUTTONS, Console, loadProgram } from "../src/console.ts";
 import { fieldGhosts, observeField, readField } from "../src/field-view.ts";
@@ -234,6 +236,37 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE || !DQIX_PARTY_SAVES)(
           true,
         );
         if (!tick) {
+          // Compare the round map against the reference background at the
+          // sprite anchor, including the offset of a shared door marker.
+          const map = pic.minimap?.image;
+          if (!map?.plate) throw Error("Missing local map or location label");
+          const chip = new FlatChip(reference, reference.second);
+          chip.draw();
+          const anchor = (reference.second.half >> 1) + 88 * 4;
+          const x = (reference.spriteLists.halves[anchor + 1] ?? 0) + 4;
+          const y = (reference.spriteLists.halves[anchor] ?? 0) + 4;
+          const match = (offset: number) =>
+            map.terrain.every((pixel, i) => {
+              const dx = (i % DIAMETER) - DIAMETER / 2;
+              const dy = Math.floor(i / DIAMETER) - DIAMETER / 2;
+              if (Math.hypot(dx + 0.5, dy + 0.5) > DIAMETER / 2) return true;
+              const col = x + dx + offset;
+              return (
+                pixel ===
+                terrainColour(col < 0 || col >= WIDTH ? 0 : (chip.mapLayer[(y + dy) * WIDTH + col] ?? 0))
+              );
+            });
+          expect(match(0)).toBe(true);
+          expect(match(1)).toBe(false);
+          const width = map.plate.length / PLATE_HEIGHT;
+          // Two transparent corners show whatever lies under the strip.
+          expect(
+            map.plate.every((pixel, i) => {
+              const at = (1 + Math.floor(i / width)) * WIDTH - width + (i % width);
+              const rgb = chip.picture.front[at] ?? 0;
+              return !pixel || pixel === (0xff000000 | (rgb << 2) | ((rgb >>> 4) & 0x030303)) >>> 0;
+            }),
+          ).toBe(true);
           expect(isDeepStrictEqual(submitted.ordered.toReversed(), wanted.ordered)).toBe(false);
           const pixels = submitted.geometry.find((m) => m.pixels.length)?.pixels;
           if (!pixels) throw Error("Missing field texture");

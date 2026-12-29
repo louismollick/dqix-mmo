@@ -431,6 +431,21 @@ export function readField(
     }
   }
   if (!actors.some((a) => a.id === leader)) return;
+  // Group markers count the whole party before the visibility test, so
+  // hidden followers can still move a visible marker away from the door.
+  const atDoor: number[] = [];
+  if (valid(hero, 0x1b1) && w(hero + 0x18c) & 16) {
+    for (let n = 0; n < 4; n++) {
+      const member = w(state + 8 + n * 4);
+      if (
+        valid(member, 0x1b1) &&
+        w(member) & 256 &&
+        (w(member + 0x18c) & 24) === 24 &&
+        b(member + 0x1b0) === b(hero + 0x1b0)
+      )
+        atDoor.push(n);
+    }
+  }
   const props: Placement[] = [];
   let floor: Field["place"]["floor"];
   const nearby = new Set<number>();
@@ -780,6 +795,7 @@ export function readField(
       id,
       map,
       minimap: text(zone + 0x26, 8),
+      ...(atDoor.length > 1 && { atDoor }),
       shadowAlpha: w(zone + 60),
       ...(b(camera + 0x1f8) && { swayTicks: swayTicks.get(c) ?? 0 }),
       ...(group &&

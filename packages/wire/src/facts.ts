@@ -119,6 +119,8 @@ export type Field = {
     id: number;
     map: string;
     minimap: string;
+    /** Party slots sharing the same marked entrance, including hidden followers. */
+    atDoor?: number[];
     sky: boolean;
     shadowAlpha: number;
     /** Last outdoor daylight sample, retained by indoor lighting. */
