@@ -17,10 +17,16 @@ const length = ({ x, y, z }: Point) => Math.round(Math.hypot(x, y, z));
 type Subject = { slot: number; height: number };
 export type Shot = { choice: number; side?: number; shake: number };
 
+function minimumEyeHeight(radial: number) {
+  const fraction = div(Math.max(0, Math.min(0x9000, radial - 0x8000)), 0x9000);
+  return mul(4096 - direction(mul(fraction, 0x1922)).cos, 0x5000);
+}
+
 // Start with one snapped shot, then follow the moving actor and target once
 // per simulation update. Sampling again from the same origin is deterministic.
 export function trackingCamera(rom: Rom) {
   const table = view(battleData(rom, 0x0218325c));
+  const orbits = view(battleData(rom, 0x021832c4));
   return (source: Subject, target: Subject, { choice, side }: Shot) => {
     const index = source.slot + target.slot;
     const roll = table.getInt16((index % 5) * 2, true);
@@ -54,6 +60,17 @@ export function trackingCamera(rom: Rom) {
             : table.getInt32(12 + 4 * (index % 3), true);
         updates++;
         if (!focus) {
+          // A new side seeds the height limit from the orbit before the snap.
+          if (side !== undefined) {
+            const start = add(actor, offset);
+            const eye = orbitPosition(
+              [start.x, Math.trunc(start.y + source.height * 0.75), start.z],
+              direction(yaw),
+              orbits.getInt32(side * 12 + 8, true),
+              orbits.getInt32(side * 12 + 4, true),
+            );
+            floor = minimumEyeHeight(Math.round(Math.hypot(eye[0], eye[2])));
+          }
           focus = wanted;
           yaw = turn;
           distance = range;
@@ -73,8 +90,9 @@ export function trackingCamera(rom: Rom) {
         const center: Vector = [focus.x, focus.y, focus.z];
         const eye = orbitPosition(center, direction(yaw), distance, height);
         const radial = Math.round(Math.hypot(eye[0], eye[2]));
-        const fraction = div(Math.max(0, Math.min(0x9000, radial - 0x8000)), 0x9000);
-        const minimum = mul(4096 - direction(mul(fraction, 0x1922)).cos, 0x5000);
+        const minimum = minimumEyeHeight(radial);
+        // The shot setup and its first ordinary update both advance the limit.
+        if (updates === 1) floor += mul(minimum - floor, 0x333);
         floor += mul(minimum - floor, 0x333);
         if (radial > 0x11000 || eye[1] < floor || eye[1] > 0x5000) {
           if (radial > 0x11000) {
