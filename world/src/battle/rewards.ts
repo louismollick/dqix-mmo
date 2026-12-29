@@ -263,6 +263,7 @@ export function settle(
         member = hero.party(partyIndex);
       const a = required(b.round.actors[i]);
       member.tactic = m.tactic;
+      member.backRow = m.backRow;
       member.remainingSkillPoints = m.remainingSkillPoints;
       member.seedBonuses.set(m.seed, m.job * 12);
       // Manuals grant skills while held. The original copies the refreshed

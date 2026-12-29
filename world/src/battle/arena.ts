@@ -343,6 +343,8 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
       bytes(s + 4, mem.subarray(t + 0x6c, t + 0x7c));
       bytes(s + 0x3e, mem.subarray(t + 0x7c, t + 0x92));
     }
+    // Enemy targeting reads position from base stats, never the current buffed copy.
+    if (m.backRow) setBit(t + 0x78, 30);
     const q = panel(m.id);
     w(q + 0x4c, m.id);
     let ability = 0,

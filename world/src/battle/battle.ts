@@ -1,3 +1,4 @@
+import { type MenuAction, tactics } from "@dqix/wire/menu";
 import type { Hero } from "../hero.ts";
 import { arena, B, member, type Observe, panelItems } from "./arena.ts";
 import { actions, type BattleAction } from "./events.ts";
@@ -83,6 +84,39 @@ export function wait(b: Battle) {
       !b.choices.some((c) => c.member === m.id),
   );
   return { kind: "choose", members: members.map((m) => m.id) } as const;
+}
+
+function menuMember(b: Battle, seat: number, id: number) {
+  const m = b.party.members.find((m) => m.id === id);
+  if (
+    !m ||
+    m.seat !== seat ||
+    m.npc ||
+    wait(b).kind !== "choose" ||
+    b.suspended.includes(id) ||
+    b.choices.some((c) => b.party.members.some((a) => a.seat === seat && a.id === c.member)) ||
+    (!b.round.turns && b.encounter.surprise === 2)
+  )
+    throw Error("Unexpected battle menu change");
+  return m;
+}
+
+// The party menu precedes individual orders. Neither change uses a turn.
+export function configure(
+  b: Battle,
+  seat: number,
+  action: Extract<MenuAction, { kind: "setLineup" | "setTactics" }>,
+): Battle {
+  const m = menuMember(b, seat, action.member);
+  if (action.kind === "setTactics") {
+    if (seat || !m.id || !tactics.includes(action.tactic)) throw Error("Invalid tactic");
+  } else if (action.row !== "front" && action.row !== "back") throw Error("Invalid row");
+  const change =
+    action.kind === "setTactics" ? { tactic: action.tactic } : { backRow: action.row === "back" };
+  return {
+    ...b,
+    party: { ...b.party, members: b.party.members.map((a) => (a === m ? { ...a, ...change } : a)) },
+  };
 }
 
 export function choose(b: Battle, owner: number, c: Choice): Battle {

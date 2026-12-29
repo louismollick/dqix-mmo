@@ -3,7 +3,16 @@ import { readFileSync as read } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { Rom } from "@dqix/rom/rom";
 import { object, S, U } from "../../src/battle/arena.ts";
-import { advance, type Battle, choose, joint, resolve, start, wait } from "../../src/battle/battle.ts";
+import {
+  advance,
+  type Battle,
+  choose,
+  configure,
+  joint,
+  resolve,
+  start,
+  wait,
+} from "../../src/battle/battle.ts";
 import { settle } from "../../src/battle/rewards.ts";
 import { rules } from "../../src/battle/tables.ts";
 import { type Encounter, required } from "../../src/battle/types.ts";
@@ -23,11 +32,13 @@ type Fight = {
     Pick<Battle["round"]["actors"][number], "hp" | "mp" | "status" | "timedEffects" | "tension">
   >)[];
   commands: Battle["choices"][];
+  menu?: Parameters<typeof configure>[2][][];
 };
 type Turn = {
   events: Battle["events"];
   stats: [number, string][];
   held: [number, number[]][];
+  positions?: [number, boolean, number][];
   panels?: [number, number[]][];
   worn?: [number, number[]][];
   draws: [string, string][];
@@ -62,6 +73,7 @@ else {
     const turns: Turn[] = [];
     for (const commands of input.commands) {
       b = pause(b);
+      for (const change of input.menu?.[turns.length] ?? []) b = pause(configure(b, 0, change));
       if (!turns.length && input.joint) {
         const first = required(commands[0]);
         if (first.kind !== "coup") throw Error("Missing joint command");
@@ -80,6 +92,13 @@ else {
       const { outcome, experience, gold } = b.round;
       turns.push({
         events: b.events,
+        ...(input.menu
+          ? {
+              positions: b.party.members
+                .map((m): [number, boolean, number] => [m.id, m.backRow, m.tactic])
+                .sort(([a], [b]) => a - b),
+            }
+          : {}),
         ...(items
           ? {
               panels: b.party.members
@@ -109,7 +128,12 @@ else {
     if (items) {
       const result = settle(lib, pause(b), [hero], () => {});
       const saved = Hero.read(required(result.participants[0]).hero.seal());
-      for (const [id, worn] of required(required(turns.at(-1)).worn)) {
+      const last = required(turns.at(-1));
+      for (const [id, backRow, tactic] of last.positions ?? []) {
+        const member = saved.party(saved.order.indexOf(id));
+        expect([member.backRow, member.tactic]).toEqual([backRow, tactic]);
+      }
+      for (const [id, worn] of required(last.worn)) {
         const actual = Array.from(saved.party(saved.order.indexOf(id)).equipment);
         expect(Bun.deepEquals(actual, worn), "equipment after saving").toBeTrue();
       }
@@ -117,15 +141,20 @@ else {
     return turns;
   }
 
-  for (const set of ["normal", "items", ...(deep ? ["deep"] : [])]) {
-    const items = set === "items";
-    const directory = items ? "battle-items-1" : "battle-tactics-3";
+  for (const [set, directory, count] of [
+    ["normal", "battle-tactics-3", 29],
+    ["items", "battle-items-1", 6],
+    ["menu", "battle-menu-1", 3],
+    ["deep", "battle-tactics-3", 209],
+  ] as const) {
+    if (set === "deep" && !deep) continue;
+    const items = set === "items" || set === "menu";
     test(`tactics and monster choices with equipment and enemy transformations (${set})`, () => {
       const load = (name: string) =>
         JSON.parse(gunzipSync(read(`${root}/../${directory}/${set}-${name}.json.gz`)).toString());
       const inputs: Fight[] = load("inputs"),
         outcomes: Turn[][] = load("observed");
-      expect(inputs.length).toBe(items ? 6 : set === "normal" ? 29 : 209);
+      expect(inputs.length).toBe(count);
       expect(outcomes.length).toBe(inputs.length);
       for (const [i, input] of inputs.entries()) {
         const expected = required(outcomes[i]);

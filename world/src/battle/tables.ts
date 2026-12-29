@@ -92,6 +92,7 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
       level,
       npc,
       tactic: npc ? 0 : m.tactic,
+      backRow: m.backRow,
       hp: m.stat("hp"),
       mp: m.stat("mp"),
       maxHp: m.stat("maxHp"),

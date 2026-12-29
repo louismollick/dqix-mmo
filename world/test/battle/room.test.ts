@@ -6,6 +6,7 @@ import {
   advance,
   type Battle,
   choose,
+  configure,
   flee,
   joint,
   resolve,
@@ -266,6 +267,18 @@ else {
       expect(copy.mem.subarray(at, at + n), at.toString(16)).toEqual(m.subarray(at, at + n));
   });
   const defend = { kind: "defend", member: 0 } as const;
+  test("each seat controls its lineup before giving orders and Heroes stay manual", () => {
+    const { b } = begin("guest");
+    const back = { kind: "setLineup", member: 1, row: "back" } as const;
+    expect(() => configure(b, 0, back)).toThrow();
+    expect(() => configure(b, 1, { kind: "setTactics", member: 1, tactic: 0 })).toThrow();
+    expect(() => configure(b, 0, { kind: "setTactics", member: 0, tactic: 0 })).toThrow();
+    const hostReady = choose(b, 0, defend);
+    expect(() => configure(hostReady, 0, { ...back, member: 0 })).toThrow();
+    const guest = configure(hostReady, 1, back);
+    expect(guest.choices).toEqual([defend]);
+    expect(guest.party.members.find((m) => m.id === 1)?.backRow).toBeTrue();
+  });
   test("missing choices, dead actors and foreign seats never consume a turn", () => {
     const { b } = begin("guest");
     expect(() => resolve(lib, b, p.attach)).toThrow("Not ready");
