@@ -236,7 +236,9 @@ export function condition(hero: Hero, c: FieldContext, cmd: Command): number {
       // base charm after applying the cap to each style.
       const stats = required(c.styles);
       const value = required(stats[v]);
-      return yes(k === 45 ? value === Math.max(...stats) : value - leader.stat("charm") <= a === !!b);
+      if (k === 45) return yes(value === Math.max(...stats));
+      const player = hero.party(hero.order.indexOf(0));
+      return yes(value - player.stat("charm") <= a === !!b);
     }
     case 47:
       return yes(required(c.gearMarks) >= x === !!v);

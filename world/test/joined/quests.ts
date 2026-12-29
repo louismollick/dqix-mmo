@@ -62,6 +62,7 @@ export type Route = {
   name: string;
   quest: number;
   target: [number, number, number];
+  people?: { id: number; pos: [number, number, number] }[];
   prior: number[];
   steps: {
     action: Input | Input[];
@@ -128,6 +129,13 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
     // The recording starts mid-patrol, before the first refusal.
     const local = required(trip.people.find((p) => p.npc === hero.nearestNpcId));
     local.actor.point = { x: target[0], y: target[1], z: target[2] };
+    for (const {
+      id,
+      pos: [x, y, z],
+    } of route.people ?? []) {
+      const person = required(trip.people.find((p) => p.npc === id));
+      person.actor.point = { x, y, z };
+    }
     let geom = ground(hero, places, room, trip);
     const owned = new Set<number>();
     // The offer save is taken mid-pass. Advance only the clock for work
@@ -145,7 +153,6 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
       const seen: ReturnType<typeof act>["trace"] = [];
       const emitted: ReturnType<typeof act>["effects"] = [];
       const now = { year: 2009, month: 1, day: 1, hour: 0, minute };
-      let speaker: number | undefined;
       function apply(a: SceneAction): Scene {
         if (a.type === "interact") {
           fieldStep(
@@ -160,7 +167,6 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
             { story, now },
           );
           if (reload) trip = restore(trip);
-          if (trip.pending?.kind === "talk") speaker = trip.pending.npc;
         }
         return observe(sceneStep(hero, places, room, trip, story, a, now));
       }
@@ -176,17 +182,14 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
       }
       function playEvent(s: Extract<Scene, { type: "event" }>, event: Script): Scene {
         story.events = view(decode(event.list));
-        const npc = speaker ?? hero.nearestNpcId;
-        const person = trip.people.find((p) => p.npc === npc);
-        const point = person?.actor.point;
         const file = view(decode(event.script));
         let state = startEvent(s.id, required(story.events), file, {
           leader: 0,
           lighting: phases[period(hero, places.cycle)],
           jingleLengths: event.jingleLengths ?? {},
-          ...(point && npc !== null
-            ? { fieldNpc: { id: npc, position: [point.x, point.y, point.z] as [number, number, number] } }
-            : {}),
+          fieldNpcs: Object.fromEntries(
+            trip.people.map(({ npc, actor }) => [npc, { point: actor.point, yaw: actor.yaw }]),
+          ),
           continuations: event.continuations,
           animationLengths: animationLengths(file, event.animations ?? {}),
         });
@@ -222,12 +225,14 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
         }
         expect(answer).toBeUndefined();
         leaveEvent(hero, state);
-        const actor = Object.values(state.actors).find((a) => a.npc === npc);
-        if (actor && person) {
+        for (const actor of Object.values(state.actors)) {
+          if (actor.npc === null) continue;
+          const person = trip.people.find((p) => p.npc === actor.npc);
+          if (!person) continue;
           const [x, y, z] = actor.position;
           person.actor.point = { x: required(x), y: required(y), z: required(z) };
+          person.actor.yaw = person.actor.facing = required(actor.rotation[1]);
         }
-
         const next = apply({ type: "finish", event: s.id, result: state.eventResult ?? 0 });
         if (next.type === "field") landScene(hero, places, room, trip);
         return next;
@@ -289,7 +294,6 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
               if (s.type === "travel") {
                 room = area(places, s.map);
                 story = fieldStory(places, room, base, trip);
-                speaker = undefined;
                 const arrival = changeArea(hero, places, room, trip, story, now);
                 s = observe(arrival);
                 geom = ground(hero, places, room, trip);

@@ -26,6 +26,7 @@ else {
     "quest-scene-1": 6,
     "quest-scene-2": 9,
     "quest-equipment-1": 2,
+    "quest-equipment-2": 12,
     "quest-exchange-1": 1,
     "quest-gesture-1": 1,
     "quest-travel-1": 3,

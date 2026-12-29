@@ -8,7 +8,7 @@ import { type Command, records, required, type triggers } from "./records.ts";
 import { reward, surrender } from "./rewards.ts";
 import { numberOf } from "./script.ts";
 import { facing as face } from "./stage.ts";
-import type { HeroRules } from "./stats.ts";
+import { type HeroRules, outfitStyles } from "./stats.ts";
 import { recordGesture } from "./tricks.ts";
 
 export { triggers } from "./records.ts";
@@ -200,6 +200,21 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
     day: now.day,
   };
   function test(cmd: Command) {
+    if ((cmd.code === 45 || cmd.code === 46) && context.styles === undefined) {
+      const items = required(data.items);
+      const player = hero.party(hero.order.indexOf(0));
+      const bonuses = outfitStyles(Array.from(player.equipment, (id) => items.get(id)));
+      // 02083e28 puts the first bonus in the last of the six character stats.
+      context.styles = Array.from(bonuses, (_, i) =>
+        Math.min(999, Math.max(0, player.stat("charm") + required(bonuses[(i + 1) % 6]))),
+      );
+    }
+    if (cmd.code === 47 && context.gearMarks === undefined) {
+      const items = required(data.items);
+      context.gearMarks = Array.from(hero.party(0).equipment).filter(
+        (id) => (items.get(id)?.flags ?? 0) & (1 << 18),
+      ).length;
+    }
     return condition(hero, context, cmd);
   }
   function show(

@@ -1,3 +1,4 @@
+import type { Point } from "@dqix/rom/contact";
 import { scriptFlag } from "./conditions.ts";
 import { type Cue, cue } from "./cue.ts";
 import type { Hero } from "./hero.ts";
@@ -39,7 +40,7 @@ export type EventContext = {
   argument?: number;
   protagonist?: number;
   leader?: number;
-  fieldNpc?: { id: number; position: [number, number, number] };
+  fieldNpcs?: Record<number, { point: Point; yaw: number }>;
   lighting?: number;
   wireless?: "host" | "guest";
 };
@@ -543,9 +544,14 @@ function command(s: EventState, call: Call, hero?: Hero, rules?: HeroRules): Out
       break;
     default: {
       const effect = stageCommand(s, call, id === 566 ? hero?.order : undefined);
-      if (effect?.type === "stage" && s.fieldNpc) {
+      if (effect?.type === "stage" && s.fieldNpcs) {
         const actor = required(s.actors[effect.actor]);
-        if (actor.npc === s.fieldNpc.id) actor.position = [...s.fieldNpc.position];
+        const local = actor.npc === null ? undefined : s.fieldNpcs[actor.npc];
+        if (local) {
+          const { x, y, z } = local.point;
+          actor.position = [x, y, z];
+          actor.rotation[1] = local.yaw;
+        }
         if (actor.npc === null && actor.object === s.leader && hero?.position) {
           const { x, y, z, facing } = hero.position;
           actor.position = [x, y, z];
@@ -646,7 +652,8 @@ export function leaveEvent(hero: Hero, state: EventState) {
   const nearest = Object.values(state.actors).find((actor) => actor.npc === hero.nearestNpcId);
   if (nearest) {
     hero.setNearestNpcXZ(required(nearest.position[0]), required(nearest.position[2]));
-    if (nearest.npc === state.fieldNpc?.id) hero.setNearestNpcHeight(required(nearest.position[1]));
+    if (nearest.npc !== null && state.fieldNpcs?.[nearest.npc])
+      hero.setNearestNpcHeight(required(nearest.position[1]));
   }
   hero.setPosition({
     ...hero.position,
