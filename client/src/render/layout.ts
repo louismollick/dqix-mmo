@@ -5,7 +5,9 @@
  *
  * Everything here is measured in the DS's pixels.
  */
+
 import type { Scene } from "@dqix/wire/picture";
+import type { BattleWindows } from "../game/battle-menu.ts";
 import { BRUSH, type FlatPicture, HEIGHT, HOW, WIDTH } from "./flat.ts";
 import type { Polygons } from "./geometry.ts";
 import { type FlatParts, findFlatParts, findWorldParts, type WorldParts } from "./windows.ts";
@@ -14,6 +16,10 @@ import { type FlatParts, findFlatParts, findWorldParts, type WorldParts } from "
 export type Source = "main" | "second" | "held";
 
 export type Rect = { x: number; y: number; w: number; h: number };
+
+export function isBattleNotice({ w, h }: Pick<Rect, "w" | "h">) {
+  return w > 100 && h > 40;
+}
 
 /** A part of a picture, and where it goes. */
 export type Piece = {
@@ -135,7 +141,7 @@ export class Layout {
     if (panels) this.commands = bounds(commandLayer);
     else {
       const box = bounds((i) => commandLayer(i) && brushes[i] === BRUSH.BORDER);
-      if (box && box.w > 100 && box.h > 40) this.notice = box;
+      if (box && isBattleNotice(box)) this.notice = box;
     }
   }
 
@@ -172,6 +178,34 @@ export class Layout {
     if (this.notice) pieces.push(battleWindow(plan.width, this.notice, true));
     if (this.commands) pieces.push(battleWindow(plan.width, this.commands));
   }
+}
+
+export function commandWindows(
+  plan: Pick<Plan, "width" | "side">,
+  battle: Exclude<BattleWindows, { mode: "waiting" }>,
+  now: number,
+) {
+  const pieces: Piece[] = [];
+  const bob = Math.round(3 * Math.sin(now * 0.003));
+  for (const arrow of battle.arrows) {
+    const count = battle.arrows.filter((a) => a.x === arrow.x && !a.active);
+    const dx = arrow.active ? 9 + bob : count.indexOf(arrow) * 10 + 5;
+    pieces.push({
+      from: "second",
+      part: { x: 16 * arrow.tile, y: 172, w: 16, h: 16 },
+      to: {
+        x: plan.side + arrow.x + dx - 5 * count.length - 8,
+        y: arrow.y + (arrow.active ? 5 - bob : 0) - 8,
+        w: 16,
+        h: 16,
+      },
+      solid: 1,
+      light: 1,
+      only: 4,
+    });
+  }
+  pieces.push(battleWindow(plan.width, battle.bounds, battle.mode === "joint"));
+  return pieces;
 }
 
 export function battleWindow(width: number, part: Rect, notice = false): Piece {

@@ -1,0 +1,116 @@
+import type { Look } from "./appearance.ts";
+
+export type BattleRig = { look: Look } | { file: number; member: number; part: number };
+
+/** A slot can be reused by a reinforcement. References in the event stream
+ * identify the occupant, while an order still selects the offered slot. */
+export type Combatant = {
+  id: number;
+  slot: number;
+  group: number;
+  monster: number;
+  narrow?: boolean;
+  backRow?: boolean;
+  doubleStrike?: boolean;
+  status?: number;
+  /** Mobile enemies in an ordinary encounter play an entrance before idling. */
+  appear?: boolean;
+  /** Some encounters keep the defeated enemy on the field during results. */
+  remainsOnDefeat?: boolean;
+  rig: BattleRig;
+  /** Initial formation in world coordinates, fixed-point with 12 fractional bits. */
+  x: number;
+  z: number;
+  name: string;
+  hp: number;
+  mp: number;
+  maxHp: number;
+  maxMp: number;
+};
+
+/** Logical 9 x 9 formation. A reservation can precede a move to the current cell. */
+export type BattleCell = {
+  id: number;
+  cell: number;
+  reserved?: number;
+  destination?: number;
+  path?: number[];
+  extension?: number;
+};
+
+export type BattleHit = {
+  kind: "hit" | "redirect";
+  source: number;
+  intended: number;
+  target: number;
+  index: number;
+  impact: number;
+  flags: number;
+  effect: number;
+  amount: number;
+  hp: number;
+  mp: number;
+  maxHp: number;
+  maxMp: number;
+  status: number;
+  state: number;
+};
+
+export type BattleEvent =
+  | {
+      kind: "begin";
+      place: number;
+      map: string;
+      period: number;
+      language: number;
+      seed: number;
+      /** Duration of the spawn update, before the stage clock starts. */
+      spawnMs: number;
+      /** The encounter inherits the field's ground lighting unless shadows are disabled. */
+      ground?: { color: number; alpha: number };
+      actors: Combatant[];
+    }
+  /** Effective game time per update. Repeat the rate to rebase after a delayed frame. */
+  | { kind: "tempo"; milliseconds: number }
+  | { kind: "reveal" }
+  | { kind: "orbit"; scale: number; initial: [number, number, number, number, number, number] }
+  /** One bit per party slot. A guest may change rows during the opening. */
+  | { kind: "rows"; back: number }
+  | { kind: "lighting"; level: number; duration: number }
+  | {
+      kind: "lineup";
+      turn: number;
+      enemies: number[];
+      /** Authored preset for this encounter and turn, before orbit and easing. */
+      preset?: [number, number, number, number, number, number];
+    }
+  /** Confirmed enemy choices while the rest of the party is deciding. */
+  | { kind: "orders"; choices: { member: number; target: number }[] }
+  | { kind: "act"; action: number; item: number; actors: number[]; targets: number[]; chain?: number }
+  | { kind: "roundEnd" }
+  /** The party regroups before any reward is announced. */
+  | { kind: "results"; cells: BattleCell[] }
+  | { kind: "resultsClosed" }
+  | { kind: "motion"; entry: number; cells?: BattleCell[] }
+  | BattleHit
+  | { kind: "popup"; target: number; value: number; style: number; index: number }
+  | { kind: "message"; key: number | null; text: string; autoTicks?: number }
+  /** The current message is waiting for acknowledgement. */
+  | { kind: "awaitAdvance" }
+  | { kind: "clear" }
+  | { kind: "summon"; actor: Combatant }
+  | { kind: "withdraw"; id: number }
+  | {
+      kind: "award";
+      recipient: number;
+      reward: "xp" | "gold" | "level" | "skill" | "item";
+      amount: number;
+      /** Level changes without equipment, in status order from strength to max MP. */
+      attributes?: { before: number; after: number }[];
+      item?: number;
+      monster?: number;
+    }
+  | { kind: "end"; outcome: "victory" | "defeat" | "escaped" | "script" };
+
+/** Within an encounter even identical results and lines have distinct sequence numbers. */
+export type BattleFact = BattleEvent & { tick: number; seq: number };

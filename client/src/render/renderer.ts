@@ -30,16 +30,17 @@ import type { GameFont } from "./fonts.ts";
 import { Geometry, type Polygons } from "./geometry.ts";
 import { GhostModel } from "./ghost.ts";
 import { Ink, LetterDrawer } from "./ink.ts";
-import { battleWindow, Layout, type Plan, placePages, type Rect, type Shown } from "./layout.ts";
+import { commandWindows, Layout, type Plan, placePages, type Rect, type Shown } from "./layout.ts";
 import { Fonts } from "./letters.ts";
 import { Memory } from "./memory.ts";
 import { FieldMap, type MapImage } from "./minimap.ts";
 import { Movies } from "./movies.ts";
 import { nameplate } from "./portrait.ts";
-import { type Cut, fit, Presenter } from "./present.ts";
-import { backgroundCrop, extraWidth, stylus } from "./screens.ts";
+import { type Cut, Presenter } from "./present.ts";
+import { backgroundCrop, stylus } from "./screens.ts";
 import { SpeechArt } from "./speech.ts";
 import { previewStory } from "./story.ts";
+import { extraWidth, fit, worldScale } from "./viewport.ts";
 import { VolumeSelection } from "./volume.ts";
 import { findFlatParts, findWorldParts } from "./windows.ts";
 import { World } from "./world.ts";
@@ -496,25 +497,7 @@ export class Renderer {
     if (battle && battle.mode !== "waiting") {
       info = battle.picture;
       const pieces = plan.pieces.filter((piece) => piece.from !== "second");
-      const bob = Math.round(3 * Math.sin(performance.now() * 0.003));
-      for (const arrow of battle.arrows) {
-        const count = battle.arrows.filter((a) => a.x === arrow.x && !a.active);
-        const dx = arrow.active ? 9 + bob : count.indexOf(arrow) * 10 + 5;
-        pieces.push({
-          from: "second",
-          part: { x: 16 * arrow.tile, y: 172, w: 16, h: 16 },
-          to: {
-            x: plan.side + arrow.x + dx - 5 * count.length - 8,
-            y: arrow.y + (arrow.active ? 5 - bob : 0) - 8,
-            w: 16,
-            h: 16,
-          },
-          solid: 1,
-          light: 1,
-          only: 4,
-        });
-      }
-      pieces.push(battleWindow(plan.width, battle.bounds, battle.mode === "joint"));
+      pieces.push(...commandWindows(plan, battle, performance.now()));
       plan = { ...plan, pieces };
     }
     if (present) this.displayed = plan;
@@ -724,7 +707,7 @@ export class Renderer {
       this.options.mostScale,
       Math.floor(this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE) / 512),
     );
-    const normal = Math.max(2, Math.min(most, Math.ceil(zoom * 1.5 - 0.05)));
+    const normal = worldScale(zoom, most);
     const scale = Math.round(normal * (this.stats?.ratio ?? 1));
     const wanted = this.scaleWanted;
     if (scale !== wanted.scale) this.scaleWanted = { scale, since: 0 };

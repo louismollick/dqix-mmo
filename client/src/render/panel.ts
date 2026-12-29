@@ -4,6 +4,7 @@ import { unfold } from "@dqix/rom/unfold";
 import { WINDOW_TILES } from "@dqix/wire/tiles";
 import { BRUSH, FlatPicture, HOW, ON_TOP, WIDTH } from "./flat.ts";
 import type { GameFont } from "./fonts.ts";
+import { spriteParts } from "./sprite.ts";
 
 const WHITE = 0x3e3e3e;
 const frame = [0, 0, 0x101010, 0, 0x202020, 0, 0x282828, 0, 0x343434, 0, WHITE];
@@ -17,28 +18,18 @@ export function tint(rgb: number) {
 }
 type Sprite = { x: number; y: number; colour: number }[];
 
-// Item SPRs split a rectangle into pieces, each stored row by row.
 function sprite(bytes: Uint8Array): Sprite {
-  const v = view(bytes),
-    pieces = [];
-  let at = 12;
-  for (let i = 0; i < v.getUint16(8, true); i++) {
-    const x = v.getInt16(at, true),
-      y = v.getInt16(at + 2, true);
-    const w = 8 << v.getUint16(at + 4, true),
-      h = 8 << v.getUint16(at + 6, true);
-    pieces.push({ x, y, w, h, data: at + 8 });
-    at += 8 + (w * h) / 2;
-  }
+  const { width, height, pieces, palette } = spriteParts(bytes);
+  const v = view(palette);
   const dots: Sprite = [];
   for (const { x, y, w, h, data } of pieces) {
     for (let j = 0; j < w * h; j++) {
       const c = ((bytes[data + (j >> 1)] ?? 0) >> ((j & 1) * 4)) & 15;
       if (c)
         dots.push({
-          x: x - v.getUint16(4, true) / 2 + (j % w),
-          y: y - v.getUint16(6, true) / 2 + Math.floor(j / w),
-          colour: colour(v, at + 4 + 2 * c),
+          x: x - width / 2 + (j % w),
+          y: y - height / 2 + Math.floor(j / w),
+          colour: colour(v, 2 * c),
         });
     }
   }
@@ -220,6 +211,13 @@ export class Panel {
           ty = j >= h - 8 ? j - h + 8 : j % 8;
         const c = ((this.#borders[tile * 32 + ty * 4 + (tx >> 1)] ?? 0) >> ((tx & 1) * 4)) & 15;
         if (c) this.dot(x + i, y + j, frame[c] ?? WHITE, true);
+        else if (col !== 1 && j >= h - 8 && j < ((h - 1) & ~7) && h & 7) {
+          // A partial last row overlaps the side tiles. Clear pixels
+          // of the corner still show the border stamped underneath.
+          const side = col === 0 ? 3 : 4;
+          const under = ((this.#borders[side * 32 + (j % 8) * 4 + (tx >> 1)] ?? 0) >> ((tx & 1) * 4)) & 15;
+          if (under) this.dot(x + i, y + j, frame[under] ?? WHITE, true);
+        }
       }
   }
   layout(text: string, paint?: (glyph: number, x: number) => void, kern = !paint || !!this.face) {

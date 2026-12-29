@@ -1,5 +1,5 @@
 import type { Plan, Rect } from "../render/layout";
-import { fit } from "../render/present";
+import { fit } from "../render/viewport";
 
 /** One visible line, relative to the game canvas (0..1). Lines in one box share a group within this frame. */
 export interface ReaderLine {

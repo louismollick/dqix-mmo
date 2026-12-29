@@ -1,3 +1,4 @@
+#include "battle-view.h"
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 #include "std_library_functions.h"
@@ -59,6 +60,7 @@ extern "C" ARM int UpdateBattleEndSkillPointPhase_ov023_021f288c(unsigned char* 
         int skillPoints = levelUpGains->skillPoints_0_7_;
         SetMessageNumber_020465c0((struct MessageWindow_020465c0*)messageWindow, 0, skillPoints);
 
+        BattleView::Record(BattleView::Points, memberIndex, skillPoints);
         StartMessage_0204500c(messageWindow, text, 1, 0xe3);
 
         messageWindow[Enum_ov023_021f288c_6578] = 0;

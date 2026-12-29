@@ -114,7 +114,14 @@ export class HeldButtons {
 const SPACE = -1,
   BREAK = -2,
   SILENT = -3;
-function layout(glyphs: number[], font: GameFont, kern: Map<number, number>, left: number, top: number) {
+function layout(
+  glyphs: number[],
+  font: GameFont,
+  kern: Map<number, number>,
+  left: number,
+  top: number,
+  origin: "ink" | "cell",
+) {
   let x = left,
     y = top,
     previous = 255;
@@ -135,7 +142,7 @@ function layout(glyphs: number[], font: GameFont, kern: Map<number, number>, lef
     x += kern.get(previous + (glyph << 8)) ?? 0;
     previous = glyph;
     const letter = {
-      x: x + shape.left,
+      x: x + (origin === "ink" ? shape.left : 0),
       y,
       font: 1,
       glyph,
@@ -189,8 +196,8 @@ export class SpeechFont {
   advance(previous: number, glyph: number) {
     return (this.font.glyphs[glyph]?.width ?? 3) + 1 + (this.kern.get(previous + 256 * glyph) ?? 0);
   }
-  line(text: string, x: number, y: number) {
-    return layout(this.glyphs(text), this.font, this.kern, x, y);
+  line(text: string, x: number, y: number, origin: "ink" | "cell" = "ink") {
+    return layout(this.glyphs(text), this.font, this.kern, x, y, origin);
   }
   // Nameplates use unkerned advances. The opening sign adds a dot to
   // the origin but does not contribute to the width of the window.

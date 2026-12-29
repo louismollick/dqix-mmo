@@ -193,6 +193,7 @@ export const sources = [
     .split(/\s+/)
     .map((id) => `src/MSL/Main/func_${id}.cpp`),
   "src/Util/Random.cpp",
+  "../world/tools/battle-observer.cpp",
   "host/float.cpp",
   "host/memory.cpp",
 ];

@@ -21,7 +21,12 @@ export function field(program: Program, save: Buffer, language: Language = 1) {
 }
 // Bring the reference party to the recorded encounter, retaining its
 // spells, skills, tactics, duplicate held items and nontrivial order.
-export function encounter(program: Program, setup?: (c: Console) => void, seed = 1, language: Language = 1) {
+export function firstPrompt(
+  program: Program,
+  setup?: (c: Console) => void,
+  seed = 1,
+  language: Language = 1,
+) {
   const original = readFileSync(DQIX_BASE_SAVE);
   const start = field(program, original, language);
   hold(start, 60);
@@ -45,6 +50,11 @@ export function encounter(program: Program, setup?: (c: Console) => void, seed =
     hold(c, 1);
   }
   if (!battlePrompt(c)) throw Error("Missing command prompt");
-  hold(c, 12);
   return { c, save };
+}
+
+export function encounter(...args: Parameters<typeof firstPrompt>) {
+  const result = firstPrompt(...args);
+  hold(result.c, 12);
+  return result;
 }

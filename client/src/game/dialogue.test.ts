@@ -3,8 +3,21 @@ import { Driver } from "@dqix/sound/driver";
 import type { SoundMessage } from "@dqix/sound/messages";
 import { type Dialogue, validDialogue } from "@dqix/wire/facts";
 import { FRAME_MS, type MenuAnswer } from "@dqix/wire/messages";
-import { DialoguePlayer, HeldButtons } from "./dialogue.ts";
+import { DialoguePlayer, HeldButtons, SpeechFont } from "./dialogue.ts";
 import { touchPad } from "./touch.ts";
+
+test("a glyph texture includes its left bearing, with the same advance as ink", () => {
+  const face = new SpeechFont(new Uint8Array(16), {
+    glyphs: [{ code: "A", text: "A", width: 4, left: 1, ink: 3, columns: [] }],
+    family: "font",
+    weight: 500,
+  });
+  const ink = face.line("AA", 14, 0);
+  const cell = face.line("AA", 14, 0, "cell");
+  expect(ink.letters.map((l) => l?.x)).toEqual([15, 20]);
+  expect(cell.letters.map((l) => l?.x)).toEqual([14, 19]);
+  expect(cell.width).toBe(ink.width);
+});
 
 const first: Dialogue = {
   page: { revision: "one", text: "AA A\nA", end: "next" },

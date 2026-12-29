@@ -2,6 +2,7 @@ import type { Point } from "@dqix/rom/walk";
 import type { DisplayGhost as Ghost } from "@dqix/wire/stream";
 import { Geometry } from "./geometry.ts";
 import type { Gl } from "./gl.ts";
+import type { Ink } from "./ink.ts";
 import { JOINT_WORDS } from "./mesh.ts";
 
 import { Textures } from "./textures.ts";
@@ -12,8 +13,8 @@ export class GhostModel {
   readonly polygons = this.geometry.polygons;
   readonly textures: Textures;
   private previous?: Ghost;
-  constructor(gl: Gl) {
-    this.textures = new Textures(gl);
+  constructor(gl: Gl, ink?: Ink) {
+    this.textures = new Textures(gl, ink);
   }
 
   private readonly shift = new Int32Array(4);
