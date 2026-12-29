@@ -3,10 +3,10 @@ import type { FieldAction } from "@dqix/wire/room";
 import { type Hero, readName } from "@dqix/world/hero";
 import { required } from "@dqix/world/records";
 import type { Seat } from "@dqix/world/room";
-import { bookRoom, churchOffer, divination, teller } from "@dqix/world/services";
+import { bookRoom, churchOffer, divination, readInn, teller } from "@dqix/world/services";
 import type { Scene } from "@dqix/world/story";
 import { localized } from "@dqix/world/tables";
-import { abbeyOffer, vocations } from "@dqix/world/vocations";
+import { abbeyOffer, revocationUnlocked, vocations } from "@dqix/world/vocations";
 import type { World } from "./load.ts";
 
 // Selection and confirmation only live on the attachment. No change to a
@@ -51,9 +51,9 @@ export function counter(
       return confirm("Save?", { kind: "confirmMix" }, { kind: "cancelMix" });
     return { text: "..." };
   }
-  const variant = scene.args[0] ?? 0;
+  const argument = scene.args[0] ?? 0;
   if (scene.name === "church") {
-    const stem = `scenario/str_ch${variant}`;
+    const stem = `scenario/str_ch${Math.max(0, argument - 1)}`;
     const text = table(world.places.rom.paths.has(`data/${stem}.gp2`) ? stem : "scenario/str_ch0");
     if (saved) return { text: `${text(1011)}<PAGE>${text(1090)}`, advance: leave };
     const exit = () => ({ text: text(1090), advance: leave });
@@ -97,13 +97,18 @@ export function counter(
     }
     return home();
   }
-  if (scene.name === "inn") {
+  if (scene.name === "inn" || scene.name === "reception") {
+    const { variant, pricePerGuest } = readInn(
+      world.places.rom,
+      scene.name === "reception" ? "reception" : argument,
+      language,
+    );
     const name = `scenario/str_in${variant}`;
     const text = table(world.places.rom.paths.has(`data/${name}.gp2`) ? name : "scenario/str_in0");
-    const { greeting } = bookRoom(h, world.places.cycle, variant, "leave");
+    const { greeting } = bookRoom(h, world.places.cycle, pricePerGuest, "leave");
     const exit = () => ({ text: text(1090), advance: leave });
     const stay = (until: "day" | "night"): Next => {
-      const offer = bookRoom(h, world.places.cycle, variant, until);
+      const offer = bookRoom(h, world.places.cycle, pricePerGuest, until);
       if (offer.kind === "sleep") return { kind: "stay", until };
       return () => ({ text: text(offer.key ?? 1090), advance: leave });
     };
@@ -189,7 +194,7 @@ export function counter(
     }
     function home(): Window {
       const options = [row("change", "Change vocation", () => choose("change"))];
-      if (opening === 4) options.push(row("revocate", "Revocate", () => choose("revocate")));
+      if (revocationUnlocked(h)) options.push(row("revocate", "Revocate", () => choose("revocate")));
       options.push(row("leave", "Leave", leave));
       return { text: text(opening), options, cancel: leave };
     }

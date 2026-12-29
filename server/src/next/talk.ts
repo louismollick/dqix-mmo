@@ -171,7 +171,10 @@ export class Talk {
     ]);
     if (key === this.#key) return this.#offer;
     this.#key = key;
-    const story = required(this.world.room.field.desks).script(area, seat, size);
+    const story = required(this.world.room.field.desks).script(area, seat, {
+      size: h.order.length + size - 1,
+      visiting: size > 1,
+    });
     let window = this.#next;
     this.#next = undefined;
     if (!window && scene.type === "dialogue") {
