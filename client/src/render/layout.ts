@@ -17,6 +17,10 @@ export type Source = "main" | "second" | "held";
 
 export type Rect = { x: number; y: number; w: number; h: number };
 
+export function isBattleNotice({ w, h }: Pick<Rect, "w" | "h">) {
+  return w > 100 && h > 40;
+}
+
 /** A part of a picture, and where it goes. */
 export type Piece = {
   from: Source;
@@ -137,7 +141,7 @@ export class Layout {
     if (panels) this.commands = bounds(commandLayer);
     else {
       const box = bounds((i) => commandLayer(i) && brushes[i] === BRUSH.BORDER);
-      if (box && box.w > 100 && box.h > 40) this.notice = box;
+      if (box && isBattleNotice(box)) this.notice = box;
     }
   }
 

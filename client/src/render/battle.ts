@@ -19,7 +19,7 @@ import type { GameFont } from "./fonts.ts";
 import { Polygons } from "./geometry.ts";
 import { GhostModel } from "./ghost.ts";
 import { Ink, LetterDrawer } from "./ink.ts";
-import { battleWindow, commandWindows, type Piece } from "./layout.ts";
+import { battleWindow, commandWindows, isBattleNotice, type Piece } from "./layout.ts";
 import { Fonts } from "./letters.ts";
 import { Memory } from "./memory.ts";
 import { Panel } from "./panel.ts";
@@ -50,7 +50,10 @@ function rewardPage(panel: Panel, face: SpeechFont, state: BattlePlayback, tick:
   const resume = state.release?.resume;
   if (resume === undefined || tick < resume + 2 || !state.line) return;
   const line = state.heldLine && tick <= state.heldLine.tick + 2 ? state.heldLine.line : state.line;
-  const updates = Math.floor((tick - line.tick - 1) / 2) - (line.tick === resume ? 2 : 1);
+  const opening =
+    line.tick === resume || (state.results?.closed !== undefined && line.tick > state.results.closed);
+  if (opening && tick < line.tick + 2) return;
+  const updates = Math.floor((tick - line.tick - 1) / 2) - (opening ? 2 : 1);
   panel.clear();
   panel.window(2, 116, 252, 74);
   // A soft wrap consumes the separating space as well as a line break.
@@ -79,6 +82,7 @@ function experienceWindow(rom: Rom, panel: Panel, state: BattlePlayback, tick: n
   const x = 32,
     y = 8 * Math.floor((192 - h) / 16),
     w = 192;
+  if (!isBattleNotice({ w, h })) return;
   const stringsFor = strings(member(rom, "data/bin/menu/str_btl.gp2", [2, 1, 3, 0, 4], state.language));
   const title = stringsFor(0x75f8);
   const format = stringsFor(0x75f9);
