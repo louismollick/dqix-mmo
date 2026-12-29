@@ -43,7 +43,7 @@ export type BattlePlayback = {
   lineup?: Fact<"lineup">;
   staging?: Fact<"lineup">;
   orders?: Fact<"orders"> & { previous: Fact<"orders">["choices"] };
-  previous?: Pick<BattlePlayback, "action" | "staging" | "motion" | "impact">;
+  previous?: Pick<BattlePlayback, "action" | "staging" | "motion" | "impact" | "fade">;
   action?: Fact<"act">;
   motion?: Fact<"motion"> & { shot?: Shot; afterStrike?: boolean };
   line?: Line;
@@ -279,6 +279,7 @@ export class BattlePlayer {
           s.previous = {
             ...(s.action && { action: s.action }),
             ...(s.staging && { staging: s.staging }),
+            ...(s.motion?.shot && s.fade && { fade: s.fade }),
             ...(s.motion && { motion: s.motion }),
             ...(s.impact && { impact: s.impact }),
           };
