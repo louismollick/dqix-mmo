@@ -134,6 +134,21 @@ function horizon(config: number[], front: Point) {
   return front.y <= 0 ? Q : 0;
 }
 
+function promptIcon(icon: number) {
+  switch (icon) {
+    case 2:
+      return 18;
+    case 3:
+      return 22;
+    case 15:
+      return 20;
+    case 16:
+      return 19;
+    default:
+      return 21;
+  }
+}
+
 // Nitro3D_WorldToScreen projects to the inclusive DS viewport. Between
 // steps the walking preview still reprojects the anchor at subpixel precision.
 function promptPosition(config: number[], p: Point, height: number) {
@@ -1008,14 +1023,7 @@ export class FieldView {
         const height = target.y + top - (words[body + 49] ?? 0);
         const point = promptPosition(promptCamera, target, top);
         if (point && walk) walk.prompt = { body, height, sprite: words.length + 1 };
-        if (point)
-          overlay(
-            prompt.icon === 2 ? 18 : prompt.icon === 3 ? 22 : prompt.icon === 15 ? 20 : 21,
-            point.x - 12,
-            point.y,
-            0,
-            prompt,
-          );
+        if (point) overlay(promptIcon(prompt.icon), point.x - 12, point.y, 0, prompt);
       }
     }
     if (field.notice) {
