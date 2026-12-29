@@ -74,7 +74,7 @@ export class FieldPlayback {
     ) {
       this.picture = this.view.render(facts, memory, this.displayed);
       this.displayed = facts;
-    }
+    } else this.view.gestures(memory, facts.tricks);
     const { drawing, models, textures, hero, roots, ghosts, minimap, walk, visitors } = this.picture;
     this.messagePlanes(memory, (update.scene.dialogue ?? update.scene.caption)?.layer === "background");
     memory.main.registers.halves[0x36] = fade ? (fade > 0 ? 0x4000 : 0x8000) | Math.abs(fade) : 0;

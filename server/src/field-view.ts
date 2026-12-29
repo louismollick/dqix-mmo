@@ -878,6 +878,14 @@ export function readField(
     steering: w(camera + 112),
     ...closeupCues(c, tick),
     menu,
+    ...(valid(resources, 0x4084) &&
+      w(resources + 0x4080) &&
+      w(resources + 0x4078) >= 4 &&
+      w(hero + 0x260) === -1 &&
+      camera + 0x2c4 < view.byteLength &&
+      b(camera + 0x2c4) === 1 && {
+        tricks: Array.from({ length: 7 }, (_, i) => Math.max(0, view.getInt8(state + 0x2a04 + 0x2c8d + i))),
+      }),
     ...(overlay &&
       view.getInt8(hero + 0x17c) <= 0 &&
       !head &&

@@ -109,6 +109,7 @@ const check = shape<Field>({
   tick: int,
   leader: text,
   menu: bool,
+  tricks: optional(list((v) => typeof v === "number" && int(v) && v >= 0 && v <= 127, 7, 7)),
   steering: int,
   closeup,
   travel: optional(int),

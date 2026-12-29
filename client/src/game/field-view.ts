@@ -11,6 +11,7 @@ import type { DisplayGhost, Walk } from "@dqix/wire/stream";
 import type { Memory } from "../render/memory.ts";
 import { Appearances, type Rig } from "./appearance.ts";
 import { animateFieldClips, type FieldClip } from "./field-clips.ts";
+import { gestureMenu } from "./field-gestures.ts";
 import { daylight, FieldMap, mapDirectory, materials, placeNames, turn } from "./field-map.ts";
 import { FieldModels, gatheringTimes } from "./field-model.ts";
 import { fieldNotices, messageBank } from "./field-notice.ts";
@@ -273,6 +274,7 @@ export class FieldView {
   >();
   readonly #firstDraw = new WeakMap<Uint8Array, { tick: number; index: number }>();
   #camera: { tick: number; config: number[]; prompt: number[] } | undefined;
+  #gestures?: ReturnType<typeof gestureMenu>;
   #messages?: ReturnType<typeof messageBank>;
   #textures: DisplayGhost["textures"] = [];
   #notices?: ReturnType<typeof fieldNotices>;
@@ -282,7 +284,7 @@ export class FieldView {
   #name = "";
   constructor(
     private rom: Rom,
-    language = 1,
+    private language = 1,
     private presentationSeed = Math.trunc(Math.random() * 2 ** 32),
   ) {
     this.#icons = unfold(rom.file("data/bin/icon.nsarc"));
@@ -292,6 +294,11 @@ export class FieldView {
     this.#weapons = view(rom.file("data/bin/wpnpos.bin"));
     this.#looks = new Appearances(rom, true);
   }
+  gestures(memory: Memory, tricks?: number[]) {
+    if (tricks) this.#gestures ??= gestureMenu(this.rom, this.language);
+    this.#gestures?.(memory, tricks);
+  }
+
   render(
     field: Field,
     memory?: Memory,
@@ -377,6 +384,7 @@ export class FieldView {
     if (memory) {
       memory.write(0x04000304, Uint8Array.of(2, 0x02));
       memory.main.registers.words[0] = 0x10108;
+      this.gestures(memory, field.tricks);
       memory.tables.halves[0x12] = 0x7fff;
       memory.tables.words[8] = 0x100000 | (lighting?.background ?? map.light?.background ?? 0);
       memory.tables.halves.fill(lighting?.edge ?? map.light?.edge ?? 0, 0, 8);

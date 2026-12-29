@@ -176,6 +176,7 @@ export type Field = {
   /** Start and release ticks of the current close-up, including reversals. */
   closeup?: { start: number; approach: boolean }[];
   menu: boolean;
+  tricks?: number[];
   notice?: { kind: "floor" | "pickup"; text: string };
   prompt?: { kind: number; icon: number; target: string; start: number; loaded: number; earlier?: number[] };
   contacts?: {
