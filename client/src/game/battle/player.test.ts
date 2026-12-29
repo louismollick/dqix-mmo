@@ -159,7 +159,11 @@ test("only the first action after commands retains the lineup while its script l
   expect(resumed.state?.idle?.order).toEqual([192]);
   resumed.accept({ ...action, tick: 8, seq: 4 });
   expect(resumed.state?.staging).toBeUndefined();
-  expect(resumed.state?.idle).toBeUndefined();
+  expect(resumed.state?.idle?.lineup).toBe(2);
+  expect(resumed.state?.previous?.motion?.tick).toBe(6);
+  resumed.accept({ ...action, tick: 10, seq: 5 });
+  expect(resumed.state?.previous?.action?.tick).toBe(8);
+  expect(resumed.state?.previous).not.toHaveProperty("previous");
 });
 
 test("restoring a strike keeps the reserved cells and the camera choices", () => {

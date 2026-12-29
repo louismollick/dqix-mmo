@@ -18,6 +18,7 @@ export type BattlePlayback = {
   rows?: Fact<"rows"> & { previous: number };
   idle?: {
     initial: boolean;
+    lineup?: number;
     firstMs: number;
     order: number[];
     rates: { tick: number; milliseconds: number }[];
@@ -27,6 +28,7 @@ export type BattlePlayback = {
   lineup?: Fact<"lineup">;
   staging?: Fact<"lineup">;
   orders?: Fact<"orders"> & { previous: Fact<"orders">["choices"] };
+  previous?: Pick<BattlePlayback, "action" | "staging" | "motion" | "impact">;
   action?: Fact<"act">;
   motion?: Fact<"motion"> & { shot?: Shot };
   line?: Fact<"message">;
@@ -199,6 +201,8 @@ export class BattlePlayer {
         delete s.staging;
         const enemies = fact.enemies.map(find);
         if (fact.turn && s.clock) this.stagger(s, enemies, s.clock.step, tick);
+        if (s.idle) s.idle.lineup = tick;
+        delete s.previous;
         s.lineup = fact;
         break;
       }
@@ -209,8 +213,15 @@ export class BattlePlayer {
         delete s.orders;
         if (s.lineup) s.staging = s.lineup;
         else {
+          // The previous shot is still visible on the action boundary. Its
+          // actor can also finish a blend while the next camera turns.
+          s.previous = {
+            ...(s.action && { action: s.action }),
+            ...(s.staging && { staging: s.staging }),
+            ...(s.motion && { motion: s.motion }),
+            ...(s.impact && { impact: s.impact }),
+          };
           delete s.staging;
-          delete s.idle;
         }
         delete s.lineup;
         delete s.orbit;

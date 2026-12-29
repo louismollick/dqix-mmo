@@ -19,7 +19,8 @@ function swing(program: Instruction[], gap: number) {
   const effects = new Map<number, string>();
   let animation: string | undefined,
     approach: { start: number; end: number; gap: number } | undefined,
-    effect: string | undefined;
+    effect: string | undefined,
+    range: string | undefined;
   let delay = 6; // Wait for the newly framed target before running the script.
   let label: number | undefined;
   for (const {
@@ -46,10 +47,13 @@ function swing(program: Instruction[], gap: number) {
     if (op === 3 && a === 7 && typeof b === "string") animation = b;
     if (op === 5)
       approach = { start: fraction(Number(a)), end: fraction(Number(b)), gap: Math.trunc(Number(c) * 4096) };
-    if (op === 21 && typeof a === "number") effect = effects.get(a);
+    if (op === 21 && typeof a === "number") {
+      effect = effects.get(a);
+      range = typeof c === "string" ? c : undefined;
+    }
     if (op === 26 || op === 61) break;
   }
-  return { animation, approach, effect, delay };
+  return { animation, approach, effect, range, delay };
 }
 
 // The original recomputes distance and fixed-point speed from what remains
@@ -80,8 +84,8 @@ function trail(actor: Point, enemy: Point, aim: Point, width: number, updates: n
   return markers;
 }
 
-export function effectTime(kit: Kit, updates: number, step: number) {
-  const clip = kit.clips.values().next().value;
+export function effectTime(kit: Kit, updates: number, step: number, range?: string) {
+  const clip = (range ? kit.clips.get(range) : undefined) ?? kit.clips.values().next().value;
   if (!clip || updates < 0) return;
   const time = (clip.start ?? 0) * 4096 + updates * advance(clip, step);
   if (time < (clip.end === undefined ? end(clip) : clip.end * 4096)) return time;
@@ -145,6 +149,7 @@ export function strike(
   // to the actor. Its stance holds for that update. Other actors keep moving.
   const { fade, impact } = state;
   const released =
+    source.slot < 4 &&
     impact &&
     fade &&
     fade.tick > impact.tick &&
@@ -167,14 +172,22 @@ export function strike(
     follow.follow(point, enemy);
   }
   positions.set(source.id, point);
-  const facing = (from: Point, to: Point) => {
+  const facing = (fighter: Fighter, from: Point, to: Point) => {
     const yaw = angle(to.x - from.x, to.z - from.z);
-    return quantize(yaw < 0 ? yaw + 0x6488 : yaw);
+    const start = fighter.slot < 4 ? 0x3244 : 0;
+    const turn = yaw - start;
+    const delta = turn < -0x3244 ? turn + 0x6488 : turn;
+    const limit = fighter === source ? (updates + 1) * 0x324 : Math.max(0, updates - 4) * 0x648;
+    const heading = state.staging ? yaw : start + Math.max(-limit, Math.min(limit, delta));
+    return quantize(heading < 0 ? heading + 0x6488 : heading);
   };
   let amplitude = 0,
     signs = 0;
   if (state.impact?.amount && tick > state.impact.tick) {
-    const command = program.findLast((c) => c.op === 80);
+    // A monster script can continue with another hit. Stop at the
+    // ordinary result before selecting its shake.
+    const extra = program.findIndex((c) => c.op === 93 && c.args[0] === 5);
+    const command = (extra < 0 ? program : program.slice(0, extra)).findLast((c) => c.op === 80);
     const age = Math.floor((tick - state.impact.tick - 1) / 2);
     let remaining = Number(command?.args[1] ?? 0);
     amplitude = Math.trunc(Number(command?.args[0] ?? 0) * 4096);
@@ -184,8 +197,9 @@ export function strike(
     }
     signs = motion.shot.shake >>> (age * 2);
   }
-  const contact = sub(enemy, scale(aim, enemySize.width >> 1));
-  contact.y += (actorSize.height + enemySize.height) >> 2;
+  const normal = normalize(point.x - enemy.x, 0, point.z - enemy.z);
+  const contact = add(enemy, scale(normal, enemySize.width >> 1));
+  contact.y += target.slot < 4 ? mul(enemySize.height, 0x999) : (actorSize.height + enemySize.height) >> 2;
   return {
     contact,
     trail: trail(actor, enemy, aim, actorSize.width, updates - 6),
@@ -193,11 +207,12 @@ export function strike(
     positions,
     age,
     effect: script.effect,
+    range: script.range,
     facing: (fighter: Fighter) =>
       fighter === source
-        ? facing(actor, enemy)
+        ? facing(fighter, actor, enemy)
         : fighter === target
-          ? facing(enemy, actor)
+          ? facing(fighter, enemy, actor)
           : fighter.slot < 4
             ? Math.PI
             : 0,

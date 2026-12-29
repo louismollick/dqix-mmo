@@ -112,6 +112,17 @@ function bind(
   return { model: bytes, tex, layers, textures: [bank(0, 20, 12), bank(PALETTES, 56, 48)] };
 }
 
+// Damage briefly removes the diffuse maps from the dressed character.
+// Keep the cached rig and its equipment available for the next update.
+export function untextured(bytes: Uint8Array) {
+  const copy = new Uint8Array(bytes);
+  const d = view(copy);
+  const at = d.getUint32(8, true);
+  for (const material of dictionary(d, at + 4, (q) => at + d.getUint32(q, true)))
+    d.setUint32(material + 20, 0, true);
+  return copy;
+}
+
 function tintedMesh(body: ReturnType<typeof bind>, alpha: number, color?: number): Kit {
   const d = view(body.model);
   const at = d.getUint32(8, true);
@@ -147,6 +158,11 @@ function clips(parts: Uint8Array[], effect = false) {
   // Effects can name their sole playback range independently of the joint track.
   const range = effect && settings.size === 1 ? settings.values().next().value : undefined;
   for (const [key, clip] of result) Object.assign(clip, settings.get(key) ?? range);
+  // One joint track can have distinct playback ranges for a short swing
+  // and a lunge. The action names the range when it starts the effect.
+  const source = result.size === 1 && result.values().next().value;
+  if (source && effect)
+    for (const [key, limits] of settings) result.set(key, { bytes: source.bytes, ...limits });
   return result;
 }
 
@@ -247,7 +263,7 @@ export class BattleAssets {
       // Only the stand/run package changes its prefix for female rigs.
       const names = [
         `${gender ? "w" : "m"}${prefix}f`,
-        ...["b", "be", gender ? "bw" : "bm", "s"].map((suffix) => `m${prefix}${suffix}`),
+        ...["b", "be", "bi", gender ? "bw" : "bm", "s"].map((suffix) => `m${prefix}${suffix}`),
       ];
       const files = names.flatMap((name) => {
         const file = this.#party(`${name}.chr`);
@@ -340,11 +356,13 @@ export class BattleAssets {
     });
     return { pieces, light };
   }
-  trail(alpha: number) {
-    const key = `trail-${alpha}`;
+  trail(alpha: number, enemy: boolean) {
+    const key = `trail-${enemy}-${alpha}`;
     const cached = this.#effects.get(key);
     if (cached) return cached;
-    const file = unfold(this.rom.file("data/bin/btarc.nsarc"))[39]?.().find((p) => magic(p) === "BMD0");
+    const file = unfold(this.rom.file("data/bin/btarc.nsarc"))
+      [enemy ? 40 : 39]?.()
+      .find((p) => magic(p) === "BMD0");
     if (!file) throw Error("Missing attack direction marker");
     const kit = tintedMesh(bind(file, file, key), alpha);
     this.#effects.set(key, kit);
