@@ -985,7 +985,12 @@ export class FieldView {
     }
     if (field.menu) overlay(45, 212, 40, -Q);
     const name = this.#names.get(place.id) ?? "";
-    const minimap = this.#minimap.show(field, leader, name);
+    // The second screen still displays the markers from the preceding
+    // field update. A cold start or warp has no map to carry forward.
+    const minimap =
+      last && previous && previous.place.floor?.instance === floor?.instance
+        ? this.#minimap.show(previous, last, name)
+        : this.#minimap.show(field, leader, name);
     const walk = fieldWalk(field, roots, minimap?.scale ?? 0);
     const prompt = field.prompt;
     if (prompt) {

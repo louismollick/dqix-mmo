@@ -243,7 +243,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE || !DQIX_PARTY_SAVES)(
         expect(isDeepStrictEqual(submitted.geometry, wanted.geometry), `meshes ${name} tick ${tick}`).toBe(
           true,
         );
-        if (!tick) {
+        {
           // Compare the round map against the reference background at the
           // sprite anchor, including the offset of a shared door marker.
           const map = pic.minimap?.image;
@@ -275,6 +275,8 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE || !DQIX_PARTY_SAVES)(
               return !pixel || pixel === (0xff000000 | (rgb << 2) | ((rgb >>> 4) & 0x030303)) >>> 0;
             }),
           ).toBe(true);
+        }
+        if (!tick) {
           expect(isDeepStrictEqual(submitted.ordered.toReversed(), wanted.ordered)).toBe(false);
           const pixels = submitted.geometry.find((m) => m.pixels.length)?.pixels;
           if (!pixels) throw Error("Missing field texture");
