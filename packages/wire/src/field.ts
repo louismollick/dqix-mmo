@@ -168,7 +168,9 @@ const check = shape<Field>({
   ),
   walkingEffect: optional(shape({ kind: int, start: int, repeated: bool })),
   notice: optional(shape({ kind: one("floor", "pickup"), text })),
-  prompt: optional(shape({ kind: int, icon: int, target: text, start: int, phase: int })),
+  prompt: optional(
+    shape({ kind: int, icon: int, target: (v) => text(v) || point(v), start: int, phase: int }),
+  ),
   contacts: optional(
     shape({
       followers: optional(list(text, 0, 3)),
@@ -202,7 +204,11 @@ export function validField(value: unknown): value is Field {
       followers.some((id) => !actors.some((a) => a.id === id && a.body.kind === "companion")))
   )
     return false;
-  return ids.size === actors.length && ids.has(leader) && (!prompt || ids.has(prompt.target));
+  return (
+    ids.size === actors.length &&
+    ids.has(leader) &&
+    (typeof prompt?.target !== "string" || ids.has(prompt.target))
+  );
 }
 
 // Field facts contain no nulls. Replacing lists as a unit keeps removals and

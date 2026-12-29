@@ -1098,7 +1098,10 @@ export class FieldView {
         : this.#minimap.show(field, leader, name, true);
     const walk = fieldWalk(field, roots, minimap?.scale ?? 0);
     const prompt = field.prompt;
-    if (prompt) {
+    if (prompt && typeof prompt.target !== "string") {
+      const point = promptPosition(promptCamera, prompt.target, 0);
+      if (point) overlay(promptIcon(prompt.icon), point.x - 12, point.y, 0, prompt);
+    } else if (prompt && typeof prompt.target === "string") {
       const target = actors.find((a) => a.id === prompt.target),
         body = roots.get(prompt.target);
       if (target && body !== undefined) {

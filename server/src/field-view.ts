@@ -837,6 +837,23 @@ export function readField(
         : [10, 13].includes(kind)
           ? `party/${target}`
           : leader;
+  // A service counter can have an interaction target without a drawn actor.
+  // GetNPCPosition also checks the placement's third, invisible model.
+  function promptTarget() {
+    if (actors.some((a) => a.id === anchor)) return anchor;
+    if (kind !== 0 || target < 0 || target >= 32) return;
+    const npc = w(0x021075f4 + 12 + target * 4);
+    if (!valid(npc, 32) || w(npc) & 0x8000) return;
+    const sprite = w(npc + 20);
+    const model = w(npc + 24) || w(npc + 28);
+    const placement = w(npc + 12);
+    const at = sprite ? sprite + 4 : model + 68;
+    if (!valid(at, 12)) return;
+    const pos = point(at);
+    pos.y += 0x1800 + (valid(placement, 100) ? w(placement + 96) : 0);
+    return pos;
+  }
+  const interaction = icon < 17 && promptTarget();
   let pieces =
     (stance || c.game.party_field_ready()) && h(hero + 180) === 393 && h(hero + 182) === 40
       ? contactPieces(c, map)
@@ -920,12 +937,11 @@ export function readField(
       view.getInt8(hero + 0x17c) <= 0 &&
       !head &&
       !(kind === 0 && w(resources + 4) & 8) &&
-      icon < 17 &&
-      actors.some((a) => a.id === anchor) && {
+      interaction && {
         prompt: {
           kind,
           icon,
-          target: anchor,
+          target: interaction,
           start: since(clock?.start ?? prompt?.loaded),
           phase: clock?.phase ?? 0,
         },

@@ -238,7 +238,7 @@ export type Field = {
   menu: boolean;
   tricks?: number[];
   notice?: { kind: "floor" | "pickup"; text: string };
-  prompt?: { kind: number; icon: number; target: string; start: number; phase: number };
+  prompt?: { kind: number; icon: number; target: string | Point; start: number; phase: number };
   contacts?: {
     /** Marching order can differ from the slots in draw order. */
     followers?: string[];
