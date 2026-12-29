@@ -17,27 +17,31 @@ else {
   const routes: Route[] = [],
     observed: Observation[][] = [],
     deliveries: Route[] = [];
-  for (const name of ["joined-runs-1", "quest-delivery-1"]) {
+  for (const [name, count] of Object.entries({
+    "joined-runs-1": 24,
+    "quest-delivery-1": 24,
+    "quest-delivery-2": 15,
+  })) {
     const runs = join(staged, "..", name);
     const inputs: Route[] = JSON.parse(readFileSync(join(runs, "quests.inputs.json"), "utf8"));
     const results: Observation[][] = JSON.parse(readFileSync(join(runs, "quests.observed.json"), "utf8"));
-    if (inputs.length < 24 || inputs.length !== results.length) throw Error("Missing quest routes");
-    if (name === "quest-delivery-1") deliveries.push(...inputs);
+    if (inputs.length !== count || inputs.length !== results.length) throw Error("Missing quest routes");
+    if (name.startsWith("quest-delivery-")) deliveries.push(...inputs);
     routes.push(...inputs);
     observed.push(...results);
   }
   const play = questPlayer(rom, JSON.parse(read("controls.json").toString()), view(read("orders.bin")));
   // These starts change only the setup before the offer. Cold reload must
   // re-open repeatable quests on the player's own completed save.
-  expect(new Set(deliveries.map((r) => r.quest)).size).toBe(12);
+  expect(new Set(deliveries.map((r) => r.quest)).size).toBe(17);
   for (const cap of [98, 99]) {
     const cases = deliveries.filter((r) => r.name.endsWith(`-${cap}`));
-    expect(cases).toHaveLength(12);
+    expect(cases).toHaveLength(17);
     expect(
       cases.filter(
         (r) => r.steps.filter((s) => !Array.isArray(s.action) && s.action.kind === "reload").length === 2,
       ),
-    ).toHaveLength(3);
+    ).toHaveLength(5);
   }
   test("a guest returns the borrowed item and keeps the discovery", () => {
     const items = readItems(rom);
