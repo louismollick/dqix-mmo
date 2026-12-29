@@ -136,8 +136,8 @@ export function chapters(rom: Rom, language: number) {
       h,
       33 * 33514,
       rules,
+      () => lengths(file, state),
     );
-    lengths(file, state);
     return { state, shared: party === "host" };
   }
   return { play, map: (id: number) => index.get(id)?.map, eventList: (id: number) => index.get(id)?.list };
