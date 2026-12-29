@@ -95,6 +95,24 @@ function party(h: Hero, t: Trip) {
   return actors;
 }
 
+// An arrival can retain map-specific data alongside its walking pose.
+// Construct the wire record explicitly so those fields cannot leak out.
+function walkingPose({ x, y, z, yaw, target, speed, moving, paused, stopped, fall, surface }: Pose): Pose {
+  return {
+    x,
+    y,
+    z,
+    yaw,
+    target,
+    speed,
+    moving,
+    ...(paused !== undefined && { paused }),
+    ...(stopped !== undefined && { stopped }),
+    ...(fall !== undefined && { fall }),
+    ...(surface && { surface }),
+  };
+}
+
 export class FieldProjection {
   #layout?: Area;
   #props: ReturnType<typeof placements> = [];
@@ -190,7 +208,7 @@ export class FieldProjection {
       },
       contacts: {
         followers,
-        pose: t.leader,
+        pose: walkingPose(t.leader),
         blockers: blockers(h, t),
         pieces: parts,
         accepted,

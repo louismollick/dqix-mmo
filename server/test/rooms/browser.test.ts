@@ -140,3 +140,24 @@ compare(
   },
   30000,
 );
+
+const { DQIX_QUESTS, DQIX_STORY_SAVES } = process.env;
+test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL || !DQIX_QUESTS || !DQIX_STORY_SAVES)(
+  "a travel or healer save only sends walking pose fields on arrival",
+  () => {
+    const world = loadWorld(DQIX_ROM, DQIX_STORY_TRIAL);
+    const projection = new FieldProjection(world.places);
+    for (const path of [
+      join(required(DQIX_QUESTS), "travel", "start.sav"),
+      join(required(DQIX_STORY_SAVES), "0018548.sav"),
+    ]) {
+      const { hero } = importCard(readFileSync(path));
+      const trip = world.room.field.open(hero, { seed: 1, hi: 2, lo: 3 });
+      if (!trip) throw Error("Missing field");
+      const facts = projection.project(hero, trip, 0, true);
+      expect(validField(facts)).toBe(true);
+      expect("facing" in required(facts.contacts).pose).toBe(false);
+    }
+  },
+  30000,
+);
