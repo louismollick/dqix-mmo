@@ -344,7 +344,12 @@ function run(b: Battle, z: ReturnType<typeof arena>, flee: boolean): Battle {
       wallets: b.party.wallets.map((_, seat) => {
         if (!seat) return z.mem.readUInt32LE(z.G + 0x2a04 + 0xf6c);
         const actor = required(members.find((m) => m.seat === seat));
-        return z.mem.readUInt32LE(B + 0x8e84 + actor.id * 4);
+        // 021e5c7c credits only the acting Hero's console. The host already
+        // received its local awards. Guest spending is in the remote wallet.
+        let gold = z.mem.readUInt32LE(B + 0x8e84 + actor.id * 4);
+        for (const event of events)
+          for (const a of event.actors) if (a.id === actor.id && a.gold) gold += a.gold;
+        return Math.min(9999999, gold);
       }),
       records: round.records,
       monsters: Array.from(z.mem.subarray(z.G + 0x75f0, z.G + 0x7ac0)),

@@ -56,6 +56,49 @@ else {
     prepare?.(heroes);
     return { b: start(lib, heroes, { ...input.encounter, ...changes }, p.attach), heroes };
   }
+  test("coin awards stay with each attacker through restore and victory", () => {
+    const load = (name: string) => JSON.parse(read(`${dir}/../battle-coins-1/${name}.json`, "utf8"));
+    const inputs: { active: number[]; seed: string; gold: number[]; lead: number; ability: number }[] =
+      load("inputs");
+    const observed: { member: number; amount: number; credit: number }[][] = load("observed");
+    expect(inputs.length).toBe(5);
+    for (const [i, { active, seed, gold, lead, ability }] of inputs.entries()) {
+      const { b, heroes } = begin(
+        "guest",
+        { lead, groups: [{ monster: lead, count: 1 }], owner: 1 },
+        4,
+        (hs) => {
+          for (const [seat, h] of hs.entries()) h.gold = required(gold[seat]);
+        },
+      );
+      b.round.battleSeed = seed;
+      let fight = b;
+      for (const id of active) {
+        required(b.party.members[id]).abilities.unshift({ id: ability, usable: true });
+        fight = choose(fight, id, { kind: "ability", member: id, id: ability, target: 192 });
+      }
+      const absent = [0, 1, 2, 3].filter((seat) => !active.includes(seat));
+      fight = resolve(lib, suspend(fight, absent), p.attach);
+      const expected = gold.slice();
+      for (const { member, amount, credit } of required(observed[i])) {
+        const actor = fight.events.flatMap((e) => e.actors).find((a) => a.id === member && a.gold);
+        expect(actor?.gold).toBe(amount);
+        expected[member] = required(gold[member]) + credit;
+      }
+      expect(fight.party.wallets).toEqual(expected);
+      expect(fight.result).toBeNull();
+      fight = drain(JSON.parse(JSON.stringify(fight)));
+      for (const seat of [0, 1, 2, 3])
+        fight = choose(fight, seat, { kind: "attack", member: seat, target: 192 });
+      fight = drain(resolve(lib, fight, p.attach));
+      expect(fight.result?.outcome).toBe("victory");
+      const reward = Math.trunc(Math.fround(fight.round.gold * fight.round.goldMultiplier));
+      const { participants } = settle(lib, fight, heroes, noQuests);
+      expect(participants.map(({ hero }) => Hero.read(hero.seal()).gold)).toEqual(
+        expected.map((balance) => Math.min(9999999, balance + reward)),
+      );
+    }
+  });
   test("settlement refuses changes in any seat before paying the party", () => {
     for (const name of ["guard", "guest"]) {
       const { b, heroes } = begin(name);
