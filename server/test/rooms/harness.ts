@@ -65,7 +65,13 @@ export function harness(loaded: RoomRules, original: Uint8Array, interrupt = fal
       },
     };
     sessions.connect(peer);
-    const send = (action: object) => sessions.receive(peer, JSON.stringify(action));
+    const send = (action: object) => {
+      const choice = events.findLast((e) => e.type === "snapshot")?.choice;
+      const bind =
+        "type" in action &&
+        (action.type === "field" || action.type === "menu" || action.type === "dismissGuest");
+      sessions.receive(peer, JSON.stringify(bind ? { choice, ...action } : action));
+    };
     send({ type: "online" });
     const open = () => required(new Rooms(db, loaded).open(id));
     const seat = () => required(open().seats.find((s) => s.hero === id));

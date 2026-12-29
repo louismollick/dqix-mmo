@@ -253,7 +253,16 @@ else {
     };
     t.sessions.disconnect(p.peer);
     t.sessions.connect(peer);
-    const send = (request: object) => t.sessions.receive(peer, JSON.stringify({ ...request, revision }));
+    const send = (request: object) =>
+      t.sessions.receive(
+        peer,
+        JSON.stringify({
+          ...request,
+          revision,
+          ...("type" in request &&
+            request.type !== "walk" && { choice: p.events.findLast((e) => e.type === "snapshot")?.choice }),
+        }),
+      );
     send({ type: "walk", id: "move", steps: 10, direction: 1200 });
     t.advance();
     expect(p.seat().walk?.left).toBe(9);

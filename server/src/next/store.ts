@@ -460,7 +460,8 @@ export class Rooms {
         replies = new Map<string, Receipt>(),
         actions: Choice[] = [];
       for (const { hero, request } of decisions) {
-        if (!before.seats.some((s) => s.hero === hero) || replies.has(hero)) throw Error("Invalid seat");
+        const seat = before.seats.find((s) => s.hero === hero);
+        if (!seat || replies.has(hero)) throw Error("Invalid seat");
         const old = this.receipt(hero, request.id);
         if (old) {
           replies.set(hero, old);
@@ -469,7 +470,13 @@ export class Rooms {
         const reply: Receipt = { type: "receipt", id: request.id, revision, cursor: before.cursor };
         replies.set(hero, reply);
         fresh.set(hero, reply);
-        if (request.revision !== revision) reply.reason = "stale";
+        if (
+          request.revision !== revision ||
+          (seat.trip &&
+            (request.type === "field" || request.type === "menu" || request.type === "dismissGuest") &&
+            request.choice !== (seat.choice ?? 0))
+        )
+          reply.reason = "stale";
         else if (
           request.type === "field" &&
           (request.action.kind === "save" || request.action.kind === "confirmMix")
@@ -547,7 +554,16 @@ export class Rooms {
             room.fight ? JSON.stringify(room.fight) : null,
             revision,
           );
-        const checkpoint = trail.length || actions.some((a) => a.kind === "field" || a.kind === "menu");
+        const checkpoint =
+          trail.length ||
+          (room.seats[0]?.trip &&
+            events.some(
+              (e) =>
+                e.kind === "answered" ||
+                e.kind === "dismissed" ||
+                e.kind === "purchase" ||
+                (e.kind === "moved" && e.changed),
+            ));
         if (checkpoint) this.#checkpoint(room);
         for (const [i, s] of room.seats.entries()) {
           const old = before.seats[i];

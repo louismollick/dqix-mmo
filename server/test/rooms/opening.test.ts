@@ -60,6 +60,7 @@ else {
       const skip = (stage: "before" | "after", id: string) => {
         const request = {
           type: "field" as const,
+          choice: required(open().seats[0]).choice ?? 0,
           id,
           revision,
           action: required(fieldAction({ kind: "skip", stage })),

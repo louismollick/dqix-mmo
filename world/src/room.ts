@@ -18,6 +18,7 @@ type Place = { map: number; x: number; trip: Journey | null };
 export type Seat = Place & {
   hero: string;
   slot: Uint8Array;
+  choice?: number;
   departing?: boolean;
   touching?: number;
   contactBy?: string;
@@ -353,6 +354,19 @@ export function step(
   if (!room.fight && seats[0]?.contactBy) {
     if (!field.combat) throw Error("Missing battle rules");
     next.fight = startFight(next, field.combat, BigInt(tick) * 33514n, cursor + events.length);
+  }
+  for (const event of events) {
+    // Cursor advances for every movement. A prompt instead survives
+    // unrelated ticks and other seats' choices, until its own page changes.
+    if (
+      event.kind === "answered" ||
+      event.kind === "dismissed" ||
+      (event.kind === "purchase" && event.result[0]?.kind !== "refused") ||
+      (event.kind === "moved" && event.changed)
+    ) {
+      const seat = next.seats.find((s) => s.hero === event.hero);
+      if (seat?.trip) seat.choice = (seat.choice ?? 0) + 1;
+    }
   }
   return { room: next, events, saves };
 }

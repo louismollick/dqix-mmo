@@ -91,6 +91,25 @@ function inventory(seat: Seat): Inventory {
 
 function parse(text: string | Buffer): RoomInput | undefined {
   if (typeof text !== "string") return;
+  if (text.length <= 2048) {
+    try {
+      const value: unknown = JSON.parse(text);
+      if (value && typeof value === "object" && "choice" in value) {
+        const { choice, ...rest } = value;
+        if (typeof choice !== "number" || !Number.isSafeInteger(choice) || choice < 0) return;
+        const request = parseBare(JSON.stringify(rest));
+        if (request?.type === "field" || request?.type === "menu" || request?.type === "dismissGuest")
+          return { ...request, choice };
+        return;
+      }
+    } catch {
+      return;
+    }
+  }
+  return parseBare(text);
+}
+
+function parseBare(text: string): RoomInput | undefined {
   const message = parseMessage(text);
   if (message?.type === "menu") return message;
   switch (message?.type) {
@@ -321,6 +340,7 @@ export class Sessions {
       revision: room.revision,
       cursor: room.cursor,
       you: seat.hero,
+      ...(seat.trip && { choice: seat.choice ?? 0 }),
       inventory: inventory(seat),
       ...(field && { field }),
       ...(grotto && { grotto }),
@@ -527,7 +547,13 @@ export class Sessions {
     if (events.some((event) => event.kind === "dismissed")) this.#social.scheduleInn();
     if (
       events.length &&
-      (room.fight || events.some((e) => e.kind === "answered" || (e.kind === "moved" && e.changed)))
+      (room.fight ||
+        events.some(
+          (e) =>
+            e.kind === "answered" ||
+            (e.kind === "moved" && e.changed) ||
+            (room.seats[0]?.trip && (e.kind === "purchase" || e.kind === "dismissed")),
+        ))
     ) {
       for (const seat of room.seats) {
         this.#snapshot(room, seat);

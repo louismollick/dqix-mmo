@@ -256,6 +256,30 @@ else {
       expect(Hero.read(visitor.seat().slot).bank).toBe(paid.bank);
     });
 
+  test("a delayed bank transfer cannot apply to the next visit to the same counter", () => {
+    using t = harness(loaded, character(3));
+    const p = t.player("a");
+    approach(p, 8);
+    t.advance();
+    const old = {
+      type: "field",
+      revision: p.open().revision,
+      choice: p.seat().choice,
+      id: "delayed",
+      action: { kind: "deposit", amount: 1000 },
+    };
+    send(p, "close", { kind: "close" });
+    send(p, "again", { kind: "examine" });
+    t.advance();
+    expect(p.trip().scene).toMatchObject({ type: "service", name: "bank" });
+    const gold = Hero.read(p.seat().slot).gold;
+    p.send(old);
+    expect(t.rooms.receipt(p.id, old.id)?.reason).toBe("stale");
+    expect(Hero.read(p.seat().slot).gold).toBe(gold);
+    send(p, "now", { kind: "deposit", amount: 1000 });
+    expect(Hero.read(p.seat().slot).gold).toBe(gold - 1000);
+  });
+
   test("an actual bank counter binds the owner's choice, retry and private balance", () => {
     using t = harness(loaded, character(3));
     const p = t.player("a"),

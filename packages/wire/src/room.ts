@@ -50,10 +50,12 @@ export type FieldAction =
   | { kind: "followMap" | "replaceMap" | "chest"; index: number }
   | { kind: "enterMap" | "up" | "examine" };
 export type RoomRequest =
-  | { type: "field"; revision: string; id: string; action: FieldAction }
+  | ({ choice?: number } & (
+      | { type: "field"; revision: string; id: string; action: FieldAction }
+      | MenuRequest
+      | { type: "dismissGuest"; id: string; revision: string; number: number }
+    ))
   | FightRequest
-  | MenuRequest
-  | { type: "dismissGuest"; id: string; revision: string; number: number }
   | { type: "walk"; id: string; revision: string; direction: number; steps: number };
 
 export type Inventory = { gold: number; bag: [number, number][]; held: number[][] };
@@ -64,6 +66,7 @@ export type FieldView = {
   monsters: { slot: number; monster: number; x: number; y: number; z: number; yaw: number; alpha: number }[];
 };
 export type RoomView = {
+  choice?: number;
   revision: string;
   cursor: number;
   you: string;
