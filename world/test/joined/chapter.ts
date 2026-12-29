@@ -1,14 +1,16 @@
 import { type Rom, view } from "@dqix/rom/rom";
-import { terrain } from "@dqix/rom/walk";
+import { buttonYaw } from "@dqix/rom/walk";
 import { advance, choose, resolve, start, wait } from "../../src/battle/battle.ts";
 import { settle } from "../../src/battle/rewards.ts";
 import type { Rules } from "../../src/battle/tables.ts";
-import { addPlayTime, readDay } from "../../src/clock.ts";
+import { addPlayTime } from "../../src/clock.ts";
 import { leaveEvent, startEvent, updateEvent } from "../../src/event.ts";
-import { collision, pieces } from "../../src/field/collision.ts";
-import { eventBattle, readEncounters } from "../../src/field/encounters.ts";
+import { eventBattle } from "../../src/field/encounters.ts";
 import { draw } from "../../src/field/loot.ts";
-import { mapList, zone } from "../../src/field/map.ts";
+import { reduce } from "../../src/field/map.ts";
+import { fieldStep } from "../../src/field/roam.ts";
+import { enterScene, landScene, sceneStep } from "../../src/field/scene.ts";
+import { area, ground, readPlaces } from "../../src/field/trip.ts";
 import { Hero, slotSize } from "../../src/hero.ts";
 import { required } from "../../src/records.ts";
 import { importCard } from "../../src/save.ts";
@@ -16,6 +18,7 @@ import { battleQuests } from "../../src/script.ts";
 import { animationTicks } from "../../src/stage.ts";
 import { act, type Scene, type StoryData } from "../../src/story.ts";
 import { next, type probe } from "../battle/probe.ts";
+import { deep, restore } from "../restore.ts";
 import { type Clock, card, copy, type Run, seconds, update, walk } from "./battles.ts";
 
 type Script = {
@@ -26,7 +29,6 @@ type Script = {
 };
 export type Chapter = Pick<Run, "prior" | "commands" | "choices"> & {
   start: string;
-  npc: [number, number];
   seeds: { field: number; public: string };
   intro: number[];
   approach: number[];
@@ -53,30 +55,48 @@ export function playChapter(
   run: Chapter,
 ) {
   const source = decode(run.start),
-    maps = mapList(rom),
-    cycle = readDay(rom),
-    data = readEncounters(rom);
+    places = readPlaces(rom),
+    { cycle, encounters: data } = places;
   const quests = battleQuests((n) => view(rom.file(`data/scenario/quest_btl_${n}.stb`)));
   let h = Hero.read(source.subarray(slotSize));
-  function ground(hero: Hero) {
-    const map = required(maps.maps.get(hero.map)),
-      meshes = collision(rom, zone(rom, maps, map)),
-      parts = pieces(meshes, 0);
-    if (hero.map === 4403) {
-      const load = act(
-        Hero.read(hero.seal()),
-        story,
-        { type: "travel", map: hero.map, entry: 0, mode: 0 },
-        { type: "arrive", map: hero.map, position: required(hero.position ?? undefined) },
-        now,
-      );
-      for (const e of load.effects)
-        if (e.type === "visible" && !e.on)
-          for (const [i, m] of meshes.entries()) if (m.entry === e.id) required(parts[i])[6] |= 4;
-    }
-    return terrain(rom, map, parts);
+  const position = required(h.position ?? undefined);
+  const seed = BigInt(`0x${run.seeds.public}`);
+  let room = area(places, h.map);
+  const loaded = enterScene(
+    h,
+    places,
+    room,
+    {
+      random: { seed: run.seeds.field },
+      field: { hi: Number(seed >> 32n), lo: Number(seed & 0xffffffffn) },
+      tick: 0,
+      clock: { index: 0, seconds: 60 },
+      repel: null,
+      cooldown: 0,
+    },
+    story,
+    { type: "travel", map: h.map, entry: 0, mode: 0 },
+    now,
+    { point: position, yaw: position.facing, entry: 0 },
+  );
+  let trip = restore(loaded.trip);
+  const first = ground(h, places, room, trip);
+  const owned = new Set<number>();
+  function move(buttons: number, examine = false) {
+    if (deep) trip = restore(trip);
+    const yaw = buttons & 240 ? reduce(buttonYaw(buttons)) : null;
+    fieldStep(
+      h,
+      places,
+      room,
+      trip,
+      first,
+      { yaw, examine },
+      { ms: 33, trueMs: 33, ticks: 2, stamp: trip.tick * 17500 },
+      owned,
+    );
+    h.setPosition({ ...trip.leader, facing: trip.leader.yaw });
   }
-  const first = ground(h);
   const cards: string[] = [],
     traces: ReturnType<typeof act>["trace"][] = [],
     records: string[] = [],
@@ -120,7 +140,7 @@ export function playChapter(
     }
     if (Object.values(state.actors).some((a) => a.object === 0 && a.npc === null)) {
       leaveEvent(h, state);
-      walk(h, ground(h), [0]);
+      landScene(h, places, room, trip);
     }
   }
   // The game continues between exports. Advance the clock only for new work.
@@ -146,18 +166,24 @@ export function playChapter(
   }
   const field = { seed: run.seeds.field };
   let publicSeed = run.seeds.public;
-  const fights = [],
+  const npc: number[] = [],
+    fights = [],
     thresholds = [];
   let returned = "",
     reload = "";
   for (const i of [0, 1] as const) {
-    walk(h, first, i ? run.approach : run.intro);
+    for (const buttons of i ? run.approach : run.intro) move(buttons);
     checkpoint(i ? 9225 : 561);
-    const talk = act(h, story, { type: "field" }, { type: "talk", npc: run.npc[i] }, now);
+    move(0, true);
+    if (trip.pending?.kind !== "talk") throw Error("Missed speaker");
+    npc.push(trip.pending.npc);
+    trip = restore(trip);
+    const talk = sceneStep(h, places, trip, story, { type: "interact" }, now);
     if (talk.scene.type !== "event") throw Error("No introduction");
     play(talk.scene);
     checkpoint(i ? 10632 : 1787);
-    const battle = act(h, story, copy(talk.scene), { type: "finish", event: talk.scene.id }, now);
+    trip = restore(trip);
+    const battle = sceneStep(h, places, trip, story, { type: "finish", event: talk.scene.id }, now);
     if (battle.scene.type !== "battle") throw Error("No battle");
     const input = required(run.fights[i]);
     const fieldDraws: number[] = [],
@@ -257,7 +283,8 @@ export function playChapter(
     });
     h = required(result.participants[0]).hero;
     elapsed(i ? 14196 : 7395);
-    const victory = act(h, story, copy(battle.scene), { type: "battleResult", result: result.result }, now);
+    trip = restore(trip);
+    const victory = sceneStep(h, places, trip, story, { type: "battleResult", result: result.result }, now);
     records.push(Buffer.from(h.storyRecords).toString("hex"));
     const trace = [...talk.trace, ...battle.trace, ...victory.trace];
     traces.push(trace);
@@ -276,21 +303,16 @@ export function playChapter(
       checkpoint(14195);
       if (victory.scene.type !== "travel") throw Error("No map change");
       const map = victory.scene.map;
-      const { point, yaw } = zone(rom, maps, required(maps.maps.get(map))).start;
-      const arrival = act(
-        h,
-        story,
-        copy(victory.scene),
-        { type: "arrive", map, position: { ...point, facing: yaw } },
-        now,
-      );
+      room = area(places, map);
+      const arrival = enterScene(h, places, room, trip, story, victory.scene, now);
+      trip = restore(arrival.trip);
       trace.push(...arrival.trace);
       effects.push(...arrival.effects);
-      walk(h, ground(h), [0]);
+      landScene(h, places, room, trip);
       checkpoint(14300);
       play(arrival.scene);
       checkpoint(19143);
     }
   }
-  return { cards, reload, returned, traces, story: records, effects, fights, thresholds, ticks };
+  return { npc, cards, reload, returned, traces, story: records, effects, fights, thresholds, ticks };
 }

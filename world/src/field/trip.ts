@@ -27,7 +27,7 @@ import { type Arrival, contains, mapList, type Place, reduce, zone } from "./map
 import { type Monster, readSpecies } from "./monsters.ts";
 import { placements, readPeople, residents, roster } from "./people.ts";
 import { type Focus, focus, talkTarget } from "./prompts.ts";
-import type { Repel } from "./repel.ts";
+import { canHide, type Repel } from "./repel.ts";
 import { voyage } from "./ship.ts";
 import { graph, nearest, readPaths, type SpawnState, trackNode } from "./spawn.ts";
 import { readWalking, walking } from "./steps.ts";
@@ -89,6 +89,8 @@ export type Trip = SpawnState & {
   tick: number;
   place: Place;
   scene: SaveState["scene"];
+  clockRunning: boolean;
+  visibility: Record<number, Record<number, boolean>>;
   enteredFrom: number;
   steps: ReturnType<typeof walking>;
   ship: ReturnType<typeof voyage> | null;
@@ -119,12 +121,14 @@ export function arrive(
   state: Pick<Trip, "random" | "field" | "clock" | "tick" | "repel" | "cooldown"> & {
     enteredFrom?: number;
     steps?: Trip["steps"];
+    clockRunning?: boolean;
   },
   start?: Start,
 ): Trip {
   const { point, yaw } = start ?? room.layout.start;
   const leader = { ...point, yaw: reduce(yaw), target: reduce(yaw), speed: 0, moving: false };
   const { tick, random, field, clock } = state;
+  if (state.steps && state.steps.protectedMap !== room.id) state.steps.protectedMap = null;
   const active = start?.ladder ? resumeClimb(room.layout, leader, start.ladder) : null;
   return {
     tick,
@@ -136,6 +140,8 @@ export function arrive(
     steps: state.steps ?? walking(),
     ship: room.id === 0x2710 ? voyage(hero) : null,
     scene: { type: "field" },
+    visibility: {},
+    clockRunning: state.clockRunning ?? true,
     place: { id: room.id, map: room.layout.map, entry: start?.entry ?? 0, time: hero.dayTimer },
     leader,
     companions: Array.from(hero.order.slice(1), () => companion(leader)),
@@ -147,7 +153,7 @@ export function arrive(
     monsters: [],
     spawnMs: 0,
     node: nearest(room.path, leader),
-    repel: state.repel,
+    repel: canHide(data.list, room.id) ? state.repel : null,
     cooldown: state.cooldown,
     occupied: null,
     pending: null,
@@ -191,10 +197,15 @@ export function idlePeople(
 export const phases = { night: 0, morning: 1, day: 2, evening: 3 };
 export function ground(hero: Hero, data: Places, room: Area, trip: Trip) {
   if (room.id !== trip.place.id) throw Error("Wrong map");
-  const parts = pieces(room.meshes, phases[period(hero, data.cycle)]);
+  const phase = phases[period(hero, data.cycle)];
+  const parts = pieces(room.meshes, phase);
   for (const [i, piece] of parts.entries()) {
     const mesh = room.meshes[i];
-    if (mesh && isOpen(trip.doors, mesh)) piece[6] |= 1;
+    if (!mesh) continue;
+    const visible = trip.visibility[mesh.group]?.[mesh.entry];
+    if (visible === false) piece[6] |= 4;
+    if (visible && mesh.mask & (1 << phase)) piece[6] &= ~4;
+    if (isOpen(trip.doors, mesh)) piece[6] |= 1;
   }
   // The browser stops prediction on an exit. Here we resolve the actual destination.
   return { ...terrain(data.rom, room.layout.map, parts), exits: [], ledges: data.offsets };
@@ -225,7 +236,7 @@ export function advanceTime(
   running: boolean,
   guests: number,
 ) {
-  const events = day(hero, data.cycle, { kind: "tick", ticks, running });
+  const events = day(hero, data.cycle, { kind: "tick", ticks, running: running && trip.clockRunning });
   trip.place.time = hero.dayTimer;
   tickSpots(hero, trip.clock, trip.random, elapsedMs, guests);
   return events;

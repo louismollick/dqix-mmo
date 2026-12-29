@@ -111,7 +111,7 @@ export type Effect =
   | { type: "start"; id: number }
   | { type: "story"; subStep: number }
   | { type: "reloadField" }
-  | { type: "visible"; id: number; on: boolean }
+  | { type: "visible"; group?: number; id: number; on: boolean }
   | { type: "triggerArea"; id: number; bounds: number[]; angle: number };
 export type Calendar = { year: number; month: number; day: number; hour: number; minute: number };
 function stamp(c: Calendar) {
@@ -636,7 +636,12 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
           break;
         case 149:
         case 150:
-          effects.push({ type: "visible", id: required(extra[0]) >>> 16, on: code === 150 });
+          effects.push({
+            type: "visible",
+            ...(v ? { group: v } : {}),
+            id: required(extra[0]) >>> 16,
+            on: code === 150,
+          });
           break;
         case 189:
           next = { type: "item" };
@@ -809,13 +814,14 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
       break;
     case "talk":
       if (scene.type !== "field") throw Error("Already talking");
-      if (context.npcPosition && hero.position) {
+      refreshQuests(hero, quests, context, npc);
+      if (!trigger(0)) message(npc, talkKey);
+      // An event can intercept a talk before the ordinary task turns the leader.
+      if (context.npcPosition && hero.position && (next as Scene).type !== "event") {
         const [x, , z] = context.npcPosition,
           p = hero.position;
         hero.setPosition({ ...p, facing: face(x - p.x, z - p.z) });
       }
-      refreshQuests(hero, quests, context, npc);
-      if (!trigger(0)) message(npc, talkKey);
       break;
     case "wait": {
       if (scene.type !== "dialogue" || scene.cursor.prompt !== "time") throw Error("No timed wait");
