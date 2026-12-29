@@ -1,6 +1,9 @@
 import { expect, test } from "bun:test";
+import { Rom } from "@dqix/rom/rom";
+import { ArtIndex, ArtReader } from "./art.ts";
 import type { Field } from "./facts.ts";
 import { applyField, fieldChange } from "./field.ts";
+import { Decoder, Encoder, type Shown } from "./stream.ts";
 
 const initial: Field = {
   tick: 7,
@@ -89,4 +92,50 @@ test("reject malformed field data before replacing the baseline", () => {
   expect(() => applyField({ start: initial, drawing: [] })).toThrow();
   expect(() => applyField({ start: { ...initial, place: { ...initial.place, camera: [] } } })).toThrow();
   expect(applyField({ start: initial })).toEqual(initial);
+});
+
+test("the field owns its surface across a hold and clears native baselines on return", () => {
+  const rom = new Rom(() => new Uint8Array(512)),
+    encoder = new Encoder(new ArtIndex(rom)),
+    decoder = new Decoder(new ArtReader(rom));
+  const shown: Shown = {
+    memory: new Uint8Array(0x07000800),
+    frame: 1,
+    drawingNumber: 4,
+    drawing: Uint32Array.of(0x110, 1),
+    scene: { screen: "pages", map: "test", place: 1 },
+    movie: null,
+  };
+  shown.memory[0x04000001] = 1;
+  const before = decoder.decode(encoder.encode(shown, [], 0));
+  const field = { facts: initial, step: true, accepted: 1, language: 1, locked: false, fade: 0, hud: true };
+  const next: Shown = {
+    ...shown,
+    frame: 2,
+    field,
+    scene: { ...shown.scene, screen: "field" },
+    drawing: new Uint32Array(),
+  };
+  expect(() => encoder.encode({ ...next, drawing: shown.drawing }, [], 0)).toThrow("Competing");
+  const packet = encoder.encode(next, [], 1).slice();
+  expect(() => decoder.decode(Uint8Array.from([...packet, 1]))).toThrow();
+  const start = decoder.decode(packet);
+  expect(start.field).toEqual(field);
+  expect(start.memory).toHaveLength(0);
+  expect(start.drawing).toHaveLength(0);
+  expect(decoder.tick(encoder.encode({ ...next, frame: 3, hold: true }, [], 1))).toHaveProperty("hold");
+  const resume = encoder.encode({ ...next, frame: 4, field: { ...field, step: false } }, [], 1);
+  expect(resume.length).toBeLessThan(packet.length);
+  expect(decoder.decode(resume).field?.facts).toBe(start.field?.facts);
+  const delta = encoder.encode(
+    { ...next, frame: 5, field: { ...field, facts: { ...initial, tick: 8 } } },
+    [],
+    1,
+  );
+  expect(() => new Decoder(new ArtReader(rom)).decode(delta)).toThrow();
+  expect(decoder.decode(delta).field?.facts.tick).toBe(8);
+  const after = decoder.decode(encoder.encode({ ...shown, frame: 6 }, [], 1));
+  expect(after.field).toBeUndefined();
+  expect(after.drawing).toEqual(before.drawing);
+  expect(after.memory.at(-1)).toEqual(before.memory.at(-1));
 });

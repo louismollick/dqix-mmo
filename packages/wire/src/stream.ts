@@ -7,6 +7,7 @@
  *
  *   message: number of the frame, number of the last input the game has seen
  *            HOLD and optional sound only, or a picture (RESUME after HOLD)
+ *            FIELD with an independent facts baseline, or
  *            optional field movement receipt, pose and visible contacts
  *            [region + 1][word][words][art or register/sprite data]
  *            optional named texture changes, then 0
@@ -30,8 +31,9 @@ import {
 } from "./art.ts";
 import { Reader, Writer } from "./bytes.ts";
 import { MODEL_CONFIG, validateDrawing } from "./commands.ts";
-import type { Hold, Volume } from "./facts.ts";
+import type { Field, FieldChange, Hold, Volume } from "./facts.ts";
 import { validDialogue, validStory, validVolume } from "./facts.ts";
+import { applyField, fieldChange } from "./field.ts";
 import type { Ghost } from "./ghost.ts";
 import { type Drawing, ModelResources } from "./model/drawing.ts";
 import type { MovieCue, MovieStart } from "./movies.ts";
@@ -50,6 +52,7 @@ const TEXTURE_SETS = 128;
 const WALK = 129;
 const HOLD = 127;
 const RESUME = 126;
+const FIELD = 125;
 
 const MAX_GHOSTS = 99;
 // Counts start after the retain (0) and pose (1) markers.
@@ -92,8 +95,42 @@ export type VideoWrites = { pages: Uint8Array; repainted?: Set<number>; reader?:
 /** Regions of a native drawing replaced by local surfaces, in bytes. */
 export type Cover = { at: number; size: number; objects?: true };
 
+// A movement update precedes its visible pose by one display frame.
+// Keep the surface boundary explicit, including a resume after a menu.
+export type FieldFrame = {
+  facts: Field;
+  step: boolean;
+  language: number;
+  fade: number;
+  hud: boolean;
+  accepted: number;
+  locked: boolean;
+};
+type FieldPacket = Omit<FieldFrame, "facts"> & {
+  change?: FieldChange;
+  scene?: Scene;
+  audio?: AudioCue[];
+};
+
+function checkFieldScene(scene: Scene, facts: Field) {
+  if (
+    !scene ||
+    !["field", "dialogue"].includes(scene.screen) ||
+    scene.hero ||
+    scene.story ||
+    scene.fieldMenu ||
+    scene.map !== facts.place.map ||
+    scene.place !== facts.place.id ||
+    (scene.dialogue !== undefined && !validDialogue(scene.dialogue)) ||
+    (scene.caption !== undefined &&
+      (scene.dialogue || !validDialogue(scene.caption) || scene.caption.prompt || scene.caption.ahead.length))
+  )
+    throw Error("Invalid field scene");
+}
+
 /** What the game shows now. The memory is the game's own, whole. */
 export type Shown = {
+  field?: FieldFrame;
   walk?: Walk | undefined;
   /** Keep displaying the last committed picture while the game runs a hidden task. */
   hold?: boolean;
@@ -172,6 +209,7 @@ export class Encoder {
   #retry: number[] = [];
   #covered = "";
   #held = false;
+  #field: Field | undefined;
 
   constructor(
     art: ArtIndex,
@@ -208,6 +246,45 @@ export class Encoder {
     if (this.#held) {
       out.number(RESUME);
       this.#held = false;
+    }
+    if (shown.field) {
+      if (
+        shown.walk ||
+        drawing.length ||
+        ghosts.length ||
+        shown.guests?.length ||
+        shown.bindings?.length ||
+        movie ||
+        shown.volume
+      )
+        throw Error("Competing field picture");
+      const { facts, ...state } = shown.field;
+      checkFieldScene(scene, facts);
+      const packet: FieldPacket = state;
+      if (facts !== this.#field) packet.change = fieldChange(facts, this.#field);
+      const key = JSON.stringify(scene);
+      if (!this.#field || key !== this.#extras) packet.scene = scene;
+      if (audio.length) packet.audio = audio;
+      out.number(FIELD);
+      out.text(JSON.stringify(packet));
+      this.#extras = key;
+      this.#field = facts;
+      return out.bytes;
+    }
+    if (this.#field) {
+      // Native chips were cleared for the local world. Rebuild them even
+      // when the game returns to the very same page and drawing number.
+      this.#field = undefined;
+      this.#video = undefined;
+      this.#retry = [];
+      this.#drawingNumber = -1;
+      this.#drawing = new Uint32Array();
+      this.#bindings = EMPTY_BINDINGS;
+      this.#ghosts = this.#guests = [];
+      this.#movie = this.#extras = "";
+      this.#volume = undefined;
+      this.#pieces = [];
+      for (const region of this.#sent) region.fill(0);
     }
     if (shown.walk) {
       const {
@@ -441,6 +518,7 @@ function readDrawing(from: Reader, size: number, old: Uint32Array) {
 type Actor = Pick<Ghost, "drawing"> & { textures: Textures };
 export type DisplayGhost = Actor & Drawing;
 export type Update = {
+  field?: FieldFrame;
   walk?: Walk | undefined;
   frame: number;
   /** The number of the last input the game had seen. */
@@ -491,6 +569,7 @@ export class Decoder {
   readonly #playback = new Playback();
   #startsAfresh = false;
   #held = false;
+  #field: Field | undefined;
   #pieces: Piece[] = [];
 
   constructor(art: ArtReader) {
@@ -520,6 +599,57 @@ export class Decoder {
     if (this.#held) {
       this.#held = false;
       first = from.number();
+    }
+    if (first === FIELD) {
+      const packet: FieldPacket = JSON.parse(from.text());
+      const { change, scene, audio, language, fade, hud, step, accepted, locked, ...extra } = packet;
+      if (
+        !from.isDone ||
+        !frame ||
+        Object.keys(extra).length ||
+        typeof hud !== "boolean" ||
+        typeof step !== "boolean" ||
+        typeof locked !== "boolean" ||
+        !Number.isInteger(accepted) ||
+        accepted < 0 ||
+        accepted > frame ||
+        !Number.isInteger(language) ||
+        language < 0 ||
+        language > 5 ||
+        !Number.isInteger(fade) ||
+        Math.abs(fade) > 16 ||
+        (audio !== undefined && !Array.isArray(audio))
+      )
+        throw Error("Invalid field frame");
+      const facts = change === undefined ? this.#field : applyField(change, this.#field);
+      if (!facts || (!this.#field && !scene)) throw Error("Missing field start");
+      const current = scene ?? this.#scene;
+      checkFieldScene(current, facts);
+      const sound = this.#playback.read(audio ?? [], frame);
+      this.#field = facts;
+      this.#scene = current;
+      return {
+        field: { facts, step, language, fade, hud, accepted, locked },
+        frame,
+        input,
+        memory: [],
+        drawing: new Uint32Array(),
+        models: new Map(),
+        textures: [],
+        ghosts: [],
+        guests: [],
+        scene: current,
+        movie: null,
+        sound,
+      };
+    }
+    if (this.#field) {
+      this.#field = undefined;
+      this.#startsAfresh = true;
+      this.#models = new Map();
+      this.#volume = undefined;
+      this.#movie = null;
+      this.#pieces = [];
     }
     const memory: Update["memory"] = [];
     if (this.#startsAfresh) {
