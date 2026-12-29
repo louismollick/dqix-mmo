@@ -70,7 +70,7 @@ export function enemySpell(
     const cell = motion.cells?.find((c) => c.id === source.id);
     if (x === undefined || !cell) return;
     const pos = onGrid ? cellPosition(cell.cell) : { x, y: 0xcc, z: -0x2800 };
-    const angle = onGrid && state.previous?.motion?.shot ? 0 : lineupCamera(group, lineup, 0).facing(x);
+    const angle = motion.afterStrike ? 0 : lineupCamera(group, lineup, 0).facing(x);
     const height = Math.max(4096, size.height >> 1);
     const { sin, cos } = direction(15 * 71);
     const damp = (limit: number) => size.shadow - Math.max(0, Math.ceil((size.shadow - limit) / 2));

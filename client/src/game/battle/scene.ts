@@ -21,7 +21,7 @@ import { enemyIdle, inverse, Opening, partyEntrance, shadowPoint } from "./openi
 import { animationTime, type BattlePlayback, brightness, type Fighter } from "./player.ts";
 import { enemySpell, monsterShotDelay } from "./spell.ts";
 import { dim, type Lighting, screenPoint, sky, visibleModel } from "./stage.ts";
-import { clipDuration, effectTime, strike, strikePose, walkPose } from "./strike.ts";
+import { clipDuration, effectTime, lunge, strike, strikePose, walkPose } from "./strike.ts";
 import { trackingCamera } from "./tracking.ts";
 import { battleWalk } from "./walk.ts";
 
@@ -266,6 +266,26 @@ export class BattleScene {
     this.#walk = battleWalk(rom);
   }
 
+  #recovery(actor: Fighter, step: number) {
+    const strike = actor.stance?.strike;
+    if (!strike || !step) return;
+    const { origin, monster, cell, entry } = strike;
+    const size = this.#sizes.get(monster);
+    if (!size) return;
+    const kit = this.#assets.actor(actor.rig);
+    const path = this.#walk(origin, step, 0x3244);
+    const from = path?.length ? origin.destination : origin.reserved;
+    const { goal, script } = lunge(
+      cellPosition(from ?? origin.cell),
+      cellPosition(cell),
+      0x800 + (size.width >> 1),
+      this.#assets.action(kit, entry),
+      actor.doubleStrike,
+    );
+    const delay = script.delay + (path?.length ? path.length - 5 : 0);
+    return { goal, animation: script.animation, delay };
+  }
+
   // Only the two signs are random. Repeated renders of a tick agree.
   shake(seed: number, tick: number) {
     return (Math.imul(seed ^ Math.ceil(tick / 2), 0x41c64e6d) >>> 16) & 3;
@@ -318,7 +338,7 @@ export class BattleScene {
       earlier && previous?.motion
         ? this.#assets.action(this.#assets.actor(earlier.rig), previous.motion.entry)
         : [];
-    const onGrid = !!previous?.motion?.shot || priorProgram.some((c) => c.op === 79);
+    const onGrid = !!motion?.afterStrike || priorProgram.some((c) => c.op === 79);
     const delay =
       source && source.slot >= 192 && target && (target.slot < 4 || target === source)
         ? monsterShotDelay(program, source === target)
@@ -386,12 +406,14 @@ export class BattleScene {
       field &&
       previous?.impact?.target === field.id &&
       priorProgram.some((c) => c.op === 41 && c.args[1] === 255);
+    const landing =
+      field && subject && field.reserved !== undefined ? this.#recovery(subject, step)?.goal : undefined;
     const anchor =
       spell?.anchor ??
       (field && subject && (onGrid || centred || subject.heading !== undefined)
         ? centred
           ? { x: 0, y: 0xcc, z: 0, angle: 0 }
-          : { ...cellPosition(field.cell), angle: quantize(subject.heading ?? 0x3244) }
+          : { ...(landing ?? cellPosition(field.cell)), angle: quantize(subject.heading ?? 0x3244) }
         : solo && subject
           ? this.#party(party.length, party.indexOf(subject))
           : undefined);
@@ -635,21 +657,20 @@ export class BattleScene {
               ? 0
               : Math.PI;
       const clip = solo && kit.clips.get(solo.motion);
-      const lineupTick = actor.stance?.tick ?? state.staging?.tick ?? state.idle?.formation?.tick;
-      const stand = (at = tick) =>
-        lineupTick === undefined
-          ? undefined
-          : actor.stance?.guard
-            ? strikePose(kit, "guard", Math.max(0, Math.ceil((at - lineupTick) / 2) - 2), step, true)
-            : actor.stance?.damage
-              ? strikePose(kit, "damage", Math.max(0, Math.floor((at - lineupTick - 1) / 2)), step)
-              : strikePose(
-                  kit,
-                  "stand",
-                  Math.max(0, Math.ceil((at - lineupTick) / 2) - Math.ceil(200 / step) - 1),
-                  step,
-                  true,
-                );
+      const stand = (at = tick) => {
+        const { stance } = actor;
+        const formation = state.staging?.tick ?? state.idle?.formation?.tick;
+        const reset = stance?.guard && formation !== undefined && at > formation && formation > stance.tick;
+        const start = reset ? formation : (stance?.tick ?? formation);
+        if (start === undefined) return;
+        const age = Math.max(0, Math.ceil((at - start) / 2));
+        if (stance?.guard && !reset) return strikePose(kit, "guard", Math.max(0, age - 2), step, true);
+        if (stance?.damage) return strikePose(kit, "damage", Math.max(0, age - 1), step);
+        const prior = this.#recovery(actor, step);
+        if (prior?.animation)
+          return strikePose(kit, prior.animation, Math.max(0, age - 1 - prior.delay), step);
+        return strikePose(kit, "stand", Math.max(0, age - Math.ceil(200 / step) - 1), step, true);
+      };
       const pose = spell
         ? { angle: spell.anchor.angle, y: spell.anchor.y, ...(spell.pose ?? stand()) }
         : cast?.onTarget && anchor

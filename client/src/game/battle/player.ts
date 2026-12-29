@@ -1,6 +1,6 @@
 import { cellPosition } from "@dqix/rom/battle-placement";
 import { angle } from "@dqix/rom/contact";
-import type { BattleFact, Combatant } from "@dqix/wire/battle-events";
+import type { BattleCell, BattleFact, Combatant } from "@dqix/wire/battle-events";
 import { get } from "@dqix/wire/model/joints";
 import type { Shot } from "./tracking.ts";
 
@@ -11,7 +11,12 @@ export type Fighter = Combatant & {
   last?: Fact<"hit" | "redirect">;
   heading?: number;
   confusedSince?: number;
-  stance?: { tick: number; damage?: boolean; guard?: boolean };
+  stance?: {
+    tick: number;
+    damage?: boolean;
+    guard?: boolean;
+    strike?: { origin: BattleCell; cell: number; monster: number; entry: number };
+  };
 };
 export type BattlePlayback = {
   map: string;
@@ -40,7 +45,7 @@ export type BattlePlayback = {
   orders?: Fact<"orders"> & { previous: Fact<"orders">["choices"] };
   previous?: Pick<BattlePlayback, "action" | "staging" | "motion" | "impact">;
   action?: Fact<"act">;
-  motion?: Fact<"motion"> & { shot?: Shot };
+  motion?: Fact<"motion"> & { shot?: Shot; afterStrike?: boolean };
   line?: Line;
   heldLine?: { tick: number; line: Line };
   pendingChain?: number;
@@ -246,6 +251,16 @@ export class BattlePlayer {
           if (source && target) {
             const a = cellPosition(source.destination ?? source.reserved ?? source.cell),
               b = cellPosition(target.cell);
+            const fighter = s.actors.find((a) => a.id === source.id);
+            const enemy = s.actors.find((a) => a.id === target.id);
+            if (fighter && fighter.slot < 4 && enemy && s.clock?.step) {
+              // Returning control holds the attacker's pose through the
+              // 200 ms transition, even while the next actor starts.
+              fighter.stance = {
+                tick: s.motion.tick + 2 * (Math.ceil(200 / s.clock.step) + 1),
+                strike: { origin: source, cell: target.cell, monster: enemy.monster, entry: s.motion.entry },
+              };
+            }
             for (const actor of s.actors) {
               if (actor.id === source.id) actor.heading = angle(b.x - a.x, b.z - a.z);
               if (actor.id === target.id) actor.heading = angle(a.x - b.x, a.z - b.z);
@@ -295,7 +310,7 @@ export class BattlePlayer {
             ...fact,
             shot: { choice, ...(side !== undefined && { side }), shake: advance(s.seed) },
           };
-        } else s.motion = fact;
+        } else s.motion = s.previous?.motion?.shot ? { ...fact, afterStrike: true } : fact;
         break;
       case "hit": {
         const actor = find(fact.target);

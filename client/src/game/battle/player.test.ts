@@ -511,3 +511,20 @@ test("the second strike holds the first reaction for one refresh and keeps its o
   expect(resumed.state?.heldHit).toBeUndefined();
   expect(resumed.state?.popups[0]?.offset).toEqual({ x: 24, y: -4 });
 });
+
+test("returning from a lunge retains the reserved position through a second actor's move", () => {
+  const player = new BattlePlayer();
+  player.accept({ ...start, tick: 0, seq: 0 });
+  player.accept({ kind: "tempo", milliseconds: 33, tick: 2, seq: 1 });
+  player.accept({ ...action, actors: [0], targets: [192], tick: 4, seq: 2 });
+  const origin = { id: 0, cell: 40, reserved: 39 };
+  player.accept({ kind: "motion", entry: 1, cells: [origin, { id: 192, cell: 21 }], tick: 6, seq: 3 });
+  player.accept({ ...action, actors: [192], targets: [192], tick: 186, seq: 4 });
+  const resumed = new BattlePlayer(JSON.parse(JSON.stringify(player.state)));
+  resumed.accept({ kind: "motion", entry: 161, tick: 188, seq: 5 });
+  expect(resumed.state?.motion?.afterStrike).toBe(true);
+  expect(resumed.state?.actors[0]?.stance).toEqual({
+    tick: 22,
+    strike: { origin, cell: 21, monster: 0, entry: 1 },
+  });
+});

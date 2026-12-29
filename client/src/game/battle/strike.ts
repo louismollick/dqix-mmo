@@ -58,6 +58,22 @@ function swing(program: Instruction[], gap: number, doubleStrike = false) {
   return { animation, approach, effect, range, delay };
 }
 
+// The same endpoint becomes the actor's position for subsequent actions.
+export function lunge(
+  actor: Point,
+  enemy: Point,
+  radii: number,
+  program: Instruction[],
+  doubleStrike?: boolean,
+) {
+  const delta = sub(enemy, actor);
+  const gap = length(delta) - radii;
+  const script = swing(program, gap, doubleStrike);
+  const aim = normalize(delta.x, delta.y, delta.z);
+  const goal = script.approach ? add(actor, scale(aim, gap - script.approach.gap)) : actor;
+  return { script, aim, goal };
+}
+
 // The original recomputes distance and fixed-point speed from what remains
 // each update. Linear interpolation from the start drifts during the lunge.
 function approach(point: Point, goal: Point, remaining: number, step: number) {
@@ -189,9 +205,13 @@ export function strike(
   const actor = positions.get(source.id),
     enemy = positions.get(target.id);
   if (!actor || !enemy || !actorSize || !enemySize) return;
-  const delta = sub(enemy, actor);
-  const gap = length(delta) - (actorSize.width >> 1) - (enemySize.width >> 1);
-  const script = swing(program, gap, source.doubleStrike);
+  const { script, aim, goal } = lunge(
+    actor,
+    enemy,
+    (actorSize.width >> 1) + (enemySize.width >> 1),
+    program,
+    source.doubleStrike,
+  );
   const wait = path?.length ? path.length + 1 : 6;
   const delay = wait + script.delay - 6;
   if (!script.animation) return;
@@ -220,11 +240,10 @@ export function strike(
   const paused = release
     ? Math.max(0, Math.ceil((Math.min(tick, release.resume ?? tick) - release.tick) / 2))
     : 0;
-  const age = updates - delay - (paused || (released ? 1 : 0));
+  const held = released ? Math.min(Math.ceil((tick - fade.tick) / 2), Math.ceil(200 / step) + 1) : 0;
+  const age = updates - delay - (paused || held);
   const cameraUpdates = release ? Math.min(updates, (release.tick - motion.tick) >> 1) : updates;
-  const aim = normalize(delta.x, delta.y, delta.z);
   const move = script.approach;
-  const goal = move ? add(actor, scale(aim, gap - move.gap)) : actor;
   // Only the configured part of a clip times the approach. The joint
   // animation itself can continue past that interval.
   const span = clip.end === undefined ? end(clip) : (clip.end - (clip.start ?? 0)) * 4096;
