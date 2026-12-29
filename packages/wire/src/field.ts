@@ -119,6 +119,9 @@ const check = shape<Field>({
     map: text,
     minimap: text,
     atDoor: optional(list(int)),
+    chart: optional(
+      shape({ x: int, y: int, colours: list(int, 4, 4), dock: optional(shape({ x: int, z: int })) }),
+    ),
     sky: bool,
     shadowAlpha: int,
     daylight: optional(shape({ id: int, time: num })),

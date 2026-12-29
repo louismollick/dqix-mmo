@@ -107,7 +107,10 @@ export class Renderer {
   private readonly art: SpeechArt | undefined;
   private story: Scene["story"];
   private readyStory: Scene["readyStory"];
-  private opening: { page: FlatPicture; number: number; since?: number } | undefined;
+  private party: Scene["vitals"];
+  private opening:
+    | { page: FlatPicture; map: FlatPicture | undefined; number: number; since?: number }
+    | undefined;
   get openingStory() {
     return !!this.opening;
   }
@@ -115,7 +118,9 @@ export class Renderer {
     if (!this.readyStory || this.opening || !this.options.fonts || !this.showHud) return;
     const canvas = this.art?.flat(undefined, false, this.readyStory);
     if (!canvas) return;
-    this.opening = { page: previewStory(canvas, this.options.fonts, !!this.ink?.book), number };
+    const font = this.options.fonts[0];
+    const map = font && this.party ? this.field.map?.preview(font, this.party) : undefined;
+    this.opening = { page: previewStory(canvas, this.options.fonts, !!this.ink?.book), map, number };
     this.screen = "pages";
     this.showHud = false;
     this.draw();
@@ -319,6 +324,7 @@ export class Renderer {
     this.turning = !!this.speech?.turning;
     this.story = scene.story;
     this.readyStory = scene.readyStory;
+    this.party = scene.vitals;
     this.settings =
       fieldWindow && !("music" in fieldWindow) ? fieldWindow : this.levels.show(fieldWindow, input, frame);
     this.main.speech = this.canvasFor(this.turning);
@@ -422,7 +428,7 @@ export class Renderer {
     let plan = this.plan;
     if (this.opening && !preview) {
       preview = this.opening.page;
-      info = { ...this.shown.second, fade: 0 };
+      info = this.opening.map ?? { ...this.shown.second, fade: 0 };
     }
     if (preview) {
       plan = menuPlan(plan, preview, this.showing === this.geometry ? undefined : this.showing.polygons);

@@ -14,7 +14,9 @@ import { Decoder, type DisplayGhost, Encoder } from "@dqix/wire/stream";
 import { textureBytes } from "@dqix/wire/textures";
 import { FieldView } from "../../client/src/game/field-view.ts";
 import { FlatChip, WIDTH } from "../../client/src/render/flat.ts";
+import { readGlyphs } from "../../client/src/render/fonts.ts";
 import { Geometry } from "../../client/src/render/geometry.ts";
+import { Fonts } from "../../client/src/render/letters.ts";
 import { DIAMETER, PLATE_HEIGHT, terrainColour } from "../../client/src/render/map-image.ts";
 import { Memory } from "../../client/src/render/memory.ts";
 import { Accounts, openDatabase } from "../src/accounts.ts";
@@ -206,6 +208,14 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE || !DQIX_PARTY_SAVES)(
     // must not change the bytes a later reference frame will read.
     const icons = program.rom.file("data/bin/icon.nsarc");
     const before = Bun.hash(icons);
+    const font = {
+      family: "Test",
+      weight: 600,
+      glyphs: readGlyphs(
+        program.rom.file("data/pack_lv5/fi_s7.bin"),
+        program.rom.file("data/pack_lv5/fd_s7.bin"),
+      ),
+    };
     for (const name of ["base", "2", "f0", "t0"]) {
       const c = new Console(program, {
         bootTime: 1760000000,
@@ -255,7 +265,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE || !DQIX_PARTY_SAVES)(
           // sprite anchor, including the offset of a shared door marker.
           const map = pic.minimap?.image;
           if (!map?.plate) throw Error("Missing local map or location label");
-          const chip = new FlatChip(reference, reference.second);
+          const chip = new FlatChip(reference, reference.second, new Fonts([font]));
           chip.draw();
           const anchor = (reference.second.half >> 1) + 88 * 4;
           const x = (reference.spriteLists.halves[anchor + 1] ?? 0) + 4;
@@ -273,6 +283,21 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE || !DQIX_PARTY_SAVES)(
             });
           expect(match(0)).toBe(true);
           expect(match(1)).toBe(false);
+          if ([0, 28, 40, 49].includes(tick)) {
+            // Y shows the whole map beside the summary before the game responds.
+            const party = original.scene.vitals;
+            const page = party && pic.minimap?.preview(font, party);
+            if (!page) throw Error("Missing summary map");
+            chip.prepareLetters();
+            expect(
+              isDeepStrictEqual(page.bareFront, chip.picture.bareFront),
+              `map ${name} tick ${tick}`,
+            ).toBe(true);
+            const labels = (picture: typeof page) => picture.letters.map(({ glyph, x, y }) => [glyph, x, y]);
+            expect(isDeepStrictEqual(labels(page), labels(chip.picture))).toBe(true);
+            const wrong = pic.minimap?.preview(font, { ...party, members: [] });
+            expect(isDeepStrictEqual(wrong?.bareFront, chip.picture.bareFront)).toBe(false);
+          }
           const width = map.plate.length / PLATE_HEIGHT;
           // Two transparent corners show whatever lies under the strip.
           expect(

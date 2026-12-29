@@ -449,6 +449,32 @@ export function readField(
     }
   }
   if (!actors.some((a) => a.id === leader)) return;
+  const display = w(resources + 0x36d0);
+  // Only a chart containing the current berth shows the ship. The dock
+  // coordinates are in world units, before scaling and scroll.
+  function berth() {
+    if (!(b(0x02108844 + 0x8c + (0x2b >> 3)) & (1 << (0x2b & 7)))) return;
+    const ship = zone + 0x276c + 8;
+    const count = Math.min(32, h(display + 0xaa0));
+    for (let i = 0; i < count; i++) {
+      const row = display + 0xaa2 + i * 8;
+      if (h(row) === h(ship + 0x12) && b(row + 2) === b(ship + 0x10)) return { x: h(row + 4), z: h(row + 6) };
+    }
+  }
+  let chart: Field["place"]["chart"];
+  if (valid(display, 0xccc)) {
+    const dock = berth();
+    chart = {
+      x: w(display + 0x44),
+      y: w(display + 0x48),
+      colours: [0, 1, 2, 3].map((i) => {
+        const object = w(state + 8 + i * 4);
+        const member = valid(object, 0x154) && w(object + 0x150);
+        return member && valid(member, 0x56b) ? h(0x02109dcc + 32 * (b(member + 0x56a) & 15) + 30) : 0;
+      }),
+      ...(dock && { dock }),
+    };
+  }
   // Group markers count the whole party before the visibility test, so
   // hidden followers can still move a visible marker away from the door.
   const atDoor: number[] = [];
@@ -842,6 +868,7 @@ export function readField(
       map,
       minimap: text(zone + 0x26, 8),
       ...(atDoor.length > 1 && { atDoor }),
+      ...(chart && { chart }),
       shadowAlpha: w(zone + 60),
       ...(b(camera + 0x1f8) && { swayTicks: c.fieldHistory.swayTicks ?? 0 }),
       ...(group &&
