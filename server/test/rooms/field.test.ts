@@ -200,6 +200,32 @@ else {
     }
   });
 
+  for (const guestMenu of [true, false])
+    test(`in a Visit only the ${guestMenu ? "guest" : "host"} opening a menu stops walking`, () => {
+      using t = setup();
+      const host = t.player("a", town),
+        guest = t.player("b", town);
+      t.sessions.join(host.id, guest.id);
+      const [reader, mover] = guestMenu ? ([guest, host] as const) : ([host, guest] as const);
+      const revision = host.open().revision;
+      reader.send({ type: "menu", id: "menu", revision, action: { kind: "openMenu" } });
+      const pose = reader.trip().leader,
+        other = mover.trip().leader;
+      mover.send({ type: "walk", id: "go", revision, direction: 6434, steps: 6 });
+      for (let i = 0; i < 6; i++) t.advance();
+      expect(reader.trip().leader).toEqual(pose);
+      expect(Bun.deepEquals(mover.trip().leader, other)).toBeFalse();
+      if (guestMenu) {
+        t.sessions.disconnect(reader.peer);
+        expect(t.sessions.leave(host.id)).toBeTrue();
+        expect(guest.seat().menu).toBeUndefined();
+        expect(guest.seat().home).toBeNull();
+      } else {
+        expect(t.sessions.leave(host.id)).toBeFalse();
+        reader.send({ type: "menu", id: "close", revision, action: { kind: "closeMenu" } });
+        expect(guest.seat().home).toBeNull();
+      }
+    });
   test("a guest uses the host map and takes discoveries and first completions home, leaving world changes behind", () => {
     using t = setup();
     const host = t.player("a"),

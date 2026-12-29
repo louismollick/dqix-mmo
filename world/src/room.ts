@@ -150,6 +150,7 @@ export function returnHome(guest: Seat, items: Items): Seat {
     home: null,
     walk: null,
   };
+  delete seat.menu;
   delete seat.departing;
   delete seat.touching;
   return seat;

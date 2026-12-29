@@ -3,7 +3,7 @@ import type { PartyChoice } from "@dqix/wire/room";
 import { companion } from "./field/follow.ts";
 import type { Places } from "./field/trip.ts";
 import { chooseZoom, usePlace } from "./field/use.ts";
-import { fieldUse, readField } from "./field.ts";
+import { fieldOptions, fieldUse, menuAccess, readField } from "./field.ts";
 import { healAll } from "./healing.ts";
 import { Hero } from "./hero.ts";
 import { inventory, readSort } from "./inventory.ts";
@@ -54,9 +54,15 @@ export function menus(data: Places, rules: HeroRules, language: number) {
       else if (a.kind === "nativePage" || a.kind === "nativeColour" || a.kind === "leaveShop")
         return "native";
       else if (a.kind === "allocate") {
+        if (!menuAccess(h).skills) return "closed";
         const result = allocate(h, rules, trees, a.member, a.choices)[0];
         if (result?.kind === "refused") return result.reason === "points" ? "skill" : result.reason;
       } else if (a.kind === "healAll" || a.kind === "use" || a.kind === "cast") {
+        if (a.kind !== "healAll") {
+          const offer = fieldOptions(h, field, a, multi);
+          if (offer.disabled) return offer.disabled;
+          if (a.target !== "party" && !offer.targets.includes(a.target)) return "target";
+        }
         // A refused action must leave the generator untouched as well.
         const random = { ...t.field };
         const result = (a.kind === "healAll" ? healAll(h, field, random) : fieldUse(h, field, random, a))[0];

@@ -86,6 +86,7 @@ else {
     using t = harness(
       loaded,
       card((h) => {
+        h.flags.set(0x119c);
         h.party(0).remainingSkillPoints = 3;
         h.party(0).skillPoints.fill(0);
       }),
