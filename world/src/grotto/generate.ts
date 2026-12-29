@@ -1,12 +1,12 @@
 import { readProgram } from "@dqix/rom/program";
 import type { Rom } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
-import type { Piece } from "@dqix/rom/walk";
+import { type Piece, terrain } from "@dqix/rom/walk";
 import { regions } from "../battle/entry.ts";
 import { grottoTables } from "../battle/grotto.ts";
 import { required } from "../battle/types.ts";
 import { archive } from "../field/archive.ts";
-import { collision } from "../field/collision.ts";
+import { collision, pieces } from "../field/collision.ts";
 import { distribution, sample } from "../field/loot.ts";
 import { mapList, zone as readZone } from "../field/map.ts";
 import type { Member } from "../hero.ts";
@@ -322,6 +322,9 @@ export function generation(rom: Rom, code: WebAssembly.Module, language = 1) {
       asset: tile.map,
     };
   }
-  return { regular, legacy, reward, entrance, floor, populate, boss, ahead, maps: list.maps };
+  function ground(asset: string, tiles?: Piece[]) {
+    return terrain(rom, asset, tiles ?? pieces(collision(rom, readZone(rom, list, asset)), 0));
+  }
+  return { regular, legacy, reward, entrance, floor, populate, boss, ahead, maps: list.maps, ground };
 }
 export type Generation = ReturnType<typeof generation>;

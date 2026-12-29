@@ -14,11 +14,12 @@ function direction(yaw: number) {
 const dot = (a: Point, b: Point) => Math.round((a.x * b.x + a.z * b.z) / Q);
 
 // Both leaves share one push count. A fourth push triggers the same action as examine.
-export function doorPrompt(zone: Zone, doors: Doors, leader: Pose, input: number | null) {
+export function doorPrompt(zone: Zone, doors: Doors, leader: Pose, input: number | null, aim?: Point) {
   const targets: number[] = [];
-  let pushed = false,
+  let slow = false,
+    pushed = false,
     open = false;
-  const facing = direction(input ?? leader.yaw);
+  const facing = aim ?? direction(input ?? leader.yaw);
   for (let i = zone.features.length - 1; i >= 0 && targets.length < 2; i--) {
     const f = zone.features[i];
     if (
@@ -31,6 +32,7 @@ export function doorPrompt(zone: Zone, doors: Doors, leader: Pose, input: number
       continue;
     const axis = direction(f.facing),
       alignment = dot(axis, facing);
+    if (input === null || alignment <= 409) slow = true;
     if (f.data.flags & 16) {
       const offset = normalize(leader.x - f.center.x, 0, leader.z - f.center.z);
       if (dot(axis, offset) > 0 ? alignment >= 0 : alignment <= 0) continue;
@@ -43,7 +45,7 @@ export function doorPrompt(zone: Zone, doors: Doors, leader: Pose, input: number
       pushed = true;
     } else doors.pushes = 0;
   }
-  return { targets, open };
+  return { targets, open, slow };
 }
 
 // Trigger 0x11 runs before the door moves. The script can block this attempt or

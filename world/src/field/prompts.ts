@@ -125,7 +125,7 @@ export function talkTarget(people: Trip["people"], at: Facing, optional = true) 
 export type Focus =
   | { kind: "talk"; npc: number; key: number; icon: "read" | "inspect" | "visit" | "talk" }
   | { kind: "book"; id: number; facing: number }
-  | { kind: "container"; index: number }
+  | { kind: "container"; index: number; facing?: number }
   | { kind: "cupboard"; id: number }
   | { kind: "board"; index: number }
   | { kind: "gather" };
@@ -158,6 +158,7 @@ export function focus(
   doors: number[],
   spots?: ReturnType<typeof gathering>,
   after = trip.leader,
+  stride = after,
 ) {
   const at = trip.leader;
   if (spots && nearby(hero, spots, trip.place.map, at)) return { kind: "gather" as const };
@@ -171,7 +172,12 @@ export function focus(
   const chest = chestPrompt(hero, trip.loot, at);
   if (chest && chest.offset <= best) {
     best = chest.offset;
-    choice = { kind: "container", index: trip.loot.indexOf(chest.container) };
+    const point = chest.container.point;
+    choice = {
+      kind: "container",
+      index: trip.loot.indexOf(chest.container),
+      facing: reduce(atan2(at.x - point.x, at.z - point.z) + 12868),
+    };
   }
   if (doors.length) {
     const sum = { x: 0, y: 0, z: 0 };
@@ -204,7 +210,9 @@ export function focus(
       if (index !== -1) choice = { kind: "board", index };
     }
   }
-  const pot = breakablePrompt(trip.loot, trip.broken, after);
+  // In the translucent wings mode the leader still collides with
+  // breakables but cannot examine them (0218dfd8).
+  const pot = trip.wings !== 1 && breakablePrompt(trip.loot, trip.broken, stride);
   if (pot && pot.offset <= best) {
     best = pot.offset;
     choice = { kind: "container", index: trip.loot.indexOf(pot.container) };

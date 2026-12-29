@@ -10,6 +10,7 @@ import { recordProgress } from "../../../server/src/collection.ts";
 import { advance, choose, resolve, start as startBattle, wait } from "../../src/battle/battle.ts";
 import { rules } from "../../src/battle/tables.ts";
 import { required } from "../../src/battle/types.ts";
+import { fieldButtons } from "../../src/field/trip.ts";
 import { generation, type Reward } from "../../src/grotto/generate.ts";
 import {
   atEntrance,
@@ -46,7 +47,7 @@ import { Hero, slotSize } from "../../src/hero.ts";
 import { readItems } from "../../src/items.ts";
 import { exportCard, importCard } from "../../src/save.ts";
 import { field } from "../kit/items.ts";
-import { state } from "../kit/reference.ts";
+import { atCounter, program, ready, state } from "../kit/reference.ts";
 import { deep, restore } from "../restore.ts";
 
 const dir = process.env.DQIX_GROTTO;
@@ -327,6 +328,74 @@ else {
       reveal(lib, h, floor, { yaw, x: 0x30000 + ((yaw * 317) & 0x7fff), z: 0x40000 + ((yaw * 59) & 0x7fff) });
       if (Buffer.compare(h.grottoResume.subarray(0, 32), expected.subarray(yaw * 32, yaw * 32 + 32)))
         throw Error(`Wrong minimap at angle ${yaw}`);
+    }
+  });
+  test("a grotto quick save keeps the log return and grounds the party before movement", () => {
+    const p = program(),
+      before = read(join(dir, "before.sav")),
+      owner = importCard(before).hero;
+    // A regular log is written at a counter. A portable return made
+    // underground occupies the second slot and keeps the first intact.
+    const log = exportCard(before, owner, atCounter(owner, "church"), {
+      kind: "church",
+      map: owner.returnMap,
+    });
+    if (log.kind !== "saved") throw Error(log.reason);
+    const h = importCard(log.card).hero;
+    expect(resume(lib, h)).toBeNull();
+    const original = ready(p, log.card);
+    expect(importCard(required(p.writeQuickSave(original.memory) ?? undefined)).hero.map).toBe(h.returnMap);
+    award(lib, h, 18987n, { kind: "regular", quality: 221, seed: 27 });
+    follow(h, 0);
+    const entrance = lib.entrance(readMap(h, 0).location);
+    find(lib, h, entrance.map, entrance.point);
+    let at: ReturnType<typeof stairs> = enter(lib, h, entrance.map, entrance.point, 0, 9);
+    for (let i = 0; i <= 16; i++) {
+      if (!at.visit) throw Error("Early exit");
+      if (i === 0 || i === 16) {
+        const { point, yaw, area } = at,
+          map = area.place.id;
+        const field = {
+          map,
+          scene: { type: "field" },
+          controlled: true,
+          visit: "solo",
+          fight: false,
+          visible: h.order.length,
+        } as const;
+        expect(exportCard(log.card, h, field, { kind: "church", map }).kind).toBe("refused");
+        const saved = exportCard(log.card, h, field, { kind: "quick", spot: { ...point, map, facing: yaw } });
+        if (saved.kind !== "saved") throw Error(saved.reason);
+        expect(Buffer.compare(saved.card.subarray(0, slotSize), log.card.subarray(0, slotSize))).toBe(0);
+        const loaded = importCard(saved.card);
+        expect(resume(lib, required(loaded.log ?? undefined))).toBeNull();
+        const active = required(resume(lib, loaded.hero) ?? undefined);
+        expect(restore(active.visit)).toEqual({ ...at.visit, seconds: loaded.hero.playTime });
+        expect(active.area.kind).toBe(area.kind);
+        const c = ready(p, saved.card);
+        const native = () => importCard(required(p.writeQuickSave(c.memory) ?? undefined)).hero;
+        expect(native().map).toBe(map);
+        expect(loaded.hero.position).toEqual(native().position);
+        if (active.area.kind === "floor") {
+          const floor = active.area.floor,
+            ground = lib.ground(floor.asset, floor.pieces);
+          const start = required(loaded.hero.position ?? undefined);
+          let pose: Pose = { ...start, yaw: start.facing, target: start.facing, moving: false, speed: 0 };
+          if (!c.fieldStep) c.frame({ buttons: 0 });
+          let previous = 0;
+          for (const buttons of [16, 16, 16, 16, 0, 128, 128, 128, 0, 0]) {
+            const camera = c.view.getUint32(state + 0x3b0, true);
+            const pad = fieldButtons(buttons, previous, c.view.getInt32(camera + 112, true));
+            previous = buttons;
+            c.frame({ buttons });
+            c.frame({ buttons });
+            const moved = walk(lib, loaded.hero, floor, ground, restore(pose), pad.yaw);
+            pose = moved.pose;
+            expect(native().position).toEqual({ x: pose.x, y: pose.y, z: pose.z, facing: pose.yaw });
+          }
+        }
+      }
+      if (i < 16) at = stairs(lib, h, at.visit, "down", 0, i + 1);
     }
   });
   test("full cold cards at every stop down and up a sixteen-floor map", () => {
