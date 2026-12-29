@@ -199,8 +199,7 @@ else {
         expect(p.mem.readUInt32LE(object(i) + 0x150)).toBe(member(i));
         if (b.party.wallets.length > 1 && i)
           expect(p.mem.readUInt32LE(B + 0x8e84 + i * 4)).toBe(required(b.party.wallets[i]));
-        for (const n of m.spellIds)
-          expect(p.mem.readUInt8(member(i) + 0x910 + (n >> 3)) & (1 << (n & 7))).toBeTruthy();
+        expect(Array.from(p.mem.subarray(member(i) + 0x910, member(i) + 0x919))).toEqual(m.learnedSpells);
         const q = U + 0x958 + 0x448 * m.id;
         const abilities = m.abilities.filter(({ id }) => {
           const a = z.moves.get(id);

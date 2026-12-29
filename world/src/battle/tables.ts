@@ -82,7 +82,8 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
       status: required(m.status.bytes[0]),
       abilities,
       magic,
-      spellIds,
+      // Enemy targeting checks spells learned in any vocation (02083be8).
+      learnedSpells: Array.from(m.spells.bytes),
       coup: coups.readUInt16LE(0x2183658 - combat.base + job * 2),
       joint: coups.readUInt16LE(0x218342a - combat.base + job * 2),
       xp: required(m.xp[job]),
