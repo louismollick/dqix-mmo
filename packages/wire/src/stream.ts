@@ -35,6 +35,7 @@ import {
   validDialogue,
   validFieldWindow,
   validMapDetail,
+  validRecordStats,
   validSkillPanel,
   validSkillQuestion,
   validStory,
@@ -652,6 +653,11 @@ export class Decoder {
         (!validMapDetail(extras.scene.mapDetail) || extras.scene.skillPanel)
       )
         throw Error("Invalid map detail");
+      if (
+        extras.scene.recordStats !== undefined &&
+        (!validRecordStats(extras.scene.recordStats) || extras.scene.skillPanel || extras.scene.mapDetail)
+      )
+        throw Error("Invalid record stats");
       if (extras.scene.skillPanel !== undefined && !validSkillPanel(extras.scene.skillPanel))
         throw Error("Invalid skill panel");
       if (extras.scene.skillQuestion !== undefined && !validSkillQuestion(extras.scene.skillQuestion))
