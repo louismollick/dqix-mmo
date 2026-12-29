@@ -137,6 +137,15 @@ else {
         [visitor, 17],
       ]);
       expect(fight.party.local).toEqual([0, companion]);
+      const hostVote = choose(fight, 0, { kind: "flee", member: 0 });
+      expect(wait(hostVote)).toEqual({ kind: "choose", members: [visitor] });
+      expect(suspend(hostVote, [1]).suspended).toEqual([visitor]);
+      const guestVote = choose(fight, 1, { kind: "flee", member: visitor });
+      const missingHost = suspend(guestVote, [0]);
+      expect(missingHost.owner).toBe(1);
+      expect(missingHost.suspended).toEqual([0, companion]);
+      const unanimous = choose(hostVote, 1, { kind: "flee", member: visitor });
+      expect(resolve(lib, JSON.parse(JSON.stringify(unanimous)), p.attach).fleeResult).not.toBe("split");
       expect(() => choose(fight, 1, { kind: "defend", member: companion })).toThrow("Unexpected command");
       let round = choose(fight, 0, { kind: "defend", member: companion });
       round = choose(round, 0, { kind: "defend", member: 0 });
@@ -267,31 +276,128 @@ else {
     expect(() => choose(b, 0, { member: 0, kind: "attack", target: 0 })).toThrow("Invalid attack");
     for (const kind of ["ability", "spell"] as const)
       expect(() => choose(b, 0, { member: 0, kind, id: -1, target: 192 })).toThrow();
-    for (const slot of [8, 0.5])
+    // The full bag is followed by seven equipment entries on this card.
+    const equipped = { member: 0, kind: "item", slot: 8, target: 0 } as const;
+    expect(choose(b, 0, equipped).choices).toEqual([equipped]);
+    for (const slot of [-1, 0.5, 15, 16])
       expect(() => choose(b, 0, { member: 0, kind: "item", slot, target: 0 })).toThrow();
-    expect(() => suspend(begin("guest", { script: 1 }).b)).toThrow();
+    expect(() => suspend(begin("guest", { script: 1 }).b, [1])).toThrow();
     required(b.round.actors[2]).hp = 0;
     expect(wait(b)).toEqual({ kind: "choose", members: [0, 1, 3] });
     expect(() => choose(b, 2, { ...defend, member: 2 })).toThrow();
     expect(wait(begin("ivor").b)).toEqual({ kind: "choose", members: [0] });
-    expect(() => suspend(begin("guard").b)).toThrow();
+    expect(() => suspend(begin("guard").b, [0])).toThrow();
   });
   test("suspension skips only unsubmitted seats for a single round", () => {
     for (const n of [2, 3, 4]) {
       const { b } = begin("guest", {}, n);
       const submitted = choose(b, 0, defend);
-      const pending = suspend(submitted);
+      expect(() => suspend(submitted, [0])).toThrow("Cannot suspend");
+      expect(() =>
+        suspend(
+          submitted,
+          b.party.members.map((m) => m.id),
+        ),
+      ).toThrow("Cannot suspend");
+      expect(() => suspend(submitted, [...b.party.members.slice(1).map((m) => m.id), n])).toThrow(
+        "Cannot suspend",
+      );
+      const pending = suspend(
+        submitted,
+        submitted.party.members.slice(1).map((m) => m.id),
+      );
       expect(pending.choices).toEqual([defend]);
       expect(pending.suspended).toEqual(Array.from({ length: n - 1 }, (_, i) => i + 1));
-      expect(() => suspend(pending)).toThrow();
+      expect(() => suspend(pending, pending.suspended)).toThrow();
       expect(wait(pending)).toEqual({ kind: "choose", members: [] });
       const done = drain(resolve(lib, JSON.parse(JSON.stringify(pending)), p.attach));
       expect(p.mem.readUInt32LE(0xb0200)).toBe((1 << n) - 2);
       expect(done.events.some((e) => e.action === 3 && e.actors.some((a) => a.id === 0))).toBeTrue();
       expect(done.events.flatMap((e) => e.actors).some((a) => a.id > 0 && a.id < n)).toBeFalse();
+      const rejoined = choose(JSON.parse(JSON.stringify(done)), 1, { ...defend, member: 1 });
+      expect(rejoined.choices).toEqual([{ ...defend, member: 1 }]);
       expect(done.party.wallets.length).toBe(n);
       expect(done.alive).toEqual(new Array(n).fill(1));
       expect(wait(done)).toEqual({ kind: "choose", members: b.party.members.map((m) => m.id) });
+    }
+  });
+  test("Visit flee votes survive drops and reconnects, and only the owner records the roll", () => {
+    type Vote = {
+      encounter: Encounter;
+      commands: Battle["choices"];
+      absent: number[];
+      foes: Pick<Battle["round"]["actors"][number], "hp" | "maxHp" | "durations">[];
+      status?: number;
+      seedBonus?: number[];
+      records?: number[][];
+    };
+    type Outcome = {
+      owner: number;
+      code: number;
+      turn?: number;
+      battle?: string;
+      events?: Battle["events"];
+      stats?: string[];
+      records?: number[][];
+      attempts?: number;
+    };
+    const root = `${dir}/../battle-votes-1`;
+    const inputs: Vote[] = JSON.parse(read(`${root}/inputs.json`, "utf8"));
+    const results: Outcome[] = JSON.parse(read(`${root}/observed.json`, "utf8"));
+    expect(inputs.length).toBe(12);
+    expect(results.length).toBe(inputs.length);
+    function play(input: Vote, reload: boolean) {
+      const pause = (b: Battle): Battle => (reload ? JSON.parse(JSON.stringify(b)) : b);
+      const { heroes } = begin("guest", {}, 3);
+      for (const [seat, values] of input.records?.entries() ?? []) {
+        const records = required(heroes[seat]).records.subarray(60);
+        records.set(values.slice(0, 3), 0x34);
+        records.set(values.slice(3, 6), 0x38);
+        records.set(values.slice(6), 0x74);
+      }
+      let b = start(lib, heroes, input.encounter, p.attach);
+      // The command phase begins after the encounter's HP and camera draws.
+      b.round.publicSeed = input.encounter.seeds.public;
+      for (const [i, foe] of input.foes.entries()) Object.assign(required(b.round.actors[i + 3]), foe);
+      if (input.status !== undefined) {
+        required(b.round.actors[2]).status = input.status;
+        required(b.party.members[2]).seed = required(input.seedBonus);
+      }
+      for (const cmd of input.commands) b = pause(choose(b, cmd.member, cmd));
+      if (input.absent.length) b = pause(suspend(b, input.absent));
+      b = pause(resolve(lib, b, p.attach));
+      while (wait(b).kind === "action") b = pause(advance(b));
+      const outcome: Outcome = {
+        owner: b.owner,
+        code:
+          b.fleeResult === "split" ? 4 : b.fleeResult === "failed" ? 3 : b.fleeResult === "escaped" ? 2 : 1,
+      };
+      if (input.status !== undefined) outcome.attempts = b.round.fleeAttempts;
+      else if (input.records) {
+        outcome.records = settle(lib, b, heroes, noQuests).participants.map(({ hero }) => {
+          const r = hero.records.subarray(60);
+          return [...r.slice(0x34, 0x37), ...r.slice(0x38, 0x3b), ...r.slice(0x74, 0x78)];
+        });
+      } else {
+        outcome.turn = b.round.turns;
+        outcome.battle = b.round.battleSeed;
+        outcome.events = b.events;
+        outcome.stats = b.round.actors.map((_, i) => {
+          const at = p.mem.readUInt32LE(object(i) + 0x138);
+          return p.mem.subarray(at, at + 162).toString("hex");
+        });
+        expect(b.suspended).toEqual([]);
+        expect(wait(b)).toEqual({ kind: "choose", members: [0, 1, 2] });
+      }
+      return outcome;
+    }
+    for (const [i, input] of inputs.entries()) {
+      const expected = required(results[i]);
+      for (const reload of [false, true]) {
+        const actual = play(input, reload);
+        for (const key of Object.keys(expected) as (keyof Outcome)[])
+          expect(Bun.deepEquals(actual[key], expected[key]), `vote ${i} ${key}`).toBeTrue();
+      }
     }
   });
   test("enemy surprise, refusal to flee and forced story losses", () => {
@@ -759,7 +865,9 @@ else {
 
     const party = begin("guest").heroes;
     const guest = start(lib, party, encounter, p.attach);
-    const earned = drain(resolve(lib, suspend(choose(guest, 1, { ...steal, member: 1 })), p.attach));
+    const earned = drain(
+      resolve(lib, suspend(choose(guest, 1, { ...steal, member: 1 }), [0, 2, 3]), p.attach),
+    );
     const receipt = required(earned.party.steals[0]);
     expect(receipt.member).toBe(1);
     expect(receipt.held).toBeFalse();

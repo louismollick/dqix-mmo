@@ -1,16 +1,6 @@
 import { view } from "@dqix/rom/rom";
 import type { FightRequest, FightView } from "@dqix/wire/room";
-import {
-  advance,
-  attemptEscape,
-  type Battle,
-  choose,
-  joint,
-  resolve,
-  start,
-  suspend,
-  wait,
-} from "./battle/battle.ts";
+import { advance, type Battle, choose, flee, joint, resolve, start, suspend, wait } from "./battle/battle.ts";
 import { encounter } from "./battle/encounter.ts";
 import { settle } from "./battle/rewards.ts";
 import type { Rules } from "./battle/tables.ts";
@@ -35,7 +25,6 @@ export type Fight = {
   prompt: number;
   phase: "command" | "recap";
   answers: Answer[];
-  split: boolean;
 };
 // Only the server can supply the absent seats. A browser gets an opaque offer id.
 export type Skip = { type: "skip"; prompt: number; absent: string[] };
@@ -53,12 +42,13 @@ export function startFight(room: Room, { rules, data }: Combat, cycles: bigint, 
   const host = required(room.seats[0]),
     trip = required(host.trip ?? undefined);
   const heroes = room.seats.map((s) => Hero.read(s.slot));
-  const caller = required(heroes[room.seats.findIndex((s) => s.hero === host.contactBy)]);
+  const owner = room.seats.findIndex((s) => s.hero === host.contactBy);
+  const caller = required(heroes[owner]);
   const { hit, seeds } = beginFight(required(heroes[0]), data, trip, cycles);
   const formation = encounter(rules, rules.party([caller]), hit, seeds);
   const slots = room.seats.slice(1).map((s) => required(s.home?.party));
-  const battle = start(rules, heroes, formation, undefined, slots);
-  const fight: Fight = { battle, prompt, phase: "command", answers: [], split: false };
+  const battle = start(rules, heroes, { ...formation, owner }, undefined, slots);
+  const fight: Fight = { battle, prompt, phase: "command", answers: [] };
   command(fight, rules);
   return fight;
 }
@@ -96,7 +86,7 @@ export function fightView(f: Fight, seat: number): FightView {
     waiting: pending,
     members: pending ? members(f, seat) : [],
     enemies: b.round.actors.slice(b.party.members.length).flatMap((a, i) => (a.hp ? [192 + i] : [])),
-    split: f.split,
+    split: f.phase === "recap" && b.fleeResult === "split",
     ...(b.result && { outcome: b.result.outcome }),
     actions:
       f.phase === "recap"
@@ -117,7 +107,9 @@ function answer(f: Fight, seat: number, r: FightRequest) {
   if (r.type === "recap") {
     if (f.phase !== "recap") return false;
   } else if (f.phase !== "command") return false;
-  else if (r.type === "submitTurn") {
+  else if (r.type === "flee" && f.battle.party.wallets.length > 1) {
+    f.battle = choose(f.battle, seat, { kind: "flee", member: required(members(f, seat)[0]) });
+  } else if (r.type === "submitTurn") {
     if (r.commands.length !== members(f, seat).length) return false;
     let b = f.battle;
     try {
@@ -204,7 +196,6 @@ export function decideFight(room: Room, combat: Combat, seat: number, r: FightRe
     if (waiting(f).length) return true;
   }
   f.prompt = next;
-  f.split = false;
   let b = f.battle;
   const votes = f.answers;
   f.answers = [];
@@ -217,20 +208,13 @@ export function decideFight(room: Room, combat: Combat, seat: number, r: FightRe
     }
     return true;
   }
-  if (votes.some((a) => a.flee)) {
-    const stay = votes.some(
-      (a) =>
-        !a.flee &&
-        b.party.members.some((m, i) => m.seat === a.seat && !(required(b.round.actors[i]).status & 0x80019)),
-    );
-    if (stay) {
-      f.split = true;
-      f.battle = { ...b, choices: [] };
-      return true;
-    }
-    f.battle = attemptEscape(rules, { ...b, choices: [] });
-  } else {
-    if (r.type === "skip") b = suspend(b);
+  if (b.party.wallets.length === 1 && votes[0]?.flee) f.battle = flee(rules, b);
+  else {
+    if (r.type === "skip")
+      b = suspend(
+        b,
+        room.seats.flatMap((s, i) => (r.absent.includes(s.hero) ? [i] : [])),
+      );
     const choice = votes[0]?.joint;
     if (
       choice?.id &&

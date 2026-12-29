@@ -1,0 +1,114 @@
+import { expect, test } from "bun:test";
+import { readFileSync as read } from "node:fs";
+import { gunzipSync } from "node:zlib";
+import { Rom } from "@dqix/rom/rom";
+import { object, S } from "../../src/battle/arena.ts";
+import { advance, type Battle, choose, joint, resolve, start, wait } from "../../src/battle/battle.ts";
+import { rules } from "../../src/battle/tables.ts";
+import { type Encounter, required } from "../../src/battle/types.ts";
+import { Hero } from "../../src/hero.ts";
+import { deep } from "../restore.ts";
+import { probe } from "./probe.ts";
+
+type Fight = {
+  hero: string;
+  joint?: number;
+  enc: Encounter;
+  tactics: number[];
+  changes: ({
+    j: number;
+    charge?: boolean;
+  } & Partial<
+    Pick<Battle["round"]["actors"][number], "hp" | "mp" | "status" | "timedEffects" | "tension">
+  >)[];
+  commands: Battle["choices"][];
+};
+type Turn = {
+  events: Battle["events"];
+  stats: [number, string][];
+  held: [number, number[]][];
+  draws: [string, string][];
+  outcome: number;
+  experience: number;
+  gold: number;
+};
+
+const root = process.env.DQIX_BATTLE_TRIAL;
+if (!root) test.skip("recorded tactics", () => {});
+else {
+  const data = read(process.env.DQIX_ROM ?? "");
+  const p = probe(read(new URL("../../build/rules.wasm", import.meta.url)));
+  const lib = rules(
+    new Rom((i, n) => data.subarray(i, i + n)),
+    p.code,
+    JSON.parse(read(new URL("../../build/rules.json", import.meta.url), "utf8")),
+  );
+
+  // Only player commands are supplied. Companions and monsters choose their
+  // actions and targets each round, including after merges and summons.
+  function play(input: Fight, reload: boolean) {
+    const hero = Hero.read(Buffer.from(input.hero, "hex"));
+    for (const [i, id] of hero.order.entries()) hero.party(i).tactic = required(input.tactics[id]);
+    const pause = (b: Battle): Battle => (reload ? JSON.parse(JSON.stringify(b)) : b);
+    let b = start(lib, [hero], input.enc, p.attach);
+    for (const { j, charge, ...stats } of input.changes) {
+      const actor = required(b.round.actors[j]);
+      Object.assign(actor, stats);
+      if (charge) actor.actionFlags |= 1 << 27;
+    }
+    const turns: Turn[] = [];
+    for (const commands of input.commands) {
+      b = pause(b);
+      if (!turns.length && input.joint) {
+        const first = required(commands[0]);
+        if (first.kind !== "coup") throw Error("Missing joint command");
+        for (const member of b.party.members)
+          b = pause(choose(b, 0, { member: member.id, kind: "coup", id: member.coup, target: first.target }));
+        b = pause(joint(b, 0, input.joint, first.target));
+      } else for (const cmd of commands) b = pause(choose(b, 0, cmd));
+      b = resolve(lib, b, p.attach);
+      const stats: Turn["stats"] = b.round.actors.flatMap((actor, i): Turn["stats"] => {
+        const member = b.party.members[i];
+        if (!member && !actor.enemy) return [];
+        const enemy = i - b.party.members.length;
+        const at = member ? object(i) + 0x200 : S + 0x158 + enemy * 164;
+        return [[member?.id ?? 192 + enemy, p.mem.toString("hex", at, at + 162)]];
+      });
+      const { outcome, experience, gold } = b.round;
+      turns.push({
+        events: b.events,
+        held: b.party.members.map((m): [number, number[]] => [m.id, m.held]).sort(([a], [b]) => a - b),
+        draws: [...p.draws],
+        stats: stats.sort(([a], [b]) => a - b),
+        outcome,
+        experience,
+        gold,
+      });
+      while (wait(b).kind === "action") b = advance(pause(b));
+    }
+    return turns;
+  }
+
+  for (const set of deep ? ["normal", "deep"] : ["normal"]) {
+    test(`tactics and monster choices with equipment and enemy transformations (${set})`, () => {
+      const load = (name: string) =>
+        JSON.parse(gunzipSync(read(`${root}/../battle-tactics-3/${set}-${name}.json.gz`)).toString());
+      const inputs: Fight[] = load("inputs"),
+        outcomes: Turn[][] = load("observed");
+      expect(inputs.length).toBe(set === "normal" ? 29 : 209);
+      expect(outcomes.length).toBe(inputs.length);
+      for (const [i, input] of inputs.entries()) {
+        const expected = required(outcomes[i]);
+        for (const reload of [false, true]) {
+          const actual = play(input, reload);
+          expect(actual.length).toBe(expected.length);
+          for (const [j, turn] of actual.entries()) {
+            const reference = required(expected[j]);
+            for (const key of Object.keys(turn) as (keyof Turn)[])
+              expect(Bun.deepEquals(turn[key], reference[key]), `fight ${i} turn ${j} ${key}`).toBeTrue();
+          }
+        }
+      }
+    }, 600000);
+  }
+}

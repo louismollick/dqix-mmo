@@ -309,7 +309,7 @@ else {
       ),
     });
   }
-  test("Each player commands only their own Hero. A split vote repeats the question, not the turn", () => {
+  test("Each player commands only their own Hero. A split vote consumes one turn", () => {
     using t = setup();
     const { host, guest } = touch(t);
     const { fight, revision, prompt: key } = prompt(host);
@@ -332,10 +332,10 @@ else {
     t.sessions.disconnect(guest.peer);
     submit(host, "defend", "stay");
     expect(prompt(host).fight.split).toBeTrue();
-    expect(prompt(host).fight.round).toBe(fight.round);
+    expect(prompt(host).fight.round).toBe(fight.round + 1);
     host.send({ type: "flee", revision, prompt: key, id: "late" });
     expect(t.rooms.receipt(host.id, "late")?.reason).toBe("choice");
-    submit(host, "defend", "again");
+    submit(host, "recap", "again");
     const offer = () => required(host.events.findLast((e) => e.type === "roster")).continueTurn;
     const stale = offer();
     expect(stale).toBeTruthy();
@@ -343,16 +343,17 @@ else {
     guest.send({ type: "online" });
     expect(offer()).toBeNull();
     host.send({ type: "continue", turn: stale });
-    expect(prompt(host).fight.phase).toBe("command");
+    expect(prompt(host).fight.phase).toBe("recap");
     t.sessions.disconnect(guest.peer);
     expect(offer()).not.toBe(stale);
     host.send({ type: "continue", turn: offer() });
-    expect(prompt(host).fight.phase).toBe("recap");
+    expect(prompt(host).fight.phase).toBe("command");
     expect(prompt(host).fight.round).toBe(fight.round + 1);
-    submit(host, "recap", "done");
+    submit(host, "defend", "done");
     expect(offer()).toBeTruthy();
     host.send({ type: "continue", turn: offer() });
-    expect(host.open().fight?.phase).toBe("command");
+    expect(host.open().fight?.phase).toBe("recap");
+    expect(host.open().fight?.battle.owner).toBe(0);
   });
 
   test("a vacant party slot survives a fight and two escape votes roll once", () => {
@@ -361,11 +362,11 @@ else {
     const f = required(host.open().fight);
     expect(prompt(guest).fight.members).toEqual([2]);
     submit(host, "flee", "first");
-    expect(host.open().fight?.battle.escapeAttempts).toBeUndefined();
+    expect(host.open().fight?.battle.fleeResult).toBeNull();
     submit(guest, "flee", "last");
     const result = required(guest.open().fight);
     expect(result.phase).toBe("recap");
-    expect(result.battle.escapeAttempts).toBe(1);
+    expect(result.battle.guestFleeAttempts).toEqual([0, 1]);
     expect(result.battle.round.turns).toBe(
       f.battle.round.turns + Number(result.battle.result?.outcome !== "escaped"),
     );
