@@ -33,6 +33,13 @@ export function digest(db: Database) {
   });
 }
 
+export function draws(seed: number) {
+  return (n: number) => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return (seed >>> 8) % n;
+  };
+}
+
 export function simulate(path: string, seed: number, crash = 0, four = false) {
   const db = openDatabase(path);
   const trace: { before: string; after: string }[] = [];
@@ -67,10 +74,7 @@ export function simulate(path: string, seed: number, crash = 0, four = false) {
   const rooms = new Recorder(db, rules, portable);
   let server = new Sessions(rooms, time);
   const stats = { drops: 0, doubles: 0, packets: 0, reconnects: 0 };
-  const random = (n: number) => {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    return (seed >>> 8) % n;
-  };
+  const random = draws(seed);
   const packets: { delay: number; run: () => void }[] = [];
   function send(run: () => void, drop = false, twice = false) {
     if (drop) {

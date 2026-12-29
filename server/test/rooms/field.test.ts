@@ -20,6 +20,7 @@ import { start } from "../../src/next/index.ts";
 import { Rooms } from "../../src/next/store.ts";
 import { loan, signIn } from "./fixture.ts";
 import { harness } from "./harness.ts";
+import { draws } from "./simulate.ts";
 import { fingerprint, loadRules } from "./strides.ts";
 
 const { DQIX_ROM: path, DQIX_PARTY_SAVES: dir } = process.env;
@@ -564,6 +565,94 @@ else {
       expect(live.fight).toBeUndefined();
       expect(live.seats).toHaveLength(count);
     });
+  for (const seed of [17, 81, 537, 9742])
+    test(`four players retry a fight and field inputs across drops and interrupted commits, seed ${seed}`, () => {
+      using t = harness(loaded, original, true);
+      const random = draws(seed);
+      const { players, host } = touch(t, 4);
+      const { revision, seats } = host.open();
+      const wings = required(data.items.get(loan));
+      const loans = seats.map((s) => itemCount(Hero.read(s.slot), wings, true));
+      let sequence = 0,
+        drops = 0;
+      function retry(p: Player, request: object) {
+        const id = String(++sequence);
+        const packet = { id, revision, ...request };
+        if (random(3) === 0) {
+          t.sessions.disconnect(p.peer);
+          p.send(packet);
+          expect(t.rooms.receipt(p.id, id)).toBeUndefined();
+          t.sessions.connect(p.peer);
+          drops++;
+        }
+        p.send(packet);
+        const receipt = required(t.rooms.receipt(p.id, id));
+        expect(receipt.reason).toBeUndefined();
+        const saved = host.open();
+        if (random(2)) {
+          t.sessions.disconnect(p.peer);
+          t.sessions.connect(p.peer);
+          drops++;
+        }
+        p.send(packet);
+        expect(t.rooms.receipt(p.id, id)).toEqual(receipt);
+        expect(Bun.deepEquals(host.open(), saved)).toBeTrue();
+      }
+      let victory = false;
+      for (let i = 0; i < 250; i++) {
+        const current = host.open().fight;
+        if (!current) break;
+        const waiting = players.filter((p) => prompt(p).fight.waiting);
+        const p = required(waiting[random(waiting.length)]);
+        const { fight } = prompt(p);
+        if (current.battle.result && current.phase === "recap" && waiting.length === 1) {
+          expect(current.battle.result.outcome).toBe("victory");
+          let battle = current.battle;
+          while (wait(battle).kind === "action") battle = advance(battle);
+          const expected = settle(
+            lib,
+            battle,
+            seats.map((s) => Hero.read(s.slot)),
+            required(loaded.field.combat ?? undefined).quests,
+          );
+          retry(p, { type: "recap", prompt: fight.prompt });
+          for (const [j, s] of host.open().seats.entries())
+            expect(Buffer.compare(s.slot, required(expected.participants[j]).hero.seal())).toBe(0);
+          victory = true;
+        } else
+          retry(
+            p,
+            fight.phase === "recap"
+              ? { type: "recap", prompt: fight.prompt }
+              : {
+                  type: "submitTurn",
+                  prompt: fight.prompt,
+                  commands: fight.members.map((member) =>
+                    random(4)
+                      ? { member, kind: "attack", target: required(fight.enemies[0]) }
+                      : { member, kind: "defend" },
+                  ),
+                },
+          );
+      }
+      expect(victory).toBeTrue();
+      expect(host.open().fight).toBeUndefined();
+      for (let i = 0; i < 34; i++) {
+        const p = required(players[random(4)]);
+        if (p.seat().menu) retry(p, { type: "menu", action: { kind: "closeMenu" } });
+        else if (random(4) === 0) retry(p, { type: "menu", action: { kind: "openMenu" } });
+        else retry(p, { type: "walk", direction: random(25736), steps: random(9) + 1 });
+        t.advance();
+      }
+      for (const p of players) if (p.seat().menu) retry(p, { type: "menu", action: { kind: "closeMenu" } });
+      expect(drops).toBeGreaterThan(0);
+      expect(t.sessions.leave(host.id)).toBeTrue();
+      for (const [j, p] of players.entries()) {
+        expect(p.open().seats).toHaveLength(1);
+        expect(itemCount(Hero.read(p.seat().slot), wings, true)).toBe(required(loans[j]) - Number(j !== 0));
+        if (j) expect(Bun.deepEquals(p.trip(), seats[j]?.home?.trip)).toBeTrue();
+      }
+    }, 60000);
   test("Victory publishes every Hero together, replays a lost receipt and releases the field once", () => {
     using t = setup();
     const { host, guest } = touch(t);

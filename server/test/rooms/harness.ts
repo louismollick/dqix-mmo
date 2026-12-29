@@ -6,10 +6,34 @@ import { importCard } from "@dqix/world/save";
 import { Accounts, openDatabase } from "../../src/accounts.ts";
 import { Sessions } from "../../src/next/session.ts";
 import { type RoomRules, Rooms } from "../../src/next/store.ts";
-export function harness(loaded: RoomRules, original: Uint8Array) {
+import { digest } from "./simulate.ts";
+
+// Run the real SQL writes up to the commit boundary, then cut the transaction.
+class Interrupted extends Rooms {
+  protected override write<T>(commit: () => T): T {
+    return super.write(() => {
+      commit();
+      throw Error("interrupted");
+    });
+  }
+}
+export function harness(loaded: RoomRules, original: Uint8Array, interrupt = false) {
   const db = openDatabase(":memory:"),
     accounts = new Accounts(db);
-  const rooms = new Rooms(db, loaded);
+  class Checked extends Rooms {
+    override commit(...args: Parameters<Rooms["commit"]>) {
+      const before = digest(db);
+      expect(() => new Interrupted(db, loaded).commit(...args)).toThrow("interrupted");
+      expect(digest(db) === before).toBeTrue();
+      const change = super.commit(...args);
+      if (change) {
+        const first = required(change.room.seats[0]);
+        expect(Bun.deepEquals(change.room, new Rooms(db, loaded).open(first.hero))).toBeTrue();
+      }
+      return change;
+    }
+  }
+  const rooms = interrupt ? new Checked(db, loaded) : new Rooms(db, loaded);
   const timers = new Map<() => void, number>();
   let tick = 100;
   const sessions = new Sessions(rooms, {

@@ -10,6 +10,7 @@ import { required } from "@dqix/world/records";
 import { importCard } from "@dqix/world/save";
 import { inn, readInn } from "@dqix/world/services";
 import { harness } from "./harness.ts";
+import { draws } from "./simulate.ts";
 import { loadRules } from "./strides.ts";
 
 type Player = ReturnType<ReturnType<typeof harness>["player"]>;
@@ -184,6 +185,54 @@ else {
     expect(t.rooms.receipt("a", "together")?.reason).toBe("choice");
     expect(t.rooms.receipt("b", "together")?.reason).toBe("choice");
     expect(Buffer.compare(card().save, after.save)).toBe(0);
+  });
+  test("four players bank independently during a Visit, including lost replies and retries", () => {
+    using t = harness(loaded, character(1), true);
+    const host = t.player("a");
+    const players = [host];
+    for (const id of ["b", "c", "d"]) {
+      const guest = t.player(id, host.seat().map, character(players.length + 1));
+      t.sessions.join(host.id, guest.id);
+      players.push(guest);
+    }
+    const before = players.map((p) => Hero.read(p.seat().slot)),
+      paid = new Map<string, number>();
+    const random = draws(148);
+    const visitor = required(players[1]);
+    approach(visitor, 8);
+    t.advance();
+    expect(visitor.trip().scene).toMatchObject({ type: "service", name: "bank" });
+    const waiting = visitor.trip(),
+      start = host.trip();
+    host.send({ type: "walk", revision: host.open().revision, id: "walking", direction: 0, steps: 4 });
+    for (let i = 0; i < 4; i++) t.advance();
+    expect(Bun.deepEquals(host.trip().leader, start.leader)).toBeFalse();
+    expect(visitor.trip().tick).toBe(waiting.tick);
+    expect(host.events.some((e) => e.type === "snapshot" && e.prompt)).toBeFalse();
+    for (const p of players) if (p !== visitor) approach(p, 8);
+    t.advance();
+    for (const p of players) expect(p.trip().scene).toMatchObject({ type: "service", name: "bank" });
+    for (let i = 0; i < 16; i++) {
+      const p = required(players[random(4)]);
+      const action = { kind: "deposit", amount: 1000 } as const;
+      const key = String(i);
+      send(p, key, action);
+      expect(required(t.rooms.receipt(p.id, key)).reason).toBeUndefined();
+      paid.set(p.id, (paid.get(p.id) ?? 0) + 1000);
+      t.sessions.disconnect(p.peer);
+      expect(t.timers.size).toBe(0);
+      t.sessions.connect(p.peer);
+      send(p, key, action);
+    }
+    expect(paid.size).toBe(4);
+    for (const p of players) send(p, "close", { kind: "close" });
+    expect(t.sessions.leave(host.id)).toBeTrue();
+    for (const [i, p] of players.entries()) {
+      const h = Hero.read(p.seat().slot),
+        old = required(before[i]);
+      expect(h.gold).toBe(old.gold - required(paid.get(p.id)));
+      expect(h.bank).toBe(old.bank + required(paid.get(p.id)));
+    }
   });
   test("an actual bank counter binds the owner's choice, retry and private balance", () => {
     using t = harness(loaded, character(3));
