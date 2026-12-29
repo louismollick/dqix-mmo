@@ -618,3 +618,20 @@ test("skill allocations retain the cursor on Back and reset for the next party m
   expect(player.state?.skills?.menu?.panel.member).toBe(1);
   expect(player.state?.skills?.opened).toBeUndefined();
 });
+
+test("accolade acknowledgements skip a reveal, turn the page and close only after the last award", () => {
+  const player = new BattlePlayer();
+  player.accept({ ...start, tick: 0, seq: 0 });
+  player.accept({ kind: "accolades", member: 1, ids: [3, 5], tick: 10, seq: 1 });
+  player.accept({ kind: "accoladeAdvance", skip: true, tick: 66, seq: 2 });
+  expect(player.state?.accolades?.pages).toEqual([{ start: 56, skip: 66 }]);
+  const resumed = new BattlePlayer(JSON.parse(JSON.stringify(player.state)));
+  for (const p of [player, resumed]) {
+    p.accept({ kind: "accoladeAdvance", skip: false, tick: 102, seq: 3 });
+    expect(p.state?.accolades?.pages).toEqual([{ start: 56, skip: 66 }, { start: 106 }]);
+    expect(p.state?.accolades?.end).toBeUndefined();
+    p.accept({ kind: "accoladeAdvance", skip: false, tick: 254, seq: 4 });
+    expect(p.state?.accolades?.end).toBe(254);
+  }
+  expect(resumed.state).toEqual(player.state);
+});

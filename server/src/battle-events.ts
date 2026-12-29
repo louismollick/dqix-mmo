@@ -172,6 +172,7 @@ export class BattleEvents {
   #results = false;
   #skills: string | undefined;
   #selectionTicks = 0;
+  #accoladeStep = -1;
   #orders = new Map<number, number>();
   #occupants = new Map<number, number>();
   #next = 200;
@@ -247,6 +248,7 @@ export class BattleEvents {
           this.#results = false;
           this.#skills = undefined;
           this.#selectionTicks = 0;
+          this.#accoladeStep = -1;
           this.#orders.clear();
           this.#sequence = 0;
           this.#next = 200;
@@ -488,6 +490,27 @@ export class BattleEvents {
       // The original keeps one choice clock across command and reward
       // windows. Count active ticks at its shared cursor slot.
       if (view.getUint16(0x07000400 + 80 * 8, true) < 192) this.#selectionTicks++;
+      const display = word(0xea8) === 9 && word(0x55cc);
+      if (display) {
+        const entries = word(0x55d0);
+        const count = view.getUint8(scene + 0x55d4);
+        if (this.#accoladeStep < 0 && entries && count) {
+          const ids = Array.from(
+            { length: count },
+            (_, i) => view.getUint16(entries + 0x244 * i, true) & 511,
+          );
+          publish({ kind: "accolades", member: id(view.getUint32(state + 0x3ac, true)), ids });
+          this.#accoladeStep = 0;
+        }
+        if (view.getUint8(display + 0x431) === 1) {
+          const step = view.getUint8(display + 0x432);
+          // Acknowledge during the slide or sweep to reveal the whole
+          // entry. The next press advances to the following award.
+          if (step === 4 && this.#accoladeStep < 3) publish({ kind: "accoladeAdvance", skip: true });
+          if (step === 5 && this.#accoladeStep !== 5) publish({ kind: "accoladeAdvance", skip: false });
+          this.#accoladeStep = step;
+        }
+      } else this.#accoladeStep = -1;
       const allocation = word(0xea8) === 9 && word(0x5574);
       if (allocation) {
         const panel = word(0x5578);
