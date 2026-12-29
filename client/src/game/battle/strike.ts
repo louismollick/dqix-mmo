@@ -112,6 +112,7 @@ export function strikePose(
   const rate = advance(clip, step);
   const last = end(clip);
   const time = updates * rate;
+  if (animation === "death") return { animation, time: Math.min(last, time) };
   if (loop) return { animation, time: last ? time % last : 0 };
   if (time <= last || !rate) return { animation, time };
   const blend = updates - Math.ceil(last / rate);
@@ -213,7 +214,14 @@ export function strike(
     fade.to === 4096 &&
     fade.duration === 1000 &&
     tick > fade.tick;
-  const age = updates - delay - (released ? 1 : 0);
+  // At round end the tracking camera freezes. The actors wait for the
+  // next message before advancing their clips again.
+  const release = state.release;
+  const paused = release
+    ? Math.max(0, Math.ceil((Math.min(tick, release.resume ?? tick) - release.tick) / 2))
+    : 0;
+  const age = updates - delay - (paused || (released ? 1 : 0));
+  const cameraUpdates = release ? Math.min(updates, (release.tick - motion.tick) >> 1) : updates;
   const aim = normalize(delta.x, delta.y, delta.z);
   const move = script.approach;
   const goal = move ? add(actor, scale(aim, gap - move.gap)) : actor;
@@ -226,7 +234,7 @@ export function strike(
   const start = move ? Math.max(1, Math.ceil(mul(duration, move.start) / step)) : 0;
   let remaining = move ? Math.trunc((duration * (move.end - move.start)) / 4096) : 0;
   let point = path?.length ? cellPosition(origin.cell) : actor;
-  for (let i = 0; i <= updates; i++) {
+  for (let i = 0; i <= cameraUpdates; i++) {
     // The camera is sampled before a walking step, after a scripted lunge.
     const walking = path?.[i];
     if (walking) {

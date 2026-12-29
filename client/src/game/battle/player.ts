@@ -37,6 +37,7 @@ export type BattlePlayback = {
   chain?: { level: number; previous: number; tick: number; hide?: number };
   impact?: Fact<"hit" | "redirect">;
   popups: Fact<"popup">[];
+  release?: { tick: number; resume?: number };
   results?: Fact<"results"> & { facing: number };
   awards: Fact<"award">[];
   end?: Fact<"end">;
@@ -211,6 +212,7 @@ export class BattlePlayer {
         s.orders = { ...fact, previous: s.orders?.choices ?? [] };
         break;
       case "act":
+        delete s.release;
         delete s.orders;
         if (s.lineup) s.staging = s.lineup;
         else {
@@ -261,6 +263,7 @@ export class BattlePlayer {
         s.impact = fact;
         break;
       case "roundEnd":
+        s.release = { tick };
         if (s.chain) s.chain.hide ??= Math.max(tick, s.chain.tick + 60);
         break;
       case "popup": {
@@ -279,6 +282,7 @@ export class BattlePlayer {
         break;
       }
       case "message":
+        if (s.release) s.release.resume ??= tick;
         s.line = fact;
         break;
       case "clear":

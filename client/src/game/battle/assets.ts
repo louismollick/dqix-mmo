@@ -123,6 +123,19 @@ export function untextured(bytes: Uint8Array) {
   return copy;
 }
 
+// A defeated enemy and its shadow fade independently of the stage.
+// Keep the original material bytes available to other instances.
+export function faded(bytes: Uint8Array, alpha: number) {
+  const copy = new Uint8Array(bytes);
+  const d = view(copy);
+  const at = d.getUint32(8, true);
+  for (const material of dictionary(d, at + 4, (q) => at + d.getUint32(q, true))) {
+    const value = d.getUint8(material + 14);
+    d.setUint8(material + 14, (value & 0xe0) | Math.trunc(((value & 31) * alpha) / 31));
+  }
+  return copy;
+}
+
 function tintedMesh(body: ReturnType<typeof bind>, alpha: number, color?: number): Kit {
   const d = view(body.model);
   const at = d.getUint32(8, true);

@@ -3,7 +3,7 @@ import { MODEL_CONFIG } from "@dqix/wire/commands";
 import { MODEL } from "@dqix/wire/model";
 import type { ModelDraw } from "@dqix/wire/model/drawing";
 import type { DisplayGhost } from "@dqix/wire/stream";
-import { BattleAssets, type Kit, untextured } from "./assets.ts";
+import { BattleAssets, faded, type Kit, untextured } from "./assets.ts";
 import { actorShot, partyCast, shotDelay, timeline } from "./bact.ts";
 import {
   dimensions,
@@ -29,6 +29,7 @@ type Pose = Point & {
   animation: string;
   age: number;
   time?: number;
+  alpha?: number;
   flash?: boolean;
   hideWeapon?: boolean;
   firstVisible?: boolean;
@@ -127,7 +128,9 @@ function draw(
     const at = words.length;
     words.push(MODEL);
     const flash = pose.flash && "parts" in body && bytes !== body.parts.weapon && bytes !== body.parts.shield;
-    const resources = new Map<number, Uint8Array>([[1, flash ? untextured(bytes) : bytes]]);
+    const resources = new Map<number, Uint8Array>([
+      [1, flash ? untextured(bytes) : pose.alpha === undefined ? bytes : faded(bytes, pose.alpha)],
+    ]);
     const joints = animated ? clip : undefined;
     if (joints) resources.set(2, joints.bytes);
     const layers =
@@ -402,6 +405,7 @@ export class BattleScene {
         ),
       }));
     const markers: Piece[] = [];
+    const bursts: Piece[] = [];
     const body = subject && this.#assets.actor(subject.rig).body;
     const effectScale = body && "parts" in body ? body : 0x10a / 4096;
     const effect = (
@@ -410,6 +414,8 @@ export class BattleScene {
       anchor: Point & { y: number },
       angle: number,
       range?: string,
+      scale = effectScale,
+      draws = pieces,
     ) => {
       if (age < 0) return;
       const kit = this.#assets.effect(key);
@@ -417,11 +423,11 @@ export class BattleScene {
       const time = effectTime(kit, age, step, range);
       if (time === undefined) return;
       const { x, y, z } = anchor;
-      pieces.push({
+      draws.push({
         drawing: draw(
           kit,
           cameraWords,
-          { x: x / 4096, y, z: z / 4096, angle, animation: "", age, scale: effectScale, time },
+          { x: x / 4096, y, z: z / 4096, angle, animation: "", age, scale, time },
           light,
           typeof key === "number" ? "actor" : "effect",
         ),
@@ -486,7 +492,15 @@ export class BattleScene {
         });
         continue;
       }
-      if (dead && enemy && reaction > 45) continue;
+      const death =
+        dead && enemy && attack && actor.last && step > 0
+          ? Math.floor((reaction - 1) / 2) - (clipDuration(kit, "death", step) ?? 0) - 1
+          : undefined;
+      // The 500 ms alpha tween restarts from the truncated 5-bit value
+      // each update. The burst stays at the final shadow after it vanishes.
+      const alpha =
+        death !== undefined && death > 0 ? Math.max(0, 31 - death * Math.ceil((31 * step) / 500)) : 31;
+      if (dead && enemy && (death === undefined ? reaction > 45 : death * step > 1000)) continue;
       let animation = "stand",
         elapsed = tick - actor.since;
       if (dead && reaction < 32) {
@@ -583,6 +597,7 @@ export class BattleScene {
           angle: attack?.facing(actor) ?? angle,
           animation,
           age: elapsed,
+          ...(alpha < 31 && { alpha }),
           hideWeapon: actor === source && !!cast?.hideWeapon,
           firstVisible: !!(cast?.returning && actor === target && impact && impact.flags & 8),
           flash: !!(
@@ -626,21 +641,26 @@ export class BattleScene {
         (monster && lineup) || attack
           ? screenPoint(cameraWords, fixed(point.x), 0xcc + (monster?.height ?? 0x1800), fixed(point.z))
           : undefined;
-      pieces.push({ actor, drawing, ...(head && { head }) });
+      if (alpha) pieces.push({ actor, drawing, ...(head && { head }) });
       if (enemy && actor === source && attack?.effect && placed)
         effect(attack.effect, attack.age, placed, attack.facing(actor), attack.range);
       const status = actor.last?.status ?? 0;
       const confused = lineup && enemy && !dead && (status & 0x39) === 0x20;
-      if (!state.ground?.alpha && !confused) continue;
+      if (!state.ground?.alpha && !confused && death === undefined) continue;
       const slot = "parts" in kit.body ? kit.body.slots.get("waist") : kit.shadowSlot;
       const base = slot === undefined ? point : shadowPoint(drawing, slot);
+      if (death !== undefined && death >= 0 && monster) {
+        const size = Math.round(((4096 + Math.round((monster.shadow - 4096) / 2)) * 0x10a) / 4096);
+        effect(36, death, { x: fixed(base.x), y: 0xcc, z: fixed(base.z) }, 0, undefined, size / 4096, bursts);
+      }
       if (state.ground?.alpha) {
-        const { color, alpha } = state.ground;
+        const { color } = state.ground;
+        const shadowAlpha = Math.trunc((state.ground.alpha * alpha) / 31);
         const size = enemy ? monster?.shadow : Math.trunc(0.9 * 4096);
-        if (size)
+        if (size && shadowAlpha)
           pieces.push({
             drawing: draw(
-              this.#assets.shadow(color, alpha),
+              this.#assets.shadow(color, shadowAlpha),
               cameraWords,
               { ...base, y: 0xcc, angle: 0, animation: "", age: 0, scale: size / 4096 },
               light,
@@ -667,7 +687,7 @@ export class BattleScene {
       const point = attack.positions.get(source.id);
       if (point) effect(attack.effect, attack.age, point, attack.facing(source), attack.range);
     }
-    pieces.push(...markers);
+    pieces.push(...markers, ...bursts);
     if (cast && anchor) for (const fx of cast.effects) effect(fx.key, fx.age, anchor, anchor.angle, fx.range);
     if (attack && source && target) {
       if (impact?.amount)
