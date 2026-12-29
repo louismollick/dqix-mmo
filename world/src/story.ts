@@ -866,6 +866,10 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
     case "finish":
       if (scene.type !== "event" || scene.id !== action.event) throw Error("Wrong event");
       trigger(11);
+      if (scene.nextEvent !== undefined && next.type === "field") {
+        next = { type: "event", id: scene.nextEvent };
+        effects.push({ type: "start", id: scene.nextEvent });
+      }
       break;
   }
   return { scene: next as Scene, effects, trace };

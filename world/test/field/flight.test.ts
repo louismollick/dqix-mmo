@@ -272,7 +272,17 @@ test.skipIf(disabled)("boarding and station scripts keep their offered choices a
   expect(() =>
     sceneStep(hero, places, car, restore(trip), story, { type: "station", stop: 3 }, now),
   ).toThrow();
-  expect(
-    sceneStep(hero, places, car, restore(trip), story, { type: "station", stop: 4 }, now).scene.type,
-  ).toBe("event");
+  const ride = restore(trip);
+  const leaving = sceneStep(hero, places, car, ride, story, { type: "station", stop: 4 }, now).scene;
+  if (leaving.type !== "event" || !leaving.nextEvent) throw Error("Missing arrival event");
+  const arriving = sceneStep(
+    hero,
+    places,
+    car,
+    restore(ride),
+    story,
+    { type: "finish", event: leaving.id },
+    now,
+  );
+  expect(arriving.scene).toEqual({ type: "event", id: leaving.nextEvent });
 });
