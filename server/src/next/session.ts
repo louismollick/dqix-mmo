@@ -1,5 +1,5 @@
 import type { Inventory, RoomInput, RoomMessage, RoomRequest, Update } from "@dqix/wire/room";
-import { position, running } from "@dqix/world/fields";
+import { position, ready, running } from "@dqix/world/fields";
 import { Hero, readName } from "@dqix/world/hero";
 import { guestNumber, guests, inInn } from "@dqix/world/inn";
 import type { Seat } from "@dqix/world/room";
@@ -144,7 +144,7 @@ export class Sessions {
     const { revision, seats } = room;
     const host = seats[0];
     if (!host?.trip) return this.#schedule(revision, deadline(room));
-    if (!seats.some(running) || !seats.some((s) => this.#connections.has(s.hero)))
+    if (host.contactBy || !seats.some(running) || !seats.some((s) => this.#connections.has(s.hero)))
       return this.#schedule(revision, Infinity);
     if (!this.#timers.has(revision))
       this.#schedule(revision, this.time.now() + (host.trip.tick % 3 === 2 ? 34 : 33));
@@ -215,6 +215,7 @@ export class Sessions {
     previous?.peer.close(4002);
     this.#snapshot(room, seat);
     this.#wake(room);
+    this.#finishExits(room);
   }
 
   disconnect(peer: Peer) {
@@ -245,13 +246,21 @@ export class Sessions {
   }
 
   leave(guest: string) {
-    for (const room of this.rooms.leave(guest)) this.changed(room);
+    const groups = this.rooms.leave(guest);
+    if (!groups.length) return false;
+    for (const room of groups) this.changed(room);
     this.#social.refresh();
+    return true;
   }
 
   changed(room: SavedRoom) {
     for (const seat of room.seats) this.#snapshot(room, seat);
     this.#wake(room);
+  }
+
+  #finishExits(room: SavedRoom) {
+    if (!room.seats.every(ready)) return;
+    for (const seat of room.seats) if (seat.departing && this.leave(seat.hero) && !seat.home) break;
   }
 
   receive(peer: Peer, text: string | Buffer) {
@@ -327,5 +336,6 @@ export class Sessions {
       if (s.trip) this.#social.ghosts(c);
     }
     if (refresh) this.#social.refresh();
+    this.#finishExits(room);
   }
 }

@@ -9,6 +9,9 @@ export const rules: RoomRules = {
   // Storage and process-kill tests use synthetic map numbers without a ROM.
   field: {
     open: () => null,
+    visit() {
+      throw Error("No field");
+    },
     advance(room, tick) {
       for (const seat of room.seats)
         if (seat.walk && seat.walk.due <= tick) seat.x += seat.walk.direction === 1 ? 1 : -1;

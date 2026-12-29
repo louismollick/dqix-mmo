@@ -1,5 +1,5 @@
 import type { Trip } from "./field/trip.ts";
-import { type Field, position, running } from "./fields.ts";
+import { type Field, position, ready, running } from "./fields.ts";
 import { Hero } from "./hero.ts";
 import { dismiss, inInn } from "./inn.ts";
 import type { Items } from "./items.ts";
@@ -11,6 +11,12 @@ type Place = { map: number; x: number; trip: Trip | null };
 export type Seat = Place & {
   hero: string;
   slot: Uint8Array;
+  departing?: boolean;
+  touching?: number;
+  contactBy?: string;
+  // Fractions of play time survive changes of map and party.
+  frames?: number;
+  visiting?: number;
   home: (Place & { party: number; companions: Companion[]; leader: number }) | null;
   walk: { direction: number; left: number; due: number } | null;
 };
@@ -46,7 +52,7 @@ function unlocked(h: Hero) {
   return chapter > 3 || (chapter === 3 && step >= 1);
 }
 
-export function join(room: Room, guest: Room, bothHaveLogs: boolean, items: Items): Room {
+export function join(room: Room, guest: Room, bothHaveLogs: boolean, items: Items, field?: Field): Room {
   const host = room.seats[0],
     visitor = guest.seats[0];
   if (
@@ -58,7 +64,7 @@ export function join(room: Room, guest: Room, bothHaveLogs: boolean, items: Item
   )
     throw new VisitRefusal("Finish the current Visit first.");
   if (room.seats.length >= 4) throw new VisitRefusal("This Visit is full.");
-  if (![...room.seats, visitor].every((s) => s.map))
+  if (![...room.seats, visitor].every((s) => ready(s) && !s.departing))
     throw new VisitRefusal("Finish any conversations, menus and battles first.");
   if (!bothHaveLogs) throw new VisitRefusal("Both Heroes need a church save first.");
   const a = Hero.read(host.slot),
@@ -78,9 +84,13 @@ export function join(room: Room, guest: Room, bothHaveLogs: boolean, items: Item
   const companions = reserveVisit(b);
   visitWings(b, items, "arrive");
   const home = { map: visitor.map, x: visitor.x, trip: visitor.trip, party, companions, leader };
-  return {
-    seats: [...room.seats, { ...visitor, slot: b.seal(), home, map: host.map, x: host.x, walk: null }],
-  };
+  const guestSeat = { ...visitor, slot: b.seal(), home, map: host.map, x: host.x, walk: null };
+  if (host.trip) {
+    if (!field || !visitor.trip) throw Error("Missing field");
+    guestSeat.trip = field.visit(b, host.trip, visitor.trip, party);
+    guestSeat.x = guestSeat.trip.leader.x;
+  }
+  return { seats: [...room.seats, guestSeat] };
 }
 
 export function returnHome(guest: Seat, items: Items): Seat {
@@ -101,7 +111,18 @@ export function returnHome(guest: Seat, items: Items): Seat {
       );
     }
   }
-  return { ...guest, slot: h.seal(), map: home.map, x: home.x, trip: home.trip, home: null, walk: null };
+  const seat = {
+    ...guest,
+    slot: h.seal(),
+    map: home.map,
+    x: home.x,
+    trip: home.trip,
+    home: null,
+    walk: null,
+  };
+  delete seat.departing;
+  delete seat.touching;
+  return seat;
 }
 
 export function leave(room: Room, hero: string, items: Items): [Room, Room] {

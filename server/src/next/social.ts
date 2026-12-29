@@ -70,9 +70,13 @@ export class Social {
   }
 
   scheduleInn() {
-    if (this.#cancelInn) return;
     const present = () => [...this.peers.values()].filter((c) => c.online && !c.visit.length && inInn(c.map));
-    if (present().length < 2) return;
+    if (present().length < 2) {
+      this.#cancelInn?.();
+      this.#cancelInn = undefined;
+      return;
+    }
+    if (this.#cancelInn) return;
     this.#cancelInn = this.time.at(this.time.now() + 1000, () => {
       this.#cancelInn = undefined;
       const here = present();
@@ -217,7 +221,7 @@ export class Social {
       if (!c.visit.length) return;
       const visit = c.visit,
         host = visit[0]?.id === from.id;
-      this.sessions.leave(from.id);
+      if (!this.sessions.leave(from.id)) return notice(c, "You’ll leave when everyone is back in the field.");
       if (host) notice(c, "You ended the Visit.");
       for (const player of visit) {
         const member = this.peers.get(player.id);

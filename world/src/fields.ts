@@ -1,6 +1,23 @@
-import { period } from "./clock.ts";
+import { Q } from "@dqix/rom/contact";
+import { addPlayTime, period } from "./clock.ts";
+import { battleZone } from "./field/encounters.ts";
+import { bias, touching } from "./field/monsters.ts";
 import { fieldStep } from "./field/roam.ts";
-import { advanceTime, area, arrive, ground, type Places, resumeField, type Trip } from "./field/trip.ts";
+import { stepEffects } from "./field/steps.ts";
+import { touchVisitors, visitTarget } from "./field/stride.ts";
+import {
+  advanceTime,
+  area,
+  arrive,
+  blockers,
+  boundary,
+  ground,
+  idlePeople,
+  type Places,
+  resumeField,
+  type Trip,
+  walk,
+} from "./field/trip.ts";
 import { Hero } from "./hero.ts";
 import { required } from "./records.ts";
 import type { Room, Seat } from "./room.ts";
@@ -8,6 +25,7 @@ import type { Room, Seat } from "./room.ts";
 export type Seeds = { seed: number; hi: number; lo: number };
 export type Field = {
   open(hero: Hero, seeds: Seeds): Trip | null;
+  visit(hero: Hero, host: Trip, home: Trip, party: number): Trip;
   advance(room: Room, tick: number): void;
 };
 
@@ -18,6 +36,39 @@ export function position(s: Seat) {
 
 export function running(s: Seat) {
   return s.trip && !s.trip.pending && s.trip.scene.type === "field";
+}
+
+export function ready(s: Seat) {
+  return !!s.map && (!s.trip || boundary(s.trip, s.home ? "guest" : "solo").controlled);
+}
+
+function play(s: Seat, h: Hero, multi: boolean) {
+  s.frames = ((s.frames ?? 0) + 1) % 30;
+  if (!s.frames) addPlayTime(h, 1);
+  if (multi) {
+    s.visiting = ((s.visiting ?? 0) + 1) % 30;
+    if (!s.visiting) addPlayTime(h, 1, true);
+  }
+}
+
+// Test the same old positions as fieldStep. The host owns the monster
+// and its group, but the initiating player's surface and facing matter.
+function contact(data: Places, trip: Trip, seats: Seat[]) {
+  if (trip.cooldown || !seats.every(ready)) return;
+  for (const s of seats) {
+    const p = s.trip?.leader;
+    if (!p) continue;
+    for (const m of trip.monsters) {
+      if (!m.state || m.alpha !== 31 || !touching(m, required(data.species.get(m.monster)), p)) continue;
+      trip.pending = {
+        kind: "contact",
+        slot: m.slot,
+        bias: bias(m, p),
+        zone: battleZone(p.surface?.[0] ?? 0),
+      };
+      return s.hero;
+    }
+  }
 }
 
 // A place shares only immutable layout and terrain. Patrols, containers, doors,
@@ -57,25 +108,98 @@ export function fields(data: Places): Field {
       };
       return h.position ? resumeField(h, data, room, state) : arrive(h, data, room, state);
     },
-    advance(room) {
-      const s = required(room.seats[0]);
-      const h = Hero.read(s.slot),
-        trip = required(s.trip ?? undefined);
-      const ms = trip.tick % 3 === 2 ? 34 : 33;
-      const frame = { ticks: 2, ms, trueMs: ms, stamp: trip.tick * 17500 };
-      advanceTime(h, data, trip, frame.ticks, ms, true, 0);
-      fieldStep(
+    visit(h, host, home, party) {
+      const { x, y, z, yaw } = host.leader;
+      const point = { x: x + (party === 1 ? Q : party === 2 ? -Q : 0), y, z: z + (party === 3 ? Q : 0) };
+      const time = h.dayTimer;
+      h.dayTimer = host.place.time;
+      const guest = arrive(
         h,
         data,
-        layout(s.map),
-        trip,
-        geometry(h, trip),
-        { yaw: s.walk?.direction ?? null },
-        frame,
-        owned,
+        layout(host.place.id),
+        {
+          tick: host.tick,
+          random: { ...home.random },
+          field: { ...home.field },
+          clock: { ...home.clock },
+          repel: null,
+          cooldown: host.cooldown,
+        },
+        { point, yaw, entry: host.place.entry },
       );
-      s.x = trip.leader.x;
-      s.slot = h.seal();
+      h.dayTimer = time;
+      return guest;
+    },
+    advance({ seats }) {
+      const host = required(seats[0]);
+      const trip = required(host.trip ?? undefined);
+      if (host.contactBy) return;
+      const multi = seats.length > 1;
+      const players = seats.map((s) => ({ s, h: Hero.read(s.slot), t: required(s.trip ?? undefined) }));
+      const { h } = required(players[0]);
+      const ms = trip.tick % 3 === 2 ? 34 : 33;
+      const frame = { ticks: 2, ms, trueMs: ms, stamp: trip.tick * 17500 };
+      advanceTime(h, data, trip, frame.ticks, ms, true, seats.length - 1);
+      const initiator = multi ? contact(data, trip, seats) : undefined;
+      if (initiator) host.contactBy = initiator;
+      const peers = players.map(({ t }) => visitTarget(t.leader));
+      for (const [i, { s, h, t }] of players.entries()) {
+        play(s, h, multi);
+        if (host.contactBy || !running(s)) continue;
+        const a = layout(s.map),
+          input = { yaw: s.walk?.direction ?? null };
+        if (!i) {
+          fieldStep(h, data, a, t, geometry(h, t), input, frame, owned);
+          if (t.pending?.kind === "contact" || t.pending?.kind === "seaContact") host.contactBy = s.hero;
+        } else {
+          // The guest's home clock and roaming population stay frozen.
+          const homeTime = h.dayTimer;
+          h.dayTimer = t.place.time = trip.place.time;
+          stepEffects(h, data, t);
+          walk(h, t, a, geometry(h, t), blockers(h, t), input, undefined, frame);
+          idlePeople(t, ms, frame.ticks, owned);
+          t.cooldown = trip.cooldown;
+          h.dayTimer = homeTime;
+        }
+        if (multi)
+          s.touching = touchVisitors(
+            t.leader,
+            peers.map((p, j) => (i === j ? null : p)),
+            s.touching ?? 0,
+          );
+      }
+
+      // Resolve simultaneous exits in seat order once the whole party is ready.
+      const travel = players.find((p) => p.t.pending?.kind === "travel")?.t.pending;
+      if (
+        !host.contactBy &&
+        travel?.kind === "travel" &&
+        players.every(({ s, t }) => ready(s) || t.pending?.kind === "travel")
+      ) {
+        const landing = travel.arrival;
+        const next = layout(landing.map);
+        for (const { s, h, t } of players) {
+          const start = s.home
+            ? { ...landing, point: landing.companions[s.home.party - 1] ?? landing.point }
+            : landing;
+          const homeTime = h.dayTimer;
+          if (s.home) h.dayTimer = trip.place.time;
+          else {
+            data.markVisited(h, landing.map);
+            if (h.quick) h.map = landing.map;
+          }
+          s.trip = arrive(h, data, next, t, start);
+          h.dayTimer = homeTime;
+          s.map = landing.map;
+          s.walk = null;
+          delete s.touching;
+        }
+      }
+      for (const { s, h } of players) {
+        s.x = required(s.trip ?? undefined).leader.x;
+        s.slot = h.seal();
+        if (host.contactBy) s.walk = null;
+      }
     },
   };
 }
