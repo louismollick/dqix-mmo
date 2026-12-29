@@ -108,7 +108,7 @@ export function menu(world: World, h: Hero, seat: Seat): Menu {
       if (!s.tree || !m.skills.has(s.id)) continue;
       const group = s.action ? abilities : traits;
       group[s.tree] ??= [];
-      group[s.tree].push(s.id);
+      required(group[s.tree] ?? undefined).push(s.id);
     }
     const vocations = [
       v.vocation,
