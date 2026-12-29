@@ -637,7 +637,7 @@ export class BattleScene {
         continue;
       const runWeight = walking?.runWeight;
       const weight = runWeight ?? walking?.standWeight ?? entrance?.standWeight ?? current?.standWeight;
-      if (weight !== undefined) {
+      if (weight !== undefined && (weight > 0 || runWeight === 0)) {
         const stand = kit.clips.get(runWeight === undefined ? "stand" : "run");
         if (!stand) throw Error("Missing party stance");
         for (const model of drawing.models.values()) {
