@@ -181,6 +181,7 @@ export class FlatChip {
   private local: LocalCanvas | undefined;
   set speech(value: LocalCanvas | undefined) {
     if (value === this.local) return;
+    if (value?.layer === 1 || this.local?.layer === 1) this.backgrounds[1].key = "";
     this.local = value;
     this.backgrounds[2].key = this.backgrounds[3].key = this.sprites.key = "";
   }
@@ -416,7 +417,7 @@ export class FlatChip {
     if (local && index === 2 && !this.local?.palette)
       local.bytes.set(this.chip.backgrounds.bytes.subarray(0, 21 * 32));
     const { bytes, halves, size } = backgrounds;
-    const window = index === 2 ? this.local?.window : undefined;
+    const window = index === (this.local?.layer ?? 2) ? this.local?.window : undefined;
     const many = (setup & 0x80) !== 0;
     const colours =
       ext >= 0 ? this.memory.banks.halves : (this.local?.palette ?? this.memory.palettes.halves);
@@ -431,8 +432,9 @@ export class FlatChip {
       for (let x = -(right & 7); x < WIDTH; x += 8) {
         const u = (x + right) & wide;
         const at = row + ((u >> 3) & 31) * 2 + (u > 255 ? 0x800 : 0);
-        const localEntry = window?.halves[at >> 1];
-        const entry = localEntry || (at < size ? (halves[at >> 1] ?? 0) : 0);
+        const original = at < size ? (halves[at >> 1] ?? 0) : 0;
+        const localEntry = original && index === 1 ? 0 : window?.halves[at >> 1];
+        const entry = localEntry || original;
         const line = entry & 0x800 ? 7 - (v & 7) : v & 7;
         const flip = entry & 0x400 ? 7 : 0;
         const from = Math.max(0, -x);
