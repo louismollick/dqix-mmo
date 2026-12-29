@@ -281,8 +281,14 @@ export class BattleView {
     const transition = state.skills && skillTransition(state.skills, tick);
     // Use the last bare picture retained by the same cadence as Layout.
     this.#pictures++;
-    if (!state.results || state.line) this.#backdrop = undefined;
-    else if (!transition && (this.#backdrop === undefined || this.#pictures % BACKDROP_INTERVAL === 0))
+    const rewards = rewardPage(this.#rewards, this.#face, state, tick);
+    if (!state.results || (transition && !transition.pages && state.skills?.end !== undefined))
+      this.#backdrop = undefined;
+    else if (
+      !transition &&
+      !rewards &&
+      (this.#backdrop === undefined || this.#pictures % BACKDROP_INTERVAL === 0)
+    )
       this.#backdrop = tick;
     const held = state.skills && transition?.pages ? (this.#backdrop ?? state.skills.start - 1) : tick;
     const pieces = this.#scene.frame(state, held);
@@ -345,7 +351,6 @@ export class BattleView {
       }
     }
     const line = state.heldLine?.tick === tick ? state.heldLine.line : state.line;
-    const rewards = rewardPage(this.#rewards, this.#face, state, tick);
     if (line && !rewards && !state.awards.length) {
       const drawing = battleLine(this.rom, this.#face, line, tick);
       if (drawing) {
