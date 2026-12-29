@@ -31,11 +31,12 @@ export function instance(rules: Rules, env: Record<string, (...args: number[]) =
   return new WebAssembly.Instance(rules.code, { env: imports }).exports as Exports;
 }
 
-// FillPartyMemberPanel starts equipment on the next four-slot page.
-// The player and tactics both submit an index in that same panel.
-export function panelItems(m: Party["members"][number]) {
+// Tactics use FillPartyMemberPanel's seven save slots. Opening Items
+// replaces that page with eight active records, including the accessory.
+export function panelItems(m: Party["members"][number], order?: readonly number[]) {
   const items = m.held.filter((id) => id > 0);
   while (items.length % 4) items.push(-1);
+  if (order) return items.concat(order.map((j) => required(m.equipment[j]).active).filter((id) => id > 0));
   for (const j of [7, 8, 0, 1, 6, 4, 5]) {
     const id = required(m.equipment[j]).item;
     if (id > 0 && m.equipment.some((row) => row.active === id)) items.push(id);
@@ -113,6 +114,8 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
       if (count !== 1 || !bag || overflow || bagFirst) throw Error("Unsupported battle item transfer");
       return takeItem(id, item);
     },
+    // The shared battle record carries equipment changes instead of DS packets.
+    SendPartyMemberEquippedItems_ov017_021c3fb4: () => {},
     SetMotion_02033b88: () => {},
     // Summons use the scene's free enemy slots and check the available
     // species. Object motion, names and drawing never enter the rule record.
@@ -298,8 +301,11 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
       const row = rules.hero.items.get(active),
         data = row?.gear?.data;
       h(t + 0x488 + 2 * j, item);
+      init(t + 0x194 + 32 * j, 32);
       h(t + 0x1ac + 32 * j, active);
       w(t + 0x19c + 32 * j, row?.flags ?? 0);
+      // UnequipCategory clears the accessory's name on break.
+      if (j === 10) w(t + 0x198 + 32 * j, t + 0x6c0);
       const d = t + 0x6f0 + 32 * j;
       w(t + 0x194 + 32 * j, data === undefined ? 0 : d);
       if (data !== undefined) bytes(d, new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
@@ -352,14 +358,20 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
       if (kind === 2) w(q + 0x9c + 4 * spell++, a);
     }
     for (const [j, id] of m.held.entries()) h(t + 0x454 + 2 * j, id);
-    panelItems(m).forEach((id, slot) => {
+    fillItems(i, panelItems(m));
+  });
+  function fillItems(i: number, items: number[]) {
+    const obj = object(i),
+      q = panel(required(p.members[i]).id);
+    init(q + 0x3f0, 16 * 4);
+    items.forEach((id, slot) => {
       const row = rules.itemRow(id);
       if (!row) return;
       const ptr = obj + 0xe00 + 32 * slot;
       bytes(ptr, row);
       w(q + 0x3f0 + 4 * slot, ptr);
     });
-  });
+  }
   const pub = g._Z11GetBTRandomv();
   const setSeed = (ptr: number, n: string) => {
     const v = BigInt(`0x${n}`);
@@ -529,7 +541,9 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
         else {
           target = cmd.target;
           if (cmd.kind === "item") {
-            const id = panelItems(m)[cmd.slot],
+            const items = panelItems(m, p.itemOrder);
+            fillItems(i, items);
+            const id = items[cmd.slot],
               row = id === undefined ? undefined : rules.itemRow(id);
             if (!row || id === undefined) throw Error("Missing battle item");
             action = row.readUInt16LE(22);

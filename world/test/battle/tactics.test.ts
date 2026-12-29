@@ -2,8 +2,9 @@ import { expect, test } from "bun:test";
 import { readFileSync as read } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { Rom } from "@dqix/rom/rom";
-import { object, S } from "../../src/battle/arena.ts";
+import { object, S, U } from "../../src/battle/arena.ts";
 import { advance, type Battle, choose, joint, resolve, start, wait } from "../../src/battle/battle.ts";
+import { settle } from "../../src/battle/rewards.ts";
 import { rules } from "../../src/battle/tables.ts";
 import { type Encounter, required } from "../../src/battle/types.ts";
 import { Hero } from "../../src/hero.ts";
@@ -27,6 +28,8 @@ type Turn = {
   events: Battle["events"];
   stats: [number, string][];
   held: [number, number[]][];
+  panels?: [number, number[]][];
+  worn?: [number, number[]][];
   draws: [string, string][];
   outcome: number;
   experience: number;
@@ -46,7 +49,7 @@ else {
 
   // Only player commands are supplied. Companions and monsters choose their
   // actions and targets each round, including after merges and summons.
-  function play(input: Fight, reload: boolean) {
+  function play(input: Fight, reload: boolean, items: boolean) {
     const hero = Hero.read(Buffer.from(input.hero, "hex"));
     for (const [i, id] of hero.order.entries()) hero.party(i).tactic = required(input.tactics[id]);
     const pause = (b: Battle): Battle => (reload ? JSON.parse(JSON.stringify(b)) : b);
@@ -77,6 +80,23 @@ else {
       const { outcome, experience, gold } = b.round;
       turns.push({
         events: b.events,
+        ...(items
+          ? {
+              panels: b.party.members
+                .map(({ id }): [number, number[]] => {
+                  const panel = U + 0x958 + id * 0x448;
+                  const slots = Array.from({ length: 16 }, (_, j) => {
+                    const ptr = p.mem.readUInt32LE(panel + 0x3f0 + 4 * j);
+                    return ptr ? p.mem.readInt16LE(ptr + 24) : -1;
+                  });
+                  return [id, slots];
+                })
+                .sort(([a], [b]) => a - b),
+              worn: b.party.members
+                .map((m): [number, number[]] => [m.id, m.equipment.slice(0, 10).map((e) => e.item)])
+                .sort(([a], [b]) => a - b),
+            }
+          : {}),
         held: b.party.members.map((m): [number, number[]] => [m.id, m.held]).sort(([a], [b]) => a - b),
         draws: [...p.draws],
         stats: stats.sort(([a], [b]) => a - b),
@@ -86,21 +106,31 @@ else {
       });
       while (wait(b).kind === "action") b = advance(pause(b));
     }
+    if (items) {
+      const result = settle(lib, pause(b), [hero], () => {});
+      const saved = Hero.read(required(result.participants[0]).hero.seal());
+      for (const [id, worn] of required(required(turns.at(-1)).worn)) {
+        const actual = Array.from(saved.party(saved.order.indexOf(id)).equipment);
+        expect(Bun.deepEquals(actual, worn), "equipment after saving").toBeTrue();
+      }
+    }
     return turns;
   }
 
-  for (const set of deep ? ["normal", "deep"] : ["normal"]) {
+  for (const set of ["normal", "items", ...(deep ? ["deep"] : [])]) {
+    const items = set === "items";
+    const directory = items ? "battle-items-1" : "battle-tactics-3";
     test(`tactics and monster choices with equipment and enemy transformations (${set})`, () => {
       const load = (name: string) =>
-        JSON.parse(gunzipSync(read(`${root}/../battle-tactics-3/${set}-${name}.json.gz`)).toString());
+        JSON.parse(gunzipSync(read(`${root}/../${directory}/${set}-${name}.json.gz`)).toString());
       const inputs: Fight[] = load("inputs"),
         outcomes: Turn[][] = load("observed");
-      expect(inputs.length).toBe(set === "normal" ? 29 : 209);
+      expect(inputs.length).toBe(items ? 6 : set === "normal" ? 29 : 209);
       expect(outcomes.length).toBe(inputs.length);
       for (const [i, input] of inputs.entries()) {
         const expected = required(outcomes[i]);
         for (const reload of [false, true]) {
-          const actual = play(input, reload);
+          const actual = play(input, reload, items);
           expect(actual.length).toBe(expected.length);
           for (const [j, turn] of actual.entries()) {
             const reference = required(expected[j]);

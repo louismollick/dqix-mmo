@@ -121,6 +121,8 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
       members.push(readMember(guest, guest.order.indexOf(0), required(free[i]), i + 1));
     return {
       members,
+      // Opening Items reads active equipment records in the overlay's menu order.
+      itemOrder: range(8).map((i) => coups.readUInt8(0x2183380 - combat.base + i)),
       wallets: heroes.map((h) => h.gold),
       quests: Array.from(host.questState),
       monsters: Array.from(host.monsters),

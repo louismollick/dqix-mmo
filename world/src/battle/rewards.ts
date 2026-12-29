@@ -5,6 +5,7 @@ import { allocate, gainExperience } from "../progression.ts";
 import { next } from "../random.ts";
 import * as vm from "../script.ts";
 import { selectAccolades } from "../selection.ts";
+import { refreshStats } from "../stats.ts";
 import { type Battle, increment, partySurvived, recordEscape, unwinnable, wait } from "./battle.ts";
 import { fieldRoll } from "./encounter.ts";
 import { credit, type QuestScript } from "./quests.ts";
@@ -268,6 +269,10 @@ export function settle(
       // skills back even if this member did not use a command.
       const learned = new Set(m.learned);
       for (let skill = 0; skill < 287; skill++) member.skills.set(skill, learned.has(skill));
+      if (member.equipment.some((id, j) => id !== required(m.equipment[j]).item)) {
+        member.equipment.set(m.equipment.slice(0, member.equipment.length).map((row) => row.item));
+        refreshStats(member, rules.hero);
+      }
       member.setStat("hp", a.hp);
       member.setStat("mp", a.mp);
       member.status.bytes[0] = (m.status & ~7) | (a.status & 7);

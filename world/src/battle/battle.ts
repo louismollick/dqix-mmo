@@ -106,7 +106,8 @@ export function choose(b: Battle, owner: number, c: Choice): Battle {
         if (!enemy) throw Error("Invalid attack");
         break;
       case "item":
-        if (!Number.isInteger(c.slot) || (panelItems(m)[c.slot] ?? -1) <= 0) throw Error("Missing item");
+        if (!Number.isInteger(c.slot) || (panelItems(m, b.party.itemOrder)[c.slot] ?? -1) <= 0)
+          throw Error("Missing item");
         break;
       case "coup": {
         const actor = required(b.round.actors[b.party.members.indexOf(m)]);
@@ -214,6 +215,10 @@ function run(b: Battle, z: ReturnType<typeof arena>, flee: boolean): Battle {
     return {
       ...m,
       held: required(round.actors[i]).held,
+      equipment: m.equipment.map((_, j) => ({
+        item: z.mem.readInt16LE(member(i) + 0x488 + 2 * j),
+        active: z.mem.readInt16LE(member(i) + 0x1ac + 32 * j),
+      })),
       remainingSkillPoints: z.mem.readUInt16LE(member(i) + 0x564),
       seed: m.job ? Array.from(z.mem.subarray(at, at + 12)) : m.seed,
     };
