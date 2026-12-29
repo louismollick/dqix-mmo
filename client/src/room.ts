@@ -1,5 +1,6 @@
 import type { RoomMessage, RoomRequest, RoomSocial, RoomView } from "@dqix/wire/room";
 
+type Direction = Extract<RoomRequest, { type: "walk" }>["direction"];
 type Transport = { send: (text: string) => void; close: () => void };
 
 // A snapshot already includes all effects through its cursor. Keep one unconfirmed
@@ -8,17 +9,19 @@ export class RoomClient {
   view: RoomView | undefined;
   pending: RoomRequest | undefined;
   #socket: Transport | undefined;
+  #pressed = new Set<Direction>();
+  #held: Direction | undefined;
+  #step: string | undefined;
   constructor(
     readonly hero: string,
     private notify: (message: RoomMessage) => void,
   ) {}
 
   attach(socket: Transport) {
+    this.drop();
     this.#socket = socket;
-    this.view = undefined;
     const reset = () => {
-      this.#socket = undefined;
-      this.view = undefined;
+      this.drop();
       socket.close();
     };
     return (text: string) => {
@@ -28,6 +31,7 @@ export class RoomClient {
       if (message.type === "snapshot") {
         if (message.you !== this.hero) return reset();
         if (view?.revision === message.revision && message.cursor <= view.cursor) return;
+        if (view?.revision !== message.revision) this.changePage();
         this.view = message;
         this.retry();
       } else if (message.type === "event") {
@@ -40,13 +44,16 @@ export class RoomClient {
           const seat = view.seats.find((s) => s.hero === message.hero);
           if (!seat) return reset();
           seat.x = message.x;
+          if (message.hero === this.hero) this.#step = undefined;
         }
       } else if (message.type === "receipt") {
         if (!view || this.pending?.id !== message.id) return;
         if (message.revision === view.revision && message.cursor > view.cursor) return reset();
+        if (message.reason && message.id === this.#step) this.#step = undefined;
         this.pending = undefined;
       }
       this.notify(message);
+      this.#repeat();
     };
   }
 
@@ -55,9 +62,43 @@ export class RoomClient {
     socket.onmessage = (event) => receive(event.data);
     socket.addEventListener("close", () => {
       if (this.#socket !== socket) return;
-      this.#socket = undefined;
-      this.view = undefined;
+      this.drop();
     });
+  }
+
+  // Auto-repeat follows committed movement, never the keyboard repeat rate.
+  // Leave held keys latched across a page change until the physical key-up.
+  hold(direction: Direction) {
+    if (this.#pressed.has(direction)) return;
+    this.#pressed.add(direction);
+    if (!this.view) return;
+    this.#held = direction;
+    this.#repeat();
+  }
+
+  release(direction: Direction) {
+    this.#pressed.delete(direction);
+    if (this.#held === direction) this.#held = undefined;
+  }
+
+  changePage() {
+    this.#held = undefined;
+    // A held direction expires with its page. Only deliberate choices
+    // survive a reconnect and retry against the old revision.
+    if (this.pending?.id === this.#step) this.pending = undefined;
+    this.#step = undefined;
+  }
+
+  drop() {
+    this.changePage();
+    this.#socket = undefined;
+    this.view = undefined;
+  }
+
+  #repeat() {
+    if (!this.view || this.pending || this.#step || !this.#held) return;
+    this.#step = crypto.randomUUID();
+    this.act({ type: "walk", revision: this.view.revision, id: this.#step, direction: this.#held, steps: 1 });
   }
 
   social(action: RoomSocial) {
