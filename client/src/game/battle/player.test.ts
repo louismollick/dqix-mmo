@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
 import type { BattleEvent, BattleHit, Combatant } from "@dqix/wire/battle-events";
 import { actorShot, instructions, partyCast, shotDelay, timeline } from "./bact.ts";
-import { enemyIdle, partyEntrance } from "./opening.ts";
+import { enemyIdle, partyEntrance, partyIdle } from "./opening.ts";
 import { animationTime, BattlePlayer, brightness, openingFade } from "./player.ts";
+import { missedBlow } from "./spell.ts";
 import { battleViewport, pick } from "./targets.ts";
 
 function actor(id: number): Combatant {
@@ -228,6 +229,56 @@ test("the opening shuffles the party into cumulative delays once, then blends ba
   expect(pose(9)).toEqual({ animation: "start", time: 8192, standWeight: 348 });
   expect(pose(33)).toEqual({ animation: "stand", time: 0 });
   expect(pose(35)).toEqual({ animation: "stand", time: 1024 });
+});
+
+test("without an entrance the weapon stance keeps its phase through tempo changes", () => {
+  const player = new BattlePlayer();
+  player.accept({ ...start, spawnMs: 17, tick: 0, seq: 0 });
+  player.accept({ kind: "tempo", tick: 2, milliseconds: 17, seq: 1 });
+  player.accept({ kind: "lineup", turn: 0, enemies: [192], tick: 4, seq: 2 });
+  player.accept({ kind: "tempo", tick: 6, milliseconds: 34, seq: 3 });
+  const idle = player.state?.idle;
+  if (!idle?.uninterrupted) throw Error("Unexpected entrance");
+  const clips = new Map([["stand", { bytes: Uint8Array.of(0, 0, 0, 0, 3, 0), speed: 0.25 }]]);
+  expect([6, 7, 8, 9, 11].map((t) => partyIdle(idle, t, clips)?.time)).toEqual([
+    3072, 5120, 5120, 7168, 1024,
+  ]);
+});
+
+test("a missed follow-up blends out the previous hit on the same party member", () => {
+  const player = new BattlePlayer();
+  player.accept({ ...start, tick: 0, seq: 0 });
+  player.accept({ ...action, actors: [192], targets: [1, 1], tick: 4, seq: 1 });
+  const blow = { ...hit, source: 192, intended: 1, target: 1 };
+  player.accept({ ...blow, flags: 2, tick: 8, seq: 2 });
+  const resumed = new BattlePlayer(structuredClone(player.state));
+  resumed.accept({ ...blow, flags: 16, amount: 0, tick: 18, seq: 3 });
+  expect(resumed.state?.actors[1]?.stance).toEqual({ tick: 18, interrupted: 8 });
+  expect(resumed.state?.heldHit?.impact.tick).toBe(8);
+  expect([0, 1, 2, 10, 20].map((t) => missedBlow(t, 33))).toEqual([0, -204, -22, -112, -112]);
+  const next = new BattlePlayer(structuredClone(player.state));
+  next.accept({ ...action, actors: [192], targets: [1], tick: 14, seq: 3 });
+  next.accept({ ...blow, flags: 16, amount: 0, tick: 18, seq: 4 });
+  expect(next.state?.actors[1]?.stance).toEqual({ tick: 8, damage: true });
+});
+
+test("only a single-target projectile tracks a monster's shot at the party", () => {
+  for (const targets of [[0], [0, 1]]) {
+    const player = new BattlePlayer();
+    player.accept({ ...start, tick: 0, seq: 0 });
+    player.accept({ ...action, actors: [192], targets, tick: 2, seq: 1 });
+    player.accept({
+      kind: "motion",
+      entry: 11,
+      cells: [
+        { id: 192, cell: 22 },
+        { id: 0, cell: 56 },
+      ],
+      tick: 4,
+      seq: 2,
+    });
+    expect(!!player.state?.motion?.shot).toBe(targets.length === 1);
+  }
 });
 
 test("returning to commands staggers the idle cycle before the next visible update", () => {

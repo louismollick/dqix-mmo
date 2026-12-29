@@ -14,6 +14,7 @@ export type Fighter = Combatant & {
   stance?: {
     tick: number;
     damage?: boolean;
+    interrupted?: number;
     guard?: boolean;
     strike?: { origin: BattleCell; cell: number; monster: number; entry: number };
   };
@@ -33,6 +34,7 @@ export type BattlePlayback = {
   rows?: Fact<"rows"> & { previous: number };
   idle?: {
     initial: boolean;
+    uninterrupted?: true;
     formation?: Fact<"lineup">;
     firstMs: number;
     order: number[];
@@ -247,7 +249,10 @@ export class BattlePlayer {
         delete s.staging;
         const enemies = fact.enemies.map(find);
         if (fact.turn && s.clock) this.stagger(s, enemies, s.clock.step, tick);
-        if (s.idle) s.idle.formation = fact;
+        if (s.idle) {
+          if (s.idle.initial && !s.orbit) s.idle.uninterrupted = true;
+          s.idle.formation = fact;
+        }
         delete s.poison;
         if (s.actors.some((a) => a.slot < 4 && (a.last?.status ?? a.status ?? 0) & 2)) {
           s.poison = { tick: tick + 8, seed: s.seed, ...(s.orbit && { opening: s.orbit }) };
@@ -318,8 +323,10 @@ export class BattlePlayer {
           actor !== undefined &&
           target !== undefined &&
           s.action?.targets.length === 1 &&
-          find(actor).slot < 4 &&
-          find(target).slot >= 192;
+          ((find(actor).slot < 4 && find(target).slot >= 192) ||
+            // The three ranks of the single-target projectile use the
+            // tracking shot in both directions.
+            (fact.entry >= 9 && fact.entry <= 11 && find(actor).slot >= 192 && find(target).slot < 4));
         if ((fact.entry === 1 || aimed) && fact.cells?.length) {
           const choice = this.choose(s.seed, 100, "view");
           s.seed = advance(s.seed);
@@ -351,6 +358,14 @@ export class BattlePlayer {
         else delete actor.confusedSince;
         Object.assign(actor, { hp, mp, maxHp, maxMp, last: fact });
         if (actor.slot < 4 && fact.flags & 2 && !actor.stance?.guard) actor.stance = { tick, damage: true };
+        // A miss against the same target interrupts its damage clip.
+        else if (
+          actor.stance?.damage &&
+          fact.flags & 16 &&
+          s.impact?.target === actor.id &&
+          s.impact.tick === actor.stance.tick
+        )
+          actor.stance = { tick, interrupted: actor.stance.tick };
         s.impact = fact;
         break;
       }

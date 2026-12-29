@@ -125,11 +125,11 @@ export function effectTime(kit: Kit, updates: number, step: number, range?: stri
   if (time < (clip.end === undefined ? end(clip) : clip.end * 4096)) return time;
 }
 
-export function clipDuration(kit: Kit, animation: string, step: number) {
+export function clipDuration(kit: Kit, animation: string, step: number, progress = 1) {
   const clip = kit.clips.get(animation);
   if (!clip) return;
   const rate = advance(clip, step);
-  if (rate > 0) return Math.ceil(end(clip) / rate);
+  if (rate > 0) return Math.ceil((end(clip) * progress) / rate);
 }
 
 export function strikePose(
@@ -308,7 +308,7 @@ export function strike(
       (path?.length || fighter.heading !== undefined) && fighter === target
         ? Math.max(0, updates - (path?.length ?? 5) + 1) * 0x324
         : fighter === source
-          ? (updates + 1) * 0x324
+          ? (updates + 1) * (projectile && source.slot >= 192 ? 0x192 : 0x324)
           : Math.max(0, updates - 4) * 0x648;
     const heading =
       state.staging && fighter.heading === undefined ? yaw : start + Math.max(-limit, Math.min(limit, delta));
