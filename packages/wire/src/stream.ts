@@ -673,13 +673,14 @@ export class Decoder {
     }
     if (
       this.#fieldWindow &&
-      (("maps" in this.#fieldWindow
-        ? this.#scene.screen !== "pages" && this.#scene.screen !== "field"
-        : !this.#scene.fieldMenu) ||
+      (("records" in this.#fieldWindow
+        ? this.#scene.screen !== "pages"
+        : "maps" in this.#fieldWindow
+          ? this.#scene.screen !== "pages" && this.#scene.screen !== "field"
+          : !this.#scene.fieldMenu) ||
         (this.#scene.list && this.#fieldWindow.input) ||
         this.#scene.story ||
-        this.#scene.dialogue ||
-        this.#scene.caption)
+        (!("records" in this.#fieldWindow) && (this.#scene.dialogue || this.#scene.caption)))
     )
       throw Error("Unexpected field window");
     if (extras.movie !== undefined) this.#movie = extras.movie;

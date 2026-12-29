@@ -140,9 +140,11 @@ export class Renderer {
     return fieldWindow?.input ? this.windowArt()?.list(fieldWindow) : scene.list;
   }
   private canvasFor(turning: boolean) {
-    return this.settings
-      ? this.windowArt()?.show(this.settings, this.listCursor?.to)
-      : this.art?.flat(this.dialogue, turning, this.story);
+    const menu = this.settings && this.windowArt()?.show(this.settings, this.listCursor?.to);
+    if (menu && this.settings && !("records" in this.settings)) return menu;
+    const speech = this.art?.flat(this.dialogue, turning, this.story);
+    if (menu && speech) return { ...speech, sprites: [...speech.sprites, ...menu.sprites] };
+    return menu ?? speech;
   }
   private commands: Uint32Array | undefined;
   private waiting: string | undefined;

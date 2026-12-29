@@ -14,7 +14,9 @@ import { shownBy } from "../src/picture.ts";
 import { field, hold } from "./encounter.ts";
 
 const { DQIX_ROM = "", DQIX_BASE_SAVE = "" } = process.env;
-test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE).each(["volume", "skills", "allocation", "maps"] as const)(
+test
+  .skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)
+  .each(["volume", "skills", "allocation", "maps", "records"] as const)(
   "%s redraws locally through cursor movement, changes and Back",
   (page) => {
     const program = loadProgram(DQIX_ROM);
@@ -33,7 +35,7 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE).each(["volume", "skills", "allocation"
       c.frame(openMenu);
       for (let i = 0; i < 60 && !c.fieldMenu?.ready; i++) hold(c, 1);
       c.frame(submitMenu({ kind: "nativePage", page: page === "allocation" ? "skills" : page }));
-      hold(c, page === "allocation" ? 45 : page === "maps" ? 114 : 36);
+      hold(c, page === "allocation" ? 45 : page === "maps" || page === "records" ? 114 : 36);
       if (page === "allocation") {
         hold(c, 1, BUTTONS.a);
         hold(c, 92);
@@ -54,7 +56,11 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE).each(["volume", "skills", "allocation"
           delete shown.hold;
           const update = decoder.decode(encoder.encode(shown, [], 0));
           for (const m of update.memory) memory.write(m.address, m.data, m.paint);
-          if (update.fieldWindow) {
+          if (update.fieldWindow && "records" in update.fieldWindow) {
+            expect(
+              shown.covers?.some((s) => s.objects && s.at === 0x07000000 && s.size === 40 * 8),
+            ).toBeTrue();
+          } else if (update.fieldWindow) {
             expect(Bun.deepEquals(art.list(update.fieldWindow), list)).toBeTrue();
             const windows =
               shown.covers?.filter((s) => s.at >= 0x6000000 && s.at < 0x600f000 && s.size >= 32 * 32) ?? [];
@@ -87,6 +93,19 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE).each(["volume", "skills", "allocation"
       check();
       hold(c, 8);
       expect(check()?.arrow?.row).toBe(1);
+      if (before && "records" in before) {
+        for (let i = 0; i < 5; i++) {
+          hold(c, 3, BUTTONS.down);
+          hold(c, 9);
+          check();
+        }
+        const scrolled = check();
+        expect(scrolled && "records" in scrolled && scrolled.above).toBeTrue();
+        hold(c, 3, BUTTONS.b);
+        hold(c, 32);
+        expect(check()).toBeUndefined();
+        continue;
+      }
       if (before && "maps" in before) {
         hold(c, 3, BUTTONS.left);
         hold(c, 7);

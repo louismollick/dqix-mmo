@@ -1,12 +1,46 @@
 import type { Rom } from "@dqix/rom/rom";
 import { member, strings } from "@dqix/rom/strings";
-import type { FieldWindow } from "@dqix/wire/facts";
+import type { FieldWindow, RecordsMenu } from "@dqix/wire/facts";
 import type { NativeList } from "@dqix/wire/picture";
 import { border, letter, smallLetter, Tiles } from "@dqix/wire/tiles";
 import { type GameFont, ROWS } from "./fonts.ts";
 import { Region } from "./memory.ts";
 import { Panel } from "./panel.ts";
 import { Canvas, type LocalCanvas } from "./speech-flat.ts";
+
+// Button strips and cursor frames share the original localized sprite sheet.
+function recordsMenu(v: RecordsMenu): LocalCanvas {
+  const sprites: LocalCanvas["sprites"] = [];
+  function add(y: number, x: number, tile: number) {
+    sprites.push({ list: Uint16Array.of(y, x, tile) });
+  }
+  v.records.forEach((id, row) => {
+    const y = 8 + 16 * row;
+    const colour = row === v.highlight ? 2 : v.inactive ? 3 : 1;
+    const first = (colour << 12) + 0x400 + (id ? 36 + (id - 1) * 34 : 0);
+    if (!id) {
+      add(y, 0x4000 + 136, first);
+      // The first button is packed from the right, with an overlapping end cap.
+      for (let i = 0; i < 4; i++) add(0x4000 + y, 0x8000 + Math.min(104, 112 - 32 * i), first + 4 + 8 * i);
+    } else {
+      for (let i = 0; i < 4; i++) add(0x4000 + y, 0x8000 + 16 + 32 * i, first + 8 * i);
+      add(0x8000 + y, 144, first + 32);
+    }
+  });
+  if (v.above) add(0x4001, 70, 0x554c);
+  if (v.below) add(0x4068, 70, 0x554e);
+  // The localized footer has a short second piece in three languages.
+  if (v.language === 3 || v.language === 4) {
+    const wide = v.language === 4;
+    add(98 + (wide ? 0 : 0x8000), 232 + (wide ? 0x4000 : 0), 0x6550);
+    add(0x4062, 0x8000 + 200, 0x6550 + (wide ? 4 : 2));
+  } else {
+    add(0x4062, 0x8000 + 200, 0x6550);
+    if (v.language === 2) add(0x8062, 232, 0x6558);
+  }
+  if (v.arrow) add(7 + 16 * v.arrow.row, 0x4004, 0x4134 + 4 * v.arrow.phase);
+  return { background: undefined, sprites };
+}
 
 const rows = [132, 145, 165] as const;
 // The party rows are centred below the heading in an integral number of tiles.
@@ -54,7 +88,7 @@ export class FieldWindowArt {
     this.allocation ??= strings(member(this.rom, "data/bin/menu/str_su.gp2", [2, 1, 3, 0, 4], language));
     return this.allocation;
   }
-  private rows(v: FieldWindow) {
+  private rows(v: Exclude<FieldWindow, RecordsMenu>) {
     if ("maps" in v) return Array.from({ length: 8 }, (_, i) => ({ x: 6, y: 43 + i * 13, text: "" }));
     if ("skills" in v) {
       const read = this.skillMessages(v.language);
@@ -75,7 +109,7 @@ export class FieldWindowArt {
     return rows.map((y, i) => ({ x: 4, y, text: message(4600 + i) }));
   }
   list(v: FieldWindow): NativeList | undefined {
-    if (!v.input || !v.arrow) return;
+    if ("records" in v || !v.input || !v.arrow) return;
     const entries = this.rows(v);
     const n = "maps" in v ? v.maps.length : entries.length;
     return {
@@ -99,6 +133,7 @@ export class FieldWindowArt {
     };
   }
   show(v: FieldWindow, movingTo?: number) {
+    if ("records" in v) return recordsMenu(v);
     // All balances are known. Follow the locally moving cursor immediately.
     if ("selected" in v && movingTo !== undefined && v.input) {
       const selected = this.rows(v).findIndex((row) => row.y === movingTo);
@@ -124,7 +159,7 @@ export class FieldWindowArt {
     }
     return this.shown;
   }
-  private draw(v: FieldWindow) {
+  private draw(v: Exclude<FieldWindow, RecordsMenu>) {
     const sheet = new Region(0x10000);
     const canvas = new Canvas(this.tiles, sheet, (x, y) => y * 128 + x * 4);
     // BG2 is shared with the inactive menu. Only replace these windows.

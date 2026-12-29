@@ -7,7 +7,7 @@ import type { NativeList, Scene } from "@dqix/wire/picture";
 import type { Cover, Shown } from "@dqix/wire/stream";
 import type { PartyVitals } from "@dqix/wire/vitals";
 import type { Console } from "./console.ts";
-import { readFieldWindow, readMaps } from "./field-window.ts";
+import { readFieldWindow, readMaps, readRecords } from "./field-window.ts";
 import { FieldModels } from "./ghost.ts";
 import { fieldSpeech, flatSpeech } from "./speech-surface.ts";
 import { heroSlot, readVitals } from "./vitals.ts";
@@ -244,14 +244,15 @@ export function shownBy(
     view.getUint32(0x0400000c, true) === 0x1f091e00 &&
     !!((memory[subDisplay(view) + 0xa97] ?? 0) & 1);
   const windows: Cover[] = [];
-  const fieldWindow =
-    conversation && !display
-      ? memory[OVERLAYS] === 2
-        ? readFieldWindow(game, windows)
-        : memory[OVERLAYS] === 4 && memory[OVERLAYS + 1] === 11
-          ? readMaps(game, windows)
-          : undefined
-      : undefined;
+  function windowFacts() {
+    if (!conversation) return;
+    const overlay = memory[OVERLAYS];
+    if (overlay === 3 && memory[OVERLAYS + 1] === 8) return readRecords(game, windows);
+    if (display) return;
+    if (overlay === 2) return readFieldWindow(game, windows);
+    if (overlay === 4 && memory[OVERLAYS + 1] === 11) return readMaps(game, windows);
+  }
+  const fieldWindow = windowFacts();
   const flat = conversation
     ? flatSpeech(
         game,
@@ -273,7 +274,8 @@ export function shownBy(
   );
   const list = conversation?.list;
   if (list) {
-    if (fieldWindow?.arrow) fieldWindow.input = { revision: list.revision, cursor: list.cursor };
+    if (fieldWindow?.arrow && !("records" in fieldWindow))
+      fieldWindow.input = { revision: list.revision, cursor: list.cursor };
     else scene.list = list;
   }
   if (story && scene.screen === "pages") scene.story = storySummary(game);

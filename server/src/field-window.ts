@@ -1,5 +1,5 @@
 import { string } from "@dqix/rom/strings";
-import type { FieldWindow, MapList, SkillPoints } from "@dqix/wire/facts";
+import type { FieldWindow, MapList, RecordsMenu, SkillPoints } from "@dqix/wire/facts";
 import type { Cover } from "@dqix/wire/stream";
 import type { Console } from "./console.ts";
 import { readVitals } from "./vitals.ts";
@@ -193,5 +193,45 @@ export function readMaps(c: Console, covers: Cover[]): MapList | undefined {
     covers.push({ at: 0x07000000, size: 8, objects: true });
     result.arrow = { row, phase: half(0x07000004) / 4 };
   }
+  return result;
+}
+
+// The records buttons are localized rows in a single ROM sheet. Read which
+// entries the original chose and whether the submenu has focus.
+export function readRecords(c: Console, covers: Cover[]): RecordsMenu | undefined {
+  const { view, game } = c;
+  if (view.getUint32(0x0400000c, true) !== 3) return;
+  const half = (slot: number, offset = 0) => view.getUint16(0x07000000 + 8 * slot + offset, true);
+  if (half(53, 4) !== 0x6550 || (half(53) & 255) !== 98) return;
+  const records: number[] = [];
+  let highlight = -1,
+    inactive = false;
+  for (let id = 0; id < 8; id++) {
+    const slot = id * 5;
+    if (half(slot) & 0x200) continue;
+    const state = half(slot, 4) >> 12;
+    if (!state) continue;
+    if (state === 2) highlight = records.length;
+    if (state === 3) inactive = true;
+    records.push(id);
+  }
+  if (highlight < 0 || records.length > 6) return;
+  const result: RecordsMenu = {
+    language: view.getUint32(game.gInput.value + 28, true),
+    records,
+    highlight,
+    above: half(51) === 0x4001,
+    below: half(52) === 0x4068,
+    ...(inactive && { inactive: true as const }),
+  };
+  if (half(63, 2) === 0x4004 && !(half(63) & 0x200)) {
+    result.arrow = { row: highlight, phase: (half(63, 4) - 0x4134) / 4 };
+  }
+  for (const [slot, count] of [
+    [0, 40],
+    [51, 4],
+    [63, 1],
+  ] as const)
+    covers.push({ at: 0x07000000 + slot * 8, size: count * 8, objects: true });
   return result;
 }
