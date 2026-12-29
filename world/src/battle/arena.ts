@@ -246,7 +246,8 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     setBit(S + 0x34, m.id);
     w(G + 8 + m.id * 4, obj);
     // Leader groups use the party bit (0x800) as well as the combatant bit.
-    h(obj, p.wallets.length === 1 && m.id !== 0 ? 0x1980 : 0x980);
+    h(obj, !m.seat && m.id !== 0 ? 0x1980 : 0x980);
+    if (m.seat) w(B + 0x8e84 + m.id * 4, required(p.wallets[m.seat]));
     bytes(obj + 0x2d0, [0]);
     h(obj + 4, m.id);
     w(obj + 0x134, t + 0x3c);
@@ -347,9 +348,6 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
         w(q + 0x3f0 + 4 * j, ptr);
       }
     });
-  });
-  p.wallets.slice(1).forEach((v, i) => {
-    w(B + 0x8e88 + i * 4, v);
   });
   const pub = g._Z11GetBTRandomv();
   const setSeed = (ptr: number, n: string) => {
