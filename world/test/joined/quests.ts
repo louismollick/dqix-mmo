@@ -365,8 +365,21 @@ export function questPlayer(
               hero.setPosition({ ...action.point, facing: action.yaw });
               room = area(places, hero.map);
               story = fieldStory(places, room, base);
-            } else expect(hero.questStage(quest)).toBe(3);
-            trip = resumeField(hero, places, room, initial());
+              // The arrival script can open doors before the field is saved.
+              trip = enterScene(
+                hero,
+                places,
+                room,
+                initial(),
+                story,
+                { type: "travel", map: hero.map, entry: 0, mode: 121 },
+                now,
+                { point: action.point, yaw: action.yaw, entry: 0 },
+              ).trip;
+            } else {
+              expect(hero.questStage(quest)).toBe(3);
+              trip = resumeField(hero, places, room, initial());
+            }
             apply({ type: "reload" });
             geom = ground(hero, places, room, trip);
             fieldStep(

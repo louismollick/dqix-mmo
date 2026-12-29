@@ -42,6 +42,7 @@ else {
     "quest-hunt-3": 3,
     "quest-hunt-4": 1,
     "quest-hunt-5": 6,
+    "quest-hunt-6": 1,
     "quest-hunt-walk-2": 1,
   })) {
     const runs = join(staged, "..", name);
@@ -111,8 +112,8 @@ else {
     for (const quest of [...whole, ...seeded]) supplied.delete(quest);
     expect({ whole: whole.size, seeded: seeded.size, supplied: supplied.size }).toEqual({
       whole: 9,
-      seeded: 9,
-      supplied: 45,
+      seeded: 10,
+      supplied: 44,
     });
   });
   for (const [i, route] of routes.entries())
