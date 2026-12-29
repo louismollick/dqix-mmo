@@ -69,9 +69,12 @@ const distance = ({ x, z }: Point) => mul(x, x) + mul(z, z);
 function bounds(row: Command, i: number) {
   const center = row.point(i),
     size = row.point(i + 3);
-  const half = { x: Math.trunc(size.x / 2), y: Math.trunc(size.y / 2), z: Math.trunc(size.z / 2) };
   const angle = row.fixed(i + 6);
-  return { center, size, half, angle: i ? reduce(angle) : angle, maxDistanceSq: distance(half) };
+  return zoneBox(center, size, i ? reduce(angle) : angle);
+}
+export function zoneBox(center: Point, size: Point, angle: number) {
+  const half = { x: Math.trunc(size.x / 2), y: Math.trunc(size.y / 2), z: Math.trunc(size.z / 2) };
+  return { center, size, half, angle, maxDistanceSq: distance(half) };
 }
 type Bounds = ReturnType<typeof bounds>;
 export function contains(box: Feature | Exit, point: Point) {

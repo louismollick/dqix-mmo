@@ -509,7 +509,7 @@ export function step(
   actors: Blocker[],
   camera = 0,
   stick?: number,
-  onStride?: (point: Point) => void,
+  onStride?: (point: Pose) => void,
 ): Pose {
   if (s.stopped) return s;
   // B lets the current stride land, holds the Hero still while down,

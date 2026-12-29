@@ -1,6 +1,6 @@
 import { view } from "@dqix/rom/rom";
 import { namedArchive, unfold } from "@dqix/rom/unfold";
-import { step } from "@dqix/rom/walk";
+import { land, step } from "@dqix/rom/walk";
 import { period } from "../clock.ts";
 import type { Hero } from "../hero.ts";
 import { required, triggers } from "../records.ts";
@@ -107,6 +107,7 @@ function applyScene(
   trip.place.time = hero.dayTimer;
   if (result.scene.type === "battle") trip.steps.protectedMap = null;
   for (const e of result.effects) {
+    if (e.type === "wings") trip.wings = e.mode;
     if (e.type === "stop") hero.setTrainStop(e.destination, hero.flying);
     if (e.type === "destinations" && trip.scene.type === "field") {
       trip.scene = result.scene = { type: "service", name: "starflight", args: [e.mode, ...e.stops] };
@@ -343,6 +344,16 @@ export function sceneStep(
         events.push(e);
       }
     }
+    // A fourth push opens the hinge before collision. A transfer
+    // consumes the stride, while a local door lets it through.
+    if (pending.push && events.some((e) => e.kind === "openDoor")) {
+      const { from, stride } = pending.push;
+      trip.leader =
+        trip.pending?.kind === "travel"
+          ? { ...from, yaw: stride.yaw, speed: 0, moving: false }
+          : land(from, stride, ground(hero, data, room, trip), blockers(hero, trip), true);
+      if (hero.quick) hero.setPosition({ ...trip.leader, facing: trip.leader.yaw });
+    }
     return { scene: trip.scene, effects, trace, events };
   }
   if (
@@ -353,13 +364,17 @@ export function sceneStep(
     const c = pending.kind === "container" ? trip.loot[pending.index] : undefined;
     if (c?.kind === "chest" || c?.kind === "blue") {
       if (pending.kind !== "container") throw Error("Missing chest index");
+      // Interrupting an active animation blend skips the new one.
+      // Otherwise the lid waits another seven updates for the turn.
+      const blend = leader.moving ? !trip.blend : !!trip.blend;
       leader.speed = 0;
       leader.moving = false;
+      if (pending.facing !== undefined) leader.target = pending.facing;
       trip.pending = {
         kind: "opening",
         index: pending.index,
         ticks: 0,
-        delay: 1 + (c.lock && c.lock <= keyLevel(hero) ? 15 : 0),
+        delay: 1 + (blend ? 7 : 0) + (c.lock && c.lock <= keyLevel(hero) ? 15 : 0),
         lockedMs: 0,
       };
       return { scene, effects: [], trace: [], events: [trip.pending] };
