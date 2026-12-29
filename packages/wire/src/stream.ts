@@ -627,6 +627,12 @@ export class Decoder {
         (!validDialogue(caption) || caption.prompt || caption.ahead.length || extras.scene.dialogue)
       )
         throw Error("Invalid caption");
+      const ready = extras.scene.readyStory;
+      if (
+        ready !== undefined &&
+        (!validStory(ready) || extras.scene.screen !== "field" || caption || extras.scene.dialogue)
+      )
+        throw Error("Invalid field summary");
       const story = extras.scene.story;
       if (
         story !== undefined &&

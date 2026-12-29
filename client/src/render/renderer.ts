@@ -37,6 +37,7 @@ import { nameplate } from "./portrait.ts";
 import { type Cut, fit, Presenter } from "./present.ts";
 import { backgroundCrop, extraWidth, stylus } from "./screens.ts";
 import { SpeechArt } from "./speech.ts";
+import { previewStory } from "./story.ts";
 import { VolumeSelection, VolumeWindow } from "./volume.ts";
 import { findFlatParts, findWorldParts } from "./windows.ts";
 import { World } from "./world.ts";
@@ -103,6 +104,20 @@ export class Renderer {
 
   private readonly art: SpeechArt | undefined;
   private story: Scene["story"];
+  private readyStory: Scene["readyStory"];
+  private opening: { page: FlatPicture; number: number; since?: number } | undefined;
+  get openingStory() {
+    return !!this.opening;
+  }
+  openStory(number: number) {
+    if (!this.readyStory || this.opening || !this.options.fonts || !this.shown.second.isMap) return;
+    const canvas = this.art?.flat(undefined, false, this.readyStory);
+    if (!canvas) return;
+    this.opening = { page: previewStory(canvas, this.options.fonts, !!this.ink?.book), number };
+    this.screen = "pages";
+    this.showHud = false;
+    this.draw();
+  }
   private volume?: VolumeWindow;
   private settings: Update["volume"];
   private readonly levels = new VolumeSelection();
@@ -292,6 +307,7 @@ export class Renderer {
     });
     this.turning = !!this.speech?.turning;
     this.story = scene.story;
+    this.readyStory = scene.readyStory;
     this.settings = this.levels.show(volume, input, frame);
     this.main.speech = this.canvasFor(this.turning);
     const commands = this.art?.commands(this.turning);
@@ -305,10 +321,21 @@ export class Renderer {
     const [main, second] = isMainOnTop ? [upper, lower] : [lower, upper];
     this.shown = { main: main ?? this.main.draw(), second: second ?? this.second.draw() };
     this.fieldMenu = !!scene.fieldMenu;
-    this.screen = scene.screen;
+    // Acknowledge the original transition without flashing its black frames.
+    // If the game took a different action, drop the preview on the next poll.
+    if (this.opening && input >= this.opening.number) {
+      this.opening.since ??= frame;
+      if (
+        scene.story
+          ? !this.shown.main.fade
+          : scene.screen !== "field" || (!this.shown.main.fade && frame - this.opening.since >= 8)
+      )
+        this.opening = undefined;
+    }
+    this.screen = this.opening ? "pages" : scene.screen;
     this.showHud =
       scene.screen === "battle" ||
-      (!movie && scene.screen !== "pages" && scene.screen !== "cutscene" && this.shown.second.isMap);
+      (!movie && this.screen !== "pages" && scene.screen !== "cutscene" && this.shown.second.isMap);
     this.plan = fieldPlan(
       this.layout,
       {
@@ -378,6 +405,10 @@ export class Renderer {
       stats.fence = null;
     }
     let plan = this.plan;
+    if (this.opening && !preview) {
+      preview = this.opening.page;
+      info = { ...this.shown.second, fade: 0 };
+    }
     if (preview) {
       plan = menuPlan(plan, preview, this.showing === this.geometry ? undefined : this.showing.polygons);
       if (info) {

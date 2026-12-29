@@ -3,8 +3,10 @@ import { member } from "@dqix/rom/strings";
 import type { StorySummary } from "@dqix/wire/facts";
 import { letter, Tiles } from "@dqix/wire/tiles";
 import type { SpeechFont } from "../game/dialogue.ts";
+import { FlatChip } from "./flat.ts";
 import { type GameFont, ROWS } from "./fonts.ts";
-import { Region } from "./memory.ts";
+import { Fonts } from "./letters.ts";
+import { Memory, Region } from "./memory.ts";
 import { pac } from "./panel.ts";
 import { Canvas, type LocalCanvas } from "./speech-flat.ts";
 
@@ -94,4 +96,17 @@ export function storyCanvas(rom: Rom, face: SpeechFont, font: GameFont, story: S
     palette: new Uint16Array(palette.buffer, palette.byteOffset + 12, 256),
     sprites: [],
   };
+}
+
+// Use the story screen's two text planes without changing the live field chip.
+export function previewStory(canvas: LocalCanvas, fonts: readonly GameFont[], translating: boolean) {
+  const memory = new Memory();
+  const chip = new FlatChip(memory, memory.main, new Fonts(fonts));
+  memory.write(0x04000304, Uint8Array.of(2, 0, 0, 0));
+  memory.main.registers.words.set([0x10c18, 0, 0x70002, 0x1f091e00]);
+  memory.main.registers.words[20] = 0x1f0040;
+  chip.speech = canvas;
+  const page = chip.draw();
+  chip.prepareLetters(translating);
+  return page;
 }

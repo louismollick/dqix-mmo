@@ -100,7 +100,7 @@ function screen(
 // ShowStorySoFar chooses the guest entry and writes the count to message
 // parameter zero before it makes the page visible. Leave Y and dismissal to
 // the game, including the case where Y puts away a treasure map instead.
-function storySummary({ view, game, memory }: Console): StorySummary {
+function storySummary({ view, game, memory }: Console, count?: number): StorySummary {
   const state = 0x020f33d8;
   const word = (at: number) => view.getUint32(at, true);
   const member = (slot: number) => word(word(state + 8 + slot * 4) + 0x150);
@@ -109,12 +109,41 @@ function storySummary({ view, game, memory }: Console): StorySummary {
   const guest = word(0x020fefec) && view.getUint16(0x021015a0, true);
   return {
     chapter: guest ? 1000 : view.getInt16(state + 0x5cbc, true),
-    count: word(word(0x0210781c) + 0x8b0),
+    count: count ?? word(word(0x0210781c) + 0x8b0),
     language: word(game.gInput.value + 28),
     hero: textAt(memory, hero + 0x3c, 12),
     leader: textAt(memory, leader + 0x3c, 12),
     female: !!(view.getUint8(hero + 0x49c) & 1),
   };
+}
+
+// UpdateFieldMenuButtons gives putting away a treasure map priority over Y.
+// Only offer the shortcut on a controllable field with no competing action.
+function readyStory(c: Console) {
+  const { view, memory } = c;
+  if (c.fieldMenu || !(c.game.field_menu() & 1)) return;
+  const state = 0x020f33d8;
+  const word = (p: number) => view.getUint32(p, true);
+  const resources = word(state);
+  const leader = word(state + 8 + 4 * view.getUint8(state + 0x397c));
+  if (
+    !leader ||
+    memory[leader + 0x26c] ||
+    word(resources + 0x41c0) ||
+    word(resources + 0x42e4) ||
+    (memory[state + 0x63e4] && !(view.getUint8(word(ZONE + 8) + 12) & 15))
+  )
+    return;
+  // ShowStorySoFar reads these seven flags before filling message parameter zero.
+  const module = c.models.program.modules.find((m) => m.name === "ov004");
+  if (!module) return;
+  const flags = new DataView(module.bytes.buffer, module.bytes.byteOffset, module.bytes.byteLength);
+  let count = 0;
+  for (let i = 0; i < 7; i++) {
+    const flag = flags.getInt32(0x02170138 - module.base + 4 * i, true);
+    if (flag >= 0 && view.getUint8(0x02108844 + 0x8c + (flag >> 3)) & (1 << (flag & 7))) count++;
+  }
+  return storySummary(c, count);
 }
 
 function sceneOf(
@@ -241,6 +270,10 @@ export function shownBy(
     else if (!volume) scene.list = list;
   }
   if (story && scene.screen === "pages") scene.story = storySummary(game);
+  if (conversation && scene.screen === "field" && !display && !list) {
+    const ready = readyStory(game);
+    if (ready) scene.readyStory = ready;
+  }
   const hero = field.hero;
   if (hero) scene.hero = [hero.begin, hero.end];
   return {

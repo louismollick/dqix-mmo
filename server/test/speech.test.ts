@@ -9,6 +9,7 @@ import { readGlyphs } from "../../client/src/render/fonts.ts";
 import { Fonts } from "../../client/src/render/letters.ts";
 import { Memory } from "../../client/src/render/memory.ts";
 import { SpeechArt } from "../../client/src/render/speech.ts";
+import { previewStory } from "../../client/src/render/story.ts";
 import { BUTTONS, loadProgram } from "../src/console.ts";
 import { Conversation } from "../src/dialogue.ts";
 import { shownBy } from "../src/picture.ts";
@@ -118,6 +119,11 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
         c.memory.set(Buffer.from("AveryJyn\0"), hero + 0x3c);
         c.view.setUint32(state + 0x5cbc, 1, true);
       }
+      const offer = shownBy(c, 1, undefined, { dialogue: undefined }).scene.readyStory;
+      if (!offer) throw Error("Missing field summary");
+      const canvas = art.flat(undefined, false, offer);
+      if (!canvas) throw Error("Missing summary art");
+      const preview = previewStory(canvas, fonts, false);
       hold(c, 4, BUTTONS.y);
       hold(c, 120);
       function display(local: boolean) {
@@ -144,6 +150,9 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
       expect(page.pixels === original.pixels).toBeTrue();
       expect(Bun.deepEquals(page.letters, original.letters)).toBeTrue();
       expect(page.story?.language).toBe(language);
+      expect(Bun.deepEquals(offer, page.story)).toBeTrue();
+      expect(Bun.hash(preview.front) === original.pixels).toBeTrue();
+      expect(Bun.deepEquals(preview.letters, original.letters)).toBeTrue();
       expect(page.letters.length).toBeGreaterThan(0);
       hold(c, 4, BUTTONS.b);
       hold(c, 120);
