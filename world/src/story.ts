@@ -22,7 +22,7 @@ export type StoryData = {
   rows: ReturnType<typeof triggers>;
   quests: DataView;
   events?: DataView;
-  talk: (npc: number) => DataView;
+  talk: (npc: number, chapter?: number) => DataView;
   controls: Controls;
   facilities: ReturnType<typeof readFacilities>;
 };
@@ -180,7 +180,14 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
     answer?: Choice,
   ) {
     const male = (index: number) => !(required(hero.party(index).appearance[20]) & 1);
-    const cursor = page(data.talk(npc), data.controls, at, male(0), male(hero.order.indexOf(0)), choice);
+    const cursor = page(
+      data.talk(npc, hero.story.chapter),
+      data.controls,
+      at,
+      male(0),
+      male(hero.order.indexOf(0)),
+      choice,
+    );
     quest = cursor.quest ?? quest;
     if (cursor.prompt === "accept") {
       if (quest === null) throw Error("Offer without quest");
@@ -198,7 +205,7 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
       effects.push(next);
       return;
     }
-    const file = data.talk(id);
+    const file = data.talk(id, hero.story.chapter);
     const { offset, quest } = line(hero, file, context, key);
     const tags = facilities(file, offset, data.facilities);
     const first = tags[0];
@@ -794,7 +801,7 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
       trigger(6);
       trigger(30);
       enterMap(hero, scene.map);
-      if (action.position) hero.setPosition(action.position);
+      if (action.position && hero.quick) hero.setPosition(action.position);
       context.map = scene.map;
       context.entrance = scene.entry;
       trigger(20);

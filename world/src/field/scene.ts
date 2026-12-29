@@ -1,12 +1,46 @@
+import { view } from "@dqix/rom/rom";
+import { namedArchive, unfold } from "@dqix/rom/unfold";
 import { step } from "@dqix/rom/walk";
 import { period } from "../clock.ts";
 import type { Hero } from "../hero.ts";
-import { required } from "../records.ts";
+import { required, triggers } from "../records.ts";
 import { type Action, act, type Calendar, type Scene, type StoryData } from "../story.ts";
 import { triggerArea } from "./areas.ts";
 import { isOpen, openDoor } from "./doors.ts";
 import { reduce } from "./map.ts";
 import { type Area, arrive, ground, type Places, phases, searchPlace, type Trip } from "./trip.ts";
+
+// Include the departing zone for leave triggers. A single script can describe
+// multiple rooms, so read each prefix at most once per transition.
+export function fieldStory(
+  data: Places,
+  room: Area,
+  base: Omit<StoryData, "rows" | "talk">,
+  from?: Trip,
+): StoryData {
+  const name = room.name.toUpperCase();
+  const prefixes = new Set(
+    [name, from?.place.map.toUpperCase() ?? name].map((n) => n.slice(0, n.startsWith("F") ? 1 : 3)),
+  );
+  const rows = Array.from(prefixes).flatMap((prefix) => {
+    const path = `data/scenario/trigger${prefix}.bin`;
+    if (!data.rom.paths.has(path)) return [];
+    return triggers(view(required(unfold(data.rom.file(path))[0]?.()[0])));
+  });
+  let chapter = -1,
+    file: ReturnType<typeof namedArchive> | undefined;
+  return {
+    ...base,
+    rows,
+    talk(id, current) {
+      if (!file || chapter !== current) {
+        chapter = required(current);
+        file = namedArchive(data.rom.file(data.dialogue(name, chapter)));
+      }
+      return view(required(file(`${String(id).padStart(3, "0")}_en.bin`)));
+    },
+  };
+}
 
 export type SceneAction =
   | Exclude<Action, { type: "talk" | "arrive" | "fieldTrigger" }>
@@ -95,6 +129,29 @@ export function enterScene(
   );
   const trip = arrive(hero, data, room, state, landing);
   applyScene(hero, room, trip, result);
+  return { ...result, trip };
+}
+
+// A door, exit, ladder, spell or item stores a concrete landing. Story travel
+// can instead name an arrival event. Neither accepts a second destination.
+export function changeArea(
+  hero: Hero,
+  data: Places,
+  room: Area,
+  trip: Trip,
+  story: StoryData,
+  now: Calendar,
+) {
+  const landing = trip.pending?.kind === "travel" ? trip.pending.arrival : undefined;
+  const travel =
+    trip.scene.type === "travel"
+      ? trip.scene
+      : trip.scene.type === "field" && landing
+        ? { type: "travel" as const, map: landing.map, entry: landing.entry, mode: landing.option }
+        : null;
+  if (!travel) throw Error("No travel requested");
+  const result = enterScene(hero, data, room, trip, story, travel, now, landing);
+  Object.assign(trip, result.trip);
   return { ...result, trip };
 }
 

@@ -9,7 +9,7 @@ import { eventBattle } from "../../src/field/encounters.ts";
 import { draw } from "../../src/field/loot.ts";
 import { reduce } from "../../src/field/map.ts";
 import { fieldStep } from "../../src/field/roam.ts";
-import { enterScene, landScene, sceneStep } from "../../src/field/scene.ts";
+import { changeArea, enterScene, landScene, sceneStep } from "../../src/field/scene.ts";
 import { area, ground, readPlaces } from "../../src/field/trip.ts";
 import { Hero, slotSize } from "../../src/hero.ts";
 import { required } from "../../src/records.ts";
@@ -313,7 +313,7 @@ export function playChapter(
       if (victory.scene.type !== "travel") throw Error("No map change");
       const map = victory.scene.map;
       room = area(places, map);
-      const arrival = enterScene(h, places, room, trip, story, victory.scene, now);
+      const arrival = changeArea(h, places, room, trip, story, now);
       trip = restore(arrival.trip);
       trace.push(...arrival.trace);
       effects.push(...arrival.effects);

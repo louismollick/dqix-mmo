@@ -1,12 +1,12 @@
 import { type Point, radius } from "@dqix/rom/contact";
 import { readProgram } from "@dqix/rom/program";
-import type { Rom } from "@dqix/rom/rom";
+import { latin1, type Rom } from "@dqix/rom/rom";
 import { type Blocker, type Pose, step, terrain } from "@dqix/rom/walk";
 import { day, period, readDay } from "../clock.ts";
 import type { Hero } from "../hero.ts";
 import { readItems } from "../items.ts";
 import type { FieldRandom } from "../random.ts";
-import type { SaveState } from "../save.ts";
+import { exportCard, type SaveState } from "../save.ts";
 import type { triggerArea } from "./areas.ts";
 import { readBooks } from "./books.ts";
 import { collision, ledges, pieces, snap } from "./collision.ts";
@@ -37,8 +37,18 @@ import { readTravel } from "./travel.ts";
 import type { PlaceChoice } from "./use.ts";
 
 export function readPlaces(rom: Rom, modules = readProgram(rom)) {
+  const overlay = modules.find((m) => m.name === "ov017");
+  if (!overlay) throw Error("Missing field overlay");
+  const at = 0x21d7c95 - overlay.base;
+  const format = latin1(overlay.bytes.subarray(at, overlay.bytes.indexOf(0, at)));
   const spots = new Map<number, ReturnType<typeof gathering>>();
   return {
+    dialogue(name: string, chapter: number) {
+      if (chapter < 1 || chapter > 19) throw Error("Invalid chapter");
+      const code = overlay.bytes[0x21d616c - overlay.base + chapter - 1];
+      if (!code) throw Error("Missing dialogue chapter");
+      return format.replace("%s", name.slice(0, 3)).replace("%c", String.fromCharCode(code));
+    },
     books: readBooks(rom, modules),
     items: readItems(rom, modules),
     spots(set: number) {
@@ -246,7 +256,19 @@ export function advanceTime(
   running: boolean,
   guests: number,
 ) {
-  const events = day(hero, data.cycle, { kind: "tick", ticks, running: running && trip.clockRunning });
+  const type = data.list.types.get(trip.place.id);
+  const events = day(hero, data.cycle, {
+    kind: "tick",
+    ticks,
+    running:
+      running &&
+      trip.clockRunning &&
+      (type === 0 || type === 7) &&
+      trip.scene.type !== "travel" &&
+      trip.pending?.kind !== "travel",
+  });
+  for (const event of events)
+    if (event.period === "morning" || event.period === "night") hero.flags.set(0x1140);
   trip.place.time = hero.dayTimer;
   tickSpots(hero, trip.clock, trip.random, elapsedMs, guests);
   return events;
@@ -347,6 +369,14 @@ export function boundary(trip: Trip, visit: SaveState["visit"]): SaveState {
     controlled: !busy && scene.type === "field",
     visible: 1 + trip.companions.length,
   };
+}
+
+export function quickSave(card: Uint8Array, hero: Hero, trip: Trip, visit: SaveState["visit"]) {
+  const { x, y, z, yaw: facing } = trip.leader;
+  return exportCard(card, hero, boundary(trip, visit), {
+    kind: "quick",
+    spot: { x, y, z, facing, map: trip.place.id },
+  });
 }
 
 // Resolve only the saved prompt. A repeated confirmation cannot select a

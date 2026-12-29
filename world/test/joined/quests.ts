@@ -1,20 +1,20 @@
 import { expect } from "bun:test";
 import { readProgram } from "@dqix/rom/program";
-import { type Rom, view } from "@dqix/rom/rom";
+import type { Rom } from "@dqix/rom/rom";
 import { addPlayTime } from "../../src/clock.ts";
 import type { Choice } from "../../src/dialogue.ts";
 import { readFacilities } from "../../src/facilities.ts";
 import { tickSpots } from "../../src/field/gather.ts";
 import { fieldStep } from "../../src/field/roam.ts";
-import { type SceneAction, sceneStep } from "../../src/field/scene.ts";
-import { area, arrive, boundary, ground, readPlaces, resumeField } from "../../src/field/trip.ts";
+import { fieldStory, type SceneAction, sceneStep } from "../../src/field/scene.ts";
+import { area, arrive, ground, quickSave, readPlaces, resumeField } from "../../src/field/trip.ts";
 import { Hero } from "../../src/hero.ts";
 import { inventory } from "../../src/inventory.ts";
 import { required } from "../../src/records.ts";
 import { reward } from "../../src/rewards.ts";
-import { exportCard, importCard } from "../../src/save.ts";
+import { importCard } from "../../src/save.ts";
 import { readHeroRules } from "../../src/stats.ts";
-import { type Action, type act, type Scene, type StoryData, triggers } from "../../src/story.ts";
+import type { Action, act, Scene, StoryData } from "../../src/story.ts";
 import { readTricks } from "../../src/tricks.ts";
 import { restore } from "../restore.ts";
 
@@ -58,23 +58,18 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
     rules = readHeroRules(rom, items);
   return function play(route: Route, reload = true) {
     const results = [];
-    const { quest, npc, target } = route;
-    const story: StoryData = {
+    const { quest, target } = route;
+    let card: Uint8Array = decode(route.start),
+      hero = importCard(card).hero;
+    const room = area(places, hero.map);
+    const story = fieldStory(places, room, {
       facilities,
       items,
       heroRules: rules,
       quests,
       controls,
-      rows: triggers(view(decode(route.rows))),
-      talk: (id) => {
-        if (id !== npc) throw Error("Wrong speaker");
-        return view(decode(route.talk));
-      },
       trickOrder: Int16Array.from(readTricks(rom)),
-    };
-    let card: Uint8Array = decode(route.start),
-      hero = importCard(card).hero;
-    const room = area(places, hero.map);
+    });
     const initial = () => ({
       random: { seed: 1 },
       field: { hi: 0, lo: 1 },
@@ -208,12 +203,7 @@ export function questPlayer(rom: Rom, controls: StoryData["controls"], quests: D
       expect(trip.scene.type).toBe("field");
       for (const ms of gather) tickSpots(hero, trip.clock, noRoll, ms, 0);
       addPlayTime(hero, elapsed);
-      const spot = hero.position;
-      if (!spot) throw Error("Missing quick save");
-      const result = exportCard(card, hero, boundary(trip, "solo"), {
-        kind: "quick",
-        spot: { ...spot, map: hero.map },
-      });
+      const result = quickSave(card, hero, trip, "solo");
       if (result.kind !== "saved") throw Error(result.reason);
       card = result.card;
       results.push({ card, waits, trace: seen, effects: emitted });

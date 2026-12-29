@@ -2,13 +2,15 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { canHide } from "../../src/field/repel.ts";
+import { changeArea, fieldStory, landScene } from "../../src/field/scene.ts";
 import { evac, zoomList } from "../../src/field/travel.ts";
-import { area, arrive, readPlaces } from "../../src/field/trip.ts";
+import { area, arrive, quickSave, readPlaces } from "../../src/field/trip.ts";
 import { chooseZoom, usePlace } from "../../src/field/use.ts";
 import { readField } from "../../src/field.ts";
 import { Hero, slotSize } from "../../src/hero.ts";
 import { readHeroRules } from "../../src/stats.ts";
-import { flags, member, party, program, ready, state } from "../kit/reference.ts";
+import { counterStory, flags, member, party, program, ready, state } from "../kit/reference.ts";
+import { restore } from "../restore.ts";
 
 const cartridge = process.env.DQIX_CARTRIDGE;
 function initial() {
@@ -55,7 +57,7 @@ function openMenu() {
   v.setUint32(at + 0x950, 0, true);
   c.memory.fill(255, at + 0x8ec, at + 0x919);
   g.AddItemToBag_020a095c(party, 0x56f1, 2);
-  return { data, field, baseline: c, g, card, menu, zone, at, source };
+  return { p, data, field, baseline: c, g, card, menu, zone, at, source };
 }
 test.skipIf(!cartridge || !process.env.DQIX_ROM)(
   "field menu pays once for successful concealment and Evac",
@@ -277,4 +279,96 @@ test.skipIf(!cartridge || !process.env.DQIX_ROM)(
       expect(Buffer.compare(before, card(c))).toBe(0);
     }
   },
+);
+
+test.skipIf(!cartridge || !process.env.DQIX_ROM || !process.env.DQIX_STORY_TRIAL)(
+  "Evac, the temple override and Zoom from menu input to the first arrival pose",
+  () => {
+    const { p, data, field, baseline, g, card, zone, at, source } = openMenu();
+    const base = counterStory(p, "M03D0");
+    g.AddItemToBag_020a095c(party, 0x5603, 2);
+    for (const d of data.travel.destinations) g.SetFlag_0206df6c(flags, flags + 0x8c, 0x200 + d.id, 1);
+    for (const mode of ["evac", "temple", "zoom"]) {
+      const c = baseline.copy(),
+        game = c.game as typeof g,
+        v = c.view;
+      const w = (a: number) => v.getInt32(a, true),
+        u = (a: number) => v.getUint16(a, true);
+      const ahead = Hero.read(card(c).subarray(slotSize));
+      const map = [...data.list.authored.values()].find((id) =>
+        mode === "zoom" ? data.list.teleport.get(id) === 2 : !!evac(ahead, data.travel, data.list, id, 0),
+      );
+      if (map === undefined) throw Error("No usable source");
+      v.setUint16(zone, map, true);
+      v.setUint16(zone + 4, data.list.groups.get(map) ?? 0, true);
+      v.setInt32(zone + 8, game.func_02099950(state + 0x468, map), true);
+      game.SetFlag_0206df6c(flags, flags + 0x8c, 0x2b, 0);
+      game.SetFlag_0206df6c(flags, flags + 0x8c, 0x113a, 0);
+      v.setUint16(at + 0x1e, 12, true);
+      c.memory[state + 0x63dc] = mode === "temple" ? 1 : 0;
+      const choice = {
+        kind: "nativeItem",
+        from: { member: "bag", item: mode === "zoom" ? 0x5603 : 0x56f1 },
+      } as const;
+      const start = card(c),
+        hero = Hero.read(start.subarray(slotSize));
+      let trip = arrive(hero, data, area(data, map), {
+        ...initial(),
+        random: { seed: 40 },
+        field: { hi: 75, lo: 43 },
+        clock: { index: 0, seconds: 23 },
+        tick: 21,
+      });
+      trip.steps.protectedMap = map;
+      usePlace(hero, field, data, trip, choice, 0);
+      c.frame({ buttons: 0, menu: choice });
+      if (mode === "zoom") {
+        for (let i = 0; i < 200 && (w(source + 0x1bb8) !== 0x14 || w(source + 0x1bc0) !== 1); i++)
+          c.frame({ buttons: 0 });
+        for (let i = 0; i < 12; i++) {
+          c.frame({ buttons: 0 });
+          if (game.field_pick(0x14, 0) === 1) break;
+        }
+        expect(game.field_pick(0x14, 0)).toBe(1);
+        trip = restore(trip);
+        const dest = zoomList(hero, data.travel)[0];
+        if (!dest) throw Error("No destination");
+        chooseZoom(hero, field, data, trip, dest.id);
+        v.setUint32(0x02114e30, 1, true);
+        game.UpdateTeleportDestinationListWindow_ov002_02165b44(source);
+      }
+      for (let i = 0; i < 200 && w(source + 0x1bb8) !== 0x26; i++) c.frame({ buttons: 0 });
+      expect(w(source + 0x1bb8)).toBe(0x26);
+      trip = restore(trip);
+      if (trip.pending?.kind !== "travel") throw Error("Missing landing");
+      expect(quickSave(start, hero, trip, "solo").kind).toBe("refused");
+      const dest = area(data, trip.pending.arrival.map);
+      const story = fieldStory(data, dest, base, trip);
+      changeArea(hero, data, dest, trip, story, { year: 2009, month: 1, day: 1, hour: 0, minute: 0 });
+      expect(trip.steps.protectedMap).toBeNull();
+      expect(trip.pending).toBeNull();
+      expect(trip.tick).toBe(21);
+      expect(trip.clock.seconds).toBe(23);
+      trip = restore(trip);
+      landScene(hero, data, dest, trip);
+      const { x, y, z, yaw } = trip.leader;
+      let found = false;
+      for (let i = 0; i < 600; i++) {
+        c.frame({ buttons: i % 20 === 1 ? 1 : 0 });
+        if (u(zone) !== dest.id) continue;
+        const leader = w(state + 8 + 4 * w(state + 0x3ac));
+        if (!leader || w(leader + 68) !== x || w(leader + 76) !== z) continue;
+        expect([x, y, z, yaw], mode).toEqual([
+          w(leader + 68),
+          w(leader + 72),
+          w(leader + 76),
+          w(leader + 84),
+        ]);
+        found = true;
+        break;
+      }
+      expect(found, mode).toBeTrue();
+    }
+  },
+  30000,
 );
