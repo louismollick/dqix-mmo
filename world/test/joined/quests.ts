@@ -52,14 +52,19 @@ type Script = {
   talk?: string;
 };
 type BattleReplay = ReturnType<typeof battleReplay>;
+type Walk = { buttons: number[]; camera: number; landing?: number };
 type Input =
   | { kind: "visit"; map: number; point: { x: number; y: number; z: number }; yaw: number }
   | (Combat & {
       kind: "fight";
       cycles: string;
       ambient: number[];
-      spawn: { lead: number; group: number; ms: number; field: number; public: string; offset: number };
-    })
+    } & (
+        | {
+            spawn: { lead: number; group: number; ms: number; field: number; public: string; offset: number };
+          }
+        | { walk: Walk; elapsedTicks: number }
+      ))
   | {
       kind: "talk";
       answers: Choice[];
@@ -69,7 +74,7 @@ type Input =
     }
   | { kind: "credit"; round: Omit<QuestBattle, "publicSeed"> }
   | { kind: "buy"; shop: number; item: number; count: number }
-  | { kind: "walk"; buttons: number[]; camera: number }
+  | ({ kind: "walk" } & Walk)
   | { kind: "counter"; item: number }
   | { kind: "receive"; items: number[] }
   | { kind: "gesture"; area: number; slot: number; event?: Script }
@@ -87,6 +92,7 @@ export type Route = {
   target: [number, number, number];
   people?: { id: number; pos: [number, number, number] }[];
   publicSeed?: string;
+  wild?: { field: number; public: string };
   prior: number[];
   steps: {
     action: Input | Input[];
@@ -133,6 +139,7 @@ export function questPlayer(
   return function play(route: Route, reload = true) {
     const results = [];
     let publicSeed = route.publicSeed;
+    let wild = route.wild;
     const { quest, target } = route;
     let card: Uint8Array = decode(route.start),
       hero = importCard(card).hero;
@@ -283,6 +290,55 @@ export function questPlayer(
         if (next.type === "field") landScene(hero, places, room, trip);
         return next;
       }
+      function land(count = 0) {
+        for (let i = gather.length - count; i < gather.length; i++) {
+          const ms = required(gather[i]);
+          const ticks = daylight?.[i] ?? 2;
+          fieldStep(
+            hero,
+            places,
+            room,
+            trip,
+            geom,
+            { yaw: null },
+            { ms, trueMs: ms, ticks, stamp: trip.tick * 17500 },
+            owned,
+          );
+          if (trip.pending) throw Error("Unexpected arrival prompt");
+        }
+      }
+      function walk(action: Walk, hunting = false) {
+        for (const [i, buttons] of action.buttons.entries()) {
+          const yaw = buttons & 240 ? reduce(buttonYaw(buttons) + action.camera) : null;
+          const ms = gather[i] ?? 33;
+          const ticks = hunting ? required(daylight?.[i]) : 2;
+          const events = fieldStep(
+            hero,
+            places,
+            room,
+            trip,
+            geom,
+            { yaw, examine: !!(buttons & 1) },
+            { ms, trueMs: ms, ticks, stamp: trip.tick * 17500 },
+            owned,
+            { story, now },
+          );
+          for (const event of events) if (event.kind === "story") observe(event.result);
+          const { x, y, z, yaw: facing } = trip.leader;
+          movement.push([x, y, z, facing]);
+          if (trip.pending?.kind === "door")
+            observe(sceneStep(hero, places, room, trip, story, { type: "interact" }, now));
+          if (trip.pending?.kind === "travel") {
+            room = area(places, trip.pending.arrival.map);
+            story = fieldStory(places, room, base, trip);
+            observe(changeArea(hero, places, room, trip, story, now));
+            geom = ground(hero, places, room, trip);
+          }
+          if (trip.pending?.kind === "contact" && hunting && i === action.buttons.length - 1) return;
+          if (trip.pending) throw Error("Unexpected walk prompt");
+          if (reload) trip = restore(trip);
+        }
+      }
       for (const action of Array.isArray(inputs) ? inputs : [inputs]) {
         switch (action.kind) {
           case "visit":
@@ -313,43 +369,49 @@ export function questPlayer(
             break;
           }
           case "fight": {
-            // Stage a visit to a roaming monster allowed in this area. Field contact
-            // still decides surprise and the formation comes from this ground.
-            const { spawn } = action;
-            const groups = encounterGroups(places.encounters, room.id, hero.story);
-            const origin = required(groups.find((g) => g.id === spawn.group));
-            const species = required(origin.monsters.find((m) => m.id === spawn.lead));
-            const { x, y, z } = trip.leader;
-            const monster = appear({
-              monster: species.id,
-              group: origin.id,
-              scale: species.scale,
-              point: { x: x + spawn.offset, y, z },
-              yaw: 0,
-              node: 0,
-            });
-            expect(trip.monsters).toHaveLength(0);
-            trip.monsters.push({ ...monster, slot: 0, wall: null });
-            const seed = BigInt(`0x${spawn.public}`);
-            trip.field = { hi: Number(seed >> 32n), lo: Number(seed & 0xffffffffn) };
-            trip.random.seed = spawn.field;
-            trip.spawnMs = spawn.ms;
             let approach = 0;
-            for (const ms of gather) {
-              if (trip.pending) break;
-              approach++;
-              fieldStep(
-                hero,
-                places,
-                room,
-                trip,
-                geom,
-                { yaw: null },
-                { ms, trueMs: ms, ticks: 2, stamp: trip.tick * 17500 },
-                owned,
-              );
+            if ("walk" in action) {
+              walk(action.walk, true);
+              approach = movement.length;
+            } else {
+              // Stage a visit to a roaming monster allowed in this area. Field contact
+              // still decides surprise and the formation comes from this ground.
+              const { spawn } = action;
+              const groups = encounterGroups(places.encounters, room.id, hero.story);
+              const origin = required(groups.find((g) => g.id === spawn.group));
+              const species = required(origin.monsters.find((m) => m.id === spawn.lead));
+              const { x, y, z } = trip.leader;
+              const monster = appear({
+                monster: species.id,
+                group: origin.id,
+                scale: species.scale,
+                point: { x: x + spawn.offset, y, z },
+                yaw: 0,
+                node: 0,
+              });
+              expect(trip.monsters).toHaveLength(0);
+              trip.monsters.push({ ...monster, slot: 0, wall: null });
+              const seed = BigInt(`0x${spawn.public}`);
+              trip.field = { hi: Number(seed >> 32n), lo: Number(seed & 0xffffffffn) };
+              trip.random.seed = spawn.field;
+              trip.spawnMs = spawn.ms;
+
+              for (const ms of gather) {
+                if (trip.pending) break;
+                approach++;
+                fieldStep(
+                  hero,
+                  places,
+                  room,
+                  trip,
+                  geom,
+                  { yaw: null },
+                  { ms, trueMs: ms, ticks: 2, stamp: trip.tick * 17500 },
+                  owned,
+                );
+              }
             }
-            if (trip.pending?.kind !== "contact" || trip.pending.slot !== 0)
+            if (trip.pending?.kind !== "contact" || ("spawn" in action && trip.pending.slot !== 0))
               throw Error("Missing monster contact");
             if (reload) trip = restore(trip);
             const { hit, seeds } = beginFight(hero, places, trip, BigInt(action.cycles));
@@ -379,6 +441,13 @@ export function questPlayer(
             const player = required(result.participants[0]);
             leaveFight(trip, result.publicSeed, fieldSeed);
             hero = reload ? Hero.read(player.hero.seal()) : player.hero;
+            if ("walk" in action) {
+              // Reload the field on battle return until leaveFight handles that transition.
+              trip = resumeField(hero, places, room, trip);
+              trip.cooldown = Math.max(0, trip.cooldown - action.elapsedTicks);
+              geom = ground(hero, places, room, trip);
+              land(action.walk.landing);
+            }
             combat = {
               approach,
               bias: hit.bias,
@@ -427,34 +496,16 @@ export function questPlayer(
             break;
           }
           case "walk": {
-            for (const buttons of action.buttons) {
-              const yaw = buttons & 240 ? reduce(buttonYaw(buttons) + action.camera) : null;
-              const ms = 33;
-              const events = fieldStep(
-                hero,
-                places,
-                room,
-                trip,
-                geom,
-                { yaw, examine: !!(buttons & 1) },
-                { ms, trueMs: ms, ticks: 2, stamp: trip.tick * 17500 },
-                owned,
-                { story, now },
-              );
-              for (const event of events) if (event.kind === "story") observe(event.result);
-              const { x, y, z, yaw: facing } = trip.leader;
-              movement.push([x, y, z, facing]);
-              if (trip.pending?.kind === "door")
-                observe(sceneStep(hero, places, room, trip, story, { type: "interact" }, now));
-              if (trip.pending?.kind === "travel") {
-                room = area(places, trip.pending.arrival.map);
-                story = fieldStory(places, room, base, trip);
-                observe(changeArea(hero, places, room, trip, story, now));
-                geom = ground(hero, places, room, trip);
-              }
-              if (trip.pending) throw Error("Unexpected walk prompt");
-              if (reload) trip = restore(trip);
+            walk(action);
+            // The town patrol started before the snapshot. Sample the live
+            // generators once on reaching the wilds, then carry them across fights.
+            if (wild) {
+              const seed = BigInt(`0x${wild.public}`);
+              trip.field = { hi: Number(seed >> 32n), lo: Number(seed & 0xffffffffn) };
+              trip.random.seed = wild.field;
+              wild = undefined;
             }
+            land(action.landing);
             break;
           }
           case "counter": {
