@@ -345,3 +345,13 @@ trial(
   },
   60000,
 );
+
+test.skipIf(!DQIX_ROM)("binding a battle shadow leaves the source archive unchanged", () => {
+  const { rom } = loadProgram(DQIX_ROM, "");
+  const archive = rom.file("data/bin/icon.nsarc");
+  const original = new Uint8Array(archive);
+  const assets = new BattleAssets(rom);
+  assets.shadow(0, 20);
+  assets.shadow(1, 21);
+  expect(archive.every((byte, i) => byte === original[i])).toBe(true);
+});

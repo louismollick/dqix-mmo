@@ -35,7 +35,8 @@ function bind(
   const tex = texture.subarray(view(texture).getUint32(texture === file ? 20 : 16, true));
   const set = textureSet(tex);
   const entry = first(file).data;
-  const bytes = entry.slice(0, view(entry).getUint32(0, true));
+  // The comparison runner reads with Buffer, whose slice aliases the ROM.
+  const bytes = new Uint8Array(entry.subarray(0, view(entry).getUint32(0, true)));
   const d = view(bytes),
     at = d.getUint32(8, true);
   const materials = dictionary(d, at + 4, (q) => at + d.getUint32(q, true));
