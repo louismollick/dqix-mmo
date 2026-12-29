@@ -229,6 +229,7 @@ type Changes<T> = T extends readonly unknown[]
       }
     : T;
 export type FieldChange =
+  | [after: number, elapsed: number]
   | { start: Field }
   | { after: number; changes: Changes<Omit<Field, "actors">> & { actors?: Changes<FieldActor>[] } };
 
