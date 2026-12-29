@@ -1,34 +1,67 @@
+import type { MenuRefusal, MenuRequest } from "@dqix/wire/menu";
+import type { FieldAction, FightRequest, PartyChoice } from "@dqix/wire/room";
+import type { Showing } from "./chapters.ts";
+import type { ServiceWait } from "./counters.ts";
+import type { Challenge, Journey } from "./expedition.ts";
+import { boundary, quickSave } from "./field/trip.ts";
+import { active, type Field, position, ready, running } from "./fields.ts";
+import { decideFight, type Fight, type Skip, startFight } from "./fights.ts";
 import { Hero } from "./hero.ts";
 import { dismiss, inInn } from "./inn.ts";
 import type { Items } from "./items.ts";
 import { type Seat as Companion, releaseVisit, reserveVisit, visitWings } from "./party.ts";
+import { exportCard } from "./save.ts";
 import { type Buy, roomPurchase, type Shop } from "./shop.ts";
 
-export const walkMs = 100;
-type Place = { map: number; x: number };
+export const walkMs = 33;
+type Place = { map: number; x: number; trip: Journey | null };
 export type Seat = Place & {
   hero: string;
   slot: Uint8Array;
-  home: (Place & { party: number; companions: Companion[]; leader: number }) | null;
-  walk: { direction: -1 | 1; left: number; due: number } | null;
+  choice?: number;
+  departing?: boolean;
+  touching?: number;
+  contactBy?: string;
+  challenge?: Challenge;
+  pendingMap?: number[];
+  examine?: boolean;
+  menu?: true;
+  lastItems?: "everyday" | "important";
+  serviceWait?: ServiceWait;
+  showing?: Showing;
+  // Fractions of play time survive changes of map and party.
+  frames?: number;
+  visiting?: number;
+  home: (Place & { party: number; companions: Companion[]; leader: number; world: string }) | null;
+  walk: { direction: number; left: number; due: number } | null;
 };
-export type Room = { seats: Seat[] };
+export type Room = { seats: Seat[]; fight?: Fight };
 export type Choice = { hero: string } & (
+  | { kind: "field"; action: FieldAction }
+  | { kind: "save" | "confirmMix"; previous: Uint8Array; items: Items }
+  | { kind: "menu"; action: MenuRequest["action"] }
+  | { kind: "fight"; request: FightRequest | Skip }
   | { kind: "buy"; shop: Shop; order: Buy }
   | { kind: "dismissGuest"; number: number; equipment: Uint8Array }
-  | { kind: "walk"; direction: -1 | 1; steps: number }
+  | { kind: "walk"; direction: number; steps: number }
 );
 export type RoomEvent = { hero: string } & (
   | { kind: "purchase"; result: ReturnType<typeof roomPurchase> }
   | { kind: "dismissed"; number: number }
   | { kind: "refusedGuest" }
   | { kind: "walking" }
-  | { kind: "moved"; x: number }
+  | ({ kind: "moved"; map?: number; changed?: boolean } & ReturnType<typeof position>)
+  | { kind: "answered" }
+  | { kind: "refused"; reason?: MenuRefusal }
 );
 
-export function alone(hero: string, slot: Uint8Array): Room {
+export function alone(hero: string, slot: Uint8Array, trip: Journey | null = null): Room {
   const h = Hero.read(slot);
-  return { seats: [{ hero, slot, map: h.map, x: h.position?.x ?? 0, home: null, walk: null }] };
+  return {
+    seats: [
+      { hero, slot, trip, map: h.map, x: trip?.leader.x ?? h.position?.x ?? 0, home: null, walk: null },
+    ],
+  };
 }
 
 export class VisitRefusal extends Error {}
@@ -39,7 +72,7 @@ function unlocked(h: Hero) {
   return chapter > 3 || (chapter === 3 && step >= 1);
 }
 
-export function join(room: Room, guest: Room, bothHaveLogs: boolean, items: Items): Room {
+export function join(room: Room, guest: Room, bothHaveLogs: boolean, items: Items, field?: Field): Room {
   const host = room.seats[0],
     visitor = guest.seats[0];
   if (
@@ -50,8 +83,9 @@ export function join(room: Room, guest: Room, bothHaveLogs: boolean, items: Item
     room.seats.some((s) => s.hero === visitor.hero)
   )
     throw new VisitRefusal("Finish the current Visit first.");
+  if (host.trip?.grotto || visitor.trip?.grotto) throw new VisitRefusal("Leave the grotto first.");
   if (room.seats.length >= 4) throw new VisitRefusal("This Visit is full.");
-  if (![...room.seats, visitor].every((s) => s.map))
+  if (![...room.seats, visitor].every((s) => ready(s) && !s.departing))
     throw new VisitRefusal("Finish any conversations, menus and battles first.");
   if (!bothHaveLogs) throw new VisitRefusal("Both Heroes need a church save first.");
   const a = Hero.read(host.slot),
@@ -70,16 +104,32 @@ export function join(room: Room, guest: Room, bothHaveLogs: boolean, items: Item
   const leader = b.order.indexOf(0);
   const companions = reserveVisit(b);
   visitWings(b, items, "arrive");
-  const home = { map: visitor.map, x: visitor.x, party, companions, leader };
-  return {
-    seats: [...room.seats, { ...visitor, slot: b.seal(), home, map: host.map, x: host.x, walk: null }],
+  const home = {
+    world: b.suspendWorld(),
+    map: visitor.map,
+    x: visitor.x,
+    trip: visitor.trip,
+    party,
+    companions,
+    leader,
   };
+  const guestSeat = { ...visitor, slot: b.seal(), home, map: host.map, x: host.x, walk: null };
+  if (host.trip) {
+    if (!field || !visitor.trip) throw Error("Missing field");
+    b.quick = true;
+    b.map = host.map;
+    guestSeat.trip = field.visit(b, host.trip, visitor.trip, party);
+    guestSeat.slot = b.seal();
+    guestSeat.x = guestSeat.trip.leader.x;
+  }
+  return { seats: [...room.seats, guestSeat] };
 }
 
 export function returnHome(guest: Seat, items: Items): Seat {
   const { home } = guest;
   if (!home) throw Error("Not a guest");
   const h = Hero.read(guest.slot);
+  h.resumeWorld(home.world);
   visitWings(h, items, "leave");
   if (home.companions.length) {
     releaseVisit(h, home.companions);
@@ -94,7 +144,24 @@ export function returnHome(guest: Seat, items: Items): Seat {
       );
     }
   }
-  return { ...guest, slot: h.seal(), map: home.map, x: home.x, home: null, walk: null };
+  const seat = {
+    ...guest,
+    slot: h.seal(),
+    map: home.map,
+    x: home.x,
+    trip: home.trip,
+    home: null,
+    walk: null,
+  };
+  // Unfinished personal prompts belong to the Visit, never the home field.
+  delete seat.serviceWait;
+  delete seat.showing;
+  // A full map book leaves an earned reward pending even after returning home.
+  delete seat.examine;
+  delete seat.menu;
+  delete seat.departing;
+  delete seat.touching;
+  return seat;
 }
 
 export function leave(room: Room, hero: string, items: Items): [Room, Room] {
@@ -103,14 +170,136 @@ export function leave(room: Room, hero: string, items: Items): [Room, Room] {
   return [{ seats: room.seats.filter((s) => s !== guest) }, { seats: [returnHome(guest, items)] }];
 }
 
+// A portable card and the live room have different purposes. Keep the
+// in-progress scene, clocks and field rolls untouched when writing the card.
+function saveAt(seat: Seat, multi: boolean, card: Uint8Array, items: Items) {
+  const t = seat.trip;
+  if (!t || seat.serviceWait || seat.examine || seat.pendingMap || seat.walk) return;
+  const visit = seat.home ? "guest" : multi ? "host" : "solo";
+  const h = Hero.read(seat.home ? returnHome(seat, items).slot : seat.slot);
+  if (t.scene.type === "service") {
+    const state = boundary(t, visit);
+    if (t.scene.name === "church") return exportCard(card, h, state, { kind: "church", map: seat.map });
+    return;
+  }
+  return quickSave(card, h, t, visit);
+}
+
+function partyChoice(a: FieldAction): a is PartyChoice {
+  return (
+    a.kind === "order" ||
+    a.kind === "allocate" ||
+    a.kind === "standBy" ||
+    a.kind === "call" ||
+    a.kind === "dismiss" ||
+    a.kind === "zoom"
+  );
+}
+
 // One result per choice in order, then any movement due on the server clock.
-export function step(room: Room, actions: readonly Choice[], tick: number) {
+export function step(
+  room: Room,
+  actions: readonly Choice[],
+  tick: number,
+  field: Field,
+  frame = !actions.length,
+  cursor = 0,
+) {
   const seats = room.seats.map((s) => ({ ...s }));
   const events: RoomEvent[] = [];
+  const saves = new Map<string, Uint8Array>();
+  const next: Room = { seats, ...(room.fight && { fight: room.fight }) };
   for (const action of actions) {
     const { hero } = action;
     const seat = seats.find((s) => s.hero === hero);
     if (!seat) throw Error("No seat");
+    if (room.fight || action.kind === "fight") {
+      const ok =
+        action.kind === "fight" &&
+        field.combat &&
+        decideFight(
+          next,
+          field.combat,
+          seats.indexOf(seat),
+          action.request,
+          cursor + events.length + 1,
+          tick,
+        );
+      events.push({ kind: ok ? "answered" : "refused", hero });
+      continue;
+    }
+    if (seats[0]?.showing?.shared && seat !== seats[0]) {
+      events.push({ kind: "refused", hero });
+      continue;
+    }
+    if ("previous" in action) {
+      let result =
+        action.kind === "save"
+          ? saveAt(seat, seats.length > 1, action.previous, action.items)
+          : field.desks?.confirmMix(seat, action.previous, seats.length > 1);
+      // The guest mixes with the travelling roster but saves the home roster.
+      if (action.kind === "confirmMix" && result?.kind === "saved" && seat.home && seat.trip) {
+        result = exportCard(
+          action.previous,
+          Hero.read(returnHome(seat, action.items).slot),
+          boundary(seat.trip, "guest"),
+          { kind: "alchemy" },
+        );
+        if (result.kind !== "saved") throw Error("Failed to save the guest mixture");
+      }
+      if (result?.kind === "saved") saves.set(hero, result.card);
+      events.push({ kind: result?.kind === "saved" ? "answered" : "refused", hero });
+      continue;
+    }
+    if (action.kind === "field") {
+      if (partyChoice(action.action)) {
+        const reason = field.desks ? field.desks.apply(seat, action.action, seats.length > 1) : "closed";
+        events.push(reason ? { kind: "refused", hero, reason } : { kind: "answered", hero });
+        continue;
+      }
+      const stop = action.action.kind === "stop";
+      if (stop) seat.walk = null;
+      const ok = stop || (!seat.menu && field.act?.(next, seat, action.action, tick));
+      events.push({ kind: ok ? "answered" : "refused", hero });
+      continue;
+    }
+    if (action.kind === "menu") {
+      const a = action.action;
+      let reason: MenuRefusal | undefined;
+      if (a.kind === "openMenu") {
+        if (seat.trip && ready(seat)) {
+          seat.walk = null;
+          seat.menu = true;
+        } else reason = "busy";
+      } else if (a.kind === "closeMenu") {
+        if (seat.menu) delete seat.menu;
+        else reason = "closed";
+      } else if (a.kind === "leaveShop") {
+        const scene = seat.trip?.scene;
+        if (
+          scene?.type !== "service" ||
+          scene.name !== "shop" ||
+          !field.act?.(next, seat, { kind: "close" }, tick)
+        )
+          reason = "closed";
+      } else reason = field.desks ? field.desks.apply(seat, a, seats.length > 1) : "closed";
+      events.push(reason ? { kind: "refused", hero, reason } : { kind: "answered", hero });
+      continue;
+    }
+    const scene = seat.trip?.scene;
+    const service = scene?.type === "service" ? scene : null;
+    const shop = service?.name === "shop" ? field.desks?.shops.get(service.args[0] ?? -1) : undefined;
+    if (
+      seat.trip &&
+      (action.kind === "walk"
+        ? !running(seat)
+        : action.kind === "buy"
+          ? !shop
+          : service?.name !== "reception")
+    ) {
+      events.push({ kind: "refused", hero });
+      continue;
+    }
     if (action.kind === "walk") {
       // Changing direction cannot bring a step forward or postpone one indefinitely.
       seat.walk = { direction: action.direction, left: action.steps, due: seat.walk?.due ?? tick + walkMs };
@@ -123,17 +312,61 @@ export function step(room: Room, actions: readonly Choice[], tick: number) {
       } else events.push({ kind: "refusedGuest", hero });
     } else {
       const h = Hero.read(seat.slot);
-      const result = roomPurchase(h, action.shop, action.order);
+      const result = roomPurchase(h, shop ?? action.shop, action.order);
       if (result[0]?.kind === "paid") seat.slot = h.seal();
       events.push({ kind: "purchase", hero, result });
     }
   }
-  for (const seat of seats) {
-    const walk = seat.walk;
-    if (!walk || walk.due > tick) continue;
-    seat.x += walk.direction;
-    seat.walk = walk.left > 1 ? { ...walk, left: walk.left - 1, due: tick + walkMs } : null;
-    events.push({ kind: "moved", hero: seat.hero, x: seat.x });
+  if (!room.fight && frame && (seats.some(active) || seats.some((s) => s.walk && s.walk.due <= tick))) {
+    const previous = seats.map((s) => ({
+      scene: s.trip?.scene,
+      map: s.map,
+      wait: !!s.serviceWait,
+      line: s.showing?.state.message,
+      closing: !!s.showing?.state.closing,
+      task: s.trip?.pending?.kind,
+    }));
+    field.advance({ seats }, tick);
+    for (const [i, seat] of seats.entries()) {
+      const walk = seat.walk;
+      if (!seat.trip && (!walk || walk.due > tick)) continue;
+      seat.walk =
+        walk && walk.left > 1 && (!seat.trip || running(seat))
+          ? { ...walk, left: walk.left - 1, due: tick + walkMs }
+          : null;
+      const was = previous[i];
+      const changed =
+        was?.scene !== seat.trip?.scene ||
+        was?.map !== seat.map ||
+        was?.wait !== !!seat.serviceWait ||
+        was?.line !== seat.showing?.state.message ||
+        was?.closing !== !!seat.showing?.state.closing ||
+        was?.task !== seat.trip?.pending?.kind;
+      events.push({
+        kind: "moved",
+        ...(changed && { changed: true }),
+        hero: seat.hero,
+        ...position(seat),
+        ...(seat.trip && { map: seat.map }),
+      });
+    }
   }
-  return { room: { seats }, events };
+  if (!room.fight && seats[0]?.contactBy) {
+    if (!field.combat) throw Error("Missing battle rules");
+    next.fight = startFight(next, field.combat, BigInt(tick) * 33514n, cursor + events.length);
+  }
+  for (const event of events) {
+    // Cursor advances for every movement. A prompt instead survives
+    // unrelated ticks and other seats' choices, until its own page changes.
+    if (
+      event.kind === "answered" ||
+      event.kind === "dismissed" ||
+      (event.kind === "purchase" && event.result[0]?.kind !== "refused") ||
+      (event.kind === "moved" && event.changed)
+    ) {
+      const seat = next.seats.find((s) => s.hero === event.hero);
+      if (seat?.trip) seat.choice = (seat.choice ?? 0) + 1;
+    }
+  }
+  return { room: next, events, saves };
 }

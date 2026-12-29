@@ -3,6 +3,10 @@ import type { RoomMessage, RoomRequest, RoomSocial, RoomView } from "@dqix/wire/
 type Direction = Extract<RoomRequest, { type: "walk" }>["direction"];
 type Transport = { send: (text: string) => void; close: () => void };
 
+function blocked(view: RoomView) {
+  return view.menu || view.fight || view.prompt || view.pendingMap;
+}
+
 // A snapshot already includes all effects through its cursor. Keep one unconfirmed
 // decision across reconnects and resend its original revision and id.
 export class RoomClient {
@@ -31,7 +35,7 @@ export class RoomClient {
       if (message.type === "snapshot") {
         if (message.you !== this.hero) return reset();
         if (view?.revision === message.revision && message.cursor <= view.cursor) return;
-        if (view?.revision !== message.revision) this.changePage();
+        if (view?.revision !== message.revision || blocked(message) || blocked(view)) this.changePage();
         this.view = message;
         this.retry();
       } else if (message.type === "event") {
@@ -46,12 +50,16 @@ export class RoomClient {
           const seat = view.seats.find((s) => s.hero === message.hero);
           if (!seat) return reset();
           seat.x = message.x;
+          if (message.field) view.field = message.field;
+          if (message.map !== undefined) seat.map = message.map;
+          if (message.y !== undefined)
+            Object.assign(seat, { y: message.y, z: message.z, yaw: message.yaw, moving: message.moving });
           if (message.hero === this.hero) this.#step = undefined;
         }
       } else if (message.type === "receipt") {
         if (!view || this.pending?.id !== message.id) return;
         if (message.revision === view.revision && message.cursor > view.cursor) return reset();
-        if (message.reason && message.id === this.#step) this.#step = undefined;
+        if (message.reason && this.pending.type === "walk") this.changePage();
         this.pending = undefined;
       }
       this.notify(message);
@@ -73,7 +81,7 @@ export class RoomClient {
   hold(direction: Direction) {
     if (this.#pressed.has(direction)) return;
     this.#pressed.add(direction);
-    if (!this.view) return;
+    if (!this.view || blocked(this.view)) return;
     this.#held = direction;
     this.#repeat();
   }
@@ -98,18 +106,25 @@ export class RoomClient {
   }
 
   #repeat() {
-    if (!this.view || this.pending || this.#step || !this.#held) return;
+    if (!this.view || this.pending || this.#step || this.#held === undefined) return;
     this.#step = crypto.randomUUID();
     this.act({ type: "walk", revision: this.view.revision, id: this.#step, direction: this.#held, steps: 1 });
   }
 
-  social(action: RoomSocial) {
-    if (this.view) this.#socket?.send(JSON.stringify(action));
+  social(action: RoomSocial | { type: "leave" }) {
+    if (!this.view) return;
+    if (action.type === "leave" && !("id" in action))
+      action = { ...action, id: crypto.randomUUID(), revision: this.view.revision };
+    this.#socket?.send(JSON.stringify(action));
   }
 
   act(request: RoomRequest) {
     if (this.pending || request.revision !== this.view?.revision) throw Error("No current choice");
-    this.pending = request;
+    this.pending =
+      this.view.choice !== undefined &&
+      (request.type === "field" || request.type === "menu" || request.type === "dismissGuest")
+        ? { choice: this.view.choice, ...request }
+        : request;
     this.retry();
   }
 

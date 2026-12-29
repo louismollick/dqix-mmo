@@ -1,19 +1,95 @@
-import type { MenuRequest } from "./menu.ts";
+import type { BattleRequest } from "./battle.ts";
+import type { MenuRefusal, MenuRequest } from "./menu.ts";
 import type { SocialAction, SocialEvent } from "./social.ts";
 
+export type RewardAction =
+  | Extract<PartyChoice, { kind: "allocate" }>
+  | { kind: "pass"; member: number }
+  | { kind: "defer" };
+export type FightRequest = { prompt: number } & (
+  | Extract<BattleRequest, { type: "flee" | "submitTurn" }>
+  | { type: "reward"; revision: string; id: string; action: RewardAction }
+  | { type: "recap"; revision: string; id: string; offer?: boolean }
+);
+export type FightView = {
+  prompt: number;
+  phase: "command" | "joint" | "recap" | "rewards";
+  skillMember?: number;
+  options?: number[];
+  round: number;
+  waiting: boolean;
+  members: number[];
+  enemies: number[];
+  split: boolean;
+  canOffer?: boolean;
+  outcome?: "victory" | "escaped" | "defeat";
+  actions: { action: number; actors: number[]; targets: { id: number; amounts: number[] }[] }[];
+};
+export type PartyChoice =
+  | { kind: "order"; ids: number[] }
+  | { kind: "standBy"; member: number }
+  | { kind: "call"; standby: number }
+  | { kind: "dismiss"; standby: number }
+  | { kind: "allocate"; member: number; choices: { tree: number; points: number }[] }
+  | { kind: "zoom"; id: number | null };
+export type FieldAction =
+  | PartyChoice
+  | { kind: "skip"; stage: "before" | "after" }
+  | { kind: "give"; owner: number | "bag"; slot: number }
+  | { kind: "station"; stop: number }
+  | { kind: "recipe"; recipe: number; count: number }
+  | { kind: "manual"; ingredients: { item: number; count: number }[] }
+  | { kind: "confirmMix" | "cancelMix" }
+  | { kind: "change"; member: number; job: number }
+  | { kind: "revocate"; member: number }
+  | { kind: "reply"; choice: "continue" | "yes" | "no" | "accept" | "decline" }
+  | { kind: "close" | "stop" | "save" }
+  | { kind: "deposit" | "withdraw"; amount: number }
+  | { kind: "stay"; until: "day" | "night" }
+  | { kind: "prayer"; treatment: "resurrect" | "purify" | "uncurse"; member: number }
+  | { kind: "followMap" | "replaceMap" | "chest"; index: number }
+  | { kind: "enterMap" | "up" | "examine" };
 export type RoomRequest =
-  | (MenuRequest & { action: Extract<MenuRequest["action"], { kind: "buy" }> })
-  | { type: "dismissGuest"; id: string; revision: string; number: number }
-  | { type: "walk"; id: string; revision: string; direction: 1 | -1; steps: number };
+  | ({ choice?: number } & (
+      | { type: "field"; revision: string; id: string; action: FieldAction }
+      | MenuRequest
+      | { type: "dismissGuest"; id: string; revision: string; number: number }
+    ))
+  | FightRequest
+  | { type: "walk"; id: string; revision: string; direction: number; steps: number };
 
 export type Inventory = { gold: number; bag: [number, number][]; held: number[][] };
+export type FieldPose = { x: number; y: number; z: number; yaw: number; moving: boolean };
+export type Body = { hero: string; map: number; x: number } & Partial<FieldPose>;
+export type FieldView = {
+  time: number;
+  monsters: { slot: number; monster: number; x: number; y: number; z: number; yaw: number; alpha: number }[];
+};
 export type RoomView = {
+  choice?: number;
   revision: string;
   cursor: number;
   you: string;
-  seats: { hero: string; map: number; x: number }[];
+  seats: Body[];
   inventory: Inventory;
   guests?: number[];
+  menu?: true;
+  pendingMap?: boolean;
+  prompt?:
+    | {
+        kind: "service";
+        name: string;
+        args: number[];
+        busy: boolean;
+        balance?: number;
+        mix?: "confirm" | "mix" | "reveal";
+      }
+    | { kind: "dialogue"; npc: number; key: number; start: number; end: number; prompt: string }
+    | { kind: "event"; id: number; message?: number; watching?: true }
+    | { kind: "item" };
+  grotto?: { floor: number; boss?: number; boxes: number };
+  fight?: FightView;
+  field?: FieldView;
 };
 
 type Refusal = "choice" | "member" | "gold" | "full";
@@ -22,13 +98,13 @@ export type Receipt = {
   id: string;
   revision: string;
   cursor: number;
-  reason?: Refusal | "stale";
+  reason?: MenuRefusal | "stale";
 };
 export type Update = { type: "event"; revision: string; cursor: number; hero: string } & (
-  | { kind: "walking" | "private" }
+  | { kind: "walking" | "private" | "refused" | "answered" }
   | { kind: "dismissed"; number: number }
   | { kind: "refusedGuest" }
-  | { kind: "moved"; x: number }
+  | ({ kind: "moved"; x: number; map?: number; field?: FieldView } & Partial<FieldPose>)
   | {
       kind: "purchase";
       inventory: Inventory;
@@ -41,10 +117,12 @@ export type Update = { type: "event"; revision: string; cursor: number; hero: st
 );
 export type RoomMessage =
   | ({ type: "snapshot" } & RoomView)
+  | { type: "ghosts"; players: Body[] }
   | Update
   | Receipt
   | Extract<SocialEvent, { type: "line" | "notice" | "ask" | "dismiss" | "roster" }>;
 
 // Social messages belong to the connection. Only RoomRequests are retried.
-export type RoomSocial = Exclude<SocialAction, { type: "inspect" | "continue" }>;
+export type ExitVisit = { type: "leave"; id: string; revision: string };
+export type RoomSocial = Exclude<SocialAction, { type: "inspect" | "leave" }> | ExitVisit;
 export type RoomInput = RoomRequest | RoomSocial;

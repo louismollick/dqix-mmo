@@ -320,10 +320,10 @@ test("a full Visit keeps the right homes, receipts and deadlines through a middl
     );
     const [remaining] = rooms.leave("c");
     if (!remaining) throw Error("Lost Visit");
-    expect(rooms.waiting()).toEqual([{ revision: remaining.revision, due: 102 }]);
-    expect(rooms.commit(revision, [], 102)).toBeUndefined();
-    expect(rooms.commit(remaining.revision, [], 101)?.events).toEqual([]);
-    expect(rooms.commit(remaining.revision, [], 102)?.events).toEqual([{ kind: "moved", hero: "d", x: 2 }]);
+    expect(rooms.waiting()).toEqual([{ revision: remaining.revision, due: 35 }]);
+    expect(rooms.commit(revision, [], 35)).toBeUndefined();
+    expect(rooms.commit(remaining.revision, [], 34)?.events).toEqual([]);
+    expect(rooms.commit(remaining.revision, [], 35)?.events).toEqual([{ kind: "moved", hero: "d", x: 2 }]);
     expect(rooms.waiting()).toEqual([]);
     expect(rooms.open("c")?.seats.map((s) => s.x)).toEqual([3]);
     expect(rooms.open("d")?.seats.map((s) => s.hero)).toEqual(["a", "b", "d"]);

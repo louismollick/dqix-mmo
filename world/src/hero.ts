@@ -163,6 +163,16 @@ export class Member {
   }
 }
 
+// World state left behind when travelling. Active quests stay at home.
+// Their first-completion bits (questState + 0x84) and dates travel back.
+const homeRanges = [
+  [20, 21],
+  [32, 36], // Quick return mode and daylight.
+  [0x2cd4, 0x2d00], // Church, realm, ship and train.
+  [0x2d10, 0x30f8], // Accepted quests, story, flags, counters and current objectives.
+  [0x3444, 0x35d8], // Gathering spots.
+  [0x69e0, 0x69fc], // Quick position and room masks.
+] as const;
 export class Hero {
   private readonly view: DataView;
   private constructor(private readonly slot: Uint8Array) {
@@ -275,6 +285,9 @@ export class Hero {
   get tricks() {
     return new Int8Array(this.slot.buffer, this.slot.byteOffset + 0x2ccc, 7);
   }
+  get medals() {
+    return this.view.getUint32(0x2cc4, true);
+  }
   get gold() {
     return this.view.getUint32(0x2cb8, true);
   }
@@ -286,6 +299,23 @@ export class Hero {
   }
   set bank(value: number) {
     this.view.setUint32(0x2cbc, value, true);
+  }
+  suspendWorld() {
+    return Buffer.concat(homeRanges.map(([start, end]) => this.slot.subarray(start, end))).toString("base64");
+  }
+  resumeWorld(home: string) {
+    const bytes = Buffer.from(home, "base64");
+    const discoveries = this.flags.bytes.slice();
+    let at = 0;
+    for (const [start, end] of homeRanges) {
+      this.slot.set(bytes.subarray(at, at + end - start), start);
+      at += end - start;
+    }
+    if (at !== bytes.length) throw Error("Incomplete home world");
+    // Only the discovered-item range of the shared flag table transfers.
+    const flags = this.flags,
+      found = new Bits(discoveries);
+    for (let i = 0xc77; i <= 0x110e; i++) if (found.has(i)) flags.set(i);
   }
   get story() {
     return {
