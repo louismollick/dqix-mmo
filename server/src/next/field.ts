@@ -118,6 +118,7 @@ function walkingPose({ x, y, z, yaw, target, speed, moving, paused, stopped, fal
 
 export class FieldProjection {
   #layout?: Area;
+  #minimap = "";
   #props: ReturnType<typeof placements> = [];
   #previous: FieldActor[] = [];
   #origin = 0;
@@ -172,6 +173,11 @@ export class FieldProjection {
       this.#prompt = undefined;
       this.#clocks.clear();
       this.#props = placements(this.data, this.#layout);
+      // Some interiors have a floor of their own. Others share the
+      // surrounding town map and use its entrance marker.
+      const outside = inInn(id) ? this.#layout.layout.exits[0]?.destination.map : undefined;
+      const name = this.data.list.maps.get(outside ?? id) ?? this.#layout.layout.map;
+      this.#minimap = this.data.minimap(`${name}.bmmp`) ? name : name.slice(0, 3);
     }
     return this.#layout;
   }
@@ -249,7 +255,6 @@ export class FieldProjection {
       h.spotSet < 8
         ? markers(h, this.data.spots(h.spotSet), t.place.map).map(({ point }, order) => ({ ...point, order }))
         : [];
-    const outside = inInn(id) ? room.layout.exits[0]?.destination.map : undefined;
     const containers: NonNullable<Field["place"]["containers"]> = [],
       chests: Field["place"]["chests"] = [];
     for (const c of t.loot) {
@@ -277,7 +282,7 @@ export class FieldProjection {
       place: {
         id,
         map,
-        minimap: (outside ? (this.data.list.maps.get(outside) ?? map) : map).slice(0, 3),
+        minimap: this.#minimap,
         ...(spots.length && { gathering: { spots, updates: t.tick - this.#origin, irregular: [] } }),
         time,
         sky: this.data.exteriors.has(id),

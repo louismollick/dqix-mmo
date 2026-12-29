@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { readProgram } from "@dqix/rom/program";
 import { Rom, view } from "@dqix/rom/rom";
-import { unfold } from "@dqix/rom/unfold";
+import { namedArchive, unfold } from "@dqix/rom/unfold";
 import { ArtIndex } from "@dqix/wire/art";
 import { rules } from "@dqix/world/battle/tables";
 import { readField } from "@dqix/world/field";
@@ -67,7 +67,8 @@ export function loadWorld(path: string, story: string) {
   for (const row of commands(required(unfold(rom.file("data/map/maplist9.bin"))[0]?.()[0])))
     if (row.op === 103) steering.set(row.number(0), reduce(row.fixed(13)));
   const initial = readOpening(rom, 1, modules);
-  const places = { ...initial.places, steering, icons, promptDurations: promptDurations(rom) };
+  const minimap = namedArchive(rom.file("data/pack_lv5/minimap.gp2"));
+  const places = { minimap, ...initial.places, steering, icons, promptDurations: promptDurations(rom) };
   const build = new URL("../../../world/build/", import.meta.url);
   const battle = rules(
     rom,
