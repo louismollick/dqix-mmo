@@ -6,7 +6,15 @@ import { next } from "../random.ts";
 import * as vm from "../script.ts";
 import { selectAccolades } from "../selection.ts";
 import { refreshStats } from "../stats.ts";
-import { type Battle, increment, partySurvived, recordEscape, unwinnable, wait } from "./battle.ts";
+import {
+  type Battle,
+  increment,
+  partySurvived,
+  recordEscape,
+  restoreWeapons,
+  unwinnable,
+  wait,
+} from "./battle.ts";
 import { fieldRoll } from "./encounter.ts";
 import { credit, type QuestScript } from "./quests.ts";
 import type { Round } from "./record.ts";
@@ -208,6 +216,7 @@ export function settle(
     }
     const local = seat ? [0] : b.party.local;
     const player = b.party.members.findIndex((m) => m.seat === seat && (seat !== 0 || m.id === 0));
+    restoreWeapons(rules, b, seat, hero);
     hero.gold = required(b.party.wallets[seat]);
     const records = hero.records.subarray(60);
     if (!seat) {

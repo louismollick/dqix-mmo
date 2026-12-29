@@ -107,6 +107,7 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
       learned: [...known],
       resists: required(resistances[job]).slice(),
       equipment,
+      weaponPanel: null as number[] | null,
       params,
     };
   }

@@ -6,6 +6,7 @@ import { object, S, U } from "../../src/battle/arena.ts";
 import {
   advance,
   type Battle,
+  changeWeapon,
   choose,
   configure,
   joint,
@@ -17,6 +18,7 @@ import { settle } from "../../src/battle/rewards.ts";
 import { rules } from "../../src/battle/tables.ts";
 import { type Encounter, required } from "../../src/battle/types.ts";
 import { Hero } from "../../src/hero.ts";
+import { storage } from "../../src/items.ts";
 import { deep } from "../restore.ts";
 import { probe } from "./probe.ts";
 
@@ -32,12 +34,14 @@ type Fight = {
     Pick<Battle["round"]["actors"][number], "hp" | "mp" | "status" | "timedEffects" | "tension">
   >)[];
   commands: Battle["choices"][];
+  weapons?: { id: number; item: number }[];
   menu?: Parameters<typeof configure>[2][][];
 };
 type Turn = {
   events: Battle["events"];
   stats: [number, string][];
   held: [number, number[]][];
+  bag?: Battle["weapons"][number];
   positions?: [number, boolean, number][];
   panels?: [number, number[]][];
   worn?: [number, number[]][];
@@ -73,6 +77,8 @@ else {
     const turns: Turn[] = [];
     for (const commands of input.commands) {
       b = pause(b);
+      const weapon = input.weapons?.[turns.length];
+      if (weapon) b = pause(changeWeapon(lib, b, 0, hero, weapon.id, weapon.item, p.attach));
       for (const change of input.menu?.[turns.length] ?? []) b = pause(configure(b, 0, change));
       if (!turns.length && input.joint) {
         const first = required(commands[0]);
@@ -92,6 +98,7 @@ else {
       const { outcome, experience, gold } = b.round;
       turns.push({
         events: b.events,
+        ...(input.weapons ? { bag: required(b.weapons[0]) } : {}),
         ...(input.menu
           ? {
               positions: b.party.members
@@ -129,6 +136,13 @@ else {
       const result = settle(lib, pause(b), [hero], () => {});
       const saved = Hero.read(required(result.participants[0]).hero.seal());
       const last = required(turns.at(-1));
+      if (last.bag) {
+        const bag = storage(saved, required(lib.hero.wardrobe[0]));
+        expect(
+          Bun.deepEquals({ ids: Array.from(bag.ids), counts: Array.from(bag.counts) }, last.bag),
+          "weapon bag after saving",
+        ).toBeTrue();
+      }
       for (const [id, backRow, tactic] of last.positions ?? []) {
         const member = saved.party(saved.order.indexOf(id));
         expect([member.backRow, member.tactic]).toEqual([backRow, tactic]);
@@ -144,7 +158,7 @@ else {
   for (const [set, directory, count] of [
     ["normal", "battle-tactics-3", 29],
     ["items", "battle-items-1", 6],
-    ["menu", "battle-menu-1", 3],
+    ["menu", "battle-menu-2", 6],
     ["deep", "battle-tactics-3", 209],
   ] as const) {
     if (set === "deep" && !deep) continue;

@@ -360,7 +360,7 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
       if (kind === 2) w(q + 0x9c + 4 * spell++, a);
     }
     for (const [j, id] of m.held.entries()) h(t + 0x454 + 2 * j, id);
-    fillItems(i, panelItems(m));
+    fillItems(i, m.weaponPanel ?? panelItems(m));
   });
   function fillItems(i: number, items: number[]) {
     const obj = object(i),
@@ -524,6 +524,15 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     });
     return !!g.RollFleeSuccess_ov000_0215f7a8(B, indices, able.length);
   }
+  // The model reload task clamps MP, then reapplies the existing buffs.
+  function refreshWeapon(i: number, cursed: boolean) {
+    const s = required(stats[i]);
+    const max = mem.readUInt16LE(member(i) + 0x6e);
+    h(s + 6, max);
+    h(s + 2, Math.min(mem.readUInt16LE(s + 2), max));
+    if (cursed) setBit(s + 20, 2);
+    g._Z19ApplyCombatantBuffsii(B, required(p.members[i]).id);
+  }
   function turn(choices: Choice[], flee = false, suspended: number[] = []) {
     for (const id of suspended) setBit(0xb0200, id);
     g.ResetBattleActions_ov000_0215d090(B);
@@ -571,6 +580,7 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     moves,
     turn,
     rollEscape,
+    refreshWeapon,
     steals,
     takeItem,
     G,
