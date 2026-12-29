@@ -35,6 +35,17 @@ export type Field = {
   advance(room: Room, tick: number): void;
 };
 
+// These chains stop at the first command and the first controllable landing.
+// The first post-battle event is queued before the destination map loads.
+export function openingStage(s: Seat) {
+  const scene = s.trip?.scene;
+  if (s.home || scene?.type !== "event") return;
+  const { chapter, step, subStep } = Hero.read(s.slot).story;
+  if (chapter !== 1 || step !== 1 || subStep !== 1) return;
+  if ((scene.id === 0x53fc || scene.id === 0x5403) && s.map === 1112) return "before";
+  if ([0x5410, 0x5411, 0x5412, 0x545c].includes(scene.id)) return "after";
+}
+
 export function position(s: Seat) {
   const p = s.trip?.leader;
   return p ? { x: p.x, y: p.y, z: p.z, yaw: p.yaw, moving: p.moving } : { x: s.x };
@@ -120,6 +131,27 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
     desks,
     act(room, seat, action, tick) {
       try {
+        if (action.kind === "skip") {
+          if (room.seats.length !== 1 || openingStage(seat) !== action.stage) return false;
+          const copy = structuredClone(seat);
+          for (let i = 0; i < 12000; i++) {
+            const t = required(copy.trip ?? undefined);
+            if (t.scene.type === "event") {
+              if (openingStage(copy) !== action.stage) return false;
+              const showing = copy.showing;
+              if (showing && showing.state.message !== null && !showing.state.closing) showing.dismiss = true;
+            } else if (t.scene.type !== "battle" && t.scene.type !== "travel") return false;
+            this.advance({ seats: [copy] }, tick);
+            if (copy.contactBy || running(copy)) {
+              if (action.stage === "before" ? !copy.contactBy : !running(copy) || copy.map !== 4105)
+                return false;
+              delete seat.showing;
+              Object.assign(seat, copy);
+              return true;
+            }
+          }
+          return false;
+        }
         if (
           room.seats[0]?.trip?.grotto ||
           action.kind === "enterMap" ||

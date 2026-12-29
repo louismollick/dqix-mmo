@@ -28,6 +28,7 @@ export type PartyChoice =
   | { kind: "zoom"; id: number | null };
 export type FieldAction =
   | PartyChoice
+  | { kind: "skip"; stage: "before" | "after" }
   | { kind: "give"; owner: number | "bag"; slot: number }
   | { kind: "station"; stop: number }
   | { kind: "recipe"; recipe: number; count: number }

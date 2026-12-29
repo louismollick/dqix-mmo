@@ -18,14 +18,14 @@ function name(file: DataView, offset: number) {
 // Only immutable program inputs are cached. The suspended machine, including the
 // current message and its closing delay, travels in the owner's seat.
 export function chapters(rom: Rom, language: number) {
-  const index = new Map<number, { list: DataView; path: string }>();
+  const index = new Map<number, { list: DataView; path: string; map: number }>();
   for (const prefix of ["event/eventlist6", "event/evl_quest", "evspt_lv5/eventlist_lv5"]) {
     const list = view(required(unfold(rom.file(`data/${prefix}.bin`))[0]?.()[0]));
     for (const { op, args } of records(list)) {
       if (op !== 102) continue;
       const id = required(args[5]);
       const path = `data/${prefix.split("/")[0]}/ev${String(id).padStart(5, "0")}`;
-      index.set(id, { list, path });
+      index.set(id, { list, path, map: required(args[4]) });
     }
   }
   function load(id: number) {
@@ -44,7 +44,26 @@ export function chapters(rom: Rom, language: number) {
     return { list, file, continuations };
   }
   const scripts = new Map<number, ReturnType<typeof load>>();
-  const configs = new Map<string, DataView>();
+  const configs = new Map<string, DataView[]>();
+  let monsters: ReturnType<typeof namedArchive> | undefined;
+  function motion(path: string) {
+    const cached = configs.get(path);
+    if (cached) return cached;
+    let bytes: Uint8Array | undefined;
+    if (rom.paths.has(path)) bytes = rom.file(path);
+    else if (path.startsWith("data/enemy/") && path.endsWith(".mon")) {
+      monsters ??= namedArchive(rom.file("data/pack_lv5/enemy.gp2"));
+      bytes = monsters(path.slice(11));
+    }
+    const parts = bytes
+      ? unfold(bytes)
+          .flatMap((p) => p())
+          .filter((b) => b.length >= 20 && view(b).getUint16(16, true) === 100)
+          .map((b) => view(b))
+      : [];
+    configs.set(path, parts);
+    return parts;
+  }
   function lengths(file: DataView, s: EventState) {
     s.animationLengths ??= {};
     const frames = s.animationLengths;
@@ -54,25 +73,25 @@ export function chapters(rom: Rom, language: number) {
         const key = required(args[1]).bits;
         if (frames[key] !== undefined) continue;
         const clip = name(file, key);
-        for (const ref of [s.models[actor.object], ...(s.archives[actor.object] ?? [])]) {
+        // Actors sharing a model also share its additional motion archives.
+        const model = s.models[actor.object];
+        const refs = [model, ...(s.archives[actor.object] ?? [])];
+        for (const [object, other] of Object.entries(s.models)) {
+          if (Number(object) !== actor.object && other === model)
+            refs.push(...(s.archives[Number(object)] ?? []));
+        }
+        for (const ref of refs) {
           if (ref === undefined) continue;
           const path = `data/${name(file, ref)}`;
-          if (!rom.paths.has(path)) continue;
-          let config = configs.get(path);
-          if (!config) {
-            const block = unfold(rom.file(path))
-              .flatMap((p) => p())
-              .find((b) => b.length >= 20 && view(b).getUint16(16, true) === 100);
-            if (!block) continue;
-            config = view(block);
-            configs.set(path, config);
+          for (const config of motion(path)) {
+            try {
+              frames[key] = animationTicks(config, clip, 33);
+              break;
+            } catch (error) {
+              if (!(error instanceof Error && error.message === "Missing animation clip")) throw error;
+            }
           }
-          try {
-            frames[key] = animationTicks(config, clip, 33);
-            break;
-          } catch (error) {
-            if (!(error instanceof Error && error.message === "Missing animation clip")) throw error;
-          }
+          if (frames[key] !== undefined) break;
         }
       }
     }
@@ -108,5 +127,5 @@ export function chapters(rom: Rom, language: number) {
     lengths(file, state);
     return { state, shared: party === "host" };
   }
-  return { play, eventList: (id: number) => index.get(id)?.list };
+  return { play, map: (id: number) => index.get(id)?.map, eventList: (id: number) => index.get(id)?.list };
 }

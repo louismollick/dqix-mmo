@@ -208,6 +208,11 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
   function progress(s: Seat, h: Hero, t: Trip, a: Area, tick: number, group: Group) {
     if (t.scene.type === "event") {
       const id = t.scene.id;
+      const map = chapter.map(id);
+      if (map && map !== a.id) {
+        t.scene = { type: "travel", map, mode: 0, entry: 0, event: id };
+        return true;
+      }
       const showing = chapter.play(
         id,
         s.showing,
@@ -220,10 +225,19 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
         const { state } = showing;
         if (h.position && Object.values(state.actors).some((a) => a.object === 0 && a.npc === null)) {
           leaveEvent(h, state);
-          landScene(h, data, a, t);
+          if (a.meshes.length) landScene(h, data, a, t);
         }
         delete s.showing;
+        const queued = state.nextEvent ?? state.queuedEvent;
+        if (queued !== undefined) t.scene.nextEvent = queued;
         sceneStep(h, data, a, t, script(a, s, group), { type: "finish", event: id }, calendar(tick));
+        if (state.destination)
+          t.scene = {
+            type: "travel",
+            mode: 0,
+            ...state.destination,
+            ...(queued !== undefined && { event: queued }),
+          };
       }
       return true;
     }
