@@ -78,6 +78,8 @@ export function loadWorld(path: string, story: string) {
     }
   }
   const overlay = required(modules.find((m) => m.name === "ov017"));
+  const allocation = required(modules.find((m) => m.name === "ov013"));
+  const skillIcons = allocation.bytes.subarray(0x02187dc8 - allocation.base);
   const combat = required(modules.find((m) => m.name === "ov000"));
   // PlacePartyInFormation and its monster counterpart index by group size.
   const cells = combat.bytes.subarray(0x02183108 - combat.base, 0x02183158 - combat.base);
@@ -130,7 +132,11 @@ export function loadWorld(path: string, story: string) {
     places,
     battle,
     actions: readField(rom, battle.hero),
-    trees: readVocations(rom),
+    trees: readVocations(rom, modules),
+    skillIcons: skillIcons.slice(
+      0,
+      skillIcons.findIndex((id) => id >= 128),
+    ),
     abbey: readAbbey(rom, modules),
     art: new ArtIndex(rom),
   };
