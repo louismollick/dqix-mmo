@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { stickYaw } from "@dqix/rom/walk";
 import { stickButtons } from "@dqix/wire/messages";
+import { period } from "../../src/clock.ts";
 import { reduce, zone } from "../../src/field/map.ts";
 import { stepEffects } from "../../src/field/steps.ts";
 import {
@@ -11,7 +12,9 @@ import {
   blockers,
   boundary,
   ground,
+  phases,
   readPlaces,
+  resumeField,
   searchPlace,
   walk,
 } from "../../src/field/trip.ts";
@@ -19,6 +22,7 @@ import { Hero } from "../../src/hero.ts";
 import { canSave, importCard } from "../../src/save.ts";
 import { member, program, ready, state } from "../kit/reference.ts";
 import { deep, restore } from "../restore.ts";
+import { reference } from "./terrain.ts";
 
 const directory = process.env.DQIX_PARTY_SAVES;
 test.skipIf(!directory || !process.env.DQIX_ROM)(
@@ -300,4 +304,51 @@ test.skipIf(!directory || !process.env.DQIX_ROM)(
     expect([...seen].sort()).toEqual(["climb", "mount", "over", "travel", "walk"]);
   },
   60000,
+);
+
+const base = process.env.DQIX_BASE_SAVE;
+test.skipIf(!base || !process.env.DQIX_ROM)(
+  "fixed-height townspeople retain placed and quick-saved heights independently",
+  () => {
+    if (!base) throw Error("Missing field save");
+    const p = program(),
+      data = readPlaces(p.rom, p.modules),
+      card = readFileSync(base);
+    const hero = importCard(card).hero,
+      room = area(data, 1204);
+    hero.quick = true;
+    hero.map = room.id;
+    hero.setPosition({ ...room.layout.start.point, facing: room.layout.start.yaw });
+    const ref = reference(ready(p, card), p.rom);
+    ref.load(room.layout.map, room.id, phases[period(hero, data.cycle)]);
+    const initial = () => ({
+      random: { seed: 3 },
+      field: { hi: 11, lo: 13 },
+      tick: 0,
+      clock: { index: 0, seconds: 60 },
+      cooldown: 0,
+      repel: null,
+    });
+    const trip = arrive(hero, data, room, initial());
+    // One room contains both fixed-height flags and ordinary floor-bound actors.
+    for (const flag of [0x800, 0x1000, 0]) {
+      const local = trip.people.find(
+        ({ actor, placement }) =>
+          (actor.flags & 0x1800) === flag && ref.height(placement.point) !== placement.point.y,
+      );
+      if (!local) throw Error("Missing raised actor");
+      const placed = local.placement.point;
+      hero.setNearestNpc(local.npc, { ...placed, y: placed.y + 256 });
+      const cold = Hero.read(hero.seal()),
+        saved = cold.nearestNpcPosition;
+      if (!saved) throw Error("Missing saved actor");
+      const floor = ref.height(saved);
+      expect(floor).not.toBe(saved.y);
+      const resumed = resumeField(cold, data, room, initial());
+      const y = flag ? saved.y : floor;
+      expect(resumed.people.find((p) => p.npc === local.npc)?.actor.point).toEqual({ ...saved, y });
+      expect(cold.nearestNpcPosition?.y).toBe((y >> 4) << 4);
+      expect(local.actor.point.y).toBe(flag ? placed.y : ref.height(placed));
+    }
+  },
 );

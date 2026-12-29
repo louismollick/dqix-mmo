@@ -4,11 +4,14 @@ import { step } from "@dqix/rom/walk";
 import { period } from "../clock.ts";
 import type { Hero } from "../hero.ts";
 import { required, triggers } from "../records.ts";
+import { facing } from "../stage.ts";
 import { type Action, act, type Calendar, type Scene, type StoryData } from "../story.ts";
 import { triggerArea } from "./areas.ts";
 import { snap } from "./collision.ts";
-import { isOpen, openDoor } from "./doors.ts";
+import { isOpen, openDoor, recordDoor } from "./doors.ts";
 import { flightReply, station, touchDown } from "./flight.ts";
+import { personYaw } from "./idle.ts";
+import { keyLevel } from "./loot.ts";
 import { reduce } from "./map.ts";
 import { disembark } from "./ship.ts";
 import { type Area, arrive, ground, type Places, phases, searchPlace, type Trip } from "./trip.ts";
@@ -69,8 +72,38 @@ function context(hero: Hero, data: Places, room: number, entry: number, story: S
   };
 }
 
-function applyScene(hero: Hero, room: Area, trip: Trip, result: ReturnType<typeof act>) {
-  trip.scene = result.scene;
+function applyScene(
+  hero: Hero,
+  data: Places,
+  room: Area,
+  trip: Trip,
+  story: StoryData,
+  result: ReturnType<typeof act>,
+) {
+  // A new conversation faces the live speaker, even from a trigger or
+  // service. Page advances don't restart the talk task.
+  const scene = result.scene;
+  const message =
+    scene.type === "dialogue"
+      ? result.effects.find((e) => e.type === "message")
+      : scene.type === "service"
+        ? scene.counter
+        : undefined;
+  const speaker = message?.npc ?? (scene.type === "service" ? scene.farewell?.npc : undefined);
+  const local = trip.people.find((p) => p.npc === speaker);
+  if (local) {
+    const leader = trip.leader,
+      point = local.actor.point;
+    leader.target = leader.yaw = facing(point.x - leader.x, point.z - leader.z);
+    // The message window turns the speaker unless the line opts out.
+    // Keep the patrol target for when field updates resume.
+    if (message && data.speakerTurns(story.talk(message.npc, hero.story.chapter), message.offset))
+      local.actor.yaw = personYaw(local, facing(leader.x - point.x, leader.z - point.z));
+    leader.speed = 0;
+    leader.moving = false;
+    if (hero.quick) hero.setPosition({ ...leader, facing: leader.yaw });
+  }
+  trip.scene = scene;
   trip.place.time = hero.dayTimer;
   if (result.scene.type === "battle") trip.steps.protectedMap = null;
   for (const e of result.effects) {
@@ -97,8 +130,7 @@ function applyScene(hero: Hero, room: Area, trip: Trip, result: ReturnType<typeo
           isOpen(doors, d)
         )
           continue;
-        if (e.operation === "open" || e.operation === "force")
-          doors.opened.push({ group: d.group, entry: d.entry });
+        if (e.operation === "open" || e.operation === "force") recordDoor(room.layout, doors, i);
         else {
           doors.locks ??= {};
           doors.locks[i] = e.operation === "lock";
@@ -138,8 +170,9 @@ export function enterScene(
     now,
   );
   data.markVisited(hero, room.id);
-  const trip = arrive(hero, data, room, state, landing);
-  applyScene(hero, room, trip, result);
+  const trip = arrive(hero, data, room, state, landing, (trip) =>
+    applyScene(hero, data, room, trip, story, result),
+  );
   return { ...result, trip };
 }
 
@@ -205,7 +238,7 @@ export function walkTrigger(
     { type: "fieldTrigger", kind: event.kind === "enter" ? 2 : event.kind === "leave" ? 5 : 25 },
     now,
   );
-  applyScene(hero, room, trip, result);
+  applyScene(hero, data, room, trip, story, result);
   return result;
 }
 
@@ -290,7 +323,10 @@ export function sceneStep(
       const result = act(hero, script, scene, { type: "fieldTrigger", kind: 17 }, now);
       effects.push(...result.effects);
       trace.push(...result.trace);
-      applyScene(hero, room, trip, result);
+      // Each leaf receives trigger 17, even if the first opened a message.
+      const held = trip.scene;
+      applyScene(hero, data, room, trip, story, result);
+      if (result.scene.type === "field") trip.scene = held;
       const locked = !!trip.doors.locks?.[i];
       // A lock set on this attempt is consumed even if the script opens a message.
       if (locked && trip.doors.locks) trip.doors.locks[i] = false;
@@ -302,7 +338,6 @@ export function sceneStep(
         }
         events.push(e);
       }
-      if (result.scene.type !== "field") break;
     }
     return { scene: trip.scene, effects, trace, events };
   }
@@ -312,23 +347,38 @@ export function sceneStep(
     (pending?.kind === "gather" || pending?.kind === "container" || pending?.kind === "cupboard")
   ) {
     const c = pending.kind === "container" ? trip.loot[pending.index] : undefined;
+    if (c?.kind === "chest" || c?.kind === "blue") {
+      if (pending.kind !== "container") throw Error("Missing chest index");
+      leader.speed = 0;
+      trip.pending = {
+        kind: "opening",
+        index: pending.index,
+        ticks: 0,
+        delay: 1 + (c.lock && c.lock <= keyLevel(hero) ? 15 : 0),
+        lockedMs: 0,
+      };
+      return { scene, effects: [], trace: [], events: [trip.pending] };
+    }
     if (c?.kind === "pot" || c?.kind === "barrel") {
       field.selection = c.id;
       const result = act(hero, script, scene, { type: "fieldTrigger", kind: 23 }, now);
       if (result.trace.some(([k]) => k === "match")) {
         trip.pending = null;
-        applyScene(hero, room, trip, result);
+        applyScene(hero, data, room, trip, story, result);
         return { ...result, events: [] };
       }
+      if (pending.kind !== "container") throw Error("Missing breakable index");
+      leader.speed = 0;
+      trip.pending = { kind: "breaking", index: pending.index };
+      return { scene, effects: [], trace: [], events: [trip.pending] };
     }
     return { scene, effects: [], trace: [], events: searchPlace(hero, data, trip) };
   }
   if (scene.type === "field" && input.type === "interact" && pending?.kind === "book") {
     const { id, facing } = pending;
-    leader.yaw = leader.target = reduce(facing);
     if (hero.quick) hero.setPosition({ ...leader, facing: leader.yaw });
     const page = data.books.page(hero, trip.place.map, trip.place.id, id);
-    trip.pending = { kind: "reading", id, page };
+    trip.pending = { kind: "reading", id, page, facing: reduce(facing), frames: 0 };
     return { scene, effects: [], trace: [], events: [trip.pending] };
   }
   if (input.type === "closeBook") {
@@ -337,7 +387,7 @@ export function sceneStep(
     field.selection = pending.id;
     trip.pending = null;
     const result = act(hero, script, scene, { type: "fieldTrigger", kind: 24 }, now);
-    applyScene(hero, room, trip, result);
+    applyScene(hero, data, room, trip, story, result);
     return { ...result, events };
   }
   let action: Action;
@@ -359,7 +409,7 @@ export function sceneStep(
     if (hero.position) leader.yaw = leader.target = hero.position.facing;
     trip.pending = null;
   }
-  applyScene(hero, room, trip, result);
+  applyScene(hero, data, room, trip, story, result);
   return { ...result, events: [] };
 }
 

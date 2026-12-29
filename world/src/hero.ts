@@ -542,6 +542,13 @@ export class Hero {
     if (this.quick) this.view.setUint16(27104, value, true);
     else this.returnMap = value;
   }
+  get roomMasks() {
+    return { broken: this.view.getUint16(0x69f0, true), doors: this.view.getUint16(0x69f2, true) };
+  }
+  set roomMasks(value: { broken: number; doors: number }) {
+    this.view.setUint16(0x69f0, value.broken, true);
+    this.view.setUint16(0x69f2, value.doors, true);
+  }
   // Quick saves also retain the nearest NPC's coordinates at 1/16 precision.
   get nearestNpcId() {
     return this.quick ? this.view.getUint8(0x69f5) : null;

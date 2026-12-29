@@ -1,16 +1,17 @@
 import { type Point, radius } from "@dqix/rom/contact";
 import { readProgram } from "@dqix/rom/program";
 import { latin1, type Rom, view } from "@dqix/rom/rom";
-import { type Blocker, type Pose, step, terrain } from "@dqix/rom/walk";
+import { advance, type Blocker, type Pose, SPEED_CHANGE, STEP, step, terrain } from "@dqix/rom/walk";
 import { day, period, readDay } from "../clock.ts";
+import { readSpeakerTurn } from "../dialogue.ts";
 import type { Hero } from "../hero.ts";
 import { readItems } from "../items.ts";
 import type { FieldRandom } from "../random.ts";
 import { exportCard, type SaveState } from "../save.ts";
 import type { triggerArea } from "./areas.ts";
 import { readBooks } from "./books.ts";
-import { collision, ledges, pieces, snap } from "./collision.ts";
-import { type Doors, doorPrompt, isOpen } from "./doors.ts";
+import { collision, ledges, pieces, snapNpc } from "./collision.ts";
+import { type Doors, doorPrompt, isOpen, restoreDoors } from "./doors.ts";
 import { readEncounters } from "./encounters.ts";
 import { approachLadder, type Companion, companion, walkCompanion } from "./follow.ts";
 import { type GatherClock, gather, gathering, tickSpots } from "./gather.ts";
@@ -24,11 +25,11 @@ import {
   resumeClimb,
   stepClimb,
 } from "./ladder.ts";
-import { type Container, collect, containers, type LootRandom, looted, treasure } from "./loot.ts";
+import { type Container, collect, containers, keyLevel, type LootRandom, looted, treasure } from "./loot.ts";
 import { type Arrival, contains, mapList, type Place, reduce, zone } from "./map.ts";
 import { type Monster, readSpecies } from "./monsters.ts";
 import { placements, readPeople, residents, roster } from "./people.ts";
-import { type Focus, focus, talkTarget } from "./prompts.ts";
+import { type Focus, focus, talkPrompt, talkTarget } from "./prompts.ts";
 import { canHide, type Repel } from "./repel.ts";
 import { voyage } from "./ship.ts";
 import { graph, nearest, readPaths, type SpawnState, trackNode } from "./spawn.ts";
@@ -50,6 +51,7 @@ export function readPlaces(rom: Rom, modules = readProgram(rom)) {
   const spots = new Map<number, ReturnType<typeof gathering>>();
   return {
     exteriors,
+    speakerTurns: readSpeakerTurn(main),
     // MarkZoneVisited groups indoor rooms by hundreds. Remote field maps
     // have aliases in the program, and grotto floors share one flag.
     markVisited(hero: Hero, map: number) {
@@ -114,7 +116,18 @@ export function area(data: Places, id: number) {
 export type Area = ReturnType<typeof area>;
 type Pending =
   | Focus
-  | { kind: "reading"; id: number; page: ReturnType<Places["books"]["page"]> }
+  | { kind: "breaking"; index: number }
+  | { kind: "opening"; index: number; ticks: number; delay: number; lockedMs: number }
+  | { kind: "release"; frames: number }
+  | { kind: "summon"; monster: number; delay: number }
+  | {
+      kind: "reading";
+      closing?: number;
+      facing: number;
+      frames: number;
+      id: number;
+      page: ReturnType<Places["books"]["page"]>;
+    }
   | { kind: "zoom"; choice: PlaceChoice }
   | { kind: "battle"; slot: number | null }
   | { kind: "seaContact"; group: number }
@@ -149,6 +162,7 @@ export type Trip = SpawnState & {
   disabled: Record<number, boolean>;
   areas: ReturnType<typeof triggerArea>[];
   currentArea: number;
+  triggers: ({ kind: "leave" | "enter"; area: number } | { kind: "trigger" })[];
   pending: Pending | null;
   field: FieldRandom;
   clock: GatherClock;
@@ -168,13 +182,14 @@ export function arrive(
     train?: Pose | null;
   },
   start?: Start,
+  beforePlacement?: (trip: Trip) => void,
 ): Trip {
   const { point, yaw } = start ?? room.layout.start;
   const leader = { ...point, yaw: reduce(yaw), target: reduce(yaw), speed: 0, moving: false };
   const { tick, random, field, clock } = state;
   if (state.steps && state.steps.protectedMap !== room.id) state.steps.protectedMap = null;
   const active = start?.ladder ? resumeClimb(room.layout, leader, start.ladder) : null;
-  return {
+  const trip: Trip = {
     tick,
     random,
     field,
@@ -204,23 +219,38 @@ export function arrive(
     disabled: {},
     areas: [],
     currentArea: -1,
+    triggers: [],
     pending: null,
   };
+  // The loader applies scripted collision changes or saved coordinates
+  // before resolving sprite and model heights (021a2c14).
+  beforePlacement?.(trip);
+  if (trip.people.length) {
+    const geom = ground(hero, data, room, trip);
+    for (const { actor } of trip.people) actor.point.y = snapNpc(geom, actor.point, actor.flags);
+  }
+  return trip;
 }
 
-// A quick save rounds the nearest actor to 1/16 units. Snap it back to
-// the floor before testing the first stride for a new overlap.
+// The active zone holds twelve breakable bits in container-list order.
+function breakables(trip: Trip) {
+  return trip.loot.filter((c) => c.kind === "pot" || c.kind === "barrel").slice(0, 12);
+}
+
+// A quick save rounds the nearest actor to 1/16 units. Restore that position
+// before checking the first stride for a new overlap.
 export function resumeField(hero: Hero, data: Places, room: Area, state: Parameters<typeof arrive>[3]) {
   const pos = hero.position;
   if (!pos || hero.map !== room.id) throw Error("No saved position in this room");
-  const trip = arrive(hero, data, room, state, { point: pos, yaw: pos.facing, entry: 0 });
   const point = hero.nearestNpcPosition;
-  const local = trip.people.find((p) => p.npc === hero.nearestNpcId);
-  if (point && local) {
-    point.y = snap(ground(hero, data, room, trip), point);
-    local.actor.point = point;
-    hero.setNearestNpcHeight(point.y);
-  }
+  const trip = arrive(hero, data, room, state, { point: pos, yaw: pos.facing, entry: 0 }, (trip) => {
+    const { broken, doors } = hero.roomMasks;
+    restoreDoors(room.layout, trip.doors, doors);
+    for (const [i, c] of breakables(trip).entries()) if (broken & (1 << i)) trip.broken.push(c.id);
+    const local = trip.people.find((p) => p.npc === hero.nearestNpcId);
+    if (point && local) local.actor.point = point;
+  });
+  if (point) hero.setNearestNpcHeight(point.y);
   return trip;
 }
 
@@ -347,52 +377,53 @@ export function walk(
     }
     return events;
   }
+  const talk = talkTarget(trip.people, leader);
   const route = ladder(room.layout, leader, yaw, trip.ladder);
   if (route) {
-    trip.ladder.active = beginClimb(route, leader);
-    for (const member of trip.companions) approachLadder(member, leader, "mount", frame.ticks, geom);
-    return events;
-  }
-  const talk = talkTarget(trip.people, leader);
-  const doors = doorPrompt(room.layout, trip.doors, leader, yaw);
-  if (input.examine && !doors.open) {
-    const choice = focus(hero, trip, room.layout, talk, doors.targets, spots);
-    if (choice) {
-      trip.pending = choice;
-      events.push(choice);
-      return events;
+    // The mount starts after the last stride, bypassing normal wall pushes.
+    trip.leader = advance(leader, STEP / 2, SPEED_CHANGE, 804 * frame.ticks, frame.ticks);
+    trip.ladder.active = beginClimb(route, trip.leader);
+    for (const member of trip.companions) approachLadder(member, trip.leader, "mount", frame.ticks, geom);
+    const target = input.examine && talkPrompt(trip.people, trip.place.id, talk);
+    if (target) {
+      trip.pending = target;
+      events.push(target);
     }
-  }
-  if (doors.targets.length && (doors.open || input.examine)) {
-    trip.pending = { kind: "door", targets: doors.targets };
-    events.push(trip.pending);
     return events;
   }
-  trip.leader = step(leader, yaw === null ? 0 : 128, geom, actors, yaw ?? 0, 0, (point) => {
+  const doors = doorPrompt(room.layout, trip.doors, leader, yaw);
+  // Prompts use the pre-stride pose. Pot contacts and exits see the
+  // completed stride, and only then can A give control to a task.
+  const next = step(leader, yaw === null ? 0 : 128, geom, actors, yaw ?? 0, 0, (point) => {
     trip.node = trackNode(room.path, point);
   });
+  const choice =
+    input.examine && !doors.open
+      ? focus(hero, trip, room.layout, talk, doors.targets, spots, next)
+      : undefined;
+  trip.leader = next;
   let ahead = trip.leader;
   for (const [i, member] of trip.companions.entries()) {
     walkCompanion(member, ahead, geom, hero.party(i).status.has(0) && hero.party(i + 1).status.has(0));
     ahead = member.pose;
   }
-  if (!trip.leader.fall) {
-    const exit = room.layout.exits.find((e) => (e.kind !== 1 || input.examine) && contains(e, trip.leader));
-    if (exit) {
-      trip.pending = { kind: "travel", arrival: exit.destination };
-      events.push(trip.pending);
-    }
-  }
+  const exit = !next.fall && room.layout.exits.find((e) => e.kind !== 1 && contains(e, next));
+  if (exit) trip.pending = { kind: "travel", arrival: exit.destination };
+  else if (choice) trip.pending = choice;
+  else if (doors.targets.length && (doors.open || input.examine))
+    trip.pending = { kind: "door", targets: doors.targets };
+  if (trip.pending) events.push(trip.pending);
   return events;
 }
 
 export function boundary(trip: Trip, visit: SaveState["visit"]): SaveState {
   const { scene } = trip;
-  const busy = trip.pending || trip.ladder.active || trip.leader.fall || scene.type === "travel";
+  const busy =
+    trip.triggers.length || trip.pending || trip.ladder.active || trip.leader.fall || scene.type === "travel";
   return {
     map: busy ? null : trip.place.id,
     scene,
-    fight: trip.pending?.kind === "battle" || scene.type === "battle",
+    fight: trip.pending?.kind === "summon" || trip.pending?.kind === "battle" || scene.type === "battle",
     visit,
     controlled: !busy && scene.type === "field",
     visible: 1 + trip.companions.length,
@@ -401,7 +432,22 @@ export function boundary(trip: Trip, visit: SaveState["visit"]): SaveState {
 
 export function quickSave(card: Uint8Array, hero: Hero, trip: Trip, visit: SaveState["visit"]) {
   const { x, y, z, yaw: facing } = trip.leader;
+  // Rank by the authored position, but pack the current position. Equal
+  // distances keep the earlier manager slot (0203e524).
+  let nearest = null,
+    best = 0x400000;
+  for (const { placement, actor } of trip.people.slice(0, 32)) {
+    if (actor.flags & 0x8000) continue;
+    const p = placement.point;
+    const distance = Math.round(Math.hypot(x - p.x, y - p.y, z - p.z));
+    if (distance >= best) continue;
+    best = distance;
+    nearest = { id: actor.npc, point: actor.point };
+  }
+  let broken = 0;
+  for (const [i, c] of breakables(trip).entries()) if (trip.broken.includes(c.id)) broken |= 1 << i;
   return exportCard(card, hero, boundary(trip, visit), {
+    room: { masks: { broken, doors: trip.doors.mask ?? 0 }, nearest },
     kind: "quick",
     spot: { x, y, z, facing, map: trip.place.id },
   });
@@ -432,6 +478,32 @@ export function searchPlace(hero: Hero, data: Places, trip: Trip) {
   if (!c && p.kind === "container") throw Error("Missing container");
   const events = c ? collect(hero, c, data.items) : [{ kind: "empty" as const }];
   if (c && (c.kind === "pot" || c.kind === "barrel") && !trip.broken.includes(c.id)) trip.broken.push(c.id);
-  trip.pending = null;
+  const ambush = events.find((e) => e.kind === "ambush");
+  trip.pending = ambush ? { kind: "summon", monster: ambush.monster, delay: 3 } : null;
+  return events;
+}
+
+// Motion 7 reaches the 70% reward marker after 66 ticks at field speed.
+// The next task update transfers the contents. A summon replaces the
+// opening task directly so there is no intervening field control.
+export function updateChest(hero: Hero, data: Places, trip: Trip, ticks: number, ms: number) {
+  const task = trip.pending;
+  if (task?.kind !== "opening") throw Error("No chest opening");
+  const chest = trip.loot[task.index];
+  if (!chest) throw Error("Missing chest");
+  if (task.delay > 0) {
+    task.delay--;
+    return [];
+  }
+  if (chest.lock > keyLevel(hero)) {
+    task.lockedMs += ms;
+    if (task.lockedMs <= 750) return [];
+  } else if (task.ticks < 66) {
+    task.ticks += ticks;
+    return [];
+  }
+  trip.pending = { kind: "container", index: task.index };
+  const events = searchPlace(hero, data, trip);
+  if (!trip.pending) trip.pending = { kind: "release", frames: 2 };
   return events;
 }

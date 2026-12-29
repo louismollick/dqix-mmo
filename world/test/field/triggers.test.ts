@@ -5,7 +5,7 @@ import { doorPrompt } from "../../src/field/doors.ts";
 import { reduce, zone } from "../../src/field/map.ts";
 import { fieldStep } from "../../src/field/roam.ts";
 import { sceneStep, walkTrigger } from "../../src/field/scene.ts";
-import { area, arrive, ground, readPlaces } from "../../src/field/trip.ts";
+import { area, arrive, boundary, ground, readPlaces } from "../../src/field/trip.ts";
 import { Hero, slotSize } from "../../src/hero.ts";
 import { commands, required } from "../../src/records.ts";
 import { counterStory, flags, program, ready } from "../kit/reference.ts";
@@ -180,5 +180,41 @@ test.skipIf(!save || !process.env.DQIX_ROM || !process.env.DQIX_STORY_TRIAL)(
       );
       expect(h.flags.has(bit)).toBe(!!(v.getUint8(flags + 0x8c + (bit >> 3)) & (1 << (bit & 7))));
     }
+
+    // Crossing directly from one area to the next runs leave before
+    // enter. A waiting event must survive serialization between them.
+    const queued = arrive(h, data, room, state());
+    queued.areas = [required(trip.areas[0])];
+    queued.currentArea = 12;
+    Object.assign(queued.leader, { x: 0, y: 4096, z: 0 });
+    install(5, [op(7, 12), op(119, 17)]);
+    const leave = required(story.rows[0]);
+    install(2, [op(7, 40), op(100, bit)]);
+    story.rows.unshift(leave);
+    h.flags.set(bit, false);
+    const tick = (t: typeof queued) =>
+      fieldStep(
+        h,
+        data,
+        room,
+        t,
+        geom,
+        { yaw: null },
+        { ms: 33, trueMs: 33, ticks: 2, stamp: 7000 },
+        new Set(),
+        { story, now },
+      );
+    tick(queued);
+    expect(queued.scene).toEqual({ type: "event", id: 17 });
+    expect(h.flags.has(bit)).toBeFalse();
+    const resumed = restore(queued);
+    sceneStep(h, data, room, resumed, story, { type: "finish", event: 17 }, now);
+    expect(boundary(resumed, "solo").controlled).toBeFalse();
+    tick(resumed);
+    expect(h.flags.has(bit)).toBeTrue();
+    expect(resumed.triggers).toEqual([]);
+    h.flags.set(bit, false);
+    tick(resumed);
+    expect(h.flags.has(bit)).toBeFalse();
   },
 );

@@ -12,7 +12,7 @@ import { instrument, observe } from "./kit/instrument.ts";
 import { party, program, state } from "./kit/reference.ts";
 import { deep, restore } from "./restore.ts";
 
-test.skipIf(!deep || !process.env.DQIX_ROM)(
+test.skipIf(!process.env.DQIX_ROM)(
   "character confirmation to a complete opening checkpoint on a blank card",
   async () => {
     const build = process.env.DQIX_BUILD ?? join(import.meta.dir, "../../game/build");
@@ -41,7 +41,7 @@ test.skipIf(!deep || !process.env.DQIX_ROM)(
       const seed = () => c.view.getUint32(0x20eef30, true);
       const clock = () => Number(c.view.getBigUint64(g.gHost.value, true));
       for (const gender of [0, 1])
-        for (let n = 0; n < 5; n++) {
+        for (let n = 0; n < (deep ? 5 : 1); n++) {
           const choice = {
             type: "createHero" as const,
             id: "test",

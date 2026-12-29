@@ -4,7 +4,7 @@ import type { Hero } from "../hero.ts";
 import { type gathering, nearby } from "./gather.ts";
 import type { Container } from "./loot.ts";
 import { looted } from "./loot.ts";
-import { contains, reduce, type Zone } from "./map.ts";
+import { type Arrival, contains, reduce, type Zone } from "./map.ts";
 import type { Trip } from "./trip.ts";
 
 type Facing = Point & { yaw: number };
@@ -157,10 +157,12 @@ export function focus(
   talk: ReturnType<typeof talkTarget>,
   doors: number[],
   spots?: ReturnType<typeof gathering>,
+  after = trip.leader,
 ) {
   const at = trip.leader;
+  if (spots && nearby(hero, spots, trip.place.map, at)) return { kind: "gather" as const };
   let best = 12868,
-    choice: Focus | undefined;
+    choice: Focus | { kind: "travel"; arrival: Arrival } | undefined;
   const target = talkPrompt(trip.people, trip.place.id, talk);
   if (target && talk) {
     best = talk.offset;
@@ -202,8 +204,19 @@ export function focus(
       if (index !== -1) choice = { kind: "board", index };
     }
   }
-  if (spots && best === 12868 && nearby(hero, spots, trip.place.map, at)) choice = { kind: "gather" };
-  const pot = breakablePrompt(trip.loot, trip.broken, at);
-  if (pot && pot.offset <= best) choice = { kind: "container", index: trip.loot.indexOf(pot.container) };
+  const pot = breakablePrompt(trip.loot, trip.broken, after);
+  if (pot && pot.offset <= best) {
+    best = pot.offset;
+    choice = { kind: "container", index: trip.loot.indexOf(pot.container) };
+  }
+  if (!after.fall)
+    for (const exit of zone.exits) {
+      if (exit.kind !== 1 || !contains(exit, after)) continue;
+      const offset = Math.abs(angle(after, exit.center));
+      if (offset <= best) {
+        best = offset;
+        choice = { kind: "travel", arrival: exit.destination };
+      }
+    }
   return choice;
 }

@@ -2,7 +2,7 @@ import { encounter } from "../battle/encounter.ts";
 import type { Rules } from "../battle/tables.ts";
 import { period } from "../clock.ts";
 import type { Hero } from "../hero.ts";
-import { battleGroup, battleRows, contact, encounterGroups } from "./encounters.ts";
+import { battleGroup, battleRows, battleZone, contact, encounterGroups, pickGroup } from "./encounters.ts";
 import type { Places, Trip } from "./trip.ts";
 
 export function groundContact(
@@ -23,12 +23,28 @@ export function groundContact(
 // The returned formation belongs to battle. Keep the occupied slot until
 // settlement, so restoring in either phase cannot reroll the same contact.
 export function beginFight(hero: Hero, data: Places, trip: Trip, cycles: bigint) {
-  if (trip.pending?.kind !== "contact" && trip.pending?.kind !== "seaContact") throw Error("No contact");
-  const seeds = {
+  const seeds = () => ({
     public: ((BigInt(trip.field.hi) << 32n) | BigInt(trip.field.lo)).toString(16),
     field: trip.random.seed,
     cycles,
-  };
+  });
+  if (trip.pending?.kind === "summon") {
+    if (trip.pending.delay) throw Error("Chest still opening");
+    const zone = battleZone(trip.leader.surface?.[0] ?? 0);
+    const groups = encounterGroups(data.encounters, trip.place.id, hero.story);
+    const group = pickGroup(
+      groups,
+      data.list.masks.get(zone) ?? 0,
+      period(hero, data.cycle) === "night",
+      trip.random,
+    );
+    if (!group) throw Error("Missing summon group");
+    const hit = groundContact(hero, data, trip.place.id, zone, trip.pending.monster, group.id, 0);
+    trip.steps.protectedMap = null;
+    trip.pending = { kind: "battle", slot: null };
+    return { hit, seeds: seeds() };
+  }
+  if (trip.pending?.kind !== "contact" && trip.pending?.kind !== "seaContact") throw Error("No contact");
   if (trip.pending.kind === "seaContact") {
     const { group } = trip.pending,
       groups = encounterGroups(data.encounters, trip.place.id, hero.story);
@@ -45,7 +61,7 @@ export function beginFight(hero: Hero, data: Places, trip: Trip, cycles: bigint)
     };
     trip.steps.protectedMap = null;
     trip.pending = { kind: "battle", slot: null };
-    return { hit, seeds };
+    return { hit, seeds: seeds() };
   }
   const { slot, bias, zone } = trip.pending;
   const monster = trip.monsters.find((m) => m.slot === slot);
@@ -54,7 +70,7 @@ export function beginFight(hero: Hero, data: Places, trip: Trip, cycles: bigint)
   const hit = groundContact(hero, data, trip.place.id, zone, lead, origin, bias);
   trip.steps.protectedMap = null;
   trip.pending = { kind: "battle", slot };
-  return { hit, seeds };
+  return { hit, seeds: seeds() };
 }
 
 export function formation(hero: Hero, data: Places, trip: Trip, rules: Rules, cycles: bigint) {

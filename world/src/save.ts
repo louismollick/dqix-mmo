@@ -18,7 +18,14 @@ export function importCard(card: Uint8Array) {
   return { hero, log, quick: second?.quick ? second : null, mirrorOnly: !log && !!second && !second.quick };
 }
 type Spot = { map: number; facing: number; x: number; y: number; z: number };
-type SaveRequest = { kind: "church"; map: number } | { kind: "quick"; spot: Spot } | { kind: "alchemy" };
+type RoomState = {
+  masks: Hero["roomMasks"];
+  nearest: { id: number; point: NonNullable<Hero["nearestNpcPosition"]> } | null;
+};
+type SaveRequest =
+  | { kind: "church"; map: number }
+  | { kind: "quick"; spot: Spot; room?: RoomState }
+  | { kind: "alchemy" };
 export type SaveState = {
   map: number | null;
   scene: Scene;
@@ -69,6 +76,12 @@ export function exportCard(card: Uint8Array, hero: Hero, state: SaveState, reque
     saved.quick = true;
     saved.map = map;
     saved.setPosition(request.spot);
+    if (request.room) {
+      const { masks, nearest } = request.room;
+      saved.roomMasks = masks;
+      if (nearest) saved.setNearestNpc(nearest.id, nearest.point);
+      else saved.clearNearestNpc();
+    }
   } else {
     saved.keepQuickReturn(card.subarray(slotSize));
     saved.quick = false;
