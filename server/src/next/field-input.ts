@@ -48,6 +48,9 @@ export function fieldAction(value: object): FieldAction | undefined {
   )
     return { kind, index };
 
+  if (n === 2 && kind === "revocate" && numberIn(member, 4)) return { kind, member };
+  if (n === 3 && kind === "change" && numberIn(member, 4) && "job" in value && numberIn(value.job, 13))
+    return { kind, member, job: value.job };
   const { id, ids, standby, choices }: Record<string, unknown> = { ...value };
   if (
     n === 2 &&

@@ -11,10 +11,12 @@ import type { Seat } from "./room.ts";
 import { advancePrayer, advanceStay, bank, bookRoom, churchOffer, confirmPrayer, wake } from "./services.ts";
 import type { StoryData } from "./story.ts";
 import { readTricks } from "./tricks.ts";
+import { abbeyOffer, advanceAbbey, confirmAbbey, readAbbey } from "./vocations.ts";
 
 export type ScriptTables = Pick<StoryData, "controls" | "quests" | "events"> & { language?: number };
 export type ServiceWait =
   | Extract<ReturnType<typeof bookRoom>, { kind: "sleep" }>
+  | NonNullable<ReturnType<typeof confirmAbbey>["wait"]>
   | NonNullable<ReturnType<typeof confirmPrayer>["wait"]>;
 
 export function calendar(tick: number) {
@@ -52,6 +54,7 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
     heroRules: rules.hero,
     trickOrder: Int16Array.from(readTricks(data.rom, modules)),
   };
+  const abbey = readAbbey(data.rom, modules);
   const scripts = new Map<number, StoryData>();
   const { shops, apply } = menus(data, rules.hero, tables.language ?? 1);
   function script(a: Area, s: Seat, size: number, from?: Trip) {
@@ -84,6 +87,13 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
       const stay = bookRoom(h, data.cycle, required(scene.args[0]), action.until);
       if (stay.kind !== "sleep") return false;
       s.serviceWait = stay;
+    } else if (action.kind === "change" || action.kind === "revocate") {
+      if (scene.type !== "service" || scene.name !== "abbey") return false;
+      const { selection } = abbeyOffer(h, abbey, action);
+      if (!selection) return false;
+      const { wait } = confirmAbbey(selection, true);
+      if (!wait) return false;
+      s.serviceWait = wait;
     } else if (action.kind === "prayer") {
       if (scene.type !== "service" || scene.name !== "church") return false;
       const offer = churchOffer(h, action.treatment, action.member).request;
@@ -111,8 +121,9 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
   function progress(s: Seat, h: Hero, t: Trip, a: Area, tick: number, size: number) {
     const wait = s.serviceWait;
     if (wait) {
-      if ("treatment" in wait) {
-        const result = advancePrayer(h, rules.hero, wait);
+      if ("request" in wait || "treatment" in wait) {
+        const result =
+          "request" in wait ? advanceAbbey(h, rules.hero, abbey, wait) : advancePrayer(h, rules.hero, wait);
         if (result.wait) s.serviceWait = result.wait;
         else delete s.serviceWait;
       } else if (advanceStay(wait, 2)) {

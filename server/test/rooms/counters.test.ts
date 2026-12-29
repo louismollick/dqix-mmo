@@ -36,6 +36,42 @@ else {
     copy.set(h.seal(), h.quick ? slotSize : 0);
     return copy;
   }
+  test("a staffed change applies at the original update, survives a pause and locks the desk through recovery", () => {
+    using t = harness(loaded, character(5));
+    const p = t.player("a");
+    const member = 0;
+    const owner = () => {
+      const h = Hero.read(p.seat().slot);
+      return h.party(h.order.indexOf(member));
+    };
+    const original = owner().vocation;
+    const job = original === 1 ? 2 : 1;
+    const change = { kind: "change", member, job } as const;
+    send(p, "early", change);
+    expect(t.rooms.receipt(p.id, "early")?.reason).toBe("choice");
+    p.edit((t) => {
+      t.scene = { type: "service", name: "abbey", args: [] };
+    });
+    send(p, "same", { ...change, job: original });
+    expect(t.rooms.receipt(p.id, "same")?.reason).toBe("choice");
+    send(p, "change", change);
+    expect(p.seat().serviceWait).toBeDefined();
+    for (let i = 0; i < 70; i++) t.advance();
+    expect(owner().vocation).toBe(original);
+    t.advance();
+    expect(owner().vocation).toBe(job);
+    send(p, "leave", { kind: "close" });
+    expect(t.rooms.receipt(p.id, "leave")?.reason).toBe("choice");
+    t.sessions.disconnect(p.peer);
+    t.sessions.connect(p.peer);
+    send(p, "change", change);
+    for (let i = 71; i < 187; i++) t.advance();
+    expect(p.seat().serviceWait).toBeUndefined();
+    expect(owner().stat("hp")).toBe(owner().stat("maxHp"));
+    expect(owner().stat("mp")).toBe(owner().stat("maxMp"));
+    send(p, "end", { kind: "close" });
+    expect(p.trip().scene.type).toBe("field");
+  });
   test("a quick save stores the latest position, preserves the log and advances the backup once", () => {
     using t = harness(loaded, character(3));
     const p = t.player("a");

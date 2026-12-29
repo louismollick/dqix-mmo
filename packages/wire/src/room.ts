@@ -27,6 +27,8 @@ export type PartyChoice =
   | { kind: "zoom"; id: number | null };
 export type FieldAction =
   | PartyChoice
+  | { kind: "change"; member: number; job: number }
+  | { kind: "revocate"; member: number }
   | { kind: "reply"; choice: "continue" | "yes" | "no" | "accept" | "decline" }
   | { kind: "close" | "stop" | "save" }
   | { kind: "deposit" | "withdraw"; amount: number }
