@@ -12,16 +12,14 @@ import { required } from "@dqix/world/records";
 import { alone, type Choice, join, leave, step } from "@dqix/world/room";
 import type { Chapter } from "../../../world/test/joined/chapter.ts";
 import { restore } from "../../../world/test/restore.ts";
+import { harness } from "./harness.ts";
 import { loadRules } from "./strides.ts";
 
 const { DQIX_JOINED_TRIAL: dir, DQIX_ROM: rom, DQIX_STORY_TRIAL: story } = process.env;
 if (!dir || !rom || !story) test.skip("chapter in a room", () => {});
 else {
-  const {
-    loaded: { field },
-    lib,
-    data,
-  } = loadRules(rom);
+  const { loaded, lib, data } = loadRules(rom);
+  const { field } = loaded;
   const source = path(dir, "../joined-chapter-2");
   const run: Chapter = JSON.parse(read(path(source, "chapter.inputs.json"), "utf8"));
   function start(id = "a", guests = 0) {
@@ -69,6 +67,27 @@ else {
     seat.slot = h.seal();
     expect(() => join(start("a", 1), other, true, data.items, field)).toThrow(/access/);
   });
+  function interruptedChapter(room: ReturnType<typeof start>) {
+    using t = harness(loaded, Buffer.from(run.start, "base64"));
+    const a = t.player("a"),
+      b = t.player("b");
+    // Install both real seats at their first shared message.
+    for (const { hero, slot, ...seat } of room.seats)
+      t.db.query("UPDATE room_seats SET place=?,slot=? WHERE hero=?").run(JSON.stringify(seat), slot, hero);
+    t.db.query("UPDATE room_seats SET room=?,seat=1 WHERE hero='b'").run(a.open().revision);
+    t.sessions.disconnect(a.peer);
+    t.sessions.disconnect(b.peer);
+    t.sessions.connect(b.peer);
+    b.send({ type: "online" });
+    const turn = required(b.events.findLast((e) => e.type === "roster")).continueTurn;
+    expect(turn).toBeTruthy();
+    b.send({ type: "continue", turn });
+    expect(b.open().seats).toHaveLength(1);
+    expect(b.seat().home).toBeNull();
+    expect(b.seat().showing).toBeUndefined();
+    expect(a.seat().showing?.state.message).toBe(room.seats[0]?.showing?.state.message);
+  }
+
   for (const visit of [0, 1, 3])
     test(`chapter approaches, messages, battle and travel survive a restore at each update (Visit ${visit})`, () => {
       const guest = start("b"),
@@ -101,6 +120,7 @@ else {
             messages++;
             if (visit) {
               expect(host().showing?.shared).toBeTrue();
+              if (visit === 1 && messages === 1) interruptedChapter(room);
               const attempt = step(
                 room,
                 [{ hero: "b", kind: "field", action: { kind: "reply", choice: "continue" } }],

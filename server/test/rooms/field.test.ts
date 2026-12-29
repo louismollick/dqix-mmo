@@ -857,7 +857,11 @@ else {
     expect(reward(host, "end", { kind: "defer" })).toBeUndefined();
     for (const [i, s] of before.seats.entries())
       expect(Buffer.compare(s.slot, required(host.open().seats[i]).slot)).toBe(0);
-    expect(reward(guest, "end", { kind: "defer" })).toBeUndefined();
+    t.sessions.disconnect(guest.peer);
+    host.send({ type: "online" });
+    const turn = required(host.events.findLast((e) => e.type === "roster")).continueTurn;
+    expect(turn).toBeTruthy();
+    host.send({ type: "continue", turn });
     expect(host.open().fight).toBeUndefined();
     for (const [i, s] of host.open().seats.entries())
       expect(Buffer.compare(s.slot, required(after[i]).hero.seal())).toBe(0);
