@@ -223,9 +223,14 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
         return;
       }
       const group = { size: h.order.length + players.length - 1, visiting: multi };
+      const travelling = (t: Trip) => t.pending?.kind === "travel" || t.scene.type === "travel";
+      // A guest waiting at an exit cannot advance it until the host is free.
+      // Keep that transfer queued while the guest watches the chapter and fights.
+      const canWatch = ({ s, t }: (typeof players)[number]) =>
+        ready(s) || (!!s.home && !s.menu && travelling(t));
       // A host chapter waits for personal conversations and menus to close.
       // Guests watch the same cutscene. Only the host advances its script.
-      const shared = multi && trip.scene.type === "event" && seats.slice(1).every(ready);
+      const shared = multi && trip.scene.type === "event" && players.slice(1).every(canWatch);
       const initiator = multi ? contact(data, trip, seats) : undefined;
       if (initiator) host.contactBy = initiator;
       const peers = players.map(({ t }) => visitTarget(t.leader));
@@ -285,10 +290,9 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
       }
 
       const challenge = players.find((p) => p.t.scene.type === "battle");
-      if (challenge && seats.every((s) => ready(s) || s.trip?.scene.type === "battle"))
+      if (challenge && players.every((p) => canWatch(p) || p.t.scene.type === "battle"))
         host.contactBy = challenge.s.hero;
       // Resolve simultaneous exits in seat order once the whole party is ready.
-      const travelling = (t: Trip) => t.pending?.kind === "travel" || t.scene.type === "travel";
       const travel = players.find((p) => travelling(p.t))?.t;
       if (!host.contactBy && travel && players.every(({ s, t }) => ready(s) || travelling(t))) {
         const landing = travel.pending?.kind === "travel" ? travel.pending.arrival : undefined;

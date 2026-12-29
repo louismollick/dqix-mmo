@@ -127,7 +127,18 @@ else {
             true,
           );
         act({ hero: "a", kind: "field", action: { kind: "examine" } }, true);
+        // A guest may already be at a different exit on the frame the
+        // host starts the chapter. Neither can finish until the other moves.
+        const exiting = visit === 3 && index === 1 ? required(room.seats[3]?.trip ?? undefined) : null;
+        if (exiting) {
+          const { point, yaw } = area(data, exiting.place.id).layout.start;
+          exiting.pending = {
+            kind: "travel",
+            arrival: { map: exiting.place.id, entry: 0, option: 0, point, yaw, companions: [point] },
+          };
+        }
         scene();
+        if (exiting) expect(room.seats[3]?.trip?.pending?.kind).toBe("travel");
         expect(room.fight?.battle.encounter.script).toBeTruthy();
         let won = false;
         for (let i = 0; i < 200 && room.fight; i++) {
@@ -165,7 +176,9 @@ else {
       expect(host().map).not.toBe(prior);
       scene();
       if (visit) {
-        expect(room.seats[1]?.map).toBe(host().map);
+        expect(
+          room.seats.every((s) => s.map === host().map && s.trip?.pending?.kind !== "travel"),
+        ).toBeTrue();
         const [, away] = leave(room, "b", data.items);
         const back = Hero.read(required(away.seats[0]).slot);
         expect(back.storyRecords).toEqual(home.storyRecords);

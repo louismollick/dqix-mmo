@@ -198,7 +198,18 @@ else {
     const before = players.map((p) => Hero.read(p.seat().slot)),
       paid = new Map<string, number>();
     const random = draws(148);
-    for (const p of players) approach(p, 8);
+    const visitor = required(players[1]);
+    approach(visitor, 8);
+    t.advance();
+    expect(visitor.trip().scene).toMatchObject({ type: "service", name: "bank" });
+    const waiting = visitor.trip(),
+      start = host.trip();
+    host.send({ type: "walk", revision: host.open().revision, id: "walking", direction: 0, steps: 4 });
+    for (let i = 0; i < 4; i++) t.advance();
+    expect(Bun.deepEquals(host.trip().leader, start.leader)).toBeFalse();
+    expect(visitor.trip().tick).toBe(waiting.tick);
+    expect(host.events.some((e) => e.type === "snapshot" && e.prompt)).toBeFalse();
+    for (const p of players) if (p !== visitor) approach(p, 8);
     t.advance();
     for (const p of players) expect(p.trip().scene).toMatchObject({ type: "service", name: "bank" });
     for (let i = 0; i < 16; i++) {
