@@ -37,7 +37,7 @@ import { nameplate } from "./portrait.ts";
 import { type Cut, fit, Presenter } from "./present.ts";
 import { backgroundCrop, extraWidth, stylus } from "./screens.ts";
 import { SpeechArt } from "./speech.ts";
-import { VolumeWindow } from "./volume.ts";
+import { VolumeSelection, VolumeWindow } from "./volume.ts";
 import { findFlatParts, findWorldParts } from "./windows.ts";
 import { World } from "./world.ts";
 
@@ -105,6 +105,16 @@ export class Renderer {
   private story: Scene["story"];
   private volume?: VolumeWindow;
   private settings: Update["volume"];
+  private readonly levels = new VolumeSelection();
+  previewLevel(buttons: number, number: number) {
+    if (!this.settings || this.listCursor) return;
+    const next = this.levels.press(this.settings, buttons, number);
+    if (!next) return;
+    this.settings = next;
+    this.main.speech = this.canvasFor(this.turning);
+    this.main.draw();
+    this.draw();
+  }
   private volumeWindow() {
     const font = this.options.fonts?.[0];
     if (font) this.volume ??= new VolumeWindow(this.options.rom, font);
@@ -249,7 +259,10 @@ export class Renderer {
   }
 
   /** The game's next picture, once `memory` is up to date. */
-  show({ drawing, models, scene, volume, movie, ghosts, guests, textures }: Update, keepWalk = false) {
+  show(
+    { drawing, models, scene, volume, input, frame, movie, ghosts, guests, textures }: Update,
+    keepWalk = false,
+  ) {
     if (!keepWalk) {
       this.showing = this.geometry;
       this.mapOffset = undefined;
@@ -279,7 +292,7 @@ export class Renderer {
     });
     this.turning = !!this.speech?.turning;
     this.story = scene.story;
-    this.settings = volume;
+    this.settings = this.levels.show(volume, input, frame);
     this.main.speech = this.canvasFor(this.turning);
     const commands = this.art?.commands(this.turning);
     if (drawing !== this.drawing?.drawing || commands !== this.commands) {

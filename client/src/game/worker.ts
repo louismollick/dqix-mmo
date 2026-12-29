@@ -468,6 +468,7 @@ class Game {
       touch: previous.touch ? undefined : touch,
     });
     this.send(input);
+    if (!point && !previous.buttons) this.#renderer.previewLevel(buttons, input.number);
     const now = performance.now();
     this.#walk.input(previous.buttons, now, previous.angle);
     if (point) this.#walk.reset();
