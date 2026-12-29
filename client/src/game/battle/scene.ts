@@ -887,6 +887,9 @@ export class BattleScene {
           });
       }
     }
+    // The impact passes behind status markers above short targets.
+    if (attack && target && impact?.amount)
+      effect(34, Math.floor((tick - impact.tick - 1) / 2), attack.contact, attack.facing(target));
     pieces.push(...markers, ...bursts);
     if (spell?.effect && !spell.effect.first)
       effect(
@@ -900,10 +903,6 @@ export class BattleScene {
     if (cast && anchor)
       for (const fx of cast.effects)
         effect(fx.key, fx.age, cast.recovery ? { ...anchor, y: 0xccc } : anchor, anchor.angle, fx.range);
-    if (attack && source && target) {
-      if (impact?.amount)
-        effect(34, Math.floor((tick - impact.tick - 1) / 2), attack.contact, attack.facing(target));
-    }
     for (const cue of cues) {
       if (!cue.effect || age - cue.at >= 72) continue;
       const effect = this.#assets.effect(cue.effect);
