@@ -25,6 +25,7 @@ type Fight = {
 type Turn = {
   events: Battle["events"];
   stats: [number, string][];
+  held: [number, number[]][];
   draws: [string, string][];
   outcome: number;
   experience: number;
@@ -59,15 +60,17 @@ else {
       b = pause(b);
       for (const cmd of commands) b = pause(choose(b, 0, cmd));
       b = resolve(lib, b, p.attach);
-      const stats: Turn["stats"] = b.round.actors.map((_, i) => {
+      const stats: Turn["stats"] = b.round.actors.flatMap((actor, i): Turn["stats"] => {
         const member = b.party.members[i];
+        if (!member && !actor.enemy) return [];
         const enemy = i - b.party.members.length;
         const at = member ? object(i) + 0x200 : S + 0x158 + enemy * 164;
-        return [member?.id ?? 192 + enemy, p.mem.toString("hex", at, at + 162)];
+        return [[member?.id ?? 192 + enemy, p.mem.toString("hex", at, at + 162)]];
       });
       const { outcome, experience, gold } = b.round;
       turns.push({
         events: b.events,
+        held: b.party.members.map((m): [number, number[]] => [m.id, m.held]).sort(([a], [b]) => a - b),
         draws: [...p.draws],
         stats: stats.sort(([a], [b]) => a - b),
         outcome,
@@ -80,12 +83,12 @@ else {
   }
 
   for (const set of deep ? ["normal", "deep"] : ["normal"]) {
-    test(`tactics and monster choices through enemy transformations (${set})`, () => {
+    test(`tactics and monster choices with equipment and enemy transformations (${set})`, () => {
       const load = (name: string) =>
-        JSON.parse(gunzipSync(read(`${root}/../battle-tactics-1/${set}-${name}.json.gz`)).toString());
+        JSON.parse(gunzipSync(read(`${root}/../battle-tactics-2/${set}-${name}.json.gz`)).toString());
       const inputs: Fight[] = load("inputs"),
         outcomes: Turn[][] = load("observed");
-      expect(inputs.length).toBe(set === "normal" ? 5 : 187);
+      expect(inputs.length).toBe(set === "normal" ? 21 : 209);
       expect(outcomes.length).toBe(inputs.length);
       for (const [i, input] of inputs.entries()) {
         const expected = required(outcomes[i]);

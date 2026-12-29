@@ -388,7 +388,7 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
   mem.writeFloatLE(1, B + 0x8e3c);
   mem.writeFloatLE(1, B + 0x8e40);
   mem[B + 0x8e48] = 255;
-  function enemy(j: number, id: number, base = id) {
+  function enemy(j: number, id: number) {
     const i = p.members.length + j,
       obj = object(i),
       s = S + 0x158 + j * 0xa4;
@@ -406,9 +406,7 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     mem[state + 0x56] = 1;
     h(obj + 2, id);
     h(obj + 4, 192 + j);
-    const statsRow = base === id ? mb : g.FindMonsterBattleData_02070fd0(S + 0x684, base);
-    if (!statsRow) throw Error("Missing enemy base stats");
-    w(obj + 0x134, statsRow + 0x2c);
+    w(obj + 0x134, mb + 0x2c);
     w(obj + 0x138, s);
     w(obj + 0x144, md);
     w(obj + 0x148, mb);
@@ -451,6 +449,47 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     h(at + 2, id);
   });
   const enemyAt = (i: number) => r(G + 8 + 4 * (192 + i - p.members.length));
+  // Slots have stable target IDs. Removing a displaced group leaves holes
+  // which a later summon can claim before extending the roster.
+  function vacate(j: number) {
+    stats[p.members.length + j] = S + 0x158 + j * 0xa4;
+    w(G + 8 + (192 + j) * 4, 0);
+  }
+  function installReplacements() {
+    // The summon animation installs a fresh enemy object before round-end
+    // recovery. Reused slots need the new letter so their next replacement
+    // releases the right one (RebuildEnemyAsNextMonster, 02161c0c).
+    for (let j = 0; j < 8; j++) {
+      const i = p.members.length + j,
+        old = enemyAt(i);
+      if (!old || !mem[old + 0x184]) continue;
+      const id = mem.readUInt16LE(old + 0x186),
+        group = mem.readUInt8(old + 0x18c),
+        letter = mem.readUInt8(old + 0x18d);
+      enemy(j, id);
+      const record = B + 0x81b4 + 24 * group;
+      for (let k = 0; k < mem.readUInt8(record + 21); k++) vacate(mem.readUInt8(record + 13 + k));
+      init(record + 13, 9);
+      const obj = enemyAt(i),
+        s = required(stats[i]),
+        row = r(obj + 0x148);
+      mem[obj + 0x17c] = group;
+      mem[obj + 0x18d] = letter;
+      mem[s + 37] = letter;
+      bytes(s + 62, mem.subarray(row + 108, row + 132));
+      if (letter === 2) {
+        for (let k = 0; k < 8; k++) {
+          const other = enemyAt(p.members.length + k);
+          if (!other || other === obj || r(other + 0x144) !== r(obj + 0x144)) continue;
+          const at = r(other + 0x138) + 37;
+          if (!mem[at] && !mem[other + 0x18d]) {
+            mem[at] = mem[other + 0x18d] = 1;
+            break;
+          }
+        }
+      }
+    }
+  }
   function rollEscape(able: number[]) {
     const indices = S + 0x720;
     able.forEach((v, i) => {
@@ -490,6 +529,7 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
       w(object(i) + 0x300, action | (target << 16));
     });
     g.ProcessCombatTurn(B, 0);
+    installReplacements();
     g.EndBattleRound_ov000_0215e6e8(B);
     for (let i = stats.length; i < p.members.length + 8 && enemyAt(i); i++) stats.push(r(enemyAt(i) + 0x138));
   }
@@ -506,6 +546,7 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
 
     allies: p.members.length,
     enemyAt,
+    vacate,
     enemy,
     form: (i: number, id: number) => w(enemyAt(i) + 0x148, g.FindMonsterBattleData_02070fd0(S + 0x684, id)),
   };

@@ -132,14 +132,13 @@ export function snapshot(z: Arena, allies: number) {
     resists: Array.from(m.subarray(s + 62, s + 84)),
     durations: Array.from(m.subarray(s + 92, s + 127)),
     wear: Array.from(m.subarray(s + 127, s + 162)),
-    // Replacing a formation can change only the visible monster. Merging a
-    // group changes the monster data too, but keeps the original base stats.
+    // ReplaceEnemiesWithFormation changes the identity of reused slots while
+    // retaining their original base stats and monster data for the next turn.
     enemy:
-      i >= allies
+      i >= allies && z.enemyAt(i)
         ? {
             ...enemy.get(m, z.enemyAt(i)),
-            dataMonster: m.readUInt16LE(m.readUInt32LE(z.enemyAt(i) + 0x144) + 8) & 0x7fff,
-            baseMonster: m.readUInt16LE(m.readUInt32LE(z.enemyAt(i) + 0x134) - 0x2c) & 0x7fff,
+            baseMonster: m.readUInt16LE(m.readUInt32LE(z.enemyAt(i) + 0x144) + 8) & 0x7fff,
           }
         : null,
     held: i < allies ? list(8, (j) => m.readInt16LE(member(i) + 0x454 + 2 * j)) : [],
@@ -193,7 +192,8 @@ export function restore(z: Arena, r: Round) {
   m.writeFloatLE(r.goldMultiplier, B + 0x8e40);
   m.set(r.questCounters, B + 0x8d5c);
   r.actors.forEach((v, i) => {
-    if (v.enemy) z.enemy(i - z.allies, v.enemy.dataMonster, v.enemy.baseMonster);
+    if (v.enemy) z.enemy(i - z.allies, v.enemy.baseMonster);
+    else if (i >= z.allies) z.vacate(i - z.allies);
     const s = required(z.stats[i]);
     actor.put(m, s, v);
     m.set(v.resists, s + 62);

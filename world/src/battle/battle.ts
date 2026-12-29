@@ -91,7 +91,7 @@ export function choose(b: Battle, owner: number, c: Choice): Battle {
   if (c.kind === "flee") {
     if (b.party.wallets.length === 1) throw Error("Not a Visit");
   } else if (c.kind !== "defend") {
-    const enemy = c.target >= 192 && c.target < 192 + b.round.actors.length - b.party.members.length;
+    const enemy = c.target >= 192 && b.round.actors[b.party.members.length + c.target - 192]?.enemy;
     if (!Number.isInteger(c.target) || (!enemy && !b.party.members.some((m) => m.id === c.target)))
       throw Error("Invalid target");
     switch (c.kind) {
@@ -148,7 +148,7 @@ export function joint(b: Battle, owner: number, id: number, target: number): Bat
     !b.party.members.some((m) => m.joint === id) ||
     (b.encounter.script !== null && id === 0x20a) ||
     !Number.isInteger(target) ||
-    (target !== 0 && (target < 192 || target >= 192 + b.round.actors.length - 4))
+    (target !== 0 && (target < 192 || !b.round.actors[4 + target - 192]?.enemy))
   )
     throw Error("Unavailable joint action");
   return { ...b, choices: b.choices.map(({ member }) => ({ kind: "coup", member, id, target })) };
