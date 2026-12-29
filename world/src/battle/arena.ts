@@ -339,15 +339,26 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
       }
       if (kind === 2) w(q + 0x9c + 4 * spell++, a);
     }
+    // Tactics scans the same item pages as the command window. Equipment
+    // starts on the next four-slot page, even when that leaves a gap.
+    let slot = 0;
+    function panelItem(id: number) {
+      const row = rules.itemRow(id);
+      if (!row) return;
+      const ptr = obj + 0xe00 + 32 * slot;
+      bytes(ptr, row);
+      w(q + 0x3f0 + 4 * slot++, ptr);
+    }
+    const held = m.held.filter((id) => id > 0).length;
     m.held.forEach((id, j) => {
       h(t + 0x454 + 2 * j, id);
-      const row = rules.itemRow(id);
-      if (row) {
-        const ptr = obj + 0xe00 + 32 * j;
-        bytes(ptr, row);
-        w(q + 0x3f0 + 4 * j, ptr);
-      }
+      if (j < held) panelItem(id);
     });
+    slot = (slot + 3) & ~3;
+    for (const j of [7, 8, 0, 1, 6, 4, 5]) {
+      const id = required(m.equipment[j]).item;
+      if (id > 0 && m.equipment.some((row) => row.active === id)) panelItem(id);
+    }
   });
   const pub = g._Z11GetBTRandomv();
   const setSeed = (ptr: number, n: string) => {
