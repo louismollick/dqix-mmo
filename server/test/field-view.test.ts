@@ -17,9 +17,12 @@ import { FlatChip, WIDTH } from "../../client/src/render/flat.ts";
 import { Geometry } from "../../client/src/render/geometry.ts";
 import { DIAMETER, PLATE_HEIGHT, terrainColour } from "../../client/src/render/map-image.ts";
 import { Memory } from "../../client/src/render/memory.ts";
+import { Accounts, openDatabase } from "../src/accounts.ts";
 import { BUTTONS, Console, loadProgram } from "../src/console.ts";
 import { fieldGhosts, observeField, readField } from "../src/field-view.ts";
+import { Game } from "../src/game.ts";
 import { shownBy } from "../src/picture.ts";
+import { Visit } from "../src/visit.ts";
 import { meshes } from "./drawn-meshes.ts";
 import { warp } from "./grotto.ts";
 import { bootTime } from "./replay.ts";
@@ -561,4 +564,88 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
     }
     expect(isDeepStrictEqual(draw(), expected)).toBe(false);
   },
+);
+
+test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
+  "a moving Visit keeps each viewer’s map centred and uses the guest’s monster shadow size",
+  async () => {
+    const db = openDatabase(":memory:");
+    try {
+      const accounts = new Accounts(db);
+      const program = loadProgram(DQIX_ROM),
+        art = new ArtReader(program.rom);
+      async function arrive(slot: number) {
+        const save = readFileSync(join(DQIX_PARTY_SAVES, `f${slot}.sav`));
+        const { id } = accounts.provision(save);
+        const hero = accounts.list(id)[0]?.id;
+        if (!hero) throw Error("Missing Hero");
+        const game = await Game.open(db, program, hero, save);
+        for (let i = 0; i < 2000 && !game.console.game.party_ready(0); i++) {
+          game.advance({ buttons: i % 60 < 4 ? BUTTONS.a : 0 });
+          observeField(game.console);
+        }
+        return { game, slot, view: new FieldView(program.rom), previous: undefined as Field | undefined };
+      }
+      const host = await arrive(0),
+        guest = await arrive(1);
+      const visit = Visit.start(host.game, guest.game);
+      const players = [host, guest],
+        seats = new Set(players.map((p) => p.slot));
+      function advance(first = 0, second = 0) {
+        visit.advance([{ buttons: first }, { buttons: second }]);
+        for (const p of players) observeField(p.game.console);
+      }
+      for (let i = 0; i < 800; i++) advance();
+      const scales = ({ drawing, models }: DisplayGhost) => {
+        let root = 0;
+        const values = [];
+        for (let i = 0; i < drawing.length; i += 1 + ((drawing[i] ?? 0) >>> 8)) {
+          if (drawing[i] === MODEL_CONFIG) root = i;
+          if (models.get(i)?.record.single) values.push(drawing[root + 52]);
+        }
+        return values;
+      };
+      let compared = 0,
+        changed = false;
+      for (let i = 0; i < 100; i++) {
+        const states = players.map((p) => readField(p.game.console, i >> 1, 0, p.previous, seats));
+        advance(i < 35 ? BUTTONS.down : 0, i >= 40 && i < 56 ? BUTTONS.left : 0);
+        for (const p of players) {
+          const c = p.game.console;
+          if (c.fieldStep) continue;
+          const state = states[p.slot];
+          if (!state) throw Error("Missing Visit field");
+          const field = applyField(JSON.parse(JSON.stringify(fieldChange(state, p.previous))), p.previous);
+          const pic = p.view.render(field, undefined, p.previous);
+          p.previous = field;
+          const original = new Decoder(art).decode(new Encoder(program.art).encode(shownBy(c, 1), [], 0));
+          const memory = new Memory();
+          for (const { address, data, paint } of original.memory) memory.write(address, data, paint);
+          // Host and first visitor have distinct sprite slots on both consoles.
+          const words = memory.spriteLists.halves;
+          const base = memory.second.half >> 1;
+          const at = (p === host ? 88 : 92) * 4 + base;
+          const other = (p === host ? 92 : 88) * 4 + base;
+          expect(pic.minimap?.image.others).toEqual([
+            {
+              x: (words[other + 1] ?? 0) - (words[at + 1] ?? 0),
+              y: (words[other] ?? 0) - (words[at] ?? 0),
+            },
+          ]);
+          expect(scales(pic)).toEqual(scales(original));
+          if (p === guest && !changed) {
+            const wrong = structuredClone(field);
+            for (const a of wrong.actors) if (a.body.kind === "monster") delete a.body.missingData;
+            changed = !isDeepStrictEqual(scales(new FieldView(program.rom).render(wrong)), scales(original));
+          }
+          compared++;
+        }
+      }
+      expect(compared).toBe(100);
+      expect(changed).toBe(true);
+    } finally {
+      db.close();
+    }
+  },
+  30000,
 );

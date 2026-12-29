@@ -55,7 +55,13 @@ const npc = shape({
   scale: optional(int),
   sleepYaw: optional(int),
 });
-const monster = shape({ kind: one("monster"), species: int, variant: optional(int), scale: optional(int) });
+const monster = shape<Extract<FieldActor["body"], { kind: "monster" }>>({
+  kind: one("monster"),
+  species: int,
+  variant: optional(int),
+  scale: int,
+  missingData: optional(one(true)),
+});
 const object = shape({ kind: one("ride", "object"), model: int });
 const halo = shape(facing);
 const actor = shape<FieldActor>({

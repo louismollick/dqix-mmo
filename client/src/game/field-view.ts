@@ -646,9 +646,16 @@ export class FieldView {
       );
       if (!a.floating && a.body.kind === "npc") shade(a, Q);
       else if (!a.floating) {
-        const shadowScale =
-          "shadow" in model && typeof model.shadow === "number" ? mul(model.shadow, scale * 15) : Q;
-        shade(shadowSource(models.get(body), model.slot, matrix, size, a), shadowScale, a.opacity);
+        // The Visit guest uses unit shadow size when the replicated
+        // monster has a model but no local species record.
+        const base =
+          a.body.kind === "monster" &&
+          !a.body.missingData &&
+          "shadow" in model &&
+          typeof model.shadow === "number"
+            ? model.shadow
+            : Q;
+        shade(shadowSource(models.get(body), model.slot, matrix, size, a), mul(base, scale * 15), a.opacity);
       }
     }
     // DrawNPC visits slots in order, interleaving models, sprites

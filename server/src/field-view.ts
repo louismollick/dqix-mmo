@@ -657,7 +657,13 @@ export function readField(
         id: `monster/${i}`,
         yaw: w(p + 84),
         height: w(p + 104),
-        body: { kind: "monster", species: h(p + 2), scale: h(p + 92) },
+        // A Visit can replicate a monster without its local species record.
+        body: {
+          kind: "monster",
+          species: h(p + 2),
+          scale: h(p + 92),
+          ...(!w(p + 0x180) && { missingData: true as const }),
+        },
         activity: {
           kind: move === 0 ? "idle" : move === 1 ? "run" : "script",
           motion: move,
