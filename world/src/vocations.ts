@@ -157,6 +157,10 @@ export function chooseVocation(h: Hero, data: Abbey, { member }: Retry, job: num
   return { messages: [10], selection: { kind: "change", member, job }, retry: null };
 }
 
+export function revocationUnlocked(h: Hero) {
+  return h.flags.has(0x796);
+}
+
 // At the staffed abbey, revocation only appears after its story flag.
 // A portable vocation change has its own entry point and healing rule.
 export function abbeyOffer(
@@ -164,7 +168,7 @@ export function abbeyOffer(
   data: Abbey,
   choice: Selection | { kind: "cancelMember"; service: Selection["kind"] } | null,
 ): Offer {
-  const unlocked = h.flags.has(0x796);
+  const unlocked = revocationUnlocked(h);
   const messages = [unlocked ? 4 : 2];
   const stop = (...keys: number[]) => ({ messages: [...messages, ...keys], selection: null, retry: null });
   if (!choice) return stop(unlocked ? 5 : 3);

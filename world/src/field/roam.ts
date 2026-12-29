@@ -1,4 +1,4 @@
-import { Q, sub } from "@dqix/rom/contact";
+import { type Point, Q, sub } from "@dqix/rom/contact";
 import { resolve, step } from "@dqix/rom/walk";
 import { period } from "../clock.ts";
 import type { Hero } from "../hero.ts";
@@ -39,7 +39,7 @@ export function fieldStep(
   input: Walk,
   frame: Frame,
   owned: ReadonlySet<number>,
-  scenario?: { story: StoryData; now: Calendar },
+  scenario?: { story: StoryData; now: Calendar; visitors?: Point[] },
 ) {
   if (room.id !== trip.place.id) throw Error("Wrong map");
   trip.prompt = null;
@@ -131,8 +131,13 @@ export function fieldStep(
   const { path, id } = room;
   const groups = encounterGroups(data.encounters, id, hero.story);
   const night = period(hero, data.cycle) === "night";
-  if (groups.length && path.nodes.length && !(id >= 400 && id <= 409 && hero.flags.has(0x79a))) {
-    const party = [leader, ...trip.companions.map((c) => c.pose)];
+  if (
+    scenario?.story.field?.party !== "guest" &&
+    groups.length &&
+    path.nodes.length &&
+    !(id >= 400 && id <= 409 && hero.flags.has(0x79a))
+  ) {
+    const party = [leader, ...trip.companions.map((c) => c.pose), ...(scenario?.visitors ?? [])];
     const request = spawn(
       trip,
       frame.trueMs,
@@ -158,7 +163,8 @@ export function fieldStep(
     if (!s) throw Error("Missing field monster");
     return s;
   };
-  if (!trip.cooldown && !leader.fall && !trip.ladder.active)
+  // In a Visit the room has already checked contact in seat order.
+  if (!scenario?.visitors && !trip.cooldown && !leader.fall && !trip.ladder.active)
     for (const m of monsters) {
       if (m.state && m.alpha === 31 && touching(m, getSpecies(m.monster), leader)) {
         engage(m);
@@ -211,7 +217,7 @@ export function fieldStep(
     power: member.stat("attack") + member.stat("defense"),
   };
   const chests = obstacles.filter((p) => "chest" in p);
-  const party = [trip.leader, ...trip.companions.map((c) => c.pose)];
+  const party = [trip.leader, ...trip.companions.map((c) => c.pose), ...(scenario?.visitors ?? [])];
   for (const m of monsters) {
     const s = getSpecies(m.monster),
       group = groups.find((g) => g.id === m.group);

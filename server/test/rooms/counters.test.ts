@@ -8,7 +8,7 @@ import { Hero, slotSize } from "@dqix/world/hero";
 import { addStack, itemCount } from "@dqix/world/items";
 import { required } from "@dqix/world/records";
 import { importCard } from "@dqix/world/save";
-import { inn } from "@dqix/world/services";
+import { inn, readInn } from "@dqix/world/services";
 import { harness } from "./harness.ts";
 import { loadRules } from "./strides.ts";
 
@@ -211,7 +211,7 @@ else {
     const scene = p.trip().scene;
     if (scene.type !== "service" || scene.name !== "inn") throw Error("Expected inn counter");
     const h = Hero.read(p.seat().slot);
-    const { price } = inn(h, data.cycle, required(scene.args[0]));
+    const { price } = inn(h, data.cycle, readInn(data.rom, required(scene.args[0])).pricePerGuest);
     send(p, "sleep", { kind: "stay", until: "day" });
     expect(p.seat().serviceWait).toBeTruthy();
     for (let i = 0; i < 89; i++) t.advance();
