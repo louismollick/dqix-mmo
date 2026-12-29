@@ -25,7 +25,7 @@ for (const count of process.env.DQIX_DEEP === "1" ? [1, 2, 3, 4] : [1, 4])
       }
       let live = start(host);
       for (const guest of players.slice(1)) {
-        live = join(live, start(guest), true);
+        live = join(live, start(guest), true, shop.items);
         expect(open().join(host, guest).seats).toEqual(live.seats);
       }
       const initial = open().open(host);
@@ -75,7 +75,7 @@ for (const count of process.env.DQIX_DEEP === "1" ? [1, 2, 3, 4] : [1, 4])
       }));
       for (let i = 0; i < 5; i++) commit(217 + i * 100);
       for (const guest of players.slice(1).reverse()) {
-        const [remaining, home] = leave(live, guest);
+        const [remaining, home] = leave(live, guest, shop.items);
         const [saved, returned] = open().leave(guest);
         expect(saved?.seats).toEqual(remaining.seats);
         expect(returned?.seats).toEqual(home.seats);

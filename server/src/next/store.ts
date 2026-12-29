@@ -1,6 +1,8 @@
 import type { Database } from "bun:sqlite";
 import type { Receipt, RoomRequest } from "@dqix/wire/room";
 import { Hero, slotSize } from "@dqix/world/hero";
+import type { Items } from "@dqix/world/items";
+import { releaseVisit } from "@dqix/world/party";
 import { alone, type Choice, join, leave, type Room, type Seat, step, VisitRefusal } from "@dqix/world/room";
 import type { Shop } from "@dqix/world/shop";
 import { hasAdventureLog, resumeSlot, storable, validRosters } from "../save.ts";
@@ -29,7 +31,13 @@ function restore({ hero, slot, place }: Row, index: number): Seat {
       ? home !== null
       : !Number.isSafeInteger(home?.map) ||
         !Number.isSafeInteger(home?.x) ||
-        ![1, 2, 3].includes(home?.party ?? 0)) ||
+        !home ||
+        ![1, 2, 3].includes(home.party) ||
+        !Array.isArray(home.companions) ||
+        home.companions.length > 3 ||
+        !Number.isInteger(home.leader) ||
+        home.leader < 0 ||
+        home.leader > home.companions.length) ||
     (walk !== null &&
       (!Number.isSafeInteger(walk.due) ||
         !Number.isSafeInteger(walk.left) ||
@@ -38,14 +46,15 @@ function restore({ hero, slot, place }: Row, index: number): Seat {
         (walk.direction !== -1 && walk.direction !== 1)))
   )
     throw Error("Invalid place");
-  Hero.read(slot);
+  const h = Hero.read(slot);
+  if (home) releaseVisit(h, home.companions);
   return { hero, slot, map, x, home, walk };
 }
 
 export class Rooms {
   constructor(
     readonly db: Database,
-    private shop: Shop,
+    private shop: Shop & { items: Items },
     // Only the world can supply a portable save at a legal return point.
     private portable?: (seat: Seat, previous: Uint8Array) => Uint8Array | undefined,
   ) {
@@ -152,7 +161,7 @@ export class Rooms {
       const a = this.#find(host),
         b = this.#find(guest);
       if (!a || !b || a.seats[0]?.hero !== host) throw new VisitRefusal("Finish the current Visit first.");
-      const room = join(a, b, this.#hasLog(host) && this.#hasLog(guest));
+      const room = join(a, b, this.#hasLog(host) && this.#hasLog(guest), this.shop.items);
       this.db.query("DELETE FROM rooms WHERE revision IN (?,?)").run(a.revision, b.revision);
       return this.#new(room);
     });
@@ -164,11 +173,13 @@ export class Rooms {
       if (!before) throw Error("No Visit");
       if (before.seats[0]?.hero === hero) {
         if (before.seats.length === 1) throw Error("No Visit");
-        const rooms = before.seats.map((s) => (s.home ? leave(before, s.hero)[1] : { seats: [s] }));
+        const rooms = before.seats.map((s) =>
+          s.home ? leave(before, s.hero, this.shop.items)[1] : { seats: [s] },
+        );
         this.db.query("DELETE FROM rooms WHERE revision=?").run(before.revision);
         return rooms.map((room) => this.#new(room));
       }
-      const [host, guest] = leave(before, hero);
+      const [host, guest] = leave(before, hero, this.shop.items);
       this.db.query("DELETE FROM rooms WHERE revision=?").run(before.revision);
       return [this.#new(host), this.#new(guest)];
     });

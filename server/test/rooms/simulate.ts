@@ -6,7 +6,7 @@ import { Accounts, openDatabase } from "../../src/accounts.ts";
 import { type Peer, Sessions } from "../../src/next/session.ts";
 import { Rooms } from "../../src/next/store.ts";
 import { SLOT } from "../../src/save.ts";
-import { buy, card, portable, preview, shop } from "./fixture.ts";
+import { buy, card, loan, portable, preview, shop } from "./fixture.ts";
 
 // Compare every stored byte across process death. Canonicalize fresh UUIDs in
 // first-use order so another run can reproduce the trace without fixing secrets.
@@ -138,7 +138,7 @@ export function simulate(path: string, seed: number, crash = 0) {
                 {
                   kind: "received",
                   item: 7,
-                  count: m.cursor <= 2 ? m.inventory.bag[0]?.[1] : 1,
+                  count: m.cursor <= 2 ? m.inventory.bag.find(([id]) => id === 7)?.[1] : 1,
                   recipient: "bag",
                 },
               ]);
@@ -199,9 +199,10 @@ export function simulate(path: string, seed: number, crash = 0) {
         heroes,
       );
       assert.equal(view.seats.find((s) => s.hero === hero)?.x, position);
+      const visiting = heroes.length > 1 && heroes[0] !== hero;
       assert.deepEqual(view.inventory, {
         gold: 100 + x - 3 * count,
-        bag: count ? [[7, count]] : [],
+        bag: [...(visiting ? [[loan, 1]] : []), ...(count ? [[7, count]] : [])],
         held: [Array(8).fill(-1)],
       });
       const row = db
@@ -214,7 +215,7 @@ export function simulate(path: string, seed: number, crash = 0) {
       assert.equal(row.room, revision);
       assert.equal(JSON.parse(row.place).x, position);
       const expected = card(x, count);
-      assert.equal(Buffer.compare(row.slot, expected.subarray(SLOT)), 0);
+      assert.equal(Buffer.compare(row.slot, card(x, count, true, visiting).subarray(SLOT)), 0);
       assert.equal(Buffer.compare(row.save, expected), 0);
     }
     connect();

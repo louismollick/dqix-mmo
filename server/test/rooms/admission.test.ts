@@ -9,7 +9,7 @@ import { Game } from "../../src/game.ts";
 import { Rooms } from "../../src/next/store.ts";
 import { canJoin } from "../../src/online.ts";
 import { resumeSlot } from "../../src/save.ts";
-import { card, preview, shop } from "./fixture.ts";
+import { card, loan, preview, shop } from "./fixture.ts";
 
 const { DQIX_ROM = "", DQIX_PARTY_SAVES = "" } = process.env;
 
@@ -37,7 +37,7 @@ test.skipIf(!DQIX_ROM || !DQIX_PARTY_SAVES)(
       function compare() {
         let reason: string | undefined;
         try {
-          join(a.room(), b.room(), a.game.hasLog && b.game.hasLog);
+          join(a.room(), b.room(), a.game.hasLog && b.game.hasLog, shop.items);
         } catch (e) {
           if (!(e instanceof VisitRefusal)) throw e;
           reason = e.message;
@@ -101,5 +101,40 @@ test("a Quick Save cannot replace a church log and host companions keep their se
     expect(rooms.join("a", "d").seats.map((s) => s.home?.party)).toEqual([undefined, 3, 1]);
   } finally {
     db.close();
+  }
+});
+
+test("guest companions, held items and formation survive both ways out of a restored Visit", () => {
+  for (const leaving of ["a", "b"]) {
+    const db = openDatabase(":memory:");
+    try {
+      const accounts = new Accounts(db);
+      for (const id of ["a", "b"]) preview(accounts, id, 4);
+      const save = card(4),
+        guest = Hero.read(save.subarray(slotSize));
+      guest.setRoster(0, Uint8Array.of(3, 0, 1));
+      for (const i of guest.order.keys()) {
+        guest.held(i).fill(-1);
+        guest.held(i)[0] = i + 4;
+        guest.party(i).levels[1] = i + 3;
+      }
+      save.set(guest.seal(), slotSize);
+      db.query("UPDATE heroes SET save=? WHERE id='b'").run(save);
+      const rooms = new Rooms(db, shop);
+      rooms.open("a");
+      rooms.open("b");
+      rooms.join("a", "b");
+      const cold = new Rooms(db, shop);
+      const slot = cold.open("b")?.seats[1]?.slot;
+      if (!slot) throw Error("Missing guest");
+      const visiting = Hero.read(slot);
+      expect(Array.from(visiting.order)).toEqual([0]);
+      expect(visiting.held(0)[0]).toBe(5);
+      expect(visiting.bag.ids[0]).toBe(loan);
+      cold.leave(leaving);
+      expect(Buffer.compare(cold.open("b")?.seats[0]?.slot ?? new Uint8Array(), guest.seal())).toBe(0);
+    } finally {
+      db.close();
+    }
   }
 });

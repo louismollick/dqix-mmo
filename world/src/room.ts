@@ -1,4 +1,6 @@
 import { Hero } from "./hero.ts";
+import type { Items } from "./items.ts";
+import { type Seat as Companion, releaseVisit, reserveVisit, visitWings } from "./party.ts";
 import { type Buy, roomPurchase, type Shop } from "./shop.ts";
 
 export const walkMs = 100;
@@ -6,7 +8,7 @@ type Place = { map: number; x: number };
 export type Seat = Place & {
   hero: string;
   slot: Uint8Array;
-  home: (Place & { party: number }) | null;
+  home: (Place & { party: number; companions: Companion[]; leader: number }) | null;
   walk: { direction: -1 | 1; left: number; due: number } | null;
 };
 export type Room = { seats: Seat[] };
@@ -33,7 +35,7 @@ function unlocked(h: Hero) {
   return chapter > 3 || (chapter === 3 && step >= 1);
 }
 
-export function join(room: Room, guest: Room, bothHaveLogs: boolean): Room {
+export function join(room: Room, guest: Room, bothHaveLogs: boolean, items: Items): Room {
   const host = room.seats[0],
     visitor = guest.seats[0];
   if (
@@ -61,17 +63,40 @@ export function join(room: Room, guest: Room, bothHaveLogs: boolean): Room {
   );
   if (!party || !a.order.includes(0) || !b.order.includes(0))
     throw new VisitRefusal("Leave a free party slot and finish any pending actions first.");
-  const home = { map: visitor.map, x: visitor.x, party };
-  return { seats: [...room.seats, { ...visitor, home, map: host.map, x: host.x, walk: null }] };
+  const leader = b.order.indexOf(0);
+  const companions = reserveVisit(b);
+  visitWings(b, items, "arrive");
+  const home = { map: visitor.map, x: visitor.x, party, companions, leader };
+  return {
+    seats: [...room.seats, { ...visitor, slot: b.seal(), home, map: host.map, x: host.x, walk: null }],
+  };
 }
 
-export function leave(room: Room, hero: string): [Room, Room] {
+export function returnHome(guest: Seat, items: Items): Seat {
+  const { home } = guest;
+  if (!home) throw Error("Not a guest");
+  const h = Hero.read(guest.slot);
+  visitWings(h, items, "leave");
+  if (home.companions.length) {
+    releaseVisit(h, home.companions);
+    if (home.leader) {
+      const active = Array.from(h.order, (id, i) => ({ id, member: h.party(i), held: h.held(i) }));
+      const hero = active.shift();
+      if (!hero) throw Error("No Hero");
+      active.splice(home.leader, 0, hero);
+      h.replaceRoster(
+        Array.from({ length: h.standbyCount }, (_, i) => h.standby(i)),
+        active,
+      );
+    }
+  }
+  return { ...guest, slot: h.seal(), map: home.map, x: home.x, home: null, walk: null };
+}
+
+export function leave(room: Room, hero: string, items: Items): [Room, Room] {
   const guest = room.seats.find((s) => s.hero === hero);
   if (!guest?.home) throw Error("Not a guest");
-  return [
-    { seats: room.seats.filter((s) => s !== guest) },
-    { seats: [{ ...guest, map: guest.home.map, x: guest.home.x, home: null, walk: null }] },
-  ];
+  return [{ seats: room.seats.filter((s) => s !== guest) }, { seats: [returnHome(guest, items)] }];
 }
 
 // One result per choice in order, then any movement due on the server clock.
