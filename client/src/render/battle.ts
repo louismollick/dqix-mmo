@@ -54,7 +54,8 @@ function battleLine(rom: Rom, face: SpeechFont, line: NonNullable<BattlePlayback
     }
     rows.push(row);
   }
-  const page = face.line(rows.join("\n"), 14, 154).letters;
+  // The texture contains the glyph's own left bearing.
+  const page = face.line(rows.join("\n"), 14, 154, "cell").letters;
   const letters = fast ? page : page.slice(0, updates * 2);
   const sheet = glyphTextures(rom, "me")[1];
   if (!sheet) throw Error("Missing shadowed font");
