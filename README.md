@@ -44,7 +44,11 @@ The server listens on loopback by default. For a private container network only,
 
 By default there is no server-wide player cap. To limit concurrent Heroes, set `DQIX_SEATS` to an integer of at least 4. Each Visit still holds up to four Heroes. A Visit with one connected Hero still needs space for all its members. An empty Visit takes no running seats. Check `GET /healthz` for HTTP 204 and set `DQIX_METRICS=1` for aggregate server logs every 30 seconds. Watch tick rate, memory, database and WAL sizes, missing images and stopped sessions.
 
-Before staging a deploy, run `bun run check:deploy` with the debug build and all private fixtures. It verifies the pinned build and fixture hashes, runs `bun run check` and fails if any test skips. Ordinary checks allow skips. Set `LLVM_BIN`, `DQIX_ROM`, `DQIX_BASE_SAVE`, `DQIX_PARTY_SAVES`, `DQIX_QUESTS`, `DQIX_CARTRIDGE`, `DQIX_ORIGINAL_RULES`, `DQIX_MOVIE_INPUT`, `DQIX_MOVIE_SCREENS`, `DQIX_HARVEST_DIR` and `DQIX_STORY_SAVES`. Keep the second US recording’s selected cartridge pairs at `$DQIX_CARTRIDGE/../second-movie/selected` and the [story baseline](#story-baseline) beside the story library.
+Run `bun run check` after building the debug game and world rules and setting the [world recordings](#world-comparisons) and other private inputs below. It checks every recording before starting. Use `bun run check --public` to skip private comparisons. Before staging, run `bun run check:deploy` on a clean checkout. It rebuilds the debug game and world rules, verifies the story baseline, runs every test file across three processes with zero skips and writes `game/build/checked-release`. Staging requires the same clean Git tree and game files. Rebuild the client with the release key before staging.
+
+For a new recording, use a new versioned directory, point its environment variable there and update the digest reported by `bun server/test/inputs.ts` in that file.
+
+Set `LLVM_BIN`, `DQIX_ROM`, `DQIX_BASE_SAVE`, `DQIX_PARTY_SAVES`, `DQIX_QUESTS`, `DQIX_CARTRIDGE`, `DQIX_ORIGINAL_RULES`, `DQIX_MOVIE_INPUT`, `DQIX_MOVIE_SCREENS`, `DQIX_HARVEST_DIR` and `DQIX_STORY_SAVES`. Keep the second US recording’s selected cartridge pairs at `$DQIX_CARTRIDGE/../second-movie/selected` and the [story baseline](#story-baseline) beside the story library.
 
 After building, run `scripts/stage-release.sh /absolute/path/to/new-release` from the repository root. It copies the private runtime and browser build without the ROM, accounts or configuration. Keep the release outside Git. On a Docker host with a separate local ROM, run `DQIX_ROM=/absolute/path/to/game.nds sh /absolute/path/to/new-release/rehearse.sh`. This starts a disposable release with a blank database, one CPU, 2400 MiB of memory and no network access. It signs in a temporary account, checks health, takes a backup and restarts on a restored copy. It verifies the original session before exiting. It never replaces a running service.
 
@@ -98,6 +102,26 @@ bun server/test/visits.ts 3 77 1600 shop
 ```
 
 The driver uses the server's action handlers and Visit transaction with an in-memory database. Round trips range from 0 to 220 ms by seat. The seed advances every 3,600 ticks without resetting the Visit. Halfway through, the server reopens the group and compares every seat byte for byte. The log gives cumulative activity, RSS in MiB and mean milliseconds per tick including recovery. Each interval reports the slowest regular and scheduled checkpoint steps separately, how many steps exceeded one frame and how long recovery took. Every 36,000 ticks it also samples RSS after a forced collection. To reproduce a failure, repeat the full command with the original seed. When the failure replays from the last quiet field, the driver removes groups of optional actions and prints the remaining ticks, seats and presses. Automatic replies continue throughout.
+
+### World comparisons
+
+Build the debug game and the world rules before running the comparisons. Set `DQIX_ROM` and `DQIX_JUDGE` (the private original-judge directory with its `rerun` script). Keep the recordings outside the checkout.
+
+```sh
+export DQIX_FIXTURES="$HOME/.local/share/dqix-mmo-next/fixtures"
+export DQIX_BATTLE_TRIAL="$DQIX_FIXTURES/battle-2"
+export DQIX_STORY_TRIAL="$DQIX_FIXTURES/story"
+export DQIX_JOINED_TRIAL="$DQIX_FIXTURES/joined"
+export DQIX_REVIEW_TRIAL="$DQIX_FIXTURES/joined-review-3"
+export DQIX_GROTTO="$DQIX_FIXTURES/grotto"
+bun game/tools/build.ts --debug
+bun run --cwd world rules
+bun run --cwd world deep
+```
+
+Keep the split quest runs beside `DQIX_JOINED_TRIAL` in `joined-runs-1`. Reproduce them with `bun world/tools/joined/quests.ts /private/new-directory` using the two joined trials above. Keep the battle and chapter runs in sibling directories `joined-battles-1` and `joined-chapter-1`. From the private audit directory use `python3 /path/to/world/tools/joined/battles.py /private/new-directory /private/start-cards` and the same command with `chapter.py` and a different output directory. Only the comparison reads observations.
+
+The deep runner uses the cartridge, original-rules, story-saves, second-movie/saves and player-saves directories under `DQIX_FIXTURES`. It runs the comparison kit and world tests and fails if inputs are missing. `scripts/check-deploy.sh` builds the world rules first and requires the trial variables above.
 
 ### Replay and save checks
 

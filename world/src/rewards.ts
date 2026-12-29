@@ -1,6 +1,7 @@
 import type { Hero } from "./hero.ts";
 import { addStack, type Item, itemCount, recordObtained, takeItem } from "./items.ts";
 import { required } from "./records.ts";
+import { type HeroRules, refreshStats } from "./stats.ts";
 
 // Story gifts fill the party's pockets in order before using the bag, unless
 // the item requests direct delivery. An existing full stack still counts.
@@ -21,14 +22,17 @@ export function reward(hero: Hero, item: Item, count: number) {
   if (left < count || itemCount(hero, item)) recordObtained(hero, item);
   return count - left;
 }
-export function surrender(hero: Hero, item: Item, count: number) {
+export function surrender(hero: Hero, item: Item, count: number, rules?: HeroRules) {
   let removed = Math.min(count, itemCount(hero, item, true));
   if (removed) takeItem(hero, item, removed, true);
   for (let i = 0; i < hero.order.length && removed < count; i++) {
-    const eq = hero.party(i).equipment,
+    const member = hero.party(i),
+      eq = member.equipment,
       index = eq.indexOf(item.id);
     if (index < 0) continue;
+    const stats = required(rules);
     eq[index] = -1;
+    refreshStats(member, stats);
     removed++;
   }
   return removed;

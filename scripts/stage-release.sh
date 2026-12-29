@@ -8,12 +8,14 @@ target=${1:?Supply a new absolute directory outside the repository}
 case "$target" in /*) ;; *) echo "Use an absolute directory" >&2; exit 1 ;; esac
 parent=$(cd "$(dirname "$target")" && pwd -P)
 case "$parent/" in "$PWD/"*) echo "Keep releases outside the repository" >&2; exit 1 ;; esac
-test -s client/dist/index.html
-# A checkout can move on without its private build. Never ship an older game.
-if [ -n "$(find game/src game/host game/include game/tools -type f -newer game/build/game.wasm | head -1)" ]; then
-  echo "The game changed since it was built. Run bun game/tools/build.ts --debug" >&2
+version=$(sh scripts/release-version.sh)
+proof=game/build/checked-release
+# The separate world rules aren't shipped yet. Compare the tree and both game files.
+if [ ! -s "$proof" ] || [ "$version" != "$(head -n 3 "$proof")" ]; then
+  echo "Run bun run check:deploy on this tree and game build before staging" >&2
   exit 1
 fi
+test -s client/dist/index.html
 mkdir "$target"
 mkdir -p "$target/server" "$target/game/build" "$target/client" "$target/node_modules/@dqix" "$target/packages"
 cp -R server/src "$target/server/"

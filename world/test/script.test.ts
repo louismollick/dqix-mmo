@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { startEvent, updateEvent } from "../src/event.ts";
 import { discarded, float, instruction, integer, type Machine, numberOf, type Value } from "../src/script.ts";
+import { restore } from "./restore.ts";
 
 function run(op: number, values: ReturnType<typeof integer>[], x = 0, y = 0) {
   const file = new DataView(new Int32Array([0, 0, 12, op, x, y]).buffer);
@@ -130,16 +131,30 @@ test("setup keeps the cast separate from object slots and omits absent party mem
   expect(s.cast[12]?.object).toBe(3);
 });
 
-test("staff roll keeps elapsed timer ticks through waits and writes whole milliseconds", () => {
+function script(...calls: number[][]) {
   const list = new DataView(
     new Int32Array([1, 72, 0, 0, 102 | (12 << 16), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, -1, -1]).buffer,
   );
-  const call = (id: number, ...args: number[]) => [3, 1, id, ...args, 21, 1 + args.length / 3, 0, 23, 0, 0];
-  const file = new DataView(
-    new Int32Array([0x324253, 20, 36, 0, 0, 0, 0, 1, 0, ...call(811), ...call(838, 2, 0, 1), ...call(812)])
-      .buffer,
-  );
-  const state = startEvent(0, list, file);
+  const file = new DataView(new Int32Array([0x324253, 20, 36, 0, 0, 0, 0, 1, 0, ...calls.flat()]).buffer);
+  return { file, state: startEvent(0, list, file) };
+}
+const call = (id: number, ...args: number[]) => [3, 1, id, ...args, 21, 1 + args.length / 3, 0, 23, 0, 0];
+
+test("a restored script continues the random sequence after a wait", () => {
+  // Roll 0..99 into local zero and yield.
+  const roll = call(7, 3, 1, 0, 3, 1, 99, 2, 0, 1);
+  const { file, state } = script(roll, roll);
+  state.seed = "17";
+  updateEvent(file, state, "tick");
+  expect(state.frames[0]?.locals).toEqual([integer(19)]);
+  const saved = restore(state);
+  expect(updateEvent(file, saved, "tick")).toEqual(updateEvent(file, state, "tick"));
+  expect(saved).toEqual(state);
+  expect(saved.frames[0]?.locals).toEqual([integer(2)]);
+});
+
+test("staff roll keeps elapsed timer ticks through waits and writes whole milliseconds", () => {
+  const { file, state } = script(call(811), call(838, 2, 0, 1), call(812));
   updateEvent(file, state, "tick");
   const restored = JSON.parse(JSON.stringify(state)) as typeof state;
   expect(() => updateEvent(file, restored, "tick")).toThrow("elapsed timer ticks");

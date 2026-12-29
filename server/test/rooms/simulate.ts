@@ -263,14 +263,16 @@ export function simulate(path: string, seed: number, crash = 0) {
     guest.act({ type: "walk", revision: visit, id: "walk", direction: -1, steps: 2 });
     guest.check(2, 10, 4, both);
     for (let i = 1; i <= 2; i++) {
+      const deadline = tick + 100;
+      tick += 40;
       server.stop();
       server = new Sessions(rooms, time);
-      assert.equal(timers.size, 1);
       if (i === 1) {
         host.reconnect();
         guest.reconnect();
       }
-      tick += 100;
+      assert.deepEqual([...timers.values()], [deadline]);
+      tick = deadline;
       for (const [wake, due] of timers)
         if (due <= tick) {
           timers.delete(wake);

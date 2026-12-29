@@ -1,0 +1,143 @@
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { alchemy, learnRecipe, type Pot, readRecipes } from "../src/alchemy.ts";
+import { day, readDay } from "../src/clock.ts";
+import { Hero } from "../src/hero.ts";
+import { addStack, readItems } from "../src/items.ts";
+import { required } from "../src/records.ts";
+import { exportCard, importCard } from "../src/save.ts";
+import { advanceStay, bookRoom, church, teller, wake } from "../src/services.ts";
+import { buy, readShops } from "../src/shop.ts";
+import { readHeroRules } from "../src/stats.ts";
+import { atCounter, program } from "./kit/reference.ts";
+import { deep, restore } from "./restore.ts";
+
+const save = process.env.DQIX_BASE_SAVE;
+if (!save || !process.env.DQIX_ROM) test.skip("service restore recordings", () => {});
+else {
+  const card = readFileSync(save),
+    { rom } = program(),
+    items = readItems(rom),
+    cycle = readDay(rom),
+    rules = readHeroRules(rom, items);
+  function fresh() {
+    const { hero } = importCard(card);
+    hero.gold = 54321;
+    hero.bank = 13000;
+    return hero;
+  }
+  test("the teller, merchant and church settle each choice once across returns", () => {
+    const live = fresh();
+    live.party(0).status.set(1);
+    let saved = Hero.read(live.seal());
+    function action<T>(run: (hero: Hero) => T) {
+      saved = Hero.read(saved.seal());
+      const events = run(live);
+      expect(run(saved)).toEqual(events);
+      expect(saved.seal()).toEqual(live.seal());
+      return events;
+    }
+    for (const choice of [
+      { kind: "greet" },
+      { kind: "choose", transfer: "deposit" },
+      { kind: "deposit", amount: 3000 },
+      { kind: "choose", transfer: "withdraw" },
+      { kind: "cancel" },
+      { kind: "withdraw", amount: 5000 },
+      { kind: "withdraw", amount: 30000 },
+      { kind: "leave" },
+    ] as const)
+      action((hero) => teller(hero, choice));
+    expect(live.bank).toBe(11000);
+    let paid = 0;
+    for (const shop of readShops(rom, items).values()) {
+      for (const item of shop.stock.keys()) {
+        const events = action((hero) => buy(hero, shop, { item, count: 1, recipient: "bag" }));
+        if (events[0]?.kind === "paid") paid++;
+        if (!deep && paid) break;
+      }
+      if (!deep && paid) break;
+    }
+    expect(paid).toBeGreaterThan(0);
+    live.gold = saved.gold = 30303;
+    action((hero) => church(hero, rules, { kind: "divination" }));
+    const treatment = action((hero) => church(hero, rules, { kind: "purify", member: 0 }));
+    expect(treatment.some((e) => e.kind === "cured")).toBeTrue();
+    const events = action((hero) =>
+      church(hero, rules, {
+        kind: "church",
+        map: hero.map,
+        card,
+        boundary: restore(atCounter(hero, "church")),
+      }),
+    );
+    expect(events[0]?.kind).toBe("saved");
+  });
+  test("sleep timers survive each tick, payment and recovery cannot repeat", () => {
+    for (const until of ["day", "night"] as const) {
+      const h = fresh();
+      day(h, cycle, { kind: "setTime", time: "day" });
+      const stay = bookRoom(h, cycle, 7, until);
+      if (stay.kind !== "sleep") throw Error("No booking");
+      const other = Hero.read(h.seal());
+      let saved = restore(stay);
+      while (stay.ticks) {
+        saved = restore(saved);
+        expect(advanceStay(saved, 1)).toBe(advanceStay(stay, 1));
+        expect(saved).toEqual(stay);
+      }
+      saved = restore(saved);
+      expect(wake(other, cycle, saved)).toEqual(wake(h, cycle, stay));
+      expect(other.seal()).toEqual(h.seal());
+      expect(() => wake(other, cycle, restore(saved))).toThrow("already settled");
+    }
+  });
+  test("a restored pot keeps its roll through confirmation, mixing, save and reveal", () => {
+    const recipes = readRecipes(rom);
+    const kinds = new Set<boolean>();
+    for (const recipe of recipes.values()) {
+      const variant = recipe.variant > 0;
+      if (recipe.base > 0 || (!deep && kinds.has(variant))) continue;
+      // The second draw after cancelling loses with 233 and wins with 709.
+      for (const lo of variant && !kinds.has(variant) ? [233, 709] : [233]) {
+        const h = fresh();
+        for (const part of recipe.ingredients)
+          expect(addStack(h, required(items.get(part.item)), part.count)).toBe(part.count);
+        learnRecipe(h, recipe);
+        const live: Pot = { random: { hi: 17, lo }, pending: null };
+        let other = Hero.read(h.seal()),
+          saved = restore(live);
+        function act(action: Parameters<typeof alchemy>[4]) {
+          other = Hero.read(other.seal());
+          saved = restore(saved);
+          const events = alchemy(h, items, recipes, live, action);
+          expect(alchemy(other, items, recipes, saved, action)).toEqual(events);
+          expect(saved).toEqual(live);
+          expect(other.seal()).toEqual(h.seal());
+          return events;
+        }
+        const start = { kind: "recipe", recipe: recipe.id, count: 1 } as const;
+        act(start);
+        if (variant) {
+          expect(act({ kind: "cancel" })[0]?.kind).toBe("cancelled");
+          act(start);
+          const boundary = atCounter(h, "alchemy");
+          const result = act({ kind: "confirm", card, boundary });
+          if (!kinds.has(variant))
+            expect(result[0]).toMatchObject({
+              kind: "made",
+              recipe: lo === 709 ? recipe.variant : recipe.id,
+            });
+          const expected = exportCard(card, h, boundary, { kind: "alchemy" });
+          if (expected.kind !== "saved") throw Error("Cannot save the finished mixture");
+          expect(result.find((e) => e.kind === "saved")).toEqual(expected);
+        }
+        for (let tick = 0; tick < 12; tick++) expect(act({ kind: "tick" })).toEqual([]);
+        expect(act({ kind: "tick" }).at(-1)?.kind).toBe("reveal");
+        expect(act({ kind: "tick" })).toEqual([{ kind: "refused", reason: "idle" }]);
+      }
+      kinds.add(variant);
+    }
+    expect(kinds.size).toBe(2);
+  }, 60000);
+}

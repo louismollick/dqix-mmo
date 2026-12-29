@@ -55,6 +55,7 @@ export function grottoTables(rom: Rom) {
     return {
       monster: required(forms[version - 1]),
       treasures: treasures(drops + 9 * (list - 1)),
+      newDrops: level < 99 && list < file.readUInt8(at + 47),
       stats: {
         forms,
         level,

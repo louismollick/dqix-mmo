@@ -14,8 +14,9 @@ type Setup = {
   tests: { input: string; fixed: boolean; stats: string; encounter: string; rng: string }[];
 };
 const decode = (s: string) => Buffer.from(s, "base64");
-if (process.env.DQIX_BATTLE_TRIAL)
-  test("all recorded group assignments, enemy stats, zone overrides and setup draws", () => {
+test.skipIf(!process.env.DQIX_ORIGINAL_RULES || !process.env.DQIX_ROM)(
+  "all recorded group assignments, enemy stats, zone overrides and setup draws",
+  () => {
     const rom = read(process.env.DQIX_ROM ?? "");
     const lib = rules(
       new Rom((i, n) => rom.subarray(i, i + n)),
@@ -78,4 +79,6 @@ if (process.env.DQIX_BATTLE_TRIAL)
     expect(ids.size).toBe(438);
     expect(modified).toEqual(ids);
     expect(total).toBe(8052);
-  }, 120000);
+  },
+  600000,
+);

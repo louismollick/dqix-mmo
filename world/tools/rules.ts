@@ -3,8 +3,10 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { compile, prepareObjects } from "../../game/tools/build.ts";
 import { readConfig } from "../../game/tools/config.ts";
+import { rewrite, rewriteTargets } from "../../game/tools/rewrite.ts";
 import { writeDsObject } from "../../game/tools/wasmobj.ts";
 import { entry, regions } from "../src/battle/entry.ts";
+import { grottoEntry } from "../src/grotto/entry.ts";
 import { sources } from "./sources.ts";
 
 process.env.JOBS ??= "2";
@@ -85,7 +87,12 @@ run("wasm-ld", [
   "-z",
   "stack-size=65536",
   "--initial-memory=1572864",
-  ...entry.map((name) => `--export=${name}`),
+  // The floor generator relies on the DS division-by-zero result. Apply
+  // the game build's rewrite, omitting its two graphics-only exemptions.
+  ...rewriteTargets(false)
+    .filter((name) => name !== "runMatrixCommand" && name !== "SubmitModelConfig")
+    .map((name) => `--export=${name}`),
+  ...[...entry, ...grottoEntry].map((name) => `--export=${name}`),
   tables,
   join(out, "adapters.o"),
   ...objects.values(),
@@ -103,8 +110,14 @@ run("wasm-opt", [
   "-o",
   file,
 ]);
+writeFileSync(file, rewrite(readFileSync(file)));
 const code = new WebAssembly.Module(readFileSync(file));
 const allowed = new Set([
+  "_Z16GetGameResourcesv",
+  "func_0200fb08",
+  "_Z13GetGameString11eGameString",
+  "func_020a1df8",
+  "func_020a1e54",
   "AddItemToPartyMember_0207ccf0",
   "CountOwnedItem_02086aec",
   "_ZN10StringListC1Ev",

@@ -1,0 +1,64 @@
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { Rom, view } from "@dqix/rom/rom";
+import { Hero, slotSize } from "../src/hero.ts";
+import { readItems } from "../src/items.ts";
+import { visitWings } from "../src/party.ts";
+import { required } from "../src/records.ts";
+import { type Observation, questPlayer, type Route } from "./joined/quests.ts";
+
+const { DQIX_JOINED_TRIAL: staged, DQIX_REVIEW_TRIAL: review, DQIX_ROM: path } = process.env;
+if (!staged || !review || !path) test.skip("joined quest recordings", () => {});
+else {
+  const bytes = readFileSync(path);
+  const rom = new Rom((i, n) => bytes.subarray(i, i + n));
+  const read = (name: string) => readFileSync(join(review, name));
+  const runs = join(staged, "../joined-runs-1");
+  const routes: Route[] = JSON.parse(readFileSync(join(runs, "quests.inputs.json"), "utf8"));
+  const observed: Observation[][] = JSON.parse(readFileSync(join(runs, "quests.observed.json"), "utf8"));
+  const play = questPlayer(rom, JSON.parse(read("controls.json").toString()), view(read("orders.bin")));
+  if (routes.length < 24 || routes.length !== observed.length) throw Error("Missing quest routes");
+  test("a guest returns the borrowed item and keeps the discovery", () => {
+    const items = readItems(rom);
+    const guest = Hero.read(read("guest.sav").subarray(slotSize));
+    const visiting = Hero.read(read("visiting1.sav").subarray(slotSize));
+    const home = Hero.read(read("guest1-reference.sav").subarray(slotSize));
+    const [loan] = visitWings(guest, items, "arrive");
+    if (loan?.kind !== "received") throw Error("Missing Visit item");
+    expect(guest.bag).toEqual(visiting.bag);
+    expect(guest.itemCount).toBe(visiting.itemCount);
+    const restored = Hero.read(guest.seal());
+    const [returned] = visitWings(restored, items, "leave");
+    expect(returned).toEqual({ ...loan, kind: "lost" });
+    expect(restored.bag).toEqual(home.bag);
+    expect(restored.itemCount).toBe(home.itemCount);
+  });
+  const unedited = routes.filter((r) => r.name.startsWith("real"));
+  expect(new Set(unedited.map((r) => r.quest)).size).toBeGreaterThanOrEqual(10);
+  for (const [i, route] of routes.entries())
+    test(`${route.name} from refusal to completion and cold reload`, () => {
+      const results = play(route);
+      expect(results).toEqual(play(route, false));
+      const steps = required(observed[i]);
+      expect(results).toHaveLength(steps.length);
+      if (route.name.startsWith("real")) {
+        expect(steps[0]?.label).toBe("decline");
+        expect(steps[1]?.label).toBe("accept");
+        expect(steps.at(-1)?.label).toBe("cold");
+      }
+      for (const [j, { card, trace, effects }] of results.entries()) {
+        const step = required(steps[j]);
+        const label = step.label;
+        expect(trace).toEqual(step.trace);
+        expect(effects).toEqual(step.effects);
+        const expected = Buffer.from(step.card, "base64");
+        expect(card.length).toBe(65536);
+        expect(expected.length).toBe(card.length);
+        expect({ label, firstDifference: card.findIndex((v, i) => v !== expected[i]) }).toEqual({
+          label,
+          firstDifference: -1,
+        });
+      }
+    });
+}

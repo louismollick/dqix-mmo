@@ -1,5 +1,5 @@
 import { type Hero, Member } from "./hero.ts";
-import { addStack, recordObtained } from "./items.ts";
+import { addStack, giveItem, type Items, recordObtained, takeItem } from "./items.ts";
 import { type HeroRules, refreshStats } from "./stats.ts";
 
 function roster(h: Hero) {
@@ -43,6 +43,16 @@ function bench(h: Hero, member: number, guest: boolean) {
   );
   return { seat: member, standby, held };
 }
+// Guests borrow Wings for the Visit. The discovery survives the trip home.
+export function visitWings(h: Hero, items: Items, phase: "arrive" | "leave") {
+  const wings = items.get(0x5612);
+  if (!wings) throw Error("Missing Visit item");
+  if (phase === "leave") return takeItem(h, wings, 1, true);
+  // The original records discovery even if there is no room in the bag.
+  recordObtained(h, wings);
+  return giveItem(h, wings, 1);
+}
+
 export function reserveVisit(h: Hero): Seat[] {
   const companions = Array.from(h.order).filter((id) => id !== 0);
   return companions.map((id) => bench(h, id, true));

@@ -1,0 +1,89 @@
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+
+const pins = {
+  "joined-chapter-1": "342548d4d5efcff8b0a9b473d1e82190c541e61d3497ecb18d1f343b5f9a7c2f",
+  "joined-battles-1": "d55d027cd2505dab51aec04026794595bd365b6a80b17d167d103323a0903420",
+  "joined-runs-1": "ab5a63b5a2035df9638f5cd65826da2aaa39a9208adc08e7ba35654d8fa28b2e",
+  DQIX_ROM: "a5bbe96f69256d973c145d92e69bb8813b6f07edf28abfd9d69b9c2c75599b32",
+  DQIX_BASE_SAVE: "cf0f43b43e52a3e03952424806c873a25681e85f42141ebc08556ab5781c24a8",
+  DQIX_MOVIE_INPUT: "43ead6237af124655ba16bfc10a0bf19b3d35f735f6a58fb2e5e79a71bf8a4a7",
+  DQIX_MOVIE_SCREENS: "58f796ee4913c2a93664dd81e6092848aefe8b6da5fc96299158b8f6d3f83959",
+  DQIX_PARTY_SAVES: "416bfa5e003e9c0ca67f6f82de703673bd412eef11e85d7b9240723f914fc9ad",
+  DQIX_STORY_SAVES: "1bae620e8f9608e2773460195e3e682381c8dfe6c18a49c7b56ac24c87615f8b",
+  DQIX_HARVEST_DIR: "6a42b4a379c2b39be6233387e702193c4cd9d06f529ec1568311c39c0f3df747",
+  DQIX_CARTRIDGE: "6626e4cb415f68bf19f3e24c7d77d49bd9a2b5f1c3dd46660c4d8b635224036b",
+  DQIX_QUESTS: "58834f4c6ccf5e174eb750d969be262db288f85f2545b107610b9a8a0a97f586",
+  DQIX_ORIGINAL_RULES: "a510e499944a0b64a2be3bcf40e2edf65498def431e8bbfce9c114610042d1f0",
+  DQIX_BATTLE_TRIAL: "3a4e86e2f09f2e5e316a974a583e1b3984317033254ea99049779cdb9832bc51",
+  DQIX_STORY_TRIAL: "01886f0bf002b19f463dc28baf6e376559094d7740a55be53be37c1928235230",
+  DQIX_JOINED_TRIAL: "6643da786fcc2505e72f2859646b8495fdbfdaef2445bd6605579651b96ed91c",
+  DQIX_REVIEW_TRIAL: "fe5d2164949b80a0ebb6acb14c935aeeed77bc8ae6a3a8e2b4885558b73decbe",
+  DQIX_GROTTO: "0ee1bf2d89d2f333befaefe3bd6453ab66620e29b6051c5d203ddb554e31e869",
+  "second-movie/selected": "f4f8be1441bf771274304306b0a620eb3d9a318d69d7ce81b15c8c6b6caf3de7",
+  "ground/story.json": "82ab79070dbf335cd57455261d57f2139028be782b2ecf2a810ac3857f0da20d",
+};
+
+function sha256(file: string) {
+  return createHash("sha256").update(readFileSync(file)).digest("hex");
+}
+
+// Hash relative names and fixed-length file digests, independent of checkout and directory order.
+function digest(path: string) {
+  if (statSync(path).isFile()) return sha256(path);
+  const hash = createHash("sha256");
+  for (const name of readdirSync(path, { recursive: true, encoding: "utf8" }).sort()) {
+    const file = join(path, name);
+    if (statSync(file).isFile()) hash.update(name).update("\0").update(sha256(file));
+  }
+  return hash.digest("hex");
+}
+
+export function checkInputs(env = process.env) {
+  const paths: Record<string, string | undefined> = {
+    ...env,
+    "joined-chapter-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../joined-chapter-1"),
+    "joined-battles-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../joined-battles-1"),
+    "joined-runs-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../joined-runs-1"),
+    "second-movie/selected": env.DQIX_CARTRIDGE && join(env.DQIX_CARTRIDGE, "../second-movie/selected"),
+    "ground/story.json": env.DQIX_STORY_SAVES && join(env.DQIX_STORY_SAVES, "../ground/story.json"),
+  };
+  const errors: string[] = [];
+  for (const [name, expected] of Object.entries(pins)) {
+    const path = paths[name];
+    try {
+      if (!path) throw Error();
+      const actual = digest(path);
+      if (actual !== expected) errors.push(`Changed ${name}: ${actual}`);
+    } catch {
+      errors.push(`Missing or unreadable ${name}`);
+    }
+  }
+  const game = env.DQIX_BUILD ?? join(import.meta.dir, "../../game/build");
+  const rules = join(import.meta.dir, "../../world/build");
+  const wasm = join(game, "game.wasm");
+  const metadata = join(game, "game.json");
+  for (const file of [wasm, metadata, join(rules, "rules.wasm"), join(rules, "rules.json")]) {
+    try {
+      const bytes = readFileSync(file);
+      if (!bytes.length) throw Error();
+      if (file === wasm) {
+        // The metadata can be left over from a different build. Check a debug-only export too.
+        const exports = WebAssembly.Module.exports(new WebAssembly.Module(bytes));
+        if (!exports.some(({ name }) => name === "func_020d05ec"))
+          errors.push(`Missing debug exports in ${file}`);
+      }
+      if (file === metadata && !JSON.parse(bytes.toString()).functions?.length)
+        errors.push(`Missing debug function names in ${file}`);
+    } catch {
+      errors.push(`Missing or invalid ${file}`);
+    }
+  }
+  if (errors.length) {
+    console.error(errors.join("\n"));
+    process.exit(1);
+  }
+}
+
+if (import.meta.main) checkInputs();

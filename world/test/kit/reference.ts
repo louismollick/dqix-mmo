@@ -1,6 +1,13 @@
+import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { view } from "@dqix/rom/rom";
+import { namedArchive, unfold } from "@dqix/rom/unfold";
 import { Console, loadProgram, type Program } from "../../../server/src/console.ts";
+import { readFacilities } from "../../src/facilities.ts";
+import type { Hero } from "../../src/hero.ts";
+import type { SaveState } from "../../src/save.ts";
+import { type StoryData, triggers } from "../../src/story.ts";
 import { instrument, observe } from "./instrument.ts";
 
 export function program() {
@@ -45,10 +52,10 @@ export function play(c: Console, controls: Iterable<Parameters<Console["frame"]>
   return ticks;
 }
 
-export function probe(watch: RegExp) {
+export function probe(watch: RegExp, allArguments = false) {
   const p = program();
   const build = process.env.DQIX_BUILD ?? join(import.meta.dir, "../../../game/build");
-  const trace = instrument(readFileSync(join(build, "game.wasm")), watch);
+  const trace = instrument(readFileSync(join(build, "game.wasm")), watch, allArguments);
   p.code = trace.code;
   return { p, ...trace };
 }
@@ -106,4 +113,51 @@ export function record<T>(source: ReturnType<typeof probe>, c: Console, action: 
     game.trace.value = 0;
     game.observer.set(0, null);
   }
+}
+
+export function atCounter(hero: Hero, name: "church" | "alchemy"): SaveState {
+  return {
+    map: hero.map,
+    scene: { type: "service", name, args: [] },
+    fight: false,
+    visit: "solo",
+    controlled: false,
+    visible: hero.order.length,
+  };
+}
+
+export function counterStory(p: Program, chapter: string): StoryData {
+  const dir = process.env.DQIX_STORY_TRIAL;
+  assert(dir);
+  const talk = namedArchive(p.rom.file(`data/scenario/${chapter}.gp2`));
+  const trigger = unfold(p.rom.file(`data/scenario/trigger${chapter.slice(0, 3)}.bin`))[0]?.()[0];
+  assert(trigger);
+  return {
+    facilities: readFacilities(p.modules),
+    rows: triggers(view(trigger)),
+    controls: JSON.parse(readFileSync(join(dir, "controls.json"), "utf8")),
+    quests: view(readFileSync(join(dir, "orders.bin"))),
+    talk(npc) {
+      const file = talk(`${String(npc).padStart(3, "0")}_en.bin`);
+      assert(file);
+      return view(file);
+    },
+  };
+}
+
+// Isolate the serializer from the frame task. Reproduce the two transfers
+// in UpdateSaveProgress using the game's actual scratch buffer and length.
+export function writeLog(c: Console, options: 1 | 8) {
+  const g = c.game as typeof c.game & {
+    g_fileScratchSpace: WebAssembly.Global;
+    WriteSaveData_020a9eb8(progress: number, scratch: number, options: number, quick: number): number;
+  };
+  const progress = 0x870000,
+    dest = g.g_fileScratchSpace.value + 0x2901c;
+  c.memory.set(c.save.subarray(0x8000, 0x8000 + 0x6fe4), dest);
+  c.view.setUint32(progress + 4, dest, true);
+  c.view.setUint32(0x2108e00, dest, true);
+  assert.equal(g.WriteSaveData_020a9eb8(progress, 0x880000, options, 0), 1);
+  c.view.setUint32(0x2108e00, 0, true);
+  for (const offset of [16, 0x8010]) c.save.set(c.memory.subarray(dest + 16, dest + 16 + 0x6fe4), offset);
 }

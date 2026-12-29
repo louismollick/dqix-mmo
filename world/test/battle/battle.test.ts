@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync as read } from "node:fs";
-import { Rom } from "@dqix/rom/rom";
+import { Rom, view } from "@dqix/rom/rom";
 import { B, member, object } from "../../src/battle/arena.ts";
 import { advance, type Battle, choose, flee, resolve, start, wait } from "../../src/battle/battle.ts";
 import { actions } from "../../src/battle/events.ts";
@@ -8,8 +8,9 @@ import { experience, loot, settle } from "../../src/battle/rewards.ts";
 import { rules } from "../../src/battle/tables.ts";
 import type { Choice, Encounter } from "../../src/battle/types.ts";
 import { required } from "../../src/battle/types.ts";
-import { Hero } from "../../src/hero.ts";
-import { allocate, readVocations } from "../../src/progression.ts";
+import { earned } from "../../src/collection.ts";
+import { Hero, slotSize } from "../../src/hero.ts";
+import { battleQuests } from "../../src/script.ts";
 import { next, probe } from "./probe.ts";
 
 type Image = {
@@ -36,8 +37,11 @@ type Fixture = {
   };
 };
 const concurrent = new Set([
-  "func_02032370",
-  "func_0203232c",
+  "PickFieldEncounterGroup_02073ec4",
+  "func_02073fdc",
+  "LoadPartyLineupScene_ov026_021dc440",
+  "TurnEnemiesTowardCamera_ov026_021daec8",
+  "func_ov000_021663a0",
   "func_02078e60",
   "UpdateFieldMonsterSpawn_020733d8",
   "UpdateCamera_0202e0a4",
@@ -104,15 +108,27 @@ function project(p: ReturnType<typeof probe>, before: Image, after: Image, b: Ba
 }
 
 const dir = process.env.DQIX_BATTLE_TRIAL;
-if (dir)
+if (!dir) test.skip("standalone battle recordings", () => {});
+else
   describe("standalone battle rules", () => {
     const rom = read(process.env.DQIX_ROM ?? "");
     const wasm = read(new URL("../../build/rules.wasm", import.meta.url));
     const slots: number[] = JSON.parse(read(new URL("../../build/rules.json", import.meta.url), "utf8"));
     const p = probe(wasm),
       cartridge = new Rom((i, n) => rom.subarray(i, i + n)),
-      vocations = readVocations(cartridge),
       lib = rules(cartridge, p.code, slots);
+    const review = process.env.DQIX_REVIEW_TRIAL;
+    type Result = Pick<ReturnType<typeof settle>["participants"][number], "events" | "gold">;
+    const settlement: Record<string, Result[]> | undefined =
+      review && JSON.parse(read(`${review}/settlement.json`, "utf8"));
+    // The old standalone traces stopped at a shared random helper. The review
+    // traces resolve its callers and separately prove selection from contact.
+    const callers: Record<string, string[]> | undefined =
+      review && JSON.parse(read(`${review}/field-callers.json`, "utf8"));
+    const contacts: { name: string; field: [number, string][] }[] = review
+      ? JSON.parse(read(`${review}/contacts.json`, "utf8"))
+      : [];
+    const quest = battleQuests((n) => view(cartridge.file(`data/scenario/quest_btl_${n}.stb`)));
     const plain = { ...lib, code: new WebAssembly.Module(wasm) };
     for (const k of ["ivor", "guard", "leaf", "toxic", "fin2", "guest"]) {
       const { input, expected }: Fixture = JSON.parse(read(`${dir}/${k}.json`, "utf8"));
@@ -156,6 +172,7 @@ if (dir)
             expect(d.action).toBe(raw.readUInt16LE(at + 20));
             expect(d.attacker).toBe(raw.readInt16LE(at + 18));
             expect(d.monster).toBe(raw.readUInt16LE(at + 16));
+            expect(d.hpRatio).toBe(raw.readFloatLE(at + 32));
           }
           for (const tActor of t.after.actors) {
             const i =
@@ -175,6 +192,8 @@ if (dir)
             ]);
             expect(a.durations).toEqual(Array.from(raw.subarray(92, 127)));
             if (a.enemy) {
+              expect(a.enemy.rage).toBe(decode(tActor.actor).readUInt8(0x17f));
+              expect(a.enemy.rageFlags).toBe(decode(tActor.actor).readUInt32LE(0x180));
               expect(a.enemy.dead).toBe(decode(tActor.actor).readUInt8(0x17d));
               expect(a.enemy.monster).toBe(decode(tActor.actor).readUInt16LE(2));
             } else
@@ -199,33 +218,67 @@ if (dir)
         });
         expect(b.round.gold).toBe(expected.gold);
         expect(experience(lib, b)).toEqual(b.party.members.map((m) => required(expected.xp[m.id])));
-        // Field spawning and effects run concurrently on the cartridge. Reproduce
-        // their draws, never a captured seed. Each loot draw must come from the rules.
+        // These unit fixtures start with a selected encounter. Check the
+        // entire generator sequence, including the draws before the turn.
+        const sources = callers && required(callers[k]);
+        const selection = contacts.find((c) => c.name === k)?.field ?? [];
+        const selected: typeof selection = [];
+        if (sources) expect(sources.length).toBe(expected.field.length);
         let field = input.encounter.seeds.field;
-        const trace: Fixture["expected"]["field"] = [];
-        for (const [, caller, phase] of expected.field) {
+        const trace: [number, string][] = [];
+        for (const [i, [, , phase]] of expected.field.entries()) {
           if (phase === "loot") break;
-          if (!concurrent.has(caller)) throw Error(`Unexpected field draw by ${caller}`);
           field = Number((BigInt(field) * 1103515245n + 12345n) & 0xffffffffn);
-          trace.push([field, caller, "other"]);
+          trace.push([field, "other"]);
+          if (!sources) continue;
+          const caller = required(sources[i]);
+          if (
+            caller === "RollSurpriseSide_ov017_021970a0" ||
+            caller === "RollScriptedBattleId_ov017_021b8a34"
+          )
+            selected.push([field, caller]);
+          else if (!concurrent.has(caller)) throw Error(`Unexpected field draw by ${caller}`);
         }
+        expect(selected).toEqual(selection);
         const rolled = loot(lib, b, field);
-        for (const state of rolled.rolls) trace.push([state, "func_02032370", "loot"]);
-        expect(trace).toEqual(expected.field);
+        for (const state of rolled.rolls) {
+          if (sources) expect(sources[trace.length]).toBe("RollBattleDrops_ov023_021f454c");
+          trace.push([state, "loot"]);
+        }
+        expect(trace).toEqual(expected.field.map(([seed, , phase]) => [seed, phase]));
         expect(rolled.rolls).toEqual(expected.dropDraws);
         // Replay the other field users before settling, as above.
         const previous = heroes.map((h) => h.seal());
         const finished = { ...b, encounter: { ...b.encounter, seeds: { ...b.encounter.seeds, field } } };
-        const { participants } = settle(lib, finished, heroes, () => {});
+        const { participants } = settle(lib, finished, heroes, quest, {
+          month: 1,
+          day: 1,
+          choices: input.allocations ?? [],
+        });
+        if (settlement)
+          expect(participants.map(({ events, gold }) => ({ events, gold }))).toEqual(required(settlement[k]));
+        // Original quicksaves bracket settlement. Only the leader's level and XP
+        // were staged after the final turn, before the original split the XP.
+        if (review && settlement && k === "fin2")
+          for (const key of ["cap99", "cap39"]) {
+            const card = read(`${review}/${key}-start.sav`);
+            const source = Hero.read(card.subarray(slotSize));
+            const leader = source.party(0);
+            const variant = reload(finished);
+            required(variant.party.members[0]).level = required(leader.levels[leader.vocation]);
+            const choices: NonNullable<Fixture["input"]["allocations"]> = JSON.parse(
+              read(`${review}/${key}.json`, "utf8"),
+            ).choices;
+            const result = settle(lib, variant, [source], quest, { month: 1, day: 1, choices });
+            const { hero, events, gold } = required(result.participants[0]);
+            expect([{ events, gold }]).toEqual(required(settlement[key]));
+            const original = Hero.read(read(`${review}/${key}-settled.sav`).subarray(slotSize));
+            expect(earned(hero).bytes).toEqual(earned(original).bytes);
+          }
         expect(heroes.map((h) => h.seal())).toEqual(previous);
         for (const [seat, { hero }] of participants.entries()) {
           const actual = Hero.read(hero.seal()),
             home = Hero.read(decode(required(expected.home[seat])));
-          for (const choice of input.allocations ?? [])
-            if (choice.seat === seat)
-              expect(allocate(actual, lib.hero, vocations, choice.member, [choice])[0]?.kind).toBe(
-                "allocated",
-              );
           expect(actual.gold).toBe(home.gold);
           expect(actual.bag).toEqual(home.bag);
           expect(actual.importantBag).toEqual(home.importantBag);
