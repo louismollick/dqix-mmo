@@ -32,7 +32,7 @@ import { Ink, LetterDrawer } from "./ink.ts";
 import { battleWindow, Layout, type Plan, placePages, type Rect, type Shown } from "./layout.ts";
 import { Fonts } from "./letters.ts";
 import { Memory } from "./memory.ts";
-import { FieldMap } from "./minimap.ts";
+import { FieldMap, type MapImage } from "./minimap.ts";
 import { Movies } from "./movies.ts";
 import { nameplate } from "./portrait.ts";
 import { type Cut, fit, Presenter } from "./present.ts";
@@ -107,17 +107,52 @@ export class Renderer {
   private story: Scene["story"];
   private readyStory: Scene["readyStory"];
   private opening: { page: FlatPicture; number: number; since?: number } | undefined;
+  private storyField: { plan: Plan; map: MapImage | null; closed: boolean } | undefined;
+  get keepingStoryField() {
+    return !!this.storyField;
+  }
   get openingStory() {
     return !!this.opening;
   }
   openStory(number: number) {
-    if (!this.readyStory || this.opening || !this.options.fonts || !this.shown.second.isMap) return;
+    if (
+      !this.readyStory ||
+      this.opening ||
+      this.storyField ||
+      !this.options.fonts ||
+      !this.shown.second.isMap
+    )
+      return;
     const canvas = this.art?.flat(undefined, false, this.readyStory);
     if (!canvas) return;
+    // Keep the last field in the same texture the two-page layout uses
+    // behind the paper. Back can restore it while the game finishes its fades.
+    if (this.plan && this.shown.main.hasWorld) {
+      this.plan.keepsWorld = true;
+      this.draw(false);
+      if (this.held) {
+        const pieces = this.plan.pieces
+          .filter((p) => p.from === "main")
+          .map((p) => ({ ...p, from: "held" as const }));
+        this.storyField = {
+          plan: { ...this.plan, pieces, keepsWorld: false },
+          map: this.minimap(),
+          closed: false,
+        };
+      }
+    }
     this.opening = { page: previewStory(canvas, this.options.fonts, !!this.ink?.book), number };
     this.screen = "pages";
     this.showHud = false;
     this.draw();
+  }
+  closeStory() {
+    if (!this.storyField || this.storyField.closed) return false;
+    this.storyField.closed = true;
+    this.screen = "field";
+    this.showHud = true;
+    this.draw();
+    return true;
   }
   private windowsArt?: FieldWindowArt;
   private settings: Update["fieldWindow"];
@@ -142,6 +177,7 @@ export class Renderer {
   }
   private canvasFor(turning: boolean) {
     const menu = this.settings && this.windowArt()?.show(this.settings, this.listCursor?.to);
+    if (menu && this.art?.choiceArrow) return { ...menu, sprites: [...menu.sprites, this.art.choiceArrow] };
     if (menu && this.settings && !("records" in this.settings)) return menu;
     const speech = this.art?.flat(this.dialogue, turning, this.story);
     if (menu && speech) return { ...speech, sprites: [...speech.sprites, ...menu.sprites] };
@@ -204,6 +240,7 @@ export class Renderer {
   }
 
   minimap() {
+    if (this.storyField?.closed) return this.storyField.map;
     if (this.memory.mainOnTop || !this.shown.main.hasWorld) return null;
     return this.fieldMap.read(this.second, this.memory, this.mapHero, this.ink, this.mapOffset);
   }
@@ -290,7 +327,7 @@ export class Renderer {
     this.ink?.language(scene);
     this.dialogue = scene.dialogue ?? scene.caption;
     if (scene.caption && !this.speech) this.speech = this.art?.caption(scene.caption);
-    textures = this.art?.field(this.dialogue, textures) ?? textures;
+    textures = this.art?.field(this.dialogue, textures, scene.skillQuestion) ?? textures;
     if (textures !== this.memory.textures) {
       this.memory.textures = textures;
       this.world.textures.bind(textures);
@@ -315,6 +352,11 @@ export class Renderer {
     this.settings =
       fieldWindow && !("music" in fieldWindow) ? fieldWindow : this.levels.show(fieldWindow, input, frame);
     this.main.speech = this.canvasFor(this.turning);
+    this.second.speech = scene.mapDetail
+      ? this.windowArt()?.mapDetail(scene.mapDetail)
+      : scene.skillPanel
+        ? this.windowArt()?.skillPanel(scene.skillPanel)
+        : undefined;
     const commands = this.art?.commands(this.turning);
     if (drawing !== this.drawing?.drawing || commands !== this.commands) {
       this.commands = commands;
@@ -337,8 +379,16 @@ export class Renderer {
       )
         this.opening = undefined;
     }
-    this.screen = this.opening ? "pages" : scene.screen;
+    if (
+      this.storyField &&
+      !this.opening &&
+      !scene.story &&
+      (scene.screen !== "field" || !this.shown.main.fade)
+    )
+      this.storyField = undefined;
+    this.screen = this.storyField?.closed ? "field" : this.opening ? "pages" : scene.screen;
     this.showHud =
+      !!this.storyField?.closed ||
       scene.screen === "battle" ||
       (!movie && this.screen !== "pages" && scene.screen !== "cutscene" && this.shown.second.isMap);
     this.plan = fieldPlan(
@@ -410,7 +460,9 @@ export class Renderer {
       stats.fence = null;
     }
     let plan = this.plan;
-    if (this.opening && !preview) {
+    if (this.storyField?.closed && !preview) {
+      plan = this.storyField.plan;
+    } else if (this.opening && !preview) {
       preview = this.opening.page;
       info = { ...this.shown.second, fade: 0 };
     }

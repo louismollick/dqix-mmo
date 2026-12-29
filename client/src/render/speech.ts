@@ -1,7 +1,8 @@
 import { GLYPH_SIZE, glyphTextures } from "@dqix/rom/glyph";
 import type { Rom } from "@dqix/rom/rom";
+import { member, strings } from "@dqix/rom/strings";
 import { GLYPH, TRIANGLE, WINDOW } from "@dqix/wire/commands";
-import type { Dialogue, StorySummary } from "@dqix/wire/facts";
+import type { Dialogue, SkillQuestion, StorySummary } from "@dqix/wire/facts";
 import type { Textures } from "@dqix/wire/textures";
 import { SpeechFont } from "../game/dialogue.ts";
 import type { GameFont } from "./fonts.ts";
@@ -9,8 +10,8 @@ import { type LocalCanvas, SpeechCanvas } from "./speech-flat.ts";
 import { storyCanvas } from "./story.ts";
 
 const pixel = 4096;
-function window(out: number[], y: number, width: number, height: number) {
-  out.push(WINDOW, 2 * pixel, y * pixel, width * pixel, height * pixel, 0x7fff, 511);
+function window(out: number[], y: number, width: number, height: number, x = 2) {
+  out.push(WINDOW, x * pixel, y * pixel, width * pixel, height * pixel, 0x7fff, 511);
   // Eight edge materials, each one tile and one 16-colour palette.
   for (let i = 0; i < 8; i++) out.push(0x177e0 - 32 * i, 0x3ad0 - 32 * i);
 }
@@ -97,14 +98,21 @@ export class SpeechArt {
   ) {
     this.face = new SpeechFont(rom.file("data/pack_lv5/fi_me.bin"), font);
   }
-  field(d: Dialogue | undefined, textures: Textures) {
+  choiceArrow: LocalCanvas["sprites"][number] | undefined;
+  field(d: Dialogue | undefined, textures: Textures, question?: SkillQuestion) {
     const active = d?.layer === "world";
-    const key = active ? [d.page.speaker, d.opening, d.more].join("|") : "";
+    const key = question
+      ? JSON.stringify(question)
+      : active
+        ? [d.page.speaker, d.opening, d.more].join("|")
+        : "";
     if (key !== this.key) {
       this.key = key;
       this.marks = [];
+      this.choiceArrow = undefined;
       const out: number[] = [];
-      if (active) {
+      if (question) this.skillQuestion(out, question);
+      else if (active) {
         if (d.page.speaker) this.name(out, d.page.speaker);
         if (!d.opening) window(out, 116, 252, 74);
       }
@@ -127,27 +135,65 @@ export class SpeechArt {
   private name(out: number[], speaker: string) {
     const { width, letters } = this.face.heading(speaker);
     window(out, 97, width, 22);
+    const draw = this.printer(out);
+    for (const { x, glyph } of letters) if (glyph >= 0) draw(glyph, x, 102);
+  }
+  private printer(out: number[]) {
     const sheet = glyphTextures(this.rom, "me")[0];
     if (!sheet) throw Error("Missing message sheet");
     const slots = new Map<number, number>();
-    for (const { x, glyph } of letters) {
-      if (glyph >= 0) {
-        let start = slots.get(glyph);
-        if (start === undefined) {
-          start = 0x10000 + slots.size * GLYPH_SIZE;
-          slots.set(glyph, start);
-          this.marks.push({
-            start,
-            end: start + GLYPH_SIZE,
-            offset: 0,
-            size: GLYPH_SIZE,
-            name: `speaker-${glyph}`,
-            bytes: sheet.subarray(glyph * GLYPH_SIZE, (glyph + 1) * GLYPH_SIZE),
-            glyphs: [{ offset: 0, font: 1, glyph, style: 0 }],
-          });
-        }
-        out.push(GLYPH, x, 102, 0, start, 0x3990, 0x7fff, 31, 102);
+    return (glyph: number, x: number, y: number, colour = 0x7fff, clip = y) => {
+      let start = slots.get(glyph);
+      if (start === undefined) {
+        start = 0x10000 + slots.size * GLYPH_SIZE;
+        slots.set(glyph, start);
+        this.marks.push({
+          start,
+          end: start + GLYPH_SIZE,
+          offset: 0,
+          size: GLYPH_SIZE,
+          name: `speaker-${glyph}`,
+          bytes: sheet.subarray(glyph * GLYPH_SIZE, (glyph + 1) * GLYPH_SIZE),
+          glyphs: [{ offset: 0, font: 1, glyph, style: 0 }],
+        });
       }
+      out.push(GLYPH, x, y, 0, start, 0x3990, colour, 31, clip);
+    };
+  }
+  private skillQuestion(out: number[], q: SkillQuestion) {
+    const draw = this.printer(out);
+    const line = (text: string, x: number, y: number) =>
+      this.face.line(text, x, y).letters.filter((l) => !!l);
+    const message = line(q.text, 14, 126);
+    const choice = q.choices;
+    if (choice) {
+      const read = strings(member(this.rom, "data/bin/menu/str_su.gp2", [2, 1, 3, 0, 4], q.language));
+      const labels = [read(10), read(11)];
+      const width = 24 + Math.max(...labels.map((label) => this.face.line(label, 0, 0).width));
+      const x = 254 - width;
+      window(out, 146, width, 44, x);
+      const rows = labels.map((s, i) => line(s, x + 12, 154 + 16 * i));
+      // The first pass can only draw letters already loaded for the question.
+      const warming = choice.visible < rows.flat().length;
+      rows.forEach((letters, row) => {
+        out.push(0x11);
+        for (const l of letters)
+          if (!warming || message.some((m) => m.glyph === l.glyph))
+            draw(
+              l.glyph,
+              l.x - (this.font.glyphs[l.glyph]?.left ?? 0),
+              l.y,
+              choice.touched === row ? 0xf0a : 0x7fff,
+            );
+        out.push(0x112, 1);
+      });
+      if (choice.arrow)
+        this.choiceArrow = {
+          list: Uint16Array.of(152 + 16 * choice.arrow.row, 0x4000 + x - 4, choice.arrow.phase * 4),
+        };
     }
+    window(out, 116, 252, 74);
+    for (const l of message.slice(0, q.visible))
+      draw(l.glyph, l.x - (this.font.glyphs[l.glyph]?.left ?? 0), l.y, 0x7fff, 124);
   }
 }
