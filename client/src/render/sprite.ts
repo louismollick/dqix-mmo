@@ -3,25 +3,29 @@ import { SPRITE } from "@dqix/wire/commands";
 import { PALETTES } from "@dqix/wire/ghost";
 import type { Textures } from "@dqix/wire/textures";
 
-// A 4-bit SPR splits its rectangle into pieces and shares one palette.
-export function spriteParts(bytes: Uint8Array) {
-  const v = view(bytes),
-    pieces = [];
-  let at = 12;
-  for (let i = 0; i < v.getUint16(8, true); i++) {
-    const x = v.getInt16(at, true),
-      y = v.getInt16(at + 2, true);
-    const w = 8 << v.getUint16(at + 4, true),
-      h = 8 << v.getUint16(at + 6, true);
-    pieces.push({ x, y, w, h, data: at + 8 });
-    at += 8 + (w * h) / 2;
+// A 4-bit SPR splits its images into pieces, with one palette after all images.
+export function spriteParts(bytes: Uint8Array, index = 0) {
+  const v = view(bytes);
+  const pieces = [];
+  let at = 4;
+  let width = 0,
+    height = 0;
+  for (let image = 0; image < v.getUint16(0, true); image++) {
+    if (image === index) {
+      width = v.getUint16(at, true);
+      height = v.getUint16(at + 2, true);
+    }
+    const count = v.getUint16(at + 4, true);
+    at += 8;
+    for (let i = 0; i < count; i++) {
+      const w = 8 << v.getUint16(at + 4, true),
+        h = 8 << v.getUint16(at + 6, true);
+      if (image === index)
+        pieces.push({ x: v.getInt16(at, true), y: v.getInt16(at + 2, true), w, h, data: at + 8 });
+      at += 8 + (w * h) / 2;
+    }
   }
-  return {
-    width: v.getUint16(4, true),
-    height: v.getUint16(6, true),
-    pieces,
-    palette: bytes.subarray(at + 4, at + 36),
-  };
+  return { width, height, pieces, palette: bytes.subarray(at + 4, at + 36) };
 }
 
 export class Sprites {
@@ -30,12 +34,34 @@ export class Sprites {
   private palettes: Textures[number][] = [];
   private next = 0;
 
-  draw(name: string, file: Uint8Array, x: number, y: number, z: number, id = 0, alpha = 31, colour = 0x7fff) {
-    const { pieces, height, palette } = spriteParts(file);
+  draw(
+    name: string,
+    file: Uint8Array,
+    x: number,
+    y: number,
+    z: number,
+    id = 0,
+    alpha = 31,
+    colour = 0x7fff,
+    scale = 4096,
+    image = 0,
+  ) {
+    const { pieces, height, palette } = spriteParts(file, image);
     const pal = this.palettes.length * 32;
     const start = PALETTES + pal;
     this.palettes.push({ start, end: start + 32, bytes: palette, name, offset: 0, size: 32, glyphs: [] });
-    this.entries.push(0x11, 0x11, 0x31c, x << 12, (y + height) << 12, z << 12, 0x31b, 4096, -4096, 4096);
+    this.entries.push(
+      0x11,
+      0x11,
+      0x31c,
+      x * 4096,
+      y * 4096 + height * scale,
+      z * 4096,
+      0x31b,
+      scale,
+      -scale,
+      4096,
+    );
     for (const part of pieces) {
       const { x, y, w, h, data } = part;
       const size = (w * h) / 2;

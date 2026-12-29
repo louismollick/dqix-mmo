@@ -527,7 +527,7 @@ export class BattleScene {
       }
       const monster = enemy ? this.#sizes.get(actor.monster) : undefined;
       const head =
-        monster && lineup
+        monster && (lineup || attack)
           ? screenPoint(cameraWords, fixed(point.x), 0xcc + monster.height, fixed(point.z))
           : undefined;
       pieces.push({ actor, drawing, ...(head && { head }) });

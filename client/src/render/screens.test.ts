@@ -5,6 +5,7 @@ import { Polygons } from "./geometry.ts";
 import { commandWindows, Layout, type Shown } from "./layout.ts";
 import { nameplate, portraitBox } from "./portrait.ts";
 import { backgroundCrop, stylus } from "./screens.ts";
+import { Sprites, spriteParts } from "./sprite.ts";
 import { extraWidth } from "./viewport.ts";
 
 function award(screen: "battle" | "field", panels = false) {
@@ -198,4 +199,21 @@ test("command windows crop the panels but keep target arrows at world scale", ()
   expect(pieces[0]?.to).toEqual({ x: 147, y: 32, w: 16, h: 16 });
   expect(pieces[1]?.to).toEqual({ x: 151, y: 37, w: 16, h: 16 });
   expect(pieces[2]?.to).toEqual({ x: 120, y: 148, w: 102, h: 42 });
+});
+
+test("number sprites select one image, share a palette and scale around fractional offsets", () => {
+  // Two independent 8 by 8 images. Each has an eight-byte header and one piece.
+  const bytes = new Uint8Array(4 + 2 * 48 + 4 + 32);
+  bytes.set([2, 0, 3, 0]);
+  for (const at of [4, 52]) bytes.set([8, 0, 8, 0, 1, 0], at);
+  bytes[20] = 4;
+  bytes[68] = 9;
+  bytes[100] = 16;
+  bytes[104] = 23;
+  expect(spriteParts(bytes).palette[0]).toBe(23);
+  const sprites = new Sprites();
+  sprites.draw("digit", bytes, 1.5, 2, 0.5, 62, 31, 0x7fff, 6144, 1);
+  const { textures, entries } = sprites.finish();
+  expect(textures.map((t) => t.bytes[0])).toEqual([9, 23]);
+  expect(entries.slice(3, 10)).toEqual([6144, 14 * 4096, 2048, 0x31b, 6144, -6144, 4096]);
 });

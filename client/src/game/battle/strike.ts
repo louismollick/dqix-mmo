@@ -140,7 +140,17 @@ export function strike(
     motion.shot,
   );
   const updates = Math.floor((tick - motion.tick - 1) / 2);
-  const age = updates - script.delay;
+  // Releasing the action restores full lighting and hands movement back
+  // to the actor. Its stance holds for that update. Other actors keep moving.
+  const { fade, impact } = state;
+  const released =
+    impact &&
+    fade &&
+    fade.tick > impact.tick &&
+    fade.to === 4096 &&
+    fade.duration === 1000 &&
+    tick > fade.tick;
+  const age = updates - script.delay - (released ? 1 : 0);
   const aim = normalize(delta.x, delta.y, delta.z);
   const move = script.approach;
   const goal = move ? add(actor, scale(aim, gap - move.gap)) : actor;

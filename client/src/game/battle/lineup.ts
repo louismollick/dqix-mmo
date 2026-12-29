@@ -75,8 +75,8 @@ export function lookAt(eye: Vector, target: Vector, roll = 0): View {
   return [r, upX, a, t, upY, b, s, upZ, c, shift(r, t, s), shift(upX, upY, upZ), shift(a, b, c)];
 }
 
-export function battleData(rom: Rom, address: number) {
-  const entry = view(rom.read(rom.u32(0x50), 32));
+export function battleData(rom: Rom, address: number, overlay = 0) {
+  const entry = view(rom.read(rom.u32(0x50) + overlay * 32, 32));
   const file = rom.file(entry.getUint32(24, true));
   const offset = address - entry.getUint32(4, true);
   return entry.getUint8(31) & 1 ? backwards(file, offset) : file.subarray(offset);

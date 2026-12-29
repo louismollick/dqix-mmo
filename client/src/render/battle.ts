@@ -5,6 +5,7 @@ import { GLYPH } from "@dqix/wire/commands";
 import { PALETTES } from "@dqix/wire/ghost";
 import type { Textures } from "@dqix/wire/textures";
 import { chainSprites } from "../game/battle/chain.ts";
+import { numberSprites } from "../game/battle/numbers.ts";
 import { type BattlePlayback, openingFade, popupTicks } from "../game/battle/player.ts";
 import { BattleScene } from "../game/battle/scene.ts";
 import { screenDrawing } from "../game/battle/stage.ts";
@@ -103,6 +104,7 @@ export class BattleView {
   readonly #message;
   readonly #overlays;
   #arrow: Uint8Array | undefined;
+  #numbers?: ReturnType<typeof numberSprites>;
   #chain?: ReturnType<typeof chainSprites>;
   readonly #face;
   readonly #scene;
@@ -174,8 +176,16 @@ export class BattleView {
     tables.words.set(fog.density, 0x30 >> 2);
     const orders = state.orders;
     const choices = orders && (tick <= orders.tick ? orders.previous : orders.choices);
-    if (state.chain || choices?.length) {
+    const heads = new Map<number, { x: number; y: number }>();
+    for (const { actor, head } of pieces) if (actor && head) heads.set(actor.id, head);
+    if (state.chain || choices?.length || state.popups.length) {
       const sprites = new Sprites();
+      for (const popup of state.popups) {
+        const head = heads.get(popup.target);
+        if (!head) continue;
+        this.#numbers ??= numberSprites(this.rom);
+        this.#numbers(sprites, popup, head, tick);
+      }
       if (state.chain) {
         this.#chain ??= chainSprites(this.rom);
         this.#chain(sprites, state.chain, state.language, tick);
@@ -187,7 +197,7 @@ export class BattleView {
         const offsets = new Map<number, number>();
         for (const { target } of choices) offsets.set(target, (offsets.get(target) ?? 0) - 5);
         for (const { member, target } of choices) {
-          const head = pieces.find((p) => p.actor?.id === target)?.head;
+          const head = heads.get(target);
           const rig = state.actors.find((a) => a.id === member)?.rig;
           if (!head || !rig || !("look" in rig)) continue;
           const tint = colours.getUint16(36 + 76 * rig.look.colour + 15 * 4, true);
@@ -236,7 +246,7 @@ export class BattleView {
     ctx.rect(x, y, columns * zoom, 192 * zoom);
     ctx.clip();
     const hit = state.impact;
-    if (!state.motion?.shot && hit?.amount && tick - hit.tick < 32) {
+    if (hit?.amount && !heads.has(hit.target) && tick - hit.tick < 32) {
       ctx.fillStyle = "rgba(0,0,0,0.27)";
       ctx.fillRect(x, y, columns * zoom, 192 * zoom);
     }
@@ -256,7 +266,7 @@ export class BattleView {
       let stack = 0;
       for (const p of state.popups) {
         const age = tick - p.tick;
-        if (p.target !== target.id || age < 0 || age >= popupTicks) continue;
+        if (heads.has(p.target) || p.target !== target.id || age < 0 || age >= popupTicks) continue;
         const colour = ["#ff8735", "#ffc456", "#7cff76", "#73dfff", "#fff"][p.style] ?? "#fff";
         const lift = 14 + Math.sin(Math.min(age / 18, 1) * Math.PI) * 6;
         const direction = head - y < 72 * zoom ? 1 : -1;

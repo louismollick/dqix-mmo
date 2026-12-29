@@ -288,4 +288,4 @@ export class BattlePlayer {
   }
 }
 
-export const popupTicks = 54;
+export const popupTicks = 65; // Last visible update has six frames left out of 37.
