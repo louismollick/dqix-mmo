@@ -19,7 +19,7 @@ import { opening } from "../../src/scene.ts";
 const { DQIX_ROM = "", DQIX_STORY_TRIAL = "" } = process.env;
 
 test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
-  "the room places and names the opening enemies as in the original, then plays a committed round once",
+  "the room places and names the opening formation as in the original, then plays a committed round once",
   async () => {
     const world = loadWorld(DQIX_ROM, DQIX_STORY_TRIAL);
     const db = openDatabase(":memory:");
@@ -68,12 +68,19 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
       const facts = required(stream.update(room) ?? undefined);
       const begin = required(facts.find((f) => f.kind === "begin"));
       expect(begin.map === expected.map).toBeTrue();
-      const enemies = (start: typeof begin) =>
-        start.actors
-          .filter((a) => a.slot >= 192)
-          .map(({ slot, group, monster, name, rig, x, z }) => ({ slot, group, monster, name, rig, x, z }));
-      expect(enemies(expected).length).toBe(3);
-      expect(Bun.deepEquals(enemies(expected), enemies(begin))).toBeTrue();
+      const formation = (start: typeof begin) =>
+        start.actors.map(({ slot, group, monster, name, rig, x, z }) => ({
+          slot,
+          group,
+          monster,
+          name,
+          rig,
+          x,
+          z,
+        }));
+      expect(formation(expected).length).toBe(5);
+      for (const [i, actor] of formation(expected).entries())
+        expect(Bun.deepEquals(actor, formation(begin)[i])).toBeTrue();
       expect(stream.update(room)?.length).toBe(0);
       for (const f of facts) player.accept(f);
       const pose = required(player.state);

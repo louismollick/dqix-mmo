@@ -86,7 +86,7 @@ export function formation(world: World, room: Room, language: number) {
         monster: 0,
         name: readName(person.nameGlyphs) ?? "",
         backRow: m.backRow,
-        rig: { look: look(person) },
+        rig: person.npcKind ? required(world.guests.get(person.npcKind)) : { look: look(person) },
         x,
         z,
       });
