@@ -127,6 +127,7 @@ export type Focus =
   | { kind: "book"; id: number; facing: number }
   | { kind: "container"; index: number }
   | { kind: "cupboard"; id: number }
+  | { kind: "board"; index: number }
   | { kind: "gather" };
 // A sign has a talk script, but its prompt omits the pointer to a speaker.
 export function talkPrompt(
@@ -191,6 +192,15 @@ export function focus(
     const data = fixture.feature.data;
     if (data.type === "cupboard") choice = { kind: "cupboard", id: data.id };
     if (data.type === "marker") choice = { kind: "book", id: data.id, facing: fixture.feature.facing };
+  }
+  if (best === 12868) {
+    const ship = hero.ship;
+    if (ship.map === trip.place.id) {
+      const index = zone.features.findLastIndex(
+        (f) => f.data.type === "mooring" && f.data.id === ship.feature && contains(f, at),
+      );
+      if (index !== -1) choice = { kind: "board", index };
+    }
   }
   if (spots && best === 12868 && nearby(hero, spots, trip.place.map, at)) choice = { kind: "gather" };
   const pot = breakablePrompt(trip.loot, trip.broken, at);

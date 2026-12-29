@@ -1,6 +1,6 @@
 import { type Point, radius } from "@dqix/rom/contact";
 import { readProgram } from "@dqix/rom/program";
-import { latin1, type Rom } from "@dqix/rom/rom";
+import { latin1, type Rom, view } from "@dqix/rom/rom";
 import { type Blocker, type Pose, step, terrain } from "@dqix/rom/walk";
 import { day, period, readDay } from "../clock.ts";
 import type { Hero } from "../hero.ts";
@@ -41,8 +41,12 @@ export function readPlaces(rom: Rom, modules = readProgram(rom)) {
   if (!overlay) throw Error("Missing field overlay");
   const at = 0x21d7c95 - overlay.base;
   const format = latin1(overlay.bytes.subarray(at, overlay.bytes.indexOf(0, at)));
+  const main = modules.find((m) => m.name === "main");
+  if (!main) throw Error("Missing field data");
+  const port = view(main.bytes.subarray(0x20e909c - main.base));
   const spots = new Map<number, ReturnType<typeof gathering>>();
   return {
+    port: { x: port.getInt32(0, true), y: port.getInt32(4, true), z: port.getInt32(8, true) },
     dialogue(name: string, chapter: number) {
       if (chapter < 1 || chapter > 19) throw Error("Invalid chapter");
       const code = overlay.bytes[0x21d616c - overlay.base + chapter - 1];
@@ -97,6 +101,8 @@ type Pending =
   | { kind: "zoom"; choice: PlaceChoice }
   | { kind: "battle"; slot: number | null }
   | { kind: "seaContact"; group: number }
+  | { kind: "shore"; map: number }
+  | { kind: "cabin" }
   | { kind: "contact"; slot: number; bias: 0 | 1 | 2; zone: number }
   | { kind: "travel"; arrival: Arrival }
   | { kind: "door"; targets: number[] };

@@ -6,8 +6,10 @@ import type { Hero } from "../hero.ts";
 import { required, triggers } from "../records.ts";
 import { type Action, act, type Calendar, type Scene, type StoryData } from "../story.ts";
 import { triggerArea } from "./areas.ts";
+import { snap } from "./collision.ts";
 import { isOpen, openDoor } from "./doors.ts";
 import { reduce } from "./map.ts";
+import { disembark } from "./ship.ts";
 import { type Area, arrive, ground, type Places, phases, searchPlace, type Trip } from "./trip.ts";
 
 // Include the departing zone for leave triggers. A single script can describe
@@ -45,6 +47,7 @@ export function fieldStory(
 export type SceneAction =
   | Exclude<Action, { type: "talk" | "arrive" | "fieldTrigger" }>
   | { type: "interact" }
+  | { type: "shipReply"; accept: boolean }
   | { type: "closeBook" };
 
 function context(hero: Hero, data: Places, room: number, entry: number, story: StoryData) {
@@ -150,7 +153,22 @@ export function changeArea(
         ? { type: "travel" as const, map: landing.map, entry: landing.entry, mode: landing.option }
         : null;
   if (!travel) throw Error("No travel requested");
-  const result = enterScene(hero, data, room, trip, story, travel, now, landing);
+  if (travel.map !== room.id) throw Error("Wrong destination");
+  const docked =
+    trip.ship && (room.id === 0x76c || (room.id >= 20000 && room.id <= 29999))
+      ? disembark(hero, data, room)
+      : null;
+  const aboard =
+    room.id === 10000 && hero.ship.atSea
+      ? { point: hero.ship.point, yaw: hero.ship.yaw, entry: travel.entry }
+      : null;
+  const result = enterScene(hero, data, room, trip, story, travel, now, docked ?? aboard ?? landing);
+  if (docked && room.id !== 0x76c) {
+    const { leader } = result.trip;
+    leader.y = snap(ground(hero, data, room, result.trip), leader);
+    for (const c of result.trip.companions) c.pose.y = leader.y;
+    if (hero.quick) hero.setPosition({ ...leader, facing: leader.yaw });
+  }
   Object.assign(trip, result.trip);
   return { ...result, trip };
 }
@@ -192,6 +210,36 @@ export function sceneStep(
   const { scene, pending, leader } = trip;
   const script = context(hero, data, trip.place.id, trip.place.entry, story);
   const { field } = script;
+  if (input.type === "shipReply") {
+    if (scene.type !== "field" || (pending?.kind !== "shore" && pending?.kind !== "cabin") || !trip.ship)
+      throw Error("No ship prompt");
+    trip.pending = null;
+    if (!input.accept) return { scene, effects: [], events: [], trace: [] };
+    trip.scene =
+      pending.kind === "cabin"
+        ? {
+            type: "travel",
+            map: 0x170c,
+            position: [0x5f0a, 0x3614, 0x570],
+            facing: 0x4b66,
+            entry: -1,
+            mode: 0,
+          }
+        : { type: "travel", map: pending.map, entry: -1, mode: 0 };
+    return { scene: trip.scene, effects: [trip.scene], trace: [], events: [] };
+  }
+  if (scene.type === "field" && input.type === "interact" && pending?.kind === "board") {
+    const d = room.layout.features[pending.index]?.data;
+    if (d?.type !== "mooring" || !d.landing || hero.ship.map !== room.id || hero.ship.feature !== d.id)
+      throw Error("No ship moored");
+    hero.sailTo(d.landing.point, d.landing.yaw);
+    hero.atSea = true;
+    trip.pending = {
+      kind: "travel",
+      arrival: { map: 0x2710, ...d.landing, option: 0, entry: -1, companions: [] },
+    };
+    return { scene, effects: [], events: [trip.pending], trace: [] };
+  }
   if (scene.type === "field" && input.type === "interact" && pending?.kind === "door") {
     const effects: ReturnType<typeof act>["effects"] = [],
       trace: ReturnType<typeof act>["trace"] = [],

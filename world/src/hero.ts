@@ -428,6 +428,9 @@ export class Hero {
       atSea: !!this.view.getUint8(0x2cfc),
     };
   }
+  set atSea(active: boolean) {
+    this.slot[0x2cfc] = Number(active);
+  }
   sailTo(point: { x: number; y: number; z: number }, target: number) {
     this.view.setInt32(0x2ce8, point.x, true);
     this.view.setInt32(0x2cec, point.y, true);
@@ -435,10 +438,11 @@ export class Hero {
     this.view.setInt32(0x2cf4, target, true);
   }
   // Zoom moves only the horizontal position and the mooring reference.
-  moveShip(port: Port) {
+  moveShip(port: Port & { y?: number }) {
     this.view.setUint16(0x2ce4, port.map, true);
     this.view.setUint16(0x2ce6, port.feature, true);
     this.view.setInt32(0x2ce8, port.x, true);
+    if (port.y !== undefined) this.view.setInt32(0x2cec, port.y, true);
     this.view.setInt32(0x2cf0, port.z, true);
   }
   returnRides(port: Port | null, starflight: boolean) {

@@ -1,11 +1,13 @@
 import { normalize, type Point, Q, sub } from "@dqix/rom/contact";
-import { advance, type Pose } from "@dqix/rom/walk";
+import { advance, type Pose, resolve, type Terrain } from "@dqix/rom/walk";
 import type { Hero } from "../hero.ts";
 import { type FieldRandom, next } from "../random.ts";
-import { reduce, rotate } from "./map.ts";
+import { type Feature, reduce, rotate } from "./map.ts";
+import type { Area, Places, Trip, Walk } from "./trip.ts";
 
 export function voyage(hero: Hero) {
-  const { point, yaw } = hero.ship;
+  const { point } = hero.ship;
+  const yaw = reduce(hero.ship.yaw);
   const pose: Pose = { ...point, yaw, target: yaw, speed: 0, moving: false };
   return {
     previous: point,
@@ -86,4 +88,78 @@ export function shipContact(hero: Hero, field: FieldRandom, surface: number) {
   hero.seaSteps = 30 + Math.min(70, Math.trunc(Math.fround(next(field) * 71)));
   const group = (surface & 31) * 100 + ((surface >>> 5) & 31) * 10 + ((surface >>> 10) & 31);
   return { kind: "seaContact" as const, group };
+}
+
+// The Hero and the save record get the position before collision. Only the ship
+// gets pushed back, and the encounter countdown uses its corrected position.
+export function sail(hero: Hero, trip: Trip, geom: Terrain, input: Walk, ticks: number) {
+  const { yaw } = input;
+  const ship = trip.ship;
+  if (!ship) throw Error("Missing ship");
+  if (yaw !== null && (!Number.isInteger(yaw) || yaw < 0 || yaw > 25736))
+    throw RangeError("Invalid ship direction");
+  trip.tick++;
+  steer(hero, ship, yaw, ticks);
+  const pose = ship.pose;
+  for (const member of [trip.leader, ...trip.companions.map((c) => c.pose)])
+    Object.assign(member, { x: pose.x, y: pose.y, z: pose.z });
+  const hit = resolve(geom, pose, [], null, pose.yaw, undefined);
+  let wall: { normal: Point; surface: number } | undefined;
+  if (hit) {
+    if (hit.wallNormal) {
+      // There is one unrotated ocean mesh. The contact keeps the triangle's
+      // normal by reference, distinct even on two faces with the same slope.
+      const surface = geom.blocks[0]?.query(pose.x, pose.z).find((t) => t.n === hit.wallNormal)?.surface;
+      if (surface) wall = { normal: hit.wallNormal, surface: surface[0] };
+    }
+    Object.assign(pose, { x: hit.x, y: hit.y, z: hit.z });
+    if (hit.surface) pose.surface = hit.surface;
+  }
+  sailed(hero, ship);
+  const map = approachShore(ship, yaw !== null, ticks, wall);
+  trip.pending =
+    input.examine && hero.flags.has(0x2b)
+      ? { kind: "cabin" }
+      : map !== null
+        ? { kind: "shore", map }
+        : shipContact(hero, trip.field, pose.surface?.[1] ?? 0);
+  return trip.pending ? [trip.pending] : [];
+}
+
+function portOfCall(features: Feature[], origin: { x: number; z: number }, ship: Point) {
+  const p = { x: ship.x * 6 - origin.x, y: ship.y * 6, z: ship.z * 6 - origin.z };
+  let best = 0x0ffff000,
+    nearest = best;
+  type Mooring = Extract<Feature["data"], { type: "mooring" }>;
+  let chosen: Mooring | undefined, fallback: Mooring | undefined;
+  for (let i = features.length - 1; i >= 0; i--) {
+    const f = features[i];
+    if (f?.data.type !== "mooring") continue;
+    const { x, y, z } = sub(f.center, p);
+    const distance = Math.round(Math.sqrt(x * x + y * y + z * z));
+    if (distance >= best) continue;
+    if (distance <= f.data.distance) {
+      chosen = f.data;
+      best = distance;
+    } else if (distance < nearest) {
+      fallback = f.data;
+      nearest = distance;
+    }
+  }
+  return chosen ?? fallback;
+}
+
+export function disembark(hero: Hero, data: Places, room: Area) {
+  const ship = hero.ship;
+  const origin = data.list.origins.get(room.id);
+  if (!origin) throw Error("Unknown coastline");
+  const port =
+    room.id === 0x76c
+      ? { id: 0, point: data.port, yaw: 0x570 }
+      : portOfCall(room.layout.features, origin, ship.point);
+  if (!port) throw Error("Missing mooring");
+  const point = "landing" in port && port.landing ? port.landing.point : ship.point;
+  hero.moveShip({ map: room.id, feature: port.id, ...point });
+  hero.atSea = false;
+  return { point: port.point, yaw: port.yaw, entry: -1 };
 }
