@@ -162,7 +162,6 @@ export type Trip = SpawnState & {
   disabled: Record<number, boolean>;
   areas: ReturnType<typeof triggerArea>[];
   currentArea: number;
-  triggers: ({ kind: "leave" | "enter"; area: number } | { kind: "trigger" })[];
   pending: Pending | null;
   field: FieldRandom;
   clock: GatherClock;
@@ -219,7 +218,6 @@ export function arrive(
     disabled: {},
     areas: [],
     currentArea: -1,
-    triggers: [],
     pending: null,
   };
   // The loader applies scripted collision changes or saved coordinates
@@ -430,8 +428,7 @@ export function walk(
 
 export function boundary(trip: Trip, visit: SaveState["visit"]): SaveState {
   const { scene } = trip;
-  const busy =
-    trip.triggers.length || trip.pending || trip.ladder.active || trip.leader.fall || scene.type === "travel";
+  const busy = trip.pending || trip.ladder.active || trip.leader.fall || scene.type === "travel";
   return {
     map: busy ? null : trip.place.id,
     scene,

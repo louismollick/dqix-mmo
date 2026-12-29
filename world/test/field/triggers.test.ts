@@ -182,7 +182,7 @@ test.skipIf(!save || !process.env.DQIX_ROM || !process.env.DQIX_STORY_TRIAL)(
     }
 
     // Crossing directly from one area to the next runs leave before
-    // enter. A waiting event must survive serialization between them.
+    // enter, before handing control to an event or destination.
     const queued = arrive(h, data, room, state());
     queued.areas = [required(trip.areas[0])];
     queued.currentArea = 12;
@@ -206,15 +206,21 @@ test.skipIf(!save || !process.env.DQIX_ROM || !process.env.DQIX_STORY_TRIAL)(
       );
     tick(queued);
     expect(queued.scene).toEqual({ type: "event", id: 17 });
-    expect(h.flags.has(bit)).toBeFalse();
+    expect(h.flags.has(bit)).toBeTrue();
     const resumed = restore(queued);
     sceneStep(h, data, room, resumed, story, { type: "finish", event: 17 }, now);
-    expect(boundary(resumed, "solo").controlled).toBeFalse();
-    tick(resumed);
-    expect(h.flags.has(bit)).toBeTrue();
-    expect(resumed.triggers).toEqual([]);
+    expect(boundary(resumed, "solo").controlled).toBeTrue();
     h.flags.set(bit, false);
     tick(resumed);
     expect(h.flags.has(bit)).toBeFalse();
+
+    resumed.currentArea = 12;
+    Object.assign(resumed.leader, { x: 0, y: 4096, z: 0 });
+    const enter = required(story.rows[1]);
+    install(5, [op(7, 12), op(133, base), 0]);
+    story.rows.push(enter);
+    tick(resumed);
+    expect(h.flags.has(bit)).toBeTrue();
+    expect(restore(resumed).scene.type).toBe("travel");
   },
 );
