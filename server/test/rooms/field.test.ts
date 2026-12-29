@@ -120,26 +120,54 @@ else {
     }
   });
 
-  test("a failed field update rolls back only its room and cannot stop the next tick", () => {
+  test("accepting an invitation commits both queued walks before changing membership", () => {
     using t = setup();
-    const a = t.player("a"),
-      b = t.player("b"),
-      c = t.player("c");
-    const start = [a.trip().tick, b.trip().tick, c.trip().tick];
-    expect(t.timers.size).toBe(1);
-    t.db.exec(`CREATE TRIGGER broken AFTER UPDATE ON rooms
-      WHEN NEW.revision = (SELECT room FROM room_seats WHERE hero='b')
-      BEGIN SELECT RAISE(FAIL,'broken'); END`);
-    const errors = spyOn(console, "error").mockImplementation(() => {});
-    try {
-      t.advance();
-      expect(errors).toHaveBeenCalled();
-    } finally {
-      errors.mockRestore();
+    const host = t.player(crypto.randomUUID()),
+      guest = t.player(crypto.randomUUID());
+    host.send({ type: "ask", kind: "invite", to: { id: guest.id } });
+    const ask = required(guest.events.findLast((e) => e.type === "ask"));
+    const revisions = [host, guest].map((p) => p.open().revision);
+    for (const [i, p] of [host, guest].entries())
+      p.send({ type: "walk", revision: revisions[i], id: "step", direction: 0, steps: 5 });
+    guest.send({ type: "answer", id: ask.id, accept: true });
+    expect(host.open().seats).toHaveLength(2);
+    for (const [i, p] of [host, guest].entries()) {
+      expect(t.rooms.receipt(p.id, "step")?.revision).toBe(revisions[i]);
+      expect(p.events.filter((e) => e.type === "receipt" && e.id === "step")).toHaveLength(1);
     }
-    t.advance();
-    expect([a.trip().tick, b.trip().tick, c.trip().tick]).toEqual(start.map((n, i) => n + (i === 1 ? 0 : 2)));
   });
+
+  for (const failure of ["FAIL", "ROLLBACK"])
+    test(`a field ${failure} rolls back only its room and cannot stop the next tick`, () => {
+      using t = setup();
+      const a = t.player("a"),
+        b = t.player("b"),
+        c = t.player("c");
+      const start = [a.trip().tick, b.trip().tick, c.trip().tick];
+      for (const p of [a, b, c])
+        p.send({ type: "walk", revision: p.open().revision, id: "step", steps: 5, direction: 0 });
+      expect(t.timers.size).toBe(1);
+      t.db.exec(`CREATE TRIGGER broken AFTER UPDATE ON rooms
+      WHEN NEW.revision = (SELECT room FROM room_seats WHERE hero='b')
+      BEGIN SELECT RAISE(${failure},'broken'); END`);
+      const errors = spyOn(console, "error").mockImplementation(() => {});
+      try {
+        t.advance();
+        expect(errors).toHaveBeenCalled();
+      } finally {
+        errors.mockRestore();
+      }
+      t.advance();
+      for (const p of [a, b, c]) {
+        expect(!!t.rooms.receipt(p.id, "step")).toBe(p !== b);
+        expect(p.events.filter((e) => e.type === "receipt" && e.id === "step").length).toBe(p === b ? 0 : 1);
+        expect(p.open().cursor).toBe(p === b ? 0 : 3);
+        expect(p.seat().walk?.left).toBe(p === b ? undefined : 3);
+      }
+      expect([a.trip().tick, b.trip().tick, c.trip().tick]).toEqual(
+        start.map((n, i) => n + (i === 1 ? 0 : 2)),
+      );
+    });
 
   for (const count of [1, 3])
     test(`restoring each tick matches independent field drivers with ${count} player(s)`, () => {
@@ -344,8 +372,10 @@ else {
         expect(guest.seat().menu).toBeUndefined();
         expect(guest.seat().home).toBeNull();
       } else {
-        expect(t.sessions.leave(host.id)).toBeFalse();
-        reader.send({ type: "menu", id: "close", revision, action: { kind: "closeMenu" } });
+        guest.send({ type: "leave", id: "exit", revision });
+        expect(host.seat().menu).toBeTrue();
+        expect(host.open().seats).toHaveLength(1);
+        expect(t.rooms.receipt(guest.id, "exit")?.revision).toBe(revision);
         expect(guest.seat().home).toBeNull();
       }
     });
@@ -383,7 +413,7 @@ else {
     expect(back.questRecords[0]).toBe(1703);
     expect(back.gold).toBe(home.gold + 41);
   });
-  test("a held field stops admission and travel and defers the return until everybody is ready", () => {
+  test("an exit waits for the party, but a guest can always go home", () => {
     using t = setup();
     const host = t.player("a"),
       guest = t.player("b", town),
@@ -405,16 +435,66 @@ else {
     t.advance();
     expect(host.trip().place.id).toBe(initial.place.id);
     expect(guest.trip().place.id).toBe(initial.place.id);
-    expect(t.sessions.leave(guest.id)).toBeFalse();
-    expect(guest.seat().departing).toBeTrue();
-    guest.edit((trip) => {
-      trip.pending = null;
-    });
+    expect(t.sessions.leave(guest.id)).toBeTrue();
+    expect(guest.seat().home).toBeNull();
     t.sessions.decide(host.open().revision, []);
     expect(host.trip().place.id).toBe(town);
     expect(guest.open().seats.length).toBe(1);
     expect(guest.seat().departing).toBeUndefined();
   });
+
+  // Every noncombat wait is either a seat overlay, a scene, or a field task.
+  // Stage just the discriminants inspected by scheduling and departure. The
+  // chapter, counter and grotto tests exercise the complete held records.
+  for (const [label, overlay, scene, pending] of [
+    ["menu", { menu: true }],
+    ["reward map", { pendingMap: Array(28).fill(0) }],
+    ["service", {}, { type: "service", name: "bank", args: [] }],
+    ["service timer", { serviceWait: { kind: "sleep" } }, { type: "service", name: "inn", args: [] }],
+    ["mix", { serviceWait: { mix: { phase: "confirm" } } }, { type: "service", name: "alchemy", args: [] }],
+    ["dialogue", {}, { type: "dialogue", npc: 0, key: 0, cursor: { prompt: "yesNo", start: 0, end: 1 } }],
+    ["item", {}, { type: "item" }],
+    ["chapter", { showing: { shared: true, state: { message: 1 } } }, { type: "event", id: 1 }],
+    ["queued battle", {}, { type: "battle", script: 1 }],
+    ["map change", {}, { type: "travel", map: 1, entry: 0, mode: 0 }],
+    ["door", {}, undefined, { kind: "door", targets: [1] }],
+    ["opening", {}, undefined, { kind: "opening", index: 0, ticks: 0, delay: 1, lockedMs: 0 }],
+    ["book", {}, undefined, { kind: "reading", frames: 1 }],
+    ["transport", {}, undefined, { kind: "cabin" }],
+  ] as const)
+    test(`every seat can disconnect and every guest can leave during ${label}`, () => {
+      for (const exit of ["a", "b", "c", "d", "leave-b", "leave-c", "leave-d"]) {
+        using t = setup();
+        const host = t.player("a"),
+          guests = ["b", "c", "d"].map((id) => t.player(id));
+        for (const p of guests) t.sessions.join(host.id, p.id);
+        const leaving = exit.startsWith("leave-");
+        const waiter = leaving ? host : required([host, ...guests].find((p) => p.id === exit));
+        const { slot, hero, ...seat } = waiter.seat();
+        const trip = required(seat.trip ?? undefined);
+        Object.assign(seat, overlay);
+        if (scene) Object.assign(trip, { scene });
+        if (pending) Object.assign(trip, { pending });
+        t.db.query("UPDATE room_seats SET place=? WHERE hero=?").run(JSON.stringify(seat), hero);
+        if (!leaving) t.sessions.disconnect(waiter.peer);
+        const go = leaving
+          ? required(guests.find((p) => exit === `leave-${p.id}`))
+          : waiter === host
+            ? required(guests[0])
+            : waiter;
+        const present = waiter === host ? go : host;
+        const turn = present.events.findLast((e) => e.type === "roster")?.continueTurn;
+        if (!leaving && turn) present.send({ type: "continue", turn });
+        else present.send({ type: "leave", revision: present.open().revision, id: "exit" });
+        expect(go.open().seats).toHaveLength(1);
+        expect(go.seat().home).toBeNull();
+        if (host.open().seats.length > 1) {
+          expect(host.open().seats).toHaveLength(3);
+          for (const p of guests) if (p !== go) expect(t.sessions.leave(p.id)).toBeTrue();
+        }
+        expect(host.open().seats).toHaveLength(1);
+      }
+    });
 
   function touch(t: ReturnType<typeof setup>, count: 1 | 2 | 4 | "gap" = 2) {
     const host = t.player("a"),
@@ -534,6 +614,85 @@ else {
     expect(choose("use", item).reason).toBeUndefined();
     expect(host.open().fight?.battle.choices).toEqual([{ kind: "item", slot, target: member, member }]);
   });
+  function charge(t: ReturnType<typeof setup>, host: Player, players: Player[]) {
+    const room = host.open(),
+      fight = required(room.fight);
+    const { revision } = room;
+    for (const [i, m] of fight.battle.party.members.entries()) {
+      const h = Hero.read(required(room.seats[i]).slot);
+      h.party(0).vocation = i + 1;
+      const { job, joint, coup } = required(lib.party([h]).members[0]);
+      Object.assign(m, { job, joint, coup });
+      required(fight.battle.round.actors[i]).actionFlags |= 1 << 27;
+    }
+    t.db.query("UPDATE rooms SET fight=? WHERE revision=?").run(JSON.stringify(fight), revision);
+    for (const [member, p] of players.entries()) {
+      p.send({
+        type: "submitTurn",
+        id: "charge",
+        revision,
+        prompt: fight.prompt,
+        commands: [{ member, kind: "coup", target: 192 }],
+      });
+      expect(t.rooms.receipt(p.id, "charge")?.reason).toBeUndefined();
+    }
+    return { fight, revision };
+  }
+
+  // Combat waits are per owner. Exercise a drop of every seat and a
+  // requested departure by each guest, including an idle host companion.
+  for (const phase of ["command", "scripted", "companion", "joint", "recap", "rewards"] as const)
+    test(`all absent or departing seats can be continued at ${phase}`, () => {
+      const card = new Uint8Array(original);
+      if (phase === "companion") {
+        const h = importCard(card).hero;
+        h.replaceRoster(
+          [],
+          [0, 2].map((id) => ({ id, member: h.party(0), held: h.held(0) })),
+        );
+        card.set(h.seal(), h.quick ? slotSize : 0);
+      }
+      const size = phase === "companion" ? 2 : 4;
+      for (let scenario = 0; scenario < 2 * size - 1; scenario++) {
+        using t = harness(loaded, card);
+        const { host, players } = touch(t, size);
+        const missing = required(players[scenario < size ? scenario : scenario - size + 1]);
+        const present = required(players.find((p) => p !== missing));
+        const room = host.open(),
+          f = required(room.fight),
+          revision = room.revision;
+        if (phase === "scripted") {
+          f.battle.encounter.script = 1;
+          t.db.query("UPDATE rooms SET fight=? WHERE revision=?").run(JSON.stringify(f), revision);
+        }
+        if (phase === "joint") charge(t, host, players);
+        if (phase === "recap") for (const p of players) submit(p, "defend", "ready");
+        if (phase === "rewards") {
+          f.battle.result = { turns: 1, outcome: "victory", script: null, lead: f.battle.encounter.lead };
+          f.phase = "recap";
+          t.db.query("UPDATE rooms SET fight=? WHERE revision=?").run(JSON.stringify(f), revision);
+          for (const p of players) submit(p, "recap", "ready");
+        }
+        const held = required(host.open().fight);
+        expect(held.phase).toBe(phase === "scripted" || phase === "companion" ? "command" : phase);
+        if (scenario < size) t.sessions.disconnect(missing.peer);
+        else missing.send({ type: "leave", id: "exit", revision });
+        for (const p of players) {
+          if (p === missing) continue;
+          const base = { revision, prompt: held.prompt, id: "respond" };
+          if (phase === "joint") p.send({ ...base, type: "submitTurn", commands: [], coOp: { id: 0 } });
+          else if (phase === "rewards") p.send({ ...base, type: "reward", action: { kind: "defer" } });
+          else submit(p, phase === "recap" ? "recap" : "defend", "respond");
+          expect(required(t.rooms.receipt(p.id, "respond")).reason).toBeUndefined();
+        }
+        const turn = required(present.events.findLast((e) => e.type === "roster")).continueTurn;
+        expect(turn).toBeTruthy();
+        present.send({ type: "continue", turn });
+        expect(present.open().fight?.phase).not.toBe(held.phase);
+        if (phase === "rewards" && scenario >= size) expect(missing.open().seats).toHaveLength(1);
+      }
+    });
+
   // Input rows and winner indices from the four-console runs. 0 is
   // the first option here. The final row keeps the four individual moves.
   for (const [ballots, winner] of [
@@ -547,27 +706,7 @@ else {
     test(`four charged Heroes vote after the intro: ${ballots.join("")}`, () => {
       using t = setup();
       const { host, players } = touch(t, 4);
-      const room = host.open(),
-        fight = required(room.fight);
-      const { revision } = room;
-      for (const [i, m] of fight.battle.party.members.entries()) {
-        const h = Hero.read(required(room.seats[i]).slot);
-        h.party(0).vocation = i + 1;
-        const { job, joint, coup } = required(lib.party([h]).members[0]);
-        Object.assign(m, { job, joint, coup });
-        required(fight.battle.round.actors[i]).actionFlags |= 1 << 27;
-      }
-      t.db.query("UPDATE rooms SET fight=? WHERE revision=?").run(JSON.stringify(fight), revision);
-      for (const [member, p] of players.entries()) {
-        p.send({
-          type: "submitTurn",
-          id: "charge",
-          revision,
-          prompt: fight.prompt,
-          commands: [{ member, kind: "coup", target: 192 }],
-        });
-        expect(t.rooms.receipt(p.id, "charge")?.reason).toBeUndefined();
-      }
+      const { fight, revision } = charge(t, host, players);
       const ballot = prompt(host).fight;
       expect(ballot.phase).toBe("joint");
       expect(ballot.prompt).not.toBe(fight.prompt);

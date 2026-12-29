@@ -116,18 +116,10 @@ export function waiting(f: Fight) {
   );
 }
 
-// As on the running server, a companion or scripted encounter blocks
-// skipping a command. Passive results may still be acknowledged.
+// A Visit can always continue once only absent owners owe answers.
+// Companion commands belong to their owner even in a scripted encounter.
 export function canSkip(f: Fight) {
-  const b = f.battle;
-  return (
-    f.phase === "joint" ||
-    f.phase === "rewards" ||
-    f.phase === "recap" ||
-    (f.phase === "command" &&
-      b.party.members.length === b.party.wallets.length &&
-      (b.encounter.script === null || b.encounter.boss?.kind === "legacy"))
-  );
+  return f.battle.party.wallets.length > 1;
 }
 
 function validVote(b: Battle, vote: NonNullable<Answer["joint"]>) {

@@ -156,7 +156,7 @@ export function returnHome(guest: Seat, items: Items): Seat {
   // Unfinished personal prompts belong to the Visit, never the home field.
   delete seat.serviceWait;
   delete seat.showing;
-  delete seat.pendingMap;
+  // A full map book leaves an earned reward pending even after returning home.
   delete seat.examine;
   delete seat.menu;
   delete seat.departing;
