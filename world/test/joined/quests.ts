@@ -282,7 +282,7 @@ export function questPlayer(
               answer = undefined;
             }
           }
-          const { pcs, calls } = updateEvent(file, state, input, hero, undefined, rules, undefined, jingle);
+          const { pcs, calls } = updateEvent(file, state, input, hero, undefined, rules, { jingle });
           ticks.push({ pcs, calls });
           if (reload) {
             state = restore(state);

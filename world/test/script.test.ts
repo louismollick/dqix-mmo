@@ -144,6 +144,8 @@ test("setup keeps the cast separate from object slots and omits absent party mem
   send(203, 12);
   send(205, 12, 12);
   expect(s.actors[12]?.object).toBe(160);
+  send(566, 2, 1234, 3);
+  expect(s.models[160]).toBe(1234);
   expect(s.cast[12]?.object).toBe(3);
 });
 
@@ -155,6 +157,18 @@ function script(...calls: number[][]) {
   return { file, state: startEvent(0, list, file) };
 }
 const call = (id: number, ...args: number[]) => [3, 1, id, ...args, 21, 1 + args.length / 3, 0, 23, 0, 0];
+
+test("a missing event line doesn't open a window or replace the current one", () => {
+  const { file, state } = script(...[1, 2, 1].map((id) => call(400, 3, 1, id)));
+  const tick = () =>
+    updateEvent(file, state, "tick", undefined, undefined, undefined, { messages: new Set([2]) });
+  tick();
+  expect(state.message).toBeNull();
+  tick();
+  expect(state.message).toBe(2);
+  tick();
+  expect(state.message).toBe(2);
+});
 
 test("a restored script continues the random sequence after a wait", () => {
   // Roll 0..99 into local zero and yield.

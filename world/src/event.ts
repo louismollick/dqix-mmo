@@ -122,13 +122,17 @@ function random(s: EventState, min: number, max: number) {
   s.seed = roll.seed.toString();
   return min + roll.value;
 }
-type JingleClock = (id: number, queued: boolean) => number;
+type EventResources = {
+  measure?: () => void;
+  jingle?: (id: number, queued: boolean) => number;
+  messages?: ReadonlySet<number>;
+};
 function command(
   s: EventState,
   call: Call,
   hero?: Hero,
   rules?: HeroRules,
-  jingle?: JingleClock,
+  resources?: EventResources,
 ): Output | undefined {
   const { id, args } = call;
   const first = args[0]?.bits ?? 0;
@@ -182,6 +186,8 @@ function command(
       break;
     }
     case 400:
+      // A missing numeric row leaves the message window untouched.
+      if (args[0]?.tag === 0 && resources?.messages && !resources.messages.has(first)) return;
       s.message = first;
       return { type: "message", id: first };
     case 401:
@@ -331,7 +337,7 @@ function command(
     case 720:
     case 737:
       s.jingle = first;
-      s.jingleTicks = jingle?.(first, id === 720) ?? -1;
+      s.jingleTicks = resources?.jingle?.(first, id === 720) ?? -1;
       break;
     case 725:
       if (s.jingleTicks === -1) throw Error("Event command 725 requires jingle timing");
@@ -578,8 +584,7 @@ export function updateEvent(
   hero?: Hero,
   elapsedTimerTicks?: number,
   rules?: HeroRules,
-  measure?: () => void,
-  jingle?: JingleClock,
+  resources?: EventResources,
 ) {
   if (s.staffRollTicks !== undefined) {
     if (elapsedTimerTicks === undefined || !Number.isSafeInteger(elapsedTimerTicks) || elapsedTimerTicks < 0)
@@ -621,7 +626,7 @@ export function updateEvent(
     effects: Output[] = [];
   const tick = s.tick++;
   function finish() {
-    measure?.();
+    resources?.measure?.();
     advanceActors(s);
     return { tick, pcs, calls, effects, cues };
   }
@@ -647,7 +652,7 @@ export function updateEvent(
     }
     if (step) {
       calls.push(step);
-      const effect = command(s, step, hero, rules, jingle);
+      const effect = command(s, step, hero, rules, resources);
       if (effect) {
         effects.push(effect);
         if (effect.type !== "task") cues.push(cue(file, s, step));

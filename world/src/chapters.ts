@@ -87,13 +87,15 @@ export function chapters(rom: Rom, language: number, controls: Controls) {
     const lines = localized(rom, path, language);
     const table = view(lines),
       base = table.getUint32(4, true);
+    const messages = new Set<number>();
     const continuations: number[] = [];
     for (const { args } of records(table)) {
+      messages.add(required(args[0]));
       const start = base + required(args[1]);
       if (latin1(lines.subarray(start, lines.indexOf(0, start))).endsWith("<ADD>"))
         continuations.push(required(args[0]));
     }
-    return { list, file, continuations, table };
+    return { list, file, continuations, table, messages };
   }
   const scripts = new Map<number, ReturnType<typeof load>>();
   const configs = new Map<string, DataView[]>();
@@ -161,7 +163,7 @@ export function chapters(rom: Rom, language: number, controls: Controls) {
       script = load(id);
       scripts.set(id, script);
     }
-    const { list, file, continuations, table } = script;
+    const { list, file, continuations, table, messages } = script;
     const state =
       previous?.state ??
       startEvent(id, list, file, {
@@ -180,8 +182,7 @@ export function chapters(rom: Rom, language: number, controls: Controls) {
       h,
       33 * 33514,
       rules,
-      () => lengths(file, state),
-      jingle,
+      { measure: () => lengths(file, state), jingle, messages },
     );
     if (state.dayRunning !== undefined) trip.clockRunning = state.dayRunning;
     if (!state.frames.length) {
