@@ -77,7 +77,7 @@ export type EventState = Machine &
     zoneEffect?: number;
     zoneMode?: number;
     grottoActive?: boolean;
-    doors: Record<string, { open: boolean; flags: number }>;
+    doors: Record<string, { open: boolean; flags: number; silent?: true }>;
     released: number[];
     saveVisibility: boolean;
     task?: number[];
@@ -209,6 +209,7 @@ function command(s: EventState, call: Call, hero?: Hero, rules?: HeroRules): Out
       const previous = s.doors[key]?.flags ?? 0;
       s.doors[key] = {
         open,
+        ...(open && args[2]?.bits === 0 && { silent: true as const }),
         flags: open ? previous | 0x200 | (id === 540 ? 0 : (id - 583) << 7) : previous & ~0x200,
       };
       break;

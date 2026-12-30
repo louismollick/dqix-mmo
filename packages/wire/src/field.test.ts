@@ -154,6 +154,16 @@ test("the field owns its surface across a hold and clears native baselines on re
     drawing: new Uint32Array(),
   };
   expect(() => encoder.encode({ ...next, drawing: shown.drawing }, [], 0)).toThrow("Competing");
+  const score = {
+    song: { kind: "field" as const, id: 2, tick: 40, from: 6, level: 63, effects: 85 },
+    effects: [{ door: 1, travel: true }],
+  };
+  const emit = (value: typeof score) =>
+    new Encoder(new ArtIndex(rom)).encode({ ...next, field: { ...field, score: value } }, [], 1);
+  expect(new Decoder(new ArtReader(rom)).decode(emit(score)).field?.score).toEqual(score);
+  expect(() =>
+    new Decoder(new ArtReader(rom)).decode(emit({ ...score, song: { ...score.song, from: 41 } })),
+  ).toThrow("Invalid field frame");
   const packet = encoder.encode(next, [], 1).slice();
   expect(() => decoder.decode(Uint8Array.from([...packet, 1]))).toThrow();
   const start = decoder.decode(packet);

@@ -1,19 +1,24 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { unfold } from "@dqix/rom/unfold";
 import { SoundClock } from "@dqix/sound/clock";
 import { Loader } from "@dqix/sound/load";
 import type { SoundMessage } from "@dqix/sound/messages";
 import { ScorePlayer } from "@dqix/sound/score";
+import { commands } from "@dqix/world/field/archive";
 import { area } from "@dqix/world/field/trip";
 import { Hero } from "@dqix/world/hero";
+import { music } from "@dqix/world/music";
+import { playerId, readOpening, startGame } from "@dqix/world/opening";
 import { required } from "@dqix/world/records";
 import { alone, type Seat, step } from "@dqix/world/room";
 import { importCard } from "@dqix/world/save";
+import { bookRoom } from "@dqix/world/services";
 import { BUTTONS, Console, loadProgram } from "../../src/console.ts";
 import { Soundtrack } from "../../src/next/music.ts";
 import { field, hold } from "../encounter.ts";
-import { bootTime } from "../replay.ts";
+import { bootTime, referenceMovie } from "../replay.ts";
 import { loadRules } from "./strides.ts";
 
 const { DQIX_ROM = "", DQIX_PARTY_SAVES = "", DQIX_STORY_TRIAL } = process.env;
@@ -161,6 +166,288 @@ compare(
     expect(requests).toBeGreaterThan(55);
     expect(Hero.read(required(room.seats[0]).slot).party(0).status.has(1)).toBeFalse();
     expect(Bun.deepEquals(muted, room)).toBeTrue();
+  },
+  30000,
+);
+
+const movie = process.env.DQIX_MOVIE_INPUT;
+test.skipIf(!movie || !DQIX_ROM || !DQIX_STORY_TRIAL)(
+  "the first opening scene runs the original ambient loop, fade, release and music start in order",
+  async () => {
+    const { data, loaded } = loadRules(DQIX_ROM);
+    const opening = startGame(
+      readOpening(data.rom),
+      { gender: 0, body: 0, face: 0, hair: 1, eyes: 0, skin: 0, hairColour: 0, name: [6] },
+      { id: playerId(1, 2, 3), random: { seed: 13579 }, field: { hi: 11, lo: 123 }, loading: [], seconds: 1 },
+    );
+    let room = alone("a", opening.hero.seal(), opening.trip);
+    const projection = new Soundtrack(data);
+    const player = new ScorePlayer(data.rom);
+    const here = area(data, opening.hero.map);
+    function run(tick: number) {
+      if (tick && !(tick % 2)) {
+        const show = room.seats[0]?.showing;
+        if (show && show.state.message !== null && !show.state.closing && !show.dismiss)
+          room = step(
+            room,
+            [{ kind: "field", hero: "a", action: { kind: "reply", choice: "continue" } }],
+            tick * 17,
+            loaded.field,
+          ).room;
+        room = step(room, [], tick * 17, loaded.field).room;
+      }
+      const score = projection.update(required(room.seats[0]), here, false, tick * 17);
+      return score ? player.read(score, tick) : player.advance(tick);
+    }
+    const original = new Console(loadProgram(DQIX_ROM), { bootTime, language: 1 });
+    let tick = 0,
+      requests = 0,
+      frame = 0,
+      loadedAt = 0,
+      preload = -1,
+      origin = -1;
+    const ids = new Map<number, number>();
+    for await (const input of referenceMovie(required(movie))) {
+      original.frame(input);
+      frame++;
+      const reference = original.sound.messages;
+      const first = reference[0];
+      if (preload < 0) {
+        if (first?.type !== "prepare" || first.archive !== "bgm" || reference.at(-1)?.type !== "stop")
+          continue;
+        for (; tick < 30; tick++) {
+          const messages = run(tick);
+          if (!messages.length) continue;
+          expect(start(messages)).toEqual(start(reference));
+          preload = tick;
+          loadedAt = frame;
+          requests += messages.length;
+          break;
+        }
+        expect(preload).toBeGreaterThan(0);
+        continue;
+      }
+      // Silent preload happens on a two-tick world boundary. Allow the
+      // intervening half-step only here. From the first audible request
+      // on, compare every tick, including silence, with no further alignment.
+      if (origin < 0 && !first) continue;
+      let messages = run(++tick);
+      if (origin < 0) {
+        while (!messages.length && tick - preload < 16) messages = run(++tick);
+        expect(Math.abs(frame - loadedAt - (tick - preload))).toBeLessThanOrEqual(1);
+        origin = tick;
+      }
+      if (first?.type === "prepare" && messages[0]?.type === "prepare")
+        ids.set(first.player, messages[0].player);
+      const expected = reference.map((m) =>
+        "player" in m ? { ...m, player: required(ids.get(m.player)) } : m,
+      );
+      expect({ tick, messages }).toEqual({ tick, messages: expected });
+      requests += messages.length;
+      if (first?.type === "prepare" && first.archive === "se_norm" && first.sequence === 0) break;
+      if (tick - origin > 5000) throw Error("Missing music");
+    }
+    expect(requests).toBeGreaterThan(40);
+    expect(tick - origin).toBeGreaterThan(2000);
+  },
+  30000,
+);
+
+compare(
+  "the film stream comes from the listener archive and starts on both original channels",
+  () => {
+    const program = loadProgram(DQIX_ROM);
+    const list = required(unfold(program.rom.file("data/movie/movielist.bin"))[0]?.()[0]);
+    const films = [...commands(list)];
+    for (const id of [4, 8]) {
+      const c = new Console(program, { bootTime: 1760000000, language: 1 });
+      const request = 0x020f33d8 + 0x63d6;
+      for (let i = 0; i < 2000; i++) {
+        c.frame({ buttons: 0 });
+        if (c.memory[request] === 1) c.memory[request] = id;
+        if (c.sound.messages.some((m) => m.type === "stream")) break;
+      }
+      const stream = required(films.find((entry) => entry.op === 100 && entry.number(0) === id)).number(5);
+      const player = new ScorePlayer(program.rom);
+      expect(player.read({ effects: [{ stream, elapsed: 0 }] })).toEqual(c.sound.messages);
+      const position = player.read({ effects: [{ stream, elapsed: 90 }] }).filter((m) => m.type === "stream");
+      expect(position.length).toBe(2);
+      expect(position[0]?.at).toBeGreaterThan(0);
+      expect(position[0]?.at).toBe(position[1]?.at);
+    }
+  },
+  30000,
+);
+
+const quests = process.env.DQIX_QUESTS;
+test.skipIf(!quests || !DQIX_ROM || !DQIX_STORY_TRIAL)(
+  "a walk into an ordinary fight pauses the field and starts battle music on contact",
+  () => {
+    const program = loadProgram(DQIX_ROM);
+    const { data, loaded } = loadRules(DQIX_ROM);
+    const save = readFileSync(join(required(quests), "battle-item", "start.sav"));
+    const c = field(program, save);
+    hold(c, 60);
+    const { hero } = importCard(save);
+    const trip = required(loaded.field.open(hero, { seed: 1, hi: 2, lo: 3 }) ?? undefined);
+    const seat = required(alone("a", hero.seal(), trip).seats[0]);
+    const here = area(data, hero.map);
+    const projection = new Soundtrack(data);
+    const player = new ScorePlayer(program.rom);
+    const clock = new SoundClock(new Loader(program.rom, false));
+    const read = (now: number) => {
+      const cue = required(projection.update(seat, here, false, now));
+      const messages = player.read(cue);
+      for (const m of messages) clock.receive(m);
+      return messages;
+    };
+    read(0);
+    const fieldPlayer = c.view.getUint8(c.view.getUint32(0x02109bf4 + 0xbc, true) + 0x3c);
+    let ticks = 0;
+    for (; ticks < 750; ticks++) {
+      hold(c, 1, BUTTONS.up | BUTTONS.right);
+      if (c.sound.messages.length) break;
+      clock.frame();
+      if (ticks % 2) seat.music = music(data, seat, false, false, 0, true);
+    }
+    expect(ticks).toBeGreaterThan(0);
+    expect(ticks).toBeLessThan(750);
+    const battle = c.sound.messages.find((m) => m.type === "prepare");
+    expect(battle?.archive).toEqual("bgm");
+    const reference = c.sound.messages.map((m) =>
+      "player" in m
+        ? { ...m, player: m.player === fieldPlayer ? 0 : m.player === battle?.player ? 1 : -1 }
+        : m,
+    );
+    seat.music = music(data, seat, false, true, 1000, false);
+    expect(read(1000)).toEqual(reference);
+    const fresh = new Soundtrack(data);
+    const cue = required(fresh.update(structuredClone(seat), here, false, 2000));
+    const elapsed = required(cue.song).tick - seat.music.tick;
+    expect(elapsed).toBe(59);
+    for (let i = 0; i < elapsed; i++) clock.frame();
+    const reconnect = new ScorePlayer(program.rom);
+    const seek = reconnect.read(cue);
+    if (!seek.length) seek.push(...reconnect.advance(0));
+    expect(Bun.deepEquals(seek, [{ type: "state", state: clock.state.driver }])).toBeTrue();
+  },
+  30000,
+);
+
+const cartridge = process.env.DQIX_CARTRIDGE;
+test.skipIf(!cartridge || !DQIX_ROM || !DQIX_STORY_TRIAL)(
+  "inn speech pulses, fade, sleep and wake use the original players and levels at each boundary",
+  () => {
+    const program = loadProgram(DQIX_ROM);
+    const { data, loaded } = loadRules(DQIX_ROM);
+    const dir = join(required(cartridge), "field/inn");
+    const save = readFileSync(join(dir, "input.sav"));
+    const c = field(program, save);
+    c.view.setBigUint64(0x02108ddc, 2n, true);
+    const { hero } = importCard(save);
+    const trip = required(loaded.field.open(hero, { seed: 1, hi: 2, lo: 3 }) ?? undefined);
+    const seat = required(alone("a", hero.seal(), trip).seats[0]);
+    const here = area(data, hero.map);
+    const projection = new Soundtrack(data);
+    const player = new ScorePlayer(program.rom);
+    function change() {
+      seat.music = music(data, seat, false, false, 0, true);
+      return player.read(required(projection.update(seat, here, false, 0)));
+    }
+    change();
+    let first = -1,
+      fade = -1,
+      slept = false,
+      woke = false;
+    const controls = readFileSync(join(dir, "controls"), "utf8").trim().split("\n");
+    for (const [tick, input] of controls.entries()) {
+      c.frame({ buttons: Number.parseInt(input, 10) });
+      const messages = c.sound.messages;
+      const prepared = messages.find((m) => m.type === "prepare");
+      if (first < 0 && prepared?.archive === "se_norm" && prepared.offset === 410) first = tick;
+      if (first >= 0 && tick - first < 36) {
+        const expected = messages.map((m) => ("player" in m ? { ...m, player: 15 } : m));
+        expect((tick - first) % 4 ? [] : player.voice(true)).toEqual(expected);
+      }
+      if (fade < 0 && messages[0]?.type === "player" && messages[0].parameter === "fade") fade = tick;
+      if (fade >= 0 && tick - fade < 32) {
+        const expected = messages.map((m) => ("player" in m ? { ...m, player: 0 } : m));
+        const actual =
+          tick === fade ? player.read({ effects: [{ stop: -1, fade: 16 }] }, tick) : player.advance(tick);
+        expect(actual).toEqual(expected);
+      }
+      if (prepared?.archive !== "bgm") continue;
+      if (!slept) {
+        const stay = bookRoom(hero, data.cycle, 1, "day");
+        if (stay.kind !== "sleep") throw Error("No booking");
+        seat.serviceWait = stay;
+        slept = true;
+      } else {
+        delete seat.serviceWait;
+        woke = true;
+      }
+      // The room currently owns a shorter sleep timer. Compare the
+      // starts at each boundary separately from the service clock.
+      const actual = change();
+      expect(start(actual.slice(actual.findIndex((m) => m.type === "prepare")))).toEqual(
+        start(messages.slice(messages.indexOf(prepared))),
+      );
+      if (woke) break;
+    }
+    expect(first).toBeGreaterThan(0);
+    expect(fade).toBeGreaterThan(first);
+    expect(woke).toBeTrue();
+  },
+  30000,
+);
+
+test.skipIf(!cartridge || !DQIX_ROM || !DQIX_STORY_TRIAL)(
+  "a pair of door leaves survives the change of map and plays a single entry step",
+  () => {
+    const program = loadProgram(DQIX_ROM);
+    const { data, loaded } = loadRules(DQIX_ROM);
+    const dir = join(required(cartridge), "field/stairs");
+    const save = readFileSync(join(dir, "input.sav"));
+    const c = field(program, save);
+    c.view.setBigUint64(0x02108ddc, 2n, true);
+    const { hero } = importCard(save);
+    const trip = required(loaded.field.open(hero, { seed: 1, hi: 2, lo: 3 }) ?? undefined);
+    const here = area(data, hero.map);
+    const projection = new Soundtrack(data);
+    const player = new ScorePlayer(program.rom);
+    const room = alone("a", hero.seal(), trip);
+    const seat = required(room.seats[0]);
+    player.read(required(projection.update(seat, here, false, 0)));
+    const door = required(here.layout.features.find((f) => f.data.type === "door" && f.data.destination));
+    Object.assign(trip.leader, door.center, { yaw: (door.facing + 12868) % 25736 });
+    trip.promptDelay = 0;
+    seat.examine = true;
+    const after = required(step(room, [], 33, loaded.field).room.seats[0]);
+    expect(after.map).not.toBe(here.id);
+    const destination = area(data, after.map);
+    const cue = required(projection.update(after, destination, false, 33));
+    expect(cue.effects).toHaveLength(2);
+    expect(projection.update(after, destination, false, 33, true)?.effects).toBeUndefined();
+    const controls = readFileSync(join(dir, "controls"), "utf8").trim().split("\n");
+    let origin = -1,
+      requests = 0;
+    const ids = new Map<number, number>();
+    for (const [frame, input] of controls.entries()) {
+      c.frame({ buttons: Number.parseInt(input, 10) });
+      if (origin < 0 && !c.sound.messages.length) continue;
+      if (origin < 0) origin = frame;
+      const tick = frame - origin;
+      const messages = tick ? player.advance(tick) : player.read(cue);
+      const reference = c.sound.messages.map((m) => {
+        if (!("player" in m)) return m;
+        if (m.type === "prepare") ids.set(m.player, 2 + ids.size);
+        return { ...m, player: required(ids.get(m.player)) };
+      });
+      expect({ tick, messages }).toEqual({ tick, messages: reference });
+      requests += messages.length;
+      if (tick === 60) break;
+    }
+    expect(requests).toBeGreaterThan(10);
   },
   30000,
 );

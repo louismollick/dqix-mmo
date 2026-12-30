@@ -244,6 +244,7 @@ export class DialoguePlayer {
   private start = 0;
   private limit = 0;
   private visible = -1;
+  private pulse = 0;
   private cursor = 0;
   private repeat: MenuRepeat | undefined;
   private touched = -1;
@@ -261,10 +262,13 @@ export class DialoguePlayer {
     private save: (actions: MenuAnswer[]) => void,
     private send: (a: MenuAnswer) => void,
     private play: (messages: SoundMessage[]) => void,
+    private voice?: (typing: boolean) => void,
   ) {
     this.typeface = new SpeechFont(table, font);
   }
   private offer(page: Page, now: number, position: number, limit?: number) {
+    if (this.pulse) this.voice?.(false);
+    this.pulse = Math.floor(position / 4);
     this.page = page;
     this.start = now - position * FRAME_MS;
     this.visible = -1;
@@ -288,6 +292,8 @@ export class DialoguePlayer {
         this.source?.ahead.some((p) => p.revision === this.page?.revision)
       )
         return;
+      if (this.pulse) this.voice?.(false);
+      this.pulse = 0;
       this.expired = this.source?.page.revision ?? "";
       this.source = this.page = this.speech = undefined;
       this.flush();
@@ -372,6 +378,16 @@ export class DialoguePlayer {
     // Close. Keep its text until the window goes away, or it flashes back.
     const count = Math.max(0, Math.min(this.limit, Math.floor((now - this.start) / FRAME_MS)));
     if (count === this.visible) return false;
+    // Speech follows the local reveal. Skipping a page or catching up after
+    // reconnect must never play a backlog of syllables.
+    if (count === this.limit) {
+      if (this.pulse) this.voice?.(false);
+      this.pulse = 0;
+    } else if (!this.source?.muted && (this.page.speaker || p?.service || this.page.end === "script")) {
+      const pulse = Math.floor(count / 4);
+      if (pulse > this.pulse) this.voice?.(true);
+      this.pulse = pulse;
+    }
     this.visible = count;
     const q = this.question;
     this.speech = {

@@ -224,7 +224,9 @@ class Game {
       rom,
       labels,
     });
-    this.#encounter = new BattleConnection(rom, fonts, isPhone ? 4 : 12, this.#renderer.gl);
+    this.#encounter = new BattleConnection(rom, fonts, isPhone ? 4 : 12, this.#renderer.gl, (effect) => {
+      if (this.#score.active) this.#play(this.#score.effect(effect, true));
+    });
     if (perf) this.#renderer.measure(perf);
     const art = new ArtReader(rom);
     this.#decoder = new Decoder(art);
@@ -239,6 +241,9 @@ class Game {
       (actions) => page.postMessage({ type: "answers", actions }),
       (action) => this.send(action),
       (messages) => this.#play(this.#score.active ? this.#score.effect(1) : messages),
+      (typing) => {
+        if (this.#score.active) this.#play(this.#score.voice(typing));
+      },
     );
     this.#socket = new WebSocket(address);
     this.#socket.binaryType = "arraybuffer";

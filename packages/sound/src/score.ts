@@ -21,6 +21,7 @@ export type Song = {
 };
 export type Effect =
   | { group: number; id: number; handle?: number }
+  | { door: number; travel: boolean }
   | { release: number }
   | { stop: number; fade: number }
   | { volume: number; fade: number }
@@ -53,6 +54,8 @@ export class ScorePlayer {
   #handles = new Map<number, { player: number; group: number; base: number }>();
   #fieldLevel = 0;
   #stream = false;
+  #speaking = false;
+  #entrance: number | undefined;
 
   constructor(rom: Rom) {
     this.#loader = new Loader(rom, false);
@@ -66,7 +69,15 @@ export class ScorePlayer {
     return this.#effect(battle ? 101 : 100, id, byOffset);
   }
 
-  #effect(group: number, id: number, byOffset: boolean, handle?: number) {
+  // Message text owns a single handle. Each pulse cuts off the previous one.
+  voice(typing: boolean): SoundMessage[] {
+    const messages: SoundMessage[] = this.#speaking ? [{ type: "stop", player: 15 }] : [];
+    this.#speaking = typing;
+    if (typing) messages.push(...this.#effect(100, 10, false, undefined, 15));
+    return messages;
+  }
+
+  #effect(group: number, id: number, byOffset: boolean, handle?: number, fixed?: number) {
     const archive = this.#loader.archive(group === 101 ? "se_btl" : "se_norm");
     let effects = this.#groups.get(group);
     if (!effects) {
@@ -77,8 +88,8 @@ export class ScorePlayer {
     if (!info) return [];
     for (let i = 0; i < 13 && [...this.#handles.values()].some((h) => h.player === this.#next); i++)
       this.#next = this.#next === 14 ? 2 : this.#next + 1;
-    const player = this.#next;
-    this.#next = player === 14 ? 2 : player + 1;
+    const player = fixed ?? this.#next;
+    if (fixed === undefined) this.#next = player === 14 ? 2 : player + 1;
     this.#due = this.#due.filter(({ message: m }) => !("player" in m && m.player === player));
     for (const [slot, h] of this.#handles) if (h.player === player) this.#handles.delete(slot);
     const level = this.#song?.effects ?? 127;
@@ -141,6 +152,12 @@ export class ScorePlayer {
   }
 
   #event(e: Effect, now: number): SoundMessage[] {
+    if ("door" in e) {
+      // Door travel fades for 15 ticks, then completes the walk and queues
+      // the zone loader. The loader plays the entry sound once for both leaves.
+      if (e.travel) this.#entrance = now + 22;
+      return this.effect(e.door);
+    }
     if ("group" in e) return this.#effect(e.group, e.id, false, e.handle);
     if ("release" in e) {
       for (const [slot, handle] of this.#handles) if (handle.group === e.release) this.#handles.delete(slot);
@@ -209,7 +226,17 @@ export class ScorePlayer {
       this.#due.sort((a, b) => a.at - b.at);
     }
     const messages = this.advance(now);
-    for (const e of score.effects ?? []) messages.push(...this.#event(e, now));
+    let hinge: number | undefined;
+    for (const e of score.effects ?? []) {
+      const current = this.#event(e, now);
+      // A repeated sound in the same update replaces the pending start.
+      if ("door" in e && e.door === hinge && current.length) {
+        const last = messages.at(-1);
+        if (last?.type === "startPrepared") messages.splice(-2, 2, { type: "stop", player: last.player });
+      }
+      hinge = "door" in e ? e.door : undefined;
+      messages.push(...current);
+    }
     if (score.effects?.length) messages.push(...this.advance(now));
     return messages;
   }
@@ -240,7 +267,12 @@ export class ScorePlayer {
       this.#drain(now, seek.clock);
       return [{ type: "state", state: seek.clock.state.driver }];
     }
-    return this.#drain(now);
+    const messages = this.#drain(now);
+    if (this.#entrance !== undefined && now >= this.#entrance) {
+      this.#entrance = undefined;
+      messages.push(...this.effect(15));
+    }
+    return messages;
   }
 
   #change(song: Song, now: number) {
@@ -261,6 +293,7 @@ export class ScorePlayer {
     const fade = (id: number, from: number, start: number, target: number, duration: number) =>
       this.#fade(0, DECIBELS[archive.song(id).volume] ?? 0, from, start, target, duration);
     this.#due = this.#due.filter(({ message: m }) => "player" in m && m.player > 1);
+    const stopped = previous?.kind === "field" && !this.#fieldLevel;
     if (kind === "field") this.#fieldLevel = level;
     const resume = !this.#seek && previous?.backing?.id === id && kind === "field";
     const live = previous && !this.#seek && previous.kind !== kind;
@@ -276,7 +309,7 @@ export class ScorePlayer {
       this.#seek = { clock: new SoundClock(this.#loader), at: origin };
       if (backing) queue(origin, ...start(backing.id, 0, backing.level));
     } else if (previous?.id && !backing) {
-      if (!previous.prepared && this.#fieldLevel)
+      if (!previous.prepared && !stopped)
         queue(now, { type: "stop", player: previous.kind === "field" ? 0 : 1 });
       if (!previous.prepared || previous.id !== id) queue(now, ...unload(previous.id));
     }

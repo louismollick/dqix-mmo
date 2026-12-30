@@ -209,6 +209,7 @@ export function step(
 ) {
   const seats = room.seats.map((s) => ({ ...s }));
   const events: RoomEvent[] = [];
+  const doors: { seat: Seat; sound: number; travel: boolean }[] = [];
   const saves = new Map<string, Uint8Array>();
   const next: Room = { seats, ...(room.fight && { fight: room.fight }) };
   for (const action of actions) {
@@ -328,7 +329,7 @@ export function step(
       closing: !!s.showing?.state.closing,
       task: s.trip?.pending?.kind,
     }));
-    field.advance({ seats }, tick);
+    field.advance({ seats }, tick, (seat, sound, travel) => doors.push({ seat, sound, travel }));
     for (const [i, seat] of seats.entries()) {
       const walk = seat.walk;
       if (!seat.trip && (!walk || walk.due > tick)) continue;
@@ -370,7 +371,7 @@ export function step(
       if (seat?.trip) seat.choice = (seat.choice ?? 0) + 1;
     }
   }
-  if (field.combat && events.length)
+  if (field.combat && events.some((e) => e.kind === "moved" || e.kind === "answered"))
     for (const seat of seats)
       if (seat.trip)
         seat.music = music(
@@ -382,5 +383,10 @@ export function step(
           frame,
           next.seats[0]?.showing?.shared ? next.seats[0] : seat,
         );
+  for (const { seat, sound, travel } of doors)
+    if (seat.music && sound > 0) {
+      seat.music.effects ??= [];
+      seat.music.effects.push({ door: sound, travel });
+    }
   return { room: next, events, saves };
 }

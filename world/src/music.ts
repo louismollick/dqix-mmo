@@ -45,7 +45,7 @@ export function music(
   const prior = seat.music;
   const tick = (prior?.tick ?? 0) + (frame && !prior?.battle ? 2 : 0);
   const t = seat.trip;
-  const song = data.song(seat.map, (t?.place.time ?? 0) < data.cycle.morning, visiting);
+  const song = data.song(seat.map, (t?.place.time ?? 0) < data.cycle.morning, visiting, seat.slot);
   const next: Music = { tick, song, from: prior?.from ?? 0 };
   if (prior && prior.song !== song) next.from = tick;
   if (fight) next.battle = prior?.battle ?? { at: ms, resume: data.resumeAfterBattle(song) };

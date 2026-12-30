@@ -220,8 +220,9 @@ export class Browser implements Peer {
         this.#seat,
         this.#field.layout(this.#seat.map),
         this.#room.seats.length > 1,
-        Date.now(),
+        this.sessions.now(),
         listen,
+        this.#room.seats[0]?.showing?.shared ? this.#room.seats[0] : this.#seat,
       );
       if (score) field.score = score;
       else delete field.score;

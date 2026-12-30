@@ -19,6 +19,7 @@ export class BattleConnection {
     private fonts: readonly GameFont[],
     private mostScale: number,
     private gl: WebGL2RenderingContext,
+    private impact?: (effect: number) => void,
   ) {}
   get active() {
     return !!this.#player.state || !!this.#queue.length;
@@ -34,6 +35,12 @@ export class BattleConnection {
   draw(now: number, menu?: BattleWindows) {
     const tick = Math.max(0, Math.floor((now - this.#origin) / FRAME_MS));
     for (let fact = this.#queue[0]; fact && fact.tick <= tick; fact = this.#queue[0]) {
+      // Deliver ordinary hit sounds at the same tick as the visible HP
+      // change. An actor cost, miss or healing result is not a blow.
+      if (fact.kind === "hit" && fact.source !== fact.target && fact.amount > 0) {
+        const target = this.#player.state?.actors.find((a) => a.id === fact.target);
+        if (target && fact.hp < target.hp) this.impact?.(target.slot < 4 ? 31 : 30);
+      }
       this.#player.accept(fact);
       this.#queue.shift();
     }

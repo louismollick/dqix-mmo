@@ -8,11 +8,18 @@ const setting = (n = 0) => (n >= 1 && n <= 5 ? n : 3);
 
 export class Soundtrack {
   #last: Song | undefined;
-  #doors = 0;
+  #doors = new Set<string>();
   #map = -1;
   constructor(private data: Places) {}
 
-  update(seat: Seat, area: Area, visiting: boolean, now: number, listen = false): Score | undefined {
+  update(
+    seat: Seat,
+    area: Area,
+    visiting: boolean,
+    now: number,
+    listen = false,
+    speaker = seat,
+  ): Score | undefined {
     const state = seat.music ?? music(this.data, seat, visiting, false, now, false);
     const { battle, jingle, tick, scene } = state;
     const level = setting(seat.slot[0x2ce0]);
@@ -23,7 +30,7 @@ export class Soundtrack {
       tick: battle ? tick + Math.max(0, Math.floor((now - battle.at) / FRAME_MS)) : tick,
       from: battle ? tick : (jingle?.from ?? state.from),
       level: jingle ? this.data.volume(level, false) : fieldLevel,
-      ...(scene?.prepared && { prepared: true }),
+      ...(!battle && !jingle && scene?.prepared && { prepared: true }),
       effects: this.data.volume(setting(seat.slot[0x2ce1]), true),
       ...(jingle?.queued && { delay: 2 * (2 + jingleDelay(playing(state))) }),
       ...(playing(state) &&
@@ -46,30 +53,32 @@ export class Soundtrack {
     )
       score.song = song;
 
-    if (listen || !last) {
-      if (scene?.stopped) song.id = 0;
-      if (scene?.volume !== undefined) song.level = Math.trunc((scene.volume * (level - 1)) / 4);
-    } else if (last.tick !== tick && state.effects) score.effects = [...state.effects];
+    if ((listen || !last) && song.kind === "field") {
+      if (scene?.stopped) score.song = { ...song, id: 0 };
+      else if (scene?.volume !== undefined)
+        score.song = { ...song, level: Math.trunc((scene.volume * (level - 1)) / 4) };
+    } else if (last && !listen && last.tick !== tick && state.effects) score.effects = [...state.effects];
     if (state.stream && (!last || listen || (state.stream.from === tick && last.tick !== tick))) {
       score.effects ??= [];
       score.effects.push({ stream: state.stream.id, elapsed: tick - state.stream.from });
     }
-    const opened = seat.trip?.doors.opened ?? [];
-    if (!listen && this.#map === seat.map) {
-      for (const { group, entry } of opened.slice(this.#doors)) {
+    const doors = speaker.showing?.state.doors;
+    const opened = new Set<string>();
+    if (doors)
+      for (const [key, state] of Object.entries(doors)) {
+        if (!state.open) continue;
+        opened.add(key);
+        if (state.silent || listen || this.#map !== speaker.map || this.#doors.has(key)) continue;
         const door = area.layout.features.find(
-          ({ data: d }) => d.type === "door" && d.group === group && d.entry === entry,
+          ({ data: d }) => d.type === "door" && key === `${d.group}/${d.entry}`,
         )?.data;
-        if (door?.type !== "door") continue;
-        const id = this.data.doorSound(door.sound);
-        if (id > 0) {
+        if (door?.type === "door") {
           score.effects ??= [];
-          score.effects.push({ id, group: 100 });
+          score.effects.push({ group: 100, id: this.data.doorSound(door.sound) });
         }
       }
-    }
-    this.#map = seat.map;
-    this.#doors = opened.length;
+    this.#map = speaker.map;
+    this.#doors = opened;
     return score.song || score.effects ? score : undefined;
   }
 }

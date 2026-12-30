@@ -637,6 +637,8 @@ test("use phone controls and rotate with a menu open", async () => {
   const probe = `${server.url}/api/heroes`;
   await page.route(probe, (route) => route.abort("internetdisconnected"), { times: 1 });
   const failed = page.waitForEvent("requestfailed", (request) => request.url() === probe);
+  // Only a new worklet can satisfy the check after reconnect.
+  await page.evaluate(() => Reflect.deleteProperty(window, "gameAudio"));
   await worker.evaluate(() => {
     WebSocket.prototype.send = function () {
       this.close(4000);

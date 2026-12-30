@@ -29,7 +29,7 @@ const first: Dialogue = {
   waiting: false,
   limit: 6,
 };
-function setup() {
+function setup(voice?: (typing: boolean) => void) {
   const actions: MenuAnswer[] = [],
     queue: MenuAnswer[] = [];
   const player = new DialoguePlayer(
@@ -43,6 +43,7 @@ function setup() {
     () => {},
     (a) => actions.push(a),
     () => {},
+    voice,
   );
   const tap = (buttons = 1, point?: { x: number; y: number }) => {
     expect(player.input(buttons, point, 40)).toBeTrue();
@@ -415,4 +416,17 @@ test("questions measure the longest localized option and reject a tap outside th
   tap(0, { x: 198, y: 109 });
   tap(0, { x: 198, y: 109 });
   expect(actions).toMatchObject([{ type: "choose", option: "second" }]);
+});
+
+test("speech pulses every four local ticks without repeating missed syllables or voicing a muted page", () => {
+  for (const muted of [false, true]) {
+    const pulses: boolean[] = [];
+    const { player } = setup((typing) => pulses.push(typing));
+    const page = { ...first.page, speaker: "A", text: "A".repeat(26) };
+    player.show({ ...first, muted, page, limit: 26 }, first.frame, 0);
+    for (const i of [1, 2, 3]) player.tick((i + 0.1) * FRAME_MS);
+    expect(pulses).toEqual([]);
+    for (const i of [4, 4, 5, 6, 8, 21, 26, 27]) player.tick((i + 0.1) * FRAME_MS);
+    expect(pulses).toEqual(muted ? [] : [true, true, true, false]);
+  }
 });
