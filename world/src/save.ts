@@ -24,7 +24,7 @@ type RoomState = {
 };
 type SaveRequest =
   | { kind: "church"; map: number }
-  | { kind: "quick"; spot: Spot; room?: RoomState }
+  | { kind: "quick"; spot: Spot; room?: RoomState; writer?: "portable" | "menu" }
   | { kind: "alchemy" };
 export type SaveState = {
   map: number | null;
@@ -102,8 +102,10 @@ export function exportCard(card: Uint8Array, hero: Hero, state: SaveState, reque
   out.set(body, slotSize + 16);
   if (request.kind !== "quick") {
     out.set(body, 16);
-    for (const offset of [0, slotSize]) out.fill(0, offset + 0x6fe4, offset + 0x6ff4);
+    out.fill(0, 0x6fe4, 0x6ff4);
   }
+  if (request.kind !== "quick" || request.writer === "menu")
+    out.fill(0, slotSize + 0x6fe4, slotSize + 0x6ff4);
   return {
     kind: "saved" as const,
     slot: request.kind === "alchemy" ? ("church" as const) : request.kind,

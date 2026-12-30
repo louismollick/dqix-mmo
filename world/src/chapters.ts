@@ -18,18 +18,24 @@ function name(file: DataView, offset: number) {
   return latin1(bytes.subarray(start, bytes.indexOf(0, start)));
 }
 
-const lists = new WeakMap<Rom, Map<number, { list: DataView; path: string; map: number }>>();
+const lists = new WeakMap<Rom, Map<number, { list: DataView; path: string; map: number; done: number | undefined }>>();
 function chapterIndex(rom: Rom) {
   const cached = lists.get(rom);
   if (cached) return cached;
-  const index = new Map<number, { list: DataView; path: string; map: number }>();
+  const index = new Map<number, { list: DataView; path: string; map: number; done: number | undefined }>();
   for (const prefix of ["event/eventlist6", "event/evl_quest", "evspt_lv5/eventlist_lv5"]) {
     const list = view(required(unfold(rom.file(`data/${prefix}.bin`))[0]?.()[0]));
+    let row = 0;
     for (const { op, args } of records(list)) {
       if (op !== 102) continue;
       const id = required(args[5]);
       const path = `data/${prefix.split("/")[0]}/ev${String(id).padStart(5, "0")}`;
-      index.set(id, { list, path, map: required(args[4]) });
+      // 02071208 uses the ordinal within this list, even if the script
+      // supplies a different completion number. A negative value opts out.
+      const base = id < 0x5208 ? 0 : id < 0x9c40 ? 0x21c : 0x302;
+      const done = required(args[17]) < 0 ? undefined : 0x38e + base + row;
+      index.set(id, { list, path, map: required(args[4]), done });
+      row++;
     }
   }
   lists.set(rom, index);
@@ -146,6 +152,11 @@ export function chapters(rom: Rom, language: number, controls: Controls) {
       rules,
       () => lengths(file, state),
     );
+    if (state.dayRunning !== undefined) trip.clockRunning = state.dayRunning;
+    if (!state.frames.length) {
+      const flag = required(index.get(id)).done;
+      if (flag !== undefined) h.flags.set(flag);
+    }
     const question =
       state.message === null || state.closing ? undefined : eventQuestion(h, table, controls, state.message);
     return { state, shared: party === "host", ...(question && { question }) };

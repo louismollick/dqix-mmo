@@ -182,7 +182,7 @@ function saveAt(seat: Seat, multi: boolean, card: Uint8Array, items: Items) {
     if (t.scene.name === "church") return exportCard(card, h, state, { kind: "church", map: seat.map });
     return;
   }
-  return quickSave(card, h, t, visit);
+  return quickSave(card, h, t, visit, "menu");
 }
 
 function partyChoice(a: FieldAction): a is PartyChoice {
