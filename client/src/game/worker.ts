@@ -533,7 +533,12 @@ class Game {
   }
 
   #present(mode: true | "force" | "capture" = true) {
-    if (this.#encounter.active) return this.#encounter.draw(performance.now(), this.#battle.windows);
+    if (this.#encounter.active) {
+      this.#renderer.resizeCanvas();
+      if (this.#canvas.width && this.#canvas.height)
+        this.#encounter.draw(performance.now(), this.#battle.windows);
+      return;
+    }
     this.#renderer.draw(
       mode,
       this.#menu.picture,
