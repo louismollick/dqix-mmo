@@ -19,6 +19,7 @@ export function mapList(rom: Rom) {
   const monsterZones = new Set<number>();
   const masks = new Map<number, number>();
   const types = new Map<number, number>();
+  const music = new Map<number, number>();
   const teleport = new Map<number, number>();
   const groups = new Map<number, number>(),
     names = new Map<string, number>(),
@@ -31,6 +32,7 @@ export function mapList(rom: Rom) {
     const bit = row.number(18) & 15;
     if (!maps.has(id) && row.number(9) & 1) monsterZones.add(id);
     if (!teleport.has(id)) teleport.set(id, row.number(17) & 3);
+    if (!music.has(id)) music.set(id, row.number(6) & 127);
     if (!types.has(id)) types.set(id, row.number(3) & 15);
     if (!masks.has(id)) masks.set(id, bit === 8 ? 0 : 1 << bit);
     if (!groups.has(id)) groups.set(id, row.number(1) & 0x7fff);
@@ -47,7 +49,7 @@ export function mapList(rom: Rom) {
     authored.set(stem, id);
     maps.set(id, stem);
   }
-  return { maps, origins, authored, names, groups, masks, types, teleport, monsterZones };
+  return { maps, origins, authored, names, groups, masks, types, music, teleport, monsterZones };
 }
 type Maps = ReturnType<typeof mapList>;
 

@@ -18,6 +18,7 @@
 import type { Blocker, Piece } from "@dqix/rom/walk";
 import { type AudioCue, Playback } from "@dqix/sound/cues";
 import type { SoundMessage } from "@dqix/sound/messages";
+import type { Score } from "@dqix/sound/score";
 import {
   type ArtIndex,
   type ArtReader,
@@ -114,6 +115,7 @@ export type Cover = { at: number; size: number; objects?: true };
 // A movement update precedes its visible pose by one display frame.
 // Keep the surface boundary explicit, including a resume after a menu.
 export type FieldFrame = {
+  score?: Score;
   overlay?: true;
   facts: Field;
   step: boolean;
@@ -125,6 +127,7 @@ export type FieldFrame = {
   locked: boolean;
 };
 type FieldPacket = {
+  score?: Score;
   change?: FieldChange;
   scene?: Scene;
   audio?: AudioCue[];
@@ -261,6 +264,7 @@ export class Encoder {
       const { facts, step, hud, map, locked, language, fade, accepted } = shown.field;
       checkFieldScene(scene, facts);
       const packet: FieldPacket = {};
+      if (shown.field.score) packet.score = shown.field.score;
       const delta = facts !== this.#field ? fieldChange(facts, this.#field) : undefined;
       const clock = Array.isArray(delta) && delta.every((n) => n >>> 0 === n) ? delta : undefined;
       if (!clock && delta) packet.change = delta;
@@ -563,7 +567,7 @@ export class Decoder {
       const memory: Update["memory"] = [];
       if (overlay) this.#readMemory(from, from.number(), memory, true);
       const packet: FieldPacket = from.isDone ? {} : JSON.parse(from.text());
-      const { change, scene, audio, ...extra } = packet;
+      const { change, scene, audio, score, ...extra } = packet;
       if (
         !from.isDone ||
         !frame ||
@@ -586,7 +590,18 @@ export class Decoder {
       this.#field = facts;
       this.#scene = current;
       return {
-        field: { facts, step, language, fade, hud, map, accepted, locked, ...(overlay && { overlay: true }) },
+        field: {
+          facts,
+          step,
+          language,
+          fade,
+          hud,
+          map,
+          accepted,
+          locked,
+          ...(score && { score }),
+          ...(overlay && { overlay: true }),
+        },
         frame,
         input,
         memory,
