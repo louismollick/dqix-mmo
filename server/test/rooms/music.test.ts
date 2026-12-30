@@ -6,11 +6,13 @@ import { Loader } from "@dqix/sound/load";
 import type { SoundMessage } from "@dqix/sound/messages";
 import { ScorePlayer } from "@dqix/sound/score";
 import { area } from "@dqix/world/field/trip";
+import { Hero } from "@dqix/world/hero";
 import { required } from "@dqix/world/records";
-import { alone, step } from "@dqix/world/room";
+import { alone, type Seat, step } from "@dqix/world/room";
 import { importCard } from "@dqix/world/save";
 import { BUTTONS, Console, loadProgram } from "../../src/console.ts";
 import { Soundtrack } from "../../src/next/music.ts";
+import { field, hold } from "../encounter.ts";
 import { bootTime } from "../replay.ts";
 import { loadRules } from "./strides.ts";
 
@@ -79,6 +81,86 @@ compare(
         }
       }
     }
+  },
+  30000,
+);
+
+compare(
+  "a queued prayer matches the original fade, pause, jingle and resume on every tick",
+  () => {
+    const program = loadProgram(DQIX_ROM);
+    const { data, loaded } = loadRules(DQIX_ROM);
+    const save = readFileSync(join(DQIX_PARTY_SAVES, "f0.sav"));
+    const c = field(program, save);
+    hold(c, 60);
+    // Start at the original QueueJingle boundary, independent of the menu
+    // used to reach it. The reference owns every request after this point.
+    const manager = 0x02109bf4;
+    const fieldPlayer = c.view.getUint8(c.view.getUint32(manager + 0xbc, true) + 0x3c);
+    c.view.setInt16(manager + 0xce, 59, true);
+    c.view.setUint8(manager + 0xc9, 1);
+    let jinglePlayer = -1;
+
+    const { hero } = importCard(save);
+    const trip = required(loaded.field.open(hero, { seed: 1, hi: 2, lo: 3 }) ?? undefined);
+    const here = area(data, hero.map);
+    trip.scene = { type: "service", name: "church", args: [] };
+    hero.gold = 125;
+    hero.party(0).status.set(1);
+    const initial = alone("a", hero.seal(), trip);
+    const projection = new Soundtrack(data);
+    const player = new ScorePlayer(program.rom);
+    const heard = new SoundClock(new Loader(program.rom, false));
+    const read = (seat: Seat, tick: number) => {
+      const score = projection.update(seat, here, false, 0);
+      const messages = score ? player.read(score, tick) : player.advance(tick);
+      for (const m of messages) heard.receive(m);
+      return messages;
+    };
+    read(required(initial.seats[0]), 0);
+    let room = step(
+      initial,
+      [
+        {
+          kind: "field",
+          hero: "a",
+          action: { kind: "prayer", treatment: "purify", member: required(hero.order[0]) },
+        },
+      ],
+      0,
+      loaded.field,
+    ).room;
+    let muted = structuredClone(room);
+    expect(read(required(room.seats[0]), 0)).toEqual([]);
+    let requests = 0;
+    for (let tick = 1; tick <= 504; tick++) {
+      c.frame({ buttons: 0 });
+      heard.frame();
+      if (tick % 2 === 0 && room.seats[0]?.serviceWait) {
+        room = step(room, [], tick * 17, loaded.field).room;
+        muted = step(muted, [], tick * 17, loaded.field).room;
+      }
+      const seat = required(room.seats[0]);
+      const messages = read(seat, tick);
+      const reference = c.sound.messages.map((m) => {
+        if (!("player" in m)) return m;
+        if (m.type === "prepare") jinglePlayer = m.player;
+        return { ...m, player: m.player === fieldPlayer ? 0 : m.player === jinglePlayer ? 1 : -1 };
+      });
+      expect({ tick, messages }).toEqual({ tick, messages: reference });
+      requests += messages.length;
+      expect(!!seat.serviceWait).toBe(tick < 444);
+      if ([20, 104, 354].includes(tick)) {
+        const late = new ScorePlayer(program.rom);
+        const cue = required(new Soundtrack(data).update(structuredClone(seat), here, false, 0));
+        const seek = late.read(cue, tick);
+        if (!seek.length) seek.push(...late.advance(tick));
+        expect(Bun.deepEquals(seek, [{ type: "state", state: heard.state.driver }])).toBeTrue();
+      }
+    }
+    expect(requests).toBeGreaterThan(55);
+    expect(Hero.read(required(room.seats[0]).slot).party(0).status.has(1)).toBeFalse();
+    expect(Bun.deepEquals(muted, room)).toBeTrue();
   },
   30000,
 );

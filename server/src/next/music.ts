@@ -16,14 +16,18 @@ export class Soundtrack {
     const state = seat.music ?? music(this.data, seat, visiting, false, now, false);
     const { battle, jingle, tick } = state;
     const level = setting(seat.slot[0x2ce0]);
+    const fieldLevel = Math.trunc((127 * (level - 1)) / 4);
     const song: Song = {
       id: battle ? 23 : (jingle?.id ?? state.song),
       kind: battle ? "battle" : jingle ? "jingle" : "field",
       tick: battle ? tick + Math.max(0, Math.floor((now - battle.at) / FRAME_MS)) : tick,
       from: battle ? tick : (jingle?.from ?? state.from),
-      level: jingle ? this.data.volume(level, false) : Math.trunc((127 * (level - 1)) / 4),
+      level: jingle ? this.data.volume(level, false) : fieldLevel,
       effects: this.data.volume(setting(seat.slot[0x2ce1]), true),
-      ...((battle?.resume || (this.#last?.kind === "battle" && state.from < tick)) && { resume: true }),
+      ...(state.song &&
+        (battle?.resume || jingle?.queued) && {
+          backing: { id: state.song, from: state.from, level: fieldLevel },
+        }),
     };
     const last = this.#last;
     this.#last = song;

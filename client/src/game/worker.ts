@@ -18,6 +18,7 @@ import type {
   MenuAnswer,
   Opening,
 } from "@dqix/wire/messages";
+import { FRAME_MS } from "@dqix/wire/messages";
 import type { SocialAction, SocialEvent } from "@dqix/wire/social";
 import { Decoder, type Update } from "@dqix/wire/stream";
 import type { PartyVitals } from "@dqix/wire/vitals";
@@ -571,6 +572,9 @@ class Game {
   #draw = (now: number) => {
     if (now <= this.#drawnAt) return;
     this.#drawnAt = now;
+    const soundTick = Math.floor(now / FRAME_MS);
+    const due = this.#score.advance(soundTick);
+    if (due.length) this.#play(due);
     if (!this.#rate.due(now)) return;
     if (this.#creator) return this.#creator.frame(now);
     const start = performance.now();
@@ -598,7 +602,7 @@ class Game {
         continue;
       }
       latest = update;
-      if (update.field?.score) this.#play(this.#score.read(update.field.score));
+      if (update.field?.score) this.#play(this.#score.read(update.field.score, soundTick));
       memory.now++;
       this.#renderer.field.prepare(update, memory);
       for (const { address, data, paint } of update.memory) memory.write(address, data, paint);

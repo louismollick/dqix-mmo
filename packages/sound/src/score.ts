@@ -1,6 +1,7 @@
 import type { Rom } from "@dqix/rom/rom";
 import type { Archive } from "./archive.ts";
 import { SoundClock } from "./clock.ts";
+import { type Fade, gain } from "./cues.ts";
 import { Loader } from "./load.ts";
 import type { SoundMessage } from "./messages.ts";
 import { DECIBELS } from "./tables.ts";
@@ -14,7 +15,7 @@ export type Song = {
   from: number;
   level: number;
   effects: number;
-  resume?: true;
+  backing?: { id: number; from: number; level: number };
 };
 export type Score = { song?: Song; effects?: number[] };
 
@@ -37,7 +38,8 @@ export class ScorePlayer {
   readonly #loader: Loader;
   readonly #groups = new Map<number, (Info | undefined)[]>();
   #song?: Song;
-  #paused = false;
+  #due: { at: number; message: SoundMessage }[] = [];
+  #seek: { clock: SoundClock; at: number } | undefined;
   #next = 2;
 
   constructor(rom: Rom) {
@@ -63,39 +65,114 @@ export class ScorePlayer {
     return prepare(archive, info, player, this.#song?.effects ?? 127);
   }
 
-  read(score: Score) {
-    const messages = score.song ? this.#change(score.song) : [];
+  read(score: Score, now = 0) {
+    if (score.song) this.#change(score.song, now);
+    const messages = this.advance(now);
     for (const id of score.effects ?? []) messages.push(...this.effect(id));
     return messages;
   }
 
-  #change(song: Song): SoundMessage[] {
+  #drain(now: number, clock?: SoundClock) {
+    const messages: SoundMessage[] = [];
+    while (this.#due[0] && this.#due[0].at <= now) {
+      const { message } = this.#due[0];
+      this.#due.shift();
+      if (clock) clock.receive(message);
+      else messages.push(message);
+    }
+    return messages;
+  }
+
+  advance(now: number): SoundMessage[] {
+    const seek = this.#seek;
+    if (seek) {
+      // Share a long seek across animation frames so an old save cannot
+      // block controls. No samples are read while advancing the silent clock.
+      const end = Math.min(now, seek.at + 256);
+      for (; seek.at < end; seek.at++) {
+        this.#drain(seek.at, seek.clock);
+        seek.clock.frame();
+      }
+      if (seek.at < now) return [];
+      this.#seek = undefined;
+      this.#drain(now, seek.clock);
+      return [{ type: "state", state: seek.clock.state.driver }];
+    }
+    return this.#drain(now);
+  }
+
+  #change(song: Song, now: number) {
     const previous = this.#song;
     this.#song = song;
-    const player = song.kind === "field" ? 0 : 1;
-    const messages: SoundMessage[] = [];
-    if (previous?.id) {
-      if (previous.kind === "field" && song.kind === "battle" && song.resume) {
-        this.#paused = true;
-        messages.push({ type: "pause", player: 0, paused: true });
-      } else messages.push({ type: "stop", player: previous.kind === "field" ? 0 : 1 });
-    }
-    const elapsed = song.tick - song.from;
-    if (this.#paused && song.kind === "field") {
-      this.#paused = false;
-      if (song.resume) return [...messages, { type: "pause", player: 0, paused: false }];
-      messages.push({ type: "stop", player: 0 });
-    }
-    if (!song.id) return messages;
+    const { id, level, backing, kind } = song;
     const archive = this.#loader.archive("bgm");
-    const start = prepare(archive, archive.song(song.id), player, song.level);
-    if (!elapsed) return [...messages, ...start];
-    // Reconstruct the musical cursor with sample-free assets. No historical
-    // clicks or steps are replayed into the worklet after waking a tab.
-    const clock = new SoundClock(this.#loader);
-    for (const message of start) clock.receive(message);
-    for (let i = 0; i < elapsed; i++) clock.frame();
-    this.#paused = false;
-    return [{ type: "state", state: clock.state.driver }];
+    const at = now - (song.tick - song.from);
+    const queue = (at: number, ...messages: SoundMessage[]) => {
+      for (const message of messages) this.#due.push({ at, message });
+    };
+    const start = (id: number, player: number, level: number) =>
+      prepare(archive, archive.song(id), player, level);
+    const unload = (id: number, wavesOnly = false) => {
+      const { bank, sequence } = archive.song(id);
+      const waves = archive.bank(bank).waveArchives.filter((file) => file !== undefined);
+      const files = wavesOnly ? waves : [sequence, ...waves, bank];
+      return files.map((file): SoundMessage => ({ type: "unload", archive: "bgm", file }));
+    };
+    const fade = (id: number, from: number, start: number, target: number, duration: number) => {
+      const base = DECIBELS[archive.song(id).volume] ?? 0;
+      const fade: Fade = {
+        kind: "fade",
+        id: 0,
+        from,
+        start: start << 8,
+        target: target << 8,
+        duration,
+        step: 2,
+        base,
+      };
+      let old = gain(fade, from);
+      for (let i = 1; i <= duration; i++) {
+        const tick = from + 2 * i;
+        const value = gain(fade, tick);
+        if (value !== old) queue(tick, { type: "player", player: 0, parameter: "fade", value });
+        old = value;
+      }
+    };
+    this.#due = [];
+    const resume = !this.#seek && previous?.backing?.id === id && kind === "field";
+    const live = previous && !this.#seek && previous.kind !== kind;
+    this.#seek = undefined;
+    if (resume && previous) {
+      if (previous.kind === "battle") queue(now, { type: "stop", player: 1 });
+      queue(now, ...unload(previous.id), { type: "pause", player: 0, paused: false });
+      if (previous.kind === "jingle") fade(id, now - 2, 0, level, 30);
+      return;
+    }
+    if (!live && (at < now || backing)) {
+      const origin = backing ? at - (song.from - backing.from) : at;
+      this.#seek = { clock: new SoundClock(this.#loader), at: origin };
+      if (backing) queue(origin, ...start(backing.id, 0, backing.level));
+    } else if (previous?.id && !backing) {
+      queue(now, { type: "stop", player: previous.kind === "field" ? 0 : 1 }, ...unload(previous.id));
+    }
+    if (!id) return;
+    const interrupted = kind !== "field";
+    const messages = start(id, interrupted ? 1 : 0, level);
+    if (!backing) return queue(at, ...messages);
+    // QueueJingle fades for 20 field updates and waits for the 800 ms
+    // delay before releasing its prepared player. Battles pause immediately.
+    const queued = kind === "jingle";
+    const release = at + (queued ? 52 : 0);
+    if (queued) {
+      fade(backing.id, at, backing.level, 0, 20);
+      const base = DECIBELS[archive.song(backing.id).volume] ?? 0;
+      messages.splice(-2, 0, {
+        type: "player",
+        player: 0,
+        parameter: "fade",
+        value: Math.max(-32768, base + (DECIBELS[backing.level] ?? 0)),
+      });
+    }
+    queue(release, { type: "pause", player: 0, paused: true }, ...unload(backing.id, true), ...messages);
   }
 }
