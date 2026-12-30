@@ -126,12 +126,14 @@ export type FieldFrame = {
   step: boolean;
   language: number;
   fade: number;
+  secondFade?: number;
   hud: boolean;
   map: boolean;
   accepted: number;
   locked: boolean;
 };
 type FieldPacket = {
+  secondFade?: number;
   stage?: StageChange;
   score?: Score;
   change?: FieldChange;
@@ -314,6 +316,7 @@ export class Encoder {
       const packet: FieldPacket = {};
       const stage = stageChange(shown.field.stage, this.#stage);
       if (stage !== undefined) packet.stage = stage;
+      if (shown.field.secondFade !== undefined) packet.secondFade = shown.field.secondFade;
       if (shown.field.score) packet.score = shown.field.score;
       const delta = facts !== this.#field ? fieldChange(facts, this.#field) : undefined;
       const clock = Array.isArray(delta) && delta.every((n) => n >>> 0 === n) ? delta : undefined;
@@ -348,7 +351,14 @@ export class Encoder {
         this.#writeMemory(shown);
       }
       this.#overlay = !!shown.field.overlay;
-      if (packet.change || packet.scene || packet.audio || packet.score || packet.stage !== undefined)
+      if (
+        packet.change ||
+        packet.scene ||
+        packet.audio ||
+        packet.score ||
+        packet.stage !== undefined ||
+        packet.secondFade !== undefined
+      )
         out.text(JSON.stringify(packet));
       this.#extras = key;
       this.#stage = shown.field.stage;
@@ -621,7 +631,7 @@ export class Decoder {
       const memory: Update["memory"] = [];
       if (overlay) this.#readMemory(from, from.number(), memory, true);
       const packet: FieldPacket = from.isDone ? {} : JSON.parse(from.text());
-      const { change, scene, audio, score, stage, ...extra } = packet;
+      const { change, scene, audio, score, stage, secondFade, ...extra } = packet;
       if (
         !from.isDone ||
         !frame ||
@@ -632,6 +642,7 @@ export class Decoder {
         language < 1 ||
         language > 5 ||
         Math.abs(fade) > 16 ||
+        (secondFade !== undefined && (!Number.isInteger(secondFade) || Math.abs(secondFade) > 16)) ||
         (score !== undefined && !validScore(score)) ||
         (audio !== undefined && !Array.isArray(audio))
       )
@@ -657,6 +668,7 @@ export class Decoder {
           step,
           language,
           fade,
+          ...(secondFade !== undefined && { secondFade }),
           hud,
           map,
           accepted,

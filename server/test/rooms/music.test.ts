@@ -616,7 +616,7 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
     const seat = required(alone("a", hero.seal(), trip).seats[0]);
     const here = area(data, hero.map);
     const controls = required(loaded.field.desks).script(here, seat, { size: 1, visiting: false }).controls;
-    const script = chapters(data.rom, 1, controls);
+    const script = chapters(data.rom, 1, controls, data.cycle);
     const length = jingleClock(data.rom);
     let sampled = 0;
     const live = new Soundtrack(data);

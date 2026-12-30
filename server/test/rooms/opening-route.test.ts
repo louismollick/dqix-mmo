@@ -2,38 +2,148 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { buttonYaw } from "@dqix/rom/walk";
+import { ArtReader } from "@dqix/wire/art";
+import type { Command } from "@dqix/wire/battle";
+import type { MenuRequest } from "@dqix/wire/menu";
 import type { FieldAction, FightRequest, RoomRequest } from "@dqix/wire/room";
+import { Decoder } from "@dqix/wire/stream";
 import { addPlayTime } from "@dqix/world/clock";
 import { updateEvent } from "@dqix/world/event";
 import { tickSpots } from "@dqix/world/field/gather";
-
 import * as fights from "@dqix/world/fights";
 import { Hero } from "@dqix/world/hero";
-import { giveItem } from "@dqix/world/items";
-import { playerId, readOpening, startGame } from "@dqix/world/opening";
+import { addStack, giveItem, itemCount, removeHeld, removeStack } from "@dqix/world/items";
+import { playerId, startGame } from "@dqix/world/opening";
 import { required } from "@dqix/world/records";
 import { importCard, scriptCard } from "@dqix/world/save";
+import { FieldPlayback } from "../../../client/src/game/field-playback.ts";
+import { Memory } from "../../../client/src/render/memory.ts";
 import { probe } from "../../../world/test/battle/probe.ts";
 import { call, script } from "../../../world/test/kit/script.ts";
 import { Accounts, openDatabase } from "../../src/accounts.ts";
+import { Browser } from "../../src/next/browser.ts";
+import { FieldProjection, vitals } from "../../src/next/field.ts";
 import { fieldAction } from "../../src/next/field-input.ts";
-import { snapshot } from "../../src/next/session.ts";
-import { type RoomRules, Rooms } from "../../src/next/store.ts";
+import { orders } from "../../src/next/fight.ts";
+import { loadWorld, type World } from "../../src/next/load.ts";
+import { Sessions, snapshot } from "../../src/next/session.ts";
+import { type RoomRules, Rooms, type SavedRoom } from "../../src/next/store.ts";
 import { controls, mutationTests } from "./opening-faults.ts";
 import { type Inputs, type Observed, observeOpening } from "./opening-proof.ts";
-import { loadRules } from "./strides.ts";
 
-type Move = [number, number | "center" | "south"];
+function display(world: ReturnType<typeof loadWorld>, rooms: Rooms, hero: string) {
+  const decoder = new Decoder(new ArtReader(world.places.rom));
+  const playback = new FieldPlayback(world.places.rom);
+  const memory = new Memory();
+  const packets: Uint8Array[] = [];
+  const browser = new Browser(
+    world,
+    new Sessions(rooms),
+    { hero, token: "", language: 1 },
+    (data) => {
+      if (typeof data !== "string") packets.push(data);
+    },
+    () => {
+      throw Error("unexpected disconnect");
+    },
+  );
+  return (room: SavedRoom) => {
+    browser.present(room, required(room.seats[0]));
+    const update = decoder.decode(required(packets.shift()));
+    const field = required(update.field);
+    memory.now++;
+    playback.prepare(update, memory);
+    for (const { address, data, paint } of update.memory) memory.write(address, data, paint);
+    return {
+      stage: field.stage?.tick,
+      main: memory.main.registers.halves[0x36],
+      second: memory.second.registers.halves[0x36],
+      hud: field.hud,
+      map: field.map,
+      contacts: !!field.facts.contacts,
+      backdrop: field.facts.place.props.some((p) => p.group === 0 && p.entry === 46),
+    };
+  };
+}
+
+// Committed updates in the two original-input routes, counting actions too.
+// Check both sides of each map redirect, even when the display skips a frame.
+function handoffs(world: ReturnType<typeof loadWorld>, rooms: Rooms, hero: string, skip: boolean) {
+  const live = display(world, rooms, hero);
+  const queued = skip ? 7017 : 15304;
+  const redirects = skip ? [] : [5308, 5891, 6564];
+  return (row: number, room: SavedRoom) => {
+    const start = redirects.find((i) => row >= i - 1 && row <= i + 2);
+    const fading = !skip && row === 6576;
+    if (start === undefined && row !== queued && !fading) return;
+    const seen = live(room);
+    expect(display(world, rooms, hero)(structuredClone(room)), `fresh display at ${row}`).toEqual(seen);
+    if (row === queued || row === 6565) expect(seen.backdrop, `pre-stage scenery at ${row}`).toBeFalse();
+    if (row === queued) {
+      expect(seen.stage).toBeUndefined();
+      expect(seen.hud).toBeTrue();
+      return;
+    }
+    expect([seen.hud, seen.map, seen.contacts], `field controls at ${row}`).toEqual([false, false, false]);
+    if (fading) {
+      expect([seen.main, seen.second]).toEqual([0x4007, 0x8007]);
+      expect(seen.backdrop).toBeTrue();
+      return;
+    }
+    expect([seen.main, seen.second], `locked cut at ${row}`).toEqual([0x4010, 0x8010]);
+    const offset = row - required(start);
+    if (offset === -1) expect(seen.stage).toBeDefined();
+    else if (offset === 2) expect(seen.stage).toBe(0);
+    else expect(seen.stage).toBeUndefined();
+  };
+}
+
+type Move =
+  | [number, number | "center" | "south"]
+  | [1, "talk"]
+  | { button: number; until: number; axis: "x" | "z"; stride: number }
+  | { menu: MenuRequest["action"] }
+  | { field: FieldAction }
+  | "partner"
+  | "recover";
+type Supplies = { herb: number; spell: number; bossRoom: number };
+type Rewards = ReturnType<typeof fights.previewRewards>["result"];
+type Outcome = Rewards["participants"][number] | "herb" | "weapon";
 type Creation = ReturnType<typeof startGame>;
+type Route = {
+  skip: boolean;
+  moves: Move[];
+  expected: Observed;
+  driver?: ReturnType<typeof observeOpening>;
+  negative?: boolean;
+  cuts?: ReturnType<typeof loadWorld>;
+  continuation?: {
+    world: World;
+    projection: FieldProjection;
+    chapters: Move[][];
+    supplies: Supplies;
+  };
+};
+function player(h: Hero) {
+  return h.party(h.order.indexOf(0));
+}
+
+function checkRoster(saved: Hero, original: Hero) {
+  const active = player(saved),
+    created = player(original);
+  expect(active.nameGlyphs, "original player name").toEqual(created.nameGlyphs);
+  expect(active.npcKind, "original player role").toBe(created.npcKind);
+  expect(active.sex, "original player sex").toBe(created.sex);
+  expect(saved.playerId, "original player ID").toEqual(original.playerId);
+  expect(saved.standbyCount, "standby count").toBe(original.standbyCount);
+  for (let i = 0; i < original.standbyCount; i++)
+    expect(saved.standby(i).record, "standby member").toEqual(original.standby(i).record);
+}
+
 function play(
   loaded: RoomRules,
   initial: Creation,
-  skip: boolean,
-  moves: Move[],
-  cold: boolean,
-  driver: ReturnType<typeof observeOpening>,
-  expected: Observed,
-  negative = false,
+  { skip, moves, expected, driver, negative = false, continuation, cuts }: Route,
 ) {
   const db = openDatabase(":memory:");
   try {
@@ -48,14 +158,17 @@ function play(
       waits = 0;
     const seat = () => required(room.seats[0]),
       trip = () => required(seat().trip ?? undefined);
-    const messages: [number, number][] = [];
+    const messages: [number, number][] = [],
+      manual: [number, number][] = [];
     const answers: string[] = [];
     let machine = 0,
       walking = 0,
       talking = false,
       page = 0;
     const dialogue: Observed["dialogue"] = [];
-    const timing = driver.timing;
+    const timing = driver?.timing;
+    let opening = true;
+    let companion: Hero | undefined;
     function body(v = view()) {
       const p = v.seats.find((s) => s.hero === v.you);
       if (
@@ -77,20 +190,42 @@ function play(
       for (let i = 0; i < frames; i++) act();
     }
     const view = () => snapshot(room, seat());
-    let rewards: ReturnType<typeof fights.previewRewards>["result"] | undefined;
-    function reload() {
+    let rewards: Rewards | undefined;
+    const outcomes: Outcome[] = [];
+    const bosses: Rewards["participants"][number][] = [];
+    // No field action or equipment on this route restores MP.
+    let expectedMp = player(initial.hero).stat("mp");
+    let spellPrice: number | undefined;
+    function save() {
+      const { map, x, y, z, yaw } = body();
+      const live = Hero.read(seat().slot);
+      field({ kind: "save" });
+      const card = required(accounts.hero(account.id, hero)?.save ?? undefined);
+      const saved = required(importCard(card).quick ?? undefined);
+      checkRoster(saved, initial.hero);
+      expect(saved.map, "save map").toBe(map);
+      expect(saved.position, "save position").toEqual({ x, y: required(y), z, facing: required(yaw) });
+      expect(saved.storyIndex, "saved story index").toBe(live.storyIndex);
+      expect(player(live).stat("mp"), "field MP").toBe(expectedMp);
+      expect(player(saved).stat("mp"), "saved MP").toBe(expectedMp);
+      return card;
+    }
+    function reload(checkpoint = false) {
       waits++;
-      if (!cold) return;
+      if (!timing && !checkpoint) return;
       rooms = new Rooms(db, loaded);
-      const reopened = required(driver.replay(() => rooms.open(hero)));
+      const reopened = required(driver ? driver.replay(() => rooms.open(hero)) : rooms.open(hero));
       expect(Bun.deepEquals(reopened, room), `cold room at action ${n}`).toBeTrue();
       room = reopened;
     }
+    const inspect = cuts && handoffs(cuts, rooms, hero, skip);
+    let row = 0;
     function act(action?: RoomRequest) {
       if (!action) tick += 33;
-      driver.at(tick);
+      driver?.at(tick);
       const result = required(rooms.commit(room.revision, action ? [{ hero, request: action }] : [], tick));
       room = result.room;
+      inspect?.(++row, room);
       if (action) expect(required(result.replies.get(hero)).reason, "public reply").toBeUndefined();
     }
     function request() {
@@ -99,11 +234,20 @@ function play(
     function field(action: FieldAction) {
       act({ ...request(), type: "field", action: required(fieldAction(action)), choice: view().choice ?? 0 });
     }
+    function menu(action: MenuRequest["action"]) {
+      act({ ...request(), type: "menu", action, choice: view().choice ?? 0 });
+    }
     function settle() {
       for (let i = 0; i < 20000; i++) {
         const current = view();
         const { fight: v, prompt, skip: stage } = current;
+        const stageView = seat().showing?.stage;
+        if (stageView?.caption && stageView.tick === stageView.caption.start && prompt?.kind === "event") {
+          expect(prompt.message, "narration must not ask for a reply").toBeUndefined();
+          messages.push([prompt.id, stageView.caption.message]);
+        }
         if (prompt?.kind !== "dialogue") talking = false;
+        if (!opening && prompt?.kind === "service" && prompt.name === "shop") return;
         if (v) {
           reload();
           const base = { ...request(), prompt: v.prompt };
@@ -111,36 +255,88 @@ function play(
           if (v.phase === "recap") action = { ...base, type: "recap" };
           else if (v.phase === "rewards") {
             const fight = required(fights.fightFor(room, hero));
-            rewards = fights.previewRewards(room, required(loaded.field.combat ?? undefined), fight).result;
-            driver.settle(fight.battle, rewards);
+            const result = fights.previewRewards(
+              room,
+              required(loaded.field.combat ?? undefined),
+              fight,
+            ).result;
+            if (opening) rewards = result;
+            else if (body(current).map === continuation?.supplies.bossRoom)
+              bosses.push(required(result.participants[0]));
+            else outcomes.push(required(result.participants[0]));
+            driver?.settle(fight.battle, result);
             action = { ...base, type: "reward", action: { kind: "defer" } };
-          } else
+          } else {
+            const panel =
+              !opening && continuation
+                ? orders(continuation.world, room, seat(), 1, room.revision)
+                : undefined;
             action = {
               ...base,
               type: "submitTurn",
-              commands: v.members.map((member) => ({
-                kind: "attack",
-                target: required(v.enemies[0]),
-                member,
-              })),
+              commands: v.members.map((member): Command => {
+                if (panel && continuation) {
+                  const { bossRoom, spell, herb } = continuation.supplies;
+                  const m = required(panel.panels.members[0]),
+                    choices = required(panel.prompt?.members[0]);
+                  const heal = choices.spells.find((s) => s.id === spell && !s.disabled);
+                  spellPrice = heal?.mp;
+                  const threshold =
+                    body().map === bossRoom ? 16 : m.hpMax * Math.min(0.66, 0.32 + 0.12 * v.enemies.length);
+                  if (m.hp <= threshold) {
+                    if (heal) return { kind: "spell", id: spell, member, target: member };
+                    const item = choices.items.find((i) => i.id === herb && !i.disabled);
+                    if (item) return { kind: "item", id: herb, slot: item.slot, member, target: member };
+                  }
+                }
+                return { kind: "attack", target: required(v.enemies[0]), member };
+              }),
             };
+          }
+          if (!opening && v.phase === "recap") {
+            expect(v.outcome, `chapter battle at ${body(current).map}`).not.toBe("defeat");
+            // Only executed spells cost MP. A target result can change the
+            // balance before a cast (drain) or after it (recovery).
+            const b = required(fights.fightFor(room, hero)).battle;
+            let mp = expectedMp;
+            expect(required(b.before?.[0]).mp, "starting MP").toBe(mp);
+            for (const event of b.events) {
+              for (const a of event.actors) {
+                if (a.id !== 0) continue;
+                if (event.action === continuation?.supplies.spell) {
+                  mp -= required(spellPrice);
+                  expect(a.mp, "executed spell cost").toBe(mp);
+                }
+                for (const r of [...a.results, ...a.extra]) mp = r.mp;
+              }
+              for (const t of event.targets)
+                if (t.recipient === 0) for (const r of [...t.results, ...t.extra, ...t.counter]) mp = r.mp;
+            }
+            expect(required(b.round.actors[0]).mp, "turn MP").toBe(mp);
+            expectedMp = mp;
+            // Count the executed item command, not the turn it was selected.
+            if (v.actions.some((a) => a.action === 255 && a.actors.includes(0))) outcomes.push("herb");
+          }
           act(action);
-          if (!fights.fightFor(room, hero)) driver.landed(trip());
+          if (!opening && v.phase === "rewards") {
+            expect(player(Hero.read(seat().slot)).stat("mp"), "settled MP").toBe(expectedMp);
+          }
+          if (!fights.fightFor(room, hero)) driver?.landed(trip());
           continue;
         }
         if (body(current).controlled) return;
         if (stage && skip) {
           reload();
-          driver.skip(true);
+          driver?.skip(true);
           field({ kind: "skip", stage });
-          driver.skip(false);
+          driver?.skip(false);
           continue;
         }
         if (
           ((prompt?.kind === "event" && prompt.message !== undefined) || prompt?.kind === "dialogue") &&
           prompt.prompt !== "time"
         ) {
-          if (prompt.kind === "dialogue") {
+          if (opening && prompt.kind === "dialogue") {
             if (!talking) {
               talking = true;
               page = 0;
@@ -157,7 +353,10 @@ function play(
                 required(expected.facing[dialogue.length - 1]),
               );
             }
-          } else if (timing) wait(timing.replies[`${prompt.id}/${prompt.message}`] ?? 0);
+          } else if (timing && prompt.kind === "event") {
+            manual.push([prompt.id, required(prompt.message)]);
+            wait(timing.replies[`${prompt.id}/${prompt.message}`] ?? 0);
+          }
           reload();
           const no =
             prompt.prompt === "yesNo" &&
@@ -169,11 +368,12 @@ function play(
           field({ kind: "reply", choice });
           continue;
         }
-        const state = seat().showing?.state;
+        const state = timing && seat().showing?.state;
         if (
           state &&
           (state.jingleTicks === 80 ||
             state.closing === 3 ||
+            (stageView?.caption && stageView.tick === stageView.caption.start + 2) ||
             state.loadRemaining === 2 ||
             (state.tick > 0 && state.tick % 180 === 0))
         ) {
@@ -182,32 +382,88 @@ function play(
         }
         act();
       }
-      throw Error("Opening stalled");
+      throw Error("Story stalled");
     }
     settle();
-    for (const [button, duration] of moves) {
-      if (button === 1) {
-        field({ kind: "examine" });
-        walk();
-      } else {
-        // Line up with the centre of each staircase using the live pose.
-        const { x, z } = body();
-        let left =
-          duration === "center"
-            ? Math.round(Math.abs(x) / 780)
-            : duration === "south"
-              ? Math.round((87900 - z) / 780) + 4
-              : duration;
-        while (left > 0 && body().controlled) {
-          const steps = Math.min(10, left);
-          if (button)
-            act({ ...request(), type: "walk", direction: (buttonYaw(button) + 25736) % 25736, steps });
-          for (let i = 0; i < steps && body().controlled; i++) walk();
-          left -= steps;
+    function follow(route: Move[]) {
+      for (const move of route) {
+        if (move === "partner") {
+          companion = Hero.read(seat().slot);
+          continue;
         }
+        if (move === "recover") {
+          const { herb } = required(continuation).supplies;
+          const m = required(vitals(Hero.read(seat().slot))[0]);
+          const index = required(view().inventory.held[0]).indexOf(herb);
+          if (index >= 0 && m.hp < m.hpMax * 0.54) {
+            menu({ kind: "openMenu" });
+            menu({ kind: "use", from: { member: 0, index, item: herb }, target: 0 });
+            outcomes.push("herb");
+            menu({ kind: "closeMenu" });
+          }
+          continue;
+        }
+        if ("menu" in move) {
+          menu(move.menu);
+          if (move.menu.kind === "equip" && move.menu.slot === "weapon") outcomes.push("weapon");
+          if (move.menu.kind === "leaveShop") settle();
+          continue;
+        }
+        if ("field" in move) {
+          field(move.field);
+          settle();
+          continue;
+        }
+        if ("until" in move) {
+          // Recheck the public position after each packet. A random fight
+          // can interrupt a walk before all of its strides have been used.
+          const { map } = body();
+          for (let n = 0; body().map === map; n++) {
+            const delta = (move.until - body()[move.axis]) / move.stride;
+            if (delta < 430 / Math.abs(move.stride)) break;
+            if (n >= 200) throw Error(`Stuck on map ${map}`);
+            follow([[move.button, Math.min(10, Math.max(1, Math.round(delta)))]]);
+          }
+          continue;
+        }
+        const [button, duration] = move;
+        if (duration === "talk") {
+          const { projection } = required(continuation);
+          for (let i = 0; ; i++) {
+            if (i >= 1800) throw Error("No public talk prompt");
+            if (projection.project(Hero.read(seat().slot), trip(), 0, body().controlled).prompt?.kind === 0)
+              break;
+            act();
+          }
+        }
+        if (button === 1 || duration === "talk") {
+          field({ kind: "examine" });
+          walk();
+        } else {
+          // Line up with the centre of each staircase using the live pose.
+          const { map, x, z } = body();
+          function walking() {
+            const p = body();
+            return p.controlled && (opening || p.map === map);
+          }
+          let left =
+            duration === "center"
+              ? Math.round(Math.abs(x) / 780)
+              : duration === "south"
+                ? Math.round((87900 - z) / 780) + 4
+                : duration;
+          while (left > 0 && walking()) {
+            const steps = Math.min(10, left);
+            if (button)
+              act({ ...request(), type: "walk", direction: (buttonYaw(button) + 25736) % 25736, steps });
+            for (let i = 0; i < steps && walking(); i++) walk();
+            left -= steps;
+          }
+        }
+        settle();
       }
-      settle();
     }
+    follow(moves);
     expect(refused).toBeTrue();
     expect(dialogue, "first dialogue pages").toEqual(expected.dialogue);
     if (timing) {
@@ -218,12 +474,37 @@ function play(
       act({ ...request(), type: "menu", action: { kind: "closeMenu" }, choice: view().choice ?? 0 });
     } else reload();
     expect(body().map, "live return map").toBe(required(expected.transfers.at(-1))[0]);
-    driver.save(seat());
-    field({ kind: "save" });
-    const card = required(accounts.hero(account.id, hero)?.save ?? undefined);
+    driver?.save(seat());
+    const card = save();
     expect(body().map, "live return map after save").toBe(required(expected.transfers.at(-1))[0]);
     expect(answers).toEqual([negative ? "no" : "yes", "yes", "no", "yes"]);
-    return { card, rewards: required(rewards), waits, messages, machine, trip: trip() };
+    const chapters: Uint8Array[] = [];
+    if (continuation) {
+      opening = false;
+      reload(true);
+      for (const route of continuation.chapters) {
+        follow(route);
+        const saved = save();
+        const end = required(importCard(saved).quick ?? undefined);
+        expect(body().map, "live chapter map").toBe(end.map);
+        reload(true);
+        chapters.push(saved);
+      }
+    }
+    if (inspect) expect(row).toBeGreaterThanOrEqual(skip ? 7017 : 15304);
+    return {
+      card,
+      chapters,
+      companion,
+      outcomes,
+      bosses,
+      rewards: required(rewards),
+      waits,
+      messages,
+      manual,
+      machine,
+      trip: trip(),
+    };
   } finally {
     db.close();
   }
@@ -232,8 +513,9 @@ function play(
 const { DQIX_ROM: path, DQIX_STORY_TRIAL: story, DQIX_JOINED_TRIAL: root } = process.env;
 if (!path || !story || !root) test.skip("opening route through Quick Save", () => {});
 else {
-  const { loaded, data } = loadRules(path);
-  const creation = readOpening(data.rom);
+  const world = loadWorld(path, story),
+    { room: loaded, places: data } = world;
+  const creation = world.opening(1);
   const p = probe(readFileSync(new URL("../../../world/build/rules.wasm", import.meta.url)));
   const read = (name: string) => readFileSync(join(root, "../opening-route-4", name));
   const production: Move[] = JSON.parse(read("production.json").toString());
@@ -291,22 +573,230 @@ else {
     }
   });
 
+  // Neither original run had a random drop. Only add items and experience
+  // supported by this run's settled opening battle.
+  function compareCheckpoint(
+    initial: Creation,
+    saved: Hero,
+    reference: Hero,
+    rewards: ReturnType<typeof play>["rewards"],
+  ) {
+    const award = required(rewards.participants[0]);
+    const start = initial.hero.party(0),
+      job = start.vocation;
+    const xp = accountFor(reference, required(start.xp[job]), [award]);
+    compareState(saved, reference, job, xp);
+    return award;
+  }
+
+  function accountFor(
+    reference: Hero,
+    xp: number,
+    outcomes: Outcome[],
+    supplies?: { herb: number; weapon: number },
+  ) {
+    for (const award of outcomes) {
+      if (award === "weapon") {
+        expect(addStack(reference, required(loaded.items.get(required(supplies).weapon)), 1)).toBe(1);
+        continue;
+      }
+      if (award === "herb") {
+        const held = reference.held(0),
+          i = held.indexOf(required(supplies).herb);
+        expect(i, "healing supply").toBeGreaterThanOrEqual(0);
+        removeHeld(held, i);
+        continue;
+      }
+      for (const event of award.events) {
+        if (event.kind === "experience") xp += event.xp;
+        if (event.kind === "received")
+          expect(
+            giveItem(reference, required(loaded.items.get(event.item)), event.count, event.recipient),
+          ).toEqual([event]);
+      }
+    }
+    return xp;
+  }
+
+  // The movie opens a chest earlier, changing everyday bag order.
+  function inventory({ ids, counts }: Hero["bag"]) {
+    return Array.from(ids, (id, i) => [id, counts[i]] as const).sort(([a], [b]) => a - b);
+  }
+
+  function compareState(saved: Hero, reference: Hero, job: number, xp: number) {
+    expect(saved.order, "party after chapter").toEqual(reference.order);
+    expect(saved.party(0).xp[job]).toBe(xp);
+    expect(saved.map).toBe(reference.map);
+    expect(saved.storyIndex, "chapter story index").toBe(reference.storyIndex);
+    expect(saved.story, "chapter checkpoint").toEqual(reference.story);
+    expect(saved.storyRecords).toEqual(reference.storyRecords);
+    expect(saved.storyCounters).toEqual(reference.storyCounters);
+    expect(saved.flags.bytes, "story, chest and discovery flags").toEqual(reference.flags.bytes);
+    expect(saved.acceptedQuests.bytes).toEqual(reference.acceptedQuests.bytes);
+    expect(saved.questState).toEqual(reference.questState);
+    expect(saved.questRecords).toEqual(reference.questRecords);
+    for (const id of reference.questRecords.keys())
+      expect(saved.quest(id), `chapter quest ${id}`).toEqual(reference.quest(id));
+    expect(saved.importantBag).toEqual(reference.importantBag);
+    expect(saved.equipmentBag).toEqual(reference.equipmentBag);
+    expect(saved.held(0)).toEqual(reference.held(0));
+    expect(saved.party(0).equipment).toEqual(reference.party(0).equipment);
+  }
+
+  // A portable save has no room history. Check it in a different database
+  // so the original journey keeps its encounters, timers and random streams.
+  function walkFromCard(card: Uint8Array, original: Hero) {
+    const db = openDatabase(":memory:");
+    try {
+      const accounts = new Accounts(db);
+      const account = accounts.provision(card);
+      const hero = required(accounts.list(account.id)[0]).id;
+      const rooms = new Rooms(db, loaded);
+      let room = required(rooms.open(hero));
+      const seat = required(room.seats[0]);
+      const saved = required(importCard(card).quick ?? undefined);
+      const cold = Hero.read(seat.slot);
+      compareState(
+        cold,
+        saved,
+        saved.party(0).vocation,
+        required(saved.party(0).xp[saved.party(0).vocation]),
+      );
+      checkRoster(cold, original);
+      expect(player(cold).stat("mp")).toBe(player(saved).stat("mp"));
+      expect(cold.bag).toEqual(saved.bag);
+      expect(cold.gold).toBe(saved.gold);
+      expect(cold.position).toEqual(saved.position);
+      expect(snapshot(room, seat).controlled).toBeTrue();
+
+      const tick = Date.now();
+      const request: RoomRequest = {
+        type: "walk",
+        id: "first",
+        revision: room.revision,
+        direction: 0,
+        steps: 5,
+      };
+      const result = required(rooms.commit(room.revision, [{ hero, request }], tick));
+      expect(required(result.replies.get(hero)).reason).toBeUndefined();
+      room = result.room;
+      for (let i = 1; i <= request.steps; i++)
+        room = required(rooms.commit(room.revision, [], tick + 33 * i)).room;
+      const moved = required(room.seats[0]);
+      checkRoster(Hero.read(moved.slot), original);
+      const after = snapshot(room, moved);
+      expect(after.controlled).toBeTrue();
+      expect(required(after.seats[0]?.z)).toBeGreaterThan(required(saved.position ?? undefined).z);
+      expect(Bun.deepEquals(new Rooms(db, loaded).open(hero), room)).toBeTrue();
+    } finally {
+      db.close();
+    }
+  }
+
+  test("one new Hero reaches chapter three by public actions, reopening every chapter save", () => {
+    const second = (name: string) => readFileSync(join(root, "../opening-chapter-2-v2", name));
+    const route: Supplies & { moves: Move[]; recordedGold: number; recordedDrop: number; bossDrop: number } =
+      JSON.parse(second("route.json").toString());
+    const { herb, spell, bossRoom } = route;
+    const chapter = (name: string) => readFileSync(join(root, "../opening-chapter-1", name));
+    const before = required(importCard(chapter("before.card")).quick ?? undefined);
+    const reference = required(importCard(chapter("after.card")).quick ?? undefined);
+    // The movie predates enabling the extra quests on first field entry.
+    data.unlockExtras(reference);
+    const [seed = 0, hi = 0, lo = 0, mac = 0] = crypto.getRandomValues(new Uint32Array(4));
+    const id = playerId(Math.floor(Date.now() / 1000), Math.floor(performance.now() * 524), mac);
+    const initial = startGame(
+      creation,
+      { gender: 1, body: 0, face: 0, hair: 3, eyes: 0, skin: 0, hairColour: 0, name: [6] },
+      { id, field: { hi, lo }, random: { seed }, loading: [], seconds: 0 },
+    );
+    const result = play(loaded, initial, {
+      skip: true,
+      moves: production,
+      expected: JSON.parse(read("skip.observed.json").toString()),
+      continuation: {
+        projection: new FieldProjection(data),
+        world,
+        supplies: { herb, spell, bossRoom },
+        chapters: [JSON.parse(chapter("route.json").toString()), route.moves],
+      },
+    });
+    const first = required(importCard(result.card).quick ?? undefined);
+    const saved = required(importCard(required(result.chapters[0])).quick ?? undefined);
+    expect(first.storyIndex).toBe(before.storyIndex);
+    expect(first.playerId).toEqual(id);
+    expect(first.story, "first checkpoint").toEqual(before.story);
+    const award = compareCheckpoint(initial, saved, reference, result.rewards);
+    expect(saved.gold, "chapter spending").toBe(
+      initial.hero.gold + award.gold + reference.gold - before.gold,
+    );
+    expect(inventory(saved.bag), "chapter items").toEqual(inventory(reference.bag));
+    const partner = required(importCard(second("partner.card")).quick ?? undefined);
+    const joined = required(result.companion);
+    checkRoster(joined, initial.hero);
+    expect(joined.order, "temporary party").toEqual(partner.order);
+    expect(joined.party(1).record, "temporary member").toEqual(partner.party(1).record);
+    expect(joined.held(1)).toEqual(partner.held(1));
+    expect(joined.gold, "shop purchases").toBe(saved.gold + partner.gold - reference.gold);
+
+    // The movie brackets the boss fight. Its guaranteed loot and gold
+    // are already present in the final card. Only replay random fights.
+    const end = required(importCard(required(result.chapters[1])).quick ?? undefined);
+    const after = required(importCard(second("after.card")).quick ?? undefined);
+    data.unlockExtras(after);
+    const job = initial.hero.party(0).vocation;
+    after.held(0).fill(-1);
+    const boss = required(loaded.items.get(route.bossDrop));
+    const pre = required(importCard(second("before-boss.card")).quick ?? undefined);
+    const post = required(importCard(second("after-boss.card")).quick ?? undefined);
+    const bossXp = required(post.party(0).xp[job]) - required(pre.party(0).xp[job]);
+    const count = itemCount(post, boss) - itemCount(pre, boss);
+    expect(count).toBe(1);
+    expect(result.bosses).toHaveLength(1);
+    const settlement = required(result.bosses[0]);
+    expect(settlement.gold, "boss gold").toBe(post.gold - pre.gold);
+    expect(
+      settlement.events.filter((e) => e.kind === "received"),
+      "boss drop",
+    ).toEqual([{ kind: "received", item: route.bossDrop, count, recipient: "bag" }]);
+    expect(
+      settlement.events.filter((e) => e.kind === "experience"),
+      "boss experience",
+    ).toEqual([{ kind: "experience", member: 0, xp: bossXp }]);
+    const flag = 0xc76 + required(loaded.items.get(route.recordedDrop)).obtained;
+    expect(after.flags.has(flag)).toBeTrue();
+    after.flags.set(flag, false);
+    // A weapon drop before the exchange can occupy the first slot.
+    // Return the original weapon at the exchange in this run's order.
+    const weapon = required(partner.party(0).equipment[7]);
+    expect(removeStack(after, required(loaded.items.get(weapon)), 1)).toBe(1);
+    const openingXp = accountFor(after, required(initial.hero.party(0).xp[job]), [award]);
+    // Opening loot occupies the first slots before the recorded purchases.
+    for (const id of partner.held(0)) if (id > 0) giveItem(after, required(loaded.items.get(id)), 1, 0);
+    expect(joined.held(0), "purchased supplies").toEqual(after.held(0));
+    const xp = accountFor(after, openingXp + bossXp, result.outcomes, { herb, weapon });
+    const gold = result.outcomes.reduce((sum, o) => (typeof o === "string" ? sum : sum + o.gold), 0);
+    expect(end.gold, "second chapter spending").toBe(
+      saved.gold + after.gold - reference.gold - route.recordedGold + gold,
+    );
+    compareState(end, after, job, xp);
+    expect(inventory(end.bag), "second chapter items").toEqual(inventory(after.bag));
+    for (const card of [result.card, ...result.chapters]) walkFromCard(card, initial.hero);
+  }, 60000);
   for (const mode of ["skip", "watch"]) {
     const expected: Observed = JSON.parse(read(`${mode}.observed.json`).toString());
     const skip = mode === "skip";
-    function run(initial: Creation, input?: Inputs, negative = false) {
+    function run(initial: Creation, input?: Inputs, negative = false, inspectCuts = false) {
       const proof = observeOpening(loaded, p, input);
       try {
-        const result = play(
-          loaded,
-          initial,
+        const result = play(loaded, initial, {
           skip,
-          input ? moves : production,
-          !!input,
-          proof,
+          moves: input ? moves : production,
+          driver: proof,
+          ...(inspectCuts && { cuts: world }),
           expected,
           negative,
-        );
+        });
         const shown = expected.messages.filter(([id]) => !skip || id === 1160 || id === 1170);
         if (negative)
           shown.splice(
@@ -315,6 +805,10 @@ else {
             ...expected.negative,
           );
         expect(result.messages, "message order").toEqual(shown);
+        if (input)
+          expect(result.manual, "manual messages have exactly the recorded replies").toEqual(
+            shown.filter(([id, message]) => input.replies[`${id}/${message}`] !== undefined),
+          );
         if (!negative) proof.finish(expected, result.trip);
         return result;
       } finally {
@@ -332,47 +826,22 @@ else {
       const { card, rewards } = run(initial);
       const saved = required(importCard(card).quick ?? undefined);
       const original = required(importCard(read(`${mode}.card`)).quick ?? undefined);
-      const member = initial.hero.party(0),
-        job = member.vocation;
-      let xp = required(member.xp[job]);
-      const award = required(rewards.participants[0]);
-      // The reference fight had no item drops. The only player commands
-      // between creation and this save are attacks, walking and dialogue.
-      for (const event of award.events) {
-        if (event.kind === "experience") xp += event.xp;
-        if (event.kind === "received")
-          expect(
-            giveItem(original, required(loaded.items.get(event.item)), event.count, event.recipient),
-          ).toEqual([event]);
-      }
-      expect(saved.party(0).xp[job]).toBe(xp);
+      const award = compareCheckpoint(initial, saved, original, rewards);
       expect(saved.gold).toBe(initial.hero.gold + award.gold);
       expect(saved.party(0).stat("hp")).toBe(award.hero.party(0).stat("hp"));
-      expect(saved.map).toBe(original.map);
       expect(saved.position).toEqual(original.position);
-      expect(saved.story).toEqual(original.story);
-      expect(saved.storyRecords).toEqual(original.storyRecords);
-      expect(saved.storyCounters).toEqual(original.storyCounters);
-      expect(saved.flags.bytes).toEqual(original.flags.bytes);
-      expect(saved.acceptedQuests.bytes).toEqual(original.acceptedQuests.bytes);
-      expect(saved.questState).toEqual(original.questState);
-      expect(saved.questRecords).toEqual(original.questRecords);
       expect(saved.bag).toEqual(original.bag);
-      expect(saved.importantBag).toEqual(original.importantBag);
-      expect(saved.equipmentBag).toEqual(original.equipmentBag);
-      expect(saved.held(0)).toEqual(original.held(0));
-      expect(saved.party(0).equipment).toEqual(original.party(0).equipment);
     }, 60000);
     test(`equal opening, ${mode} through the first requested Quick Save, cold and muted`, () => {
       const input: Inputs = JSON.parse(read(`${mode}.inputs.json`).toString());
       const { choice, stamp, ticks, mac, ...rest } = input.init;
       const initial = startGame(creation, choice, { ...rest, id: playerId(stamp, ticks, mac) });
       expect(Buffer.compare(initial.card, read(`${mode}.start`))).toBe(0);
-      const { card, rewards, waits, machine } = run(initial, input);
+      const { card, rewards, waits, machine } = run(initial, input, false, true);
       expect(rewards.rolls).toEqual(expected.rolls);
       expect(Buffer.compare(card, read(`${mode}.card`))).toBe(0);
       expect(machine).toBe(skip ? 2 : 73);
-      expect(waits - machine).toBe(skip ? 37 : 77);
+      expect(waits - machine).toBe(skip ? 37 : 72);
     }, 60000);
     if (!skip) mutationTests(expected);
     else

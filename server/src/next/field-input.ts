@@ -41,6 +41,7 @@ export function fieldAction(value: object): FieldAction | undefined {
     (stage === "before" || stage === "after" || stage === "offering" || stage === "descent")
   )
     return { kind, stage };
+  if (n === 2 && kind === "gesture" && (slot === null || numberIn(slot, 4))) return { kind, slot };
   if (n === 2 && kind === "station" && numberIn(stop, 256)) return { kind, stop };
   if (
     n === 3 &&

@@ -245,7 +245,8 @@ export class Talk {
     this.#attached = true;
     const scene = seat.trip?.scene;
     const prompt = personalPrompt(seat, watching);
-    const message = prompt?.kind === "event" ? (prompt.message ?? null) : null;
+    const caption = seat.showing?.stage?.caption;
+    const message = prompt?.kind === "event" ? (caption?.message ?? prompt.message) : undefined;
     const travel =
       prompt?.kind === "shore" ||
       prompt?.kind === "cabin" ||
@@ -256,7 +257,7 @@ export class Talk {
     if (
       !scene ||
       (!travel &&
-        message === null &&
+        message === undefined &&
         scene.type !== "dialogue" &&
         !(scene.type === "service" && scene.name !== "shop"))
     ) {
@@ -275,6 +276,7 @@ export class Talk {
         : scene,
       seat.serviceWait && "mix" in seat.serviceWait ? seat.serviceWait.mix.phase : !!seat.serviceWait,
       message,
+      caption?.start,
       travel,
       prompt?.kind === "event" && prompt.page,
       watching,
@@ -307,17 +309,14 @@ export class Talk {
         };
       }
     }
-    if (
-      !window &&
-      (prompt?.kind === "dialogue" || (prompt?.kind === "event" && prompt.message !== undefined))
-    ) {
+    if (!window && (prompt?.kind === "dialogue" || (prompt?.kind === "event" && message !== undefined))) {
       if (prompt.kind === "event") {
         window = {
           text: chapterLine(
             this.world.places.rom,
             this.language,
             prompt.id,
-            required(prompt.message),
+            required(message),
             prompt.page ?? 0,
             h,
             story,
@@ -329,7 +328,7 @@ export class Talk {
         if (start < 0 || end > file.byteLength || end < start) throw Error("Invalid page span");
         window = { text: latin1(new Uint8Array(file.buffer, file.byteOffset + start, end - start)) };
       }
-      const kind = watching ? "time" : prompt.prompt;
+      const kind = watching || caption ? "time" : prompt.prompt;
       if (kind === "yesNo" || kind === "accept") {
         const yes = kind === "accept" ? "accept" : "yes",
           no = kind === "accept" ? "decline" : "no";
@@ -358,7 +357,7 @@ export class Talk {
     const options = current.options;
     this.#answers.clear();
     let end: Page["end"] = "timer";
-    if (pages.length > 1) {
+    if (!caption && pages.length > 1) {
       // A local page break never consumes a second story action.
       const tail = pages
         .slice(1)
@@ -383,20 +382,21 @@ export class Talk {
     // A held page is already at its input wait on attachment. A chapter
     // can still be revealing text, even when nobody was watching it.
     const since = seat.showing?.page?.prompt === "time" ? seat.showing.page.since : undefined;
-    const position = !attach
-      ? 0
-      : since === undefined
-        ? limit
-        : Math.min(limit, Math.max(0, ((seat.showing?.state.tick ?? 0) - 1 - since) * 2));
+    const position =
+      !attach && !caption
+        ? 0
+        : since === undefined
+          ? limit
+          : Math.min(limit, Math.max(0, ((seat.showing?.state.tick ?? 0) - 1 - since) * 2));
     this.#offer = {
       page: { revision, ...content, end },
       ahead: [],
-      muted: false,
-      layer: "world",
+      muted: !!caption,
+      layer: prompt?.kind === "event" ? "background" : "world",
       frame,
       position,
       limit,
-      waiting: attach && position === limit,
+      waiting: !!caption || (attach && position === limit),
       ...(options &&
         pages.length === 1 && {
           prompt: {

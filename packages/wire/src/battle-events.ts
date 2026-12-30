@@ -1,7 +1,7 @@
 import type { Look } from "./appearance.ts";
 import type { Allocation, SkillPanel } from "./facts.ts";
 
-export type BattleRig = { look: Look } | { file: number; member: number; part: number };
+export type BattleRig = { look: Look; winged?: true } | { file: number; member: number; part: number };
 
 /** Only party members show counters. Enemy animations need a life state. */
 export type BattleVitals =
@@ -101,7 +101,7 @@ export type BattleEvent =
   | { kind: "skillEnd" }
   | { kind: "accolades"; member: number; ids: number[] }
   | { kind: "accoladeAdvance"; skip: boolean }
-  | { kind: "motion"; entry: number; cells?: BattleCell[] }
+  | { kind: "motion"; entry: number; cells?: BattleCell[]; lead?: number; simple?: true }
   | { kind: "mp"; member: number; mp: number }
   | BattleHit
   | { kind: "popup"; target: number; value: number; style: number; index: number }
@@ -125,3 +125,12 @@ export type BattleEvent =
 
 /** Within an encounter even identical results and lines have distinct sequence numbers. */
 export type BattleFact = BattleEvent & { tick: number; seq: number };
+
+// A lineup is already visible while its menu is still opening. The first
+// turn also has to wait for the announcement to close.
+export function commandTick(facts: BattleFact[]) {
+  const last = facts.at(-1);
+  if (last?.kind === "lineup") return last.tick + 5;
+  if (last?.kind === "clear" && facts.some((f) => f.kind === "lineup")) return last.tick + 3;
+  return 0;
+}

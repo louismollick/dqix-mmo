@@ -81,7 +81,7 @@ export function restoreDoors(zone: Zone, doors: Doors, mask: number) {
   for (const f of zone.features) {
     const d = f.data;
     if (d.type !== "door") continue;
-    if (mask & bit) doors.opened.push({ group: d.group, entry: d.entry });
+    if (mask & bit && !isOpen(doors, d)) doors.opened.push({ group: d.group, entry: d.entry });
     bit <<= 1;
   }
   doors.mask = mask;

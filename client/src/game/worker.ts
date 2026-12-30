@@ -20,6 +20,7 @@ import type { SocialAction, SocialEvent } from "@dqix/wire/social";
 import { Decoder, type Update } from "@dqix/wire/stream";
 import type { PartyVitals } from "@dqix/wire/vitals";
 import { type Dictionary, loadLanguage } from "../language";
+import { BattleView } from "../render/battle.ts";
 import type { GameFont } from "../render/fonts.ts";
 import type { Rect } from "../render/layout.ts";
 import type { MapImage } from "../render/minimap.ts";
@@ -27,6 +28,7 @@ import { portrait } from "../render/portrait.ts";
 import { Renderer } from "../render/renderer.ts";
 import { loadFonts } from "../render/typefaces.ts";
 import { BattleConnection } from "./battle/connection.ts";
+import { BattleTimeline } from "./battle/timeline.ts";
 import { BattleMenu } from "./battle-menu.ts";
 import { Creator } from "./creation.ts";
 import type { DialoguePlayer } from "./dialogue.ts";
@@ -185,6 +187,7 @@ class Game {
   readonly #list: ListCursor;
   readonly #battle: BattleMenu;
   readonly #encounter: BattleConnection;
+  readonly #battleView: () => BattleView;
   #nextBattle: BattleUpdate | undefined;
   #creator: Creator | undefined;
   readonly #rate = new DrawRate();
@@ -222,9 +225,14 @@ class Game {
       rom,
       labels,
     });
-    this.#encounter = new BattleConnection(rom, fonts, isPhone ? 4 : 12, this.#renderer.gl, (effect) => {
-      this.#score.impact(effect);
-    });
+    let view: BattleView | undefined;
+    this.#battleView = () => (view ??= new BattleView(rom, fonts, isPhone ? 4 : 12, this.#renderer.gl));
+    this.#encounter = new BattleConnection(
+      new BattleTimeline(
+        () => this.#battleView().scene,
+        (effect) => this.#score.impact(effect),
+      ),
+    );
     if (perf) this.#renderer.measure(perf);
     const art = new ArtReader(rom);
     this.#decoder = new Decoder(art);
@@ -422,7 +430,7 @@ class Game {
   }
 
   #pen(point: { x: number; y: number }) {
-    return this.#encounter.active ? this.#encounter.pen(point) : this.#renderer.pen(point);
+    return this.#encounter.active ? this.#battleView().pen(point) : this.#renderer.pen(point);
   }
 
   input(buttons: number, point?: { x: number; y: number }, angle?: number) {
@@ -547,8 +555,12 @@ class Game {
   #present(mode: true | "force" | "capture" = true) {
     if (this.#encounter.active) {
       this.#renderer.resizeCanvas();
-      if (this.#canvas.width && this.#canvas.height)
-        this.#encounter.draw(performance.now(), this.#battle.windows);
+      if (this.#canvas.width && this.#canvas.height) {
+        const now = performance.now();
+        const { tick, state } = this.#encounter.advance(now, this.#battle);
+        if (state)
+          this.#battleView().draw(this.#renderer.gl, state, tick, undefined, this.#battle.windows, now);
+      }
       return;
     }
     this.#renderer.draw(
@@ -595,10 +607,7 @@ class Game {
       if (update.battle) {
         const { prompt, facts } = update.battle;
         if (facts === undefined) this.#battle.show(prompt);
-        else {
-          this.#battle.refresh(prompt);
-          this.#encounter.receive(facts, now);
-        }
+        else this.#encounter.receive(facts, now, prompt, this.#battle);
       }
       if ("hold" in update) {
         this.#play(this.#dialogue.sound(update.sound));
@@ -610,6 +619,7 @@ class Game {
         continue;
       }
       latest = update;
+      if (update.field) this.#encounter.field(update.field);
       if (update.field?.score) this.#score.frame(now, update.field.score, update.field.stage);
       memory.now++;
       this.#renderer.field.prepare(update, memory);

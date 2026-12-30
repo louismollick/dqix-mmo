@@ -6,8 +6,8 @@ type Page = "party" | "member" | "list" | "target" | "joint" | "sent";
 export const confirm = 0x601,
   cancel = 0x802;
 
-// The only mutable state is the unfinished round. An attachment or prompt
-// change discards it. IDs and eligibility always come from the server.
+// A new turn discards the plan. A setup revision while Misc is open
+// renews the choices but keeps the player's remembered selections.
 export class BattlePlan {
   page: Page = "party";
   root = 0;
@@ -17,7 +17,7 @@ export class BattlePlan {
   error = 0;
   readonly chosen: Command[] = [];
   private remembered = new Map<string, number>();
-  constructor(readonly prompt: BattlePrompt) {
+  constructor(public prompt: BattlePrompt) {
     // The game remembers the opener row when returning from a native submenu.
     if (prompt.commands[prompt.partyRow]) this.root = prompt.partyRow;
     if (this.joint) this.page = "joint";

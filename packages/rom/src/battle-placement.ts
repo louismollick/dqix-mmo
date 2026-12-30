@@ -95,17 +95,17 @@ function nearest(point: Point) {
   return nearest;
 }
 
-function intersects(start: Point, end: Point, cell: number) {
+function intersects(start: Point, end: Point, cell: number, radius = 0x1800) {
   const point = { ...cellPosition(cell), y: 0 };
   const length = distance(start, end),
     from = distance(start, point);
-  if (!length || !from) return from < 0x1800;
+  if (!length || !from) return from < radius;
   const axis = scale(sub(end, start), div(4096, length));
   const unit = scale(sub(point, start), div(4096, from));
   const cosine = Math.round((axis.x * unit.x + axis.y * unit.y + axis.z * unit.z) / 4096);
   const projected = mul(from, cosine);
   const foot = cosine <= 0 ? start : projected > length ? end : add(start, scale(axis, projected));
-  return distance(foot, point) < 0x1800;
+  return distance(foot, point) < radius;
 }
 
 // The original visits neighbours before marking their distance. In particular
@@ -130,6 +130,7 @@ function member(input: PlacementMember, index: number) {
     reserved: input.reserved ?? none,
     destination: input.destination ?? none,
     displaced: false,
+    extension: none,
     path: [] as number[],
     target: input.target,
   };
@@ -282,7 +283,12 @@ function destinations(formation: Member[], action: PlacementAction, actor: Membe
       continue;
     }
     const focus = order === current ? target : byId(who.target ?? order.target);
-    if (focus) approach(map, formation, who, focus, current.actors.includes(id), reach === "outer");
+    if (focus) {
+      approach(map, formation, who, focus, current.actors.includes(id), reach === "outer");
+      // A later order can move the same target. Keep the bend that
+      // was selected when this fighter planned its own path.
+      who.extension = focus.destination;
+    }
   }
   for (const order of orders.slice(0, index)) {
     refresh();
@@ -294,6 +300,7 @@ function destinations(formation: Member[], action: PlacementAction, actor: Membe
       if (mark < occupied || mark === who.mark) who.destination = who.reserved;
       else moveAside(map, who);
       who.reserved = none;
+      who.extension = byId(who.target ?? order.target)?.destination ?? none;
     }
   }
 }
@@ -419,13 +426,42 @@ export function planBattlePlacement(input: readonly PlacementMember[], action: P
       while (path[1] === origin) path.splice(1, 1);
       if (path.length <= 1) path = [];
     }
+    const { extension } = who;
     return {
       id: who.id,
       cell,
       ...(valid(reserved) && { reserved }),
       ...(valid(destination) && { destination }),
-      ...(path.length && { path }),
+      ...(path.length && { path, ...(valid(extension) && { extension }) }),
     };
   });
   return { cells: result, snap, delay: snap && action.scripted ? 500 : 0 };
+}
+
+export function enemyLineup(order: readonly number[], widths: readonly number[]) {
+  const places = new Map<number, number>();
+  let width = widths.reduce((sum, w) => sum + w, 0);
+  const gaps = order.length - 1;
+  const available = 0x4000 + gaps * 0x199 - width;
+  const gap = gaps <= 0 ? 0 : available < 0 ? 0x199 : Math.min(0xb33, Math.trunc(available / gaps));
+  width += gap * gaps;
+  let x = -Math.trunc(width / 2);
+  order.forEach((id, i) => {
+    const half = (widths[i] ?? 0) >> 1;
+    places.set(id, x + half);
+    x += 2 * half + gap;
+  });
+
+  return { places, width };
+}
+
+// Idle fighters clear the attack lane. A bystander already in that lane
+// must stay put instead of starting the sidestep animation.
+export function canSidestep(from: number, to: number, cell: number, width: number, actorWidth: number) {
+  return !intersects(
+    { ...cellPosition(from), y: 0 },
+    { ...cellPosition(to), y: 0 },
+    cell,
+    0x2000 + (actorWidth >> 1) + (width >> 1),
+  );
 }

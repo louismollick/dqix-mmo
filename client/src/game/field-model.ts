@@ -2,6 +2,7 @@ import { mul, Q } from "@dqix/rom/contact";
 import { latin1, type Rom, view } from "@dqix/rom/rom";
 import { namedArchive, unfold } from "@dqix/rom/unfold";
 import type { Field } from "@dqix/wire/facts";
+import type { SceneModel } from "@dqix/wire/scene-actor";
 import { attachments, firstEntry } from "./appearance.ts";
 import { commands } from "./bcfg.ts";
 import { type FieldClip, fieldClip } from "./field-clips.ts";
@@ -118,6 +119,27 @@ export class FieldModels {
     const file = this.enemy(`${key}.mon`) ?? this.enemy(`${name}.mon`);
     if (!file) return;
     const model = readModel(this.map, key, file);
+    this.models.set(key, model);
+    return model;
+  }
+  scene({ path, archives }: SceneModel, base?: Uint8Array, tint = 0) {
+    if (!path && !base) return;
+    const files = [...(path ? [path] : []), ...(archives ?? [])];
+    const key = `scene/${tint}/${files.join("/")}`;
+    const cached = this.models.get(key);
+    if (cached && (!base || base === cached.body)) return cached;
+    const parts: Uint8Array[] = [];
+    for (const file of files) {
+      const name = `data/${file}`;
+      let bytes = this.rom.paths.has(name) ? this.rom.file(name) : undefined;
+      if (!bytes && file.startsWith("enemy/")) {
+        this.enemy ??= namedArchive(this.rom.file("data/pack_lv5/enemy.gp2"));
+        bytes = this.enemy(file.slice(6));
+      }
+      if (bytes) for (const open of unfold(bytes)) parts.push(...open());
+    }
+    if (!base && !parts.some((b) => latin1(b.subarray(0, 4)) === "BMD0")) return;
+    const model = readModel(this.map, path ? `${path}/${tint}` : key, parts, tint, base);
     this.models.set(key, model);
     return model;
   }

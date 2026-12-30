@@ -27,7 +27,7 @@ import {
   type Sleeping,
   wake,
 } from "./services.ts";
-import { openingCompanion } from "./starting.ts";
+import { temporaryMember } from "./starting.ts";
 import { answerEventQuestion, eventQuestion, type StoryData } from "./story.ts";
 import { readTricks } from "./tricks.ts";
 import { abbeyOffer, advanceAbbey, confirmAbbey, readAbbey } from "./vocations.ts";
@@ -78,9 +78,10 @@ export function scheduled(s: Seat) {
 
 export function counters(data: Places, rules: Rules, tables: ScriptTables) {
   const modules = readProgram(data.rom);
-  const chapter = chapters(data.rom, tables.language ?? 1, tables.controls);
+  const chapter = chapters(data.rom, tables.language ?? 1, tables.controls, data.cycle);
   const base = {
     eventList: chapter.eventList,
+    companion: (index: number) => temporaryMember(data.rom, tables.language ?? 1, modules, index),
     ...tables,
     facilities: readFacilities(modules),
     items: data.items,
@@ -92,7 +93,7 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
   const abbey = readAbbey(data.rom, modules);
   const scripts = new Map<number, StoryData>();
   const { shops, apply, mapBook } = menus(data, rules.hero, tables.language ?? 1, rules.code);
-  function script(a: Area, s: Seat, group: Group, from?: Trip) {
+  function script(a: Area, s: Pick<Seat, "home" | "trip">, group: Group, from?: Trip) {
     let story = from ? undefined : scripts.get(a.id);
     if (!story) {
       story = fieldStory(data, a, base, from);
@@ -297,6 +298,10 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
             ...state.destination,
             ...(queued !== undefined && { event: queued }),
           };
+        // A locked display survives a direct script handoff, even across a map load.
+        const { main, second } = showing.stage?.display ?? {};
+        if (t.scene.type === "event" && (main?.locked || second?.locked))
+          t.lockedDisplay = { ...(main?.locked && { main }), ...(second?.locked && { second }) };
       }
       return true;
     }
@@ -341,6 +346,7 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
     respond,
     progress,
     confirmMix,
-    openingCompanion: () => openingCompanion(data.rom, tables.language ?? 1, modules),
+    hold: chapter.hold,
+    openingCompanion: () => required(temporaryMember(data.rom, tables.language ?? 1, modules)),
   };
 }

@@ -1,7 +1,11 @@
-import { expect, test } from "bun:test";
-import type { BattleChange, BattlePrompt } from "@dqix/wire/battle";
-import type { ActionReply } from "@dqix/wire/messages";
+import { expect, spyOn, test } from "bun:test";
+import type { BattleChange, BattlePrompt, BattleUpdate } from "@dqix/wire/battle";
+import { commandTick } from "@dqix/wire/battle-events";
+import { type ActionReply, FRAME_MS } from "@dqix/wire/messages";
 import { required } from "@dqix/world/records";
+import { BattleConnection } from "../../../client/src/game/battle/connection.ts";
+import { BattleScene } from "../../../client/src/game/battle/scene.ts";
+import { BattleTimeline } from "../../../client/src/game/battle/timeline.ts";
 import { BattleMenu } from "../../../client/src/game/battle-menu.ts";
 import { HeldButtons } from "../../../client/src/game/dialogue.ts";
 import { menuData } from "../../../client/src/game/menu-data.ts";
@@ -27,8 +31,11 @@ function battle(prepare?: (c: Console) => void, language: Language = 1) {
   const { world, rooms } = stageBattle(db, hero, c);
   const sessions = new Sessions(rooms);
   const prompts: BattlePrompt[] = [];
+  const updates: BattleUpdate[] = [];
+  const now = spyOn(performance, "now").mockReturnValue(1000);
   const replies: ActionReply[] = [];
   const token = required(accounts.signIn(code) ?? undefined);
+  let deadline = 0;
   function connect() {
     const peer = new Browser(
       world,
@@ -37,7 +44,10 @@ function battle(prepare?: (c: Console) => void, language: Language = 1) {
       (data) => {
         if (typeof data !== "string") return;
         const message = JSON.parse(data);
-        if (message.type === "battlePrompt" && message.prompt) prompts.push(message.prompt);
+        if (message.type === "battlePrompt") {
+          updates.push(message);
+          if (message.prompt) prompts.push(message.prompt);
+        }
         if (message.type === "actionReply") replies.push(message);
       },
       () => {
@@ -45,6 +55,9 @@ function battle(prepare?: (c: Console) => void, language: Language = 1) {
       },
     );
     sessions.connect(peer);
+    const opening = required(updates.at(-1));
+    deadline = performance.now() + commandTick(opening.facts ?? []) * FRAME_MS;
+    now.mockReturnValue(deadline);
     return peer;
   }
   let peer = connect();
@@ -53,6 +66,10 @@ function battle(prepare?: (c: Console) => void, language: Language = 1) {
     c,
     rom: world.places.rom,
     prompt,
+    updates,
+    atUnlock(offset = 0) {
+      now.mockReturnValue(deadline + offset * FRAME_MS);
+    },
     send(action: BattleChange, revision = prompt().revision, id: string = crypto.randomUUID()) {
       peer.receive(JSON.stringify({ type: "menu", action, revision, id }));
       const reply = required(replies.pop());
@@ -77,6 +94,7 @@ function battle(prepare?: (c: Console) => void, language: Language = 1) {
       peer = connect();
     },
     [Symbol.dispose]() {
+      now.mockRestore();
       peer.stop();
       sessions.stop();
       db.close();
@@ -95,6 +113,10 @@ compare(
     const revision = first.revision;
     const update = { kind: "setLineup" as const, member: 0, row } as const;
     const id = crypto.randomUUID();
+    t.atUnlock(-1);
+    expect(t.send(update, revision, id)).toBe("stale");
+    expect(t.prompt().revision).toBe(revision);
+    t.atUnlock();
     expect(t.send(update, revision, id)).toBeUndefined();
     expect(t.send(update, revision, id)).toBeUndefined();
     expect(t.send(update, revision)).toBe("stale");
@@ -159,13 +181,25 @@ compare(
       },
       () => {},
     );
-    ui.refresh(t.prompt());
+    // Exercise the real prompt queue without constructing a renderer.
+    const connection = new BattleConnection(new BattleTimeline(() => new BattleScene(t.rom)));
+    const origin = 7777;
+    const opening = required(t.updates.shift());
+    connection.receive(opening.facts ?? null, origin, opening.prompt, ui);
+    const at = origin + (commandTick(opening.facts ?? []) + 0.1) * FRAME_MS;
+    connection.advance(at - FRAME_MS, ui);
+    expect(ui.ownsInput).toBeFalse();
+    connection.advance(at, ui);
+    expect(ui.ownsInput).toBeTrue();
     const press = (key: number, point?: { x: number; y: number }) => {
       keys.change(key, point);
       expect(ui.input(point, !!point)).toBeTrue();
       keys.change(0);
       ui.input(undefined, false);
-      ui.refresh(t.prompt());
+      for (const update of t.updates.splice(0)) {
+        connection.receive(update.facts ?? null, at, update.prompt, ui);
+        connection.advance(at + 10 * FRAME_MS, ui);
+      }
       expect(ui.windows?.mode).toBe("command");
     };
     const a = 1,
@@ -205,8 +239,25 @@ compare(
     press(0, { x: 92, y: 45 });
     expect(ui.position).toBe(2);
     press(0, { x: 92, y: 45 });
+    press(down);
+    const row = () => t.prompt().members.filter((m) => m.setup)[1]?.setup?.row;
+    const initial = row();
+    expect(initial).toBeDefined();
     press(a);
     expect(sent).toBe(4);
+    expect(ui.position).toBe(1);
+    expect(row()).not.toBe(initial);
+    const lineup = required(opening.facts?.find((f) => f.kind === "lineup"));
+    const seq = required(opening.facts?.at(-1)).seq + 1;
+    const tick = commandTick(opening.facts ?? []) + 12;
+    const refresh = { ...lineup, seq, tick };
+    connection.receive([refresh], origin + tick * FRAME_MS, t.prompt(), ui);
+    expect(ui.position).toBe(1);
+    connection.advance(origin + (tick + 6) * FRAME_MS, ui);
+    expect(ui.position).toBe(1);
+    press(a);
+    expect(sent).toBe(5);
+    expect(row()).toBe(initial);
     press(b);
     press(b);
     expect(ui.partyCommand).toBe("misc");
@@ -221,6 +272,15 @@ compare(
     press(b);
     expect(ui.partyCommand).toBe("examine");
     expect(t.current().battle.round.turns).toBe(0);
+    connection.receive([], at, null, ui);
+    expect(ui.ownsInput).toBeFalse();
+    if (lineup.kind !== "lineup") throw Error("Missing first lineup");
+    const next = { ...refresh, turn: lineup.turn + 1, seq: seq + 1, tick: tick + 10 };
+    connection.receive([next], at, t.prompt(), ui);
+    connection.advance(origin + (next.tick + 4.1) * FRAME_MS, ui);
+    expect(ui.ownsInput).toBeFalse();
+    connection.advance(origin + (next.tick + 5.1) * FRAME_MS, ui);
+    expect(ui.ownsInput).toBeTrue();
   },
   30000,
 );
@@ -260,10 +320,15 @@ compare(
     expect(after.battleSeed).toBe(initial.battleSeed);
     expect(t.prompt().revision).toBe(revision);
     t.reconnect();
+    t.atUnlock(-1);
     expect(Bun.deepEquals(t.examine(revision, id), first)).toBeTrue();
     expect(t.examine(revision).reason).toBe("stale");
     expect(t.current().battle.round.publicSeed).toBe(after.publicSeed);
-    expect(t.examine().reason).toBeUndefined();
+    const retry = crypto.randomUUID();
+    expect(t.examine(t.prompt().revision, retry).reason).toBe("stale");
+    expect(t.current().battle.round.publicSeed).toBe(after.publicSeed);
+    t.atUnlock();
+    expect(t.examine(t.prompt().revision, retry).reason).toBeUndefined();
     expect(t.current().battle.round.publicSeed).not.toBe(after.publicSeed);
     expect(t.current().battle.round.turns).toBe(0);
     expect(t.current().answers.length).toBe(0);

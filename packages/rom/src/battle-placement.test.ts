@@ -56,6 +56,7 @@ test("a short walk keeps its destination and cannot cross a missing edge cell", 
   expect(result.snap).toBe(false);
   expect(actor?.path?.[0]).toBe(actor?.cell);
   expect(actor?.path?.at(-1)).toBe(actor?.destination);
+  expect(actor?.extension).toBe(result.cells[1]?.destination);
   expect(actor?.path?.every((c) => c % 18 !== 17 && cellPosition(c).x < 0)).toBe(true);
 });
 
@@ -75,4 +76,17 @@ test("a large target keeps every chosen cell on the staggered grid", () => {
       expect((choice ?? 0) % 18).not.toBe(17);
     }
   }
+});
+
+test("a later mover cannot change the bend of an already planned approach", () => {
+  const members = [58, 42, 40, 23, 7].map((cell, id) => ({ id, cell, enemy: id > 1, width: 4096 }));
+  const orders = [
+    { actors: [4], target: 1 },
+    { actors: [0], target: 3 },
+    { actors: [2], target: 1 },
+    { actors: [1], target: 4 },
+  ];
+  const { cells } = planBattlePlacement(members, { index: 1, orders, reach: "close" });
+  expect(cells[1]?.destination).toBe(25);
+  expect(cells[2]?.extension).toBe(42);
 });

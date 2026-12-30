@@ -3,7 +3,7 @@ import { get } from "@dqix/wire/model/joints";
 import { ModelPlayer } from "@dqix/wire/model/player";
 import type { DisplayGhost } from "@dqix/wire/stream";
 import type { BattleAssets, Kit } from "./assets.ts";
-import { lookAt, orbitEye, perspective, type Vector, type View } from "./lineup.ts";
+import { direction, lookAt, orbitEye, perspective, type Vector, type View } from "./lineup.ts";
 import type { BattlePlayback } from "./player.ts";
 
 type Orbit = NonNullable<BattlePlayback["orbit"]>;
@@ -24,13 +24,24 @@ function* spans(rates: Idle["rates"], tick: number) {
 
 // A battle without an opening pan leaves the initial weapon stance
 // running through the first command window, including any tempo changes.
-export function partyIdle(idle: Idle, tick: number, clips: Kit["clips"]) {
+export function partyIdle(idle: Idle, tick: number, clips: Kit["clips"], companion = false) {
   const stand = clips.get("stand");
   if (!stand) return;
   const loop = (view(stand.bytes).getUint16(4, true) - 1) * 4096;
   const step = (ms: number) => mul(Math.trunc(stand.speed * 4096), Math.trunc((ms * 4096) / 17));
-  let time = step(idle.firstMs);
-  for (const { count, ms } of spans(idle.rates, tick)) time += count * step(ms);
+  // A companion enters the same 200 ms blend as a monster, starting
+  // one update earlier. A dressed character is already standing.
+  let time = companion ? 0 : step(idle.firstMs);
+  let hold = companion ? Math.max(0, 200 - 2 * idle.firstMs) : 0;
+  let first = companion;
+  for (const { count, ms } of spans(idle.rates, tick)) {
+    const blend = Math.min(count, Math.ceil(hold / ms));
+    hold = Math.max(0, hold - blend * ms);
+    const remaining = count - blend;
+    if (!remaining) continue;
+    time += (remaining - Number(first)) * step(ms);
+    first = false;
+  }
   return { animation: "stand", time: loop ? time % loop : 0 };
 }
 
@@ -80,6 +91,9 @@ export function enemyIdle(idle: Idle, tick: number, id: number, clips: Kit["clip
   // Later lineups distribute the standing cycle over the shuffled group.
   // Turning advances it once, in addition to the ordinary update.
   const phase = !idle.initial && rank >= 0 ? Math.floor(4096 / idle.order.length) * rank : 0;
+  // The shuffled arrival starts at the lowest nonzero opacity. Each
+  // update adds the truncated step to that five-bit material value.
+  let alpha = delay ? 0 : 31;
   let blend = idle.initial ? 200 : 0,
     hold = idle.initial,
     entering = false,
@@ -89,6 +103,7 @@ export function enemyIdle(idle: Idle, tick: number, id: number, clips: Kit["clip
     const idleStep = mul(Math.trunc(stand.speed * 4096), dt);
     const step = arrival ? mul(Math.trunc(arrival.speed * 4096), dt) : 0;
     while (count > 0) {
+      if (alpha && alpha < 31) alpha = Math.min(31, alpha + Math.trunc((31 * ms) / 300));
       if (entering && time >= end) {
         entering = false;
         time = 0;
@@ -104,6 +119,7 @@ export function enemyIdle(idle: Idle, tick: number, id: number, clips: Kit["clip
         return;
       }
       if (delay && --delay === 0) {
+        alpha = 1;
         entering = true;
         time = 0;
         hold = true;
@@ -113,7 +129,7 @@ export function enemyIdle(idle: Idle, tick: number, id: number, clips: Kit["clip
   };
   advance(idle.firstMs, 1);
   for (const { ms, count } of spans(idle.rates, tick)) advance(ms, count);
-  return { animation: entering ? "appear" : "stand", time };
+  return { animation: entering ? "appear" : "stand", time, ...(alpha < 31 && { alpha }) };
 }
 
 function transform(m: number[], x: number, y: number, z: number): Vector {
@@ -165,9 +181,13 @@ export function shadowPoint({ drawing, models }: DisplayGhost, slot: number) {
   return { x: x / 4096, z: z / 4096 };
 }
 
-function bones(view: View, body: Uint8Array, clip?: Uint8Array, time = 0) {
+export function bones(view: View, body: Uint8Array, clip?: Uint8Array, time = 0, yaw = 0) {
   const player = new ModelPlayer((id) => (id === 1 ? body : clip));
   player.matrices.current.position.set(view);
+  if (yaw) {
+    const { sin, cos } = direction(yaw);
+    player.matrices.multiply(Int32Array.of(cos, 0, -sin, 0, 4096, 0, sin, 0, cos), false, true);
+  }
   player.draw({
     model: 1,
     flags: 4,
@@ -178,7 +198,15 @@ function bones(view: View, body: Uint8Array, clip?: Uint8Array, time = 0) {
     joints: {
       model: 1,
       clips: clip
-        ? [{ handle: 2, time, weight: 4096, texture: 0, tracks: Uint16Array.of(256, 257, 258, 259) }]
+        ? [
+            {
+              handle: 2,
+              time,
+              weight: 4096,
+              texture: 0,
+              tracks: Uint16Array.from({ length: clip[6] ?? 0 }, (_, i) => 256 + i),
+            },
+          ]
         : [],
     },
     materials: { model: 1, clips: [], diffuse: 0, specular: 0, polygon: 0 },

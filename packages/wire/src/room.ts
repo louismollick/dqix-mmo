@@ -46,6 +46,7 @@ export type FieldAction =
   | PartyChoice
   | { kind: "recruit"; job: number; candidate: Character }
   | { kind: "skip"; stage: Opening }
+  | { kind: "gesture"; slot: number | null }
   | { kind: "give"; owner: number | "bag"; slot: number }
   | { kind: "station"; stop: number }
   | { kind: "recipe"; recipe: number; count: number }

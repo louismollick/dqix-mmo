@@ -95,6 +95,7 @@ else {
         expect(pending, "connected script page scheduled").toBeDefined();
         required(pending)();
       }
+      const live = required(rooms.open(hero)?.seats[0]?.showing);
       sessions.disconnect(peer);
       expect(pending).toBeUndefined();
       sessions.stop();
@@ -104,7 +105,19 @@ else {
       sessions.connect(peer);
       const held = required(cold.open(hero)?.seats[0]);
       expect(held.choice).toBe(start.choice);
-      expect(held.showing).toEqual(start.showing);
+      const stage = required(start.showing?.stage);
+      // The script waits, but the actor's one-shot finishes and yields to its loop.
+      const actor = required(stage.actors?.[3]);
+      const clip = required(live.stage?.actors?.[3]?.clip);
+      expect(clip.start).toBe(required(actor.clip).start + 43);
+      expect(clip.once).toBeFalse();
+      const actors = { ...stage.actors, 3: { ...actor, clip } };
+      expect(live).toEqual({
+        ...required(start.showing),
+        cursors: required(live.cursors),
+        stage: { ...stage, actors, tick: stage.tick + 157 },
+      });
+      expect(held.showing).toEqual(live);
       expect(elapsed(held)).toBe(elapsed(start) + 157);
       required(pending)();
       expect(elapsed(required(cold.open(hero)?.seats[0]))).toBe(elapsed(start) + 158);

@@ -1,5 +1,7 @@
 import type { Rom } from "@dqix/rom/rom";
 import type { Field } from "@dqix/wire/facts";
+import { brightness } from "@dqix/wire/scene-fade";
+import type { SceneStage } from "@dqix/wire/stage";
 import type { Update } from "@dqix/wire/stream";
 import { WINDOW_TILES } from "@dqix/wire/tiles";
 import type { Memory } from "../render/memory.ts";
@@ -15,6 +17,7 @@ export class FieldPlayback {
   private language?: number;
   private picture: Picture | undefined;
   private next: { facts: Field; picture: Picture } | undefined;
+  private stage: SceneStage | undefined;
   private displayed: Field | undefined;
 
   private background = false;
@@ -59,6 +62,7 @@ export class FieldPlayback {
         this.background = false;
         this.overlay = false;
         this.displayed = undefined;
+        this.stage = undefined;
       }
       return;
     }
@@ -70,6 +74,7 @@ export class FieldPlayback {
       this.picture = undefined;
       this.next = undefined;
       this.displayed = undefined;
+      this.stage = undefined;
     }
     if (!this.picture || this.overlay !== !!frame.overlay) {
       this.view.gestures(memory);
@@ -106,26 +111,37 @@ export class FieldPlayback {
     if (
       !this.picture ||
       joined ||
+      this.stage !== frame.stage ||
       (!step && facts !== this.displayed) ||
       facts.place.id !== this.displayed?.place.id
     ) {
       this.picture =
-        this.next?.facts === facts ? this.next.picture : this.view.render(facts, undefined, this.displayed);
+        this.next?.facts === facts && this.stage === frame.stage
+          ? this.next.picture
+          : this.view.render(facts, undefined, this.displayed, frame.stage);
       this.picture.install(memory);
       this.displayed = facts;
+      this.stage = frame.stage;
       this.next = undefined;
     } else {
       this.view.gestures(memory, facts.tricks);
       if (step && this.next?.facts !== facts && facts !== this.displayed) {
-        this.next = { facts, picture: this.view.render(facts, undefined, this.displayed) };
+        this.next = { facts, picture: this.view.render(facts, undefined, this.displayed, frame.stage) };
       }
     }
     const { drawing, models, textures, hero, roots, ghosts, minimap, walk, visitors } = this.picture;
     // The local picture installs a default display mode. A native panel
     // owns that register across frames, even when only a cursor changes.
     if (this.overlay) memory.main.registers.words[0] = display;
-    else this.messagePlanes(memory, (update.scene.dialogue ?? update.scene.caption)?.layer === "background");
-    memory.main.registers.halves[0x36] = fade ? (fade > 0 ? 0x4000 : 0x8000) | Math.abs(fade) : 0;
+    else
+      this.messagePlanes(
+        memory,
+        !frame.stage?.caption && (update.scene.dialogue ?? update.scene.caption)?.layer === "background",
+      );
+    const screen = frame.stage?.display;
+    memory.main.registers.halves[0x36] = brightness(screen?.main?.shown ?? fade);
+    if (!this.overlay || screen?.second)
+      memory.second.registers.halves[0x36] = brightness(screen?.second?.shown ?? frame.secondFade ?? 0);
     update.drawing = drawing;
     update.models = models;
     update.textures = textures;

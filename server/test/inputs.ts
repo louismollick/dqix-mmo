@@ -5,6 +5,8 @@ import { join } from "node:path";
 export const storyFile = "ground-5/story.json";
 
 const pins = {
+  "opening-chapter-2-v2": "0184f06d2d087d3718cde029cb2a93eba9f3d4bed6dd056971d38d8bb182fec4",
+  "opening-chapter-1": "bea3b7cb1ccf345c8e3c78514e5dab1ef1348fb3aaab2c913b315d9b33b16ba7",
   "opening-route-4": "bf691b33f13548a0847e3b03b250b6b54082950056cabd32727f74155e1f4f5a",
   "quest-starts-1": "dfba8ab12e58b806e00dfb292dba1c9a7937650c45d1025eaf02d9495fd825ec",
   "battle-order-1": "df57cdfb02db7adcf8a145ab73f8c6e1fc4e24ad0a642b812f26800f7dde276a",
@@ -22,9 +24,11 @@ const pins = {
   "quest-pair-1": "8688db70252bb80eeac8fe0f4a98bd2d9adb286b46c14585bb67fa32942509a5",
   "quest-defeat-2": "fff444bb01a8c2743c8e0bebcdbf9f91f6ce941f0a1719c7397ca4d5422fe871",
   "quest-defeat-1": "376699f3d7e5c3e50f65bfbf652108f159991a969e56263cf275435ac025fb9c",
+  "quest-gesture-room-1": "dad5f3f9360c27c199bd07a8a7eb7ef4caaa0662093b2656d6516a4102f9378b",
   "quest-equipment-2": "1ad5566e22039c9187563b2b3f81a550eb294278cbd7fc1a1b2fa69ff99107fc",
   "quest-travel-1": "275d155be0270df4cb20a3d0ee07c766d08d5d958fda19f1f099e3fb21648b68",
   "quest-gesture-1": "6806e0a8f163359b47d7334ab9a4ed61d562a998dd674b360f06eb303ed7cfe8",
+  "quest-wallet-1": "76037059d39b13abaeed4123e79895db003449a0bdd55def8f06eab5de60b2b2",
   "quest-exchange-1": "5abfc382004827c17c7d847ad4e447e37cb3f83cc2496be352df19f9d33ffc20",
   "quest-equipment-1": "2912e37d16c8a807d91fdfd4f352c0fcd34261c6d9cd9c1155229e9ca072e4bb",
   "quest-scene-2": "276b06cd4f5ea7e18d4d93cc0099e91d4cbfdb17367eb60901653cd80213783c",
@@ -61,6 +65,7 @@ const pins = {
   DQIX_BASE_SAVE: "cf0f43b43e52a3e03952424806c873a25681e85f42141ebc08556ab5781c24a8",
   DQIX_MOVIE_INPUT: "43ead6237af124655ba16bfc10a0bf19b3d35f735f6a58fb2e5e79a71bf8a4a7",
   DQIX_MOVIE_SCREENS: "58f796ee4913c2a93664dd81e6092848aefe8b6da5fc96299158b8f6d3f83959",
+  "player-saves/quest5-before.sav": "78f92af78cd673aad65830d6b849b0e41b3ce0473d9867e30ffd3bf258a8becf",
   DQIX_PARTY_SAVES: "416bfa5e003e9c0ca67f6f82de703673bd412eef11e85d7b9240723f914fc9ad",
   DQIX_STORY_SAVES: "1bae620e8f9608e2773460195e3e682381c8dfe6c18a49c7b56ac24c87615f8b",
   DQIX_HARVEST_DIR: "6a42b4a379c2b39be6233387e702193c4cd9d06f529ec1568311c39c0f3df747",
@@ -94,6 +99,10 @@ function digest(path: string) {
 export function checkInputs(env = process.env) {
   const paths: Record<string, string | undefined> = {
     ...env,
+    "opening-chapter-2-v2": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../opening-chapter-2-v2"),
+    "player-saves/quest5-before.sav":
+      env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../player-saves/quest5-before.sav"),
+    "opening-chapter-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../opening-chapter-1"),
     "opening-route-4": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../opening-route-4"),
     "quest-starts-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../quest-starts-1"),
     "battle-order-1": env.DQIX_ORIGINAL_RULES && join(env.DQIX_ORIGINAL_RULES, "../battle-order-1"),
@@ -112,9 +121,11 @@ export function checkInputs(env = process.env) {
     "quest-pair-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../quest-pair-1"),
     "quest-defeat-2": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../quest-defeat-2"),
     "quest-defeat-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../quest-defeat-1"),
+    "quest-gesture-room-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../quest-gesture-room-1"),
     "quest-equipment-2": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../quest-equipment-2"),
     "quest-travel-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../quest-travel-1"),
     "quest-gesture-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../quest-gesture-1"),
+    "quest-wallet-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../quest-wallet-1"),
     "quest-exchange-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../quest-exchange-1"),
     "quest-equipment-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../quest-equipment-1"),
     "quest-scene-2": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../quest-scene-2"),

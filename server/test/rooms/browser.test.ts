@@ -71,30 +71,53 @@ compare("walking and braking use the first display frame acknowledging a burst o
       expect(last().field?.facts.contacts?.accepted).toBe(frame);
       expect(frame).toBeLessThanOrEqual(last().frame);
     };
+    const checkRepeats = (number: number, frame: number) => {
+      send({ type: "heartbeat" });
+      expect(last().frame).toBe(frame + 1);
+      check(number, frame);
+      input(number, BUTTONS.right);
+      input(number - 1, BUTTONS.right);
+      send({ type: "heartbeat", held: true });
+      send({ type: "heartbeat" });
+      expect(last().frame).toBe(frame + 2);
+      check(number, frame);
+    };
     check(0, 0);
-    for (let i = 1; i <= 20; i++) input(i, i % 2 ? 2 : 0);
+
+    // Entering and leaving gesture mode each draw immediately.
+    const start = last().frame;
+    for (let i = 1; i <= 20; i++) {
+      input(i, i % 2 ? BUTTONS.b : 0);
+      expect(last().frame).toBe(start + i);
+      check(i, start + i);
+    }
+    checkRepeats(20, start + 20);
+
+    // Shoulder inputs accumulate until the next display.
+    const count = frames.length;
     const first = last().frame + 1;
+    for (let i = 21; i <= 40; i++) input(i, i % 2 ? BUTTONS.r : 0);
+    expect(frames.length).toBe(count);
     send({ type: "heartbeat" });
-    check(20, first);
-    send({ type: "heartbeat" });
-    check(20, first);
-    input(20, 16);
-    input(19, 16);
+    expect(last().frame).toBe(first);
+    check(40, first);
+    checkRepeats(40, first);
+
     const walking = last().frame + 1;
-    input(21, 16);
+    input(41, BUTTONS.right);
     t.advance();
-    check(21, walking);
+    check(41, walking);
     send({ type: "heartbeat", held: true });
     t.advance();
-    check(21, walking);
+    check(41, walking);
     expect(last().field?.facts.contacts?.pose.moving).toBeTrue();
     const braking = last().frame + 1;
-    input(22, 0);
+    input(42, 0);
     for (let i = 0; i < 8; i++) t.advance();
-    check(22, braking);
+    check(42, braking);
     expect(last().field?.facts.contacts?.pose.moving).toBeFalse();
     send({ type: "heartbeat" });
-    check(22, braking);
+    check(42, braking);
   } finally {
     peer.stop();
   }
@@ -451,7 +474,7 @@ compare(
       expect(commit({ ...input, id: crypto.randomUUID() }).reason).toBe("stale");
       expect(Bun.deepEquals(room, new Rooms(db, world.room).open(hero))).toBe(true);
       expect(db.query("SELECT id FROM creations").all()).toEqual([{ id: input.id }]);
-      for (let tick = 0; tick < 600; tick++) {
+      for (let tick = 0; tick < 3000; tick++) {
         const s = required(rooms.commit(room.revision, [], tick * 33)).room.seats[0];
         if (s?.showing?.state.message != null) break;
       }

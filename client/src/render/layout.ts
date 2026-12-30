@@ -63,7 +63,7 @@ export type Shown = {
 };
 
 /** Maps made only for the DS's width: the starry sky, the way up to the Observatory. */
-const NARROW_MAPS = ["M01M12", "X01M01"];
+export const NARROW_MAPS = ["M01M12", "X01M01"];
 /** The background a battle's command windows are drawn on. */
 const COMMANDS = 1 << 2;
 export const BACKDROP_INTERVAL = 10;

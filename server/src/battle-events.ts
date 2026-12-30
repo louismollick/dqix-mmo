@@ -113,7 +113,8 @@ function rigFor(c: Console, actor: number, party: boolean): BattleRig {
     const item = c.view.getInt16(at + 0x488 + indices[slot] * 2, true);
     if (item >= 0 && slot !== "accessory") worn[slot] = item;
   }
-  return { look: { ...lookOf(c, at), worn } };
+  const winged = actor === word(state + 8) && word(word(state) + 0x4334);
+  return { look: { ...lookOf(c, at), worn }, ...(winged && { winged: true as const }) };
 }
 
 function combatant(c: Console, slot: number, id: number, group?: number): Combatant | undefined {

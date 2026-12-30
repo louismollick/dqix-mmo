@@ -5,13 +5,22 @@ import type { Look } from "@dqix/wire/appearance";
 import type { Field, FieldActor, Placement } from "@dqix/wire/facts";
 import { slots } from "@dqix/wire/menu";
 import type { MemberVitals } from "@dqix/wire/vitals";
+import { usesSceneProps } from "@dqix/world/chapters";
 import { period } from "@dqix/world/clock";
 import { archive, commands } from "@dqix/world/field/archive";
 import { pieces } from "@dqix/world/field/collision";
 import { isOpen } from "@dqix/world/field/doors";
 import { markers } from "@dqix/world/field/gather";
 import { closed as lidClosed } from "@dqix/world/field/loot";
-import { type Area, area, blockers, type Places, phases, type Trip } from "@dqix/world/field/trip";
+import {
+  type Area,
+  area,
+  blockers,
+  gestureReady,
+  type Places,
+  phases,
+  type Trip,
+} from "@dqix/world/field/trip";
 import { type Hero, type Member, readName } from "@dqix/world/hero";
 import { inInn } from "@dqix/world/inn";
 import { required } from "@dqix/world/records";
@@ -87,6 +96,9 @@ export function party(h: Hero, t: Trip, slot = 0) {
     const pose: Pose | undefined = i ? follower?.pose : t.leader;
     if (!pose || follower?.alpha === 0) continue;
     const { x, y, z, yaw, speed, moving } = pose;
+    const appearance = look(h.party(i));
+    if ((t.detachedWeapons ?? 0) & (1 << id)) delete appearance.worn.weapon;
+    const wings = t.wornWings ?? t.wings;
     actors.push({
       id: `party/${id || slot}`,
       x,
@@ -94,8 +106,9 @@ export function party(h: Hero, t: Trip, slot = 0) {
       z,
       yaw,
       height: 0x1800,
+      ...(id === 0 && wings && { halo: true as const, wings: { flying: wings === 2, start: 0 } }),
       ...(follower && follower.alpha !== 31 && { opacity: follower.alpha }),
-      body: { kind: i ? "companion" : "hero", look: look(h.party(i)) },
+      body: { kind: i ? "companion" : "hero", look: appearance },
       activity: { kind: moving ? "run" : "idle", speed, start: 0 },
     });
   }
@@ -189,11 +202,12 @@ export class FieldProjection {
     h: Hero,
     t: Trip,
     accepted: number,
-    menu: boolean,
+    mode: boolean | "stage",
     monsters = t.monsters,
     slot = 0,
     others: FieldActor[] = [],
   ): Field {
+    const menu = mode === true;
     const { id, time } = t.place;
     const room = this.layout(id),
       map = t.place.map.slice(0, 6);
@@ -206,11 +220,15 @@ export class FieldProjection {
       if (visible && mesh.mask & (1 << phase)) part[6] &= ~4;
       if (isOpen(t.doors, mesh)) part[6] |= 1;
     }
+    // 02019568 reveals event backdrops and hides field-only pieces.
+    // Later visibility commands take precedence over this setup.
+    const sceneProps =
+      mode === "stage" && t.scene.type === "event" && usesSceneProps(this.data.rom, t.scene.id);
     const props: Placement[] = [];
     for (const { prop, mask, parent } of this.#props) {
       if (!(mask & (1 << phase))) continue;
       const visible = t.visibility[prop.group]?.[parent < 0 ? prop.entry : parent];
-      if (!(visible ?? !(mask & 16)) || isOpen(t.doors, prop)) continue;
+      if (!(visible ?? !(mask & (sceneProps ? 0x40 : 0x10))) || isOpen(t.doors, prop)) continue;
       props.push(prop);
     }
     if (!this.#previous.length) this.#origin = t.tick;
@@ -294,6 +312,7 @@ export class FieldProjection {
       actors,
       leader,
       steering: this.data.steering.get(id) ?? 0,
+      ...(gestureReady(t) && { tricks: Array.from(h.tricks, (id) => Math.max(0, id)) }),
       ...(this.#prompt && { prompt: this.#prompt }),
       menu,
       place: {

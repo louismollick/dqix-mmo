@@ -30,7 +30,8 @@ export type Effect =
   | { volume: number; fade: number }
   | { stream: number; elapsed: number }
   | { endStream: true; fade: number };
-export type Impact = { id: number; extra?: { group: number; id: number } };
+type BattleEffect = { group: number; id: number };
+export type Impact = { id: number; extra?: BattleEffect } | { id?: never; extra: BattleEffect };
 export type Score = { attach?: true; song?: Song; effects?: Effect[] };
 
 type Info = ReturnType<Archive["song"]>;
@@ -75,6 +76,7 @@ export class ScorePlayer {
 
   impact(hit: Impact) {
     const extra = hit.extra ? this.#effect(hit.extra.group, hit.extra.id, { battle: true }) : [];
+    if (hit.id === undefined) return extra;
     const response = this.effect(hit.id, true);
     // The manager prepares both layers before releasing either player.
     return [...extra.slice(0, -2), ...response.slice(0, -2), ...extra.slice(-2), ...response.slice(-2)];

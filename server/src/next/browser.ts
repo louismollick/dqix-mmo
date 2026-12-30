@@ -4,7 +4,8 @@ import type { FieldActor } from "@dqix/wire/facts";
 import type { ActionReply, ClientMessage, CreateHero, CreationScreen } from "@dqix/wire/messages";
 import type { Examination, ExitVisit, FieldAction, RoomMessage, RoomRequest } from "@dqix/wire/room";
 import { Encoder, type Shown } from "@dqix/wire/stream";
-import { openingStage, running } from "@dqix/world/fields";
+import { fieldButtons, gestureReady } from "@dqix/world/field/trip";
+import { canGesture, openingStage, running } from "@dqix/world/fields";
 import { fightFor, fightView, watching } from "@dqix/world/fights";
 import { Hero } from "@dqix/world/hero";
 import type { Seat } from "@dqix/world/room";
@@ -49,6 +50,7 @@ export class Browser implements Peer {
   #walking = false;
   #turn: { choices: string; revision: string } | undefined;
   #saving: ReturnType<typeof setTimeout> | undefined;
+  #nextRound: ReturnType<typeof setTimeout> | undefined;
   #dirty = false;
   #saveId: string | undefined;
   #offers: Offers;
@@ -81,6 +83,7 @@ export class Browser implements Peer {
   }
   stop() {
     clearTimeout(this.#saving);
+    clearTimeout(this.#nextRound);
     this.sessions.disconnect(this);
   }
 
@@ -167,6 +170,8 @@ export class Browser implements Peer {
   #fighting = false;
   #free = false;
   present(room: SavedRoom, seat: Seat) {
+    clearTimeout(this.#nextRound);
+    this.#nextRound = undefined;
     const fight = fightFor(room, seat.hero);
     const returning = this.#fighting && !fight;
     this.#fighting = !!fight;
@@ -209,6 +214,22 @@ export class Browser implements Peer {
         prompt.revision = this.#turn.revision;
       } else this.#turn = undefined;
       const facts = this.#encounter.update(room, room.seats.indexOf(seat));
+      // Only the participants in this fight vote. A host or guest can
+      // fight alone until someone joins and replaces the prompt.
+      if (fight?.phase === "recap" && fight.heroes.length === 1 && !fight.battle.result) {
+        const { prompt } = fight;
+        const timer = setTimeout(() => {
+          if (this.#nextRound !== timer || !this.sessions.owner(this)) return;
+          this.#nextRound = undefined;
+          this.request({
+            id: `key-${crypto.randomUUID()}`,
+            revision: room.revision,
+            type: "recap",
+            prompt,
+          });
+        }, Math.ceil(this.#encounter.remaining));
+        this.#nextRound = timer;
+      }
       this.write(
         JSON.stringify({
           type: "battlePrompt",
@@ -218,14 +239,23 @@ export class Browser implements Peer {
       );
     }
     this.offer(seat);
+    const source = speaker(room, seat);
+    const stage = source?.showing?.stage;
+    // The room can redirect the map between scripts. Keep the locked cut
+    // on screen without starting the incoming stage or its clock early.
+    const cut =
+      !stage && source
+        ? (watching(room, seat.hero) ? room.seats[0] : source)?.trip?.lockedDisplay
+        : undefined;
+    const fieldUI = !stage && !cut;
     const slot = seat.home?.party ?? 0;
     const members = vitals(h);
     for (const m of members) if (m.hero) m.id = slot;
     const visitors: Record<number, string> = {};
-    const others = free ? this.sessions.nearby(this, room, seat.trip.place.map) : [];
+    const others = free && fieldUI ? this.sessions.nearby(this, room, seat.trip.place.map) : [];
     // A Visit reserves a party slot for each guest. A traveller in another
     // place or in a separate fight has no body or status on this field.
-    if (!fight)
+    if (!fight && fieldUI)
       for (const other of room.seats) {
         if (
           other.hero === seat.hero ||
@@ -246,18 +276,22 @@ export class Browser implements Peer {
         visitors[id] = other.hero;
         members.push({ ...member, id, hero: false });
       }
-    const facts = this.#field.project(h, seat.trip, accepted, free, fieldRoster(room, seat), slot, others);
-    const source = speaker(room, seat);
-    const dialogue =
+    const speaking = source && source !== seat ? Hero.read(source.slot) : h;
+    const facts = stage
+      ? this.#field.project(speaking, source?.trip ?? seat.trip, accepted, "stage")
+      : this.#field.project(h, seat.trip, accepted, free, fieldRoster(room, seat), slot, others);
+    if (!fieldUI) delete facts.contacts;
+    const line =
       source &&
       this.#talk.show(
-        source === seat ? h : Hero.read(source.slot),
+        speaking,
         source,
         this.#field.layout(source.map),
         room.seats.length,
         this.#frame + 1,
         source !== seat,
       );
+    const dialogue = stage?.caption ? undefined : line;
     if (this.#recruit && this.#recruit.counter !== dialogue?.page.revision) this.#recruit = undefined;
     const skip = room.seats.length === 1 && !fight ? openingStage(seat) : undefined;
     this.#shown = {
@@ -266,22 +300,24 @@ export class Browser implements Peer {
       scene: {
         screen: dialogue ? "dialogue" : "field",
         ...(dialogue && { dialogue }),
+        ...(stage?.caption && line && { caption: line }),
         ...(skip && { skip }),
         ...(Object.keys(visitors).length && { visitors }),
-        ...(slot && { mapHero: slot }),
+        ...(slot && fieldUI && { mapHero: slot }),
         map: facts.place.map,
-        place: seat.map,
+        place: facts.place.id,
         english: this.language === 1,
-        vitals: dialogue ? null : (battle?.panels ?? { members, battle: !!fight, active: -1 }),
+        vitals: dialogue || !fieldUI ? null : (battle?.panels ?? { members, battle: !!fight, active: -1 }),
       },
       field: {
-        ...(source?.showing?.stage && { stage: source.showing.stage }),
+        ...(stage && { stage }),
         facts,
         step: false,
         language: this.language,
-        fade: 0,
-        hud: true,
-        map: !fight,
+        fade: Math.trunc(cut?.main?.value ?? 0),
+        ...(cut?.second && { secondFade: Math.trunc(cut.second.value) }),
+        hud: fieldUI,
+        map: !fight && fieldUI,
         accepted,
         locked: !free,
       },
@@ -340,9 +376,22 @@ export class Browser implements Peer {
         this.request({ ...base, type: "recap", prompt: fight.prompt });
       return;
     }
+    if (seat.gesture === null) {
+      if (!(press.buttons & 2)) return this.request({ ...base, type: "field", action: { kind: "stop" } });
+      const { trick } = fieldButtons(press.buttons, before?.buttons ?? 0, 0);
+      if (trick !== undefined && seat.trip && gestureReady(seat.trip)) {
+        this.#dirty = true;
+        this.request({ ...base, type: "field", action: { kind: "gesture", slot: trick } });
+      }
+      return;
+    }
     if (!this.#free && !(seat.trip?.pending?.kind === "board" && edge & 1 && !watching(room, seat.hero)))
       return;
     if (edge & 1) return this.request({ ...base, type: "field", action: { kind: "examine" } });
+    if (edge & 2 && canGesture(seat)) {
+      this.#walking = false;
+      return this.request({ ...base, type: "field", action: { kind: "gesture", slot: null } });
+    }
     if (press.buttons & 240 && !(press.buttons & 2)) {
       const direction = fieldDirection(press.buttons, press.angle, this.#shown?.field?.facts.steering ?? 0);
       this.#dirty = true;
@@ -402,7 +451,7 @@ export class Browser implements Peer {
         if (old) return this.reply(m.id, old.reason);
         const fight = fightFor(this.#room, this.hero);
         if (fight) {
-          if (m.revision !== this.#turn?.revision || fight.phase !== "command")
+          if (m.revision !== this.#turn?.revision || fight.phase !== "command" || !this.#encounter.ready)
             return this.reply(m.id, "stale");
           const base = { id: m.id, revision: this.#room.revision, prompt: fight.prompt };
           const a = m.action;
@@ -461,7 +510,10 @@ export class Browser implements Peer {
         const old = this.sessions.rooms.receipt(this.hero, m.id);
         if (old) return this.reply(m.id, old.reason, old.examination);
         const fight = room && fightFor(room, this.hero);
-        if (!room || !fight || m.revision !== this.#turn?.revision) return this.reply(m.id, "stale");
+        // An accepted receipt remains replayable while the next animation
+        // is running. An early new request leaves no receipt, so it can retry.
+        if (!room || !fight || m.revision !== this.#turn?.revision || !this.#encounter.ready)
+          return this.reply(m.id, "stale");
         if (m.type === "battleMenu") {
           if ("tactic" in m)
             return this.request({

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { readProgram } from "@dqix/rom/program";
-import { latin1, Rom, view } from "@dqix/rom/rom";
+import { Rom, view } from "@dqix/rom/rom";
 import { namedArchive, unfold } from "@dqix/rom/unfold";
 import { ArtIndex } from "@dqix/wire/art";
 import { rules } from "@dqix/world/battle/tables";
@@ -17,11 +17,9 @@ import { readOpening } from "@dqix/world/opening";
 import { readVocations } from "@dqix/world/progression";
 import { required } from "@dqix/world/records";
 import { readStarters } from "@dqix/world/starting";
-import { localized, rows } from "@dqix/world/tables";
 import { readTricks } from "@dqix/world/tricks";
 import { readAbbey } from "@dqix/world/vocations";
 import { germanNouns } from "./battle-lines.ts";
-import { battleDirectory } from "./encounter.ts";
 import type { RoomRules } from "./store.ts";
 import { messageFont } from "./talk.ts";
 
@@ -85,28 +83,9 @@ export function loadWorld(path: string, story?: string) {
   const rom = new Rom((start, length) => bytes.subarray(start, start + length));
   const modules = readProgram(rom);
   const main = required(modules.find((m) => m.name === "main"));
-  // The guest table pairs each story actor id with a character model.
-  const guestPath = 0x020f22e0 - main.base;
-  const table = latin1(main.bytes.subarray(guestPath, main.bytes.indexOf(0, guestPath)));
-  const guests = new Map<number, { file: number; member: number; part: number }>();
-  for (const row of rows(localized(rom, table.slice(0, -4), 1))) {
-    if (row.args.length !== 19) continue;
-    const file = rom.paths.get(`data/chara_sub/s${String(row.arg(1)).padStart(3, "0")}f.chr`);
-    if (file === undefined) continue;
-    for (const [member, open] of unfold(rom.file(file)).entries()) {
-      const part = open().findIndex((p) => p.length >= 4 && view(p).getUint32(0, true) === 0x30444d42);
-      if (part >= 0) {
-        guests.set(row.arg(0), { file, member, part });
-        break;
-      }
-    }
-  }
   const overlay = required(modules.find((m) => m.name === "ov017"));
   const allocation = required(modules.find((m) => m.name === "ov013"));
   const skillIcons = allocation.bytes.subarray(0x02187dc8 - allocation.base);
-  const combat = required(modules.find((m) => m.name === "ov000"));
-  // PlacePartyInFormation and its monster counterpart index by group size.
-  const cells = combat.bytes.subarray(0x02183108 - combat.base, 0x02183158 - combat.base);
   const at = 0x021d64a0 - overlay.base;
   const icons = overlay.bytes.slice(at, at + 16);
   // RunMapListScript writes the home orbit angle used by both the
@@ -159,10 +138,10 @@ export function loadWorld(path: string, story?: string) {
       return data;
     },
     room,
-    guests,
-    enemies: battleDirectory(rom),
+    guests: battle.guests,
+    enemies: battle.enemies,
+    cells: battle.cells,
     germanNoun: germanNouns(main),
-    cells,
     font,
     places,
     battle,

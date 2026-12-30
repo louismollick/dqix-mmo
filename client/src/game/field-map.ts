@@ -32,13 +32,16 @@ export function mapDirectory(rom: Rom) {
       const key = path.slice(9, -5);
       archives.set(key.toLowerCase(), key);
     }
-  const places = new Map<number, { map: string; source: string; orbit: number; environment: string }>();
+  const places = new Map<
+    number,
+    { map: string; source: string; orbit: number; environment: string; sky: boolean }
+  >();
   commands(file, (op, arg, text) => {
     if (op !== 103) return;
     const map = text(4),
       environment = text(11);
     const source = archives.get(map.slice(0, 6).toLowerCase()) ?? environment.slice(0, -2);
-    places.set(arg(0), { map, source, orbit: arg(10), environment });
+    places.set(arg(0), { map, source, orbit: arg(10), environment, sky: !!(arg(20) & 1) });
   });
   return places;
 }
@@ -109,7 +112,7 @@ function fogAt(current: number[] | undefined, next: number[] | undefined, ratio:
   return fog;
 }
 
-function lighting(rom: Rom, environment: string, time: number) {
+function lighting(rom: Rom, environment: string, time: number, override?: number) {
   const path = `data/map/ats_${environment[0]}.ambl`;
   const file = rom.paths.has(path) ? archive(rom.file(path)).get(`${environment}.bats`)?.() : undefined;
   const entries = new Map<number, number[]>(),
@@ -140,12 +143,13 @@ function lighting(rom: Rom, environment: string, time: number) {
     return {
       offset,
       at: (time: number) => {
-        const index = daylight(time),
+        const index = override ?? daylight(time),
           next = (index + 1) & 3;
         const start = entries.get(index);
         if (!start) return;
         const end = entries.get(next) ?? start;
-        const t = Math.max(0, 1 - (([180, 210, 390, 420][index] ?? 420) - time) / 2);
+        const t =
+          override !== undefined ? 0 : Math.max(0, 1 - (([180, 210, 390, 420][index] ?? 420) - time) / 2);
         const colorAt = (i: number) => colour(start[i] ?? 0, end[i] ?? 0, t);
         function light(i: number, rows: Map<number, number[]>) {
           const a = rows.get(index) ?? [],
@@ -179,7 +183,7 @@ function lighting(rom: Rom, environment: string, time: number) {
     };
   }
   fill(entries, () => true);
-  const index = daylight(time);
+  const index = override ?? daylight(time);
   const row = entries.get(index);
   if (!row) return;
   const a = (i: number) => row[i] ?? 0;
@@ -295,6 +299,7 @@ export class FieldMap {
   readonly textures: Textures[number][] = [];
   readonly models = new Map<string, Uint8Array>();
   readonly groupOrder: number[];
+  readonly hinges = new Map<string, number>();
   readonly embeddedTextures = new WeakMap<Uint8Array, Uint8Array>();
   readonly objects = new WeakSet<Uint8Array>();
   readonly clips = new Map<Uint8Array, FieldClip[]>();
@@ -302,14 +307,18 @@ export class FieldMap {
   image = 0x17800;
   palette = 0x3b00;
   readonly light;
+  readonly sceneLight;
   constructor(
     rom: Rom,
     map: string,
     environment: string,
     time: number,
     prior?: { environment: string; time: number },
+    sceneLight?: number,
   ) {
     this.light = lighting(rom, environment, time);
+    this.sceneLight = sceneLight === undefined ? undefined : lighting(rom, environment, time, sceneLight);
+    const tint = (this.sceneLight ?? this.light)?.tint;
     // LightingManager begins with zero ambient. Entering a basic-lit
     // room preserves the previous outdoor sample, if there was one.
     const ambient =
@@ -328,10 +337,21 @@ export class FieldMap {
       if (key.endsWith(".bmbl")) {
         const file = open();
         if (file) this.regions.push(...cameraRegions(file));
-        if (file)
+        if (file) {
+          let door = false;
           commands(file, (op, arg, text) => {
             if (op === 101) groups.set(text(4), arg(0));
+            if (op === 115) door = arg(0) === 2;
+            if (op === 116 && door) {
+              door = false;
+              const flags = arg(2);
+              if (flags & 32) return; // A sliding panel has no hinge.
+              const key = `${arg(0) & 255}/${arg(1) & 255}`;
+              const angle = flags & 64 ? 0x1922 : 0x141b;
+              this.hinges.set(key, flags & 2 ? -angle : angle);
+            }
           });
+        }
       }
       if (key.endsWith(".nsbtx")) {
         const file = open();
@@ -378,7 +398,7 @@ export class FieldMap {
           const sources = data[14] === 2 ? [this.texture(key, data, 20)] : shared;
           for (const set of sources) bindMaterials(model, set.tex, set.image, set.palette, true);
           const mode = flags.get(arg(1)) ?? 0;
-          if (this.light?.tint && !(mode & 32)) tintMesh(model, this.light.tint);
+          if (tint && !(mode & 32)) tintMesh(model, tint);
           // A shallow-cloned Object3D starts without an action. Its
           // animation files are not looping Model3D material tracks.
           if (mode & 16) this.objects.add(model);

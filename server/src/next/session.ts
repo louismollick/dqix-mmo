@@ -329,23 +329,24 @@ export class Sessions {
       return this.#schedule(revision, Infinity);
     if (!this.#fields.has(revision)) this.#fields.set(revision, []);
     // A Visit keeps running when one pad goes away. On the first live
-    // update, release a held menu whose input source was lost or replaced.
+    // update, release held menus and gestures when their pad is lost or replaced.
     const queued = required(this.#fields.get(revision));
     if (seats.length > 1)
-      for (const { hero, menu, choice } of seats)
+      for (const { hero, menu, gesture, choice } of seats)
         if (
-          menu &&
+          (menu || gesture === null) &&
           (hero === incoming || !this.#connections.has(hero)) &&
           !queued.some((d) => d.hero === hero)
         )
           queued.push({
             hero,
             request: {
-              type: "menu",
               revision,
               choice: choice ?? 0,
-              id: crypto.randomUUID(),
-              action: { kind: "closeMenu" },
+              id: `key-${crypto.randomUUID()}`,
+              ...(menu
+                ? ({ type: "menu", action: { kind: "closeMenu" } } as const)
+                : ({ type: "field", action: { kind: "stop" } } as const)),
             },
           });
     if (!this.#cancelFrame)
@@ -442,6 +443,22 @@ export class Sessions {
       last: this.time.now(),
     });
     previous?.peer.close(4002);
+    // A replacement pad cannot inherit a held B from its predecessor.
+    if (seat.gesture === null) {
+      this.decide(room.revision, [
+        {
+          hero,
+          request: {
+            type: "field",
+            id: `key-${crypto.randomUUID()}`,
+            revision: room.revision,
+            choice: seat.choice ?? 0,
+            action: { kind: "stop" },
+          },
+        },
+      ]);
+      return;
+    }
     this.#snapshot(room, seat);
     if (room.seats.length > 1) this.#offer(room);
     this.#wake(room, hero);
@@ -655,7 +672,7 @@ export class Sessions {
   // Preserve order if a second request or a disconnect beats the next tick.
   flush(revision: string) {
     const walks = this.#fields.get(revision);
-    // Automatic menu release belongs to the next tick, even if a duplicate
+    // Automatic input release belongs to the next tick, even if a duplicate
     // request or a social action flushes outstanding movement first.
     if (!walks?.length) return;
     const pending = walks.filter((d) => d.request.type === "walk");

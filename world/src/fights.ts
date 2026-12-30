@@ -167,6 +167,8 @@ export function startFight(
   }
   const slots = seats.slice(1).map((s) => required(s.home?.party));
   const battle = start(rules, heroes, { ...formation, owner }, undefined, slots, host.home?.party);
+  // Keep the presentation independent of all three gameplay generators.
+  battle.viewSeed = Math.imul(prompt ^ formation.lead, 0x9e3779b1) >>> 0;
   const slot = trip.pending?.kind === "battle" ? trip.pending.slot : null;
   const occupied = trip.monsters.find((m) => m.slot === slot);
   for (const s of seats) {
@@ -256,6 +258,8 @@ export function enterFight(room: Room, f: Fight, s: Seat, rules: Rules, next: nu
     ...expanded,
     choices: b.choices,
     suspended: b.suspended,
+    ...(b.viewSeed !== undefined && { viewSeed: b.viewSeed }),
+    ...(b.placement && { placement: b.placement }),
     events: b.events,
     cursor: b.cursor,
     fleeResult: b.fleeResult,
@@ -629,6 +633,14 @@ export function decideFight(
               : [],
           ),
         );
+        // 021f1234 unlocks the skill menu when allocation is offered,
+        // even if the player leaves all points unspent.
+        for (const [i, members] of skills.entries()) {
+          if (!members.length) continue;
+          const s = required(seats[i]);
+          s.spent ??= [];
+          s.spent.push(0x119c);
+        }
         f.phase = "rewards";
         f.battle = b;
         f.rewards = { tick, votes, skills, choices: [] };

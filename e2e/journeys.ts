@@ -2,6 +2,8 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Browser } from "playwright-core";
+import type { BattleUpdate } from "../packages/wire/src/battle.ts";
+import { FRAME_MS } from "../packages/wire/src/messages.ts";
 import { battlePrompt, submitTurn } from "../server/src/battle.ts";
 import { BUTTONS, loadProgram } from "../server/src/console.ts";
 import { Conversation } from "../server/src/dialogue.ts";
@@ -106,13 +108,34 @@ test("create a named Hero and win the first battle with a story companion", asyn
   await page.getByRole("button", { name: "Heroes", exact: true }).click();
   await page.getByRole("button", { name: /rune.*Lv 1\b/ }).waitFor();
   expect(server.accounts.list(account.id)).toHaveLength(1);
-  let submitted = false;
-  page.on("websocket", (socket) =>
-    socket.on("framesent", ({ payload }) => {
-      if (typeof payload === "string" && JSON.parse(payload).type === "submitTurn") submitted = true;
-    }),
-  );
+  const playing = page.waitForEvent("worker");
   await page.getByRole("button", { name: "Play", exact: true }).click();
+  const game = await playing;
+  // Measure both directions on the game socket's own clock. WebKit can
+  // omit received worker frames from Playwright's page socket events.
+  type Timing = { announced: number; submitted: number; replaced: boolean };
+  await game.evaluate((frameMs) => {
+    const timing: Timing = { announced: 0, submitted: 0, replaced: false };
+    Reflect.set(globalThis, "battleTiming", timing);
+    const send = WebSocket.prototype.send;
+    let socket: WebSocket | undefined;
+    WebSocket.prototype.send = function (data) {
+      if (!socket) {
+        socket = this;
+        this.addEventListener("message", ({ data }) => {
+          if (typeof data !== "string" || timing.announced) return;
+          const update = JSON.parse(data) as BattleUpdate;
+          if (update.type !== "battlePrompt" || update.facts?.[0]?.kind !== "begin") return;
+          const clear = update.facts.find((f) => f.kind === "clear");
+          if (clear) timing.announced = performance.now() + clear.tick * frameMs;
+        });
+      } else if (this !== socket) timing.replaced = true;
+      if (typeof data === "string" && JSON.parse(data).type === "submitTurn")
+        timing.submitted ||= performance.now();
+      send.call(this, data);
+    };
+  }, FRAME_MS);
+  const timing = () => game.evaluate(() => Reflect.get(globalThis, "battleTiming") as Timing);
   const skip = page.getByRole("button", { name: "Skip", exact: true });
   async function skipScene() {
     await skip.click();
@@ -121,7 +144,13 @@ test("create a named Hero and win the first battle with a story companion", asyn
   }
   await skipScene();
   await p.until("first battle", () => p.inBattle(), 30);
-  await p.confirmUntil(async () => submitted, 30);
+  await p.confirmUntil(async () => !!(await timing()).submitted, 30);
+  if (next) {
+    const { announced, submitted, replaced } = await timing();
+    expect(replaced).toBeFalse();
+    expect(announced).toBeGreaterThan(0);
+    expect(submitted).toBeGreaterThanOrEqual(announced);
+  }
   await p.shot("first-battle");
   await p.confirmUntil(() => skip.isVisible(), 90);
   await skipScene();

@@ -1,4 +1,6 @@
-import { cellPosition } from "@dqix/rom/battle-placement";
+import { framingDelay, lunge, lungeStep, resultWait, trackedPair } from "@dqix/rom/battle-motion";
+import { canSidestep, cellPosition } from "@dqix/rom/battle-placement";
+import { sidestep } from "@dqix/rom/battle-walk";
 import { add, angle, div, mul, normalize, type Point, scale, sub } from "@dqix/rom/contact";
 import { view } from "@dqix/rom/rom";
 import type { Clip, Kit } from "./assets.ts";
@@ -12,95 +14,6 @@ const end = (clip: Clip) => (view(clip.bytes).getUint16(4, true) - 1) * 4096;
 const advance = (clip: Clip, step: number) =>
   mul(Math.trunc(clip.speed * 4096), Math.trunc((step * 4096) / 17));
 const length = (p: Point) => Math.round(Math.hypot(p.x, p.y, p.z));
-const fraction = (n: number) => Math.trunc(4096 * (Number.isInteger(n) ? n / 1000 : n));
-
-// Resolve just the opening movement of a basic strike. An action can choose
-// different clips for near and far targets, even with the same weapon.
-function swing(program: Instruction[], gap: number, doubleStrike = false) {
-  const effects = new Map<number, string>();
-  let animation: string | undefined,
-    approach: { start: number; end: number; gap: number } | undefined,
-    effect: string | undefined,
-    range: string | undefined;
-  let delay = 6; // Wait for the newly framed target before running the script.
-  let label: number | undefined;
-  for (const {
-    op,
-    args: [a, b, c],
-  } of program) {
-    if (label !== undefined) {
-      if (op === 10 && a === label) label = undefined;
-      continue;
-    }
-    if (op === 9 && typeof a === "number") {
-      const limit = Number(c) * 4096;
-      if (
-        !b ||
-        (b === 23 && doubleStrike) ||
-        (b === 1 && gap < limit) ||
-        (b === 2 && gap > limit) ||
-        (b === 3 && gap <= limit) ||
-        (b === 4 && gap >= limit)
-      )
-        label = a;
-    }
-    if (op === 19) delay++;
-    if (op === 20 && typeof a === "number" && typeof b === "string") effects.set(a, b);
-    if (op === 3 && a === 7 && typeof b === "string") animation = b;
-    if (op === 5)
-      approach = { start: fraction(Number(a)), end: fraction(Number(b)), gap: Math.trunc(Number(c) * 4096) };
-    if (op === 21 && typeof a === "number") {
-      effect = effects.get(a);
-      range = typeof c === "string" ? c : undefined;
-    }
-    if (op === 26 || op === 61) break;
-  }
-  const shoot = program.find((c) => c.op === 25);
-  const wait = program.find((c) => c.op === 26 && c.args[0] === 7);
-  const result = program.find((c) => c.op === 66);
-  const offset = program.find((c) => c.op === 118 && c.args[0] === 1);
-  const projectile =
-    shoot && wait && result && program.some((c) => c.op === 58)
-      ? {
-          speed: Math.trunc(Number(shoot.args[1]) * 4096),
-          progress: Math.trunc(Number(wait.args[1] ?? 1) * 4096),
-          shot: effects.get(100 + Number(shoot.args[0])),
-          impact: effects.get(Number(result.args[0])),
-          // Position commands use whole effect units (0.16 world units each).
-          offset: Math.trunc(Number(offset?.args[1] ?? 0) * 0x28f),
-          threshold: Math.trunc(Number(offset?.args[2] ?? 0)),
-        }
-      : undefined;
-  return { animation, approach, effect, range, delay, projectile };
-}
-
-// The same endpoint becomes the actor's position for subsequent actions.
-export function lunge(
-  actor: Point,
-  enemy: Point,
-  radii: number,
-  program: Instruction[],
-  doubleStrike?: boolean,
-) {
-  const delta = sub(enemy, actor);
-  const gap = length(delta) - radii;
-  const script = swing(program, gap, doubleStrike);
-  const aim = normalize(delta.x, delta.y, delta.z);
-  const goal = script.approach ? add(actor, scale(aim, gap - script.approach.gap)) : actor;
-  return { script, aim, goal };
-}
-
-// The original recomputes distance and fixed-point speed from what remains
-// each update. Linear interpolation from the start drifts during the lunge.
-function approach(point: Point, goal: Point, remaining: number, step: number) {
-  if (remaining <= step) return goal;
-  const delta = sub(goal, point);
-  const distance = length(delta);
-  if (!distance) return goal;
-  const amount = mul(distance, Math.trunc(Math.fround(step / remaining) * 4096));
-  return add(point, scale(delta, div(amount, distance)));
-}
-
 // Successive markers appear every other update and fade independently.
 function trail(actor: Point, enemy: Point, aim: Point, width: number, updates: number) {
   const markers: { x: number; z: number; alpha: number }[] = [];
@@ -155,12 +68,20 @@ export function strikePose(
 
 // Running begins and ends with a crossfade. The previous step sets the
 // clock rate for the next update, even after the actor starts braking.
-export function walkPose(kit: Kit, path: WalkingFrame[], updates: number, step: number, standTime: number) {
+export function walkPose(
+  kit: Kit,
+  path: WalkingFrame[],
+  updates: number,
+  step: number,
+  standTime: number,
+  runThrough = false,
+) {
   const run = kit.clips.get("run"),
     stand = kit.clips.get("stand");
   if (!run || !stand) return;
   const blend = Math.ceil(200 / step);
-  const stop = path.findIndex((frame) => !frame.running);
+  // A returning monster keeps the run clip through the braking steps.
+  const stop = runThrough ? path.length - 1 : path.findIndex((frame) => !frame.running);
   if (updates < blend)
     return {
       animation: "stand",
@@ -200,35 +121,45 @@ export function strike(
   sizes: Map<number, { height: number; width: number; shadow: number }>,
   camera: ReturnType<typeof trackingCamera>,
   walk: ReturnType<typeof battleWalk>,
+  delays: DataView,
+  kitFor: (actor: Fighter) => Kit,
 ) {
   const { motion, clock } = state;
   if (!motion?.cells || !motion.shot || !clock?.step || tick <= motion.tick) return;
   const { step } = clock;
-  const size = (a: Fighter) => (a.slot < 4 ? { width: 4096, height: 0x1800 } : sizes.get(a.monster));
+  const size = (a: Fighter) =>
+    a.slot < 4 ? { width: 4096, height: "look" in a.rig ? 0x1800 : 0x1000 } : sizes.get(a.monster);
   const actorSize = size(source),
     enemySize = size(target);
   const positions = new Map<number, Point>();
   const origin = motion.cells.find((c) => c.id === source.id);
   if (!origin) return;
   const path = walk(origin, step, source.slot < 4 ? 0x3244 : 0);
+  const routes = new Map<number, WalkingFrame[]>();
+  if (path) routes.set(source.id, path);
   for (const { id, cell, reserved } of motion.cells)
-    positions.set(
-      id,
-      cellPosition(
-        id === source.id ? (path?.length ? (origin.destination ?? cell) : (reserved ?? cell)) : cell,
-      ),
-    );
+    positions.set(id, cellPosition(id === source.id ? (origin.destination ?? reserved ?? cell) : cell));
   const actor = positions.get(source.id),
     enemy = positions.get(target.id);
   if (!actor || !enemy || !actorSize || !enemySize) return;
-  const { script, aim, goal } = lunge(
+  const pathMotion = lunge(
     actor,
     enemy,
     (actorSize.width >> 1) + (enemySize.width >> 1),
     program,
     source.doubleStrike,
   );
-  const wait = path?.length ? path.length + 1 : 6;
+  const { script, aim } = pathMotion;
+  const { start, choice, side } = motion.shot;
+  const wait =
+    motion.lead !== undefined
+      ? motion.lead / 2
+      : path?.length
+        ? path.length + 1
+        : framingDelay(
+            side === undefined ? start?.focus : undefined,
+            trackedPair(actor, enemy, actorSize.height, enemySize.height, choice).wanted,
+          );
   const delay = script.projectile
     ? motion.cast === undefined
       ? Infinity
@@ -274,16 +205,10 @@ export function strike(
         )
       : undefined;
   const cameraUpdates = release ? Math.min(updates, (release.tick - motion.tick) >> 1) : updates;
-  const move = script.approach;
-  // Only the configured part of a clip times the approach. The joint
-  // animation itself can continue past that interval.
   const span = clip.end === undefined ? end(clip) : (clip.end - (clip.start ?? 0)) * 4096;
-  const duration = Math.trunc(
-    Math.fround(Math.fround(16.666) * div(span, Math.trunc(clip.speed * 4096))) / 4096,
-  );
-  const start = move ? Math.max(1, Math.ceil(mul(duration, move.start) / step)) : 0;
-  let remaining = move ? Math.trunc((duration * (move.end - move.start)) / 4096) : 0;
+  const advancePoint = lungeStep(pathMotion, span, clip.speed, step);
   let point = path?.length ? cellPosition(origin.cell) : actor;
+  if (start) follow.follow(point, enemy);
   for (let i = 0; i <= cameraUpdates; i++) {
     // The camera is sampled before a walking step, after a scripted lunge.
     const walking = path?.[i];
@@ -292,26 +217,103 @@ export function strike(
       point = walking.point;
       continue;
     }
-    if (i >= delay + start && remaining > 0) {
-      point = approach(point, goal, remaining, step);
-      remaining -= step;
-    }
+    point = advancePoint(point, i - delay);
     follow.follow(point, enemy);
   }
   positions.set(source.id, point);
+  const returning = motion.shot.returning;
+  for (const cell of motion.cells) {
+    if (!cell.path || cell === origin) continue;
+    const fighter = state.actors.find((a) => a.id === cell.id);
+    if (!fighter) continue;
+    const heading = fighter.heading ?? (fighter.slot < 4 ? 0x3244 : 0);
+    const startPoint = returning?.id === cell.id ? returning.point : undefined;
+    const route = walk(cell, step, heading, startPoint, 0x324);
+    const frame = route?.[updates] ?? route?.at(-1);
+    if (route && frame) {
+      routes.set(cell.id, route);
+      positions.set(cell.id, frame.point);
+    }
+  }
+  const sidesteps = new Map<number, ReturnType<typeof strikePose>>();
+  const waiting = new Map<number, number>();
+  for (const cell of motion.cells) {
+    const aimId = motion.shot.aims?.[cell.id];
+    if (
+      aimId === undefined ||
+      cell.destination === undefined ||
+      cell.path ||
+      cell === origin ||
+      cell.id === target.id
+    )
+      continue;
+    const aimPoint = positions.get(aimId);
+    const fighter = state.actors.find((a) => a.id === cell.id);
+    const here = positions.get(cell.id);
+    if (!aimPoint || !fighter || !here) continue;
+    const route = routes.get(aimId);
+    const focus = (i: number) => route?.[i]?.point ?? aimPoint;
+    let from = here,
+      to = focus(0);
+    if (
+      fighter.slot < 4 &&
+      canSidestep(
+        origin.destination ?? origin.cell,
+        motion.cells.find((c) => c.id === target.id)?.cell ?? origin.cell,
+        cell.cell,
+        4096,
+        actorSize.width,
+      )
+    ) {
+      const idleKit = kitFor(fighter);
+      const sidestepClip = idleKit.clips.get("sidestep");
+      if (sidestepClip) {
+        const stop =
+          impact && impact.kind === "hit"
+            ? (impact.tick - motion.tick + resultWait(impact.amount, impact.alive === false ? 2 : 1)) / 2
+            : Infinity;
+        const move = sidestep(
+          cell,
+          aimId,
+          { frames: end(sidestepClip) / 4096, speed: sidestepClip.speed },
+          delays,
+          step,
+          focus,
+          Math.min(stop, updates),
+        );
+        positions.set(cell.id, move.point);
+        from = move.from;
+        to = move.facing;
+        sidesteps.set(
+          cell.id,
+          move.moving && updates < stop
+            ? strikePose(idleKit, "sidestep", move.age, step)
+            : strikePose(idleKit, "stand", Math.max(0, move.age - Math.ceil(200 / step) - 1), step, true),
+        );
+      }
+    }
+    const yaw = angle(to.x - from.x, to.z - from.z);
+    const base = fighter.heading ?? (fighter.slot < 4 ? 0x3244 : 0);
+    const delta = ((yaw - base + 0x96cc) % 0x6488) - 0x3244;
+    waiting.set(cell.id, base + Math.max(-updates * 0x648, Math.min(updates * 0x648, delta)));
+  }
   const facing = (fighter: Fighter, from: Point, to: Point) => {
     const yaw = angle(to.x - from.x, to.z - from.z);
     const start = fighter.heading ?? (fighter.slot < 4 ? 0x3244 : 0);
     const turn = yaw - start;
     const delta = turn < -0x3244 ? turn + 0x6488 : turn > 0x3244 ? turn - 0x6488 : turn;
     const limit =
-      (path?.length || fighter.heading !== undefined) && fighter === target
-        ? Math.max(0, updates - (path?.length ?? 5) + 1) * 0x324
-        : fighter === source
-          ? (updates + 1) * (projectile && source.slot >= 192 ? 0x192 : 0x324)
-          : Math.max(0, updates - 4) * 0x648;
+      motion.shot?.start && !path?.length && !projectile
+        ? (fighter === source ? updates + 1 : Math.max(0, updates - wait + 2)) * 0x648
+        : (path?.length || fighter.heading !== undefined) && fighter === target
+          ? Math.max(0, updates - (path?.length ?? 5) + 1) * 0x324
+          : fighter === source
+            ? (updates + 1) * (projectile && source.slot >= 192 ? 0x192 : 0x324)
+            : Math.max(0, updates - 4) * 0x648;
     const heading =
-      state.staging && fighter.heading === undefined ? yaw : start + Math.max(-limit, Math.min(limit, delta));
+      state.staging && !state.idle?.uninterrupted && fighter.heading === undefined
+        ? yaw
+        : start + Math.max(-limit, Math.min(limit, delta));
     return heading < 0 ? heading + 0x6488 : heading % 0x6488;
   };
   let amplitude = 0,
@@ -340,21 +342,27 @@ export function strike(
       : enemy;
   const contact = add(enemy, scale(normal, enemySize.width >> 1));
   contact.y += target.slot < 4 ? mul(enemySize.height, 0x999) : (actorSize.height + enemySize.height) >> 2;
-  const heading = (fighter: Fighter) =>
-    fighter === source
-      ? path?.[updates]
-        ? path[updates].yaw
-        : facing(fighter, actor, enemy)
-      : fighter === target
-        ? facing(fighter, enemy, actor)
-        : (fighter.heading ?? (fighter.slot < 4 ? 0x3244 : 0));
+  const heading = (fighter: Fighter) => {
+    const route = routes.get(fighter.id);
+    if (fighter === source) return route?.[updates]?.yaw ?? facing(fighter, actor, enemy);
+    if (fighter === target) return facing(fighter, enemy, actor);
+    return (
+      route?.[updates]?.yaw ??
+      route?.at(-1)?.yaw ??
+      waiting.get(fighter.id) ??
+      fighter.heading ??
+      (fighter.slot < 4 ? 0x3244 : 0)
+    );
+  };
   return {
     contact,
     projectile: projectile && { ...projectile, flight, bolt, burst },
     trail: trail(actor, enemy, aim, actorSize.width, updates - wait),
     camera: follow.matrix(amplitude, signs),
+    snapshot: follow.snapshot,
     positions,
-    path,
+    routes,
+    sidesteps,
     updates,
     age,
     effect: script.effect,

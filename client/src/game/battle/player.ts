@@ -1,3 +1,4 @@
+import { attackView } from "@dqix/rom/battle-motion";
 import { cellPosition } from "@dqix/rom/battle-placement";
 import { angle } from "@dqix/rom/contact";
 import type { BattleCell, BattleFact, Combatant } from "@dqix/wire/battle-events";
@@ -31,12 +32,15 @@ export function applyHit(actor: Fighter, hit: Fact<"hit" | "redirect">) {
 }
 
 export type BattlePlayback = {
+  place: number;
   map: string;
   period: number;
   language: number;
   next: number;
   tick: number;
   seed: number;
+  viewSeed: number;
+  streak: number;
   actors: Fighter[];
   ground: Fact<"begin">["ground"];
   reveal?: { tick: number; start: number };
@@ -51,6 +55,7 @@ export type BattlePlayback = {
     order: number[];
     rates: { tick: number; milliseconds: number }[];
   };
+  wings?: number;
   clock?: { tick: number; elapsed: number; milliseconds: number; step: number };
   fade?: { tick: number; prior: number; start: number; from: number; to: number; duration: number };
   lineup?: Fact<"lineup">;
@@ -94,6 +99,16 @@ function time({ clock }: BattlePlayback, tick: number, animation: boolean) {
   return clock.milliseconds + updates * clock.step;
 }
 
+// Wing motion continues independently of weapon poses, even off camera.
+export function wingStep(ms: number) {
+  return Math.round((409 * Math.trunc((ms * 4096) / 17)) / 4096);
+}
+export function wingTime({ clock, wings }: BattlePlayback, tick: number) {
+  if (wings === undefined || !clock) return wings;
+  const updates = Math.max(0, Math.ceil((tick - clock.tick) / 2));
+  return wings + updates * wingStep(clock.step);
+}
+
 export function animationTime(state: BattlePlayback, tick: number) {
   return time(state, tick, true);
 }
@@ -135,6 +150,7 @@ export class BattlePlayer {
       count: number,
       reason: "shuffle" | "orbit" | "party" | "view" | "side" | "results",
     ) => number = (seed, count) => Math.floor((seed / 2 ** 32) * count),
+    private readonly wingStart = 0,
   ) {}
 
   private stagger(s: BattlePlayback, actors: Combatant[], firstMs: number, tick?: number) {
@@ -161,13 +177,17 @@ export class BattlePlayer {
     if (fact.kind === "begin") {
       if (seq !== 0) throw Error("Missing start of battle");
       this.state = {
+        place: fact.place,
         map: fact.map,
         period: fact.period,
         language: fact.language,
         next: 1,
         tick,
         seed: fact.seed,
+        viewSeed: fact.seed,
+        streak: 0,
         ground: fact.ground,
+        ...(fact.actors.some((a) => "look" in a.rig && a.rig.winged) && { wings: this.wingStart }),
         actors: fact.actors.map((actor) => ({ ...actor, since: tick })),
         popups: [],
         awards: [],
@@ -190,6 +210,7 @@ export class BattlePlayer {
     switch (fact.kind) {
       case "tempo":
         s.idle?.rates.push(fact);
+        if (s.wings !== undefined) s.wings = wingTime(s, tick - 1) ?? 0;
         s.clock = {
           tick,
           // A delayed update can hold the previous picture for an extra tick.
@@ -249,6 +270,7 @@ export class BattlePlayer {
         s.reveal = { tick, start: time(s, tick, false) };
         break;
       case "lineup": {
+        s.streak = 0;
         // Command poses temporarily replace the fighters' field poses.
         // Their idle clocks pause only during the round-end hold.
         for (const actor of s.actors)
@@ -338,16 +360,24 @@ export class BattlePlayer {
             // The three ranks of the single-target projectile use the
             // tracking shot in both directions.
             (fact.entry >= 9 && fact.entry <= 11 && find(actor).slot >= 192 && find(target).slot < 4));
-        if ((fact.entry === 1 || aimed) && fact.cells?.length) {
-          const choice = this.choose(s.seed, 100, "view");
+        if (!fact.simple && (fact.entry === 1 || aimed) && fact.cells?.length) {
+          const origin = fact.cells.find((c) => c.id === actor);
+          const keep = s.previous?.motion && fact.cells.some((c) => c.destination !== undefined);
+          const planned =
+            fact.lead && origin && actor !== undefined && target !== undefined
+              ? attackView(
+                  s.viewSeed,
+                  s.streak,
+                  !keep || !s.previous?.motion?.lead,
+                  actor,
+                  target,
+                  origin.cell,
+                )
+              : undefined;
+          s.streak = planned?.streak ?? 0;
+          const choice = planned?.choice ?? this.choose(s.seed, 100, "view");
           s.seed = advance(s.seed);
-          // A short walk after a party close-up keeps that camera's yaw.
-          const keep =
-            s.previous?.motion &&
-            !s.previous.motion.shot &&
-            fact.cells.some((c) => c.path?.length) &&
-            fact.cells.every((c) => (c.path?.length ?? 0) < 5);
-          const side = keep ? undefined : this.choose(s.seed, 4, "side");
+          const side = planned ? planned.side : keep ? undefined : this.choose(s.seed, 4, "side");
           s.motion = {
             ...fact,
             shot: { choice, ...(side !== undefined && { side }), shake: advance(s.seed) },
@@ -437,6 +467,8 @@ export class BattlePlayer {
         break;
       }
       case "message":
+        if (s.motion?.entry === 1 && fact.key === 1 && !s.impact && tick > s.motion.tick)
+          s.motion.lead = tick - s.motion.tick;
         if (s.release) s.release.resume ??= tick;
         s.line = s.line && s.release ? { ...fact, continued: true } : fact;
         break;

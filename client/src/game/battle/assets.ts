@@ -1,30 +1,19 @@
+import { BattlePrograms, section } from "@dqix/rom/battle-motion";
 import { latin1, type Rom, view } from "@dqix/rom/rom";
 import { namedArchive, unfold } from "@dqix/rom/unfold";
 import type { BattleRig } from "@dqix/wire/battle-events";
 import { formatOf, PALETTES } from "@dqix/wire/ghost";
+import { type Clip, clips, first } from "@dqix/wire/model/clips";
 import { dictionary, name, textureSet } from "@dqix/wire/model/materials";
 import { model as readModel } from "@dqix/wire/model/model";
 import type { Textures } from "@dqix/wire/textures";
-import { Appearances, attachments, type Rig } from "../appearance.ts";
+import { Appearances, attachments, bindMaterials, type Rig } from "../appearance.ts";
 import { type Instruction, instructions } from "./bact.ts";
 import { battleData } from "./lineup.ts";
 import { Poison } from "./particles.ts";
 import { archive, layers, lighting } from "./stage.ts";
 
 const magic = (bytes: Uint8Array) => latin1(bytes.subarray(0, 4));
-
-function first(file: Uint8Array) {
-  const d = view(file),
-    section = d.getUint32(16, true),
-    dict = section + 8;
-  const table = dict + d.getUint16(dict + 6, true);
-  const offset = dictionary(d, dict, (q) => d.getUint32(q, true))[0];
-  if (offset === undefined) throw Error("Missing model or clip");
-  return {
-    key: name(d, table + d.getUint16(table + 2, true)).replace(/\0+$/, ""),
-    data: file.subarray(section + offset),
-  };
-}
 
 // Each stage piece or creature has its own texture bank, so offsets in
 // the image and palette dictionaries are relative to zero.
@@ -154,71 +143,20 @@ function tintedMesh(body: ReturnType<typeof bind>, alpha: number, color?: number
   return { body, clips: new Map(), actions: [] };
 }
 
-export type Clip = { bytes: Uint8Array; speed: number; start?: number; end?: number };
+export type { Clip } from "@dqix/wire/model/clips";
 export type Kit = {
   body: Rig | ReturnType<typeof bind>;
   clips: Map<string, Clip>;
   actions: Instruction[];
   shadowSlot?: number | undefined;
   offsetBillboard?: boolean;
+  ornaments?: { halo: Uint8Array; wings: Uint8Array; motion: Clip };
 };
-
-function clips(parts: Uint8Array[], effect = false) {
-  const result = new Map<string, Clip>();
-  const settings = new Map<string, Omit<Clip, "bytes">>();
-  for (const file of parts) {
-    if (magic(file) === "BCA0") {
-      const { key, data } = first(file);
-      if (!result.has(key)) result.set(key, { bytes: data, speed: 0.25 });
-    } else if (file.length >= 18 && view(file).getUint16(16, true) === 100) {
-      for (const { op, args } of instructions(file))
-        if (op === 102 && typeof args[0] === "string" && typeof args[3] === "number")
-          settings.set(args[0], { start: Number(args[1]), end: Number(args[2]), speed: args[3] });
-    }
-  }
-  // Effects can name their sole playback range independently of the joint track.
-  const range = effect && settings.size === 1 ? settings.values().next().value : undefined;
-  for (const [key, clip] of result) Object.assign(clip, settings.get(key) ?? range);
-  // One joint track can have distinct playback ranges for a short swing
-  // and a lunge. The action names the range when it starts the effect.
-  const source = result.size === 1 && result.values().next().value;
-  if (source && effect)
-    for (const [key, limits] of settings) result.set(key, { bytes: source.bytes, ...limits });
-  return result;
-}
-
-function section(code: Instruction[], id: number) {
-  const start = code.findIndex((line) => line.op === 1 && line.args.includes(id));
-  if (start < 0) return;
-  const end = code.findIndex((line, i) => i > start && line.op === 2);
-  return code.slice(start + 1, end < 0 ? undefined : end);
-}
-
-// Battle clip names combine the torso and weapon motion classes.
-function motionClasses(rom: Rom) {
-  const file = unfold(rom.file("data/prm/itemdt.gp2"))[0]?.()[0];
-  if (!file) throw Error("Missing item directory");
-  const d = view(file),
-    count = d.getUint16(0, true);
-  const motions = new Map<number, number>();
-  for (let i = 0; i < count; i++) {
-    const at = 12 + i * 32,
-      index = d.getInt32(at, true);
-    if (index >= 0)
-      motions.set(d.getUint16(at + 24, true), (d.getUint32(16 + 32 * (count + index), true) >>> 12) & 255);
-  }
-  return motions;
-}
-
-function attack(parts: Uint8Array[]) {
-  const script = parts.find((b) => b.length >= 18 && b[0] !== 66 && view(b).getUint16(16, true) === 16);
-  return script ? instructions(script) : [];
-}
 
 export class BattleAssets {
   readonly #looks;
   readonly #party;
-  readonly #motions;
+  readonly #programs;
   readonly #defaults: Instruction[];
   readonly #skills = new Map<number, () => Uint8Array[]>();
   readonly #bodies = new Map<string, Kit>();
@@ -231,7 +169,7 @@ export class BattleAssets {
   constructor(private readonly rom: Rom) {
     this.#looks = new Appearances(rom, true);
     this.#party = namedArchive(rom.file("data/pack_lv5/chara_mp.gp2"));
-    this.#motions = motionClasses(rom);
+    this.#programs = new BattlePrograms(rom, this.#party);
     const common = unfold(rom.file("data/bin/actdef.nsarc"))[0]?.()[0];
     this.#defaults = [
       ...(common ? instructions(common) : []),
@@ -278,6 +216,32 @@ export class BattleAssets {
     }
     return section(this.#defaults, entry) ?? [];
   }
+  // The halo and wings share the outfit's texture bank. Bind them after
+  // the last item, keeping palette and image addresses independent.
+  private ornaments(body: Rig) {
+    const load = (name: string) => {
+      const files = unfold(this.rom.file(`data/chara_sub/${name}.chr`)).flatMap((open) => open());
+      const file = files.find((b) => magic(b) === "BMD0");
+      if (!file) throw Error("Missing battle accessory");
+      const { tex, textures } = bind(file, file, name);
+      const data = first(file).data;
+      const model = new Uint8Array(data.subarray(0, view(data).getUint32(0, true)));
+      const image = Math.max(0, ...body.textures.filter((t) => t.start < PALETTES).map((t) => t.end));
+      const palette = (Math.max(0, ...body.textures.map((t) => t.end - PALETTES)) + 31) & ~31;
+      bindMaterials(model, tex, image, palette);
+      for (const texture of textures) {
+        const base = texture.start >= PALETTES ? palette : image;
+        body.textures.push({ ...texture, start: texture.start + base, end: texture.end + base });
+      }
+      return { model, files };
+    };
+    const halo = load("s069").model;
+    const wings = load("s023n2");
+    const motion = clips(wings.files).get("run");
+    if (!motion) throw Error("Missing wing motion");
+    body.textures.sort((a, b) => a.start - b.start);
+    return { halo, wings: wings.model, motion };
+  }
   actor(rig: BattleRig) {
     const key = JSON.stringify(rig);
     const cached = this.#bodies.get(key);
@@ -285,25 +249,7 @@ export class BattleAssets {
     let kit: Kit;
     if ("look" in rig) {
       const { gender, worn } = rig.look;
-      const motion = (id: number) => String(this.#motions.get(id) ?? 0).padStart(2, "0");
-      const prefix = `p${motion(worn.torso ?? 1000)}${motion(worn.weapon ?? -1)}`;
-      // Only the stand/run package changes its prefix for female rigs.
-      const names = [
-        `${gender ? "w" : "m"}${prefix}f`,
-        ...["b", "be", "bi", gender ? "bw" : "bm", "s"].map((suffix) => `m${prefix}${suffix}`),
-      ];
-      const files = names.flatMap((name) => {
-        const file = this.#party(`${name}.chr`);
-        return file ? unfold(file).flatMap((open) => open()) : [];
-      });
-      const actions = attack(files);
-      // A weapon can load an additional swing rather than using either
-      // of the ordinary attacks already bundled with its stance.
-      for (const { op, args } of actions) {
-        if (op !== 33 || args[0] !== 7 || typeof args[1] !== "string") continue;
-        const id = this.rom.paths.get(`data/${args[1]}`);
-        if (id !== undefined) files.push(...unfold(this.rom.file(id)).flatMap((open) => open()));
-      }
+      const { files, actions, prefix } = this.#programs.party(gender, worn.torso, worn.weapon);
       const motions = clips(files);
       // Some weapon classes share the male cast even with the female stance.
       if (gender && !motions.has("magic")) {
@@ -327,25 +273,12 @@ export class BattleAssets {
       }
       kit = {
         body,
+        ...(rig.winged && { ornaments: this.ornaments(body) }),
         clips: motions,
         actions,
       };
     } else {
-      const dir = unfold(this.rom.file(rig.file));
-      const parts = dir[rig.member]?.();
-      const model = parts?.[rig.part];
-      if (!model || !parts) throw Error("Missing combatant");
-      const files = parts.length === 1 ? dir.flatMap((open) => open()) : parts;
-      // Story companions keep their entrance in a separate archive.
-      if (parts.length === 1) {
-        for (const [path, id] of this.rom.paths) {
-          if (id !== rig.file || !/^data\/chara_sub\/.+f\.chr$/.test(path)) continue;
-          const entry = this.rom.paths.get(path.replace(/f\.chr$/, "s.chr"));
-          if (entry !== undefined) files.push(...unfold(this.rom.file(entry)).flatMap((open) => open()));
-          break;
-        }
-      }
-
+      const { files, model, actions } = this.#programs.actor(rig);
       const body = bind(model, model, key, files);
       const config = files.find((b) => b.length >= 18 && view(b).getUint16(16, true) === 100);
       const bone = config && instructions(config).find((i) => i.op === 113)?.args[0];
@@ -353,7 +286,7 @@ export class BattleAssets {
         body,
         shadowSlot: attachments(body.model).get(typeof bone === "string" ? bone : "waist"),
         clips: clips(files),
-        actions: attack(files),
+        actions,
       };
     }
     this.#bodies.set(key, kit);

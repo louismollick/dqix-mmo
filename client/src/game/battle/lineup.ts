@@ -1,25 +1,18 @@
 import { backwards } from "@dqix/rom/backwards";
-import { cellPosition } from "@dqix/rom/battle-placement";
+import { cellPosition, enemyLineup } from "@dqix/rom/battle-placement";
 import { angle, div, mul } from "@dqix/rom/contact";
+import { direction, orbitParameters, orbitPosition, quantize, type Vector } from "@dqix/rom/orbit";
 import { type Rom, view } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
 import { normalize } from "@dqix/wire/model/joints";
 import type { BattlePlayback } from "./player.ts";
 
-export type Vector = [number, number, number];
-type Size = { width: number; height: number };
-export function direction(radians: number) {
-  const theta = quantize(radians);
-  return { sin: Math.round(4096 * Math.sin(theta)), cos: Math.round(4096 * Math.cos(theta)) };
-}
+export { direction, orbitParameters, orbitPosition, quantize, type Vector } from "@dqix/rom/orbit";
 
-export function quantize(radians: number) {
-  const step = Math.trunc((radians << 16) / 0x6488) & 65535;
-  return ((step >> 4) * Math.PI) / 2048;
-}
+type Size = { width: number; height: number };
 
 export function perspective(degrees: number) {
-  const { sin, cos } = direction(degrees * 71);
+  const { sin, cos } = direction(Math.round(degrees * 71));
   const height = div(cos, sin);
   const near = 4096,
     far = 400 * 4096;
@@ -142,28 +135,16 @@ export function dimensions(rom: Rom) {
 }
 
 export function formation(state: BattlePlayback, sizes: Map<number, Size>, order: readonly number[]) {
-  const places = new Map<number, number>();
-  let width = 0,
-    height = 0;
+  let height = 0;
   const widths = order.map((id) => {
     const actor = state.actors.find((a) => a.id === id);
     const size = actor && sizes.get(actor.monster);
     if (!size) throw Error("Missing lineup actor");
     const span = actor.narrow && order.length > 1 ? mul(size.width, 0xb33) : size.width;
-    width += span;
     height = Math.max(height, size.height);
     return span;
   });
-  const gaps = order.length - 1;
-  const available = 0x4000 + gaps * 0x199 - width;
-  const gap = gaps <= 0 ? 0 : available < 0 ? 0x199 : Math.min(0xb33, Math.trunc(available / gaps));
-  width += gap * gaps;
-  let x = -Math.trunc(width / 2);
-  order.forEach((id, i) => {
-    const half = (widths[i] ?? 0) >> 1;
-    places.set(id, x + half);
-    x += 2 * half + gap;
-  });
+  const { places, width } = enemyLineup(order, widths);
   return { places, width, height: height + 0x800 };
 }
 
@@ -193,18 +174,6 @@ export function lineupCamera(size: Size, lineup: NonNullable<BattlePlayback["lin
   };
 }
 
-export function orbitParameters([x, y, z]: Vector, [tx, ty, tz]: Vector) {
-  let yaw = Math.fround(Math.atan2(x - tx, z - tz));
-  if (yaw < 0) yaw = Math.fround(yaw + Math.fround(Math.PI * 2));
-
-  const square = (x: number) => Math.fround(x * x);
-  const desired = Math.trunc(
-    Math.fround(Math.sqrt(Math.fround(square(z - tz) + Math.fround(square(x - tx) + square(y - ty))))),
-  );
-  const rise = y - ty;
-  return { yaw: Math.trunc(yaw * 4096), desired, rise };
-}
-
 export function orbitEye([x, y, z]: Vector, [tx, ty, tz]: Vector, updates?: number): Vector {
   const { yaw, desired, rise } = orbitParameters([x, y, z], [tx, ty, tz]);
   const angle = direction(yaw);
@@ -224,20 +193,6 @@ export function orbitEye([x, y, z]: Vector, [tx, ty, tz]: Vector, updates?: numb
     }
   }
   return orbitPosition([tx, ty, tz], angle, distance, dy);
-}
-
-export function orbitPosition(
-  [tx, ty, tz]: Vector,
-  angle: ReturnType<typeof direction>,
-  distance: number,
-  dy: number,
-): Vector {
-  const ground = Math.round(Math.sqrt(Math.max(0, mul(distance, distance) - mul(dy, dy)) * 4096));
-  return [
-    tx + Math.floor((ground * angle.sin) / 4096),
-    ty + dy,
-    tz + Math.floor((ground * angle.cos) / 4096),
-  ];
 }
 
 // At the reward screen the party returns to its cells, keeping the

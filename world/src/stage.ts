@@ -1,4 +1,5 @@
 import type { Point } from "@dqix/rom/contact";
+import { blendTicks } from "@dqix/wire/scene-actor";
 import { follow, type Path } from "./motion.ts";
 import { records, required } from "./records.ts";
 import { type Call, discarded, float, integer, type Machine, numberOf, writeRef } from "./script.ts";
@@ -162,7 +163,10 @@ export function animationTicks(file: DataView, name: string, milliseconds: numbe
   }
   throw Error("Missing animation clip");
 }
-function animate(s: Stage, a: Actor) {
+export function animate(s: Stage, a: Pick<Actor, "animations" | "playing" | "started" | "delay">) {
+  // The queued setter reads HasAnimationStopped before Object3D advances
+  // this frame. Keep the final pose for one draw, without extending rule waits.
+  let finishing = a.playing === 1;
   if (a.playing !== undefined && a.playing > 0) a.playing--;
   while (a.animations.length) {
     const { id, args } = required(a.animations[0]);
@@ -173,18 +177,21 @@ function animate(s: Stage, a: Actor) {
         return;
       }
       delete a.delay;
-    } else if (id === 222) a.playing = 0;
-    else if (a.started) delete a.started;
+    } else if (id === 222) {
+      a.playing = 0;
+      finishing = false;
+    } else if (a.started) delete a.started;
     else {
       if (id === 213 || id === 224) {
         if (a.playing === -1) throw Error(`Event command ${id} requires animation timing`);
-        if (a.playing) return;
+        if (a.playing || (id === 224 && finishing)) return;
       }
       if (id !== 213) {
         const frames = s.animationLengths?.[required(args[1]).bits];
         // The native queues a speed but the model setter receives only the name and flags.
-        const once = (args[2]?.bits ?? 0) & 1;
-        a.playing = once ? (frames ?? -1) : -2;
+        const flags = args[2]?.bits ?? 0;
+        const duration = frames === undefined ? -1 : frames + (flags & 16 ? blendTicks : 0);
+        a.playing = flags & 1 ? duration : -2;
         a.started = true;
         return;
       }

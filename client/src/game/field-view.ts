@@ -2,16 +2,20 @@ import { add, mul, normalize, type Point, Q, scale, sub } from "@dqix/rom/contac
 import { type Rom, view } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
 import { closeupWeight } from "@dqix/rom/walk";
-import type { MessageGlyph } from "@dqix/wire/art";
+import { type MessageGlyph, tinted as tintPalette } from "@dqix/wire/art";
 import { FADE, MODEL_CONFIG, NPC_PIECE, SKY, SPRITE } from "@dqix/wire/commands";
 import type { Field, FieldActor } from "@dqix/wire/facts";
 import { PALETTES } from "@dqix/wire/ghost";
 import { MODEL } from "@dqix/wire/model";
 import type { ModelDraw } from "@dqix/wire/model/drawing";
 import { ModelPlayer } from "@dqix/wire/model/player";
+import type { SceneActor } from "@dqix/wire/scene-actor";
+import { followPoint, sceneView } from "@dqix/wire/scene-camera";
+import type { SceneStage } from "@dqix/wire/stage";
 import type { DisplayGhost, Walk } from "@dqix/wire/stream";
 import type { Memory } from "../render/memory.ts";
-import { Appearances, type Rig } from "./appearance.ts";
+import { Appearances, attachments, type Rig } from "./appearance.ts";
+import { direction, lookAt, orbitPosition, perspective, type Vector, type View } from "./battle/lineup.ts";
 import { animateFieldClips, type FieldClip } from "./field-clips.ts";
 import { gestureMenu } from "./field-gestures.ts";
 import { daylight, FieldMap, mapDirectory, materials, placeNames, turn } from "./field-map.ts";
@@ -22,6 +26,7 @@ import { fieldSprite } from "./field-sprite.ts";
 import { fieldVisibility } from "./field-visibility.ts";
 import { weatherLayers, weatherTiles } from "./field-weather.ts";
 import { Minimap } from "./minimap.ts";
+import { blendWeight, sceneModels, scenePose, TrackingCamera } from "./scene-model.ts";
 
 // Joint clips bind tracks in order. All actors with the same joint count
 // can use the same immutable binding table.
@@ -130,17 +135,27 @@ function camera(
     -dot(right, eye),
     -dot(up, eye),
     -dot(front, eye),
-    0x2d8b62d8,
-    0x40000200,
-    0x800001ff,
-    0xc0080000,
-    0x7fff,
-    0x4000001f,
-    0x800003e0,
-    0xc0007c00,
-    0xbfff0000,
+    ...fieldLights,
   ];
-  return { config, right, up, front, eye };
+  return { config, right, up, front, eye, target };
+}
+
+const fieldLights = [
+  0x2d8b62d8, 0x40000200, 0x800001ff, 0xc0080000, 0x7fff, 0x4000001f, 0x800003e0, 0xc0007c00, 0xbfff0000,
+];
+
+export function orbitCamera(target: Point, orbit: Point, roll: number, fov: number) {
+  const centre: Vector = [target.x, target.y, target.z];
+  const eye = orbitPosition(centre, direction(orbit.x), orbit.z, orbit.y);
+  return { ...shot(lookAt(eye, centre, roll), fov), target, eye: { x: eye[0], y: eye[1], z: eye[2] } };
+}
+function shot(matrix: View, fov: number) {
+  return {
+    config: [MODEL_CONFIG, ...perspective(fov), ...matrix, ...fieldLights],
+    right: { x: matrix[0], y: matrix[3], z: matrix[6] },
+    up: { x: matrix[1], y: matrix[4], z: matrix[7] },
+    front: { x: matrix[2], y: matrix[5], z: matrix[8] },
+  };
 }
 
 // LightingManager projects a horizontal point 2048 units down the
@@ -201,21 +216,6 @@ function outfitAction({ kind, phase, gesture }: FieldActor["activity"]) {
 
 type Pose = { motion: Uint8Array; time: number };
 type Transition = Pose & { weight: number };
-// Object3D::AdvanceAnimations_v1 holds the source pose for the entire
-// transition. Each step truncates the change, not the remaining weight.
-function blendWeight(age: number) {
-  let weight = Q,
-    remaining = 200;
-  for (let i = 0; i < age; i++) {
-    const dt = 33;
-    if (remaining < dt) return 0;
-    const rate = Math.fround(weight / Q / remaining);
-    weight -= Math.trunc(Q * Math.fround(dt * rate));
-    remaining -= dt;
-  }
-  return weight;
-}
-
 function motionTime(motion: Uint8Array, age: number, rate: number, start = 0, once = false) {
   const period = (view(motion).getUint16(4, true) - 1) * Q;
   const elapsed = start + Math.round(Math.max(0, age) * mul(7951, rate));
@@ -225,13 +225,19 @@ function motionTime(motion: Uint8Array, age: number, rate: number, start = 0, on
   return period > 0 ? elapsed % period : elapsed;
 }
 
-function poseFor(a: FieldActor, rig: Rig, tick: number, previous?: Rig) {
+function poseFor(a: FieldActor, rig: Rig, tick: number, previous?: Rig, sceneAge?: number) {
   const { start, transition } = a.activity;
   const { motion } = rig;
-  let time = motionTime(motion, tick - start, rig.rate ?? a.activity.rate ?? 409, 0, a.activity.once);
+  let time = motionTime(
+    motion,
+    sceneAge ?? tick - start,
+    rig.rate ?? a.activity.rate ?? 409,
+    0,
+    a.activity.once,
+  );
   if (a.activity.reverse) time = (view(motion).getUint16(4, true) - 1) * Q - time;
   const blend =
-    transition && previous
+    sceneAge === undefined && transition && previous
       ? {
           motion: previous.motion,
           time: motionTime(
@@ -263,6 +269,7 @@ export class FieldView {
     { alpha: number | undefined; colour: number | undefined; data: Uint8Array }
   >();
   readonly #firstDraw = new WeakMap<Uint8Array, { tick: number; index: number }>();
+  #tracking = new TrackingCamera();
   #camera: { tick: number; config: number[]; prompt: number[] } | undefined;
   #gestures?: ReturnType<typeof gestureMenu>;
   #messages?: ReturnType<typeof messageBank>;
@@ -293,6 +300,7 @@ export class FieldView {
     field: Field,
     memory?: Memory,
     previous?: Field,
+    stage?: SceneStage,
   ): DisplayGhost & {
     install: (memory: Memory) => void;
     roots: Map<string, number>;
@@ -315,6 +323,7 @@ export class FieldView {
     const environment = floor ? `${source}0${(floor.level - 1) >> 2}` : zone.environment;
     const prior = place.daylight && this.#places.get(place.daylight.id);
     const mapKey = [
+      stage?.light,
       source,
       environment,
       place.weather?.name,
@@ -329,6 +338,7 @@ export class FieldView {
         environment,
         place.time,
         prior && place.daylight ? { environment: prior.environment, time: place.daylight.time } : undefined,
+        stage?.light,
       );
       this.#models = new FieldModels(this.rom, this.#map);
       this.#weather = place.weather && weatherLayers(this.rom, this.#map, place.weather.name);
@@ -354,14 +364,27 @@ export class FieldView {
           Math.hypot(priorFocus.x - leader.x, priorFocus.y - leader.y, priorFocus.z - leader.z) < Q
         ? priorFocus
         : leader;
-    const { config, right, up, front } = camera(
-      focus,
-      steering,
-      zone.orbit,
-      map,
-      closeup(tick, field.closeup),
-      place.swayTicks,
-    );
+    const mounted = stage?.camera?.bones;
+    const scripted =
+      stage &&
+      (mounted ? sceneView(stage.camera?.saved, mounted.start - 1) : sceneView(stage.camera, stage.tick));
+    let base = scripted
+      ? orbitCamera(scripted.target, scripted.orbit, scripted.roll, scripted.fov)
+      : camera(focus, steering, zone.orbit, map, closeup(tick, field.closeup), place.swayTicks);
+    const follow = stage?.camera?.follow;
+    if (follow && stage) {
+      const field = camera({ ...follow.focus, height: leader.height }, steering, zone.orbit, map, 0);
+      const eye = followPoint(base.eye, field.eye, follow, stage.tick);
+      const target = followPoint(base.target, field.target, follow, stage.tick);
+      const matrix = lookAt([eye.x, eye.y, eye.z], [target.x, target.y, target.z], scripted?.roll);
+      base = { ...base, ...shot(matrix, scripted?.fov ?? 15), eye, target };
+    }
+    const tracked =
+      mounted &&
+      stage &&
+      this.#models &&
+      this.#tracking.sample(stage, this.#models, base.config.slice(17, 29) as View);
+    const { config, right, up, front } = tracked ? shot(tracked.matrix, stage?.camera?.fov ?? 15) : base;
     // UpdateInteractionPrompt projects before the next view is installed.
     const promptCamera =
       this.#camera?.tick === tick
@@ -378,15 +401,15 @@ export class FieldView {
                 place.swayTicks,
               ).config
             : config;
-    const cold = !this.#camera;
+    const primed = !!stage || !this.#camera;
     this.#camera = { tick, config, prompt: promptCamera };
-    const lighting = map.light?.at?.(place.time);
+    const lighting = (map.sceneLight ?? map.light)?.at?.(place.time);
     const diffuse = lighting?.diffuse ?? map.light?.diffuse ?? 0x7fff;
     const spriteColour = lighting?.sprite ?? map.light?.sprite ?? 0x7fff;
     // A movement update arrives before its display tick. Build the pose
     // immediately but leave the current picture's lighting untouched.
     const install = (memory: Memory) => {
-      memory.write(0x04000304, Uint8Array.of(2, 0x02));
+      memory.write(0x04000304, Uint8Array.of(2, stage?.display?.top ? 0x82 : 0x02));
       memory.main.registers.words[0] = 0x10108;
       this.gestures(memory, field.tricks);
       memory.tables.halves[0x12] = 0x7fff;
@@ -394,7 +417,7 @@ export class FieldView {
       memory.tables.halves.fill(lighting?.edge ?? map.light?.edge ?? 0, 0, 8);
       const fog = lighting?.fog ?? map.light?.fog;
       memory.main.registers.halves[0x30] = 0x3039;
-      if (fog) {
+      if (fog && stage?.fog !== false) {
         memory.main.registers.halves[0x30] |= 0x80 | ((fog[3] ?? 0) << 6) | ((fog[4] ?? 0) << 8);
         memory.tables.words[10] = (fog[2] ?? 0) | ((fog[14] ?? 0) << 16);
         memory.tables.halves[22] = fog[5] ?? 0;
@@ -402,11 +425,16 @@ export class FieldView {
       }
     };
     if (memory) install(memory);
+    const brightness = lighting ? (stage?.display?.light?.value ?? Q) : Q;
     if (lighting) {
+      const colour = (rgb: number) => {
+        const channel = (shift: number) => Math.trunc((((rgb >> shift) & 31) * brightness) / Q);
+        return channel(0) | (channel(5) << 5) | (channel(10) << 10);
+      };
       config[29] = lighting.primary.direction;
       config[30] = lighting.secondary.direction | 0x40000000;
-      config[33] = lighting.primary.colour;
-      config[34] = lighting.secondary.colour | 0x40000000;
+      config[33] = colour(lighting.primary.colour);
+      config[34] = colour(lighting.secondary.colour) | 0x40000000;
     }
     const main = { words: [] as number[], models: new Map<number, ModelDraw>() };
     let { words, models } = main;
@@ -427,8 +455,8 @@ export class FieldView {
     const ship = field.ship && this.#models?.object("s201");
     const glint = place.gathering && this.#models?.gathering(this.#icons);
     const waves = field.ship?.wake.length ? this.#models?.wake() : undefined;
-    const halo = actors.some((a) => a.halo) && this.#models?.object("s069");
-    const wings = actors.some((a) => a.wings) && this.#models?.object("s023n2");
+    const halo = stage?.halo !== false && actors.some((a) => a.halo) && this.#models?.object("s069");
+    const wings = stage?.wings !== false && actors.some((a) => a.wings) && this.#models?.object("s023n2");
     const creatures = new Map(
       actors.flatMap((a) => {
         const model =
@@ -442,6 +470,12 @@ export class FieldView {
       }),
     );
     this.#messages ??= messageBank(this.rom, icon);
+    const cast = sceneModels(stage, this.#models, actors);
+    const residents = new Map<string, SceneActor>(
+      Object.values(stage?.actors ?? {}).flatMap((a) =>
+        a.resident === undefined ? [] : [[`npc/${a.resident}`, a] as const],
+      ),
+    );
     const textures = map.textures.concat(this.#messages);
     let image = map.image,
       palette = map.palette;
@@ -550,7 +584,7 @@ export class FieldView {
       alpha?: number,
       single = false,
     ) => {
-      if (!data) return;
+      if (!data || stage?.hideZone) return;
       const staticModel = !single && !map.objects.has(data);
       const clips = map.clips.get(data);
       const visibility = visible(data, matrix, scale);
@@ -566,13 +600,14 @@ export class FieldView {
       words.push(0x113, 1);
       const at = words.length;
       // Model3D::Draw primes the bone cache on the first visible draw.
-      // A cold snapshot joins an existing scene with its visible models
-      // already primed. Extra viewport margins never consume the write.
+      // Cold joins and scripted shots see primed scenery. The field clock
+      // can stay still through several shots, so a first draw on that clock
+      // must not be repeated each time the scene camera moves.
       let flags = 0;
       if (staticModel && !clips?.some((clip) => clip.joint)) {
         const first = this.#firstDraw.get(model);
-        if (!first) this.#firstDraw.set(model, { tick, index: cold ? -1 : at });
-        if (first ? first.tick === tick && first.index === at : !cold) flags = 1;
+        if (!first) this.#firstDraw.set(model, { tick, index: primed ? -1 : at });
+        if (!primed && (!first || (first.tick === tick && first.index === at))) flags = 1;
       }
       draw(data, flags, staticModel ? 8 : 0, undefined, 0, single, undefined, clips);
       // The first upright hook normalizes its own transformed joint.
@@ -696,8 +731,25 @@ export class FieldView {
       }
     }
     for (const prop of place.props) {
-      const data = map.models.get(`${prop.group}/${prop.entry}`);
-      scenery(data, transform(prop, prop.yaw), prop.scale, prop.alpha);
+      const key = `${prop.group}/${prop.entry}`;
+      const entry = stage?.props?.[key];
+      if (entry?.visible === false) continue;
+      const door = entry?.door,
+        hinge = door && map.hinges.get(key);
+      let { yaw, alpha } = prop;
+      if (stage && door && hinge) {
+        const elapsed = stage.tick - door.start;
+        const span = Math.abs(hinge),
+          step = mul(7951, 0x199);
+        const swing = door.mode === "open" ? span : Math.min(span, elapsed * step);
+        yaw += Math.sign(hinge) * (door.mode === "close" ? span - swing : swing);
+        if (door.mode === "fade") {
+          const faded = Math.max(0, elapsed - Math.ceil(span / step));
+          if (faded) alpha = Math.max(0, (alpha ?? 31) - 3 * faded);
+          if (!alpha && faded) continue;
+        }
+      }
+      scenery(map.models.get(key), transform(entry?.position ?? prop, yaw), prop.scale, alpha);
     }
     function drawCreature(a: FieldActor) {
       const creature = creatures.get(a);
@@ -768,7 +820,17 @@ export class FieldView {
           draw(halo.body, 0, 0);
         }
       }
-      if (a.body.kind !== "npc") continue;
+      if (a.body.kind !== "npc" || stage?.hideResidents) continue;
+      const resident = residents.get(a.id);
+      if (resident?.hidden) continue;
+      const [x = a.x, y = a.y, z = a.z] = resident?.position ?? [];
+      const point = { x, y, z };
+      if (resident?.kind === 4) {
+        // The NPC pass retains the contact shadow. Its borrowed model
+        // and joint shadow are submitted later with the event objects.
+        if (!a.floating) shade(point, Q);
+        continue;
+      }
       if (a.body.scale !== undefined) {
         drawCreature(a);
         continue;
@@ -783,13 +845,16 @@ export class FieldView {
         sprite = fieldSprite(this.rom.file(path));
         this.#sprites.set(path, sprite);
       }
-      const yaw = (((a.yaw - steering + (a.body.sleepYaw ?? 0)) % 0x6488) + 0x6488) % 0x6488;
-      const action = sleeping ? "sleep" : a.activity.kind === "walk" ? "walk" : "stand";
-      const pose = sprite.pose(yaw, action, tick - a.activity.start, a.activity.rate, a.body.compact);
+      const facing = resident?.rotation[1] ?? a.yaw;
+      const yaw = (((facing - steering + (a.body.sleepYaw ?? 0)) % 0x6488) + 0x6488) % 0x6488;
+      const walking = resident ? !!resident.walk : a.activity.kind === "walk";
+      const action = sleeping ? "sleep" : walking ? "walk" : "stand";
+      const elapsed = stage && resident?.walk ? stage.tick - resident.walk.start : tick - a.activity.start;
+      const pose = sprite.pose(yaw, action, elapsed, resident?.walk?.rate ?? a.activity.rate, a.body.compact);
       if (!pose) continue;
       const { width, height, pieces } = pose,
         scale = a.body.compact ? 127 : 143;
-      const top = transform({ ...a, y: a.y + height * scale }, 0);
+      const top = transform({ ...point, y: y + height * scale }, 0);
       if (visible(height * scale, top, unit) !== "inside") continue;
       roots.set(a.id, words.length);
       placeModel(top, unit);
@@ -832,7 +897,7 @@ export class FieldView {
       }
       palette += sprite.palette.length;
       words.push(0x112, 1);
-      if (!a.floating) shade(a, Q);
+      if (!a.floating && !resident?.noShadow) shade(point, Q);
     }
     const hero: [number, number] = [0, 0];
     for (const a of actors) if (a.body.kind === "monster") drawCreature(a);
@@ -897,6 +962,44 @@ export class FieldView {
         }
       }
     }
+    const attached = cast
+      .filter((c) => c.actor.parent)
+      .sort((a, b) => (a.actor.parent?.order ?? 0) - (b.actor.parent?.order ?? 0));
+    function children(slot: number, body: Uint8Array, opacity: number) {
+      let joints: Map<string, number> | undefined;
+      for (const { actor, model, motion, time, blend, clips } of attached) {
+        const parent = actor.parent;
+        if (parent?.slot !== slot || !parent.joint) continue;
+        joints ??= attachments(body);
+        const joint = joints.get(parent.joint);
+        if (joint === undefined) continue;
+        words.push(0x114, joint);
+        draw(
+          fade(model.body, Math.trunc((actor.alpha * opacity) / 31)),
+          0,
+          0,
+          motion,
+          time,
+          false,
+          blend,
+          clips,
+        );
+      }
+    }
+    const follower = tracked?.follower;
+    for (const { slot, actor, model, position, size, motion, time, blend, clips } of cast) {
+      if (actor.parent) continue;
+      const moving = follower?.object === actor.object ? follower : undefined;
+      const origin = moving ?? position;
+      const matrix = transform(origin, moving?.yaw ?? actor.rotation[1] ?? 0, actor.rotation[0]);
+      placeModel(matrix, size);
+      words.push(0x113, 0);
+      const at = words.length;
+      draw(fade(model.body, actor.alpha), 0, 0, motion, time, false, blend, clips);
+      children(slot, model.body, actor.alpha);
+      if (!actor.noShadow && actor.radius > 0)
+        shade(shadowSource(models.get(at), model.slot, matrix, size, origin), actor.radius, actor.alpha);
+    }
     // A public Hero has an independent set of textures and polygons.
     // The renderer uses it for depth sorting, interpolation and labels.
     const shared = actors.some((a) => a.body.kind === "ghost")
@@ -905,17 +1008,41 @@ export class FieldView {
     const dressOrder = actors.toSorted(
       (a, b) => Number(a.id.startsWith("party/")) - Number(b.id.startsWith("party/")),
     );
-    for (const a of dressOrder) {
+    for (const member of dressOrder) {
+      const party = member.id.startsWith("party/") ? Number(member.id.slice(6)) : -1;
+      const slot = stage?.partySlots?.[party];
+      const role = slot === undefined ? undefined : stage?.actors?.[slot];
+      if (role?.hidden || (stage?.castOnly && party >= 0 && slot === undefined)) continue;
+      const opacity = role ? Math.trunc(((member.opacity ?? 31) * role.alpha) / 31) : member.opacity;
+      if (role && !opacity) continue;
+      const a =
+        follower && role?.object === follower.object
+          ? { ...member, ...follower }
+          : role?.placed || role?.facing
+            ? {
+                ...member,
+                x: role.placed ? (role.position[0] ?? member.x) : member.x,
+                y: role.placed ? (role.position[1] ?? member.y) : member.y,
+                z: role.placed ? (role.position[2] ?? member.z) : member.z,
+                yaw: role.rotation[1] ?? member.yaw,
+              }
+            : member;
       if (!("look" in a.body) || vehicle) continue;
       const { look } = a.body;
       const ghost = a.body.kind === "ghost";
       const imageBase = ghost ? map.image : image;
       const paletteBase = ghost ? map.palette : palette;
       const resolve = (action: string | number) => {
-        const key = JSON.stringify([look, action, imageBase, paletteBase]);
+        const key = JSON.stringify([look, action, imageBase, paletteBase, role?.tint]);
         let rig = this.#rigs.get(key);
         if (!rig) {
           rig = this.#looks.resolve(look, action, imageBase, paletteBase);
+          if (role?.tint)
+            for (const texture of rig.textures) {
+              if (texture.start < PALETTES) continue;
+              texture.bytes = tintPalette(texture.bytes, role.tint, false);
+              texture.name += `/${role.tint}`;
+            }
           if (this.#rigs.size >= 32) this.#rigs.clear();
           this.#rigs.set(key, rig);
         }
@@ -930,8 +1057,20 @@ export class FieldView {
           if (t.start >= PALETTES) palette = (t.end - PALETTES + 31) & ~31;
           else image = t.end;
         }
-      const { parts, slots, motion, width, height } = rig;
-      const { time, blend } = poseFor(a, rig, tick, prior);
+      const { parts, slots, width, height } = rig;
+      const spec = role && stage?.models?.[role.object];
+      const archive = role?.clip && spec?.archives && this.#models?.scene(spec, parts.torso);
+      const pose =
+        role?.clip &&
+        stage &&
+        scenePose(archive, role, stage.tick, false, (name, age, once) => {
+          const { motion, rate } = resolve(name);
+          return { motion, time: motionTime(motion, age, rate ?? 409, 0, once) };
+        });
+      const motion = pose?.motion ?? rig.motion;
+      const { time, blend } = pose?.motion
+        ? pose
+        : poseFor(a, rig, tick, prior, stage && role ? stage.tick - (role.idle ?? 0) - 1 : undefined);
       const scale = {
         x: Math.trunc(width * 0.065),
         y: Math.trunc(height * 0.065),
@@ -940,6 +1079,7 @@ export class FieldView {
       // DrawPartyMember clips the parent once for the whole outfit.
       if (
         a.id.startsWith("party/") &&
+        !role &&
         !a.alwaysVisible &&
         visible(parts.torso, transform(a, a.yaw), scale) !== "inside"
       )
@@ -948,13 +1088,13 @@ export class FieldView {
         words = [];
         models = new Map();
       } else {
-        if (a === leader) hero[0] = words.length;
+        if (member === leader) hero[0] = words.length;
         roots.set(a.id, words.length);
       }
       root(a, a.yaw, scale);
       words.push(0x113, 0);
       const body = words.length;
-      draw(fade(parts.torso, a.opacity), 1, 0, motion, time, false, blend);
+      draw(fade(parts.torso, opacity), 1, 0, motion, time, false, blend);
       if (a.body.kind === "guest") visitors.set(Number(a.id.slice("party/".length)), id);
       const attach = (name: string) => {
         const slot = slots.get(name);
@@ -967,11 +1107,12 @@ export class FieldView {
           vertical = Math.round((Q * Q) / height);
         const head = height - ((height - Q) >> 1);
         words.push(0x31b, mul(inverse, head), mul(vertical, head), mul(inverse, head));
-        draw(fade(parts.face, a.opacity), 1, 0);
-        draw(fade(parts.hair, a.opacity), 1, 0);
-        draw(fade(parts.helmet, a.opacity), 1, 0);
-        if (parts.shield && attach("arm1L")) draw(fade(parts.shield, a.opacity), 1, 0);
-        if (a.halo === true && halo && attach("head")) draw(halo.body, 0, 0);
+        draw(fade(parts.face, opacity), 1, 0);
+        draw(fade(parts.hair, opacity), 1, 0);
+        draw(fade(parts.helmet, opacity), 1, 0);
+        if (parts.shield && attach("arm1L")) draw(fade(parts.shield, opacity), 1, 0);
+        if (a.halo === true && halo && attach("head"))
+          draw(role ? fade(halo.body, opacity) : halo.body, 0, 0);
         const category = rig.category;
         if (parts.weapon && category !== undefined && category < this.#weapons.getUint32(0, true)) {
           // Each weapon family has a resting position and an in-hand pose.
@@ -987,12 +1128,19 @@ export class FieldView {
           if (yaw.s || yaw.c !== Q) words.push(0x91a, yaw.c, 0, -yaw.s, 0, Q, 0, yaw.s, 0, yaw.c);
           if (pitch.s || pitch.c !== Q) words.push(0x91a, Q, 0, 0, 0, pitch.c, pitch.s, 0, -pitch.s, pitch.c);
           words.push(0x31b, inverse, vertical, inverse);
-          draw(fade(parts.weapon, a.opacity), 1, 0);
+          draw(fade(parts.weapon, opacity), 1, 0);
         }
+        if (role && slot !== undefined) children(slot, parts.torso, opacity ?? 31);
         if (a.wings && wings && attach("chest")) {
           const action = wings.actions[a.wings.flying ? 1 : 0];
           const motion = action && wings.motions.get(action.name);
-          draw(wings.body, 0, 0, motion, motion ? motionTime(motion, tick - a.wings.start, action.rate) : 0);
+          draw(
+            role ? fade(wings.body, opacity) : wings.body,
+            0,
+            0,
+            motion,
+            motion ? motionTime(motion, (stage?.tick ?? tick) - a.wings.start, action.rate) : 0,
+          );
         }
       }
       if (parts.legs) {
@@ -1005,10 +1153,10 @@ export class FieldView {
           (previous
             ? previous.place.id === place.id && !previous.actors.some((member) => member.id === a.id)
             : place.displayed?.arriving?.includes(a.id));
-        if (arriving) draw(fade(parts.legs, a.opacity), 1, 0);
-        else draw(fade(parts.legs, a.opacity), 0, 0, motion, time, false, blend);
+        if (arriving) draw(fade(parts.legs, opacity), 1, 0);
+        else draw(fade(parts.legs, opacity), 0, 0, motion, time, false, blend);
       }
-      if (!a.floating) {
+      if (!a.floating && !role?.noShadow) {
         // The other world places its shadow before its Hero is projected
         // into this view. Inverting the viewer’s camera rounds differently.
         const peer = a.body.kind === "ghost" ? a.body : undefined;
@@ -1022,7 +1170,7 @@ export class FieldView {
         const source = cast(models.get(body), slots.get("waist"), transform(a, a.yaw), scale, a);
         const ladder = a.activity.ladder;
         const point = ladder?.ground === undefined ? source : { ...source, y: ladder.ground };
-        shade(point, 3686, a.opacity, ladder?.alpha);
+        shade(point, 3686, opacity, ladder?.alpha);
       }
       if (ghost) {
         ghosts.push({
@@ -1032,7 +1180,7 @@ export class FieldView {
           textures: [...shared, ...rig.textures].sort((a, b) => a.start - b.start),
         });
         ({ words, models } = main);
-      } else if (a === leader) hero[1] = words.length;
+      } else if (member === leader) hero[1] = words.length;
     }
     if (place.gathering && glint) {
       const size = { x: 266, y: 266, z: 266 };
@@ -1100,6 +1248,15 @@ export class FieldView {
           : 15 - 14 * Math.min(1, ((age - 3) * 33) / 333);
       words.push(FADE, 0, colour, Math.trunc(level));
     }
+    if (stage?.mark) {
+      const { icon, view, point, x, y } = stage.mark;
+      const at = view ? orbitCamera(view.target, view.orbit, view.roll, view.fov).config : config;
+      const anchor = promptPosition(at, point, 0);
+      if (anchor) {
+        const left = icon >= 12 && icon <= 14 ? 6 : 12;
+        overlay(icon, anchor.x + x - left, anchor.y + y - 76 + 24, 0);
+      }
+    }
     if (field.menu) overlay(45, 212, 40, -Q);
     const name = this.#names.get(place.id) ?? "";
     // The second screen still displays the markers from the preceding
@@ -1147,10 +1304,10 @@ export class FieldView {
       })
     )
       this.#textures = textures;
-    if (place.sky && map.light) {
-      const outer = lighting?.background ?? map.light.background ?? 0,
-        inner = lighting?.inner ?? map.light.inner ?? 0;
-      words.push(SKY, outer | (inner << 16), Q, horizon(config, front) + map.light.offset);
+    if ((stage ? zone.sky : place.sky) && map.light) {
+      const outer = lighting?.background ?? map.sceneLight?.background ?? map.light.background ?? 0,
+        inner = lighting?.inner ?? map.sceneLight?.inner ?? map.light.inner ?? 0;
+      words.push(SKY, outer | (inner << 16), brightness, horizon(config, front) + map.light.offset);
     }
     if (place.weather && this.#weather) {
       const { start, sheltered } = place.weather;
