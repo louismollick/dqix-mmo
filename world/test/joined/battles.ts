@@ -183,7 +183,7 @@ export function battleReplay(lib: Rules, p: ReturnType<typeof probe>) {
     for (const [i, commands] of run.commands.entries()) {
       for (const command of commands) {
         const owner = required(fight.party.members.find((m) => m.id === command.member)).seat;
-        fight = copy(choose(fight, owner, command));
+        fight = copy(choose(lib, fight, owner, command));
       }
       fight = copy(resolve(lib, fight, p.attach));
       turns.push(p.draws.slice());

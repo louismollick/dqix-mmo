@@ -1,3 +1,4 @@
+#include "battle-view.h"
 #include "Resource/ActionDataTables.h"
 #include <globaldefs.h>
 #include "GameState/GameState.h"
@@ -92,6 +93,7 @@ extern "C" ARM void StartBattleActionPlayback_ov025_021dbe10(Struct_ov025_021dbe
     if (!action) return;
     Struct_ov025_021dbe10_2* actor = GetActionActor_ov000_02160094(action, 0);
     if (!actor) return;
+    BattleView::Start(action);
     battleScene->redirectStep_6e4b_ = 0;
     battleScene->skippedResultStage_6e4e_ = 0;
     battleScene->reflectTargetIndex_6efc_ = -1;

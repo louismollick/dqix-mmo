@@ -9,6 +9,9 @@ import { Accounts, openDatabase } from "../server/src/accounts.ts";
 const ROOT = join(import.meta.dirname, "..");
 export const { DQIX_ROM = "", DQIX_PARTY_SAVES = "", E2E_BROWSER = "chromium", E2E_SHOTS } = process.env;
 
+const { E2E_SERVER = "live" } = process.env;
+if (E2E_SERVER !== "live" && E2E_SERVER !== "next") throw new Error("Use live or next");
+const next = E2E_SERVER === "next";
 if (!["chromium", "webkit"].includes(E2E_BROWSER)) throw new Error("Use chromium or webkit");
 if (E2E_SHOTS && resolve(E2E_SHOTS).startsWith(ROOT))
   throw new Error("Keep screenshots outside the checkout");
@@ -58,6 +61,11 @@ export class Preview {
     return `http://127.0.0.1:${this.#port}`;
   }
 
+  storyResumed() {
+    const query = next ? "SELECT 1 FROM rooms WHERE cursor>60" : "SELECT 1 FROM games WHERE frame>60";
+    return !!this.db.query(query).get();
+  }
+
   async start(site = join(ROOT, "client/dist")) {
     // Keep the port across restarts, since the open pages reconnect to it.
     if (!this.#port) {
@@ -65,14 +73,16 @@ export class Preview {
       this.#port = free.port ?? 0;
       await free.stop(true);
     }
-    this.#process = Bun.spawn(["bun", join(ROOT, "server/src/main.ts")], {
+    this.#process = Bun.spawn(["bun", join(ROOT, next ? "server/src/next/main.ts" : "server/src/main.ts")], {
       cwd: this.dir,
       env: {
         PATH: process.env.PATH,
         DQIX_ROM: resolve(DQIX_ROM),
         DQIX_BUILD: resolve(process.env.DQIX_BUILD ?? join(ROOT, "game/build")),
         PORT: String(this.#port),
-        DQIX_DB: this.#path,
+        ...(next
+          ? { DQIX_PLAY_DB: this.#path, DQIX_STORY_TRIAL: process.env.DQIX_STORY_TRIAL }
+          : { DQIX_DB: this.#path }),
         DQIX_SITE: site,
       },
       stdout: "ignore",

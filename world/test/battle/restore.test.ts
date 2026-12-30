@@ -10,6 +10,7 @@ import { settle } from "../../src/battle/rewards.ts";
 import { rules } from "../../src/battle/tables.ts";
 import { type Encounter, required } from "../../src/battle/types.ts";
 import { Hero } from "../../src/hero.ts";
+import { coupOrder } from "./panel.ts";
 
 const dir = process.env.DQIX_BATTLE_TRIAL;
 if (!dir) test.skip("battle restore recordings", () => {});
@@ -55,7 +56,7 @@ else {
         const a = required(b.round.actors[i]);
         a.actionFlags |= 1 << 27;
         live.mem.writeUInt32LE(a.actionFlags, required(live.stats[i]) + 56);
-        b = reload(choose(b, 0, { member: m.id, kind: "coup", id: m.coup, target: 192 }));
+        b = reload(choose(lib, b, 0, coupOrder(lib, b, m.id)));
       }
       b = joint(b, 0, id, 0);
     } else {
@@ -102,7 +103,7 @@ else {
       if (prompt.kind !== "choose") throw Error(label);
       const target =
         round.actors.findIndex((a) => a.enemy && a.hp && !a.enemy.dead && !a.enemy.fled) - n + 192;
-      for (const member of prompt.members) b = reload(choose(b, 0, { member, kind: "attack", target }));
+      for (const member of prompt.members) b = reload(choose(lib, b, 0, { member, kind: "attack", target }));
     }
     throw Error(`Command ${id} did not finish`);
   }

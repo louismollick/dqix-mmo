@@ -1,0 +1,320 @@
+import { mul, type Point, Q } from "@dqix/rom/contact";
+import { view } from "@dqix/rom/rom";
+import type { Pose } from "@dqix/rom/walk";
+import type { Look } from "@dqix/wire/appearance";
+import type { Field, FieldActor, Placement } from "@dqix/wire/facts";
+import { slots } from "@dqix/wire/menu";
+import type { MemberVitals } from "@dqix/wire/vitals";
+import { period } from "@dqix/world/clock";
+import { archive, commands } from "@dqix/world/field/archive";
+import { pieces } from "@dqix/world/field/collision";
+import { isOpen } from "@dqix/world/field/doors";
+import { markers } from "@dqix/world/field/gather";
+import { looted } from "@dqix/world/field/loot";
+import { type Area, area, blockers, type Places, phases, type Trip } from "@dqix/world/field/trip";
+import { type Hero, type Member, readName } from "@dqix/world/hero";
+import { inInn } from "@dqix/world/inn";
+import { required } from "@dqix/world/records";
+import { appearanceAt, slots as indices } from "../appearance.ts";
+import type { World } from "./load.ts";
+
+export function look(m: Member): Look {
+  const worn: Look["worn"] = {};
+  for (const slot of slots) {
+    const item = m.equipment[indices[slot]];
+    if (item !== undefined && item >= 0) worn[slot] = item;
+  }
+  return { ...appearanceAt(view(m.appearance), 0, m.colour), worn };
+}
+
+export function vitals(h: Hero) {
+  return Array.from(h.order, (id, i): MemberVitals => {
+    const m = h.party(i);
+    return {
+      id,
+      hero: id === 0,
+      name: readName(m.nameGlyphs) ?? "",
+      vocation: m.vocation,
+      level: m.levels[m.vocation] ?? 0,
+      hp: m.stat("hp"),
+      mp: m.stat("mp"),
+      hpMax: m.stat("maxHp"),
+      mpMax: m.stat("maxMp"),
+    };
+  });
+}
+
+// Read placement transforms once on entry. Only the active phase and
+// disclosed entries belong on the socket, never the visibility tables.
+function placements(data: Places, room: Area) {
+  const path = `data/map/${room.layout.map}.amdj`;
+  const paths = data.rom.paths.has(path) ? [path] : room.layout.groups.map((g) => `data/map/${g.name}.amdj`);
+  const result: { prop: Placement; mask: number; parent: number }[] = [];
+  for (const key of paths) {
+    for (const file of archive(data.rom, key)) {
+      if (!file.name.endsWith(".bmdj")) continue;
+      const group = room.layout.groups.find((g) => file.name === `${g.name}.bmdj`);
+      if (!group) continue;
+      const collision = new Set<number>();
+      const entries: typeof result = [];
+      for (const row of commands(file.read())) {
+        if (row.op === 108 && row.text(1)[3] === "A") collision.add(row.number(0));
+        if (row.op !== 111 || collision.has(row.number(1))) continue;
+        const n = row.args.length;
+        const prop = {
+          group: group.id,
+          entry: row.number(0),
+          ...coordinates(row.point(2)),
+          yaw: n > 7 ? row.fixed(n > 10 ? 11 : 8) : 0,
+          scale: n > 10 ? row.point(7) : { x: Q, y: Q, z: Q },
+        };
+        entries.push({ prop, mask: n > 13 ? row.number(13) ^ 48 : 15, parent: row.number(5) });
+      }
+      result.unshift(...entries);
+    }
+  }
+  return result;
+}
+
+function coordinates({ x, y, z }: Point) {
+  return { x, y, z };
+}
+
+function party(h: Hero, t: Trip) {
+  const actors: FieldActor[] = [];
+  for (const [i, id] of h.order.entries()) {
+    const follower = i ? t.companions[i - 1] : undefined;
+    const pose: Pose | undefined = i ? follower?.pose : t.leader;
+    if (!pose || follower?.alpha === 0) continue;
+    const { x, y, z, yaw, speed, moving } = pose;
+    actors.push({
+      id: `party/${id}`,
+      x,
+      y,
+      z,
+      yaw,
+      height: 0x1800,
+      ...(follower && follower.alpha !== 31 && { opacity: follower.alpha }),
+      body: { kind: i ? "companion" : "hero", look: look(h.party(i)) },
+      activity: { kind: moving ? "run" : "idle", speed, start: 0 },
+    });
+  }
+  return actors;
+}
+
+// An arrival can retain map-specific data alongside its walking pose.
+// Construct the wire record explicitly so those fields cannot leak out.
+function walkingPose({ x, y, z, yaw, target, speed, moving, paused, stopped, fall, surface }: Pose): Pose {
+  return {
+    x,
+    y,
+    z,
+    yaw,
+    target,
+    speed,
+    moving,
+    ...(paused !== undefined && { paused }),
+    ...(stopped !== undefined && { stopped }),
+    ...(fall !== undefined && { fall }),
+    ...(surface && { surface }),
+  };
+}
+
+export class FieldProjection {
+  #layout?: Area;
+  #minimap = "";
+  #props: ReturnType<typeof placements> = [];
+  #previous: FieldActor[] = [];
+  #origin = 0;
+  #prompt: Field["prompt"];
+  #clocks = new Map<number, { start: number; phase: number }>();
+  constructor(private data: World["places"]) {}
+  private prompt(t: Trip, actors: FieldActor[], leader: string): Field["prompt"] {
+    const p = t.prompt;
+    if (!p || t.gesture || t.ladder.active) return;
+    let target = leader,
+      kind: number,
+      icon: number | undefined;
+    switch (p.kind) {
+      case "talk": {
+        kind = 0;
+        if (p.icon === "talk" || p.icon === "visit") {
+          target = `npc/${t.people.findIndex((a) => a.npc === p.npc)}`;
+          if (!actors.some((a) => a.id === target)) return;
+        }
+        icon = p.icon === "read" ? 3 : p.icon === "inspect" ? 4 : p.icon === "visit" ? 15 : undefined;
+        break;
+      }
+      case "container": {
+        const c = t.loot[p.index];
+        kind = c?.kind === "pot" || c?.kind === "barrel" ? 5 : 2;
+        break;
+      }
+      case "door":
+        kind = 4;
+        break;
+      case "travel":
+        kind = 8;
+        break;
+      default:
+        return;
+    }
+    icon ??= this.data.icons[kind];
+    if (icon === undefined || icon >= 17) return;
+    const times = this.data.promptDurations(icon);
+    const clock = this.#clocks.get(icon) ?? { start: this.#origin, phase: 0 };
+    if (times.length && t.tick - clock.start > (times[clock.phase] ?? 0)) {
+      clock.phase = (clock.phase + 1) % times.length;
+      clock.start = t.tick;
+    }
+    this.#clocks.set(icon, clock);
+    return { target, kind, icon, ...clock };
+  }
+  layout(id: number) {
+    if (this.#layout?.id !== id) {
+      this.#layout = area(this.data, id);
+      this.#previous = [];
+      this.#prompt = undefined;
+      this.#clocks.clear();
+      this.#props = placements(this.data, this.#layout);
+      // Some interiors have a floor of their own. Others share the
+      // surrounding town map and use its entrance marker.
+      const outside = inInn(id) ? this.#layout.layout.exits[0]?.destination.map : undefined;
+      const name = this.data.list.maps.get(outside ?? id) ?? this.#layout.layout.map;
+      this.#minimap = this.data.minimap(`${name}.bmmp`) ? name : name.slice(0, 3);
+    }
+    return this.#layout;
+  }
+  project(h: Hero, t: Trip, accepted: number, menu: boolean): Field {
+    const { id, time } = t.place;
+    const room = this.layout(id),
+      map = t.place.map.slice(0, 6);
+    const phase = phases[period(h, this.data.cycle)];
+    const parts = pieces(room.meshes, phase);
+    for (const [i, mesh] of room.meshes.entries()) {
+      const part = required(parts[i]);
+      const visible = t.visibility[mesh.group]?.[mesh.entry];
+      if (visible === false) part[6] |= 4;
+      if (visible && mesh.mask & (1 << phase)) part[6] &= ~4;
+      if (isOpen(t.doors, mesh)) part[6] |= 1;
+    }
+    const props: Placement[] = [];
+    for (const { prop, mask, parent } of this.#props) {
+      if (!(mask & (1 << phase))) continue;
+      const visible = t.visibility[prop.group]?.[parent < 0 ? prop.entry : parent];
+      if (!(visible ?? !(mask & 16)) || isOpen(t.doors, prop)) continue;
+      props.push(prop);
+    }
+    if (!this.#previous.length) this.#origin = t.tick;
+    const actors = party(h, t);
+    const leader = required(actors[0]).id;
+    const followers = actors.slice(1).map((a) => a.id);
+    actors.sort((a, b) => Number(a.id.slice(6)) - Number(b.id.slice(6)));
+    for (const [i, { actor, type, resource, placement }] of t.people.entries()) {
+      if (!resource || type === 1 || type === 4 || actor.flags & 0x8000) continue;
+      const model = type === 2 || type === 5;
+      const walking = !!actor.target;
+      actors.push({
+        id: `npc/${i}`,
+        ...coordinates(actor.point),
+        yaw: actor.yaw,
+        height: 0x1800 + placement.range,
+        ...(actor.flags & 0x60 && { floating: true }),
+        body: {
+          kind: "npc",
+          style: resource,
+          ...(model && { scale: 266 }),
+          ...(model && placement.color && { tint: placement.color & 0x7fff }),
+        },
+        activity: {
+          kind: walking ? "walk" : "idle",
+          start: 0,
+          speed: 0,
+          ...(model ? { motion: placement.animation } : { rate: walking ? placement.speed / 122.88 : 1 }),
+        },
+      });
+    }
+    for (const m of t.monsters) {
+      const species = this.data.species.get(m.monster);
+      if (!species || !m.alpha || !m.state) continue;
+      actors.push({
+        id: `monster/${m.slot}`,
+        ...coordinates(m.point),
+        yaw: m.facing,
+        height: species.body.height,
+        ...(m.alpha !== 31 && { opacity: m.alpha }),
+        body: { kind: "monster", species: m.monster, scale: mul(m.scale, 266) },
+        activity: { kind: m.speed ? "run" : "idle", motion: m.speed ? 1 : 0, speed: m.speed, start: 0 },
+      });
+    }
+    // A changed pose or speed does not restart an uninterrupted clip.
+    for (const a of actors) {
+      const prior = this.#previous.find((p) => p.id === a.id)?.activity;
+      const clip = a.activity;
+      clip.start = prior && prior.kind === clip.kind && prior.motion === clip.motion ? prior.start : t.tick;
+    }
+    this.#previous = actors;
+    this.#prompt = menu ? this.prompt(t, actors, leader) : undefined;
+    const spots =
+      h.spotSet < 8
+        ? markers(h, this.data.spots(h.spotSet), t.place.map).map(({ point }, order) => ({
+            ...coordinates(point),
+            order,
+          }))
+        : [];
+    const containers: NonNullable<Field["place"]["containers"]> = [],
+      chests: Field["place"]["chests"] = [];
+    for (const c of t.loot) {
+      if (c.kind === "pot" || c.kind === "barrel") {
+        if (!t.broken.includes(c.id))
+          containers.push({ ...coordinates(c.point), barrel: c.kind === "barrel" });
+      } else if (c.kind !== "cupboard") {
+        const closed = !looted(h, c);
+        chests.push({
+          ...coordinates(c.point),
+          id: c.id,
+          yaw: c.orientation,
+          blue: c.kind === "blue",
+          lid: closed ? 0 : 6434,
+          closed,
+        });
+      }
+    }
+    return {
+      tick: t.tick,
+      actors,
+      leader,
+      steering: this.data.steering.get(id) ?? 0,
+      ...(this.#prompt && { prompt: this.#prompt }),
+      menu,
+      place: {
+        id,
+        map,
+        minimap: this.#minimap,
+        ...(spots.length && { gathering: { spots, updates: t.tick - this.#origin, irregular: [] } }),
+        time,
+        sky: this.data.exteriors.has(id),
+        shadowAlpha: 21,
+        elapsed: (t.tick - this.#origin) * 2 * Q,
+        props,
+        chests,
+        ...(containers.length && { containers }),
+      },
+      contacts: {
+        followers,
+        pose: walkingPose(t.leader),
+        blockers: blockers(h, t).map((b) => {
+          const point = coordinates(b);
+          if ("pot" in b) return { ...point, pot: b.pot };
+          if ("chest" in b) return { ...point, chest: b.chest, closed: b.closed };
+          if ("boss" in b) return { ...point, boss: b.boss };
+          return { ...point, radius: b.radius };
+        }),
+        pieces: parts,
+        accepted,
+        step: true,
+        paused: !menu,
+      },
+    };
+  }
+}

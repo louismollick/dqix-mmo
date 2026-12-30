@@ -1,3 +1,4 @@
+#include "battle-view.h"
 #include <globaldefs.h>
 #include "Filesystem/BackgroundLoader.h"
 #include "Memory/SafeAllocator.h"
@@ -213,6 +214,9 @@ extern "C" ARM int UpdateBattleEndLevelUpPhase_ov023_021f0a5c(BattleScene_ov000_
             strcat(levelUpText, addTag);
             InitPartyMemberNoun_020e4bf4(levelUpNoun, levelUpMemberIndex);
             messageWindow->pTargetNoun_10_ = levelUpNoun;
+            if (BattleView::Enabled()) {
+                BattleView::Record(BattleView::Level, levelUpMemberIndex, reachedLevelEntry->level_4_0_);
+            }
             StartMessage_0204500c(messageWindow, levelUpText, 1, 0xe3);
             messageWindow->hasTextSound_19b2_ = 0;
             messageWindow->isOpen_998_ = 1;

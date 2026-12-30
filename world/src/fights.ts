@@ -1,9 +1,20 @@
 import { view } from "@dqix/rom/rom";
 import type { FightRequest, FightView } from "@dqix/wire/room";
-import { panelItems } from "./battle/arena.ts";
-import { advance, type Battle, choose, flee, joint, resolve, start, suspend, wait } from "./battle/battle.ts";
+import {
+  advance,
+  type Battle,
+  changeWeapon,
+  choose,
+  configure,
+  flee,
+  joint,
+  resolve,
+  start,
+  suspend,
+  wait,
+} from "./battle/battle.ts";
 import { battleSeed, encounter } from "./battle/encounter.ts";
-import { enemyTargets } from "./battle/options.ts";
+import { enemyTargets, jointMoves, jointOptions } from "./battle/options.ts";
 import { type Spending, settle } from "./battle/rewards.ts";
 import type { Rules } from "./battle/tables.ts";
 import { calendar, type counters } from "./counters.ts";
@@ -122,17 +133,10 @@ export function canSkip(f: Fight) {
   return f.battle.party.wallets.length > 1;
 }
 
-// BattleCoOpOptions lists unique actions in vocation order, then the
-// option to keep each member's individual move.
-function jointOptions(b: Battle) {
-  const options = new Set<number>();
-  for (const m of b.party.members.toSorted((a, b) => a.job - b.job))
-    if (m.joint && (b.encounter.script === null || m.joint !== 0x20a)) options.add(m.joint);
-  return [...options, 0];
-}
-function validVote(b: Battle, vote: NonNullable<Answer["joint"]>) {
-  const { id, target = 0 } = vote;
-  return jointOptions(b).includes(id) && (target === 0 || (!!id && enemyTargets(b).includes(target)));
+function validVote(rules: Rules, b: Battle, vote: NonNullable<Answer["joint"]>) {
+  const move = jointMoves(rules, b).find((m) => m.id === vote.id);
+  if (!move || move.disabled) return false;
+  return vote.target === undefined ? !move.targets : !!move.targets?.includes(vote.target);
 }
 
 // The original counts one ballot per console, including one for a host
@@ -191,43 +195,23 @@ function answer(f: Fight, seat: number, r: FightRequest, tick: number, rules: Ru
     if (f.phase !== "recap" || (r.offer !== undefined && !canOffer(f.battle, seat))) return false;
     if (r.offer) vote.offer = true;
   } else if (f.phase === "joint") {
-    if (r.type !== "submitTurn" || r.commands.length || !r.coOp || !validVote(f.battle, r.coOp)) return false;
+    if (r.type !== "submitTurn" || r.commands.length || !r.coOp || !validVote(rules, f.battle, r.coOp))
+      return false;
     vote.joint = r.coOp;
   } else if (f.phase !== "command") return false;
   else if (r.type === "flee" && f.battle.party.wallets.length > 1) {
-    f.battle = choose(f.battle, seat, { kind: "flee", member: required(members(f, seat)[0]) });
+    f.battle = choose(rules, f.battle, seat, { kind: "flee", member: required(members(f, seat)[0]) });
   } else if (r.type === "submitTurn") {
     if (r.commands.length !== members(f, seat).length) return false;
     let b = f.battle;
     try {
-      for (const c of r.commands) {
-        const { member, kind, target } = c;
-        const actor = required(b.party.members.find((m) => m.id === member));
-        if (kind === "defend") {
-          if (target !== undefined) return false;
-          b = choose(b, seat, { member, kind });
-        } else if (kind === "coup") {
-          b = choose(b, seat, { member, kind, target: target ?? 0, id: actor.coup });
-        } else {
-          if (target === undefined) return false;
-          if (kind === "item") {
-            if (
-              panelItems(actor, b.party.itemOrder)[c.slot] !== c.id ||
-              !rules.itemRow(c.id)?.readUInt16LE(22)
-            )
-              return false;
-            b = choose(b, seat, { member, kind, slot: c.slot, target });
-          } else if (kind === "attack") b = choose(b, seat, { member, kind, target });
-          else if (kind === "ability" || kind === "spell")
-            b = choose(b, seat, { member, kind, target, id: c.id });
-        }
-      }
+      for (const c of r.commands) b = choose(rules, b, seat, c);
       if (r.coOp) {
         if (
           b.party.wallets.length !== 1 ||
           r.commands.length !== 4 ||
           !r.commands.every((c) => c.kind === "coup") ||
-          !validVote(b, r.coOp)
+          !validVote(rules, b, r.coOp)
         )
           return false;
         vote.joint = r.coOp;
@@ -366,6 +350,20 @@ export function decideFight(
       !pending.every((i) => r.absent.includes(required(room.seats[i]).hero))
     )
       return false;
+  } else if (r.type === "configure" || r.type === "changeWeapon") {
+    if (f.phase !== "command" || !waiting(f).includes(seat)) return false;
+    try {
+      f.battle =
+        r.type === "configure"
+          ? configure(f.battle, seat, r.action)
+          : changeWeapon(rules, f.battle, seat, Hero.read(required(room.seats[seat]).slot), r.member, r.item);
+    } catch {
+      return false;
+    }
+    // A changed weapon or tactic can change the next set of legal orders.
+    f.prompt = next;
+    if (waiting(f).length) return true;
+    // The last manual member switched to AI. Resolve with the orders already in.
   } else if (f.rewards) {
     if (r.type !== "reward" || !waiting(f).includes(seat)) return false;
     const action = r.action,

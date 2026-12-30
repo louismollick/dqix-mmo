@@ -1,6 +1,7 @@
 /** Puts the layout's pieces on the window. */
 import { type Gl, newProgram } from "./gl.ts";
 import type { Piece, Plan, Rect } from "./layout.ts";
+import { fit } from "./viewport.ts";
 
 const VERTEX = `#version 300 es
 uniform vec4 target; // left, bottom, width, height, in the window's -1 to 1
@@ -93,7 +94,7 @@ export class Presenter {
   }
 
   /** Draws the plan as large as fits, in the middle of the canvas. */
-  present(plan: Plan, cut: (piece: Piece) => Cut | undefined) {
+  present(plan: Pick<Plan, "width" | "height" | "pieces">, cut: (piece: Piece) => Cut | undefined) {
     const { gl, program } = this;
     const [width, height] = [gl.drawingBufferWidth, gl.drawingBufferHeight];
     const { zoom, x, y } = fit(plan, width, height);
@@ -138,14 +139,4 @@ export class Presenter {
     gl.bindSampler(0, null);
     gl.disable(gl.BLEND);
   }
-}
-
-/** How large the layout is in a window (its pixels for each of the DS's), and where it starts. */
-export function fit(plan: { width: number; height: number }, width: number, height: number) {
-  const zoom = Math.min(width / plan.width, height / plan.height);
-  return {
-    zoom,
-    x: Math.floor((width - plan.width * zoom) / 2),
-    y: Math.floor((height - plan.height * zoom) / 2),
-  };
 }

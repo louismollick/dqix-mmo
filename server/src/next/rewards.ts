@@ -1,0 +1,103 @@
+import type { BattleEvent } from "@dqix/wire/battle-events";
+import type { RewardAction } from "@dqix/wire/room";
+import { fightView, previewRewards } from "@dqix/world/fights";
+import { Hero } from "@dqix/world/hero";
+import { required } from "@dqix/world/records";
+import type { Room } from "@dqix/world/room";
+import { baseStats } from "@dqix/world/stats";
+import type { World } from "./load.ts";
+import { SkillSelection } from "./skills.ts";
+
+const attributes = [
+  "strength",
+  "agility",
+  "resilience",
+  "deftness",
+  "charm",
+  "magicalMending",
+  "magicalMight",
+  "maxHp",
+  "maxMp",
+] as const;
+type Page = BattleEvent[] | SkillSelection;
+
+// The room retains the pending members on reconnect. A viewer can reread
+// the awards, but can never reopen an allocation already accepted there.
+export class Rewards {
+  #pages: Page[] = [];
+  #skills: SkillSelection | undefined;
+  #events: { after: number; event: BattleEvent }[] = [];
+  constructor(
+    world: World,
+    room: Room,
+    private seat: number,
+    language: number,
+  ) {
+    const fight = required(room.fight),
+      previous = Hero.read(required(room.seats[seat]).slot);
+    const { hero, events, gold } = required(
+      previewRewards(room, required(world.room.field.combat ?? undefined)).result.participants[seat],
+    );
+    const recipient = (id: number) =>
+      required(fight.battle.party.members.find((m) => m.seat === seat && (seat || m.id === id))).id;
+    const pending = required(fight.rewards?.skills[seat]);
+    for (const e of events) {
+      if (e.kind === "experience")
+        this.emit({ kind: "award", recipient: recipient(e.member), reward: "xp", amount: e.xp });
+      if (e.kind !== "level") continue;
+      const person = hero.party(hero.order.indexOf(e.member));
+      const before = baseStats(previous.party(previous.order.indexOf(e.member)), world.battle.hero);
+      const after = baseStats(person, world.battle.hero);
+      const id = recipient(e.member);
+      const page: BattleEvent[] = [
+        {
+          kind: "award",
+          recipient: id,
+          reward: "level",
+          amount: e.level,
+          attributes: attributes.map((k) => ({ before: before[k], after: after[k] })),
+        },
+      ];
+      if (e.points) page.push({ kind: "award", recipient: id, reward: "skill", amount: e.points });
+      this.#pages.push(page);
+      if (pending.includes(e.member)) this.#pages.push(new SkillSelection(world, person, e.member, language));
+    }
+    if (gold) this.emit({ kind: "award", recipient: recipient(0), reward: "gold", amount: gold });
+  }
+
+  private emit(event: BattleEvent, after = 0) {
+    this.#events.push({ event, after });
+  }
+  press(edge: number): RewardAction | undefined {
+    if (this.#skills) {
+      const choice = this.#skills.press(edge);
+      if (!choice) this.emit(this.#skills.menu());
+      return choice;
+    }
+    if (!(edge & 0x603)) return;
+    const page = this.#pages.shift();
+    if (!page) return { kind: "defer" };
+    this.emit({ kind: "resultsClosed" });
+    if (page instanceof SkillSelection) {
+      this.#skills = page;
+      this.emit({ kind: "skillStart" });
+      this.emit(page.menu("panel"), 30);
+      this.emit(page.menu("icon"), 4);
+      this.emit(page.menu(), 28);
+    } else {
+      for (const [i, event] of page.entries()) this.emit(event, i ? 0 : 1);
+    }
+  }
+
+  drain(room: Room) {
+    // All choices at the same prompt share a revision until settlement.
+    // End the fade only when the room has advanced past this member.
+    const view = fightView(required(room.fight), this.seat);
+    if (this.#skills && view.skillMember !== this.#skills.member) {
+      this.#skills = undefined;
+      this.emit({ kind: "skillEnd" });
+      this.emit({ kind: "resultsClosed" }, 28);
+    }
+    return this.#events.splice(0);
+  }
+}

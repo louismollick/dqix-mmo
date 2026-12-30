@@ -1,3 +1,4 @@
+#include "battle-view.h"
 #include "Resource/ActionDataTables.h"
 #include <globaldefs.h>
 #include "GameState/GameState.h"
@@ -421,6 +422,7 @@ SetMessageNumber_020465c0((MessageWindow_020465c0*)messageWindow, 0, amountTotal
         char* text = GetBattleMessageString_ov000_0216fcfc(messageQueue->pMessageStrings_168_, (short)messageId);
         if (text == 0) return;
         if (strlen(text) == 0) return;
+        BattleView::Record(BattleView::MessageKey, messageId);
         if (messageId == 0x205 || messageId == 0x1be || messageId == 0x1bf || messageId == 0x224 || messageId == 0x1c0 || messageId == 0x225 || messageId == 0x263
             || (unsigned int)(messageId - 0x266) <= 3) {
             __clear(formattedText, 0x100);

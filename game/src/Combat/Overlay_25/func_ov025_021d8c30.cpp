@@ -1,3 +1,4 @@
+#include "battle-view.h"
 #include "Resource/ActionDataTables.h"
 #include <globaldefs.h>
 #include "GameState/Field3b0.h"
@@ -451,6 +452,11 @@ extern "C" ARM int DisplayActionResult_ov025_021d8c30(unsigned char* battleScene
         var19 = effectId;
     }
 
+    if (BattleView::Enabled()) {
+        BattleView::Result(entryKind == 2 ? BattleView::Redirect : BattleView::Hit, result,
+                           actorCombatantIndex, target ? target->unknown_e_[0] : combatantIndex,
+                           combatantIndex, resultIndex, effectId);
+    }
     if (entryKind == 0) {
         QueueResultMessages_ov025_021eaf48(battleScene + Enum_ov025_021d8c30_680, entryIndex, listOrder, returnedResult);
     } else if (entryKind == 1) {
@@ -761,6 +767,7 @@ extern "C" ARM int DisplayActionResult_ov025_021d8c30(unsigned char* battleScene
         }
         Vector3fix popupPosition = combatant->obj3D_.position_;
         popupPosition.y += combatant->obj3D_.GetHeight();
+        BattleView::Record(BattleView::Popup, combatantIndex, popupNumber, 4, resultIndex);
         func_0203a48c(numberPopups, popupNumber, (Struct_0203a48c_2*)&popupPosition, 4, 0, 0);
     }
 
@@ -957,6 +964,7 @@ extern "C" ARM int DisplayActionResult_ov025_021d8c30(unsigned char* battleScene
         popupPosition.y += combatant->obj3D_.GetHeight();
         int isMPDamagePopup = 0;
         if (HasActionResultFlag_ov000_0215fd90(result, 0x2a)) isMPDamagePopup = 1;
+        BattleView::Record(BattleView::Popup, combatantIndex, amount, isMPDamagePopup, resultIndex);
         func_0203a48c(numberPopups, amount, (Struct_0203a48c_2*)&popupPosition, isMPDamagePopup, inline_ov025_021d8c30(resultIndex), inline_ov025_021d8c30_2(resultIndex));
         if (!action->unknown_b_4_ && battleScene[Enum_ov025_021d8c30_28238] != 4) {
             SetChainDisplay_ov000_021823dc(battleScene + Enum_ov025_021d8c30_28668, action->chainLevel_b_5_);
@@ -974,6 +982,7 @@ extern "C" ARM int DisplayActionResult_ov025_021d8c30(unsigned char* battleScene
             PlaySoundEffect_0205eaa0(&gSoundEffectManager_02108760, 0x65, 0);
         }
         popupPosition.y += combatant->obj3D_.GetHeight();
+        BattleView::Record(BattleView::Popup, combatantIndex, negatedAmount, popupStyle, resultIndex);
         func_0203a48c(numberPopups, negatedAmount, (Struct_0203a48c_2*)&popupPosition, popupStyle, 0, 0);
     }
 

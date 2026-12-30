@@ -1,3 +1,4 @@
+#include "battle-view.h"
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 
@@ -38,4 +39,5 @@ extern "C" ARM void SetActionResult_ov000_0215ccbc(int battle, struct ActionResu
     result->unknown_0_ = flags;
     result->unknown_4_ = flags >> 32;
     result->isCriticalHit_1c_ = isCriticalHit;
+    BattleView::Result(BattleView::Prepared, result, -1, -1, -1, -1, 0);
 }

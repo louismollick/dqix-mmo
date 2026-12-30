@@ -44,6 +44,15 @@ export function panelItems(m: Party["members"][number], order?: readonly number[
   return items;
 }
 
+// The manual command window and the tactics panel both filter out
+// field-only moves, preserving the order of the member's learned skills.
+export function panelSkills(rules: Rules, m: Party["members"][number]) {
+  return [...m.abilities, ...m.magic.map((id) => ({ id, usable: true }))].flatMap(({ id, usable }) => {
+    const row = rules.moves.get(id);
+    return row && row.readUInt8(9) & 8 ? [{ id, usable, kind: row.readUInt8(25) >> 4 }] : [];
+  });
+}
+
 export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, restoring = false) {
   const { slots, monsters: data, battle, actions } = rules;
   if (
@@ -345,10 +354,8 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     w(q + 0x4c, m.id);
     let ability = 0,
       spell = 0;
-    for (const { id, usable } of [...m.abilities, ...m.magic.map((id) => ({ id, usable: true }))]) {
-      const a = moves.get(id);
-      if (!a || !(mem.readUInt8(a + 9) & 8)) continue;
-      const kind = mem.readUInt8(a + 25) >> 4;
+    for (const { id, usable, kind } of panelSkills(rules, m)) {
+      const a = required(moves.get(id));
       if (kind === 1) {
         if (usable) setBit(q + 0x88, ability);
         w(q + 0x1a4 + 4 * ability++, a);

@@ -1,0 +1,255 @@
+import { cellPosition } from "@dqix/rom/battle-placement";
+import { type Rom, view } from "@dqix/rom/rom";
+import { string } from "@dqix/rom/strings";
+import { indexedArchive, unfold } from "@dqix/rom/unfold";
+import type { BattleEvent, BattleFact, Combatant } from "@dqix/wire/battle-events";
+import { FRAME_MS } from "@dqix/wire/messages";
+import { period } from "@dqix/world/clock";
+import { battleZone } from "@dqix/world/field/encounters";
+import { phases } from "@dqix/world/field/trip";
+import { Hero, readName } from "@dqix/world/hero";
+import { required } from "@dqix/world/records";
+import type { Room } from "@dqix/world/room";
+import { localized } from "@dqix/world/tables";
+import { look } from "./field.ts";
+import type { World } from "./load.ts";
+import { Rewards } from "./rewards.ts";
+
+// Models are identified by their position in the player's archive. The
+// field directory can name a different (roaming) model for the same species.
+export function battleDirectory(rom: Rom) {
+  const file = required(rom.paths.get("data/pack_lv5/enemy.gp2"));
+  const directory = indexedArchive(rom.file(file));
+  const rigs = new Map<number, { file: number; member: number; part: number }>();
+  function catalog(language: number) {
+    const bytes = localized(rom, "data/prm/mon_data", language, "nat"),
+      table = view(bytes);
+    const pool = 4 + 28 * (table.getUint16(0, true) & 4095);
+    const species = new Map<number, { name: string; path: string }>();
+    for (let at = 4; at < pool; at += 28) {
+      const text = (offset: number) => string(bytes, pool + table.getUint32(at + offset, true));
+      species.set(table.getUint16(at + 8, true), { name: text(0), path: `${text(4)}.mon` });
+    }
+    return (monster: number) => {
+      const { name, path } = required(species.get(monster));
+      let rig = rigs.get(monster);
+      if (!rig) {
+        const member = required(directory.index(path));
+        const part = unfold(required(directory.open(path)))
+          .flatMap((open) => open())
+          .findIndex((p) => p.length >= 4 && view(p).getUint32(0, true) === 0x30444d42);
+        if (part < 0) throw Error("Missing battle model");
+        rig = { file, member, part };
+        rigs.set(monster, rig);
+      }
+      return { name, rig };
+    };
+  }
+  const languages = new Map<number, ReturnType<typeof catalog>>();
+  return (language: number, monster: number, letter: number) => {
+    let read = languages.get(language);
+    if (!read) {
+      read = catalog(language);
+      languages.set(language, read);
+    }
+    const { name, rig } = read(monster);
+    return { name: letter ? `${name} ${String.fromCharCode(64 + letter)}` : name, rig };
+  };
+}
+
+export function formation(world: World, room: Room, language: number) {
+  const { party, round, encounter } = required(room.fight).battle;
+  const host = required(room.seats[0]);
+  const script =
+    encounter.script === null ? undefined : world.places.encounters.scripts.get(encounter.script);
+  const leader = room.seats[encounter.owner ?? 0]?.trip?.leader;
+  const zone = script?.zone || battleZone(leader?.surface?.[0] ?? 0);
+  const map = required(world.places.list.maps.get(zone));
+  const actors: Combatant[] = [];
+  const cells: { id: number; cell: number }[] = [];
+  const foes = round.actors.filter((a) => a.enemy);
+  for (const [i, a] of round.actors.entries()) {
+    const m = party.members[i];
+    const status = a.status & 0x3b; // Visible poison and confusion markers.
+    if (m) {
+      const h = Hero.read(required(room.seats[m.seat]).slot);
+      const person = h.party(h.order.indexOf(m.seat ? 0 : m.id));
+      const cell = required(world.cells[4 * (party.members.length - 1) + i]);
+      cells.push({ id: m.id, cell });
+      const { x, z } = cellPosition(cell);
+      actors.push({
+        hp: a.hp,
+        mp: a.mp,
+        maxHp: a.maxHp,
+        maxMp: a.maxMp,
+        status,
+        id: m.id,
+        slot: m.id,
+        group: 0,
+        monster: 0,
+        name: readName(person.nameGlyphs) ?? "",
+        backRow: m.backRow,
+        rig: person.npcKind ? required(world.guests.get(person.npcKind)) : { look: look(person) },
+        x,
+        z,
+      });
+    } else if (a.enemy) {
+      const j = i - party.members.length,
+        slot = 192 + j;
+      const cell = required(world.cells[16 + 8 * (foes.length - 1) + j]);
+      cells.push({ id: slot, cell });
+      const { x, z } = cellPosition(cell),
+        { monster, group } = a.enemy;
+      const { name, rig } = world.enemies(language, monster, a.letter);
+      actors.push({
+        alive: a.hp > 0,
+        status,
+        name,
+        rig,
+        id: slot,
+        slot,
+        group,
+        monster,
+        x,
+        z,
+      });
+    }
+  }
+  const begin: BattleEvent = {
+    kind: "begin",
+    actors,
+    place: host.map,
+    map,
+    period: phases[period(Hero.read(host.slot), world.places.cycle)],
+    language,
+    // Camera and idle animation randomness must be independent of rule rolls.
+    seed: required(crypto.getRandomValues(new Uint32Array(1))[0]),
+    spawnMs: 33,
+  };
+  return { begin, cells };
+}
+
+// A room commits a whole round in one transaction. Give its visible effects
+// distinct presentation ticks, keeping the simulation's order and hit values.
+export class Encounter {
+  #start = 0;
+  #next = 0;
+  #prompt = 0;
+  #until = 0;
+  #actors: Combatant[] = [];
+  #rewards: Rewards | undefined;
+  reward(edge: number) {
+    return this.#rewards?.press(edge);
+  }
+  get ready() {
+    return performance.now() >= this.#until;
+  }
+  constructor(
+    private world: World,
+    private language: number,
+  ) {}
+  update(room: Room, seat = 0) {
+    const fight = room.fight;
+    if (!fight) {
+      this.#until = 0;
+      this.#next = 0;
+      this.#prompt = 0;
+      this.#rewards = undefined;
+      return null;
+    }
+    const duplicate = this.#next && this.#prompt === fight.prompt;
+    if (duplicate && !this.#rewards) return [];
+    this.#prompt = fight.prompt;
+    const now = performance.now(),
+      facts: BattleFact[] = [];
+    if (!this.#next) this.#start = now;
+    let tick = Math.max(
+      Math.floor((now - this.#start) / FRAME_MS),
+      Math.round((this.#until - this.#start) / FRAME_MS),
+    );
+    const emit = (event: BattleEvent) => facts.push({ ...event, tick, seq: this.#next++ });
+    const flush = () => {
+      for (const { event, after } of this.#rewards?.drain(room) ?? []) {
+        tick += after;
+        emit(event);
+      }
+      if (facts.length) this.#until = this.#start + tick * FRAME_MS;
+      return facts;
+    };
+    if (duplicate) return flush();
+    const { begin, cells } = formation(this.world, room, this.language);
+    const { round, events } = fight.battle;
+    const enemies = begin.actors.filter((a) => a.slot >= 192 && a.alive).map((a) => a.id);
+    if (!this.#next) {
+      this.#actors = begin.actors;
+      emit(begin);
+      emit({ kind: "tempo", milliseconds: 33 });
+      emit({ kind: "reveal" });
+    } else {
+      for (const a of begin.actors)
+        if (!this.#actors.some((old) => old.id === a.id)) emit({ kind: "summon", actor: a });
+      this.#actors = begin.actors;
+    }
+    if (fight.phase === "command") {
+      emit({ kind: "lineup", turn: round.turns, enemies });
+    } else if (fight.phase === "rewards") {
+      this.#rewards = new Rewards(this.world, room, seat, this.language);
+      emit({ kind: "results", cells: cells.filter(({ id }) => id < 4) });
+      return flush();
+    } else if (fight.phase === "recap") {
+      const known = (id: number) => this.#actors.some((a) => a.id === id);
+      for (const event of events) {
+        const actors = event.actors.map((a) => a.id).filter(known),
+          targets = event.targets.map((t) => t.id).filter(known);
+        const source = actors[0];
+        if (source === undefined) continue;
+        emit({
+          kind: "act",
+          action: event.action,
+          item: event.item,
+          chain: event.flags >>> 5,
+          actors,
+          targets,
+        });
+        emit({ kind: "motion", entry: 1, cells });
+        tick += 20;
+        for (const result of [...event.actors, ...event.targets]) {
+          const target = result.id;
+          if (!known(target)) continue;
+          for (const [index, value] of [
+            ...result.results,
+            ...result.extra,
+            ...("counter" in result ? result.counter : []),
+          ].entries()) {
+            const { hp, mp, maxHp, maxMp, amount, flags, status } = value;
+            emit({
+              kind: "hit",
+              source,
+              intended: target,
+              target,
+              index,
+              impact: index,
+              flags: flags & (2 | 8 | 16 | (1 << 21)),
+              status: status & 0x3b,
+              amount,
+              ...(target >= 192 ? { alive: hp > 0 } : { hp, mp, maxHp, maxMp }),
+            });
+            if (amount)
+              emit({
+                kind: "popup",
+                target,
+                value: Math.abs(amount),
+                style: amount < 0 ? 2 : 0,
+                index,
+              });
+            tick += 6;
+          }
+        }
+        tick += 14;
+      }
+      emit({ kind: "roundEnd" });
+    }
+    this.#until = this.#start + tick * FRAME_MS;
+    return facts;
+  }
+}

@@ -1,3 +1,4 @@
+#include "battle-view.h"
 #include "Resource/ActionDataTables.h"
 #include <globaldefs.h>
 #include "std_library_functions.h"
@@ -106,6 +107,9 @@ extern "C" ARM void StartBACTEntry_ov025_021e8d20(char* bactResources, char* ent
     ActionTables_02108e10* actionTables = GetActionTables_020797dc();
     void* battleScene = GetBattleScene_ov000_02160130();
     Struct_ov000_021700dc* action = (Struct_ov000_021700dc*)GetCurrentBattleAction_ov000_02160f20(battleScene);
+    if (BattleView::Enabled()) {
+        BattleView::Record(BattleView::Entry, *(unsigned short*)(entry + 4) ? **(unsigned short**)entry : action->unknown_0_);
+    }
     *(char**)bactResources = entry;
     *(int*)(bactResources + 4) = *(int*)(entry + 8);
     int isEnemyInvolved = 0;

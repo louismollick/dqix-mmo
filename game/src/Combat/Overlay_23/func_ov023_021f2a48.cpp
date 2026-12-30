@@ -1,3 +1,4 @@
+#include "battle-view.h"
 #include <globaldefs.h>
 #include <std_library_functions.h>
 #include "GameState/GameState.h"
@@ -113,6 +114,7 @@ extern "C" ARM int UpdateBattleEndDropPhase_ov023_021f2a48(Struct_ov023_021f2a48
             if (phaseState->dropIndex_e4_ < battleScene->dropCount_5900_ - 1) strcat(text, FindStringInList_02072a68(&battleScene->resultStringList_5904_, 0x22));
         }
         PlaySoundEffect_0205eaa0(&gSoundEffectManager_02108760, 0x15, 0);
+        BattleView::Record(BattleView::Drop, -1, 1, itemId, monsterId);
         StartMessage_0204500c(messageWindow, text, 1, 0xe3);
         messageWindow->hasTextSound_19b2_ = 0;
         messageWindow->isOpen_998_ = 1;

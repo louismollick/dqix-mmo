@@ -1,12 +1,5 @@
 import type { Plan, Rect } from "./layout.ts";
-import { fit } from "./present.ts";
-
-/** Server box tests keep up to twice the original width in view.
- * Narrower windows still need all 256 columns for menus and touch. */
-export function extraWidth(width: number, height: number) {
-  if (!width || !height) return 0;
-  return Math.max(0, Math.min(128, Math.round((96 * width) / height) - 128));
-}
+import { fit } from "./viewport.ts";
 
 /** A menu can stay open through rotation. Centre-crop the held background
  * to fit the new view without stretching it or sampling outside its edges. */
@@ -17,7 +10,7 @@ export function backgroundCrop(side: number, heldSide: number): Rect {
 
 /** Invert the layout, including letterboxing and cropped battle commands. */
 export function stylus(
-  plan: Plan,
+  plan: Pick<Plan, "width" | "height" | "pieces">,
   width: number,
   height: number,
   mainOnTop: boolean,

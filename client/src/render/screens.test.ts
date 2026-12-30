@@ -1,10 +1,13 @@
 import { expect, test } from "bun:test";
+import { battleViewport } from "../game/battle/targets.ts";
 import { readerLines, type TextBox } from "../game/reader-text";
 import { BRUSH, FlatPicture } from "./flat.ts";
 import { Polygons } from "./geometry.ts";
-import { Layout, type Shown } from "./layout.ts";
+import { commandWindows, Layout, type Shown } from "./layout.ts";
 import { nameplate, portraitBox } from "./portrait.ts";
-import { backgroundCrop, extraWidth, stylus } from "./screens.ts";
+import { backgroundCrop, stylus } from "./screens.ts";
+import { Sprites, spriteParts } from "./sprite.ts";
+import { extraWidth } from "./viewport.ts";
 
 function award(screen: "battle" | "field", panels = false) {
   const main = new FlatPicture();
@@ -176,4 +179,68 @@ test("reader text follows centred windows, wrapped sentences, cropped pages and 
     [2, 86, 8, 24],
     [3, 244, 48, 12],
   ]);
+});
+
+test("command windows crop the panels but keep target arrows at world scale", () => {
+  const view = { width: 342, side: 43 };
+  const bounds = { x: 72, y: 8, w: 136, h: 56 };
+  const pieces = commandWindows(
+    view,
+    {
+      picture: new FlatPicture(),
+      mode: "command",
+      bounds,
+      arrows: [
+        { x: 112, y: 40, tile: 2, active: false },
+        { x: 112, y: 40, tile: 4, active: true },
+      ],
+    },
+    0,
+  );
+  expect(pieces[0]?.to).toEqual({ x: 147, y: 32, w: 16, h: 16 });
+  expect(pieces[1]?.to).toEqual({ x: 151, y: 37, w: 16, h: 16 });
+  expect(pieces[2]?.to).toEqual({ x: 120, y: 148, w: 102, h: 42 });
+});
+
+test("battle taps follow the displayed command crop across rotation and letterboxing", () => {
+  const bounds = { x: 72, y: 8, w: 136, h: 56 };
+  for (const [width, height] of [
+    [1366, 768],
+    [390, 844],
+    [844, 390],
+  ] as const) {
+    const { columns, side, zoom, x, y } = battleViewport(width, height);
+    const pieces = commandWindows(
+      { width: columns, side },
+      { picture: new FlatPicture(), mode: "command", bounds, arrows: [] },
+      0,
+    );
+    const plan = { width: columns, height: 192, pieces };
+    const rect = pieces[0]?.to;
+    if (!rect) throw Error("Missing command");
+    const touch = (u: number, v: number) =>
+      stylus(plan, width, height, true, {
+        x: (x + (rect.x + u * rect.w) * zoom) / width,
+        y: (y + (rect.y + v * rect.h) * zoom) / height,
+      });
+    expect(touch(0.502, 0.502)).toEqual({ x: 140, y: 36 });
+    expect(touch(-0.02, 0.5)).toBeUndefined();
+  }
+});
+
+test("number sprites select one image, share a palette and scale around fractional offsets", () => {
+  // Two independent 8 by 8 images. Each has an eight-byte header and one piece.
+  const bytes = new Uint8Array(4 + 2 * 48 + 4 + 32);
+  bytes.set([2, 0, 3, 0]);
+  for (const at of [4, 52]) bytes.set([8, 0, 8, 0, 1, 0], at);
+  bytes[20] = 4;
+  bytes[68] = 9;
+  bytes[100] = 16;
+  bytes[104] = 23;
+  expect(spriteParts(bytes).palette[0]).toBe(23);
+  const sprites = new Sprites();
+  sprites.draw("digit", bytes, 1.5, 2, 0.5, 62, 31, 0x7fff, 6144, 1);
+  const { textures, entries } = sprites.finish();
+  expect(textures.map((t) => t.bytes[0])).toEqual([9, 23]);
+  expect(entries.slice(3, 10)).toEqual([6144, 14 * 4096, 2048, 0x31b, 6144, -6144, 4096]);
 });
