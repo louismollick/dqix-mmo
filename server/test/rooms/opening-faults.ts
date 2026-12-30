@@ -2,6 +2,7 @@ import { expect, spyOn, test } from "bun:test";
 import * as events from "@dqix/world/event";
 import * as field from "@dqix/world/field/fight";
 import { draw } from "@dqix/world/field/loot";
+import { Hero } from "@dqix/world/hero";
 import { next } from "@dqix/world/random";
 import { required } from "@dqix/world/records";
 import * as room from "@dqix/world/room";
@@ -71,6 +72,67 @@ export function controls(clean: Inputs, run: (input: Inputs) => void) {
         if (generator === "field") next(t.field);
         else draw(t.random);
       }),
+    );
+  check("redistributed loading time", /transfer frames/, (input) => {
+    required(input.pauses[6])[2]++;
+    required(input.pauses[7])[2]--;
+    return undefined;
+  });
+  for (const delta of [1, 30])
+    check(delta === 1 ? "fractional walking drift" : "offsetting walking seconds", /transfer frames/, () =>
+      spyOn(room, "step").mockImplementation((r, actions, ...rest) => {
+        const result = step(r, actions, ...rest);
+        const s = required(result.room.seats[0]),
+          at = s.trip?.tick;
+        if (!actions.length && (at === 10 || at === 800)) {
+          const sign = at === 10 ? 1 : -1;
+          if (delta === 1) s.frames = (s.frames ?? 0) + sign;
+          else {
+            const h = Hero.read(s.slot);
+            h.playTime += sign;
+            s.slot = h.seal();
+          }
+        }
+        return result;
+      }),
+    );
+  for (const generator of ["loot", "public"])
+    check(
+      `a late ${generator} draw`,
+      generator === "loot" ? /field generator through save/ : /public generator at save/,
+      () =>
+        spyOn(room, "step").mockImplementation((r, actions, ...rest) => {
+          const result = step(r, actions, ...rest);
+          if (actions.some((a) => a.kind === "menu" && a.action.kind === "closeMenu")) {
+            const t = required(result.room.seats[0]?.trip ?? undefined);
+            if (generator === "loot") draw(t.random);
+            else next(t.field);
+          }
+          return result;
+        }),
+    );
+  for (const name of ["pose", "control", "map", "dialogue key", "return map"])
+    check(
+      `a corrupt public ${name}`,
+      name === "dialogue key"
+        ? /dialogue identity/
+        : name === "return map"
+          ? /live return map/
+          : /public navigation/,
+      () => {
+        let menu = false;
+        return spyOn(session, "snapshot").mockImplementation((...args) => {
+          const v = snapshot(...args),
+            seat = required(v.seats[0]);
+          if (name === "pose") delete seat.z;
+          if (name === "map") seat.map = Number.NaN;
+          if (name === "control") delete v.controlled;
+          if (name === "dialogue key" && v.prompt?.kind === "dialogue") v.prompt.key++;
+          if (name === "return map" && menu && !v.menu) seat.map++;
+          if (v.menu) menu = true;
+          return v;
+        });
+      },
     );
   check("a constant battle timestamp", /battle timestamp/, () =>
     spyOn(room, "step").mockImplementation((r, actions, _, ...args) => step(r, actions, 1, ...args)),
