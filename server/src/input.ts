@@ -46,8 +46,12 @@ function validBattle(value: object): value is BattleRequest {
   if (!validRequest(id, revision)) return false;
   const count = Object.keys(value).length;
   if (type === "flee") return count === 3;
-  if (type === "battleMenu")
-    return count === 4 && "page" in value && (value.page === "misc" || value.page === "examine");
+  if (type === "battleMenu" && "page" in value) {
+    if (count === 4) return value.page === "misc" || value.page === "examine";
+    return (
+      count === 5 && value.page === "misc" && "tactic" in value && tactics.some((t) => t === value.tactic)
+    );
+  }
   if (
     type !== "submitTurn" ||
     count !== 4 + Number(coOp !== undefined) ||

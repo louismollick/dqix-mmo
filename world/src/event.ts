@@ -76,6 +76,9 @@ export type EventState = Machine &
     hiddenEquipment: Record<number, number>;
     destination?: Destination;
     musicPaused?: boolean;
+    // The script clock counts a paused sequence, but not a prepared one.
+    musicSlot?: boolean;
+    musicStop?: number;
     dayRunning?: boolean;
     npcHidden?: boolean;
     controlDisabled?: boolean;
@@ -348,8 +351,20 @@ function command(
     case 729:
       if (first >= 0 && first < 16) s.soundHandles[first] = false;
       break;
+    case 713:
+    case 714:
+    case 736:
+    case 738:
+      s.musicSlot = id === 714 || id === 736;
+      delete s.musicStop;
+      break;
+    case 721:
+      s.musicStop = first;
+      if (!first) s.musicSlot = false;
+      break;
     case 720:
     case 737:
+      if (id === 737) s.musicSlot = false;
       s.jingle = first;
       s.jingleTicks = resources?.jingle?.(first, id === 720) ?? -1;
       break;
@@ -559,18 +574,13 @@ function command(
     case 588:
     case 589:
     // Sound and effects
-    case 713:
-    case 714:
     case 715:
-    case 721:
     case 726:
     case 727:
     case 730:
     case 731:
     case 733:
     case 734:
-    case 736:
-    case 738:
     case 803:
     case 804:
     case 809:
@@ -641,6 +651,7 @@ export function updateEvent(
   }
   if (!s.frames.length) throw Error("Event ended");
   if (s.tick) {
+    if (s.musicStop && --s.musicStop === 0) s.musicSlot = false;
     s.camera = s.camera.map((v) => Math.max(0, v - 1));
     for (const key of ["loadRemaining", "jingleTicks"] as const) {
       const value = s[key];

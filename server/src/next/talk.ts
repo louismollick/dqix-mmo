@@ -187,6 +187,7 @@ export class Talk {
   #answers = new Map<string, Next>();
   #next: Window | undefined;
   #saved = false;
+  #attached = false;
   constructor(
     private world: World,
     private language: number,
@@ -224,6 +225,8 @@ export class Talk {
     return list(0);
   }
   show(h: Hero, seat: Seat, area: Area, size: number, frame: number, watching = false): Dialogue | undefined {
+    const attach = !this.#attached;
+    this.#attached = true;
     const scene = seat.trip?.scene;
     const prompt = personalPrompt(seat, watching);
     const message = prompt?.kind === "event" ? (prompt.message ?? null) : null;
@@ -352,15 +355,23 @@ export class Talk {
           : "close";
     }
     const revision = `${this.#owner}-${++this.#page}`;
+    // A held page is already at its input wait on attachment. A chapter
+    // can still be revealing text, even when nobody was watching it.
+    const since = seat.showing?.page?.prompt === "time" ? seat.showing.page.since : undefined;
+    const position = !attach
+      ? 0
+      : since === undefined
+        ? limit
+        : Math.min(limit, Math.max(0, ((seat.showing?.state.tick ?? 0) - 1 - since) * 2));
     this.#offer = {
       page: { revision, ...content, end },
       ahead: [],
       muted: false,
       layer: "world",
       frame,
-      position: 0,
+      position,
       limit,
-      waiting: false,
+      waiting: attach && position === limit,
       ...(options &&
         pages.length === 1 && {
           prompt: {

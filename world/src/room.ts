@@ -1,5 +1,6 @@
 import type { MenuRefusal, MenuRequest } from "@dqix/wire/menu";
-import type { FieldAction, FightRequest, PartyChoice } from "@dqix/wire/room";
+import type { Examination, FieldAction, FightRequest, PartyChoice } from "@dqix/wire/room";
+import type { Effect } from "@dqix/wire/stream";
 import type { Showing } from "./chapters.ts";
 import type { ServiceWait } from "./counters.ts";
 import type { Challenge, Journey } from "./expedition.ts";
@@ -66,7 +67,7 @@ export type RoomEvent = { hero: string } & (
   | { kind: "refusedGuest" }
   | { kind: "walking" }
   | ({ kind: "moved"; map?: number; changed?: boolean } & ReturnType<typeof position>)
-  | { kind: "answered" }
+  | { kind: "answered"; examination?: Examination }
   | { kind: "refused"; reason?: MenuRefusal }
 );
 
@@ -278,7 +279,7 @@ export function step(
 ) {
   const seats = room.seats.map((s) => ({ ...s }));
   const events: RoomEvent[] = [];
-  const doors: { seat: Seat; sound: number; travel: boolean }[] = [];
+  const sounds: { seat: Seat; effect: Effect }[] = [];
   const saves = new Map<string, Uint8Array>();
   const next: Room = { seats, fights: room.fights.slice() };
   const transfer =
@@ -294,7 +295,11 @@ export function step(
         action.kind === "fight" &&
         field.combat &&
         decideFight(next, field.combat, hero, action.request, cursor + events.length + 1, tick);
-      events.push({ kind: ok ? "answered" : "refused", hero });
+      events.push(
+        ok
+          ? { kind: "answered", hero, ...(typeof ok === "object" && { examination: ok }) }
+          : { kind: "refused", hero },
+      );
       continue;
     }
     if (watching(next, hero)) {
@@ -406,7 +411,7 @@ export function step(
       closing: !!s.showing?.state.closing,
       task: s.trip?.pending?.kind,
     }));
-    field.advance(next, tick, (seat, sound, travel) => doors.push({ seat, sound, travel }));
+    field.advance(next, tick, (seat, effect) => sounds.push({ seat, effect }));
     for (const [i, seat] of seats.entries()) {
       if (fightFor(next, seat.hero)) continue;
       const walk = seat.walk;
@@ -505,11 +510,12 @@ export function step(
           tick,
           frame,
           host?.showing?.shared && watching(next, seat.hero) ? host : seat,
+          fightFor(next, seat.hero)?.rewards?.tick,
         );
-  for (const { seat, sound, travel } of doors)
-    if (seat.music && sound > 0) {
+  for (const { seat, effect } of sounds)
+    if (seat.music) {
       seat.music.effects ??= [];
-      seat.music.effects.push({ door: sound, travel });
+      seat.music.effects.push(effect);
     }
   return { room: next, events, saves };
 }

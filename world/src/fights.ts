@@ -16,6 +16,7 @@ import {
   wait,
 } from "./battle/battle.ts";
 import { battleSeed, encounter } from "./battle/encounter.ts";
+import { examine } from "./battle/examine.ts";
 import { enemyTargets, jointMoves, jointOptions } from "./battle/options.ts";
 import { type Spending, settle } from "./battle/rewards.ts";
 import type { Rules } from "./battle/tables.ts";
@@ -26,7 +27,7 @@ import { beginFight, leaveFight } from "./field/fight.ts";
 import { sceneStep } from "./field/scene.ts";
 import { area, arrive, ground, type Places } from "./field/trip.ts";
 import { finishBoss } from "./grotto/visit.ts";
-import { Hero } from "./hero.ts";
+import { Hero, readName } from "./hero.ts";
 import { roster } from "./party.ts";
 import { required } from "./records.ts";
 import type { Room, Seat } from "./room.ts";
@@ -525,13 +526,38 @@ export function decideFight(
       !pending.every((i) => r.absent.includes(required(seats[i]).hero))
     )
       return false;
-  } else if (r.type === "configure" || r.type === "changeWeapon") {
+  } else if (r.type === "examine") {
+    if (f.phase !== "command" || !waiting(f).includes(seat)) return false;
+    const result = examine(rules, f.battle, (id) => {
+      const member = f.battle.party.members.find((m) => m.id === id);
+      if (!member) return "";
+      const h = Hero.read(required(seats[member.seat]).slot);
+      const person = h.party(h.order.indexOf(h.order.includes(id) ? id : 0));
+      return readName(person.nameGlyphs) ?? "";
+    });
+    if (!result) return false;
+    f.battle = result.battle;
+    return result.examination;
+  } else if (r.type === "configure" || r.type === "changeWeapon" || r.type === "groupTactic") {
     if (f.phase !== "command" || !waiting(f).includes(seat)) return false;
     try {
-      f.battle =
-        r.type === "configure"
-          ? configure(f.battle, seat, r.action)
-          : changeWeapon(rules, f.battle, seat, Hero.read(required(seats[seat]).slot), r.member, r.item);
+      if (r.type === "groupTactic") {
+        // Apply the whole choice before refreshing the prompt. Never change
+        // another player's orders, including a guest in a companion slot.
+        const companions = f.battle.party.members.filter(
+          (m) => !m.seat && m.id && !m.npc && !f.battle.suspended.includes(m.id),
+        );
+        if (seat || seats[seat]?.home || !companions.length) return false;
+        f.battle = companions.reduce(
+          (b, m) => configure(b, seat, { kind: "setTactics", member: m.id, tactic: r.tactic }),
+          f.battle,
+        );
+      } else {
+        f.battle =
+          r.type === "configure"
+            ? configure(f.battle, seat, r.action)
+            : changeWeapon(rules, f.battle, seat, Hero.read(required(seats[seat]).slot), r.member, r.item);
+      }
     } catch {
       return false;
     }

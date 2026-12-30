@@ -1,8 +1,11 @@
 import type { Rom } from "@dqix/rom/rom";
 import type { BattleMove, BattlePrompt, BattleRequest } from "@dqix/wire/battle";
+import type { MenuRequest } from "@dqix/wire/menu";
+import type { ActionReply } from "@dqix/wire/messages";
 import type { FlatPicture } from "../render/flat.ts";
 import type { GameFont } from "../render/fonts.ts";
 import { Panel, tint } from "../render/panel.ts";
+import { BattleMisc } from "./battle-misc.ts";
 import { BattlePlan, cancel, confirm } from "./battle-plan.ts";
 import type { HeldButtons } from "./dialogue.ts";
 import type { Point } from "./field-menu.ts";
@@ -34,6 +37,9 @@ export class BattleMenu {
   private data: MenuData | undefined;
   private language = 0;
   private plan: BattlePlan | undefined;
+  private misc: BattleMisc | undefined;
+  private pending: string | undefined;
+  private examination: string[] = [];
   private repeat = new MenuRepeat();
   private hits: (Rect & { row: number })[] = [];
   windows: BattleWindows | undefined;
@@ -42,7 +48,7 @@ export class BattleMenu {
     private rom: Rom,
     font: GameFont,
     private buttons: HeldButtons,
-    private send: (request: BattleRequest) => void,
+    private send: (request: BattleRequest | MenuRequest) => void,
     private sound: () => void,
   ) {
     this.panel = new Panel(rom, font);
@@ -51,11 +57,13 @@ export class BattleMenu {
     return !!this.plan;
   }
   get position() {
-    return this.plan?.position;
+    return this.misc?.row ?? this.plan?.position;
   }
   get partyCommand() {
     const p = this.plan;
-    return p?.page === "party" ? p.prompt.commands[p.root] : undefined;
+    return !this.misc && !this.examination.length && p?.page === "party"
+      ? p.prompt.commands[p.root]
+      : undefined;
   }
   get member() {
     return this.plan?.page === "sent" || this.plan?.page === "party" ? undefined : this.plan?.member?.id;
@@ -73,9 +81,29 @@ export class BattleMenu {
   }
   // Room updates can repeat a prompt while another player makes a choice.
   refresh(prompt: BattlePrompt | null) {
-    if (!prompt || prompt.revision !== this.plan?.prompt.revision) this.show(prompt);
+    if (prompt && prompt.revision === this.plan?.prompt.revision) return;
+    if (this.misc && prompt?.members.some((m) => m.setup)) {
+      this.misc.update(prompt);
+      this.plan = new BattlePlan(prompt);
+      this.plan.root = prompt.commands.indexOf("misc");
+      this.pending = undefined;
+      return this.draw();
+    }
+    this.show(prompt);
+  }
+  reply(reply: ActionReply) {
+    if (reply.id !== this.pending) return false;
+    if (reply.reason || reply.examination) this.pending = undefined;
+    if (reply.examination) {
+      this.examination = reply.examination;
+      this.draw();
+    }
+    return true;
   }
   show(prompt: BattlePrompt | null) {
+    this.pending = undefined;
+    this.misc = undefined;
+    this.examination = [];
     this.plan = prompt ? new BattlePlan(prompt) : undefined;
     this.windows = undefined;
     this.dirty = true;
@@ -92,6 +120,7 @@ export class BattleMenu {
   input(point: Point | undefined, touch: boolean, now = performance.now()) {
     const p = this.plan;
     if (!p) return false;
+    if (this.pending) return true;
     let keys = this.buttons.edges;
     if (p.page === "sent") return !(keys & cancel || touch);
     if (this.buttons.tapped && touch) {
@@ -102,8 +131,9 @@ export class BattleMenu {
         );
       if (!hit) return true;
       if (hit.row < 0) keys = hit.row === -1 ? 32 : 16;
-      else if (hit.row !== p.position) {
-        p.select(hit.row);
+      else if (hit.row !== this.position) {
+        if (this.misc) this.misc.row = hit.row;
+        else p.select(hit.row);
         this.draw();
         return true;
       } else keys = confirm;
@@ -119,6 +149,43 @@ export class BattleMenu {
   private press(keys: number, repeat = false) {
     const p = this.plan;
     if (!p) return;
+    if (this.pending) return;
+    if (this.examination.length) {
+      if (keys & cancel) this.examination = [];
+      else if (keys & confirm) this.examination.shift();
+      return this.draw();
+    }
+    if (this.partyCommand === "examine" && keys & confirm && p.prompt.members.some((m) => m.setup)) {
+      this.pending = crypto.randomUUID();
+      this.sound();
+      this.send({ type: "battleMenu", page: "examine", id: this.pending, revision: p.prompt.revision });
+      return;
+    }
+    if (this.misc) {
+      const action = this.misc.press(keys, repeat);
+      if (action === "close") this.misc = undefined;
+      else if (action) {
+        this.pending = crypto.randomUUID();
+        const base = { id: this.pending, revision: p.prompt.revision };
+        this.send(
+          action.kind === "groupTactic"
+            ? { type: "battleMenu", page: "misc", tactic: action.tactic, ...base }
+            : { type: "menu", action, ...base },
+        );
+      }
+      if (keys & confirm) this.sound();
+      return this.draw();
+    }
+    if (
+      this.partyCommand === "misc" &&
+      keys & confirm &&
+      this.data &&
+      p.prompt.members.some((m) => m.setup)
+    ) {
+      this.misc = new BattleMisc(this.data, p.prompt);
+      this.sound();
+      return this.draw();
+    }
     const before = p.position,
       page = p.page,
       member = p.chosen.length,
@@ -165,7 +232,56 @@ export class BattleMenu {
       w.text(x + Math.max(0, Math.floor((width - w.width(text)) / 2)), y, text, width);
     const target = p.page === "target";
     const list = p.page === "list" || (target && p.kind !== "attack");
-    if (p.page === "party") {
+    const line = this.examination[0];
+    if (line !== undefined) {
+      box(6, 8, 244, 60);
+      w.wrap(14, 16, 228, 3, line, white, 14);
+      hit(p.position, 6, 8, 244, 60);
+    } else if (this.misc) {
+      const menu = this.misc;
+      const rows = menu.rows;
+      const start = Math.floor(menu.row / menu.perPage) * menu.perPage;
+      const list = rows.slice(start, start + menu.perPage);
+      const pages = Math.ceil(rows.length / menu.perPage);
+      const columns = menu.grid ? 2 : 1;
+      const height = 14 * Math.ceil(list.length / columns) + 14 + (pages > 1 ? 14 : 0);
+      const width = menu.grid
+        ? 216
+        : list.some((r) => r.value)
+          ? 192
+          : Math.min(176, Math.max(80, ...list.map((r) => w.width(r.name) + 38)));
+      const x = Math.min(80, 256 - width),
+        y = 8,
+        cell = Math.floor(width / columns);
+      box(x, y, width, height);
+      list.forEach((r, i) => {
+        const col = menu.grid ? Math.floor(i / 3) : 0;
+        const left = x + cell * col;
+        const top = y + 7 + 14 * (menu.grid ? i % 3 : i);
+        if (menu.row === start + i) w.cursor(left - 4, top);
+        if (r.worn) w.icon("data/ani/spr_eq.pac", left + 17, top + 3, 1, d.equippedMark);
+        const inset = r.item !== undefined ? 27 : 13;
+        w.text(left + inset, top, r.name, r.value ? 68 : cell - inset - 4);
+        if (r.value) w.text(left + 84, top, r.value, cell - 90);
+        hit(start + i, left, top - 2, cell, 14);
+      });
+      if (pages > 1) {
+        center(x, y + height - 16, width, `${1 + start / menu.perPage}/${pages}`);
+        w.pageArrows(x + 9, x + width - 6, y + height - 10);
+        hit(-1, x, y + height - 17, width / 2, 17);
+        hit(-2, x + width / 2, y + height - 17, width / 2, 17);
+      }
+      const item = rows[menu.row]?.item;
+      if (menu.notice || item) {
+        const top = y + height;
+        box(56, top, 200, 58);
+        w.wrap(65, top + 7, 182, 3, menu.notice || d.itemDescription(item ?? 0), white, 14);
+        if (menu.notice) {
+          this.hits = [];
+          hit(menu.row, 56, top, 200, 58);
+        }
+      }
+    } else if (p.page === "party") {
       const labels = p.prompt.commands.map((k) => d.battle(opener[k]));
       const width = Math.max(64, ...labels.map((t) => Math.ceil((w.width(t) + 18) / 8) * 8));
       box(72, 8, width, 56);

@@ -1,5 +1,6 @@
 import { readProgram } from "@dqix/rom/program";
 import type { FieldAction } from "@dqix/wire/room";
+import type { Effect } from "@dqix/wire/stream";
 import { alchemy, type Pot, readRecipes } from "./alchemy.ts";
 import type { Rules } from "./battle/tables.ts";
 import { chapters } from "./chapters.ts";
@@ -226,7 +227,15 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
     return true;
   }
   const owned = new Set<number>();
-  function progress(s: Seat, h: Hero, t: Trip, a: Area, tick: number, group: Group) {
+  function progress(
+    s: Seat,
+    h: Hero,
+    t: Trip,
+    a: Area,
+    tick: number,
+    group: Group,
+    finish?: (e: Effect) => void,
+  ) {
     if (t.scene.type === "event") {
       const id = t.scene.id;
       const map = chapter.map(id);
@@ -243,6 +252,7 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
         t,
         !!s.music && playing(s.music),
         (point) => snap(ground(h, data, a, t), point),
+        finish,
       );
       // Task 4 blocks new destinations, but the patrol timer keeps running.
       // Events which take the field heap have no residents until restoration.

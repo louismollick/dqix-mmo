@@ -2,7 +2,7 @@ import { buttonYaw, stickYaw } from "@dqix/rom/walk";
 import type { BattleUpdate } from "@dqix/wire/battle";
 import type { FieldActor } from "@dqix/wire/facts";
 import type { ActionReply, ClientMessage, CreateHero, CreationScreen } from "@dqix/wire/messages";
-import type { ExitVisit, FieldAction, RoomMessage, RoomRequest } from "@dqix/wire/room";
+import type { Examination, ExitVisit, FieldAction, RoomMessage, RoomRequest } from "@dqix/wire/room";
 import { Encoder, type Shown } from "@dqix/wire/stream";
 import { openingStage, running } from "@dqix/world/fields";
 import { fightFor, fightView, watching } from "@dqix/world/fights";
@@ -10,6 +10,7 @@ import { Hero } from "@dqix/world/hero";
 import type { Seat } from "@dqix/world/room";
 import { Accounts } from "../accounts.ts";
 import { parseMessage } from "../input.ts";
+import { examinationLines } from "./battle-lines.ts";
 import { Encounter } from "./encounter.ts";
 import { FieldProjection, party, vitals } from "./field.ts";
 import { orders } from "./fight.ts";
@@ -131,12 +132,20 @@ export class Browser implements Peer {
           return;
         }
         if (event.id.startsWith("key-")) return;
-        this.reply(event.id, event.reason);
+        this.reply(event.id, event.reason, event.examination);
         break;
     }
   }
-  private reply(id: string, reason?: ActionReply["reason"]) {
-    this.write(JSON.stringify({ type: "actionReply", id, ...(reason && { reason }) } satisfies ActionReply));
+  private reply(id: string, reason?: ActionReply["reason"], details?: Examination) {
+    const examination = details && examinationLines(this.world, this.language, details);
+    this.write(
+      JSON.stringify({
+        type: "actionReply",
+        id,
+        ...(reason && { reason }),
+        ...(examination && { examination }),
+      } satisfies ActionReply),
+    );
   }
   private offer(seat: Seat, reply?: ActionReply) {
     if (!this.#menus || this.#pending || !this.#room) return;
@@ -244,11 +253,6 @@ export class Browser implements Peer {
         this.#frame + 1,
         source !== seat,
       );
-    // A held NPC page has already reached its input wait when we attach.
-    // Time-driven chapter messages still reveal from the beginning.
-    const scene = source?.trip?.scene;
-    if (!this.#frame && dialogue && scene?.type === "dialogue" && scene.cursor.prompt !== "time")
-      dialogue.waiting = true;
     const skip = room.seats.length === 1 && !fight ? openingStage(seat) : undefined;
     this.#shown = {
       ...blank,
@@ -421,14 +425,27 @@ export class Browser implements Peer {
           this.#service = { id: m.id, action };
         return this.request({ type: "field", id: m.id, revision: this.#room.revision, action });
       }
+      case "battleMenu":
       case "submitTurn":
       case "flee": {
         const room = this.#room;
         if (!this.sessions.owner(this)) return;
         const old = this.sessions.rooms.receipt(this.hero, m.id);
-        if (old) return this.reply(m.id, old.reason);
+        if (old) return this.reply(m.id, old.reason, old.examination);
         const fight = room && fightFor(room, this.hero);
         if (!room || !fight || m.revision !== this.#turn?.revision) return this.reply(m.id, "stale");
+        if (m.type === "battleMenu") {
+          if ("tactic" in m)
+            return this.request({
+              type: "groupTactic",
+              id: m.id,
+              revision: room.revision,
+              prompt: fight.prompt,
+              tactic: m.tactic,
+            });
+          if (m.page !== "examine") return this.reply(m.id, "invalid");
+          return this.request({ type: "examine", id: m.id, revision: room.revision, prompt: fight.prompt });
+        }
         return this.request({ ...m, revision: room.revision, prompt: fight.prompt });
       }
       case "skip": {
@@ -461,7 +478,6 @@ export class Browser implements Peer {
       }
       case "invalidAction":
       case "pick":
-      case "battleMenu":
         return this.reply(m.id, "invalid");
       default:
         this.sessions.receive(this, text);

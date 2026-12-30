@@ -1,4 +1,5 @@
 import type { FieldActor } from "@dqix/wire/facts";
+import { tactics } from "@dqix/wire/menu";
 import type {
   ExitVisit,
   FieldView,
@@ -188,6 +189,11 @@ function parseBare(text: string): RoomInput | undefined {
     }
     const { prompt, ...other }: Record<string, unknown> = { ...value };
     if (typeof prompt === "number" && Number.isSafeInteger(prompt) && prompt > 0) {
+      if (type === "examine" && keys === 4) return { type, id, revision, prompt };
+      if (type === "groupTactic" && keys === 5) {
+        const tactic = tactics.find((n) => n === other.tactic);
+        if (tactic !== undefined) return { type, id, revision, prompt, tactic };
+      }
       if (type === "configure" && keys === 5) {
         const menu = parseMessage(JSON.stringify({ ...other, type: "menu" }));
         if (menu?.type === "menu" && (menu.action.kind === "setLineup" || menu.action.kind === "setTactics"))

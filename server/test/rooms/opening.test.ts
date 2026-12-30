@@ -45,6 +45,9 @@ else {
       );
       expect(() => rooms.start(hero, opening)).toThrow(/empty Hero/);
       expect(Bun.deepEquals(room, rooms.open(hero))).toBeTrue();
+      // Earlier inn waits lack the blackout and reload state.
+      db.query("UPDATE rooms SET version=4").run();
+      expect(required(new Rooms(db, loaded).open(hero)).revision).not.toBe(room.revision);
     } finally {
       db.close();
     }

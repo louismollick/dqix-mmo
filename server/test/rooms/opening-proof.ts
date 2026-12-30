@@ -110,7 +110,7 @@ export function observeOpening(loaded: RoomRules, p: ReturnType<typeof probe>, i
   let skipping = false;
   const hooks = [
     ...patrol.hooks,
-    spyOn(field, "advance").mockImplementation((r, at, opened) => {
+    spyOn(field, "advance").mockImplementation((r, at, emit) => {
       const s = required(r.seats[0]),
         t = required(s.trip ?? undefined),
         scene = t.scene,
@@ -134,13 +134,13 @@ export function observeOpening(loaded: RoomRules, p: ReturnType<typeof probe>, i
         delete s.showing.dismiss;
         for (let i = 0; i < polls; i++) {
           patrol.frame(s.frames);
-          advance.call(field, r, at, opened);
+          advance.call(field, r, at, emit);
         }
         s.showing.dismiss = true;
         waiting += polls;
       }
       patrol.frame(s.frames);
-      advance.call(field, r, at, opened);
+      advance.call(field, r, at, emit);
       if (replay) return;
       const changed = transfers[checkpoint];
       if (changed) {

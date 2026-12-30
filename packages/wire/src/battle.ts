@@ -17,10 +17,13 @@ export type Turn = {
   coOp?: { id: number; target?: number };
 };
 
+export type GroupTactic = { tactic: NonNullable<Member["tactic"]> };
+
 export type BattleRequest = { id: string } & (
   | ({ type: "submitTurn" } & Turn)
   | { type: "flee"; revision: string }
   | { type: "battleMenu"; revision: string; page: "misc" | "examine" }
+  | ({ type: "battleMenu"; revision: string; page: "misc" } & GroupTactic)
 );
 export type BattleMove = {
   id: number;

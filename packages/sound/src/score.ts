@@ -11,13 +11,14 @@ import { DECIBELS, SILENCE } from "./tables.ts";
 // Tick and from share the same 60 Hz clock, even across a new connection.
 export type Song = {
   id: number;
-  kind: "field" | "battle" | "jingle" | "inn";
+  kind: "field" | "battle" | "victory" | "jingle" | "inn";
   tick: number;
   from: number;
   level: number;
   effects: number;
   prepared?: true;
   delay?: number;
+  fadeIn?: { tick: number; paused: number };
   backing?: { id: number; from: number; level: number };
 };
 export type Effect =
@@ -29,6 +30,7 @@ export type Effect =
   | { volume: number; fade: number }
   | { stream: number; elapsed: number }
   | { endStream: true; fade: number };
+export type Impact = { id: number; extra?: { group: number; id: number } };
 export type Score = { attach?: true; song?: Song; effects?: Effect[] };
 
 type Info = ReturnType<Archive["song"]>;
@@ -68,23 +70,40 @@ export class ScorePlayer {
   }
 
   effect(id: number, battle = false, byOffset = false): SoundMessage[] {
-    return this.#effect(battle ? 101 : 100, id, byOffset);
+    return this.#effect(battle ? 101 : 100, id, { battle, byOffset });
+  }
+
+  impact(hit: Impact) {
+    const extra = hit.extra ? this.#effect(hit.extra.group, hit.extra.id, { battle: true }) : [];
+    const response = this.effect(hit.id, true);
+    // The manager prepares both layers before releasing either player.
+    return [...extra.slice(0, -2), ...response.slice(0, -2), ...extra.slice(-2), ...response.slice(-2)];
   }
 
   // Message text owns a single handle. Each pulse cuts off the previous one.
   voice(typing: boolean): SoundMessage[] {
     const messages: SoundMessage[] = this.#speaking ? [{ type: "stop", player: 15 }] : [];
     this.#speaking = typing;
-    if (typing) messages.push(...this.#effect(100, 10, false, undefined, 15));
+    if (typing) messages.push(...this.#effect(100, 10, { fixed: 15 }));
     return messages;
   }
 
-  #effect(group: number, id: number, byOffset: boolean, handle?: number, fixed?: number) {
-    const archive = this.#loader.archive(group === 101 ? "se_btl" : "se_norm");
-    let effects = this.#groups.get(group);
+  #effect(
+    group: number,
+    id: number,
+    {
+      battle,
+      byOffset,
+      handle,
+      fixed,
+    }: { battle?: boolean; byOffset?: boolean; handle?: number; fixed?: number },
+  ) {
+    const archive = this.#loader.archive(battle ? "se_btl" : "se_norm");
+    const key = battle ? -group : group;
+    let effects = this.#groups.get(key);
     if (!effects) {
       effects = archive.effects(group);
-      this.#groups.set(group, effects);
+      this.#groups.set(key, effects);
     }
     const info = byOffset ? effects.find((e) => e?.offset === id) : effects[id];
     if (!info) return [];
@@ -161,7 +180,7 @@ export class ScorePlayer {
       return this.effect(e.door);
     }
     if ("paused" in e) return [{ type: "pause", player: 0, paused: e.paused }];
-    if ("group" in e) return this.#effect(e.group, e.id, false, e.handle);
+    if ("group" in e) return this.#effect(e.group, e.id, e);
     if ("release" in e) {
       for (const [slot, handle] of this.#handles) if (handle.group === e.release) this.#handles.delete(slot);
       const info = this.#groups.get(e.release)?.find((i) => i);
@@ -203,7 +222,13 @@ export class ScorePlayer {
       ? song?.id && { player: 0, base: DECIBELS[archive.song(song.id).volume] ?? 0 }
       : this.#handles.get(e.stop);
     if (!voice) return [];
-    if (stop) this.#handles.delete(e.stop);
+    if (stop && !e.fade) {
+      this.#handles.delete(e.stop);
+      if (!field)
+        this.#due = this.#due.filter(
+          ({ message }) => !("player" in message && message.player === voice.player),
+        );
+    }
     const { player, base } = voice;
     const start = field ? this.#fieldLevel : 127;
     const target = stop ? 0 : Math.trunc((e.volume * (song?.level ?? 127)) / 127);
@@ -234,7 +259,7 @@ export class ScorePlayer {
       if (fade && tick + 1 >= fade.tick + fade.duration) continue;
       const handle = Number(key);
       const start = at(loop.tick);
-      const messages = this.#effect(loop.group, loop.id, false, handle);
+      const messages = this.#effect(loop.group, loop.id, { handle });
       if (fade) this.#event({ stop: handle, fade: fade.duration }, at(fade.tick));
       this.#queue(start, ...messages);
     }
@@ -245,7 +270,10 @@ export class ScorePlayer {
       const e = fade.stop ? { stop: -1, fade: fade.duration } : { volume: fade.target, fade: fade.duration };
       this.#queue(at(fade.tick), ...this.#event(e, at(fade.tick)));
     }
-    if (state.paused) this.#queue(now, { type: "pause", player: 0, paused: true });
+    if (state.resumedAt !== undefined && state.pausedUpdates)
+      this.#seek.clock.holdField(at(state.resumedAt) - this.#seek.at, state.pausedUpdates);
+    if (state.pausedAt !== undefined)
+      this.#queue(at(state.pausedAt), { type: "pause", player: 0, paused: true });
     if (state.stream)
       this.#queue(
         now,
@@ -285,6 +313,9 @@ export class ScorePlayer {
     while (this.#due[0] && this.#due[0].at <= now) {
       const { message } = this.#due[0];
       this.#due.shift();
+      if (message.type === "stop" && message.player > 1)
+        for (const [handle, voice] of this.#handles)
+          if (voice.player === message.player) this.#handles.delete(handle);
       if (clock) clock.receive(message);
       else messages.push(message);
     }
@@ -319,7 +350,7 @@ export class ScorePlayer {
     this.#song = song;
     const { id, level, backing, kind } = song;
     const archive = this.#loader.archive("bgm");
-    const at = now - (song.tick - song.from);
+    const at = now - (song.tick - song.from) - (song.fadeIn?.paused ?? 0);
     const queue = this.#queue.bind(this);
     const start = (id: number, player: number, level: number) =>
       prepare(archive, archive.song(id), player, level);
@@ -339,9 +370,28 @@ export class ScorePlayer {
     const live = previous && !this.#seek && previous.kind !== kind;
     this.#seek = undefined;
     if (resume && previous) {
+      if (previous.kind === "victory") {
+        const battle = this.#loader
+          .archive("se_btl")
+          .effects(101)
+          .find((info) => info);
+        if (battle)
+          for (const file of [battle.sequence, battle.bank])
+            queue(now, { type: "unload", archive: "se_btl", file });
+        queue(now, ...unload(previous.id));
+        queue(now + 4, { type: "pause", player: 0, paused: false });
+        return;
+      }
       if (previous.kind === "battle") queue(now, { type: "stop", player: 1 });
       queue(now, ...unload(previous.id), { type: "pause", player: 0, paused: false });
       if (previous.kind === "jingle") fade(id, now - 2, 0, level, 30);
+      return;
+    }
+    // Seven battle updates separate stopping the fight song from the
+    // victory jingle. The field player stays frozen through both.
+    if (kind === "victory" && live && previous.kind === "battle") {
+      queue(at, { type: "stop", player: 1 });
+      queue(at + 14, ...unload(previous.id), ...start(id, 1, level));
       return;
     }
     if (!live && (at < now || backing)) {
@@ -360,7 +410,21 @@ export class ScorePlayer {
       queue(at, ...messages.slice(0, -2), { type: "stop", player: 0 });
       return;
     }
-    if (!backing) return queue(at + (song.delay ?? 0), ...messages);
+    if (kind === "victory") {
+      if (backing) queue(at, { type: "pause", player: 0, paused: true }, ...unload(backing.id, true));
+      queue(at + 14, ...messages);
+      return;
+    }
+    if (!backing) {
+      queue(at + (song.delay ?? 0), ...messages);
+      if (song.fadeIn) {
+        const resume = now - (song.tick - song.fadeIn.tick);
+        queue(resume - song.fadeIn.paused, { type: "pause", player: 0, paused: true });
+        queue(resume, { type: "pause", player: 0, paused: false });
+        fade(id, resume - 2, 0, level, 30);
+      }
+      return;
+    }
     // QueueJingle fades for 20 field updates and waits for the 800 ms
     // delay before releasing its prepared player. Battles pause immediately.
     const queued = kind === "jingle";

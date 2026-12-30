@@ -1,3 +1,4 @@
+import { updatesAt } from "./clock.ts";
 import type { Effect } from "./score.ts";
 // A stage keeps only the last state of each sound handle. Script ticks are
 // pairs of sound ticks. Unhandled one-shots are never replayed on attachment.
@@ -5,7 +6,9 @@ export type Envelope = { tick: number; duration: number; start: number; target: 
 type Loop = { group: number; id: number; tick: number; fade?: Envelope };
 export type SceneSound = {
   song?: { id?: number; tick: number; prepared?: true };
-  paused?: boolean;
+  pausedAt?: number;
+  pausedUpdates?: number;
+  resumedAt?: number;
   fade?: Envelope;
   jingle?: { id: number; tick: number; queued: boolean };
   stream?: { id: number; tick: number };
@@ -51,7 +54,9 @@ export function foldSound(
             : { tick };
       delete next.fade;
       delete next.jingle;
-      delete next.paused;
+      delete next.pausedAt;
+      delete next.pausedUpdates;
+      delete next.resumedAt;
       break;
     case 715:
       emit?.({ volume: a, fade: b });
@@ -67,7 +72,14 @@ export function foldSound(
       next.fade = { tick, duration: a, start: level(next.fade, tick), target: 0, stop: true };
       break;
     case 735:
-      next.paused = !a;
+      if (!a) next.pausedAt ??= tick;
+      else if (next.pausedAt !== undefined) {
+        next.resumedAt = tick;
+        // The scene clock starts one script update before cue zero.
+        next.pausedUpdates =
+          (next.pausedUpdates ?? 0) + updatesAt(2 * (tick + 1)) - updatesAt(2 * (next.pausedAt + 1));
+        delete next.pausedAt;
+      }
       emit?.({ paused: !a });
       break;
     case 738:

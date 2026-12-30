@@ -146,6 +146,11 @@ export function stageBattle(db: Database, hero: string, c: Console) {
     actor.maxHp = c.view.getUint16(stats + 4, true);
     actor.maxMp = c.view.getUint16(stats + 6, true);
     actor.status = word(stats + 20);
+    actor.timedEffects = word(stats + 24);
+    actor.statusTypes = c.view.getUint16(stats + 34, true);
+    actor.tension = c.view.getUint8(stats + 36);
+    actor.rageTarget = c.view.getInt16(stats + 46, true);
+    actor.buffStages = word(stats + 88);
     actor.actionFlags = word(stats + 56);
   }
   trip.pending = { kind: "battle", slot: null };

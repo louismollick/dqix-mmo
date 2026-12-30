@@ -147,13 +147,15 @@ function validScore(score: Score) {
   if (
     s !== undefined &&
     (!s ||
-      !["field", "battle", "jingle", "inn"].includes(s.kind) ||
+      !["field", "battle", "victory", "jingle", "inn"].includes(s.kind) ||
       !uint(s.id) ||
       !uint(s.tick, Number.MAX_SAFE_INTEGER) ||
       !uint(s.from, s.tick) ||
       !uint(s.level, 127) ||
       !uint(s.effects, 127) ||
       (s.prepared !== undefined && s.prepared !== true) ||
+      (s.fadeIn !== undefined &&
+        (!s.fadeIn || !uint(s.fadeIn.tick, s.tick) || !uint(s.fadeIn.paused, s.from))) ||
       (s.delay !== undefined && !uint(s.delay)) ||
       (s.backing !== undefined &&
         (!s.backing || !uint(s.backing.id) || !uint(s.backing.from, s.from) || !uint(s.backing.level, 127))))
