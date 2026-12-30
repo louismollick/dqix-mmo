@@ -170,11 +170,7 @@ for (const crash of ["before", "after"] as const)
     expect(await committed()).toBe(crash === "after");
     await server.start();
     await p.until("recovered Hero", committed, 20);
-    await p.until(
-      "resumed story",
-      async () => !!server.db.query("SELECT 1 FROM rooms WHERE cursor>60").get(),
-      20,
-    );
+    await p.until("resumed story", async () => server.storyResumed(), 20);
     expect(sent).toHaveLength(1);
     expect(server.db.query("SELECT id FROM creations").all()).toEqual([{ id: sent[0] }]);
     expect(p.errors).toEqual([]);
