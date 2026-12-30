@@ -10,6 +10,7 @@ import { clientEntry } from "../server/src/main.ts";
 import { complete, hasQuickSave, SLOT, summarize } from "../server/src/save.ts";
 import { readVitals } from "../server/src/vitals.ts";
 import { encounter, field, hold } from "../server/test/encounter.ts";
+import { stageDialogue } from "../server/test/rooms/staging.ts";
 import { DQIX_PARTY_SAVES, DQIX_ROM, E2E_BROWSER, launch, Player, Preview } from "./harness.ts";
 import { chat, meet, visit } from "./social.ts";
 
@@ -667,20 +668,21 @@ test.skipIf(!quests)(
     const account = server.accounts.provision(save);
     const hero = server.accounts.list(account.id)[0]?.id;
     if (!hero) throw Error("Missing Hero");
-    const game = await Game.open(server.db, loadProgram(DQIX_ROM, ""), hero, save);
+    const program = loadProgram(DQIX_ROM, "");
+    const c = field(program, save);
     const talk = new Conversation(hero);
     const { a, up } = BUTTONS;
-    for (let i = 0; i < 2400 && !game.console.game.party_ready(0); i++)
-      game.advance({ buttons: i % 24 < 4 ? a : 0 });
     // Follow the NPC's question to the page immediately before the final three lines.
-    for (let i = 0; i < 1500; i++) {
-      const d = talk.show(game.console, game.frame);
+    let i = 0;
+    for (; i < 1500; i++) {
+      const d = talk.show(c, i);
       if (d?.waiting && d.ahead[0]?.end === "close") break;
-      game.advance({ buttons: i < 48 ? 0 : i < 66 ? up : i < 69 || (d?.waiting && i % 18 < 4) ? a : 0 });
+      c.frame({ buttons: i < 48 ? 0 : i < 66 ? up : i < 69 || (d?.waiting && i % 18 < 4) ? a : 0 });
     }
-    expect(talk.show(game.console, game.frame)?.ahead[0]?.end).toBe("close");
-    game.checkpoint();
-
+    const held = talk.show(c, i);
+    if (!held?.waiting || held.ahead[0]?.end !== "close") throw Error("Expected held page before last line");
+    if (server.next) stageDialogue(server.db, hero, "travel", held);
+    else (await Game.open(server.db, program, hero, save)).checkpoint(c.state());
     const p = await Player.open(browser, "last-line", {
       hasTouch: true,
       isMobile: true,
@@ -753,12 +755,14 @@ async function resume(
   program: ReturnType<typeof loadProgram>,
   save: Buffer,
   state: Uint8Array,
+  stage?: (hero: string) => void,
   width = 844,
 ) {
   const account = server.accounts.provision(save);
   const hero = server.accounts.list(account.id)[0]?.id;
   if (!hero) throw Error("Missing Hero");
-  (await Game.open(server.db, program, hero, save)).checkpoint(state);
+  if (server.next && stage) stage(hero);
+  else (await Game.open(server.db, program, hero, save)).checkpoint(state);
   const p = await Player.open(browser, name, {
     hasTouch: true,
     isMobile: true,
@@ -792,7 +796,11 @@ test.skipIf(!story)(
     const text = word(window + 0x4c);
     c.view.setUint16(text + 2, 0xff1c, true);
     c.view.setUint16(text + 4, 0xff4b, true);
-    const p = await resume("healer", program, save, c.state());
+    const p = await resume("healer", program, save, c.state(), (hero) => {
+      const greeting = new Conversation(hero).show(c, 0);
+      if (!greeting || greeting.position < 3) throw Error("Missing processed healer cues");
+      stageDialogue(server.db, hero, "healer", greeting);
+    });
     const { page } = p;
     // Keep the first few pictures until the player advances. Only the local
     // reveal can finish the greeting, even when later pictures are delayed.
@@ -848,7 +856,7 @@ test.skipIf(!quests || !process.env.DQIX_BASE_SAVE)(
     const [caster, target] = readVitals(c)?.members ?? [];
     if (!caster || !target) throw Error("Missing party");
     c.frame(turn.input);
-    const p = await resume("blows", program, save, c.state(), 1044);
+    const p = await resume("blows", program, save, c.state(), undefined, 1044);
     const { page } = p;
     await page.getByRole("button", { name: "Play", exact: true }).tap();
     await p.vitals().waitFor();

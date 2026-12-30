@@ -45,6 +45,7 @@ const WANDER: Key[][] = [
 
 /** The server as its own process, so a journey can kill it the way a crash would. */
 export class Preview {
+  readonly next = next;
   readonly dir = mkdtempSync(join(tmpdir(), "dqix-e2e-"));
   readonly #path = join(this.dir, "play.sqlite");
   readonly db = openDatabase(this.#path);

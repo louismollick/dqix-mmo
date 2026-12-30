@@ -193,6 +193,11 @@ export class Browser implements Peer {
       this.#frame + 1,
       speaker !== seat,
     );
+    // A held NPC page has already reached its input wait when we attach.
+    // Time-driven chapter messages still reveal from the beginning.
+    const scene = speaker.trip?.scene;
+    if (!this.#frame && dialogue && scene?.type === "dialogue" && scene.cursor.prompt !== "time")
+      dialogue.waiting = true;
     const skip = room.seats.length === 1 && !room.fight ? openingStage(seat) : undefined;
     this.#shown = {
       ...blank,
