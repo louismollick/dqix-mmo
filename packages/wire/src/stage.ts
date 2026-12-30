@@ -53,7 +53,12 @@ export function applyStage(
   emit?: (effect: Effect) => void,
 ) {
   if (change === undefined) return previous;
-  if (change === null) return;
+  // A skip discards the script before its final stop/release commands.
+  if (change === null || (!("cues" in change) && change.tick < (previous?.tick ?? 0))) {
+    for (const handle of Object.keys(previous?.sound?.loops ?? {})) emit?.({ stop: Number(handle), fade: 0 });
+    if (previous?.sound?.stream) emit?.({ endStream: true, fade: 0 });
+    if (change === null) return;
+  }
   if (!Number.isSafeInteger(change.tick) || change.tick < 0) throw Error("Invalid stage clock");
   if (!("cues" in change)) return change;
   if (change.tick !== (previous?.tick ?? -1) + 1 || !Array.isArray(change.cues))

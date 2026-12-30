@@ -1,57 +1,43 @@
 import type { Rom } from "@dqix/rom/rom";
 import type { Impact } from "@dqix/sound/score";
 import type { BattleFact } from "@dqix/wire/battle-events";
-import { FRAME_MS } from "@dqix/wire/messages";
 import type { PartyVitals } from "@dqix/wire/vitals";
 import { BattleView } from "../../render/battle.ts";
 import type { GameFont } from "../../render/fonts.ts";
 import type { BattleWindows } from "../battle-menu.ts";
-import { BattlePlayer } from "./player.ts";
+import { BattleTimeline } from "./timeline.ts";
 
-// Presentation time belongs to this attachment. A prompt and its events
-// join the queue on the same display update, including on reconnect.
 export class BattleConnection {
-  #player = new BattlePlayer();
-  #queue: BattleFact[] = [];
+  #player: BattleTimeline;
   #view?: BattleView;
-  #origin = 0;
   constructor(
     private rom: Rom,
     private fonts: readonly GameFont[],
     private mostScale: number,
     private gl: WebGL2RenderingContext,
-    private impact?: (effect: Impact) => void,
-  ) {}
-  get active() {
-    return !!this.#player.state || !!this.#queue.length;
+    impact?: (effect: Impact) => void,
+  ) {
+    this.#player = new BattleTimeline(() => this.view().scene, impact);
   }
+  private view() {
+    this.#view ??= new BattleView(this.rom, this.fonts, this.mostScale, this.gl);
+    return this.#view;
+  }
+  get active() {
+    return this.#player.active;
+  }
+  receive(facts: BattleFact[] | null, now: number) {
+    this.#player.receive(facts, now);
+  }
+
   pen(point: { x: number; y: number }) {
     if (this.#player.state) return this.#view?.pen(point);
   }
-  receive(facts: BattleFact[] | null, now: number) {
-    if (!facts || facts[0]?.kind === "begin") {
-      this.#player = new BattlePlayer();
-      this.#queue = [];
-      this.#origin = now;
-    }
-    if (facts) this.#queue.push(...facts);
-  }
   draw(now: number, menu?: BattleWindows) {
-    const tick = Math.max(0, Math.floor((now - this.#origin) / FRAME_MS));
-    for (let fact = this.#queue[0]; fact && fact.tick <= tick; fact = this.#queue[0]) {
-      const state = this.#player.state;
-      if (state && fact.kind === "hit" && this.impact) {
-        this.#view ??= new BattleView(this.rom, this.fonts, this.mostScale, this.gl);
-        const sound = this.#view.scene.impact(state, fact);
-        if (sound) this.impact(sound);
-      }
-      this.#player.accept(fact);
-      this.#queue.shift();
-    }
+    const tick = this.#player.advance(now);
     const state = this.#player.state;
     if (!state) return;
-    this.#view ??= new BattleView(this.rom, this.fonts, this.mostScale, this.gl);
-    this.#view.draw(this.gl, state, tick, undefined, menu, now);
+    this.view().draw(this.gl, state, tick, undefined, menu, now);
   }
   vitals(party: PartyVitals) {
     const state = this.#player.state;

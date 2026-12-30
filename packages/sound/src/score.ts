@@ -18,6 +18,7 @@ export type Song = {
   effects: number;
   prepared?: true;
   delay?: number;
+  fadeIn?: { tick: number; paused: number };
   backing?: { id: number; from: number; level: number };
 };
 export type Effect =
@@ -221,7 +222,13 @@ export class ScorePlayer {
       ? song?.id && { player: 0, base: DECIBELS[archive.song(song.id).volume] ?? 0 }
       : this.#handles.get(e.stop);
     if (!voice) return [];
-    if (stop) this.#handles.delete(e.stop);
+    if (stop && !e.fade) {
+      this.#handles.delete(e.stop);
+      if (!field)
+        this.#due = this.#due.filter(
+          ({ message }) => !("player" in message && message.player === voice.player),
+        );
+    }
     const { player, base } = voice;
     const start = field ? this.#fieldLevel : 127;
     const target = stop ? 0 : Math.trunc((e.volume * (song?.level ?? 127)) / 127);
@@ -263,7 +270,12 @@ export class ScorePlayer {
       const e = fade.stop ? { stop: -1, fade: fade.duration } : { volume: fade.target, fade: fade.duration };
       this.#queue(at(fade.tick), ...this.#event(e, at(fade.tick)));
     }
-    if (state.paused) this.#queue(now, { type: "pause", player: 0, paused: true });
+    if (state.resumedAt !== undefined && state.pausedTicks) {
+      this.#queue(at(state.resumedAt - state.pausedTicks), { type: "pause", player: 0, paused: true });
+      this.#queue(at(state.resumedAt), { type: "pause", player: 0, paused: false });
+    }
+    if (state.pausedAt !== undefined)
+      this.#queue(at(state.pausedAt), { type: "pause", player: 0, paused: true });
     if (state.stream)
       this.#queue(
         now,
@@ -303,6 +315,9 @@ export class ScorePlayer {
     while (this.#due[0] && this.#due[0].at <= now) {
       const { message } = this.#due[0];
       this.#due.shift();
+      if (message.type === "stop" && message.player > 1)
+        for (const [handle, voice] of this.#handles)
+          if (voice.player === message.player) this.#handles.delete(handle);
       if (clock) clock.receive(message);
       else messages.push(message);
     }
@@ -337,7 +352,7 @@ export class ScorePlayer {
     this.#song = song;
     const { id, level, backing, kind } = song;
     const archive = this.#loader.archive("bgm");
-    const at = now - (song.tick - song.from);
+    const at = now - (song.tick - song.from) - (song.fadeIn?.paused ?? 0);
     const queue = this.#queue.bind(this);
     const start = (id: number, player: number, level: number) =>
       prepare(archive, archive.song(id), player, level);
@@ -402,7 +417,16 @@ export class ScorePlayer {
       queue(at + 14, ...messages);
       return;
     }
-    if (!backing) return queue(at + (song.delay ?? 0), ...messages);
+    if (!backing) {
+      queue(at + (song.delay ?? 0), ...messages);
+      if (song.fadeIn) {
+        const resume = now - (song.tick - song.fadeIn.tick);
+        queue(resume - song.fadeIn.paused, { type: "pause", player: 0, paused: true });
+        queue(resume, { type: "pause", player: 0, paused: false });
+        fade(id, resume - 2, 0, level, 30);
+      }
+      return;
+    }
     // QueueJingle fades for 20 field updates and waits for the 800 ms
     // delay before releasing its prepared player. Battles pause immediately.
     const queued = kind === "jingle";

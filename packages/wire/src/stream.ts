@@ -154,6 +154,8 @@ function validScore(score: Score) {
       !uint(s.level, 127) ||
       !uint(s.effects, 127) ||
       (s.prepared !== undefined && s.prepared !== true) ||
+      (s.fadeIn !== undefined &&
+        (!s.fadeIn || !uint(s.fadeIn.tick, s.tick) || !uint(s.fadeIn.paused, s.from))) ||
       (s.delay !== undefined && !uint(s.delay)) ||
       (s.backing !== undefined &&
         (!s.backing || !uint(s.backing.id) || !uint(s.backing.from, s.from) || !uint(s.backing.level, 127))))

@@ -1,15 +1,14 @@
 import { expect, test } from "bun:test";
 import type { SoundMessage } from "@dqix/sound/messages";
-import { ScorePlayer } from "@dqix/sound/score";
 import { ArtReader } from "@dqix/wire/art";
 import type { BattleFact } from "@dqix/wire/battle-events";
 import { MODEL_CONFIG, SKY } from "@dqix/wire/commands";
 import { BITS, COLOURS, formatOf, heightOf, PALETTES, widthOf } from "@dqix/wire/ghost";
+import { FRAME_MS } from "@dqix/wire/messages";
 import { MODEL, type ModelRecord, readModel } from "@dqix/wire/model";
 import { type Drawing, ModelResources } from "@dqix/wire/model/drawing";
 import { TextureReader, type Textures, textureBytes } from "@dqix/wire/textures";
 import { area } from "@dqix/world/field/trip";
-import { music } from "@dqix/world/music";
 import { required } from "@dqix/world/records";
 import { alone } from "@dqix/world/room";
 import { importCard } from "@dqix/world/save";
@@ -18,6 +17,8 @@ import { BattlePlayer } from "../../client/src/game/battle/player.ts";
 import { BattleScene } from "../../client/src/game/battle/scene.ts";
 import { sky } from "../../client/src/game/battle/stage.ts";
 import { battleViewport, pick, projectTarget } from "../../client/src/game/battle/targets.ts";
+import { BattleTimeline } from "../../client/src/game/battle/timeline.ts";
+import { GameSound } from "../../client/src/game/game-sound.ts";
 import { Geometry } from "../../client/src/render/geometry.ts";
 import { battlePrompt, type Command, submitTurn } from "../src/battle.ts";
 import { BattleEvents } from "../src/battle-events.ts";
@@ -25,6 +26,7 @@ import { type Console, loadProgram } from "../src/console.ts";
 import { Soundtrack } from "../src/next/music.ts";
 import { shownBy } from "../src/picture.ts";
 import { firstPrompt } from "./encounter.ts";
+import { roomBattle } from "./rooms/sound-fight.ts";
 import { loadRules } from "./rooms/strides.ts";
 
 const { DQIX_ROM = "", DQIX_BASE_SAVE, DQIX_QUESTS } = process.env;
@@ -35,7 +37,7 @@ function observe(charge = false, single = false) {
   let events: BattleEvents | undefined;
   const facts: BattleFact[] = [];
   let tick = 0;
-  const { c, save } = firstPrompt(loadProgram(DQIX_ROM, ""), (c) => {
+  const { c, save, entry, fieldPlayer } = firstPrompt(loadProgram(DQIX_ROM, ""), (c) => {
     if (single)
       for (let slot = 0; slot < 4; slot++) {
         const member = word(c, word(c, 0x020f33e0 + slot * 4) + 0x150);
@@ -64,7 +66,7 @@ function observe(charge = false, single = false) {
     return batch;
   };
   for (let i = 0; i < 12; i++) step(() => c.frame({ buttons: 0 }));
-  return { c, save, step, prompt, facts, currentTick: () => tick - 1 };
+  return { c, save, entry, fieldPlayer, step, prompt, facts, currentTick: () => tick - 1 };
 }
 
 trial(
@@ -370,38 +372,65 @@ test.skipIf(!DQIX_ROM)("binding a battle shadow leaves the source archive unchan
   expect(archive.every((byte, i) => byte === original[i])).toBe(true);
 });
 
-// Slots are allocated from a rotating pool. Preserve identity and order
-// within each update, including both layers of the same blow.
-function voices(messages: SoundMessage[]) {
-  const ids = new Map<number, number>();
-  return messages.map((m) => {
-    if (!("player" in m)) return m;
-    if (!ids.has(m.player)) ids.set(m.player, ids.size);
-    return { ...m, player: ids.get(m.player) };
-  });
+// Keep the same allocation from contact through the return to the field.
+// Only a prepare may rebind a rotating slot to a different player.
+function voices(field: number) {
+  const ids = new Map([[field, 0]]);
+  return (original: SoundMessage[], heard: SoundMessage[]) => {
+    expect(heard).toHaveLength(original.length);
+    for (const [i, m] of original.entries()) {
+      if (m.type !== "prepare") continue;
+      const start = heard[i];
+      if (start?.type !== "prepare") throw Error("Missing voice");
+      if (m.archive === "bgm") expect(start.player).toBe(1);
+      else expect(start.player).toBeGreaterThan(1);
+      ids.set(m.player, start.player);
+    }
+    expect(heard).toEqual(
+      original.map((m) => ("player" in m ? { ...m, player: required(ids.get(m.player)) } : m)),
+    );
+  };
 }
 for (const mode of ["single", "double", "defend"] as const)
   test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE || !DQIX_QUESTS || !process.env.DQIX_STORY_TRIAL)(
     `ordinary battle sounds, ${mode} against the original`,
     () => {
-      const { c, save, step, prompt, facts } = observe(false, mode === "single");
-      const player = new BattlePlayer();
-      for (const fact of facts) player.accept(fact);
+      const { c, save, step, prompt, facts, currentTick, entry, fieldPlayer } = observe(
+        false,
+        mode === "single",
+      );
       const { data, loaded } = loadRules(DQIX_ROM);
       const { hero } = importCard(save);
       const trip = required(loaded.field.open(hero, { seed: 1, hi: 2, lo: 3 }) ?? undefined);
-      const seat = required(alone("a", hero.seal(), trip).seats[0]);
+      const room = alone("a", hero.seal(), trip);
       const here = area(data, hero.map);
       const scene = new BattleScene(data.rom);
-      const audio = new ScorePlayer(data.rom);
+      const messages: SoundMessage[] = [];
+      const sound = new GameSound(data.rom, (m) => messages.push(...m));
+      const timeline = new BattleTimeline(
+        () => scene,
+        (e) => sound.impact(e),
+      );
       const track = new Soundtrack(data);
-      audio.read(required(track.update(seat, here, false, 0)));
-      seat.music = music(data, seat, false, true, 0, false);
-      audio.read(required(track.update(seat, here, false, 0)));
+      sound.frame(0, required(track.update(required(room.seats[0]), here, false, 0)));
+      messages.length = 0;
+      const { contact, win, back } = roomBattle(room, data, loaded.field);
+      const compare = voices(fieldPlayer);
+      sound.frame(0, required(track.update(contact, here, false, 1000)));
+      expect(entry.length).toBeGreaterThan(0);
+      compare(entry, messages.splice(0));
+      function show(batch: BattleFact[]) {
+        const now = (currentTick() + 0.1) * FRAME_MS;
+        timeline.receive(batch, now);
+        timeline.advance(now);
+        sound.frame(now);
+      }
+      timeline.receive(facts, 0);
+      timeline.advance((currentTick() + 0.1) * FRAME_MS);
       let hitRequests = 0,
         resultRequests = 0;
-      let victory = -1,
-        exit = -1;
+      const victory: SoundMessage[][] = [],
+        exit: SoundMessage[][] = [];
       for (let round = 0; round < (mode === "defend" ? 3 : 1); round++) {
         const turn = round ? required(battlePrompt(c) ?? undefined) : prompt;
         const commands = turn.order.map(
@@ -410,43 +439,56 @@ for (const mode of ["single", "double", "defend"] as const)
         );
         const result = submitTurn(c, turn, { commands });
         if (!("input" in result)) throw Error(result.reason);
-        for (const f of step(() => c.frame(result.input))) player.accept(f);
+        show(step(() => c.frame(result.input)));
         for (let i = 0; i < 1700 && !battlePrompt(c); i++) {
           const batch = step(() => c.frame({ buttons: i > 600 && i % 20 < 4 ? 1 : 0 }));
-          const messages: SoundMessage[] = [];
-          for (const f of batch) {
-            if (f.kind === "hit") {
-              const effect = scene.impact(required(player.state), f);
-              if (effect) messages.push(...audio.impact(effect));
-            }
-            player.accept(f);
-          }
+          show(batch);
           const original = c.sound.messages;
           if (batch.some((f) => f.kind === "hit")) {
-            expect(voices(messages)).toEqual(voices(original));
             hitRequests += messages.length;
-          }
+            compare(original, messages.splice(0));
+          } else expect(messages).toEqual([]);
           if (mode === "defend") continue;
-          // Align at the stop and unload edges. Compare every subsequent
-          // update through the jingle start and field resume, including silence.
-          if (hitRequests === 20 && victory < 0 && original[0]?.type === "stop") {
-            victory = i;
-            seat.music = music(data, seat, false, true, i, false, seat, i);
-          }
-          if (victory >= 0 && original[0]?.type === "unload" && original[0].archive === "se_btl") {
-            exit = i;
-            seat.music = music(data, seat, false, false, i, false);
-          }
-          if ((victory >= 0 && i <= victory + 20) || exit >= 0) {
-            const requests = audio.read(track.update(seat, here, false, i) ?? {}, i);
-            expect(voices(requests)).toEqual(voices(original));
-            resultRequests += requests.length;
-            if (exit >= 0 && i > exit + 5) break;
-          }
+          if (
+            (!victory.length && hitRequests === 20 && original[0]?.type === "stop") ||
+            (victory.length > 0 && victory.length < 21)
+          )
+            victory.push(original.slice());
+          if (
+            exit.length ||
+            (victory.length && original[0]?.type === "unload" && original[0].archive === "se_btl")
+          )
+            exit.push(original.slice());
+          if (exit.length === 7) break;
         }
       }
       expect(hitRequests).toBe(mode === "defend" ? 35 : 20);
-      expect(resultRequests).toBe(mode === "defend" ? 0 : 15);
+      // The room commits a round in one step. Compare the song changes
+      // from its own reward and exit updates against the two native windows.
+      if (mode !== "defend") {
+        expect(victory).toHaveLength(21);
+        expect(exit).toHaveLength(7);
+        let frame = currentTick();
+        for (const [seat, window] of [
+          [win, victory],
+          [back, exit],
+        ] as const) {
+          const score = required(track.update(seat, here, false, required(win.music?.battle?.victory)));
+          for (const [i, reference] of window.entries()) {
+            sound.frame((++frame + 0.1) * FRAME_MS, i === 0 ? score : undefined);
+            resultRequests += messages.length;
+            compare(reference, messages.splice(0));
+          }
+        }
+        expect(resultRequests).toBe(15);
+      }
+      const reconnect = new BattleTimeline(
+        () => scene,
+        (e) => sound.impact(e),
+      );
+      reconnect.receive(facts, 0);
+      reconnect.advance((currentTick() + 1) * FRAME_MS);
+      expect(messages).toEqual([]);
     },
     60000,
   );

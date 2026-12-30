@@ -8,6 +8,8 @@ export type Music = {
   tick: number;
   song: number;
   from: number;
+  occupied?: boolean;
+  fadeIn?: { tick: number; at: number; paused: number };
   scene?: {
     paused?: true;
     prepared?: boolean;
@@ -21,7 +23,7 @@ export type Music = {
 // CountPlayingSequences counts paused slots too. A prepared then stopped
 // song has no slot. The additional 800 ms span 24 two-frame updates.
 export function playing(m: Music) {
-  return m.song > 0 && !m.scene?.prepared && !m.scene?.stopped;
+  return m.occupied ?? m.song > 0;
 }
 
 export function jingleDelay(playing: boolean) {
@@ -44,6 +46,8 @@ export function music(
   const song = data.song(seat.map, (t?.place.time ?? 0) < data.cycle.morning, visiting, seat.slot);
   const next: Music = { tick, song, from: prior?.from ?? 0 };
   if (prior && prior.song !== song) next.from = tick;
+  if (prior?.fadeIn !== undefined && prior.song === song && tick - prior.fadeIn.tick < 60)
+    next.fadeIn = prior.fadeIn;
   if (fight) {
     const battle = prior?.battle ?? { at: ms, resume: data.resumeAfterBattle(song) };
     next.battle = victory === undefined ? battle : { ...battle, victory };
@@ -65,23 +69,26 @@ export function music(
     // At a staffed counter the music continues during the initial fade,
     // then holds while the jingle plays. The inn starts afresh on waking.
     const { from, queued } = prior.jingle;
+
     next.from =
       queued && prior.song === song
         ? prior.from + Math.max(0, tick - from - 2 * (2 + jingleDelay(playing(prior))))
         : tick;
+    if (queued && prior.song === song && playing(prior))
+      next.fadeIn = { tick, at: ms, paused: next.from - prior.from };
   }
   if (speaker.trip?.scene.type === "event" && !fight) {
     const stage = speaker.showing?.stage;
     const audio = stage?.sound;
     next.scene = {};
+    next.occupied = speaker.showing?.state.musicSlot ?? (!!prior && playing(prior));
     if (prior?.scene || !prior) {
       next.song = prior?.song ?? 0;
       next.from = prior?.from ?? 0;
     }
-    // The stage owns script presentation. The room only needs the track
-    // and slot state for waits, music changes and switches back to the field.
+    // The folded stage is for listeners only. Script waits use musicSlot above.
     if (stage && audio) {
-      if (audio.paused) next.scene.paused = true;
+      if (audio.pausedAt !== undefined) next.scene.paused = true;
       const current = audio.song;
       if (current) {
         next.song = current.id ?? song;
