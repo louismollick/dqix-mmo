@@ -29,9 +29,7 @@ export class Soundtrack {
     // A staffed desk stops advancing the field while it waits for input.
     // The local fade is still running, just like the song during a battle.
     const fade = !battle && !jingle ? state.fadeIn : undefined;
-    const fieldTick = fade
-      ? Math.max(tick, fade.tick + Math.min(60, Math.floor((now - fade.at) / FRAME_MS)))
-      : tick;
+    const fieldTick = fade ? Math.max(tick, fade.tick + Math.floor((now - fade.at) / FRAME_MS)) : tick;
     const song: Song = {
       id: victory ? 54 : battle ? 23 : (jingle?.id ?? state.song),
       kind: victory ? "victory" : battle ? "battle" : jingle?.inn ? "inn" : jingle ? "jingle" : "field",
@@ -42,7 +40,7 @@ export class Soundtrack {
       level: jingle || victory ? this.data.volume(level, false) : fieldLevel,
       ...(!battle && !jingle && scene?.prepared && { prepared: true }),
       effects: this.data.volume(setting(seat.slot[0x2ce1]), true),
-      ...(fade && fieldTick - fade.tick < 60 && { fadeIn: { tick: fade.tick, paused: fade.paused } }),
+      ...(fade && { fadeIn: { tick: fade.tick, paused: fade.paused } }),
       ...(jingle?.inn && { delay: innFade }),
       ...(jingle?.queued && { delay: 2 * (2 + jingleDelay(playing(state))) }),
       ...(playing(state) &&

@@ -270,10 +270,8 @@ export class ScorePlayer {
       const e = fade.stop ? { stop: -1, fade: fade.duration } : { volume: fade.target, fade: fade.duration };
       this.#queue(at(fade.tick), ...this.#event(e, at(fade.tick)));
     }
-    if (state.resumedAt !== undefined && state.pausedTicks) {
-      this.#queue(at(state.resumedAt - state.pausedTicks), { type: "pause", player: 0, paused: true });
-      this.#queue(at(state.resumedAt), { type: "pause", player: 0, paused: false });
-    }
+    if (state.resumedAt !== undefined && state.pausedUpdates)
+      this.#seek.clock.holdField(at(state.resumedAt) - this.#seek.at, state.pausedUpdates);
     if (state.pausedAt !== undefined)
       this.#queue(at(state.pausedAt), { type: "pause", player: 0, paused: true });
     if (state.stream)

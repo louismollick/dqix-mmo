@@ -77,8 +77,31 @@ test("create a named Hero and win the first battle with a story companion", asyn
     await page.waitForTimeout(80);
   }
   await p.shot("name");
+  // Observe the actual worker-to-worklet deliveries across the first
+  // picture. Only a room takes ownership of the creation music here.
+  const worker = page.workers().find((w) => w.url().includes("/assets/worker-"));
+  if (!worker) throw Error("Missing game worker");
+  await worker.evaluate(() => {
+    const sound: string[] = [];
+    Reflect.set(globalThis, "creationSound", sound);
+    MessagePort.prototype.postMessage = new Proxy(MessagePort.prototype.postMessage, {
+      apply(post, port, args) {
+        const messages = args[0]?.messages;
+        if (messages)
+          for (const m of messages) {
+            if (messages.length === 1 && m.type === "stop" && m.player === 0) sound.push("stop");
+            if (m.type === "state" || (m.type === "prepare" && m.archive === "bgm")) sound.push("score");
+          }
+        return Reflect.apply(post, port, args);
+      },
+    });
+  });
   await p.press("a");
   await p.until("named Hero", async () => !!server.accounts.list(account.id)[0]?.summary, 45);
+  await page.getByRole("button", { name: "Skip", exact: true }).waitFor();
+  const sound = await worker.evaluate(() => Reflect.get(globalThis, "creationSound") as string[]);
+  const next = process.env.E2E_SERVER === "next";
+  expect(sound.slice(0, next ? 2 : 1)).toEqual(next ? ["stop", "score"] : ["score"]);
   await page.getByRole("button", { name: "Heroes", exact: true }).click();
   await page.getByRole("button", { name: /rune.*Lv 1\b/ }).waitFor();
   expect(server.accounts.list(account.id)).toHaveLength(1);
