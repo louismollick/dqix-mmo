@@ -1,3 +1,4 @@
+#include "battle-view.h"
 #include <globaldefs.h>
 #define LOW_REGION(j,u) (u)
 #include "GameState/GameState.h"
@@ -332,6 +333,7 @@ extern "C" ARM int SummonEnemy_ov000_02161380(Struct_ov000_02161380_10* battleSc
             if (IsLocalWirelessOn_0202b7d8((int*)wireless)) {
                 GetOwnProtagonistObjectIndex_0202c1a4((LocalWireless_0202c1a4*)wireless);
             }
+            BattleView::Record(BattleView::Summon, combatantIndex, monsterId, groupIndex);
             return combatantIndex;
         }
     }

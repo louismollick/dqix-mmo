@@ -557,8 +557,8 @@ else {
         if (prompt.kind === "choose")
           for (const member of prompt.members) {
             const command = { member, kind: "attack" as const, target: 192 };
-            b = choose(b, 0, command);
-            saved = choose(restore(saved), 0, command);
+            b = choose(table, b, 0, command);
+            saved = choose(table, restore(saved), 0, command);
             expect(saved).toEqual(b);
           }
         b = resolve(table, b);

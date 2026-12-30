@@ -194,19 +194,27 @@ function unpackRuns(data: Uint8Array, out: Uint8Array): Uint8Array {
 }
 
 /** GP2 directories are sorted by the CRC32 of the ASCII file name. */
-export function namedArchive(file: Uint8Array) {
+export function indexedArchive(file: Uint8Array) {
   const header = view(file);
   if (header.getUint32(0, true) !== 0x32435047) throw Error("Expected GP2");
   const names = new Map<number, number>();
   const entries = gpc(file, false, names);
-  return (name: string) => {
+  function index(name: string) {
     let crc = -1;
     for (let i = 0; i < name.length; i++) {
       crc ^= name.charCodeAt(i);
       for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
     }
-    const index = names.get(~crc >>> 0);
-    const entry = index === undefined ? undefined : entries[index];
+    return names.get(~crc >>> 0);
+  }
+  function open(name: string) {
+    const i = index(name);
+    const entry = i === undefined ? undefined : entries[i];
     return entry instanceof Uint8Array ? entry : entry?.open();
-  };
+  }
+  return { index, open };
+}
+
+export function namedArchive(file: Uint8Array) {
+  return indexedArchive(file).open;
 }

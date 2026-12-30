@@ -1,5 +1,5 @@
 import type { BattleRequest } from "./battle.ts";
-import type { MenuRefusal, MenuRequest } from "./menu.ts";
+import type { MenuAction, MenuRefusal, MenuRequest } from "./menu.ts";
 import type { Opening } from "./messages.ts";
 import type { SocialAction, SocialEvent } from "./social.ts";
 
@@ -9,6 +9,13 @@ export type RewardAction =
   | { kind: "defer" };
 export type FightRequest = { prompt: number } & (
   | Extract<BattleRequest, { type: "flee" | "submitTurn" }>
+  | {
+      type: "configure";
+      revision: string;
+      id: string;
+      action: Extract<MenuAction, { kind: "setLineup" | "setTactics" }>;
+    }
+  | { type: "changeWeapon"; revision: string; id: string; member: number; item: number }
   | { type: "reward"; revision: string; id: string; action: RewardAction }
   | { type: "recap"; revision: string; id: string; offer?: boolean }
 );

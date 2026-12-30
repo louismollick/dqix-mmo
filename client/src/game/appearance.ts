@@ -158,7 +158,7 @@ export class Appearances {
     this.#motions = field ? namedArchive(rom.file("data/pack_lv5/chara_mp.gp2")) : undefined;
     this.#colours = characterColours(rom);
   }
-  resolve(look: Look, action: string | number = "stand", imageBase = 0, paletteBase = 0) {
+  resolve(look: Look, action: string | number | Uint8Array = "stand", imageBase = 0, paletteBase = 0) {
     const prefix = this.#motions ? "p" : "d";
     const { worn, gender, skin, eyes, hairColour } = look;
     const item = (id: number) => this.#item(id, gender);
@@ -258,13 +258,16 @@ export class Appearances {
       this.#motions && typeof action === "string"
         ? fieldMotion(this.#motions, genderCode, variant, action)
         : undefined;
-    const motion = this.#motions
-      ? typeof action === "number"
-        ? unfold(this.#rom.file(`data/chara/sg${digits(action, 2)}${genderCode}.chr`))
-            .flatMap((entry) => entry())
-            .find((bytes) => view(bytes).getUint32(0, true) === 0x30414342)
-        : field?.bytes
-      : this.#archive(`md${digits(body.motion, 2)}${variant}${genderCode}.nsbca`);
+    const motion =
+      action instanceof Uint8Array
+        ? action
+        : this.#motions
+          ? typeof action === "number"
+            ? unfold(this.#rom.file(`data/chara/sg${digits(action, 2)}${genderCode}.chr`))
+                .flatMap((entry) => entry())
+                .find((bytes) => view(bytes).getUint32(0, true) === 0x30414342)
+            : field?.bytes
+          : this.#archive(`md${digits(body.motion, 2)}${variant}${genderCode}.nsbca`);
     if (!motion) throw Error("Missing outfit motion");
     const cut = hairCut(helmet?.number, look);
     const parts = {
@@ -283,7 +286,7 @@ export class Appearances {
       parts,
       textures,
       slots: attachments(torso),
-      motion: firstEntry(motion),
+      motion: action instanceof Uint8Array ? action : firstEntry(motion),
       rate: field?.rate,
       category: weapon?.category,
       paired: weapon?.paired,

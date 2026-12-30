@@ -169,6 +169,25 @@ function parseBare(text: string): RoomInput | undefined {
     }
     const { prompt, ...other }: Record<string, unknown> = { ...value };
     if (typeof prompt === "number" && Number.isSafeInteger(prompt) && prompt > 0) {
+      if (type === "configure" && keys === 5) {
+        const menu = parseMessage(JSON.stringify({ ...other, type: "menu" }));
+        if (menu?.type === "menu" && (menu.action.kind === "setLineup" || menu.action.kind === "setTactics"))
+          return { type, id, revision, prompt, action: menu.action };
+      }
+      if (type === "changeWeapon" && keys === 6) {
+        const { member, item } = other;
+        if (
+          typeof member === "number" &&
+          Number.isInteger(member) &&
+          member >= 0 &&
+          member < 4 &&
+          typeof item === "number" &&
+          Number.isInteger(item) &&
+          item > 0 &&
+          item < 65536
+        )
+          return { type, id, revision, prompt, member, item };
+      }
       if (type === "reward" && keys === 5 && other.action && typeof other.action === "object") {
         const { kind, member }: Record<string, unknown> = { ...other.action };
         const size = Object.keys(other.action).length;

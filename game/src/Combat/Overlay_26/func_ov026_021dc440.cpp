@@ -1,4 +1,5 @@
 #include <globaldefs.h>
+#include "battle-view.h"
 #include <GameState/GameState.h>
 #include "GameState/Field3b0.h"
 #include <Filesystem/BackgroundLoader.h>
@@ -114,6 +115,7 @@ extern "C" ARM void LoadPartyLineupScene_ov026_021dc440(SafeAllocator* allocator
                     Struct_ov026_021de6e8 partySizeScales = data_ov026_021de6e8;
                     int baseScale = 0x10a;
                     int partySizeScale = partySizeScales.partySizeScales_0_[CountPartyMembersInBattle_020a35f8(battleSetup) - 1];
+                    BattleView::Record(BattleView::Orbit, partySizeScale);
                     int horizontalScale = FIX32_MULTIPLY(baseScale, partySizeScale);
                     cameraObject->SetScale(horizontalScale, baseScale, horizontalScale);
                     int partySizeScaleSquared = FIX32_MULTIPLY(partySizeScale, partySizeScale);

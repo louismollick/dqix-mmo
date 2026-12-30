@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { FightRequest, RoomMessage } from "@dqix/wire/room";
 import { panelItems } from "@dqix/world/battle/arena";
 import { advance, joint, resolve, wait } from "@dqix/world/battle/battle";
+import { options as battleOptions, jointMoves } from "@dqix/world/battle/options";
 import { settle } from "@dqix/world/battle/rewards";
 import { encounterGroups } from "@dqix/world/field/encounters";
 import type { Container } from "@dqix/world/field/loot";
@@ -569,6 +570,73 @@ else {
       ),
     });
   }
+  function withCompanion() {
+    const card = new Uint8Array(original);
+    const h = importCard(card).hero;
+    h.replaceRoster(
+      [],
+      [0, 2].map((id) => ({ id, member: h.party(0), held: h.held(0) })),
+    );
+    card.set(h.seal(), h.quick ? slotSize : 0);
+    return card;
+  }
+  test("changing the last manual companion to AI cannot strand a turn", () => {
+    using t = harness(loaded, withCompanion());
+    const { host } = touch(t, 1);
+    const { revision, prompt: key } = prompt(host);
+    const f = required(host.open().fight);
+    required(f.battle.round.actors[0]).status |= 16;
+    const companion = required(f.battle.party.members[1]);
+    companion.tactic = 5;
+    t.db.query("UPDATE rooms SET fight=? WHERE revision=?").run(JSON.stringify(f), revision);
+    host.send({
+      type: "configure",
+      id: "auto",
+      revision,
+      prompt: key,
+      action: { kind: "setTactics", member: companion.id, tactic: 0 },
+    });
+    expect(required(t.rooms.receipt(host.id, "auto")).reason).toBeUndefined();
+    expect(host.open().fight?.phase).toBe("recap");
+  });
+  test("only the waiting owner can change a battle row or weapon without spending a turn", () => {
+    using t = setup();
+    const { host, guest } = touch(t);
+    const { revision, prompt: first, fight } = prompt(guest);
+    const member = required(fight.members[0]);
+    const current = () => required(host.open().fight);
+    const actor = () => required(current().battle.party.members.find((m) => m.id === member));
+    const back = !actor().backRow;
+    const action = { kind: "setLineup" as const, member, row: back ? ("back" as const) : ("front" as const) };
+    const request = { type: "configure" as const, revision, prompt: first, action, id: "row" };
+    host.send(request);
+    expect(t.rooms.receipt(host.id, "row")?.reason).toBe("choice");
+    guest.send(request);
+    expect(required(t.rooms.receipt(guest.id, "row")).reason).toBeUndefined();
+    expect(actor().backRow).toBe(back);
+    expect(prompt(guest).prompt).not.toBe(first);
+    const weapon = required(actor().equipment[7]).item;
+    expect(weapon).toBeGreaterThan(0);
+    const change = { type: "changeWeapon" as const, revision, member, item: weapon };
+    guest.send({ ...change, id: "stale", prompt: first });
+    expect(t.rooms.receipt(guest.id, "stale")?.reason).toBe("choice");
+    for (const [id, expected] of [
+      ["off", -1],
+      ["on", weapon],
+    ] as const) {
+      const request = { ...change, id, prompt: prompt(guest).prompt };
+      guest.send(request);
+      guest.send(request);
+      expect(required(t.rooms.receipt(guest.id, id)).reason).toBeUndefined();
+      expect(required(actor().equipment[7]).item).toBe(expected);
+      expect(current().answers).toHaveLength(0);
+      expect(current().battle.round.turns).toBe(fight.round);
+    }
+    submit(guest, "defend", "confirm");
+    guest.send({ ...request, id: "late", prompt: prompt(guest).prompt });
+    expect(t.rooms.receipt(guest.id, "late")?.reason).toBe("choice");
+    expect(current().answers).toHaveLength(1);
+  });
   test("a dead enemy target leaves the guest answer open for a valid command", () => {
     using t = setup();
     const { host, guest } = touch(t);
@@ -632,7 +700,9 @@ else {
         id: "charge",
         revision,
         prompt: fight.prompt,
-        commands: [{ member, kind: "coup", target: 192 }],
+        commands: [
+          { member, kind: "coup", target: battleOptions(lib, fight.battle, member).coup?.targets?.[0] },
+        ],
       });
       expect(t.rooms.receipt(p.id, "charge")?.reason).toBeUndefined();
     }
@@ -643,15 +713,7 @@ else {
   // requested departure by each guest, including an idle host companion.
   for (const phase of ["command", "scripted", "companion", "joint", "recap", "rewards"] as const)
     test(`all absent or departing seats can be continued at ${phase}`, () => {
-      const card = new Uint8Array(original);
-      if (phase === "companion") {
-        const h = importCard(card).hero;
-        h.replaceRoster(
-          [],
-          [0, 2].map((id) => ({ id, member: h.party(0), held: h.held(0) })),
-        );
-        card.set(h.seal(), h.quick ? slotSize : 0);
-      }
+      const card = phase === "companion" ? withCompanion() : original;
       const size = phase === "companion" ? 2 : 4;
       for (let scenario = 0; scenario < 2 * size - 1; scenario++) {
         using t = harness(loaded, card);
@@ -714,9 +776,21 @@ else {
       expect(options).toHaveLength(5);
       expect(options.at(-1)).toBe(0);
       const before = required(host.open().fight).battle;
-      const direct = resolve(lib, winner === null ? before : joint(before, 0, required(options[winner]), 0));
+      const target = (id: number) => jointMoves(lib, before).find((m) => m.id === id)?.targets?.[0];
+      const winning = winner === null ? null : required(options[winner]);
+      const direct = resolve(
+        lib,
+        winning === null ? before : joint(before, 0, winning, target(winning) ?? 0),
+      );
       const vote = (p: Player, id: number, key = "vote") =>
-        p.send({ type: "submitTurn", id: key, revision, prompt: ballot.prompt, commands: [], coOp: { id } });
+        p.send({
+          type: "submitTurn",
+          id: key,
+          revision,
+          prompt: ballot.prompt,
+          commands: [],
+          coOp: { id, ...(target(id) !== undefined && { target: required(target(id)) }) },
+        });
       vote(host, 4095, "bad");
       expect(t.rooms.receipt(host.id, "bad")?.reason).toBe("choice");
       for (const [i, p] of players.entries()) {

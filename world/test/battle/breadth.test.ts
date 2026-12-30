@@ -6,10 +6,10 @@ import { object, S } from "../../src/battle/arena.ts";
 import { advance, type Battle, choose, resolve, start, wait } from "../../src/battle/battle.ts";
 import { type Contact, encounter } from "../../src/battle/encounter.ts";
 import type { BattleAction } from "../../src/battle/events.ts";
-import { enemyTargets } from "../../src/battle/options.ts";
 import { rules } from "../../src/battle/tables.ts";
 import type { Choice, Encounter } from "../../src/battle/types.ts";
 import { Hero, slotSize } from "../../src/hero.ts";
+import { recorded } from "./panel.ts";
 import { probe } from "./probe.ts";
 
 type Fighter = Battle["round"]["actors"][number];
@@ -126,12 +126,7 @@ else {
           if (injected && t.cmd.kind === "ability") {
             ids.add(t.cmd.id);
             b = { ...b, choices: [t.cmd] };
-          } else if (t.cmd.kind === "attack" && !enemyTargets(b).includes(t.cmd.target)) {
-            // The recording injected a defeated slot. The calculator spends a
-            // draw retargeting it, even though the panel refuses that order.
-            expect(() => choose(b, 0, t.cmd), label).toThrow("Invalid target");
-            b = { ...b, choices: [t.cmd] };
-          } else b = choose(b, 0, t.cmd);
+          } else b = recorded(lib, b, 0, t.cmd);
           b = resolve(lib, checkpoint(b), p.attach);
           expect(p.draws, label).toEqual(t.draws);
           expect(b.events, label).toEqual(t.events);
@@ -188,7 +183,7 @@ else {
       const prompt = wait(b);
       if (prompt.kind !== "choose") throw Error("Expected first turn");
       for (const m of b.party.members) tactics.add(m.tactic);
-      for (const member of prompt.members) b = choose(b, 0, { member, kind: "attack", target: 192 });
+      for (const member of prompt.members) b = choose(lib, b, 0, { member, kind: "attack", target: 192 });
       const live = resolve(lib, b, p.attach);
       for (const [j, m] of b.party.members.entries()) expect(p.mem.readUInt16LE(object(j) + 4)).toBe(m.id);
       const draws = p.draws.slice();

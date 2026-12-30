@@ -1,3 +1,4 @@
+#include "battle-view.h"
 #include <globaldefs.h>
 #include "GameState/GameState.h"
 #include "Resource/Brightness.h"
@@ -103,6 +104,7 @@ extern "C" ARM void FinishBattleSetup_ov000_021640dc(struct Struct_ov000_021640d
     battleScene->pBattleSetup_2a0_->isLateJoinPending_30_ = 0;
     func_ov000_021674f4((unsigned char*)battleScene, battleScene->pBattleSetup_2a0_->isJoiningLate_2c_ == 0);
     func_0208b4c0(func_0208a9b4());
+    BattleView::Record(BattleView::Begin);
     SetBattleSceneState_ov000_02160d80(battleScene, 7);
     SetBattleSceneFlags_ov000_02160fa8(battleScene, 0x10000);
     SetBattleSceneFlags_ov000_02160fa8(battleScene, 0x40000000);

@@ -60,6 +60,8 @@ Build the game and client first. Set `DQIX_ROM` and `DQIX_PARTY_SAVES` to absolu
 e2e/node_modules/.bin/playwright-core install chromium webkit
 bun run e2e
 E2E_BROWSER=webkit bun run e2e
+# With DQIX_STORY_TRIAL set, exercise the new server on loopback.
+E2E_SERVER=next bun run e2e
 ```
 
 Each scenario runs a separate loopback server and temporary database. The cases cover creation, solo combat, recovery, chat, a two-player Visit and phone controls. Set `DQIX_QUESTS` to include the touch check for finishing and closing the last page of a conversation. Both engines check that a damaged packet reconnects only the affected player. Recovery kills the server with a menu open, then tests the downloaded save in a second account. Set `E2E_SHOTS` to a private directory outside the checkout for local inspection. WebKit and phone-sized windows are useful compatibility checks. Test on hardware before drawing conclusions about phone performance.
@@ -151,7 +153,7 @@ The interpreter formats an empty save chip before movie playback. It retains the
 
 ### Story baseline
 
-Keep `$DQIX_STORY_SAVES/../ground-3/story.json` private. It records the reference commit, SHA-256 hashes of the debug build and test fixtures, and the expected results for every Quick Save and the lounge. The lounge uses `1.sav` and `2.sav` from `DQIX_PARTY_SAVES`.
+Keep `$DQIX_STORY_SAVES/../ground-4/story.json` private. It records the reference commit, SHA-256 hashes of the debug build and test fixtures, and the expected results for every Quick Save and the lounge. The lounge uses `1.sav` and `2.sav` from `DQIX_PARTY_SAVES`.
 
 Run `bun run story:check` with the deploy fixtures. To split the run, pass a part such as `0/4` through `3/4`. To replay against the checked build, keep the pinned debug build in place and run `DQIX_BUILD="$PWD/game/build/checked" bun run story:check`.
 

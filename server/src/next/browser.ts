@@ -1,0 +1,365 @@
+import { buttonYaw, stickYaw } from "@dqix/rom/walk";
+import type { BattleUpdate } from "@dqix/wire/battle";
+import type { ActionReply, ClientMessage, CreateHero, CreationScreen } from "@dqix/wire/messages";
+import type { ExitVisit, FieldAction, RoomMessage, RoomRequest } from "@dqix/wire/room";
+import { Encoder, type Shown } from "@dqix/wire/stream";
+import { openingStage, running } from "@dqix/world/fields";
+import { fightView } from "@dqix/world/fights";
+import { Hero } from "@dqix/world/hero";
+import type { Seat } from "@dqix/world/room";
+import { Accounts } from "../accounts.ts";
+import { parseMessage } from "../input.ts";
+import { Encounter } from "./encounter.ts";
+import { FieldProjection, vitals } from "./field.ts";
+import { orders } from "./fight.ts";
+import type { World } from "./load.ts";
+import { Offers } from "./menu.ts";
+import { Soundtrack } from "./music.ts";
+import type { Peer, Sessions } from "./session.ts";
+import type { SavedRoom } from "./store.ts";
+import { Talk } from "./talk.ts";
+
+const blank = { memory: new Uint8Array(), drawing: new Uint32Array(), drawingNumber: 0, movie: null };
+type Press = Extract<ClientMessage, { type: "input" }>;
+
+export function fieldDirection(buttons: number, angle: number | undefined, steering: number) {
+  const yaw = angle === undefined ? buttonYaw(buttons) : stickYaw(angle);
+  return (yaw + steering + 25736) % 25736;
+}
+
+export class Browser implements Peer {
+  readonly hero: string;
+  readonly token: string;
+  readonly language: number;
+  #encoder: Encoder;
+  #field: FieldProjection;
+  #encounter: Encounter;
+  #sound: Soundtrack;
+  #frame = 0;
+  #shown?: Shown;
+  #room?: SavedRoom;
+  #seat?: Seat;
+  #held?: Press;
+  #walking = false;
+  #turn: string | undefined;
+  #saving: ReturnType<typeof setTimeout> | undefined;
+  #dirty = false;
+  #saveId: string | undefined;
+  #offers: Offers;
+  #talk: Talk;
+  #service: { id: string; action: FieldAction } | undefined;
+  #menus = false;
+  #create: ((request: CreateHero) => ActionReply) | undefined;
+  #pending: string | undefined;
+  constructor(
+    private world: World,
+    private sessions: Sessions,
+    connection: { hero: string; token: string; language: number },
+    private write: (message: string | Uint8Array) => void,
+    readonly close: (code: number) => void,
+  ) {
+    this.hero = connection.hero;
+    this.token = connection.token;
+    this.language = connection.language;
+    this.#sound = new Soundtrack(world.places);
+    this.#field = new FieldProjection(world.places);
+    this.#encounter = new Encounter(world, this.language);
+    this.#encoder = new Encoder(world.art);
+    this.#talk = new Talk(world, this.language);
+    this.#offers = new Offers(world, this.language);
+  }
+  beginCreation(screen: CreationScreen, commit: (request: CreateHero) => ActionReply) {
+    this.#create = commit;
+    this.write(JSON.stringify(screen));
+  }
+  stop() {
+    clearTimeout(this.#saving);
+    this.sessions.disconnect(this);
+  }
+  // Only public social events and replies pass through. The room's internal
+  // snapshots, events and ghost records never go to this socket.
+  send(text: string) {
+    const event: RoomMessage = JSON.parse(text);
+    switch (event.type) {
+      case "line":
+      case "roster":
+      case "notice":
+      case "dismiss":
+      case "ask":
+        this.write(text);
+        break;
+      case "receipt":
+        if (event.id === this.#service?.id && this.#room && this.#seat) {
+          this.#talk.settled(this.#service.action, !event.reason);
+          this.#service = undefined;
+          this.present(this.#room, this.#seat);
+        }
+        if (event.id === this.#pending && this.#seat) {
+          this.#pending = undefined;
+          this.offer(this.#seat, {
+            type: "actionReply",
+            id: event.id,
+            ...(event.reason && { reason: event.reason }),
+          });
+          return;
+        }
+        if (event.id === this.#saveId) {
+          this.#saveId = undefined;
+          if (!event.reason) this.#dirty = false;
+          return;
+        }
+        if (event.id.startsWith("key-")) return;
+        this.reply(event.id, event.reason);
+        break;
+    }
+  }
+  private reply(id: string, reason?: ActionReply["reason"]) {
+    this.write(JSON.stringify({ type: "actionReply", id, ...(reason && { reason }) } satisfies ActionReply));
+  }
+  private offer(seat: Seat, reply?: ActionReply) {
+    if (!this.#menus || this.#pending) return;
+    const offer = this.#offers.update(
+      seat,
+      Hero.read(seat.slot),
+      !!running(seat) && !this.#room?.fight,
+      seat.home ? "guest" : this.#room?.seats.length === 1 ? "solo" : "host",
+      reply,
+    );
+    if (offer) this.write(JSON.stringify(offer));
+  }
+  present(room: SavedRoom, seat: Seat) {
+    const returning = !!this.#room?.fight && !room.fight;
+    this.#room = room;
+    this.#seat = seat;
+    if (!seat.trip) return this.close(4003);
+    const h = Hero.read(seat.slot),
+      accepted = this.#held?.number ?? 0;
+    const free = !!running(seat) && !room.fight;
+    if (returning) this.#dirty = true;
+    if (free && !this.#saveId && this.#dirty && !seat.walk && !seat.trip.leader.moving && !this.#saving) {
+      this.#saving = setTimeout(() => {
+        this.#saving = undefined;
+        if (
+          !this.#dirty ||
+          !this.#seat ||
+          !running(this.#seat) ||
+          this.#seat.walk ||
+          this.#room?.fight ||
+          this.#room?.revision !== room.revision
+        )
+          return;
+        this.#saveId = `save-${crypto.randomUUID()}`;
+        this.request({
+          type: "field",
+          id: this.#saveId,
+          revision: room.revision,
+          action: { kind: "save" },
+        });
+      }, 1000);
+    }
+    const battle = room.fight
+      ? orders(this.world, room, seat, this.language, crypto.randomUUID())
+      : undefined;
+    if (battle || returning) {
+      this.#turn = battle?.prompt?.revision;
+      const facts = this.#encounter.update(room, room.seats.indexOf(seat));
+      this.write(
+        JSON.stringify({
+          type: "battlePrompt",
+          prompt: battle?.prompt ?? null,
+          facts,
+        } satisfies BattleUpdate),
+      );
+    }
+    this.offer(seat);
+    const facts = this.#field.project(h, seat.trip, accepted, free);
+    const host = room.seats[0];
+    const speaker = host?.showing?.shared ? host : seat;
+    const dialogue = this.#talk.show(
+      speaker === seat ? h : Hero.read(speaker.slot),
+      speaker,
+      this.#field.layout(speaker.map),
+      room.seats.length,
+      this.#frame + 1,
+      speaker !== seat,
+    );
+    const skip = room.seats.length === 1 && !room.fight ? openingStage(seat) : undefined;
+    this.#shown = {
+      ...blank,
+      frame: this.#frame,
+      scene: {
+        screen: dialogue ? "dialogue" : "field",
+        ...(dialogue && { dialogue }),
+        ...(skip && { skip }),
+        map: facts.place.map,
+        place: seat.map,
+        english: this.language === 1,
+        vitals: dialogue
+          ? null
+          : (battle?.panels ?? { members: vitals(h), battle: !!room.fight, active: -1 }),
+      },
+      field: {
+        facts,
+        step: false,
+        language: this.language,
+        fade: 0,
+        hud: true,
+        map: !room.fight,
+        accepted,
+        locked: !free,
+      },
+    };
+    this.draw();
+  }
+  private draw(listen = false) {
+    if (!this.#shown) return;
+    this.#shown.frame = ++this.#frame;
+    const field = this.#shown.field;
+    if (field && this.#room && this.#seat) {
+      const score = this.#sound.update(
+        this.#seat,
+        this.#field.layout(this.#seat.map),
+        this.#room.seats.length > 1,
+        Date.now(),
+        listen,
+      );
+      if (score) field.score = score;
+      else delete field.score;
+    }
+    this.write(this.#encoder.encode(this.#shown, [], this.#held?.number ?? 0));
+  }
+  private request(request: RoomRequest | ExitVisit) {
+    if (request.type === "field" || request.type === "menu" || request.type === "dismissGuest")
+      request = { ...request, choice: this.#seat?.choice ?? 0 };
+    this.sessions.receive(this, JSON.stringify(request));
+  }
+  private input(press: Press, renew = false) {
+    const seat = this.#seat,
+      room = this.#room;
+    if (!seat || !room) return;
+    const before = this.#held;
+    if (!renew && before && press.number <= before.number) return;
+    this.#held = press;
+    const edge = press.buttons & ~(before?.buttons ?? 0);
+    const base = { id: `key-${crypto.randomUUID()}`, revision: room.revision };
+    if (room.fight) {
+      if (!edge || !this.#encounter.ready || !fightView(room.fight, room.seats.indexOf(seat)).waiting) return;
+      if (room.fight.phase === "rewards") {
+        const action = this.#encounter.reward(edge);
+        if (action) this.request({ ...base, type: "reward", prompt: room.fight.prompt, action });
+        else this.present(room, seat);
+      } else if (room.fight.phase === "recap" && edge & 0x403)
+        this.request({ ...base, type: "recap", prompt: room.fight.prompt });
+      return;
+    }
+    if (!running(seat)) return;
+    if (edge & 1) return this.request({ ...base, type: "field", action: { kind: "examine" } });
+    if (press.buttons & 240 && !(press.buttons & 2)) {
+      const direction = fieldDirection(press.buttons, press.angle, this.#shown?.field?.facts.steering ?? 0);
+      this.#dirty = true;
+      this.#walking = true;
+      return this.request({ ...base, type: "walk", direction, steps: 10 });
+    }
+    if (this.#walking) {
+      this.#walking = false;
+      this.request({ ...base, type: "field", action: { kind: "stop" } });
+    }
+  }
+  receive(text: string | Buffer) {
+    const m = parseMessage(text);
+    if (!m) return this.close(1008);
+    if (this.#create) {
+      if (m.type === "menus") this.#menus = true;
+      if (m.type === "invalidAction") return this.reply(m.id, "invalid");
+      if (m.type !== "createHero") return;
+      const accounts = new Accounts(this.sessions.rooms.db);
+      const owner = accounts.authenticate(this.token);
+      if (!owner || !accounts.hero(owner, this.hero)) return this.close(4001);
+      const result = this.#create(m);
+      this.write(JSON.stringify(result));
+      if (!result.reason) {
+        this.#create = undefined;
+        this.sessions.connect(this);
+      }
+      return;
+    }
+    switch (m.type) {
+      case "input":
+        return this.input(m);
+      case "heartbeat":
+        if (m.held && this.#held) return this.input(this.#held, true);
+        if (this.sessions.owner(this)) this.draw();
+        return;
+      case "menus":
+        this.#menus = true;
+        if (this.#seat) this.offer(this.#seat);
+        return;
+      case "menu": {
+        if (!this.#room || !this.sessions.owner(this)) return;
+        const old = this.sessions.rooms.receipt(this.hero, m.id);
+        if (old) return this.reply(m.id, old.reason);
+        if (m.revision !== this.#offers.revision) return this.reply(m.id, "stale");
+        this.#pending = m.id;
+        return this.request({ ...m, revision: this.#room.revision });
+      }
+      case "advance":
+      case "choose": {
+        if (!this.#room || !this.sessions.owner(this)) return;
+        const old = this.sessions.rooms.receipt(this.hero, m.id);
+        if (old) return this.reply(m.id, old.reason);
+        const action = this.#talk.answer(m.revision, m.type === "choose" ? m.option : "advance");
+        if (!action) return this.reply(m.id, "stale");
+        if (action === "page" && this.#seat) {
+          this.present(this.#room, this.#seat);
+          return this.reply(m.id);
+        }
+        if (action === "page") return this.reply(m.id, "stale");
+        if (this.#seat?.trip?.scene.type === "service" && action.kind !== "close")
+          this.#service = { id: m.id, action };
+        return this.request({ type: "field", id: m.id, revision: this.#room.revision, action });
+      }
+      case "submitTurn":
+      case "flee": {
+        const room = this.#room;
+        if (!room?.fight || m.revision !== this.#turn) return this.reply(m.id, "stale");
+        return this.request({ ...m, revision: room.revision, prompt: room.fight.prompt });
+      }
+      case "skip": {
+        const room = this.#room,
+          seat = this.#seat;
+        if (!room || !seat || !this.sessions.owner(this)) return;
+        const stage = openingStage(seat);
+        if (!stage || stage !== m.stage || room.fight || room.seats.length !== 1) return;
+        this.#dirty = true;
+        return this.request({
+          type: "field",
+          id: `key-${crypto.randomUUID()}`,
+          revision: room.revision,
+          action: { kind: "skip", stage },
+        });
+      }
+      case "leave":
+        if (this.#room && this.sessions.owner(this))
+          this.request({ type: "leave", id: crypto.randomUUID(), revision: this.#room.revision });
+        return;
+      case "listen":
+        if (this.sessions.owner(this)) this.draw(true);
+        return;
+      case "inspect":
+        return;
+      case "createHero": {
+        if (!this.sessions.owner(this)) return;
+        const old = this.sessions.rooms.db
+          .query<{ id: string }, [string]>("SELECT id FROM creations WHERE hero=?")
+          .get(this.hero);
+        return this.reply(m.id, old?.id === m.id ? undefined : "stale");
+      }
+      case "invalidAction":
+      case "pick":
+      case "battleMenu":
+        return this.reply(m.id, "invalid");
+      default:
+        this.sessions.receive(this, text);
+    }
+  }
+}

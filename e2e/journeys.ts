@@ -170,11 +170,7 @@ for (const crash of ["before", "after"] as const)
     expect(await committed()).toBe(crash === "after");
     await server.start();
     await p.until("recovered Hero", committed, 20);
-    await p.until(
-      "resumed story",
-      async () => !!server.db.query("SELECT 1 FROM games WHERE frame>60").get(),
-      20,
-    );
+    await p.until("resumed story", async () => server.storyResumed(), 20);
     expect(sent).toHaveLength(1);
     expect(server.db.query("SELECT id FROM creations").all()).toEqual([{ id: sent[0] }]);
     expect(p.errors).toEqual([]);
@@ -492,6 +488,14 @@ test("use phone controls and rotate with a menu open", async () => {
   });
   const { page } = p;
   await page.addInitScript(() => {
+    window.AudioWorkletNode = class extends AudioWorkletNode {
+      constructor(context: BaseAudioContext, name: string, options?: AudioWorkletNodeOptions) {
+        super(context, name, options);
+        const monitor = context.createAnalyser();
+        this.connect(monitor);
+        Object.assign(context, { monitor });
+      }
+    };
     window.AudioContext = class extends AudioContext {
       constructor(options?: AudioContextOptions) {
         super(options);
@@ -541,7 +545,13 @@ test("use phone controls and rotate with a menu open", async () => {
   // A phone can leave without pointerup or pointercancel. The old finger
   // must not move the stick again after the page becomes visible.
   // Headless browsers do not suspend sound on a simulated app switch.
-  const playing = () => (window as Window & { gameAudio?: AudioContext }).gameAudio?.state === "running";
+  const playing = () => {
+    const audio = (window as Window & { gameAudio?: AudioContext & { monitor?: AnalyserNode } }).gameAudio;
+    if (audio?.state !== "running" || !audio.monitor) return false;
+    const samples = new Float32Array(audio.monitor.fftSize);
+    audio.monitor.getFloatTimeDomainData(samples);
+    return samples.some((sample) => Math.abs(sample) > 0.001);
+  };
   await page.waitForFunction(playing);
   await page.evaluate(async () => {
     const audio = (window as Window & { gameAudio?: AudioContext }).gameAudio;
@@ -635,6 +645,7 @@ test("use phone controls and rotate with a menu open", async () => {
   await failed;
   const restored = performance.now();
   expect(await offline.isVisible()).toBe(true);
+  await page.waitForFunction(playing, undefined, { timeout: 5000 });
   // Reconnection restores the field. The rotated controls must still open and close X.
   await page.waitForFunction(() => document.querySelector(".game:not([data-menu]) .minimap"));
   const fieldMs = performance.now() - restored;

@@ -3,7 +3,8 @@ import { type Rom, view } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
 import { WINDOW_TILES } from "@dqix/wire/tiles";
 import { BRUSH, FlatPicture, HOW, ON_TOP, WIDTH } from "./flat.ts";
-import type { GameFont } from "./fonts.ts";
+import { type GameFont, ROWS } from "./fonts.ts";
+import { spriteParts } from "./sprite.ts";
 
 const WHITE = 0x3e3e3e;
 const frame = [0, 0, 0x101010, 0, 0x202020, 0, 0x282828, 0, 0x343434, 0, WHITE];
@@ -17,28 +18,18 @@ export function tint(rgb: number) {
 }
 type Sprite = { x: number; y: number; colour: number }[];
 
-// Item SPRs split a rectangle into pieces, each stored row by row.
 function sprite(bytes: Uint8Array): Sprite {
-  const v = view(bytes),
-    pieces = [];
-  let at = 12;
-  for (let i = 0; i < v.getUint16(8, true); i++) {
-    const x = v.getInt16(at, true),
-      y = v.getInt16(at + 2, true);
-    const w = 8 << v.getUint16(at + 4, true),
-      h = 8 << v.getUint16(at + 6, true);
-    pieces.push({ x, y, w, h, data: at + 8 });
-    at += 8 + (w * h) / 2;
-  }
+  const { width, height, pieces, palette } = spriteParts(bytes);
+  const v = view(palette);
   const dots: Sprite = [];
   for (const { x, y, w, h, data } of pieces) {
     for (let j = 0; j < w * h; j++) {
       const c = ((bytes[data + (j >> 1)] ?? 0) >> ((j & 1) * 4)) & 15;
       if (c)
         dots.push({
-          x: x - v.getUint16(4, true) / 2 + (j % w),
-          y: y - v.getUint16(6, true) / 2 + Math.floor(j / w),
-          colour: colour(v, at + 4 + 2 * c),
+          x: x - width / 2 + (j % w),
+          y: y - height / 2 + Math.floor(j / w),
+          colour: colour(v, 2 * c),
         });
     }
   }
@@ -67,6 +58,7 @@ function backdrop(
   accent?: number,
   width = 256,
   height = 192,
+  transparent = false,
 ) {
   const pixels = blocks[tiles],
     palette = blocks[1],
@@ -82,6 +74,10 @@ function backdrop(
     const u = (x & 7) ^ (entry & 1024 ? 7 : 0),
       w = (y & 7) ^ (entry & 2048 ? 7 : 0);
     const n = ((pixels[16 + 32 * (entry & 1023) + 4 * w + (u >> 1)] ?? 0) >> ((u & 1) * 4)) & 15;
+    if (transparent && !n) {
+      out[i] = 0xffffffff;
+      continue;
+    }
     const ink = colour(colours, 12 + 2 * ((entry >> 12) * 16 + n));
     if (accent !== undefined && n) {
       const offset = n - 7;
@@ -204,7 +200,14 @@ export class Panel {
     p.brushes[i] = border ? BRUSH.BORDER : 0;
     p.order[i] = border ? 11 : 0;
   }
-  window(x: number, y: number, w: number, h: number, fill?: number) {
+  window(
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    fill?: number,
+    ink?: (x: number, y: number, index: number) => number,
+  ) {
     const p = this.picture;
     p.letters = p.letters.filter((l) => l.y < y || l.y >= y + h || l.x < x || l.x >= x + w);
     this.rect(
@@ -223,7 +226,14 @@ export class Panel {
         const tx = col === 2 ? i - w + 8 : i % 8,
           ty = j >= h - 8 ? j - h + 8 : j % 8;
         const c = ((this.#borders[tile * 32 + ty * 4 + (tx >> 1)] ?? 0) >> ((tx & 1) * 4)) & 15;
-        if (c) this.dot(x + i, y + j, frame[c] ?? WHITE, true);
+        if (c) this.dot(x + i, y + j, ink?.(x + i, y + j, c) ?? frame[c] ?? WHITE, true);
+        else if (col !== 1 && j >= h - 8 && j < ((h - 1) & ~7) && h & 7) {
+          // A partial last row overlaps the side tiles. Clear pixels
+          // of the corner still show the border stamped underneath.
+          const side = col === 0 ? 3 : 4;
+          const under = ((this.#borders[side * 32 + (j % 8) * 4 + (tx >> 1)] ?? 0) >> ((tx & 1) * 4)) & 15;
+          if (under) this.dot(x + i, y + j, ink?.(x + i, y + j, under) ?? frame[under] ?? WHITE, true);
+        }
       }
   }
   layout(text: string, paint?: (glyph: number, x: number) => void, kern = !paint || !!this.face) {
@@ -264,6 +274,22 @@ export class Panel {
         place: 11,
         isSprite: false,
       });
+    });
+  }
+  // Only fully visible glyphs can use the scaled font. The one crossing
+  // a wipe boundary still consists of individual dots on the tile layer.
+  revealText(right: number) {
+    const p = this.picture;
+    p.letters = p.letters.filter((letter) => {
+      const columns = this.font.glyphs[letter.glyph]?.columns;
+      if (!columns || letter.x >= right) return false;
+      if (letter.x + columns.length <= right) return true;
+      for (let x = 0; letter.x + x < right; x++)
+        for (let y = 0; y < ROWS; y++) {
+          const at = (letter.y + y) * WIDTH + letter.x + x;
+          if (((columns[x] ?? 0) >> y) & 1 && p.order[at] !== 0) p.front[at] = letter.shown;
+        }
+      return false;
     });
   }
   speech(lines: string[], y = 123) {
@@ -345,6 +371,20 @@ export class Panel {
       this.#archives.set(key, blocks);
     }
     return blocks;
+  }
+  // Additional screen maps in a PAC share the base layer's tiles and palette.
+  banner(path: string, map: number, x: number, y: number, w: number, h: number, fromY: number) {
+    const key = `${path}:${map}`;
+    let pixels = this.#backgrounds.get(key);
+    if (!pixels) {
+      pixels = backdrop(this.blocks(path, 0), 0, map, undefined, w, h, true);
+      this.#backgrounds.set(key, pixels);
+    }
+    for (let i = Math.max(fromY, -y) * w; i < pixels.length; i++) {
+      const colour = pixels[i];
+      if (colour !== undefined && colour !== 0xffffffff)
+        this.dot(x + (i % w), y + Math.floor(i / w), colour, true);
+    }
   }
   // The localized equipment sort labels are small background maps.
   sortLabel(index: number, map: number) {

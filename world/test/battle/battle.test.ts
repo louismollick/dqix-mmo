@@ -134,7 +134,7 @@ else
       const { input, expected }: Fixture = JSON.parse(read(`${dir}/${k}.json`, "utf8"));
       const heroes = input.heroes.map((s) => Hero.read(decode(s)));
       const begin = () => start(lib, heroes, input.encounter, p.attach);
-      const command = (b: Battle, c: Choice) => choose(b, heroes.length === 1 ? 0 : c.member, c);
+      const command = (b: Battle, c: Choice) => choose(lib, b, heroes.length === 1 ? 0 : c.member, c);
       test(`${k} from encounter through last turn`, () => {
         let b = begin();
         expect(p.draws).toEqual(expected.public);
@@ -356,7 +356,7 @@ else
         test("refuse stale and foreign choices, detect a corrupted save and an omitted input", () => {
           const b = begin(),
             c = required(required(input.commands[0])[0]);
-          expect(() => choose(b, 1, c)).toThrow();
+          expect(() => choose(lib, b, 1, c)).toThrow();
           expect(() => command(command(b, c), c)).toThrow();
           const changed = reload(command(b, c));
           changed.round.battleSeed = "0";

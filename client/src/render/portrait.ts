@@ -3,7 +3,7 @@ import type { Update } from "@dqix/wire/stream";
 import { Geometry, type Polygons } from "./geometry.ts";
 import type { Plan } from "./layout.ts";
 import { meshBounds } from "./mesh.ts";
-import { fit } from "./present.ts";
+import { fit } from "./viewport.ts";
 
 function project({ positions, vertexCount, meshes }: Polygons, plan: Plan, width: number, height: number) {
   const main = plan.pieces.find((p) => p.from === "main");

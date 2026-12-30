@@ -24,6 +24,7 @@ import { Hero } from "../../src/hero.ts";
 import { giveItem, itemCount } from "../../src/items.ts";
 import { battleQuests, scriptRoll } from "../../src/script.ts";
 import { levelEntry } from "../../src/stats.ts";
+import { coupOrder, recorded } from "./panel.ts";
 import { next, probe } from "./probe.ts";
 
 const dir = process.env.DQIX_BATTLE_TRIAL;
@@ -79,7 +80,7 @@ else {
       let fight = b;
       for (const id of active) {
         required(b.party.members[id]).abilities.unshift({ id: ability, usable: true });
-        fight = choose(fight, id, { kind: "ability", member: id, id: ability, target: 192 });
+        fight = choose(lib, fight, id, { kind: "ability", member: id, id: ability, target: 192 });
       }
       const absent = [0, 1, 2, 3].filter((seat) => !active.includes(seat));
       fight = resolve(lib, suspend(fight, absent), p.attach);
@@ -92,7 +93,7 @@ else {
       expect(fight.result).toBeNull();
       fight = drain(JSON.parse(JSON.stringify(fight)));
       for (const seat of [0, 1, 2, 3])
-        fight = choose(fight, seat, { kind: "attack", member: seat, target: 192 });
+        fight = choose(lib, fight, seat, { kind: "attack", member: seat, target: 192 });
       fight = drain(resolve(lib, fight, p.attach));
       expect(fight.result?.outcome).toBe("victory");
       const reward = Math.trunc(Math.fround(fight.round.gold * fight.round.goldMultiplier));
@@ -142,7 +143,7 @@ else {
       let fight = start(lib, [hero], input.enc, p.attach);
       for (let j = 0; j < input.lineup; j++) fight.round.publicSeed = next(fight.round.publicSeed);
       for (const [j, commands] of input.commands.entries()) {
-        for (const cmd of commands) fight = choose(fight, 0, cmd);
+        for (const cmd of commands) fight = recorded(lib, fight, 0, cmd);
         fight = drain(resolve(lib, fight, p.attach));
         for (let n = required(input.camera[j]); n > 0; n--)
           fight.round.battleSeed = next(fight.round.battleSeed);
@@ -268,19 +269,21 @@ else {
         [visitor, 17],
       ]);
       expect(fight.party.local).toEqual([0, companion]);
-      const hostVote = choose(fight, 0, { kind: "flee", member: 0 });
+      const hostVote = choose(lib, fight, 0, { kind: "flee", member: 0 });
       expect(wait(hostVote)).toEqual({ kind: "choose", members: [visitor] });
       expect(suspend(hostVote, [1]).suspended).toEqual([visitor]);
-      const guestVote = choose(fight, 1, { kind: "flee", member: visitor });
+      const guestVote = choose(lib, fight, 1, { kind: "flee", member: visitor });
       const missingHost = suspend(guestVote, [0]);
       expect(missingHost.owner).toBe(1);
       expect(missingHost.suspended).toEqual([0, companion]);
-      const unanimous = choose(hostVote, 1, { kind: "flee", member: visitor });
+      const unanimous = choose(lib, hostVote, 1, { kind: "flee", member: visitor });
       expect(resolve(lib, JSON.parse(JSON.stringify(unanimous)), p.attach).fleeResult).not.toBe("split");
-      expect(() => choose(fight, 1, { kind: "defend", member: companion })).toThrow("Unexpected command");
-      let round = choose(fight, 0, { kind: "defend", member: companion });
-      round = choose(round, 0, { kind: "defend", member: 0 });
-      round = choose(round, 1, { kind: "defend", member: visitor });
+      expect(() => choose(lib, fight, 1, { kind: "defend", member: companion })).toThrow(
+        "Unexpected command",
+      );
+      let round = choose(lib, fight, 0, { kind: "defend", member: companion });
+      round = choose(lib, round, 0, { kind: "defend", member: 0 });
+      round = choose(lib, round, 1, { kind: "defend", member: visitor });
       round = drain(resolve(lib, JSON.parse(JSON.stringify(round)), p.attach));
       expect(round.party.wallets).toEqual(seats.map((h) => h.gold));
       // Distinct damage and survival counts make a swap visible in both records.
@@ -402,7 +405,7 @@ else {
     expect(() => configure(b, 0, back)).toThrow();
     expect(() => configure(b, 1, { kind: "setTactics", member: 1, tactic: 0 })).toThrow();
     expect(() => configure(b, 0, { kind: "setTactics", member: 0, tactic: 0 })).toThrow();
-    const hostReady = choose(b, 0, defend);
+    const hostReady = choose(lib, b, 0, defend);
     expect(() => configure(hostReady, 0, { ...back, member: 0 })).toThrow();
     const guest = configure(hostReady, 1, back);
     expect(guest.choices).toEqual([defend]);
@@ -412,29 +415,29 @@ else {
     const { b } = begin("guest");
     expect(() => resolve(lib, b, p.attach)).toThrow("Not ready");
     expect(() => flee(lib, b, p.attach)).toThrow("Unexpected flee");
-    expect(() => choose(b, 1, defend)).toThrow("Unexpected command");
-    expect(() => choose(b, 0, { member: 0, kind: "attack", target: 256 })).toThrow("Invalid target");
+    expect(() => choose(lib, b, 1, defend)).toThrow("Unexpected command");
+    expect(() => choose(lib, b, 0, { member: 0, kind: "attack", target: 256 })).toThrow("Invalid target");
     expect(() => advance(b)).toThrow();
-    expect(() => choose(b, 0, { member: 0, kind: "attack", target: 0 })).toThrow("Invalid attack");
+    expect(() => choose(lib, b, 0, { member: 0, kind: "attack", target: 0 })).toThrow("Invalid attack");
     for (const kind of ["ability", "spell"] as const)
-      expect(() => choose(b, 0, { member: 0, kind, id: -1, target: 192 })).toThrow();
+      expect(() => choose(lib, b, 0, { member: 0, kind, id: -1, target: 192 })).toThrow();
     // Opening Items places all eight pieces of equipment after this full bag.
     const equipped = { member: 0, kind: "item", slot: 8, target: 0 } as const;
-    expect(choose(b, 0, equipped).choices).toEqual([equipped]);
-    expect(choose(b, 0, { ...equipped, slot: 15 }).choices).toHaveLength(1);
+    expect(choose(lib, b, 0, equipped).choices).toEqual([equipped]);
+    expect(choose(lib, b, 0, { ...equipped, slot: 15 }).choices).toHaveLength(1);
     for (const slot of [-1, 0.5, 16])
-      expect(() => choose(b, 0, { member: 0, kind: "item", slot, target: 0 })).toThrow();
+      expect(() => choose(lib, b, 0, { member: 0, kind: "item", slot, target: 0 })).toThrow();
     expect(() => suspend(begin("guest", { script: 1 }).b, [1])).toThrow();
     required(b.round.actors[2]).hp = 0;
     expect(wait(b)).toEqual({ kind: "choose", members: [0, 1, 3] });
-    expect(() => choose(b, 2, { ...defend, member: 2 })).toThrow();
+    expect(() => choose(lib, b, 2, { ...defend, member: 2 })).toThrow();
     expect(wait(begin("ivor").b)).toEqual({ kind: "choose", members: [0] });
     expect(() => suspend(begin("guard").b, [0])).toThrow();
   });
   test("suspension skips only unsubmitted seats for a single round", () => {
     for (const n of [2, 3, 4]) {
       const { b } = begin("guest", {}, n);
-      const submitted = choose(b, 0, defend);
+      const submitted = choose(lib, b, 0, defend);
       expect(() => suspend(submitted, [0])).toThrow("Cannot suspend");
       expect(() =>
         suspend(
@@ -457,7 +460,7 @@ else {
       expect(p.mem.readUInt32LE(0xb0200)).toBe((1 << n) - 2);
       expect(done.events.some((e) => e.action === 3 && e.actors.some((a) => a.id === 0))).toBeTrue();
       expect(done.events.flatMap((e) => e.actors).some((a) => a.id > 0 && a.id < n)).toBeFalse();
-      const rejoined = choose(JSON.parse(JSON.stringify(done)), 1, { ...defend, member: 1 });
+      const rejoined = choose(lib, JSON.parse(JSON.stringify(done)), 1, { ...defend, member: 1 });
       expect(rejoined.choices).toEqual([{ ...defend, member: 1 }]);
       expect(done.party.wallets.length).toBe(n);
       expect(done.alive).toEqual(new Array(n).fill(1));
@@ -506,7 +509,7 @@ else {
         required(b.round.actors[2]).status = input.status;
         required(b.party.members[2]).seed = required(input.seedBonus);
       }
-      for (const cmd of input.commands) b = pause(choose(b, cmd.member, cmd));
+      for (const cmd of input.commands) b = pause(recorded(lib, b, cmd.member, cmd));
       if (input.absent.length) b = pause(suspend(b, input.absent));
       b = pause(resolve(lib, b, p.attach));
       while (wait(b).kind === "action") b = pause(advance(b));
@@ -551,16 +554,16 @@ else {
       resolve(lib, surprise, p.attach).events.some((e) => e.action === 1 && e.actors.some((a) => a.id === 0)),
     ).toBeFalse();
     const refused = flee(lib, begin("guard", { script: 1 }).b, p.attach);
-    expect(() => choose(refused, 0, defend)).toThrow();
+    expect(() => choose(lib, refused, 0, defend)).toThrow();
     expect(() => flee(lib, refused)).toThrow();
     const solo = begin("guard").b;
-    expect(() => flee(lib, choose(solo, 0, defend))).toThrow();
+    expect(() => flee(lib, choose(lib, solo, 0, defend))).toThrow();
     expect(refused.result).toBeNull();
     expect(refused.round.turns).toBe(1);
     for (const lead of [0x320, 0x321]) {
       const { b, heroes } = begin("guard", { lead, groups: [{ monster: lead, count: 1 }], script: 1 });
       let r = b;
-      for (let i = 0; i < 2; i++) r = drain(resolve(lib, choose(r, 0, defend), p.attach));
+      for (let i = 0; i < 2; i++) r = drain(resolve(lib, choose(lib, r, 0, defend), p.attach));
       expect(r.result).toEqual({ outcome: "victory", turns: 2, lead, script: 1 });
       expect(required(r.round.actors[0]).hp).toBeGreaterThan(0);
       const out = settle(lib, r, heroes, noQuests);
@@ -573,10 +576,10 @@ else {
     const id = required(b.party.members[1]).joint;
     expect(() => joint(b, 0, id, 192)).toThrow();
     for (const [i, m] of b.party.members.entries()) {
-      const choice = { member: m.id, id: m.coup, kind: "coup", target: 192 } as const;
-      expect(() => choose(b, 0, choice)).toThrow();
+      const choice = coupOrder(lib, b, m.id);
+      expect(() => choose(lib, b, 0, choice)).toThrow();
       required(b.round.actors[i]).actionFlags |= 1 << 27;
-      b = choose(b, 0, choice);
+      b = choose(lib, b, 0, choice);
     }
     expect(() => joint(b, 1, id, 192)).toThrow();
     expect(() => joint(b, 0, -1, 192)).toThrow();
@@ -599,7 +602,7 @@ else {
     required(b.party.members[1]).joint = 0x20a;
     for (const [i, m] of b.party.members.entries()) {
       required(b.round.actors[i]).actionFlags |= 1 << 27;
-      b = choose(b, 0, { member: m.id, kind: "coup", id: m.coup, target: 192 });
+      b = choose(lib, b, 0, coupOrder(lib, b, m.id));
     }
     const choice = joint(b, 0, 0x20a, 0);
     const live = arena(lib, b.party, b.encounter);
@@ -607,7 +610,7 @@ else {
     live.turn(choice.choices);
     b = JSON.parse(JSON.stringify(drain(resolve(lib, choice, p.attach))));
     expect(b.round.enemyCount).toBeGreaterThan(2);
-    for (const { id } of b.party.members) b = choose(b, 0, { member: id, kind: "attack", target: 192 });
+    for (const { id } of b.party.members) b = choose(lib, b, 0, { member: id, kind: "attack", target: 192 });
     live.turn(b.choices);
     const next = resolve(lib, b, p.attach);
     expect(next.round).toEqual(snapshot(live, b.party.members.length));
@@ -629,7 +632,7 @@ else {
       source.party(0).status.set(2, afflicted);
       let fight = start(lib, heroes, b.encounter, p.attach);
       for (const turn of turns) {
-        fight = drain(resolve(lib, choose(fight, 0, defend), p.attach));
+        fight = drain(resolve(lib, choose(lib, fight, 0, defend), p.attach));
         expect(fight.events).toEqual(turn.events);
         expect(p.draws).toEqual(turn.draws);
         fight = JSON.parse(JSON.stringify(fight));
@@ -685,7 +688,7 @@ else {
   });
   test("shared rewards preserve wallets, personal items, poison and each seat's service calls", () => {
     let { b, heroes } = begin("guest");
-    for (const { id } of b.party.members) b = choose(b, id, { kind: "attack", target: 192, member: id });
+    for (const { id } of b.party.members) b = choose(lib, b, id, { kind: "attack", target: 192, member: id });
     b = drain(resolve(lib, b, p.attach));
     expect(b.result?.outcome).toBe("victory");
     b.party.wallets = [100, 200, 300, 9999999];
@@ -796,7 +799,7 @@ else {
     const multiplier = boosted.round.experienceMultiplier;
     expect(multiplier).toBeGreaterThan(1);
     expect(boosted.round.goldMultiplier).toBe(1);
-    const next = drain(resolve(lib, choose(JSON.parse(JSON.stringify(boosted)), 0, defend), p.attach));
+    const next = drain(resolve(lib, choose(lib, JSON.parse(JSON.stringify(boosted)), 0, defend), p.attach));
     expect(next.round.experienceMultiplier).toBe(multiplier);
     next.round.goldMultiplier = next.round.experienceMultiplier = 1.5;
     next.round.gold = 13;
@@ -818,11 +821,11 @@ else {
     required(b.round.actors[4]).hp = 1;
     for (const [i, m] of b.party.members.entries()) {
       required(b.round.actors[i]).actionFlags |= 1 << 27;
-      b = choose(b, 0, { member: m.id, kind: "coup", id: m.coup, target: 192 });
+      b = choose(lib, b, 0, coupOrder(lib, b, m.id));
     }
     b = drain(resolve(lib, joint(b, 0, required(b.party.members[0]).joint, 192), p.attach));
     b = JSON.parse(JSON.stringify(b));
-    for (const { id } of b.party.members) b = choose(b, 0, { member: id, kind: "attack", target: 192 });
+    for (const { id } of b.party.members) b = choose(lib, b, 0, { member: id, kind: "attack", target: 192 });
     b = drain(resolve(lib, b, p.attach));
     expect(b.result?.outcome).toBe("victory");
     expect(experience(lib, b)).toEqual(expected.xp);
@@ -869,7 +872,9 @@ else {
       const turn = drain(resolve(lib, initial, p.attach));
       const expected = Math.min(points + 2, 2600);
       expect(required(turn.party.members[0]).remainingSkillPoints).toBe(expected);
-      const restored = drain(resolve(lib, choose(JSON.parse(JSON.stringify(turn)), 0, defend), p.attach));
+      const restored = drain(
+        resolve(lib, choose(lib, JSON.parse(JSON.stringify(turn)), 0, defend), p.attach),
+      );
       expect(required(restored.party.members[0]).remainingSkillPoints).toBe(expected);
       restored.result = { outcome: "escaped", turns: 1, lead: b.encounter.lead, script: null };
       const result = settle(lib, restored, heroes, noQuests);
@@ -994,7 +999,7 @@ else {
     };
     const steal = { member: 0, kind: "ability", id: 0xa5, target: 192 } as const;
     const turn = () =>
-      drain(resolve(lib, choose(start(lib, heroes, encounter, p.attach), 0, steal), p.attach));
+      drain(resolve(lib, choose(lib, start(lib, heroes, encounter, p.attach), 0, steal), p.attach));
     const r = turn();
     expect(r.round.stealQuest).toBe(quest);
     expect(r.round.stolenItem).toBe(item.id);
@@ -1009,7 +1014,7 @@ else {
     const party = begin("guest").heroes;
     const guest = start(lib, party, encounter, p.attach);
     const earned = drain(
-      resolve(lib, suspend(choose(guest, 1, { ...steal, member: 1 }), [0, 2, 3]), p.attach),
+      resolve(lib, suspend(choose(lib, guest, 1, { ...steal, member: 1 }), [0, 2, 3]), p.attach),
     );
     const receipt = required(earned.party.steals[0]);
     expect(receipt.member).toBe(1);
@@ -1037,7 +1042,10 @@ else {
     const r = drain(
       resolve(
         lib,
-        b.party.members.reduce((v, m) => choose(v, m.id, { kind: "attack", target: 192, member: m.id }), b),
+        b.party.members.reduce(
+          (v, m) => choose(lib, v, m.id, { kind: "attack", target: 192, member: m.id }),
+          b,
+        ),
         p.attach,
       ),
     );
@@ -1163,7 +1171,7 @@ else {
           expect(actor.maxHp).toBe(row.stats.hp);
           expect(actor.attack).toBe(row.stats.attack);
         }
-        const played = resolve(lib, choose(fight, 0, defend), p.attach);
+        const played = resolve(lib, choose(lib, fight, 0, defend), p.attach);
         expect(played.round.turns).toBe(1);
       }
       b.encounter.boss = boss;

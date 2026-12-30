@@ -1,3 +1,4 @@
+#include "battle-view.h"
 #include <globaldefs.h>
 #include "std_library_functions.h"
 
@@ -23,6 +24,7 @@ struct Struct_0204500c_3 {
 // USA: func_0206a974
 extern "C" ARM void func_0206a974(struct Struct_0204500c_3* arg0, const char* arg1, int arg2) {
     if (arg1 == 0) return;
+    BattleView::Text(arg1);
     {
         void* var0 = arg0->unknown_48_;
         memcpy(var0, (void*)arg1, (arg0->unknown_68_ = func_020d2ff0(arg1)));

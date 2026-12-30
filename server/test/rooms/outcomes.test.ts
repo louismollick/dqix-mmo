@@ -40,11 +40,14 @@ else {
     { ...input.encounter, lead, groups: [{ monster: lead, count: 1 }], owner: 1 },
     p.attach,
   );
-  function turn(b: Battle, c: Choice) {
+  function turn(b: Battle, c: Choice, short = false) {
     const seat = c.member;
     if (c.kind === "ability") required(b.party.members[seat]).abilities.unshift({ id: c.id, usable: true });
+    // Also replay the raw insufficient-funds calculation after proving
+    // that a player cannot submit that choice from the panel.
+    if (short) expect(() => choose(lib, b, seat, c)).toThrow("Unavailable command");
     const pending = suspend(
-      choose(b, seat, c),
+      short ? { ...b, choices: [c] } : choose(lib, b, seat, c),
       [0, 1, 2, 3].filter((i) => i !== seat),
     );
     const direct = resolve(lib, pending, p.attach);
@@ -67,7 +70,7 @@ else {
         b.party.wallets[member] = amount;
         const expected = b.party.wallets.slice();
         if (amount === cost) expected[member] = 0;
-        const r = turn(b, { kind: "ability", member, id, target: 192 });
+        const r = turn(b, { kind: "ability", member, id, target: 192 }, amount < cost);
         expect(r.party.wallets).toEqual(expected);
       }
   });
