@@ -72,6 +72,7 @@ export class BattleMenu {
     return this.load(language).battle(30030);
   }
   show(prompt: BattlePrompt | null) {
+    if (prompt && prompt.revision === this.plan?.prompt.revision) return;
     this.plan = prompt ? new BattlePlan(prompt) : undefined;
     this.windows = undefined;
     this.dirty = true;
