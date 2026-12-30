@@ -1,4 +1,4 @@
-import { foldSound, type SceneSound } from "@dqix/sound/score";
+import { type Effect, foldSound, type SceneSound } from "@dqix/sound/score";
 
 // Resolved values only. Script addresses, flags and stack frames stay in the room.
 export type SceneCue = {
@@ -19,10 +19,15 @@ export type StageChange = SceneStage | { tick: number; cues: SceneCue[] } | null
 // copies retain a link to earlier updates. A reloaded stage is self-contained.
 const batches = new WeakMap<SceneStage, SceneCue[]>();
 
-export function foldStage(previous: SceneStage | undefined, tick: number, cues: SceneCue[]): SceneStage {
+export function foldStage(
+  previous: SceneStage | undefined,
+  tick: number,
+  cues: SceneCue[],
+  emit?: (effect: Effect) => void,
+): SceneStage {
   const stage: SceneStage = { ...previous, tick };
   for (const cue of cues) {
-    const sound = foldSound(stage.sound, cue, tick);
+    const sound = foldSound(stage.sound, cue, tick, emit);
     if (sound) stage.sound = sound;
   }
   batches.set(stage, cues);
@@ -42,12 +47,16 @@ export function stageChange(
   return stage;
 }
 
-export function applyStage(previous: SceneStage | undefined, change: StageChange | undefined) {
+export function applyStage(
+  previous: SceneStage | undefined,
+  change: StageChange | undefined,
+  emit?: (effect: Effect) => void,
+) {
   if (change === undefined) return previous;
   if (change === null) return;
   if (!Number.isSafeInteger(change.tick) || change.tick < 0) throw Error("Invalid stage clock");
   if (!("cues" in change)) return change;
   if (change.tick !== (previous?.tick ?? -1) + 1 || !Array.isArray(change.cues))
     throw Error("Missing scene update");
-  return foldStage(previous, change.tick, change.cues);
+  return foldStage(previous, change.tick, change.cues, emit);
 }

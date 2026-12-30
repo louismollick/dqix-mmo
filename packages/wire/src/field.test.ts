@@ -282,11 +282,18 @@ test("ordered scene cues survive clock-only packets, replay gaps, reconnect and 
   const send = (i: number, stage?: SceneStage) => encoder.encode(frame(i, stage), [], 0).slice();
   expect(decoder.decode(send(0, first)).field?.stage).toEqual(first);
   const update = send(1, second);
-  expect(decoder.decode(update).field?.stage?.sound?.loops?.[2]?.id).toBe(23);
+  const received = decoder.decode(update).field;
+  expect(received?.stage?.sound?.loops?.[2]?.id).toBe(23);
+  expect(received?.score?.effects).toEqual([
+    { group: 13, id: 12, handle: 2 },
+    { group: 13, id: 23, handle: 2 },
+  ]);
   expect(() => decoder.decode(update)).toThrow("Missing scene update");
   const repeat = send(2, second);
   expect(repeat.length).toBeLessThan(update.length);
-  expect(decoder.decode(repeat).field?.stage).toEqual(second);
+  const unchanged = decoder.decode(repeat).field;
+  expect(unchanged?.stage).toEqual(second);
+  expect(unchanged?.score).toBeUndefined();
   const copy: SceneStage = JSON.parse(JSON.stringify(second));
   const attach = new Encoder(art).encode(frame(2, copy), [], 0);
   expect(new Decoder(new ArtReader(rom)).decode(attach).field?.stage).toEqual(second);

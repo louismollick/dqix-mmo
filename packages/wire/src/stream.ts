@@ -143,6 +143,7 @@ function validScore(score: Score) {
   if (!score || typeof score !== "object" || (!score.song && !score.effects)) return false;
   const uint = (n: number, max = 65535) => Number.isSafeInteger(n) && n >= 0 && n <= max;
   const s = score.song;
+  if (score.attach !== undefined && (score.attach !== true || !s)) return false;
   if (
     s !== undefined &&
     (!s ||
@@ -166,6 +167,7 @@ function validScore(score: Score) {
         if (!e || typeof e !== "object") return false;
         if ("group" in e) return uint(e.group) && uint(e.id) && (e.handle === undefined || uint(e.handle));
         if ("door" in e) return uint(e.door) && typeof e.travel === "boolean";
+        if ("paused" in e) return typeof e.paused === "boolean";
         if ("release" in e) return uint(e.release);
         if ("stream" in e) return uint(e.stream) && uint(e.elapsed, Number.MAX_SAFE_INTEGER);
         if (!uint(e.fade)) return false;
@@ -638,7 +640,13 @@ export class Decoder {
       const current = scene ?? this.#scene;
       checkFieldScene(current, facts);
       const sound = this.#playback.read(audio ?? [], frame);
-      this.#stage = applyStage(this.#stage, stage);
+      let schedule = score;
+      this.#stage = applyStage(this.#stage, stage, (e) => {
+        if (score?.attach) return;
+        schedule ??= {};
+        schedule.effects ??= [];
+        schedule.effects.push(e);
+      });
       this.#field = facts;
       this.#scene = current;
       return {
@@ -652,7 +660,7 @@ export class Decoder {
           accepted,
           locked,
           ...(this.#stage && { stage: this.#stage }),
-          ...(score && { score }),
+          ...(schedule && { score: schedule }),
           ...(overlay && { overlay: true }),
         },
         frame,

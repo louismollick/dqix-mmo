@@ -58,7 +58,6 @@ export type EventState = Machine &
     changingZone: boolean;
     eventResult?: number;
     soundHandles: boolean[];
-    sounds?: Cue[];
     jingle?: number;
     jingleTicks?: number;
     loadRemaining?: number;
@@ -647,9 +646,6 @@ export function updateEvent(
   function finish() {
     resources?.measure?.();
     advanceActors(s);
-    const sounds = cues.filter(({ command }) => command >= 710 && command <= 738);
-    if (sounds.length) s.sounds = sounds;
-    else delete s.sounds;
     return { tick, pcs, calls, effects, cues };
   }
   for (let budget = 10000; budget > 0; budget--) {

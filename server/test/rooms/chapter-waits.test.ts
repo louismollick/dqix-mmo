@@ -119,10 +119,10 @@ else {
     // Original manager idles on frame 444 with a playing or paused slot,
     // frame 396 after stop or preparation without playback.
     for (const [scene, frames] of [
-      [{ step: 1 }, 444],
-      [{ step: 1, volume: 0 }, 444],
-      [{ step: 1, stopped: true }, 396],
-      [{ step: 1, prepared: true }, 396],
+      [{}, 444],
+      [{ paused: true }, 444],
+      [{ stopped: true }, 396],
+      [{ prepared: true }, 396],
     ] as const) {
       const occupied = playing({ tick: 0, from: 0, song: 1, scene });
       const { file, state } = script(

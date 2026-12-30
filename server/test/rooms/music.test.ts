@@ -5,7 +5,8 @@ import { unfold } from "@dqix/rom/unfold";
 import { SoundClock } from "@dqix/sound/clock";
 import { Loader } from "@dqix/sound/load";
 import type { SoundMessage } from "@dqix/sound/messages";
-import { ScorePlayer } from "@dqix/sound/score";
+import { type Score, ScorePlayer } from "@dqix/sound/score";
+import { applyStage, type SceneStage, stageChange } from "@dqix/wire/stage";
 import { commands } from "@dqix/world/field/archive";
 import { area } from "@dqix/world/field/trip";
 import { Hero } from "@dqix/world/hero";
@@ -184,6 +185,8 @@ test.skipIf(!movie || !DQIX_ROM || !DQIX_STORY_TRIAL)(
     const projection = new Soundtrack(data);
     const player = new ScorePlayer(data.rom);
     const here = area(data, opening.hero.map);
+    let last: SceneStage | undefined, decoded: SceneStage | undefined;
+    const heard = new SoundClock(new Loader(data.rom, false));
     function run(tick: number) {
       if (tick && !(tick % 2)) {
         const show = room.seats[0]?.showing;
@@ -196,8 +199,30 @@ test.skipIf(!movie || !DQIX_ROM || !DQIX_STORY_TRIAL)(
           ).room;
         room = step(room, [], tick * 17, loaded.field).room;
       }
-      const score = projection.update(required(room.seats[0]), here, false, tick * 17);
-      return score ? player.read(score, tick) : player.advance(tick);
+      const seat = required(room.seats[0]);
+      const stage = seat.showing?.stage;
+      const score: Score = projection.update(seat, here, false, tick * 17) ?? {};
+      decoded = applyStage(decoded, stageChange(stage, last), (effect) => {
+        score.effects ??= [];
+        score.effects.push(effect);
+      });
+      last = stage;
+      const messages = player.read(score, tick, decoded);
+      if (tick) heard.frame();
+      for (const m of messages) heard.receive(m);
+      // Reconstruct from the serialized stage with no prior updates, both
+      // while the ambient loop is running and partway through its fade.
+      if ([1200, 2640].includes(tick)) {
+        const seatCopy = structuredClone(seat);
+        const first = required(new Soundtrack(data).update(seatCopy, here, false, tick * 17));
+        const late = new ScorePlayer(data.rom);
+        const seek = late.read(first, tick, seatCopy.showing?.stage);
+        for (let i = 0; !seek.length && i < 12; i++) seek.push(...late.advance(tick));
+        const restored = seek.find((m) => m.type === "state")?.state;
+        expect({ tick, players: restored?.players }).toEqual({ tick, players: heard.state.driver.players });
+        expect(Bun.deepEquals(restored, heard.state.driver)).toBeTrue();
+      }
+      return messages;
     }
     const original = new Console(loadProgram(DQIX_ROM), { bootTime, language: 1 });
     let tick = 0,

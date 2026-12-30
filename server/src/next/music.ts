@@ -55,15 +55,8 @@ export class Soundtrack {
     )
       score.song = song;
 
-    if ((listen || !last) && song.kind === "field") {
-      if (scene?.stopped) score.song = { ...song, id: 0 };
-      else if (scene?.volume !== undefined)
-        score.song = { ...song, level: Math.trunc((scene.volume * (level - 1)) / 4) };
-    } else if (last && !listen && last.tick !== tick && state.effects) score.effects = [...state.effects];
-    if (state.stream && (!last || listen || (state.stream.from === tick && last.tick !== tick))) {
-      score.effects ??= [];
-      score.effects.push({ stream: state.stream.id, elapsed: tick - state.stream.from });
-    }
+    if ((listen || !last) && speaker.showing?.stage?.sound) score.attach = true;
+    if (last && !listen && last.tick !== tick && state.effects) score.effects = [...state.effects];
     const doors = speaker.showing?.state.doors;
     const opened = new Set<string>();
     if (doors)

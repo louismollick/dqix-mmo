@@ -1,3 +1,4 @@
+import type { Effect } from "./score.ts";
 // A stage keeps only the last state of each sound handle. Script ticks are
 // pairs of sound ticks. Unhandled one-shots are never replayed on attachment.
 export type Envelope = { tick: number; duration: number; start: number; target: number; stop?: true };
@@ -23,6 +24,7 @@ export function foldSound(
   previous: SceneSound | undefined,
   cue: { command: number; args: readonly (number | string)[] },
   tick: number,
+  emit?: (e: Effect) => void,
 ): SceneSound | undefined {
   const { command, args } = cue;
   if (command < 710 || command > 738) return previous;
@@ -32,9 +34,11 @@ export function foldSound(
   switch (command) {
     case 710:
       next.stream = { id: a, tick };
+      emit?.({ stream: a, elapsed: 0 });
       break;
     case 711:
       delete next.stream;
+      emit?.({ endStream: true, fade: a });
       break;
     case 713:
     case 714:
@@ -50,6 +54,7 @@ export function foldSound(
       delete next.paused;
       break;
     case 715:
+      emit?.({ volume: a, fade: b });
       next.fade = { tick, duration: b, start: level(next.fade, tick), target: a };
       break;
     case 720:
@@ -58,13 +63,15 @@ export function foldSound(
       if (command === 737) delete next.song;
       break;
     case 721:
+      emit?.({ stop: -1, fade: a });
       next.fade = { tick, duration: a, start: level(next.fade, tick), target: 0, stop: true };
       break;
     case 735:
       next.paused = !a;
+      emit?.({ paused: !a });
       break;
     case 738:
-      delete next.song;
+      next.song = { id: 0, tick };
       delete next.jingle;
       break;
     case 726:
@@ -72,6 +79,7 @@ export function foldSound(
     case 730:
     case 731: {
       const key = command < 730 ? "extra" : "ambient";
+      if (next[key] !== undefined) emit?.({ release: next[key] });
       if (next.loops && next[key] !== undefined) {
         next.loops = { ...next.loops };
         for (const [handle, loop] of Object.entries(next.loops))
@@ -84,7 +92,8 @@ export function foldSound(
     case 712:
     case 728:
     case 732: {
-      const group = command === 732 ? next.ambient : next.extra;
+      const group = command === 732 ? next.ambient : command === 712 && args.length === 1 ? 100 : next.extra;
+      if (group !== undefined) emit?.({ group, id: a, ...(args.length > 1 && { handle: b }) });
       if (args.length < 2 || group === undefined || b < 0 || b >= 16) return previous;
       next.loops = { ...next.loops, [b]: { id: a, group, tick } };
       break;
@@ -92,6 +101,7 @@ export function foldSound(
     case 723:
     case 729:
     case 733: {
+      emit?.({ stop: a, fade: b });
       const loop = next.loops?.[a];
       if (!loop) return previous;
       next.loops = { ...next.loops };
