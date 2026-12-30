@@ -65,7 +65,9 @@ extern "C" ARM int UpdateBattleEndGoldPhase_ov023_021f2638(unsigned char* battle
                 char* addTag = (char*)FindStringInList_02072a68((struct StringList_02072a68_2*)(battleScene + 0x5904), 0x22);
                 strcat(text, addTag);
             }
-            BattleView::Record(BattleView::Gold, -1, *(int*)(battleScene + 0x5768));
+            if (BattleView::Enabled()) {
+                BattleView::Record(BattleView::Gold, -1, *(int*)(battleScene + 0x5768));
+            }
             StartMessage_0204500c(messageWindow, text, 1, 0xe3);
             messageWindow[0x19b2] = 0;
             *(int*)(messageWindow + 0x998) = 1;

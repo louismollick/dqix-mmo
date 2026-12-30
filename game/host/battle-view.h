@@ -8,6 +8,7 @@ enum Kind {
     Summon, Withdraw, Experience, Gold, Level, Points, Drop, Finish, Entry, MessageKey, Lighting, Orbit
 };
 
+bool Enabled();
 void Record(Kind, int a = 0, int b = 0, int c = 0, int d = 0);
 void Start(const void* action);
 void Result(Kind, const void* result, int source, int intended, int recipient, int index, int effect);

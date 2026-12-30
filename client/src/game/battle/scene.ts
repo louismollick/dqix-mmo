@@ -18,7 +18,7 @@ import {
   type View,
 } from "./lineup.ts";
 import { enemyIdle, inverse, Opening, partyEntrance, partyIdle, shadowPoint } from "./opening.ts";
-import { animationTime, type BattlePlayback, brightness, type Fighter } from "./player.ts";
+import { animationTime, applyHit, type BattlePlayback, brightness, type Fighter } from "./player.ts";
 import { castScale, enemySpell, groupSkill, missedBlow, monsterShotDelay } from "./spell.ts";
 import { dim, type Lighting, screenPoint, sky, visibleModel } from "./stage.ts";
 import { clipDuration, effectTime, lunge, strike, strikePose, walkPose } from "./strike.ts";
@@ -295,11 +295,13 @@ export class BattleScene {
     // still carries the first reaction and any marker over the target.
     if (state.heldHit?.tick === tick) {
       const { impact, confusedSince } = state.heldHit;
-      const actors = state.actors.map((actor) =>
-        actor.id === impact.target
-          ? { ...actor, hp: impact.hp, last: impact, ...(confusedSince !== undefined && { confusedSince }) }
-          : actor,
-      );
+      const actors = state.actors.map((actor) => {
+        if (actor.id !== impact.target) return actor;
+        const held = { ...actor };
+        applyHit(held, impact);
+        if (confusedSince !== undefined) held.confusedSince = confusedSince;
+        return held;
+      });
       return this.#sample({ ...state, actors, impact }, tick);
     }
     return this.#sample(state, tick);
@@ -450,7 +452,7 @@ export class BattleScene {
     const melee = motion?.entry === 1;
     const rush = melee && running ? Math.min(1, age / 22, Math.max(0, 1 - (since - 12) / 28)) : 0;
     const toward = interpolate(position(source), position(target), rush * 0.78);
-    const enemies = actors.filter((a) => a.slot >= 192 && a.hp);
+    const enemies = actors.filter((a) => a.slot >= 192 && (a.alive ?? a.hp));
     const spread = Math.max(0, ...enemies.map((a) => Math.abs(a.x / 4096)));
     const opening = !action && !victory;
     const oversized = enemies.some((enemy) => {
@@ -626,7 +628,7 @@ export class BattleScene {
         point.z = focus.z + Math.cos(yaw) * 2.4 - Math.sin(yaw);
       }
       const reaction = actor.last ? tick - actor.last.tick : Infinity;
-      const dead = actor.hp === 0;
+      const dead = !(actor.alive ?? actor.hp);
       const scale = "parts" in kit.body ? kit.body : 0x10a / 4096;
       if ((intro || cast?.onTarget) && dead) {
         pieces.push({
@@ -942,7 +944,7 @@ export class BattleScene {
       for (const actor of actors) {
         if (
           actor.slot >= 4 ||
-          !actor.hp ||
+          !(actor.alive ?? actor.hp) ||
           ((actor.last?.status ?? actor.status ?? 0) & 0x3b) !== 2 ||
           !pieces.some((p) => p.actor === actor)
         )
