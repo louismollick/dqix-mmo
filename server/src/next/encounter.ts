@@ -66,7 +66,9 @@ export function formation(world: World, room: Room, language: number, fight: Fig
     encounter.script === null ? undefined : world.places.encounters.scripts.get(encounter.script);
   const leader = seats[encounter.owner ?? 0]?.trip?.leader;
   const zone = script?.zone || battleZone(leader?.surface?.[0] ?? 0);
-  const map = required(world.places.list.maps.get(zone));
+  // LoadBattleZone uses the default field when the terrain has no battle map.
+  const maps = world.places.list.maps;
+  const map = required(maps.get(zone === 30000 || !maps.has(zone) ? 0x75a4 : zone));
   const actors: Combatant[] = [];
   const cells: { id: number; cell: number }[] = [];
   const foes = round.actors.filter((a) => a.enemy);

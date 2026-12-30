@@ -2,12 +2,15 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ArtReader } from "@dqix/wire/art";
-import type { BattlePrompt } from "@dqix/wire/battle";
+import type { BattlePrompt, BattleUpdate } from "@dqix/wire/battle";
 import { validDialogue } from "@dqix/wire/facts";
 import { validField } from "@dqix/wire/field";
 import type { MenuRequest, MenuState } from "@dqix/wire/menu";
 import type { ActionReply, CreateHero } from "@dqix/wire/messages";
 import { Decoder } from "@dqix/wire/stream";
+import { encounterGroups } from "@dqix/world/field/encounters";
+import { appear } from "@dqix/world/field/monsters";
+import { startFight } from "@dqix/world/fights";
 import { Hero } from "@dqix/world/hero";
 import { required } from "@dqix/world/records";
 import type { Seat } from "@dqix/world/room";
@@ -517,4 +520,109 @@ compare(
     expect(matches).toEqual([true, true]);
   },
   60000,
+);
+
+compare(
+  "each Visit browser shows only its own map, roster and pending fight",
+  () => {
+    const world = loadWorld(DQIX_ROM, DQIX_STORY_TRIAL);
+    using t = harness(world.room, readFileSync(join(DQIX_PARTY_SAVES, "f0.sav")));
+    const host = t.player("a"),
+      guest = t.player("b"),
+      other = t.player("c", importCard(readFileSync(join(DQIX_PARTY_SAVES, "1.sav"))).hero.map);
+    t.sessions.join(host.id, guest.id);
+    t.sessions.join(host.id, other.id);
+    const room = host.open();
+    const a = required(room.seats[0]),
+      b = required(room.seats[1]),
+      c = required(room.seats[2]);
+    c.trip = required(c.home?.trip ?? undefined);
+    c.map = c.trip.place.id;
+    expect(c.map).not.toBe(a.map);
+    function viewer(s: Seat) {
+      const decoder = new Decoder(new ArtReader(world.places.rom));
+      const updates: BattleUpdate[] = [];
+      const frames: ReturnType<Decoder["decode"]>[] = [];
+      const viewer = new Browser(
+        world,
+        t.sessions,
+        { hero: s.hero, token: "", language: 1 },
+        (data) => {
+          if (typeof data !== "string") frames.push(decoder.decode(data));
+          else {
+            const m = JSON.parse(data);
+            if (m.type === "battlePrompt") updates.push(m);
+          }
+        },
+        () => {
+          throw Error("unexpected close");
+        },
+      );
+      return {
+        updates,
+        show() {
+          viewer.present(room, s);
+          return required(frames.at(-1)?.field);
+        },
+        [Symbol.dispose]() {
+          viewer.stop();
+        },
+      };
+    }
+    using first = viewer(a),
+      second = viewer(b),
+      third = viewer(c);
+    const trip = required(a.trip ?? undefined);
+    const group = required(
+      encounterGroups(world.places.encounters, a.map, Hero.read(a.slot).story).find((g) =>
+        g.monsters.some((m) => !m.extra && world.places.species.has(m.id)),
+      ),
+    );
+    const m = required(group.monsters.find((m) => !m.extra && world.places.species.has(m.id)));
+    const foe = appear({
+      point: trip.leader,
+      yaw: 0,
+      node: trip.node,
+      group: group.id,
+      monster: m.id,
+      scale: m.scale,
+    });
+    trip.monsters = [{ ...foe, state: 1, alpha: 31, slot: 0, wall: null }];
+    expect(second.show().facts.actors.some((actor) => actor.id === "monster/0")).toBeTrue();
+    expect(third.show().facts.place.id).toBe(c.map);
+    expect(third.show().facts.actors.some((actor) => actor.id === "monster/0")).toBeFalse();
+    function begin(s: Seat) {
+      s.challenge = { monster: m.id };
+      const f = startFight(
+        [s],
+        s,
+        required(world.room.field.combat ?? undefined),
+        1n,
+        room.fights.length + 1,
+      );
+      room.fights.push(f);
+      return f;
+    }
+    const f = begin(a);
+    expect(first.show().locked).toBeTrue();
+    expect(first.updates[0]?.prompt?.order).toEqual([0]);
+    const held = first.updates[0]?.prompt?.revision;
+    expect(second.show().locked).toBeFalse();
+    expect(second.updates).toHaveLength(0);
+    begin(b);
+    expect(second.show().locked).toBeTrue();
+    expect(second.updates[0]?.prompt?.order).toEqual([required(b.home?.party)]);
+    expect(first.show().map).toBeFalse();
+    expect(first.updates.at(-1)?.prompt?.revision).toBe(held);
+    expect(first.updates.at(-1)?.facts).toEqual([]);
+    expect(third.show().map).toBeTrue();
+    expect(third.updates).toHaveLength(0);
+    room.fights.splice(room.fights.indexOf(f), 1);
+    trip.pending = null;
+    expect(first.show().map).toBeTrue();
+    expect(first.updates.at(-1)?.facts).toBeNull();
+    expect(second.show().map).toBeFalse();
+    expect(second.updates.at(-1)?.prompt?.order).toEqual([required(b.home?.party)]);
+  },
+  30000,
 );

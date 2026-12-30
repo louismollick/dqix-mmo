@@ -41,11 +41,22 @@ function profile(seat: Seat) {
   return { name: readName(hero.nameGlyphs.subarray(0, 10)), level: hero.levels[hero.vocation] };
 }
 
+// Both the room protocol and the browser show the roster of the first
+// free seat on this map. Other seats keep their own clocks and scenery.
+export function fieldRoster(room: SavedRoom, viewer: Seat) {
+  return room.seats.find((s) => s.map === viewer.map && !fightFor(room, s.hero))?.trip?.monsters ?? [];
+}
+
+export function speaker(room: SavedRoom, viewer: Seat) {
+  if (fightFor(room, viewer.hero)) return;
+  const host = room.seats[0];
+  return host?.showing?.shared && watching(room, viewer.hero) ? host : viewer;
+}
+
 function fieldView(room: SavedRoom, viewer: Seat): FieldView | undefined {
   const trip = viewer.trip;
   if (!trip || fightFor(room, viewer.hero)) return;
-  const roster =
-    room.seats.find((s) => s.map === viewer.map && !fightFor(room, s.hero))?.trip?.monsters ?? [];
+  const roster = fieldRoster(room, viewer);
   return {
     time: trip.place.time,
     monsters: roster.map(({ slot, monster, point, facing, alpha }) => ({
@@ -65,13 +76,9 @@ export function snapshot(
   seat: Seat,
   grotto?: RoomView["grotto"],
 ): RoomView & { type: "snapshot" } {
-  const host = room.seats[0];
   const fight = fightFor(room, seat.hero);
-  const prompt = fight
-    ? undefined
-    : host?.showing?.shared && (seat === host || host.audience?.includes(seat.hero))
-      ? personalPrompt(host, seat !== host)
-      : personalPrompt(seat);
+  const showing = speaker(room, seat);
+  const prompt = showing && personalPrompt(showing, showing !== seat);
   const field = fieldView(room, seat),
     skip = !fight && room.seats.length === 1 ? openingStage(seat) : undefined;
   return {

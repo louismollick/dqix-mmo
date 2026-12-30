@@ -12,6 +12,7 @@ import {
   fightFor,
   joinFight,
   nearby,
+  releaseMonster,
   type Skip,
   startFight,
   watching,
@@ -32,7 +33,7 @@ export type Seat = Place & {
   choice?: number;
   departing?: boolean;
   touching?: number;
-  contactBy?: string;
+  contact?: true;
   spent?: number[];
   challenge?: Challenge;
   pendingMap?: number[];
@@ -177,7 +178,7 @@ export function returnHome(guest: Seat, items: Items): Seat {
   delete seat.menu;
   delete seat.departing;
   delete seat.touching;
-  delete seat.contactBy;
+  delete seat.contact;
   delete seat.challenge;
   return seat;
 }
@@ -229,6 +230,7 @@ export function endVisit(room: Room, items: Items): Room[] {
       group.seats.push(seat);
     } else {
       const home = seat.home ? returnHome(seat, items) : seat;
+      if (!seat.home) for (const f of room.fights) releaseMonster(home, f);
       delete home.audience;
       delete home.touching;
       delete home.departing;
@@ -441,14 +443,14 @@ export function step(
     if (!field.combat) throw Error("Missing battle rules");
     delete shared.arriving;
     for (const s of seats) {
-      if (!host?.audience?.includes(s.hero)) continue;
+      if (!host?.audience?.includes(s.hero) || s.map !== host.map || fightFor(next, s.hero)) continue;
       enterFight(next, shared, s, field.combat.rules, cursor + events.length);
       const event = events.find((e) => e.hero === s.hero && e.kind === "moved");
       if (event?.kind === "moved") event.changed = true;
     }
   }
   for (const seat of seats) {
-    if (!seat.contactBy || fightFor(next, seat.hero)) continue;
+    if (!seat.contact || fightFor(next, seat.hero)) continue;
     if (!field.combat) throw Error("Missing battle rules");
     const trip = seat.trip;
     if (!trip) throw Error("Missing contact");
@@ -458,7 +460,7 @@ export function step(
       trip.leader;
     const group = seats.filter((s) => {
       if (s === seat) return true;
-      if (s.map !== seat.map || fightFor(next, s.hero) || s.contactBy || !s.trip || s.departing) return false;
+      if (s.map !== seat.map || fightFor(next, s.hero) || s.contact || !s.trip || s.departing) return false;
       if (trip.scene.type === "battle" && seat.audience) return seat.audience.includes(s.hero);
       if (!ready(s)) return false;
       if (trip.grotto || trip.scene.type === "battle") return true;

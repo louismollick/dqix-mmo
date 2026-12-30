@@ -115,7 +115,7 @@ function contacts(room: Room, data: Places, players: Seat[]) {
         bias: bias(m, t.leader),
         zone: battleZone(t.leader.surface?.[0] ?? 0),
       };
-      s.contactBy = s.hero;
+      s.contact = true;
       break;
     }
   }
@@ -172,9 +172,9 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
             } else if (t.scene.type !== "battle" && t.scene.type !== "travel") return false;
             this.advance({ seats: [copy], fights: [] }, tick);
             copy.music = music(data, copy, false, false, tick, true);
-            if (copy.contactBy || running(copy)) {
+            if (copy.contact || running(copy)) {
               if (action.stage === "before") {
-                if (!copy.contactBy) return false;
+                if (!copy.contact) return false;
               } else {
                 const landing = { after: 4105, offering: 4104, descent: 1100 };
                 if (!running(copy) || copy.map !== landing[action.stage]) return false;
@@ -286,7 +286,7 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
         if (s.home) h.dayTimer = t.place.time;
         advanceTime(h, data, t, frame.ticks, ms, true, seats.length - 1);
         if (s.home) h.dayTimer = homeTime;
-        if (s.contactBy || !active(s, multi) || t.scene.type === "battle") continue;
+        if (s.contact || !active(s, multi) || t.scene.type === "battle") continue;
         if (watching(s)) {
           s.walk = null;
           continue;
@@ -351,7 +351,7 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
           t.pending?.kind === "contact" ||
           t.pending?.kind === "seaContact"
         )
-          s.contactBy = s.hero;
+          s.contact = true;
         const task = t.pending?.kind;
         if (
           task === "talk" ||
@@ -374,8 +374,8 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
       if (multi && free.includes(host) && trip.scene.type === "event")
         host.audience ??= free.filter((s) => s.home && s.map === host.map && ready(s)).map((s) => s.hero);
       for (const { s, h, t } of players) {
-        if (t.scene.type === "battle") s.contactBy = s.hero;
-        if (!travelling(t) || s.contactBy || watching(s)) continue;
+        if (t.scene.type === "battle") s.contact = true;
+        if (!travelling(t) || s.contact || watching(s)) continue;
         const landing = t.pending?.kind === "travel" ? t.pending.arrival : undefined;
         const scene = t.scene.type === "travel" ? t.scene : undefined;
         const next = layout(required(scene?.map ?? landing?.map));
@@ -385,32 +385,31 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
           h.quick = true;
           h.map = t.place.id;
         }
+        const followers = s === host ? players.filter((p) => watching(p.s)) : [];
         changeArea(h, data, next, t, desks.script(next, s, group, t), calendar(tick));
         if (s.home) h.dayTimer = homeTime;
         s.map = next.id;
         s.walk = null;
         delete s.touching;
-        if (s === host)
-          for (const p of players) {
-            if (!watching(p.s)) continue;
-            const time = p.h.dayTimer;
-            p.h.dayTimer = t.place.time;
-            p.h.map = next.id;
-            p.s.trip = arrive(p.h, data, next, p.t, {
-              point: t.leader,
-              yaw: t.leader.yaw,
-              entry: t.place.entry,
-            });
-            p.h.dayTimer = time;
-            p.s.map = next.id;
-            p.s.walk = null;
-            delete p.s.touching;
-          }
+        for (const p of followers) {
+          const time = p.h.dayTimer;
+          p.h.dayTimer = t.place.time;
+          p.h.map = next.id;
+          p.s.trip = arrive(p.h, data, next, p.t, {
+            point: t.leader,
+            yaw: t.leader.yaw,
+            entry: t.place.entry,
+          });
+          p.h.dayTimer = time;
+          p.s.map = next.id;
+          p.s.walk = null;
+          delete p.s.touching;
+        }
       }
       for (const { s, h } of players) {
         s.x = required(s.trip ?? undefined).leader.x;
         s.slot = h.seal();
-        if (s.contactBy) s.walk = null;
+        if (s.contact) s.walk = null;
       }
     },
   };

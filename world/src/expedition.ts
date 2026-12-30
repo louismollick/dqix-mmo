@@ -195,7 +195,7 @@ export function expeditions(data: Places, code: WebAssembly.Module) {
         if (ambush) seat.challenge = { monster: ambush.monster };
         if (events[0]?.kind === "searched") return false;
       } else return false;
-      if (seat.challenge) seat.contactBy = seat.hero;
+      if (seat.challenge) seat.contact = true;
     } else return false;
     for (const { s, h } of players) {
       s.slot = h.seal();

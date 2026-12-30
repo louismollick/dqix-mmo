@@ -4,7 +4,7 @@ import type { ActionReply, ClientMessage, CreateHero, CreationScreen } from "@dq
 import type { ExitVisit, FieldAction, RoomMessage, RoomRequest } from "@dqix/wire/room";
 import { Encoder, type Shown } from "@dqix/wire/stream";
 import { openingStage, running } from "@dqix/world/fields";
-import { fightFor, fightView } from "@dqix/world/fights";
+import { fightFor, fightView, watching } from "@dqix/world/fights";
 import { Hero } from "@dqix/world/hero";
 import type { Seat } from "@dqix/world/room";
 import { Accounts } from "../accounts.ts";
@@ -15,7 +15,7 @@ import { orders } from "./fight.ts";
 import type { World } from "./load.ts";
 import { Offers } from "./menu.ts";
 import { Soundtrack } from "./music.ts";
-import type { Peer, Sessions } from "./session.ts";
+import { fieldRoster, type Peer, type Sessions, speaker } from "./session.ts";
 import type { SavedRoom } from "./store.ts";
 import { Talk } from "./talk.ts";
 
@@ -121,13 +121,14 @@ export class Browser implements Peer {
     const offer = this.#offers.update(
       seat,
       Hero.read(seat.slot),
-      !!running(seat) && !this.#fighting,
+      this.#free,
       seat.home ? "guest" : this.#room?.seats.length === 1 ? "solo" : "host",
       reply,
     );
     if (offer) this.write(JSON.stringify(offer));
   }
   #fighting = false;
+  #free = false;
   present(room: SavedRoom, seat: Seat) {
     const fight = fightFor(room, seat.hero);
     const returning = this.#fighting && !fight;
@@ -137,7 +138,8 @@ export class Browser implements Peer {
     if (!seat.trip) return this.close(4003);
     const h = Hero.read(seat.slot),
       accepted = this.#held?.number ?? 0;
-    const free = !!running(seat) && !fight;
+    const free = !!running(seat) && !fight && !watching(room, seat.hero);
+    this.#free = free;
     if (returning) this.#dirty = true;
     if (free && !this.#saveId && this.#dirty && !seat.walk && !seat.trip.leader.moving && !this.#saving) {
       this.#saving = setTimeout(() => {
@@ -145,9 +147,8 @@ export class Browser implements Peer {
         if (
           !this.#dirty ||
           !this.#seat ||
-          !running(this.#seat) ||
+          !this.#free ||
           this.#seat.walk ||
-          this.#fighting ||
           this.#room?.revision !== room.revision
         )
           return;
@@ -180,17 +181,18 @@ export class Browser implements Peer {
       );
     }
     this.offer(seat);
-    const facts = this.#field.project(h, seat.trip, accepted, free);
-    const host = room.seats[0];
-    const speaker = host?.showing?.shared && host.audience?.includes(seat.hero) ? host : seat;
-    const dialogue = this.#talk.show(
-      speaker === seat ? h : Hero.read(speaker.slot),
-      speaker,
-      this.#field.layout(speaker.map),
-      room.seats.length,
-      this.#frame + 1,
-      speaker !== seat,
-    );
+    const facts = this.#field.project(h, seat.trip, accepted, free, fieldRoster(room, seat));
+    const showing = speaker(room, seat);
+    const dialogue =
+      showing &&
+      this.#talk.show(
+        showing === seat ? h : Hero.read(showing.slot),
+        showing,
+        this.#field.layout(showing.map),
+        room.seats.length,
+        this.#frame + 1,
+        showing !== seat,
+      );
     const skip = room.seats.length === 1 && !fight ? openingStage(seat) : undefined;
     this.#shown = {
       ...blank,
@@ -260,7 +262,7 @@ export class Browser implements Peer {
         this.request({ ...base, type: "recap", prompt: fight.prompt });
       return;
     }
-    if (!running(seat)) return;
+    if (!this.#free) return;
     if (edge & 1) return this.request({ ...base, type: "field", action: { kind: "examine" } });
     if (press.buttons & 240 && !(press.buttons & 2)) {
       const direction = fieldDirection(press.buttons, press.angle, this.#shown?.field?.facts.steering ?? 0);

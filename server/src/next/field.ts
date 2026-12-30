@@ -185,7 +185,7 @@ export class FieldProjection {
     }
     return this.#layout;
   }
-  project(h: Hero, t: Trip, accepted: number, menu: boolean): Field {
+  project(h: Hero, t: Trip, accepted: number, menu: boolean, monsters = t.monsters): Field {
     const { id, time } = t.place;
     const room = this.layout(id),
       map = t.place.map.slice(0, 6);
@@ -234,7 +234,7 @@ export class FieldProjection {
         },
       });
     }
-    for (const m of t.monsters) {
+    for (const m of monsters) {
       const species = this.data.species.get(m.monster);
       if (!species || !m.alpha || !m.state) continue;
       actors.push({

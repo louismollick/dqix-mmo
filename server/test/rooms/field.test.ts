@@ -571,7 +571,21 @@ else {
       const destination = required(data.travel.destinations[0]);
       const wing = required(data.items.get(0x5603));
       const first = area(data, town).layout.start;
-      if (wait === "examine") seat.examine = true;
+      if (wait === "examine") {
+        seat.examine = true;
+        trip.leader.yaw = trip.leader.target = 0;
+        trip.loot = [
+          {
+            kind: "pot",
+            id: 12,
+            lock: 0,
+            orientation: 0,
+            point: { x: trip.leader.x, y: trip.leader.y, z: trip.leader.z + 4096 },
+            loot: { type: 1, value: 31 },
+          },
+        ];
+        h.flags.set(0x79e + 12, false);
+      }
       if (wait === "timed dialogue") {
         const npc = required(trip.people.find((p) => p.npc !== null)?.npc ?? undefined);
         const file = required(loaded.field.desks)
@@ -698,7 +712,10 @@ else {
         act({ kind: "reply", choice: "no" });
         expect(guest.trip().pending).toBeNull();
       }
-      if (wait === "examine") expect(guest.seat().examine).toBeUndefined();
+      if (wait === "examine") {
+        expect(guest.seat().examine).toBeUndefined();
+        expect(guest.trip().pending?.kind).toBe("breaking");
+      }
       if (wait === "travel") expect(guest.seat().map).toBe(town);
       if (wait === "breaking") expect(host.trip().broken).toContain(12);
       if (wait === "summon") expect(guest.open().fights).toHaveLength(0);
@@ -720,7 +737,7 @@ else {
         t.advance();
         expect(guest.open().fights.map((f) => f.heroes)).toEqual([[hero]]);
       }
-      if (wait === "breaking") {
+      if (wait === "breaking" || wait === "examine") {
         expect(Hero.read(guest.seat().slot).gold).toBe(h.gold + 31);
         expect(guest.trip().broken).toEqual([12]);
       }
@@ -857,6 +874,7 @@ else {
     host.send(exit);
     expect(host.open().seats).toHaveLength(1);
     expect(idle.seat().home).toBeNull();
+    expect(host.trip().monsters.some((m) => m.slot === 0 && m.generation === 3)).toBeFalse();
     const isolated = one.open();
     expect(isolated.seats.map((s) => s.hero)).toEqual(["b"]);
     expect(Bun.deepEquals(isolated.fights, before.fights)).toBeTrue();
@@ -939,7 +957,7 @@ else {
     try {
       const old = digest(t.db);
       const files = ["before", "after"].map((side) => {
-        const file = join(root, side + ".sqlite");
+        const file = join(root, `${side}.sqlite`);
         t.db.query("VACUUM INTO ?").run(file);
         return file;
       });
@@ -1678,6 +1696,10 @@ else {
     expect(rewards.phase).toBe("rewards");
     host.send({ type: "reward", action: { kind: "defer" }, revision, id: "defer", prompt: rewards.prompt });
     const prior = guest.open();
+    const snapshot = required(host.events.findLast((e) => e.type === "snapshot"));
+    expect(snapshot.fight).toBeUndefined();
+    expect(!!snapshot.field).toBeTrue();
+    expect(prompt(guest).fight.phase).toBe("rewards");
     const last = {
       hero: guest.id,
       request: { type: "reward", action: { kind: "defer" }, id: "last", prompt: rewards.prompt, revision },

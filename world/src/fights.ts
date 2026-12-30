@@ -82,7 +82,8 @@ export function fightFor(room: Room, hero: string) {
 // participant has returned, the remaining result pages belong to their owners.
 export function watching(room: Room, hero: string) {
   const host = room.seats[0];
-  if (!host?.audience?.includes(hero)) return false;
+  if (!host?.audience?.includes(hero) || room.seats.find((s) => s.hero === hero)?.map !== host.map)
+    return false;
   const fight = fightFor(room, host.hero);
   return !fight || !!fight.arriving;
 }
@@ -167,7 +168,7 @@ export function startFight(
     const t = required(s.trip ?? undefined);
     if (t.pending?.kind !== "travel") t.pending = { kind: "battle", slot };
     s.walk = null;
-    delete s.contactBy;
+    delete s.contact;
   }
   const fight: Fight = {
     heroes: seats.map((s) => s.hero),
@@ -407,6 +408,14 @@ export function previewRewards(room: Room, combat: Combat, f: Fight) {
   return settlement(participants(room, f), f.battle, combat, r.votes, r.tick, r.choices);
 }
 
+// A new spawn may have reused the old slot while combat was running.
+export function releaseMonster(seat: Seat, f: Fight) {
+  const t = seat.trip,
+    m = f.monster;
+  if (t && m && seat.map === f.map)
+    t.monsters = t.monsters.filter((a) => a.slot !== m.slot || (a.generation ?? 0) !== m.generation);
+}
+
 function finish(
   room: Room,
   f: Fight,
@@ -424,13 +433,7 @@ function finish(
       if (reward?.kind === "full") required(seats[i]).pendingMap = reward.pending;
   }
   const outside = room.seats.filter((s) => s.map === f.map && !fightFor(room, s.hero));
-  // A new spawn may have reused the old slot while combat was running.
-  for (const seat of outside) {
-    const t = seat.trip,
-      m = f.monster;
-    if (t && m)
-      t.monsters = t.monsters.filter((a) => a.slot !== m.slot || (a.generation ?? 0) !== m.generation);
-  }
+  for (const seat of outside) releaseMonster(seat, f);
   const live = outside[0]?.trip;
   for (const [i, { hero, returnMap }] of result.participants.entries()) {
     if (f.returned?.[i] || (only !== undefined && i !== only)) continue;
