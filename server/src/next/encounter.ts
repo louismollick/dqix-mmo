@@ -12,6 +12,7 @@ import { Hero, readName } from "@dqix/world/hero";
 import { required } from "@dqix/world/records";
 import type { Room } from "@dqix/world/room";
 import { localized } from "@dqix/world/tables";
+import { battleLines } from "./battle-lines.ts";
 import { look } from "./field.ts";
 import type { World } from "./load.ts";
 import { Rewards } from "./rewards.ts";
@@ -26,13 +27,17 @@ export function battleDirectory(rom: Rom) {
     const bytes = localized(rom, "data/prm/mon_data", language, "nat"),
       table = view(bytes);
     const pool = 4 + 28 * (table.getUint16(0, true) & 4095);
-    const species = new Map<number, { name: string; path: string }>();
+    const species = new Map<number, { name: string; path: string; grammar: number }>();
     for (let at = 4; at < pool; at += 28) {
       const text = (offset: number) => string(bytes, pool + table.getUint32(at + offset, true));
-      species.set(table.getUint16(at + 8, true), { name: text(0), path: `${text(4)}.mon` });
+      species.set(table.getUint16(at + 8, true), {
+        name: text(0),
+        path: `${text(4)}.mon`,
+        grammar: table.getUint32(at + 24, true),
+      });
     }
     return (monster: number) => {
-      const { name, path } = required(species.get(monster));
+      const { name, path, grammar } = required(species.get(monster));
       let rig = rigs.get(monster);
       if (!rig) {
         const member = required(directory.index(path));
@@ -43,7 +48,7 @@ export function battleDirectory(rom: Rom) {
         rig = { file, member, part };
         rigs.set(monster, rig);
       }
-      return { name, rig };
+      return { name, rig, grammar };
     };
   }
   const languages = new Map<number, ReturnType<typeof catalog>>();
@@ -53,14 +58,15 @@ export function battleDirectory(rom: Rom) {
       read = catalog(language);
       languages.set(language, read);
     }
-    const { name, rig } = read(monster);
-    return { name: letter ? `${name} ${String.fromCharCode(64 + letter)}` : name, rig };
+    const { name, rig, grammar } = read(monster);
+    return { grammar, name: letter ? `${name} ${String.fromCharCode(64 + letter)}` : name, rig };
   };
 }
 
 export function formation(world: World, room: Room, language: number, fight: Fight) {
   const seats = participants(room, fight);
   const { party, round, encounter } = fight.battle;
+  const before = fight.phase === "recap" ? fight.battle.before : undefined;
   const host = required(seats[0]);
   const script =
     encounter.script === null ? undefined : world.places.encounters.scripts.get(encounter.script);
@@ -74,7 +80,8 @@ export function formation(world: World, room: Room, language: number, fight: Fig
   const foes = round.actors.filter((a) => a.enemy);
   for (const [i, a] of round.actors.entries()) {
     const m = party.members[i];
-    const status = a.status & 0x3b; // Visible poison and confusion markers.
+    const display = before?.[i] ?? a;
+    const status = display.status & 0x3b; // Visible poison and confusion markers.
     if (m) {
       const h = Hero.read(required(seats[m.seat]).slot);
       const person = h.party(h.order.indexOf(h.order.includes(m.id) ? m.id : 0));
@@ -82,10 +89,10 @@ export function formation(world: World, room: Room, language: number, fight: Fig
       cells.push({ id: m.id, cell });
       const { x, z } = cellPosition(cell);
       actors.push({
-        hp: a.hp,
-        mp: a.mp,
-        maxHp: a.maxHp,
-        maxMp: a.maxMp,
+        hp: display.hp,
+        mp: display.mp,
+        maxHp: display.maxHp,
+        maxMp: display.maxMp,
         status,
         id: m.id,
         slot: m.id,
@@ -106,7 +113,7 @@ export function formation(world: World, room: Room, language: number, fight: Fig
         { monster, group } = a.enemy;
       const { name, rig } = world.enemies(language, monster, a.letter);
       actors.push({
-        alive: a.hp > 0,
+        alive: display.hp > 0,
         status,
         name,
         rig,
@@ -202,6 +209,8 @@ export class Encounter {
       emit({ kind: "results", cells: cells.filter(({ id }) => id < 4) });
       return flush();
     } else if (fight.phase === "recap") {
+      const line = battleLines(this.world, this.language, this.#actors);
+      const points = new Map(this.#actors.filter((a) => a.alive === undefined).map((a) => [a.id, a.mp]));
       const known = (id: number) => this.#actors.some((a) => a.id === id);
       for (const event of events) {
         const actors = event.actors.map((a) => a.id).filter(known),
@@ -217,10 +226,28 @@ export class Encounter {
           targets,
         });
         emit({ kind: "motion", entry: 1, cells });
+        const opening = line(
+          event.messages[0] ?? 0,
+          event.action,
+          source,
+          targets[0],
+          event.targets[0]?.results[0]?.amount ?? 0,
+        );
+        if (opening) emit(opening);
         tick += 20;
+        for (const a of event.actors) {
+          if (a.mp === null || !points.has(a.id) || a.mp === points.get(a.id)) continue;
+          emit({ kind: "mp", member: a.id, mp: a.mp });
+          points.set(a.id, a.mp);
+        }
+        let announced = !!opening;
         for (const result of [...event.actors, ...event.targets]) {
-          const target = result.id;
-          if (!known(target)) continue;
+          const intended = result.id;
+          // Actor results belong to the actor. Each target list, including
+          // counters and extra effects, belongs to the final redirect slot.
+          const target = "drained" in result ? intended : result.recipient;
+          const recipient = this.#actors.find((a) => a.id === target);
+          if (!recipient) continue;
           for (const [index, value] of [
             ...result.results,
             ...result.extra,
@@ -230,14 +257,14 @@ export class Encounter {
             emit({
               kind: "hit",
               source,
-              intended: target,
+              intended,
               target,
               index,
               impact: index,
               flags: flags & (2 | 8 | 16 | (1 << 21)),
               status: status & 0x3b,
               amount,
-              ...(target >= 192 ? { alive: hp > 0 } : { hp, mp, maxHp, maxMp }),
+              ...(recipient.alive !== undefined ? { alive: hp > 0 } : { hp, mp, maxHp, maxMp }),
             });
             if (amount)
               emit({
@@ -247,9 +274,24 @@ export class Encounter {
                 style: amount < 0 ? 2 : 0,
                 index,
               });
+            if (recipient.alive === undefined) points.set(target, mp);
+            const messages = value.messages.length
+              ? value.messages
+              : amount > 0 && flags & 2
+                ? [event.messages[1] ?? 0]
+                : [];
+            for (const key of messages) {
+              const message = line(key, event.action, source, target, amount);
+              if (!message) continue;
+              tick += 2;
+              emit(message);
+              announced = true;
+              tick += 24;
+            }
             tick += 6;
           }
         }
+        if (announced) emit({ kind: "clear" });
         tick += 14;
       }
       emit({ kind: "roundEnd" });

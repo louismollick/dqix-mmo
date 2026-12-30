@@ -277,6 +277,7 @@ export function step(
 ) {
   const seats = room.seats.map((s) => ({ ...s }));
   const events: RoomEvent[] = [];
+  const doors: { seat: Seat; sound: number; travel: boolean }[] = [];
   const saves = new Map<string, Uint8Array>();
   const next: Room = { seats, fights: room.fights.slice() };
   const transfer =
@@ -409,7 +410,7 @@ export function step(
       closing: !!s.showing?.state.closing,
       task: s.trip?.pending?.kind,
     }));
-    field.advance(next, tick);
+    field.advance(next, tick, (seat, sound, travel) => doors.push({ seat, sound, travel }));
     for (const [i, seat] of seats.entries()) {
       if (fightFor(next, seat.hero)) continue;
       const walk = seat.walk;
@@ -509,5 +510,10 @@ export function step(
           frame,
           host?.showing?.shared && watching(next, seat.hero) ? host : seat,
         );
+  for (const { seat, sound, travel } of doors)
+    if (seat.music && sound > 0) {
+      seat.music.effects ??= [];
+      seat.music.effects.push({ door: sound, travel });
+    }
   return { room: next, events, saves };
 }

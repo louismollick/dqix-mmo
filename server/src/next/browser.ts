@@ -193,6 +193,11 @@ export class Browser implements Peer {
         this.#frame + 1,
         showing !== seat,
       );
+    // A held NPC page has already reached its input wait when we attach.
+    // Time-driven chapter messages still reveal from the beginning.
+    const scene = showing?.trip?.scene;
+    if (!this.#frame && dialogue && scene?.type === "dialogue" && scene.cursor.prompt !== "time")
+      dialogue.waiting = true;
     const skip = room.seats.length === 1 && !fight ? openingStage(seat) : undefined;
     this.#shown = {
       ...blank,
@@ -228,8 +233,9 @@ export class Browser implements Peer {
         this.#seat,
         this.#field.layout(this.#seat.map),
         this.#room.seats.length > 1,
-        Date.now(),
+        this.sessions.now(),
         listen,
+        speaker(this.#room, this.#seat) ?? this.#seat,
       );
       if (score) field.score = score;
       else delete field.score;
@@ -300,10 +306,23 @@ export class Browser implements Peer {
         if (m.held && this.#held) return this.input(this.#held, true);
         if (this.sessions.owner(this)) this.draw();
         return;
-      case "menus":
+      case "menus": {
+        if (this.#menus) return;
         this.#menus = true;
+        // A new worker has lost its local menu stack. Release the old pause
+        // before sending the first offer. A held shop is a separate scene.
+        if (this.#room && this.#seat?.menu) {
+          this.#dirty = true;
+          return this.request({
+            type: "menu",
+            id: `key-${crypto.randomUUID()}`,
+            revision: this.#room.revision,
+            action: { kind: "closeMenu" },
+          });
+        }
         if (this.#seat) this.offer(this.#seat);
         return;
+      }
       case "menu": {
         if (!this.#room || !this.sessions.owner(this)) return;
         const old = this.sessions.rooms.receipt(this.hero, m.id);

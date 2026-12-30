@@ -354,8 +354,11 @@ export class Hero {
     return new Bits(this.storyRecords.subarray(at, at + 4));
   }
 
+  static flags(slot: Uint8Array) {
+    return new Bits(slot.subarray(0x2dcc, 0x3000));
+  }
   get flags() {
-    return new Bits(this.slot.subarray(0x2dcc, 0x3000));
+    return Hero.flags(this.slot);
   }
   get storyCounters() {
     return new Int16Array(this.slot.buffer, 0x3000, 6);

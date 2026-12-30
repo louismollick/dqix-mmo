@@ -20,7 +20,7 @@ export type Music = {
   effects?: Effect[];
   stream?: { id: number; from: number };
   battle?: { at: number; resume: boolean };
-  jingle?: { id: number; from: number; queued: boolean };
+  jingle?: { id: number; from: number; queued: boolean; inn?: true };
 };
 
 // CountPlayingSequences counts paused slots too. A prepared then stopped
@@ -45,16 +45,24 @@ export function music(
   const prior = seat.music;
   const tick = (prior?.tick ?? 0) + (frame && !prior?.battle ? 2 : 0);
   const t = seat.trip;
-  const song = data.song(seat.map, (t?.place.time ?? 0) < data.cycle.morning, visiting);
+  const song = data.song(seat.map, (t?.place.time ?? 0) < data.cycle.morning, visiting, seat.slot);
   const next: Music = { tick, song, from: prior?.from ?? 0 };
   if (prior && prior.song !== song) next.from = tick;
   if (fight) next.battle = prior?.battle ?? { at: ms, resume: data.resumeAfterBattle(song) };
   else if (prior?.battle && !prior.battle.resume) next.from = tick;
   const wait = seat.serviceWait;
-  if (wait && !("mix" in wait)) {
+  if (wait && !("mix" in wait) && (!("cue" in wait) || wait.reload)) {
     const queued = "jingle" in wait;
     const id = queued ? wait.jingle : wait.cue;
-    next.jingle = prior?.jingle?.id === id ? prior.jingle : { id, from: tick, queued };
+    next.jingle =
+      prior?.jingle?.id === id
+        ? prior.jingle
+        : { id, from: tick, queued, ...(!queued && { inn: true as const }) };
+    // Keep the old track as the fade source across the change of day.
+    if (!queued && prior) {
+      next.song = prior.song;
+      next.from = prior.from;
+    }
   } else if (prior?.jingle) {
     // At a staffed counter the music continues during the initial fade,
     // then holds while the jingle plays. The inn starts afresh on waking.

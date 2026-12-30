@@ -80,7 +80,7 @@ compare(
 );
 
 compare(
-  "only current browser offers can pause the room, and a reconnect restores the open menu",
+  "only current browser offers pause the room and a new worker releases a lost menu",
   () => {
     const world = loadWorld(DQIX_ROM, DQIX_STORY_TRIAL);
     const db = openDatabase(":memory:");
@@ -134,8 +134,15 @@ compare(
       } as const;
       expect(first.send(open).reason).toBeUndefined();
       expect(first.state().open).toBe(true);
+      first.peer.receive(JSON.stringify({ type: "menus" }));
+      expect(first.state().open).toBe(true);
       first.peer.stop();
       const next = attach();
+      expect(next.state().open).toBe(false);
+      expect(sessions.rooms.open(hero)?.seats[0]?.menu).toBeUndefined();
+      expect(
+        next.send({ ...open, revision: next.state().revision, id: crypto.randomUUID() }).reason,
+      ).toBeUndefined();
       expect(next.state().open).toBe(true);
       expect(next.send({ ...open, id: crypto.randomUUID(), action: { kind: "closeMenu" } }).reason).toBe(
         "stale",

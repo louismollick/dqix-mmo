@@ -10,6 +10,7 @@ import { clientEntry } from "../server/src/main.ts";
 import { complete, hasQuickSave, SLOT, summarize } from "../server/src/save.ts";
 import { readVitals } from "../server/src/vitals.ts";
 import { encounter, field, hold } from "../server/test/encounter.ts";
+import { stageDialogue, stageTurn } from "../server/test/rooms/staging.ts";
 import { DQIX_PARTY_SAVES, DQIX_ROM, E2E_BROWSER, launch, Player, Preview } from "./harness.ts";
 import { chat, meet, visit } from "./social.ts";
 
@@ -236,16 +237,20 @@ test("save and return to the field after a reload and a crash with a menu open",
   const save = () => server.accounts.hero(id, hero)?.save;
   const initial = save();
   if (!initial) throw new Error("Missing initial save");
+  let opening = "";
+  page.on("websocket", (socket) =>
+    socket.on("framesent", ({ payload }) => {
+      if (typeof payload !== "string") return;
+      const m = JSON.parse(payload);
+      if (m.type === "menu" && m.action.kind === "openMenu") opening = m.id;
+    }),
+  );
   await p.signIn(server.url, code);
   await p.play();
   await page.waitForTimeout(1400);
   const start = await p.place();
   await p.hold(500, "left");
-  await p.until(
-    "automatic Quick Save",
-    async () => !!server.db.query("SELECT 1 FROM portable WHERE hero=?").get(hero),
-    100,
-  );
+  await p.until("automatic Quick Save", async () => !!server.saveReceipt(hero), 100);
   const spot = await p.place();
   expect(spot !== start).toBe(true);
   const saved = save();
@@ -260,16 +265,13 @@ test("save and return to the field after a reload and a crash with a menu open",
   const menu = page.locator("[data-menu]");
   const field = page.locator(".game:not([data-menu])");
   const openMenu = async () => {
+    opening = "";
     await p.press("x");
     await menu.waitFor();
-    await p.until(
-      "committed open",
-      async () =>
-        !!server.db.query("SELECT 1 FROM receipts WHERE hero=? AND portable=0 AND reason IS NULL").get(hero),
-      10,
-    );
+    await p.until("committed open", async () => !!opening && server.committedMenu(hero, opening), 10);
   };
   await openMenu();
+  const receipt = server.saveReceipt(hero, true);
   await page.reload();
   const pick = page.locator("input[type=file]");
   await field.or(pick).waitFor({ state: "attached" });
@@ -277,11 +279,7 @@ test("save and return to the field after a reload and a crash with a menu open",
   await field.waitFor();
   await p.until("restored position", async () => (await p.inField()) && (await p.place()) === spot, 15);
   await p.shot("reload");
-  await p.until(
-    "saved after closing",
-    async () => !!server.db.query("SELECT 1 FROM receipts WHERE hero=? AND portable=1").get(hero),
-    10,
-  );
+  await p.until("saved after closing", async () => server.saveReceipt(hero, true) > receipt, 10);
   await openMenu();
   await server.crash();
   const offline = page.getByText("Reconnecting…");
@@ -637,6 +635,8 @@ test("use phone controls and rotate with a menu open", async () => {
   const probe = `${server.url}/api/heroes`;
   await page.route(probe, (route) => route.abort("internetdisconnected"), { times: 1 });
   const failed = page.waitForEvent("requestfailed", (request) => request.url() === probe);
+  // Only a new worklet can satisfy the check after reconnect.
+  await page.evaluate(() => Reflect.deleteProperty(window, "gameAudio"));
   await worker.evaluate(() => {
     WebSocket.prototype.send = function () {
       this.close(4000);
@@ -670,20 +670,21 @@ test.skipIf(!quests)(
     const account = server.accounts.provision(save);
     const hero = server.accounts.list(account.id)[0]?.id;
     if (!hero) throw Error("Missing Hero");
-    const game = await Game.open(server.db, loadProgram(DQIX_ROM, ""), hero, save);
+    const program = loadProgram(DQIX_ROM, "");
+    const c = field(program, save);
     const talk = new Conversation(hero);
     const { a, up } = BUTTONS;
-    for (let i = 0; i < 2400 && !game.console.game.party_ready(0); i++)
-      game.advance({ buttons: i % 24 < 4 ? a : 0 });
     // Follow the NPC's question to the page immediately before the final three lines.
-    for (let i = 0; i < 1500; i++) {
-      const d = talk.show(game.console, game.frame);
+    let i = 0;
+    for (; i < 1500; i++) {
+      const d = talk.show(c, i);
       if (d?.waiting && d.ahead[0]?.end === "close") break;
-      game.advance({ buttons: i < 48 ? 0 : i < 66 ? up : i < 69 || (d?.waiting && i % 18 < 4) ? a : 0 });
+      c.frame({ buttons: i < 48 ? 0 : i < 66 ? up : i < 69 || (d?.waiting && i % 18 < 4) ? a : 0 });
     }
-    expect(talk.show(game.console, game.frame)?.ahead[0]?.end).toBe("close");
-    game.checkpoint();
-
+    const held = talk.show(c, i);
+    if (!held?.waiting || held.ahead[0]?.end !== "close") throw Error("Expected held page before last line");
+    if (server.next) stageDialogue(server.db, hero, "travel", held);
+    else (await Game.open(server.db, program, hero, save)).checkpoint(c.state());
     const p = await Player.open(browser, "last-line", {
       hasTouch: true,
       isMobile: true,
@@ -756,12 +757,14 @@ async function resume(
   program: ReturnType<typeof loadProgram>,
   save: Buffer,
   state: Uint8Array,
+  stage: (hero: string) => void,
   width = 844,
 ) {
   const account = server.accounts.provision(save);
   const hero = server.accounts.list(account.id)[0]?.id;
   if (!hero) throw Error("Missing Hero");
-  (await Game.open(server.db, program, hero, save)).checkpoint(state);
+  if (server.next) stage(hero);
+  else (await Game.open(server.db, program, hero, save)).checkpoint(state);
   const p = await Player.open(browser, name, {
     hasTouch: true,
     isMobile: true,
@@ -795,7 +798,11 @@ test.skipIf(!story)(
     const text = word(window + 0x4c);
     c.view.setUint16(text + 2, 0xff1c, true);
     c.view.setUint16(text + 4, 0xff4b, true);
-    const p = await resume("healer", program, save, c.state());
+    const p = await resume("healer", program, save, c.state(), (hero) => {
+      const greeting = new Conversation(hero).show(c, 0);
+      if (!greeting || greeting.position < 3) throw Error("Missing processed healer cues");
+      stageDialogue(server.db, hero, "healer", greeting);
+    });
     const { page } = p;
     // Keep the first few pictures until the player advances. Only the local
     // reveal can finish the greeting, even when later pictures are delayed.
@@ -842,16 +849,24 @@ test.skipIf(!quests || !process.env.DQIX_BASE_SAVE)(
     const prompt = battlePrompt(c);
     const spell = prompt?.members[0]?.spells[0];
     if (!prompt || !spell) throw Error("Missing spell");
-    const turn = submitTurn(c, prompt, {
-      commands: prompt.order.map((member) =>
-        member === 0 ? { member, kind: "spell", id: spell.id, target: 3 } : { member, kind: "defend" },
-      ),
-    });
+    const commands = prompt.order.map((member) =>
+      member === 0
+        ? { member, kind: "spell" as const, id: spell.id, target: 3 }
+        : { member, kind: "defend" as const },
+    );
+    const turn = submitTurn(c, prompt, { commands });
     if (!("input" in turn)) throw Error(turn.reason);
     const [caster, target] = readVitals(c)?.members ?? [];
     if (!caster || !target) throw Error("Missing party");
-    c.frame(turn.input);
-    const p = await resume("blows", program, save, c.state(), 1044);
+    if (!server.next) c.frame(turn.input);
+    const p = await resume(
+      "blows",
+      program,
+      save,
+      c.state(),
+      (hero) => stageTurn(server.db, hero, c, commands),
+      1044,
+    );
     const { page } = p;
     await page.getByRole("button", { name: "Play", exact: true }).tap();
     await p.vitals().waitFor();

@@ -1,5 +1,30 @@
 import { B, type Observe } from "../../src/battle/arena.ts";
+import type { BattleAction } from "../../src/battle/events.ts";
 import { initializedData, instrument, observe } from "../kit/instrument.ts";
+
+// The recordings have the intended slot and every result, but predate
+// recipient IDs and caster MP. Check both against the compiled action lists
+// separately, then compare every field present in the original recordings.
+export function recordedEvents(events: BattleAction[], mem: Buffer) {
+  return events.map((event, i) => {
+    const action = B + 0x821c + 40 * i;
+    let at = mem.readUInt32LE(action + 16);
+    const actors = event.actors.map(({ mp, ...actor }) => {
+      if (mp !== (actor.id < 4 ? mem.readUInt16LE(at + 36) : null)) throw Error("Wrong action MP");
+      at = mem.readUInt32LE(at + 48);
+      return actor;
+    });
+    at = mem.readUInt32LE(action + 20);
+    const targets = event.targets.map(({ recipient, ...target }) => {
+      const slots = [14, 16, 18].map((offset) => mem.readUInt16LE(at + offset));
+      const last = slots.slice(0, mem.readUInt8(at + 23)).at(-1) ?? slots[0];
+      if (recipient !== last) throw Error("Wrong recipient for recorded action");
+      at = mem.readUInt32LE(at + 32);
+      return target;
+    });
+    return { ...event, actors, targets };
+  });
+}
 
 export function next(seed: string) {
   return BigInt.asUintN(64, BigInt(`0x${seed}`) * 0x5d588b656c078965n + 0x269ec3n).toString(16);

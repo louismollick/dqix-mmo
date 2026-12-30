@@ -327,7 +327,7 @@ export function fightView(f: Fight, seat: number): FightView {
         ? b.events.map((e) => ({
             action: e.action,
             actors: e.actors.map((a) => a.id),
-            targets: e.targets.map((t) => ({ id: t.id, amounts: t.results.map((r) => r.amount) })),
+            targets: e.targets.map((t) => ({ id: t.recipient, amounts: t.results.map((r) => r.amount) })),
           }))
         : [],
   };

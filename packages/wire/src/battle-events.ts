@@ -102,6 +102,7 @@ export type BattleEvent =
   | { kind: "accolades"; member: number; ids: number[] }
   | { kind: "accoladeAdvance"; skip: boolean }
   | { kind: "motion"; entry: number; cells?: BattleCell[] }
+  | { kind: "mp"; member: number; mp: number }
   | BattleHit
   | { kind: "popup"; target: number; value: number; style: number; index: number }
   | { kind: "message"; key: number | null; text: string; autoTicks?: number }

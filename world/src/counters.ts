@@ -17,9 +17,11 @@ import {
   advanceStay,
   bank,
   bookRoom,
+  checkIn,
   churchOffer,
   confirmPrayer,
   readInn,
+  type Sleeping,
   wake,
 } from "./services.ts";
 import { openingCompanion } from "./starting.ts";
@@ -31,7 +33,7 @@ type Group = { size: number; visiting: boolean };
 export type ScriptTables = Pick<StoryData, "controls" | "quests" | "events"> & { language?: number };
 export type ServiceWait =
   | { mix: NonNullable<Pot["pending"]> }
-  | Extract<ReturnType<typeof bookRoom>, { kind: "sleep" }>
+  | Sleeping
   | NonNullable<ReturnType<typeof confirmAbbey>["wait"]>
   | NonNullable<ReturnType<typeof confirmPrayer>["wait"]>;
 
@@ -181,7 +183,7 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
       const { pricePerGuest } = readInn(data.rom, tag, tables.language);
       const stay = bookRoom(h, data.cycle, pricePerGuest, action.until);
       if (stay.kind !== "sleep") return false;
-      s.serviceWait = stay;
+      s.serviceWait = checkIn(stay);
     } else if (action.kind === "change" || action.kind === "revocate") {
       if (scene.type !== "service" || scene.name !== "abbey") return false;
       const { selection } = abbeyOffer(h, abbey, action);
@@ -280,12 +282,17 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
           "request" in wait ? advanceAbbey(h, rules.hero, abbey, wait) : advancePrayer(h, rules.hero, wait);
         if (result.wait) s.serviceWait = result.wait;
         else delete s.serviceWait;
-      } else if (advanceStay(wait, 2)) {
+      } else if (wait.fade) wait.fade -= 2;
+      else if (wait.ticks) advanceStay(wait, 2);
+      else if (!wait.finished) {
         const before = h.dayTimer;
         wake(h, data.cycle, wait);
         if (s.home) h.dayTimer = before;
         else t.place.time = h.dayTimer;
-        delete s.serviceWait;
+      } else if (wait.reload) wait.reload -= 2;
+      else {
+        wait.returning -= 2;
+        if (!wait.returning) delete s.serviceWait;
       }
       return true;
     }

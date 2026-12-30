@@ -35,7 +35,7 @@ export type Field = {
   open(hero: Hero, seeds: Seeds): Journey | null;
   act?(room: Room, seat: Seat, action: FieldAction, tick: number): boolean;
   visit(hero: Hero, host: Trip, home: Trip, party: number): Trip;
-  advance(room: Room, tick: number): void;
+  advance(room: Room, tick: number, opened?: (seat: Seat, sound: number, travel: boolean) => void): void;
 };
 
 // Only the confirmed event chains are skippable. A queued event can
@@ -237,7 +237,7 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
       h.dayTimer = time;
       return guest;
     },
-    advance(room, tick) {
+    advance(room, tick, opened) {
       const { seats } = room;
       const host = required(seats[0]);
       const trip = required(host.trip ?? undefined);
@@ -360,8 +360,13 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
           task === "container" ||
           task === "cupboard" ||
           task === "book"
-        )
-          sceneStep(h, data, a, t, story, { type: "interact" }, calendar(tick));
+        ) {
+          const result = sceneStep(h, data, a, t, story, { type: "interact" }, calendar(tick));
+          // Travel replaces the trip, including its open hinges, in this very update.
+          if (task === "door")
+            for (const e of result.events)
+              if (e.kind === "openDoor") opened?.(s, data.doorSound(e.sound), travelling(t));
+        }
         if (s.home) h.dayTimer = homeTime;
         if (multi)
           s.touching = touchVisitors(

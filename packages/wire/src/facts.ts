@@ -200,6 +200,14 @@ export type Field = {
     minimap: string;
     /** Initial follow target if the stream opens during movement. */
     focus?: Point;
+    /** Follow target still on screen when the first update precedes a draw. */
+    displayed?: {
+      promptFocus?: Point;
+      arriving?: string[];
+      focus: Point;
+      elapsed: number;
+      party: Omit<FieldActor, "body">[];
+    };
     /** Party slots sharing the same marked entrance, including hidden followers. */
     atDoor?: number[];
     /** Centre of the independently scrolling map and the party's chosen inks, by slot. */
@@ -300,6 +308,8 @@ export type Page = {
   /** Formatted text in message spelling. Newline breaks a line, tab spends one silent tick. */
   text: string;
   speaker?: string;
+  /** Zero-based positions in the reveal, including tabs and line breaks. */
+  sounds?: { position: number; id: number }[];
   end: "next" | "close" | "choice" | "script" | "timer";
 };
 export type Prompt = {
@@ -511,6 +521,20 @@ function validPage(page: Page) {
     typeof page.text === "string" &&
     page.text.length <= 5120 &&
     (page.speaker === undefined || (typeof page.speaker === "string" && page.speaker.length <= 512)) &&
+    (page.sounds === undefined ||
+      (Array.isArray(page.sounds) &&
+        page.sounds.length <= 320 &&
+        page.sounds.every(
+          (m, i) =>
+            !!m &&
+            int(m.position) &&
+            m.position >= 0 &&
+            m.position < 320 &&
+            m.position > (page.sounds?.[i - 1]?.position ?? -1) &&
+            int(m.id) &&
+            m.id >= 0 &&
+            m.id <= 65535,
+        ))) &&
     ["next", "close", "choice", "script", "timer"].includes(page.end)
   );
 }
