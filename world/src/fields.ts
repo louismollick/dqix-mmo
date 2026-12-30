@@ -21,7 +21,7 @@ import {
   resumeField,
   type Trip,
 } from "./field/trip.ts";
-import { combat, fightFor } from "./fights.ts";
+import { combat, fightFor, watching as inAudience } from "./fights.ts";
 import { Hero } from "./hero.ts";
 import { required } from "./records.ts";
 import type { Room, Seat } from "./room.ts";
@@ -253,7 +253,7 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
       if (multi && free.includes(host) && trip.scene.type === "event")
         host.audience ??= free.filter((s) => s.home && s.map === host.map && ready(s)).map((s) => s.hero);
       if (trip.scene.type === "field" && !trip.pending && !fightFor(room, host.hero)) delete host.audience;
-      const watching = (s: Seat) => host.audience?.includes(s.hero);
+      const watching = (s: Seat) => inAudience(room, s.hero);
       if (multi)
         contacts(
           room,

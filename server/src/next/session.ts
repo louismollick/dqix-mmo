@@ -8,7 +8,7 @@ import type {
   Update,
 } from "@dqix/wire/room";
 import { active, position, ready, running } from "@dqix/world/fields";
-import { canSkip, fightFor, fightView, offerFight, waiting } from "@dqix/world/fights";
+import { canSkip, fightFor, fightView, offerFight, waiting, watching } from "@dqix/world/fights";
 import { Hero, readName } from "@dqix/world/hero";
 import { guestNumber, guests, inInn } from "@dqix/world/inn";
 import { required } from "@dqix/world/records";
@@ -293,9 +293,10 @@ export class Sessions {
     const host = seats[0];
     if (!host?.trip) return this.#schedule(revision, deadline(room));
     if (
-      !seats.some(
-        (s) => !host.audience?.includes(s.hero) && !fightFor(room, s.hero) && active(s, seats.length > 1),
-      ) ||
+      (!room.fights.some((f) => f.arriving) &&
+        !seats.some(
+          (s) => !watching(room, s.hero) && !fightFor(room, s.hero) && active(s, seats.length > 1),
+        )) ||
       !seats.some((s) => this.#connections.has(s.hero))
     )
       return this.#schedule(revision, Infinity);

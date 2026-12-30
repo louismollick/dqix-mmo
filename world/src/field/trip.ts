@@ -37,7 +37,16 @@ import {
   resumeClimb,
   stepClimb,
 } from "./ladder.ts";
-import { type Container, closed, collect, containers, keyLevel, type LootRandom, treasure } from "./loot.ts";
+import {
+  type Container,
+  closed,
+  collect,
+  containers,
+  keyLevel,
+  type LootRandom,
+  looted,
+  treasure,
+} from "./loot.ts";
 import { type Arrival, contains, mapList, type Place, reduce, zone } from "./map.ts";
 import { type Monster, readSpecies } from "./monsters.ts";
 import { placements, readPeople, residents, roster } from "./people.ts";
@@ -271,6 +280,7 @@ export function arrive(
   // The loader applies scripted collision changes or saved coordinates
   // before resolving sprite and model heights (021a2c14).
   beforePlacement?.(trip);
+  for (const c of trip.loot) if (c.kind === "blue" && looted(hero, c)) c.loot.type = 0;
   if (trip.people.length) {
     const geom = ground(hero, data, room, trip);
     for (const { actor } of trip.people) actor.point.y = snapNpc(geom, actor.point, actor.flags);
@@ -658,6 +668,7 @@ export function searchPlace(hero: Hero, data: Places, trip: Trip) {
   if (!c && p.kind === "container") throw Error("Missing container");
   const events = c ? collect(hero, c, data.items) : [{ kind: "empty" as const }];
   if (c && (c.kind === "pot" || c.kind === "barrel") && !trip.broken.includes(c.id)) trip.broken.push(c.id);
+  if (c?.kind === "blue" && looted(hero, c)) c.loot.type = 0;
   const ambush = events.find((e) => e.kind === "ambush");
   trip.pending = ambush ? { kind: "summon", monster: ambush.monster, delay: 3 } : null;
   return events;

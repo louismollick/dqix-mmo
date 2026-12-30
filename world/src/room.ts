@@ -5,7 +5,17 @@ import type { ServiceWait } from "./counters.ts";
 import type { Challenge, Journey } from "./expedition.ts";
 import { boundary, quickSave } from "./field/trip.ts";
 import { active, type Field, position, ready, running } from "./fields.ts";
-import { decideFight, type Fight, fightFor, joinFight, nearby, type Skip, startFight } from "./fights.ts";
+import {
+  decideFight,
+  enterFight,
+  type Fight,
+  fightFor,
+  joinFight,
+  nearby,
+  type Skip,
+  startFight,
+  watching,
+} from "./fights.ts";
 import { Hero } from "./hero.ts";
 import { dismiss, inInn } from "./inn.ts";
 import type { Items } from "./items.ts";
@@ -190,7 +200,11 @@ export function leave(room: Room, hero: string, items: Items): [Room, Room] {
   if (fightFor(room, hero)) throw Error("Still in battle");
   const seats = room.seats.filter((s) => s !== guest);
   const host = seats[0];
-  if (host?.audience) host.audience = host.audience.filter((id) => id !== hero);
+  if (host?.audience) {
+    host.audience = host.audience.filter((id) => id !== hero);
+    const f = fightFor(room, host.hero);
+    if (f?.arriving && !host.audience.length) delete f.arriving;
+  }
   const remaining = { fights: room.fights, seats };
   rosters(room)(remaining);
   return [remaining, { fights: [], seats: [returnHome(guest, items)] }];
@@ -251,7 +265,7 @@ export function step(
       events.push({ kind: ok ? "answered" : "refused", hero });
       continue;
     }
-    if (seats[0]?.audience?.includes(hero)) {
+    if (watching(next, hero)) {
       events.push({ kind: "refused", hero });
       continue;
     }
@@ -389,6 +403,18 @@ export function step(
       });
     }
   }
+  const host = seats[0];
+  const shared = host && fightFor(next, host.hero);
+  if (frame && shared?.arriving && --shared.arriving === 0) {
+    if (!field.combat) throw Error("Missing battle rules");
+    delete shared.arriving;
+    for (const s of seats) {
+      if (!host?.audience?.includes(s.hero)) continue;
+      enterFight(next, shared, s, field.combat.rules, cursor + events.length);
+      const event = events.find((e) => e.hero === s.hero && e.kind === "moved");
+      if (event?.kind === "moved") event.changed = true;
+    }
+  }
   for (const seat of seats) {
     if (!seat.contactBy || fightFor(next, seat.hero)) continue;
     if (!field.combat) throw Error("Missing battle rules");
@@ -406,7 +432,17 @@ export function step(
       if (trip.grotto || trip.scene.type === "battle") return true;
       return !s.trip.cooldown && !s.trip.ladder.active && nearby(s.trip.leader, origin);
     });
-    const f = startFight(group, seat, field.combat, BigInt(tick) * 33514n, cursor + events.length);
+    // Shared chapters launch the local party first. The other consoles
+    // enter after the 18-tick transition, before command selection.
+    const audience = trip.scene.type === "battle" && seat.audience && group.length > 1;
+    const f = startFight(
+      audience ? [seat] : group,
+      seat,
+      field.combat,
+      BigInt(tick) * 33514n,
+      cursor + events.length,
+    );
+    if (audience) f.arriving = 9;
     next.fights.push(f);
     for (const s of group) {
       const event = events.find((e) => e.hero === s.hero && e.kind === "moved");

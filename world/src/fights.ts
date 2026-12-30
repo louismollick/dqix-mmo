@@ -54,6 +54,7 @@ export type Fight = {
   map: number;
   monster?: { slot: number; generation: number; point: Point };
   returned?: Record<number, string>;
+  arriving?: number;
 
   battle: Battle;
   prompt: number;
@@ -75,6 +76,15 @@ function command(f: Fight, rules: Rules) {
 }
 export function fightFor(room: Room, hero: string) {
   return room.fights.find((f) => f.heroes.includes(hero) && !f.returned?.[f.heroes.indexOf(hero)]);
+}
+
+// Only the transition into a scripted fight holds the audience. Once a
+// participant has returned, the remaining result pages belong to their owners.
+export function watching(room: Room, hero: string) {
+  const host = room.seats[0];
+  if (!host?.audience?.includes(hero)) return false;
+  const fight = fightFor(room, host.hero);
+  return !fight || !!fight.arriving;
 }
 
 // A participant who has finished may still continue a disconnected ally's results.
@@ -183,6 +193,12 @@ export function joinFight(room: Room, s: Seat, rules: Rules, next: number) {
     (f) => f.map === s.map && f.monster && nearby(t.leader, f.monster.point) && !f.battle.result,
   );
   if (!f || f.phase === "joint" || f.heroes.includes(s.hero)) return false;
+  enterFight(room, f, s, rules, next);
+  return true;
+}
+
+export function enterFight(room: Room, f: Fight, s: Seat, rules: Rules, next: number) {
+  const t = required(s.trip ?? undefined);
   const b = f.battle;
   const seats = room.seats.filter((p) => p === s || f.heroes.includes(p.hero));
   const indices = seats.map((p) => f.heroes.indexOf(p.hero));
@@ -233,7 +249,6 @@ export function joinFight(room: Room, s: Seat, rules: Rules, next: number) {
   f.prompt = next;
   t.pending = { kind: "battle", slot: f.monster?.slot ?? null };
   s.walk = null;
-  return true;
 }
 
 function members(f: Fight, seat: number) {
@@ -243,6 +258,7 @@ function members(f: Fight, seat: number) {
 }
 
 export function waiting(f: Fight) {
+  if (f.arriving) return [];
   return f.battle.party.wallets.flatMap((_, i) =>
     !f.returned?.[i] &&
     !f.answers.some((a) => a.seat === i) &&
@@ -480,7 +496,7 @@ export function decideFight(
   tick: number,
 ) {
   const f = r.type === "skip" ? offerFight(room, hero) : fightFor(room, hero);
-  if (!f || r.prompt !== f.prompt) return false;
+  if (!f || f.arriving || r.prompt !== f.prompt) return false;
   const seats = participants(room, f),
     seat = f.heroes.indexOf(hero);
   const { rules } = combat;

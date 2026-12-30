@@ -563,6 +563,7 @@ export class Rooms {
         const walks = actions.filter((a) => a.kind === "walk");
         if (
           room.seats[0]?.trip &&
+          !room.fights.some((f) => f.arriving) &&
           room.fights.length === before.fights.length &&
           events.every((e) => (e.kind === "moved" && !e.changed) || e.kind === "walking") &&
           trail.length < 180 &&

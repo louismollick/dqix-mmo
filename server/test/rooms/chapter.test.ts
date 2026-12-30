@@ -160,6 +160,14 @@ else {
         scene();
         if (exiting) expect(room.seats[3]?.trip?.pending?.kind).toBe("travel");
         expect(room.fights[0]?.battle.encounter.script).toBeTruthy();
+        if (visit) {
+          expect(room.fights[0]?.heroes).toEqual(["a"]);
+          for (let frame = 0; frame < 9; frame++) {
+            expect(room.fights[0]?.arriving).toBe(9 - frame);
+            act();
+          }
+          expect(room.fights[0]?.heroes).toEqual(visit === 1 ? ["a", "b"] : ["a", "b", "c", "d"]);
+        }
         let won = false;
         for (let i = 0; i < 200 && room.fights[0]; i++) {
           const current = room.fights[0];
