@@ -1,0 +1,106 @@
+// A stage keeps only the last state of each sound handle. Script ticks are
+// pairs of sound ticks. Unhandled one-shots are never replayed on attachment.
+export type Envelope = { tick: number; duration: number; start: number; target: number; stop?: true };
+type Loop = { group: number; id: number; tick: number; fade?: Envelope };
+export type SceneSound = {
+  song?: { id?: number; tick: number; prepared?: true };
+  paused?: boolean;
+  fade?: Envelope;
+  jingle?: { id: number; tick: number; queued: boolean };
+  stream?: { id: number; tick: number };
+  extra?: number;
+  ambient?: number;
+  loops?: Record<number, Loop>;
+};
+
+function level(fade: Envelope | undefined, tick: number) {
+  if (!fade) return 127;
+  if (tick >= fade.tick + fade.duration) return fade.target;
+  return fade.start + Math.trunc(((tick - fade.tick) * (fade.target - fade.start)) / fade.duration);
+}
+
+export function foldSound(
+  previous: SceneSound | undefined,
+  cue: { command: number; args: readonly (number | string)[] },
+  tick: number,
+): SceneSound | undefined {
+  const { command, args } = cue;
+  if (command < 710 || command > 738) return previous;
+  const [a = 0, b = 0] = args;
+  if (typeof a !== "number" || typeof b !== "number") return previous;
+  const next = { ...previous };
+  switch (command) {
+    case 710:
+      next.stream = { id: a, tick };
+      break;
+    case 711:
+      delete next.stream;
+      break;
+    case 713:
+    case 714:
+    case 736:
+      next.song =
+        command === 713
+          ? { id: args.length === 2 ? b : a, tick, prepared: true }
+          : command === 714 && next.song?.id !== undefined
+            ? { id: next.song.id, tick }
+            : { tick };
+      delete next.fade;
+      delete next.jingle;
+      delete next.paused;
+      break;
+    case 715:
+      next.fade = { tick, duration: b, start: level(next.fade, tick), target: a };
+      break;
+    case 720:
+    case 737:
+      next.jingle = { id: a, tick, queued: command === 720 };
+      if (command === 737) delete next.song;
+      break;
+    case 721:
+      next.fade = { tick, duration: a, start: level(next.fade, tick), target: 0, stop: true };
+      break;
+    case 735:
+      next.paused = !a;
+      break;
+    case 738:
+      delete next.song;
+      delete next.jingle;
+      break;
+    case 726:
+    case 727:
+    case 730:
+    case 731: {
+      const key = command < 730 ? "extra" : "ambient";
+      if (next.loops && next[key] !== undefined) {
+        next.loops = { ...next.loops };
+        for (const [handle, loop] of Object.entries(next.loops))
+          if (loop.group === next[key]) delete next.loops[Number(handle)];
+      }
+      if (command === 726 || command === 730) next[key] = command === 726 && args.length === 2 ? b : a;
+      else delete next[key];
+      break;
+    }
+    case 712:
+    case 728:
+    case 732: {
+      const group = command === 732 ? next.ambient : next.extra;
+      if (args.length < 2 || group === undefined || b < 0 || b >= 16) return previous;
+      next.loops = { ...next.loops, [b]: { id: a, group, tick } };
+      break;
+    }
+    case 723:
+    case 729:
+    case 733: {
+      const loop = next.loops?.[a];
+      if (!loop) return previous;
+      next.loops = { ...next.loops };
+      if (!b) delete next.loops[a];
+      else next.loops[a] = { ...loop, fade: { tick, duration: b, start: 127, target: 0, stop: true } };
+      break;
+    }
+    default:
+      return previous;
+  }
+  return next;
+}
