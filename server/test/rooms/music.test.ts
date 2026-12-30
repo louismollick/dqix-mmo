@@ -276,6 +276,17 @@ test.skipIf(!movie || !DQIX_ROM || !DQIX_STORY_TRIAL)(
     }
     expect(requests).toBeGreaterThan(40);
     expect(tick - origin).toBeGreaterThan(2000);
+    // The final script update releases its extra set and drops the stage
+    // together. The live listener gets the release, a new one does not.
+    let releases = 0;
+    for (let i = 0; room.seats[0]?.showing && i < 3000; i++) {
+      const messages = run(++tick);
+      releases = messages.filter((m) => m.type === "unload" && m.archive === "se_norm").length;
+    }
+    const after = required(room.seats[0]);
+    expect(after.showing).toBeUndefined();
+    expect(releases).toBe(2);
+    expect(projection.update(after, here, false, tick * 17, true)?.effects).toBeUndefined();
   },
   30000,
 );

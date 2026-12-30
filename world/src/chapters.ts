@@ -1,6 +1,7 @@
 import { latin1, type Rom, view } from "@dqix/rom/rom";
 import { namedArchive, unfold } from "@dqix/rom/unfold";
 import { foldStage, type SceneStage } from "@dqix/wire/stage";
+import type { Effect } from "@dqix/wire/stream";
 import type { Controls, Cursor } from "./dialogue.ts";
 import { type EventState, startEvent, updateEvent } from "./event.ts";
 import type { Trip } from "./field/trip.ts";
@@ -139,6 +140,7 @@ export function chapters(rom: Rom, language: number, controls: Controls) {
     party: "solo" | "host" | "guest",
     trip: Trip,
     playing: boolean,
+    finish?: (e: Effect) => void,
   ) {
     let script = scripts.get(id);
     if (!script) {
@@ -187,6 +189,9 @@ export function chapters(rom: Rom, language: number, controls: Controls) {
       previous?.stage,
       tick,
       cues.filter((c) => c.command >= 100 && c.command <= 738),
+      // The room drops the stage on the final tick, so there is no
+      // stage delta for the listener to fold on that one update.
+      state.frames.length ? undefined : finish,
     );
     return { state, stage, shared: party === "host", ...(page && { page }) };
   }

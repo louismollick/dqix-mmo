@@ -1,5 +1,6 @@
 import type { MenuRefusal, MenuRequest } from "@dqix/wire/menu";
 import type { FieldAction, FightRequest, PartyChoice } from "@dqix/wire/room";
+import type { Effect } from "@dqix/wire/stream";
 import type { Showing } from "./chapters.ts";
 import type { ServiceWait } from "./counters.ts";
 import type { Challenge, Journey } from "./expedition.ts";
@@ -209,7 +210,7 @@ export function step(
 ) {
   const seats = room.seats.map((s) => ({ ...s }));
   const events: RoomEvent[] = [];
-  const doors: { seat: Seat; sound: number; travel: boolean }[] = [];
+  const sounds: { seat: Seat; effect: Effect }[] = [];
   const saves = new Map<string, Uint8Array>();
   const next: Room = { seats, ...(room.fight && { fight: room.fight }) };
   for (const action of actions) {
@@ -331,7 +332,7 @@ export function step(
       closing: !!s.showing?.state.closing,
       task: s.trip?.pending?.kind,
     }));
-    field.advance({ seats }, tick, (seat, sound, travel) => doors.push({ seat, sound, travel }));
+    field.advance({ seats }, tick, (seat, effect) => sounds.push({ seat, effect }));
     for (const [i, seat] of seats.entries()) {
       const walk = seat.walk;
       if (!seat.trip && (!walk || walk.due > tick)) continue;
@@ -388,10 +389,10 @@ export function step(
           next.seats[0]?.showing?.shared ? next.seats[0] : seat,
           next.fight?.rewards?.tick,
         );
-  for (const { seat, sound, travel } of doors)
-    if (seat.music && sound > 0) {
+  for (const { seat, effect } of sounds)
+    if (seat.music) {
       seat.music.effects ??= [];
-      seat.music.effects.push({ door: sound, travel });
+      seat.music.effects.push(effect);
     }
   return { room: next, events, saves };
 }

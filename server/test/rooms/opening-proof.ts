@@ -85,11 +85,11 @@ export function observeOpening(loaded: RoomRules, p: ReturnType<typeof probe>, i
     return seed;
   }
   const hooks = [
-    spyOn(field, "advance").mockImplementation((r, at) => {
+    spyOn(field, "advance").mockImplementation((r, at, emit) => {
       const s = required(r.seats[0]),
         scene = s.trip?.scene,
         state = s.showing?.state;
-      advance.call(field, r, at);
+      advance.call(field, r, at, emit);
       // The final update always changes the scene, so this boundary is
       // checkpointed. Cold reconstruction can safely repeat earlier frames.
       if (scene?.type === "event" && state && !state.frames.length) scripts.push([scene.id, state.tick]);
