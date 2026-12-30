@@ -834,6 +834,8 @@ else {
     placeContact(host, 0);
     guest.edit((trip) => {
       trip.leader.z += 22 * 4096;
+      trip.random.seed = 173;
+      trip.field = { hi: 73, lo: 19 };
     });
     const p = guest.trip().leader;
     host.edit((trip) => {

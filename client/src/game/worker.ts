@@ -6,6 +6,7 @@ import { Rom } from "@dqix/rom/rom";
 import { type Tables, treasureTables } from "@dqix/rom/treasure";
 import { cursor } from "@dqix/sound/cues";
 import { feed } from "@dqix/sound/feed";
+import { ScorePlayer } from "@dqix/sound/score";
 import { ArtReader } from "@dqix/wire/art";
 import type { BattleUpdate } from "@dqix/wire/battle";
 import type { Hold, MenuFact } from "@dqix/wire/facts";
@@ -17,6 +18,7 @@ import type {
   MenuAnswer,
   Opening,
 } from "@dqix/wire/messages";
+import { FRAME_MS } from "@dqix/wire/messages";
 import type { SocialAction, SocialEvent } from "@dqix/wire/social";
 import { Decoder, type Update } from "@dqix/wire/stream";
 import type { PartyVitals } from "@dqix/wire/vitals";
@@ -177,6 +179,7 @@ class Game {
   readonly #renderer: Renderer;
   #nativeSort = false;
   readonly #play: ReturnType<typeof feed>;
+  readonly #score: ScorePlayer;
   readonly #clock = new Clock();
   readonly #dialogue: DialoguePlayer;
   readonly #walk: FieldWalk;
@@ -226,6 +229,7 @@ class Game {
     const art = new ArtReader(rom);
     this.#decoder = new Decoder(art);
     this.#play = feed(rom, sound);
+    this.#score = new ScorePlayer(rom);
     const speech = fonts[1];
     if (!speech) throw Error("Missing message font");
     this.#dialogue = new DialoguePlayer(
@@ -234,14 +238,24 @@ class Game {
       answers,
       (actions) => page.postMessage({ type: "answers", actions }),
       (action) => this.send(action),
-      this.#play,
+      (messages) => this.#play(this.#score.active ? this.#score.effect(1) : messages),
     );
     this.#socket = new WebSocket(address);
     this.#socket.binaryType = "arraybuffer";
     const font = fonts[0];
     if (!font) throw Error("Missing field font");
-    const cue = (offset: number, battle = false) => this.#play(cursor(offset, battle));
-    this.#menu = new BrowserMenu(rom, font, (action) => this.send(action), cue, fonts[1]);
+    const cue = (offset: number, battle = false) =>
+      this.#play(this.#score.active ? this.#score.effect(offset, battle, true) : cursor(offset, battle));
+    this.#menu = new BrowserMenu(
+      rom,
+      font,
+      (request) => {
+        if (request.action.kind === "openMenu" && this.#score.active) this.#play(this.#score.effect(1));
+        this.send(request);
+      },
+      cue,
+      fonts[1],
+    );
     this.#list = new ListCursor(this.#menu.buttons);
     this.#walk = new FieldWalk(rom, this.#menu.buttons);
     this.#battle = new BattleMenu(
@@ -276,6 +290,7 @@ class Game {
         }
         if (this.#creator) {
           this.#creator = undefined;
+          this.#play([{ type: "stop", player: 0 }]);
           this.#renderer.memory.clear();
         }
         return this.#receive(new Uint8Array(data));
@@ -557,6 +572,9 @@ class Game {
   #draw = (now: number) => {
     if (now <= this.#drawnAt) return;
     this.#drawnAt = now;
+    const soundTick = Math.floor(now / FRAME_MS);
+    const due = this.#score.advance(soundTick);
+    if (due.length) this.#play(due);
     if (!this.#rate.due(now)) return;
     if (this.#creator) return this.#creator.frame(now);
     const start = performance.now();
@@ -584,6 +602,7 @@ class Game {
         continue;
       }
       latest = update;
+      if (update.field?.score) this.#play(this.#score.read(update.field.score, soundTick));
       memory.now++;
       this.#renderer.field.prepare(update, memory);
       for (const { address, data, paint } of update.memory) memory.write(address, data, paint);

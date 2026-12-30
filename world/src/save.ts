@@ -24,7 +24,7 @@ type RoomState = {
 };
 type SaveRequest =
   | { kind: "church"; map: number }
-  | { kind: "quick"; spot: Spot; room?: RoomState }
+  | { kind: "quick"; spot: Spot; room?: RoomState; writer?: "portable" | "menu" }
   | { kind: "alchemy" };
 export type SaveState = {
   map: number | null;
@@ -51,8 +51,19 @@ export function canSave(hero: Hero, state: SaveState, kind: SaveRequest["kind"])
   );
 }
 export function exportCard(card: Uint8Array, hero: Hero, state: SaveState, request: SaveRequest) {
-  const refuse = (reason: "busy" | "mirror" | "older" | "location") => ({ kind: "refused" as const, reason });
-  if (!canSave(hero, state, request.kind)) return refuse("busy");
+  if (!canSave(hero, state, request.kind)) return { kind: "refused", reason: "busy" } as const;
+  return writeCard(card, hero, state.map, request);
+}
+
+// Event option 0xa uses the same fixed return point as the alchemy counter.
+export function scriptCard(card: Uint8Array, log: string) {
+  const result = writeCard(card, Hero.read(Buffer.from(log, "base64")), null, { kind: "alchemy" });
+  if (result.kind !== "saved") throw Error("Invalid event save");
+  return result.card;
+}
+
+function writeCard(card: Uint8Array, hero: Hero, current: number | null, request: SaveRequest) {
+  const refuse = (reason: "mirror" | "older" | "location") => ({ kind: "refused" as const, reason });
   if (card.length !== slotSize * 2) throw RangeError("Invalid card length");
   const out = new Uint8Array(card);
   // Save option 8 forces the local alchemy counter's return map.
@@ -63,7 +74,7 @@ export function exportCard(card: Uint8Array, hero: Hero, state: SaveState, reque
     const log = slot(card, 0),
       second = slot(card, slotSize);
     if (!log && (card[21] === 1 || (second && !second.quick))) return refuse("mirror");
-    if (map !== state.map) return refuse("location");
+    if (map !== current) return refuse("location");
     if (log && log.playTime > hero.playTime) return refuse("older");
     const { facing, x, y, z } = request.spot;
     if (
@@ -102,8 +113,10 @@ export function exportCard(card: Uint8Array, hero: Hero, state: SaveState, reque
   out.set(body, slotSize + 16);
   if (request.kind !== "quick") {
     out.set(body, 16);
-    for (const offset of [0, slotSize]) out.fill(0, offset + 0x6fe4, offset + 0x6ff4);
+    out.fill(0, 0x6fe4, 0x6ff4);
   }
+  if (request.kind !== "quick" || request.writer === "menu")
+    out.fill(0, slotSize + 0x6fe4, slotSize + 0x6ff4);
   return {
     kind: "saved" as const,
     slot: request.kind === "alchemy" ? ("church" as const) : request.kind,

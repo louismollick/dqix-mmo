@@ -68,6 +68,12 @@ export function readPlaces(rom: Rom, modules = readProgram(rom)) {
   const exteriors = new Set<number>(),
     ids = view(main.bytes);
   for (let i = 0x20e6ea8 - main.base; ids.getUint16(i, true); i += 2) exteriors.add(ids.getUint16(i, true));
+  const zoom = new Map<number, number>();
+  const locations = view(overlay.bytes);
+  for (let i = 0; i < 18; i++) zoom.set(locations.getUint16(0x21d6638 - overlay.base + 2 * i, true), i);
+  const list = mapList(rom);
+  const resume = new Set<number>();
+  for (let at = 0x020e8ebc - main.base; ids.getInt8(at) >= 0; at++) resume.add(ids.getInt8(at));
   const port = view(main.bytes.subarray(0x20e909c - main.base));
   const questIds = required(unfold(rom.file("data/scenario/questidtbl.bin"))[0]?.()[0]);
   const extras: number[] = [];
@@ -93,6 +99,8 @@ export function readPlaces(rom: Rom, modules = readProgram(rom)) {
     // MarkZoneVisited groups indoor rooms by hundreds. Remote field maps
     // have aliases in the program, and grotto floors share one flag.
     markVisited(hero: Hero, map: number) {
+      const destination = zoom.get(map);
+      if (destination !== undefined) hero.flags.set(0x200 + destination);
       if (map >= 100 && map < 10000) hero.flags.set(0xa96 + Math.trunc(map / 100));
       else if (map >= 40001 && map <= 41505) hero.flags.set(0x79d);
       else {
@@ -121,7 +129,22 @@ export function readPlaces(rom: Rom, modules = readProgram(rom)) {
       return data;
     },
     rom,
-    list: mapList(rom),
+    list,
+    song(map: number, night: boolean, visiting: boolean) {
+      const base = list.music.get(map);
+      if (base === undefined || base >= 47) return 0;
+      const id = ids.getInt8(0x020e8ed8 - main.base + base);
+      if (night && (id === 3 || id === 5)) return id + 1;
+      if (visiting && id === 14) return 16;
+      return Math.max(0, id);
+    },
+    resumeAfterBattle: (song: number) => resume.has(song),
+    doorSound: (kind: number) =>
+      kind >= 0 && kind < 5 ? ids.getInt32(0x020e6e74 - main.base + 4 * kind, true) : 0,
+    volume(level: number, effects: boolean) {
+      const at = (effects ? 0x020e7dd4 : 0x020e8ec4) - main.base;
+      return Math.trunc(Math.fround(127 * ids.getFloat32(at + 4 * (level - 1), true)));
+    },
     offsets: ledges(rom, modules),
     cycle: readDay(rom, modules),
     clips: ladderClips(rom, modules),
@@ -620,7 +643,13 @@ export function boundary(trip: Trip, visit: SaveState["visit"]): SaveState {
   };
 }
 
-export function quickSave(card: Uint8Array, hero: Hero, trip: Trip, visit: SaveState["visit"]) {
+export function quickSave(
+  card: Uint8Array,
+  hero: Hero,
+  trip: Trip,
+  visit: SaveState["visit"],
+  writer: "portable" | "menu" = "portable",
+) {
   const { x, y, z, yaw: facing } = trip.leader;
   // Rank by the authored position, but pack the current position. Equal
   // distances keep the earlier manager slot (0203e524).
@@ -637,6 +666,7 @@ export function quickSave(card: Uint8Array, hero: Hero, trip: Trip, visit: SaveS
   let broken = 0;
   for (const [i, c] of breakables(trip).entries()) if (trip.broken.includes(c.id)) broken |= 1 << i;
   return exportCard(card, hero, boundary(trip, visit), {
+    writer,
     room: { masks: { broken, doors: trip.doors.mask ?? 0 }, nearest },
     kind: "quick",
     spot: { x, y, z, facing, map: trip.place.id },

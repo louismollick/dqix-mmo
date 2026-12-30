@@ -372,7 +372,7 @@ export function stageCommand(s: Stage & Machine, call: Call, party?: Uint8Array)
       delete track().parent;
       break;
     case 567: {
-      const index = n(1);
+      const index = s.cast[n(1)]?.object ?? n(1);
       s.archives[index] ??= [];
       s.archives[index].push(first);
       s.setup.push(call);
@@ -423,6 +423,7 @@ export function stageCommand(s: Stage & Machine, call: Call, party?: Uint8Array)
       } else if ([2, 4, 6, 7, 8].includes(first)) object = s.nextObject++;
       else if (first !== 0 && first !== 3 && first !== 5)
         throw Error(`Event command 566 actor kind ${first}`);
+      if (first === 2) s.models[object] = n(1);
       const member = { kind: first, object, npc };
       s.cast[index] ??= member;
       s.actors[index] = actor(member);

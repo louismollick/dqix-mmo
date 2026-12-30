@@ -19,6 +19,7 @@ import {
 import { Hero } from "./hero.ts";
 import { dismiss, inInn } from "./inn.ts";
 import type { Items } from "./items.ts";
+import { type Music, music } from "./music.ts";
 import { type Seat as Companion, releaseVisit, reserveVisit, visitWings } from "./party.ts";
 import { exportCard } from "./save.ts";
 import { type Buy, roomPurchase, type Shop } from "./shop.ts";
@@ -39,6 +40,7 @@ export type Seat = Place & {
   menu?: true;
   lastItems?: "everyday" | "important";
   serviceWait?: ServiceWait;
+  music?: Music;
   showing?: Showing;
   audience?: string[];
   // Fractions of play time survive changes of map and party.
@@ -222,7 +224,7 @@ function saveAt(seat: Seat, multi: boolean, card: Uint8Array, items: Items) {
     if (t.scene.name === "church") return exportCard(card, h, state, { kind: "church", map: seat.map });
     return;
   }
-  return quickSave(card, h, t, visit);
+  return quickSave(card, h, t, visit, "menu");
 }
 
 function partyChoice(a: FieldAction): a is PartyChoice {
@@ -374,6 +376,7 @@ export function step(
       map: s.map,
       wait: !!s.serviceWait,
       line: s.showing?.state.message,
+      save: s.showing?.state.saveRemaining,
       closing: !!s.showing?.state.closing,
       task: s.trip?.pending?.kind,
     }));
@@ -392,6 +395,7 @@ export function step(
         was?.map !== seat.map ||
         was?.wait !== !!seat.serviceWait ||
         was?.line !== seat.showing?.state.message ||
+        was?.save !== seat.showing?.state.saveRemaining ||
         was?.closing !== !!seat.showing?.state.closing ||
         was?.task !== seat.trip?.pending?.kind;
       events.push({
@@ -463,5 +467,17 @@ export function step(
       if (seat?.trip) seat.choice = (seat.choice ?? 0) + 1;
     }
   }
+  if (field.combat && events.some((event) => event.kind === "moved" || event.kind === "answered"))
+    for (const seat of seats)
+      if (seat.trip)
+        seat.music = music(
+          field.combat.data,
+          seat,
+          seats.length > 1,
+          !!fightFor(next, seat.hero),
+          tick,
+          frame,
+          host?.showing?.shared && watching(next, seat.hero) ? host : seat,
+        );
   return { room: next, events, saves };
 }
