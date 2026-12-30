@@ -48,7 +48,7 @@ export class Preview {
   readonly next = next;
   readonly dir = mkdtempSync(join(tmpdir(), "dqix-e2e-"));
   readonly #path = join(this.dir, "play.sqlite");
-  readonly db = openDatabase(this.#path);
+  readonly db = openDatabase(this.#path, next ? "roomPreview" : "live");
   readonly accounts = new Accounts(this.db);
   #port = 0;
   #process: ReturnType<typeof Bun.spawn> | undefined;
@@ -92,21 +92,26 @@ export class Preview {
       this.#port = free.port ?? 0;
       await free.stop(true);
     }
-    this.#process = Bun.spawn(["bun", join(ROOT, next ? "server/src/next/main.ts" : "server/src/main.ts")], {
-      cwd: this.dir,
-      env: {
-        PATH: process.env.PATH,
-        DQIX_ROM: resolve(DQIX_ROM),
-        DQIX_BUILD: resolve(process.env.DQIX_BUILD ?? join(ROOT, "game/build")),
-        PORT: String(this.#port),
-        ...(next
-          ? { DQIX_PLAY_DB: this.#path, DQIX_STORY_TRIAL: process.env.DQIX_STORY_TRIAL }
-          : { DQIX_DB: this.#path }),
-        DQIX_SITE: site,
+    this.#process = Bun.spawn(
+      [
+        "bun",
+        join(ROOT, next ? "server/src/next/main.ts" : "server/src/main.ts"),
+        ...(next ? ["--preview"] : []),
+      ],
+      {
+        cwd: this.dir,
+        env: {
+          PATH: process.env.PATH,
+          DQIX_ROM: resolve(DQIX_ROM),
+          DQIX_BUILD: resolve(process.env.DQIX_BUILD ?? join(ROOT, "game/build")),
+          PORT: String(this.#port),
+          ...(next ? { DQIX_PLAY_DB: this.#path } : { DQIX_DB: this.#path }),
+          DQIX_SITE: site,
+        },
+        stdout: "ignore",
+        stderr: "inherit",
       },
-      stdout: "ignore",
-      stderr: "inherit",
-    });
+    );
     for (let i = 0; i < 200; i++) {
       if (
         await fetch(`${this.url}/api/online`).then(

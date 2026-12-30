@@ -2,10 +2,12 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { STALE_CLIENT } from "@dqix/wire/messages";
 import { required } from "@dqix/world/records";
-import { Accounts, externalDatabase, openDatabase, SESSION_SECONDS } from "../accounts.ts";
+import { Accounts, externalDatabase, openDatabase } from "../accounts.ts";
+import type { Clerk } from "../clerk.ts";
 import { readCollection, registry } from "../collection.ts";
 import { clientEntry } from "../main.ts";
 import { summarize } from "../save.ts";
+import { authenticate, identityProvider, type SignIn } from "../signin.ts";
 import { Browser } from "./browser.ts";
 import { create, creation } from "./create.ts";
 import { loadWorld, type World } from "./load.ts";
@@ -16,9 +18,18 @@ type Connection = { hero: string; token: string; language: number; stale: boolea
 const empty = (status: number) => new Response(null, { status });
 const json = (data: unknown) => Response.json(data, { headers: { "Cache-Control": "no-store" } });
 
-// A separate, loopback-only process. It never opens the configured live database.
-export function play(world: World, rooms: Rooms, site: string, port = 0) {
-  if (externalDatabase(rooms.db)) throw Error("Preview accounts only");
+export function play(
+  world: World,
+  rooms: Rooms,
+  site: string,
+  port = 0,
+  login?: SignIn | Clerk,
+  proxySecret?: string,
+) {
+  if (externalDatabase(rooms.db) !== !!login) throw Error("Wrong sign-in mode for database");
+  if (proxySecret !== undefined && (!login || proxySecret.length < 32))
+    throw Error("The proxy requires external sign-in and a private key");
+  const players = new Set<Browser>();
   const sessions = new Sessions(rooms);
   const accounts = new Accounts(rooms.db);
   const index = join(site, "index.html");
@@ -29,16 +40,18 @@ export function play(world: World, rooms: Rooms, site: string, port = 0) {
       files.set(`/assets/${entry.name}`, join(site, "assets", entry.name));
 
   const server = Bun.serve<Connection>({
-    hostname: "127.0.0.1",
+    hostname: proxySecret ? "0.0.0.0" : "127.0.0.1",
     port,
     maxRequestBodySize: 512,
     async fetch(request, server) {
       const url = new URL(request.url),
         path = url.pathname,
         get = request.method === "GET";
+      const origin = login?.origin ?? server.url.origin;
       if (
-        request.headers.get("host") !== server.url.host ||
-        ((!get || path === "/game") && request.headers.get("origin") !== server.url.origin)
+        proxySecret
+          ? request.headers.get("x-dqix-proxy") !== proxySecret
+          : request.headers.get("host") !== new URL(origin).host
       )
         return empty(403);
       if (get) {
@@ -47,30 +60,25 @@ export function play(world: World, rooms: Rooms, site: string, port = 0) {
           return new Response(Bun.file(file), {
             headers: { "X-Content-Type-Options": "nosniff", "Cache-Control": "no-cache" },
           });
-        if (path === "/api/auth") return json({ provider: null });
+        if (path === "/healthz") {
+          try {
+            rooms.db.query("SELECT 1 FROM rooms LIMIT 1").get();
+            return empty(204);
+          } catch {
+            return empty(503);
+          }
+        }
         if (path === "/api/online") return json({ count: server.pendingWebSockets });
       }
-      if (path === "/api/session" && request.method === "POST") {
-        const token = accounts.signIn((await request.text()).trim());
-        return token
-          ? new Response(null, {
-              status: 204,
-              headers: {
-                "Set-Cookie": `session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_SECONDS}`,
-              },
-            })
-          : empty(401);
-      }
-      const token = new Bun.CookieMap(request.headers.get("cookie") ?? "").get("session") ?? "";
-      const account = accounts.authenticate(token);
-      if (!account) return empty(401);
-      if (path === "/api/session" && request.method === "DELETE") {
-        accounts.signOut(token);
-        return new Response(null, {
-          status: 204,
-          headers: { "Set-Cookie": "session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0" },
-        });
-      }
+      const session = await authenticate(request, url, origin, accounts, login, (token) => {
+        for (const player of players)
+          if (player.token === token) {
+            player.stop();
+            player.close(4001);
+          }
+      });
+      if (session instanceof Response) return session;
+      const { token, account } = session;
       if (path === "/api/heroes" && request.method === "POST") {
         const created = accounts.create(account);
         return created ? json(created) : empty(409);
@@ -117,6 +125,7 @@ export function play(world: World, rooms: Rooms, site: string, port = 0) {
           (code) => ws.close(code),
         );
         ws.data.player = player;
+        players.add(player);
         const { token, hero, language } = ws.data;
         const owner = accounts.authenticate(token);
         const row = owner && accounts.hero(owner, hero);
@@ -131,6 +140,7 @@ export function play(world: World, rooms: Rooms, site: string, port = 0) {
         ws.data.player?.receive(text);
       },
       close(ws) {
+        if (ws.data.player) players.delete(ws.data.player);
         ws.data.player?.stop();
       },
     },
@@ -146,11 +156,28 @@ export function play(world: World, rooms: Rooms, site: string, port = 0) {
 
 if (import.meta.main) {
   const env = process.env;
-  const world = loadWorld(required(env.DQIX_ROM), required(env.DQIX_STORY_TRIAL));
-  const db = openDatabase(env.DQIX_PLAY_DB ?? ":memory:");
+  const preview = process.argv.includes("--preview");
+  if (env.DQIX_DB || (preview && (env.DQIX_ORIGIN || env.DQIX_PROXY_SECRET)))
+    throw Error("Use a separate DQIX_PLAY_DB for the room server");
+  const login = await identityProvider(env);
+  if (!preview && (!login || !env.DQIX_PLAY_DB || env.DQIX_PLAY_DB === ":memory:" || env.DQIX_PLAY_SAVE))
+    throw Error("Set external sign-in and a dedicated DQIX_PLAY_DB");
+  const world = loadWorld(required(env.DQIX_ROM));
+  const db = openDatabase(env.DQIX_PLAY_DB ?? ":memory:", preview ? "roomPreview" : "rooms");
   const rooms = new Rooms(db, world.room);
-  const test = env.DQIX_PLAY_SAVE;
-  const preview = play(world, rooms, env.DQIX_SITE ?? "client/dist", Number(env.PORT ?? 0));
-  console.log(preview.url.origin);
-  if (test) console.log("Local preview code", new Accounts(db).provision(readFileSync(test)).code);
+  const server = play(
+    world,
+    rooms,
+    env.DQIX_SITE ?? "client/dist",
+    Number(env.PORT ?? (preview ? 0 : 8080)),
+    login,
+    env.DQIX_PROXY_SECRET,
+  );
+  process.once("SIGTERM", async () => {
+    await server.stop();
+    db.close();
+  });
+  console.log(server.url.origin);
+  if (preview && env.DQIX_PLAY_SAVE)
+    console.log("Local preview code", new Accounts(db).provision(readFileSync(env.DQIX_PLAY_SAVE)).code);
 }

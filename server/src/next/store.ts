@@ -26,7 +26,11 @@ import { storable, validRosters } from "../save.ts";
 
 const version = 7;
 export type SavedRoom = Room & { revision: string; cursor: number };
-export type Decision = { hero: string; request: RoomRequest | (Skip & { id: string; revision: string }) };
+export type Decision = {
+  language?: number | undefined;
+  hero: string;
+  request: RoomRequest | (Skip & { id: string; revision: string });
+};
 type Header = {
   revision: string;
   version: number;
@@ -207,8 +211,26 @@ export class Rooms {
     }
   }
 
-  #read(header: Header, strides: Stride[], hot = false): SavedRoom | undefined {
-    const cache = hot && header.trail && this.#hot.get(header.revision);
+  // Verify a backup without repairing damaged rooms or consuming pending strides.
+  verify() {
+    if (
+      this.db
+        .query(`SELECT 1 FROM room_seats s JOIN heroes h ON h.id=s.hero
+          WHERE h.deleted IS NOT NULL OR h.save IS NULL OR s.seat !=
+          (SELECT count(*) FROM room_seats r WHERE r.room=s.room AND r.seat<s.seat) LIMIT 1`)
+        .get()
+    )
+      throw Error("Invalid room membership");
+    for (const header of this.db.query<Header, []>("SELECT * FROM rooms").iterate())
+      this.#read(header, strides(header.trail), "verify");
+  }
+
+  #read(
+    header: Header,
+    strides: Stride[],
+    mode: "open" | "commit" | "verify" = "open",
+  ): SavedRoom | undefined {
+    const cache = mode === "commit" && header.trail && this.#hot.get(header.revision);
     if (cache && cache.cursor === header.cursor)
       return {
         revision: header.revision,
@@ -258,16 +280,17 @@ export class Rooms {
           room = step(room, actions, tick, this.rules.field).room;
           if (room.fights.length !== fights.length) throw Error("Unexpected fight in field replay");
         }
-        if (!hot && strides.length) {
+        if (mode === "open" && strides.length) {
           this.#checkpoint(room);
           this.db.query("UPDATE rooms SET trail=NULL WHERE revision=?").run(header.revision);
         }
         return { revision: header.revision, cursor: header.cursor, ...room };
       }
     } catch (error) {
-      if (strides.length) throw error;
+      if (strides.length || mode === "verify") throw error;
       // A damaged seat invalidates the whole Visit, just like a version mismatch.
     }
+    if (mode === "verify") throw Error("Invalid room checkpoint");
     this.db.query("DELETE FROM rooms WHERE revision=?").run(header.revision);
   }
 
@@ -389,7 +412,9 @@ export class Rooms {
 
   #end(revision: string, room: Room) {
     this.db.query("DELETE FROM rooms WHERE revision=?").run(revision);
-    return endVisit(room, this.rules.items).map((group) => this.#new(group));
+    return endVisit(room, this.rules.items, this.rules.field.combat?.rules.hero).map((group) =>
+      this.#new(group),
+    );
   }
 
   leave(hero: string, request?: ExitVisit) {
@@ -421,7 +446,7 @@ export class Rooms {
         return [];
       }
       if (before.seats[0]?.hero === hero) return this.#end(before.revision, before);
-      const [host, guest] = leave(before, hero, this.rules.items);
+      const [host, guest] = leave(before, hero, this.rules.items, this.rules.field.combat?.rules.hero);
       this.db.query("DELETE FROM rooms WHERE revision=?").run(before.revision);
       return [this.#new(host), this.#new(guest)];
     });
@@ -497,12 +522,12 @@ export class Rooms {
         .get(revision);
       if (!header) return;
       const trail: Stride[] = strides(header.trail);
-      const before = this.#read(header, trail, true);
+      const before = this.#read(header, trail, "commit");
       if (!before) return;
       const fresh = new Map<string, Receipt>(),
         replies = new Map<string, Receipt>(),
         actions: Choice[] = [];
-      for (const { hero, request } of decisions) {
+      for (const { hero, request, language } of decisions) {
         const seat = before.seats.find((s) => s.hero === hero);
         if (!seat || replies.has(hero)) throw Error("Invalid seat");
         const old = this.receipt(hero, request.id);
@@ -534,7 +559,7 @@ export class Rooms {
               : request.type === "menu"
                 ? request.action.kind === "buy" && !request.action.equip.length
                   ? { kind: "buy", hero, shop: this.rules.shop, order: request.action }
-                  : { kind: "menu", hero, action: request.action }
+                  : { kind: "menu", hero, action: request.action, language }
                 : request.type === "dismissGuest"
                   ? { kind: "dismissGuest", hero, number: request.number, equipment: this.rules.equipment }
                   : request.type === "walk"

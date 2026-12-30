@@ -1,7 +1,7 @@
 import { readProgram } from "@dqix/rom/program";
 import { type Rom, view } from "@dqix/rom/rom";
 import { award, readAccolades } from "./collection.ts";
-import type { Hero, Member } from "./hero.ts";
+import { type Hero, type Member, revocationFlag } from "./hero.ts";
 import { owner } from "./inventory.ts";
 import { addStack, giveItem, type ItemEvent, itemCount, removeStack } from "./items.ts";
 import { type HeroRules, refreshStats } from "./stats.ts";
@@ -126,8 +126,8 @@ function applySelection(h: Hero, rules: HeroRules, data: Abbey, a: Request, defe
     const count = Math.min(10, (m.revocations[job] ?? 0) + 1);
     m.revocations[job] = count;
     events.push({ kind: "revoked", member, job, count });
-    if (!h.flags.has(0x118b + job)) {
-      h.flags.set(0x118b + job);
+    if (!h.flags.has(revocationFlag(job))) {
+      h.flags.set(revocationFlag(job));
       const reward = rules.items.get(data.rewards[job] ?? -1);
       if (reward) events.push(...giveItem(h, reward, 1));
     }
@@ -228,6 +228,20 @@ export function confirmAbbey(
   };
 }
 
+const jobWrite = 140;
+
+// Leaving the counter can interrupt the animation after the outfit has
+// changed. Only finish the gauges and quest credit, never replay the swap.
+export function finishAbbeyChange(h: Hero, rules: HeroRules, { request, elapsed }: AbbeyWait) {
+  if (request.kind !== "change" || elapsed <= jobWrite) return;
+  const m = owner(h, request.member)?.member;
+  if (!m || m.vocation !== request.job) throw Error("Stale abbey change");
+  refreshStats(m, rules);
+  m.setStat("hp", m.stat("maxHp"));
+  m.setStat("mp", m.stat("maxMp"));
+  trackChange(h);
+}
+
 // One staffed counter update spans two game ticks. The job changes
 // after tick 140. Both effects finish on update 187, when the abbey
 // restores the gauges and marks quests, or applies the revocation.
@@ -235,17 +249,12 @@ export function advanceAbbey(h: Hero, rules: HeroRules, data: Abbey, wait: Abbey
   const { request } = wait;
   const elapsed = wait.elapsed + 2;
   let events: Event[] = [];
-  if (request.kind === "change" && wait.elapsed <= 140 && elapsed > 140)
+  if (request.kind === "change" && wait.elapsed <= jobWrite && elapsed > jobWrite)
     events = applySelection(h, rules, data, request, true);
   if (events[0]?.kind === "refused") throw Error("Stale abbey selection");
   if (elapsed < 374) return { wait: { ...wait, elapsed }, messages: [], events };
   if (request.kind === "change") {
-    const m = owner(h, request.member)?.member;
-    if (!m || m.vocation !== request.job) throw Error("Stale abbey change");
-    refreshStats(m, rules);
-    m.setStat("hp", m.stat("maxHp"));
-    m.setStat("mp", m.stat("maxMp"));
-    trackChange(h);
+    finishAbbeyChange(h, rules, wait);
     return { wait: null, messages: [13], events };
   }
   events = abbeyAction(h, rules, data, request);

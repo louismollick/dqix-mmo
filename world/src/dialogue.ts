@@ -1,5 +1,5 @@
 import type { Module } from "@dqix/rom/program";
-import { latin1 } from "@dqix/rom/rom";
+import { latin1, view } from "@dqix/rom/rom";
 import { type FieldContext, questMatches } from "./conditions.ts";
 import type { Hero } from "./hero.ts";
 import { records, required } from "./records.ts";
@@ -112,6 +112,45 @@ type Control =
   | "heroFemale"
   | "heroEndIf";
 export type Controls = Readonly<Record<string, Control>>;
+// The message interpreter dispatches on eight-byte name/handler pairs.
+// Conditional tags are made of separate words in its expression dictionary.
+export function readControls(main: Module): Controls {
+  const data = view(main.bytes);
+  const word = (address: number) => {
+    const start = address - main.base;
+    const end = main.bytes.indexOf(0, start);
+    if (start < 0 || end <= start) throw Error("Missing message control");
+    return latin1(main.bytes.subarray(start, end));
+  };
+  const tag = (index: number) => word(data.getUint32(0x020e7f84 - main.base + index * 8, true)).slice(0, -1);
+  const condition = word(0x020e8198),
+    otherwise = word(0x020e80f0),
+    end = word(0x020e80fc);
+  const hero = word(0x020e815c),
+    male = word(0x020e81c8),
+    not = word(0x020e8210);
+  return {
+    [tag(1)]: "page",
+    [tag(7)]: "page",
+    [tag(37)]: "close",
+    [tag(28)]: "close",
+    [tag(38)]: "close",
+    [tag(14)]: "yesNo",
+    [tag(18)]: "accept",
+    [tag(33)]: "yes",
+    [tag(34)]: "no",
+    [tag(36)]: "refuse",
+    [tag(35)]: "take",
+    [tag(4)]: "time",
+    [tag(23)]: "quest",
+    [[condition, male].join("_")]: "male",
+    [[otherwise, not, male].join("_")]: "female",
+    [[end, male].join("_")]: "endIf",
+    [[condition, hero, male].join("_")]: "heroMale",
+    [[otherwise, hero, not, male].join("_")]: "heroFemale",
+    [[end, hero, male].join("_")]: "heroEndIf",
+  };
+}
 export type Prompt = "page" | "close" | "accept" | "yesNo" | "time";
 export type Cursor = {
   start: number;

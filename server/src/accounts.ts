@@ -11,6 +11,12 @@ export function externalDatabase(db: Database) {
   return !!db.query("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='external_login'").get();
 }
 
+// Keep the game server separate from the choice of sign-in provider.
+export const ROOM_DATABASE = 0x524f4f4d;
+export function applicationId(db: Database) {
+  return db.query<{ application_id: number }, []>("PRAGMA application_id").get()?.application_id;
+}
+
 const schema = `
     PRAGMA user_version = 1;
     CREATE TABLE accounts (id TEXT PRIMARY KEY, code TEXT UNIQUE NOT NULL);
@@ -88,13 +94,16 @@ const schema = `
     );
 `;
 
-export function openDatabase(path: string, mode: "live" | "external" = "live") {
+export function openDatabase(path: string, mode: "live" | "external" | "rooms" | "roomPreview" = "live") {
+  const rooms = mode === "rooms" || mode === "roomPreview";
+  const external = mode === "external" || mode === "rooms";
   const db = new Database(path, { create: true, strict: true });
   try {
     db.transaction(() => {
       const version = db.query<{ user_version: number }, []>("PRAGMA user_version").get()?.user_version;
       if (version === 0 && !db.query("SELECT 1 FROM sqlite_schema").get()) {
-        if (mode === "external") db.exec("CREATE TABLE external_login (enabled INTEGER PRIMARY KEY)");
+        if (rooms) db.exec(`PRAGMA application_id=${ROOM_DATABASE}`);
+        if (external) db.exec("CREATE TABLE external_login (enabled INTEGER PRIMARY KEY)");
         db.exec(schema);
       } else if (version !== 1 && version !== 2 && version !== 3) {
         throw new Error("Unsupported database schema. Set DQIX_DB to a fresh database.");
@@ -117,7 +126,8 @@ export function openDatabase(path: string, mode: "live" | "external" = "live") {
         CREATE INDEX unsaved_actions ON receipts(hero) WHERE portable=0;
         PRAGMA user_version=3;
       `);
-      if (externalDatabase(db) !== (mode === "external")) throw new Error("Wrong sign-in mode for database");
+      if (applicationId(db) !== (rooms ? ROOM_DATABASE : 0)) throw Error("Wrong server for database");
+      if (externalDatabase(db) !== external) throw new Error("Wrong sign-in mode for database");
     }).immediate();
     // The account tool can write while the server is playing. Wait for it.
     db.exec(

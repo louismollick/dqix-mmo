@@ -44,13 +44,53 @@ The server listens on loopback by default. For a private container network only,
 
 By default there is no server-wide player cap. To limit concurrent Heroes, set `DQIX_SEATS` to an integer of at least 4. Each Visit still holds up to four Heroes. A Visit with one connected Hero still needs space for all its members. An empty Visit takes no running seats. Check `GET /healthz` for HTTP 204 and set `DQIX_METRICS=1` for aggregate server logs every 30 seconds. Watch tick rate, memory, database and WAL sizes, missing images and stopped sessions.
 
-Run `bun run check` after building the debug game and world rules and setting the [world recordings](#world-comparisons) and other private inputs below. It checks every recording before starting. Use `bun run check --public` to skip private comparisons. Before staging, run `bun run check:deploy` on a clean checkout. It rebuilds the debug game and world rules, verifies the story baseline, runs every test file across three processes with zero skips and writes `game/build/checked-release`. Staging requires the same clean Git tree and game files. Rebuild the client with the release key before staging.
+Run `bun run check` after building the debug game and world rules and setting the [world recordings](#world-comparisons) and other private inputs below. It checks every recording before starting. Use `bun run check --public` to skip private comparisons. Before staging, run `bun run check:deploy` on a clean checkout. It rebuilds the debug game and world rules, verifies the story baseline, runs every test file across three processes with zero skips and writes `game/build/checked-release`. Staging requires the same clean Git tree, game files, compiled world rules and dispatch table. Rebuild the client with the release key before staging.
 
 For a new recording, use a new versioned directory, point its environment variable there and update the digest reported by `bun server/test/inputs.ts` in that file.
 
 Set `LLVM_BIN`, `DQIX_ROM`, `DQIX_BASE_SAVE`, `DQIX_PARTY_SAVES`, `DQIX_QUESTS`, `DQIX_CARTRIDGE`, `DQIX_ORIGINAL_RULES`, `DQIX_MOVIE_INPUT`, `DQIX_MOVIE_SCREENS`, `DQIX_HARVEST_DIR` and `DQIX_STORY_SAVES`. Keep the second US recording’s selected cartridge pairs at `$DQIX_CARTRIDGE/../second-movie/selected` and the [story baseline](#story-baseline) beside the story library.
 
 After building, run `scripts/stage-release.sh /absolute/path/to/new-release` from the repository root. It copies the private runtime and browser build without the ROM, accounts or configuration. Keep the release outside Git. On a Docker host with a separate local ROM, run `DQIX_ROM=/absolute/path/to/game.nds sh /absolute/path/to/new-release/rehearse.sh`. This starts a disposable release with a blank database, one CPU, 2400 MiB of memory and no network access. It signs in a temporary account, checks health, takes a backup and restarts on a restored copy. It verifies the original session before exiting. It never replaces a running service.
+
+### Private room server
+
+Use a fresh private address and database. The room server refuses accounts from the existing server, even when both use external sign-in. Keep the existing service and its database separate. The usual staging command without the flag still builds the original server.
+
+```sh
+bun run check:deploy
+bun run --cwd client build
+sh scripts/stage-release.sh --rooms /absolute/path/to/new-release
+```
+
+On a memory-limited build host set `DQIX_DEPLOY_SERIAL=1` to run the same checks sequentially.
+
+This stages the compiled world rules and their dispatch table alongside the server and client. The room server reads quest data and message controls directly from the operator's ROM at startup. No trial recordings are needed on the server.
+
+On the Docker host with the private ROM available, run the isolated rehearsal from the staged directory.
+
+```sh
+export DQIX_ROM=/absolute/path/to/game.nds
+sh rehearse.sh
+```
+
+The rehearsal signs in with a temporary signing key, creates two Heroes and takes an online backup. It kills the process while both Heroes are connected and takes a second backup. Each backup restores into a fresh directory. The rehearsal compares both rooms, portable saves and receipts on inspection copies, then starts each untouched restore. The same session must reconnect, defend in the waiting battle and advance the held story page. It runs offline, so verify your provider's actual callback on the private address separately.
+
+For the private service, set the HTTPS origin and one sign-in provider as above. Keep the access gate in front of it. Run from the staged directory with Bun and a dedicated private directory for storage.
+
+```sh
+unset DQIX_DB
+export DQIX_PLAY_DB=/private/rooms/rooms.sqlite
+bun server/src/next/main.ts
+```
+
+To back up and test a restore, keep DQIX_ROM set and use two new directories.
+
+```sh
+bun server/tools/backup.ts "$DQIX_PLAY_DB" /private/backups/new
+bun server/tools/backup.ts /private/backups/new/preview.sqlite /private/restores/test
+```
+
+Use the same release to recover active rooms. After stopping the private process, set DQIX_PLAY_DB to the restored file in the new directory and restart it. Never overwrite an open database. A local checkout with preview codes requires an explicit `--preview` and a separate preview database.
 
 ## Local browser checks
 
@@ -60,11 +100,12 @@ Build the game and client first. Set `DQIX_ROM` and `DQIX_PARTY_SAVES` to absolu
 e2e/node_modules/.bin/playwright-core install chromium webkit
 bun run e2e
 E2E_BROWSER=webkit bun run e2e
-# With DQIX_STORY_TRIAL set, exercise the new server on loopback.
+# Build the world rules and exercise the room server on loopback.
+bun run --cwd world rules
 E2E_SERVER=next bun run e2e
 ```
 
-Each scenario runs a separate loopback server and temporary database. The cases cover creation, solo combat, recovery, chat, a two-player Visit and phone controls. Set `DQIX_QUESTS` to include the touch check for finishing and closing the last page of a conversation. Both engines check that a damaged packet reconnects only the affected player. Recovery kills the server with a menu open, then tests the downloaded save in a second account. Set `E2E_SHOTS` to a private directory outside the checkout for local inspection. WebKit and phone-sized windows are useful compatibility checks. Test on hardware before drawing conclusions about phone performance.
+Each scenario runs a separate loopback server and temporary database. The cases cover creation, solo combat, recovery, chat, a two-player Visit and phone controls. Set `DQIX_QUESTS` to include the touch check for finishing and closing the last page of a conversation. Add `DQIX_BASE_SAVE` for the spell and damage check. Set `DQIX_STORY_SAVES` for the healer greeting. The room server reads quest orders and message controls from the ROM without a trial directory. Both engines check that a damaged packet reconnects only the affected player. Recovery kills the server with a menu open, then tests the downloaded save in a second account. Set `E2E_SHOTS` to a private directory outside the checkout for local inspection. WebKit and phone-sized windows are useful compatibility checks. Test on hardware before drawing conclusions about phone performance.
 
 The field stream starts with the place, party, visible actors and movement state. After that the server sends changes. The browser builds the field, other Heroes, prompts and minimap from those facts and the local ROM. Native screens such as battles use drawing changes on the same connection. Reconnecting starts with a complete picture.
 

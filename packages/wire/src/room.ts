@@ -1,6 +1,6 @@
 import type { BattleRequest, GroupTactic } from "./battle.ts";
-import type { MenuAction, MenuRefusal, MenuRequest } from "./menu.ts";
-import type { Opening } from "./messages.ts";
+import type { MenuAction, MenuRefusal, MenuRequest, PageAction } from "./menu.ts";
+import type { Character, Opening } from "./messages.ts";
 import type { ExitVisit, SocialAction, SocialEvent } from "./social.ts";
 
 export type RewardAction =
@@ -40,10 +40,11 @@ export type PartyChoice =
   | { kind: "standBy"; member: number }
   | { kind: "call"; standby: number }
   | { kind: "dismiss"; standby: number }
-  | { kind: "allocate"; member: number; choices: { tree: number; points: number }[] }
+  | Extract<PageAction, { kind: "allocate" }>
   | { kind: "zoom"; id: number | null };
 export type FieldAction =
   | PartyChoice
+  | { kind: "recruit"; job: number; candidate: Character }
   | { kind: "skip"; stage: Opening }
   | { kind: "give"; owner: number | "bag"; slot: number }
   | { kind: "station"; stop: number }

@@ -1,4 +1,6 @@
 import type { Look } from "./appearance.ts";
+import type { Allocation, RecordStats, StorySummary } from "./facts.ts";
+import type { Profile, ProfileOffer } from "./profile.ts";
 import type { MemberVitals } from "./vitals.ts";
 
 export const slots = ["weapon", "shield", "torso", "legs", "head", "arms", "feet", "accessory"] as const;
@@ -118,13 +120,56 @@ export type Use =
   | { kind: "use"; from: Source; target: number | "party" }
   | { kind: "healAll" };
 
+// Display order differs from the seven saved gesture slots.
+export const trickSlots = [0, 2, 1, 3, 4, 5, 6] as const;
 export const nativePages = ["records", "maps", "skills", "tricks", "profile", "volume", "call"] as const;
 export type NativeChoice =
   | { kind: "nativePage"; page: (typeof nativePages)[number] }
   | { kind: "nativeColour"; member: number }
   | { kind: "nativeSpell"; member: number; action: number }
   | { kind: "nativeItem"; from: Source };
+export type RecordIndex = {
+  monsters: [id: number, defeats: number, complete: boolean][];
+  wardrobe: number[];
+  inventory: number[];
+  recipes: { result: number; ingredients: { item: number; count: number }[] }[];
+  titles: number[];
+  quests: [id: number, stage: number][];
+  pals: [name: string, minutes: number][];
+  clear?: RecordStats;
+};
+export type RecordBook = { entries: number[]; stats: RecordStats; index?: RecordIndex };
+export type MapBook = {
+  unknown: string;
+  hiddenRate: string;
+  rows: {
+    name: string;
+    level: string;
+    state: number;
+    following: boolean;
+    image: string;
+    discovered: string | null;
+    cleared: string | null;
+    turns?: number;
+    treasure: ({ item: number; rate: number } | null)[];
+  }[];
+  orders: number[][];
+};
+export type MapChoice = {
+  kind: "mapChoice";
+  sort: number;
+  index: number;
+  choice: "keep" | "discard" | "follow";
+};
+export type PageAction =
+  | { kind: "setProfile"; changes: Partial<Profile> }
+  | MapChoice
+  | { kind: "allocate"; member: number; choices: { tree: number; points: number }[] }
+  | { kind: "setColour"; member: number; colour: number }
+  | { kind: "setVolume"; music: number; effects: number }
+  | { kind: "assignTrick"; slot: number; trick: number };
 export type MenuAction =
+  | PageAction
   | Trade
   | { kind: "itemCategory"; page: "everyday" | "important" }
   | { kind: "sortBag"; by: "type" | "name" }
@@ -174,7 +219,28 @@ export type MenuRequest = {
 export function isTrade(action: MenuRequest["action"]): action is Trade {
   return action.kind === "buy" || action.kind === "sell" || action.kind === "leaveShop";
 }
+// Full offers on the room server include the facts needed for local drafts.
+// Only the confirmed decision is sent back to the room.
+export type WorldChart = {
+  story: StorySummary;
+  visited: number[];
+  leader?: { x: number; y: number };
+  ship?: { x: number; y: number };
+};
+export type MenuPages = {
+  chart?: WorldChart;
+  profile?: ProfileOffer;
+  maps?: MapBook;
+  records?: RecordBook;
+  allocations: { member: number; allocation: Allocation; icons: number[] }[];
+  tricks: number[];
+  available: number[];
+  music: number;
+  effects: number;
+};
 export type MenuState = {
+  canRead?: true;
+  pages?: MenuPages;
   revision: string;
   language: number;
   open: boolean;

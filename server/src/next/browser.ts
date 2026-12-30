@@ -11,6 +11,7 @@ import type { Seat } from "@dqix/world/room";
 import { Accounts } from "../accounts.ts";
 import { parseMessage } from "../input.ts";
 import { examinationLines } from "./battle-lines.ts";
+import { creation } from "./create.ts";
 import { Encounter } from "./encounter.ts";
 import { FieldProjection, party, vitals } from "./field.ts";
 import { orders } from "./fight.ts";
@@ -54,6 +55,7 @@ export class Browser implements Peer {
   #talk: Talk;
   #service: { id: string; action: FieldAction } | undefined;
   #menus = false;
+  #recruit: { revision: string; job: number; counter: string } | undefined;
   #create: ((request: CreateHero) => ActionReply) | undefined;
   #pending: string | undefined;
   constructor(
@@ -256,6 +258,7 @@ export class Browser implements Peer {
         this.#frame + 1,
         source !== seat,
       );
+    if (this.#recruit && this.#recruit.counter !== dialogue?.page.revision) this.#recruit = undefined;
     const skip = room.seats.length === 1 && !fight ? openingStage(seat) : undefined;
     this.#shown = {
       ...blank,
@@ -286,7 +289,7 @@ export class Browser implements Peer {
     this.draw();
   }
   private draw(listen = false) {
-    if (!this.#shown) return;
+    if (!this.#shown || this.#recruit) return;
     this.#shown.frame = ++this.#frame;
     const field = this.#shown.field;
     if (field && this.#room && this.#seat) {
@@ -425,8 +428,22 @@ export class Browser implements Peer {
         if (!this.#room || !this.sessions.owner(this)) return;
         const old = this.sessions.rooms.receipt(this.hero, m.id);
         if (old) return this.reply(m.id, old.reason);
+        if (
+          this.#recruit &&
+          !(m.type === "choose" && m.option === "cancel" && m.revision === this.#recruit.counter)
+        )
+          return this.reply(m.id, "stale");
         const action = this.#talk.answer(m.revision, m.type === "choose" ? m.option : "advance");
         if (!action) return this.reply(m.id, "stale");
+        this.#recruit = undefined;
+        if (action !== "page" && action.kind === "creator") {
+          const revision = crypto.randomUUID();
+          const screen = creation(this.world, revision, this.language, action.job);
+          this.#recruit = { revision, job: action.job, counter: m.revision };
+          this.reply(m.id);
+          this.write(JSON.stringify({ ...screen, counter: m.revision } satisfies CreationScreen));
+          return;
+        }
         if (action === "page" && this.#seat) {
           this.present(this.#room, this.#seat);
           return this.reply(m.id);
@@ -481,6 +498,18 @@ export class Browser implements Peer {
         return;
       case "createHero": {
         if (!this.sessions.owner(this)) return;
+        const oldReceipt = this.sessions.rooms.receipt(this.hero, m.id);
+        if (oldReceipt) return this.reply(m.id, oldReceipt.reason);
+        if (this.#recruit && this.#room) {
+          const { revision, id, type: _, ...candidate } = m;
+          if (this.#recruit.revision !== revision) return this.reply(id, "stale");
+          if (!this.world.opening(this.language).creator.glyphsFor(candidate.name))
+            return this.reply(id, "name");
+          const action: FieldAction = { kind: "recruit", job: this.#recruit.job, candidate };
+          this.#recruit = undefined;
+          this.#service = { id, action };
+          return this.request({ type: "field", id, revision: this.#room.revision, action });
+        }
         const old = this.sessions.rooms.db
           .query<{ id: string }, [string]>("SELECT id FROM creations WHERE hero=?")
           .get(this.hero);

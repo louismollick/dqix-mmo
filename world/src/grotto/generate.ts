@@ -1,5 +1,6 @@
 import { readProgram } from "@dqix/rom/program";
 import type { Rom } from "@dqix/rom/rom";
+import { string } from "@dqix/rom/strings";
 import { unfold } from "@dqix/rom/unfold";
 import { type Piece, terrain } from "@dqix/rom/walk";
 import { regions } from "../battle/entry.ts";
@@ -12,6 +13,7 @@ import { mapList, zone as readZone } from "../field/map.ts";
 import type { Member } from "../hero.ts";
 import { localized, rows } from "../tables.ts";
 import type { grottoEntry } from "./entry.ts";
+import type { readMap } from "./maps.ts";
 
 type Exports = Record<
   (typeof grottoEntry)[number] | "_ZN9GameState11GetInstanceEv",
@@ -224,6 +226,25 @@ export function generation(rom: Rom, code: WebAssembly.Module, language = 1) {
       popup: name(detail + 312),
     };
   }
+  function mapLabel(map: ReturnType<typeof readMap>) {
+    // The menu keeps markup and splits the name from its localized level.
+    if (map.kind === "regular") {
+      populateRegular(map.seed, map.quality);
+      return {
+        name: string(m, detail + 27),
+        level: string(m, detail + 91),
+        rank: m.readUInt8(detail + 25),
+        bossId: m.readUInt8(detail + 7),
+      };
+    }
+    legacy(map.boss, map.level, map.turns);
+    return {
+      name: string(m, detail + 112),
+      level: string(m, detail + 240),
+      rank: map.level,
+      bossId: map.boss,
+    };
+  }
   function floor(seed: number, number: number) {
     integer(number, 1, 16);
     m[info + 108] = 8;
@@ -338,6 +359,9 @@ export function generation(rom: Rom, code: WebAssembly.Module, language = 1) {
     return terrain(rom, asset, tiles ?? pieces(collision(rom, readZone(rom, list, asset)), 0));
   }
   return {
+    mapLabel,
+    unknown: string(main.bytes, 0x020ef6ca - main.base),
+    hiddenRate: string(main.bytes, 0x020ef6d3 - main.base),
     regular,
     questDetails,
     legacy,

@@ -11,14 +11,15 @@ import { abbeyAction } from "./vocations.ts";
 
 type Refusal = { kind: "refused"; reason: "choice" | "member" | "gold" | "limit" | "noEffect" | "balance" };
 type Paid = { kind: "paid"; gold: number };
+type Funds = Pick<Hero, "bank" | "gold">;
 type Transfer = { kind: "deposit" | "withdraw"; amount: number };
 // Opening refusals take priority over the amount checks.
-function unavailable(h: Hero, kind: Transfer["kind"]) {
+function unavailable(h: Funds, kind: Transfer["kind"]) {
   if (kind === "deposit") return h.bank >= 999999000 ? "limit" : h.gold < 1000 ? "gold" : null;
   return !h.bank ? "balance" : h.gold >= 9999000 ? "limit" : null;
 }
 export function bank(
-  h: Hero,
+  h: Funds,
   { kind, amount }: Transfer,
 ): (Refusal | { kind: Transfer["kind"]; amount: number; gold: number; balance: number })[] {
   if (!Number.isSafeInteger(amount) || amount <= 0 || amount % 1000)
@@ -37,6 +38,7 @@ export function bank(
 type TellerAction =
   | { kind: "greet" | "leave" | "cancel" }
   | { kind: "choose"; transfer: Transfer["kind"] }
+  | { kind: "receipt"; transfer: Transfer }
   | Transfer;
 type TellerEvent =
   | { kind: "message"; key: number; value?: number | "hero" }
@@ -48,7 +50,7 @@ type TellerEvent =
 
 // A teller page can contain several localized messages. A new menu, amount
 // request or close follows the page after the player advances it.
-export function teller(h: Hero, action: TellerAction): TellerEvent[] {
+export function teller(h: Funds, action: TellerAction): TellerEvent[] {
   const events: TellerEvent[] = [];
   function message(key: number, value?: number | "hero") {
     events.push(value === undefined ? { kind: "message", key } : { kind: "message", key, value });
@@ -57,6 +59,11 @@ export function teller(h: Hero, action: TellerAction): TellerEvent[] {
     if (h.bank) message(1091, h.bank);
     else message(1090, "hero");
   }
+  function receipt(transfer: Transfer) {
+    message(transfer.kind === "deposit" ? 1011 : 1021, transfer.amount);
+    balance();
+    events.push({ kind: "purse", gold: h.gold });
+  }
   if (action.kind === "greet") {
     message(1000, "hero");
     if (h.bank) message(1002, h.bank);
@@ -64,7 +71,8 @@ export function teller(h: Hero, action: TellerAction): TellerEvent[] {
     events.push({ kind: "purse", gold: h.gold }, { kind: "menu" });
     return events;
   }
-  if (action.kind === "leave" || action.kind === "cancel") {
+  if (action.kind === "receipt") receipt(action.transfer);
+  else if (action.kind === "leave" || action.kind === "cancel") {
     if (action.kind === "cancel") message(1030);
     balance();
   } else if (action.kind === "choose") {
@@ -93,11 +101,7 @@ export function teller(h: Hero, action: TellerAction): TellerEvent[] {
       }
       message(prompt + 4, 999999000 - h.bank);
       balance();
-    } else {
-      message(prompt + 1, action.amount);
-      balance();
-      events.push({ kind: "purse", gold: h.gold });
-    }
+    } else receipt(action);
   }
   events.push({ kind: "close" });
   return events;
@@ -296,7 +300,7 @@ export function advancePrayer(h: Hero, rules: HeroRules, wait: Blessing) {
     return { wait: { ...wait, remaining: wait.remaining - 1 }, messages: [], events: [] };
   return { wait: null, messages: [1070], events: applyTreatment(h, rules, wait.treatment) };
 }
-function applyTreatment(h: Hero, rules: HeroRules, { member, kind }: Treatment) {
+export function applyTreatment(h: Hero, rules: HeroRules, { member, kind }: Treatment) {
   const events: ChurchEvent[] = [],
     m = h.party(h.order.indexOf(member));
   if (kind === "resurrect") {

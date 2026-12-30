@@ -36,12 +36,14 @@ export const FRAME_MS = 560190 / 33513.982;
 
 export const choices = { gender: 2, body: 5, hair: 10, hairColour: 10, face: 10, skin: 8, eyes: 8 } as const;
 export type Appearance = Record<keyof typeof choices, number>;
-export type CreateHero = Appearance & {
+export type Character = Appearance & {
+  /** Small ROM font glyph indices, in keyboard order. */
+  name: number[];
+};
+export type CreateHero = Character & {
   type: "createHero";
   id: string;
   revision: string;
-  /** Small ROM font glyph indices, in keyboard order. */
-  name: number[];
 };
 export type DialogueAction = { id: string; revision: string } & (
   | { type: "advance" }
@@ -58,6 +60,8 @@ export type ActionReply = {
 
 export type CreationScreen = {
   type: "creation";
+  /** Back returns to this party counter instead of the adventure log. */
+  counter?: string;
   revision: string;
   language: number;
   outfit: Pick<Look, "arms" | "colour" | "worn">;
