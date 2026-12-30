@@ -1,13 +1,24 @@
 import { latin1, type Rom, view } from "@dqix/rom/rom";
 import { namedArchive, unfold } from "@dqix/rom/unfold";
+import { foldStage, type SceneStage } from "@dqix/wire/stage";
+import type { Effect } from "@dqix/wire/stream";
+import type { Controls, Cursor } from "./dialogue.ts";
 import { type EventState, startEvent, updateEvent } from "./event.ts";
+import type { Trip } from "./field/trip.ts";
 import type { Hero } from "./hero.ts";
+import { jingleClock } from "./jingles.ts";
 import { records, required } from "./records.ts";
-import { animationTicks } from "./stage.ts";
+import { animationTicks, type GroundHeight } from "./stage.ts";
 import type { HeroRules } from "./stats.ts";
+import { eventPage } from "./story.ts";
 import { localized } from "./tables.ts";
-
-export type Showing = { state: EventState; dismiss?: true; shared: boolean };
+export type Showing = {
+  stage?: SceneStage;
+  state: EventState;
+  dismiss?: true;
+  page?: Cursor & { index: number; since?: number };
+  shared: boolean;
+};
 
 function name(file: DataView, offset: number) {
   const bytes = new Uint8Array(file.buffer, file.byteOffset, file.byteLength);
@@ -15,18 +26,27 @@ function name(file: DataView, offset: number) {
   return latin1(bytes.subarray(start, bytes.indexOf(0, start)));
 }
 
-const lists = new WeakMap<Rom, Map<number, { list: DataView; path: string; map: number }>>();
+const lists = new WeakMap<
+  Rom,
+  Map<number, { list: DataView; path: string; map: number; done: number | undefined }>
+>();
 function chapterIndex(rom: Rom) {
   const cached = lists.get(rom);
   if (cached) return cached;
-  const index = new Map<number, { list: DataView; path: string; map: number }>();
+  const index = new Map<number, { list: DataView; path: string; map: number; done: number | undefined }>();
   for (const prefix of ["event/eventlist6", "event/evl_quest", "evspt_lv5/eventlist_lv5"]) {
     const list = view(required(unfold(rom.file(`data/${prefix}.bin`))[0]?.()[0]));
+    let row = 0;
     for (const { op, args } of records(list)) {
       if (op !== 102) continue;
       const id = required(args[5]);
       const path = `data/${prefix.split("/")[0]}/ev${String(id).padStart(5, "0")}`;
-      index.set(id, { list, path, map: required(args[4]) });
+      // 02071208 uses the ordinal within this list, even if the script
+      // supplies a different completion number. A negative value opts out.
+      const base = id < 0x5208 ? 0 : id < 0x9c40 ? 0x21c : 0x302;
+      const done = required(args[17]) < 0 ? undefined : 0x38e + base + row;
+      index.set(id, { list, path, map: required(args[4]), done });
+      row++;
     }
   }
   lists.set(rom, index);
@@ -39,8 +59,9 @@ export function chapterPath(rom: Rom, id: number) {
 
 // Only immutable program inputs are cached. The suspended machine, including the
 // current message and its closing delay, travels in the owner's seat.
-export function chapters(rom: Rom, language: number) {
+export function chapters(rom: Rom, language: number, controls: Controls) {
   const index = chapterIndex(rom);
+  const jingle = jingleClock(rom);
   function load(id: number) {
     const { list, path } = required(index.get(id));
     const stem = path.slice(path.lastIndexOf("/") + 1);
@@ -48,13 +69,15 @@ export function chapters(rom: Rom, language: number) {
     const lines = localized(rom, path, language);
     const table = view(lines),
       base = table.getUint32(4, true);
+    const messages = new Set<number>();
     const continuations: number[] = [];
     for (const { args } of records(table)) {
+      messages.add(required(args[0]));
       const start = base + required(args[1]);
       if (latin1(lines.subarray(start, lines.indexOf(0, start))).endsWith("<ADD>"))
         continuations.push(required(args[0]));
     }
-    return { list, file, continuations };
+    return { list, file, continuations, table, messages };
   }
   const scripts = new Map<number, ReturnType<typeof load>>();
   const configs = new Map<string, DataView[]>();
@@ -115,30 +138,79 @@ export function chapters(rom: Rom, language: number) {
     h: Hero,
     rules: HeroRules,
     party: "solo" | "host" | "guest",
+    trip: Trip,
+    playing: boolean,
+    height?: GroundHeight,
+    finish?: (e: Effect) => void,
   ) {
     let script = scripts.get(id);
     if (!script) {
       script = load(id);
       scripts.set(id, script);
     }
-    const { list, file, continuations } = script;
+    const { list, file, continuations, table, messages } = script;
     const state =
       previous?.state ??
       startEvent(id, list, file, {
         modelLoadTicks: 5,
+        leader: required(h.order[0]),
+        fieldNpcs: Object.fromEntries(
+          trip.people.map(({ npc, actor }) => [npc, { point: actor.point, yaw: actor.yaw }]),
+        ),
         continuations,
         ...(party !== "solo" && { wireless: party }),
       });
-    updateEvent(
-      file,
-      state,
-      state.task ? "resume" : previous?.dismiss ? "dismiss" : "tick",
-      h,
-      33 * 33514,
-      rules,
-      () => lengths(file, state),
+    state.musicSlot ??= playing;
+    let page = previous?.page;
+    let input: Parameters<typeof updateEvent>[2] = state.task ? "resume" : "tick";
+    if (page && state.message !== null && (previous?.dismiss || page.prompt === "time")) {
+      if (page.prompt === "time" && page.ticks > 2) page = { ...page, ticks: page.ticks - 2 };
+      else if ((page.prompt === "time" || page.prompt === "page") && table.getUint8(page.next)) {
+        page = {
+          ...eventPage(h, table, controls, state.message, page),
+          index: page.index + 1,
+          since: state.tick,
+        };
+      } else {
+        input = page.prompt === "close" || page.prompt === "page" ? "dismiss" : "closed";
+        page = undefined;
+      }
+    }
+    const message = state.message;
+    const { tick, cues } = updateEvent(file, state, input, h, 33 * 33514, rules, {
+      ...(height && { height }),
+      measure: () => lengths(file, state),
+      jingle: (song, queued) => jingle(song, queued, state.musicSlot),
+      messages,
+    });
+    // 02163dec changes the collision parent as well as the drawn model.
+    // The field reload samples the floor beneath each newly placed NPC.
+    for (const cue of cues)
+      if (cue.command === 574) {
+        const [group, entry, on] = cue.args;
+        if (typeof group !== "number" || typeof entry !== "number" || typeof on !== "number")
+          throw Error("Invalid placement visibility");
+        trip.visibility[group] ??= {};
+        trip.visibility[group][entry] = !!on;
+      }
+    if (state.dayRunning !== undefined) trip.clockRunning = state.dayRunning;
+    if (!state.frames.length) {
+      const flag = required(index.get(id)).done;
+      if (flag !== undefined) h.flags.set(flag);
+    }
+    if (state.message === null || state.closing) page = undefined;
+    else if (!page || message !== state.message)
+      page = { ...eventPage(h, table, controls, state.message), index: 0, since: tick };
+    // Publish only presentation commands, never the following rule calls.
+    const stage = foldStage(
+      previous?.stage,
+      tick,
+      cues.filter((c) => c.command >= 100 && c.command <= 738),
+      // The room drops the stage on the final tick, so there is no
+      // stage delta for the listener to fold on that one update.
+      state.frames.length ? undefined : finish,
     );
-    return { state, shared: party === "host" };
+    return { state, stage, shared: party === "host", ...(page && { page }) };
   }
   return { play, map: (id: number) => index.get(id)?.map, eventList: (id: number) => index.get(id)?.list };
 }

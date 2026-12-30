@@ -355,6 +355,12 @@ export class BattlePlayer {
         } else s.motion = s.previous?.motion?.shot ? { ...fact, afterStrike: true } : fact;
         break;
       }
+      case "mp": {
+        const member = find(fact.member);
+        if (member.alive !== undefined) throw Error("Enemy MP is private");
+        member.mp = fact.mp;
+        break;
+      }
       case "hit": {
         const actor = find(fact.target);
         if (s.impact?.kind === "hit" && s.impact.tick < tick && s.impact.target === fact.target) {

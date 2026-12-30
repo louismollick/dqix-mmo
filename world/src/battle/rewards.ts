@@ -215,8 +215,9 @@ export function settle(
       const ids = selectAccolades(hero, rules.hero, context, script, vm, { frames: [], globals: [] });
       events.push(...award(hero, rules.accolades, ids));
     }
-    const local = seat ? [0] : b.party.local;
-    const player = b.party.members.findIndex((m) => m.seat === seat && (seat !== 0 || m.id === 0));
+    const guest = seat !== 0 || !b.party.local.includes(0);
+    const local = guest ? [0] : b.party.local;
+    const player = b.party.members.findIndex((m) => m.seat === seat && (guest || m.id === 0));
     restoreWeapons(rules, b, seat, hero);
     hero.gold = required(b.party.wallets[seat]);
     const records = hero.records.subarray(60);
@@ -224,22 +225,15 @@ export function settle(
       records.set(b.round.records);
       hero.monsters.set(b.party.monsters);
     } else {
-      increment(records, 0x3c, 3);
-      increment(records, 0x78, 2);
+      const book = required(b.guests[seat - 1]);
+      records.set(book.records);
+      hero.monsters.set(book.monsters);
       if (b.guestFleeAttempts[seat])
         recordEscape(
           records,
           required(b.guestFleeAttempts[seat]),
           b.owner === seat && b.result?.outcome === "escaped" && partySurvived(b),
         );
-      // The calculation has one local records table. Apply guest credit
-      // only to the attacking Hero (RecordEnemyDefeat_ov000_021554f4).
-      for (const kill of b.round.kills) {
-        if (kill.attacker !== required(b.party.members[player]).id || kill.flags & 0x37) continue;
-        increment(records, 0x44, 4);
-        increment(records, 0x88, 3);
-        increment(records, 0x26, 2);
-      }
     }
     if (defeat) {
       increment(records, 0x40, 3);
@@ -277,7 +271,7 @@ export function settle(
     const gains: { member: number; xp: number }[] = [];
     b.party.members.forEach((m, i) => {
       if (m.seat !== seat) return;
-      const partyIndex = hero.order.indexOf(seat ? 0 : m.id),
+      const partyIndex = hero.order.indexOf(guest ? 0 : m.id),
         member = hero.party(partyIndex);
       const a = required(b.round.actors[i]);
       member.tactic = m.tactic;
@@ -336,7 +330,7 @@ export function settle(
           kind: "received",
           item: item.id,
           count: 1,
-          recipient: seat ? 0 : steal.member,
+          recipient: guest ? 0 : steal.member,
         });
       } else events.push(...giveItem(hero, item, 1));
     }
@@ -350,7 +344,7 @@ export function settle(
         }
       // UpdateBattleEndQuestPhase handles quest theft above the wireless
       // guest check. Only the host then runs scripts on the shared generator.
-      const quest = seat
+      const quest = guest
         ? []
         : credit(
             hero,

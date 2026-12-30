@@ -225,7 +225,8 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     bytes(at + 4, [list.length]);
   }
   init(G + 8, 4 * 200);
-  w(G + 0x3ac, 0);
+  const protagonist = p.local.includes(0) ? 0 : required(p.local[0]);
+  w(G + 0x3ac, protagonist);
   w(G + 0x2a04 + 0xf6c, required(p.wallets[0]));
   init(B, 0x8eb4);
   init(S, 0x678);
@@ -267,7 +268,7 @@ export function arena(rules: Rules, p: Party, e: Encounter, observe?: Observe, r
     setBit(S + 0x34, m.id);
     w(G + 8 + m.id * 4, obj);
     // Leader groups use the party bit (0x800) as well as the combatant bit.
-    h(obj, !m.seat && m.id !== 0 ? 0x1980 : 0x980);
+    h(obj, !m.seat && m.id !== protagonist ? 0x1980 : 0x980);
     if (m.seat) w(B + 0x8e84 + m.id * 4, required(p.wallets[m.seat]));
     bytes(obj + 0x2d0, [0]);
     h(obj + 4, m.id);

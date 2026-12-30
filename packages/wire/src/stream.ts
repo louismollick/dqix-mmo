@@ -18,6 +18,11 @@
 import type { Blocker, Piece } from "@dqix/rom/walk";
 import { type AudioCue, Playback } from "@dqix/sound/cues";
 import type { SoundMessage } from "@dqix/sound/messages";
+import type { Score } from "@dqix/sound/score";
+import { applyStage, type SceneStage, type StageChange, stageChange } from "./stage.ts";
+
+export type { Effect } from "@dqix/sound/score";
+
 import {
   type ArtIndex,
   type ArtReader,
@@ -114,6 +119,8 @@ export type Cover = { at: number; size: number; objects?: true };
 // A movement update precedes its visible pose by one display frame.
 // Keep the surface boundary explicit, including a resume after a menu.
 export type FieldFrame = {
+  stage?: SceneStage;
+  score?: Score;
   overlay?: true;
   facts: Field;
   step: boolean;
@@ -125,10 +132,53 @@ export type FieldFrame = {
   locked: boolean;
 };
 type FieldPacket = {
+  stage?: StageChange;
+  score?: Score;
   change?: FieldChange;
   scene?: Scene;
   audio?: AudioCue[];
 };
+
+function validScore(score: Score) {
+  if (!score || typeof score !== "object" || (!score.song && !score.effects)) return false;
+  const uint = (n: number, max = 65535) => Number.isSafeInteger(n) && n >= 0 && n <= max;
+  const s = score.song;
+  if (score.attach !== undefined && (score.attach !== true || !s)) return false;
+  if (
+    s !== undefined &&
+    (!s ||
+      !["field", "battle", "victory", "jingle", "inn"].includes(s.kind) ||
+      !uint(s.id) ||
+      !uint(s.tick, Number.MAX_SAFE_INTEGER) ||
+      !uint(s.from, s.tick) ||
+      !uint(s.level, 127) ||
+      !uint(s.effects, 127) ||
+      (s.prepared !== undefined && s.prepared !== true) ||
+      (s.fadeIn !== undefined &&
+        (!s.fadeIn || !uint(s.fadeIn.tick, s.tick) || !uint(s.fadeIn.paused, s.from))) ||
+      (s.delay !== undefined && !uint(s.delay)) ||
+      (s.backing !== undefined &&
+        (!s.backing || !uint(s.backing.id) || !uint(s.backing.from, s.from) || !uint(s.backing.level, 127))))
+  )
+    return false;
+  const effects = score.effects;
+  return (
+    effects === undefined ||
+    (Array.isArray(effects) &&
+      effects.every((e) => {
+        if (!e || typeof e !== "object") return false;
+        if ("group" in e) return uint(e.group) && uint(e.id) && (e.handle === undefined || uint(e.handle));
+        if ("door" in e) return uint(e.door) && typeof e.travel === "boolean";
+        if ("paused" in e) return typeof e.paused === "boolean";
+        if ("release" in e) return uint(e.release);
+        if ("stream" in e) return uint(e.stream) && uint(e.elapsed, Number.MAX_SAFE_INTEGER);
+        if (!uint(e.fade)) return false;
+        if ("stop" in e) return e.stop === -1 || uint(e.stop);
+        if ("volume" in e) return uint(e.volume, 127);
+        return e.endStream === true;
+      }))
+  );
+}
 
 function checkFieldScene(scene: Scene, facts: Field) {
   if (
@@ -225,6 +275,7 @@ export class Encoder {
   #held = false;
   #overlay = false;
   #field: Field | undefined;
+  #stage: SceneStage | undefined;
 
   constructor(
     art: ArtIndex,
@@ -261,6 +312,9 @@ export class Encoder {
       const { facts, step, hud, map, locked, language, fade, accepted } = shown.field;
       checkFieldScene(scene, facts);
       const packet: FieldPacket = {};
+      const stage = stageChange(shown.field.stage, this.#stage);
+      if (stage !== undefined) packet.stage = stage;
+      if (shown.field.score) packet.score = shown.field.score;
       const delta = facts !== this.#field ? fieldChange(facts, this.#field) : undefined;
       const clock = Array.isArray(delta) && delta.every((n) => n >>> 0 === n) ? delta : undefined;
       if (!clock && delta) packet.change = delta;
@@ -294,14 +348,17 @@ export class Encoder {
         this.#writeMemory(shown);
       }
       this.#overlay = !!shown.field.overlay;
-      if (packet.change || packet.scene || packet.audio) out.text(JSON.stringify(packet));
+      if (packet.change || packet.scene || packet.audio || packet.score || packet.stage !== undefined)
+        out.text(JSON.stringify(packet));
       this.#extras = key;
+      this.#stage = shown.field.stage;
       this.#field = facts;
       return out.bytes;
     }
     if (this.#field) {
       // Native chips were cleared for the local world. Rebuild them even
       // when the game returns to the very same page and drawing number.
+      this.#stage = undefined;
       this.#field = undefined;
       this.#overlay = false;
       this.#video = undefined;
@@ -520,6 +577,7 @@ export class Decoder {
   #startsAfresh = false;
   #held = false;
   #field: Field | undefined;
+  #stage: SceneStage | undefined;
 
   constructor(art: ArtReader) {
     this.#art = art;
@@ -563,7 +621,7 @@ export class Decoder {
       const memory: Update["memory"] = [];
       if (overlay) this.#readMemory(from, from.number(), memory, true);
       const packet: FieldPacket = from.isDone ? {} : JSON.parse(from.text());
-      const { change, scene, audio, ...extra } = packet;
+      const { change, scene, audio, score, stage, ...extra } = packet;
       if (
         !from.isDone ||
         !frame ||
@@ -574,6 +632,7 @@ export class Decoder {
         language < 1 ||
         language > 5 ||
         Math.abs(fade) > 16 ||
+        (score !== undefined && !validScore(score)) ||
         (audio !== undefined && !Array.isArray(audio))
       )
         throw Error("Invalid field frame");
@@ -583,10 +642,29 @@ export class Decoder {
       const current = scene ?? this.#scene;
       checkFieldScene(current, facts);
       const sound = this.#playback.read(audio ?? [], frame);
+      let schedule = score;
+      this.#stage = applyStage(this.#stage, stage, (e) => {
+        if (score?.attach) return;
+        schedule ??= {};
+        schedule.effects ??= [];
+        schedule.effects.push(e);
+      });
       this.#field = facts;
       this.#scene = current;
       return {
-        field: { facts, step, language, fade, hud, map, accepted, locked, ...(overlay && { overlay: true }) },
+        field: {
+          facts,
+          step,
+          language,
+          fade,
+          hud,
+          map,
+          accepted,
+          locked,
+          ...(this.#stage && { stage: this.#stage }),
+          ...(schedule && { score: schedule }),
+          ...(overlay && { overlay: true }),
+        },
         frame,
         input,
         memory,
@@ -601,6 +679,7 @@ export class Decoder {
       };
     }
     if (this.#field) {
+      this.#stage = undefined;
       this.#field = undefined;
       this.#startsAfresh = true;
       this.#models = new Map();

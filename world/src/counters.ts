@@ -1,14 +1,17 @@
 import { readProgram } from "@dqix/rom/program";
 import type { FieldAction } from "@dqix/wire/room";
+import type { Effect } from "@dqix/wire/stream";
 import { alchemy, type Pot, readRecipes } from "./alchemy.ts";
 import type { Rules } from "./battle/tables.ts";
 import { chapters } from "./chapters.ts";
 import { leaveEvent } from "./event.ts";
 import { readFacilities } from "./facilities.ts";
-import { fieldStory, landScene, type SceneAction, sceneStep } from "./field/scene.ts";
-import { type Area, boundary, type Places, type Trip } from "./field/trip.ts";
+import { snap } from "./field/collision.ts";
+import { fieldStory, landScene, reloadPeople, type SceneAction, sceneStep } from "./field/scene.ts";
+import { type Area, boundary, ground, idlePeople, type Places, type Trip } from "./field/trip.ts";
 import { Hero } from "./hero.ts";
 import { menus } from "./menus.ts";
+import { playing } from "./music.ts";
 import { required } from "./records.ts";
 import type { Seat } from "./room.ts";
 import {
@@ -16,13 +19,15 @@ import {
   advanceStay,
   bank,
   bookRoom,
+  checkIn,
   churchOffer,
   confirmPrayer,
   readInn,
+  type Sleeping,
   wake,
 } from "./services.ts";
 import { openingCompanion } from "./starting.ts";
-import type { StoryData } from "./story.ts";
+import { answerEventQuestion, eventQuestion, type StoryData } from "./story.ts";
 import { readTricks } from "./tricks.ts";
 import { abbeyOffer, advanceAbbey, confirmAbbey, readAbbey } from "./vocations.ts";
 
@@ -30,7 +35,7 @@ type Group = { size: number; visiting: boolean };
 export type ScriptTables = Pick<StoryData, "controls" | "quests" | "events"> & { language?: number };
 export type ServiceWait =
   | { mix: NonNullable<Pot["pending"]> }
-  | Extract<ReturnType<typeof bookRoom>, { kind: "sleep" }>
+  | Sleeping
   | NonNullable<ReturnType<typeof confirmAbbey>["wait"]>
   | NonNullable<ReturnType<typeof confirmPrayer>["wait"]>;
 
@@ -48,7 +53,13 @@ export function scheduled(s: Seat) {
   const t = s.trip;
   if (!t) return false;
   if (t.scene.type === "event")
-    return !s.showing || s.showing.state.message === null || !!s.showing.state.closing || !!s.showing.dismiss;
+    return (
+      !s.showing ||
+      s.showing.page?.prompt === "time" ||
+      s.showing.state.message === null ||
+      !!s.showing.state.closing ||
+      !!s.showing.dismiss
+    );
   if (t.scene.type === "battle") return true;
   const task = t.pending?.kind;
   return (
@@ -66,7 +77,7 @@ export function scheduled(s: Seat) {
 
 export function counters(data: Places, rules: Rules, tables: ScriptTables) {
   const modules = readProgram(data.rom);
-  const chapter = chapters(data.rom, tables.language ?? 1);
+  const chapter = chapters(data.rom, tables.language ?? 1, tables.controls);
   const base = {
     eventList: chapter.eventList,
     ...tables,
@@ -127,14 +138,23 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
     if (scene.type === "event") {
       if (
         action.kind !== "reply" ||
-        action.choice !== "continue" ||
         !s.showing ||
         s.showing.dismiss ||
+        s.showing.page?.prompt === "time" ||
         s.showing.state.message === null ||
         s.showing.state.closing
       )
         return false;
-      s.showing = { ...s.showing, dismiss: true };
+      const question = s.showing.page && eventQuestion(s.showing.page);
+      if (question) {
+        const h = Hero.read(s.slot);
+        const { choice } = answerEventQuestion(h, question, action.choice, calendar(tick));
+        s.slot = h.seal();
+        s.showing = { ...s.showing, state: { ...s.showing.state, choice }, dismiss: true };
+      } else {
+        if (action.choice !== "continue") return false;
+        s.showing = { ...s.showing, dismiss: true };
+      }
       return true;
     }
     if (s.serviceWait) {
@@ -165,7 +185,7 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
       const { pricePerGuest } = readInn(data.rom, tag, tables.language);
       const stay = bookRoom(h, data.cycle, pricePerGuest, action.until);
       if (stay.kind !== "sleep") return false;
-      s.serviceWait = stay;
+      s.serviceWait = checkIn(stay);
     } else if (action.kind === "change" || action.kind === "revocate") {
       if (scene.type !== "service" || scene.name !== "abbey") return false;
       const { selection } = abbeyOffer(h, abbey, action);
@@ -177,7 +197,7 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
       if (scene.type !== "service" || scene.name !== "church") return false;
       const offer = churchOffer(h, action.treatment, action.member).request;
       if (!offer) return false;
-      const { wait } = confirmPrayer(h, offer, true);
+      const { wait } = confirmPrayer(h, offer, true, s.music ? playing(s.music) : true);
       if (!wait) return false;
       s.serviceWait = wait;
     } else {
@@ -206,7 +226,16 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
     s.slot = h.seal();
     return true;
   }
-  function progress(s: Seat, h: Hero, t: Trip, a: Area, tick: number, group: Group) {
+  const owned = new Set<number>();
+  function progress(
+    s: Seat,
+    h: Hero,
+    t: Trip,
+    a: Area,
+    tick: number,
+    group: Group,
+    finish?: (e: Effect) => void,
+  ) {
     if (t.scene.type === "event") {
       const id = t.scene.id;
       const map = chapter.map(id);
@@ -220,18 +249,35 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
         h,
         rules.hero,
         s.home ? "guest" : group.visiting ? "host" : "solo",
+        t,
+        !!s.music && playing(s.music),
+        (point) => snap(ground(h, data, a, t), point),
+        finish,
       );
+      // Task 4 blocks new destinations, but the patrol timer keeps running.
+      // Events which take the field heap have no residents until restoration.
+      if (!showing.state.reloadPeople) idlePeople(t, s.frames && s.frames % 3 ? 33 : 34, 2, owned);
       if (showing.state.frames.length) s.showing = showing;
       else {
         const { state } = showing;
         if (h.position && Object.values(state.actors).some((a) => a.object === 0 && a.npc === null)) {
-          leaveEvent(h, state);
+          leaveEvent(h, state, t.people);
           if (a.meshes.length) landScene(h, data, a, t);
         }
         delete s.showing;
         const queued = state.nextEvent ?? state.queuedEvent;
+        // 021bc77c restores the field heap before running finish triggers.
+        if (state.reloadPeople && (!(state.flags00 & 0x1000) || !queued)) reloadPeople(h, data, a, t);
         if (queued !== undefined) t.scene.nextEvent = queued;
-        sceneStep(h, data, a, t, script(a, s, group), { type: "finish", event: id }, calendar(tick));
+        sceneStep(
+          h,
+          data,
+          a,
+          t,
+          script(a, s, group),
+          { type: "finish", event: id, result: state.eventResult ?? 0 },
+          calendar(tick),
+        );
         if (state.destination)
           t.scene = {
             type: "travel",
@@ -254,12 +300,17 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
           "request" in wait ? advanceAbbey(h, rules.hero, abbey, wait) : advancePrayer(h, rules.hero, wait);
         if (result.wait) s.serviceWait = result.wait;
         else delete s.serviceWait;
-      } else if (advanceStay(wait, 2)) {
+      } else if (wait.fade) wait.fade -= 2;
+      else if (wait.ticks) advanceStay(wait, 2);
+      else if (!wait.finished) {
         const before = h.dayTimer;
         wake(h, data.cycle, wait);
         if (s.home) h.dayTimer = before;
         else t.place.time = h.dayTimer;
-        delete s.serviceWait;
+      } else if (wait.reload) wait.reload -= 2;
+      else {
+        wait.returning -= 2;
+        if (!wait.returning) delete s.serviceWait;
       }
       return true;
     }

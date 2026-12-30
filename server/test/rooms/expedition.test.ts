@@ -157,7 +157,7 @@ else {
       host.edit((trip) => Object.assign(trip.leader, a.point, { z: a.point.z + 12288 }));
       act(host, { kind: "examine" });
       const state = host.open(),
-        fight = required(state.fight),
+        fight = required(state.fights[0]),
         b = fight.battle;
       const heroes = state.seats.map((s) => Hero.read(s.slot));
       Object.assign(b.round, input.round);
@@ -169,7 +169,7 @@ else {
       });
       b.result = { turns: b.round.turns, outcome: "victory", script: 1, lead: a.monster };
       fight.phase = "recap";
-      t.db.query("UPDATE rooms SET fight=? WHERE revision=?").run(JSON.stringify(fight), revision);
+      t.db.query("UPDATE rooms SET fight=? WHERE revision=?").run(JSON.stringify([fight]), revision);
       const expected = finishBoss(
         caves.lib,
         lib,
@@ -184,7 +184,7 @@ else {
       guest.send({ ...recap, id: "wrong", offer: true });
       expect(t.rooms.receipt("b", "wrong")?.reason).toBe("choice");
       host.send({ ...recap, offer: input.offer });
-      expect(guest.open().fight?.answers[0]?.seat).toBe(0);
+      expect(guest.open().fights[0]?.answers[0]?.seat).toBe(0);
       for (const p of t.guests.toReversed()) {
         p.send(recap);
         t.sessions.disconnect(p.peer);
@@ -192,7 +192,7 @@ else {
         p.send({ type: "online" });
         p.send(recap);
       }
-      const rewards = required(host.open().fight);
+      const rewards = required(host.open().fights[0]);
       expect(rewards.phase).toBe("rewards");
       for (const player of [host, ...t.guests]) {
         player.send({
@@ -204,7 +204,7 @@ else {
         });
       }
       const final = host.open();
-      expect(final.fight).toBeUndefined();
+      expect(final.fights[0]).toBeUndefined();
       for (const [i, s] of final.seats.entries()) {
         const h = Hero.read(s.slot),
           old = required(heroes[i]);

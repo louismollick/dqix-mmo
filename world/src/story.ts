@@ -123,34 +123,55 @@ function stamp(c: Calendar) {
 }
 // Script messages use a direct message id instead of the field's NPC line selector.
 // A timed window can also close before the quest question appears.
-export function answerEventQuestion(
+export type EventQuestion = { prompt: "yesNo" } | { prompt: "accept"; quest: number };
+export function eventPage(
   hero: Hero,
   file: DataView,
   controls: Controls,
   message: number,
-  answer: Extract<Choice, "accept" | "decline" | "yes" | "no">,
-  now: Calendar,
-): { choice: number; offer?: Extract<Effect, { type: "question" }> } | undefined {
-  const row = required(Array.from(records(file)).find((r) => r.args[0] === message));
+  previous?: Cursor,
+): Cursor {
   const male = (index: number) => !(required(hero.party(index).appearance[20]) & 1);
-  let at = file.getUint32(4, true) + required(row.args[1]);
-  let quest: number | undefined;
-  while (at < file.byteLength) {
-    const cursor = page(file, controls, at, male(0), male(hero.order.indexOf(0)));
-    quest = cursor.quest ?? quest;
-    if (cursor.prompt === "yesNo") {
-      if (answer !== "yes" && answer !== "no") throw Error("Missing response");
-      return { choice: Number(answer === "no") };
-    }
-    if (cursor.prompt === "accept") {
-      if (answer !== "accept" && answer !== "decline") throw Error("Missing quest answer");
-      if (quest === undefined) throw Error("Offer without quest");
-      if (answer === "accept") hero.questRecords[quest] = stamp(now);
-      return { choice: Number(answer === "decline"), offer: { type: "question", quest } };
-    }
-    if (cursor.prompt !== "page" && cursor.prompt !== "time") return;
-    at = cursor.next;
+  const at =
+    previous?.next ??
+    file.getUint32(4, true) + required(Array.from(records(file)).find((r) => r.args[0] === message)?.args[1]);
+  const cursor = page(file, controls, at, male(0), male(hero.order.indexOf(0)));
+  if (previous?.quest !== undefined && cursor.quest === undefined) cursor.quest = previous.quest;
+  // A pad wait immediately after a timer keeps the text on screen. If only
+  // closing tags follow, that same button closes the window.
+  if (previous?.prompt === "time" && cursor.prompt === "page" && cursor.start === cursor.end) {
+    cursor.start = previous.start;
+    cursor.end = previous.end;
+    const tail = page(file, controls, cursor.next, male(0), male(hero.order.indexOf(0)));
+    if (
+      tail.prompt === "close" &&
+      new TextDecoder()
+        .decode(new Uint8Array(file.buffer, file.byteOffset + tail.start, tail.end - tail.start))
+        .replace(/<\/[^>]+>/g, "")
+        .trim() === ""
+    )
+      cursor.prompt = "close";
   }
+  return cursor;
+}
+export function eventQuestion(cursor: Cursor): EventQuestion | undefined {
+  if (cursor.prompt === "yesNo") return { prompt: "yesNo" };
+  if (cursor.prompt === "accept") return { prompt: "accept", quest: required(cursor.quest) };
+}
+export function answerEventQuestion(
+  hero: Hero,
+  question: EventQuestion,
+  answer: Choice,
+  now: Calendar,
+): { choice: number; offer?: Extract<Effect, { type: "question" }> } {
+  if (question.prompt === "yesNo") {
+    if (answer !== "yes" && answer !== "no") throw Error("Missing response");
+    return { choice: Number(answer === "no") };
+  }
+  if (answer !== "accept" && answer !== "decline") throw Error("Missing quest answer");
+  const { quest } = question;
+  if (answer === "accept") hero.questRecords[quest] = stamp(now);
+  return { choice: Number(answer === "decline"), offer: { type: "question", quest } };
 }
 function pick(hero: Hero, item: Item) {
   const { owner, slot } = item;

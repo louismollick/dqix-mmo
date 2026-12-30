@@ -1,6 +1,7 @@
 import type { Point } from "@dqix/rom/contact";
 import { scriptFlag } from "./conditions.ts";
 import { type Cue, cue } from "./cue.ts";
+import type { Trip } from "./field/trip.ts";
 import type { Hero } from "./hero.ts";
 import { records, required } from "./records.ts";
 import {
@@ -14,20 +15,24 @@ import {
   scriptRoll,
   writeRef,
 } from "./script.ts";
-import { advanceActors, type Stage, type StageEffect, stage, stageCommand } from "./stage.ts";
+import {
+  advanceActors,
+  type GroundHeight,
+  type Stage,
+  type StageEffect,
+  stage,
+  stageCommand,
+} from "./stage.ts";
 import { type HeroRules, refreshStats } from "./stats.ts";
 
 type Destination = { map: number; position: number[]; facing: number; entry: number };
 export type EventContext = {
   animationLengths?: Record<number, number>;
   continuations?: number[];
-  floor?: number;
   buttons?: number;
   touchReleasedAfter?: number;
   dayThresholds?: number[];
-  jingleLengths?: Record<number, number>;
   modelLoadTicks?: number;
-  saveTicks?: number;
   realm?: boolean;
   entry?: { index: number; angle: number };
   partyInfo?: [number, number, number, number];
@@ -48,6 +53,7 @@ export type EventState = Machine &
   Stage &
   EventContext & {
     entries: number[];
+    reloadPeople?: true;
     message: number | null;
     closing: number;
     choice?: number;
@@ -63,12 +69,16 @@ export type EventState = Machine &
     jingleTicks?: number;
     loadRemaining?: number;
     saveRemaining?: number;
+    saveLog?: string;
     camera: number[];
     queuedEvent?: number;
     nextEvent?: number;
     hiddenEquipment: Record<number, number>;
     destination?: Destination;
     musicPaused?: boolean;
+    // The script clock counts a paused sequence, but not a prepared one.
+    musicSlot?: boolean;
+    musicStop?: number;
     dayRunning?: boolean;
     npcHidden?: boolean;
     controlDisabled?: boolean;
@@ -76,7 +86,7 @@ export type EventState = Machine &
     zoneEffect?: number;
     zoneMode?: number;
     grottoActive?: boolean;
-    doors: Record<string, { open: boolean; flags: number }>;
+    doors: Record<string, { open: boolean; flags: number; silent?: true }>;
     released: number[];
     saveVisibility: boolean;
     task?: number[];
@@ -97,6 +107,7 @@ export function startEvent(
   const state: EventState = {
     frames: [],
     globals: [],
+    ...((row.args[21] ?? 0) & 5 && { reloadPeople: true as const }),
     entries: [required(row.args[10]), required(row.args[9]), required(row.args[11])],
     ...stage(),
     ...context,
@@ -123,7 +134,19 @@ function random(s: EventState, min: number, max: number) {
   s.seed = roll.seed.toString();
   return min + roll.value;
 }
-function command(s: EventState, call: Call, hero?: Hero, rules?: HeroRules): Output | undefined {
+type EventResources = {
+  height?: GroundHeight;
+  measure?: () => void;
+  jingle?: (id: number, queued: boolean) => number;
+  messages?: ReadonlySet<number>;
+};
+function command(
+  s: EventState,
+  call: Call,
+  hero?: Hero,
+  rules?: HeroRules,
+  resources?: EventResources,
+): Output | undefined {
   const { id, args } = call;
   const first = args[0]?.bits ?? 0;
   const n = (i: number) => required(args[i]).bits;
@@ -176,6 +199,8 @@ function command(s: EventState, call: Call, hero?: Hero, rules?: HeroRules): Out
       break;
     }
     case 400:
+      // A missing numeric row leaves the message window untouched.
+      if (args[0]?.tag === 0 && resources?.messages && !resources.messages.has(first)) return;
       s.message = first;
       return { type: "message", id: first };
     case 401:
@@ -208,6 +233,7 @@ function command(s: EventState, call: Call, hero?: Hero, rules?: HeroRules): Out
       const previous = s.doors[key]?.flags ?? 0;
       s.doors[key] = {
         open,
+        ...(open && args[2]?.bits === 0 && { silent: true as const }),
         flags: open ? previous | 0x200 | (id === 540 ? 0 : (id - 583) << 7) : previous & ~0x200,
       };
       break;
@@ -307,6 +333,9 @@ function command(s: EventState, call: Call, hero?: Hero, rules?: HeroRules): Out
     case 709:
     case 724:
       return;
+    case 710:
+    case 711:
+      break;
     case 712:
     case 728:
     case 732: {
@@ -322,10 +351,22 @@ function command(s: EventState, call: Call, hero?: Hero, rules?: HeroRules): Out
     case 729:
       if (first >= 0 && first < 16) s.soundHandles[first] = false;
       break;
+    case 713:
+    case 714:
+    case 736:
+    case 738:
+      s.musicSlot = id === 714 || id === 736;
+      delete s.musicStop;
+      break;
+    case 721:
+      s.musicStop = first;
+      if (!first) s.musicSlot = false;
+      break;
     case 720:
     case 737:
+      if (id === 737) s.musicSlot = false;
       s.jingle = first;
-      s.jingleTicks = s.jingleLengths?.[first] ?? -1;
+      s.jingleTicks = resources?.jingle?.(first, id === 720) ?? -1;
       break;
     case 725:
       if (s.jingleTicks === -1) throw Error("Event command 725 requires jingle timing");
@@ -414,11 +455,25 @@ function command(s: EventState, call: Call, hero?: Hero, rules?: HeroRules): Out
       return;
     case 830:
       required(hero).flags.set(0x1142);
-      s.saveRemaining = s.saveTicks ?? -1;
+      // UpdateSaveProgress advances only when polled. The local card is
+      // ready on each pass through read, write log, write mirror, finish.
+      delete s.saveLog;
+      s.saveRemaining = 4;
       break;
     case 831:
-      if (s.saveRemaining === -1) throw Error("Event command 831 requires save timing");
-      if (s.saveRemaining !== undefined) write(0, s.saveRemaining > 0);
+      if (s.saveRemaining === undefined) return;
+      if (!s.saveRemaining) {
+        write(0, true);
+        return;
+      }
+      if (--s.saveRemaining === 2) {
+        // Option 8 forces the return zone. The mirror must use this same
+        // image, even if a field clock advances between the two polls.
+        const h = required(hero);
+        if (!h.flags.has(0x113c)) h.returnMap = 0x6d;
+        s.saveLog = Buffer.from(h.seal()).toString("base64");
+      }
+      write(0, s.saveRemaining > 0);
       return;
     case 834:
       write(0, !!s.queuedEvent);
@@ -519,18 +574,13 @@ function command(s: EventState, call: Call, hero?: Hero, rules?: HeroRules): Out
     case 588:
     case 589:
     // Sound and effects
-    case 713:
-    case 714:
     case 715:
-    case 721:
     case 726:
     case 727:
     case 730:
     case 731:
     case 733:
     case 734:
-    case 736:
-    case 738:
     case 803:
     case 804:
     case 809:
@@ -571,7 +621,7 @@ export function updateEvent(
   hero?: Hero,
   elapsedTimerTicks?: number,
   rules?: HeroRules,
-  measure?: () => void,
+  resources?: EventResources,
 ) {
   if (s.staffRollTicks !== undefined) {
     if (elapsedTimerTicks === undefined || !Number.isSafeInteger(elapsedTimerTicks) || elapsedTimerTicks < 0)
@@ -601,8 +651,9 @@ export function updateEvent(
   }
   if (!s.frames.length) throw Error("Event ended");
   if (s.tick) {
+    if (s.musicStop && --s.musicStop === 0) s.musicSlot = false;
     s.camera = s.camera.map((v) => Math.max(0, v - 1));
-    for (const key of ["loadRemaining", "saveRemaining", "jingleTicks"] as const) {
+    for (const key of ["loadRemaining", "jingleTicks"] as const) {
       const value = s[key];
       if (value !== undefined && value > 0) s[key] = value - 1;
     }
@@ -613,8 +664,8 @@ export function updateEvent(
     effects: Output[] = [];
   const tick = s.tick++;
   function finish() {
-    measure?.();
-    advanceActors(s);
+    resources?.measure?.();
+    advanceActors(s, resources?.height);
     return { tick, pcs, calls, effects, cues };
   }
   for (let budget = 10000; budget > 0; budget--) {
@@ -639,7 +690,7 @@ export function updateEvent(
     }
     if (step) {
       calls.push(step);
-      const effect = command(s, step, hero, rules);
+      const effect = command(s, step, hero, rules, resources);
       if (effect) {
         effects.push(effect);
         if (effect.type !== "task") cues.push(cue(file, s, step));
@@ -650,10 +701,18 @@ export function updateEvent(
 }
 
 // Field collision resolves height after the scripted placement.
-export function leaveEvent(hero: Hero, state: EventState) {
+export function leaveEvent(hero: Hero, state: EventState, people: Trip["people"] = []) {
   if (state.frames.length || state.entries.length) throw Error("Event still running");
   const leader = Object.values(state.actors).find((actor) => actor.npc === null && actor.object === 0);
   if (!leader || !hero.position) throw Error("Missing leader");
+  for (const actor of Object.values(state.actors)) {
+    if (actor.npc === null) continue;
+    const person = people.find((p) => p.npc === actor.npc);
+    if (!person) continue;
+    const [x, y, z] = actor.position;
+    person.actor.point = { x: required(x), y: required(y), z: required(z) };
+    person.actor.yaw = person.actor.facing = required(actor.rotation[1]);
+  }
   const nearest = Object.values(state.actors).find((actor) => actor.npc === hero.nearestNpcId);
   if (nearest) {
     hero.setNearestNpcXZ(required(nearest.position[0]), required(nearest.position[2]));

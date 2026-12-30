@@ -78,7 +78,7 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
       const stream = new Encounter(world, 1),
         player = new BattlePlayer(),
         scene = new BattleScene(world.places.rom);
-      const enemy = required(room.fight?.battle.round.actors.find((a) => a.enemy));
+      const enemy = required(room.fights[0]?.battle.round.actors.find((a) => a.enemy));
       Object.assign(enemy, { privateValue: 123 });
       const facts = required(stream.update(room) ?? undefined);
       const begin = required(facts.find((f) => f.kind === "begin"));
@@ -115,7 +115,7 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
       for (const f of facts) player.accept(f);
       const pose = required(player.state);
       expect(scene.frame(pose, 36).some((p) => p.actor?.slot === 192)).toBeTrue();
-      const view = fightView(required(room.fight), 0);
+      const view = fightView(required(room.fights[0]), 0);
       const commands = view.members.map((member) => ({
         kind: "attack" as const,
         member,
@@ -128,7 +128,7 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
           456,
         ),
       ).room;
-      const hits = required(next.fight).battle.events.flatMap((e) =>
+      const hits = required(next.fights[0]).battle.events.flatMap((e) =>
         e.targets.filter((t) => t.id >= 192).flatMap((t) => t.results),
       );
       for (const hit of hits) Object.assign(hit, { privateValue: 456 });
@@ -158,12 +158,50 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
       }
       expect(stream.update(next)?.length).toBe(0);
       expect(player.state?.next).toBe(facts.length + recap.length);
+      // A late join replaces the prompt, but existing viewers already saw these hits.
+      const changed = structuredClone(next);
+      required(changed.fights[0]).prompt++;
+      expect(stream.update(changed)).toEqual([]);
       const reconnect = new Encounter(world, 1);
       const replay = new BattlePlayer();
       for (const fact of reconnect.update(next) ?? []) replay.accept(fact);
       expect(replay.state?.actors.map((a) => [a.hp, a.mp, a.alive])).toEqual(
         player.state?.actors.map((a) => [a.hp, a.mp, a.alive]),
       );
+
+      // Cover leaves the motion aimed at the original target. Only the
+      // protector receives the damage, popup, and updated party stats.
+      const battle = required(next.fights[0]).battle;
+      const attack = required(battle.events.find((e) => e.actors[0]?.id === 192) ?? battle.events[0]);
+      const actor = required(attack.actors[0]);
+      const hit = { ...required(hits[0]), amount: 3, hp: 12, mp: 5, maxHp: 15, maxMp: 9 };
+      battle.events = [
+        {
+          ...attack,
+          actors: [{ ...actor, id: 192, results: [], extra: [] }],
+          targets: [{ id: 0, recipient: 1, results: [hit], extra: [], counter: [] }],
+        },
+      ];
+      const covered = required(new Encounter(world, 1).update(next) ?? undefined);
+      expect(covered.find((f) => f.kind === "act")?.targets).toEqual([0]);
+      expect(covered.find((f) => f.kind === "hit")).toMatchObject({
+        source: 192,
+        intended: 0,
+        target: 1,
+        hp: 12,
+        mp: 5,
+        maxHp: 15,
+        maxMp: 9,
+      });
+      expect(covered.find((f) => f.kind === "popup")?.target).toBe(1);
+      const coverPlayer = new BattlePlayer();
+      for (const fact of covered) {
+        coverPlayer.accept(fact);
+        if (fact.kind === "hit") {
+          const pieces = scene.frame(required(coverPlayer.state), fact.tick + 1);
+          expect(pieces.some((p) => p.actor?.slot === 1 && p.actor.last === fact)).toBeTrue();
+        }
+      }
     } finally {
       db.close();
     }
@@ -210,7 +248,7 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
         123,
       );
       for (let i = 0; i < 80; i++) {
-        const f = required(open().fight);
+        const f = required(open().fights[0]);
         if (f.battle.result) break;
         const view = fightView(f, 0);
         const base = { id: String(i), revision, prompt: f.prompt };
@@ -236,11 +274,11 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
           124 + i,
         );
       }
-      const fight = required(open().fight);
+      const fight = required(open().fights[0]);
       expect(fight.battle.result?.outcome).toBe("victory");
       // Give a genuine victory a level award without relying on a particular save.
       fight.battle.round.experience = 10000;
-      db.query("UPDATE rooms SET fight=? WHERE revision=?").run(JSON.stringify(fight), revision);
+      db.query("UPDATE rooms SET fight=? WHERE revision=?").run(JSON.stringify([fight]), revision);
       rooms.commit(
         revision,
         [{ hero, request: { id: "see", revision, prompt: fight.prompt, type: "recap" } }],
@@ -282,9 +320,9 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
       const old = required(menu.allocation).remaining;
       await Bun.sleep(64 * FRAME_MS);
       for (const buttons of [1, 64, 1, 2, 1]) press(buttons);
-      expect(open().fight?.rewards?.choices).toHaveLength(0);
+      expect(open().fights[0]?.rewards?.choices).toHaveLength(0);
       press(1);
-      expect(open().fight?.rewards?.choices).toEqual([{ seat: 0, member: 0, tree: skill.id, points: 1 }]);
+      expect(open().fights[0]?.rewards?.choices).toEqual([{ seat: 0, member: 0, tree: skill.id, points: 1 }]);
       expect(facts.some((f) => f.kind === "skillEnd")).toBeTrue();
       peer.stop();
       facts.length = 0;
@@ -294,7 +332,7 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
       press(1);
       expect(facts.some((f) => f.kind === "skillStart")).toBeFalse();
       const room = open();
-      expect(room.fight).toBeUndefined();
+      expect(room.fights[0]).toBeUndefined();
       const member = Hero.read(required(room.seats[0]).slot).party(0);
       expect(member.skillPoints[skill.id]).toBe(skill.points + 1);
       expect(member.remainingSkillPoints).toBe(old - 1);
@@ -350,7 +388,7 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
         ).room;
         const seat = required(start.seats[0]);
         const trip = required(seat.trip ?? undefined);
-        const fight = required(start.fight);
+        const fight = required(start.fights[0]);
         // Give each source a recognizable value in this projection only.
         trip.random.seed = 1827364501;
         trip.field.hi = 1827364502;

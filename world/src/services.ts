@@ -3,6 +3,7 @@ import { strings } from "@dqix/rom/strings";
 import { day, period, type readDay } from "./clock.ts";
 import type { Hero, Member } from "./hero.ts";
 import { addStack } from "./items.ts";
+import { jingleDelay } from "./music.ts";
 import { exportCard } from "./save.ts";
 import { type HeroRules, levelEntry, refreshStats } from "./stats.ts";
 import { localized } from "./tables.ts";
@@ -149,6 +150,18 @@ export function bookRoom(h: Hero, cycle: Cycle, pricePerGuest: number, until: Re
   };
 }
 type Stay = Extract<ReturnType<typeof bookRoom>, { kind: "sleep" }>;
+
+// UpdateInnSleep shuts the windows and starts a 60-tick blackout. The next
+// polling update plays the jingle. The 180-tick wait precedes the lock.
+// A local reload reaches zone music after queueing and nine loader updates.
+// That reload cuts off the jingle before its natural end.
+export const innFade = 60 + 2;
+export const innReload = 2 + 9 * 2;
+export const innReturn = 3 * 2 + 60 + 2 * 2;
+export type Sleeping = Stay & { fade: number; reload: number; returning: number };
+export function checkIn(stay: Stay): Sleeping {
+  return { ...stay, fade: innFade, reload: innReload, returning: innReturn };
+}
 export function advanceStay(stay: Stay, ticks: number) {
   if (!Number.isSafeInteger(ticks) || ticks < 0) throw RangeError("Invalid inn ticks");
   stay.ticks = Math.max(0, stay.ticks - ticks);
@@ -260,6 +273,7 @@ export function confirmPrayer(
   h: Hero,
   request: Treatment & { fee: number },
   yes: boolean,
+  playing = true,
 ): { messages: number[]; wait: Blessing | null } {
   if (!yes) return { messages: [1062, 1070], wait: null };
   const { kind, member, fee } = request;
@@ -270,7 +284,10 @@ export function confirmPrayer(
     if (event.reason !== "gold") throw Error("Stale prayer");
     return { messages: [1063, 1070], wait: null };
   }
-  return { messages: [prayers[kind] + 1], wait: { treatment: { kind, member }, jingle: 59, remaining: 222 } };
+  return {
+    messages: [prayers[kind] + 1],
+    wait: { treatment: { kind, member }, jingle: 59, remaining: 198 + jingleDelay(playing) },
+  };
 }
 // One update per church frame after the jingle is queued. The original
 // waits through the fade, playback and trailing delay before treating.

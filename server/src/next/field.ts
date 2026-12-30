@@ -10,7 +10,7 @@ import { archive, commands } from "@dqix/world/field/archive";
 import { pieces } from "@dqix/world/field/collision";
 import { isOpen } from "@dqix/world/field/doors";
 import { markers } from "@dqix/world/field/gather";
-import { looted } from "@dqix/world/field/loot";
+import { closed as lidClosed } from "@dqix/world/field/loot";
 import { type Area, area, blockers, type Places, phases, type Trip } from "@dqix/world/field/trip";
 import { type Hero, type Member, readName } from "@dqix/world/hero";
 import { inInn } from "@dqix/world/inn";
@@ -80,7 +80,7 @@ function coordinates({ x, y, z }: Point) {
   return { x, y, z };
 }
 
-function party(h: Hero, t: Trip) {
+export function party(h: Hero, t: Trip, slot = 0) {
   const actors: FieldActor[] = [];
   for (const [i, id] of h.order.entries()) {
     const follower = i ? t.companions[i - 1] : undefined;
@@ -88,7 +88,7 @@ function party(h: Hero, t: Trip) {
     if (!pose || follower?.alpha === 0) continue;
     const { x, y, z, yaw, speed, moving } = pose;
     actors.push({
-      id: `party/${id}`,
+      id: `party/${id || slot}`,
       x,
       y,
       z,
@@ -130,7 +130,7 @@ export class FieldProjection {
   #clocks = new Map<number, { start: number; phase: number }>();
   constructor(private data: World["places"]) {}
   private prompt(t: Trip, actors: FieldActor[], leader: string): Field["prompt"] {
-    const p = t.prompt;
+    const p = t.pending?.kind === "board" ? { kind: "travel" as const } : t.prompt;
     if (!p || t.gesture || t.ladder.active) return;
     let target = leader,
       kind: number,
@@ -185,11 +185,19 @@ export class FieldProjection {
     }
     return this.#layout;
   }
-  project(h: Hero, t: Trip, accepted: number, menu: boolean): Field {
+  project(
+    h: Hero,
+    t: Trip,
+    accepted: number,
+    menu: boolean,
+    monsters = t.monsters,
+    slot = 0,
+    others: FieldActor[] = [],
+  ): Field {
     const { id, time } = t.place;
     const room = this.layout(id),
       map = t.place.map.slice(0, 6);
-    const phase = phases[period(h, this.data.cycle)];
+    const phase = phases[period(slot ? { dayTimer: time } : h, this.data.cycle)];
     const parts = pieces(room.meshes, phase);
     for (const [i, mesh] of room.meshes.entries()) {
       const part = required(parts[i]);
@@ -206,7 +214,7 @@ export class FieldProjection {
       props.push(prop);
     }
     if (!this.#previous.length) this.#origin = t.tick;
-    const actors = party(h, t);
+    const actors = party(h, t, slot);
     const leader = required(actors[0]).id;
     const followers = actors.slice(1).map((a) => a.id);
     actors.sort((a, b) => Number(a.id.slice(6)) - Number(b.id.slice(6)));
@@ -234,7 +242,7 @@ export class FieldProjection {
         },
       });
     }
-    for (const m of t.monsters) {
+    for (const m of monsters) {
       const species = this.data.species.get(m.monster);
       if (!species || !m.alpha || !m.state) continue;
       actors.push({
@@ -247,6 +255,7 @@ export class FieldProjection {
         activity: { kind: m.speed ? "run" : "idle", motion: m.speed ? 1 : 0, speed: m.speed, start: 0 },
       });
     }
+    actors.push(...others);
     // A changed pose or speed does not restart an uninterrupted clip.
     for (const a of actors) {
       const prior = this.#previous.find((p) => p.id === a.id)?.activity;
@@ -254,7 +263,7 @@ export class FieldProjection {
       clip.start = prior && prior.kind === clip.kind && prior.motion === clip.motion ? prior.start : t.tick;
     }
     this.#previous = actors;
-    this.#prompt = menu ? this.prompt(t, actors, leader) : undefined;
+    this.#prompt = menu || t.pending?.kind === "board" ? this.prompt(t, actors, leader) : undefined;
     const spots =
       h.spotSet < 8
         ? markers(h, this.data.spots(h.spotSet), t.place.map).map(({ point }, order) => ({
@@ -269,7 +278,7 @@ export class FieldProjection {
         if (!t.broken.includes(c.id))
           containers.push({ ...coordinates(c.point), barrel: c.kind === "barrel" });
       } else if (c.kind !== "cupboard") {
-        const closed = !looted(h, c);
+        const closed = lidClosed(h, c, t.lids);
         chests.push({
           ...coordinates(c.point),
           id: c.id,

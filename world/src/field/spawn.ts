@@ -120,54 +120,72 @@ export function spawn(
   party: Point[],
   visible: Visible[],
   free: boolean,
+  visitors: (Point & { yaw: number; node: number })[] = [],
 ): Spawn | undefined {
   state.spawnMs += ms;
   if (!free || state.spawnMs < 1000) return;
-  const current = graph.nodes[index] ?? graph.nodes[nearest(graph, leader)];
-  if (!current?.links.length) return;
-  let nearby = 0;
-  for (const body of visible) {
-    const { x, y, z } = sub(body.point, leader);
-    if (Math.abs(x) <= 15 * Q && Math.abs(z) <= 15 * Q && y >= -Q / 2 && y <= 1.5 * Q) nearby++;
-  }
-  if (nearby >= 3) return;
-  const candidates = current.links.slice();
-  if (distance(current.point, leader) > 5 * Q && !candidates.includes(current.id))
-    candidates.push(current.id);
-  const options = candidates.filter((id) => !visible.some((body) => body.node === id));
-  const facing = rotate({ x: 0, y: 0, z: Q }, leader.yaw);
-  let best = 0,
-    chosen: Node | undefined;
-  for (const id of options) {
-    const node = graph.byId.get(id);
-    if (!node) continue;
-    const alignment = dot(facing, direction(node.point, leader));
-    if (alignment > best) {
-      best = alignment;
-      chosen = node;
+  // The host tries each linked leader once, preferring the least crowded.
+  // Even an attempt blocked by the group timer can consume a draw.
+  function population(at: Point) {
+    let count = 0;
+    for (const body of visible) {
+      const { x, y, z } = sub(body.point, at);
+      if (Math.abs(x) <= 15 * Q && Math.abs(z) <= 15 * Q && y >= -Q / 2 && y <= 1.5 * Q) count++;
     }
+    return count;
   }
-  if (!chosen && options.length) chosen = graph.byId.get(options[draw(state.random) % options.length] ?? -1);
-  if (!chosen) return;
-  const point = position(current, chosen, leader);
-  if (!point || party.some((p) => distance(point, p) < 0x3800)) return;
-  for (const body of visible) {
-    const { x, y, z } = sub(body.point, point);
-    if (Math.abs(x) <= 3 * Q && Math.abs(y) <= 5 * Q && Math.abs(z) <= 3 * Q) return;
+  if (!visitors.length) return population(leader) < 3 ? attempt(leader, index) : undefined;
+  const targets = [{ ...leader, node: index }, ...visitors].map((target) => ({
+    target,
+    count: population(target),
+  }));
+  for (const { target, count } of targets.sort((a, b) => a.count - b.count)) {
+    if (count >= 3) break;
+    const result = attempt(target, target.node);
+    if (result) return result;
   }
-  if (chosen.flags & 2) return;
-  const group = pickGroup(groups, chosen.area, night, state.random);
-  if (!group || state.spawnMs < 1000 * (7 - ((group.settings >>> 21) & 15))) return;
-  const monster = pickMonster(group, state.random);
-  if (!monster) return;
-  state.spawnMs = 0;
-  const face = direction(leader, point);
-  return {
-    monster: monster.id,
-    group: group.id,
-    scale: monster.scale,
-    point: { ...point },
-    yaw: atan2(face.x, face.z),
-    node: chosen.id,
-  };
+  function attempt(leader: Point & { yaw: number }, index: number) {
+    const current = graph.nodes[index] ?? graph.nodes[nearest(graph, leader)];
+    if (!current?.links.length) return;
+    const candidates = current.links.slice();
+    if (distance(current.point, leader) > 5 * Q && !candidates.includes(current.id))
+      candidates.push(current.id);
+    const options = candidates.filter((id) => !visible.some((body) => body.node === id));
+    const facing = rotate({ x: 0, y: 0, z: Q }, leader.yaw);
+    let best = 0,
+      chosen: Node | undefined;
+    for (const id of options) {
+      const node = graph.byId.get(id);
+      if (!node) continue;
+      const alignment = dot(facing, direction(node.point, leader));
+      if (alignment > best) {
+        best = alignment;
+        chosen = node;
+      }
+    }
+    if (!chosen && options.length)
+      chosen = graph.byId.get(options[draw(state.random) % options.length] ?? -1);
+    if (!chosen) return;
+    const point = position(current, chosen, leader);
+    if (!point || party.some((p) => distance(point, p) < 0x3800)) return;
+    for (const body of visible) {
+      const { x, y, z } = sub(body.point, point);
+      if (Math.abs(x) <= 3 * Q && Math.abs(y) <= 5 * Q && Math.abs(z) <= 3 * Q) return;
+    }
+    if (chosen.flags & 2) return;
+    const group = pickGroup(groups, chosen.area, night, state.random);
+    if (!group || state.spawnMs < 1000 * (7 - ((group.settings >>> 21) & 15))) return;
+    const monster = pickMonster(group, state.random);
+    if (!monster) return;
+    state.spawnMs = 0;
+    const face = direction(leader, point);
+    return {
+      monster: monster.id,
+      group: group.id,
+      scale: monster.scale,
+      point: { ...point },
+      yaw: atan2(face.x, face.z),
+      node: chosen.id,
+    };
+  }
 }

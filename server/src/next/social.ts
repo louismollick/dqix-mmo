@@ -19,6 +19,7 @@ export type Connection = {
   ghosts: string[];
   nearby: Connection[];
   turn: string | null;
+  wait?: string | null;
   fighting: boolean;
   allowance: number;
   received: number;
@@ -31,8 +32,8 @@ type Invitation = { from: Connection; to: Connection; kind: AskKind; expires: nu
 function send(c: Connection, message: RoomMessage) {
   c.peer.send(JSON.stringify(message));
 }
-function notice(c: Connection, text: string) {
-  send(c, { type: "notice", text });
+function notice(c: Connection, text: string, inspection?: string) {
+  send(c, { type: "notice", text, ...(inspection && { inspection }) });
 }
 
 export class Social {
@@ -223,7 +224,16 @@ export class Social {
     c.last = now;
     if (c.credit < 0) {
       c.credit = 0;
-      return notice(c, "Please wait a moment.");
+      return notice(c, "Please wait a moment.", action.type === "inspect" ? action.id : undefined);
+    }
+    if (action.type === "inspect") {
+      const own = c.peer.hero === action.id;
+      const target = own
+        ? c
+        : c.nearby.find((o) => o.peer.hero === action.id && o.map === c.map && this.#visible(c, o));
+      const card = target && this.sessions.card(target.peer, own);
+      if (!card) return notice(c, "This Hero is unavailable.", action.id);
+      return send(c, { type: "card", id: action.id, ...card });
     }
     const from = c.player;
     if (action.type === "leave") {
@@ -236,12 +246,21 @@ export class Social {
       const visit = c.visit,
         host = visit[0]?.id === from.id;
       if (!this.sessions.leave(from.id, action))
-        return notice(c, "You’ll leave when everyone is back in the field.");
+        return notice(
+          c,
+          host ? "You must finish your battle before ending the Visit." : "You’ll leave after the battle.",
+        );
       if (host) notice(c, "You ended the Visit.");
       for (const player of visit) {
         const member = this.peers.get(player.id);
         if (!member?.online) continue;
-        if (host && member !== c) notice(member, "The host ended the Visit. You’re back in your own world.");
+        if (host && member !== c)
+          notice(
+            member,
+            member.fighting
+              ? "The host ended the Visit. You’ll go home after the battle."
+              : "The host ended the Visit. You’re back in your own world.",
+          );
         if (!host && member !== c && this.#visible(member, c))
           notice(member, `${from.name || "A guest"} left the Visit.`);
       }

@@ -39,6 +39,9 @@ export function readTurn(mem: Buffer, base = B, address = base) {
         if (r.messages.includes(0x172)) coins.set(id, (coins.get(id) ?? 0) + r.amount);
       return {
         id,
+        // The action actor has already paid for this move. Never retain
+        // an enemy's exact MP for the party display.
+        mp: id < 4 ? short(p + 36) : null,
         drained: mem.readInt16LE(p + 28),
         results: results(p + 16),
         extra: results(p + 20),
@@ -46,12 +49,18 @@ export function readTurn(mem: Buffer, base = B, address = base) {
     });
     // A follow-up can copy a single target with its original next pointer
     // intact (0215b278). Its target count bounds the list in that case.
-    const targets = chain(at + 20, 32, byte(at + 9)).map((p) => ({
-      id: short(p + 14),
-      results: results(p),
-      extra: results(p + 4),
-      counter: results(p + 8),
-    }));
+    const targets = chain(at + 20, 32, byte(at + 9)).map((p) => {
+      // DisplayActionResult resolves all three lists through the last slot
+      // (0215ffa0). The first slot is still the target of the initial motion.
+      const last = Math.max(0, Math.min(2, byte(p + 23) - 1));
+      return {
+        id: short(p + 14),
+        recipient: short(p + 14 + 2 * last),
+        results: results(p),
+        extra: results(p + 4),
+        counter: results(p + 8),
+      };
+    });
     if (actors.length !== byte(at + 8) || targets.length !== byte(at + 9))
       throw Error("Incomplete battle action");
     return {

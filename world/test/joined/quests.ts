@@ -27,6 +27,7 @@ import type { Generation } from "../../src/grotto/generate.ts";
 import { awardQuestMap } from "../../src/grotto/maps.ts";
 import { Hero } from "../../src/hero.ts";
 import { inventory } from "../../src/inventory.ts";
+import { jingleClock } from "../../src/jingles.ts";
 import { enterMap } from "../../src/progress.ts";
 import { required } from "../../src/records.ts";
 import { reward } from "../../src/rewards.ts";
@@ -34,7 +35,15 @@ import { importCard } from "../../src/save.ts";
 import { battleQuests } from "../../src/script.ts";
 import { buy, type PurchaseEvent, readShops } from "../../src/shop.ts";
 import { readHeroRules } from "../../src/stats.ts";
-import { type Action, type act, answerEventQuestion, type Scene, type StoryData } from "../../src/story.ts";
+import {
+  type Action,
+  type act,
+  answerEventQuestion,
+  eventPage,
+  eventQuestion,
+  type Scene,
+  type StoryData,
+} from "../../src/story.ts";
 import { readTricks } from "../../src/tricks.ts";
 import { restore } from "../restore.ts";
 import type { battleReplay, Combat } from "./battles.ts";
@@ -43,7 +52,6 @@ import { animationLengths } from "./events.ts";
 type Script = {
   list: string;
   script: string;
-  jingleLengths?: Record<number, number>;
   animations?: Record<number, string>;
   continuations: number[];
   dismiss: number[];
@@ -136,6 +144,7 @@ export function questPlayer(
     items = places.items,
     shops = readShops(rom, items),
     rules = readHeroRules(rom, items);
+  const jingle = jingleClock(rom);
   const program = battleQuests((n) => view(rom.file(`data/scenario/quest_btl_${n}.stb`)));
   return function play(route: Route, reload = true) {
     const results = [];
@@ -251,7 +260,6 @@ export function questPlayer(
         let state = startEvent(s.id, required(story.events), file, {
           leader: 0,
           lighting: phases[period(hero, places.cycle)],
-          jingleLengths: event.jingleLengths ?? {},
           fieldNpcs: Object.fromEntries(
             trip.people.map(({ npc, actor }) => [npc, { point: actor.point, yaw: actor.yaw }]),
           ),
@@ -267,21 +275,20 @@ export function questPlayer(
               ? "dismiss"
               : "tick";
           if (input === "closed" && answer && state.message !== null) {
-            const result = answerEventQuestion(
-              hero,
-              view(decode(required(event.talk))),
-              controls,
-              state.message,
-              answer,
-              now,
-            );
-            if (result) {
+            // The original trace supplies the close time of the entire window.
+            const table = view(decode(required(event.talk)));
+            let cursor = eventPage(hero, table, controls, state.message);
+            while (cursor.prompt === "page" || cursor.prompt === "time")
+              cursor = eventPage(hero, table, controls, state.message, cursor);
+            const question = eventQuestion(cursor);
+            if (question) {
+              const result = answerEventQuestion(hero, question, answer, now);
               if (result.offer) emitted.push(result.offer);
               state.choice = result.choice;
               answer = undefined;
             }
           }
-          const { pcs, calls } = updateEvent(file, state, input, hero, undefined, rules);
+          const { pcs, calls } = updateEvent(file, state, input, hero, undefined, rules, { jingle });
           ticks.push({ pcs, calls });
           if (reload) {
             state = restore(state);
@@ -289,15 +296,7 @@ export function questPlayer(
           }
         }
         expect(answer).toBeUndefined();
-        leaveEvent(hero, state);
-        for (const actor of Object.values(state.actors)) {
-          if (actor.npc === null) continue;
-          const person = trip.people.find((p) => p.npc === actor.npc);
-          if (!person) continue;
-          const [x, y, z] = actor.position;
-          person.actor.point = { x: required(x), y: required(y), z: required(z) };
-          person.actor.yaw = person.actor.facing = required(actor.rotation[1]);
-        }
+        leaveEvent(hero, state, trip.people);
         const next = apply({ type: "finish", event: s.id, result: state.eventResult ?? 0 });
         if (next.type === "field") landScene(hero, places, room, trip);
         return next;

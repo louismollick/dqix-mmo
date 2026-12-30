@@ -59,6 +59,11 @@ if (import.meta.main) {
   const store = new Fault(db, loaded);
   let state = required(store.open("a"));
   const { revision } = state;
+  if (process.argv[3]) {
+    kill = process.argv[3] === "before";
+    store.leave("a", { type: "leave", id: "exit", revision });
+    process.kill(process.pid, "SIGKILL");
+  }
   for (let i = 0; i < 59; i++) {
     const tick = 1973 + i * 34;
     if (i % 10 === 0)

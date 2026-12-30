@@ -16,6 +16,7 @@ import { required } from "@dqix/world/records";
 import { readStarters } from "@dqix/world/starting";
 import { localized, rows } from "@dqix/world/tables";
 import { readAbbey } from "@dqix/world/vocations";
+import { germanNouns } from "./battle-lines.ts";
 import { battleDirectory } from "./encounter.ts";
 import type { RoomRules } from "./store.ts";
 import { messageFont } from "./talk.ts";
@@ -127,6 +128,7 @@ export function loadWorld(path: string, story: string) {
     room,
     guests,
     enemies: battleDirectory(rom),
+    germanNoun: germanNouns(main),
     cells,
     font,
     places,

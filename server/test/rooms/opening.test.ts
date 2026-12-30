@@ -6,6 +6,7 @@ import { playerId, readOpening, startGame } from "@dqix/world/opening";
 import { required } from "@dqix/world/records";
 import { Accounts, openDatabase } from "../../src/accounts.ts";
 import { fieldAction } from "../../src/next/field-input.ts";
+import { Sessions } from "../../src/next/session.ts";
 import { Rooms } from "../../src/next/store.ts";
 import { loadRules } from "./strides.ts";
 
@@ -44,7 +45,71 @@ else {
       );
       expect(() => rooms.start(hero, opening)).toThrow(/empty Hero/);
       expect(Bun.deepEquals(room, rooms.open(hero))).toBeTrue();
+      // Earlier inn waits lack the blackout and reload state.
+      db.query("UPDATE rooms SET version=4").run();
+      expect(required(new Rooms(db, loaded).open(hero)).revision).not.toBe(room.revision);
     } finally {
+      db.close();
+    }
+  });
+  test("a held script page keeps scheduling while connected and survives a restart", () => {
+    const db = openDatabase(":memory:");
+    let now = 0,
+      pending: (() => void) | undefined;
+    const time = {
+      now: () => now,
+      at(due: number, wake: () => void) {
+        pending = () => {
+          now = due;
+          wake();
+        };
+        return () => {
+          pending = undefined;
+        };
+      },
+    };
+    const rooms = new Rooms(db, loaded);
+    let sessions = new Sessions(rooms, time);
+    try {
+      const accounts = new Accounts(db),
+        account = accounts.provision(),
+        hero = required(accounts.create(account.id)).id;
+      const peer = {
+        hero,
+        token: required(accounts.signIn(account.code) ?? undefined),
+        send() {},
+        close() {
+          throw Error("Disconnected");
+        },
+      };
+      let room = rooms.start(hero, create());
+      for (let i = 0; i < 3000 && !room.seats[0]?.showing?.page; i++) {
+        now += 33;
+        room = required(rooms.commit(room.revision, [], now)).room;
+      }
+      const start = required(room.seats[0]);
+      expect(start.showing?.page).toBeDefined();
+      const elapsed = (s: typeof start) => Hero.read(s.slot).playTime * 30 + (s.frames ?? 0);
+      sessions.connect(peer);
+      for (let i = 0; i < 157; i++) {
+        expect(pending, "connected script page scheduled").toBeDefined();
+        required(pending)();
+      }
+      sessions.disconnect(peer);
+      expect(pending).toBeUndefined();
+      sessions.stop();
+      now += 60000;
+      const cold = new Rooms(db, loaded);
+      sessions = new Sessions(cold, time);
+      sessions.connect(peer);
+      const held = required(cold.open(hero)?.seats[0]);
+      expect(held.choice).toBe(start.choice);
+      expect(held.showing).toEqual(start.showing);
+      expect(elapsed(held)).toBe(elapsed(start) + 157);
+      required(pending)();
+      expect(elapsed(required(cold.open(hero)?.seats[0]))).toBe(elapsed(start) + 158);
+    } finally {
+      sessions.stop();
       db.close();
     }
   });
@@ -78,14 +143,14 @@ else {
       const first = skip("before", "intro");
       expect(first.reason).toBeUndefined();
       expect(skip("before", "intro")).toEqual(first);
-      const fight = required(open().fight);
+      const fight = required(open().fights[0]);
       expect(fight.battle.party.members.map((m) => [m.id, m.npc])).toEqual([
         [0, 0],
         [1, 1],
       ]);
       expect(fightView(fight, 0).members).toEqual([0]);
       for (let i = 0; i < 100; i++) {
-        const f = open().fight;
+        const f = open().fights[0];
         if (!f) break;
         const view = fightView(f, 0);
         const base = { id: String(i), revision, prompt: f.prompt };

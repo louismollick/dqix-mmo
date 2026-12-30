@@ -25,6 +25,7 @@ import { BUTTONS, Console, loadProgram } from "../src/console.ts";
 import { fieldGhosts, readField } from "../src/field-view.ts";
 import { Game } from "../src/game.ts";
 import { shownBy } from "../src/picture.ts";
+import { fieldFrame, type Player } from "../src/player.ts";
 import { Visit } from "../src/visit.ts";
 import { meshes } from "./drawn-meshes.ts";
 import { warp } from "./grotto.ts";
@@ -812,4 +813,42 @@ test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE || !DQIX_PARTY_SAVES)(
     }
   },
   120000,
+);
+
+test.skipIf(!DQIX_ROM || !process.env.DQIX_QUESTS)(
+  "a moving join preserves the preceding camera, prompt and fading follower until the next draw",
+  () => {
+    const program = loadProgram(DQIX_ROM);
+    const c = new Console(program, {
+      bootTime,
+      language: 1,
+      save: readFileSync(join(process.env.DQIX_QUESTS ?? "", "travel/start.sav")),
+    });
+    for (let i = 0; i < 2400 && !c.game.party_ready(0); i++) c.frame({ buttons: i % 24 < 4 ? BUTTONS.a : 0 });
+    for (const buttons of [...hold(48, 0), ...hold(18, BUTTONS.up)]) c.frame({ buttons });
+    const player: Pick<Player, "field" | "visit"> = {};
+    const playback = new FieldPlayback(program.rom),
+      memory = new Memory();
+    const art = new ArtReader(program.rom);
+    const native = new Encoder(program.art),
+      local = new Encoder(program.art);
+    const reference = new Decoder(art),
+      client = new Decoder(art);
+    for (let frame = 1; frame <= 4; frame++) {
+      c.frame({ buttons: 0 });
+      const original = reference.decode(native.encode(shownBy(c, frame), [], 0));
+      const shown = shownBy(c, frame, {
+        dialogue: undefined,
+        field: (scene) => fieldFrame({ console: c, frame, skippable: undefined }, player, scene, [], 0),
+      });
+      const packet = client.decode(local.encode(shown, [], 0));
+      if (!packet.field) throw Error("Missing local field");
+      if (frame === 1) expect(packet.field.facts.place.displayed?.arriving?.length).toBeGreaterThan(0);
+      playback.prepare(packet, memory);
+      const expected = submissions(original),
+        actual = submissions(packet);
+      expect(isDeepStrictEqual(actual.ordered, expected.ordered), `draws ${frame}`).toBe(true);
+      expect(isDeepStrictEqual(actual.geometry, expected.geometry), `meshes ${frame}`).toBe(true);
+    }
+  },
 );

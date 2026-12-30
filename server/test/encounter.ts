@@ -1,6 +1,7 @@
 import { expect } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { SoundMessage } from "@dqix/sound/messages";
 import { battlePrompt } from "../src/battle.ts";
 import { BUTTONS, Console, type Language, type Program } from "../src/console.ts";
 import { SLOT } from "../src/save.ts";
@@ -46,13 +47,21 @@ export function firstPrompt(
   c.view.setUint32(0x020eef30, seed, true);
   const manager = word(c, state) + 0x3718;
   const scene = () => word(c, word(c, manager) + 0x6ac);
-  for (let i = 0; i < 750 && !scene(); i++) hold(c, 1, up | right);
+  const fieldPlayer = c.view.getUint8(word(c, 0x02109bf4 + 0xbc) + 0x3c);
+  let entry: SoundMessage[] = [];
+  for (let i = 0; i < 750 && !scene(); i++) {
+    hold(c, 1, up | right);
+    if (c.sound.messages.some((m) => m.type === "prepare" && m.archive === "bgm"))
+      entry = c.sound.messages.slice();
+  }
   for (let i = 0; i < 750 && !battlePrompt(c); i++) {
     setup?.(c);
     hold(c, 1);
+    if (c.sound.messages.some((m) => m.type === "prepare" && m.archive === "bgm"))
+      entry = c.sound.messages.slice();
   }
   if (!battlePrompt(c)) throw Error("Missing command prompt");
-  return { c, save };
+  return { c, save, entry, fieldPlayer };
 }
 
 export function encounter(...args: Parameters<typeof firstPrompt>) {

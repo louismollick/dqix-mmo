@@ -4,7 +4,6 @@
  */
 import { Rom } from "@dqix/rom/rom";
 import { type Tables, treasureTables } from "@dqix/rom/treasure";
-import { cursor } from "@dqix/sound/cues";
 import { feed } from "@dqix/sound/feed";
 import { ArtReader } from "@dqix/wire/art";
 import type { BattleUpdate } from "@dqix/wire/battle";
@@ -30,9 +29,10 @@ import { loadFonts } from "../render/typefaces.ts";
 import { BattleConnection } from "./battle/connection.ts";
 import { BattleMenu } from "./battle-menu.ts";
 import { Creator } from "./creation.ts";
-import { DialoguePlayer } from "./dialogue.ts";
+import type { DialoguePlayer } from "./dialogue.ts";
 import { Clock, DrawRate } from "./draw-rate.ts";
-import { BrowserMenu } from "./field-menu.ts";
+import type { BrowserMenu } from "./field-menu.ts";
+import { GameSound } from "./game-sound.ts";
 import { ListCursor } from "./list.ts";
 import { MenuStream, type MenuUpdate } from "./menu-stream.ts";
 import { treasureLine } from "./treasure.ts";
@@ -177,6 +177,7 @@ class Game {
   readonly #renderer: Renderer;
   #nativeSort = false;
   readonly #play: ReturnType<typeof feed>;
+  readonly #score: GameSound;
   readonly #clock = new Clock();
   readonly #dialogue: DialoguePlayer;
   readonly #walk: FieldWalk;
@@ -221,27 +222,27 @@ class Game {
       rom,
       labels,
     });
-    this.#encounter = new BattleConnection(rom, fonts, isPhone ? 4 : 12, this.#renderer.gl);
+    this.#encounter = new BattleConnection(rom, fonts, isPhone ? 4 : 12, this.#renderer.gl, (effect) => {
+      this.#score.impact(effect);
+    });
     if (perf) this.#renderer.measure(perf);
     const art = new ArtReader(rom);
     this.#decoder = new Decoder(art);
     this.#play = feed(rom, sound);
+    this.#score = new GameSound(rom, this.#play);
     const speech = fonts[1];
     if (!speech) throw Error("Missing message font");
-    this.#dialogue = new DialoguePlayer(
-      rom.file("data/pack_lv5/fi_me.bin"),
+    this.#dialogue = this.#score.dialogue(
       speech,
       answers,
       (actions) => page.postMessage({ type: "answers", actions }),
       (action) => this.send(action),
-      this.#play,
     );
     this.#socket = new WebSocket(address);
     this.#socket.binaryType = "arraybuffer";
     const font = fonts[0];
     if (!font) throw Error("Missing field font");
-    const cue = (offset: number, battle = false) => this.#play(cursor(offset, battle));
-    this.#menu = new BrowserMenu(rom, font, (action) => this.send(action), cue, fonts[1]);
+    this.#menu = this.#score.menu(font, speech, (request) => this.send(request));
     this.#list = new ListCursor(this.#menu.buttons);
     this.#walk = new FieldWalk(rom, this.#menu.buttons);
     this.#battle = new BattleMenu(
@@ -249,7 +250,7 @@ class Game {
       font,
       this.#menu.buttons,
       (request) => this.send(request),
-      () => cue(0, true),
+      () => this.#score.cursor(0, true),
     );
     this.#socket.onopen = () => {
       this.send({ type: "heartbeat" });
@@ -274,10 +275,6 @@ class Game {
           page.postMessage({ type: "pending", action: null });
           pending = undefined;
         }
-        if (this.#creator) {
-          this.#creator = undefined;
-          this.#renderer.memory.clear();
-        }
         return this.#receive(new Uint8Array(data));
       }
       const event:
@@ -296,6 +293,7 @@ class Game {
         return;
       }
       if (event.type === "actionReply") {
+        if (this.#battle.reply(event)) return;
         this.#list.reply(event);
         if (this.#dialogue.reply(event)) return;
       }
@@ -321,7 +319,7 @@ class Game {
           font,
           speech,
           this.#renderer,
-          cue,
+          (offset) => this.#score.cursor(offset),
           (action) => {
             pending = action;
             page.postMessage({ type: "pending", action });
@@ -516,6 +514,11 @@ class Game {
       this.#socket.close(4000, "Display out of sync");
       return;
     }
+    if (this.#creator) {
+      this.#creator = undefined;
+      if (!("hold" in update)) this.#score.leaveCreation(update.field?.score);
+      this.#renderer.memory.clear();
+    }
     const stats = this.#renderer.stats;
     const sent = stats && this.#unanswered.get(update.input);
     if (stats && sent && update.input > stats.input) {
@@ -566,6 +569,7 @@ class Game {
   #draw = (now: number) => {
     if (now <= this.#drawnAt) return;
     this.#drawnAt = now;
+    this.#score.frame(now);
     if (!this.#rate.due(now)) return;
     if (this.#creator) return this.#creator.frame(now);
     const start = performance.now();
@@ -597,6 +601,7 @@ class Game {
         continue;
       }
       latest = update;
+      if (update.field?.score) this.#score.frame(now, update.field.score, update.field.stage);
       memory.now++;
       this.#renderer.field.prepare(update, memory);
       for (const { address, data, paint } of update.memory) memory.write(address, data, paint);

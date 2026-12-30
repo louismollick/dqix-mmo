@@ -1,5 +1,6 @@
-import type { BattleRequest } from "./battle.ts";
+import type { BattleRequest, GroupTactic } from "./battle.ts";
 import type { MenuAction, MenuRefusal, MenuRequest } from "./menu.ts";
+import type { Opening } from "./messages.ts";
 import type { SocialAction, SocialEvent } from "./social.ts";
 
 export type RewardAction =
@@ -14,6 +15,8 @@ export type FightRequest = { prompt: number } & (
       id: string;
       action: Extract<MenuAction, { kind: "setLineup" | "setTactics" }>;
     }
+  | ({ type: "groupTactic"; revision: string; id: string } & GroupTactic)
+  | { type: "examine"; revision: string; id: string }
   | { type: "changeWeapon"; revision: string; id: string; member: number; item: number }
   | { type: "reward"; revision: string; id: string; action: RewardAction }
   | { type: "recap"; revision: string; id: string; offer?: boolean }
@@ -41,7 +44,7 @@ export type PartyChoice =
   | { kind: "zoom"; id: number | null };
 export type FieldAction =
   | PartyChoice
-  | { kind: "skip"; stage: "before" | "after" }
+  | { kind: "skip"; stage: Opening }
   | { kind: "give"; owner: number | "bag"; slot: number }
   | { kind: "station"; stop: number }
   | { kind: "recipe"; recipe: number; count: number }
@@ -73,6 +76,8 @@ export type FieldView = {
   monsters: { slot: number; monster: number; x: number; y: number; z: number; yaw: number; alpha: number }[];
 };
 export type RoomView = {
+  controlled?: boolean;
+  skip?: Opening;
   choice?: number;
   revision: string;
   cursor: number;
@@ -92,7 +97,16 @@ export type RoomView = {
         mix?: "confirm" | "mix" | "reveal";
       }
     | { kind: "dialogue"; npc: number; key: number; start: number; end: number; prompt: string }
-    | { kind: "event"; id: number; message?: number; watching?: true }
+    | {
+        kind: "event";
+        id: number;
+        message?: number;
+        page?: number;
+        prompt?: "yesNo" | "accept" | "time" | "page";
+        watching?: true;
+      }
+    | { kind: "board" | "shore" | "cabin" | "zoom" }
+    | { kind: "flight"; choice: "land" | "carriage" | "return"; blocked?: true }
     | { kind: "item" };
   grotto?: { floor: number; boss?: number; boxes: number };
   fight?: FightView;
@@ -100,7 +114,15 @@ export type RoomView = {
 };
 
 type Refusal = "choice" | "member" | "gold" | "full";
+// These message parameters stay on the room receipt. The game browser
+// receives only the resulting localised text.
+export type Examination = {
+  lines: { monster: number; letter: number; key: number; target?: string }[];
+  solo: boolean;
+  leader: string;
+};
 export type Receipt = {
+  examination?: Examination;
   type: "receipt";
   id: string;
   revision: string;
@@ -127,9 +149,9 @@ export type RoomMessage =
   | { type: "ghosts"; players: Body[] }
   | Update
   | Receipt
-  | Extract<SocialEvent, { type: "line" | "notice" | "ask" | "dismiss" | "roster" }>;
+  | Extract<SocialEvent, { type: "line" | "card" | "notice" | "ask" | "dismiss" | "roster" }>;
 
 // Social messages belong to the connection. Only RoomRequests are retried.
 export type ExitVisit = { type: "leave"; id: string; revision: string };
-export type RoomSocial = Exclude<SocialAction, { type: "inspect" | "leave" }> | ExitVisit;
+export type RoomSocial = Exclude<SocialAction, { type: "leave" }> | ExitVisit;
 export type RoomInput = RoomRequest | RoomSocial;

@@ -1,3 +1,4 @@
+import type { BattleSetup } from "@dqix/wire/battle";
 import { type MenuAction, tactics } from "@dqix/wire/menu";
 import { Hero } from "../hero.ts";
 import { addStack, itemCount, removeStack, restrictions, storage } from "../items.ts";
@@ -19,13 +20,20 @@ export type Battle = {
   alive: number[];
   owner: number;
   guestFleeAttempts: number[];
+  guests: { records: number[]; monsters: number[] }[];
   fleeResult: "split" | "failed" | "escaped" | null;
   suspended: number[];
   choices: Choice[];
+  // A reconnect during the recap must start before the first hit.
+  before?: ReturnType<typeof vitals>[];
   events: BattleAction[];
   cursor: number;
   result: BattleResult | null;
 };
+
+export function vitals({ hp, mp, maxHp, maxMp, status }: Round["actors"][number]) {
+  return { hp, mp, maxHp, maxMp, status };
+}
 
 export function increment(
   records: Uint8Array,
@@ -44,18 +52,25 @@ export function start(
   encounter: Encounter,
   observe?: Observe,
   guestSlots?: readonly number[],
+  firstSlot = 0,
 ): Battle {
-  const party = rules.party(heroes, guestSlots);
+  const party = rules.party(heroes, guestSlots, firstSlot);
   const owner = encounter.owner ?? 0;
   if (!Number.isInteger(owner) || owner < 0 || owner >= heroes.length) throw Error("Invalid battle owner");
-  const records = Uint8Array.from(party.records);
-  increment(records, 0x3c, 3);
-  increment(records, 0x78, 2);
-  party.records = Array.from(records);
+  const guests = heroes
+    .slice(1)
+    .map((h) => ({ records: Array.from(h.records.subarray(60)), monsters: Array.from(h.monsters) }));
+  for (const local of [party, ...guests]) {
+    const records = Uint8Array.from(local.records);
+    increment(records, 0x3c, 3);
+    increment(records, 0x78, 2);
+    local.records = Array.from(records);
+  }
   const z = arena(rules, party, encounter, observe);
   return {
     encounter,
     party,
+    guests,
     revisions: heroes.map((h) => h.revision),
     weapons: {},
     round: snapshot(z, party.members.length),
@@ -134,6 +149,31 @@ export function restoreWeapons(rules: Rules, b: Battle, seat: number, hero: Hero
   bag.counts.set(weapons.counts);
 }
 
+// A battle has its own equipment bag until settlement. Never expose a
+// partner's weapons, including on the panel restored after a disconnect.
+export function setupOptions(rules: Rules, b: Battle, seat: number, source: Hero, id: number): BattleSetup {
+  const m = menuMember(b, seat, id);
+  const local = seat || !source.order.includes(id) ? 0 : id;
+  const person = source.party(source.order.indexOf(local));
+  const weapon = rules.hero.items.get(required(m.equipment[7]).item);
+  const bag = b.weapons[seat] ?? storage(source, required(rules.hero.wardrobe[0]));
+  const weapons: number[] = [];
+  if (!weapon || !(weapon.flags & (1 << 18))) {
+    if (weapon) weapons.push(weapon.id);
+    for (const [i, item] of bag.ids.entries()) {
+      if (item <= 0 || !bag.counts[i] || item === weapon?.id) continue;
+      const next = rules.hero.items.get(item);
+      if (next?.gear && !next.category && !restrictions(person, local, next)) weapons.push(item);
+    }
+  }
+  return {
+    row: m.backRow ? "back" : "front",
+    tactic: local ? (tactics.find((x) => x === m.tactic) ?? null) : null,
+    weapon: weapon?.id ?? null,
+    weapons,
+  };
+}
+
 // Selecting the worn weapon takes it off. The old weapon goes into the
 // first free bag slot before removing the new one (02176634, case 0x20).
 export function changeWeapon(
@@ -149,7 +189,7 @@ export function changeWeapon(
   if (source.revision !== b.revisions[seat]) throw Error("Hero changed during battle");
   const hero = Hero.read(source.seal());
   restoreWeapons(rules, b, seat, hero);
-  const local = seat ? 0 : id;
+  const local = seat || !hero.order.includes(id) ? 0 : id;
   const i = b.party.members.indexOf(m);
   const person = hero.party(hero.order.indexOf(local));
   person.equipment.set(m.equipment.slice(0, person.equipment.length).map((e) => e.item));
@@ -292,7 +332,7 @@ export function resolve(rules: Rules, b: Battle, observe?: Observe): Battle {
   const prompt = wait(b);
   if (prompt.kind !== "choose" || prompt.members.length) throw Error("Not ready");
   const z = rebuild(rules, b, observe);
-  if (!b.choices.some((c) => c.kind === "flee")) return run({ ...b, fleeResult: null }, z, false);
+  if (!b.choices.some((c) => c.kind === "flee")) return run(rules, { ...b, fleeResult: null }, z, false);
   // A submitted vote still counts after a drop. A split consumes the round
   // with only the non-fleeing commands and never rolls for escape.
   const split = b.party.members.some(
@@ -301,9 +341,23 @@ export function resolve(rules: Rules, b: Battle, observe?: Observe): Battle {
       !(required(b.round.actors[i]).status & 0x80019) &&
       !b.choices.some((c) => c.member === m.id && c.kind === "flee"),
   );
-  return split ? run({ ...b, fleeResult: "split" }, z, false) : attemptEscape(b, z);
+  return split ? run(rules, { ...b, fleeResult: "split" }, z, false) : attemptEscape(rules, b, z);
 }
-function run(b: Battle, z: ReturnType<typeof arena>, flee: boolean): Battle {
+function run(rules: Rules, b: Battle, z: ReturnType<typeof arena>, flee: boolean): Battle {
+  // Each console runs the same turn with a different local protagonist.
+  // Read only its private records. The last visible target cannot tell us
+  // how many times a monster was enraged or who caused each change.
+  const guests = b.guests.map((book, i) => {
+    const actor = required(b.party.members.find((m) => m.seat === i + 1));
+    const local = rebuild(rules, { ...b, party: { ...b.party, ...book, local: [actor.id] } });
+    // An unsuccessful escape already consumed draws before this turn.
+    if (flee) local.mem.writeBigUInt64LE(z.mem.readBigUInt64LE(B), B);
+    local.turn(b.choices, flee, b.suspended);
+    return {
+      records: Array.from(local.mem.subarray(local.G + 0x7540, local.G + 0x75f0)),
+      monsters: Array.from(local.mem.subarray(local.G + 0x75f0, local.G + 0x7ac0)),
+    };
+  });
   z.turn(b.choices, flee, b.suspended);
   const { events, coins } = readTurn(z.mem);
   // The original credits a steal on the thief's console. A single shared
@@ -356,7 +410,9 @@ function run(b: Battle, z: ReturnType<typeof arena>, flee: boolean): Battle {
       monsters: Array.from(z.mem.subarray(z.G + 0x75f0, z.G + 0x7ac0)),
       steals: [...b.party.steals, ...z.steals],
     },
+    guests,
     alive,
+    before: b.round.actors.map(vitals),
     round,
     suspended: [],
     choices: [],
@@ -380,10 +436,10 @@ export function flee(rules: Rules, b: Battle, observe?: Observe): Battle {
     (b.encounter.surprise === 2 && !b.round.turns)
   )
     throw Error("Unexpected flee attempt");
-  return attemptEscape(b, rebuild(rules, b, observe));
+  return attemptEscape(rules, b, rebuild(rules, b, observe));
 }
 
-function attemptEscape(b: Battle, z: ReturnType<typeof arena>): Battle {
+function attemptEscape(rules: Rules, b: Battle, z: ReturnType<typeof arena>): Battle {
   const able = b.party.members.filter((_, i) => !(required(b.round.actors[i]).status & 0x80019));
   const escaped = z.rollEscape(able.map((m) => m.id));
   // Only the console resolving the vote records the attempt. Guest records
@@ -396,7 +452,7 @@ function attemptEscape(b: Battle, z: ReturnType<typeof arena>): Battle {
     attempts[b.owner] = required(attempts[b.owner]) + 1;
     b = { ...b, guestFleeAttempts: attempts };
   }
-  if (!escaped) return run({ ...b, fleeResult: "failed" }, z, true);
+  if (!escaped) return run(rules, { ...b, fleeResult: "failed" }, z, true);
   return {
     ...b,
     choices: [],

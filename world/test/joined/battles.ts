@@ -19,7 +19,7 @@ import { required } from "../../src/records.ts";
 import { alone, join, leave } from "../../src/room.ts";
 import { exportCard, importCard } from "../../src/save.ts";
 import { battleQuests } from "../../src/script.ts";
-import { next, type probe } from "../battle/probe.ts";
+import { next, type probe, recordedEvents } from "../battle/probe.ts";
 
 import { approach } from "./field.ts";
 
@@ -189,10 +189,10 @@ export function battleReplay(lib: Rules, p: ReturnType<typeof probe>) {
       turns.push(p.draws.slice());
       const events = [];
       for (let at = wait(fight); at.kind === "action"; at = wait(fight)) {
-        events.push(at.event);
+        events.push(required(at.event));
         fight = copy(advance(fight));
       }
-      actions.push(events);
+      actions.push(recordedEvents(events, p.mem));
       for (let n = required(run.camera[i]); n > 0; n--) {
         fight.round.battleSeed = next(fight.round.battleSeed);
         camera.push(fight.round.battleSeed);

@@ -50,6 +50,7 @@ export type DialogueAction = { id: string; revision: string } & (
 export type PickRow = { type: "pick"; id: string; revision: string; row: number };
 export type MenuAnswer = DialogueAction | PickRow;
 export type ActionReply = {
+  examination?: string[];
   type: "actionReply";
   id: string;
   reason?: "invalid" | "stale" | "name" | "failed" | MenuRefusal | NonNullable<BattleMove["disabled"]>;

@@ -81,7 +81,7 @@ test("orders have no Hero field and a rejected order leaves both accounts unchan
   await room.stillPlaying();
 });
 
-test("a Visit shows public seats and the owner's inventory only, without profile inspection", async () => {
+test("a Visit shows public seats and the owner's inventory only, and ignores profile requests before going online", async () => {
   await using room = await visit();
   const { a, b, revision, db } = room;
   // The guest came from map 2. Neither the home location nor the guest's
@@ -102,10 +102,17 @@ test("a Visit shows public seats and the owner's inventory only, without profile
     you: b.view.you,
     inventory: { gold: 102, bag: [[loan, 1]], held: [Array(8).fill(-1)] },
   });
+  // Retrying a stored order establishes that the preceding inspection was
+  // processed without returning a card, a notice or a new receipt.
+  const order = JSON.stringify(buy(room.previous, "barrier"));
+  b.socket.send(order);
+  const stale = await b.next();
+  expect(stale).toEqual({ type: "receipt", id: "barrier", revision, cursor: 0, reason: "stale" });
   const before = digest(db);
   const inspect = { type: "inspect", id: a.view.you } satisfies SocialAction;
   b.socket.send(JSON.stringify(inspect));
-  expect(await b.next()).toBe(1008);
+  b.socket.send(order);
+  expect(await b.next()).toEqual(stale);
   expect(digest(db)).toBe(before);
   await room.stillPlaying();
 });

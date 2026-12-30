@@ -1,4 +1,5 @@
 import type { BattleFact } from "./battle-events.ts";
+import type { Member, MenuAction } from "./menu.ts";
 import type { MemberVitals } from "./vitals.ts";
 
 // A command names a member and an action, never a cursor position. Held
@@ -16,10 +17,13 @@ export type Turn = {
   coOp?: { id: number; target?: number };
 };
 
+export type GroupTactic = { tactic: NonNullable<Member["tactic"]> };
+
 export type BattleRequest = { id: string } & (
   | ({ type: "submitTurn" } & Turn)
   | { type: "flee"; revision: string }
   | { type: "battleMenu"; revision: string; page: "misc" | "examine" }
+  | ({ type: "battleMenu"; revision: string; page: "misc" } & GroupTactic)
 );
 export type BattleMove = {
   id: number;
@@ -29,8 +33,14 @@ export type BattleMove = {
   gold?: number;
   disabled?: "equipment" | "mp" | "gold" | "target" | "charge";
 };
+export type BattleChange = Extract<MenuAction, { kind: "setLineup" | "setTactics" | "equip" | "unequip" }>;
+export type BattleSetup = Pick<Member, "row" | "tactic"> & {
+  weapon: number | null;
+  weapons: number[];
+};
 type BattleMember = Pick<MemberVitals, "id" | "name" | "level" | "mp"> & {
   colour: number;
+  setup?: BattleSetup;
   control: "manual" | "remote" | "absent" | "ai" | "forced" | "incapacitated";
   attack: BattleMove | undefined;
   defend: BattleMove | undefined;

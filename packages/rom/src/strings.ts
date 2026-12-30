@@ -34,3 +34,19 @@ export function labels(bytes: Uint8Array, start = 40) {
   }
   return (id: number) => entries.get(id) ?? "";
 }
+
+export function actionNames(rom: Rom, language: number) {
+  const skills = new Map<number, string>();
+  for (const bytes of [
+    member(rom, "data/prm/actdt_a.gp2", [3, 2, 4, 1, 5], language),
+    member(rom, "data/prm/actdt_b.gp2", [5, 4, 1, 3, 2], language),
+  ]) {
+    const v = view(bytes),
+      n = v.getUint32(0, true) & 4095;
+    for (let i = 0; i < n; i++) {
+      const at = 4 + 60 * i;
+      skills.set(v.getUint16(at + 4, true) & 4095, string(bytes, 4 + n * 60 + v.getUint32(at, true)));
+    }
+  }
+  return skills;
+}

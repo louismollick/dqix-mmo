@@ -14,7 +14,17 @@ import { personYaw } from "./idle.ts";
 import { keyLevel } from "./loot.ts";
 import { reduce } from "./map.ts";
 import { disembark } from "./ship.ts";
-import { type Area, arrive, blockers, ground, type Places, phases, searchPlace, type Trip } from "./trip.ts";
+import {
+  type Area,
+  arrive,
+  blockers,
+  ground,
+  type Places,
+  phases,
+  searchPlace,
+  type Trip,
+  townspeople,
+} from "./trip.ts";
 
 // Include the departing zone for leave triggers. A single script can describe
 // multiple rooms, so read each prefix at most once per transition.
@@ -72,6 +82,16 @@ function context(hero: Hero, data: Places, room: number, entry: number, story: S
   };
 }
 
+// The event allocator saves residents, then InitNPCManager (0203cf58)
+// clears the saved zone. ReloadFieldObjects starts each patrol at its
+// authored position and rolls a fresh delay, even on the same map.
+export function reloadPeople(hero: Hero, data: Places, room: Area, trip: Trip) {
+  trip.people = townspeople(hero, data, room, trip.random);
+  if (!trip.people.length || !room.meshes.length) return;
+  const geom = ground(hero, data, room, trip);
+  for (const { actor } of trip.people) actor.point.y = snapNpc(geom, actor.point, actor.flags);
+}
+
 function applyScene(
   hero: Hero,
   data: Places,
@@ -96,9 +116,8 @@ function applyScene(
       point = local.actor.point;
     leader.target = leader.yaw = facing(point.x - leader.x, point.z - leader.z);
     // The message window turns the speaker unless the line opts out.
-    // Keep the patrol target for when field updates resume.
     if (message && data.speakerTurns(story.talk(message.npc, hero.story.chapter), message.offset))
-      local.actor.yaw = personYaw(local, facing(leader.x - point.x, leader.z - point.z));
+      local.actor.facing = local.actor.yaw = personYaw(local, facing(leader.x - point.x, leader.z - point.z));
     leader.speed = 0;
     leader.moving = false;
     if (hero.quick) hero.setPosition({ ...leader, facing: leader.yaw });
@@ -117,10 +136,7 @@ function applyScene(
       trip.visibility[group] ??= {};
       trip.visibility[group][e.id] = e.on;
     }
-    if (e.type === "reloadField" && trip.people.length) {
-      const geom = ground(hero, data, room, trip);
-      for (const { actor } of trip.people) actor.point.y = snapNpc(geom, actor.point, actor.flags);
-    }
+    if (e.type === "reloadField") reloadPeople(hero, data, room, trip);
     if (e.type === "triggerArea") trip.areas.push(triggerArea(e));
     if (e.type === "lockFeature") trip.disabled[e.id] = e.locked;
     if (e.type === "door") {

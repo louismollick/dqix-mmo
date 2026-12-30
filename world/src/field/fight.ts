@@ -10,7 +10,7 @@ import { person } from "./idle.ts";
 import type { Places, Trip } from "./trip.ts";
 
 export function groundContact(
-  hero: Hero,
+  hero: Pick<Hero, "story" | "dayTimer">,
   data: Places,
   map: number,
   zone: number,
@@ -26,7 +26,7 @@ export function groundContact(
 
 // The returned formation belongs to battle. Keep the occupied slot until
 // settlement, so restoring in either phase cannot reroll the same contact.
-export function beginFight(hero: Hero, data: Places, trip: Trip, cycles: bigint) {
+export function beginFight(hero: Pick<Hero, "story" | "dayTimer">, data: Places, trip: Trip, cycles: bigint) {
   const seeds = () => ({
     public: ((BigInt(trip.field.hi) << 32n) | BigInt(trip.field.lo)).toString(16),
     field: trip.random.seed,

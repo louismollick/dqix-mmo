@@ -105,7 +105,7 @@ else {
           if (s.showing) s.showing = restore(s.showing);
           s.slot = Hero.read(s.slot).seal();
         }
-        if (room.fight) room.fight = restore(room.fight);
+        if (room.fights[0]) room.fights[0] = restore(room.fights[0]);
       }
       function scene() {
         const id = host().trip?.scene;
@@ -159,12 +159,20 @@ else {
         }
         scene();
         if (exiting) expect(room.seats[3]?.trip?.pending?.kind).toBe("travel");
-        expect(room.fight?.battle.encounter.script).toBeTruthy();
+        expect(room.fights[0]?.battle.encounter.script).toBeTruthy();
+        if (visit) {
+          expect(room.fights[0]?.heroes).toEqual(["a"]);
+          for (let frame = 0; frame < 9; frame++) {
+            expect(room.fights[0]?.arriving).toBe(9 - frame);
+            act();
+          }
+          expect(room.fights[0]?.heroes).toEqual(visit === 1 ? ["a", "b"] : ["a", "b", "c", "d"]);
+        }
         let won = false;
-        for (let i = 0; i < 200 && room.fight; i++) {
-          const current = room.fight;
+        for (let i = 0; i < 200 && room.fights[0]; i++) {
+          const current = room.fights[0];
           const seat = room.seats.findIndex((_, i) => fightView(current, i).waiting);
-          const f = fightView(room.fight, seat);
+          const f = fightView(room.fights[0], seat);
           expect(f.waiting).toBeTrue();
           won ||= f.outcome === "victory";
           const base = { prompt: f.prompt, revision: "one", id: String(tick) };
@@ -188,7 +196,7 @@ else {
           });
         }
         expect(won).toBeTrue();
-        expect(room.fight).toBeUndefined();
+        expect(room.fights[0]).toBeUndefined();
         expect(
           Buffer.from(Hero.read(host().slot).storyRecords).toString("hex") === expected.story[index],
         ).toBeTrue();

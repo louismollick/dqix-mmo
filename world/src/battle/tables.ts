@@ -112,13 +112,13 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
       params,
     };
   }
-  function party(heroes: readonly Hero[], guestSlots?: readonly number[]) {
+  function party(heroes: readonly Hero[], guestSlots?: readonly number[], firstSlot = 0) {
     const host = required(heroes[0]);
     if (heroes.length < 1 || heroes.length > 4) throw Error("Battle roster");
     // Visits put the host Hero before their companions. A guest owns only
     // their Hero, whose battle ID uses a free slot in the host's group.
     const local = heroes.length === 1 ? Array.from(host.order) : [0, ...host.order.filter((id) => id !== 0)];
-    const members = local.map((id) => readMember(host, host.order.indexOf(id), id));
+    const members = local.map((id) => readMember(host, host.order.indexOf(id), firstSlot || id));
     const free = [1, 2, 3].filter((id) => !host.order.includes(id));
     for (const [i, guest] of heroes.slice(1).entries()) {
       const id = required((guestSlots ?? free)[i]);
@@ -138,7 +138,7 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
         ),
       ),
       steals: [] as { member: number; item: number; held: boolean }[],
-      local,
+      local: firstSlot ? [firstSlot] : local,
       zone: host.map,
       records: Array.from(host.records.subarray(60)),
     };
@@ -158,6 +158,9 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
   }
   const monsters = required(files("data/prm/mon_data.gp2")[1]),
     battle = required(files("data/prm/mon_btldata.nat")[0]);
+  const monsterRank = new Map<number, number>();
+  for (let at = 4, end = 4 + 28 * (monsters.readUInt16LE() & 4095); at < end; at += 28)
+    monsterRank.set(monsters.readUInt16LE(at + 8), monsters.readUInt8(at + 10) & 127);
   const data = regions.map(([name, base, end, at]) => {
     const m = modules.find((m) => m.name === name);
     if (!m || m.base + m.bytes.length !== end) throw Error(`Unexpected battle data region ${name}`);
@@ -208,6 +211,7 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
     actions,
     moves,
     monsters,
+    monsterRank,
     battle,
     hero: heroRules,
     vocations: readVocations(rom, modules),

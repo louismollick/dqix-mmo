@@ -3,7 +3,7 @@ import { signed } from "@dqix/rom/walk";
 import type { Hero } from "../hero.ts";
 import { type gathering, nearby } from "./gather.ts";
 import type { Container } from "./loot.ts";
-import { looted } from "./loot.ts";
+import { closed } from "./loot.ts";
 import { type Arrival, contains, reduce, type Zone } from "./map.ts";
 import type { Trip } from "./trip.ts";
 
@@ -15,7 +15,7 @@ function angle(from: Facing, to: Point) {
 
 // The nearest facing wins before the lid state is tested. An open chest
 // can therefore obscure a closed chest rather than passing the prompt on.
-export function chestPrompt(hero: Hero, loot: Container[], at: Facing) {
+export function chestPrompt(hero: Hero, loot: Container[], at: Facing, lids?: number[]) {
   let best = 12868,
     chosen: Container | undefined;
   for (const c of loot) {
@@ -29,7 +29,7 @@ export function chestPrompt(hero: Hero, loot: Container[], at: Facing) {
     best = diff;
     chosen = c;
   }
-  if (!chosen || looted(hero, chosen)) return;
+  if (!chosen || !closed(hero, chosen, lids)) return;
   const offset = Math.abs(angle(at, chosen.point));
   if (offset < 3217) return { container: chosen, offset };
 }
@@ -169,7 +169,7 @@ export function focus(
     best = talk.offset;
     choice = target;
   }
-  const chest = chestPrompt(hero, trip.loot, at);
+  const chest = chestPrompt(hero, trip.loot, at, trip.lids);
   if (chest && chest.offset <= best) {
     best = chest.offset;
     const point = chest.container.point;

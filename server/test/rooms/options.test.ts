@@ -2,7 +2,7 @@ import { expect, setSystemTime, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { BattleMove, Command } from "@dqix/wire/battle";
-import { choose, start, wait } from "@dqix/world/battle/battle";
+import { choose, setupOptions, start, wait } from "@dqix/world/battle/battle";
 import { jointMoves, options } from "@dqix/world/battle/options";
 import { required } from "@dqix/world/records";
 import { importCard } from "@dqix/world/save";
@@ -182,7 +182,12 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL || !DQIX_PARTY_SAVES)(
         group.advance([{ buttons }, { buttons }]);
       }
       for (let i = 0; i < 700 && !battlePrompt(guest.game.console); i++) group.advance([]);
-      const { p } = compare(world, guest.game.console, [host.save, guest.save], 1);
+      const { p, b } = compare(world, guest.game.console, [host.save, guest.save], 1);
+      const hero = importCard(guest.save).hero;
+      expect(() => setupOptions(world.battle, b, 1, hero, 0)).toThrow();
+      const offered = setupOptions(world.battle, b, 1, hero, 1);
+      expect(offered.tactic).toBeNull();
+      expect(offered.weapon === hero.party(hero.order.indexOf(0)).equipment[7]).toBeTrue();
       expect(p.order).toEqual([1]);
     } finally {
       setSystemTime();
