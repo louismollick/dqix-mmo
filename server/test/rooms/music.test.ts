@@ -5,11 +5,14 @@ import { unfold } from "@dqix/rom/unfold";
 import { SoundClock } from "@dqix/sound/clock";
 import { Loader } from "@dqix/sound/load";
 import type { SoundMessage } from "@dqix/sound/messages";
-import { ScorePlayer } from "@dqix/sound/score";
+import { type Score, ScorePlayer } from "@dqix/sound/score";
+import { applyStage, type SceneStage, stageChange } from "@dqix/wire/stage";
+import { chapters } from "@dqix/world/chapters";
 import { commands } from "@dqix/world/field/archive";
 import { area } from "@dqix/world/field/trip";
 import { Hero } from "@dqix/world/hero";
-import { music } from "@dqix/world/music";
+import { jingleClock } from "@dqix/world/jingles";
+import { music, playing } from "@dqix/world/music";
 import { playerId, readOpening, startGame } from "@dqix/world/opening";
 import { required } from "@dqix/world/records";
 import { alone, type Seat, step } from "@dqix/world/room";
@@ -184,6 +187,8 @@ test.skipIf(!movie || !DQIX_ROM || !DQIX_STORY_TRIAL)(
     const projection = new Soundtrack(data);
     const player = new ScorePlayer(data.rom);
     const here = area(data, opening.hero.map);
+    let last: SceneStage | undefined, decoded: SceneStage | undefined;
+    const heard = new SoundClock(new Loader(data.rom, false));
     function run(tick: number) {
       if (tick && !(tick % 2)) {
         const show = room.seats[0]?.showing;
@@ -196,8 +201,30 @@ test.skipIf(!movie || !DQIX_ROM || !DQIX_STORY_TRIAL)(
           ).room;
         room = step(room, [], tick * 17, loaded.field).room;
       }
-      const score = projection.update(required(room.seats[0]), here, false, tick * 17);
-      return score ? player.read(score, tick) : player.advance(tick);
+      const seat = required(room.seats[0]);
+      const stage = seat.showing?.stage;
+      const score: Score = projection.update(seat, here, false, tick * 17) ?? {};
+      decoded = applyStage(decoded, stageChange(stage, last), (effect) => {
+        score.effects ??= [];
+        score.effects.push(effect);
+      });
+      last = stage;
+      const messages = player.read(score, tick, decoded);
+      if (tick) heard.frame();
+      for (const m of messages) heard.receive(m);
+      // Reconstruct from the serialized stage with no prior updates, both
+      // while the ambient loop is running and partway through its fade.
+      if ([1200, 2640].includes(tick)) {
+        const seatCopy = structuredClone(seat);
+        const first = required(new Soundtrack(data).update(seatCopy, here, false, tick * 17));
+        const late = new ScorePlayer(data.rom);
+        const seek = late.read(first, tick, seatCopy.showing?.stage);
+        for (let i = 0; !seek.length && i < 12; i++) seek.push(...late.advance(tick));
+        const restored = seek.find((m) => m.type === "state")?.state;
+        expect({ tick, players: restored?.players }).toEqual({ tick, players: heard.state.driver.players });
+        expect(Bun.deepEquals(restored, heard.state.driver)).toBeTrue();
+      }
+      return messages;
     }
     const original = new Console(loadProgram(DQIX_ROM), { bootTime, language: 1 });
     let tick = 0,
@@ -459,4 +486,83 @@ test.skipIf(!cartridge || !DQIX_ROM || !DQIX_STORY_TRIAL)(
     expect(requests).toBeGreaterThan(10);
   },
   30000,
+);
+
+test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
+  "watched opening jingles retain the live sequence and remaining wait on a new listener",
+  () => {
+    const { data, loaded, lib } = loadRules(DQIX_ROM);
+    const { hero, trip } = startGame(
+      readOpening(data.rom),
+      { gender: 0, body: 0, face: 0, hair: 1, eyes: 0, skin: 0, hairColour: 0, name: [6] },
+      { id: playerId(1, 2, 3), random: { seed: 13579 }, field: { hi: 11, lo: 123 }, loading: [], seconds: 1 },
+    );
+    // The watched route through the first Quick Save has one jingle.
+    const id = 21507;
+    trip.scene = { type: "event", id };
+    const seat = required(alone("a", hero.seal(), trip).seats[0]);
+    const here = area(data, hero.map);
+    const controls = required(loaded.field.desks).script(here, seat, { size: 1, visiting: false }).controls;
+    const script = chapters(data.rom, 1, controls);
+    const length = jingleClock(data.rom);
+    let sampled = 0;
+    const live = new Soundtrack(data);
+    let start: Score | undefined;
+    for (let i = 0; i < 600; i++) {
+      if (seat.showing?.page) seat.showing.dismiss = true;
+      const showing = script.play(
+        id,
+        seat.showing,
+        hero,
+        lib.hero,
+        "solo",
+        trip,
+        !!seat.music && playing(seat.music),
+      );
+      seat.showing = showing;
+      seat.music = music(data, seat, false, false, 33 * i, true);
+      const schedule = live.update(seat, here, false, 33 * i);
+      if (schedule?.song?.kind === "jingle") start = schedule;
+      const remaining = showing.state.jingleTicks;
+      if (!remaining || ![110, 80, 40, 5].includes(remaining)) continue;
+      const original = required(start?.song);
+      expect(original.id).toBe(67);
+      const elapsed = seat.music.tick - original.from;
+      expect(length(original.id, false) - elapsed / 2).toBe(remaining);
+      for (const mode of ["occupied", "muted", "stopped", "prepared"] as const) {
+        const copy = structuredClone(seat);
+        const saved = required(copy.music);
+        saved.song = 1;
+        saved.scene = mode === "stopped" ? { stopped: true } : mode === "prepared" ? { prepared: true } : {};
+        if (mode === "muted") copy.slot[0x2ce0] = 1;
+        const listener = new Soundtrack(data);
+        const first = required(listener.update(copy, here, false, i * 33));
+        const cue = required(listener.update(copy, here, false, i * 33, true));
+        expect(cue).toEqual(first);
+        const song = required(cue.song);
+        expect(song).toEqual({
+          ...original,
+          tick: saved.tick,
+          ...(mode === "muted" && { level: data.volume(1, false) }),
+        });
+        expect(required(copy.showing).state.jingleTicks).toBe(remaining);
+        const late = new ScorePlayer(data.rom);
+        const updates = late.read(cue, 0, copy.showing?.stage);
+        for (let n = 0; !updates.length && n < 8; n++) updates.push(...late.advance(0));
+        const state = required(updates.find((m) => m.type === "state")).state;
+        const driver = new SoundClock(new Loader(data.rom, false));
+        driver.receive({ type: "state", state });
+        expect(driver.playing & 2).toBe(2);
+        let left = 0;
+        while (driver.playing & 2 && left < 200) {
+          driver.frame();
+          driver.frame();
+          left++;
+        }
+        expect({ mode, left }).toEqual({ mode, left: remaining });
+        sampled++;
+      }
+    }
+    expect(sampled).toBe(16);
+  },
 );

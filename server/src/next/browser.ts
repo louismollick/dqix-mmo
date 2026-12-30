@@ -212,6 +212,7 @@ export class Browser implements Peer {
         vitals: dialogue ? null : (battle?.panels ?? { members: vitals(h), battle: !!fight, active: -1 }),
       },
       field: {
+        ...(speaker.showing?.stage && { stage: speaker.showing.stage }),
         facts,
         step: false,
         language: this.language,

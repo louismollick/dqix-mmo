@@ -623,7 +623,8 @@ class Game {
         continue;
       }
       latest = update;
-      if (update.field?.score) this.#play(this.#score.read(update.field.score, soundTick));
+      if (update.field?.score)
+        this.#play(this.#score.read(update.field.score, soundTick, update.field.stage));
       memory.now++;
       this.#renderer.field.prepare(update, memory);
       for (const { address, data, paint } of update.memory) memory.write(address, data, paint);

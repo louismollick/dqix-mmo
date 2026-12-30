@@ -4,6 +4,7 @@ import { SoundClock } from "./clock.ts";
 import { type Fade, gain, requests } from "./cues.ts";
 import { Loader } from "./load.ts";
 import type { SoundMessage } from "./messages.ts";
+import type { SceneSound } from "./scene.ts";
 import { DECIBELS, SILENCE } from "./tables.ts";
 
 // A room publishes a new origin only on a change of music or listener.
@@ -22,12 +23,13 @@ export type Song = {
 export type Effect =
   | { group: number; id: number; handle?: number }
   | { door: number; travel: boolean }
+  | { paused: boolean }
   | { release: number }
   | { stop: number; fade: number }
   | { volume: number; fade: number }
   | { stream: number; elapsed: number }
   | { endStream: true; fade: number };
-export type Score = { song?: Song; effects?: Effect[] };
+export type Score = { attach?: true; song?: Song; effects?: Effect[] };
 
 type Info = ReturnType<Archive["song"]>;
 
@@ -158,6 +160,7 @@ export class ScorePlayer {
       if (e.travel) this.#entrance = now + 22;
       return this.effect(e.door);
     }
+    if ("paused" in e) return [{ type: "pause", player: 0, paused: e.paused }];
     if ("group" in e) return this.#effect(e.group, e.id, false, e.handle);
     if ("release" in e) {
       for (const [slot, handle] of this.#handles) if (handle.group === e.release) this.#handles.delete(slot);
@@ -220,9 +223,45 @@ export class ScorePlayer {
     return [];
   }
 
-  read(score: Score, now = 0) {
+  #restore(state: SceneSound, tick: number, now: number) {
+    const at = (start: number) => now - 2 * (tick - start);
+    // The silent updates before the first sound also advance the driver RNG.
+    const origin = at(-1);
+    if (!this.#seek) this.#seek = { clock: new SoundClock(this.#loader), at: origin };
+    else this.#seek.at = Math.min(this.#seek.at, origin);
+    for (const [key, loop] of Object.entries(state.loops ?? {})) {
+      const fade = loop.fade;
+      if (fade && tick + 1 >= fade.tick + fade.duration) continue;
+      const handle = Number(key);
+      const start = at(loop.tick);
+      const messages = this.#effect(loop.group, loop.id, false, handle);
+      if (fade) this.#event({ stop: handle, fade: fade.duration }, at(fade.tick));
+      this.#queue(start, ...messages);
+    }
+    const fade = state.fade;
+    const song = this.#song;
+    if (song?.kind === "field" && song.id && fade) {
+      this.#fieldLevel = Math.trunc((fade.start * song.level) / 127);
+      const e = fade.stop ? { stop: -1, fade: fade.duration } : { volume: fade.target, fade: fade.duration };
+      this.#queue(at(fade.tick), ...this.#event(e, at(fade.tick)));
+    }
+    if (state.paused) this.#queue(now, { type: "pause", player: 0, paused: true });
+    if (state.stream)
+      this.#queue(
+        now,
+        ...this.#event({ stream: state.stream.id, elapsed: 2 * (tick - state.stream.tick) }, now),
+      );
+  }
+
+  read(score: Score, now = 0, stage?: { tick: number; sound?: SceneSound }) {
+    if (score.attach) {
+      this.#handles.clear();
+      this.#due = [];
+      this.#next = 2;
+    }
     if (score.song) {
       this.#change(score.song, now);
+      if (score.attach && stage?.sound) this.#restore(stage.sound, stage.tick, now);
       this.#due.sort((a, b) => a.at - b.at);
     }
     const messages = this.advance(now);
