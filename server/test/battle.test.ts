@@ -614,6 +614,10 @@ withBattle(
   async () => {
     const program = loadProgram(DQIX_ROM, "");
     const { c, save } = encounter(program);
+    // Battle introductions on the live path leave the observation buffer empty.
+    const capture: unknown = Reflect.get(c.game, "battle_events");
+    if (typeof capture !== "function") throw Error("Missing battle observer");
+    expect(word(c, capture(0))).toBe(0);
     const db = openDatabase(":memory:");
     try {
       const accounts = new Accounts(db);
@@ -624,7 +628,10 @@ withBattle(
         let offer: BattlePrompt | null = null;
         const answers: ActionReply[] = [];
         const channel = new MenuChannel(game, (m) => {
-          if (m.type === "battlePrompt") offer = m.prompt;
+          if (m.type === "battlePrompt") {
+            expect(m).not.toHaveProperty("facts");
+            offer = m.prompt;
+          }
           if (m.type === "actionReply") answers.push(m);
         });
         channel.publish();
