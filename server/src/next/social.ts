@@ -19,6 +19,7 @@ export type Connection = {
   ghosts: string[];
   nearby: Connection[];
   turn: string | null;
+  wait?: string | null;
   fighting: boolean;
   allowance: number;
   received: number;

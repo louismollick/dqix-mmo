@@ -5,6 +5,7 @@ import { addPlayTime, period } from "./clock.ts";
 import { calendar, counters, type ScriptTables, scheduled } from "./counters.ts";
 import type { Journey } from "./expedition.ts";
 import { battleZone } from "./field/encounters.ts";
+import { lootFlag } from "./field/loot.ts";
 import { bias, engage, touching } from "./field/monsters.ts";
 import { fieldStep } from "./field/roam.ts";
 import { changeArea, sceneStep } from "./field/scene.ts";
@@ -55,8 +56,8 @@ export function running(s: Seat) {
   return !s.menu && !s.pendingMap && s.trip && !s.trip.pending && s.trip.scene.type === "field";
 }
 
-export function active(s: Seat) {
-  return running(s) || scheduled(s);
+export function active(s: Seat, visiting = false) {
+  return running(s) || scheduled(s) || (visiting && s.menu);
 }
 
 export function ready(s: Seat) {
@@ -268,7 +269,7 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
         if (s.home) h.dayTimer = t.place.time;
         advanceTime(h, data, t, frame.ticks, ms, true, seats.length - 1);
         if (s.home) h.dayTimer = homeTime;
-        if (s.contactBy || !active(s) || t.scene.type === "battle") continue;
+        if (s.contactBy || !active(s, multi) || t.scene.type === "battle") continue;
         if (watching(s)) {
           s.walk = null;
           continue;
@@ -284,14 +285,50 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
         const story = desks.script(a, s, group);
         const yaw = s.walk?.direction ?? null;
         const climb = yaw === null ? "hold" : yaw < 6434 || yaw > 19302 ? "down" : "up";
-        fieldStep(h, data, a, t, geometry(h, t), { yaw, climb, ...(examine && { examine }) }, frame, owned, {
-          story,
-          now: calendar(tick),
-          ...(multi && {
-            visitors: peers.filter((_, j) => i !== j && players[j]?.s.map === s.map),
-            spawn: free.find((p) => p.map === s.map) === s,
-          }),
-        });
+        const taskBefore = t.pending;
+        const effects = fieldStep(
+          h,
+          data,
+          a,
+          t,
+          geometry(h, t),
+          { yaw, climb, ...(examine && { examine }) },
+          frame,
+          owned,
+          {
+            story,
+            now: calendar(tick),
+            ...(multi && {
+              ...(s.menu && { idle: true }),
+              visitors: peers.filter((_, j) => i !== j && players[j]?.s.map === s.map),
+              spawn: free.find((p) => p.map === s.map) === s,
+              generation: tick,
+            }),
+          },
+        );
+        if (
+          multi &&
+          (taskBefore?.kind === "breaking" || taskBefore?.kind === "opening") &&
+          effects.some((e) => e.kind === "opened")
+        ) {
+          const c = required(t.loot[taskBefore.index]);
+          if (c.kind === "blue" && s.home && host.map === s.map && !trip.lids.includes(c.id))
+            trip.lids.push(c.id);
+          if (c.kind === "pot" || c.kind === "barrel") {
+            for (const other of seats) {
+              if (other === s || other.map !== s.map || !other.trip) continue;
+              if (!other.trip.broken.includes(c.id)) other.trip.broken.push(c.id);
+              // A battle checks its input card at settlement. Defer the flag
+              // until then, even if the other seat breaks the same pot now.
+              const actor = players.find((p) => p.s === other);
+              if (actor) actor.h.flags.set(lootFlag(c));
+              else {
+                other.spent ??= [];
+                other.spent.push(lootFlag(c));
+              }
+            }
+          }
+        }
         if (
           (t.pending?.kind === "summon" && !t.pending.delay) ||
           t.pending?.kind === "contact" ||

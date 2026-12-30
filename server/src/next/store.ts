@@ -202,7 +202,7 @@ export class Rooms {
       return {
         revision: header.revision,
         cursor: header.cursor,
-        fights: [],
+        fights: JSON.parse(header.fight ?? "[]"),
         seats: cache.rows.map(({ hero, slot, place }) => ({
           ...JSON.parse(place),
           hero,
@@ -243,7 +243,7 @@ export class Rooms {
         for (const stride of strides) {
           const [tick, actions] = typeof stride === "number" ? [stride, []] : stride;
           room = step(room, actions, tick, this.rules.field).room;
-          if (room.fights.length) throw Error("Unexpected fight in field replay");
+          if (room.fights.length !== fights.length) throw Error("Unexpected fight in field replay");
         }
         if (!hot && strides.length) {
           this.#checkpoint(room);
@@ -563,11 +563,15 @@ export class Rooms {
         const walks = actions.filter((a) => a.kind === "walk");
         if (
           room.seats[0]?.trip &&
-          !room.fights.length &&
+          room.fights.length === before.fights.length &&
           events.every((e) => (e.kind === "moved" && !e.changed) || e.kind === "walking") &&
           trail.length < 180 &&
           // Spread four-second checkpoints across rooms even after a common restart.
-          (walks.length || (room.seats[0].trip.tick + 60 + 17 * (header.rowid - 1)) % 120)
+          (walks.length ||
+            ((room.seats.find((s) => !fightFor(room, s.hero))?.trip?.tick ?? 0) +
+              60 +
+              17 * (header.rowid - 1)) %
+              120)
         ) {
           trail.push(walks.length ? [tick, walks] : tick);
           this.db

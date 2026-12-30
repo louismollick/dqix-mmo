@@ -10,7 +10,7 @@ import { archive, commands } from "@dqix/world/field/archive";
 import { pieces } from "@dqix/world/field/collision";
 import { isOpen } from "@dqix/world/field/doors";
 import { markers } from "@dqix/world/field/gather";
-import { looted } from "@dqix/world/field/loot";
+import { closed as lidClosed } from "@dqix/world/field/loot";
 import { type Area, area, blockers, type Places, phases, type Trip } from "@dqix/world/field/trip";
 import { type Hero, type Member, readName } from "@dqix/world/hero";
 import { inInn } from "@dqix/world/inn";
@@ -261,7 +261,7 @@ export class FieldProjection {
       if (c.kind === "pot" || c.kind === "barrel") {
         if (!t.broken.includes(c.id)) containers.push({ ...c.point, barrel: c.kind === "barrel" });
       } else if (c.kind !== "cupboard") {
-        const closed = !looted(h, c);
+        const closed = lidClosed(h, c, t.lids);
         chests.push({
           ...c.point,
           id: c.id,

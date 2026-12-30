@@ -288,16 +288,38 @@ export class Sessions {
     );
   }
 
-  #wake(room: SavedRoom) {
+  #wake(room: SavedRoom, incoming?: string) {
     const { revision, seats } = room;
     const host = seats[0];
     if (!host?.trip) return this.#schedule(revision, deadline(room));
     if (
-      !seats.some((s) => !host.audience?.includes(s.hero) && !fightFor(room, s.hero) && active(s)) ||
+      !seats.some(
+        (s) => !host.audience?.includes(s.hero) && !fightFor(room, s.hero) && active(s, seats.length > 1),
+      ) ||
       !seats.some((s) => this.#connections.has(s.hero))
     )
       return this.#schedule(revision, Infinity);
     if (!this.#fields.has(revision)) this.#fields.set(revision, []);
+    // A Visit keeps running when one pad goes away. On the first live
+    // update, release a held menu whose input source was lost or replaced.
+    const queued = required(this.#fields.get(revision));
+    if (seats.length > 1)
+      for (const { hero, menu, choice } of seats)
+        if (
+          menu &&
+          (hero === incoming || !this.#connections.has(hero)) &&
+          !queued.some((d) => d.hero === hero)
+        )
+          queued.push({
+            hero,
+            request: {
+              type: "menu",
+              revision,
+              choice: choice ?? 0,
+              id: crypto.randomUUID(),
+              action: { kind: "closeMenu" },
+            },
+          });
     if (!this.#cancelFrame)
       this.#cancelFrame = this.time.at(this.time.now() + (this.#frame++ % 3 === 2 ? 34 : 33), () =>
         this.#advance(),
@@ -416,7 +438,7 @@ export class Sessions {
     previous?.peer.close(4002);
     this.#snapshot(room, seat);
     if (room.seats.length > 1) this.#offer(room);
-    this.#wake(room);
+    this.#wake(room, hero);
     this.#finishExits(room);
   }
 
@@ -431,6 +453,7 @@ export class Sessions {
     if (c.visit.length) {
       const room = this.rooms.open(peer.hero);
       if (room) {
+        this.#wake(room);
         this.#offer(room);
         this.#finishExits(room);
       }
@@ -453,7 +476,20 @@ export class Sessions {
             return !this.#connections.has(hero) || room.seats.some((s) => s.hero === hero && s.departing);
           })
         : room.seats.some((s) => !this.#connections.has(s.hero) && !fightFor(room, s.hero) && !ready(s));
-      c.turn = blocked ? crypto.randomUUID() : null;
+      const wait = !blocked
+        ? null
+        : JSON.stringify([
+            room.revision,
+            fight
+              ? [fight.heroes, fight.prompt, pending]
+              : room.seats
+                  .filter((s) => !this.#connections.has(s.hero) && !fightFor(room, s.hero) && !ready(s))
+                  .map((s) => [s.hero, s.choice]),
+          ]);
+      if (c.wait !== wait) {
+        c.turn = wait ? crypto.randomUUID() : null;
+        c.wait = wait;
+      }
     }
     this.#social.refresh();
   }
@@ -574,7 +610,17 @@ export class Sessions {
   // Preserve order if a second request or a disconnect beats the next tick.
   flush(revision: string) {
     const walks = this.#fields.get(revision);
-    if (walks?.length) this.decide(revision, walks.splice(0));
+    // Automatic menu release belongs to the next tick, even if a duplicate
+    // request or a social action flushes outstanding movement first.
+    if (!walks?.length) return;
+    const pending = walks.filter((d) => d.request.type === "walk");
+    if (pending.length) {
+      this.#fields.set(
+        revision,
+        walks.filter((d) => d.request.type !== "walk"),
+      );
+      this.decide(revision, pending);
+    }
   }
 
   decide(revision: string, actions: readonly Decision[]) {
@@ -629,8 +675,10 @@ export class Sessions {
         c.map = s.map;
         refresh = true;
       }
-      this.#place(c, s);
-      if (events.length) c.peer.present?.(room, s);
+      if (!c.fighting) {
+        this.#place(c, s);
+        if (events.length) c.peer.present?.(room, s);
+      }
       const field = fieldView(room, s);
       let cursor = room.cursor - events.length;
       for (const event of events) {

@@ -22,6 +22,7 @@ export type Seat = Place & {
   departing?: boolean;
   touching?: number;
   contactBy?: string;
+  spent?: number[];
   challenge?: Challenge;
   pendingMap?: number[];
   examine?: boolean;
@@ -168,6 +169,21 @@ export function returnHome(guest: Seat, items: Items): Seat {
   return seat;
 }
 
+// Keep the live slots on the map if its first free seat transfers, leaves
+// or starts fighting. The new owner keeps its own field and spawn clocks.
+function rosters(room: Room) {
+  const maps = new Map<number, { owner: string; monsters: Journey["monsters"] }>();
+  for (const s of room.seats)
+    if (s.trip && !maps.has(s.map) && !fightFor(room, s.hero))
+      maps.set(s.map, { owner: s.hero, monsters: s.trip.monsters });
+  return (next: Room) => {
+    for (const [map, { owner, monsters }] of maps) {
+      const actor = next.seats.find((s) => s.map === map && !fightFor(next, s.hero));
+      if (actor?.trip && actor.hero !== owner) actor.trip.monsters = structuredClone(monsters);
+    }
+  };
+}
+
 export function leave(room: Room, hero: string, items: Items): [Room, Room] {
   const guest = room.seats.find((s) => s.hero === hero);
   if (!guest?.home) throw Error("Not a guest");
@@ -175,10 +191,9 @@ export function leave(room: Room, hero: string, items: Items): [Room, Room] {
   const seats = room.seats.filter((s) => s !== guest);
   const host = seats[0];
   if (host?.audience) host.audience = host.audience.filter((id) => id !== hero);
-  return [
-    { fights: room.fights, seats },
-    { fights: [], seats: [returnHome(guest, items)] },
-  ];
+  const remaining = { fights: room.fights, seats };
+  rosters(room)(remaining);
+  return [remaining, { fights: [], seats: [returnHome(guest, items)] }];
 }
 
 // A portable card and the live room have different purposes. Keep the
@@ -220,6 +235,10 @@ export function step(
   const events: RoomEvent[] = [];
   const saves = new Map<string, Uint8Array>();
   const next: Room = { seats, fights: room.fights.slice() };
+  const transfer =
+    seats.length > 1 && (frame || actions.some((a) => a.kind === "field" && a.action.kind === "examine"))
+      ? rosters(room)
+      : undefined;
   for (const action of actions) {
     const { hero } = action;
     const seat = seats.find((s) => s.hero === hero);
@@ -330,7 +349,12 @@ export function step(
       events.push({ kind: "purchase", hero, result });
     }
   }
-  if (frame && seats.some((s) => !fightFor(next, s.hero) && (active(s) || (s.walk && s.walk.due <= tick)))) {
+  if (
+    frame &&
+    seats.some(
+      (s) => !fightFor(next, s.hero) && (active(s, seats.length > 1) || (s.walk && s.walk.due <= tick)),
+    )
+  ) {
     const previous = seats.map((s) => ({
       scene: s.trip?.scene,
       map: s.map,
@@ -389,6 +413,7 @@ export function step(
       if (event?.kind === "moved") event.changed = true;
     }
   }
+  transfer?.(next);
   for (const event of events) {
     // Cursor advances for every movement. A prompt instead survives
     // unrelated ticks and other seats' choices, until its own page changes.

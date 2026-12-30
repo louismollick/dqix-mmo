@@ -464,6 +464,8 @@ function finish(
       s.map = destination.id;
       s.x = s.trip.leader.x;
     }
+    for (const flag of s.spent ?? []) hero.flags.set(flag);
+    delete s.spent;
     s.slot = hero.seal();
   }
   if (only === undefined || !waiting(f).length) room.fights.splice(room.fights.indexOf(f), 1);

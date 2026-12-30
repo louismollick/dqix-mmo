@@ -42,6 +42,7 @@ function land(h: Hero, state: Start, place: Place, point: Point, yaw: number, vi
     loot: [],
     people: [],
     broken: [],
+    lids: [],
     monsters: [],
     spawnMs: 0,
     node: -1,

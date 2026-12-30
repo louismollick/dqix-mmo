@@ -37,7 +37,7 @@ import {
   resumeClimb,
   stepClimb,
 } from "./ladder.ts";
-import { type Container, collect, containers, keyLevel, type LootRandom, looted, treasure } from "./loot.ts";
+import { type Container, closed, collect, containers, keyLevel, type LootRandom, treasure } from "./loot.ts";
 import { type Arrival, contains, mapList, type Place, reduce, zone } from "./map.ts";
 import { type Monster, readSpecies } from "./monsters.ts";
 import { placements, readPeople, residents, roster } from "./people.ts";
@@ -188,6 +188,7 @@ export type Trip = SpawnState & {
   loot: Container[];
   people: ReturnType<typeof townspeople>;
   broken: number[];
+  lids: number[];
   monsters: (Monster & { slot: number; generation?: number; wall: Point | null })[];
   node: number;
   repel: Repel | null;
@@ -249,6 +250,7 @@ export function arrive(
     loot: containers(data.treasure, room.name, random),
     people: townspeople(hero, data, room, random),
     broken: [],
+    lids: [],
     monsters: [],
     spawnMs: 0,
     node: nearest(room.path, leader),
@@ -380,7 +382,7 @@ export function blockers(hero: Hero, trip: Trip) {
       if (!trip.broken.includes(c.id))
         actors.push({ ...c.point, pot: true, suppressPrompt: trip.wings === 1 });
     } else if (c.kind !== "cupboard")
-      actors.push({ ...c.point, chest: c.orientation, closed: !looted(hero, c) });
+      actors.push({ ...c.point, chest: c.orientation, closed: closed(hero, c, trip.lids) });
   }
   return actors;
 }

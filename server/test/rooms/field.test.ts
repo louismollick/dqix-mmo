@@ -2,20 +2,21 @@ import { expect, spyOn, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { FightRequest, RoomMessage } from "@dqix/wire/room";
+import type { FieldAction, FightRequest, RoomMessage } from "@dqix/wire/room";
 import { panelItems } from "@dqix/world/battle/arena";
 import { advance, joint, resolve, wait } from "@dqix/world/battle/battle";
 import { options as battleOptions, jointMoves } from "@dqix/world/battle/options";
 import { settle } from "@dqix/world/battle/rewards";
 import { encounterGroups } from "@dqix/world/field/encounters";
 import type { Container } from "@dqix/world/field/loot";
+import { zone } from "@dqix/world/field/map";
 import { appear } from "@dqix/world/field/monsters";
 import { fieldStep } from "@dqix/world/field/roam";
-import { advanceTime, area, ground, quickSave, resumeField } from "@dqix/world/field/trip";
+import { advanceTime, area, arrive, ground, quickSave, resumeField } from "@dqix/world/field/trip";
 import { previewRewards } from "@dqix/world/fights";
 import { Hero, slotSize } from "@dqix/world/hero";
-import { itemCount } from "@dqix/world/items";
-import { required } from "@dqix/world/records";
+import { giveItem, itemCount } from "@dqix/world/items";
+import { records, required } from "@dqix/world/records";
 import { step } from "@dqix/world/room";
 import { importCard } from "@dqix/world/save";
 import { Accounts, openDatabase } from "../../src/accounts.ts";
@@ -509,6 +510,222 @@ else {
         }
         expect(host.open().seats).toHaveLength(1);
       }
+    });
+
+  // Exercise the held data and the first update after a cold read. The
+  // departing seat is distinct from the waiter and the moving Host.
+  for (const wait of [
+    "examine",
+    "timed dialogue",
+    "zoom",
+    "board",
+    "shore",
+    "flight",
+    "breaking",
+    "release",
+    "summon",
+    "travel",
+  ] as const)
+    test(`recovery from ${wait} leaves the other field live`, () => {
+      using t = harness(loaded, original, true);
+      const host = t.player("a", town),
+        guest = t.player("b"),
+        leaving = t.player("c");
+      for (const player of [guest, leaving]) t.sessions.join(host.id, player.id);
+      const { slot, hero, ...seat } = guest.seat(),
+        h = Hero.read(slot);
+      const enter = (map: number) => {
+        h.quick = true;
+        h.map = seat.map = map;
+        const trip = arrive(h, data, area(data, map), required(seat.trip ?? undefined));
+        seat.x = trip.leader.x;
+        seat.trip = trip;
+        return trip;
+      };
+      const ship = wait === "board" || wait === "shore";
+      const port = ship
+        ? required(
+            [...data.list.authored].find(([name]) =>
+              zone(data.rom, data.list, name).features.some(
+                (f) => f.data.type === "mooring" && f.data.landing,
+              ),
+            ),
+          )
+        : undefined;
+      const trip =
+        wait === "summon" || wait === "travel"
+          ? enter(importCard(original).hero.map)
+          : wait === "board"
+            ? enter(required(port)[1])
+            : wait === "shore"
+              ? enter(10000)
+              : wait === "flight"
+                ? enter(10100)
+                : wait === "zoom"
+                  ? enter(
+                      required(
+                        [...data.list.authored.values()].find((id) => data.list.teleport.get(id) === 2),
+                      ),
+                    )
+                  : required(seat.trip ?? undefined);
+      const destination = required(data.travel.destinations[0]);
+      const wing = required(data.items.get(0x5603));
+      const first = area(data, town).layout.start;
+      if (wait === "examine") seat.examine = true;
+      if (wait === "timed dialogue") {
+        const npc = required(trip.people.find((p) => p.npc !== null)?.npc ?? undefined);
+        const file = required(loaded.field.desks)
+          .script(area(data, town), { hero, slot, ...seat }, { size: 3, visiting: true })
+          .talk(npc, h.story.chapter);
+        const next = file.getUint32(4, true) + required(required([...records(file)][0]).args.at(-1));
+        trip.scene = {
+          type: "dialogue",
+          npc,
+          key: 0,
+          quest: null,
+          cursor: { prompt: "time", start: 0, end: 0, next, ticks: 4 },
+        };
+      }
+      if (wait === "zoom") {
+        h.flags.set(0x200 + destination.id);
+        h.flags.set(0x113a, false);
+        giveItem(h, wing, 2);
+        trip.pending = {
+          kind: "zoom",
+          choice: { kind: "nativeItem", from: { member: "bag", item: wing.id } },
+        };
+      }
+      if (port) {
+        const index = area(data, port[1]).layout.features.findIndex(
+          (f) => f.data.type === "mooring" && f.data.landing,
+        );
+        const d = required(area(data, port[1]).layout.features[index]).data;
+        if (d.type !== "mooring" || !d.landing) throw Error("No port");
+        h.flags.set(0x2b);
+        h.moveShip({ map: port[1], feature: d.id, x: d.landing.point.x, z: d.landing.point.z });
+        if (wait === "board") trip.pending = { kind: "board", index };
+        else {
+          h.atSea = true;
+          h.sailTo(d.landing.point, d.landing.yaw);
+          trip.pending = { kind: "shore", map: port[1] };
+        }
+      }
+      if (wait === "flight") trip.pending = { kind: "flight", choice: "land", map: null };
+      if (wait === "breaking") {
+        trip.loot = [
+          { kind: "pot", id: 12, lock: 0, orientation: 0, point: trip.leader, loot: { type: 1, value: 31 } },
+        ];
+        h.flags.set(0x79e + 12, false);
+        trip.pending = { kind: "breaking", index: 0 };
+      }
+      if (wait === "release") trip.pending = { kind: "release", frames: 2, cooldown: 12 };
+      if (wait === "summon") {
+        const row = required(
+          encounterGroups(data.encounters, seat.map, h.story)
+            .flatMap((g) => g.monsters)
+            .find((m) => !m.extra && data.species.has(m.id)),
+        );
+        trip.pending = { kind: "summon", monster: row.id, delay: 3 };
+      }
+      if (wait === "travel")
+        trip.pending = {
+          kind: "travel",
+          arrival: {
+            map: town,
+            entry: 0,
+            option: 0,
+            point: first.point,
+            yaw: first.yaw,
+            companions: [first.point],
+          },
+        };
+      t.db
+        .query("UPDATE room_seats SET slot=?,place=? WHERE hero=?")
+        .run(h.seal(), JSON.stringify(seat), hero);
+      const held = guest.seat();
+      t.sessions.disconnect(guest.peer);
+      expect(t.sessions.leave(leaving.id)).toBeTrue();
+      expect(Bun.deepEquals(guest.seat(), held)).toBeTrue();
+      t.sessions.connect(guest.peer);
+      const revision = host.open().revision;
+      let id = 0;
+      function act(action: FieldAction, refused = false) {
+        const key = String(++id);
+        guest.send({ type: "field", id: key, revision, action });
+        const receipt = required(t.rooms.receipt(hero, key));
+        expect(!!receipt.reason).toBe(refused);
+        const after = guest.seat();
+        guest.send({ type: "field", id: key, revision, action });
+        expect(Bun.deepEquals(after, guest.seat())).toBeTrue();
+      }
+      if (wait === "timed dialogue") act({ kind: "reply", choice: "continue" }, true);
+      if (wait === "examine") act({ kind: "examine" }, true);
+      if (wait === "board") act({ kind: "reply", choice: "yes" }, true);
+      const before = host.trip();
+      host.send({ type: "walk", revision, id: "moving", direction: 6434, steps: 6 });
+      t.advance();
+      expect(host.trip().tick).toBe(before.tick + 1);
+      expect(guest.open().seats.length).toBe(2);
+      if (wait === "zoom") {
+        const count = () => itemCount(Hero.read(guest.seat().slot), wing);
+        const initial = count();
+        act({ kind: "zoom", id: 9999 }, true);
+        expect(count()).toBe(initial);
+        const cancel = step(
+          guest.open(),
+          [{ hero, kind: "field", action: { kind: "zoom", id: null } }],
+          100,
+          loaded.field,
+        ).room;
+        expect(cancel.seats[1]?.trip?.pending).toBeNull();
+        expect(itemCount(Hero.read(required(cancel.seats[1]).slot), wing)).toBe(initial);
+        act({ kind: "zoom", id: destination.id });
+        expect(count()).toBe(initial - 1);
+        expect(guest.trip().pending?.kind).toBe("travel");
+      }
+      if (wait === "board") {
+        act({ kind: "examine" });
+        expect(guest.trip().pending?.kind).toBe("travel");
+      }
+      if (wait === "shore") {
+        act({ kind: "reply", choice: "no" });
+        expect(guest.trip().pending).toBeNull();
+        expect(Hero.read(guest.seat().slot).ship.atSea).toBeTrue();
+      }
+      if (wait === "flight") {
+        act({ kind: "reply", choice: "yes" });
+        expect(guest.trip().pending).toMatchObject({ choice: "return" });
+        act({ kind: "reply", choice: "no" });
+        expect(guest.trip().pending).toBeNull();
+      }
+      if (wait === "examine") expect(guest.seat().examine).toBeUndefined();
+      if (wait === "travel") expect(guest.seat().map).toBe(town);
+      if (wait === "breaking") expect(host.trip().broken).toContain(12);
+      if (wait === "summon") expect(guest.open().fights).toHaveLength(0);
+      t.advance();
+      if (wait === "release") {
+        expect(guest.trip().pending).toBeNull();
+        expect(guest.trip().promptDelay).toBe(12);
+      }
+      if (wait === "timed dialogue") {
+        const scene = guest.trip().scene;
+        if (scene.type !== "dialogue") throw Error("No next page");
+        expect(scene.cursor.prompt).not.toBe("time");
+      }
+      if (wait === "board") expect(guest.seat().map).toBe(10000);
+      if (wait === "zoom") expect(guest.seat().map).toBe(destination.landing.map);
+      if (wait === "summon") {
+        expect(guest.open().fights).toHaveLength(0);
+        t.advance();
+        t.advance();
+        expect(guest.open().fights.map((f) => f.heroes)).toEqual([[hero]]);
+      }
+      if (wait === "breaking") {
+        expect(Hero.read(guest.seat().slot).gold).toBe(h.gold + 31);
+        expect(guest.trip().broken).toEqual([12]);
+      }
+      expect(Bun.deepEquals(host.trip().leader, before.leader)).toBeFalse();
+      expect(host.seat().map).toBe(town);
     });
 
   function touch(t: ReturnType<typeof setup>, count: 1 | 2 | 4 | "gap" = 2) {
