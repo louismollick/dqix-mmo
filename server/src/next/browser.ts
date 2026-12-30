@@ -300,10 +300,23 @@ export class Browser implements Peer {
         if (m.held && this.#held) return this.input(this.#held, true);
         if (this.sessions.owner(this)) this.draw();
         return;
-      case "menus":
+      case "menus": {
+        if (this.#menus) return;
         this.#menus = true;
+        // A new worker has lost its local menu stack. Release the old pause
+        // before sending the first offer. A held shop is a separate scene.
+        if (this.#room && this.#seat?.menu) {
+          this.#dirty = true;
+          return this.request({
+            type: "menu",
+            id: `key-${crypto.randomUUID()}`,
+            revision: this.#room.revision,
+            action: { kind: "closeMenu" },
+          });
+        }
         if (this.#seat) this.offer(this.#seat);
         return;
+      }
       case "menu": {
         if (!this.#room || !this.sessions.owner(this)) return;
         const old = this.sessions.rooms.receipt(this.hero, m.id);
