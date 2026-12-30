@@ -532,6 +532,53 @@ compare(
   60000,
 );
 
+compare("browser menu offers expire on every change of Visit membership", () => {
+  const world = loadWorld(DQIX_ROM, DQIX_STORY_TRIAL);
+  using t = harness(world.room, readFileSync(join(DQIX_PARTY_SAVES, "f0.sav")));
+  const host = t.player("a"),
+    guest = t.player("b"),
+    other = t.player("c");
+  t.sessions.disconnect(host.peer);
+  const stream = new MenuStream();
+  let state: MenuState | null = null;
+  let reply: ActionReply | undefined;
+  const peer = new Browser(
+    world,
+    t.sessions,
+    { hero: host.id, token: host.peer.token, language: 1 },
+    (data) => {
+      if (typeof data !== "string") return;
+      const message = JSON.parse(data);
+      if (message.type !== "menuOffer" && message.type !== "actionReply") return;
+      const update = stream.receive(message);
+      state = update.state;
+      if (update.type === "actionReply") reply = update;
+    },
+    () => {
+      throw Error("unexpected close");
+    },
+  );
+  t.sessions.connect(peer);
+  peer.receive(JSON.stringify({ type: "menus" }));
+  const offer = () => required(state ?? undefined).revision;
+  for (const change of [
+    () => t.sessions.join(host.id, guest.id),
+    () => t.sessions.join(host.id, other.id),
+    () => t.sessions.leave(guest.id),
+    () => t.sessions.leave(host.id),
+  ]) {
+    const revision = offer();
+    change();
+    expect(offer()).not.toBe(revision);
+    reply = undefined;
+    peer.receive(
+      JSON.stringify({ type: "menu", revision, id: crypto.randomUUID(), action: { kind: "openMenu" } }),
+    );
+    expect(required<ActionReply>(reply).reason).toBe("stale");
+    expect(host.seat().menu).toBeUndefined();
+  }
+  peer.stop();
+});
 compare(
   "each Visit browser shows only its own map, roster and pending fight",
   () => {

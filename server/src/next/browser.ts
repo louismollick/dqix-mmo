@@ -117,12 +117,13 @@ export class Browser implements Peer {
     this.write(JSON.stringify({ type: "actionReply", id, ...(reason && { reason }) } satisfies ActionReply));
   }
   private offer(seat: Seat, reply?: ActionReply) {
-    if (!this.#menus || this.#pending) return;
+    if (!this.#menus || this.#pending || !this.#room) return;
     const offer = this.#offers.update(
       seat,
       Hero.read(seat.slot),
       this.#free,
-      seat.home ? "guest" : this.#room?.seats.length === 1 ? "solo" : "host",
+      seat.home ? "guest" : this.#room.seats.length === 1 ? "solo" : "host",
+      this.#room.revision,
       reply,
     );
     if (offer) this.write(JSON.stringify(offer));

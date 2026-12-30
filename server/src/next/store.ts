@@ -410,6 +410,7 @@ export class Rooms {
       // Only a fight needs all participants present through settlement.
       // Every other wait belongs to the seat that created it.
       if (fightFor(before, hero)) {
+        if (before.seats[0]?.hero === hero) return [];
         const seat = before.seats.find((s) => s.hero === hero);
         if (!seat) throw Error("Missing seat");
         seat.departing = true;

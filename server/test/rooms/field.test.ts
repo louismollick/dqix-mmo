@@ -865,6 +865,41 @@ else {
     expect(before.fights.map((f) => f.heroes)).toEqual([pair ? ["b", "c"] : ["b"]]);
     return { host, one, two, idle, before };
   }
+  test("a host cannot queue an exit during a fight, even when the last guest leaves", () => {
+    using t = setup();
+    const host = t.player("a"),
+      guest = t.player("b", town);
+    t.sessions.join(host.id, guest.id);
+    placeContact(host, 0);
+    guest.edit((trip) => {
+      trip.leader.z += 22 * 4096;
+    });
+    t.advance();
+    const revision = host.open().revision;
+    const exit = { type: "leave", id: "host-exit", revision };
+    host.send(exit);
+    expect(host.seat().departing).toBeUndefined();
+    expect(host.events.findLast((e) => e.type === "notice")?.text).toContain("finish");
+    expect(t.sessions.leave(guest.id)).toBeTrue();
+    const solo = host.open(),
+      f = required(solo.fights[0]);
+    f.battle.result = { turns: 1, outcome: "escaped", script: null, lead: f.battle.encounter.lead };
+    f.phase = "recap";
+    t.db.query("UPDATE rooms SET fight=? WHERE revision=?").run(JSON.stringify([f]), solo.revision);
+    submit(host, "recap", "done");
+    expect(host.open().fights).toHaveLength(0);
+    expect(host.seat().departing).toBeUndefined();
+    host.send(exit);
+    expect(host.open().seats).toHaveLength(1);
+  });
+  test("only guests who have returned home receive a home notice", () => {
+    using t = setup();
+    const { host, one, idle, before } = guestFight(t, false);
+    host.send({ type: "leave", revision: before.revision, id: "end" });
+    expect(one.events.findLast((e) => e.type === "notice")?.text).toContain("after the battle");
+    expect(idle.events.findLast((e) => e.type === "notice")?.text).toContain("back in your own world");
+    expect(one.open().fights).toHaveLength(1);
+  });
   test("ending a Visit separates an offline fighter, then rejoining waits for their own result", () => {
     using t = harness(loaded, original, true);
     const { host, one, idle, before } = guestFight(t, false);

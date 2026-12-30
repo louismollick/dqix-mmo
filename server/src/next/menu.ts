@@ -237,6 +237,7 @@ export class Offers {
   #menu: Menu | undefined;
   #key = "";
   #choice: number | undefined;
+  #room: string | undefined;
   revision: string | null = null;
   constructor(
     private world: World,
@@ -247,13 +248,16 @@ export class Offers {
     hero: Hero,
     available: boolean,
     visit: "guest" | "host" | "solo",
+    room: string,
     reply?: ActionReply,
   ): MenuFact | undefined {
     const scene = seat.trip?.scene;
     const shop = scene?.type === "service" && scene.name === "shop";
     const open = !!seat.menu || shop;
     const key = open ? (shop ? "shop" : "menu") : available ? "ready" : "";
-    if (!reply && key === this.#key && (!key || seat.choice === this.#choice)) return;
+    if (!reply && key === this.#key && (!key || (room === this.#room && seat.choice === this.#choice)))
+      return;
+    this.#room = room;
     this.#choice = seat.choice;
     const previous = this.revision;
     this.#key = key;

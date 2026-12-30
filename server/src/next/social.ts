@@ -237,12 +237,21 @@ export class Social {
       const visit = c.visit,
         host = visit[0]?.id === from.id;
       if (!this.sessions.leave(from.id, action))
-        return notice(c, "You’ll leave when everyone is back in the field.");
+        return notice(
+          c,
+          host ? "You must finish your battle before ending the Visit." : "You’ll leave after the battle.",
+        );
       if (host) notice(c, "You ended the Visit.");
       for (const player of visit) {
         const member = this.peers.get(player.id);
         if (!member?.online) continue;
-        if (host && member !== c) notice(member, "The host ended the Visit. You’re back in your own world.");
+        if (host && member !== c)
+          notice(
+            member,
+            member.fighting
+              ? "The host ended the Visit. You’ll go home after the battle."
+              : "The host ended the Visit. You’re back in your own world.",
+          );
         if (!host && member !== c && this.#visible(member, c))
           notice(member, `${from.name || "A guest"} left the Visit.`);
       }
