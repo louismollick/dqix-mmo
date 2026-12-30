@@ -96,6 +96,14 @@ export function partyLineup(rom: Rom) {
   };
 }
 
+// The party-wide impact shot faces the formation from the opposite side.
+export function partyWideCamera(count: number, x = 0, y = 0) {
+  const width = (count - 1) * 0x1800 + 0x1000;
+  const distance = Math.max(0x6800, div(mul(width, 0xf74), Math.trunc(2.2 * 0x424)) - 0x2800);
+  const target: Vector = [x, 0x1333 + y, 0];
+  return [...perspective(15), ...lookAt(orbitPosition(target, direction(0x3243), distance, 0), target)];
+}
+
 export function partyCamera(
   anchor: ReturnType<ReturnType<typeof partyLineup>>,
   drop: number,

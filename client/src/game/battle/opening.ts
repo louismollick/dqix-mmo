@@ -22,6 +22,18 @@ function* spans(rates: Idle["rates"], tick: number) {
   }
 }
 
+// A battle without an opening pan leaves the initial weapon stance
+// running through the first command window, including any tempo changes.
+export function partyIdle(idle: Idle, tick: number, clips: Kit["clips"]) {
+  const stand = clips.get("stand");
+  if (!stand) return;
+  const loop = (view(stand.bytes).getUint16(4, true) - 1) * 4096;
+  const step = (ms: number) => mul(Math.trunc(stand.speed * 4096), Math.trunc((ms * 4096) / 17));
+  let time = step(idle.firstMs);
+  for (const { count, ms } of spans(idle.rates, tick)) time += count * step(ms);
+  return { animation: "stand", time: loop ? time % loop : 0 };
+}
+
 // Party members start in their weapon stance, play the entrance once, then
 // crossfade its last pose into the first frame of the stance.
 export function partyEntrance(idle: Idle, tick: number, delay: number, clips: Kit["clips"]) {
