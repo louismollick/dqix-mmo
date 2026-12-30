@@ -14,6 +14,7 @@ import { FieldProjection, vitals } from "./field.ts";
 import { orders } from "./fight.ts";
 import type { World } from "./load.ts";
 import { Offers } from "./menu.ts";
+import { Soundtrack } from "./music.ts";
 import type { Peer, Sessions } from "./session.ts";
 import type { SavedRoom } from "./store.ts";
 import { Talk } from "./talk.ts";
@@ -33,6 +34,7 @@ export class Browser implements Peer {
   #encoder: Encoder;
   #field: FieldProjection;
   #encounter: Encounter;
+  #sound: Soundtrack;
   #frame = 0;
   #shown?: Shown;
   #room?: SavedRoom;
@@ -59,6 +61,7 @@ export class Browser implements Peer {
     this.hero = connection.hero;
     this.token = connection.token;
     this.language = connection.language;
+    this.#sound = new Soundtrack(world.places);
     this.#field = new FieldProjection(world.places);
     this.#encounter = new Encounter(world, this.language);
     this.#encoder = new Encoder(world.art);
@@ -218,9 +221,21 @@ export class Browser implements Peer {
     };
     this.draw();
   }
-  private draw() {
+  private draw(listen = false) {
     if (!this.#shown) return;
     this.#shown.frame = ++this.#frame;
+    const field = this.#shown.field;
+    if (field && this.#room && this.#seat) {
+      const score = this.#sound.update(
+        this.#seat,
+        this.#field.layout(this.#seat.map),
+        this.#room.seats.length > 1,
+        Date.now(),
+        listen,
+      );
+      if (score) field.score = score;
+      else delete field.score;
+    }
     this.write(this.#encoder.encode(this.#shown, [], this.#held?.number ?? 0));
   }
   private request(request: RoomRequest | ExitVisit) {
@@ -341,6 +356,8 @@ export class Browser implements Peer {
           this.request({ type: "leave", id: crypto.randomUUID(), revision: this.#room.revision });
         return;
       case "listen":
+        if (this.sessions.owner(this)) this.draw(true);
+        return;
       case "inspect":
         return;
       case "createHero": {

@@ -9,6 +9,7 @@ import { decideFight, type Fight, type Skip, startFight } from "./fights.ts";
 import { Hero } from "./hero.ts";
 import { dismiss, inInn } from "./inn.ts";
 import type { Items } from "./items.ts";
+import { type Music, music } from "./music.ts";
 import { type Seat as Companion, releaseVisit, reserveVisit, visitWings } from "./party.ts";
 import { exportCard } from "./save.ts";
 import { type Buy, roomPurchase, type Shop } from "./shop.ts";
@@ -28,6 +29,7 @@ export type Seat = Place & {
   menu?: true;
   lastItems?: "everyday" | "important";
   serviceWait?: ServiceWait;
+  music?: Music;
   showing?: Showing;
   // Fractions of play time survive changes of map and party.
   frames?: number;
@@ -368,5 +370,17 @@ export function step(
       if (seat?.trip) seat.choice = (seat.choice ?? 0) + 1;
     }
   }
+  if (field.combat && events.length)
+    for (const seat of seats)
+      if (seat.trip)
+        seat.music = music(
+          field.combat.data,
+          seat,
+          seats.length > 1,
+          !!next.fight,
+          tick,
+          frame,
+          next.seats[0]?.showing?.shared ? next.seats[0] : seat,
+        );
   return { room: next, events, saves };
 }
