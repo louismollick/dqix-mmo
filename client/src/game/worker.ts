@@ -319,6 +319,7 @@ class Game {
         return;
       }
       if (event.type === "actionReply") {
+        if (this.#battle.reply(event)) return;
         this.#list.reply(event);
         if (this.#dialogue.reply(event)) return;
       }

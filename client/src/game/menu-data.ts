@@ -127,6 +127,7 @@ export function menuData(rom: Rom, language: number) {
       const slot = flags & 15;
       const icon = slot === 0 ? (flags >>> 4) & 31 : 11 + Math.min(8, slot);
       return {
+        subcategory: (flags >>> 4) & 31,
         comparison: (v.getUint16((items.get(id) ?? 0) + 12, true) >>> 7) & 15,
         stars: (flags >>> 9) & 7,
         tile: 64 + 4 * icon,

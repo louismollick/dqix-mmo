@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { Rom } from "@dqix/rom/rom";
 import type { BattlePrompt, BattleRequest } from "@dqix/wire/battle";
+import type { MenuRequest } from "@dqix/wire/menu";
 import { BattleMenu } from "../src/game/battle-menu.ts";
 import { HeldButtons } from "../src/game/dialogue.ts";
 import { readGlyphs } from "../src/render/fonts.ts";
@@ -21,7 +22,7 @@ test.skipIf(!DQIX_ROM)(
     const rom = new Rom((at, length) => bytes.subarray(at, at + length));
     const glyphs = readGlyphs(rom.file("data/pack_lv5/fi_s7.bin"), rom.file("data/pack_lv5/fd_s7.bin"));
     const keys = new HeldButtons(),
-      sent: BattleRequest[] = [];
+      sent: (BattleRequest | MenuRequest)[] = [];
     let sounds = 0;
     const ui = new BattleMenu(
       rom,

@@ -2,6 +2,9 @@ import { expect, test } from "bun:test";
 import type { BattleChange, BattlePrompt } from "@dqix/wire/battle";
 import type { ActionReply } from "@dqix/wire/messages";
 import { required } from "@dqix/world/records";
+import { BattleMenu } from "../../../client/src/game/battle-menu.ts";
+import { HeldButtons } from "../../../client/src/game/dialogue.ts";
+import { readGlyphs } from "../../../client/src/render/fonts.ts";
 import { Accounts, openDatabase } from "../../src/accounts.ts";
 import { loadProgram } from "../../src/console.ts";
 import { Browser } from "../../src/next/browser.ts";
@@ -45,8 +48,9 @@ function battle() {
   const prompt = () => required(prompts.at(-1));
   return {
     c,
+    rom: world.places.rom,
     prompt,
-    send(action: BattleChange, revision = prompt().revision, id = crypto.randomUUID()) {
+    send(action: BattleChange, revision = prompt().revision, id: string = crypto.randomUUID()) {
       peer.receive(JSON.stringify({ type: "menu", action, revision, id }));
       const reply = required(replies.pop());
       expect(reply.id === id).toBeTrue();
@@ -97,6 +101,77 @@ compare(
     expect(current().weapon === weapon).toBeTrue();
     expect(t.current().battle.round.turns).toBe(0);
     expect(t.current().answers.length).toBe(0);
+  },
+  30000,
+);
+
+compare(
+  "the battle command windows change equipment and formation with keyboard and touch",
+  () => {
+    using t = battle();
+    const keys = new HeldButtons();
+    const glyphs = readGlyphs(t.rom.file("data/pack_lv5/fi_s7.bin"), t.rom.file("data/pack_lv5/fd_s7.bin"));
+    let sent = 0;
+    const ui = new BattleMenu(
+      t.rom,
+      { family: "Test", weight: 600, glyphs },
+      keys,
+      (message) => {
+        if (message.type !== "menu") throw Error("Unexpected native handoff");
+        const action = message.action;
+        if (
+          action.kind !== "setLineup" &&
+          action.kind !== "setTactics" &&
+          action.kind !== "equip" &&
+          action.kind !== "unequip"
+        )
+          throw Error("Unexpected change");
+        expect(t.send(action, message.revision, message.id)).toBeUndefined();
+        sent++;
+      },
+      () => {},
+    );
+    ui.refresh(t.prompt());
+    const press = (key: number, point?: { x: number; y: number }) => {
+      keys.change(key, point);
+      expect(ui.input(point, !!point)).toBeTrue();
+      keys.change(0);
+      ui.input(undefined, false);
+      ui.refresh(t.prompt());
+      expect(ui.windows?.mode).toBe("command");
+    };
+    const a = 1,
+      b = 2,
+      up = 64,
+      down = 128;
+    press(up);
+    expect(ui.partyCommand).toBe("misc");
+    press(a);
+    expect(ui.partyCommand).toBeUndefined();
+    press(a);
+    press(a);
+    press(down);
+    press(a);
+    expect(sent).toBe(1);
+    press(b);
+    press(down);
+    press(a);
+    press(a);
+    press(a);
+    press(a);
+    expect(sent).toBe(2);
+    press(b);
+    press(b);
+    expect(ui.position).toBe(1);
+    press(0, { x: 92, y: 45 });
+    expect(ui.position).toBe(2);
+    press(0, { x: 92, y: 45 });
+    press(a);
+    expect(sent).toBe(3);
+    press(b);
+    press(b);
+    expect(ui.partyCommand).toBe("misc");
+    expect(t.current().battle.round.turns).toBe(0);
   },
   30000,
 );
