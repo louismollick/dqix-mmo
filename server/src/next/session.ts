@@ -83,7 +83,10 @@ function personalPrompt(s: Seat, watching = false) {
       ...(state &&
         state.message !== null &&
         !state.closing &&
-        !s.showing?.dismiss && { message: state.message }),
+        !s.showing?.dismiss && {
+          message: state.message,
+          ...(s.showing?.question && { prompt: s.showing.question.prompt }),
+        }),
     };
   }
   if (scene?.type === "item") return { kind: scene.type };

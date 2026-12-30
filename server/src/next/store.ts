@@ -8,7 +8,7 @@ import type { Items } from "@dqix/world/items";
 import type { startGame } from "@dqix/world/opening";
 import { releaseVisit } from "@dqix/world/party";
 import { alone, type Choice, join, leave, type Room, type Seat, step, VisitRefusal } from "@dqix/world/room";
-import { importCard } from "@dqix/world/save";
+import { importCard, scriptCard } from "@dqix/world/save";
 import type { Shop } from "@dqix/world/shop";
 import { personalDetails } from "../disclosure.ts";
 import { Friends } from "../friends.ts";
@@ -529,6 +529,19 @@ export class Rooms {
         if (action.kind === "save" || action.kind === "confirmMix") {
           const card = saves.get(action.hero);
           if (card) this.#storeCard(action.hero, action.previous, card, tick);
+        }
+      // A newer log paired with a stale Quick Save isn't a valid card.
+      // Checkpoint the pending log, then publish both writes atomically.
+      if (!decisions.length)
+        for (const seat of room.seats) {
+          const state = seat.showing?.state;
+          if (state?.saveRemaining !== 1 || !state.saveLog) continue;
+          const previous = this.#source(seat.hero)?.save;
+          if (!previous) throw Error("Missing card");
+          const card = scriptCard(previous, state.saveLog);
+          this.#storeCard(seat.hero, previous, card, tick);
+          saves.set(seat.hero, card);
+          delete state.saveLog;
         }
       const cursor = before.cursor + events.length;
       for (const [i, event] of events.entries()) {
