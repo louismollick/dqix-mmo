@@ -5,7 +5,7 @@ import { join } from "node:path";
 export const storyFile = "ground-4/story.json";
 
 const pins = {
-  "opening-route-1": "c380d849ae8e71dc1d22155179b8c86114f5cfc60e9b9b55b7380cc68f2413dd",
+  "opening-route-2": "d7af191206c93bab812cb249cc26da00c7ef9ad8a0a7ef98d70e7aacb545da29",
   "quest-starts-1": "dfba8ab12e58b806e00dfb292dba1c9a7937650c45d1025eaf02d9495fd825ec",
   "battle-order-1": "df57cdfb02db7adcf8a145ab73f8c6e1fc4e24ad0a642b812f26800f7dde276a",
   "quest-hunt-continuous-1": "72c96ee0db3007570edef7b263fc43d43b0da863ffb948746a820484ed6efa4a",
@@ -89,7 +89,7 @@ function digest(path: string) {
 export function checkInputs(env = process.env) {
   const paths: Record<string, string | undefined> = {
     ...env,
-    "opening-route-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../opening-route-1"),
+    "opening-route-2": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../opening-route-2"),
     "quest-starts-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../quest-starts-1"),
     "battle-order-1": env.DQIX_ORIGINAL_RULES && join(env.DQIX_ORIGINAL_RULES, "../battle-order-1"),
     "quest-hunt-continuous-1":

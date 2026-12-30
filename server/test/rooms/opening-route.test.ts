@@ -5,18 +5,20 @@ import { buttonYaw } from "@dqix/rom/walk";
 import type { FieldAction, FightRequest, RoomRequest } from "@dqix/wire/room";
 import * as battle from "@dqix/world/battle/battle";
 import { addPlayTime } from "@dqix/world/clock";
+import { updateEvent } from "@dqix/world/event";
 import { tickSpots } from "@dqix/world/field/gather";
 import { draw } from "@dqix/world/field/loot";
 import * as scenes from "@dqix/world/field/scene";
 import * as trips from "@dqix/world/field/trip";
 import { openingStage, running } from "@dqix/world/fields";
 import * as fights from "@dqix/world/fights";
-import type { Hero } from "@dqix/world/hero";
+import { Hero } from "@dqix/world/hero";
 import { giveItem } from "@dqix/world/items";
 import { playerId, readOpening, startGame } from "@dqix/world/opening";
 import { required } from "@dqix/world/records";
-import { importCard } from "@dqix/world/save";
+import { importCard, scriptCard } from "@dqix/world/save";
 import { next, probe } from "../../../world/test/battle/probe.ts";
+import { call, script } from "../../../world/test/kit/script.ts";
 import { Accounts, openDatabase } from "../../src/accounts.ts";
 import { fieldAction } from "../../src/next/field-input.ts";
 import { type RoomRules, Rooms } from "../../src/next/store.ts";
@@ -240,8 +242,61 @@ else {
   const { loaded, data } = loadRules(path);
   const creation = readOpening(data.rom);
   const p = probe(readFileSync(new URL("../../../world/build/rules.wasm", import.meta.url)));
-  const read = (name: string) => readFileSync(join(root, "../opening-route-1", name));
+  const read = (name: string) => readFileSync(join(root, "../opening-route-2", name));
   const moves: Move[] = JSON.parse(read("route.json").toString());
+  test("script save checkpoints the log before mirroring it on the next poll", () => {
+    // The opening does not request this save. The reference invokes 830/831
+    // in the first running event, with one normal field update between polls.
+    const { init }: Inputs = JSON.parse(read("skip.inputs.json").toString());
+    const { choice, stamp, ticks, mac, ...rest } = init;
+    const initial = startGame(creation, choice, { ...rest, id: playerId(stamp, ticks, mac) });
+    const poll = call(831, 2, 0, 1);
+    const { file, state } = script(call(830), poll, poll, poll, poll, poll);
+    const rules: RoomRules = {
+      ...loaded,
+      field: {
+        ...loaded.field,
+        advance(room) {
+          const seat = required(room.seats[0]),
+            trip = required(seat.trip ?? undefined);
+          const h = Hero.read(seat.slot);
+          seat.showing ??= { state, shared: false };
+          const event = seat.showing;
+          updateEvent(file, event.state, "tick", h);
+          tickSpots(h, trip.clock, trip.random, 33, 0);
+          if (event.state.tick === 2) addPlayTime(h, 1);
+          seat.slot = h.seal();
+        },
+      },
+    };
+    const db = openDatabase(":memory:");
+    try {
+      const accounts = new Accounts(db),
+        account = accounts.provision(),
+        hero = required(accounts.create(account.id)).id;
+      let rooms = new Rooms(db, rules),
+        room = rooms.start(hero, initial);
+      for (const [i, busy] of [undefined, 1, 1, 1, 0, 1].entries()) {
+        rooms.commit(room.revision, [], 1000 + i * 33);
+        rooms = new Rooms(db, rules);
+        room = required(rooms.open(hero));
+        const s = required(room.seats[0]?.showing).state;
+        expect(s.tick).toBe(i + 1);
+        if (busy !== undefined) expect(s.frames[0]?.locals[0]?.bits).toBe(busy);
+        const card = required(accounts.hero(account.id, hero)?.save ?? undefined);
+        if (i === 2) {
+          const log = scriptCard(card, required(s.saveLog));
+          const staged = new Uint8Array(card);
+          staged.set(log.subarray(0, log.length / 2));
+          expect(Buffer.compare(staged, read("event-log.card"))).toBe(0);
+        }
+        expect(Buffer.compare(card, i < 3 ? initial.card : read("event-mirror.card"))).toBe(0);
+      }
+    } finally {
+      db.close();
+    }
+  });
+
   for (const mode of ["skip", "watch"]) {
     test(`production opening, ${mode} with new identity and seeds`, () => {
       const [seed = 0, hi = 0, lo = 0, mac = 0] = crypto.getRandomValues(new Uint32Array(4));

@@ -325,6 +325,7 @@ export function step(
       map: s.map,
       wait: !!s.serviceWait,
       line: s.showing?.state.message,
+      save: s.showing?.state.saveRemaining,
       closing: !!s.showing?.state.closing,
       task: s.trip?.pending?.kind,
     }));
@@ -342,6 +343,7 @@ export function step(
         was?.map !== seat.map ||
         was?.wait !== !!seat.serviceWait ||
         was?.line !== seat.showing?.state.message ||
+        was?.save !== seat.showing?.state.saveRemaining ||
         was?.closing !== !!seat.showing?.state.closing ||
         was?.task !== seat.trip?.pending?.kind;
       events.push({

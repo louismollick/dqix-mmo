@@ -63,6 +63,7 @@ export type EventState = Machine &
     jingleTicks?: number;
     loadRemaining?: number;
     saveRemaining?: number;
+    saveLog?: string;
     camera: number[];
     queuedEvent?: number;
     nextEvent?: number;
@@ -432,10 +433,23 @@ function command(
       required(hero).flags.set(0x1142);
       // UpdateSaveProgress advances only when polled. The local card is
       // ready on each pass through read, write log, write mirror, finish.
+      delete s.saveLog;
       s.saveRemaining = 4;
       break;
     case 831:
-      if (s.saveRemaining) write(0, --s.saveRemaining > 0);
+      if (s.saveRemaining === undefined) return;
+      if (!s.saveRemaining) {
+        write(0, true);
+        return;
+      }
+      if (--s.saveRemaining === 2) {
+        // Option 8 forces the return zone. The mirror must use this same
+        // image, even if a field clock advances between the two polls.
+        const h = required(hero);
+        if (!h.flags.has(0x113c)) h.returnMap = 0x6d;
+        s.saveLog = Buffer.from(h.seal()).toString("base64");
+      }
+      write(0, s.saveRemaining > 0);
       return;
     case 834:
       write(0, !!s.queuedEvent);

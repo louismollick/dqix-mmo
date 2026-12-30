@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
-import { startEvent, updateEvent } from "../src/event.ts";
+import { updateEvent } from "../src/event.ts";
 import { discarded, float, instruction, integer, type Machine, numberOf, type Value } from "../src/script.ts";
+import { call, script } from "./kit/script.ts";
 import { restore } from "./restore.ts";
 
 function run(op: number, values: ReturnType<typeof integer>[], x = 0, y = 0) {
@@ -148,15 +149,6 @@ test("setup keeps the cast separate from object slots and omits absent party mem
   expect(s.models[160]).toBe(1234);
   expect(s.cast[12]?.object).toBe(3);
 });
-
-function script(...calls: number[][]) {
-  const list = new DataView(
-    new Int32Array([1, 72, 0, 0, 102 | (12 << 16), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, -1, -1]).buffer,
-  );
-  const file = new DataView(new Int32Array([0x324253, 20, 36, 0, 0, 0, 0, 1, 0, ...calls.flat()]).buffer);
-  return { file, state: startEvent(0, list, file) };
-}
-const call = (id: number, ...args: number[]) => [3, 1, id, ...args, 21, 1 + args.length / 3, 0, 23, 0, 0];
 
 test("a missing event line doesn't open a window or replace the current one", () => {
   const { file, state } = script(...[1, 2, 1].map((id) => call(400, 3, 1, id)));
