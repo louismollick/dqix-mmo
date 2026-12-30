@@ -54,7 +54,7 @@ export function orders(world: World, room: Room, viewer: Seat, language: number,
     revision,
     language,
     partyRow: 0,
-    commands: ["fight", "flee", "misc"],
+    commands: ["fight", "examine", "flee", "misc"],
     coOp:
       vote || (view.members.length === 4 && round.actors.slice(0, 4).every((a) => a.actionFlags & (1 << 27)))
         ? jointMoves(world.battle, fight.battle)

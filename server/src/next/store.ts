@@ -571,6 +571,7 @@ export class Rooms {
         const reply = replies.get(event.hero);
         if (!reply) throw Error("Missing receipt");
         reply.cursor = before.cursor + i + 1;
+        if (event.kind === "answered" && event.examination) reply.examination = event.examination;
         if (event.kind === "refusedGuest") reply.reason = "choice";
         if (event.kind === "refused") reply.reason = event.reason ?? "choice";
         if (event.kind === "purchase" && event.result[0]?.kind === "refused")

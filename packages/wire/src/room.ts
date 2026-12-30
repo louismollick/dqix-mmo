@@ -15,6 +15,7 @@ export type FightRequest = { prompt: number } & (
       id: string;
       action: Extract<MenuAction, { kind: "setLineup" | "setTactics" }>;
     }
+  | { type: "examine"; revision: string; id: string }
   | { type: "changeWeapon"; revision: string; id: string; member: number; item: number }
   | { type: "reward"; revision: string; id: string; action: RewardAction }
   | { type: "recap"; revision: string; id: string; offer?: boolean }
@@ -109,7 +110,15 @@ export type RoomView = {
 };
 
 type Refusal = "choice" | "member" | "gold" | "full";
+// These message parameters stay on the room receipt. The game browser
+// receives only the resulting localised text.
+export type Examination = {
+  lines: { monster: number; letter: number; key: number; target?: string }[];
+  solo: boolean;
+  leader: string;
+};
 export type Receipt = {
+  examination?: Examination;
   type: "receipt";
   id: string;
   revision: string;

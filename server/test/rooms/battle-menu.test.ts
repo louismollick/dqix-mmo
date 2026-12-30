@@ -4,19 +4,22 @@ import type { ActionReply } from "@dqix/wire/messages";
 import { required } from "@dqix/world/records";
 import { BattleMenu } from "../../../client/src/game/battle-menu.ts";
 import { HeldButtons } from "../../../client/src/game/dialogue.ts";
+import { menuData } from "../../../client/src/game/menu-data.ts";
 import { readGlyphs } from "../../../client/src/render/fonts.ts";
 import { Accounts, openDatabase } from "../../src/accounts.ts";
-import { loadProgram } from "../../src/console.ts";
+import { battleInput, battlePrompt } from "../../src/battle.ts";
+import { type Console, loadProgram } from "../../src/console.ts";
 import { Browser } from "../../src/next/browser.ts";
 import { Sessions } from "../../src/next/session.ts";
-import { encounter } from "../encounter.ts";
+import { encounter, hold } from "../encounter.ts";
 import { stageBattle } from "./staging.ts";
 
 const { DQIX_ROM, DQIX_STORY_TRIAL, DQIX_QUESTS, DQIX_BASE_SAVE } = process.env;
 const compare = test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL || !DQIX_QUESTS || !DQIX_BASE_SAVE);
 
-function battle() {
+function battle(prepare?: (c: Console) => void) {
   const { c, save } = encounter(loadProgram(required(DQIX_ROM), ""), undefined, 84);
+  prepare?.(c);
   const db = openDatabase(":memory:");
   const accounts = new Accounts(db);
   const { id, code } = accounts.provision(save);
@@ -55,6 +58,12 @@ function battle() {
       const reply = required(replies.pop());
       expect(reply.id === id).toBeTrue();
       return reply.reason;
+    },
+    examine(revision = prompt().revision, id: string = crypto.randomUUID()) {
+      peer.receive(JSON.stringify({ type: "battleMenu", page: "examine", revision, id }));
+      const reply = required(replies.pop());
+      expect(reply.id === id).toBeTrue();
+      return reply;
     },
     current: () => required(rooms.open(hero)?.fights[0]),
     reconnect() {
@@ -117,6 +126,12 @@ compare(
       { family: "Test", weight: 600, glyphs },
       keys,
       (message) => {
+        if (message.type === "battleMenu" && message.page === "examine") {
+          const reply = t.examine(message.revision, message.id);
+          expect(ui.reply(reply)).toBeTrue();
+          expect(ui.reply(reply)).toBeFalse();
+          return;
+        }
         if (message.type !== "menu") throw Error("Unexpected native handoff");
         const action = message.action;
         if (
@@ -171,7 +186,97 @@ compare(
     press(b);
     press(b);
     expect(ui.partyCommand).toBe("misc");
+    press(up);
+    press(up);
+    expect(ui.partyCommand).toBe("examine");
+    press(a);
+    expect(ui.partyCommand).toBeUndefined();
+    press(0, { x: 58, y: 22 });
+    expect(ui.partyCommand).toBe("examine");
+    press(a);
+    press(b);
+    expect(ui.partyCommand).toBe("examine");
     expect(t.current().battle.round.turns).toBe(0);
   },
   30000,
 );
+
+function nativeExamine(c: Console, id: string, revision: string) {
+  const original = required(battlePrompt(c));
+  const input = battleInput(c, original, { type: "battleMenu", page: "examine", id, revision });
+  if (!("input" in input)) throw Error("Missing original Examine command");
+  c.frame(input.input);
+  hold(c, 20);
+  const word = (at: number) => c.view.getUint32(at, true);
+  const window = word(0x0210781c);
+  expect(word(window + 0x998)).toBe(1);
+  const start = word(window + 0x5c);
+  return Buffer.from(c.memory.subarray(start, start + 0x960))
+    .toString("latin1")
+    .split("\x00")[0];
+}
+
+compare(
+  "Examine matches the original page and random draw, including retries after reconnect",
+  () => {
+    using t = battle();
+    const { c } = t;
+    const original = required(battlePrompt(c));
+    const { revision, commands } = t.prompt();
+    expect(commands).toEqual(original.commands);
+    const id = crypto.randomUUID();
+    const text = nativeExamine(c, id, revision);
+    const initial = t.current().battle.round;
+    const first = t.examine(revision, id);
+    expect(Object.keys(first).sort()).toEqual(["examination", "id", "type"]);
+    expect(!!text && first.examination?.[0] === text).toBeTrue();
+    const after = t.current().battle.round;
+    expect(after.publicSeed).toBe(c.view.getBigUint64(0x02108ddc, true).toString(16));
+    expect(after.publicSeed).not.toBe(initial.publicSeed);
+    expect(after.battleSeed).toBe(initial.battleSeed);
+    expect(t.prompt().revision).toBe(revision);
+    t.reconnect();
+    expect(Bun.deepEquals(t.examine(revision, id), first)).toBeTrue();
+    expect(t.examine(revision).reason).toBe("stale");
+    expect(t.current().battle.round.publicSeed).toBe(after.publicSeed);
+    expect(t.examine().reason).toBeUndefined();
+    expect(t.current().battle.round.publicSeed).not.toBe(after.publicSeed);
+    expect(t.current().battle.round.turns).toBe(0);
+    expect(t.current().answers.length).toBe(0);
+  },
+  30000,
+);
+
+for (const rage of [false, true]) {
+  compare(
+    `Examine reports one condition per enemy in target order${rage ? " with rage taking priority" : ""}`,
+    () => {
+      using t = battle((c) => {
+        const word = (at: number) => c.view.getUint32(at, true);
+        const stats = (id: number) => word(word(0x020f33e0 + 4 * id) + 0x138);
+        const first = stats(192);
+        c.view.setUint32(first + 20, 0x408, true);
+        c.view.setUint32(first + 88, 7, true);
+        c.view.setUint8(stats(193) + 36, 3);
+        if (rage) {
+          c.view.setUint32(first + 24, 0x1000, true);
+          c.view.setInt16(first + 46, 0, true);
+        }
+      });
+      const revision = t.prompt().revision,
+        id = crypto.randomUUID();
+      const text = required(nativeExamine(t.c, id, revision));
+      const before = t.current().battle.round.publicSeed;
+      const pages = required(t.examine(revision, id).examination);
+      expect(pages.length).toBe(2);
+      // The reference wraps at the native window width. The command panel
+      // reflows words, retaining every character and page break.
+      const separator = menuData(t.rom, 1).battle(6);
+      expect(text.replaceAll("\n", "") === pages.join(separator)).toBeTrue();
+      const after = t.current().battle.round.publicSeed;
+      expect(after === before).toBe(!rage);
+      expect(after).toBe(t.c.view.getBigUint64(0x02108ddc, true).toString(16));
+    },
+    30000,
+  );
+}

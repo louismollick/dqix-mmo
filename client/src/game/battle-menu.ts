@@ -39,6 +39,7 @@ export class BattleMenu {
   private plan: BattlePlan | undefined;
   private misc: BattleMisc | undefined;
   private pending: string | undefined;
+  private examination: string[] = [];
   private repeat = new MenuRepeat();
   private hits: (Rect & { row: number })[] = [];
   windows: BattleWindows | undefined;
@@ -60,7 +61,9 @@ export class BattleMenu {
   }
   get partyCommand() {
     const p = this.plan;
-    return !this.misc && p?.page === "party" ? p.prompt.commands[p.root] : undefined;
+    return !this.misc && !this.examination.length && p?.page === "party"
+      ? p.prompt.commands[p.root]
+      : undefined;
   }
   get member() {
     return this.plan?.page === "sent" || this.plan?.page === "party" ? undefined : this.plan?.member?.id;
@@ -90,12 +93,17 @@ export class BattleMenu {
   }
   reply(reply: ActionReply) {
     if (reply.id !== this.pending) return false;
-    if (reply.reason) this.pending = undefined;
+    if (reply.reason || reply.examination) this.pending = undefined;
+    if (reply.examination) {
+      this.examination = reply.examination;
+      this.draw();
+    }
     return true;
   }
   show(prompt: BattlePrompt | null) {
     this.pending = undefined;
     this.misc = undefined;
+    this.examination = [];
     this.plan = prompt ? new BattlePlan(prompt) : undefined;
     this.windows = undefined;
     this.dirty = true;
@@ -142,6 +150,17 @@ export class BattleMenu {
     const p = this.plan;
     if (!p) return;
     if (this.pending) return;
+    if (this.examination.length) {
+      if (keys & cancel) this.examination = [];
+      else if (keys & confirm) this.examination.shift();
+      return this.draw();
+    }
+    if (this.partyCommand === "examine" && keys & confirm && p.prompt.members.some((m) => m.setup)) {
+      this.pending = crypto.randomUUID();
+      this.sound();
+      this.send({ type: "battleMenu", page: "examine", id: this.pending, revision: p.prompt.revision });
+      return;
+    }
     if (this.misc) {
       const action = this.misc.press(keys, repeat);
       if (action === "close") this.misc = undefined;
@@ -208,7 +227,12 @@ export class BattleMenu {
       w.text(x + Math.max(0, Math.floor((width - w.width(text)) / 2)), y, text, width);
     const target = p.page === "target";
     const list = p.page === "list" || (target && p.kind !== "attack");
-    if (this.misc) {
+    const line = this.examination[0];
+    if (line !== undefined) {
+      box(6, 8, 244, 60);
+      w.wrap(14, 16, 228, 3, line, white, 14);
+      hit(p.position, 6, 8, 244, 60);
+    } else if (this.misc) {
       const menu = this.misc;
       const rows = menu.rows;
       const start = Math.floor(menu.row / menu.perPage) * menu.perPage;

@@ -1,5 +1,5 @@
 import type { MenuRefusal, MenuRequest } from "@dqix/wire/menu";
-import type { FieldAction, FightRequest, PartyChoice } from "@dqix/wire/room";
+import type { Examination, FieldAction, FightRequest, PartyChoice } from "@dqix/wire/room";
 import type { Effect } from "@dqix/wire/stream";
 import type { Showing } from "./chapters.ts";
 import type { ServiceWait } from "./counters.ts";
@@ -67,7 +67,7 @@ export type RoomEvent = { hero: string } & (
   | { kind: "refusedGuest" }
   | { kind: "walking" }
   | ({ kind: "moved"; map?: number; changed?: boolean } & ReturnType<typeof position>)
-  | { kind: "answered" }
+  | { kind: "answered"; examination?: Examination }
   | { kind: "refused"; reason?: MenuRefusal }
 );
 
@@ -294,7 +294,11 @@ export function step(
         action.kind === "fight" &&
         field.combat &&
         decideFight(next, field.combat, hero, action.request, cursor + events.length + 1, tick);
-      events.push({ kind: ok ? "answered" : "refused", hero });
+      events.push(
+        ok
+          ? { kind: "answered", hero, ...(typeof ok === "object" && { examination: ok }) }
+          : { kind: "refused", hero },
+      );
       continue;
     }
     if (watching(next, hero)) {
