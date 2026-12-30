@@ -19,6 +19,7 @@ export type Battle = {
   alive: number[];
   owner: number;
   guestFleeAttempts: number[];
+  guests: { records: number[]; monsters: number[] }[];
   fleeResult: "split" | "failed" | "escaped" | null;
   suspended: number[];
   choices: Choice[];
@@ -49,14 +50,20 @@ export function start(
   const party = rules.party(heroes, guestSlots, firstSlot);
   const owner = encounter.owner ?? 0;
   if (!Number.isInteger(owner) || owner < 0 || owner >= heroes.length) throw Error("Invalid battle owner");
-  const records = Uint8Array.from(party.records);
-  increment(records, 0x3c, 3);
-  increment(records, 0x78, 2);
-  party.records = Array.from(records);
+  const guests = heroes
+    .slice(1)
+    .map((h) => ({ records: Array.from(h.records.subarray(60)), monsters: Array.from(h.monsters) }));
+  for (const local of [party, ...guests]) {
+    const records = Uint8Array.from(local.records);
+    increment(records, 0x3c, 3);
+    increment(records, 0x78, 2);
+    local.records = Array.from(records);
+  }
   const z = arena(rules, party, encounter, observe);
   return {
     encounter,
     party,
+    guests,
     revisions: heroes.map((h) => h.revision),
     weapons: {},
     round: snapshot(z, party.members.length),
@@ -293,7 +300,7 @@ export function resolve(rules: Rules, b: Battle, observe?: Observe): Battle {
   const prompt = wait(b);
   if (prompt.kind !== "choose" || prompt.members.length) throw Error("Not ready");
   const z = rebuild(rules, b, observe);
-  if (!b.choices.some((c) => c.kind === "flee")) return run({ ...b, fleeResult: null }, z, false);
+  if (!b.choices.some((c) => c.kind === "flee")) return run(rules, { ...b, fleeResult: null }, z, false);
   // A submitted vote still counts after a drop. A split consumes the round
   // with only the non-fleeing commands and never rolls for escape.
   const split = b.party.members.some(
@@ -302,9 +309,23 @@ export function resolve(rules: Rules, b: Battle, observe?: Observe): Battle {
       !(required(b.round.actors[i]).status & 0x80019) &&
       !b.choices.some((c) => c.member === m.id && c.kind === "flee"),
   );
-  return split ? run({ ...b, fleeResult: "split" }, z, false) : attemptEscape(b, z);
+  return split ? run(rules, { ...b, fleeResult: "split" }, z, false) : attemptEscape(rules, b, z);
 }
-function run(b: Battle, z: ReturnType<typeof arena>, flee: boolean): Battle {
+function run(rules: Rules, b: Battle, z: ReturnType<typeof arena>, flee: boolean): Battle {
+  // Each console runs the same turn with a different local protagonist.
+  // Read only its private records. The last visible target cannot tell us
+  // how many times a monster was enraged or who caused each change.
+  const guests = b.guests.map((book, i) => {
+    const actor = required(b.party.members.find((m) => m.seat === i + 1));
+    const local = rebuild(rules, { ...b, party: { ...b.party, ...book, local: [actor.id] } });
+    // An unsuccessful escape already consumed draws before this turn.
+    if (flee) local.mem.writeBigUInt64LE(z.mem.readBigUInt64LE(B), B);
+    local.turn(b.choices, flee, b.suspended);
+    return {
+      records: Array.from(local.mem.subarray(local.G + 0x7540, local.G + 0x75f0)),
+      monsters: Array.from(local.mem.subarray(local.G + 0x75f0, local.G + 0x7ac0)),
+    };
+  });
   z.turn(b.choices, flee, b.suspended);
   const { events, coins } = readTurn(z.mem);
   // The original credits a steal on the thief's console. A single shared
@@ -357,6 +378,7 @@ function run(b: Battle, z: ReturnType<typeof arena>, flee: boolean): Battle {
       monsters: Array.from(z.mem.subarray(z.G + 0x75f0, z.G + 0x7ac0)),
       steals: [...b.party.steals, ...z.steals],
     },
+    guests,
     alive,
     round,
     suspended: [],
@@ -381,10 +403,10 @@ export function flee(rules: Rules, b: Battle, observe?: Observe): Battle {
     (b.encounter.surprise === 2 && !b.round.turns)
   )
     throw Error("Unexpected flee attempt");
-  return attemptEscape(b, rebuild(rules, b, observe));
+  return attemptEscape(rules, b, rebuild(rules, b, observe));
 }
 
-function attemptEscape(b: Battle, z: ReturnType<typeof arena>): Battle {
+function attemptEscape(rules: Rules, b: Battle, z: ReturnType<typeof arena>): Battle {
   const able = b.party.members.filter((_, i) => !(required(b.round.actors[i]).status & 0x80019));
   const escaped = z.rollEscape(able.map((m) => m.id));
   // Only the console resolving the vote records the attempt. Guest records
@@ -397,7 +419,7 @@ function attemptEscape(b: Battle, z: ReturnType<typeof arena>): Battle {
     attempts[b.owner] = required(attempts[b.owner]) + 1;
     b = { ...b, guestFleeAttempts: attempts };
   }
-  if (!escaped) return run({ ...b, fleeResult: "failed" }, z, true);
+  if (!escaped) return run(rules, { ...b, fleeResult: "failed" }, z, true);
   return {
     ...b,
     choices: [],

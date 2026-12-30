@@ -221,6 +221,10 @@ export function enterFight(room: Room, f: Fight, s: Seat, rules: Rules, next: nu
   });
   for (const [seat, old] of indices.entries())
     if (old >= 0) {
+      if (seat)
+        expanded.guests[seat - 1] = old
+          ? required(b.guests[old - 1])
+          : { records: b.round.records, monsters: b.party.monsters };
       expanded.party.wallets[seat] = required(b.party.wallets[old]);
       expanded.guestFleeAttempts[seat] = required(b.guestFleeAttempts[old]);
       const weapons = b.weapons[old];
@@ -228,6 +232,7 @@ export function enterFight(room: Room, f: Fight, s: Seat, rules: Rules, next: nu
     }
   if (indices[0] === 0) {
     expanded.party.inventory = b.party.inventory;
+    expanded.party.records = b.round.records;
     expanded.party.monsters = b.party.monsters;
   }
   expanded.party.steals = b.party.steals;

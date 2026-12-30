@@ -225,22 +225,15 @@ export function settle(
       records.set(b.round.records);
       hero.monsters.set(b.party.monsters);
     } else {
-      increment(records, 0x3c, 3);
-      increment(records, 0x78, 2);
+      const book = required(b.guests[seat - 1]);
+      records.set(book.records);
+      hero.monsters.set(book.monsters);
       if (b.guestFleeAttempts[seat])
         recordEscape(
           records,
           required(b.guestFleeAttempts[seat]),
           b.owner === seat && b.result?.outcome === "escaped" && partySurvived(b),
         );
-      // The calculation has one local records table. Apply guest credit
-      // only to the attacking Hero (RecordEnemyDefeat_ov000_021554f4).
-      for (const kill of b.round.kills) {
-        if (kill.attacker !== required(b.party.members[player]).id || kill.flags & 0x37) continue;
-        increment(records, 0x44, 4);
-        increment(records, 0x88, 3);
-        increment(records, 0x26, 2);
-      }
     }
     if (defeat) {
       increment(records, 0x40, 3);
