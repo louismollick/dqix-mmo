@@ -86,14 +86,14 @@ export function observeOpening(loaded: RoomRules, p: ReturnType<typeof probe>, i
     return seed;
   }
   const hooks = [
-    spyOn(field, "advance").mockImplementation((r, at) => {
+    spyOn(field, "advance").mockImplementation((r, at, emit) => {
       const s = required(r.seats[0]),
         scene = s.trip?.scene,
         state = s.showing?.state;
       const elapsed = () => Hero.read(s.slot).playTime * 30 + (s.frames ?? 0);
       if (scene?.type === "event" && !state) started = elapsed();
       const checkpoint = transfers.length;
-      advance.call(field, r, at);
+      advance.call(field, r, at, emit);
       if (scene?.type === "event" && state && !state.frames.length) {
         // Read both clocks from the seat. A cold replay may repeat part of
         // the scene, and a load can share the last update of a chapter.

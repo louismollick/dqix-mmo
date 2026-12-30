@@ -1,5 +1,6 @@
 import { Q } from "@dqix/rom/contact";
 import type { FieldAction } from "@dqix/wire/room";
+import type { Effect } from "@dqix/wire/stream";
 import type { Rules } from "./battle/tables.ts";
 import { addPlayTime, period } from "./clock.ts";
 import { calendar, counters, type ScriptTables, scheduled } from "./counters.ts";
@@ -35,7 +36,7 @@ export type Field = {
   open(hero: Hero, seeds: Seeds): Journey | null;
   act?(room: Room, seat: Seat, action: FieldAction, tick: number): boolean;
   visit(hero: Hero, host: Trip, home: Trip, party: number): Trip;
-  advance(room: Room, tick: number, opened?: (seat: Seat, sound: number, travel: boolean) => void): void;
+  advance(room: Room, tick: number, emit?: (seat: Seat, effect: Effect) => void): void;
 };
 
 // Only the confirmed event chains are skippable. A queued event can
@@ -237,7 +238,7 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
       h.dayTimer = time;
       return guest;
     },
-    advance(room, tick, opened) {
+    advance(room, tick, emit) {
       const { seats } = room;
       const host = required(seats[0]);
       const trip = required(host.trip ?? undefined);
@@ -295,7 +296,13 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
         delete s.examine;
         const a = layout(s.map);
         if (s.home) h.dayTimer = t.place.time;
-        if (desks.progress(s, h, t, a, tick, group)) {
+        if (
+          desks.progress(s, h, t, a, tick, group, (effect) => {
+            emit?.(s, effect);
+            if (s === host && t.scene.type === "event")
+              for (const viewer of free) if (watching(viewer)) emit?.(viewer, effect);
+          })
+        ) {
           if (s.home) h.dayTimer = homeTime;
           continue;
         }
@@ -365,7 +372,10 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
           // Travel replaces the trip, including its open hinges, in this very update.
           if (task === "door")
             for (const e of result.events)
-              if (e.kind === "openDoor") opened?.(s, data.doorSound(e.sound), travelling(t));
+              if (e.kind === "openDoor") {
+                const door = data.doorSound(e.sound);
+                if (door > 0) emit?.(s, { door, travel: travelling(t) });
+              }
         }
         if (s.home) h.dayTimer = homeTime;
         if (multi)

@@ -3,7 +3,8 @@ import { chapters, type Showing } from "@dqix/world/chapters";
 import { scheduled } from "@dqix/world/counters";
 import * as events from "@dqix/world/event";
 import { area, arrive } from "@dqix/world/field/trip";
-
+import { jingleClock } from "@dqix/world/jingles";
+import { music, playing } from "@dqix/world/music";
 import { startGame } from "@dqix/world/opening";
 import { required } from "@dqix/world/records";
 import { alone } from "@dqix/world/room";
@@ -56,13 +57,21 @@ else {
         expect(scheduled(seat)).toBeTrue();
         expect(personalPrompt(seat)).toEqual({ kind: "event", id, message: 109, prompt: "time" });
         expect(desks.respond(seat, place, { kind: "reply", choice: "continue" }, 0, group)).toBeFalse();
-        if (i === 41) showing = JSON.parse(JSON.stringify(showing));
+        if (i === 4 || i === 41) {
+          showing = JSON.parse(JSON.stringify(showing));
+          const restored = required(new Talk(world, 1).show(hero, structuredClone(seat), place, 1, 0));
+          expect(restored.position).toBe(Math.min(2 * i, first.limit));
+          expect(restored.waiting).toBe(2 * i >= first.limit);
+        }
         next();
       }
       expect(scheduled(seat)).toBeFalse();
       expect(personalPrompt(seat)).toEqual({ kind: "event", id, message: 109, page: 1 });
       const ready = required(talk.show(hero, seat, place, 1, 90));
       expect(ready.page.end).toBe("close");
+      const held = required(new Talk(world, 1).show(hero, structuredClone(seat), place, 1, 1));
+      expect(held.position).toBe(held.limit);
+      expect(held.waiting).toBeTrue();
       expect(ready.page.text === first.page.text).toBeTrue();
       expect(desks.respond(seat, place, { kind: "reply", choice: "continue" }, 0, group)).toBeTrue();
     } finally {
@@ -123,34 +132,41 @@ else {
   });
 
   test("queued event jingles include the fade only when a sound slot is occupied", () => {
+    const length = jingleClock(world.places.rom);
     // Original manager idles on frame 444 with a playing or paused slot,
     // frame 396 after stop or preparation without playback.
-    for (const [scene, frames] of [
-      [{}, 444],
-      [{ paused: true }, 444],
-      [{ stopped: true }, 396],
-      [{ prepared: true }, 396],
+    for (const [command, frames] of [
+      [714, 444],
+      [735, 444],
+      [721, 396],
+      [713, 396],
     ] as const) {
-      const { hero, trip, seat, place } = opening();
-      seat.music = { tick: 0, from: 0, song: 1, scene };
+      const { seat, trip } = opening();
+      trip.scene = { type: "event", id: 20745 };
+      const occupied = frames === 444;
       const { file, state } = script(
+        call(command, 3, 1, 0),
         call(720, 3, 1, 59),
         ...Array.from({ length: frames / 2 }, () => call(725, 2, 0, 1)),
       );
-      seat.showing = { state, shared: false };
-      const { updateEvent } = events;
-      const hook = spyOn(events, "updateEvent").mockImplementation((_, ...args) =>
-        updateEvent(file, ...args),
-      );
-      try {
-        for (let i = 0; i <= frames / 2; i++) {
-          desks.progress(seat, hero, trip, place, i * 33, group);
-          const live = required(seat.showing).state;
-          if (i) expect(live.frames[0]?.locals[0]?.bits).toBe(Number(i < frames / 2));
-          if (live.jingleTicks === 80) seat.showing = JSON.parse(JSON.stringify(seat.showing));
-        }
-      } finally {
-        hook.mockRestore();
+      state.musicSlot = command !== 714;
+      events.updateEvent(file, state, "tick");
+      expect(state.musicSlot).toBe(occupied);
+      // Changing only the folded listener snapshot cannot change a script wait.
+      seat.showing = {
+        state,
+        shared: false,
+        stage: { tick: 0, sound: { song: { id: occupied ? 0 : 1, tick: 0 } } },
+      };
+      const saved = music(world.places, seat, false, false, 0, true);
+      expect(playing(saved)).toBe(occupied);
+      let live = state;
+      for (let i = 0; i <= frames / 2; i++) {
+        events.updateEvent(file, live, "tick", undefined, undefined, undefined, {
+          jingle: (id, queued) => length(id, queued, playing(saved)),
+        });
+        if (i) expect(live.frames[0]?.locals[0]?.bits).toBe(Number(i < frames / 2));
+        if (live.jingleTicks === 80) live = JSON.parse(JSON.stringify(live));
       }
     }
   });

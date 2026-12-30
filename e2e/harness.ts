@@ -170,6 +170,7 @@ export class Player {
       await context.addInitScript(() => {
         const connect = AudioWorkletNode.prototype.connect;
         AudioWorkletNode.prototype.connect = function (this: AudioWorkletNode, output: AudioNode) {
+          if (output !== this.context.destination) return Reflect.apply(connect, this, [output]);
           const gain = this.context.createGain();
           gain.gain.value = 0;
           gain.connect(output);

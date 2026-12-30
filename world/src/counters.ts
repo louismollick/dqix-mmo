@@ -1,5 +1,6 @@
 import { readProgram } from "@dqix/rom/program";
 import type { FieldAction } from "@dqix/wire/room";
+import type { Effect } from "@dqix/wire/stream";
 import { alchemy, type Pot, readRecipes } from "./alchemy.ts";
 import type { Rules } from "./battle/tables.ts";
 import { chapters } from "./chapters.ts";
@@ -224,7 +225,15 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
     s.slot = h.seal();
     return true;
   }
-  function progress(s: Seat, h: Hero, t: Trip, a: Area, tick: number, group: Group) {
+  function progress(
+    s: Seat,
+    h: Hero,
+    t: Trip,
+    a: Area,
+    tick: number,
+    group: Group,
+    finish?: (e: Effect) => void,
+  ) {
     if (t.scene.type === "event") {
       const id = t.scene.id;
       const map = chapter.map(id);
@@ -240,6 +249,7 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
         s.home ? "guest" : group.visiting ? "host" : "solo",
         t,
         !!s.music && playing(s.music),
+        finish,
       );
       if (showing.state.frames.length) s.showing = showing;
       else {

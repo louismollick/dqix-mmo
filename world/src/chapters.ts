@@ -1,6 +1,7 @@
 import { latin1, type Rom, view } from "@dqix/rom/rom";
 import { namedArchive, unfold } from "@dqix/rom/unfold";
 import { foldStage, type SceneStage } from "@dqix/wire/stage";
+import type { Effect } from "@dqix/wire/stream";
 import type { Controls, Cursor } from "./dialogue.ts";
 import { type EventState, startEvent, updateEvent } from "./event.ts";
 import type { Trip } from "./field/trip.ts";
@@ -15,7 +16,7 @@ export type Showing = {
   stage?: SceneStage;
   state: EventState;
   dismiss?: true;
-  page?: Cursor & { index: number };
+  page?: Cursor & { index: number; since?: number };
   shared: boolean;
 };
 
@@ -139,6 +140,7 @@ export function chapters(rom: Rom, language: number, controls: Controls) {
     party: "solo" | "host" | "guest",
     trip: Trip,
     playing: boolean,
+    finish?: (e: Effect) => void,
   ) {
     let script = scripts.get(id);
     if (!script) {
@@ -157,12 +159,17 @@ export function chapters(rom: Rom, language: number, controls: Controls) {
         continuations,
         ...(party !== "solo" && { wireless: party }),
       });
+    state.musicSlot ??= playing;
     let page = previous?.page;
     let input: Parameters<typeof updateEvent>[2] = state.task ? "resume" : "tick";
     if (page && state.message !== null && (previous?.dismiss || page.prompt === "time")) {
       if (page.prompt === "time" && page.ticks > 2) page = { ...page, ticks: page.ticks - 2 };
       else if ((page.prompt === "time" || page.prompt === "page") && table.getUint8(page.next)) {
-        page = { ...eventPage(h, table, controls, state.message, page), index: page.index + 1 };
+        page = {
+          ...eventPage(h, table, controls, state.message, page),
+          index: page.index + 1,
+          since: state.tick,
+        };
       } else {
         input = page.prompt === "close" || page.prompt === "page" ? "dismiss" : "closed";
         page = undefined;
@@ -171,7 +178,7 @@ export function chapters(rom: Rom, language: number, controls: Controls) {
     const message = state.message;
     const { tick, cues } = updateEvent(file, state, input, h, 33 * 33514, rules, {
       measure: () => lengths(file, state),
-      jingle: (song, queued) => jingle(song, queued, playing),
+      jingle: (song, queued) => jingle(song, queued, state.musicSlot),
       messages,
     });
     if (state.dayRunning !== undefined) trip.clockRunning = state.dayRunning;
@@ -181,12 +188,15 @@ export function chapters(rom: Rom, language: number, controls: Controls) {
     }
     if (state.message === null || state.closing) page = undefined;
     else if (!page || message !== state.message)
-      page = { ...eventPage(h, table, controls, state.message), index: 0 };
+      page = { ...eventPage(h, table, controls, state.message), index: 0, since: tick };
     // Publish only presentation commands, never the following rule calls.
     const stage = foldStage(
       previous?.stage,
       tick,
       cues.filter((c) => c.command >= 100 && c.command <= 738),
+      // The room drops the stage on the final tick, so there is no
+      // stage delta for the listener to fold on that one update.
+      state.frames.length ? undefined : finish,
     );
     return { state, stage, shared: party === "host", ...(page && { page }) };
   }
