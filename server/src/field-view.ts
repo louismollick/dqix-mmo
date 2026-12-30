@@ -483,6 +483,13 @@ export function readField(
     b(zone + 0x424)
   )
     return;
+  const queue = w(resources + 0x36fc);
+  const head = valid(queue, 4) ? w(queue) : 0;
+  const task = valid(head, 2) ? b(head) : 0;
+  // The field menu and records tasks can still own the last drawing
+  // after movement resumes. Wait for a draw in their closing phase so
+  // the next interaction prompt has a previous camera to project from.
+  if ((task === 12 || task === 41) && (!b(head + 1) || c.fieldStep)) return;
   const map = text(entry + 5, 7);
   const actors: FieldActor[] = [];
   const leader = `party/${slot}`;
@@ -846,8 +853,6 @@ export function readField(
     const task = w(resources + offset);
     return valid(task, 3) && !!b(task + 2);
   };
-  const queue = w(resources + 0x36fc);
-  const head = valid(queue, 4) ? w(queue) : 0;
   const group = c.fieldHistory.gathering;
   const spots: NonNullable<Field["place"]["gathering"]>["spots"] = [];
   if (group && !(valid(head, 1) && b(head) === 10) && !(w(resources + 4) & 2)) {

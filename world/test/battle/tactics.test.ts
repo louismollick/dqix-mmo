@@ -69,7 +69,11 @@ else {
     const hero = Hero.read(Buffer.from(input.hero, "hex"));
     for (const [i, id] of hero.order.entries()) hero.party(i).tactic = required(input.tactics[id]);
     const pause = (b: Battle): Battle => (reload ? JSON.parse(JSON.stringify(b)) : b);
-    let b = start(lib, [hero], input.enc, p.attach);
+    // These trials assigned the supplied groups directly to actor slots,
+    // skipping LoadBattleMonsters. Keep that order and the recorded lead.
+    let b = start(lib, [hero], { ...input.enc, lead: 0 }, p.attach);
+    b.encounter = input.enc;
+    if (input.enc.script === null) b.round.leadMonster = input.enc.lead;
     for (const { j, charge, ...stats } of input.changes) {
       const actor = required(b.round.actors[j]);
       Object.assign(actor, stats);
