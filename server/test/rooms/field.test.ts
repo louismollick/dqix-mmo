@@ -24,6 +24,7 @@ import { step } from "@dqix/world/room";
 import { importCard } from "@dqix/world/save";
 import { Accounts, openDatabase } from "../../src/accounts.ts";
 import { Browser } from "../../src/next/browser.ts";
+import { FieldProjection } from "../../src/next/field.ts";
 import { start } from "../../src/next/index.ts";
 import { loadWorld } from "../../src/next/load.ts";
 import { Rooms } from "../../src/next/store.ts";
@@ -38,6 +39,9 @@ else {
   const { data, lib, loaded } = loadRules(path);
   const original = readFileSync(join(dir, "f0.sav"));
   const setup = () => harness(loaded, original);
+  let browserWorld: ReturnType<typeof loadWorld> | undefined;
+  const browserRules = () =>
+    (browserWorld ??= loadWorld(required(path), required(process.env.DQIX_STORY_TRIAL)));
   test("regular and quick starts use the field startup path; guests arrive in the host's field", () => {
     const card = readFileSync(join(dir, "1.sav"));
     const regular = required(importCard(card).log ?? undefined);
@@ -108,6 +112,7 @@ else {
     using t = setup();
     const host = t.player("a", map),
       guest = t.player("b");
+    const projection = new FieldProjection(browserRules().places);
     const wallet = Hero.read(guest.seat().slot).gold;
     for (let i = 0; i < 2; i++) {
       t.sessions.join("a", "b");
@@ -123,6 +128,8 @@ else {
       for (let n = 0; n < 55 && host.trip().pending; n++) t.advance();
       expect(Hero.read(host.seat().slot).flags.has(chest.id + 0x212)).toBeTrue();
       expect(Hero.read(guest.seat().slot).flags.has(chest.id + 0x212)).toBeTrue();
+      const facts = projection.project(Hero.read(guest.seat().slot), guest.trip(), 0, true);
+      expect(facts.place.chests.find((c) => c.id === chest.id && !c.blue)?.closed).toBeFalse();
       expect(t.sessions.leave("b")).toBeTrue();
       expect(Hero.read(guest.seat().slot).flags.has(chest.id + 0x212)).toBeFalse();
       expect(Hero.read(guest.seat().slot).gold).toBe(wallet);
@@ -559,7 +566,6 @@ else {
       }
     });
 
-  let browserWorld: ReturnType<typeof loadWorld> | undefined;
   // Exercise the held data and the first update after a cold read. The
   // departing seat is distinct from the waiter and the moving Host.
   const waits = [
@@ -736,7 +742,7 @@ else {
       const frame = () => required(frames.at(-1));
       let peer: Browser | undefined;
       if (wire) {
-        browserWorld ??= loadWorld(required(path), required(process.env.DQIX_STORY_TRIAL));
+        const browserWorld = browserRules();
         const decoder = new Decoder(new ArtReader(browserWorld.places.rom));
         t.sessions.disconnect(guest.peer);
         peer = new Browser(

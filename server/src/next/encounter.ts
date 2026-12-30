@@ -70,7 +70,8 @@ export function formation(world: World, room: Room, language: number, fight: Fig
   const host = required(seats[0]);
   const script =
     encounter.script === null ? undefined : world.places.encounters.scripts.get(encounter.script);
-  const leader = seats[encounter.owner ?? 0]?.trip?.leader;
+  const trip = seats[encounter.owner ?? 0]?.trip;
+  const leader = trip?.leader;
   const zone = script?.zone || battleZone(leader?.surface?.[0] ?? 0);
   // LoadBattleZone uses the default field when the terrain has no battle map.
   const maps = world.places.list.maps;
@@ -131,7 +132,8 @@ export function formation(world: World, room: Room, language: number, fight: Fig
     actors,
     place: host.map,
     map,
-    period: phases[period(Hero.read(host.slot), world.places.cycle)],
+    period:
+      phases[period({ dayTimer: trip?.place.time ?? Hero.read(host.slot).dayTimer }, world.places.cycle)],
     language,
     // Camera and idle animation randomness must be independent of rule rolls.
     seed: required(crypto.getRandomValues(new Uint32Array(1))[0]),

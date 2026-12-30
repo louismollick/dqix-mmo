@@ -197,7 +197,7 @@ export class FieldProjection {
     const { id, time } = t.place;
     const room = this.layout(id),
       map = t.place.map.slice(0, 6);
-    const phase = phases[period(h, this.data.cycle)];
+    const phase = phases[period({ dayTimer: time }, this.data.cycle)];
     const parts = pieces(room.meshes, phase);
     for (const [i, mesh] of room.meshes.entries()) {
       const part = required(parts[i]);

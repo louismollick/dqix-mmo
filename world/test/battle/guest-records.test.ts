@@ -42,12 +42,12 @@ else {
     spans: [number, number][];
     totals: [number, number][];
     rows: { name: string; owner: number; turns: Turn[] }[];
-  } = JSON.parse(read(folder + "/inputs.json", "utf8"));
+  } = JSON.parse(read(`${folder}/inputs.json`, "utf8"));
   const observed: {
     checked: string[];
     monsters: string;
     book: { checked: string[]; rage: number; dead: boolean; defeated: boolean }[];
-  }[][] = JSON.parse(read(folder + "/observed.json", "utf8"));
+  }[][] = JSON.parse(read(`${folder}/observed.json`, "utf8"));
   const { cards, lead, spans, totals, rows } = input;
   const checked = (bytes: ArrayLike<number>, fields = spans) =>
     fields.map(([a, n]) => Buffer.from(bytes).toString("hex", a, a + n));

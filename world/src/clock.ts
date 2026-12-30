@@ -16,7 +16,7 @@ export function readDay(rom: Rom, modules = readProgram(rom)) {
 type Cycle = ReturnType<typeof readDay>;
 type Period = Exclude<keyof Cycle, "length">;
 const f = Math.fround;
-export function period(h: Hero, cycle: Cycle): Period {
+export function period(h: Pick<Hero, "dayTimer">, cycle: Cycle): Period {
   const t = h.dayTimer;
   return t >= cycle.evening ? "evening" : t >= cycle.day ? "day" : t >= cycle.morning ? "morning" : "night";
 }

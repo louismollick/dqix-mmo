@@ -10,7 +10,7 @@ import { person } from "./idle.ts";
 import type { Places, Trip } from "./trip.ts";
 
 export function groundContact(
-  hero: Hero,
+  hero: Pick<Hero, "story" | "dayTimer">,
   data: Places,
   map: number,
   zone: number,
@@ -27,6 +27,8 @@ export function groundContact(
 // The returned formation belongs to battle. Keep the occupied slot until
 // settlement, so restoring in either phase cannot reroll the same contact.
 export function beginFight(hero: Hero, data: Places, trip: Trip, cycles: bigint) {
+  // A visitor’s save still holds the time in their own world.
+  const place = { story: hero.story, dayTimer: trip.place.time };
   const seeds = () => ({
     public: ((BigInt(trip.field.hi) << 32n) | BigInt(trip.field.lo)).toString(16),
     field: trip.random.seed,
@@ -39,11 +41,11 @@ export function beginFight(hero: Hero, data: Places, trip: Trip, cycles: bigint)
     const group = pickGroup(
       groups,
       data.list.masks.get(zone) ?? 0,
-      period(hero, data.cycle) === "night",
+      period(place, data.cycle) === "night",
       trip.random,
     );
     if (!group) throw Error("Missing summon group");
-    const hit = groundContact(hero, data, trip.place.id, zone, trip.pending.monster, group.id, 0);
+    const hit = groundContact(place, data, trip.place.id, zone, trip.pending.monster, group.id, 0);
     trip.steps.protectedMap = null;
     trip.pending = { kind: "battle", slot: null };
     return { hit, seeds: seeds() };
@@ -71,7 +73,7 @@ export function beginFight(hero: Hero, data: Places, trip: Trip, cycles: bigint)
   const monster = trip.monsters.find((m) => m.slot === slot);
   if (!monster) throw Error("Missing monster");
   const { group: origin, monster: lead } = monster;
-  const hit = groundContact(hero, data, trip.place.id, zone, lead, origin, bias);
+  const hit = groundContact(place, data, trip.place.id, zone, lead, origin, bias);
   trip.steps.protectedMap = null;
   trip.pending = { kind: "battle", slot };
   return { hit, seeds: seeds() };
