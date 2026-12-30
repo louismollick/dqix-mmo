@@ -14,6 +14,7 @@ import type { Container } from "@dqix/world/field/loot";
 import { zone } from "@dqix/world/field/map";
 import { appear } from "@dqix/world/field/monsters";
 import { fieldStep } from "@dqix/world/field/roam";
+import * as spawning from "@dqix/world/field/spawn";
 import { advanceTime, area, arrive, ground, quickSave, resumeField } from "@dqix/world/field/trip";
 import { previewRewards } from "@dqix/world/fights";
 import { Hero, slotSize } from "@dqix/world/hero";
@@ -359,7 +360,14 @@ else {
     }
     const start = host.trip();
     t.sessions.disconnect(required(guests[2]).peer);
-    for (let i = 0; i < 30; i++) t.advance();
+    const spawn = spyOn(spawning, "spawn");
+    try {
+      for (let i = 0; i < 30; i++) t.advance();
+      expect(spawn.mock.calls.length).toBeGreaterThan(0);
+      for (const call of spawn.mock.calls) expect(call[10]).toHaveLength(3);
+    } finally {
+      spawn.mockRestore();
+    }
     expect(host.trip().tick).toBe(start.tick + 30);
     expect(host.trip().clock.index).toBe((start.clock.index + 30) % 100);
     const after = host.open();
@@ -368,6 +376,7 @@ else {
       expect(seat.frames).toBe(0);
       expect(seat.visiting).toBe(0);
       expect(seat.trip?.tick).toBe(start.tick + 30);
+      expect(seat.trip?.clock).toEqual(visit.seats[i + 1]?.trip?.clock);
       expect(seat.trip?.place.time).toBe(host.trip().place.time);
       expect(seat.trip?.monsters).toEqual([]);
       expect(Bun.deepEquals(seat.home?.trip, homes[i])).toBeTrue();

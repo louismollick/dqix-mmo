@@ -281,14 +281,14 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
           data,
           free.filter((s) => !watching(s)),
         );
-      const peers = players.map(({ t }) => visitTarget(t.leader));
+      const peers = players.map(({ t }) => ({ ...visitTarget(t.leader), yaw: t.leader.yaw, node: t.node }));
       for (const [i, { s, h, t }] of players.entries()) {
         const ms = (s.frames ?? 0) % 3 === 2 ? 34 : 33;
         const frame = { ticks: 2, ms, trueMs: ms, stamp: t.tick * 17500 };
         play(s, h, multi);
         const homeTime = h.dayTimer;
         if (s.home) h.dayTimer = t.place.time;
-        advanceTime(h, data, t, frame.ticks, ms, true, seats.length - 1);
+        advanceTime(h, data, t, frame.ticks, ms, true, s.home ? null : seats.length - 1);
         if (s.home) h.dayTimer = homeTime;
         if (s.contact || t.scene.type === "battle") continue;
         if (watching(s)) {

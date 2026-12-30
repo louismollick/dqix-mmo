@@ -441,7 +441,7 @@ export function advanceTime(
   ticks: number,
   elapsedMs: number,
   running: boolean,
-  guests: number,
+  guests: number | null,
 ) {
   const type = data.list.types.get(trip.place.id);
   const events = day(hero, data.cycle, {
@@ -457,7 +457,8 @@ export function advanceTime(
   for (const event of events)
     if (event.period === "morning" || event.period === "night") hero.flags.set(0x1140);
   trip.place.time = hero.dayTimer;
-  tickSpots(hero, trip.clock, trip.random, elapsedMs, guests);
+  // 0208ec78 returns before the refill clock on a visiting console.
+  if (guests !== null) tickSpots(hero, trip.clock, trip.random, elapsedMs, guests);
   return events;
 }
 

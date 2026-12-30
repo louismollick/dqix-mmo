@@ -42,7 +42,7 @@ export function fieldStep(
   scenario?: {
     story: StoryData;
     now: Calendar;
-    visitors?: Point[];
+    visitors?: (Point & { yaw: number; node: number })[];
     spawn?: boolean;
     generation?: number;
     idle?: boolean;
@@ -160,6 +160,7 @@ export function fieldStep(
       party,
       monsters,
       monsters.length < 12,
+      scenario?.visitors,
     );
     if (request) {
       const m = appear(request);

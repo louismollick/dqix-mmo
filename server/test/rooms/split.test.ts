@@ -16,6 +16,7 @@ import { alone, type Choice, join, leave, returnHome, step } from "@dqix/world/r
 import { importCard } from "@dqix/world/save";
 import { restore } from "../../../world/test/restore.ts";
 import { harness } from "./harness.ts";
+import { linkedDraws, type Schedule, type Trace } from "./split-random.ts";
 import { loadRules } from "./strides.ts";
 
 type Run = {
@@ -163,10 +164,13 @@ else {
       }
       expect(result).toEqual(required(payouts[index]));
     });
+  function recorded(name: string): (Trace & { important: Record<string, Record<string, number>> })[] {
+    return JSON.parse(readFileSync(path(runs, "../split-random-4", `${name}.observed.json`), "utf8"));
+  }
   function trial(name: string, bonus = 0) {
     const run: Run = JSON.parse(readFileSync(path(runs, `${name}.inputs.json`), "utf8"));
-    const random: (Seeds & { entries: number[] })[] = JSON.parse(
-      readFileSync(path(runs, "../split-random-1", `${run.from ? "menu-fight" : name}.inputs.json`), "utf8"),
+    const random: (Seeds & Schedule & { entries: number[] })[] = JSON.parse(
+      readFileSync(path(runs, "../split-random-4", `${run.from ? "menu-fight" : name}.inputs.json`), "utf8"),
     );
     function open(index: number) {
       const h = importCard(Buffer.from(required(run.cards[index]), "base64")).hero;
@@ -198,6 +202,7 @@ else {
         return start;
       }
       const t = required(field.open(h, { ...r, seed: required(r.entries[0]) }) ?? undefined);
+      // The visitor’s recorded first load is the transfer to the host.
       if (index) t.random.seed = required(r.entries[0]);
       return alone(String(index), h.seal(), t);
     }
@@ -205,7 +210,14 @@ else {
     const seat = (i: number) => required(room.seats[i]);
     const trip = (i: number) => required(seat(i).trip ?? undefined);
     const hero = (i: number) => Hero.read(seat(i).slot);
-    for (const [i, r] of random.entries()) trip(i).random.seed = r.seed;
+    for (const [i, r] of random.entries()) {
+      trip(i).random.seed = r.seed;
+      if (run.loot) {
+        const h = hero(i);
+        h.spots.set(r.spots);
+        seat(i).slot = h.seal();
+      }
+    }
     let tick = 0,
       cursor = 0;
     function act(actions: Choice[], frame = false) {
@@ -256,17 +268,16 @@ else {
     function* replay() {
       let acknowledge = false;
 
-      let load = 0;
+      using link = run.loot ? linkedDraws(data, random, trip, hero) : undefined;
       yield "start";
       for (const row of run.steps) {
         if (row.place) {
           for (const [i, point] of row.place.entries())
             Object.assign(trip(i).leader, point, { yaw: 0, target: 0 });
-          // Both pads are staged on the exit together. Supply the original
-          // generator input to LoadZoneContainers before each new zone.
+          // Stage both pads on the same exit. Carry the live generator through
+          // the transfer, including the original console’s loading interval.
           if (Bun.deepEquals(row.place[0], row.place[1])) {
-            load++;
-            for (const [i, r] of random.entries()) {
+            for (const i of random.keys()) {
               const h = hero(i),
                 t = trip(i),
                 a = area(data, t.place.id);
@@ -275,7 +286,7 @@ else {
                 ms: 33,
               });
               expect(t.pending?.kind).toBe("travel");
-              t.random.seed = required(r.entries[load]);
+              required(link).transfer(i, tick);
             }
           }
         }
@@ -359,6 +370,16 @@ else {
         if (row.reload) restoreRoom();
         if (row.mark && !(row.mark === "reconnect" && run.from)) yield row.mark;
       }
+      if (link) {
+        const result = link.finish(tick);
+        const observed = recorded(name);
+        for (const [i, t] of result.entries()) {
+          const original = required(observed[i]);
+          expect(t.checks, "departure, arrival and final seed").toEqual(original.checks);
+          expect(Bun.deepEquals(t.spawns, original.spawns), "every linked spawn timer and seed").toBeTrue();
+          expect(Bun.deepEquals(t.draws, original.draws), "all field draws in caller order").toBeTrue();
+        }
+      }
     }
     return { run, seat, trip, hero, replay, starts, exits, room: () => room };
   }
@@ -366,16 +387,15 @@ else {
     const ref: Observations = JSON.parse(readFileSync(path(runs, `${name}.observed.json`), "utf8"));
     return (mark: string) => required(ref.samples.find((s) => s.mark === mark)).seats;
   }
-  // The link capture reads the ordinary bag, every equipment stack and
-  // the local Hero's held slots. Include unexpected IDs and duplicate stacks.
-  function inventory(h: Hero) {
+  // Check both ordinary and key items, including unexpected IDs and duplicate stacks.
+  function inventory(h: Hero, important = false) {
     const result: Record<number, number> = {};
     function add(id: number, count: number) {
       if (id > 0 && count) result[id] = (result[id] ?? 0) + count;
     }
-    for (const { ids, counts } of [h.bag, h.equipmentBag])
+    for (const { ids, counts } of important ? [h.importantBag] : [h.bag, h.equipmentBag])
       for (const [i, id] of ids.entries()) add(id, required(counts[i]));
-    for (const id of h.held(0)) add(id, 1);
+    if (!important) for (const id of h.held(0)) add(id, 1);
     return result;
   }
   for (const kind of ["blue", "pot", "barrel"])
@@ -383,7 +403,8 @@ else {
       const name = `${kind}-${owner}`;
       test(`two consoles, ${name}, simultaneous exits and re-entry`, () => {
         const { run, trip, hero, replay } = trial(name);
-        const sample = expected(name);
+        const sample = expected(name),
+          trace = recorded(name);
         for (const mark of replay()) {
           if (
             mark === "away" ||
@@ -399,6 +420,9 @@ else {
               expect(t.place.id, `${at} map`).toBe(s.map);
               expect(h.gold, `${at} gold`).toBe(s.gold);
               expect(inventory(h), `${at} inventory`).toEqual(s.items);
+              expect(inventory(h, true), `${at} key items`).toEqual(
+                required(required(trace[i]).important[mark]),
+              );
               if (mark === "away") continue;
               const c = required(t.loot.find((c) => c.id === run.loot?.id && c.kind === kind));
               expect(looted(h, c), `${at} spent`).toBe(required(s.flag));
