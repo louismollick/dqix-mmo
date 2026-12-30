@@ -3,9 +3,14 @@ import type { Allocation, SkillPanel } from "./facts.ts";
 
 export type BattleRig = { look: Look } | { file: number; member: number; part: number };
 
+/** Only party members show counters. Enemy animations need a life state. */
+export type BattleVitals =
+  | { hp: number; mp: number; maxHp: number; maxMp: number; alive?: never }
+  | { alive: boolean; hp?: never; mp?: never; maxHp?: never; maxMp?: never };
+
 /** A slot can be reused by a reinforcement. References in the event stream
  * identify the occupant, while an order still selects the offered slot. */
-export type Combatant = {
+export type Combatant = BattleVitals & {
   id: number;
   slot: number;
   group: number;
@@ -23,10 +28,6 @@ export type Combatant = {
   x: number;
   z: number;
   name: string;
-  hp: number;
-  mp: number;
-  maxHp: number;
-  maxMp: number;
 };
 
 /** Logical 9 x 9 formation. A reservation can precede a move to the current cell. */
@@ -39,7 +40,7 @@ export type BattleCell = {
   extension?: number;
 };
 
-export type BattleHit = {
+export type BattleHit = BattleVitals & {
   kind: "hit" | "redirect";
   source: number;
   intended: number;
@@ -47,14 +48,10 @@ export type BattleHit = {
   index: number;
   impact: number;
   flags: number;
-  effect: number;
+  effect?: number;
   amount: number;
-  hp: number;
-  mp: number;
-  maxHp: number;
-  maxMp: number;
   status: number;
-  state: number;
+  state?: number;
 };
 
 export type BattleEvent =

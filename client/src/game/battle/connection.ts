@@ -50,7 +50,7 @@ export class BattleConnection {
     if (!state) return party;
     const members = party.members.map((m) => {
       const a = state.actors.find((a) => a.slot === m.id);
-      return a ? { ...m, hp: a.hp, mp: a.mp, hpMax: a.maxHp, mpMax: a.maxMp } : m;
+      return a && a.alive === undefined ? { ...m, hp: a.hp, mp: a.mp, hpMax: a.maxHp, mpMax: a.maxMp } : m;
     });
     return { ...party, members };
   }

@@ -75,9 +75,26 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
       const stream = new Encounter(world, 1),
         player = new BattlePlayer(),
         scene = new BattleScene(world.places.rom);
+      const enemy = required(room.fight?.battle.round.actors.find((a) => a.enemy));
+      Object.assign(enemy, { privateValue: 123 });
       const facts = required(stream.update(room) ?? undefined);
       const begin = required(facts.find((f) => f.kind === "begin"));
       expect(begin.map === expected.map).toBeTrue();
+      const foe = required(begin.actors.find((a) => a.slot >= 192));
+      expect(foe.alive).toBeTrue();
+      expect(Object.keys(foe).sort()).toEqual([
+        "alive",
+        "group",
+        "id",
+        "monster",
+        "name",
+        "rig",
+        "slot",
+        "status",
+        "x",
+        "z",
+      ]);
+      expect(begin.actors[0]?.hp).toBeGreaterThan(0);
       const formation = (start: typeof begin) =>
         start.actors.map(({ slot, group, monster, name, rig, x, z }) => ({
           slot,
@@ -108,8 +125,29 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
           456,
         ),
       ).room;
+      const hits = required(next.fight).battle.events.flatMap((e) =>
+        e.targets.filter((t) => t.id >= 192).flatMap((t) => t.results),
+      );
+      for (const hit of hits) Object.assign(hit, { privateValue: 456 });
       const recap = required(stream.update(next) ?? undefined);
-      expect(recap.some((f) => f.kind === "hit")).toBeTrue();
+      const impact = required(recap.find((f) => f.kind === "hit" && f.target >= 192));
+      if (impact.kind !== "hit") throw Error("Missing enemy hit");
+      expect(impact.alive).toBe(required(hits[0]).hp > 0);
+      expect(impact.amount).toBe(required(hits[0]).amount);
+      expect(Object.keys(impact).sort()).toEqual([
+        "alive",
+        "amount",
+        "flags",
+        "impact",
+        "index",
+        "intended",
+        "kind",
+        "seq",
+        "source",
+        "status",
+        "target",
+        "tick",
+      ]);
       for (const f of recap) {
         player.accept(f);
         if (f.kind === "hit")
@@ -120,8 +158,8 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
       const reconnect = new Encounter(world, 1);
       const replay = new BattlePlayer();
       for (const fact of reconnect.update(next) ?? []) replay.accept(fact);
-      expect(replay.state?.actors.map((a) => [a.hp, a.mp])).toEqual(
-        player.state?.actors.map((a) => [a.hp, a.mp]),
+      expect(replay.state?.actors.map((a) => [a.hp, a.mp, a.alive])).toEqual(
+        player.state?.actors.map((a) => [a.hp, a.mp, a.alive]),
       );
     } finally {
       db.close();

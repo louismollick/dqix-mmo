@@ -19,6 +19,17 @@ export type Fighter = Combatant & {
     strike?: { origin: BattleCell; cell: number; monster: number; entry: number };
   };
 };
+export function applyHit(actor: Fighter, hit: Fact<"hit" | "redirect">) {
+  if (actor.alive !== undefined && hit.alive !== undefined) actor.alive = hit.alive;
+  else if (actor.alive === undefined && hit.alive === undefined) {
+    actor.hp = hit.hp;
+    actor.mp = hit.mp;
+    actor.maxHp = hit.maxHp;
+    actor.maxMp = hit.maxMp;
+  } else throw Error("Inconsistent battle vitals");
+  actor.last = hit;
+}
+
 export type BattlePlayback = {
   map: string;
   period: number;
@@ -346,7 +357,6 @@ export class BattlePlayer {
       }
       case "hit": {
         const actor = find(fact.target);
-        const { hp, mp, maxHp, maxMp } = fact;
         if (s.impact?.kind === "hit" && s.impact.tick < tick && s.impact.target === fact.target) {
           s.heldHit = {
             tick,
@@ -356,7 +366,7 @@ export class BattlePlayer {
         }
         if ((fact.status & 0x39) === 0x20) actor.confusedSince ??= tick;
         else delete actor.confusedSince;
-        Object.assign(actor, { hp, mp, maxHp, maxMp, last: fact });
+        applyHit(actor, fact);
         // A successful status attack can play the damage pose without removing HP.
         if (actor.slot < 4 && fact.flags & (2 | (1 << 21)) && !actor.stance?.guard)
           actor.stance = { tick, damage: true };
@@ -446,7 +456,7 @@ export class BattlePlayer {
         // The panel is allocated again for each level-up. Only the first
         // allocation moves the party and starts the results camera.
         if (s.results) break;
-        const living = s.actors.filter((a) => a.slot < 4 && a.hp > 0);
+        const living = s.actors.filter((a) => a.slot < 4 && a.hp);
         s.seed = advance(s.seed);
         const facing = living.length ? living[this.choose(s.seed, living.length, "results")]?.id : undefined;
         s.results = { ...fact, facing: facing ?? -1 };
