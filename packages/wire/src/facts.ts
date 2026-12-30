@@ -200,6 +200,14 @@ export type Field = {
     minimap: string;
     /** Initial follow target if the stream opens during movement. */
     focus?: Point;
+    /** Follow target still on screen when the first update precedes a draw. */
+    displayed?: {
+      promptFocus?: Point;
+      arriving?: string[];
+      focus: Point;
+      elapsed: number;
+      party: Omit<FieldActor, "body">[];
+    };
     /** Party slots sharing the same marked entrance, including hidden followers. */
     atDoor?: number[];
     /** Centre of the independently scrolling map and the party's chosen inks, by slot. */

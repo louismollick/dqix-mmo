@@ -66,16 +66,15 @@ const monster = shape<Extract<FieldActor["body"], { kind: "monster" }>>({
 });
 const object = shape({ kind: one("ride", "object"), model: int });
 const halo = shape(facing);
-const actor = shape<FieldActor>({
+const pose = {
   ...facing,
   id: text,
   height: int,
   opacity: optional(int),
   floating: optional(bool),
   alwaysVisible: optional(bool),
-  halo: optional((v) => v === true || halo(v)),
+  halo: optional((v: unknown) => v === true || halo(v)),
   wings: optional(shape({ flying: bool, start: num })),
-  body: (v) => dressed(v) || ghost(v) || npc(v) || monster(v) || object(v),
   activity: shape<FieldActor["activity"]>({
     kind: one("idle", "run", "walk", "climb", "ride", "gesture", "script"),
     start: num,
@@ -98,6 +97,10 @@ const actor = shape<FieldActor>({
     ),
     ladder: optional(shape({ alpha: int, ground: optional(int) })),
   }),
+};
+const actor = shape<FieldActor>({
+  ...pose,
+  body: (v) => dressed(v) || ghost(v) || npc(v) || monster(v) || object(v),
 });
 const blockers = [
   shape({ ...xyz, radius: int }),
@@ -119,6 +122,15 @@ const check = shape<Field>({
     map: text,
     minimap: text,
     focus: optional(point),
+    displayed: optional(
+      shape({
+        arriving: optional(list(text, 1, 4)),
+        promptFocus: optional(point),
+        focus: point,
+        elapsed: num,
+        party: list(shape(pose), 1, 4),
+      }),
+    ),
     atDoor: optional(list(int)),
     chart: optional(
       shape({

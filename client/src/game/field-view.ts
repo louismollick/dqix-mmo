@@ -368,7 +368,16 @@ export class FieldView {
         ? this.#camera.prompt
         : last && this.#camera?.tick === tick - 1
           ? this.#camera.config
-          : config;
+          : !previous && place.displayed?.promptFocus && field.prompt
+            ? camera(
+                { ...place.displayed.promptFocus, height: leader.height },
+                steering,
+                zone.orbit,
+                map,
+                closeup(tick - 1, field.closeup),
+                place.swayTicks,
+              ).config
+            : config;
     const cold = !this.#camera;
     this.#camera = { tick, config, prompt: promptCamera };
     const lighting = map.light?.at?.(place.time);
@@ -993,8 +1002,9 @@ export class FieldView {
         const arriving =
           a.body.kind === "companion" &&
           a.opacity !== undefined &&
-          previous?.place.id === place.id &&
-          !previous.actors.some((member) => member.id === a.id);
+          (previous
+            ? previous.place.id === place.id && !previous.actors.some((member) => member.id === a.id)
+            : place.displayed?.arriving?.includes(a.id));
         if (arriving) draw(fade(parts.legs, a.opacity), 1, 0);
         else draw(fade(parts.legs, a.opacity), 0, 0, motion, time, false, blend);
       }
