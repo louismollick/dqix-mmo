@@ -80,7 +80,7 @@ function coordinates({ x, y, z }: Point) {
   return { x, y, z };
 }
 
-function party(h: Hero, t: Trip) {
+export function party(h: Hero, t: Trip, slot = 0) {
   const actors: FieldActor[] = [];
   for (const [i, id] of h.order.entries()) {
     const follower = i ? t.companions[i - 1] : undefined;
@@ -88,7 +88,7 @@ function party(h: Hero, t: Trip) {
     if (!pose || follower?.alpha === 0) continue;
     const { x, y, z, yaw, speed, moving } = pose;
     actors.push({
-      id: `party/${id}`,
+      id: `party/${id || slot}`,
       x,
       y,
       z,
@@ -185,7 +185,15 @@ export class FieldProjection {
     }
     return this.#layout;
   }
-  project(h: Hero, t: Trip, accepted: number, menu: boolean, monsters = t.monsters): Field {
+  project(
+    h: Hero,
+    t: Trip,
+    accepted: number,
+    menu: boolean,
+    monsters = t.monsters,
+    slot = 0,
+    others: FieldActor[] = [],
+  ): Field {
     const { id, time } = t.place;
     const room = this.layout(id),
       map = t.place.map.slice(0, 6);
@@ -206,7 +214,7 @@ export class FieldProjection {
       props.push(prop);
     }
     if (!this.#previous.length) this.#origin = t.tick;
-    const actors = party(h, t);
+    const actors = party(h, t, slot);
     const leader = required(actors[0]).id;
     const followers = actors.slice(1).map((a) => a.id);
     actors.sort((a, b) => Number(a.id.slice(6)) - Number(b.id.slice(6)));
@@ -247,6 +255,7 @@ export class FieldProjection {
         activity: { kind: m.speed ? "run" : "idle", motion: m.speed ? 1 : 0, speed: m.speed, start: 0 },
       });
     }
+    actors.push(...others);
     // A changed pose or speed does not restart an uninterrupted clip.
     for (const a of actors) {
       const prior = this.#previous.find((p) => p.id === a.id)?.activity;

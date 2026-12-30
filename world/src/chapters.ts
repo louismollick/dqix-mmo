@@ -7,7 +7,7 @@ import type { Trip } from "./field/trip.ts";
 import type { Hero } from "./hero.ts";
 import { jingleClock } from "./jingles.ts";
 import { records, required } from "./records.ts";
-import { animationTicks } from "./stage.ts";
+import { animationTicks, type GroundHeight } from "./stage.ts";
 import type { HeroRules } from "./stats.ts";
 import { eventPage } from "./story.ts";
 import { localized } from "./tables.ts";
@@ -139,6 +139,7 @@ export function chapters(rom: Rom, language: number, controls: Controls) {
     party: "solo" | "host" | "guest",
     trip: Trip,
     playing: boolean,
+    height?: GroundHeight,
   ) {
     let script = scripts.get(id);
     if (!script) {
@@ -170,6 +171,7 @@ export function chapters(rom: Rom, language: number, controls: Controls) {
     }
     const message = state.message;
     const { tick, cues } = updateEvent(file, state, input, h, 33 * 33514, rules, {
+      ...(height && { height }),
       measure: () => lengths(file, state),
       jingle: (song, queued) => jingle(song, queued, playing),
       messages,

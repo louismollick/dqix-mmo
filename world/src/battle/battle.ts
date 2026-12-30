@@ -1,3 +1,4 @@
+import type { BattleSetup } from "@dqix/wire/battle";
 import { type MenuAction, tactics } from "@dqix/wire/menu";
 import { Hero } from "../hero.ts";
 import { addStack, itemCount, removeStack, restrictions, storage } from "../items.ts";
@@ -146,6 +147,31 @@ export function restoreWeapons(rules: Rules, b: Battle, seat: number, hero: Hero
   const bag = storage(hero, required(rules.hero.wardrobe[0]));
   bag.ids.set(weapons.ids);
   bag.counts.set(weapons.counts);
+}
+
+// A battle has its own equipment bag until settlement. Never expose a
+// partner's weapons, including on the panel restored after a disconnect.
+export function setupOptions(rules: Rules, b: Battle, seat: number, source: Hero, id: number): BattleSetup {
+  const m = menuMember(b, seat, id);
+  const local = seat || !source.order.includes(id) ? 0 : id;
+  const person = source.party(source.order.indexOf(local));
+  const weapon = rules.hero.items.get(required(m.equipment[7]).item);
+  const bag = b.weapons[seat] ?? storage(source, required(rules.hero.wardrobe[0]));
+  const weapons: number[] = [];
+  if (!weapon || !(weapon.flags & (1 << 18))) {
+    if (weapon) weapons.push(weapon.id);
+    for (const [i, item] of bag.ids.entries()) {
+      if (item <= 0 || !bag.counts[i] || item === weapon?.id) continue;
+      const next = rules.hero.items.get(item);
+      if (next?.gear && !next.category && !restrictions(person, local, next)) weapons.push(item);
+    }
+  }
+  return {
+    row: m.backRow ? "back" : "front",
+    tactic: local ? (tactics.find((x) => x === m.tactic) ?? null) : null,
+    weapon: weapon?.id ?? null,
+    weapons,
+  };
 }
 
 // Selecting the worn weapon takes it off. The old weapon goes into the

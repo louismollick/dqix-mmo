@@ -32,8 +32,8 @@ type Invitation = { from: Connection; to: Connection; kind: AskKind; expires: nu
 function send(c: Connection, message: RoomMessage) {
   c.peer.send(JSON.stringify(message));
 }
-function notice(c: Connection, text: string) {
-  send(c, { type: "notice", text });
+function notice(c: Connection, text: string, inspection?: string) {
+  send(c, { type: "notice", text, ...(inspection && { inspection }) });
 }
 
 export class Social {
@@ -224,7 +224,16 @@ export class Social {
     c.last = now;
     if (c.credit < 0) {
       c.credit = 0;
-      return notice(c, "Please wait a moment.");
+      return notice(c, "Please wait a moment.", action.type === "inspect" ? action.id : undefined);
+    }
+    if (action.type === "inspect") {
+      const own = c.peer.hero === action.id;
+      const target = own
+        ? c
+        : c.nearby.find((o) => o.peer.hero === action.id && o.map === c.map && this.#visible(c, o));
+      const card = target && this.sessions.card(target.peer, own);
+      if (!card) return notice(c, "This Hero is unavailable.", action.id);
+      return send(c, { type: "card", id: action.id, ...card });
     }
     const from = c.player;
     if (action.type === "leave") {

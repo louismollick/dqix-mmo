@@ -17,6 +17,7 @@ import {
   arrive,
   boundary,
   ground,
+  idlePeople,
   type Places,
   resumeField,
   type Trip,
@@ -61,7 +62,7 @@ export function running(s: Seat) {
   return !s.menu && !s.pendingMap && s.trip && !s.trip.pending && s.trip.scene.type === "field";
 }
 
-export function active(s: Seat, visiting = false) {
+function active(s: Seat, visiting = false) {
   return running(s) || scheduled(s) || (visiting && s.menu);
 }
 
@@ -282,16 +283,21 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
         );
       const peers = players.map(({ t }) => visitTarget(t.leader));
       for (const [i, { s, h, t }] of players.entries()) {
-        const ms = t.tick % 3 === 2 ? 34 : 33;
+        const ms = (s.frames ?? 0) % 3 === 2 ? 34 : 33;
         const frame = { ticks: 2, ms, trueMs: ms, stamp: t.tick * 17500 };
         play(s, h, multi);
         const homeTime = h.dayTimer;
         if (s.home) h.dayTimer = t.place.time;
         advanceTime(h, data, t, frame.ticks, ms, true, seats.length - 1);
         if (s.home) h.dayTimer = homeTime;
-        if (s.contact || !active(s, multi) || t.scene.type === "battle") continue;
+        if (s.contact || t.scene.type === "battle") continue;
         if (watching(s)) {
           s.walk = null;
+          continue;
+        }
+        // A manual prompt holds the task, not the clock or its residents.
+        if (!active(s, multi)) {
+          if (!s.showing?.state.reloadPeople) idlePeople(t, ms, frame.ticks, owned);
           continue;
         }
         const examine = s.examine;

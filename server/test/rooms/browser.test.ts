@@ -7,6 +7,7 @@ import { validDialogue } from "@dqix/wire/facts";
 import { validField } from "@dqix/wire/field";
 import type { MenuRequest, MenuState } from "@dqix/wire/menu";
 import type { ActionReply, CreateHero } from "@dqix/wire/messages";
+import type { RoomMessage } from "@dqix/wire/room";
 import { Decoder } from "@dqix/wire/stream";
 import { encounterGroups } from "@dqix/world/field/encounters";
 import { appear } from "@dqix/world/field/monsters";
@@ -680,6 +681,90 @@ compare(
     expect(first.updates.at(-1)?.facts).toBeNull();
     expect(second.show().map).toBeFalse();
     expect(second.updates.at(-1)?.prompt?.order).toEqual([required(b.home?.party)]);
+  },
+  30000,
+);
+
+compare(
+  "a nearby Hero becomes one Visit body and blocking hides the body and card",
+  () => {
+    const world = loadWorld(DQIX_ROM, DQIX_STORY_TRIAL);
+    using t = harness(world.room, readFileSync(join(DQIX_PARTY_SAVES, "f0.sav")));
+    function browser() {
+      const account = t.player(crypto.randomUUID());
+      t.sessions.disconnect(account.peer);
+      const decoder = new Decoder(new ArtReader(world.places.rom));
+      let picture: ReturnType<Decoder["decode"]> | undefined;
+      const events: RoomMessage[] = [];
+      const peer = new Browser(
+        world,
+        t.sessions,
+        { ...account.peer, language: 1 },
+        (data) => {
+          if (typeof data === "string") events.push(JSON.parse(data));
+          else picture = decoder.decode(data);
+        },
+        account.peer.close,
+      );
+      t.sessions.connect(peer);
+      peer.receive(JSON.stringify({ type: "online" }));
+      return {
+        peer,
+        show() {
+          const room = account.open();
+          peer.present(room, required(room.seats.find((s) => s.hero === peer.hero)));
+          const { field, scene } = required(picture);
+          const facts = required(field).facts;
+          return {
+            scene,
+            facts,
+            people: facts.actors.filter((a) => a.body.kind === "ghost" || a.body.kind === "guest"),
+          };
+        },
+        inspect(id: string) {
+          peer.receive(JSON.stringify({ type: "inspect", id }));
+          return required(events.at(-1));
+        },
+        [Symbol.dispose]() {
+          peer.stop();
+        },
+      };
+    }
+    using host = browser(),
+      guest = browser();
+    const seen = host.show();
+    expect(seen.people.length).toBe(1);
+    const ghost = required(seen.people[0]);
+    expect(ghost.body.kind).toBe("ghost");
+    expect(Object.keys(ghost).sort()).toEqual(["activity", "body", "height", "id", "x", "y", "yaw", "z"]);
+    expect(Object.keys(ghost.body).sort()).toEqual(["kind", "look", "steering"]);
+    expect(guest.peer.figure("elsewhere")).toBeUndefined();
+    const own = host.inspect(host.peer.hero);
+    expect(own.type === "card" && Array.isArray(own.collection?.maps)).toBeTrue();
+    const card = host.inspect(guest.peer.hero);
+    expect(card.type === "card" && card.collection && Object.keys(card.collection.maps).sort()).toEqual([
+      "cleared",
+      "held",
+    ]);
+    t.sessions.join(host.peer.hero, guest.peer.hero);
+    for (const [viewer, visitor] of [
+      [host, guest],
+      [guest, host],
+    ] as const) {
+      const { people, scene, facts } = viewer.show();
+      expect(people.length).toBe(1);
+      expect(people[0]?.body.kind).toBe("guest");
+      expect(people[0]?.id).not.toBe(facts.leader);
+      expect(scene.visitors?.[Number(people[0]?.id.slice(6))] === visitor.peer.hero).toBeTrue();
+      expect(scene.vitals?.members.map((m) => m.hero)).toEqual([true, false]);
+    }
+    t.sessions.leave(guest.peer.hero);
+    expect(host.show().people[0]?.body.kind).toBe("ghost");
+    host.peer.receive(JSON.stringify({ type: "protect", mode: "block", id: guest.peer.hero }));
+    expect(host.show().people.length).toBe(0);
+    expect(guest.show().people.length).toBe(0);
+    const refused = host.inspect(guest.peer.hero);
+    expect(refused.type === "notice" && refused.inspection === guest.peer.hero).toBeTrue();
   },
   30000,
 );

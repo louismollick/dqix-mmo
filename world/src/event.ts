@@ -15,14 +15,20 @@ import {
   scriptRoll,
   writeRef,
 } from "./script.ts";
-import { advanceActors, type Stage, type StageEffect, stage, stageCommand } from "./stage.ts";
+import {
+  advanceActors,
+  type GroundHeight,
+  type Stage,
+  type StageEffect,
+  stage,
+  stageCommand,
+} from "./stage.ts";
 import { type HeroRules, refreshStats } from "./stats.ts";
 
 type Destination = { map: number; position: number[]; facing: number; entry: number };
 export type EventContext = {
   animationLengths?: Record<number, number>;
   continuations?: number[];
-  floor?: number;
   buttons?: number;
   touchReleasedAfter?: number;
   dayThresholds?: number[];
@@ -47,6 +53,7 @@ export type EventState = Machine &
   Stage &
   EventContext & {
     entries: number[];
+    reloadPeople?: true;
     message: number | null;
     closing: number;
     choice?: number;
@@ -97,6 +104,7 @@ export function startEvent(
   const state: EventState = {
     frames: [],
     globals: [],
+    ...((row.args[21] ?? 0) & 5 && { reloadPeople: true as const }),
     entries: [required(row.args[10]), required(row.args[9]), required(row.args[11])],
     ...stage(),
     ...context,
@@ -124,6 +132,7 @@ function random(s: EventState, min: number, max: number) {
   return min + roll.value;
 }
 type EventResources = {
+  height?: GroundHeight;
   measure?: () => void;
   jingle?: (id: number, queued: boolean) => number;
   messages?: ReadonlySet<number>;
@@ -645,7 +654,7 @@ export function updateEvent(
   const tick = s.tick++;
   function finish() {
     resources?.measure?.();
-    advanceActors(s);
+    advanceActors(s, resources?.height);
     return { tick, pcs, calls, effects, cues };
   }
   for (let budget = 10000; budget > 0; budget--) {

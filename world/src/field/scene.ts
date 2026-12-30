@@ -14,7 +14,17 @@ import { personYaw } from "./idle.ts";
 import { keyLevel } from "./loot.ts";
 import { reduce } from "./map.ts";
 import { disembark } from "./ship.ts";
-import { type Area, arrive, blockers, ground, type Places, phases, searchPlace, type Trip } from "./trip.ts";
+import {
+  type Area,
+  arrive,
+  blockers,
+  ground,
+  type Places,
+  phases,
+  searchPlace,
+  type Trip,
+  townspeople,
+} from "./trip.ts";
 
 // Include the departing zone for leave triggers. A single script can describe
 // multiple rooms, so read each prefix at most once per transition.
@@ -72,6 +82,27 @@ function context(hero: Hero, data: Places, room: number, entry: number, story: S
   };
 }
 
+// ReloadFieldObjects re-evaluates the roster, including each new patrol delay.
+// Only the event allocator saves and restores the old poses (0203e0a0/0203e2c4).
+export function reloadPeople(hero: Hero, data: Places, room: Area, trip: Trip, keep: boolean) {
+  const prior = trip.people;
+  trip.people = townspeople(hero, data, room, trip.random);
+  if (!trip.people.length) return;
+  const geom = room.meshes.length ? ground(hero, data, room, trip) : undefined;
+  for (const local of trip.people) {
+    const actor = local.actor;
+    const saved = keep && prior.find((p) => p.npc === local.npc)?.actor;
+    if (saved) {
+      const { x, y, z } = saved.point;
+      actor.point = { x: x & ~15, y: y & ~15, z: z & ~15 };
+      actor.facing = actor.yaw = personYaw(local, saved.yaw);
+      actor.flags |= saved.flags & 0x8000;
+      if (local.placement.path[saved.waypoint]) actor.waypoint = saved.waypoint;
+    }
+    if (geom) actor.point.y = snapNpc(geom, actor.point, actor.flags);
+  }
+}
+
 function applyScene(
   hero: Hero,
   data: Places,
@@ -117,10 +148,7 @@ function applyScene(
       trip.visibility[group] ??= {};
       trip.visibility[group][e.id] = e.on;
     }
-    if (e.type === "reloadField" && trip.people.length) {
-      const geom = ground(hero, data, room, trip);
-      for (const { actor } of trip.people) actor.point.y = snapNpc(geom, actor.point, actor.flags);
-    }
+    if (e.type === "reloadField") reloadPeople(hero, data, room, trip, false);
     if (e.type === "triggerArea") trip.areas.push(triggerArea(e));
     if (e.type === "lockFeature") trip.disabled[e.id] = e.locked;
     if (e.type === "door") {

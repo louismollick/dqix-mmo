@@ -599,11 +599,7 @@ export class Rooms {
           events.every((e) => (e.kind === "moved" && !e.changed) || e.kind === "walking") &&
           trail.length < 180 &&
           // Spread four-second checkpoints across rooms even after a common restart.
-          (walks.length ||
-            ((room.seats.find((s) => !fightFor(room, s.hero))?.trip?.tick ?? 0) +
-              60 +
-              17 * (header.rowid - 1)) %
-              120)
+          (walks.length || (Math.floor(cursor / room.seats.length) + 60 + 17 * (header.rowid - 1)) % 120)
         ) {
           trail.push(walks.length ? [tick, walks] : tick);
           this.db

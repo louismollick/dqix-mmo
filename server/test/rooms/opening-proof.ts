@@ -9,8 +9,10 @@ import * as fights from "@dqix/world/fights";
 import { Hero } from "@dqix/world/hero";
 import type { startGame } from "@dqix/world/opening";
 import { required } from "@dqix/world/records";
+import type { Seat } from "@dqix/world/room";
 import { next, type probe } from "../../../world/test/battle/probe.ts";
 import type { RoomRules } from "../../src/next/store.ts";
+import { advanceLoot, observeField, type Rendering } from "./opening-field.ts";
 
 export type Inputs = {
   init: Omit<Parameters<typeof startGame>[2], "id"> & {
@@ -19,6 +21,11 @@ export type Inputs = {
     ticks: number;
     mac: number;
   };
+  replies: Record<string, number>;
+  dialogue: number[][];
+  menu: number;
+  sprites: Record<number, string[]>;
+  render: Rendering[];
   cycles: number;
   pauses: [number, number, number][];
   ambient: string[][];
@@ -27,6 +34,11 @@ export type Inputs = {
 };
 type Draw = [string | number, string];
 export type Observed = {
+  transfers: [number, number, number, number][];
+  patrols: [number, number, number][];
+  positions: Record<number, [number, number, number]>;
+  dialogue: [number, number, number, number][];
+  after: Draw[];
   draws: Draw[];
   rolls: number[];
   external: Draw[];
@@ -38,7 +50,6 @@ export type Observed = {
   negative: [number, number][];
 };
 
-const advanceLoot = (seed: number) => (Math.imul(seed, 0x41c64e6d) + 0x3039) >>> 0;
 const publicSeed = (t: trips.Trip) => ((BigInt(t.field.hi) << 32n) | BigInt(t.field.lo)).toString(16);
 
 // Only the equal run gets external time and draws. The original measurements
@@ -55,19 +66,28 @@ export function observeOpening(loaded: RoomRules, p: ReturnType<typeof probe>, i
     ambientDraws: Draw[] = [],
     cameraDraws: Draw[] = [];
   const scripts: [number, number][] = [];
-  const transfers: [number, number, number][] = [];
-  let started = 0,
+  const transfers: Observed["transfers"] = [];
+  const patrol = observeField(input);
+  let current: Seat,
+    started = 0,
+    waiting = 0,
+    replay = false,
     tick = 0,
     battleEnd = "",
     publicEnd = "",
     lootEnd = 0;
+  // Each interval is measured only on the original. From its hardware time
+  // subtract its control updates, script dispatches and blocked input polls.
+  // Never subtract a duration measured on the server under test.
   function pause(h: Hero, t: trips.Trip, to: number) {
     if (!input) return;
-    const interval = required(input.pauses.find(([from, dest]) => from === t.place.id && dest === to));
-    transfers.push(interval);
-    const seconds = interval[2];
-    addPlayTime(h, seconds);
-    for (let i = 0; i < seconds * 30; i++) tickSpots(h, t.clock, t.random, 1000 / 30, 0);
+    const [from, dest, extra] = required(input.pauses[transfers.length]);
+    expect([t.place.id, to], "map transfer").toEqual([from, dest]);
+    const frames = (current.frames ?? 0) + extra;
+    addPlayTime(h, Math.floor(frames / 30));
+    if (to) current.frames = frames % 30;
+    for (let i = 0; i < extra; i++) tickSpots(h, t.clock, t.random, 1000 / 30, 0);
+    transfers.push([t.place.id, to, t.tick, h.playTime * 30 + (frames % 30)]);
   }
   function ambient(seed: number, i: number) {
     if (!input) return seed;
@@ -85,36 +105,65 @@ export function observeOpening(loaded: RoomRules, p: ReturnType<typeof probe>, i
     }
     return seed;
   }
+  let skipping = false;
   const hooks = [
-    spyOn(field, "advance").mockImplementation((r, at) => {
+    ...patrol.hooks,
+    spyOn(field, "advance").mockImplementation((r, at, opened) => {
       const s = required(r.seats[0]),
-        scene = s.trip?.scene,
+        t = required(s.trip ?? undefined),
+        scene = t.scene,
         state = s.showing?.state;
+      current = s;
       const elapsed = () => Hero.read(s.slot).playTime * 30 + (s.frames ?? 0);
-      if (scene?.type === "event" && !state) started = elapsed();
+      if (scene.type === "event" && !state && !replay) {
+        started = elapsed();
+        waiting = 0;
+        // A map redirect has no script dispatch on the departing map.
+        if (input?.render[transfers.length]?.event === scene.id) {
+          patrol.setup(t, scene.id);
+        }
+      }
       const checkpoint = transfers.length;
-      advance.call(field, r, at);
-      if (scene?.type === "event" && state && !state.frames.length) {
-        // Read both clocks from the seat. A cold replay may repeat part of
-        // the scene, and a load can share the last update of a chapter.
-        const duration = elapsed() - started - 30 * (transfers[checkpoint]?.[2] ?? 0);
+      const before = state?.tick;
+      if (input && scene.type === "event" && s.showing?.dismiss && state?.message != null && skipping) {
+        // Skip still renders the original's text. Hold the same blocked
+        // task for the measured glyph polls before automatic dismissal.
+        const polls = input.replies[`${scene.id}/${state.message}`] ?? 0;
+        delete s.showing.dismiss;
+        for (let i = 0; i < polls; i++) advance.call(field, r, at, opened);
+        s.showing.dismiss = true;
+        waiting += polls;
+      }
+      advance.call(field, r, at, opened);
+      if (replay) return;
+      const changed = transfers[checkpoint];
+      if (changed) {
+        expect([s.map, t.tick, elapsed()], "live transfer clock").toEqual(changed.slice(1));
+      }
+      if (scene.type === "event" && state && before === state.tick) waiting++;
+      if (scene.type === "event" && state && !state.frames.length) {
+        const extra = transfers[checkpoint] ? required(input?.pauses[checkpoint])[2] : 0;
+        const duration = elapsed() - started - extra - waiting;
         expect(duration, "script duration on the field clock").toBe(state.tick);
         scripts.push([scene.id, duration]);
+        if (!transfers[checkpoint]) patrol.restore(t);
       }
     }),
-    ...(input
-      ? [
-          spyOn(scenes, "changeArea").mockImplementation((h, d, area, t, ...args) => {
-            pause(h, t, area.id);
-            return changeArea(h, d, area, t, ...args);
-          }),
-          spyOn(trips, "quickSave").mockImplementation((card, h, trip, ...args) => {
-            const t = structuredClone(trip);
-            pause(h, t, 0);
-            return quickSave(card, h, t, ...args);
-          }),
-        ]
-      : []),
+    spyOn(scenes, "changeArea").mockImplementation((h, d, area, t, ...args) => {
+      patrol.fade(t);
+      pause(h, t, area.id);
+      const result = changeArea(h, d, area, t, ...args);
+      patrol.load(t);
+      return result;
+    }),
+    spyOn(trips, "quickSave").mockImplementation((card, h, trip, ...args) => {
+      const t = structuredClone(trip);
+      pause(h, t, 0);
+      const result = quickSave(card, h, t, ...args);
+      patrol.check(t.random);
+      expect(publicSeed(t), "public generator at save").toBe(publicEnd);
+      return result;
+    }),
     spyOn(fights, "startFight").mockImplementation((seats, caller, c, cycles, prompt) => {
       expect(cycles, "battle timestamp from the accepted frame").toBe(BigInt(tick) * 33514n);
       const t = required(caller.trip ?? undefined);
@@ -153,6 +202,23 @@ export function observeOpening(loaded: RoomRules, p: ReturnType<typeof probe>, i
     }),
   ];
   return {
+    replay<T>(read: () => T) {
+      replay = true;
+      patrol.replay(true);
+      try {
+        return read();
+      } finally {
+        replay = false;
+        patrol.replay(false);
+      }
+    },
+    skip(value: boolean) {
+      skipping = value;
+    },
+    timing: input,
+    save(seat: Seat) {
+      current = seat;
+    },
     at(time: number) {
       tick = time;
     },
@@ -175,15 +241,19 @@ export function observeOpening(loaded: RoomRules, p: ReturnType<typeof probe>, i
       }
       expect(t.random.seed, "loot after settlement").toBe(lootEnd);
       expect(publicSeed(t), "field after settlement").toBe(publicEnd);
+      patrol.landed(lootEnd);
     },
-    finish(expected: Observed) {
+    finish(expected: Observed, t: trips.Trip) {
+      patrol.check(t.random);
+      expect(publicSeed(t), "live public generator").toBe(publicEnd);
       expect(scripts, "script duration").toEqual(expected.scenes);
       if (!input) return;
-      expect(transfers).toEqual(input.pauses);
+      expect(transfers, "transfer frames and walking updates").toEqual(expected.transfers);
+      patrol.finish(expected);
       expect(Bun.deepEquals(draws, expected.draws), "rule draws and callers").toBeTrue();
       expect([...ambientDraws, ...cameraDraws], "external draws").toEqual(expected.external);
       expect(battleEnd).toBe(expected.battle);
-      expect(lootEnd).toBe(expected.loot);
+
       expect(publicEnd).toBe(expected.public);
     },
     restore() {

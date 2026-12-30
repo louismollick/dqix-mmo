@@ -275,7 +275,7 @@ else {
       rmSync(root, { recursive: true, force: true });
     }
   }, 20000);
-  test("release cancels remaining strides and the menu stays paused through reconnect", () => {
+  test("release cancels remaining strides and the menu stays open through reconnect", () => {
     using t = setup();
     const p = t.player("a", town),
       revision = p.open().revision;
@@ -307,12 +307,38 @@ else {
     send({ type: "menu", id: "pause", action: { kind: "openMenu" } });
     expect(p.seat().menu).toBeTrue();
     t.sessions.disconnect(peer);
-    t.sessions.connect(peer);
     expect(t.timers.size).toBe(0);
+    t.sessions.connect(peer);
+    expect(t.timers.size).toBe(1);
     send({ type: "menu", id: "resume", action: { kind: "closeMenu" } });
     expect(p.seat().menu).toBeUndefined();
     t.advance();
     expect(viewed).toEqual([0, 1, 2, 3, 4, 4, 5, 6]);
+  });
+  test("a connected reader keeps the field clock and patrols, with no offline catch-up", () => {
+    using t = setup();
+    const p = t.player("a", town),
+      revision = p.open().revision;
+    p.send({ type: "menu", revision, id: "read", action: { kind: "openMenu" } });
+    const before = p.seat();
+    const held = required(before.trip ?? undefined);
+    for (let i = 0; i < 35; i++) t.advance();
+    expect(t.db.query("SELECT 1 FROM rooms WHERE trail IS NOT NULL").get()).toBeTruthy();
+    t.sessions.disconnect(p.peer);
+    expect(t.timers.size).toBe(0);
+    const cold = p.seat();
+    expect(cold.choice).toBe(before.choice);
+    expect(cold.frames).toBe(5);
+    expect(Hero.read(cold.slot).playTime).toBe(Hero.read(before.slot).playTime + 1);
+    expect(cold.trip?.leader).toEqual(held.leader);
+    expect(cold.trip?.tick).toBe(held.tick);
+    expect(cold.trip?.clock).not.toEqual(held.clock);
+    expect(cold.trip?.people).not.toEqual(held.people);
+    t.sessions.connect(p.peer);
+    expect(Bun.deepEquals(p.seat(), cold)).toBeTrue();
+    t.advance();
+    expect(p.seat().frames).toBe(6);
+    expect(p.seat().menu).toBeTrue();
   });
   test("four players share time and one field without moving a guest's home", () => {
     using t = setup();

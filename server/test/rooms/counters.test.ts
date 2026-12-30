@@ -93,7 +93,10 @@ else {
         send(p, "exit", { kind: "close" });
         expect(t.rooms.receipt(p.id, "exit")?.reason).toBe("choice");
         if (rare) {
-          expect(t.timers.size).toBe(0);
+          expect(t.timers.size).toBe(1);
+          t.advance();
+          expect(p.seat().serviceWait).toEqual(wait);
+          expect(count()).toBe(initial);
           expect(JSON.stringify(p.events).includes('"result":')).toBeFalse();
           send(p, "confirm", { kind: "confirmMix" });
           send(p, "confirm", { kind: "confirmMix" });
@@ -220,7 +223,8 @@ else {
       expect(required(t.rooms.receipt(p.id, key)).reason).toBeUndefined();
       paid.set(p.id, (paid.get(p.id) ?? 0) + 1000);
       t.sessions.disconnect(p.peer);
-      expect(t.timers.size).toBe(0);
+      expect(t.timers.size).toBe(1);
+      t.advance();
       t.sessions.connect(p.peer);
       send(p, key, action);
     }

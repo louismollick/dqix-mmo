@@ -1,3 +1,4 @@
+import type { FieldActor } from "@dqix/wire/facts";
 import type {
   ExitVisit,
   FieldView,
@@ -8,13 +9,14 @@ import type {
   RoomView,
   Update,
 } from "@dqix/wire/room";
-import { active, openingStage, position, ready, running } from "@dqix/world/fields";
+import { openingStage, position, ready, running } from "@dqix/world/fields";
 import { canSkip, fightFor, fightView, offerFight, waiting, watching } from "@dqix/world/fights";
 import { Hero, readName } from "@dqix/world/hero";
 import { guestNumber, guests, inInn } from "@dqix/world/inn";
 import { required } from "@dqix/world/records";
 import type { Seat } from "@dqix/world/room";
 import { Accounts } from "../accounts.ts";
+import { readCollection } from "../collection.ts";
 import { Friends } from "../friends.ts";
 import { parseMessage } from "../input.ts";
 import { fieldAction } from "./field-input.ts";
@@ -28,6 +30,7 @@ export type Peer = {
   // Server-side adapter only. Build this viewer's facts from committed
   // state and never forward a SavedRoom or another seat's private data.
   present?: (room: SavedRoom, viewer: Seat) => void;
+  figure?: (map: string) => FieldActor | undefined;
   send: (text: string) => void;
   close: (code: number) => void;
 };
@@ -38,7 +41,8 @@ function profile(seat: Seat) {
     index = h.order.indexOf(0);
   if (index < 0) return;
   const hero = h.party(index);
-  return { name: readName(hero.nameGlyphs.subarray(0, 10)), level: hero.levels[hero.vocation] };
+  const name = readName(hero.nameGlyphs.subarray(0, 10));
+  if (name) return { name, level: hero.levels[hero.vocation] ?? 0, vocation: hero.vocation };
 }
 
 // Both the room protocol and the browser show the roster of the first
@@ -87,7 +91,10 @@ export function snapshot(
     revision: room.revision,
     cursor: room.cursor,
     you: seat.hero,
-    ...(seat.trip && { choice: seat.choice ?? 0 }),
+    ...(seat.trip && {
+      choice: seat.choice ?? 0,
+      controlled: !fight && !watching(room, seat.hero) && !!running(seat),
+    }),
     inventory: inventory(seat),
     ...(field && { field }),
     ...(grotto && { grotto }),
@@ -137,6 +144,7 @@ function parseBare(text: string): RoomInput | undefined {
   switch (message?.type) {
     case "continue":
     case "online":
+    case "inspect":
     case "chat":
     case "ask":
     case "answer":
@@ -309,9 +317,7 @@ export class Sessions {
     if (!host?.trip) return this.#schedule(revision, deadline(room));
     if (
       (!room.fights.some((f) => f.arriving) &&
-        !seats.some(
-          (s) => !watching(room, s.hero) && !fightFor(room, s.hero) && active(s, seats.length > 1),
-        )) ||
+        !seats.some((s) => !watching(room, s.hero) && !fightFor(room, s.hero) && s.trip)) ||
       !seats.some((s) => this.#connections.has(s.hero))
     )
       return this.#schedule(revision, Infinity);
@@ -509,6 +515,51 @@ export class Sessions {
       },
     ]);
     return true;
+  }
+
+  // Show the current Hero alongside progress from the last save. Only
+  // the owner can inspect individual maps and their discoverers.
+  card(peer: Peer, own: boolean) {
+    const owner = this.owner(peer);
+    if (!owner) return;
+    const seat = this.rooms.open(peer.hero)?.seats.find((s) => s.hero === peer.hero);
+    const hero = seat && profile(seat);
+    if (!hero) return;
+    const save = this.#accounts.hero(owner, peer.hero)?.save;
+    const collection = save ? readCollection(save) : null;
+    if (own || !collection) return { hero, collection };
+    const maps = {
+      held: collection.maps.length,
+      cleared: collection.maps.filter((m) => m.state === "cleared").length,
+    };
+    return { hero, collection: { ...collection, maps } };
+  }
+
+  visible(peer: Peer, hero: string) {
+    const viewer = this.#connections.get(peer.hero);
+    const other = this.#connections.get(hero);
+    return viewer?.peer === peer && !!other && other.map === viewer.map && viewer.nearby.includes(other);
+  }
+
+  // Only Social can select neighbours. Recheck that each connection still
+  // occupies this place and a different room before reading its public pose.
+  nearby(peer: Peer, room: SavedRoom, map: string) {
+    const viewer = this.#connections.get(peer.hero);
+    const actors: FieldActor[] = [];
+    if (!viewer?.body || viewer.peer !== peer) return actors;
+    for (const id of viewer.ghosts) {
+      const other = this.#connections.get(id);
+      if (
+        !other?.body ||
+        other.body.map !== viewer.body.map ||
+        room.seats.some((s) => s.hero === id) ||
+        !viewer.nearby.includes(other)
+      )
+        continue;
+      const actor = other.peer.figure?.(map);
+      if (actor) actors.push(actor);
+    }
+    return actors;
   }
 
   owner(peer: Peer) {

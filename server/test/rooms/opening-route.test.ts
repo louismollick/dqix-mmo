@@ -6,7 +6,7 @@ import type { FieldAction, FightRequest, RoomRequest } from "@dqix/wire/room";
 import { addPlayTime } from "@dqix/world/clock";
 import { updateEvent } from "@dqix/world/event";
 import { tickSpots } from "@dqix/world/field/gather";
-import { running } from "@dqix/world/fields";
+
 import * as fights from "@dqix/world/fights";
 import { Hero } from "@dqix/world/hero";
 import { giveItem } from "@dqix/world/items";
@@ -32,6 +32,7 @@ function play(
   moves: Move[],
   cold: boolean,
   driver: ReturnType<typeof observeOpening>,
+  expected: Observed,
   negative = false,
 ) {
   const db = openDatabase(":memory:");
@@ -49,14 +50,39 @@ function play(
       trip = () => required(seat().trip ?? undefined);
     const messages: [number, number][] = [];
     const answers: string[] = [];
-    let machine = 0;
+    let machine = 0,
+      walking = 0,
+      talking = false,
+      page = 0;
+    const dialogue: Observed["dialogue"] = [];
+    const timing = driver.timing;
+    function body(v = view()) {
+      const p = v.seats.find((s) => s.hero === v.you);
+      if (
+        !p ||
+        typeof v.controlled !== "boolean" ||
+        ![p.map, p.x, p.y, p.z, p.yaw].every(Number.isInteger) ||
+        typeof p.moving !== "boolean"
+      )
+        throw Error("public navigation");
+      return { ...p, z: required(p.z), controlled: v.controlled };
+    }
+    function walk() {
+      const p = body();
+      const last = expected.positions[++walking];
+      if (timing && last) expect([p.map, p.x, p.z], "public exit pose").toEqual(last);
+      act();
+    }
+    function wait(frames: number) {
+      for (let i = 0; i < frames; i++) act();
+    }
     const view = () => snapshot(room, seat());
     let rewards: ReturnType<typeof fights.previewRewards>["result"] | undefined;
     function reload() {
       waits++;
       if (!cold) return;
       rooms = new Rooms(db, loaded);
-      const reopened = required(rooms.open(hero));
+      const reopened = required(driver.replay(() => rooms.open(hero)));
       expect(Bun.deepEquals(reopened, room), `cold room at action ${n}`).toBeTrue();
       room = reopened;
     }
@@ -75,7 +101,9 @@ function play(
     }
     function settle() {
       for (let i = 0; i < 20000; i++) {
-        const { fight: v, prompt, skip: stage } = view();
+        const current = view();
+        const { fight: v, prompt, skip: stage } = current;
+        if (prompt?.kind !== "dialogue") talking = false;
         if (v) {
           reload();
           const base = { ...request(), prompt: v.prompt };
@@ -100,20 +128,34 @@ function play(
           if (!fights.fightFor(room, hero)) driver.landed(trip());
           continue;
         }
-        if (running(seat())) return;
+        if (body(current).controlled) return;
         if (stage && skip) {
           reload();
+          driver.skip(true);
           field({ kind: "skip", stage });
+          driver.skip(false);
           continue;
         }
         if (
           ((prompt?.kind === "event" && prompt.message !== undefined) || prompt?.kind === "dialogue") &&
           prompt.prompt !== "time"
         ) {
+          if (prompt.kind === "dialogue") {
+            if (!talking) {
+              talking = true;
+              page = 0;
+              dialogue.push([body(current).map, prompt.npc, prompt.key, prompt.start]);
+            }
+            const original = required(expected.dialogue[dialogue.length - 1]);
+            expect([body(current).map, prompt.npc, prompt.key], "dialogue identity").toEqual(
+              original.slice(0, 3),
+            );
+            if (timing) wait(timing.dialogue[dialogue.length - 1]?.[page++] ?? 0);
+          } else if (timing) wait(timing.replies[`${prompt.id}/${prompt.message}`] ?? 0);
           reload();
           const no =
             prompt.prompt === "yesNo" &&
-            ((prompt.kind === "event" && negative) || (seat().map === 4105 && !refused));
+            ((prompt.kind === "event" && negative) || (body(current).map === 4105 && !refused));
           const choice = prompt.prompt === "yesNo" ? (no ? "no" : "yes") : "continue";
           if (no && prompt.kind === "dialogue") refused = true;
           if (choice !== "continue") answers.push(choice);
@@ -140,32 +182,42 @@ function play(
     for (const [button, duration] of moves) {
       if (button === 1) {
         field({ kind: "examine" });
-        act();
+        walk();
       } else {
         // Line up with the centre of each staircase using the live pose.
-        const { x, z } = trip().leader;
+        const { x, z } = body();
         let left =
           duration === "center"
             ? Math.round(Math.abs(x) / 780)
             : duration === "south"
               ? Math.round((87900 - z) / 780) + 4
               : duration;
-        while (left > 0 && running(seat())) {
+        while (left > 0 && body().controlled) {
           const steps = Math.min(10, left);
           if (button)
             act({ ...request(), type: "walk", direction: (buttonYaw(button) + 25736) % 25736, steps });
-          for (let i = 0; i < steps && running(seat()); i++) act();
+          for (let i = 0; i < steps && body().controlled; i++) walk();
           left -= steps;
         }
       }
       settle();
     }
     expect(refused).toBeTrue();
-    reload();
+    expect(dialogue, "first dialogue pages").toEqual(expected.dialogue);
+    if (timing) {
+      expect(walking, "walking control updates").toBe(required(expected.transfers.at(-1))[2]);
+      act({ ...request(), type: "menu", action: { kind: "openMenu" }, choice: view().choice ?? 0 });
+      wait(timing.menu);
+      reload();
+      act({ ...request(), type: "menu", action: { kind: "closeMenu" }, choice: view().choice ?? 0 });
+    } else reload();
+    expect(body().map, "live return map").toBe(required(expected.transfers.at(-1))[0]);
+    driver.save(seat());
     field({ kind: "save" });
     const card = required(accounts.hero(account.id, hero)?.save ?? undefined);
+    expect(body().map, "live return map after save").toBe(required(expected.transfers.at(-1))[0]);
     expect(answers).toEqual([negative ? "no" : "yes", "yes", "no", "yes"]);
-    return { card, rewards: required(rewards), waits, messages, machine };
+    return { card, rewards: required(rewards), waits, messages, machine, trip: trip() };
   } finally {
     db.close();
   }
@@ -177,7 +229,8 @@ else {
   const { loaded, data } = loadRules(path);
   const creation = readOpening(data.rom);
   const p = probe(readFileSync(new URL("../../../world/build/rules.wasm", import.meta.url)));
-  const read = (name: string) => readFileSync(join(root, "../opening-route-2", name));
+  const read = (name: string) => readFileSync(join(root, "../opening-route-3", name));
+  const production: Move[] = JSON.parse(read("production.json").toString());
   const moves: Move[] = JSON.parse(read("route.json").toString());
   test("script save checkpoints the log before mirroring it on the next poll", () => {
     // The opening does not request this save. The reference invokes 830/831
@@ -238,7 +291,16 @@ else {
     function run(initial: Creation, input?: Inputs, negative = false) {
       const proof = observeOpening(loaded, p, input);
       try {
-        const result = play(loaded, initial, skip, moves, !!input, proof, negative);
+        const result = play(
+          loaded,
+          initial,
+          skip,
+          input ? moves : production,
+          !!input,
+          proof,
+          expected,
+          negative,
+        );
         const shown = expected.messages.filter(([id]) => !skip || id === 1160 || id === 1170);
         if (negative)
           shown.splice(
@@ -247,7 +309,7 @@ else {
             ...expected.negative,
           );
         expect(result.messages, "message order").toEqual(shown);
-        if (!negative) proof.finish(expected);
+        if (!negative) proof.finish(expected, result.trip);
         return result;
       } finally {
         proof.restore();

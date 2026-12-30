@@ -4,7 +4,7 @@ import type { Showing } from "./chapters.ts";
 import type { ServiceWait } from "./counters.ts";
 import type { Challenge, Journey } from "./expedition.ts";
 import { boundary, quickSave } from "./field/trip.ts";
-import { active, type Field, position, ready, running } from "./fields.ts";
+import { type Field, position, ready, running } from "./fields.ts";
 import {
   decideFight,
   enterFight,
@@ -395,12 +395,7 @@ export function step(
       events.push({ kind: "purchase", hero, result });
     }
   }
-  if (
-    frame &&
-    seats.some(
-      (s) => !fightFor(next, s.hero) && (active(s, seats.length > 1) || (s.walk && s.walk.due <= tick)),
-    )
-  ) {
+  if (frame && seats.some((s) => !fightFor(next, s.hero) && (s.trip || (s.walk && s.walk.due <= tick)))) {
     const previous = seats.map((s) => ({
       scene: s.trip?.scene,
       map: s.map,

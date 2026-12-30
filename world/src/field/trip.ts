@@ -377,7 +377,7 @@ export function idlePeople(
   ms: number,
   ticks: number,
   owned: ReadonlySet<number>,
-  paused = false,
+  paused = trip.scene.type === "event",
 ) {
   for (const local of trip.people) {
     if (!owned.has(local.npc)) idle(local.actor, local, trip.random, ms, ticks, paused);
