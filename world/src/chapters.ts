@@ -1,13 +1,16 @@
 import { latin1, type Rom, view } from "@dqix/rom/rom";
 import { namedArchive, unfold } from "@dqix/rom/unfold";
+import type { Controls } from "./dialogue.ts";
 import { type EventState, startEvent, updateEvent } from "./event.ts";
+import type { Trip } from "./field/trip.ts";
 import type { Hero } from "./hero.ts";
 import { records, required } from "./records.ts";
 import { animationTicks } from "./stage.ts";
 import type { HeroRules } from "./stats.ts";
+import { type EventQuestion, eventQuestion } from "./story.ts";
 import { localized } from "./tables.ts";
 
-export type Showing = { state: EventState; dismiss?: true; shared: boolean };
+export type Showing = { state: EventState; dismiss?: true; question?: EventQuestion; shared: boolean };
 
 function name(file: DataView, offset: number) {
   const bytes = new Uint8Array(file.buffer, file.byteOffset, file.byteLength);
@@ -39,7 +42,7 @@ export function chapterPath(rom: Rom, id: number) {
 
 // Only immutable program inputs are cached. The suspended machine, including the
 // current message and its closing delay, travels in the owner's seat.
-export function chapters(rom: Rom, language: number) {
+export function chapters(rom: Rom, language: number, controls: Controls) {
   const index = chapterIndex(rom);
   function load(id: number) {
     const { list, path } = required(index.get(id));
@@ -54,7 +57,7 @@ export function chapters(rom: Rom, language: number) {
       if (latin1(lines.subarray(start, lines.indexOf(0, start))).endsWith("<ADD>"))
         continuations.push(required(args[0]));
     }
-    return { list, file, continuations };
+    return { list, file, continuations, table };
   }
   const scripts = new Map<number, ReturnType<typeof load>>();
   const configs = new Map<string, DataView[]>();
@@ -115,30 +118,37 @@ export function chapters(rom: Rom, language: number) {
     h: Hero,
     rules: HeroRules,
     party: "solo" | "host" | "guest",
+    trip: Trip,
   ) {
     let script = scripts.get(id);
     if (!script) {
       script = load(id);
       scripts.set(id, script);
     }
-    const { list, file, continuations } = script;
+    const { list, file, continuations, table } = script;
     const state =
       previous?.state ??
       startEvent(id, list, file, {
         modelLoadTicks: 5,
+        leader: required(h.order[0]),
+        fieldNpcs: Object.fromEntries(
+          trip.people.map(({ npc, actor }) => [npc, { point: actor.point, yaw: actor.yaw }]),
+        ),
         continuations,
         ...(party !== "solo" && { wireless: party }),
       });
     updateEvent(
       file,
       state,
-      state.task ? "resume" : previous?.dismiss ? "dismiss" : "tick",
+      state.task ? "resume" : previous?.dismiss ? (previous.question ? "closed" : "dismiss") : "tick",
       h,
       33 * 33514,
       rules,
       () => lengths(file, state),
     );
-    return { state, shared: party === "host" };
+    const question =
+      state.message === null || state.closing ? undefined : eventQuestion(h, table, controls, state.message);
+    return { state, shared: party === "host", ...(question && { question }) };
   }
   return { play, map: (id: number) => index.get(id)?.map, eventList: (id: number) => index.get(id)?.list };
 }

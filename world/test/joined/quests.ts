@@ -34,7 +34,14 @@ import { importCard } from "../../src/save.ts";
 import { battleQuests } from "../../src/script.ts";
 import { buy, type PurchaseEvent, readShops } from "../../src/shop.ts";
 import { readHeroRules } from "../../src/stats.ts";
-import { type Action, type act, answerEventQuestion, type Scene, type StoryData } from "../../src/story.ts";
+import {
+  type Action,
+  type act,
+  answerEventQuestion,
+  eventQuestion,
+  type Scene,
+  type StoryData,
+} from "../../src/story.ts";
 import { readTricks } from "../../src/tricks.ts";
 import { restore } from "../restore.ts";
 import type { battleReplay, Combat } from "./battles.ts";
@@ -267,15 +274,9 @@ export function questPlayer(
               ? "dismiss"
               : "tick";
           if (input === "closed" && answer && state.message !== null) {
-            const result = answerEventQuestion(
-              hero,
-              view(decode(required(event.talk))),
-              controls,
-              state.message,
-              answer,
-              now,
-            );
-            if (result) {
+            const question = eventQuestion(hero, view(decode(required(event.talk))), controls, state.message);
+            if (question) {
+              const result = answerEventQuestion(hero, question, answer, now);
               if (result.offer) emitted.push(result.offer);
               state.choice = result.choice;
               answer = undefined;
@@ -289,15 +290,7 @@ export function questPlayer(
           }
         }
         expect(answer).toBeUndefined();
-        leaveEvent(hero, state);
-        for (const actor of Object.values(state.actors)) {
-          if (actor.npc === null) continue;
-          const person = trip.people.find((p) => p.npc === actor.npc);
-          if (!person) continue;
-          const [x, y, z] = actor.position;
-          person.actor.point = { x: required(x), y: required(y), z: required(z) };
-          person.actor.yaw = person.actor.facing = required(actor.rotation[1]);
-        }
+        leaveEvent(hero, state, trip.people);
         const next = apply({ type: "finish", event: s.id, result: state.eventResult ?? 0 });
         if (next.type === "field") landScene(hero, places, room, trip);
         return next;

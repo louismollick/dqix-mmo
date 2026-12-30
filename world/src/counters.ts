@@ -22,7 +22,7 @@ import {
   wake,
 } from "./services.ts";
 import { openingCompanion } from "./starting.ts";
-import type { StoryData } from "./story.ts";
+import { answerEventQuestion, type StoryData } from "./story.ts";
 import { readTricks } from "./tricks.ts";
 import { abbeyOffer, advanceAbbey, confirmAbbey, readAbbey } from "./vocations.ts";
 
@@ -66,7 +66,7 @@ export function scheduled(s: Seat) {
 
 export function counters(data: Places, rules: Rules, tables: ScriptTables) {
   const modules = readProgram(data.rom);
-  const chapter = chapters(data.rom, tables.language ?? 1);
+  const chapter = chapters(data.rom, tables.language ?? 1, tables.controls);
   const base = {
     eventList: chapter.eventList,
     ...tables,
@@ -127,14 +127,21 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
     if (scene.type === "event") {
       if (
         action.kind !== "reply" ||
-        action.choice !== "continue" ||
         !s.showing ||
         s.showing.dismiss ||
         s.showing.state.message === null ||
         s.showing.state.closing
       )
         return false;
-      s.showing = { ...s.showing, dismiss: true };
+      if (s.showing.question) {
+        const h = Hero.read(s.slot);
+        const { choice } = answerEventQuestion(h, s.showing.question, action.choice, calendar(tick));
+        s.slot = h.seal();
+        s.showing = { ...s.showing, state: { ...s.showing.state, choice }, dismiss: true };
+      } else {
+        if (action.choice !== "continue") return false;
+        s.showing = { ...s.showing, dismiss: true };
+      }
       return true;
     }
     if (s.serviceWait) {
@@ -220,18 +227,27 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
         h,
         rules.hero,
         s.home ? "guest" : group.visiting ? "host" : "solo",
+        t,
       );
       if (showing.state.frames.length) s.showing = showing;
       else {
         const { state } = showing;
         if (h.position && Object.values(state.actors).some((a) => a.object === 0 && a.npc === null)) {
-          leaveEvent(h, state);
+          leaveEvent(h, state, t.people);
           if (a.meshes.length) landScene(h, data, a, t);
         }
         delete s.showing;
         const queued = state.nextEvent ?? state.queuedEvent;
         if (queued !== undefined) t.scene.nextEvent = queued;
-        sceneStep(h, data, a, t, script(a, s, group), { type: "finish", event: id }, calendar(tick));
+        sceneStep(
+          h,
+          data,
+          a,
+          t,
+          script(a, s, group),
+          { type: "finish", event: id, result: state.eventResult ?? 0 },
+          calendar(tick),
+        );
         if (state.destination)
           t.scene = {
             type: "travel",

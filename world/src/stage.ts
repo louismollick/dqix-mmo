@@ -372,7 +372,7 @@ export function stageCommand(s: Stage & Machine, call: Call, party?: Uint8Array)
       delete track().parent;
       break;
     case 567: {
-      const index = n(1);
+      const index = s.cast[n(1)]?.object ?? n(1);
       s.archives[index] ??= [];
       s.archives[index].push(first);
       s.setup.push(call);

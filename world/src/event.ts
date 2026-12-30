@@ -1,6 +1,7 @@
 import type { Point } from "@dqix/rom/contact";
 import { scriptFlag } from "./conditions.ts";
 import { type Cue, cue } from "./cue.ts";
+import type { Trip } from "./field/trip.ts";
 import type { Hero } from "./hero.ts";
 import { records, required } from "./records.ts";
 import {
@@ -650,10 +651,18 @@ export function updateEvent(
 }
 
 // Field collision resolves height after the scripted placement.
-export function leaveEvent(hero: Hero, state: EventState) {
+export function leaveEvent(hero: Hero, state: EventState, people: Trip["people"] = []) {
   if (state.frames.length || state.entries.length) throw Error("Event still running");
   const leader = Object.values(state.actors).find((actor) => actor.npc === null && actor.object === 0);
   if (!leader || !hero.position) throw Error("Missing leader");
+  for (const actor of Object.values(state.actors)) {
+    if (actor.npc === null) continue;
+    const person = people.find((p) => p.npc === actor.npc);
+    if (!person) continue;
+    const [x, y, z] = actor.position;
+    person.actor.point = { x: required(x), y: required(y), z: required(z) };
+    person.actor.yaw = person.actor.facing = required(actor.rotation[1]);
+  }
   const nearest = Object.values(state.actors).find((actor) => actor.npc === hero.nearestNpcId);
   if (nearest) {
     hero.setNearestNpcXZ(required(nearest.position[0]), required(nearest.position[2]));
