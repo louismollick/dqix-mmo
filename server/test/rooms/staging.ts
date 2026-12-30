@@ -106,7 +106,7 @@ export function stageDialogue(db: Database, hero: string, scene: "travel" | "hea
 // Start at the same idle command prompt. The walk to contact and the
 // formation camera have already consumed their rolls in the reference.
 // Only inputs to the turn cross over, never its results or messages.
-export function stageTurn(db: Database, hero: string, c: Console, commands: readonly Command[]) {
+export function stageBattle(db: Database, hero: string, c: Console) {
   const { world, initial, save, rooms } = stage(db, hero);
   const seat = required(initial.seats[0]);
   const trip = required(seat.trip ?? undefined);
@@ -151,7 +151,11 @@ export function stageTurn(db: Database, hero: string, c: Console, commands: read
   trip.pending = { kind: "battle", slot: null };
   initial.fights = [{ heroes: [hero], map: seat.map, battle, phase: "command", prompt: 1, answers: [] }];
   save(initial, 1);
-  const { revision } = initial;
+  return { world, rooms, revision: initial.revision };
+}
+
+export function stageTurn(db: Database, hero: string, c: Console, commands: readonly Command[]) {
+  const { world, rooms, revision } = stageBattle(db, hero, c);
   const request = { type: "submitTurn" as const, id: crypto.randomUUID(), revision, prompt: 1, commands };
   const committed = rooms.commit(revision, [{ hero, request }], Date.now());
   if (committed?.room.fights[0]?.phase !== "recap") throw Error("Staged turn did not commit");

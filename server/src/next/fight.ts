@@ -1,5 +1,6 @@
 import type { BattlePrompt } from "@dqix/wire/battle";
 import type { PartyVitals } from "@dqix/wire/vitals";
+import { setupOptions } from "@dqix/world/battle/battle";
 import { jointMoves, options } from "@dqix/world/battle/options";
 import { fightFor, fightView, participants } from "@dqix/world/fights";
 import { Hero } from "@dqix/world/hero";
@@ -14,7 +15,8 @@ export function orders(world: World, room: Room, viewer: Seat, language: number,
   const fight = required(fightFor(room, viewer.hero)),
     seats = participants(room, fight),
     { party, round } = fight.battle;
-  const view = fightView(fight, seats.indexOf(viewer));
+  const seat = seats.indexOf(viewer);
+  const view = fightView(fight, seat);
   const colours: number[] = [];
   const members = party.members.map((actor, i) => {
     const h = Hero.read(required(seats[actor.seat]).slot);
@@ -26,7 +28,7 @@ export function orders(world: World, room: Room, viewer: Seat, language: number,
     return {
       ...v,
       id: actor.id,
-      hero: actor.seat === seats.indexOf(viewer) && v.hero,
+      hero: actor.seat === seat && v.hero,
       hp,
       mp,
       hpMax,
@@ -47,6 +49,7 @@ export function orders(world: World, room: Room, viewer: Seat, language: number,
       y: 80,
     };
   });
+  const hero = Hero.read(viewer.slot);
   const prompt: BattlePrompt = {
     revision,
     language,
@@ -67,9 +70,15 @@ export function orders(world: World, room: Room, viewer: Seat, language: number,
         level,
         mp,
         colour: required(colours[i]),
+        ...(!vote &&
+          actor.seat === seat &&
+          !actor.npc &&
+          !fight.battle.suspended.includes(id) && {
+            setup: setupOptions(world.battle, fight.battle, seat, hero, id),
+          }),
         control: manual
           ? "manual"
-          : actor.seat !== seats.indexOf(viewer)
+          : actor.seat !== seat
             ? "remote"
             : members[i]?.hp && !(required(round.actors[i]).status & 0x80019)
               ? "ai"

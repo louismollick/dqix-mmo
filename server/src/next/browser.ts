@@ -380,6 +380,25 @@ export class Browser implements Peer {
         if (!this.#room || !this.sessions.owner(this)) return;
         const old = this.sessions.rooms.receipt(this.hero, m.id);
         if (old) return this.reply(m.id, old.reason);
+        const fight = fightFor(this.#room, this.hero);
+        if (fight) {
+          if (m.revision !== this.#turn?.revision || fight.phase !== "command")
+            return this.reply(m.id, "stale");
+          const base = { id: m.id, revision: this.#room.revision, prompt: fight.prompt };
+          const a = m.action;
+          if (a.kind === "setLineup" || a.kind === "setTactics")
+            return this.request({ ...base, type: "configure", action: a });
+          if ((a.kind === "equip" || a.kind === "unequip") && a.slot === "weapon") {
+            const member = fight.battle.party.members.find((x) => x.id === a.member);
+            if (!member || fight.heroes[member.seat] !== this.hero || member.npc)
+              return this.reply(m.id, "invalid");
+            const worn = member.equipment[7]?.item;
+            const item = a.kind === "equip" ? a.item : worn;
+            if (item && item > 0 && (a.kind === "unequip" || item !== worn))
+              return this.request({ ...base, type: "changeWeapon", member: a.member, item });
+          }
+          return this.reply(m.id, "invalid");
+        }
         if (m.revision !== this.#offers.revision) return this.reply(m.id, "stale");
         this.#pending = m.id;
         return this.request({ ...m, revision: this.#room.revision });
