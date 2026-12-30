@@ -377,6 +377,7 @@ test.skipIf(!DQIX_ROM)("binding a battle shadow leaves the source archive unchan
 function voices(field: number) {
   const ids = new Map([[field, 0]]);
   return (original: SoundMessage[], heard: SoundMessage[]) => {
+    const started = new Set<number>();
     expect(heard).toHaveLength(original.length);
     for (const [i, m] of original.entries()) {
       if (m.type !== "prepare") continue;
@@ -384,6 +385,8 @@ function voices(field: number) {
       if (start?.type !== "prepare") throw Error("Missing voice");
       if (m.archive === "bgm") expect(start.player).toBe(1);
       else expect(start.player).toBeGreaterThan(1);
+      expect(started.has(start.player)).toBeFalse();
+      started.add(start.player);
       ids.set(m.player, start.player);
     }
     expect(heard).toEqual(

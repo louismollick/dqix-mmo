@@ -5,6 +5,8 @@ import type { SoundMessage } from "./messages.ts";
 // The sound clock runs at half the bus clock.
 const CLOCKS_PER_FRAME = 280095;
 
+export const updatesAt = (tick: number) => Math.ceil((tick * CLOCKS_PER_FRAME) / CLOCKS_PER_UPDATE);
+
 export type SoundState = {
   driver: DriverState;
   untilUpdate: number;
@@ -17,6 +19,13 @@ export type SoundState = {
 export class SoundClock {
   readonly #driver: Driver;
   #untilUpdate = 0;
+  #pause: { start: number; end: number } | undefined;
+  // During a silent seek only the field player holds. The other players
+  // and the fractional time until the next driver update keep advancing.
+  holdField(until: number, updates: number) {
+    const end = updatesAt(until);
+    this.#pause = { start: end - updates, end };
+  }
   #tick = 0;
   #starts = Array<number>(18).fill(0);
 
@@ -45,11 +54,18 @@ export class SoundClock {
   }
 
   frame() {
+    let update = this.#pause ? updatesAt(this.#tick) : 0;
     this.#tick++;
     this.#untilUpdate -= CLOCKS_PER_FRAME;
     for (; this.#untilUpdate < 0; this.#untilUpdate += CLOCKS_PER_UPDATE) {
+      if (this.#pause && update === this.#pause.start)
+        this.#driver.receive({ type: "pause", player: 0, paused: true });
       this.#driver.update();
       this.#driver.advance(CLOCKS_PER_UPDATE);
+      if (this.#pause && ++update === this.#pause.end) {
+        this.#driver.receive({ type: "pause", player: 0, paused: false });
+        this.#pause = undefined;
+      }
     }
   }
 

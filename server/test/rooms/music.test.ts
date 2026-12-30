@@ -177,7 +177,7 @@ compare(
     let muted = structuredClone(room);
     expect(read(required(room.seats[0]), 0)).toEqual([]);
     let requests = 0;
-    for (let tick = 1; tick <= 504; tick++) {
+    for (let tick = 1; tick <= 580; tick++) {
       c.frame({ buttons: 0 });
       heard.frame();
       if (tick % 2 === 0 && room.seats[0]?.serviceWait) {
@@ -194,7 +194,7 @@ compare(
       expect({ tick, messages }).toEqual({ tick, messages: reference });
       requests += messages.length;
       expect(!!seat.serviceWait).toBe(tick < 444);
-      if ([444, 464, 500].includes(tick)) {
+      if ([444, 464, 500, 580].includes(tick)) {
         const late = new ScorePlayer(program.rom);
         const cue = required(
           new Soundtrack(data).update(
@@ -204,8 +204,9 @@ compare(
             444 * 17 + (tick - 444 + 0.1) * FRAME_MS,
           ),
         );
+        expect(cue.song?.tick).toBe(tick);
         const seek = late.read(cue, tick);
-        if (!seek.length) seek.push(...late.advance(tick));
+        for (let i = 0; !seek.length && i < 3; i++) seek.push(...late.advance(tick));
         const restored = required(seek.find((m) => m.type === "state")).state;
         expect({ tick, field: restored.players[0] }).toEqual({ tick, field: heard.state.driver.players[0] });
       }
@@ -690,13 +691,13 @@ compare("attaching to a paused or resumed chapter retains the field sequence pos
     if (tick % 2 || tick < 2) continue;
     const frame = tick / 2 - 1;
     const score: Score = tick === 2 ? { song } : {};
-    if (tick === 34 || tick === 112)
-      sound = foldSound(sound, { command: 735, args: [Number(tick === 112)] }, frame, (e) => {
+    if ([34, 38, 118, 148].includes(tick))
+      sound = foldSound(sound, { command: 735, args: [Number(tick === 38 || tick === 148)] }, frame, (e) => {
         score.effects ??= [];
         score.effects.push(e);
       });
     for (const m of player.read(score, tick)) heard.receive(m);
-    if (!sound || ![76, 112, 166].includes(tick)) continue;
+    if (!sound || ![36, 76, 132, 148, 166].includes(tick)) continue;
     const late = new ScorePlayer(data.rom);
     const restored = required(
       late
