@@ -1,5 +1,6 @@
 import type { BattleRequest } from "./battle.ts";
 import type { MenuAction, MenuRefusal, MenuRequest } from "./menu.ts";
+import type { Opening } from "./messages.ts";
 import type { SocialAction, SocialEvent } from "./social.ts";
 
 export type RewardAction =
@@ -41,7 +42,7 @@ export type PartyChoice =
   | { kind: "zoom"; id: number | null };
 export type FieldAction =
   | PartyChoice
-  | { kind: "skip"; stage: "before" | "after" }
+  | { kind: "skip"; stage: Opening }
   | { kind: "give"; owner: number | "bag"; slot: number }
   | { kind: "station"; stop: number }
   | { kind: "recipe"; recipe: number; count: number }
@@ -73,6 +74,7 @@ export type FieldView = {
   monsters: { slot: number; monster: number; x: number; y: number; z: number; yaw: number; alpha: number }[];
 };
 export type RoomView = {
+  skip?: Opening;
   choice?: number;
   revision: string;
   cursor: number;
@@ -92,7 +94,14 @@ export type RoomView = {
         mix?: "confirm" | "mix" | "reveal";
       }
     | { kind: "dialogue"; npc: number; key: number; start: number; end: number; prompt: string }
-    | { kind: "event"; id: number; message?: number; watching?: true }
+    | {
+        kind: "event";
+        id: number;
+        message?: number;
+        page?: number;
+        prompt?: "yesNo" | "accept" | "time" | "page";
+        watching?: true;
+      }
     | { kind: "item" };
   grotto?: { floor: number; boss?: number; boxes: number };
   fight?: FightView;

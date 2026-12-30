@@ -40,6 +40,7 @@ export type FieldHistory = {
     time: number;
     last?: Point;
     focus?: Point | undefined;
+    displayed?: Field["place"]["displayed"];
     leader?: number;
   };
   clocks: Record<number, ActivityClock>;
@@ -284,12 +285,34 @@ export function observeField(c: Console) {
   if (c.fieldStep) {
     const hero = v.getUint32(state + 8 + 4 * heroSlot(v), true);
     if (!valid(hero, 80)) return;
+    if (clock.leader !== hero) delete clock.displayed;
     clock.focus = clock.leader === hero ? clock.last : undefined;
     clock.leader = hero;
     clock.last = {
       x: v.getInt32(hero + 68, true),
       y: v.getInt32(hero + 72, true),
       z: v.getInt32(hero + 76, true),
+    };
+  } else if (clock.focus) {
+    // At a cold join the first movement update may already have changed
+    // both the camera and the party. Keep the last draw, without equipment.
+    const party = [];
+    for (let i = 0; i < 4; i++) {
+      const pose = partyPose(c, -1, v.getUint16(zone, true), i);
+      if (pose) party.push(pose);
+    }
+    const previous = clock.displayed;
+    const arriving = previous
+      ? party
+          .filter((p) => p.opacity !== undefined && !previous.party.some((a) => a.id === p.id))
+          .map((p) => p.id)
+      : [];
+    clock.displayed = {
+      focus: clock.focus,
+      ...(previous && { promptFocus: previous.focus }),
+      ...(arriving.length && { arriving }),
+      elapsed: clock.elapsed,
+      party,
     };
   }
 }
@@ -317,6 +340,22 @@ function innVisitor(c: Console, npc: number) {
 }
 
 function partyActor(c: Console, tick: number, id: number, slot: number, n: number): FieldActor | undefined {
+  const pose = partyPose(c, tick, id, n);
+  if (!pose) return;
+  const { view } = c;
+  const p = view.getUint32(state + 8 + 4 * n, true);
+  const member = view.getUint32(p + 0x150, true);
+  if (!valid(member, 0x56b)) return;
+  return {
+    ...pose,
+    body: {
+      kind: n === slot ? "hero" : "companion",
+      look: outfit(view, member + 0x488, view.getUint8(member + 0x56a)),
+    },
+  };
+}
+
+function partyPose(c: Console, tick: number, id: number, n: number): Omit<FieldActor, "body"> | undefined {
   const { view } = c;
   const w = (p: number) => view.getInt32(p, true),
     h = (p: number) => view.getInt16(p, true),
@@ -331,8 +370,6 @@ function partyActor(c: Console, tick: number, id: number, slot: number, n: numbe
     view.getUint16(p + 6, true) !== id
   )
     return;
-  const member = w(p + 0x150);
-  if (!valid(member, 0x56b)) return;
   // The gesture queue fills a step before the party member switches away
   // from its normal movement package.
   const gestureIndex = b(p + 0x17d);
@@ -369,7 +406,6 @@ function partyActor(c: Console, tick: number, id: number, slot: number, n: numbe
     yaw: w(p + 84),
     height: w(p + 104),
     ...(w(p + 108) & 16 && { floating: true }),
-    body: { kind: n === slot ? "hero" : "companion", look: outfit(view, member + 0x488, b(member + 0x56a)) },
     activity: {
       kind: gesture >= 0 ? "gesture" : kind,
       ...(gesture >= 0 && { gesture }),
@@ -932,11 +968,23 @@ export function readField(
     speed: h(hero + 178),
     moving: b(hero + 190) === 1,
   };
-  const focus = c.fieldHistory.zone?.focus;
+  const { focus, displayed } = c.fieldHistory.zone ?? {};
+  const joining =
+    !tick &&
+    c.fieldStep &&
+    focus &&
+    displayed &&
+    (focus.x !== displayed.focus.x || focus.y !== displayed.focus.y || focus.z !== displayed.focus.z) &&
+    displayed.party.some((a) => a.id === leader);
   return {
     tick,
     place: {
-      ...(!tick && focus && (focus.x !== pose.x || focus.y !== pose.y || focus.z !== pose.z) && { focus }),
+      ...(joining && {
+        displayed: { ...displayed, party: displayed.party.filter((p) => actors.some((a) => a.id === p.id)) },
+      }),
+      ...(!tick &&
+        focus &&
+        (joining || focus.x !== pose.x || focus.y !== pose.y || focus.z !== pose.z) && { focus }),
       id,
       map,
       minimap: text(zone + 0x26, 8),

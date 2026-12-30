@@ -5,9 +5,10 @@ import type {
   RoomInput,
   RoomMessage,
   RoomRequest,
+  RoomView,
   Update,
 } from "@dqix/wire/room";
-import { active, position, ready, running } from "@dqix/world/fields";
+import { active, openingStage, position, ready, running } from "@dqix/world/fields";
 import { canSkip, fightView, waiting } from "@dqix/world/fights";
 import { Hero, readName } from "@dqix/world/hero";
 import { guestNumber, guests, inInn } from "@dqix/world/inn";
@@ -16,6 +17,7 @@ import { Accounts } from "../accounts.ts";
 import { Friends } from "../friends.ts";
 import { parseMessage } from "../input.ts";
 import { fieldAction } from "./field-input.ts";
+import { personalPrompt } from "./prompt.ts";
 import { type Connection, Social } from "./social.ts";
 import { type Decision, deadline, type Rooms, type SavedRoom } from "./store.ts";
 
@@ -55,38 +57,39 @@ function fieldView(room: SavedRoom): FieldView | undefined {
   };
 }
 
-function personalPrompt(s: Seat, watching = false) {
-  const scene = s.trip?.scene;
-  if (scene?.type === "service")
-    return {
-      kind: scene.type,
-      name: scene.name,
-      args: scene.args,
-      busy: !!s.serviceWait && (!("mix" in s.serviceWait) || s.serviceWait.mix.phase !== "confirm"),
-      ...(s.serviceWait && "mix" in s.serviceWait && { mix: s.serviceWait.mix.phase }),
-      ...(scene.name === "bank" && { balance: Hero.read(s.slot).bank }),
-    };
-  if (scene?.type === "dialogue") {
-    const {
-      npc,
-      key,
-      cursor: { start, end, prompt },
-    } = scene;
-    return { kind: scene.type, npc, key, start, end, prompt };
-  }
-  if (scene?.type === "event") {
-    const state = s.showing?.state;
-    return {
-      kind: scene.type,
-      id: scene.id,
-      ...(watching && { watching: true as const }),
-      ...(state &&
-        state.message !== null &&
-        !state.closing &&
-        !s.showing?.dismiss && { message: state.message }),
-    };
-  }
-  if (scene?.type === "item") return { kind: scene.type };
+export function snapshot(
+  room: SavedRoom,
+  seat: Seat,
+  grotto?: RoomView["grotto"],
+): RoomView & { type: "snapshot" } {
+  const host = room.seats[0];
+  const prompt = room.fight
+    ? undefined
+    : host?.showing?.shared
+      ? personalPrompt(host, seat !== host)
+      : personalPrompt(seat);
+  const field = fieldView(room),
+    skip = !room.fight && room.seats.length === 1 ? openingStage(seat) : undefined;
+  return {
+    ...(skip && { skip }),
+    type: "snapshot",
+    revision: room.revision,
+    cursor: room.cursor,
+    you: seat.hero,
+    ...(seat.trip && { choice: seat.choice ?? 0 }),
+    inventory: inventory(seat),
+    ...(field && { field }),
+    ...(grotto && { grotto }),
+    ...(seat.pendingMap && { pendingMap: true }),
+    ...(prompt && { prompt }),
+    ...(seat.menu && { menu: true }),
+    ...(room.fight && { fight: fightView(room.fight, room.seats.indexOf(seat)) }),
+    ...(inInn(seat.map) &&
+      room.seats.length === 1 && {
+        guests: [...guests(Hero.read(seat.slot))].map(guestNumber).filter(Boolean),
+      }),
+    seats: room.seats.map((s) => ({ hero: s.hero, map: s.map, ...position(s) })),
+  };
 }
 
 function inventory(seat: Seat): Inventory {
@@ -357,32 +360,8 @@ export class Sessions {
     if (room.fight) c.body = null;
     c.visit =
       room.seats.length > 1 ? room.seats.map((s) => ({ id: s.hero, name: profile(s)?.name || "Hero" })) : [];
-    const host = room.seats[0];
-    const prompt = room.fight
-      ? undefined
-      : host?.showing?.shared
-        ? personalPrompt(host, seat !== host)
-        : personalPrompt(seat);
-    const field = fieldView(room),
-      grotto = this.rooms.grotto(room);
     c.peer.present?.(room, seat);
-    send(c.peer, {
-      type: "snapshot",
-      revision: room.revision,
-      cursor: room.cursor,
-      you: seat.hero,
-      ...(seat.trip && { choice: seat.choice ?? 0 }),
-      inventory: inventory(seat),
-      ...(field && { field }),
-      ...(grotto && { grotto }),
-      ...(seat.pendingMap && { pendingMap: true }),
-      ...(prompt && { prompt }),
-      ...(seat.menu && { menu: true }),
-      ...(room.fight && { fight: fightView(room.fight, room.seats.indexOf(seat)) }),
-      ...(inInn(seat.map) &&
-        !c.visit.length && { guests: [...guests(Hero.read(seat.slot))].map(guestNumber).filter(Boolean) }),
-      seats: room.seats.map((s) => ({ hero: s.hero, map: s.map, ...position(s) })),
-    });
+    send(c.peer, snapshot(room, seat, this.rooms.grotto(room)));
   }
 
   connect(peer: Peer) {

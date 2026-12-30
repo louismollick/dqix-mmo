@@ -184,7 +184,7 @@ function saveAt(seat: Seat, multi: boolean, card: Uint8Array, items: Items) {
     if (t.scene.name === "church") return exportCard(card, h, state, { kind: "church", map: seat.map });
     return;
   }
-  return quickSave(card, h, t, visit);
+  return quickSave(card, h, t, visit, "menu");
 }
 
 function partyChoice(a: FieldAction): a is PartyChoice {
@@ -326,6 +326,8 @@ export function step(
       map: s.map,
       wait: !!s.serviceWait,
       line: s.showing?.state.message,
+      page: s.showing?.page?.index,
+      save: s.showing?.state.saveRemaining,
       closing: !!s.showing?.state.closing,
       task: s.trip?.pending?.kind,
     }));
@@ -343,6 +345,8 @@ export function step(
         was?.map !== seat.map ||
         was?.wait !== !!seat.serviceWait ||
         was?.line !== seat.showing?.state.message ||
+        was?.page !== seat.showing?.page?.index ||
+        was?.save !== seat.showing?.state.saveRemaining ||
         was?.closing !== !!seat.showing?.state.closing ||
         was?.task !== seat.trip?.pending?.kind;
       events.push({
