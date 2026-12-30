@@ -17,6 +17,7 @@ import { required } from "@dqix/world/records";
 import type { Seat } from "@dqix/world/room";
 import { importCard } from "@dqix/world/save";
 import { MenuStream } from "../../../client/src/game/menu-stream.ts";
+import { call, script } from "../../../world/test/kit/script.ts";
 import { Accounts, openDatabase } from "../../src/accounts.ts";
 import { battlePrompt } from "../../src/battle.ts";
 import { BUTTONS, Console, loadProgram } from "../../src/console.ts";
@@ -661,6 +662,14 @@ compare(
       room.fights.push(f);
       return f;
     }
+    a.showing = { state: script(call(405, 2, 0, 1)).state, shared: true, stage: { tick: 19 } };
+    a.audience = [b.hero, c.hero];
+    expect(second.show().stage?.tick).toBe(19);
+    expect(third.show().stage).toBeUndefined();
+    a.audience = [];
+    expect(second.show().stage).toBeUndefined();
+    delete a.showing;
+    delete a.audience;
     const f = begin(a);
     expect(first.show().locked).toBeTrue();
     expect(first.updates[0]?.prompt?.order).toEqual([0]);
@@ -681,6 +690,25 @@ compare(
     expect(first.updates.at(-1)?.facts).toBeNull();
     expect(second.show().map).toBeFalse();
     expect(second.updates.at(-1)?.prompt?.order).toEqual([required(b.home?.party)]);
+    required(b.trip ?? undefined).pending = null;
+    a.challenge = { monster: m.id };
+    room.fights = [startFight([a, b], a, required(world.room.field.combat ?? undefined), 1n, 3)];
+    for (const [seat, local, remote] of [
+      [a, 0, required(b.home?.party)],
+      [b, required(b.home?.party), 0],
+    ] as const) {
+      using peer = viewer(seat);
+      expect(peer.show().locked).toBeTrue();
+      const prompt = required(peer.updates.at(-1)?.prompt ?? undefined);
+      expect(prompt.order).toEqual([local]);
+      const actor = required(prompt.members.find((x) => x.id === remote));
+      expect(actor.control).toBe("remote");
+      expect(actor.attack).toBeUndefined();
+      expect(actor.defend).toBeUndefined();
+      expect(actor.coup).toBeUndefined();
+      expect(actor.setup).toBeUndefined();
+      expect([actor.items, actor.abilities, actor.spells]).toEqual([[], [], []]);
+    }
   },
   30000,
 );

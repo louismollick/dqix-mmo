@@ -163,7 +163,7 @@ else {
       }
       expect(result).toEqual(required(payouts[index]));
     });
-  function trial(name: string) {
+  function trial(name: string, bonus = 0) {
     const run: Run = JSON.parse(readFileSync(path(runs, `${name}.inputs.json`), "utf8"));
     const random: (Seeds & { entries: number[] })[] = JSON.parse(
       readFileSync(path(runs, "../split-random-1", `${run.from ? "menu-fight" : name}.inputs.json`), "utf8"),
@@ -300,6 +300,10 @@ else {
                 if (f.phase === "rewards" && name !== "chapter") {
                   acknowledge = true;
                   continue;
+                }
+                if (bonus && f.phase === "rewards") {
+                  f.battle.round.gold = bonus;
+                  f.battle.round.goldMultiplier = 1;
                 }
                 const v = fightView(f, f.heroes.indexOf(hero));
                 if (!v.waiting) continue;
@@ -444,6 +448,14 @@ else {
       }
     });
   }
+  // The recorded fight awards no gold. Exercise its settlement a second
+  // time with a known award so a missing or doubled guest share is visible.
+  test("chapter audience receives one nonzero gold award per participant", () => {
+    const { hero, replay } = trial("chapter", 67);
+    const before = [hero(0).gold, hero(1).gold];
+    Array.from(replay());
+    expect([hero(0).gold, hero(1).gold]).toEqual(before.map((n) => n + 67));
+  });
   test("two consoles, chapter audience enters in order and receives personal rewards", () => {
     const { starts, exits, hero, seat, replay, room } = trial("chapter");
     const sample = expected("chapter");
