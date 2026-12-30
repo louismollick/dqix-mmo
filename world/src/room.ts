@@ -1,4 +1,3 @@
-import { Q } from "@dqix/rom/contact";
 import type { MenuRefusal, MenuRequest } from "@dqix/wire/menu";
 import type { FieldAction, FightRequest, PartyChoice } from "@dqix/wire/room";
 import type { Showing } from "./chapters.ts";
@@ -6,7 +5,7 @@ import type { ServiceWait } from "./counters.ts";
 import type { Challenge, Journey } from "./expedition.ts";
 import { boundary, quickSave } from "./field/trip.ts";
 import { active, type Field, position, ready, running } from "./fields.ts";
-import { decideFight, type Fight, fightFor, type Skip, startFight } from "./fights.ts";
+import { decideFight, type Fight, fightFor, joinFight, nearby, type Skip, startFight } from "./fights.ts";
 import { Hero } from "./hero.ts";
 import { dismiss, inInn } from "./inn.ts";
 import type { Items } from "./items.ts";
@@ -262,6 +261,15 @@ export function step(
         events.push(reason ? { kind: "refused", hero, reason } : { kind: "answered", hero });
         continue;
       }
+      if (
+        action.action.kind === "examine" &&
+        field.combat &&
+        ready(seat) &&
+        joinFight(next, seat, field.combat.rules, cursor + events.length + 1)
+      ) {
+        events.push({ kind: "answered", hero });
+        continue;
+      }
       const stop = action.action.kind === "stop";
       if (stop) seat.walk = null;
       const ok = stop || (!seat.menu && field.act?.(next, seat, action.action, tick));
@@ -372,13 +380,7 @@ export function step(
       if (trip.scene.type === "battle" && seat.audience) return seat.audience.includes(s.hero);
       if (!ready(s)) return false;
       if (trip.grotto || trip.scene.type === "battle") return true;
-      const p = s.trip.leader;
-      return (
-        !s.trip.cooldown &&
-        !s.trip.ladder.active &&
-        Math.abs(p.y - origin.y) <= 1.5 * Q &&
-        Math.hypot(p.x - origin.x, p.z - origin.z) <= 15 * Q
-      );
+      return !s.trip.cooldown && !s.trip.ladder.active && nearby(s.trip.leader, origin);
     });
     const f = startFight(group, seat, field.combat, BigInt(tick) * 33514n, cursor + events.length);
     next.fights.push(f);

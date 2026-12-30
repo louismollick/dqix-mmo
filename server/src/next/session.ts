@@ -8,7 +8,7 @@ import type {
   Update,
 } from "@dqix/wire/room";
 import { active, position, ready, running } from "@dqix/world/fields";
-import { canSkip, fightFor, fightView, waiting } from "@dqix/world/fights";
+import { canSkip, fightFor, fightView, offerFight, waiting } from "@dqix/world/fights";
 import { Hero, readName } from "@dqix/world/hero";
 import { guestNumber, guests, inInn } from "@dqix/world/inn";
 import { required } from "@dqix/world/records";
@@ -444,7 +444,7 @@ export class Sessions {
     for (const seat of room.seats) {
       const c = this.#connections.get(seat.hero);
       if (!c) continue;
-      const fight = fightFor(room, seat.hero);
+      const fight = offerFight(room, seat.hero);
       const pending = fight && canSkip(fight) ? waiting(fight) : [];
       const blocked = fight
         ? pending.length &&
@@ -462,7 +462,7 @@ export class Sessions {
     if (c.turn !== turn) return false;
     const room = this.rooms.open(c.peer.hero);
     if (!room || room.revision !== c.revision) return false;
-    const fight = fightFor(room, c.peer.hero);
+    const fight = offerFight(room, c.peer.hero);
     const absent = room.seats
       .filter((s) => !this.#connections.has(s.hero) || (fight && s.departing && s.hero !== c.peer.hero))
       .map((s) => s.hero);

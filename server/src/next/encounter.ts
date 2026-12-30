@@ -62,7 +62,7 @@ export function formation(world: World, room: Room, language: number, fight: Fig
   const seats = participants(room, fight);
   const { party, round, encounter } = fight.battle;
   const host = required(seats[0]),
-    trip = required(host.trip ?? undefined);
+    trip = required(seats.find((s) => s.trip)?.trip ?? undefined);
   const script =
     encounter.script === null ? undefined : world.places.encounters.scripts.get(encounter.script);
   const leader = seats[encounter.owner ?? 0]?.trip?.leader;

@@ -666,6 +666,80 @@ else {
       expect(host.trip().monsters).toEqual(guest.trip().monsters);
       expect(Bun.deepEquals(guest.seat().slot, before)).toBeTrue();
     });
+  for (const first of ["host", "guest"])
+    test(`A joins a ${first} battle after one round and walking alone does not`, () => {
+      using t = setup();
+      const host = t.player("a"),
+        guest = t.player("b", town);
+      t.sessions.join("a", "b");
+      const owner = first === "host" ? host : guest,
+        other = first === "host" ? guest : host;
+      other.edit((trip) => {
+        trip.leader.z += 21 * 4096;
+      });
+      const p = owner.trip().leader;
+      placeContact(host, 0);
+      host.edit((trip) => {
+        required(trip.monsters[0]).point = { x: p.x + 1, y: p.y, z: p.z };
+      });
+      t.advance();
+      expect(host.open().fights[0]?.heroes).toEqual([owner.id]);
+      submit(owner, "defend", "one");
+      submit(owner, "recap", "see");
+      const before = required(host.open().fights[0]);
+      expect(before.battle.round.turns).toBe(1);
+      other.edit((trip) => {
+        Object.assign(trip.leader, { x: p.x, y: p.y, z: p.z - 4096 });
+      });
+      t.advance();
+      expect(host.open().fights[0]?.heroes).toEqual([owner.id]);
+      const ask = { type: "field", id: "join", revision: host.open().revision, action: { kind: "examine" } };
+      other.send(ask);
+      other.send(ask);
+      const joined = required(other.open().fights[0]);
+      expect(joined.heroes).toEqual(["a", "b"]);
+      expect(joined.battle.owner).toBe(Number(first === "guest"));
+      expect(joined.battle.round.actors.slice(2)).toEqual(before.battle.round.actors.slice(1));
+      expect(joined.battle.round.actors[joined.battle.owner]).toEqual(before.battle.round.actors[0]);
+      expect(joined.battle.round.publicSeed).toBe(before.battle.round.publicSeed);
+      expect(joined.battle.round.battleSeed).toBe(before.battle.round.battleSeed);
+      expect(joined.battle.alive[1 - joined.battle.owner]).toBe(0);
+      submit(host, "defend", "host");
+      submit(guest, "defend", "guest");
+      expect(host.open().fights[0]?.battle.round.turns).toBe(2);
+    });
+  test("a guest can take their reward home while the host still has a reward page", () => {
+    using t = setup();
+    const { host, guest } = touch(t);
+    const room = host.open(),
+      f = required(room.fights[0]);
+    f.battle.result = { turns: 1, outcome: "victory", script: null, lead: f.battle.encounter.lead };
+    f.battle.round.gold = 67;
+    f.phase = "recap";
+    t.db.query("UPDATE rooms SET fight=? WHERE revision=?").run(JSON.stringify([f]), room.revision);
+    submit(host, "recap", "ok");
+    submit(guest, "recap", "ok");
+    const request = {
+      type: "reward",
+      id: "done",
+      revision: room.revision,
+      prompt: prompt(guest).fight.prompt,
+      action: { kind: "defer" },
+    };
+    const amount = (p: Player) => Hero.read(p.seat().slot).gold;
+    const before = [amount(host), amount(guest)];
+    guest.send(request);
+    expect(guest.trip().pending).toBeNull();
+    expect(amount(guest)).toBeGreaterThan(required(before[1]));
+    expect(amount(host)).toBe(required(before[0]));
+    expect(t.sessions.leave(guest.id)).toBeTrue();
+    const gold = amount(guest);
+    expect(host.open().fights[0]?.phase).toBe("rewards");
+    host.send({ ...request, revision: host.open().revision });
+    expect(amount(guest)).toBe(gold);
+    expect(amount(host)).toBeGreaterThan(required(before[0]));
+    expect(host.open().fights).toEqual([]);
+  });
   test("a second map can start a battle while the first is waiting", () => {
     using t = setup();
     const host = t.player("a"),
@@ -1096,7 +1170,7 @@ else {
       for (let i = 0; i < 250; i++) {
         const current = host.open().fights[0];
         if (!current) break;
-        const waiting = players.filter((p) => prompt(p).fight.waiting);
+        const waiting = players.filter((p, i) => !current.returned?.[i] && prompt(p).fight.waiting);
         const p = required(waiting[random(waiting.length)]);
         const { fight } = prompt(p);
         if (current.battle.result && current.phase === "rewards" && waiting.length === 1) {
@@ -1197,8 +1271,8 @@ else {
     expect(after[0]?.hero.party(0).remainingSkillPoints).toBe(m.remainingSkillPoints - 1);
     expect(after[1]?.hero.party(0).remainingSkillPoints).toBe(show[1]?.hero.party(0).remainingSkillPoints);
     expect(reward(host, "end", { kind: "defer" })).toBeUndefined();
-    for (const [i, s] of before.seats.entries())
-      expect(Buffer.compare(s.slot, required(host.open().seats[i]).slot)).toBe(0);
+    expect(Buffer.compare(host.seat().slot, required(after[0]).hero.seal())).toBe(0);
+    expect(Buffer.compare(guest.seat().slot, required(before.seats[1]).slot)).toBe(0);
     t.sessions.disconnect(guest.peer);
     host.send({ type: "online" });
     const turn = required(host.events.findLast((e) => e.type === "roster")).continueTurn;
@@ -1208,7 +1282,7 @@ else {
     for (const [i, s] of host.open().seats.entries())
       expect(Buffer.compare(s.slot, required(after[i]).hero.seal())).toBe(0);
   });
-  test("Victory publishes every Hero together, replays a lost receipt and releases the field once", () => {
+  test("Victory releases each Hero once and preserves earlier awards across a later failed commit", () => {
     using t = setup();
     const { host, guest } = touch(t);
     const { revision } = host.open();

@@ -1,3 +1,4 @@
+import { type Point, Q } from "@dqix/rom/contact";
 import { view } from "@dqix/rom/rom";
 import type { FightRequest, FightView } from "@dqix/wire/room";
 import {
@@ -51,7 +52,8 @@ export type Fight = {
   // Seat indexes in Battle are local to this ordered list, independent of Visit departures.
   heroes: string[];
   map: number;
-  monster?: { slot: number; generation: number };
+  monster?: { slot: number; generation: number; point: Point };
+  returned?: Record<number, string>;
 
   battle: Battle;
   prompt: number;
@@ -72,10 +74,31 @@ function command(f: Fight, rules: Rules) {
   }
 }
 export function fightFor(room: Room, hero: string) {
-  return room.fights.find((f) => f.heroes.includes(hero));
+  return room.fights.find((f) => f.heroes.includes(hero) && !f.returned?.[f.heroes.indexOf(hero)]);
 }
-export function participants(room: Room, fight: Fight) {
-  return fight.heroes.map((id) => required(room.seats.find((s) => s.hero === id)));
+
+// A participant who has finished may still continue a disconnected ally's results.
+export function offerFight(room: Room, hero: string) {
+  return fightFor(room, hero) ?? room.fights.find((f) => f.returned?.[f.heroes.indexOf(hero)]);
+}
+export function participants(room: Room, f: Fight): Seat[] {
+  return f.heroes.map((hero, i) => {
+    const original = f.returned?.[i];
+    if (!original) return required(room.seats.find((s) => s.hero === hero));
+    // Keep only the pre-award card while the other result pages are still open.
+    return {
+      hero,
+      slot: new Uint8Array(Buffer.from(original, "base64")),
+      home: null,
+      trip: null,
+      map: f.map,
+      x: 0,
+      walk: null,
+    };
+  });
+}
+export function nearby(p: Point, origin: Point) {
+  return Math.abs(p.y - origin.y) <= 1.5 * Q && Math.hypot(p.x - origin.x, p.z - origin.z) <= 15 * Q;
 }
 
 export function startFight(
@@ -139,7 +162,9 @@ export function startFight(
   const fight: Fight = {
     heroes: seats.map((s) => s.hero),
     map: initiator.map,
-    ...(occupied && { monster: { slot: occupied.slot, generation: occupied.generation ?? 0 } }),
+    ...(occupied && {
+      monster: { slot: occupied.slot, generation: occupied.generation ?? 0, point: { ...occupied.point } },
+    }),
     battle,
     prompt,
     phase: "command",
@@ -147,6 +172,68 @@ export function startFight(
   };
   command(fight, rules);
   return fight;
+}
+
+// A late arrival supplies fresh allies. Preserve every existing actor, submitted
+// order, spent item and random stream. A host arriving last also brings companions.
+export function joinFight(room: Room, s: Seat, rules: Rules, next: number) {
+  const t = s.trip;
+  if (!t || t.cooldown || t.ladder.active || t.leader.fall || s.departing) return false;
+  const f = room.fights.find(
+    (f) => f.map === s.map && f.monster && nearby(t.leader, f.monster.point) && !f.battle.result,
+  );
+  if (!f || f.phase === "joint" || f.heroes.includes(s.hero)) return false;
+  const b = f.battle;
+  const seats = room.seats.filter((p) => p === s || f.heroes.includes(p.hero));
+  const indices = seats.map((p) => f.heroes.indexOf(p.hero));
+  const owner = indices.indexOf(b.owner);
+  const expanded = start(
+    rules,
+    seats.map((p) => Hero.read(p.slot)),
+    { ...b.encounter, owner },
+    undefined,
+    seats.slice(1).map((p) => required(p.home?.party)),
+    seats[0]?.home?.party,
+  );
+  const oldSeat = (n: number) => indices.indexOf(n);
+  const allies = expanded.party.members.map((member, i) => {
+    const prior = b.party.members.findIndex((m) => m.id === member.id);
+    if (prior < 0) return required(expanded.round.actors[i]);
+    expanded.party.members[i] = { ...required(b.party.members[prior]), seat: member.seat };
+    expanded.alive[i] = required(b.alive[prior]);
+    return required(b.round.actors[prior]);
+  });
+  for (const [seat, old] of indices.entries())
+    if (old >= 0) {
+      expanded.party.wallets[seat] = required(b.party.wallets[old]);
+      expanded.guestFleeAttempts[seat] = required(b.guestFleeAttempts[old]);
+      const weapons = b.weapons[old];
+      if (weapons) expanded.weapons[seat] = weapons;
+    }
+  if (indices[0] === 0) {
+    expanded.party.inventory = b.party.inventory;
+    expanded.party.monsters = b.party.monsters;
+  }
+  expanded.party.steals = b.party.steals;
+  expanded.round = {
+    ...b.round,
+    records: indices[0] === 0 ? b.round.records : expanded.round.records,
+    actors: [...allies, ...b.round.actors.slice(b.party.members.length)],
+  };
+  f.battle = {
+    ...expanded,
+    choices: b.choices,
+    suspended: b.suspended,
+    events: b.events,
+    cursor: b.cursor,
+    fleeResult: b.fleeResult,
+  };
+  f.answers = f.answers.map((a) => ({ ...a, seat: oldSeat(a.seat) }));
+  f.heroes = seats.map((p) => p.hero);
+  f.prompt = next;
+  t.pending = { kind: "battle", slot: f.monster?.slot ?? null };
+  s.walk = null;
+  return true;
 }
 
 function members(f: Fight, seat: number) {
@@ -157,7 +244,11 @@ function members(f: Fight, seat: number) {
 
 export function waiting(f: Fight) {
   return f.battle.party.wallets.flatMap((_, i) =>
-    !f.answers.some((a) => a.seat === i) && (f.phase !== "command" || members(f, i).length) ? [i] : [],
+    !f.returned?.[i] &&
+    !f.answers.some((a) => a.seat === i) &&
+    (f.phase !== "command" || members(f, i).length)
+      ? [i]
+      : [],
   );
 }
 
@@ -301,11 +392,12 @@ function finish(
   { data, desks, caves }: Combat,
   tick: number,
   { result, boss }: ReturnType<typeof settlement>,
+  only?: number,
 ) {
   const b = f.battle,
     seats = participants(room, f);
-  const trip = required(seats[0]?.trip ?? undefined);
-  if (boss) {
+  const trip = seats[0]?.trip;
+  if (boss && trip) {
     trip.grotto = boss.visit;
     for (const [i, reward] of boss.rewards.entries())
       if (reward?.kind === "full") required(seats[i]).pendingMap = reward.pending;
@@ -320,8 +412,13 @@ function finish(
   }
   const live = outside[0]?.trip;
   for (const [i, { hero, returnMap }] of result.participants.entries()) {
+    if (f.returned?.[i] || (only !== undefined && i !== only)) continue;
     const s = required(seats[i]);
     const t = required(s.trip ?? undefined);
+    if (only !== undefined) {
+      f.returned ??= {};
+      f.returned[i] = Buffer.from(s.slot).toString("base64");
+    }
     const destination = returnMap ? area(data, returnMap) : null;
     const seed = live?.random.seed ?? result.seed;
     const delayed = t.pending?.kind === "travel" ? t.pending : null;
@@ -335,7 +432,7 @@ function finish(
             ...(live ? { kind: "live", roster: structuredClone(live.monsters) } : { kind: "cleared" }),
             seed,
             elapsedTicks: 26,
-            geom: trip.grotto
+            geom: trip?.grotto
               ? caves.level(required(result.participants[0]).hero, trip.grotto).geom
               : ground(hero, data, area(data, s.map), t),
           },
@@ -369,7 +466,7 @@ function finish(
     }
     s.slot = hero.seal();
   }
-  room.fights.splice(room.fights.indexOf(f), 1);
+  if (only === undefined || !waiting(f).length) room.fights.splice(room.fights.indexOf(f), 1);
 }
 
 export function decideFight(
@@ -380,7 +477,7 @@ export function decideFight(
   next: number,
   tick: number,
 ) {
-  const f = fightFor(room, hero);
+  const f = r.type === "skip" ? offerFight(room, hero) : fightFor(room, hero);
   if (!f || r.prompt !== f.prompt) return false;
   const seats = participants(room, f),
     seat = f.heroes.indexOf(hero);
@@ -429,6 +526,10 @@ export function decideFight(
         f.rewards.choices = choices;
       }
       pending.shift();
+      return true;
+    }
+    if (!f.battle.encounter.boss && !seats[0]?.trip?.grotto) {
+      finish(room, f, combat, f.rewards.tick, previewRewards(room, combat, f), seat);
       return true;
     }
     f.answers.push({ seat, tick, flee: false });

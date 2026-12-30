@@ -225,7 +225,8 @@ export class Rooms {
         const occupied = new Set<string>();
         for (const f of fights) {
           if (!f.heroes.length || f.heroes.length !== f.battle.revisions.length) throw Error("Invalid fight");
-          for (const hero of f.heroes) {
+          for (const [i, hero] of f.heroes.entries()) {
+            if (f.returned?.[i]) continue;
             const s = seats.find((s) => s.hero === hero);
             if (
               occupied.has(hero) ||
