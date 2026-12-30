@@ -1,5 +1,6 @@
+import { battlePaths } from "@dqix/rom/battle-walk";
 import { readProgram } from "@dqix/rom/program";
-import type { Rom } from "@dqix/rom/rom";
+import { type Rom, view } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
 import { readAccolades } from "../collection.ts";
 import type { Hero } from "../hero.ts";
@@ -8,9 +9,11 @@ import { availableSpells, readVocations } from "../progression.ts";
 import { readSelection } from "../selection.ts";
 import { readHeroRules } from "../stats.ts";
 import { rows } from "../tables.ts";
+import { battleDirectory, guestDirectory } from "./directory.ts";
 import { regions } from "./entry.ts";
 import { grottoTables } from "./grotto.ts";
 import type { ZoneMonster } from "./monster.ts";
+import { battleStrikes } from "./placement.ts";
 import { required } from "./types.ts";
 
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
@@ -92,6 +95,7 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
       job,
       level,
       npc,
+      gender: m.sex,
       tactic: npc ? 0 : m.tactic,
       backRow: m.backRow,
       hp: m.stat("hp"),
@@ -158,6 +162,17 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
   }
   const monsters = required(files("data/prm/mon_data.gp2")[1]),
     battle = required(files("data/prm/mon_btldata.nat")[0]);
+  const extents = new Map<number, { width: number; height: number; extraRings: number }>();
+  for (let i = 4; i < 4 + 28 * (monsters.readUInt16LE(0) & 4095); i += 28)
+    extents.set(monsters.readUInt16LE(i + 8), {
+      width: 4 * monsters.readInt16LE(i + 12),
+      height: monsters.readInt16LE(i + 14),
+      extraRings: 0,
+    });
+  for (let i = 4; i + 132 <= battle.length; i += 132) {
+    const size = extents.get(battle.readUInt16LE(i) & 32767);
+    if (size) size.extraRings = (battle.readUInt32LE(i + 16) >>> 29) & 3;
+  }
   const monsterRank = new Map<number, number>();
   for (let at = 4, end = 4 + 28 * (monsters.readUInt16LE() & 4095); at < end; at += 28)
     monsterRank.set(monsters.readUInt16LE(at + 8), monsters.readUInt8(at + 10) & 127);
@@ -197,8 +212,23 @@ export function rules(rom: Rom, code: WebAssembly.Module, slots: readonly number
       }
     throw Error("Missing drop data");
   }
+  // PlacePartyInFormation and its monster counterpart index by group size.
+  const cells = combat.bytes.subarray(0x02183108 - combat.base, 0x02183158 - combat.base);
+
+  const action = required(modules.find((m) => m.name === "ov025"));
+  const walk = battlePaths(view(action.bytes.subarray(0x021ef080 - action.base)));
+  const delays = view(main.subarray(0x020e7b54 - required(modules[0]).base));
+  const guests = guestDirectory(rom, required(modules.find((m) => m.name === "main")));
+  const enemies = battleDirectory(rom);
   const titles = readSelection(rom);
   return {
+    guests,
+    enemies,
+    cells,
+    extents,
+    walk,
+    delays,
+    strikes: battleStrikes(rom),
     boss: grottoTables(rom),
     noSurprise,
     adjustment,

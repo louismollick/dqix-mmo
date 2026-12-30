@@ -34,7 +34,12 @@ else {
     const { hero, trip, seat, place } = opening();
     const id = 20745;
     trip.scene = { type: "event", id };
-    const chapter = chapters(world.places.rom, 1, desks.script(place, seat, group).controls);
+    const chapter = chapters(
+      world.places.rom,
+      1,
+      desks.script(place, seat, group).controls,
+      world.places.cycle,
+    );
     const { state, file } = script(
       call(400, 3, 1, 109),
       ...Array.from({ length: 92 }, () => call(405, 2, 0, 1)),

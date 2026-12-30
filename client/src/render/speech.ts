@@ -3,6 +3,7 @@ import type { Rom } from "@dqix/rom/rom";
 import { member, strings } from "@dqix/rom/strings";
 import { GLYPH, TRIANGLE, WINDOW } from "@dqix/wire/commands";
 import type { Dialogue, SkillQuestion, StorySummary } from "@dqix/wire/facts";
+import type { SceneStage } from "@dqix/wire/stage";
 import type { Textures } from "@dqix/wire/textures";
 import { SpeechFont } from "../game/dialogue.ts";
 import type { GameFont } from "./fonts.ts";
@@ -10,6 +11,16 @@ import { type LocalCanvas, SpeechCanvas } from "./speech-flat.ts";
 import { storyCanvas } from "./story.ts";
 
 const pixel = 4096;
+
+// The message task spends two polls on setup and uploads text in batches.
+// The blend registers step once per field update and saturate at 16.
+export function captionBlend(age: number, duration: number, length: number) {
+  const phase = age - 2 - Math.floor(length / 24);
+  const alpha = Math.min(phase, 61 + Math.floor(duration / 2) - phase);
+  if (alpha <= 0) return;
+  return { own: Math.min(16, alpha), other: Math.max(0, (31 - alpha) >> 1), backdrop: null };
+}
+
 export function speechWindow(out: number[], y: number, width: number, height: number, x = 2) {
   out.push(WINDOW, x * pixel, y * pixel, width * pixel, height * pixel, 0x7fff, 511);
   // Eight edge materials, each one tile and one 16-colour palette.
@@ -56,7 +67,18 @@ export class SpeechArt {
   private key = "";
   private flatKey = "";
   private local: LocalCanvas | undefined;
-  caption(d: Dialogue) {
+  caption(d: Dialogue, stage?: SceneStage) {
+    if (stage?.caption) {
+      const blend = captionBlend(stage.tick - stage.caption.start, stage.caption.duration, d.limit);
+      if (!blend) return;
+      const lines = d.page.text.split("\n");
+      const letters = lines.flatMap((line, i) => {
+        const { width, letters } = this.face.line(line, 0, 96 - 10 * (lines.length - 1) + 20 * i);
+        const left = 128 - (width >> 1);
+        return letters.filter((l) => !!l).map((l) => ({ ...l, x: left + l.x, blend }));
+      });
+      return { letters, prepared: "", turning: false };
+    }
     const offset = d.layer === "world" ? 1 : 0;
     const letters = this.face.line(d.page.text, 14 + offset, 126 + offset).letters.filter((l) => !!l);
     return {

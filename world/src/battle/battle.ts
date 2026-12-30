@@ -6,6 +6,7 @@ import { refreshStats } from "../stats.ts";
 import { arena, B, member, type Observe, panelItems } from "./arena.ts";
 import { type BattleAction, readTurn } from "./events.ts";
 import { enemyTargets, options, resolveTarget } from "./options.ts";
+import { placeRound, type RoundPlacement } from "./placement.ts";
 import { type Round, restore, snapshot } from "./record.ts";
 import type { Party, Rules } from "./tables.ts";
 import type { BattleResult, Choice, Encounter } from "./types.ts";
@@ -29,6 +30,8 @@ export type Battle = {
   choices: Choice[];
   // A reconnect during the recap must start before the first hit.
   before?: ReturnType<typeof vitals>[];
+  viewSeed?: number;
+  placement?: RoundPlacement;
   events: BattleAction[];
   cursor: number;
   result: BattleResult | null;
@@ -431,6 +434,7 @@ function run(rules: Rules, b: Battle, z: ReturnType<typeof arena>, flee: boolean
       b.party.members.some((m, i) => m.seat === seat && b.round.actors[i]?.hp) ? n + 1 : n,
     ),
     before: b.round.actors.map(vitals),
+    placement: placeRound(rules, b, events),
     round,
     suspended: [],
     choices: [],

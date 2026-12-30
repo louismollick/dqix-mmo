@@ -313,6 +313,67 @@ import { condition, equipmentCheck, type FieldContext, scriptFlag } from "../src
 import type { BattleResult } from "../src/story.ts";
 
 describe.skipIf(!dir)("story comparison", () => {
+  test("a temporary party member needs both object 3 and a free record before the trigger runs", () => {
+    const { hero } = input("objective-single-input");
+    const player = hero.party(0);
+    const companion = Hero.read(hero.seal()).party(0);
+    companion.npcKind = 1;
+    const story: StoryData = {
+      rows: [],
+      quests: data("orders"),
+      controls: controls(),
+      facilities: readFacilities(readProgram(rom())),
+      talk: () => {
+        throw Error("Unexpected conversation");
+      },
+      companion: (index) => (index === 1 ? companion : undefined),
+    };
+    function finish(...commands: [number, number][]) {
+      story.rows = [
+        {
+          row: 1,
+          map: hero.map,
+          min: 0,
+          max: 999999,
+          kind: 11,
+          conditions: [],
+          actions: commands.map(([code, value]) => ({ code, value, extra: [] })),
+        },
+      ];
+      return act(hero, story, { type: "event", id: 1 }, { type: "finish", event: 1 }, now).scene;
+    }
+    function party(waiting: number, ...ids: number[]) {
+      hero.replaceRoster(
+        Array.from({ length: waiting }, () => player),
+        ids.map((id) => ({
+          member: player,
+          id,
+          held: new Int16Array(8).fill(id + 1),
+        })),
+      );
+      return hero.seal();
+    }
+    for (const [waiting, ...ids] of [
+      [3, 0, 1, 2, 3],
+      [3, 3, 0],
+      [10, 0, 1, 2],
+    ]) {
+      const before = party(required(waiting), ...ids);
+      const change = hero.flags.has(1) ? 101 : 100;
+      expect(() => finish([change, 1], [205, 1])).toThrow("No room for story companion");
+      expect(hero.seal()).toEqual(before);
+      expect(finish([204, 0])).toEqual({ type: "field" });
+      expect(hero.seal()).toEqual(before);
+      expect(finish([205, 2])).toEqual({ type: "service", name: "loadCompanion", args: [2] });
+    }
+    const before = party(9, 2, 0, 1);
+    expect(finish([205, 1])).toEqual({ type: "field" });
+    expect(hero.order).toEqual(Uint8Array.of(2, 0, 1, 3));
+    expect(hero.party(3).record).toEqual(companion.record);
+    expect(finish([204, 0])).toEqual({ type: "field" });
+    expect(hero.seal()).toEqual(before);
+  });
+
   test("protagonist conditions still select member zero behind a companion", () => {
     const { hero } = input("objective-single-input");
     hero.setRoster(0, Uint8Array.of(1, 0));

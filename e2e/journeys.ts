@@ -2,6 +2,8 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Browser } from "playwright-core";
+import type { BattleUpdate } from "../packages/wire/src/battle.ts";
+import { FRAME_MS } from "../packages/wire/src/messages.ts";
 import { battlePrompt, submitTurn } from "../server/src/battle.ts";
 import { BUTTONS, loadProgram } from "../server/src/console.ts";
 import { Conversation } from "../server/src/dialogue.ts";
@@ -106,12 +108,21 @@ test("create a named Hero and win the first battle with a story companion", asyn
   await page.getByRole("button", { name: "Heroes", exact: true }).click();
   await page.getByRole("button", { name: /rune.*Lv 1\b/ }).waitFor();
   expect(server.accounts.list(account.id)).toHaveLength(1);
-  let submitted = false;
-  page.on("websocket", (socket) =>
+  let submitted = 0,
+    announced = 0;
+  page.on("websocket", (socket) => {
+    socket.on("framereceived", ({ payload }) => {
+      if (!next || typeof payload !== "string" || announced) return;
+      const update = JSON.parse(payload) as BattleUpdate;
+      if (update.type !== "battlePrompt" || update.facts?.[0]?.kind !== "begin") return;
+      const clear = update.facts.find((f) => f.kind === "clear");
+      if (clear) announced = performance.now() + clear.tick * FRAME_MS;
+    });
     socket.on("framesent", ({ payload }) => {
-      if (typeof payload === "string" && JSON.parse(payload).type === "submitTurn") submitted = true;
-    }),
-  );
+      if (typeof payload === "string" && JSON.parse(payload).type === "submitTurn")
+        submitted ||= performance.now();
+    });
+  });
   await page.getByRole("button", { name: "Play", exact: true }).click();
   const skip = page.getByRole("button", { name: "Skip", exact: true });
   async function skipScene() {
@@ -121,7 +132,11 @@ test("create a named Hero and win the first battle with a story companion", asyn
   }
   await skipScene();
   await p.until("first battle", () => p.inBattle(), 30);
-  await p.confirmUntil(async () => submitted, 30);
+  await p.confirmUntil(async () => !!submitted, 30);
+  if (next) {
+    expect(announced).toBeGreaterThan(0);
+    expect(submitted).toBeGreaterThanOrEqual(announced);
+  }
   await p.shot("first-battle");
   await p.confirmUntil(() => skip.isVisible(), 90);
   await skipScene();

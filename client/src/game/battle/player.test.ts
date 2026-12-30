@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import type { BattleEvent, BattleHit, Combatant } from "@dqix/wire/battle-events";
 import { actorShot, instructions, partyCast, shotDelay, timeline } from "./bact.ts";
 import { enemyIdle, partyEntrance, partyIdle } from "./opening.ts";
-import { animationTime, BattlePlayer, brightness, openingFade } from "./player.ts";
+import { animationTime, BattlePlayer, brightness, openingFade, wingTime } from "./player.ts";
 import { missedBlow } from "./spell.ts";
 import { battleViewport, pick } from "./targets.ts";
 
@@ -206,6 +206,8 @@ test("restoring a strike keeps the reserved cells and the camera choices", () =>
   expect(resumed.state?.motion).toEqual(player.state?.motion);
   resumed.accept({ ...action, tick: 8, seq: 4 });
   expect(resumed.state?.motion).toBeUndefined();
+  resumed.accept({ kind: "motion", entry: 1, cells, tick: 8, seq: 5 });
+  expect(resumed.state?.motion?.shot).not.toHaveProperty("side");
 });
 
 test("the opening shuffles the party into cumulative delays once, then blends back to idle", () => {
@@ -299,6 +301,58 @@ test("only a single-target projectile tracks a monster's shot at the party", () 
     });
     expect(!!player.state?.motion?.shot).toBe(targets.length === 1);
   }
+});
+
+test("the companion finishes blending while the Hero's wings keep the field phase", () => {
+  const player = new BattlePlayer(undefined, undefined, 1234);
+  const look = {
+    gender: 0,
+    width: 4096,
+    height: 4096,
+    face: 0,
+    hair: 0,
+    hairColour: 0,
+    eyes: 0,
+    skin: 0,
+    arms: 0,
+    colour: 0,
+    worn: {},
+  };
+  player.accept({
+    ...start,
+    actors: [{ ...actor(0), rig: { look, winged: true } }, actor(1)],
+    tick: 0,
+    seq: 0,
+  });
+  player.accept({ kind: "tempo", milliseconds: 50, tick: 3, seq: 1 });
+  player.accept({ kind: "tempo", milliseconds: 33, tick: 5, seq: 2 });
+  const state = structuredClone(player.state);
+  if (!state?.idle) throw Error("Missing clocks");
+  expect([5, 6, 7, 8].map((t) => wingTime(state, t))).toEqual([2437, 3231, 3231, 4025]);
+  const idle = state.idle;
+  const clips = new Map([["stand", { bytes: Uint8Array.of(0, 0, 0, 0, 9, 0), speed: 0.1 }]]);
+  expect([10, 12, 14, 16].map((t) => partyIdle(idle, t, clips, true)?.time)).toEqual([0, 0, 794, 1588]);
+});
+
+test("the entrance fades in each shuffled enemy and stops at full opacity", () => {
+  const player = new BattlePlayer(undefined, () => 2);
+  player.accept({ ...start, actors: [actor(192), actor(193), actor(194)], tick: 0, seq: 0 });
+  player.accept({ kind: "tempo", milliseconds: 50, tick: 3, seq: 1 });
+  player.accept({ kind: "tempo", milliseconds: 33, tick: 5, seq: 2 });
+  const idle = player.state?.idle;
+  if (!idle) throw Error("Missing lineup");
+  const clip = { bytes: Uint8Array.of(0, 0, 0, 0, 20, 0), speed: 0.25 };
+  const clips = new Map([
+    ["stand", clip],
+    ["appear", clip],
+  ]);
+  const alpha = (tick: number) => idle.order.map((id) => enemyIdle(idle, tick, id, clips, true)?.alpha ?? 31);
+  expect(alpha(9)).toEqual([0, 0, 0]);
+  expect(alpha(11)).toEqual([1, 0, 0]);
+  expect(alpha(13)).toEqual([4, 0, 0]);
+  expect(alpha(29)).toEqual([28, 13, 0]);
+  expect(alpha(39)).toEqual([31, 28, 13]);
+  expect(alpha(73)).toEqual([31, 31, 31]);
 });
 
 test("returning to commands staggers the idle cycle before the next visible update", () => {

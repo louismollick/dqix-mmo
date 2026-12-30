@@ -10,6 +10,7 @@ import { triggerArea } from "./areas.ts";
 import { snap, snapNpc } from "./collision.ts";
 import { isOpen, openDoor, recordDoor } from "./doors.ts";
 import { flightReply, station, touchDown } from "./flight.ts";
+import { companion } from "./follow.ts";
 import { personYaw } from "./idle.ts";
 import { keyLevel } from "./loot.ts";
 import { reduce } from "./map.ts";
@@ -21,6 +22,7 @@ import {
   ground,
   type Places,
   phases,
+  restoreGate,
   searchPlace,
   type Trip,
   townspeople,
@@ -59,7 +61,7 @@ export function fieldStory(
 }
 
 export type SceneAction =
-  | Exclude<Action, { type: "talk" | "arrive" | "fieldTrigger" }>
+  | Exclude<Action, { type: "talk" | "arrive" }>
   | { type: "interact" }
   | { type: "shipReply"; accept: boolean }
   | { type: "flightReply"; accept: boolean }
@@ -124,9 +126,16 @@ function applyScene(
   }
   trip.scene = scene;
   trip.place.time = hero.dayTimer;
-  if (result.scene.type === "battle") trip.steps.protectedMap = null;
+  if (scene.type === "battle") {
+    trip.steps.protectedMap = null;
+    trip.detachedWeapons = 0;
+  }
   for (const e of result.effects) {
-    if (e.type === "wings") trip.wings = e.mode;
+    if (e.type === "wings") {
+      // Only a change of appearance queues a model reload (021bdc34).
+      if ((trip.wornWings ?? trip.wings) !== e.mode) trip.detachedWeapons = (trip.detachedWeapons ?? 0) & ~1;
+      trip.wings = trip.wornWings = e.mode;
+    }
     if (e.type === "stop") hero.setTrainStop(e.destination, hero.flying);
     if (e.type === "destinations" && trip.scene.type === "field") {
       trip.scene = result.scene = { type: "service", name: "starflight", args: [e.mode, ...e.stops] };
@@ -191,9 +200,9 @@ export function enterScene(
     now,
   );
   data.markVisited(hero, room.id);
-  const trip = arrive(hero, data, room, state, landing, (trip) =>
-    applyScene(hero, data, room, trip, story, result),
-  );
+  const trip = arrive(hero, data, room, state, landing, {
+    beforePlacement: (trip) => applyScene(hero, data, room, trip, story, result),
+  });
   return { ...result, trip };
 }
 
@@ -434,7 +443,12 @@ export function sceneStep(
     return { ...result, events };
   }
   let action: Action;
-  if (input.type === "interact") {
+  if (input.type === "interact" && pending?.kind === "gesture") {
+    const feature = room.layout.features[trip.occupied]?.data;
+    const area = feature?.type === "trigger" ? feature.id : trip.currentArea;
+    action = { type: "gesture", sequence: pending.sequence, area };
+    trip.pending = null;
+  } else if (input.type === "interact") {
     if (scene.type !== "field" || pending?.kind !== "talk") throw Error("No held conversation");
     const local = trip.people.find((p) => p.npc === pending.npc);
     if (!local) throw Error("Missing speaker");
@@ -447,7 +461,10 @@ export function sceneStep(
     if (pending) throw Error("Resolve the field prompt first");
     action = input;
   }
+  const count = hero.order.length;
   const result = act(hero, script, scene, action, now);
+  if (action.type === "finish") restoreGate(hero, trip);
+  if (count !== hero.order.length) trip.companions = Array.from(hero.order.slice(1), () => companion(leader));
   if (action.type === "talk") {
     if (hero.position) leader.yaw = leader.target = hero.position.facing;
     trip.pending = null;

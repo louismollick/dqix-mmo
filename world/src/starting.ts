@@ -128,21 +128,28 @@ function encode(saved: ReturnType<typeof readFont>, name: string) {
   return encoded;
 }
 
-// 02166e5c makes an extra battle member from the localized companion
-// table. Its stat order follows 020d39dc, not the vocation level files.
-export function openingCompanion(rom: Rom, language: number, modules: ReturnType<typeof readProgram>) {
+// The opening battle requests kind 1 directly (02166e5c). Trigger 205
+// instead indexes the table, then uses the kind stored in that row.
+export function temporaryMember(
+  rom: Rom,
+  language: number,
+  modules: ReturnType<typeof readProgram>,
+  index?: number,
+) {
   const main = required(modules.find((m) => m.name === "main"));
   const at = 0x020f22e0 - main.base;
   const path = latin1(main.bytes.subarray(at, main.bytes.indexOf(0, at)));
   const bytes = localized(rom, path.slice(0, -4), language);
-  const { arg } = required([...rows(bytes)].find((row) => row.args.length === 19 && row.arg(0) === 1));
+  const table = [...rows(bytes)].filter((row) => row.args.length === 19);
+  const { arg } = required(index === undefined ? table.find((row) => row.arg(0) === 1) : table[index]);
+  if (!arg(3)) return; // A follower without a party slot.
   const m = new Member(new Uint8Array(572));
   m.record[1] = 11;
   m.npcKind = arg(0);
   m.levels[0] = arg(5);
   m.equipment.fill(-1);
   m.vocationEquipment.fill(-1);
-  m.spells.set(arg(16));
+  if (arg(16) >= 0) m.spells.set(arg(16));
   const offset = view(bytes).getUint32(4, true) + arg(2);
   const name = latin1(bytes.subarray(offset, bytes.indexOf(0, offset)));
   const font = readFont(rom.file("data/pack_lv5/fi_me.bin"), rom.file("data/pack_lv5/fd_me.bin"));
@@ -163,5 +170,19 @@ export function openingCompanion(rom: Rom, language: number, modules: ReturnType
   m.setStat("mp", m.stat("maxMp"));
   m.setStat("attack", m.stat("strength"));
   m.setStat("defense", m.stat("resilience"));
+  if (index !== undefined) {
+    // 02191508 applies the NPC stats to a fresh field member. The card
+    // keeps the default appearance even though the NPC has its own model.
+    m.levels.fill(1, 1);
+    m.takenVocations.set(0);
+    m.tactic = 5;
+    m.setStat("style", m.stat("charm"));
+    const start = 0x020e6d84 - main.base;
+    m.appearance.set(main.bytes.subarray(start, start + 20));
+    const appearance = view(m.appearance);
+    appearance.setUint8(20, 4);
+    appearance.setUint16(22, 0x36b7, true);
+    appearance.setUint32(24, 0x10001000, true);
+  }
   return m;
 }

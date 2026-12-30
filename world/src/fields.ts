@@ -5,11 +5,12 @@ import type { Rules } from "./battle/tables.ts";
 import { addPlayTime, period } from "./clock.ts";
 import { calendar, counters, type ScriptTables, scheduled } from "./counters.ts";
 import type { Journey } from "./expedition.ts";
+import { crossings } from "./field/areas.ts";
 import { battleZone } from "./field/encounters.ts";
 import { lootFlag } from "./field/loot.ts";
 import { bias, engage, touching } from "./field/monsters.ts";
 import { fieldStep } from "./field/roam.ts";
-import { changeArea, sceneStep } from "./field/scene.ts";
+import { changeArea, sceneStep, walkTrigger } from "./field/scene.ts";
 
 import { touchVisitors, visitTarget } from "./field/stride.ts";
 import {
@@ -17,6 +18,7 @@ import {
   area,
   arrive,
   boundary,
+  gestureReady,
   ground,
   idlePeople,
   type Places,
@@ -60,17 +62,31 @@ export function position(s: Seat) {
 }
 
 export function running(s: Seat) {
-  return !s.menu && !s.pendingMap && s.trip && !s.trip.pending && s.trip.scene.type === "field";
+  return (
+    s.gesture === undefined &&
+    !s.menu &&
+    !s.pendingMap &&
+    s.trip &&
+    !s.trip.pending &&
+    s.trip.scene.type === "field"
+  );
 }
 
 function active(s: Seat, visiting = false) {
-  return running(s) || scheduled(s) || (visiting && s.menu);
+  return s.gesture !== undefined || running(s) || scheduled(s) || (visiting && s.menu);
+}
+
+export function canGesture(s: Seat) {
+  const t = s.trip;
+  // Only walking fields read B. Flying, sailing and grottoes use other controls.
+  return !!t && !t.grotto && !t.ship && t.place.id !== 10100 && ready(s);
 }
 
 export function ready(s: Seat) {
   return (
     !s.menu &&
     !s.examine &&
+    s.gesture === undefined &&
     !s.pendingMap &&
     !!s.map &&
     (!s.trip || boundary(s.trip, s.home ? "guest" : "solo").controlled)
@@ -91,7 +107,8 @@ function play(s: Seat, h: Hero, multi: boolean) {
 function contacts(room: Room, data: Places, players: Seat[]) {
   for (const s of players) {
     const t = s.trip;
-    if (!t || !ready(s) || t.cooldown || t.leader.fall || t.ladder.active) continue;
+    if (!t || (!ready(s) && s.gesture === undefined) || t.cooldown || t.leader.fall || t.ladder.active)
+      continue;
     const roster = players.find((p) => p.map === s.map)?.trip?.monsters ?? [];
     for (const m of roster) {
       if (!m.state || m.alpha !== 31 || !touching(m, required(data.species.get(m.monster)), t.leader))
@@ -110,6 +127,8 @@ function contacts(room: Room, data: Places, players: Seat[]) {
       )
         continue;
       engage(m);
+      delete s.gesture;
+      t.gesture = 0;
       if (t.monsters !== roster) t.monsters = structuredClone(roster);
       t.pending = {
         kind: "contact",
@@ -155,6 +174,24 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
     desks,
     act(room, seat, action, tick) {
       try {
+        if (action.kind === "gesture") {
+          const t = seat.trip;
+          if (action.slot === null) {
+            if (!canGesture(seat)) return false;
+            seat.walk = null;
+          } else if (
+            seat.gesture !== null ||
+            !t ||
+            !gestureReady(t) ||
+            !Number.isInteger(action.slot) ||
+            action.slot < 0 ||
+            action.slot > 3
+          )
+            return false;
+          seat.gesture = action.slot;
+          return true;
+        }
+        if (seat.gesture !== undefined) return false;
         if (action.kind === "skip") {
           if (room.seats.length !== 1 || openingStage(seat) !== action.stage) return false;
           const copy = structuredClone(seat);
@@ -215,7 +252,24 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
       const active = caves.open(h, state);
       if (active) return active;
       const room = layout(h.map);
-      return resumeField(h, data, room, state);
+      const story = desks.script(room, { trip: null, home: null }, { visiting: false, size: h.order.length });
+      const now = calendar(state.tick);
+      // 0219e384 runs 30 on the departing zone (none on a fresh card).
+      // The destination installs its triggers before selecting residents.
+      const trip = resumeField(h, data, room, state, (t) => {
+        sceneStep(h, data, room, t, story, { type: "loadZone" }, now);
+      });
+      if (trip.scene.type !== "field") return trip;
+      sceneStep(h, data, room, trip, story, { type: "fieldTrigger", kind: 3 }, now);
+      // Initial area polling (02198e30) starts at zero. Leaving it
+      // dispatches 5 only when the landing is outside that area.
+      trip.currentArea = 0;
+      if (trip.scene.type !== "field") return trip;
+      for (const event of crossings(trip, room.layout)) {
+        walkTrigger(h, data, room, trip, story, now, event);
+        if (trip.scene.type !== "field") break;
+      }
+      return trip;
     },
     visit(h, host, home, party) {
       const { x, y, z, yaw } = host.leader;
@@ -298,6 +352,7 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
         }
         // A manual prompt holds the task, not the clock or its residents.
         if (!active(s, multi)) {
+          if (s.showing?.stage && t.scene.type === "event") s.showing = desks.hold(t.scene.id, s.showing);
           if (!s.showing?.state.reloadPeople) idlePeople(t, ms, frame.ticks, owned);
           continue;
         }
@@ -325,7 +380,15 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
           a,
           t,
           geometry(h, t),
-          { yaw, climb, ...(examine && { examine }) },
+          {
+            yaw,
+            climb,
+            ...(examine && { examine }),
+            ...(s.gesture !== undefined && {
+              gesture: t.gesture ? "hold" : "press",
+              trick: s.gesture ?? undefined,
+            }),
+          },
           frame,
           owned,
           {
@@ -371,8 +434,18 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
           t.pending?.kind === "seaContact"
         )
           s.contact = true;
+        // Consume one direction, even for an empty slot. An encounter or
+        // area trigger can take control before the pad gets read.
+        if (
+          s.gesture !== undefined &&
+          (s.gesture !== null || t.pending || t.scene.type !== "field" || !t.gesture)
+        ) {
+          delete s.gesture;
+          t.gesture = 0;
+        }
         const task = t.pending?.kind;
         if (
+          task === "gesture" ||
           task === "talk" ||
           task === "door" ||
           task === "gather" ||

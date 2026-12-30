@@ -1,6 +1,8 @@
+import { backwards } from "@dqix/rom/backwards";
+import { lunge, strikeClock } from "@dqix/rom/battle-motion";
 import { cellPosition } from "@dqix/rom/battle-placement";
 import { type Rom, view } from "@dqix/rom/rom";
-import type { BattleHit } from "@dqix/wire/battle-events";
+import type { BattleFact, BattleHit } from "@dqix/wire/battle-events";
 import { MODEL_CONFIG } from "@dqix/wire/commands";
 import { MODEL } from "@dqix/wire/model";
 import type { ModelDraw } from "@dqix/wire/model/drawing";
@@ -19,10 +21,17 @@ import {
   type View,
 } from "./lineup.ts";
 import { enemyIdle, inverse, Opening, partyEntrance, partyIdle, shadowPoint } from "./opening.ts";
-import { animationTime, applyHit, type BattlePlayback, brightness, type Fighter } from "./player.ts";
+import {
+  animationTime,
+  applyHit,
+  type BattlePlayback,
+  brightness,
+  type Fighter,
+  wingTime,
+} from "./player.ts";
 import { castScale, enemySpell, groupSkill, missedBlow, monsterShotDelay } from "./spell.ts";
 import { dim, type Lighting, screenPoint, sky, visibleModel } from "./stage.ts";
-import { clipDuration, effectTime, lunge, strike, strikePose, walkPose } from "./strike.ts";
+import { clipDuration, effectTime, strike, strikePose, walkPose } from "./strike.ts";
 import { trackingCamera } from "./tracking.ts";
 import { battleWalk } from "./walk.ts";
 
@@ -38,6 +47,7 @@ type Pose = Point & {
   flash?: boolean;
   hideWeapon?: boolean;
   firstVisible?: boolean;
+  wings?: number | undefined;
 };
 export type Piece = {
   drawing: DisplayGhost;
@@ -132,7 +142,13 @@ function draw(
   function submit(bytes: Uint8Array, animated: boolean, flags: number) {
     const at = words.length;
     words.push(MODEL);
-    const flash = pose.flash && "parts" in body && bytes !== body.parts.weapon && bytes !== body.parts.shield;
+    const flash =
+      pose.flash &&
+      "parts" in body &&
+      bytes !== body.parts.weapon &&
+      bytes !== body.parts.shield &&
+      bytes !== kit.ornaments?.halo &&
+      bytes !== kit.ornaments?.wings;
     const resources = new Map<number, Uint8Array>([
       [
         1,
@@ -143,7 +159,8 @@ function draw(
             : faded(bytes, pose.alpha, pass === "particle"),
       ],
     ]);
-    const joints = animated ? clip : undefined;
+    const wing = kit.ornaments?.wings === bytes ? kit.ornaments.motion : undefined;
+    const joints = wing ?? (animated ? clip : undefined);
     if (joints) resources.set(2, joints.bytes);
     const layers =
       "parts" in body
@@ -178,7 +195,7 @@ function draw(
             ? [
                 {
                   handle: 2,
-                  time,
+                  time: wing ? (pose.wings ?? 0) % ((view(wing.bytes).getUint16(4, true) - 1) * 4096) : time,
                   weight: 4096,
                   texture: 0,
                   tracks: Uint16Array.from({ length: joints.bytes[6] ?? 0 }, (_, i) => 256 + i),
@@ -218,10 +235,12 @@ function draw(
       for (const part of [parts.face, parts.hair, parts.helmet]) if (part) submit(part, false, 1);
     }
     if (attach("arm1L") && parts.shield) submit(parts.shield, false, 1);
+    if (kit.ornaments && attach("head")) submit(kit.ornaments.halo, false, 0);
     if (!pose.hideWeapon && parts.weapon && attach("arm1R")) {
       words.push(0x31c, -0x2666, -0x666, 0, 0x31b, xScale, yScale, xScale);
       submit(parts.weapon, false, 1);
     }
+    if (kit.ornaments && attach("chest")) submit(kit.ornaments.wings, false, 0);
     if (parts.legs) {
       words.push(...root);
       // On the first visible frame after a revival the leg model still
@@ -250,6 +269,7 @@ export class BattleScene {
   readonly #party;
   readonly #tracking;
   readonly #walk;
+  readonly #delays;
   #stage?: ReturnType<BattleAssets["stage"]>;
   get lighting() {
     return this.#stage?.light;
@@ -263,6 +283,94 @@ export class BattleScene {
     this.#party = partyLineup(rom);
     this.#tracking = trackingCamera(rom);
     this.#walk = battleWalk(rom);
+    this.#delays = view(
+      backwards(rom.read(rom.u32(0x20), rom.u32(0x2c)), 0x20e7b54 - rom.u32(0x28)).subarray(0, 12),
+    );
+  }
+
+  // Sample the outgoing orbit once at the action boundary. This works
+  // even when an entire recap is received before the first draw.
+  carryShot(state: BattlePlayback, queue: BattleFact[]) {
+    const { motion, previous } = state;
+    if (!motion?.shot || motion.entry !== 1 || previous?.motion?.entry !== 1 || !previous.motion.shot) return;
+    const source = state.actors.find((a) => a.id === previous.action?.actors[0]);
+    const target = state.actors.find(
+      (a) => a.id === (previous.impact?.target ?? previous.action?.targets[0]),
+    );
+    if (!source || !target) return;
+    const kit = this.#assets.actor(source.rig);
+    const prior = strike(
+      { ...state, ...previous },
+      motion.tick,
+      source,
+      target,
+      kit,
+      this.#assets.action(kit, previous.motion.entry),
+      this.#sizes,
+      this.#tracking,
+      this.#walk,
+      this.#delays,
+      (a) => this.#assets.actor(a.rig),
+    );
+    if (!prior || !state.clock) return;
+    motion.shot.start = prior.snapshot();
+    // A committed round already contains the later actors' public targets.
+    // They turn to face them while waiting for their own action.
+    const aims: Record<number, number> = {};
+    for (const fact of queue) {
+      if (fact.kind === "roundEnd") break;
+      if (fact.kind === "act" && fact.targets[0] !== undefined)
+        for (const actor of fact.actors) aims[actor] ??= fact.targets[0];
+    }
+    motion.shot.aims = aims;
+    const point = prior.positions.get(source.id);
+    if (point && motion.cells?.some((c) => c.id === source.id && c.path)) {
+      const stand = strikePose(kit, prior.animation, prior.age + 1, state.clock.step)?.time ?? 0;
+      motion.shot.returning = { id: source.id, point, stand };
+    }
+  }
+
+  windup(state: BattlePlayback) {
+    const { motion, action } = state;
+    if (!motion?.lead || motion.entry !== 1 || !action) return [];
+    const source = state.actors.find((a) => a.id === action.actors[0]),
+      target = state.actors.find((a) => a.id === action.targets[0]);
+    const from = motion.cells?.find((c) => c.id === source?.id),
+      to = motion.cells?.find((c) => c.id === target?.id);
+    if (!source || !target || !from || !to) return [];
+    const kit = this.#assets.actor(source.rig);
+    const radius = (a: Fighter) => (this.#sizes.get(a.monster)?.width ?? 4096) >> 1;
+    const { script } = lunge(
+      cellPosition(from.destination ?? from.reserved ?? from.cell),
+      cellPosition(to.cell),
+      radius(source) + radius(target),
+      this.#assets.action(kit, motion.entry),
+      source.doubleStrike,
+    );
+    const clip = script.animation && kit.clips.get(script.animation);
+    if (!clip) return [];
+    const clock = strikeClock(
+      script,
+      view(clip.bytes).getUint16(4, true) - 1,
+      clip.speed,
+      state.clock?.step ?? 33,
+    );
+    const opening = motion.tick + motion.lead;
+    return [
+      { tick: opening - 2, effect: { id: source.slot < 4 ? 7 : 8 } },
+      ...(clock?.sounds ?? []).map(({ after, group, id }) => ({
+        tick: opening + 2 * after,
+        effect: { extra: { group, id } },
+      })),
+    ];
+  }
+
+  defeatDelay(state: BattlePlayback, hit: BattleHit) {
+    if (hit.alive !== false) return;
+    const target = state.actors.find((a) => a.id === hit.target);
+    if (!target || target.remainsOnDefeat || !target.alive) return;
+    const duration = clipDuration(this.#assets.actor(target.rig), "death", state.clock?.step ?? 33);
+    if (duration !== undefined) return 2 * (duration + 1);
   }
 
   impact(state: BattlePlayback, hit: BattleHit) {
@@ -306,7 +414,7 @@ export class BattleScene {
     if (!size) return;
     const kit = this.#assets.actor(actor.rig);
     const path = this.#walk(origin, step, 0x3244);
-    const from = path?.length ? origin.destination : origin.reserved;
+    const from = origin.destination ?? origin.reserved;
     const { goal, script } = lunge(
       cellPosition(from ?? origin.cell),
       cellPosition(cell),
@@ -360,7 +468,7 @@ export class BattleScene {
     const active = since < 46;
     const running = source && motion && !victory && age < 210 && (!impact || active);
     const program =
-      source && motion && (!state.lineup || tick <= state.lineup.tick)
+      source && motion && !motion.simple && (!state.lineup || tick <= state.lineup.tick)
         ? this.#assets.action(this.#assets.actor(source.rig), motion.entry)
         : [];
     // A turn's first action can load a separate entry before staging the
@@ -369,7 +477,7 @@ export class BattleScene {
     const previous = state.previous;
     const earlier = find(previous?.action?.actors[0]);
     const priorProgram =
-      earlier && previous?.motion
+      earlier && previous?.motion && !previous.motion.simple
         ? this.#assets.action(this.#assets.actor(earlier.rig), previous.motion.entry)
         : [];
     const onGrid = !!motion?.afterStrike || priorProgram.some((c) => c.op === 79);
@@ -475,6 +583,8 @@ export class BattleScene {
             this.#sizes,
             this.#tracking,
             this.#walk,
+            this.#delays,
+            (a) => this.#assets.actor(a.rig),
           )
         : undefined;
     const cues =
@@ -677,6 +787,10 @@ export class BattleScene {
         });
         continue;
       }
+      const waiting =
+        state.idle && (lineup || !action) && enemy && !dead
+          ? enemyIdle(state.idle, tick, actor.id, kit.clips, !!actor.appear)
+          : undefined;
       const death =
         dead && enemy && !actor.remainsOnDefeat && attack && actor.last && step > 0
           ? Math.floor((reaction - 1) / 2) - (clipDuration(kit, "death", step) ?? 0) - 1
@@ -684,7 +798,9 @@ export class BattleScene {
       // The 500 ms alpha tween restarts from the truncated 5-bit value
       // each update. The burst stays at the final shadow after it vanishes.
       const alpha =
-        death !== undefined && death > 0 ? Math.max(0, 31 - death * Math.ceil((31 * step) / 500)) : 31;
+        death !== undefined && death > 0
+          ? Math.max(0, 31 - death * Math.ceil((31 * step) / 500))
+          : (waiting?.alpha ?? 31);
       if (
         dead &&
         enemy &&
@@ -707,17 +823,25 @@ export class BattleScene {
         animation = "damage";
         elapsed = reaction;
       } else if (acting) {
-        animation = gesture?.motion ?? (melee ? "attack1a" : "stand");
+        if (motion.simple) {
+          const cue = this.#assets
+            .action(kit, motion.entry)
+            .find(
+              ({ op, args }) =>
+                op === 3 && args[0] === 7 && typeof args[1] === "string" && kit.clips.has(args[1]),
+            )?.args[1];
+          animation =
+            typeof cue === "string"
+              ? cue
+              : (["skill", "attack1a", "run"].find((name) => kit.clips.has(name)) ?? "stand");
+        } else animation = gesture?.motion ?? (melee ? "attack1a" : "stand");
         elapsed = age - (gesture?.at ?? 0);
       }
       const entrance =
         intro && state.orbit && state.idle
           ? partyEntrance(state.idle, tick, state.orbit.delays[actor.slot] ?? 0, kit.clips)
           : undefined;
-      const idle =
-        state.idle && (lineup || !action) && enemy && !dead
-          ? enemyIdle(state.idle, tick, actor.id, kit.clips, !!actor.appear)
-          : entrance;
+      const idle = waiting ?? entrance;
       const angle =
         command && x !== undefined
           ? command.facing(x)
@@ -729,12 +853,16 @@ export class BattleScene {
       const clip = solo && kit.clips.get(solo.motion);
       const stand = (at = tick) => {
         const { stance } = actor;
+        // A second blow updates vitals before replacing the old reaction.
+        const last = state.previous?.impact;
+        if (at === stance?.tick && stance.damage && last?.target === actor.id && last.flags & 2)
+          return strikePose(kit, "damage", Math.max(0, Math.ceil((at - last.tick) / 2) - 1), step);
         const formation = state.staging?.tick ?? state.idle?.formation?.tick;
         if (
           state.idle?.uninterrupted &&
           (stance?.tick === formation || (stance?.damage && at <= stance.tick && actor.heading === undefined))
         )
-          return partyIdle(state.idle, at, kit.clips);
+          return partyIdle(state.idle, at, kit.clips, !("look" in actor.rig));
         const reset = stance?.guard && formation !== undefined && at > formation && formation > stance.tick;
         const start = reset ? formation : (stance?.tick ?? formation);
         if (start === undefined) return;
@@ -792,9 +920,19 @@ export class BattleScene {
                 );
         }
       }
+      const route = attack?.routes.get(actor.id);
       const walking =
-        attack?.path && actor === source && attack.age < 0 && motion
-          ? walkPose(kit, attack.path, attack.updates, step, stand(motion.tick + 1)?.time ?? 0)
+        attack && route && motion && (actor !== source || attack.age < 0)
+          ? walkPose(
+              kit,
+              route,
+              attack.updates,
+              step,
+              motion.shot?.returning?.id === actor.id
+                ? motion.shot.returning.stand
+                : (stand(motion.tick + 1)?.time ?? 0),
+              enemy && actor !== source,
+            )
           : undefined;
       const resumed = state.release?.resume;
       const current: ReturnType<typeof strikePose> =
@@ -823,6 +961,7 @@ export class BattleScene {
           angle: results && actor.remainsOnDefeat ? 0 : (attack?.facing(actor) ?? angle),
           animation,
           age: elapsed,
+          wings: kit.ornaments ? wingTime(state, tick) : undefined,
           ...(alpha < 31 && { alpha }),
           hideWeapon: actor === source && !!cast?.hideWeapon,
           firstVisible: !!(cast?.returning && actor === target && impact && impact.flags & 8),
@@ -838,6 +977,7 @@ export class BattleScene {
           ...pose,
           ...current,
           ...walking,
+          ...attack?.sidesteps.get(actor.id),
         },
         light,
         "actor",
@@ -863,7 +1003,8 @@ export class BattleScene {
         for (const model of drawing.models.values()) {
           const clips = model.record.joints.clips;
           const start = clips[0];
-          if (!start) continue;
+          if (!start || (kit.ornaments && model.resources.get(start.handle) === kit.ornaments.motion.bytes))
+            continue;
           model.resources = new Map(model.resources).set(3, stand.bytes);
           start.weight = 4096 - weight;
           clips.push({ ...start, handle: 3, time: 0, weight });

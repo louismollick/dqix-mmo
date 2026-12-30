@@ -172,6 +172,8 @@ export function startGame(
     repel: null,
   });
   landScene(hero, data.places, room, trip);
+  // A new game queues the flying appearance before entering its first event.
+  trip.wings = trip.wornWings = 2;
   trip.scene = { type: "event", id: 0x53fc };
   for (const step of loading) {
     if (step === "colour") draw(random);

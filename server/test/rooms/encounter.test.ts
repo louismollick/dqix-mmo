@@ -1,16 +1,23 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { ArtReader } from "@dqix/wire/art";
 import type { BattleUpdate } from "@dqix/wire/battle";
-import type { BattleFact } from "@dqix/wire/battle-events";
+import { type BattleFact, commandTick } from "@dqix/wire/battle-events";
 import { type ActionReply, FRAME_MS } from "@dqix/wire/messages";
 import { Decoder } from "@dqix/wire/stream";
-import { fightView, previewRewards } from "@dqix/world/fights";
+import { choose, resolve } from "@dqix/world/battle/battle";
+import { owned } from "@dqix/world/conditions";
+import { enterFight, fightView, previewRewards } from "@dqix/world/fights";
 import { Hero } from "@dqix/world/hero";
 import { required } from "@dqix/world/records";
 import { BattlePlayer } from "../../../client/src/game/battle/player.ts";
 import { BattleScene } from "../../../client/src/game/battle/scene.ts";
+import { BattleTimeline } from "../../../client/src/game/battle/timeline.ts";
+import { SpeechFont } from "../../../client/src/game/dialogue.ts";
+import { rewardPage } from "../../../client/src/render/battle-text.ts";
+import { readGlyphs } from "../../../client/src/render/fonts.ts";
+import { Panel } from "../../../client/src/render/panel.ts";
 import { Accounts, openDatabase } from "../../src/accounts.ts";
-import { battlePrompt } from "../../src/battle.ts";
+import { battlePrompt, submitTurn } from "../../src/battle.ts";
 import { BattleEvents } from "../../src/battle-events.ts";
 import { Console, loadProgram } from "../../src/console.ts";
 import { finishCreation } from "../../src/creation.ts";
@@ -50,12 +57,31 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
       for (let i = 0; i < 2000 && opening(c) !== "before"; i++) c.frame({ buttons: 0 });
       const observer = new BattleEvents(c);
       const observed: BattleFact[] = [];
-      for (let tick = 0; tick < 12000 && !battlePrompt(c); tick++) {
+      let tick = 0;
+      for (; tick < 12000 && !battlePrompt(c); tick++) {
         observer.begin();
         c.frame({ buttons: tick % 8 < 4 ? 1 : 0 });
         observed.push(...observer.read(tick));
       }
       const expected = required(observed.find((f) => f.kind === "begin"));
+      const unlocked = tick - expected.tick;
+      const native = required(battlePrompt(c) ?? undefined);
+      const order = submitTurn(c, native, {
+        commands: native.order.map((member) => ({
+          kind: "attack",
+          member,
+          target: required(native.enemies[0]).id,
+        })),
+      });
+      if (!("input" in order)) throw Error(order.reason);
+      const turn: BattleFact[] = [];
+      for (let i = 0; i < 2000; i++) {
+        observer.begin();
+        c.frame(i ? { buttons: 0 } : order.input);
+        turn.push(...observer.read(tick++));
+        if (battlePrompt(c)) break;
+      }
+      const originalEnd = required(turn.find((f) => f.kind === "roundEnd")).tick;
       expect(create(world, rooms, hero, 1, choice).reason).toBeUndefined();
       const { revision } = required(rooms.open(hero));
       const room = required(
@@ -84,10 +110,20 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
       const facts = required(stream.update(room) ?? undefined);
       const begin = required(facts.find((f) => f.kind === "begin"));
       expect(begin.map === expected.map).toBeTrue();
+      expect(begin.period).toBe(expected.period);
+      expect(begin.ground).toEqual(expected.ground);
+      const start = observed.slice(1, observed.findIndex((f) => f.kind === "clear") + 1);
+      expect(
+        Bun.deepEquals(
+          facts.slice(1),
+          start.map((f) => ({ ...f, tick: f.tick - expected.tick })),
+        ),
+      ).toBeTrue();
       const foe = required(begin.actors.find((a) => a.slot >= 192));
       expect(foe.alive).toBeTrue();
       expect(Object.keys(foe).sort()).toEqual([
         "alive",
+        "appear",
         "group",
         "id",
         "monster",
@@ -100,7 +136,8 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
       ]);
       expect(begin.actors[0]?.hp).toBeGreaterThan(0);
       const formation = (start: typeof begin) =>
-        start.actors.map(({ slot, group, monster, name, rig, x, z }) => ({
+        start.actors.map(({ slot, group, monster, name, rig, x, z, appear }) => ({
+          appear,
           slot,
           group,
           monster,
@@ -122,6 +159,16 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
         member,
         target: required(view.enemies[0]),
       }));
+      // Changing only the presentation stream leaves the whole gameplay
+      // record, including the next rolls and pending decisions, unchanged.
+      const simulation = (viewSeed: number) => {
+        let b = structuredClone(required(room.fights[0]).battle);
+        b.viewSeed = viewSeed;
+        for (const command of commands) b = choose(world.battle, b, 0, command);
+        const { viewSeed: _, placement, ...result } = resolve(world.battle, b);
+        return { result, cells: placement?.map((p) => p.cells) };
+      };
+      expect(simulation(1)).toEqual(simulation(0x7fff_ffff));
       const next = required(
         rooms.commit(
           revision,
@@ -134,6 +181,67 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
       );
       for (const hit of hits) Object.assign(hit, { privateValue: 456 });
       const recap = required(stream.update(next) ?? undefined);
+      expect(required(recap.find((f) => f.kind === "act")).tick).toBe(
+        required(turn.find((f) => f.kind === "act")).tick - expected.tick,
+      );
+      const placement = required(next.fights[0]?.battle.placement);
+      const paths = (facts: BattleFact[]) => facts.filter((f) => f.kind === "motion").map((f) => f.cells);
+      expect(placement.length).toBeGreaterThan(1);
+      expect(placement.some((f) => f.cells.some((c) => c.reserved !== undefined))).toBe(true);
+      expect(paths(recap)).toEqual(placement.map((f) => f.cells));
+      for (const cells of paths(recap))
+        for (const cell of cells ?? []) {
+          expect(
+            Object.keys(cell).every((k) =>
+              ["id", "cell", "reserved", "destination", "path", "extension"].includes(k),
+            ),
+          ).toBe(true);
+        }
+      for (const [i, event] of required(next.fights[0]).battle.events.entries()) {
+        const path = required(placement[i]);
+        const actor = path.cells.find((c) => c.id === event.actors[0]?.id);
+        if (event.action !== 1 || !actor) continue;
+        const { opening } = required(path.windup);
+        const walk = world.battle.walk(actor, 33, 0);
+        if (walk?.length) expect(opening).toBe(2 * (walk.length + 1));
+      }
+      const openingMove = required(recap.find((f) => f.kind === "motion" && f.lead));
+      if (openingMove.kind !== "motion" || !openingMove.lead) throw Error("Missing attack timing");
+      const message = required(recap.find((f) => f.kind === "message" && f.seq > openingMove.seq));
+      expect(message.tick - openingMove.tick).toBe(openingMove.lead);
+      const contact = required(recap.find((f) => f.kind === "hit" && f.seq > openingMove.seq));
+      expect(contact.tick - message.tick).toBeGreaterThan(20);
+      const heard: number[] = [];
+      let frame = 0;
+      const live = new BattleTimeline(
+        () => scene,
+        () => heard.push(frame),
+      );
+      live.receive(facts, 0);
+      live.receive(recap, 0);
+      for (frame = 0; frame <= contact.tick; frame++) {
+        const now = (frame + 0.1) * FRAME_MS;
+        live.advance(now);
+        live.advance(now);
+      }
+      expect(heard.filter((t) => t === message.tick - 2)).toHaveLength(1);
+      expect(heard.at(-1)).toBe(contact.tick);
+      // Skipping across the entire turn drains the same cues in order,
+      // and loading the round as history stays silent.
+      const last = (required(recap.at(-1)).tick + 1) * FRAME_MS;
+      live.advance(last);
+      const count = heard.length;
+      const orbit = structuredClone(required(live.state?.motion?.shot?.start));
+      live.receive([...facts, ...recap], 0);
+      live.advance(last);
+      expect(heard).toHaveLength(count);
+      expect(live.state?.motion?.shot?.start).toEqual(orbit);
+      live.receive(facts, 0);
+      live.receive(recap, 0);
+      live.advance(last);
+      expect(heard).toHaveLength(count * 2);
+      expect(live.state?.motion?.shot?.start).toEqual(orbit);
+
       const impact = required(recap.find((f) => f.kind === "hit" && f.target >= 192));
       if (impact.kind !== "hit") throw Error("Missing enemy hit");
       expect(impact.alive).toBe(required(hits[0]).hp > 0);
@@ -163,9 +271,50 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
       const changed = structuredClone(next);
       required(changed.fights[0]).prompt++;
       expect(stream.update(changed)).toEqual([]);
+      const menus = new BattleTimeline(() => scene);
+      function opens(batch: BattleFact[], at: number) {
+        menus.receive(batch, 0);
+        menus.advance((at - 0.5) * FRAME_MS);
+        expect(menus.pending).toBeTrue();
+        menus.receive([], 0);
+        menus.advance((at + 0.5) * FRAME_MS);
+        expect(menus.pending).toBeFalse();
+      }
+      opens(facts, unlocked);
+      menus.receive(recap, 0);
+      const after = structuredClone(changed);
+      const ongoing = required(after.fights[0]);
+      ongoing.phase = "command";
+      ongoing.prompt++;
+      const lineup = required(stream.update(after) ?? undefined);
+      const end = required(recap.find((f) => f.kind === "roundEnd")).tick;
+      expect(required(lineup.find((f) => f.kind === "lineup")).tick - end).toBe(
+        required(turn.find((f) => f.kind === "lineup")).tick - originalEnd,
+      );
+      opens(lineup, end + tick - originalEnd);
       const reconnect = new Encounter(world, 1);
       const replay = new BattlePlayer();
-      for (const fact of reconnect.update(next) ?? []) replay.accept(fact);
+      const resumed = required(reconnect.update(next) ?? undefined);
+      expect(paths(resumed)).toEqual(paths(recap));
+      // Reattaching starts a local clock but must preserve every interval
+      // between the committed facts. No camera samples go over the wire.
+      const relative = (rows: BattleFact[]) => {
+        const i = rows.findIndex((f) => f.kind === "act");
+        const start = required(rows[i]).tick;
+        return rows.slice(i).map(({ seq: _, tick, ...f }) => ({ ...f, tick: tick - start }));
+      };
+      expect(relative(resumed)).toEqual(relative(recap));
+      const cold = required(new Encounter(world, 1).update(structuredClone(next)) ?? undefined);
+      expect(cold).toEqual(resumed);
+      for (const row of cold)
+        if (row.kind === "motion") {
+          expect(
+            Object.keys(row).every((k) =>
+              ["kind", "seq", "tick", "entry", "cells", "lead", "simple"].includes(k),
+            ),
+          ).toBeTrue();
+        }
+      for (const fact of resumed) replay.accept(fact);
       expect(replay.state?.actors.map((a) => [a.hp, a.mp, a.alive])).toEqual(
         player.state?.actors.map((a) => [a.hp, a.mp, a.alive]),
       );
@@ -203,6 +352,77 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
           expect(pieces.some((p) => p.actor?.slot === 1 && p.actor.last === fact)).toBeTrue();
         }
       }
+
+      // A move with no usable opening template still gets a gesture, a
+      // public line and all the results, including the second recipient.
+      for (const action of [9, 30, 510, 9001]) {
+        const heal = action === 30;
+        const source = heal ? 1 : 192;
+        const recipients = heal ? [0] : [0, 1];
+        battle.events = [
+          {
+            ...attack,
+            action,
+            messages: [],
+            actors: [{ ...actor, id: source, results: [], extra: [] }],
+            targets: recipients.map((id) => ({
+              id,
+              recipient: id,
+              results: [{ ...hit, amount: heal ? -3 : 3, messages: [] }],
+              extra: [],
+              counter: [],
+            })),
+          },
+        ];
+        const moves = required(new Encounter(world, 1).update(next) ?? undefined);
+        const motion = required(moves.find((f) => f.kind === "motion"));
+        expect(motion.entry).toBe(action);
+        expect(!!motion.simple).toBe(!heal);
+        const line = required(moves.find((f) => f.kind === "message"));
+        expect(line.text).toContain(required(begin.actors.find((a) => a.slot === source)).name);
+        const results = moves.flatMap((f) => (f.kind === "hit" ? [f] : []));
+        expect(results.map((f) => f.target)).toEqual(recipients);
+        expect(required(results[0]).tick).toBeGreaterThan(line.tick);
+        expect(
+          moves.filter((f) => f.kind === "popup").map((f) => [f.target, f.value, f.style, f.tick]),
+        ).toEqual(results.map((f) => [f.target, 3, heal ? 2 : 0, f.tick]));
+        expect(moves.at(-1)?.kind).toBe("roundEnd");
+        const trial = new BattlePlayer();
+        for (const fact of moves) {
+          trial.accept(fact);
+          if (fact.kind === "motion") {
+            const pieces = scene.frame(required(trial.state), fact.tick + 12);
+            expect(pieces.some((p) => p.actor?.slot === source)).toBeTrue();
+          }
+          if (fact.kind === "hit") {
+            const pieces = scene.frame(required(trial.state), fact.tick + 1);
+            expect(pieces.some((p) => p.actor?.slot === fact.target)).toBeTrue();
+          }
+        }
+      }
+      // Only a successful escape removes the monster, including on resume.
+      battle.events = [
+        {
+          ...attack,
+          action: 225,
+          messages: [],
+          actors: [{ ...actor, id: 192, results: [], extra: [] }],
+          targets: [],
+        },
+      ];
+      const runner = required(battle.round.actors.find((a) => a.enemy)?.enemy ?? undefined);
+      for (const fled of [0, 1]) {
+        runner.fled = fled;
+        const moves = required(new Encounter(world, 1).update(next) ?? undefined);
+        const trial = new BattlePlayer();
+        for (const fact of moves) trial.accept(fact);
+        expect(moves.filter((f) => f.kind === "withdraw").length).toBe(fled);
+        expect(trial.state?.actors.some((a) => a.slot === 192)).toBe(!fled);
+        expect(scene.frame(required(trial.state), required(moves.at(-1)).tick + 1).length).toBeGreaterThan(0);
+      }
+      required(next.fights[0]).phase = "command";
+      const returned = required(new Encounter(world, 1).update(next) ?? undefined);
+      expect(returned.find((f) => f.kind === "lineup")?.enemies).not.toContain(192);
     } finally {
       db.close();
     }
@@ -212,7 +432,7 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
 
 test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
   "a browser confirms a skill choice once and cannot spend it again after reconnect",
-  async () => {
+  () => {
     const world = loadWorld(DQIX_ROM, DQIX_STORY_TRIAL);
     const db = openDatabase(":memory:");
     const rooms = new Rooms(db, world.room),
@@ -277,6 +497,14 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
       }
       const fight = required(open().fights[0]);
       expect(fight.battle.result?.outcome).toBe("victory");
+      const live = new Encounter(world, 1);
+      const recap = open();
+      const finished = required(live.update(recap) ?? undefined);
+      const end = required(finished.find((f) => f.kind === "roundEnd"));
+      const victory = required(finished.find((f) => f.kind === "message" && f.tick > end.tick));
+      expect(victory.tick - end.tick).toBe(16);
+      expect(finished.at(-1)?.kind).toBe("awaitAdvance");
+      expect(live.update(open())).toEqual([]);
       // Give a genuine victory a level award without relying on a particular save.
       fight.battle.round.experience = 10000;
       fight.battle.round.gold = 67;
@@ -289,6 +517,47 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
         [{ hero, request: { id: "see", revision, prompt: fight.prompt, type: "recap" } }],
         456,
       );
+      const rewards = required(live.update(open()) ?? undefined);
+      const initial = Hero.read(required(open().seats[0]).slot).party(0);
+      const originalXp = required(initial.xp[initial.vocation]);
+      const panel = required(rewards.find((f) => f.kind === "results"));
+      const xp = required(rewards.find((f) => f.kind === "award" && f.reward === "xp"));
+      if (xp.kind !== "award") throw Error("Missing experience award");
+      expect(xp.tick - panel.tick).toBe(2);
+      expect(rewards.find((f) => f.kind === "message")?.tick).toBe(xp.tick);
+      expect(rewards.at(-1)?.kind).toBe("awaitAdvance");
+      expect(live.ready).toBeFalse();
+      const rom = world.places.rom;
+      const table = rom.file("data/pack_lv5/fi_me.bin");
+      const glyphs = readGlyphs(table, rom.file("data/pack_lv5/fd_me.bin"));
+      const font = { family: "Test", weight: 600, glyphs };
+      const face = new SpeechFont(table, font);
+      const textPanel = new Panel(rom, font, 1, "battle");
+      function drawReward(batch: BattleFact[]) {
+        const player = new BattlePlayer();
+        for (const fact of batch) player.accept(fact);
+        const state = required(player.state);
+        const line = required(state.line);
+        const wait = required(line.waiting);
+        const draw = (tick: number) => {
+          const picture = rewardPage(textPanel, face, state, tick);
+          if (!picture) throw Error(`Missing reward text panel at tick ${tick}`);
+          return picture;
+        };
+        expect(draw(line.tick + 3).letters).toHaveLength(0);
+        const first = draw(line.tick + 5).letters;
+        const letters = draw(wait).letters;
+        expect(first.length).toBeGreaterThan(0);
+        expect(first.length).toBeLessThan(letters.length);
+        const complete = draw(wait + 40).letters;
+        const marker = (age: number) => draw(wait + age).front[182 * 256 + 125];
+        expect(marker(34)).not.toBe(0x3e3e3e);
+        expect(marker(35)).toBe(0x3e3e3e);
+        expect(marker(66)).toBe(0x3e3e3e);
+        expect(marker(67)).not.toBe(0x3e3e3e);
+        return { first, letters, complete };
+      }
+      const warm = drawReward([...finished, ...rewards]);
       const pending = open();
       const f = required(pending.fights[0]);
       const { payout } = required(
@@ -296,6 +565,7 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
       );
       expect(payout.items).toHaveLength(1);
       const drop = required(payout.items[0]);
+      const beforeDrop = owned(Hero.read(required(pending.seats[0]).slot), drop.item);
       for (let language = 1; language <= 5; language++) {
         const words = rewardMessages(world, language, pending, f, 0);
         const held = words.item({ ...drop, recipient: 0 });
@@ -310,13 +580,41 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
           expect(text.length > 3 && !/<[A-Z_]{2,}|<val_|<Cap>|\[[a-z]+\]/.test(text)).toBeTrue();
         }
       }
-      const noXp = open();
-      required(noXp.fights[0]).battle.round.experience = 0;
-      const reconnect = new Encounter(world, 1);
-      const firstPage = required(reconnect.update(noXp) ?? undefined);
-      expect(firstPage.some((f) => f.kind === "award" && f.reward === "gold")).toBeTrue();
-      expect(firstPage.at(-1)?.kind).toBe("awaitAdvance");
-      expect(reconnect.update(noXp)).toEqual([]);
+      using now = spyOn(performance, "now").mockReturnValue(1000);
+      const advance = (ticks: number) => now.mockReturnValue(performance.now() + ticks * FRAME_MS);
+      // Replay the same victory with and without the recap. A small award
+      // reaches the loot pages directly, without the level and skill screens.
+      function comparePages(experience: number, gold: number) {
+        const room = open();
+        const { round } = required(room.fights[0]).battle;
+        round.experience = experience;
+        round.gold = gold;
+        const expected: ("xp" | "gold" | "item" | undefined)[] = ["item", undefined];
+        if (gold) expected.unshift("gold");
+        if (experience) expected.unshift("xp");
+        const play = (fromRecap: boolean) => {
+          const encounter = new Encounter(world, 1);
+          const stream = fromRecap ? required(encounter.update(recap) ?? undefined) : [];
+          advance(1 + encounter.remaining / FRAME_MS);
+          return expected.map((reward, i) => {
+            const batch = required(encounter.update(room) ?? undefined);
+            stream.push(...batch);
+            const awards = batch.flatMap((f) => (f.kind === "award" && f.amount ? [f.reward] : []));
+            expect(awards).toEqual(reward ? [reward] : []);
+            expect(batch.filter((f) => f.kind === "message")).toHaveLength(1);
+            expect(batch.at(-1)?.kind).toBe("awaitAdvance");
+            expect(encounter.update(room)).toEqual([]);
+            const picture = drawReward(stream);
+            advance(1 + encounter.remaining / FRAME_MS);
+            expect(encounter.reward(1)).toEqual(i === expected.length - 1 ? { kind: "defer" } : undefined);
+            return picture;
+          });
+        };
+        expect(play(false)).toEqual(play(true));
+      }
+      comparePages(1, 67);
+      comparePages(0, 67);
+      comparePages(0, 0);
       const facts: BattleFact[] = [];
       function attach() {
         const decoder = new Decoder(new ArtReader(world.places.rom));
@@ -350,15 +648,39 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
         peer.receive(packet);
         peer.receive(JSON.stringify({ type: "input", number: ++number, buttons: 0 }));
       };
-      expect(facts.some((f) => f.kind === "award" && f.reward === "xp")).toBeTrue();
-      press(1);
+      const confirmXp = () => {
+        const restored = required(facts.find((f) => f.kind === "results"));
+        const relative = (batch: BattleFact[], origin: number) =>
+          batch
+            .filter(
+              (f) =>
+                (f.kind === "award" && f.reward === "xp") ||
+                f.kind === "message" ||
+                f.kind === "awaitAdvance",
+            )
+            .map(({ tick, seq, ...event }) => ({ ...event, tick: tick - origin }));
+        expect(relative(facts, restored.tick)).toEqual(relative(rewards, panel.tick));
+        expect(facts.some((f) => f.kind === "roundEnd" || f.kind === "act")).toBeFalse();
+        expect(drawReward(facts)).toEqual(warm);
+        const current = Hero.read(required(open().seats[0]).slot).party(0);
+        expect(current.xp[current.vocation]).toBe(originalXp);
+        const wait = required(facts.find((f) => f.kind === "awaitAdvance"));
+        const before = open();
+        advance(wait.tick - 1);
+        press(1);
+        expect(open().cursor).toBe(before.cursor);
+        expect(facts.at(-1)?.kind).toBe("awaitAdvance");
+        advance(1.01);
+        press(1);
+      };
+      confirmXp();
       expect(facts.some((f) => f.kind === "award" && f.reward === "level")).toBeTrue();
-      await Bun.sleep(100);
+      advance(6);
       press(1);
       const menu = required(facts.findLast((f) => f.kind === "skillMenu"));
       const skill = required(menu.allocation?.skills[0]);
       const old = required(menu.allocation).remaining;
-      await Bun.sleep(64 * FRAME_MS);
+      advance(64);
       for (const buttons of [1, 64, 1, 2, 1]) press(buttons);
       expect(open().fights[0]?.rewards?.choices).toHaveLength(0);
       press(1);
@@ -367,8 +689,8 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
       peer.stop();
       facts.length = 0;
       peer = attach();
-      press(1);
-      await Bun.sleep(100);
+      confirmXp();
+      advance(6);
       press(1);
       expect(facts.some((f) => f.kind === "skillStart")).toBeFalse();
       const gold = required(facts.find((f) => f.kind === "award" && f.reward === "gold"));
@@ -377,12 +699,17 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
         const line = required(facts.findLast((f) => f.kind === "message"));
         const wait = required(facts.findLast((f) => f.kind === "awaitAdvance"));
         expect(wait.tick).toBeGreaterThan(line.tick);
-        expect(facts.filter((f) => f.kind === "message")).toHaveLength(page + 1);
+        expect(facts.filter((f) => f.kind === "message")).toHaveLength(page + 2);
+        drawReward(facts);
         const count = facts.length;
         press(1);
         expect(facts).toHaveLength(count);
         expect(open().fights[0]?.rewards?.choices).toHaveLength(1);
-        await Bun.sleep((wait.tick - line.tick + 3) * FRAME_MS);
+        advance(wait.tick - line.tick + 3);
+        // A packet ignored before the deadline stays stale after it.
+        peer.receive(JSON.stringify({ type: "input", number: number - 1, buttons: 1 }));
+        expect(facts).toHaveLength(count);
+        expect(owned(Hero.read(required(open().seats[0]).slot), drop.item)).toBe(beforeDrop);
         press(1);
       }
       expect(facts.filter((f) => f.kind === "award" && f.reward === "item")).toMatchObject([
@@ -390,8 +717,10 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
       ]);
       const room = open();
       expect(Hero.read(required(room.seats[0]).slot).gold).toBe(9999999);
+      expect(owned(Hero.read(required(room.seats[0]).slot), drop.item)).toBe(beforeDrop + 1);
       expect(room.fights[0]).toBeUndefined();
       const member = Hero.read(required(room.seats[0]).slot).party(0);
+      expect(member.xp[member.vocation]).toBe(originalXp + xp.amount);
       expect(member.skillPoints[skill.id]).toBe(skill.points + 1);
       expect(member.remainingSkillPoints).toBe(old - 1);
       peer.stop();
@@ -482,6 +811,7 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
             throw Error("Unexpected disconnect");
           },
         );
+        using now = spyOn(performance, "now").mockReturnValue(1000);
         peer.present(start, seat);
         expect(updates[0]?.facts?.[0]?.kind).toBe("begin");
         const offered = () => required(updates.at(-1)?.prompt ?? undefined);
@@ -507,6 +837,23 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
             })),
           }),
         });
+        const deadline = 1000 + commandTick(required(updates[0]?.facts ?? undefined)) * FRAME_MS;
+        const before = required(rooms.open(hero));
+        now.mockReturnValue(deadline - 1);
+        const row = { kind: "setLineup", member: 0, row: "back" };
+        for (const packet of [
+          JSON.stringify({ type: "menu", action: row, id, revision: prompt.revision }),
+          JSON.stringify({ type: "battleMenu", page: "examine", id, revision: prompt.revision }),
+          request,
+        ]) {
+          peer.receive(packet);
+          expect(replies.pop()).toEqual({ type: "actionReply", id, reason: "stale" });
+          expect(rooms.receipt(hero, id)).toBeUndefined();
+          const blocked = required(rooms.open(hero));
+          expect(blocked.cursor).toBe(before.cursor);
+          expect(blocked.fights).toEqual(before.fights);
+        }
+        now.mockReturnValue(deadline);
         peer.receive(request);
         const cursor = required(rooms.open(hero)).cursor;
         expect(replies).toEqual([{ type: "actionReply", id }]);
@@ -519,6 +866,84 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
         peer.stop();
         peer.receive(request);
         expect(replies).toHaveLength(2);
+        if (type !== "submitTurn") continue;
+
+        // A cancelled timer may already be in the event queue. Invoke the
+        // callback ourselves and check it cannot send even a stale request.
+        using timers = spyOn(globalThis, "setTimeout");
+        using requests = spyOn(sessions, "receive");
+        const attach = () => {
+          const browser = new Browser(
+            world,
+            sessions,
+            { hero, token, language: 1 },
+            (message) => {
+              if (typeof message !== "string") return;
+              const event = JSON.parse(message);
+              if (event.type === "actionReply") replies.push(event);
+            },
+            (code) => expect(code).toBe(4002),
+          );
+          sessions.connect(browser);
+          return browser;
+        };
+        const battle = required(rooms.open(hero));
+        const first = required(battle.seats[0]);
+        const pending = required(battle.fights[0]);
+        expect(pending.phase).toBe("recap");
+        const active = attach();
+        const scheduled = () => {
+          timers.mockClear();
+          active.present(battle, first);
+          const [wake, delay] = required(timers.mock.calls.at(-1));
+          expect(delay).toBeGreaterThan(0);
+          return wake;
+        };
+        const beforeJoin = scheduled();
+        const guest = {
+          ...structuredClone(first),
+          hero: "guest",
+          home: { map: first.map, x: first.x, trip: null, party: 2, leader: 0, companions: [], world: "" },
+        };
+        battle.seats.push(guest);
+        // Being in a Visit alone still leaves only one owner in this fight.
+        requests.mockImplementationOnce(() => {});
+        const due = scheduled();
+        due();
+        due();
+        expect(requests.mock.calls).toHaveLength(1);
+        expect(JSON.parse(String(requests.mock.calls[0]?.[1]))).toMatchObject({
+          type: "recap",
+          prompt: pending.prompt,
+        });
+        requests.mockClear();
+        const inVisit = scheduled();
+        enterFight(battle, pending, guest, world.battle, pending.prompt + 1);
+        timers.mockClear();
+        active.present(battle, first);
+        expect(timers.mock.calls).toHaveLength(0);
+        beforeJoin();
+        inVisit();
+        expect(requests.mock.calls).toHaveLength(0);
+        // Reload the saved solo recap and reconnect before it finishes.
+        const solo = required(rooms.open(hero));
+        active.present(solo, required(solo.seats[0]));
+        const disconnected = required(timers.mock.calls.at(-1))[0];
+        const resumed = attach();
+        const late = required(timers.mock.calls.at(-1))[0];
+        now.mockReturnValue(100000);
+        // A replaced owner cannot recover a receipt or vote after unlock.
+        active.receive(request);
+        expect(replies).toHaveLength(2);
+        expect(required(rooms.open(hero)).cursor).toBe(cursor);
+        disconnected();
+        expect(requests.mock.calls).toHaveLength(0);
+        resumed.receive(JSON.stringify({ type: "input", number: 1, buttons: 1 }));
+        expect(requests.mock.calls).toHaveLength(1);
+        late();
+        expect(requests.mock.calls).toHaveLength(1);
+        expect(required(rooms.open(hero)).fights[0]?.phase).toBe("command");
+        resumed.stop();
       }
     } finally {
       sessions.stop();

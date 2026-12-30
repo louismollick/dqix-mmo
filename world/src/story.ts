@@ -1,8 +1,9 @@
 import { activeQuest, condition, counter, type FieldContext, radians } from "./conditions.ts";
 import { type Choice, type Controls, type Cursor, line, page } from "./dialogue.ts";
 import { type Facility, facilities, type readFacilities } from "./facilities.ts";
-import { Bits, type Hero } from "./hero.ts";
+import { Bits, type Hero, type Member } from "./hero.ts";
 import type { Items } from "./items.ts";
+import { roster } from "./party.ts";
 import { advance, clearFlags, enterMap, firstClear, offers, refreshQuests } from "./progress.ts";
 import { type Command, records, required, type triggers } from "./records.ts";
 import { reward, surrender } from "./rewards.ts";
@@ -14,6 +15,7 @@ import { recordGesture } from "./tricks.ts";
 export { triggers } from "./records.ts";
 export type StoryData = {
   field?: FieldContext;
+  companion?: (index: number) => Member | undefined;
   items?: Items;
   heroRules?: HeroRules;
   dayThresholds?: Float32Array;
@@ -55,14 +57,13 @@ type Service = {
     | "treasureMap"
     | "board"
     | "partyPreset"
-    | "loadCompanion"
-    | "removeCompanions";
+    | "loadCompanion";
   args: number[];
   counter?: { npc: number; key: number; offset: number; tags: Facility[] };
   farewell?: { npc: number; key: number };
 };
 export type Action =
-  | { type: "fieldTrigger"; kind: 2 | 5 | 17 | 23 | 24 | 25 }
+  | { type: "fieldTrigger"; kind: 2 | 3 | 5 | 17 | 23 | 24 | 25 }
   | { type: "gesture"; sequence: number[]; area: number }
   | { type: "return"; service: Service["name"] }
   | { type: "talk"; npc: number }
@@ -72,6 +73,7 @@ export type Action =
   | { type: "finish"; event: number; result?: number }
   | { type: "battleResult"; result: BattleResult }
   | { type: "arrive"; map: number; position?: NonNullable<Hero["position"]> }
+  | { type: "loadZone" }
   | { type: "reload" };
 export type Scene = (
   | Service
@@ -313,6 +315,12 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
     );
     if (!row) return false;
     trace.push(["match", row.row]);
+    // The party joins precede recruitment. Reject an inconsistent roster
+    // before even the first flag change. Non-party followers need no slot.
+    const join = row.actions.find((cmd) => cmd.code === 205);
+    const companion = join && data.companion?.(join.value);
+    if (companion && (hero.order.includes(3) || hero.standbyCount + hero.order.length >= 13))
+      throw Error("No room for story companion");
     function visible(id: number, on: boolean) {
       effects.push({ type: "zoneObject", id, on });
     }
@@ -569,12 +577,23 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
             member.status.set(0, false);
           }
           break;
-        case 204:
-          service("removeCompanions");
+        case 204: {
+          const { waiting, active } = roster(hero);
+          const remaining = active.filter(({ member }) => !member.npcKind);
+          if (remaining.length !== active.length) hero.replaceRoster(waiting, remaining);
           break;
-        case 205:
-          service("loadCompanion", v);
+        }
+        case 205: {
+          if (!companion) {
+            service("loadCompanion", v);
+            break;
+          }
+          // 021c1e6c reserves object 3 for a temporary party member.
+          const { waiting, active } = roster(hero);
+          active.push({ id: 3, member: companion, held: new Int16Array(8).fill(-1) });
+          hero.replaceRoster(waiting, active);
           break;
+        }
         case 206:
           hero.flags.set(0x79a);
           if (context.party !== "guest") effects.push({ type: "despawn", firstMap: 400, lastMap: 499 });
@@ -892,13 +911,15 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
       context.map = scene.map;
       context.entrance = scene.entry;
       trigger(20);
+      // 0219e384 refreshes offers while loading the zone, even when
+      // an arrival event takes control before the player can move.
+      refreshQuests(hero, offers(data.quests, hero), context);
       if (scene.event !== undefined) {
         context.event = scene.event;
         next = { type: "event", id: scene.event };
         effects.push({ type: "start", id: scene.event });
         trigger(10);
       } else {
-        refreshQuests(hero, offers(data.quests, hero), context);
         trigger(3);
         trigger(5);
       }
@@ -906,6 +927,13 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
     case "fieldTrigger":
       if (scene.type !== "field") throw Error("Not in field");
       trigger(action.kind);
+      break;
+    case "loadZone":
+      if (scene.type !== "field") throw Error("Not in field");
+      // LoadZoneTriggers (02064574) runs setup before loading the quest list.
+      // The room dispatches entry after restoring masks and residents.
+      trigger(20);
+      refreshQuests(hero, offers(data.quests, hero), context);
       break;
     case "reload":
       if (scene.type !== "field") throw Error("Not in field");

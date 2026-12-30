@@ -43,6 +43,8 @@ export type Seat = Place & {
   challenge?: Challenge;
   pendingMap?: number[];
   examine?: boolean;
+  // B is down (null) or has a direction waiting for the next field update.
+  gesture?: number | null;
   menu?: true;
   lastItems?: "everyday" | "important";
   serviceWait?: ServiceWait;
@@ -187,6 +189,7 @@ export function returnHome(guest: Seat, items: Items, rules?: HeroRules): Seat {
   delete seat.showing;
   // A full map book leaves an earned reward pending even after returning home.
   delete seat.examine;
+  delete seat.gesture;
   delete seat.menu;
   delete seat.departing;
   delete seat.touching;
@@ -256,7 +259,8 @@ export function endVisit(room: Room, items: Items, rules?: HeroRules): Room[] {
 // in-progress scene, clocks and field rolls untouched when writing the card.
 function saveAt(seat: Seat, multi: boolean, card: Uint8Array, items: Items) {
   const t = seat.trip;
-  if (!t || seat.serviceWait || seat.examine || seat.pendingMap || seat.walk) return;
+  if (!t || seat.serviceWait || seat.examine || seat.gesture !== undefined || seat.pendingMap || seat.walk)
+    return;
   const visit = seat.home ? "guest" : multi ? "host" : "solo";
   const h = Hero.read(seat.home ? returnHome(seat, items).slot : seat.slot);
   if (t.scene.type === "service") {
@@ -351,7 +355,10 @@ export function step(
         continue;
       }
       const stop = action.action.kind === "stop";
-      if (stop) seat.walk = null;
+      if (stop) {
+        seat.walk = null;
+        if (seat.gesture === null) delete seat.gesture;
+      }
       const ok = stop || (!seat.menu && field.act?.(next, seat, action.action, tick));
       events.push({ kind: ok ? "answered" : "refused", hero });
       continue;
@@ -421,6 +428,7 @@ export function step(
       save: s.showing?.state.saveRemaining,
       closing: !!s.showing?.state.closing,
       task: s.trip?.pending?.kind,
+      gesture: s.gesture,
     }));
     field.advance(next, tick, (seat, effect) => sounds.push({ seat, effect }));
     for (const [i, seat] of seats.entries()) {
@@ -440,6 +448,7 @@ export function step(
         was?.page !== seat.showing?.page?.index ||
         was?.save !== seat.showing?.state.saveRemaining ||
         was?.closing !== !!seat.showing?.state.closing ||
+        was?.gesture !== seat.gesture ||
         was?.task !== seat.trip?.pending?.kind;
       events.push({
         kind: "moved",

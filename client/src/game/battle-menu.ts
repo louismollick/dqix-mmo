@@ -82,9 +82,9 @@ export class BattleMenu {
   // Room updates can repeat a prompt while another player makes a choice.
   refresh(prompt: BattlePrompt | null) {
     if (prompt && prompt.revision === this.plan?.prompt.revision) return;
-    if (this.misc && prompt?.members.some((m) => m.setup)) {
+    if (this.misc && this.plan && prompt?.commands.includes("misc") && prompt.members.some((m) => m.setup)) {
       this.misc.update(prompt);
-      this.plan = new BattlePlan(prompt);
+      this.plan.prompt = prompt;
       this.plan.root = prompt.commands.indexOf("misc");
       this.pending = undefined;
       return this.draw();

@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ArtReader } from "@dqix/wire/art";
 import type { BattleUpdate } from "@dqix/wire/battle";
-import type { ActionReply } from "@dqix/wire/messages";
+import { commandTick } from "@dqix/wire/battle-events";
+import { type ActionReply, FRAME_MS } from "@dqix/wire/messages";
 import type { FieldAction, FightRequest, RoomMessage } from "@dqix/wire/room";
 import { Decoder } from "@dqix/wire/stream";
 import { panelItems } from "@dqix/world/battle/arena";
@@ -24,6 +25,7 @@ import { giveItem, itemCount } from "@dqix/world/items";
 import { records, required } from "@dqix/world/records";
 import { step } from "@dqix/world/room";
 import { importCard } from "@dqix/world/save";
+import { program, ready } from "../../../world/test/kit/reference.ts";
 import { Accounts, openDatabase } from "../../src/accounts.ts";
 import { Browser } from "../../src/next/browser.ts";
 import { FieldProjection } from "../../src/next/field.ts";
@@ -53,6 +55,7 @@ else {
     const saved = quickSave(card, start, held, "solo");
     if (saved.kind !== "saved") throw Error(saved.reason);
     const quick = required(importCard(saved.card).quick ?? undefined);
+    const reference = program();
     for (const hero of [regular, quick]) {
       const other = Hero.read(hero.seal());
       const trip = loaded.field.open(hero, seed);
@@ -65,6 +68,11 @@ else {
         cooldown: 0,
       });
       expect(Bun.deepEquals(trip, direct)).toBeTrue();
+      // Placement alone doesn't run the cold-start offer pass. Supply only those
+      // quest bits from an independent boot and still compare the entire slot.
+      const boot = ready(reference, hero.quick ? saved.card : card);
+      const expected = importCard(required(reference.writeQuickSave(boot.memory) ?? undefined)).hero;
+      for (let id = 0; id < 204; id++) other.setQuest(id, expected.quest(id));
       expect(Buffer.compare(hero.seal(), other.seal())).toBe(0);
     }
     using t = harness(loaded, original);
@@ -378,7 +386,9 @@ else {
       spawn.mockRestore();
     }
     expect(host.trip().tick).toBe(start.tick + 30);
-    expect(host.trip().clock.index).toBe((start.clock.index + 30) % 100);
+    // The regular log finished its initial refill pass before control.
+    expect(host.trip().clock.index).toBe(0);
+    expect(host.trip().clock.seconds).toBeCloseTo(start.clock.seconds + 1);
     const after = host.open();
     for (const [i, g] of guests.entries()) {
       const seat = g.seat();
@@ -815,7 +825,7 @@ else {
       if (wait === "timed dialogue") {
         const npc = required(trip.people.find((p) => p.npc !== null)?.npc ?? undefined);
         const file = required(loaded.field.desks)
-          .script(area(data, town), { hero, slot, ...seat }, { size: 3, visiting: true })
+          .script(area(data, town), seat, { size: 3, visiting: true })
           .talk(npc, h.story.chapter);
         const next = file.getUint32(4, true) + required(required([...records(file)][0]).args.at(-1));
         trip.scene = {
@@ -1172,7 +1182,7 @@ else {
     return {
       send,
       events,
-      prompt: () => required(events.findLast((e) => e.type === "battlePrompt")?.prompt ?? undefined),
+      opening: () => required(events.find((e) => e.type === "battlePrompt")),
       [Symbol.dispose]() {
         peer.stop();
         t.sessions.connect(p.peer);
@@ -1202,8 +1212,11 @@ else {
     placeContact(host, 0);
     t.advance();
     {
+      using now = spyOn(performance, "now").mockReturnValue(1000);
       using peer = browser(t, guest);
-      const q = peer.prompt(),
+      const opening = peer.opening();
+      now.mockReturnValue(performance.now() + commandTick(opening.facts ?? []) * FRAME_MS);
+      const q = required(opening.prompt ?? undefined),
         member = required(q.order[0]);
       const setup = required(q.members.find((m) => m.id === member)?.setup);
       expect(setup.weapon).toBe(id);
@@ -1227,8 +1240,11 @@ else {
     const { one, before } = guestFight(t, false);
     const tactic = Hero.read(one.seat().slot).party(0).tactic;
     {
+      using now = spyOn(performance, "now").mockReturnValue(1000);
       using peer = browser(t, one);
-      const q = peer.prompt(),
+      const opening = peer.opening();
+      now.mockReturnValue(performance.now() + commandTick(opening.facts ?? []) * FRAME_MS);
+      const q = required(opening.prompt ?? undefined),
         member = required(q.members[0]);
       expect(member.id).toBe(1);
       expect(member.setup?.tactic).toBeNull();

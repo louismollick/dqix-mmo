@@ -351,8 +351,9 @@ export class Renderer {
     }
     this.mapHero = scene.mapHero ?? 0;
     this.ink?.language(scene);
-    this.dialogue = scene.dialogue ?? scene.caption;
-    if (scene.caption && !this.speech) this.speech = this.art?.caption(scene.caption);
+    const narration = field?.stage?.caption;
+    this.dialogue = scene.dialogue ?? (narration ? undefined : scene.caption);
+    if (scene.caption && !this.speech) this.speech = this.art?.caption(scene.caption, field?.stage);
     textures = this.art?.field(this.dialogue, textures, scene.skillQuestion) ?? textures;
     if (textures !== this.memory.textures) {
       this.memory.textures = textures;

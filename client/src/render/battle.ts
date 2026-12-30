@@ -12,9 +12,11 @@ import { screenDrawing } from "../game/battle/stage.ts";
 import { battleViewport, projectTarget, type Target } from "../game/battle/targets.ts";
 import type { BattleWindows } from "../game/battle-menu.ts";
 import { SpeechFont } from "../game/dialogue.ts";
+import { mapDirectory } from "../game/field-map.ts";
 import { member, strings } from "../game/menu-data.ts";
 import { accoladeTransition, BattleAccolades } from "./battle-accolades.ts";
 import { BattleSkills, skillTransition } from "./battle-skills.ts";
+import { messageText, rewardPage } from "./battle-text.ts";
 import { Composer, type Screen } from "./compose.ts";
 import { FlatPicture, HOW } from "./flat.ts";
 import type { GameFont } from "./fonts.ts";
@@ -26,6 +28,7 @@ import {
   battleWindow,
   commandWindows,
   isBattleNotice,
+  NARROW_MAPS,
   type Piece,
   placePages,
   type Rect,
@@ -37,52 +40,6 @@ import { Presenter } from "./present.ts";
 import { stylus } from "./screens.ts";
 import { Sprites } from "./sprite.ts";
 import { World } from "./world.ts";
-
-function messageText(face: SpeechFont, text: string, countWrap = false) {
-  const body = text.replace(/.\xff/gs, (m) => ([2, 10, 0x18].includes(m.charCodeAt(0)) ? "\n" : ""));
-  const rows: string[] = [];
-  for (const paragraph of body.split("\n")) {
-    let row = "";
-    for (const word of paragraph.split(" ")) {
-      const next = row ? `${row} ${word}` : word;
-      if (row && face.line(next, 0, 0).width > 252 - 24) {
-        rows.push(countWrap ? `${row} ` : row);
-        row = word;
-      } else row = next;
-    }
-    rows.push(row);
-  }
-  return rows.join("\n");
-}
-
-// The reward message lives on the 2D layer. Changing the page clears
-// its lettering one update before the new glyphs start appearing.
-function rewardPage(panel: Panel, face: SpeechFont, state: BattlePlayback, tick: number) {
-  // Reattaching to a result starts with the awards. The closing combat
-  // animation (and its release tick) belongs to the previous attachment.
-  const resume = state.release?.resume ?? state.results?.closed;
-  if (resume === undefined || tick < resume + 2 || !state.line) return;
-  const line = state.heldLine && tick <= state.heldLine.tick + 2 ? state.heldLine.line : state.line;
-  const opening = !line.continued;
-  if (opening && tick < line.tick + 2) return;
-  const updates = Math.floor((tick - line.tick - 1) / 2) - (opening ? 2 : 1);
-  panel.clear();
-  panel.window(2, 116, 252, 74);
-  // A soft wrap consumes the separating space as well as a line break.
-  const text = messageText(face, line.text, true);
-  panel.picture.letters = face
-    .line(text, 14, 126)
-    .letters.slice(0, Math.max(0, updates) * 2)
-    .filter((l) => !!l);
-  if (line.waiting !== undefined) {
-    // The marker blinks every sixteen updates. Its tiles reach the
-    // display one update after the counter changes.
-    const counter = Math.floor((tick - line.waiting - 3) / 2);
-    if (counter >= 0 && counter & 16)
-      for (let i = 0; i < 4; i++) panel.rect(125 + i, 182 + i, 7 - 2 * i, 1, 0x3e3e3e);
-  }
-  return panel.finish();
-}
 
 function resultPanel(panel: Panel, title: string, { x, y, w, h }: Rect) {
   panel.background("data/ani/bg_btl3.pac", 0);
@@ -229,6 +186,7 @@ export class BattleView {
   #chain?: ReturnType<typeof chainSprites>;
   readonly #face;
   readonly scene;
+  readonly #places;
   readonly #models: GhostModel[] = [];
   readonly #empty = new Polygons();
   readonly #memory = new Memory();
@@ -266,6 +224,7 @@ export class BattleView {
     this.#notice = new Panel(rom, small, 0, "battle");
     this.#picture.front.fill((HOW.WORLD << 24) | 0x3e3e3e);
     this.scene = new BattleScene(rom);
+    this.#places = mapDirectory(rom);
     const memory = this.#memory;
     memory.tables.halves[0x24 >> 1] = 0x7fff;
     this.#world = new World(gl, memory);
@@ -382,7 +341,7 @@ export class BattleView {
     const { texture } = this.#composer.compose(picture, this.#world.texture, {
       scale,
       side,
-      isNarrow: false,
+      isNarrow: NARROW_MAPS.includes(this.#places.get(state.place)?.map ?? ""),
     });
     const part = { x: -side, y: 0, w: columns, h: 192 };
     const to = { ...part, x: 0 };

@@ -67,6 +67,8 @@ export function menus(data: Places, rules: HeroRules, language: number, code: We
           : usePlace(h, field, data, copy, a, t.tick * 17500)
       )[0];
       if (result?.kind === "refused") return result.reason;
+      // The completed Zoom marks the host's card (021acdf4).
+      if (a.kind === "zoom" && result?.kind === "travel" && !s.home) h.flags.set(0x113d);
       if (copy.pending) delete s.menu;
       s.trip = copy;
     } else {

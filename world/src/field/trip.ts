@@ -13,6 +13,7 @@ import {
   step,
   terrain,
 } from "@dqix/rom/walk";
+import type { SceneStage } from "@dqix/wire/stage";
 import { day, period, readDay } from "../clock.ts";
 import { readSpeakerTurn } from "../dialogue.ts";
 import { Hero } from "../hero.ts";
@@ -26,7 +27,7 @@ import { collision, ledges, pieces, placeLeader, snapNpc } from "./collision.ts"
 import { type Doors, doorPrompt, isOpen, restoreDoors } from "./doors.ts";
 import { readEncounters } from "./encounters.ts";
 import { approachLadder, type Companion, companion, walkCompanion } from "./follow.ts";
-import { type GatherClock, gather, gathering, tickSpots } from "./gather.ts";
+import { type GatherClock, gather, gathering, initSpots, tickSpots } from "./gather.ts";
 import { idle, person } from "./idle.ts";
 import {
   beginClimb,
@@ -42,6 +43,7 @@ import {
   closed,
   collect,
   containers,
+  draw,
   keyLevel,
   type LootRandom,
   looted,
@@ -245,6 +247,11 @@ export type Trip = SpawnState & {
   currentArea: number;
   blend: number;
   wings: number;
+  // The resident model outlives a map. Its appearance is independent
+  // of the current area's wing command used for interaction prompts.
+  wornWings?: number;
+  detachedWeapons?: number;
+  lockedDisplay?: SceneStage["display"];
   gesture: number;
   releasing: boolean;
   promptDelay: number;
@@ -263,12 +270,16 @@ export function arrive(
   room: Area,
   state: Pick<Trip, "random" | "field" | "clock" | "tick" | "repel" | "cooldown"> & {
     enteredFrom?: number;
+    wings?: number;
+    wornWings?: number;
+    detachedWeapons?: number;
+    lockedDisplay?: Trip["lockedDisplay"];
     steps?: Trip["steps"];
     clockRunning?: boolean;
     train?: Pose | null;
   },
   start?: Start,
-  beforePlacement?: (trip: Trip) => void,
+  setup?: { beforeRoster?: (trip: Trip) => void; beforePlacement?: (trip: Trip) => void },
 ): Trip {
   const { point, yaw } = start ?? room.layout.start;
   const leader = { ...point, yaw: reduce(yaw), target: reduce(yaw), speed: 0, moving: false };
@@ -294,7 +305,7 @@ export function arrive(
     doors: { opened: [], pushes: 0 },
     ladder: { pushes: 0, active },
     loot: containers(data.treasure, room.name, random),
-    people: townspeople(hero, data, room, random),
+    people: [],
     broken: [],
     lids: [],
     monsters: [],
@@ -308,15 +319,21 @@ export function arrive(
     currentArea: -1,
     blend: 0,
     wings: 0,
+    wornWings: state.wornWings ?? state.wings ?? 0,
+    detachedWeapons: state.detachedWeapons ?? 0,
+    ...(state.lockedDisplay && { lockedDisplay: state.lockedDisplay }),
     gesture: 0,
     releasing: false,
     promptDelay: 0,
     prompt: null,
     pending: null,
   };
-  // The loader applies scripted collision changes or saved coordinates
-  // before resolving sprite and model heights (021a2c14).
-  beforePlacement?.(trip);
+  // Quest availability affects who lives here. Roll their patrols once,
+  // then restore the saved neighbour before grounding the roster (021a2c14).
+  setup?.beforeRoster?.(trip);
+  trip.people = townspeople(hero, data, room, random);
+  restoreGate(hero, trip);
+  setup?.beforePlacement?.(trip);
   for (const c of trip.loot) if (c.kind === "blue" && looted(hero, c)) c.loot.type = 0;
   if (trip.people.length) {
     const geom = ground(hero, data, room, trip);
@@ -332,25 +349,54 @@ function breakables(trip: Trip) {
 
 // A quick save rounds the nearest actor to 1/16 units. Restore that position
 // before checking the first stride for a new overlap.
-export function savedRoom(hero: Hero, data: Places, room: Area, state: Parameters<typeof arrive>[3]) {
+export function savedRoom(
+  hero: Hero,
+  data: Places,
+  room: Area,
+  state: Parameters<typeof arrive>[3],
+  beforeRoster?: (trip: Trip) => void,
+) {
   const pos = hero.position;
   if (!pos || hero.map !== room.id) throw Error("No saved position in this room");
   const point = hero.nearestNpcPosition;
-  const trip = arrive(hero, data, room, state, { point: pos, yaw: pos.facing, entry: 0 }, (trip) => {
-    const { broken, doors } = hero.roomMasks;
-    restoreDoors(room.layout, trip.doors, doors);
-    for (const [i, c] of breakables(trip).entries()) if (broken & (1 << i)) trip.broken.push(c.id);
-    const local = trip.people.find((p) => p.npc === hero.nearestNpcId);
-    if (point && local) local.actor.point = point;
-  });
+  const trip = arrive(
+    hero,
+    data,
+    room,
+    state,
+    { point: pos, yaw: pos.facing, entry: 0 },
+    {
+      beforeRoster(trip) {
+        beforeRoster?.(trip);
+        const { broken, doors } = hero.roomMasks;
+        restoreDoors(room.layout, trip.doors, doors);
+        for (const [i, c] of breakables(trip).entries()) if (broken & (1 << i)) trip.broken.push(c.id);
+      },
+      beforePlacement(trip) {
+        const local = trip.people.find((p) => p.npc === hero.nearestNpcId);
+        if (point && local) local.actor.point = point;
+      },
+    },
+  );
   if (point) hero.setNearestNpcHeight(point.y);
   return trip;
 }
 
-export function resumeField(hero: Hero, data: Places, room: Area, state: Parameters<typeof arrive>[3]) {
+export function resumeField(
+  hero: Hero,
+  data: Places,
+  room: Area,
+  state: Parameters<typeof arrive>[3],
+  beforeRoster?: (trip: Trip) => void,
+) {
   if (hero.map !== room.id) throw Error("Wrong map");
+  // 0218b688 resets populated spots only when loading a regular log.
+  const regular = !hero.quick;
+  if (regular) initSpots(hero, data.spots(hero.spotSet === 8 ? draw(state.random) % 8 : hero.spotSet));
   data.unlockExtras(hero);
-  const trip = hero.quick ? savedRoom(hero, data, room, state) : arrive(hero, data, room, state);
+  const trip = hero.quick
+    ? savedRoom(hero, data, room, state, beforeRoster)
+    : arrive(hero, data, room, state, undefined, beforeRoster ? { beforeRoster } : undefined);
   // Zone setup requests one ground snap per party member (0219e384).
   // The player uses the walking ray, not the shorter NPC placement ray.
   if (!trip.ladder.active && !trip.ship && !trip.train && room.meshes.length) {
@@ -362,6 +408,13 @@ export function resumeField(hero: Hero, data: Places, room: Area, state: Paramet
       for (const member of trip.companions) Object.assign(member.pose, { x, y, z });
       if (hero.quick) hero.setPosition({ x, y, z, facing: leader.yaw });
     }
+  }
+  if (regular) {
+    // The loading screen finishes one pass after residents roll their patrols.
+    // Charge just those 30 Hz updates to gathering, leaving the field clock alone.
+    trip.clock = { index: 0, seconds: 60 };
+    do tickSpots(hero, trip.clock, trip.random, 1000 / 30, 0);
+    while (trip.clock.index);
   }
   return trip;
 }
@@ -385,6 +438,16 @@ export function idlePeople(
 }
 
 export const phases = { night: 0, morning: 1, day: 2, evening: 3 };
+// 020ae53c reapplies the saved event flag when the map resumes.
+// The closed and open gate each own a different collision mesh.
+export function restoreGate(hero: Hero, trip: Trip) {
+  if (trip.place.id !== 0x1bbd) return;
+  const open = hero.flags.has(0x347);
+  trip.visibility[0] ??= {};
+  trip.visibility[0][13] = !open;
+  trip.visibility[0][15] = open;
+}
+
 export function ground(hero: Hero, data: Places, room: Area, trip: Trip) {
   if (room.id !== trip.place.id) throw Error("Wrong map");
   const phase = phases[period(hero, data.cycle)];
@@ -478,6 +541,11 @@ export type Walk = {
   carriage?: boolean;
   climb?: ClimbDirection;
 };
+
+// A direction can select an equipped slot after four field updates with B held.
+export function gestureReady(trip: Trip) {
+  return trip.gesture >= 4;
+}
 
 // A and the menu keys act on the press. A new direction during a held B
 // selects a trick, in the same priority order as the field controller.
@@ -605,7 +673,7 @@ export function walk(
   const exit = !next.fall && room.layout.exits.find((e) => e.kind !== 1 && contains(e, next));
   // B takes control after the stride. Facing and collision keep updating
   // even on the release tick. The gesture menu loads in four updates.
-  const slot = !exit && input.gesture && trip.gesture >= 4 ? input.trick : undefined;
+  const slot = !exit && input.gesture && gestureReady(trip) ? input.trick : undefined;
   if ((input.gesture === "press" || (holding && input.gesture)) && !next.fall && !menu && !exit) {
     next.speed = 0;
     next.moving = false;

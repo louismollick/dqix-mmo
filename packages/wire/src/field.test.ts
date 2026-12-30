@@ -277,7 +277,26 @@ test("ordered scene cues survive clock-only packets, replay gaps, reconnect and 
     },
   });
   const cue = (command: number, ...args: number[]): SceneCue => ({ command, args, participants: [] });
-  const first = foldStage(undefined, 0, [cue(726, 13)]);
+  const first = foldStage(
+    undefined,
+    0,
+    [cue(726, 13), cue(300), cue(303, 1, 2, 3)],
+    [
+      [
+        7,
+        {
+          kind: 2,
+          object: 160,
+          npc: null,
+          position: [1, 2, 3],
+          rotation: [0, 7, 0],
+          scale: [1, 1, 1],
+          alpha: 30,
+          radius: 5,
+        },
+      ],
+    ],
+  );
   const second = foldStage(first, 1, [cue(728, 12, 2), cue(728, 23, 2)]);
   const send = (i: number, stage?: SceneStage) => encoder.encode(frame(i, stage), [], 0).slice();
   expect(decoder.decode(send(0, first)).field?.stage).toEqual(first);
@@ -295,6 +314,8 @@ test("ordered scene cues survive clock-only packets, replay gaps, reconnect and 
   expect(unchanged?.stage).toEqual(second);
   expect(unchanged?.score).toBeUndefined();
   const copy: SceneStage = JSON.parse(JSON.stringify(second));
+  expect(copy.camera).toBeDefined();
+  expect(copy.actors?.[7]?.position).toEqual([1, 2, 3]);
   const attach = new Encoder(art).encode(frame(2, copy), [], 0);
   expect(new Decoder(new ArtReader(rom)).decode(attach).field?.stage).toEqual(second);
   const third = foldStage(second, 2, [cue(729, 2)]);
