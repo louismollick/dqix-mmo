@@ -3,6 +3,7 @@ import { readProgram } from "@dqix/rom/program";
 import { type Rom, view } from "@dqix/rom/rom";
 import { buttonYaw } from "@dqix/rom/walk";
 import { credit, type QuestBattle, type QuestEvent } from "../../src/battle/quests.ts";
+import { jingleClock } from "../../src/chapters.ts";
 import { addPlayTime, day, period } from "../../src/clock.ts";
 import type { Choice } from "../../src/dialogue.ts";
 import { leaveEvent, startEvent, updateEvent } from "../../src/event.ts";
@@ -50,7 +51,6 @@ import { animationLengths } from "./events.ts";
 type Script = {
   list: string;
   script: string;
-  jingleLengths?: Record<number, number>;
   animations?: Record<number, string>;
   continuations: number[];
   dismiss: number[];
@@ -143,6 +143,7 @@ export function questPlayer(
     items = places.items,
     shops = readShops(rom, items),
     rules = readHeroRules(rom, items);
+  const jingle = jingleClock(rom);
   const program = battleQuests((n) => view(rom.file(`data/scenario/quest_btl_${n}.stb`)));
   return function play(route: Route, reload = true) {
     const results = [];
@@ -258,7 +259,6 @@ export function questPlayer(
         let state = startEvent(s.id, required(story.events), file, {
           leader: 0,
           lighting: phases[period(hero, places.cycle)],
-          jingleLengths: event.jingleLengths ?? {},
           fieldNpcs: Object.fromEntries(
             trip.people.map(({ npc, actor }) => [npc, { point: actor.point, yaw: actor.yaw }]),
           ),
@@ -282,7 +282,7 @@ export function questPlayer(
               answer = undefined;
             }
           }
-          const { pcs, calls } = updateEvent(file, state, input, hero, undefined, rules);
+          const { pcs, calls } = updateEvent(file, state, input, hero, undefined, rules, undefined, jingle);
           ticks.push({ pcs, calls });
           if (reload) {
             state = restore(state);

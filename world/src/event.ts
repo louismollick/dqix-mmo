@@ -26,9 +26,7 @@ export type EventContext = {
   buttons?: number;
   touchReleasedAfter?: number;
   dayThresholds?: number[];
-  jingleLengths?: Record<number, number>;
   modelLoadTicks?: number;
-  saveTicks?: number;
   realm?: boolean;
   entry?: { index: number; angle: number };
   partyInfo?: [number, number, number, number];
@@ -124,7 +122,14 @@ function random(s: EventState, min: number, max: number) {
   s.seed = roll.seed.toString();
   return min + roll.value;
 }
-function command(s: EventState, call: Call, hero?: Hero, rules?: HeroRules): Output | undefined {
+type JingleClock = (id: number, queued: boolean) => number;
+function command(
+  s: EventState,
+  call: Call,
+  hero?: Hero,
+  rules?: HeroRules,
+  jingle?: JingleClock,
+): Output | undefined {
   const { id, args } = call;
   const first = args[0]?.bits ?? 0;
   const n = (i: number) => required(args[i]).bits;
@@ -326,7 +331,7 @@ function command(s: EventState, call: Call, hero?: Hero, rules?: HeroRules): Out
     case 720:
     case 737:
       s.jingle = first;
-      s.jingleTicks = s.jingleLengths?.[first] ?? -1;
+      s.jingleTicks = jingle?.(first, id === 720) ?? -1;
       break;
     case 725:
       if (s.jingleTicks === -1) throw Error("Event command 725 requires jingle timing");
@@ -415,11 +420,12 @@ function command(s: EventState, call: Call, hero?: Hero, rules?: HeroRules): Out
       return;
     case 830:
       required(hero).flags.set(0x1142);
-      s.saveRemaining = s.saveTicks ?? -1;
+      // UpdateSaveProgress advances only when polled. The local card is
+      // ready on each pass through read, write log, write mirror, finish.
+      s.saveRemaining = 4;
       break;
     case 831:
-      if (s.saveRemaining === -1) throw Error("Event command 831 requires save timing");
-      if (s.saveRemaining !== undefined) write(0, s.saveRemaining > 0);
+      if (s.saveRemaining) write(0, --s.saveRemaining > 0);
       return;
     case 834:
       write(0, !!s.queuedEvent);
@@ -573,6 +579,7 @@ export function updateEvent(
   elapsedTimerTicks?: number,
   rules?: HeroRules,
   measure?: () => void,
+  jingle?: JingleClock,
 ) {
   if (s.staffRollTicks !== undefined) {
     if (elapsedTimerTicks === undefined || !Number.isSafeInteger(elapsedTimerTicks) || elapsedTimerTicks < 0)
@@ -603,7 +610,7 @@ export function updateEvent(
   if (!s.frames.length) throw Error("Event ended");
   if (s.tick) {
     s.camera = s.camera.map((v) => Math.max(0, v - 1));
-    for (const key of ["loadRemaining", "saveRemaining", "jingleTicks"] as const) {
+    for (const key of ["loadRemaining", "jingleTicks"] as const) {
       const value = s[key];
       if (value !== undefined && value > 0) s[key] = value - 1;
     }
@@ -640,7 +647,7 @@ export function updateEvent(
     }
     if (step) {
       calls.push(step);
-      const effect = command(s, step, hero, rules);
+      const effect = command(s, step, hero, rules, jingle);
       if (effect) {
         effects.push(effect);
         if (effect.type !== "task") cues.push(cue(file, s, step));

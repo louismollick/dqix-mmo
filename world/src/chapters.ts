@@ -1,5 +1,7 @@
 import { latin1, type Rom, view } from "@dqix/rom/rom";
 import { namedArchive, unfold } from "@dqix/rom/unfold";
+import { SoundClock } from "@dqix/sound/clock";
+import { Loader } from "@dqix/sound/load";
 import type { Controls } from "./dialogue.ts";
 import { type EventState, startEvent, updateEvent } from "./event.ts";
 import type { Trip } from "./field/trip.ts";
@@ -10,6 +12,30 @@ import type { HeroRules } from "./stats.ts";
 import { type EventQuestion, eventQuestion } from "./story.ts";
 import { localized } from "./tables.ts";
 
+// Measure the sequence on the same silent driver as the original. Only the
+// remaining time belongs to a suspended event. One script tick spans two frames.
+export function jingleClock(rom: Rom) {
+  const loader = new Loader(rom, false);
+  const lengths = new Map<number, number>();
+  return (id: number, queued: boolean) => {
+    let ticks = lengths.get(id);
+    if (ticks === undefined) {
+      const clock = new SoundClock(loader);
+      clock.receive({ type: "start", archive: "bgm", ...loader.archive("bgm").song(id) });
+      ticks = 0;
+      while (clock.playing) {
+        if (++ticks > 12000) throw Error("Event jingle never ended");
+        clock.frame();
+        clock.frame();
+      }
+      lengths.set(id, ticks);
+    }
+    // QueueJingle starts on the next manager pass. UpdateJingle holds its
+    // busy flag for another 500 ms after the last sound driver update.
+    return queued ? ticks + 2 + Math.ceil(500 / 33) : ticks;
+  };
+}
+
 export type Showing = { state: EventState; dismiss?: true; question?: EventQuestion; shared: boolean };
 
 function name(file: DataView, offset: number) {
@@ -18,7 +44,10 @@ function name(file: DataView, offset: number) {
   return latin1(bytes.subarray(start, bytes.indexOf(0, start)));
 }
 
-const lists = new WeakMap<Rom, Map<number, { list: DataView; path: string; map: number; done: number | undefined }>>();
+const lists = new WeakMap<
+  Rom,
+  Map<number, { list: DataView; path: string; map: number; done: number | undefined }>
+>();
 function chapterIndex(rom: Rom) {
   const cached = lists.get(rom);
   if (cached) return cached;
@@ -50,6 +79,7 @@ export function chapterPath(rom: Rom, id: number) {
 // current message and its closing delay, travels in the owner's seat.
 export function chapters(rom: Rom, language: number, controls: Controls) {
   const index = chapterIndex(rom);
+  const jingle = jingleClock(rom);
   function load(id: number) {
     const { list, path } = required(index.get(id));
     const stem = path.slice(path.lastIndexOf("/") + 1);
@@ -151,6 +181,7 @@ export function chapters(rom: Rom, language: number, controls: Controls) {
       33 * 33514,
       rules,
       () => lengths(file, state),
+      jingle,
     );
     if (state.dayRunning !== undefined) trip.clockRunning = state.dayRunning;
     if (!state.frames.length) {
