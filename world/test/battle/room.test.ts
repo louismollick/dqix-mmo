@@ -25,7 +25,7 @@ import { giveItem, itemCount } from "../../src/items.ts";
 import { battleQuests, scriptRoll } from "../../src/script.ts";
 import { levelEntry } from "../../src/stats.ts";
 import { coupOrder, recorded } from "./panel.ts";
-import { next, probe } from "./probe.ts";
+import { next, probe, recordedEvents } from "./probe.ts";
 
 const dir = process.env.DQIX_BATTLE_TRIAL;
 function drain(b: Battle) {
@@ -482,7 +482,7 @@ else {
       code: number;
       turn?: number;
       battle?: string;
-      events?: Battle["events"];
+      events?: ReturnType<typeof recordedEvents>;
       stats?: string[];
       records?: number[][];
       attempts?: number;
@@ -527,7 +527,7 @@ else {
       } else {
         outcome.turn = b.round.turns;
         outcome.battle = b.round.battleSeed;
-        outcome.events = b.events;
+        outcome.events = recordedEvents(b.events, p.mem);
         outcome.stats = b.round.actors.map((_, i) => {
           const at = p.mem.readUInt32LE(object(i) + 0x138);
           return p.mem.subarray(at, at + 162).toString("hex");
@@ -633,7 +633,7 @@ else {
       let fight = start(lib, heroes, b.encounter, p.attach);
       for (const turn of turns) {
         fight = drain(resolve(lib, choose(lib, fight, 0, defend), p.attach));
-        expect(fight.events).toEqual(turn.events);
+        expect(recordedEvents(fight.events, p.mem)).toEqual(turn.events);
         expect(p.draws).toEqual(turn.draws);
         fight = JSON.parse(JSON.stringify(fight));
       }

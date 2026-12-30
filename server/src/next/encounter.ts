@@ -214,8 +214,12 @@ export class Encounter {
         emit({ kind: "motion", entry: 1, cells });
         tick += 20;
         for (const result of [...event.actors, ...event.targets]) {
-          const target = result.id;
-          if (!known(target)) continue;
+          const intended = result.id;
+          // Actor results belong to the actor. Each target list, including
+          // counters and extra effects, belongs to the final redirect slot.
+          const target = "drained" in result ? intended : result.recipient;
+          const recipient = this.#actors.find((a) => a.id === target);
+          if (!recipient) continue;
           for (const [index, value] of [
             ...result.results,
             ...result.extra,
@@ -225,14 +229,14 @@ export class Encounter {
             emit({
               kind: "hit",
               source,
-              intended: target,
+              intended,
               target,
               index,
               impact: index,
               flags: flags & (2 | 8 | 16 | (1 << 21)),
               status: status & 0x3b,
               amount,
-              ...(target >= 192 ? { alive: hp > 0 } : { hp, mp, maxHp, maxMp }),
+              ...(recipient.alive !== undefined ? { alive: hp > 0 } : { hp, mp, maxHp, maxMp }),
             });
             if (amount)
               emit({

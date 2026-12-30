@@ -10,7 +10,7 @@ import { rules } from "../../src/battle/tables.ts";
 import type { Choice, Encounter } from "../../src/battle/types.ts";
 import { Hero, slotSize } from "../../src/hero.ts";
 import { recorded } from "./panel.ts";
-import { probe } from "./probe.ts";
+import { probe, recordedEvents } from "./probe.ts";
 
 type Fighter = Battle["round"]["actors"][number];
 type Fight = {
@@ -129,7 +129,7 @@ else {
           } else b = recorded(lib, b, 0, t.cmd);
           b = resolve(lib, checkpoint(b), p.attach);
           expect(p.draws, label).toEqual(t.draws);
-          expect(b.events, label).toEqual(t.events);
+          expect(recordedEvents(b.events, p.mem), label).toEqual(t.events);
           if (name === "steals") {
             expect(b.party.steals.map((x) => x.item)).toEqual(value ? [value] : []);
             if (value) stolen++;

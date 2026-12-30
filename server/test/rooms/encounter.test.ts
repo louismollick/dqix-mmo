@@ -164,6 +164,40 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
       expect(replay.state?.actors.map((a) => [a.hp, a.mp, a.alive])).toEqual(
         player.state?.actors.map((a) => [a.hp, a.mp, a.alive]),
       );
+
+      // Cover leaves the motion aimed at the original target. Only the
+      // protector receives the damage, popup, and updated party stats.
+      const battle = required(next.fight).battle;
+      const attack = required(battle.events.find((e) => e.actors[0]?.id === 192) ?? battle.events[0]);
+      const actor = required(attack.actors[0]);
+      const hit = { ...required(hits[0]), amount: 3, hp: 12, mp: 5, maxHp: 15, maxMp: 9 };
+      battle.events = [
+        {
+          ...attack,
+          actors: [{ ...actor, id: 192, results: [], extra: [] }],
+          targets: [{ id: 0, recipient: 1, results: [hit], extra: [], counter: [] }],
+        },
+      ];
+      const covered = required(new Encounter(world, 1).update(next) ?? undefined);
+      expect(covered.find((f) => f.kind === "act")?.targets).toEqual([0]);
+      expect(covered.find((f) => f.kind === "hit")).toMatchObject({
+        source: 192,
+        intended: 0,
+        target: 1,
+        hp: 12,
+        mp: 5,
+        maxHp: 15,
+        maxMp: 9,
+      });
+      expect(covered.find((f) => f.kind === "popup")?.target).toBe(1);
+      const coverPlayer = new BattlePlayer();
+      for (const fact of covered) {
+        coverPlayer.accept(fact);
+        if (fact.kind === "hit") {
+          const pieces = scene.frame(required(coverPlayer.state), fact.tick + 1);
+          expect(pieces.some((p) => p.actor?.slot === 1 && p.actor.last === fact)).toBeTrue();
+        }
+      }
     } finally {
       db.close();
     }

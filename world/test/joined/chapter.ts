@@ -16,7 +16,7 @@ import { required } from "../../src/records.ts";
 import { importCard } from "../../src/save.ts";
 import { battleQuests } from "../../src/script.ts";
 import { act, type Scene, type StoryData } from "../../src/story.ts";
-import { next, type probe } from "../battle/probe.ts";
+import { next, type probe, recordedEvents } from "../battle/probe.ts";
 import { deep, restore } from "../restore.ts";
 import { type Clock, card, copy, type Run, seconds, update, walk } from "./battles.ts";
 import { animationLengths } from "./events.ts";
@@ -215,10 +215,10 @@ export function playChapter(
       turns.push(p.draws.slice());
       const events = [];
       for (let at = wait(fight); at.kind === "action"; at = wait(fight)) {
-        events.push(at.event);
+        events.push(required(at.event));
         fight = copy(advance(fight));
       }
-      actions.push(events);
+      actions.push(recordedEvents(events, p.mem));
       for (let count = required(input.camera[turn]); count > 0; count--) {
         fight.round.battleSeed = next(fight.round.battleSeed);
         camera.push(fight.round.battleSeed);
