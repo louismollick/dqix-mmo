@@ -6,7 +6,7 @@ import { draw } from "@dqix/world/field/loot";
 import * as scenes from "@dqix/world/field/scene";
 import * as trips from "@dqix/world/field/trip";
 import * as fights from "@dqix/world/fights";
-import type { Hero } from "@dqix/world/hero";
+import { Hero } from "@dqix/world/hero";
 import type { startGame } from "@dqix/world/opening";
 import { required } from "@dqix/world/records";
 import { next, type probe } from "../../../world/test/battle/probe.ts";
@@ -56,7 +56,8 @@ export function observeOpening(loaded: RoomRules, p: ReturnType<typeof probe>, i
     cameraDraws: Draw[] = [];
   const scripts: [number, number][] = [];
   const transfers: [number, number, number][] = [];
-  let tick = 0,
+  let started = 0,
+    tick = 0,
     battleEnd = "",
     publicEnd = "",
     lootEnd = 0;
@@ -89,10 +90,17 @@ export function observeOpening(loaded: RoomRules, p: ReturnType<typeof probe>, i
       const s = required(r.seats[0]),
         scene = s.trip?.scene,
         state = s.showing?.state;
+      const elapsed = () => Hero.read(s.slot).playTime * 30 + (s.frames ?? 0);
+      if (scene?.type === "event" && !state) started = elapsed();
+      const checkpoint = transfers.length;
       advance.call(field, r, at);
-      // The final update always changes the scene, so this boundary is
-      // checkpointed. Cold reconstruction can safely repeat earlier frames.
-      if (scene?.type === "event" && state && !state.frames.length) scripts.push([scene.id, state.tick]);
+      if (scene?.type === "event" && state && !state.frames.length) {
+        // Read both clocks from the seat. A cold replay may repeat part of
+        // the scene, and a load can share the last update of a chapter.
+        const duration = elapsed() - started - 30 * (transfers[checkpoint]?.[2] ?? 0);
+        expect(duration, "script duration on the field clock").toBe(state.tick);
+        scripts.push([scene.id, duration]);
+      }
     }),
     ...(input
       ? [
@@ -169,11 +177,11 @@ export function observeOpening(loaded: RoomRules, p: ReturnType<typeof probe>, i
       expect(publicSeed(t), "field after settlement").toBe(publicEnd);
     },
     finish(expected: Observed) {
-      expect(scripts).toEqual(expected.scenes);
+      expect(scripts, "script duration").toEqual(expected.scenes);
       if (!input) return;
       expect(transfers).toEqual(input.pauses);
       expect(Bun.deepEquals(draws, expected.draws), "rule draws and callers").toBeTrue();
-      expect([...ambientDraws, ...cameraDraws]).toEqual(expected.external);
+      expect([...ambientDraws, ...cameraDraws], "external draws").toEqual(expected.external);
       expect(battleEnd).toBe(expected.battle);
       expect(lootEnd).toBe(expected.loot);
       expect(publicEnd).toBe(expected.public);

@@ -19,6 +19,7 @@ import { Accounts, openDatabase } from "../../src/accounts.ts";
 import { fieldAction } from "../../src/next/field-input.ts";
 import { snapshot } from "../../src/next/session.ts";
 import { type RoomRules, Rooms } from "../../src/next/store.ts";
+import { controls } from "./opening-faults.ts";
 import { type Inputs, type Observed, observeOpening } from "./opening-proof.ts";
 import { loadRules } from "./strides.ts";
 
@@ -64,7 +65,7 @@ function play(
       driver.at(tick);
       const result = required(rooms.commit(room.revision, action ? [{ hero, request: action }] : [], tick));
       room = result.room;
-      if (action) expect(required(result.replies.get(hero)).reason).toBeUndefined();
+      if (action) expect(required(result.replies.get(hero)).reason, "public reply").toBeUndefined();
     }
     function request() {
       return { id: String(++n), revision: room.revision };
@@ -244,7 +245,7 @@ else {
             shown.filter(([id]) => id === 1160).length,
             ...expected.negative,
           );
-        expect(result.messages).toEqual(shown);
+        expect(result.messages, "message order").toEqual(shown);
         if (!negative) proof.finish(expected);
         return result;
       } finally {
@@ -304,6 +305,11 @@ else {
       expect(machine).toBe(skip ? 2 : 73);
       expect(waits - machine).toBe(skip ? 37 : 77);
     }, 60000);
+    if (skip)
+      controls(JSON.parse(read("skip.inputs.json").toString()), (input) => {
+        const { choice, stamp, ticks, mac, ...rest } = input.init;
+        run(startGame(creation, choice, { ...rest, id: playerId(stamp, ticks, mac) }), input);
+      });
     if (skip)
       test("the public No answer follows the original alternate lines", () => {
         const { init }: Inputs = JSON.parse(read("skip.inputs.json").toString());

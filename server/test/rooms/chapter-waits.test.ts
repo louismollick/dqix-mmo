@@ -1,14 +1,13 @@
 import { expect, spyOn, test } from "bun:test";
 import { chapters, type Showing } from "@dqix/world/chapters";
-import { calendar, scheduled } from "@dqix/world/counters";
+import { scheduled } from "@dqix/world/counters";
 import * as events from "@dqix/world/event";
-import { area } from "@dqix/world/field/trip";
-import { jingleClock } from "@dqix/world/jingles";
-import { playing } from "@dqix/world/music";
+import { area, arrive } from "@dqix/world/field/trip";
+
 import { startGame } from "@dqix/world/opening";
 import { required } from "@dqix/world/records";
 import { alone } from "@dqix/world/room";
-import { act } from "@dqix/world/story";
+
 import { call, script } from "../../../world/test/kit/script.ts";
 import { loadWorld } from "../../src/next/load.ts";
 import { personalPrompt } from "../../src/next/prompt.ts";
@@ -96,26 +95,34 @@ else {
 
   test("default and explicit event results select different quest finish triggers", () => {
     for (const result of [undefined, 1]) {
-      const { hero, seat } = opening();
+      const { hero, seat, trip } = opening();
       hero.map = 400;
       hero.story = { chapter: 19, step: 1, subStep: 1, progress: 1 };
       hero.flags.set(112);
-      const data = desks.script(area(world.places, hero.map), seat, group);
-      const id = 20863;
-      act(
-        hero,
-        data,
-        { type: "event", id, offerIds: [186] },
-        { type: "finish", event: id, ...(result !== undefined && { result }) },
-        calendar(0),
+      const id = 20863,
+        place = area(world.places, hero.map);
+      seat.trip = arrive(hero, world.places, place, trip);
+      seat.map = hero.map;
+      seat.trip.scene = { type: "event", id, offerIds: [186] };
+      const { state, file } = script([3, 1, 0, 15, 0, 0]);
+      state.entries = [];
+      if (result !== undefined) state.eventResult = result;
+      seat.showing = { state, shared: false };
+      const { updateEvent } = events;
+      const hook = spyOn(events, "updateEvent").mockImplementation((_, ...args) =>
+        updateEvent(file, ...args),
       );
+      try {
+        desks.progress(seat, hero, required(seat.trip ?? undefined), place, 0, group);
+      } finally {
+        hook.mockRestore();
+      }
       expect(hero.flags.has(112)).toBe(result === 1);
       expect(hero.questState[0]).toBe(result ?? 0);
     }
   });
 
   test("queued event jingles include the fade only when a sound slot is occupied", () => {
-    const length = jingleClock(world.places.rom);
     // Original manager idles on frame 444 with a playing or paused slot,
     // frame 396 after stop or preparation without playback.
     for (const [scene, frames] of [
@@ -124,18 +131,26 @@ else {
       [{ step: 1, stopped: true }, 396],
       [{ step: 1, prepared: true }, 396],
     ] as const) {
-      const occupied = playing({ tick: 0, from: 0, song: 1, scene });
+      const { hero, trip, seat, place } = opening();
+      seat.music = { tick: 0, from: 0, song: 1, scene };
       const { file, state } = script(
         call(720, 3, 1, 59),
         ...Array.from({ length: frames / 2 }, () => call(725, 2, 0, 1)),
       );
-      let live = state;
-      for (let i = 0; i <= frames / 2; i++) {
-        events.updateEvent(file, live, "tick", undefined, undefined, undefined, {
-          jingle: (id, queued) => length(id, queued, occupied),
-        });
-        if (i) expect(live.frames[0]?.locals[0]?.bits).toBe(Number(i < frames / 2));
-        if (live.jingleTicks === 80) live = JSON.parse(JSON.stringify(live));
+      seat.showing = { state, shared: false };
+      const { updateEvent } = events;
+      const hook = spyOn(events, "updateEvent").mockImplementation((_, ...args) =>
+        updateEvent(file, ...args),
+      );
+      try {
+        for (let i = 0; i <= frames / 2; i++) {
+          desks.progress(seat, hero, trip, place, i * 33, group);
+          const live = required(seat.showing).state;
+          if (i) expect(live.frames[0]?.locals[0]?.bits).toBe(Number(i < frames / 2));
+          if (live.jingleTicks === 80) seat.showing = JSON.parse(JSON.stringify(seat.showing));
+        }
+      } finally {
+        hook.mockRestore();
       }
     }
   });

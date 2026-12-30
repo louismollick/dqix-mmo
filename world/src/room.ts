@@ -374,7 +374,7 @@ export function step(
       if (seat?.trip) seat.choice = (seat.choice ?? 0) + 1;
     }
   }
-  if (field.combat && events.length)
+  if (field.combat && events.some((e) => e.kind === "moved" || e.kind === "answered"))
     for (const seat of seats)
       if (seat.trip)
         seat.music = music(
