@@ -10,7 +10,7 @@ import { DECIBELS, SILENCE } from "./tables.ts";
 // Tick and from share the same 60 Hz clock, even across a new connection.
 export type Song = {
   id: number;
-  kind: "field" | "battle" | "jingle";
+  kind: "field" | "battle" | "jingle" | "inn";
   tick: number;
   from: number;
   level: number;
@@ -295,7 +295,8 @@ export class ScorePlayer {
     this.#due = this.#due.filter(({ message: m }) => "player" in m && m.player > 1);
     const stopped = previous?.kind === "field" && !this.#fieldLevel;
     if (kind === "field") this.#fieldLevel = level;
-    const resume = !this.#seek && previous?.backing?.id === id && kind === "field";
+    const resume =
+      !this.#seek && previous?.kind !== "inn" && previous?.backing?.id === id && kind === "field";
     const live = previous && !this.#seek && previous.kind !== kind;
     this.#seek = undefined;
     if (resume && previous) {
@@ -325,6 +326,14 @@ export class ScorePlayer {
     // delay before releasing its prepared player. Battles pause immediately.
     const queued = kind === "jingle";
     const release = at + (song.delay ?? 0);
+    if (kind === "inn") {
+      this.#fade(0, DECIBELS[archive.song(backing.id).volume] ?? 0, at - 2, backing.level, 0, 16, true);
+      // ResetMusic frees the wave archives before the song and bank.
+      const [sequence, ...files] = unload(backing.id);
+      if (sequence) files.splice(-1, 0, sequence);
+      queue(release, ...files, ...messages);
+      return;
+    }
     if (queued) {
       fade(backing.id, at, backing.level, 0, 20);
       const base = DECIBELS[archive.song(backing.id).volume] ?? 0;

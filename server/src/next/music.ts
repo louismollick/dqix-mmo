@@ -3,6 +3,7 @@ import { FRAME_MS } from "@dqix/wire/messages";
 import type { Area, Places } from "@dqix/world/field/trip";
 import { jingleDelay, music, playing } from "@dqix/world/music";
 import type { Seat } from "@dqix/world/room";
+import { innFade } from "@dqix/world/services";
 
 const setting = (n = 0) => (n >= 1 && n <= 5 ? n : 3);
 
@@ -26,15 +27,16 @@ export class Soundtrack {
     const fieldLevel = Math.trunc((127 * (level - 1)) / 4);
     const song: Song = {
       id: battle ? 23 : (jingle?.id ?? state.song),
-      kind: battle ? "battle" : jingle ? "jingle" : "field",
+      kind: battle ? "battle" : jingle?.inn ? "inn" : jingle ? "jingle" : "field",
       tick: battle ? tick + Math.max(0, Math.floor((now - battle.at) / FRAME_MS)) : tick,
       from: battle ? tick : (jingle?.from ?? state.from),
       level: jingle ? this.data.volume(level, false) : fieldLevel,
       ...(!battle && !jingle && scene?.prepared && { prepared: true }),
       effects: this.data.volume(setting(seat.slot[0x2ce1]), true),
+      ...(jingle?.inn && { delay: innFade }),
       ...(jingle?.queued && { delay: 2 * (2 + jingleDelay(playing(state))) }),
       ...(playing(state) &&
-        (battle?.resume || jingle?.queued) && {
+        (battle?.resume || jingle?.queued || jingle?.inn) && {
           backing: { id: state.song, from: state.from, level: fieldLevel },
         }),
     };

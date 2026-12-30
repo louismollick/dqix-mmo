@@ -14,7 +14,7 @@ import { playerId, readOpening, startGame } from "@dqix/world/opening";
 import { required } from "@dqix/world/records";
 import { alone, type Seat, step } from "@dqix/world/room";
 import { importCard } from "@dqix/world/save";
-import { bookRoom } from "@dqix/world/services";
+import { bookRoom, checkIn } from "@dqix/world/services";
 import { BUTTONS, Console, loadProgram } from "../../src/console.ts";
 import { Soundtrack } from "../../src/next/music.ts";
 import { field, hold } from "../encounter.ts";
@@ -335,71 +335,80 @@ test.skipIf(!quests || !DQIX_ROM || !DQIX_STORY_TRIAL)(
 );
 
 const cartridge = process.env.DQIX_CARTRIDGE;
-test.skipIf(!cartridge || !DQIX_ROM || !DQIX_STORY_TRIAL)(
-  "inn speech pulses, fade, sleep and wake use the original players and levels at each boundary",
-  () => {
-    const program = loadProgram(DQIX_ROM);
-    const { data, loaded } = loadRules(DQIX_ROM);
-    const dir = join(required(cartridge), "field/inn");
-    const save = readFileSync(join(dir, "input.sav"));
-    const c = field(program, save);
-    c.view.setBigUint64(0x02108ddc, 2n, true);
-    const { hero } = importCard(save);
-    const trip = required(loaded.field.open(hero, { seed: 1, hi: 2, lo: 3 }) ?? undefined);
-    const seat = required(alone("a", hero.seal(), trip).seats[0]);
-    const here = area(data, hero.map);
-    const projection = new Soundtrack(data);
-    const player = new ScorePlayer(program.rom);
-    function change() {
-      seat.music = music(data, seat, false, false, 0, true);
-      return player.read(required(projection.update(seat, here, false, 0)));
-    }
-    change();
-    let first = -1,
-      fade = -1,
-      slept = false,
-      woke = false;
-    const controls = readFileSync(join(dir, "controls"), "utf8").trim().split("\n");
-    for (const [tick, input] of controls.entries()) {
-      c.frame({ buttons: Number.parseInt(input, 10) });
-      const messages = c.sound.messages;
-      const prepared = messages.find((m) => m.type === "prepare");
-      if (first < 0 && prepared?.archive === "se_norm" && prepared.offset === 410) first = tick;
-      if (first >= 0 && tick - first < 36) {
-        const expected = messages.map((m) => ("player" in m ? { ...m, player: 15 } : m));
-        expect((tick - first) % 4 ? [] : player.voice(true)).toEqual(expected);
+for (const until of ["day", "night"] as const)
+  test.skipIf(!cartridge || !DQIX_ROM || !DQIX_STORY_TRIAL)(
+    `inn speech and each request from blackout to waking at ${until} match the original`,
+    () => {
+      const program = loadProgram(DQIX_ROM);
+      const { data, loaded } = loadRules(DQIX_ROM);
+      const dir = join(required(cartridge), "field/inn");
+      const save = readFileSync(join(dir, "input.sav"));
+      const c = field(program, save);
+      c.view.setBigUint64(0x02108ddc, 2n, true);
+      const { hero } = importCard(save);
+      const trip = required(loaded.field.open(hero, { seed: 1, hi: 2, lo: 3 }) ?? undefined);
+      trip.scene = { type: "service", name: "inn", args: [1] };
+      let room = alone("a", hero.seal(), trip);
+      const seat = required(room.seats[0]);
+      const here = area(data, hero.map);
+      const projection = new Soundtrack(data);
+      const player = new ScorePlayer(program.rom);
+      player.read(required(projection.update(seat, here, false, 0)));
+      const stay = bookRoom(hero, data.cycle, 1, until);
+      if (stay.kind !== "sleep") throw Error("No booking");
+      seat.serviceWait = checkIn(stay);
+      seat.music = music(data, seat, false, false, 0, false);
+      let muted = structuredClone(room);
+      let first = -1,
+        fade = -1,
+        slept = -1,
+        woke = -1;
+      const ids = new Map<number, number>();
+      ids.set(c.view.getUint8(c.view.getUint32(0x02109bf4 + 0xbc, true) + 0x3c), 0);
+      const controls = readFileSync(join(dir, "controls"), "utf8").trim().split("\n");
+      for (const [tick, input] of controls.entries()) {
+        // Same choice as the cartridge inn route, with the alternate row
+        // selected for the second run.
+        c.frame({
+          buttons: until === "night" && tick >= 420 && tick < 424 ? BUTTONS.down : Number.parseInt(input, 10),
+        });
+        const messages = c.sound.messages;
+        const prepared = messages.find((m) => m.type === "prepare");
+        if (first < 0 && prepared?.archive === "se_norm" && prepared.offset === 410) first = tick;
+        if (first >= 0 && tick - first < 36) {
+          const expected = messages.map((m) => ("player" in m ? { ...m, player: 15 } : m));
+          expect((tick - first) % 4 ? [] : player.voice(true)).toEqual(expected);
+        }
+        if (fade < 0 && messages[0]?.type === "player" && messages[0].parameter === "fade") fade = tick;
+        if (fade < 0) continue;
+        const elapsed = tick - fade;
+        if (elapsed && elapsed % 2 === 0) {
+          room = step(room, [], elapsed * 17, loaded.field).room;
+          muted = step(muted, [], elapsed * 17, loaded.field).room;
+        }
+        const current = required(room.seats[0]);
+        const cue = projection.update(current, here, false, elapsed * 17);
+        const actual = cue ? player.read(cue, elapsed) : player.advance(elapsed);
+        if (prepared?.archive === "bgm") {
+          if (slept < 0) slept = elapsed;
+          else woke = elapsed;
+          ids.set(prepared.player, woke < 0 ? 1 : 0);
+        }
+        const expected = messages.map((m) =>
+          "player" in m ? { ...m, player: required(ids.get(m.player)) } : m,
+        );
+        expect({ elapsed, actual }).toEqual({ elapsed, actual: expected });
+        if (!current.serviceWait) break;
       }
-      if (fade < 0 && messages[0]?.type === "player" && messages[0].parameter === "fade") fade = tick;
-      if (fade >= 0 && tick - fade < 32) {
-        const expected = messages.map((m) => ("player" in m ? { ...m, player: 0 } : m));
-        const actual =
-          tick === fade ? player.read({ effects: [{ stop: -1, fade: 16 }] }, tick) : player.advance(tick);
-        expect(actual).toEqual(expected);
-      }
-      if (prepared?.archive !== "bgm") continue;
-      if (!slept) {
-        const stay = bookRoom(hero, data.cycle, 1, "day");
-        if (stay.kind !== "sleep") throw Error("No booking");
-        seat.serviceWait = stay;
-        slept = true;
-      } else {
-        delete seat.serviceWait;
-        woke = true;
-      }
-      // The room currently owns a shorter sleep timer. Compare the
-      // starts at each boundary separately from the service clock.
-      const actual = change();
-      expect(start(actual.slice(actual.findIndex((m) => m.type === "prepare")))).toEqual(
-        start(messages.slice(messages.indexOf(prepared))),
-      );
-      if (woke) break;
-    }
-    expect(first).toBeGreaterThan(0);
-    expect(fade).toBeGreaterThan(first);
-    expect(woke).toBeTrue();
-  },
-  30000,
-);
+      expect(first).toBeGreaterThan(0);
+      expect(fade).toBeGreaterThan(first);
+      expect(slept).toBeGreaterThan(0);
+      expect(woke - slept).toBeGreaterThan(180);
+      expect(Bun.deepEquals(muted, room)).toBeTrue();
+      expect(room.seats[0]?.serviceWait).toBeUndefined();
+    },
+    30000,
+  );
 
 test.skipIf(!cartridge || !DQIX_ROM || !DQIX_STORY_TRIAL)(
   "a pair of door leaves survives the change of map and plays a single entry step",
