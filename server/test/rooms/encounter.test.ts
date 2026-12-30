@@ -95,7 +95,7 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
       for (const f of facts) player.accept(f);
       const pose = required(player.state);
       expect(scene.frame(pose, 36).some((p) => p.actor?.slot === 192)).toBeTrue();
-      const view = fightView(required(room.fight), 0);
+      const view = fightView(required(room.fights[0]), 0);
       const commands = view.members.map((member) => ({
         kind: "attack" as const,
         member,
@@ -169,7 +169,7 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
         123,
       );
       for (let i = 0; i < 80; i++) {
-        const f = required(open().fight);
+        const f = required(open().fights[0]);
         if (f.battle.result) break;
         const view = fightView(f, 0);
         const base = { id: String(i), revision, prompt: f.prompt };
@@ -195,11 +195,11 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
           124 + i,
         );
       }
-      const fight = required(open().fight);
+      const fight = required(open().fights[0]);
       expect(fight.battle.result?.outcome).toBe("victory");
       // Give a genuine victory a level award without relying on a particular save.
       fight.battle.round.experience = 10000;
-      db.query("UPDATE rooms SET fight=? WHERE revision=?").run(JSON.stringify(fight), revision);
+      db.query("UPDATE rooms SET fight=? WHERE revision=?").run(JSON.stringify([fight]), revision);
       rooms.commit(
         revision,
         [{ hero, request: { id: "see", revision, prompt: fight.prompt, type: "recap" } }],
@@ -241,9 +241,9 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
       const old = required(menu.allocation).remaining;
       await Bun.sleep(64 * FRAME_MS);
       for (const buttons of [1, 64, 1, 2, 1]) press(buttons);
-      expect(open().fight?.rewards?.choices).toHaveLength(0);
+      expect(open().fights[0]?.rewards?.choices).toHaveLength(0);
       press(1);
-      expect(open().fight?.rewards?.choices).toEqual([{ seat: 0, member: 0, tree: skill.id, points: 1 }]);
+      expect(open().fights[0]?.rewards?.choices).toEqual([{ seat: 0, member: 0, tree: skill.id, points: 1 }]);
       expect(facts.some((f) => f.kind === "skillEnd")).toBeTrue();
       peer.stop();
       facts.length = 0;
@@ -253,7 +253,7 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
       press(1);
       expect(facts.some((f) => f.kind === "skillStart")).toBeFalse();
       const room = open();
-      expect(room.fight).toBeUndefined();
+      expect(room.fights[0]).toBeUndefined();
       const member = Hero.read(required(room.seats[0]).slot).party(0);
       expect(member.skillPoints[skill.id]).toBe(skill.points + 1);
       expect(member.remainingSkillPoints).toBe(old - 1);

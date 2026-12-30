@@ -1,9 +1,9 @@
 import type { BattleEvent } from "@dqix/wire/battle-events";
 import type { RewardAction } from "@dqix/wire/room";
-import { fightView, previewRewards } from "@dqix/world/fights";
+import { fightFor, fightView, previewRewards } from "@dqix/world/fights";
 import { Hero } from "@dqix/world/hero";
 import { required } from "@dqix/world/records";
-import type { Room } from "@dqix/world/room";
+import type { Room, Seat } from "@dqix/world/room";
 import { baseStats } from "@dqix/world/stats";
 import type { World } from "./load.ts";
 import { SkillSelection } from "./skills.ts";
@@ -30,16 +30,17 @@ export class Rewards {
   constructor(
     world: World,
     room: Room,
-    private seat: number,
+    private viewer: Seat,
     language: number,
   ) {
-    const fight = required(room.fight),
-      previous = Hero.read(required(room.seats[seat]).slot);
+    const fight = required(fightFor(room, viewer.hero)),
+      seat = fight.heroes.indexOf(viewer.hero),
+      previous = Hero.read(viewer.slot);
     const { hero, events, gold } = required(
-      previewRewards(room, required(world.room.field.combat ?? undefined)).result.participants[seat],
+      previewRewards(room, required(world.room.field.combat ?? undefined), fight).result.participants[seat],
     );
     const recipient = (id: number) =>
-      required(fight.battle.party.members.find((m) => m.seat === seat && (seat || m.id === id))).id;
+      required(fight.battle.party.members.find((m) => m.seat === seat && (viewer.home || m.id === id))).id;
     const pending = required(fight.rewards?.skills[seat]);
     for (const e of events) {
       if (e.kind === "experience")
@@ -92,7 +93,8 @@ export class Rewards {
   drain(room: Room) {
     // All choices at the same prompt share a revision until settlement.
     // End the fade only when the room has advanced past this member.
-    const view = fightView(required(room.fight), this.seat);
+    const fight = required(fightFor(room, this.viewer.hero));
+    const view = fightView(fight, fight.heroes.indexOf(this.viewer.hero));
     if (this.#skills && view.skillMember !== this.#skills.member) {
       this.#skills = undefined;
       this.emit({ kind: "skillEnd" });

@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { ExitVisit, Receipt, RoomRequest } from "@dqix/wire/room";
 import { type Field, ready } from "@dqix/world/fields";
-import type { Fight, Skip } from "@dqix/world/fights";
+import { type Fight, fightFor, type Skip } from "@dqix/world/fights";
 import { Hero, slotSize } from "@dqix/world/hero";
 import { canvass, guestNumber, guests, inInn } from "@dqix/world/inn";
 import type { Items } from "@dqix/world/items";
@@ -14,7 +14,7 @@ import { personalDetails } from "../disclosure.ts";
 import { Friends } from "../friends.ts";
 import { storable, validRosters } from "../save.ts";
 
-const version = 4;
+const version = 5;
 export type SavedRoom = Room & { revision: string; cursor: number };
 export type Decision = { hero: string; request: RoomRequest | (Skip & { id: string; revision: string }) };
 type Header = {
@@ -181,8 +181,8 @@ export class Rooms {
     const revision = crypto.randomUUID(),
       due = room.seats[0]?.trip ? Infinity : deadline(room);
     this.db
-      .query("INSERT INTO rooms VALUES (?,?,0,?,NULL,NULL)")
-      .run(revision, version, Number.isFinite(due) ? due : null);
+      .query("INSERT INTO rooms VALUES (?,?,0,?,?,NULL)")
+      .run(revision, version, Number.isFinite(due) ? due : null, JSON.stringify(room.fights));
     const insert = this.db.query("INSERT INTO room_seats VALUES (?,?,?,?,?)");
     for (const [i, s] of room.seats.entries()) insert.run(s.hero, revision, i, s.slot, place(s));
     return { ...room, revision, cursor: 0 };
@@ -202,6 +202,7 @@ export class Rooms {
       return {
         revision: header.revision,
         cursor: header.cursor,
+        fights: [],
         seats: cache.rows.map(({ hero, slot, place }) => ({
           ...JSON.parse(place),
           hero,
@@ -220,18 +221,28 @@ export class Rooms {
         rows.length <= 4
       ) {
         const seats = rows.map(restore);
-        const fight: Fight | null = header.fight && JSON.parse(header.fight);
-        if (
-          Boolean(fight) !== Boolean(seats[0]?.contactBy) ||
-          (fight &&
-            (fight.battle.revisions.length !== seats.length || seats[0]?.trip?.pending?.kind !== "battle"))
-        )
-          throw Error("Invalid fight");
-        let room: Room = { seats, ...(fight && { fight }) };
+        const fights: Fight[] = JSON.parse(header.fight ?? "[]");
+        const occupied = new Set<string>();
+        for (const f of fights) {
+          if (!f.heroes.length || f.heroes.length !== f.battle.revisions.length) throw Error("Invalid fight");
+          for (const hero of f.heroes) {
+            const s = seats.find((s) => s.hero === hero);
+            if (
+              occupied.has(hero) ||
+              s?.map !== f.map ||
+              (s.trip?.pending?.kind !== "battle" && s.trip?.pending?.kind !== "travel")
+            )
+              throw Error("Invalid participant");
+            occupied.add(hero);
+          }
+        }
+        if (seats.some((s) => s.trip?.pending?.kind === "battle" && !occupied.has(s.hero)))
+          throw Error("Missing fight");
+        let room: Room = { seats, fights };
         for (const stride of strides) {
           const [tick, actions] = typeof stride === "number" ? [stride, []] : stride;
           room = step(room, actions, tick, this.rules.field).room;
-          if (room.fight) throw Error("Unexpected fight in field replay");
+          if (room.fights.length) throw Error("Unexpected fight in field replay");
         }
         if (!hot && strides.length) {
           this.#checkpoint(room);
@@ -378,7 +389,7 @@ export class Rooms {
       if (before.seats.length < 2) throw Error("No Visit");
       // Only a fight needs all participants present through settlement.
       // Every other wait belongs to the seat that created it.
-      if (before.fight) {
+      if (fightFor(before, hero) || (before.seats[0]?.hero === hero && before.fights.length)) {
         const seat = before.seats.find((s) => s.hero === hero);
         if (!seat) throw Error("Missing seat");
         seat.departing = true;
@@ -390,7 +401,7 @@ export class Rooms {
         delete host.departing;
         delete host.touching;
         const rooms = before.seats.map((s) =>
-          s.home ? leave(before, s.hero, this.rules.items)[1] : { seats: [s] },
+          s.home ? leave(before, s.hero, this.rules.items)[1] : { seats: [s], fights: [] },
         );
         this.db.query("DELETE FROM rooms WHERE revision=?").run(before.revision);
         return rooms.map((room) => this.#new(room));
@@ -551,7 +562,7 @@ export class Rooms {
         const walks = actions.filter((a) => a.kind === "walk");
         if (
           room.seats[0]?.trip &&
-          !room.fight &&
+          !room.fights.length &&
           events.every((e) => (e.kind === "moved" && !e.changed) || e.kind === "walking") &&
           trail.length < 180 &&
           // Spread four-second checkpoints across rooms even after a common restart.
@@ -565,12 +576,7 @@ export class Rooms {
         }
         this.db
           .query("UPDATE rooms SET cursor=?,due=?,fight=?,trail=NULL WHERE revision=?")
-          .run(
-            cursor,
-            Number.isFinite(due) ? due : null,
-            room.fight ? JSON.stringify(room.fight) : null,
-            revision,
-          );
+          .run(cursor, Number.isFinite(due) ? due : null, JSON.stringify(room.fights), revision);
         const checkpoint =
           trail.length ||
           (room.seats[0]?.trip &&

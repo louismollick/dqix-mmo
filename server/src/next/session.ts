@@ -8,9 +8,10 @@ import type {
   Update,
 } from "@dqix/wire/room";
 import { active, position, ready, running } from "@dqix/world/fields";
-import { canSkip, fightView, waiting } from "@dqix/world/fights";
+import { canSkip, fightFor, fightView, waiting } from "@dqix/world/fights";
 import { Hero, readName } from "@dqix/world/hero";
 import { guestNumber, guests, inInn } from "@dqix/world/inn";
+import { required } from "@dqix/world/records";
 import type { Seat } from "@dqix/world/room";
 import { Accounts } from "../accounts.ts";
 import { Friends } from "../friends.ts";
@@ -38,12 +39,14 @@ function profile(seat: Seat) {
   return { name: readName(hero.nameGlyphs.subarray(0, 10)), level: hero.levels[hero.vocation] };
 }
 
-function fieldView(room: SavedRoom): FieldView | undefined {
-  const trip = room.seats[0]?.trip;
-  if (!trip || room.fight) return;
+function fieldView(room: SavedRoom, viewer: Seat): FieldView | undefined {
+  const trip = viewer.trip;
+  if (!trip || fightFor(room, viewer.hero)) return;
+  const roster =
+    room.seats.find((s) => s.map === viewer.map && !fightFor(room, s.hero))?.trip?.monsters ?? [];
   return {
     time: trip.place.time,
-    monsters: trip.monsters.map(({ slot, monster, point, facing, alpha }) => ({
+    monsters: roster.map(({ slot, monster, point, facing, alpha }) => ({
       slot,
       monster,
       x: point.x,
@@ -290,8 +293,7 @@ export class Sessions {
     const host = seats[0];
     if (!host?.trip) return this.#schedule(revision, deadline(room));
     if (
-      host.contactBy ||
-      !(host.showing?.shared ? active(host) : seats.some(active)) ||
+      !seats.some((s) => !host.audience?.includes(s.hero) && !fightFor(room, s.hero) && active(s)) ||
       !seats.some((s) => this.#connections.has(s.hero))
     )
       return this.#schedule(revision, Infinity);
@@ -349,17 +351,18 @@ export class Sessions {
     c.revision = room.revision;
     c.map = seat.map;
     this.#place(c, seat);
-    c.fighting = !!room.fight;
-    if (room.fight) c.body = null;
+    const fight = fightFor(room, seat.hero);
+    c.fighting = !!fight;
+    if (fight) c.body = null;
     c.visit =
       room.seats.length > 1 ? room.seats.map((s) => ({ id: s.hero, name: profile(s)?.name || "Hero" })) : [];
     const host = room.seats[0];
-    const prompt = room.fight
+    const prompt = fight
       ? undefined
-      : host?.showing?.shared
+      : host?.showing?.shared && (seat === host || host.audience?.includes(seat.hero))
         ? personalPrompt(host, seat !== host)
         : personalPrompt(seat);
-    const field = fieldView(room),
+    const field = fieldView(room, seat),
       grotto = this.rooms.grotto(room);
     c.peer.present?.(room, seat);
     send(c.peer, {
@@ -374,7 +377,7 @@ export class Sessions {
       ...(seat.pendingMap && { pendingMap: true }),
       ...(prompt && { prompt }),
       ...(seat.menu && { menu: true }),
-      ...(room.fight && { fight: fightView(room.fight, room.seats.indexOf(seat)) }),
+      ...(fight && { fight: fightView(fight, fight.heroes.indexOf(seat.hero)) }),
       ...(inInn(seat.map) &&
         !c.visit.length && { guests: [...guests(Hero.read(seat.slot))].map(guestNumber).filter(Boolean) }),
       seats: room.seats.map((s) => ({ hero: s.hero, map: s.map, ...position(s) })),
@@ -438,13 +441,20 @@ export class Sessions {
   // An offer is tied to the current connections and the pending seats.
   // Never reuse it after a reconnect, a new command or a restart.
   #offer(room: SavedRoom) {
-    const peers = room.seats.map((s) => this.#connections.get(s.hero));
-    const pending = room.fight && canSkip(room.fight) ? waiting(room.fight) : [];
-    const blocked = room.fight
-      ? pending.length && pending.every((i) => !peers[i] || room.seats[i]?.departing)
-      : room.seats.some((s, i) => !peers[i] && !ready(s));
-    const offer = blocked ? crypto.randomUUID() : null;
-    for (const c of peers) if (c) c.turn = offer;
+    for (const seat of room.seats) {
+      const c = this.#connections.get(seat.hero);
+      if (!c) continue;
+      const fight = fightFor(room, seat.hero);
+      const pending = fight && canSkip(fight) ? waiting(fight) : [];
+      const blocked = fight
+        ? pending.length &&
+          pending.every((i) => {
+            const hero = required(fight.heroes[i]);
+            return !this.#connections.has(hero) || room.seats.some((s) => s.hero === hero && s.departing);
+          })
+        : room.seats.some((s) => !this.#connections.has(s.hero) && !fightFor(room, s.hero) && !ready(s));
+      c.turn = blocked ? crypto.randomUUID() : null;
+    }
     this.#social.refresh();
   }
 
@@ -452,21 +462,22 @@ export class Sessions {
     if (c.turn !== turn) return false;
     const room = this.rooms.open(c.peer.hero);
     if (!room || room.revision !== c.revision) return false;
+    const fight = fightFor(room, c.peer.hero);
     const absent = room.seats
-      .filter((s) => !this.#connections.has(s.hero) || (room.fight && s.departing && s.hero !== c.peer.hero))
+      .filter((s) => !this.#connections.has(s.hero) || (fight && s.departing && s.hero !== c.peer.hero))
       .map((s) => s.hero);
-    if (!room.fight) {
-      const missing = room.seats.find((s) => absent.includes(s.hero) && !ready(s));
+    if (!fight) {
+      const missing = room.seats.find((s) => absent.includes(s.hero) && !fightFor(room, s.hero) && !ready(s));
       if (!missing) return false;
       // Only a host can dismiss another seat. A guest returns home
       // without advancing the absent host's chapter or counter choice.
       return this.leave(room.seats[0]?.hero === c.peer.hero ? missing.hero : c.peer.hero);
     }
-    if (!waiting(room.fight).every((i) => absent.includes(room.seats[i]?.hero ?? ""))) return false;
+    if (!waiting(fight).every((i) => absent.includes(fight.heroes[i] ?? ""))) return false;
     this.decide(room.revision, [
       {
         hero: c.peer.hero,
-        request: { type: "skip", revision: room.revision, id: turn, absent, prompt: room.fight.prompt },
+        request: { type: "skip", revision: room.revision, id: turn, absent, prompt: fight.prompt },
       },
     ]);
     return true;
@@ -499,7 +510,7 @@ export class Sessions {
     const groups = this.rooms.leave(guest, request);
     if (!groups.length) {
       const room = this.rooms.open(guest);
-      if (room?.fight) this.#offer(room);
+      if (room?.fights.length) this.#offer(room);
       return false;
     }
     for (const room of groups) this.changed(room);
@@ -514,8 +525,15 @@ export class Sessions {
   }
 
   #finishExits(room: SavedRoom) {
-    if (room.fight) return;
-    for (const seat of room.seats) if (seat.departing && this.leave(seat.hero) && !seat.home) break;
+    for (const seat of room.seats)
+      if (
+        seat.departing &&
+        !fightFor(room, seat.hero) &&
+        (seat.home || !room.fights.length) &&
+        this.leave(seat.hero) &&
+        !seat.home
+      )
+        break;
   }
 
   receive(peer: Peer, text: string | Buffer) {
@@ -585,13 +603,12 @@ export class Sessions {
     if (events.some((event) => event.kind === "dismissed")) this.#social.scheduleInn();
     if (
       events.length &&
-      (room.fight ||
-        events.some(
-          (e) =>
-            e.kind === "answered" ||
-            (e.kind === "moved" && e.changed) ||
-            (room.seats[0]?.trip && (e.kind === "purchase" || e.kind === "dismissed")),
-        ))
+      events.some(
+        (e) =>
+          e.kind === "answered" ||
+          (e.kind === "moved" && e.changed) ||
+          (room.seats[0]?.trip && (e.kind === "purchase" || e.kind === "dismissed")),
+      )
     ) {
       for (const seat of room.seats) {
         this.#snapshot(room, seat);
@@ -604,7 +621,7 @@ export class Sessions {
       return;
     }
     let refresh = false;
-    const field = events.some((e) => e.kind === "moved") ? fieldView(room) : undefined;
+
     for (const s of room.seats) {
       const c = this.#connections.get(s.hero);
       if (c?.revision !== revision || !this.owner(c.peer)) continue;
@@ -614,10 +631,11 @@ export class Sessions {
       }
       this.#place(c, s);
       if (events.length) c.peer.present?.(room, s);
+      const field = fieldView(room, s);
       let cursor = room.cursor - events.length;
       for (const event of events) {
         const detail =
-          field && event.kind === "moved" && event.hero === room.seats[0]?.hero
+          field && event.kind === "moved" && event.hero === s.hero
             ? { ...event, field }
             : event.kind === "refused"
               ? { kind: event.kind, hero: event.hero }

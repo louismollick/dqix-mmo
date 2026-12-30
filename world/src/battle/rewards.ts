@@ -215,7 +215,8 @@ export function settle(
       const ids = selectAccolades(hero, rules.hero, context, script, vm, { frames: [], globals: [] });
       events.push(...award(hero, rules.accolades, ids));
     }
-    const local = seat ? [0] : b.party.local;
+    const guest = seat !== 0 || !b.party.local.includes(0);
+    const local = guest ? [0] : b.party.local;
     const player = b.party.members.findIndex((m) => m.seat === seat && (seat !== 0 || m.id === 0));
     restoreWeapons(rules, b, seat, hero);
     hero.gold = required(b.party.wallets[seat]);
@@ -277,7 +278,7 @@ export function settle(
     const gains: { member: number; xp: number }[] = [];
     b.party.members.forEach((m, i) => {
       if (m.seat !== seat) return;
-      const partyIndex = hero.order.indexOf(seat ? 0 : m.id),
+      const partyIndex = hero.order.indexOf(guest ? 0 : m.id),
         member = hero.party(partyIndex);
       const a = required(b.round.actors[i]);
       member.tactic = m.tactic;
@@ -336,7 +337,7 @@ export function settle(
           kind: "received",
           item: item.id,
           count: 1,
-          recipient: seat ? 0 : steal.member,
+          recipient: guest ? 0 : steal.member,
         });
       } else events.push(...giveItem(hero, item, 1));
     }

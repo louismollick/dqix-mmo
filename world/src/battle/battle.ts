@@ -44,8 +44,9 @@ export function start(
   encounter: Encounter,
   observe?: Observe,
   guestSlots?: readonly number[],
+  firstSlot = 0,
 ): Battle {
-  const party = rules.party(heroes, guestSlots);
+  const party = rules.party(heroes, guestSlots, firstSlot);
   const owner = encounter.owner ?? 0;
   if (!Number.isInteger(owner) || owner < 0 || owner >= heroes.length) throw Error("Invalid battle owner");
   const records = Uint8Array.from(party.records);
@@ -149,7 +150,7 @@ export function changeWeapon(
   if (source.revision !== b.revisions[seat]) throw Error("Hero changed during battle");
   const hero = Hero.read(source.seal());
   restoreWeapons(rules, b, seat, hero);
-  const local = seat ? 0 : id;
+  const local = seat || !hero.order.includes(id) ? 0 : id;
   const i = b.party.members.indexOf(m);
   const person = hero.party(hero.order.indexOf(local));
   person.equipment.set(m.equipment.slice(0, person.equipment.length).map((e) => e.item));

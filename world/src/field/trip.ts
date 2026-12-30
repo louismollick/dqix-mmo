@@ -188,7 +188,7 @@ export type Trip = SpawnState & {
   loot: Container[];
   people: ReturnType<typeof townspeople>;
   broken: number[];
-  monsters: (Monster & { slot: number; wall: Point | null })[];
+  monsters: (Monster & { slot: number; generation?: number; wall: Point | null })[];
   node: number;
   repel: Repel | null;
   cooldown: number;

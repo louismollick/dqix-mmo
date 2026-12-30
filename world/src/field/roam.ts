@@ -39,7 +39,7 @@ export function fieldStep(
   input: Walk,
   frame: Frame,
   owned: ReadonlySet<number>,
-  scenario?: { story: StoryData; now: Calendar; visitors?: Point[] },
+  scenario?: { story: StoryData; now: Calendar; visitors?: Point[]; spawn?: boolean },
 ) {
   if (room.id !== trip.place.id) throw Error("Wrong map");
   trip.prompt = null;
@@ -132,7 +132,7 @@ export function fieldStep(
   const groups = encounterGroups(data.encounters, id, hero.story);
   const night = period(hero, data.cycle) === "night";
   if (
-    scenario?.story.field?.party !== "guest" &&
+    (scenario?.spawn ?? scenario?.story.field?.party !== "guest") &&
     groups.length &&
     path.nodes.length &&
     !(id >= 400 && id <= 409 && hero.flags.has(0x79a))
@@ -155,7 +155,7 @@ export function fieldStep(
       m.point.y = snap(geom, m.point);
       let slot = 0;
       while (monsters[slot]?.slot === slot) slot++;
-      monsters.splice(slot, 0, { ...m, slot, wall: null });
+      monsters.splice(slot, 0, { ...m, slot, generation: trip.tick, wall: null });
     }
   }
   const getSpecies = (monster: number) => {

@@ -270,7 +270,7 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL || !DQIX_PARTY_SAVES || !DQIX_BASE_SA
         walk: null,
         home: null,
       };
-      const room = { seats: [seat] },
+      const room = { seats: [seat], fights: [] },
         viewer = new FieldProjection(world.places);
       let last = viewer.project(h, trip, 0, true);
       for (let tick = 0; tick < idle + up; tick += 2) {
@@ -423,10 +423,10 @@ compare(
         resumed.receive(JSON.stringify({ type: "advance", revision: page, id: `${page}_${i}` }));
       expect(page).toBeUndefined();
       resumed.receive(JSON.stringify({ type: "skip", stage: "after" }));
-      expect(rooms.open(hero)?.fight).toBeUndefined();
+      expect(rooms.open(hero)?.fights[0]).toBeUndefined();
       resumed.receive(JSON.stringify({ type: "skip", stage: "before" }));
       expect(stages.at(-1)).toBeUndefined();
-      expect(!!rooms.open(hero)?.fight).toBe(true);
+      expect(!!rooms.open(hero)?.fights[0]).toBe(true);
       resumed.stop();
     } finally {
       sessions.stop();
@@ -476,7 +476,7 @@ compare(
         const rooms = new Rooms(db, world.room);
         expect(create(world, rooms, hero, 1, { ...input, revision: hero }).reason).toBeUndefined();
         let room = required(rooms.open(hero));
-        for (let i = 0; i < 12000 && !room.fight; i++) {
+        for (let i = 0; i < 12000 && !room.fights[0]; i++) {
           const showing = room.seats[0]?.showing;
           const action = skip
             ? ({ kind: "skip", stage: "before" } as const)

@@ -4,7 +4,7 @@ import type { ActionReply, ClientMessage, CreateHero, CreationScreen } from "@dq
 import type { ExitVisit, FieldAction, RoomMessage, RoomRequest } from "@dqix/wire/room";
 import { Encoder, type Shown } from "@dqix/wire/stream";
 import { openingStage, running } from "@dqix/world/fields";
-import { fightView } from "@dqix/world/fights";
+import { fightFor, fightView } from "@dqix/world/fights";
 import { Hero } from "@dqix/world/hero";
 import type { Seat } from "@dqix/world/room";
 import { Accounts } from "../accounts.ts";
@@ -118,20 +118,23 @@ export class Browser implements Peer {
     const offer = this.#offers.update(
       seat,
       Hero.read(seat.slot),
-      !!running(seat) && !this.#room?.fight,
+      !!running(seat) && !this.#fighting,
       seat.home ? "guest" : this.#room?.seats.length === 1 ? "solo" : "host",
       reply,
     );
     if (offer) this.write(JSON.stringify(offer));
   }
+  #fighting = false;
   present(room: SavedRoom, seat: Seat) {
-    const returning = !!this.#room?.fight && !room.fight;
+    const fight = fightFor(room, seat.hero);
+    const returning = this.#fighting && !fight;
+    this.#fighting = !!fight;
     this.#room = room;
     this.#seat = seat;
     if (!seat.trip) return this.close(4003);
     const h = Hero.read(seat.slot),
       accepted = this.#held?.number ?? 0;
-    const free = !!running(seat) && !room.fight;
+    const free = !!running(seat) && !fight;
     if (returning) this.#dirty = true;
     if (free && !this.#saveId && this.#dirty && !seat.walk && !seat.trip.leader.moving && !this.#saving) {
       this.#saving = setTimeout(() => {
@@ -141,7 +144,7 @@ export class Browser implements Peer {
           !this.#seat ||
           !running(this.#seat) ||
           this.#seat.walk ||
-          this.#room?.fight ||
+          this.#fighting ||
           this.#room?.revision !== room.revision
         )
           return;
@@ -154,9 +157,7 @@ export class Browser implements Peer {
         });
       }, 1000);
     }
-    const battle = room.fight
-      ? orders(this.world, room, seat, this.language, crypto.randomUUID())
-      : undefined;
+    const battle = fight ? orders(this.world, room, seat, this.language, crypto.randomUUID()) : undefined;
     if (battle || returning) {
       this.#turn = battle?.prompt?.revision;
       const facts = this.#encounter.update(room, room.seats.indexOf(seat));
@@ -171,7 +172,7 @@ export class Browser implements Peer {
     this.offer(seat);
     const facts = this.#field.project(h, seat.trip, accepted, free);
     const host = room.seats[0];
-    const speaker = host?.showing?.shared ? host : seat;
+    const speaker = host?.showing?.shared && host.audience?.includes(seat.hero) ? host : seat;
     const dialogue = this.#talk.show(
       speaker === seat ? h : Hero.read(speaker.slot),
       speaker,
@@ -180,7 +181,7 @@ export class Browser implements Peer {
       this.#frame + 1,
       speaker !== seat,
     );
-    const skip = room.seats.length === 1 && !room.fight ? openingStage(seat) : undefined;
+    const skip = room.seats.length === 1 && !fight ? openingStage(seat) : undefined;
     this.#shown = {
       ...blank,
       frame: this.#frame,
@@ -191,9 +192,7 @@ export class Browser implements Peer {
         map: facts.place.map,
         place: seat.map,
         english: this.language === 1,
-        vitals: dialogue
-          ? null
-          : (battle?.panels ?? { members: vitals(h), battle: !!room.fight, active: -1 }),
+        vitals: dialogue ? null : (battle?.panels ?? { members: vitals(h), battle: !!fight, active: -1 }),
       },
       field: {
         facts,
@@ -201,7 +200,7 @@ export class Browser implements Peer {
         language: this.language,
         fade: 0,
         hud: true,
-        map: !room.fight,
+        map: !fight,
         accepted,
         locked: !free,
       },
@@ -222,19 +221,21 @@ export class Browser implements Peer {
     const seat = this.#seat,
       room = this.#room;
     if (!seat || !room) return;
+    const fight = fightFor(room, seat.hero);
     const before = this.#held;
     if (!renew && before && press.number <= before.number) return;
     this.#held = press;
     const edge = press.buttons & ~(before?.buttons ?? 0);
     const base = { id: `key-${crypto.randomUUID()}`, revision: room.revision };
-    if (room.fight) {
-      if (!edge || !this.#encounter.ready || !fightView(room.fight, room.seats.indexOf(seat)).waiting) return;
-      if (room.fight.phase === "rewards") {
+    if (fight) {
+      if (!edge || !this.#encounter.ready || !fightView(fight, fight.heroes.indexOf(seat.hero)).waiting)
+        return;
+      if (fight.phase === "rewards") {
         const action = this.#encounter.reward(edge);
-        if (action) this.request({ ...base, type: "reward", prompt: room.fight.prompt, action });
+        if (action) this.request({ ...base, type: "reward", prompt: fight.prompt, action });
         else this.present(room, seat);
-      } else if (room.fight.phase === "recap" && edge & 0x403)
-        this.request({ ...base, type: "recap", prompt: room.fight.prompt });
+      } else if (fight.phase === "recap" && edge & 0x403)
+        this.request({ ...base, type: "recap", prompt: fight.prompt });
       return;
     }
     if (!running(seat)) return;
@@ -306,15 +307,16 @@ export class Browser implements Peer {
       case "submitTurn":
       case "flee": {
         const room = this.#room;
-        if (!room?.fight || m.revision !== this.#turn) return this.reply(m.id, "stale");
-        return this.request({ ...m, revision: room.revision, prompt: room.fight.prompt });
+        const fight = room && fightFor(room, this.hero);
+        if (!room || !fight || m.revision !== this.#turn) return this.reply(m.id, "stale");
+        return this.request({ ...m, revision: room.revision, prompt: fight.prompt });
       }
       case "skip": {
         const room = this.#room,
           seat = this.#seat;
         if (!room || !seat || !this.sessions.owner(this)) return;
         const stage = openingStage(seat);
-        if (!stage || stage !== m.stage || room.fight || room.seats.length !== 1) return;
+        if (!stage || stage !== m.stage || this.#fighting || room.seats.length !== 1) return;
         this.#dirty = true;
         return this.request({
           type: "field",

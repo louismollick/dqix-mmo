@@ -7,6 +7,7 @@ import { FRAME_MS } from "@dqix/wire/messages";
 import { period } from "@dqix/world/clock";
 import { battleZone } from "@dqix/world/field/encounters";
 import { phases } from "@dqix/world/field/trip";
+import { type Fight, fightFor, participants } from "@dqix/world/fights";
 import { Hero, readName } from "@dqix/world/hero";
 import { required } from "@dqix/world/records";
 import type { Room } from "@dqix/world/room";
@@ -57,13 +58,14 @@ export function battleDirectory(rom: Rom) {
   };
 }
 
-export function formation(world: World, room: Room, language: number) {
-  const { party, round, encounter } = required(room.fight).battle;
-  const host = required(room.seats[0]),
+export function formation(world: World, room: Room, language: number, fight: Fight) {
+  const seats = participants(room, fight);
+  const { party, round, encounter } = fight.battle;
+  const host = required(seats[0]),
     trip = required(host.trip ?? undefined);
   const script =
     encounter.script === null ? undefined : world.places.encounters.scripts.get(encounter.script);
-  const leader = room.seats[encounter.owner ?? 0]?.trip?.leader;
+  const leader = seats[encounter.owner ?? 0]?.trip?.leader;
   const zone = script?.zone || battleZone(leader?.surface?.[0] ?? 0);
   const map = required(world.places.list.maps.get(zone));
   const actors: Combatant[] = [];
@@ -74,8 +76,8 @@ export function formation(world: World, room: Room, language: number) {
     const { hp, mp, maxHp, maxMp, status } = a;
     const vitals = { hp, mp, maxHp, maxMp, status };
     if (m) {
-      const h = Hero.read(required(room.seats[m.seat]).slot);
-      const person = h.party(h.order.indexOf(m.seat ? 0 : m.id));
+      const h = Hero.read(required(seats[m.seat]).slot);
+      const person = h.party(h.order.indexOf(h.order.includes(m.id) ? m.id : 0));
       const cell = required(world.cells[4 * (party.members.length - 1) + i]);
       cells.push({ id: m.id, cell });
       const { x, z } = cellPosition(cell);
@@ -143,7 +145,8 @@ export class Encounter {
     private language: number,
   ) {}
   update(room: Room, seat = 0) {
-    const fight = room.fight;
+    const viewer = required(room.seats[seat]);
+    const fight = fightFor(room, viewer.hero);
     if (!fight) {
       this.#until = 0;
       this.#next = 0;
@@ -171,7 +174,7 @@ export class Encounter {
       return facts;
     };
     if (duplicate) return flush();
-    const { begin, cells } = formation(this.world, room, this.language);
+    const { begin, cells } = formation(this.world, room, this.language, fight);
     const { round, events } = fight.battle;
     const enemies = begin.actors.filter((a) => a.slot >= 192 && a.hp).map((a) => a.id);
     if (!this.#next) {
@@ -187,7 +190,7 @@ export class Encounter {
     if (fight.phase === "command") {
       emit({ kind: "lineup", turn: round.turns, enemies });
     } else if (fight.phase === "rewards") {
-      this.#rewards = new Rewards(this.world, room, seat, this.language);
+      this.#rewards = new Rewards(this.world, room, viewer, this.language);
       emit({ kind: "results", cells: cells.filter(({ id }) => id < 4) });
       return flush();
     } else if (fight.phase === "recap") {
