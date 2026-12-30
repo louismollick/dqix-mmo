@@ -27,7 +27,7 @@ type Turn = {
 const dir = process.env.DQIX_JOINED_TRIAL;
 if (!dir) test.skip("linked battle records", () => {});
 else {
-  const folder = dir + "/../split-records-1";
+  const folder = `${dir}/../split-records-2`;
   const rom = read(process.env.DQIX_ROM ?? "");
   const p = probe(read(new URL("../../build/rules.wasm", import.meta.url)), true);
   const game = new Rom((i, n) => rom.subarray(i, i + n));
@@ -40,22 +40,27 @@ else {
     cards: string[];
     lead: number;
     spans: [number, number][];
-    rows: { name: string; turns: Turn[] }[];
+    totals: [number, number][];
+    rows: { name: string; owner: number; turns: Turn[] }[];
   } = JSON.parse(read(folder + "/inputs.json", "utf8"));
   const observed: {
     checked: string[];
     monsters: string;
     book: { checked: string[]; rage: number; dead: boolean; defeated: boolean }[];
   }[][] = JSON.parse(read(folder + "/observed.json", "utf8"));
-  const { cards, lead, spans, rows } = input;
-  const checked = (bytes: ArrayLike<number>) =>
-    spans.map(([a, n]) => Buffer.from(bytes).toString("hex", a, a + n));
+  const { cards, lead, spans, totals, rows } = input;
+  const checked = (bytes: ArrayLike<number>, fields = spans) =>
+    fields.map(([a, n]) => Buffer.from(bytes).toString("hex", a, a + n));
   test("all paired record trials are present", () => {
     expect(rows).toHaveLength(22);
+    expect(totals).toHaveLength(8);
+    expect(new Set(rows.filter((r) => r.turns.some((t) => t.escape)).map((r) => r.owner))).toEqual(
+      new Set([0, 1]),
+    );
     expect(observed).toHaveLength(rows.length);
   });
-  for (const [i, { name, turns }] of rows.entries())
-    test("linked records " + name, () => {
+  for (const [i, { name, owner, turns }] of rows.entries())
+    test(`linked records ${name}`, () => {
       const recorded = required(observed[i]);
       const heroes = cards.map((card) => Hero.read(Buffer.from(card, "base64")));
       const rules = { ...lib, battle: Buffer.from(lib.battle) };
@@ -73,6 +78,7 @@ else {
         heroes,
         {
           lead,
+          owner,
           groups: [{ monster: lead, count: 1 }],
           script: null,
           surprise: 0,
@@ -125,7 +131,8 @@ else {
       for (const [seat, { hero }] of out.participants.entries()) {
         const saved = Hero.read(hero.seal()),
           ref = required(recorded[seat]);
-        expect(checked(saved.records.subarray(60))).toEqual(ref.checked);
+        // Include both widths of the battle, wipe, escape attempt and successful escape counters.
+        expect(checked(saved.records.subarray(60), [...spans, ...totals])).toEqual(ref.checked);
         // WriteSaveData ran before the victory panel added its defeat and drop
         // entries. Theft was already saved at the end of the turn.
         const book = seat ? required(b.guests[seat - 1]) : b.party;
