@@ -1,9 +1,32 @@
+import type { Module } from "@dqix/rom/program";
 import type { Rom } from "@dqix/rom/rom";
-import { actionNames, member, strings } from "@dqix/rom/strings";
+import { actionNames, member, string, strings } from "@dqix/rom/strings";
 import type { Combatant } from "@dqix/wire/battle-events";
 import type { Examination } from "@dqix/wire/room";
 import { localized } from "@dqix/world/tables";
 import type { World } from "./load.ts";
+
+// The German noun templates carry separate tags for articles and endings.
+// Battle messages use the definite forms in the nominative or genitive.
+export function germanNouns({ bytes, base }: Module) {
+  const view = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length);
+  const forms = [0, 1].map((form) => {
+    const tags = new Map<string, string>();
+    for (let at = 0x020eea50 - base; view.readUInt8(at + 8); at += 12) {
+      const tag = string(bytes, view.readUInt32LE(at + 4) - base);
+      const article = 0x020eea08 - base + 6 * view.readUInt8(at + form);
+      tags.set(`[${tag}`, string(bytes, article));
+    }
+    for (let i = 0; view.readUInt8(0x020f2d2c - base + 11 * i); i++) {
+      const tag = string(bytes, 0x020f2d2c - base + 11 * i);
+      const ending = 0x020ee9d8 - base + 3 * view.readUInt8(0x020eeab0 - base + 8 * i + 2 * form);
+      tags.set(`[${tag}`, string(bytes, ending));
+    }
+    return tags;
+  });
+  return (noun: string, genitive = false) =>
+    noun.replace(/\[[^\]]+\]/g, (t) => forms[Number(genitive)]?.get(t) ?? "");
+}
 
 function resources(rom: Rom, language: number) {
   return {
@@ -29,7 +52,7 @@ export function examinationLines(world: World, language: number, result: Examina
   return result.lines.map(({ key, monster, letter, target }) => {
     const { name, grammar } = world.enemies(language, monster, letter);
     const article = data.article(letter && language === 1 ? 0 : (grammar >>> 12) & 63).trim();
-    const definite = article ? article + (article.endsWith("<1>") ? "" : " ") + name : name;
+    const noun = article ? article + (article.endsWith("<1>") ? "" : " ") + name : name;
     const gender = (grammar >>> 24) & 3;
     return data
       .examination(key)
@@ -54,7 +77,9 @@ export function examinationLines(world: World, language: number, result: Examina
       .replaceAll("<LEADER>", () => result.leader)
       .replaceAll("<TARGET>", () => target ?? "")
       .replaceAll("<SGL_M_NAME>", () => name)
-      .replace(/<DEF_ART_SGL_(?:GEN_)?M_NAME>/g, () => definite)
+      .replace(/<DEF_ART_SGL_(GEN_)?M_NAME>/g, (_, genitive: string | undefined) =>
+        language === 3 ? world.germanNoun(noun, !!genitive) : noun,
+      )
       .replace(/<Cap>(.)/g, (_, letter: string) => letter.toUpperCase())
       .replace(/<[^<>]+>/g, (t) => (world.font.ids.has(t) ? t : ""));
   });
@@ -69,7 +94,8 @@ export function battleLines(world: World, language: number, actors: Combatant[])
       const flags = a.monster ? world.enemies(language, a.monster, 0).grammar : 0;
       const gender = "look" in a.rig ? a.rig.look.gender : (flags >>> 24) & 3;
       const article = data.article((flags >>> 12) & 63).trim();
-      const definite = article ? article + (article.endsWith("<1>") ? "" : " ") + a.name : a.name;
+      const noun = article ? article + (article.endsWith("<1>") ? "" : " ") + a.name : a.name;
+      const definite = language === 3 ? world.germanNoun(noun) : noun;
       return [a.id, { gender, definite, name: a.name }] as const;
     }),
   );

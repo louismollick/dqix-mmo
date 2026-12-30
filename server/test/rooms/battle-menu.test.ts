@@ -8,7 +8,7 @@ import { menuData } from "../../../client/src/game/menu-data.ts";
 import { readGlyphs } from "../../../client/src/render/fonts.ts";
 import { Accounts, openDatabase } from "../../src/accounts.ts";
 import { battleInput, battlePrompt } from "../../src/battle.ts";
-import { type Console, loadProgram } from "../../src/console.ts";
+import { type Console, type Language, loadProgram } from "../../src/console.ts";
 import { Browser } from "../../src/next/browser.ts";
 import { Sessions } from "../../src/next/session.ts";
 import { encounter, hold } from "../encounter.ts";
@@ -17,8 +17,8 @@ import { stageBattle } from "./staging.ts";
 const { DQIX_ROM, DQIX_STORY_TRIAL, DQIX_QUESTS, DQIX_BASE_SAVE } = process.env;
 const compare = test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL || !DQIX_QUESTS || !DQIX_BASE_SAVE);
 
-function battle(prepare?: (c: Console) => void) {
-  const { c, save } = encounter(loadProgram(required(DQIX_ROM), ""), undefined, 84);
+function battle(prepare?: (c: Console) => void, language: Language = 1) {
+  const { c, save } = encounter(loadProgram(required(DQIX_ROM), ""), undefined, 84, language);
   prepare?.(c);
   const db = openDatabase(":memory:");
   const accounts = new Accounts(db);
@@ -33,7 +33,7 @@ function battle(prepare?: (c: Console) => void) {
     const peer = new Browser(
       world,
       sessions,
-      { hero, token, language: 1 },
+      { hero, token, language },
       (data) => {
         if (typeof data !== "string") return;
         const message = JSON.parse(data);
@@ -271,9 +271,13 @@ compare(
   30000,
 );
 
-for (const rage of [false, true]) {
+for (const [language, rage] of [
+  [1, false],
+  [1, true],
+  [3, false],
+] as const) {
   compare(
-    `Examine reports one condition per enemy in target order${rage ? " with rage taking priority" : ""}`,
+    `Examine reports one condition per enemy in target order, language ${language}${rage ? " with rage taking priority" : ""}`,
     () => {
       using t = battle((c) => {
         const word = (at: number) => c.view.getUint32(at, true);
@@ -286,7 +290,7 @@ for (const rage of [false, true]) {
           c.view.setUint32(first + 24, 0x1000, true);
           c.view.setInt16(first + 46, 0, true);
         }
-      });
+      }, language);
       const revision = t.prompt().revision,
         id = crypto.randomUUID();
       const text = required(nativeExamine(t.c, id, revision));
@@ -295,7 +299,7 @@ for (const rage of [false, true]) {
       expect(pages.length).toBe(2);
       // The reference wraps at the native window width. The command panel
       // reflows words, retaining every character and page break.
-      const separator = menuData(t.rom, 1).battle(6);
+      const separator = menuData(t.rom, language).battle(6);
       expect(text.replaceAll("\n", "") === pages.join(separator)).toBeTrue();
       const after = t.current().battle.round.publicSeed;
       expect(after === before).toBe(!rage);
