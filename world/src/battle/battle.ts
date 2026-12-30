@@ -24,11 +24,15 @@ export type Battle = {
   suspended: number[];
   choices: Choice[];
   // A reconnect during the recap must start before the first hit.
-  before?: Pick<Round["actors"][number], "hp" | "mp" | "maxHp" | "maxMp" | "status">[];
+  before?: ReturnType<typeof vitals>[];
   events: BattleAction[];
   cursor: number;
   result: BattleResult | null;
 };
+
+export function vitals({ hp, mp, maxHp, maxMp, status }: Round["actors"][number]) {
+  return { hp, mp, maxHp, maxMp, status };
+}
 
 export function increment(
   records: Uint8Array,
@@ -382,7 +386,7 @@ function run(rules: Rules, b: Battle, z: ReturnType<typeof arena>, flee: boolean
     },
     guests,
     alive,
-    before: b.round.actors.map(({ hp, mp, maxHp, maxMp, status }) => ({ hp, mp, maxHp, maxMp, status })),
+    before: b.round.actors.map(vitals),
     round,
     suspended: [],
     choices: [],

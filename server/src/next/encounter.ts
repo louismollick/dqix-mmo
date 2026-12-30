@@ -146,6 +146,7 @@ export class Encounter {
   #start = 0;
   #next = 0;
   #prompt = 0;
+  #recap: number | undefined;
   #until = 0;
   #actors: Combatant[] = [];
   #rewards: Rewards | undefined;
@@ -166,6 +167,7 @@ export class Encounter {
       this.#until = 0;
       this.#next = 0;
       this.#prompt = 0;
+      this.#recap = undefined;
       this.#rewards = undefined;
       return null;
     }
@@ -202,13 +204,16 @@ export class Encounter {
         if (!this.#actors.some((old) => old.id === a.id)) emit({ kind: "summon", actor: a });
       this.#actors = begin.actors;
     }
+    // A join changes the prompt and lineup without resolving another turn.
+    const replayed = fight.phase === "recap" && this.#recap === round.turns;
+    this.#recap = fight.phase === "recap" ? round.turns : undefined;
     if (fight.phase === "command") {
       emit({ kind: "lineup", turn: round.turns, enemies });
     } else if (fight.phase === "rewards") {
       this.#rewards = new Rewards(this.world, room, viewer, this.language);
       emit({ kind: "results", cells: cells.filter(({ id }) => id < 4) });
       return flush();
-    } else if (fight.phase === "recap") {
+    } else if (fight.phase === "recap" && !replayed) {
       const line = battleLines(this.world, this.language, this.#actors);
       const points = new Map(this.#actors.filter((a) => a.alive === undefined).map((a) => [a.id, a.mp]));
       const known = (id: number) => this.#actors.some((a) => a.id === id);

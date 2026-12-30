@@ -158,6 +158,10 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
       }
       expect(stream.update(next)?.length).toBe(0);
       expect(player.state?.next).toBe(facts.length + recap.length);
+      // A late join replaces the prompt, but existing viewers already saw these hits.
+      const changed = structuredClone(next);
+      required(changed.fights[0]).prompt++;
+      expect(stream.update(changed)).toEqual([]);
       const reconnect = new Encounter(world, 1);
       const replay = new BattlePlayer();
       for (const fact of reconnect.update(next) ?? []) replay.accept(fact);

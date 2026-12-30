@@ -12,6 +12,7 @@ import {
   resolve,
   start,
   suspend,
+  vitals,
   wait,
 } from "./battle/battle.ts";
 import { battleSeed, encounter } from "./battle/encounter.ts";
@@ -242,6 +243,10 @@ export function enterFight(room: Room, f: Fight, s: Seat, rules: Rules, next: nu
     records: indices[0] === 0 ? b.round.records : expanded.round.records,
     actors: [...allies, ...b.round.actors.slice(b.party.members.length)],
   };
+  // Returning actors keep their pre-hit values even if a new host moves them down the lineup.
+  const before = b.before;
+  if (f.phase === "recap" && before)
+    expanded.before = expanded.round.actors.map((a) => before[b.round.actors.indexOf(a)] ?? vitals(a));
   f.battle = {
     ...expanded,
     choices: b.choices,

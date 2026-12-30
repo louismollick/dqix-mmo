@@ -1043,8 +1043,12 @@ else {
       expect(host.trip().monsters).toEqual(guest.trip().monsters);
       expect(Bun.deepEquals(guest.seat().slot, before)).toBeTrue();
     });
-  for (const first of ["host", "guest"])
-    test(`A joins a ${first} battle after one round and walking alone does not`, () => {
+  for (const [first, phase] of [
+    ["host", "command"],
+    ["guest", "command"],
+    ["guest", "recap"],
+  ] as const)
+    test(`A joins a ${first} battle during ${phase} and walking alone does not`, () => {
       using t = setup();
       const host = t.player("a"),
         guest = t.player("b", town);
@@ -1062,8 +1066,9 @@ else {
       t.advance();
       expect(host.open().fights[0]?.heroes).toEqual([owner.id]);
       submit(owner, "defend", "one");
-      submit(owner, "recap", "see");
+      if (phase === "command") submit(owner, "recap", "see");
       const before = required(host.open().fights[0]);
+      expect(before.phase).toBe(phase);
       expect(before.battle.round.turns).toBe(1);
       other.edit((trip) => {
         Object.assign(trip.leader, { x: p.x, y: p.y, z: p.z - 4096 });
@@ -1081,6 +1086,13 @@ else {
       expect(joined.battle.round.publicSeed).toBe(before.battle.round.publicSeed);
       expect(joined.battle.round.battleSeed).toBe(before.battle.round.battleSeed);
       expect(joined.battle.alive[1 - joined.battle.owner]).toBe(0);
+      if (phase === "recap") {
+        expect(required(joined.battle.before).slice(1)).toEqual(required(before.battle.before));
+        const { hp, mp, maxHp, maxMp, status } = required(joined.battle.round.actors[0]);
+        expect(joined.battle.before?.[0]).toEqual({ hp, mp, maxHp, maxMp, status });
+        submit(host, "recap", "host-see");
+        submit(guest, "recap", "guest-see");
+      }
       submit(host, "defend", "host");
       submit(guest, "defend", "guest");
       expect(host.open().fights[0]?.battle.round.turns).toBe(2);
