@@ -5,7 +5,7 @@ import { join } from "node:path";
 export const storyFile = "ground-4/story.json";
 
 const pins = {
-  "opening-route-2": "d7af191206c93bab812cb249cc26da00c7ef9ad8a0a7ef98d70e7aacb545da29",
+  "opening-route-2": "2073c94f3c68c8d5e6a772ca919940912dc72b8cf17d1dd009f6853543ba4fb0",
   "quest-starts-1": "dfba8ab12e58b806e00dfb292dba1c9a7937650c45d1025eaf02d9495fd825ec",
   "battle-order-1": "df57cdfb02db7adcf8a145ab73f8c6e1fc4e24ad0a642b812f26800f7dde276a",
   "quest-hunt-continuous-1": "72c96ee0db3007570edef7b263fc43d43b0da863ffb948746a820484ed6efa4a",
