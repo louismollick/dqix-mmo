@@ -9,6 +9,8 @@ static struct {
 } batch;
 static bool observing;
 
+bool Enabled() { return observing; }
+
 extern "C" __attribute__((export_name("battle_events"))) void* Observe(bool active) {
     observing = active;
     if (active) batch.used = 0;

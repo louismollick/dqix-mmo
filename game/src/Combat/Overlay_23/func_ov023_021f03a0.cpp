@@ -156,9 +156,11 @@ extern "C" ARM int UpdateBattleEndExperiencePhase_ov023_021f03a0(BattleScene_ov0
         if (battleScene->pResultPanel_5588_->setupState_11b_ != 0xff) goto done;
         ClearMessageParams_02046380(messageWindow);
 
-        for (int member = 0; member < 4; member++)
-            if (battleScene->experienceGains_5758_[member])
-                BattleView::Record(BattleView::Experience, member, battleScene->experienceGains_5758_[member]);
+        if (BattleView::Enabled()) {
+            for (int member = 0; member < 4; member++)
+                if (battleScene->experienceGains_5758_[member])
+                    BattleView::Record(BattleView::Experience, member, battleScene->experienceGains_5758_[member]);
+        }
         SetResultPanelExperienceGains_ov023_021d8ddc(battleScene->pResultPanel_5588_, battleScene->experienceGains_5758_);
         BaseCombatStats* baseStats = 0;
         if (battleScene->unknown_2a0_->isLegacyMapBoss_25_) {
