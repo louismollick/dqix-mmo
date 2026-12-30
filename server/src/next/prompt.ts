@@ -4,6 +4,13 @@ import type { Seat } from "@dqix/world/room";
 
 export function personalPrompt(s: Seat, watching = false): RoomView["prompt"] {
   const scene = s.trip?.scene;
+  if (scene?.type === "field" && !watching) {
+    const task = s.trip?.pending;
+    if (task?.kind === "flight")
+      return { kind: task.kind, choice: task.choice, ...(task.blocked && { blocked: task.blocked }) };
+    if (task?.kind === "board" || task?.kind === "shore" || task?.kind === "cabin" || task?.kind === "zoom")
+      return { kind: task.kind };
+  }
   if (scene?.type === "service")
     return {
       kind: scene.type,

@@ -2,7 +2,9 @@ import { expect, spyOn, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ArtReader } from "@dqix/wire/art";
 import type { FieldAction, FightRequest, RoomMessage } from "@dqix/wire/room";
+import { Decoder } from "@dqix/wire/stream";
 import { panelItems } from "@dqix/world/battle/arena";
 import { advance, joint, resolve, wait } from "@dqix/world/battle/battle";
 import { options as battleOptions, jointMoves } from "@dqix/world/battle/options";
@@ -20,7 +22,9 @@ import { records, required } from "@dqix/world/records";
 import { step } from "@dqix/world/room";
 import { importCard } from "@dqix/world/save";
 import { Accounts, openDatabase } from "../../src/accounts.ts";
+import { Browser } from "../../src/next/browser.ts";
 import { start } from "../../src/next/index.ts";
+import { loadWorld } from "../../src/next/load.ts";
 import { Rooms } from "../../src/next/store.ts";
 import { loan, signIn } from "./fixture.ts";
 import { harness } from "./harness.ts";
@@ -520,21 +524,30 @@ else {
       }
     });
 
+  let browserWorld: ReturnType<typeof loadWorld> | undefined;
   // Exercise the held data and the first update after a cold read. The
   // departing seat is distinct from the waiter and the moving Host.
-  for (const wait of [
+  const waits = [
     "examine",
     "timed dialogue",
     "zoom",
     "board",
     "shore",
+    "cabin",
     "flight",
     "breaking",
     "release",
     "summon",
     "travel",
-  ] as const)
-    test(`recovery from ${wait} leaves the other field live`, () => {
+  ] as const;
+  for (const [wait, wire] of waits.flatMap(
+    (wait) =>
+      [
+        [wait, false],
+        [wait, true],
+      ] as const,
+  ))
+    test(`${wire ? "browser" : "room"} recovery from ${wait} leaves the other field live`, () => {
       using t = harness(loaded, original, true);
       const host = t.player("a", town),
         guest = t.player("b"),
@@ -550,7 +563,7 @@ else {
         seat.trip = trip;
         return trip;
       };
-      const ship = wait === "board" || wait === "shore";
+      const ship = wait === "board" || wait === "shore" || wait === "cabin";
       const port = ship
         ? required(
             [...data.list.authored].find(([name]) =>
@@ -565,7 +578,7 @@ else {
           ? enter(importCard(original).hero.map)
           : wait === "board"
             ? enter(required(port)[1])
-            : wait === "shore"
+            : wait === "shore" || wait === "cabin"
               ? enter(10000)
               : wait === "flight"
                 ? enter(10100)
@@ -609,7 +622,7 @@ else {
         };
       }
       if (wait === "zoom") {
-        h.flags.set(0x200 + destination.id);
+        for (const d of data.travel.destinations.slice(0, 7)) h.flags.set(0x200 + d.id);
         h.flags.set(0x113a, false);
         giveItem(h, wing, 2);
         trip.pending = {
@@ -629,7 +642,7 @@ else {
         else {
           h.atSea = true;
           h.sailTo(d.landing.point, d.landing.yaw);
-          trip.pending = { kind: "shore", map: port[1] };
+          trip.pending = wait === "cabin" ? { kind: "cabin" } : { kind: "shore", map: port[1] };
         }
       }
       if (wait === "flight") trip.pending = { kind: "flight", choice: "land", map: null };
@@ -683,6 +696,49 @@ else {
       if (wait === "timed dialogue") act({ kind: "reply", choice: "continue" }, true);
       if (wait === "examine") act({ kind: "examine" }, true);
       if (wait === "board") act({ kind: "reply", choice: "yes" }, true);
+      if (wait === "zoom") act({ kind: "zoom", id: 9999 }, true);
+      const frames: ReturnType<Decoder["decode"]>[] = [];
+      const frame = () => required(frames.at(-1));
+      let peer: Browser | undefined;
+      if (wire) {
+        browserWorld ??= loadWorld(required(path), required(process.env.DQIX_STORY_TRIAL));
+        const decoder = new Decoder(new ArtReader(browserWorld.places.rom));
+        t.sessions.disconnect(guest.peer);
+        peer = new Browser(
+          browserWorld,
+          t.sessions,
+          { hero, token: guest.peer.token, language: 1 },
+          (packet) => {
+            if (typeof packet !== "string") frames.push(decoder.decode(packet));
+          },
+          () => {
+            throw Error("unexpected browser disconnect");
+          },
+        );
+        t.sessions.connect(peer);
+        expect(frame().field?.locked).toBeTrue();
+        if (wait === "board") expect(frame().field?.facts.prompt?.kind).toBe(8);
+        if (wait === "timed dialogue") expect(frame().scene.dialogue?.page.end).toBe("timer");
+      }
+      function answer(option: string, action: FieldAction) {
+        if (!peer) return act(action);
+        let dialogue = required(frame().scene.dialogue ?? undefined);
+        while (dialogue.page.end === "next") {
+          const revision = dialogue.page.revision;
+          peer.receive(JSON.stringify({ type: "advance", revision, id: `${revision}_2` }));
+          dialogue = required(frame().scene.dialogue ?? undefined);
+          expect(dialogue.page.revision).not.toBe(revision);
+        }
+        expect(dialogue.prompt?.options.map((o) => o.id)).toContain(option);
+        const revision = dialogue.page.revision;
+        const id = `${revision}_1`;
+        const request = JSON.stringify({ type: "choose", id, revision, option });
+        peer.receive(request);
+        expect(required(t.rooms.receipt(hero, id)).reason).toBeUndefined();
+        const after = guest.seat();
+        peer.receive(request);
+        expect(Bun.deepEquals(guest.seat(), after)).toBeTrue();
+      }
       const before = host.trip();
       host.send({ type: "walk", revision, id: "moving", direction: 6434, steps: 6 });
       t.advance();
@@ -691,7 +747,6 @@ else {
       if (wait === "zoom") {
         const count = () => itemCount(Hero.read(guest.seat().slot), wing);
         const initial = count();
-        act({ kind: "zoom", id: 9999 }, true);
         expect(count()).toBe(initial);
         const cancel = step(
           guest.open(),
@@ -701,23 +756,34 @@ else {
         ).room;
         expect(cancel.seats[1]?.trip?.pending).toBeNull();
         expect(itemCount(Hero.read(required(cancel.seats[1]).slot), wing)).toBe(initial);
-        act({ kind: "zoom", id: destination.id });
+        if (peer) {
+          for (const option of ["next", "previous"]) {
+            const dialogue = required(frame().scene.dialogue ?? undefined),
+              revision = dialogue.page.revision;
+            expect(dialogue.prompt?.options.map((o) => o.id)).toContain(option);
+            peer.receive(JSON.stringify({ type: "choose", id: `${revision}_nav`, revision, option }));
+            expect(frame().scene.dialogue?.page.revision).not.toBe(revision);
+            expect(count()).toBe(initial);
+          }
+        }
+        answer(`zoom-${destination.id}`, { kind: "zoom", id: destination.id });
         expect(count()).toBe(initial - 1);
         expect(guest.trip().pending?.kind).toBe("travel");
       }
       if (wait === "board") {
-        act({ kind: "examine" });
+        if (peer) peer.receive(JSON.stringify({ type: "input", number: 1, buttons: 1 }));
+        else act({ kind: "examine" });
         expect(guest.trip().pending?.kind).toBe("travel");
       }
-      if (wait === "shore") {
-        act({ kind: "reply", choice: "no" });
+      if (wait === "shore" || wait === "cabin") {
+        answer("no", { kind: "reply", choice: "no" });
         expect(guest.trip().pending).toBeNull();
         expect(Hero.read(guest.seat().slot).ship.atSea).toBeTrue();
       }
       if (wait === "flight") {
-        act({ kind: "reply", choice: "yes" });
+        answer("yes", { kind: "reply", choice: "yes" });
         expect(guest.trip().pending).toMatchObject({ choice: "return" });
-        act({ kind: "reply", choice: "no" });
+        answer("no", { kind: "reply", choice: "no" });
         expect(guest.trip().pending).toBeNull();
       }
       if (wait === "examine") {
@@ -751,6 +817,12 @@ else {
       }
       expect(Bun.deepEquals(host.trip().leader, before.leader)).toBeFalse();
       expect(host.seat().map).toBe(town);
+      if (peer) {
+        expect(frames.length).toBeGreaterThan(1);
+        if (wait === "travel" || wait === "zoom" || wait === "board")
+          expect(frame().field?.facts.place.id).toBe(guest.seat().map);
+        peer.stop();
+      }
     });
 
   function touch(t: ReturnType<typeof setup>, count: 1 | 2 | 4 | "gap" = 2) {

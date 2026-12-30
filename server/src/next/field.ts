@@ -130,7 +130,7 @@ export class FieldProjection {
   #clocks = new Map<number, { start: number; phase: number }>();
   constructor(private data: World["places"]) {}
   private prompt(t: Trip, actors: FieldActor[], leader: string): Field["prompt"] {
-    const p = t.prompt;
+    const p = t.pending?.kind === "board" ? { kind: "travel" as const } : t.prompt;
     if (!p || t.gesture || t.ladder.active) return;
     let target = leader,
       kind: number,
@@ -254,7 +254,7 @@ export class FieldProjection {
       clip.start = prior && prior.kind === clip.kind && prior.motion === clip.motion ? prior.start : t.tick;
     }
     this.#previous = actors;
-    this.#prompt = menu ? this.prompt(t, actors, leader) : undefined;
+    this.#prompt = menu || t.pending?.kind === "board" ? this.prompt(t, actors, leader) : undefined;
     const spots =
       h.spotSet < 8
         ? markers(h, this.data.spots(h.spotSet), t.place.map).map(({ point }, order) => ({

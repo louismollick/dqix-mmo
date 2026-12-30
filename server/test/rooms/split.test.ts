@@ -140,7 +140,7 @@ else {
           spent: room.seats.map((s) => looted(Hero.read(s.slot), c)),
         });
         room = step(structuredClone(room), [], 133, field).room;
-        expect(hero(i).gold - before).toBe(result.at(-1)?.paid);
+        expect(hero(i).gold - before).toBe(required(result.at(-1)).paid);
       }
       if (mode === "first" || mode === "again") {
         if (mode === "first") use(0);

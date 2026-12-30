@@ -139,7 +139,7 @@ export class Browser implements Peer {
     if (!seat.trip) return this.close(4003);
     const h = Hero.read(seat.slot),
       accepted = this.#held?.number ?? 0;
-    const free = !!running(seat) && !fight && !watching(room, seat.hero);
+    const free = !!running(seat) && !seat.examine && !fight && !watching(room, seat.hero);
     this.#free = free;
     if (returning) this.#dirty = true;
     if (free && !this.#saveId && this.#dirty && !seat.walk && !seat.trip.leader.moving && !this.#saving) {
@@ -270,7 +270,8 @@ export class Browser implements Peer {
         this.request({ ...base, type: "recap", prompt: fight.prompt });
       return;
     }
-    if (!this.#free) return;
+    if (!this.#free && !(seat.trip?.pending?.kind === "board" && edge & 1 && !watching(room, seat.hero)))
+      return;
     if (edge & 1) return this.request({ ...base, type: "field", action: { kind: "examine" } });
     if (press.buttons & 240 && !(press.buttons & 2)) {
       const direction = fieldDirection(press.buttons, press.angle, this.#shown?.field?.facts.steering ?? 0);

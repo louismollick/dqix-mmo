@@ -102,6 +102,8 @@ export type RoomView = {
         prompt?: "yesNo" | "accept" | "time" | "page";
         watching?: true;
       }
+    | { kind: "board" | "shore" | "cabin" | "zoom" }
+    | { kind: "flight"; choice: "land" | "carriage" | "return"; blocked?: true }
     | { kind: "item" };
   grotto?: { floor: number; boss?: number; boxes: number };
   fight?: FightView;

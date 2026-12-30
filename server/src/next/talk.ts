@@ -1,9 +1,10 @@
 import { kerning, readFont } from "@dqix/rom/glyph";
 import { latin1, type Rom, view } from "@dqix/rom/rom";
-import { member, strings } from "@dqix/rom/strings";
+import { actionNames, member, strings } from "@dqix/rom/strings";
 import type { Dialogue, Page } from "@dqix/wire/facts";
 import type { FieldAction } from "@dqix/wire/room";
 import { chapterPath } from "@dqix/world/chapters";
+import { readTravel, zoomList } from "@dqix/world/field/travel";
 import type { Area } from "@dqix/world/field/trip";
 import { type Hero, readName } from "@dqix/world/hero";
 import { required } from "@dqix/world/records";
@@ -204,13 +205,41 @@ export class Talk {
     if (action.kind === "save" && success) this.#saved = true;
     this.#key = "";
   }
+  private destinations(h: Hero): Window {
+    const rom = this.world.places.rom;
+    const destinations = zoomList(h, readTravel(rom, this.language));
+    const spell = required([...this.world.actions.actions.values()].find((a) => a.effect === 82));
+    const text = required(actionNames(rom, this.language).get(spell.id));
+    const cancel: FieldAction = { kind: "zoom", id: null };
+    const list = (start: number): Window => {
+      const options: NonNullable<Window["options"]> = destinations
+        .slice(start, start + 4)
+        .map(({ id, name }) => ({ id: `zoom-${id}`, label: name, next: { kind: "zoom", id } }));
+      if (start) options.push({ id: "previous", label: "<", next: () => list(start - 4) });
+      if (start + 4 < destinations.length)
+        options.push({ id: "next", label: ">", next: () => list(start + 4) });
+      if (options.length === 1) options.push({ id: "back", label: this.#label(28), next: cancel });
+      return { text, options, cancel };
+    };
+    return list(0);
+  }
   show(h: Hero, seat: Seat, area: Area, size: number, frame: number, watching = false): Dialogue | undefined {
     const scene = seat.trip?.scene;
     const prompt = personalPrompt(seat, watching);
     const message = prompt?.kind === "event" ? (prompt.message ?? null) : null;
+    const travel =
+      prompt?.kind === "shore" ||
+      prompt?.kind === "cabin" ||
+      prompt?.kind === "flight" ||
+      prompt?.kind === "zoom"
+        ? prompt
+        : undefined;
     if (
       !scene ||
-      (message === null && scene.type !== "dialogue" && !(scene.type === "service" && scene.name !== "shop"))
+      (!travel &&
+        message === null &&
+        scene.type !== "dialogue" &&
+        !(scene.type === "service" && scene.name !== "shop"))
     ) {
       this.#key = "";
       this.#offer = undefined;
@@ -227,6 +256,7 @@ export class Talk {
         : scene,
       !!seat.serviceWait,
       message,
+      travel,
       prompt?.kind === "event" && prompt.page,
       watching,
     ]);
@@ -238,6 +268,26 @@ export class Talk {
     });
     let window = this.#next;
     this.#next = undefined;
+    if (!window && travel) {
+      if (travel.kind === "zoom") window = this.destinations(h);
+      else {
+        const text =
+          travel.kind === "flight"
+            ? strings(localized(this.world.places.rom, "data/bin/menu/str_ark", this.language, "nat"))(
+                { carriage: 0x23, land: 0x24, return: travel.blocked ? 0x26 : 0x25 }[travel.choice],
+              )
+            : this.#label(travel.kind === "shore" ? 0x3a : 0x3b);
+        const cancel: FieldAction = { kind: "reply", choice: "no" };
+        window = {
+          text,
+          options: [
+            { id: "yes", label: this.#label(27), next: { kind: "reply", choice: "yes" } },
+            { id: "no", label: this.#label(28), next: cancel },
+          ],
+          cancel,
+        };
+      }
+    }
     if (
       !window &&
       (prompt?.kind === "dialogue" || (prompt?.kind === "event" && prompt.message !== undefined))
@@ -292,7 +342,7 @@ export class Talk {
     } else if (options) {
       for (const row of options) this.#answers.set(row.id, row.next);
       if (current.cancel) this.#answers.set("cancel", current.cancel);
-      end = scene.type === "service" ? "script" : "choice";
+      end = scene.type === "service" || travel?.kind === "zoom" ? "script" : "choice";
     } else if (current.advance) {
       this.#answers.set("advance", current.advance);
       end =
@@ -318,7 +368,7 @@ export class Talk {
             cancel: !!current.cancel,
             cursor: 0,
             wrap: true,
-            ...(scene.type === "service" && { service: true as const }),
+            ...((scene.type === "service" || travel?.kind === "zoom") && { service: true as const }),
           },
         }),
     };

@@ -54,7 +54,7 @@ export function flightReply(hero: Hero, trip: Trip, accept: boolean) {
     throw Error("No flight prompt");
   trip.pending = null;
   if (prompt.choice === "land" && (!accept || prompt.map === null)) {
-    trip.pending = { ...prompt, choice: "return" };
+    trip.pending = { ...prompt, choice: "return", ...(accept && { blocked: true as const }) };
     return;
   }
   if (!accept) return;
