@@ -1,4 +1,4 @@
-import type { BattleChange, BattlePrompt, BattleSetup } from "@dqix/wire/battle";
+import type { BattleChange, BattlePrompt, BattleSetup, GroupTactic } from "@dqix/wire/battle";
 import { tactics } from "@dqix/wire/menu";
 import { cancel, confirm } from "./battle-plan.ts";
 import { stepRow } from "./menu-choice.ts";
@@ -31,7 +31,7 @@ export class BattleMisc {
   }
   update(prompt: BattlePrompt) {
     this.own = prompt.members.flatMap(({ id, name, setup }) => (setup ? [{ id, name, setup }] : []));
-    if (!this.member && this.page !== "misc") this.path = ["misc"];
+    if (!this.member && this.page !== "misc" && !this.group) this.path = ["misc"];
     this.row = Math.min(this.row, Math.max(0, this.rows.length - 1));
   }
   get page() {
@@ -52,6 +52,13 @@ export class BattleMisc {
   private get companions() {
     return this.own.filter((m) => m.setup.tactic !== null);
   }
+  private get group() {
+    return (
+      (this.page === "tactics" || this.grid) &&
+      this.companions.length > 0 &&
+      this.cursor.tactics === this.companions.length
+    );
+  }
   private get member() {
     if (this.page === "tactics" || this.grid) return this.companions[this.cursor.tactics];
     return this.own[this.page === "lineup" ? this.cursor.lineup : this.cursor.member];
@@ -68,7 +75,15 @@ export class BattleMisc {
       case "misc":
         return [0, 1, 2].map((i) => ({ name: d.battle(30010 + i) }));
       case "tactics":
-        return this.companions.map((m) => ({ name: m.name, value: d.battle(30014 + (m.setup.tactic ?? 0)) }));
+        return this.companions.length
+          ? [
+              ...this.companions.map((m) => ({
+                name: m.name,
+                value: d.battle(30014 + (m.setup.tactic ?? 0)),
+              })),
+              { name: d.standard(26) },
+            ]
+          : [];
       case "tactic":
         return tactics.map((t) => ({ name: d.battle(30014 + t) }));
       case "lineup":
@@ -105,7 +120,10 @@ export class BattleMisc {
       this.path.pop();
     }
   }
-  press(keys: number, repeat = false): BattleChange | "close" | undefined {
+  press(
+    keys: number,
+    repeat = false,
+  ): BattleChange | ({ kind: "groupTactic" } & GroupTactic) | "close" | undefined {
     if (this.notice) {
       if (keys & (confirm | cancel)) this.notice = "";
       return;
@@ -135,6 +153,17 @@ export class BattleMisc {
       this.push(
         this.row === 0 ? "tactics" : this.row === 1 ? (this.own.length > 1 ? "member" : "types") : "lineup",
       );
+      return;
+    }
+    if (this.group) {
+      if (!this.grid) {
+        this.push("tactic");
+        return;
+      }
+      const tactic = tactics[this.row];
+      this.path.pop();
+      if (tactic !== undefined && this.companions.some((m) => m.setup.tactic !== tactic))
+        return { kind: "groupTactic", tactic };
       return;
     }
     const m = this.member;

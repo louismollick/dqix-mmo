@@ -433,6 +433,14 @@ export class Browser implements Peer {
         const fight = room && fightFor(room, this.hero);
         if (!room || !fight || m.revision !== this.#turn?.revision) return this.reply(m.id, "stale");
         if (m.type === "battleMenu") {
+          if ("tactic" in m)
+            return this.request({
+              type: "groupTactic",
+              id: m.id,
+              revision: room.revision,
+              prompt: fight.prompt,
+              tactic: m.tactic,
+            });
           if (m.page !== "examine") return this.reply(m.id, "invalid");
           return this.request({ type: "examine", id: m.id, revision: room.revision, prompt: fight.prompt });
         }

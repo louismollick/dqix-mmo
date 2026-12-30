@@ -535,13 +535,26 @@ export function decideFight(
     if (!result) return false;
     f.battle = result.battle;
     return result.examination;
-  } else if (r.type === "configure" || r.type === "changeWeapon") {
+  } else if (r.type === "configure" || r.type === "changeWeapon" || r.type === "groupTactic") {
     if (f.phase !== "command" || !waiting(f).includes(seat)) return false;
     try {
-      f.battle =
-        r.type === "configure"
-          ? configure(f.battle, seat, r.action)
-          : changeWeapon(rules, f.battle, seat, Hero.read(required(seats[seat]).slot), r.member, r.item);
+      if (r.type === "groupTactic") {
+        // Apply the whole choice before refreshing the prompt. Never change
+        // another player's orders, including a guest in a companion slot.
+        const companions = f.battle.party.members.filter(
+          (m) => !m.seat && m.id && !m.npc && !f.battle.suspended.includes(m.id),
+        );
+        if (seat || seats[seat]?.home || !companions.length) return false;
+        f.battle = companions.reduce(
+          (b, m) => configure(b, seat, { kind: "setTactics", member: m.id, tactic: r.tactic }),
+          f.battle,
+        );
+      } else {
+        f.battle =
+          r.type === "configure"
+            ? configure(f.battle, seat, r.action)
+            : changeWeapon(rules, f.battle, seat, Hero.read(required(seats[seat]).slot), r.member, r.item);
+      }
     } catch {
       return false;
     }

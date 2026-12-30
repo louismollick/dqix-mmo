@@ -1,4 +1,4 @@
-import type { BattleRequest } from "./battle.ts";
+import type { BattleRequest, GroupTactic } from "./battle.ts";
 import type { MenuAction, MenuRefusal, MenuRequest } from "./menu.ts";
 import type { Opening } from "./messages.ts";
 import type { SocialAction, SocialEvent } from "./social.ts";
@@ -15,6 +15,7 @@ export type FightRequest = { prompt: number } & (
       id: string;
       action: Extract<MenuAction, { kind: "setLineup" | "setTactics" }>;
     }
+  | ({ type: "groupTactic"; revision: string; id: string } & GroupTactic)
   | { type: "examine"; revision: string; id: string }
   | { type: "changeWeapon"; revision: string; id: string; member: number; item: number }
   | { type: "reward"; revision: string; id: string; action: RewardAction }

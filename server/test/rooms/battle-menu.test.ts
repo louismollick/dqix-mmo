@@ -59,6 +59,12 @@ function battle(prepare?: (c: Console) => void) {
       expect(reply.id === id).toBeTrue();
       return reply.reason;
     },
+    group(tactic: number, revision = prompt().revision, id: string = crypto.randomUUID()) {
+      peer.receive(JSON.stringify({ type: "battleMenu", page: "misc", revision, id, tactic }));
+      const reply = required(replies.pop());
+      expect(reply.id === id).toBeTrue();
+      return reply.reason;
+    },
     examine(revision = prompt().revision, id: string = crypto.randomUUID()) {
       peer.receive(JSON.stringify({ type: "battleMenu", page: "examine", revision, id }));
       const reply = required(replies.pop());
@@ -132,6 +138,13 @@ compare(
           expect(ui.reply(reply)).toBeFalse();
           return;
         }
+        if (message.type === "battleMenu" && "tactic" in message) {
+          expect(t.group(message.tactic, message.revision, message.id)).toBeUndefined();
+          expect(t.group(message.tactic, message.revision, message.id)).toBeUndefined();
+          expect(t.group(message.tactic, message.revision)).toBe("stale");
+          sent++;
+          return;
+        }
         if (message.type !== "menu") throw Error("Unexpected native handoff");
         const action = message.action;
         if (
@@ -168,13 +181,24 @@ compare(
     press(down);
     press(a);
     expect(sent).toBe(1);
+    expect(t.group(6)).toBe("invalid");
+    press(up);
+    const companions = () => t.prompt().members.filter((m) => m.setup?.tactic != null);
+    expect(companions().length).toBeGreaterThan(1);
+    expect(ui.position).toBe(companions().length);
+    press(a);
+    press(down);
+    press(a);
+    expect(sent).toBe(2);
+    expect(companions().every((m) => m.setup?.tactic === 1)).toBeTrue();
+    expect(t.prompt().members.find((m) => m.id === 0)?.setup?.tactic).toBeNull();
     press(b);
     press(down);
     press(a);
     press(a);
     press(a);
     press(a);
-    expect(sent).toBe(2);
+    expect(sent).toBe(3);
     press(b);
     press(b);
     expect(ui.position).toBe(1);
@@ -182,7 +206,7 @@ compare(
     expect(ui.position).toBe(2);
     press(0, { x: 92, y: 45 });
     press(a);
-    expect(sent).toBe(3);
+    expect(sent).toBe(4);
     press(b);
     press(b);
     expect(ui.partyCommand).toBe("misc");

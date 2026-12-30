@@ -166,7 +166,12 @@ export class BattleMenu {
       if (action === "close") this.misc = undefined;
       else if (action) {
         this.pending = crypto.randomUUID();
-        this.send({ type: "menu", action, id: this.pending, revision: p.prompt.revision });
+        const base = { id: this.pending, revision: p.prompt.revision };
+        this.send(
+          action.kind === "groupTactic"
+            ? { type: "battleMenu", page: "misc", tactic: action.tactic, ...base }
+            : { type: "menu", action, ...base },
+        );
       }
       if (keys & confirm) this.sound();
       return this.draw();
