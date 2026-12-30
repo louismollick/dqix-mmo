@@ -10,6 +10,7 @@ import { FieldProjection } from "../../src/next/field.ts";
 import { loadWorld } from "../../src/next/load.ts";
 import { Rooms } from "../../src/next/store.ts";
 import { Talk } from "../../src/next/talk.ts";
+import { checkGreeting } from "./dialogue-cues.ts";
 
 // Stage a fresh solo room before its first connection. Only the harness
 // writes a checkpoint directly. The browser resumes through Rooms.open.
@@ -75,11 +76,7 @@ export function stageDialogue(db: Database, hero: string, scene: "travel" | "hea
     if (d.page.end === "close") {
       if (scene === "healer") {
         if (seat().trip?.scene.type !== "event" || !seat().showing) throw Error("Missing healer event");
-        // The native probe replaces two glyphs with silent commands in the
-        // consumed prefix. Compare all remaining text at the same prompt.
-        const remaining = reference.page.text.slice(reference.position).replaceAll("\t", "");
-        if (reference.page.end !== "close" || !remaining || !d.page.text.endsWith(remaining))
-          throw Error("Different healer greeting");
+        checkGreeting(world, seat(), d, reference);
         save(room, tick);
       } else {
         if (d.page.text.split("\n").length !== 3) throw Error("Expected three lines");

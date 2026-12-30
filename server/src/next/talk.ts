@@ -71,7 +71,7 @@ function lines(font: Font, text: string) {
   return out;
 }
 
-function format(story: StoryData, h: Hero, font: Font, raw: string) {
+export function format(story: StoryData, h: Hero, font: Font, raw: string) {
   const parts: string[] = [];
   const leader = h.party(0),
     hero = h.party(h.order.indexOf(0));
@@ -159,7 +159,7 @@ function format(story: StoryData, h: Hero, font: Font, raw: string) {
 
 // Only the line held by the chapter is public. Read its localized text
 // separately for each viewer, even when the host owns the event clock.
-function chapterLine(rom: Rom, language: number, event: number, message: number) {
+export function chapterLine(rom: Rom, language: number, event: number, message: number) {
   const data = localized(rom, chapterPath(rom, event), language);
   for (const { arg } of rows(data)) {
     if (arg(0) !== message) continue;
