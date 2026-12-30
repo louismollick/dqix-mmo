@@ -5,6 +5,7 @@ import { addPlayTime, period } from "./clock.ts";
 import { calendar, counters, type ScriptTables, scheduled } from "./counters.ts";
 import type { Journey } from "./expedition.ts";
 import { battleZone } from "./field/encounters.ts";
+import { lootFlag } from "./field/loot.ts";
 import { bias, engage, touching } from "./field/monsters.ts";
 import { fieldStep } from "./field/roam.ts";
 import { changeArea, sceneStep } from "./field/scene.ts";
@@ -21,7 +22,7 @@ import {
   resumeField,
   type Trip,
 } from "./field/trip.ts";
-import { combat } from "./fights.ts";
+import { combat, fightFor, watching as inAudience } from "./fights.ts";
 import { Hero } from "./hero.ts";
 import { music } from "./music.ts";
 import { required } from "./records.ts";
@@ -35,7 +36,7 @@ export type Field = {
   open(hero: Hero, seeds: Seeds): Journey | null;
   act?(room: Room, seat: Seat, action: FieldAction, tick: number): boolean;
   visit(hero: Hero, host: Trip, home: Trip, party: number): Trip;
-  advance(room: Room, tick: number): void;
+  advance(room: Room, tick: number, opened?: (seat: Seat, sound: number, travel: boolean) => void): void;
 };
 
 // Only the confirmed event chains are skippable. A queued event can
@@ -61,9 +62,8 @@ export function running(s: Seat) {
   return !s.menu && !s.pendingMap && s.trip && !s.trip.pending && s.trip.scene.type === "field";
 }
 
-export function active(s: Seat) {
-  // The room clock follows connections. A prompt blocks its own task only.
-  return !!s.trip;
+function active(s: Seat, visiting = false) {
+  return running(s) || scheduled(s) || (visiting && s.menu);
 }
 
 export function ready(s: Seat) {
@@ -85,23 +85,39 @@ function play(s: Seat, h: Hero, multi: boolean) {
   }
 }
 
-// Test the same old positions as fieldStep. The host owns the monster
-// and its group, but the initiating player's surface and facing matter.
-function contact(data: Places, trip: Trip, seats: Seat[]) {
-  if (trip.cooldown || !seats.every(ready)) return;
-  for (const s of seats) {
-    const p = s.trip?.leader;
-    if (!p) continue;
-    for (const m of trip.monsters) {
-      if (!m.state || m.alpha !== 31 || !touching(m, required(data.species.get(m.monster)), p)) continue;
+// Reserve contacts at the old positions before any seat moves. The first
+// free seat on a map owns its spawn slots until it leaves or starts combat.
+function contacts(room: Room, data: Places, players: Seat[]) {
+  for (const s of players) {
+    const t = s.trip;
+    if (!t || !ready(s) || t.cooldown || t.leader.fall || t.ladder.active) continue;
+    const roster = players.find((p) => p.map === s.map)?.trip?.monsters ?? [];
+    for (const m of roster) {
+      if (!m.state || m.alpha !== 31 || !touching(m, required(data.species.get(m.monster)), t.leader))
+        continue;
+      if (
+        room.fights.some(
+          (f) =>
+            f.map === s.map && f.monster?.slot === m.slot && f.monster.generation === (m.generation ?? 0),
+        )
+      )
+        continue;
+      if (
+        players.some(
+          (p) => p.map === s.map && p.trip?.pending?.kind === "contact" && p.trip.pending.slot === m.slot,
+        )
+      )
+        continue;
       engage(m);
-      trip.pending = {
+      if (t.monsters !== roster) t.monsters = structuredClone(roster);
+      t.pending = {
         kind: "contact",
         slot: m.slot,
-        bias: bias(m, p),
-        zone: battleZone(p.surface?.[0] ?? 0),
+        bias: bias(m, t.leader),
+        zone: battleZone(t.leader.surface?.[0] ?? 0),
       };
-      return s.hero;
+      s.contact = true;
+      break;
     }
   }
 }
@@ -155,11 +171,11 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
               )
                 showing.dismiss = true;
             } else if (t.scene.type !== "battle" && t.scene.type !== "travel") return false;
-            this.advance({ seats: [copy] }, tick);
+            this.advance({ seats: [copy], fights: [] }, tick);
             copy.music = music(data, copy, false, false, tick, true);
-            if (copy.contactBy || running(copy)) {
+            if (copy.contact || running(copy)) {
               if (action.stage === "before") {
-                if (!copy.contactBy) return false;
+                if (!copy.contact) return false;
               } else {
                 const landing = { after: 4105, offering: 4104, descent: 1100 };
                 if (!running(copy) || copy.map !== landing[action.stage]) return false;
@@ -222,17 +238,26 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
       h.dayTimer = time;
       return guest;
     },
-    advance({ seats }, tick) {
+    advance(room, tick, opened) {
+      const { seats } = room;
       const host = required(seats[0]);
       const trip = required(host.trip ?? undefined);
-      if (host.contactBy) return;
+      const free = seats.filter((s) => !fightFor(room, s.hero));
+      if (!free.length) return;
       const multi = seats.length > 1;
-      const players = seats.map((s) => ({ s, h: Hero.read(s.slot), t: required(s.trip ?? undefined) }));
-      const { h } = required(players[0]);
-      const ms = (host.frames ?? 0) % 3 === 2 ? 34 : 33;
-      const frame = { ticks: 2, ms, trueMs: ms, stamp: trip.tick * 17500 };
-      advanceTime(h, data, trip, frame.ticks, ms, true, seats.length - 1);
+      const players = free.map((s) => ({ s, h: Hero.read(s.slot), t: required(s.trip ?? undefined) }));
+      const h = players[0]?.s === host ? players[0].h : Hero.read(host.slot);
+
       if (trip.grotto) {
+        advanceTime(
+          required(players[0]).h,
+          data,
+          trip,
+          2,
+          trip.tick % 3 === 2 ? 34 : 33,
+          true,
+          seats.length - 1,
+        );
         for (const { s, h } of players) play(s, h, multi);
         caves.advance(players, trip.grotto);
         for (const { s, h } of players) {
@@ -241,63 +266,98 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
         }
         return;
       }
-      const group = { size: h.order.length + players.length - 1, visiting: multi };
+      const group = { size: h.order.length + seats.length - 1, visiting: multi };
       const travelling = (t: Trip) => t.pending?.kind === "travel" || t.scene.type === "travel";
-      // A guest waiting at an exit cannot advance it until the host is free.
-      // Keep that transfer queued while the guest watches the chapter and fights.
-      const canWatch = ({ s, t }: (typeof players)[number]) =>
-        ready(s) || (!!s.home && !s.menu && travelling(t));
-      // A host chapter waits for personal conversations and menus to close.
-      // Guests watch the same cutscene. Only the host advances its script.
-      const shared = multi && trip.scene.type === "event" && players.slice(1).every(canWatch);
-      const initiator = multi ? contact(data, trip, seats) : undefined;
-      if (initiator) host.contactBy = initiator;
+      if (multi && free.includes(host) && trip.scene.type === "event")
+        host.audience ??= free.filter((s) => s.home && s.map === host.map && ready(s)).map((s) => s.hero);
+      if (trip.scene.type === "field" && !trip.pending && !fightFor(room, host.hero)) delete host.audience;
+      const watching = (s: Seat) => inAudience(room, s.hero);
+      if (multi)
+        contacts(
+          room,
+          data,
+          free.filter((s) => !watching(s)),
+        );
       const peers = players.map(({ t }) => visitTarget(t.leader));
       for (const [i, { s, h, t }] of players.entries()) {
+        const ms = (s.frames ?? 0) % 3 === 2 ? 34 : 33;
+        const frame = { ticks: 2, ms, trueMs: ms, stamp: t.tick * 17500 };
         play(s, h, multi);
-        const examine = s.examine;
-        delete s.examine;
-        if (host.contactBy || t.scene.type === "battle") continue;
-        if (!running(s) && !scheduled(s)) {
-          if (!s.showing?.state.reloadPeople) idlePeople(t, ms, frame.ticks, owned);
-          continue;
-        }
-        if (i && shared) {
+        const homeTime = h.dayTimer;
+        if (s.home) h.dayTimer = t.place.time;
+        advanceTime(h, data, t, frame.ticks, ms, true, seats.length - 1);
+        if (s.home) h.dayTimer = homeTime;
+        if (s.contact || t.scene.type === "battle") continue;
+        if (watching(s)) {
           s.walk = null;
           continue;
         }
-        if (!i && multi && t.scene.type === "event" && !shared) continue;
+        // A manual prompt holds the task, not the clock or its residents.
+        if (!active(s, multi)) {
+          if (!s.showing?.state.reloadPeople) idlePeople(t, ms, frame.ticks, owned);
+          continue;
+        }
+        const examine = s.examine;
+        delete s.examine;
         const a = layout(s.map);
-        const homeTime = h.dayTimer;
-        if (i) h.dayTimer = t.place.time = trip.place.time;
+        if (s.home) h.dayTimer = t.place.time;
         if (desks.progress(s, h, t, a, tick, group)) {
-          if (i) h.dayTimer = homeTime;
+          if (s.home) h.dayTimer = homeTime;
           continue;
         }
         const story = desks.script(a, s, group);
         const yaw = s.walk?.direction ?? null;
         const climb = yaw === null ? "hold" : yaw < 6434 || yaw > 19302 ? "down" : "up";
-        fieldStep(h, data, a, t, geometry(h, t), { yaw, climb, ...(examine && { examine }) }, frame, owned, {
-          story,
-          now: calendar(tick),
-          ...(multi && { visitors: peers.slice(1) }),
-        });
-        if (t.pending?.kind === "summon" && !t.pending.delay) {
-          if (i) {
-            host.challenge = { monster: t.pending.monster };
-            t.pending = null;
+        const taskBefore = t.pending;
+        const effects = fieldStep(
+          h,
+          data,
+          a,
+          t,
+          geometry(h, t),
+          { yaw, climb, ...(examine && { examine }) },
+          frame,
+          owned,
+          {
+            story,
+            now: calendar(tick),
+            ...(multi && {
+              ...(s.menu && { idle: true }),
+              visitors: peers.filter((_, j) => i !== j && players[j]?.s.map === s.map),
+              spawn: free.find((p) => p.map === s.map) === s,
+              generation: tick,
+            }),
+          },
+        );
+        if (
+          multi &&
+          (taskBefore?.kind === "breaking" || taskBefore?.kind === "opening") &&
+          effects.some((e) => e.kind === "opened")
+        ) {
+          const c = required(t.loot[taskBefore.index]);
+          if (c.kind === "blue" && s.home && host.map === s.map && !trip.lids.includes(c.id))
+            trip.lids.push(c.id);
+          if (c.kind === "pot" || c.kind === "barrel") {
+            for (const other of seats) {
+              if (other === s || other.map !== s.map || !other.trip) continue;
+              if (!other.trip.broken.includes(c.id)) other.trip.broken.push(c.id);
+              // A battle checks its input card at settlement. Defer the flag
+              // until then, even if the other seat breaks the same pot now.
+              const actor = players.find((p) => p.s === other);
+              if (actor) actor.h.flags.set(lootFlag(c));
+              else {
+                other.spent ??= [];
+                other.spent.push(lootFlag(c));
+              }
+            }
           }
-          host.contactBy = s.hero;
         }
-        if (t.pending?.kind === "contact" || t.pending?.kind === "seaContact") {
-          // The guest rolls their own sea encounter. The shared field owns
-          // the pending group until battle settlement, just like land contact.
-          if (i) {
-            trip.pending = t.pending;
-            t.pending = null;
-          }
-          host.contactBy = s.hero;
-        }
+        if (
+          (t.pending?.kind === "summon" && !t.pending.delay) ||
+          t.pending?.kind === "contact" ||
+          t.pending?.kind === "seaContact"
+        )
+          s.contact = true;
         const task = t.pending?.kind;
         if (
           task === "talk" ||
@@ -306,57 +366,61 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
           task === "container" ||
           task === "cupboard" ||
           task === "book"
-        )
-          sceneStep(h, data, a, t, story, { type: "interact" }, calendar(tick));
-        if (i) {
-          h.dayTimer = homeTime;
-          t.cooldown = trip.cooldown;
+        ) {
+          const result = sceneStep(h, data, a, t, story, { type: "interact" }, calendar(tick));
+          // Travel replaces the trip, including its open hinges, in this very update.
+          if (task === "door")
+            for (const e of result.events)
+              if (e.kind === "openDoor") opened?.(s, data.doorSound(e.sound), travelling(t));
         }
+        if (s.home) h.dayTimer = homeTime;
         if (multi)
           s.touching = touchVisitors(
             t.leader,
-            peers.map((p, j) => (i === j ? null : p)),
+            peers.map((p, j) => (i === j || players[j]?.s.map !== s.map ? null : p)),
             s.touching ?? 0,
           );
       }
 
-      const challenge = players.find((p) => p.t.scene.type === "battle");
-      if (challenge && players.every((p) => canWatch(p) || p.t.scene.type === "battle"))
-        host.contactBy = challenge.s.hero;
-      // Resolve simultaneous exits in seat order once the whole party is ready.
-      const travel = players.find((p) => travelling(p.t))?.t;
-      if (!host.contactBy && travel && players.every(({ s, t }) => ready(s) || travelling(t))) {
-        const landing = travel.pending?.kind === "travel" ? travel.pending.arrival : undefined;
-        const scene = travel.scene.type === "travel" ? travel.scene : undefined;
+      if (multi && free.includes(host) && trip.scene.type === "event")
+        host.audience ??= free.filter((s) => s.home && s.map === host.map && ready(s)).map((s) => s.hero);
+      for (const { s, h, t } of players) {
+        if (t.scene.type === "battle") s.contact = true;
+        if (!travelling(t) || s.contact || watching(s)) continue;
+        const landing = t.pending?.kind === "travel" ? t.pending.arrival : undefined;
+        const scene = t.scene.type === "travel" ? t.scene : undefined;
         const next = layout(required(scene?.map ?? landing?.map));
-        for (const { s, h, t } of players) {
-          const homeTime = h.dayTimer;
-          if (s.home) {
-            h.dayTimer = trip.place.time;
-            const start = landing
-              ? { ...landing, point: landing.companions[s.home.party - 1] ?? landing.point }
-              : { point: trip.leader, yaw: trip.leader.yaw, entry: trip.place.entry };
-            h.map = next.id;
-            s.trip = arrive(h, data, next, t, start);
-            h.dayTimer = homeTime;
-          } else {
-            if (!h.quick) {
-              h.quick = true;
-              h.map = t.place.id;
-            }
-            if (scene) t.scene = scene;
-            t.pending = landing ? { kind: "travel", arrival: landing } : null;
-            changeArea(h, data, next, t, desks.script(next, s, group, t), calendar(tick));
-          }
-          s.map = next.id;
-          s.walk = null;
-          delete s.touching;
+        const homeTime = h.dayTimer;
+        if (s.home) h.dayTimer = t.place.time;
+        if (!h.quick) {
+          h.quick = true;
+          h.map = t.place.id;
+        }
+        const followers = s === host ? players.filter((p) => watching(p.s)) : [];
+        changeArea(h, data, next, t, desks.script(next, s, group, t), calendar(tick));
+        if (s.home) h.dayTimer = homeTime;
+        s.map = next.id;
+        s.walk = null;
+        delete s.touching;
+        for (const p of followers) {
+          const time = p.h.dayTimer;
+          p.h.dayTimer = t.place.time;
+          p.h.map = next.id;
+          p.s.trip = arrive(p.h, data, next, p.t, {
+            point: t.leader,
+            yaw: t.leader.yaw,
+            entry: t.place.entry,
+          });
+          p.h.dayTimer = time;
+          p.s.map = next.id;
+          p.s.walk = null;
+          delete p.s.touching;
         }
       }
       for (const { s, h } of players) {
         s.x = required(s.trip ?? undefined).leader.x;
         s.slot = h.seal();
-        if (host.contactBy) s.walk = null;
+        if (s.contact) s.walk = null;
       }
     },
   };

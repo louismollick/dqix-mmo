@@ -137,9 +137,9 @@ export type RoomMessage =
   | { type: "ghosts"; players: Body[] }
   | Update
   | Receipt
-  | Extract<SocialEvent, { type: "line" | "notice" | "ask" | "dismiss" | "roster" }>;
+  | Extract<SocialEvent, { type: "line" | "card" | "notice" | "ask" | "dismiss" | "roster" }>;
 
 // Social messages belong to the connection. Only RoomRequests are retried.
 export type ExitVisit = { type: "leave"; id: string; revision: string };
-export type RoomSocial = Exclude<SocialAction, { type: "inspect" | "leave" }> | ExitVisit;
+export type RoomSocial = Exclude<SocialAction, { type: "leave" }> | ExitVisit;
 export type RoomInput = RoomRequest | RoomSocial;

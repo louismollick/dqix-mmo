@@ -224,7 +224,9 @@ class Game {
       rom,
       labels,
     });
-    this.#encounter = new BattleConnection(rom, fonts, isPhone ? 4 : 12, this.#renderer.gl);
+    this.#encounter = new BattleConnection(rom, fonts, isPhone ? 4 : 12, this.#renderer.gl, (effect) => {
+      if (this.#score.active) this.#play(this.#score.effect(effect, true));
+    });
     if (perf) this.#renderer.measure(perf);
     const art = new ArtReader(rom);
     this.#decoder = new Decoder(art);
@@ -239,6 +241,12 @@ class Game {
       (actions) => page.postMessage({ type: "answers", actions }),
       (action) => this.send(action),
       (messages) => this.#play(this.#score.active ? this.#score.effect(1) : messages),
+      (typing) => {
+        if (this.#score.active) this.#play(this.#score.voice(typing));
+      },
+      (id) => {
+        if (this.#score.active) this.#play(this.#score.effect(id));
+      },
     );
     this.#socket = new WebSocket(address);
     this.#socket.binaryType = "arraybuffer";
@@ -615,7 +623,8 @@ class Game {
         continue;
       }
       latest = update;
-      if (update.field?.score) this.#play(this.#score.read(update.field.score, soundTick));
+      if (update.field?.score)
+        this.#play(this.#score.read(update.field.score, soundTick, update.field.stage));
       memory.now++;
       this.#renderer.field.prepare(update, memory);
       for (const { address, data, paint } of update.memory) memory.write(address, data, paint);

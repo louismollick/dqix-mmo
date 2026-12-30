@@ -39,7 +39,14 @@ export function fieldStep(
   input: Walk,
   frame: Frame,
   owned: ReadonlySet<number>,
-  scenario?: { story: StoryData; now: Calendar; visitors?: Point[] },
+  scenario?: {
+    story: StoryData;
+    now: Calendar;
+    visitors?: Point[];
+    spawn?: boolean;
+    generation?: number;
+    idle?: boolean;
+  },
 ) {
   if (room.id !== trip.place.id) throw Error("Wrong map");
   trip.prompt = null;
@@ -125,6 +132,10 @@ export function fieldStep(
     if (result.trace.length) scripts.push({ kind: "story", result });
   }
   const { ticks, ms, stamp } = frame;
+  if (scenario?.idle && (room.id === 10100 || trip.ship)) {
+    trip.tick++;
+    return [];
+  }
   if (room.id === 10100) return fly(trip, geom, input, ticks);
   if (trip.ship) return sail(hero, trip, geom, input, ticks);
   const { leader, monsters } = trip;
@@ -132,7 +143,7 @@ export function fieldStep(
   const groups = encounterGroups(data.encounters, id, hero.story);
   const night = period(hero, data.cycle) === "night";
   if (
-    scenario?.story.field?.party !== "guest" &&
+    (scenario?.spawn ?? scenario?.story.field?.party !== "guest") &&
     groups.length &&
     path.nodes.length &&
     !(id >= 400 && id <= 409 && hero.flags.has(0x79a))
@@ -155,7 +166,7 @@ export function fieldStep(
       m.point.y = snap(geom, m.point);
       let slot = 0;
       while (monsters[slot]?.slot === slot) slot++;
-      monsters.splice(slot, 0, { ...m, slot, wall: null });
+      monsters.splice(slot, 0, { ...m, slot, generation: scenario?.generation ?? trip.tick, wall: null });
     }
   }
   const getSpecies = (monster: number) => {
@@ -178,7 +189,7 @@ export function fieldStep(
         return [trip.pending];
       }
     }
-  const areas = trip.ladder.active ? [] : crossings(trip, room.layout);
+  const areas = scenario?.idle || trip.ladder.active ? [] : crossings(trip, room.layout);
   for (const event of areas) dispatch(event);
   if (trip.scene.type !== "field") {
     // A crossing can take control before movement reads the pad. The
@@ -189,20 +200,23 @@ export function fieldStep(
     }
     return [...areas, ...scripts];
   }
-  const effects = stepEffects(hero, data, trip);
+  const effects = scenario?.idle ? [] : stepEffects(hero, data, trip);
   for (const effect of effects) if (effect.kind === "trigger") dispatch(effect);
   if (trip.scene.type !== "field") return [...areas, ...effects, ...scripts];
   const obstacles = blockers(hero, trip);
-  const events = walk(
-    hero,
-    trip,
-    room,
-    geom,
-    obstacles,
-    input,
-    hero.spotSet < 8 ? data.spots(hero.spotSet) : undefined,
-    frame,
-  );
+  if (scenario?.idle) trip.tick++;
+  const events = scenario?.idle
+    ? []
+    : walk(
+        hero,
+        trip,
+        room,
+        geom,
+        obstacles,
+        input,
+        hero.spotSet < 8 ? data.spots(hero.spotSet) : undefined,
+        frame,
+      );
   if (hero.quick) hero.setPosition({ ...trip.leader, facing: trip.leader.yaw });
   idlePeople(trip, ms, ticks, owned);
   trip.cooldown = Math.max(0, trip.cooldown - ticks);

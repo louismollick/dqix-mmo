@@ -1,21 +1,22 @@
 import { buttonYaw, stickYaw } from "@dqix/rom/walk";
 import type { BattleUpdate } from "@dqix/wire/battle";
+import type { FieldActor } from "@dqix/wire/facts";
 import type { ActionReply, ClientMessage, CreateHero, CreationScreen } from "@dqix/wire/messages";
 import type { ExitVisit, FieldAction, RoomMessage, RoomRequest } from "@dqix/wire/room";
 import { Encoder, type Shown } from "@dqix/wire/stream";
 import { openingStage, running } from "@dqix/world/fields";
-import { fightView } from "@dqix/world/fights";
+import { fightFor, fightView, watching } from "@dqix/world/fights";
 import { Hero } from "@dqix/world/hero";
 import type { Seat } from "@dqix/world/room";
 import { Accounts } from "../accounts.ts";
 import { parseMessage } from "../input.ts";
 import { Encounter } from "./encounter.ts";
-import { FieldProjection, vitals } from "./field.ts";
+import { FieldProjection, party, vitals } from "./field.ts";
 import { orders } from "./fight.ts";
 import type { World } from "./load.ts";
 import { Offers } from "./menu.ts";
 import { Soundtrack } from "./music.ts";
-import type { Peer, Sessions } from "./session.ts";
+import { fieldRoster, type Peer, type Sessions, speaker } from "./session.ts";
 import type { SavedRoom } from "./store.ts";
 import { Talk } from "./talk.ts";
 
@@ -76,11 +77,32 @@ export class Browser implements Peer {
     clearTimeout(this.#saving);
     this.sessions.disconnect(this);
   }
+
+  // Formation can put a companion in front. Only the account Hero can
+  // appear in another world, and only while under field control.
+  figure(map: string): FieldActor | undefined {
+    const field = this.#shown?.field;
+    if (!field || field.locked || this.#seat?.trip?.place.map !== map) return;
+    const a = field.facts.actors.find((a) => a.id === `party/${this.#seat?.home?.party ?? 0}`);
+    if (!a || (a.body.kind !== "hero" && a.body.kind !== "companion")) return;
+    const { x, y, z, yaw, height, activity } = a;
+    return {
+      id: `ghost/${this.hero}`,
+      x,
+      y,
+      z,
+      yaw,
+      height,
+      body: { kind: "ghost", look: a.body.look, steering: field.facts.steering },
+      activity: { kind: activity.kind, speed: activity.speed, start: 0 },
+    };
+  }
   // Only public social events and replies pass through. The room's internal
   // snapshots, events and ghost records never go to this socket.
   send(text: string) {
     const event: RoomMessage = JSON.parse(text);
     switch (event.type) {
+      case "card":
       case "line":
       case "roster":
       case "notice":
@@ -121,20 +143,25 @@ export class Browser implements Peer {
     const offer = this.#offers.update(
       seat,
       Hero.read(seat.slot),
-      !!running(seat) && !this.#room?.fight,
+      this.#free,
       seat.home ? "guest" : this.#room?.seats.length === 1 ? "solo" : "host",
       reply,
     );
     if (offer) this.write(JSON.stringify(offer));
   }
+  #fighting = false;
+  #free = false;
   present(room: SavedRoom, seat: Seat) {
-    const returning = !!this.#room?.fight && !room.fight;
+    const fight = fightFor(room, seat.hero);
+    const returning = this.#fighting && !fight;
+    this.#fighting = !!fight;
     this.#room = room;
     this.#seat = seat;
     if (!seat.trip) return this.close(4003);
     const h = Hero.read(seat.slot),
       accepted = this.#held?.number ?? 0;
-    const free = !!running(seat) && !room.fight;
+    const free = !!running(seat) && !fight && !watching(room, seat.hero);
+    this.#free = free;
     if (returning) this.#dirty = true;
     if (free && !this.#saveId && this.#dirty && !seat.walk && !seat.trip.leader.moving && !this.#saving) {
       this.#saving = setTimeout(() => {
@@ -142,9 +169,8 @@ export class Browser implements Peer {
         if (
           !this.#dirty ||
           !this.#seat ||
-          !running(this.#seat) ||
+          !this.#free ||
           this.#seat.walk ||
-          this.#room?.fight ||
           this.#room?.revision !== room.revision
         )
           return;
@@ -157,18 +183,13 @@ export class Browser implements Peer {
         });
       }, 1000);
     }
-    const battle = room.fight ? orders(this.world, room, seat, this.language, "") : undefined;
+    const battle = fight ? orders(this.world, room, seat, this.language, "") : undefined;
     if (battle || returning) {
       // A room update may only change another player's orders. Compare this
       // viewer's choices within the turn, independent of the shared prompt.
       const prompt = battle?.prompt;
-      if (prompt && room.fight) {
-        const choices = JSON.stringify([
-          room.revision,
-          room.fight.phase,
-          room.fight.battle.round.turns,
-          prompt,
-        ]);
+      if (prompt && fight) {
+        const choices = JSON.stringify([room.revision, fight.phase, fight.battle.round.turns, prompt]);
         if (this.#turn?.choices !== choices) this.#turn = { choices, revision: crypto.randomUUID() };
         prompt.revision = this.#turn.revision;
       } else this.#turn = undefined;
@@ -182,18 +203,52 @@ export class Browser implements Peer {
       );
     }
     this.offer(seat);
-    const facts = this.#field.project(h, seat.trip, accepted, free);
-    const host = room.seats[0];
-    const speaker = host?.showing?.shared ? host : seat;
-    const dialogue = this.#talk.show(
-      speaker === seat ? h : Hero.read(speaker.slot),
-      speaker,
-      this.#field.layout(speaker.map),
-      room.seats.length,
-      this.#frame + 1,
-      speaker !== seat,
-    );
-    const skip = room.seats.length === 1 && !room.fight ? openingStage(seat) : undefined;
+    const slot = seat.home?.party ?? 0;
+    const members = vitals(h);
+    for (const m of members) if (m.hero) m.id = slot;
+    const visitors: Record<number, string> = {};
+    const others = free ? this.sessions.nearby(this, room, seat.trip.place.map) : [];
+    // A Visit reserves a party slot for each guest. A traveller in another
+    // place or in a separate fight has no body or status on this field.
+    if (!fight)
+      for (const other of room.seats) {
+        if (
+          other.hero === seat.hero ||
+          !other.trip ||
+          other.map !== seat.map ||
+          other.trip.place.map !== seat.trip.place.map ||
+          other.trip.place.id !== seat.trip.place.id ||
+          fightFor(room, other.hero) ||
+          !this.sessions.visible(this, other.hero)
+        )
+          continue;
+        const id = other.home?.party ?? 0;
+        const hero = Hero.read(other.slot);
+        const actor = party(hero, other.trip, id).find((a) => a.id === `party/${id}`);
+        const member = vitals(hero).find((m) => m.hero);
+        if (!actor || !member || !("look" in actor.body)) continue;
+        others.push({ ...actor, body: { kind: "guest", look: actor.body.look } });
+        visitors[id] = other.hero;
+        members.push({ ...member, id, hero: false });
+      }
+    const facts = this.#field.project(h, seat.trip, accepted, free, fieldRoster(room, seat), slot, others);
+    const source = speaker(room, seat);
+    const dialogue =
+      source &&
+      this.#talk.show(
+        source === seat ? h : Hero.read(source.slot),
+        source,
+        this.#field.layout(source.map),
+        room.seats.length,
+        this.#frame + 1,
+        source !== seat,
+      );
+    // A held NPC page has already reached its input wait when we attach.
+    // Time-driven chapter messages still reveal from the beginning.
+    const scene = source?.trip?.scene;
+    if (!this.#frame && dialogue && scene?.type === "dialogue" && scene.cursor.prompt !== "time")
+      dialogue.waiting = true;
+    const skip = room.seats.length === 1 && !fight ? openingStage(seat) : undefined;
     this.#shown = {
       ...blank,
       frame: this.#frame,
@@ -201,20 +256,21 @@ export class Browser implements Peer {
         screen: dialogue ? "dialogue" : "field",
         ...(dialogue && { dialogue }),
         ...(skip && { skip }),
+        ...(Object.keys(visitors).length && { visitors }),
+        ...(slot && { mapHero: slot }),
         map: facts.place.map,
         place: seat.map,
         english: this.language === 1,
-        vitals: dialogue
-          ? null
-          : (battle?.panels ?? { members: vitals(h), battle: !!room.fight, active: -1 }),
+        vitals: dialogue ? null : (battle?.panels ?? { members, battle: !!fight, active: -1 }),
       },
       field: {
+        ...(source?.showing?.stage && { stage: source.showing.stage }),
         facts,
         step: false,
         language: this.language,
         fade: 0,
         hud: true,
-        map: !room.fight,
+        map: !fight,
         accepted,
         locked: !free,
       },
@@ -230,8 +286,9 @@ export class Browser implements Peer {
         this.#seat,
         this.#field.layout(this.#seat.map),
         this.#room.seats.length > 1,
-        Date.now(),
+        this.sessions.now(),
         listen,
+        speaker(this.#room, this.#seat) ?? this.#seat,
       );
       if (score) field.score = score;
       else delete field.score;
@@ -247,22 +304,24 @@ export class Browser implements Peer {
     const seat = this.#seat,
       room = this.#room;
     if (!seat || !room) return;
+    const fight = fightFor(room, seat.hero);
     const before = this.#held;
     if (!renew && before && press.number <= before.number) return;
     this.#held = press;
     const edge = press.buttons & ~(before?.buttons ?? 0);
     const base = { id: `key-${crypto.randomUUID()}`, revision: room.revision };
-    if (room.fight) {
-      if (!edge || !this.#encounter.ready || !fightView(room.fight, room.seats.indexOf(seat)).waiting) return;
-      if (room.fight.phase === "rewards") {
+    if (fight) {
+      if (!edge || !this.#encounter.ready || !fightView(fight, fight.heroes.indexOf(seat.hero)).waiting)
+        return;
+      if (fight.phase === "rewards") {
         const action = this.#encounter.reward(edge);
-        if (action) this.request({ ...base, type: "reward", prompt: room.fight.prompt, action });
+        if (action) this.request({ ...base, type: "reward", prompt: fight.prompt, action });
         else this.present(room, seat);
-      } else if (room.fight.phase === "recap" && edge & 0x403)
-        this.request({ ...base, type: "recap", prompt: room.fight.prompt });
+      } else if (fight.phase === "recap" && edge & 0x403)
+        this.request({ ...base, type: "recap", prompt: fight.prompt });
       return;
     }
-    if (!running(seat)) return;
+    if (!this.#free) return;
     if (edge & 1) return this.request({ ...base, type: "field", action: { kind: "examine" } });
     if (press.buttons & 240 && !(press.buttons & 2)) {
       const direction = fieldDirection(press.buttons, press.angle, this.#shown?.field?.facts.steering ?? 0);
@@ -300,14 +359,46 @@ export class Browser implements Peer {
         if (m.held && this.#held) return this.input(this.#held, true);
         if (this.sessions.owner(this)) this.draw();
         return;
-      case "menus":
+      case "menus": {
+        if (this.#menus) return;
         this.#menus = true;
+        // A new worker has lost its local menu stack. Release the old pause
+        // before sending the first offer. A held shop is a separate scene.
+        if (this.#room && this.#seat?.menu) {
+          this.#dirty = true;
+          return this.request({
+            type: "menu",
+            id: `key-${crypto.randomUUID()}`,
+            revision: this.#room.revision,
+            action: { kind: "closeMenu" },
+          });
+        }
         if (this.#seat) this.offer(this.#seat);
         return;
+      }
       case "menu": {
         if (!this.#room || !this.sessions.owner(this)) return;
         const old = this.sessions.rooms.receipt(this.hero, m.id);
         if (old) return this.reply(m.id, old.reason);
+        const fight = fightFor(this.#room, this.hero);
+        if (fight) {
+          if (m.revision !== this.#turn?.revision || fight.phase !== "command")
+            return this.reply(m.id, "stale");
+          const base = { id: m.id, revision: this.#room.revision, prompt: fight.prompt };
+          const a = m.action;
+          if (a.kind === "setLineup" || a.kind === "setTactics")
+            return this.request({ ...base, type: "configure", action: a });
+          if ((a.kind === "equip" || a.kind === "unequip") && a.slot === "weapon") {
+            const member = fight.battle.party.members.find((x) => x.id === a.member);
+            if (!member || fight.heroes[member.seat] !== this.hero || member.npc)
+              return this.reply(m.id, "invalid");
+            const worn = member.equipment[7]?.item;
+            const item = a.kind === "equip" ? a.item : worn;
+            if (item && item > 0 && (a.kind === "unequip" || item !== worn))
+              return this.request({ ...base, type: "changeWeapon", member: a.member, item });
+          }
+          return this.reply(m.id, "invalid");
+        }
         if (m.revision !== this.#offers.revision) return this.reply(m.id, "stale");
         this.#pending = m.id;
         return this.request({ ...m, revision: this.#room.revision });
@@ -334,15 +425,16 @@ export class Browser implements Peer {
         if (!this.sessions.owner(this)) return;
         const old = this.sessions.rooms.receipt(this.hero, m.id);
         if (old) return this.reply(m.id, old.reason);
-        if (!room?.fight || m.revision !== this.#turn?.revision) return this.reply(m.id, "stale");
-        return this.request({ ...m, revision: room.revision, prompt: room.fight.prompt });
+        const fight = room && fightFor(room, this.hero);
+        if (!room || !fight || m.revision !== this.#turn?.revision) return this.reply(m.id, "stale");
+        return this.request({ ...m, revision: room.revision, prompt: fight.prompt });
       }
       case "skip": {
         const room = this.#room,
           seat = this.#seat;
         if (!room || !seat || !this.sessions.owner(this)) return;
         const stage = openingStage(seat);
-        if (!stage || stage !== m.stage || room.fight || room.seats.length !== 1) return;
+        if (!stage || stage !== m.stage || this.#fighting || room.seats.length !== 1) return;
         this.#dirty = true;
         return this.request({
           type: "field",
@@ -357,8 +449,6 @@ export class Browser implements Peer {
         return;
       case "listen":
         if (this.sessions.owner(this)) this.draw(true);
-        return;
-      case "inspect":
         return;
       case "createHero": {
         if (!this.sessions.owner(this)) return;

@@ -15,7 +15,7 @@ import {
 } from "@dqix/rom/walk";
 import { day, period, readDay } from "../clock.ts";
 import { readSpeakerTurn } from "../dialogue.ts";
-import type { Hero } from "../hero.ts";
+import { Hero } from "../hero.ts";
 import { readItems } from "../items.ts";
 import type { FieldRandom } from "../random.ts";
 import { records, required } from "../records.ts";
@@ -37,7 +37,16 @@ import {
   resumeClimb,
   stepClimb,
 } from "./ladder.ts";
-import { type Container, collect, containers, keyLevel, type LootRandom, looted, treasure } from "./loot.ts";
+import {
+  type Container,
+  closed,
+  collect,
+  containers,
+  keyLevel,
+  type LootRandom,
+  looted,
+  treasure,
+} from "./loot.ts";
 import { type Arrival, contains, mapList, type Place, reduce, zone } from "./map.ts";
 import { type Monster, readSpecies } from "./monsters.ts";
 import { placements, readPeople, residents, roster } from "./people.ts";
@@ -63,6 +72,16 @@ export function readPlaces(rom: Rom, modules = readProgram(rom)) {
   const locations = view(overlay.bytes);
   for (let i = 0; i < 18; i++) zoom.set(locations.getUint16(0x21d6638 - overlay.base + 2 * i, true), i);
   const list = mapList(rom);
+  const overrides = new Map<number, number[]>();
+  const music = required(unfold(rom.file("data/bin/mapbgm.bin"))[0]?.()[0]);
+  for (const { op, args } of records(view(music))) {
+    if (op !== 2) continue;
+    const value = required(args[0]);
+    const map = value & 0xffff;
+    const entries = overrides.get(map) ?? [];
+    entries.push(value);
+    overrides.set(map, entries);
+  }
   const resume = new Set<number>();
   for (let at = 0x020e8ebc - main.base; ids.getInt8(at) >= 0; at++) resume.add(ids.getInt8(at));
   const port = view(main.bytes.subarray(0x20e909c - main.base));
@@ -121,7 +140,11 @@ export function readPlaces(rom: Rom, modules = readProgram(rom)) {
     },
     rom,
     list,
-    song(map: number, night: boolean, visiting: boolean) {
+    song(map: number, night: boolean, visiting: boolean, slot: Uint8Array) {
+      // The first active story override wins, including night-only entries.
+      for (const value of overrides.get(map) ?? [])
+        if ((night || !(value >>> 31)) && Hero.flags(slot).has((value >>> 22) & 511))
+          return (value >>> 16) & 63;
       const base = list.music.get(map);
       if (base === undefined || base >= 47) return 0;
       const id = ids.getInt8(0x020e8ed8 - main.base + base);
@@ -211,7 +234,8 @@ export type Trip = SpawnState & {
   loot: Container[];
   people: ReturnType<typeof townspeople>;
   broken: number[];
-  monsters: (Monster & { slot: number; wall: Point | null })[];
+  lids: number[];
+  monsters: (Monster & { slot: number; generation?: number; wall: Point | null })[];
   node: number;
   repel: Repel | null;
   cooldown: number;
@@ -272,6 +296,7 @@ export function arrive(
     loot: containers(data.treasure, room.name, random),
     people: townspeople(hero, data, room, random),
     broken: [],
+    lids: [],
     monsters: [],
     spawnMs: 0,
     node: nearest(room.path, leader),
@@ -292,6 +317,7 @@ export function arrive(
   // The loader applies scripted collision changes or saved coordinates
   // before resolving sprite and model heights (021a2c14).
   beforePlacement?.(trip);
+  for (const c of trip.loot) if (c.kind === "blue" && looted(hero, c)) c.loot.type = 0;
   if (trip.people.length) {
     const geom = ground(hero, data, room, trip);
     for (const { actor } of trip.people) actor.point.y = snapNpc(geom, actor.point, actor.flags);
@@ -403,7 +429,7 @@ export function blockers(hero: Hero, trip: Trip) {
       if (!trip.broken.includes(c.id))
         actors.push({ ...c.point, pot: true, suppressPrompt: trip.wings === 1 });
     } else if (c.kind !== "cupboard")
-      actors.push({ ...c.point, chest: c.orientation, closed: !looted(hero, c) });
+      actors.push({ ...c.point, chest: c.orientation, closed: closed(hero, c, trip.lids) });
   }
   return actors;
 }
@@ -686,6 +712,7 @@ export function searchPlace(hero: Hero, data: Places, trip: Trip) {
   if (!c && p.kind === "container") throw Error("Missing container");
   const events = c ? collect(hero, c, data.items) : [{ kind: "empty" as const }];
   if (c && (c.kind === "pot" || c.kind === "barrel") && !trip.broken.includes(c.id)) trip.broken.push(c.id);
+  if (c?.kind === "blue" && looted(hero, c)) c.loot.type = 0;
   const ambush = events.find((e) => e.kind === "ambush");
   trip.pending = ambush ? { kind: "summon", monster: ambush.monster, delay: 3 } : null;
   return events;

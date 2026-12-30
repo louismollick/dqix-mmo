@@ -3,6 +3,7 @@ import { Rom } from "@dqix/rom/rom";
 import { ArtIndex, ArtReader } from "./art.ts";
 import type { Field } from "./facts.ts";
 import { applyField, fieldChange } from "./field.ts";
+import { foldStage, type SceneCue, type SceneStage } from "./stage.ts";
 import { Decoder, Encoder, type Shown } from "./stream.ts";
 
 const initial: Field = {
@@ -154,6 +155,16 @@ test("the field owns its surface across a hold and clears native baselines on re
     drawing: new Uint32Array(),
   };
   expect(() => encoder.encode({ ...next, drawing: shown.drawing }, [], 0)).toThrow("Competing");
+  const score = {
+    song: { kind: "field" as const, id: 2, tick: 40, from: 6, level: 63, effects: 85 },
+    effects: [{ door: 1, travel: true }],
+  };
+  const emit = (value: typeof score) =>
+    new Encoder(new ArtIndex(rom)).encode({ ...next, field: { ...field, score: value } }, [], 1);
+  expect(new Decoder(new ArtReader(rom)).decode(emit(score)).field?.score).toEqual(score);
+  expect(() =>
+    new Decoder(new ArtReader(rom)).decode(emit({ ...score, song: { ...score.song, from: 41 } })),
+  ).toThrow("Invalid field frame");
   const packet = encoder.encode(next, [], 1).slice();
   expect(() => decoder.decode(Uint8Array.from([...packet, 1]))).toThrow();
   const start = decoder.decode(packet);
@@ -239,4 +250,55 @@ test("signed poses, contacts and door state persist until a cut", () => {
   moved.tick++;
   delete moved.contacts;
   expect(send(moved, open).contacts).toBeUndefined();
+});
+
+test("ordered scene cues survive clock-only packets, replay gaps, reconnect and exit", () => {
+  const rom = new Rom(() => new Uint8Array(512)),
+    art = new ArtIndex(rom);
+  const encoder = new Encoder(art),
+    decoder = new Decoder(new ArtReader(rom));
+  const frame = (tick: number, stage?: SceneStage): Shown => ({
+    frame: tick + 1,
+    memory: new Uint8Array(),
+    drawing: new Uint32Array(),
+    drawingNumber: 0,
+    movie: null,
+    scene: { screen: "field", map: "test", place: 1 },
+    field: {
+      facts: initial,
+      fade: 0,
+      accepted: 0,
+      step: false,
+      language: 1,
+      hud: true,
+      map: true,
+      locked: true,
+      ...(stage && { stage }),
+    },
+  });
+  const cue = (command: number, ...args: number[]): SceneCue => ({ command, args, participants: [] });
+  const first = foldStage(undefined, 0, [cue(726, 13)]);
+  const second = foldStage(first, 1, [cue(728, 12, 2), cue(728, 23, 2)]);
+  const send = (i: number, stage?: SceneStage) => encoder.encode(frame(i, stage), [], 0).slice();
+  expect(decoder.decode(send(0, first)).field?.stage).toEqual(first);
+  const update = send(1, second);
+  const received = decoder.decode(update).field;
+  expect(received?.stage?.sound?.loops?.[2]?.id).toBe(23);
+  expect(received?.score?.effects).toEqual([
+    { group: 13, id: 12, handle: 2 },
+    { group: 13, id: 23, handle: 2 },
+  ]);
+  expect(() => decoder.decode(update)).toThrow("Missing scene update");
+  const repeat = send(2, second);
+  expect(repeat.length).toBeLessThan(update.length);
+  const unchanged = decoder.decode(repeat).field;
+  expect(unchanged?.stage).toEqual(second);
+  expect(unchanged?.score).toBeUndefined();
+  const copy: SceneStage = JSON.parse(JSON.stringify(second));
+  const attach = new Encoder(art).encode(frame(2, copy), [], 0);
+  expect(new Decoder(new ArtReader(rom)).decode(attach).field?.stage).toEqual(second);
+  const third = foldStage(second, 2, [cue(729, 2)]);
+  const fourth = foldStage(third, 3, [cue(710, 4)]);
+  expect(decoder.decode(send(3, fourth)).field?.stage).toEqual(fourth);
+  expect(decoder.decode(send(4)).field?.stage).toBeUndefined();
 });

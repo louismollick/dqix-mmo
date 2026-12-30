@@ -108,7 +108,7 @@ export function observeOpening(loaded: RoomRules, p: ReturnType<typeof probe>, i
   let skipping = false;
   const hooks = [
     ...patrol.hooks,
-    spyOn(field, "advance").mockImplementation((r, at) => {
+    spyOn(field, "advance").mockImplementation((r, at, opened) => {
       const s = required(r.seats[0]),
         t = required(s.trip ?? undefined),
         scene = t.scene,
@@ -130,11 +130,11 @@ export function observeOpening(loaded: RoomRules, p: ReturnType<typeof probe>, i
         // task for the measured glyph polls before automatic dismissal.
         const polls = input.replies[`${scene.id}/${state.message}`] ?? 0;
         delete s.showing.dismiss;
-        for (let i = 0; i < polls; i++) advance.call(field, r, at);
+        for (let i = 0; i < polls; i++) advance.call(field, r, at, opened);
         s.showing.dismiss = true;
         waiting += polls;
       }
-      advance.call(field, r, at);
+      advance.call(field, r, at, opened);
       if (replay) return;
       const changed = transfers[checkpoint];
       if (changed) {
@@ -164,14 +164,14 @@ export function observeOpening(loaded: RoomRules, p: ReturnType<typeof probe>, i
       expect(publicSeed(t), "public generator at save").toBe(publicEnd);
       return result;
     }),
-    spyOn(fights, "startFight").mockImplementation((r, c, cycles, prompt) => {
+    spyOn(fights, "startFight").mockImplementation((seats, caller, c, cycles, prompt) => {
       expect(cycles, "battle timestamp from the accepted frame").toBe(BigInt(tick) * 33514n);
-      const t = required(r.seats[0]?.trip ?? undefined);
+      const t = required(caller.trip ?? undefined);
       publicEnd = publicSeed(t);
       const external = input ? BigInt(input.cycles) : cycles;
       lootEnd = ambient(t.random.seed, 0);
       if (input) t.random.seed = lootEnd;
-      const f = startFight(r, c, external, prompt);
+      const f = startFight(seats, caller, c, external, prompt);
       battleEnd = ((external >> 6n) + 1n).toString(16);
       expect(f.battle.encounter.seeds).toEqual({ public: publicEnd, battle: battleEnd, field: lootEnd });
       lootEnd = ambient(lootEnd, 1);

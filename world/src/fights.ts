@@ -1,3 +1,4 @@
+import { type Point, Q } from "@dqix/rom/contact";
 import { view } from "@dqix/rom/rom";
 import type { FightRequest, FightView } from "@dqix/wire/room";
 import {
@@ -11,6 +12,7 @@ import {
   resolve,
   start,
   suspend,
+  vitals,
   wait,
 } from "./battle/battle.ts";
 import { battleSeed, encounter } from "./battle/encounter.ts";
@@ -27,7 +29,7 @@ import { finishBoss } from "./grotto/visit.ts";
 import { Hero } from "./hero.ts";
 import { roster } from "./party.ts";
 import { required } from "./records.ts";
-import type { Room } from "./room.ts";
+import type { Room, Seat } from "./room.ts";
 import { battleQuests } from "./script.ts";
 
 export function combat(data: Places, rules: Rules, desks: ReturnType<typeof counters>) {
@@ -48,6 +50,13 @@ type Answer = {
   joint?: { id: number; target?: number };
 };
 export type Fight = {
+  // Seat indexes in Battle are local to this ordered list, independent of Visit departures.
+  heroes: string[];
+  map: number;
+  monster?: { slot: number; generation: number; point: Point };
+  returned?: Record<number, string>;
+  arriving?: number;
+
   battle: Battle;
   prompt: number;
   phase: FightView["phase"];
@@ -66,14 +75,58 @@ function command(f: Fight, rules: Rules) {
     f.phase = "recap";
   }
 }
-export function startFight(room: Room, { rules, data, desks }: Combat, cycles: bigint, prompt: number) {
-  const host = required(room.seats[0]),
-    trip = required(host.trip ?? undefined);
-  const heroes = room.seats.map((s) => Hero.read(s.slot));
-  const owner = room.seats.findIndex((s) => s.hero === host.contactBy);
+export function fightFor(room: Room, hero: string) {
+  return room.fights.find((f) => f.heroes.includes(hero) && !f.returned?.[f.heroes.indexOf(hero)]);
+}
+
+// Only the transition into a scripted fight holds the audience. Once a
+// participant has returned, the remaining result pages belong to their owners.
+export function watching(room: Room, hero: string) {
+  const host = room.seats[0];
+  if (!host?.audience?.includes(hero) || room.seats.find((s) => s.hero === hero)?.map !== host.map)
+    return false;
+  const fight = fightFor(room, host.hero);
+  return !fight || !!fight.arriving;
+}
+
+// A participant who has finished may still continue a disconnected ally's results.
+export function offerFight(room: Room, hero: string) {
+  return fightFor(room, hero) ?? room.fights.find((f) => f.returned?.[f.heroes.indexOf(hero)]);
+}
+export function participants(room: Room, f: Fight): Seat[] {
+  return f.heroes.map((hero, i) => {
+    const original = f.returned?.[i];
+    if (!original) return required(room.seats.find((s) => s.hero === hero));
+    // Keep only the pre-award card while the other result pages are still open.
+    return {
+      hero,
+      slot: new Uint8Array(Buffer.from(original, "base64")),
+      home: null,
+      trip: null,
+      map: f.map,
+      x: 0,
+      walk: null,
+    };
+  });
+}
+export function nearby(p: Point, origin: Point) {
+  return Math.abs(p.y - origin.y) <= 1.5 * Q && Math.hypot(p.x - origin.x, p.z - origin.z) <= 15 * Q;
+}
+
+export function startFight(
+  seats: Seat[],
+  initiator: Seat,
+  { rules, data, desks }: Combat,
+  cycles: bigint,
+  prompt: number,
+) {
+  const host = required(seats[0]),
+    trip = required(initiator.trip ?? undefined);
+  const heroes = seats.map((s) => Hero.read(s.slot));
+  const owner = seats.indexOf(initiator);
   const caller = required(heroes[owner]);
   let formation: Battle["encounter"];
-  const scene = room.seats[owner]?.trip?.scene;
+  const scene = seats[owner]?.trip?.scene;
   if (scene?.type === "battle") {
     formation = eventBattle(data.encounters, scene.script, {
       public: ((BigInt(trip.field.hi) << 32n) | BigInt(trip.field.lo)).toString(16),
@@ -81,8 +134,8 @@ export function startFight(room: Room, { rules, data, desks }: Combat, cycles: b
       cycles,
     });
     trip.pending = { kind: "battle", slot: null };
-  } else if (host.challenge) {
-    const { monster, boss } = host.challenge;
+  } else if (initiator.challenge) {
+    const { monster, boss } = initiator.challenge;
     formation = {
       script: boss ? 1 : null,
       lead: monster,
@@ -96,23 +149,117 @@ export function startFight(room: Room, { rules, data, desks }: Combat, cycles: b
       },
     };
     trip.pending = { kind: "battle", slot: null };
-    delete host.challenge;
+    delete initiator.challenge;
   } else {
-    const { hit, seeds } = beginFight(required(heroes[0]), data, trip, cycles);
+    const { hit, seeds } = beginFight(caller, data, trip, cycles);
     formation = encounter(rules, rules.party([caller]), hit, seeds);
   }
   // 02163db4 supplies a temporary ally only when object 1 is free.
-  if (formation.script === 0x1a && !caller.order.includes(1) && room.seats.length === 1) {
+  if (formation.script === 0x1a && !caller.order.includes(1) && seats.length === 1) {
     const { waiting, active } = roster(caller);
     active.push({ id: 1, member: desks.openingCompanion(), held: new Int16Array(8).fill(-1) });
     caller.replaceRoster(waiting, active);
-    host.slot = caller.seal();
+    initiator.slot = caller.seal();
   }
-  const slots = room.seats.slice(1).map((s) => required(s.home?.party));
-  const battle = start(rules, heroes, { ...formation, owner }, undefined, slots);
-  const fight: Fight = { battle, prompt, phase: "command", answers: [] };
+  const slots = seats.slice(1).map((s) => required(s.home?.party));
+  const battle = start(rules, heroes, { ...formation, owner }, undefined, slots, host.home?.party);
+  const slot = trip.pending?.kind === "battle" ? trip.pending.slot : null;
+  const occupied = trip.monsters.find((m) => m.slot === slot);
+  for (const s of seats) {
+    const t = required(s.trip ?? undefined);
+    if (t.pending?.kind !== "travel") t.pending = { kind: "battle", slot };
+    s.walk = null;
+    delete s.contact;
+  }
+  const fight: Fight = {
+    heroes: seats.map((s) => s.hero),
+    map: initiator.map,
+    ...(occupied && {
+      monster: { slot: occupied.slot, generation: occupied.generation ?? 0, point: { ...occupied.point } },
+    }),
+    battle,
+    prompt,
+    phase: "command",
+    answers: [],
+  };
   command(fight, rules);
   return fight;
+}
+
+// A late arrival supplies fresh allies. Preserve every existing actor, submitted
+// order, spent item and random stream. A host arriving last also brings companions.
+export function joinFight(room: Room, s: Seat, rules: Rules, next: number) {
+  const t = s.trip;
+  if (!t || t.cooldown || t.ladder.active || t.leader.fall || s.departing) return false;
+  const f = room.fights.find(
+    (f) => f.map === s.map && f.monster && nearby(t.leader, f.monster.point) && !f.battle.result,
+  );
+  if (!f || f.phase === "joint" || f.heroes.includes(s.hero)) return false;
+  enterFight(room, f, s, rules, next);
+  return true;
+}
+
+export function enterFight(room: Room, f: Fight, s: Seat, rules: Rules, next: number) {
+  const t = required(s.trip ?? undefined);
+  const b = f.battle;
+  const seats = room.seats.filter((p) => p === s || f.heroes.includes(p.hero));
+  const indices = seats.map((p) => f.heroes.indexOf(p.hero));
+  const owner = indices.indexOf(b.owner);
+  const expanded = start(
+    rules,
+    seats.map((p) => Hero.read(p.slot)),
+    { ...b.encounter, owner },
+    undefined,
+    seats.slice(1).map((p) => required(p.home?.party)),
+    seats[0]?.home?.party,
+  );
+  const oldSeat = (n: number) => indices.indexOf(n);
+  const allies = expanded.party.members.map((member, i) => {
+    const prior = b.party.members.findIndex((m) => m.id === member.id);
+    if (prior < 0) return required(expanded.round.actors[i]);
+    expanded.party.members[i] = { ...required(b.party.members[prior]), seat: member.seat };
+    expanded.alive[i] = required(b.alive[prior]);
+    return required(b.round.actors[prior]);
+  });
+  for (const [seat, old] of indices.entries())
+    if (old >= 0) {
+      if (seat)
+        expanded.guests[seat - 1] = old
+          ? required(b.guests[old - 1])
+          : { records: b.round.records, monsters: b.party.monsters };
+      expanded.party.wallets[seat] = required(b.party.wallets[old]);
+      expanded.guestFleeAttempts[seat] = required(b.guestFleeAttempts[old]);
+      const weapons = b.weapons[old];
+      if (weapons) expanded.weapons[seat] = weapons;
+    }
+  if (indices[0] === 0) {
+    expanded.party.inventory = b.party.inventory;
+    expanded.party.records = b.round.records;
+    expanded.party.monsters = b.party.monsters;
+  }
+  expanded.party.steals = b.party.steals;
+  expanded.round = {
+    ...b.round,
+    records: indices[0] === 0 ? b.round.records : expanded.round.records,
+    actors: [...allies, ...b.round.actors.slice(b.party.members.length)],
+  };
+  // Returning actors keep their pre-hit values even if a new host moves them down the lineup.
+  const before = b.before;
+  if (f.phase === "recap" && before)
+    expanded.before = expanded.round.actors.map((a) => before[b.round.actors.indexOf(a)] ?? vitals(a));
+  f.battle = {
+    ...expanded,
+    choices: b.choices,
+    suspended: b.suspended,
+    events: b.events,
+    cursor: b.cursor,
+    fleeResult: b.fleeResult,
+  };
+  f.answers = f.answers.map((a) => ({ ...a, seat: oldSeat(a.seat) }));
+  f.heroes = seats.map((p) => p.hero);
+  f.prompt = next;
+  t.pending = { kind: "battle", slot: f.monster?.slot ?? null };
+  s.walk = null;
 }
 
 function members(f: Fight, seat: number) {
@@ -122,8 +269,13 @@ function members(f: Fight, seat: number) {
 }
 
 export function waiting(f: Fight) {
+  if (f.arriving) return [];
   return f.battle.party.wallets.flatMap((_, i) =>
-    !f.answers.some((a) => a.seat === i) && (f.phase !== "command" || members(f, i).length) ? [i] : [],
+    !f.returned?.[i] &&
+    !f.answers.some((a) => a.seat === i) &&
+    (f.phase !== "command" || members(f, i).length)
+      ? [i]
+      : [],
   );
 }
 
@@ -180,7 +332,7 @@ export function fightView(f: Fight, seat: number): FightView {
         ? b.events.map((e) => ({
             action: e.action,
             actors: e.actors.map((a) => a.id),
-            targets: e.targets.map((t) => ({ id: t.id, amounts: t.results.map((r) => r.amount) })),
+            targets: e.targets.map((t) => ({ id: t.recipient, amounts: t.results.map((r) => r.amount) })),
           }))
         : [],
   };
@@ -228,14 +380,14 @@ function answer(f: Fight, seat: number, r: FightRequest, tick: number, rules: Ru
 // Replay settlement on copies with the original timers. The held choice list
 // is enough to reconstruct every private page without publishing a partial award.
 function settlement(
-  room: Room,
+  seats: Seat[],
   b: Battle,
   { rules, quests, caves }: Combat,
   votes: Answer[],
   tick: number,
   choices: Spending["choices"],
 ) {
-  const heroes = room.seats.map((s) => Hero.read(s.slot));
+  const heroes = seats.map((s) => Hero.read(s.slot));
   const { month, day } = calendar(tick);
   const spending = { month, day, choices };
   if (b.encounter.boss && b.result?.outcome === "victory") {
@@ -244,7 +396,7 @@ function settlement(
       caves.lib,
       rules,
       heroes,
-      required(room.seats[0]?.trip?.grotto),
+      required(seats[0]?.trip?.grotto),
       b,
       quests,
       votes.some((v) => v.offer),
@@ -256,49 +408,65 @@ function settlement(
   return { result: settle(rules, b, heroes, quests, spending) };
 }
 
-export function previewRewards(room: Room, combat: Combat) {
-  const f = required(room.fight),
-    r = required(f.rewards);
-  return settlement(room, f.battle, combat, r.votes, r.tick, r.choices);
+export function previewRewards(room: Room, combat: Combat, f: Fight) {
+  const r = required(f.rewards);
+  return settlement(participants(room, f), f.battle, combat, r.votes, r.tick, r.choices);
+}
+
+// A new spawn may have reused the old slot while combat was running.
+export function releaseMonster(seat: Seat, f: Fight) {
+  const t = seat.trip,
+    m = f.monster;
+  if (t && m && seat.map === f.map)
+    t.monsters = t.monsters.filter((a) => a.slot !== m.slot || (a.generation ?? 0) !== m.generation);
 }
 
 function finish(
   room: Room,
-  b: Battle,
+  f: Fight,
   { data, desks, caves }: Combat,
   tick: number,
   { result, boss }: ReturnType<typeof settlement>,
+  only?: number,
 ) {
-  const host = required(room.seats[0]),
-    trip = required(host.trip ?? undefined);
-  if (boss) {
+  const b = f.battle,
+    seats = participants(room, f);
+  const trip = seats[0]?.trip;
+  if (boss && trip) {
     trip.grotto = boss.visit;
     for (const [i, reward] of boss.rewards.entries())
-      if (reward?.kind === "full") required(room.seats[i]).pendingMap = reward.pending;
+      if (reward?.kind === "full") required(seats[i]).pendingMap = reward.pending;
   }
-  delete host.contactBy;
-  const home = required(result.participants[0]).returnMap;
-  const destination = home ? area(data, home) : null;
-  const leader = required(result.participants[0]).hero;
-  // Thirteen two-tick updates elapse during the field reload. All seats
-  // currently join combat, so there is no active field roster to preserve.
-  leaveFight(
-    trip,
-    result.publicSeed,
-    destination
-      ? { kind: "transfer", seed: result.seed }
-      : {
-          kind: "cleared",
-          seed: result.seed,
-          elapsedTicks: 26,
-          geom: trip.grotto
-            ? caves.level(leader, trip.grotto).geom
-            : ground(leader, data, area(data, host.map), trip),
-        },
-  );
-  for (const [i, { hero }] of result.participants.entries()) {
-    const s = required(room.seats[i]);
+  const outside = room.seats.filter((s) => s.map === f.map && !fightFor(room, s.hero));
+  for (const seat of outside) releaseMonster(seat, f);
+  const live = outside[0]?.trip;
+  for (const [i, { hero, returnMap }] of result.participants.entries()) {
+    if (f.returned?.[i] || (only !== undefined && i !== only)) continue;
+    const s = required(seats[i]);
     const t = required(s.trip ?? undefined);
+    if (only !== undefined) {
+      f.returned ??= {};
+      f.returned[i] = Buffer.from(s.slot).toString("base64");
+    }
+    const destination = returnMap ? area(data, returnMap) : null;
+    const seed = live?.random.seed ?? result.seed;
+    const delayed = t.pending?.kind === "travel" ? t.pending : null;
+    if (delayed) t.pending = { kind: "battle", slot: null };
+    leaveFight(
+      t,
+      result.publicSeed,
+      destination
+        ? { kind: "transfer", seed }
+        : {
+            ...(live ? { kind: "live", roster: structuredClone(live.monsters) } : { kind: "cleared" }),
+            seed,
+            elapsedTicks: 26,
+            geom: trip?.grotto
+              ? caves.level(required(result.participants[0]).hero, trip.grotto).geom
+              : ground(hero, data, area(data, s.map), t),
+          },
+    );
+    if (delayed) t.pending = delayed;
     if (b.encounter.script === 0x1a && !i && b.party.members.some((m) => m.id === 1 && m.npc === 1)) {
       const { waiting, active } = roster(hero);
       hero.replaceRoster(
@@ -324,30 +492,34 @@ function finish(
       s.trip = arrive(hero, data, destination, t);
       s.map = destination.id;
       s.x = s.trip.leader.x;
-    } else t.cooldown = trip.cooldown;
+    }
+    for (const flag of s.spent ?? []) hero.flags.set(flag);
+    delete s.spent;
     s.slot = hero.seal();
   }
-  delete room.fight;
+  if (only === undefined || !waiting(f).length) room.fights.splice(room.fights.indexOf(f), 1);
 }
 
 export function decideFight(
   room: Room,
   combat: Combat,
-  seat: number,
+  hero: string,
   r: FightRequest | Skip,
   next: number,
   tick: number,
 ) {
-  const f = room.fight;
-  if (!f || r.prompt !== f.prompt) return false;
+  const f = r.type === "skip" ? offerFight(room, hero) : fightFor(room, hero);
+  if (!f || f.arriving || r.prompt !== f.prompt) return false;
+  const seats = participants(room, f),
+    seat = f.heroes.indexOf(hero);
   const { rules } = combat;
   if (r.type === "skip") {
     const pending = waiting(f);
     if (
       !canSkip(f) ||
       !pending.length ||
-      r.absent.includes(required(room.seats[seat]).hero) ||
-      !pending.every((i) => r.absent.includes(required(room.seats[i]).hero))
+      r.absent.includes(required(seats[seat]).hero) ||
+      !pending.every((i) => r.absent.includes(required(seats[i]).hero))
     )
       return false;
   } else if (r.type === "configure" || r.type === "changeWeapon") {
@@ -356,7 +528,7 @@ export function decideFight(
       f.battle =
         r.type === "configure"
           ? configure(f.battle, seat, r.action)
-          : changeWeapon(rules, f.battle, seat, Hero.read(required(room.seats[seat]).slot), r.member, r.item);
+          : changeWeapon(rules, f.battle, seat, Hero.read(required(seats[seat]).slot), r.member, r.item);
     } catch {
       return false;
     }
@@ -377,7 +549,7 @@ export function decideFight(
           ...action.choices.map((c) => ({ ...c, seat, member: action.member })),
         ];
         try {
-          settlement(room, f.battle, combat, f.rewards.votes, f.rewards.tick, choices);
+          settlement(seats, f.battle, combat, f.rewards.votes, f.rewards.tick, choices);
         } catch (e) {
           if (e instanceof Error && e.message === "Invalid skill allocation") return false;
           throw e;
@@ -387,6 +559,10 @@ export function decideFight(
       pending.shift();
       return true;
     }
+    if (!f.battle.encounter.boss && !seats[0]?.trip?.grotto) {
+      finish(room, f, combat, f.rewards.tick, previewRewards(room, combat, f), seat);
+      return true;
+    }
     f.answers.push({ seat, tick, flee: false });
     if (waiting(f).length) return true;
   } else {
@@ -394,7 +570,7 @@ export function decideFight(
     if (waiting(f).length) return true;
   }
   if (f.rewards) {
-    finish(room, f.battle, combat, f.rewards.tick, previewRewards(room, combat));
+    finish(room, f, combat, f.rewards.tick, previewRewards(room, combat, f));
     return true;
   }
   f.prompt = next;
@@ -404,8 +580,9 @@ export function decideFight(
   if (f.phase === "recap") {
     while (wait(b).kind === "action") b = advance(b);
     if (b.result) {
-      const proposed = settlement(room, b, combat, votes, tick, []);
-      if (b.result.outcome !== "victory") finish(room, b, combat, tick, proposed);
+      f.battle = b;
+      const proposed = settlement(seats, b, combat, votes, tick, []);
+      if (b.result.outcome !== "victory") finish(room, f, combat, tick, proposed);
       else {
         const skills = proposed.result.participants.map(({ hero, events }) =>
           events.flatMap((e) =>
@@ -429,7 +606,7 @@ export function decideFight(
     if (r.type === "skip" && f.phase === "command")
       b = suspend(
         b,
-        room.seats.flatMap((s, i) => (r.absent.includes(s.hero) ? [i] : [])),
+        seats.flatMap((s, i) => (r.absent.includes(s.hero) ? [i] : [])),
       );
     if (
       f.phase === "command" &&

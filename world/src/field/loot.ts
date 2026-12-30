@@ -97,9 +97,15 @@ export function keyLevel(hero: Hero) {
   }
   return 0;
 }
-const flag = (c: Container) => c.id + (c.kind === "chest" ? 0x212 : 0x79e);
+export const lootFlag = (c: Container) => c.id + (c.kind === "chest" ? 0x212 : 0x79e);
 export function looted(hero: Hero, c: Container) {
-  return hero.flags.has(flag(c));
+  return hero.flags.has(lootFlag(c));
+}
+
+// A visiting player can lift a blue lid on the host's map without
+// spending the host's personal reward. The lid resets on re-entry.
+export function closed(hero: Hero, c: Container, lids?: number[]) {
+  return !looted(hero, c) && !(c.kind === "blue" && lids?.includes(c.id));
 }
 
 // AddItem checks held space in party order for consumables without the bag bit.
@@ -132,6 +138,6 @@ export function collect(hero: Hero, c: Container, items: Items) {
   } else if (type === 2) events = receive(hero, items, value);
   else if (type === 3) events = [{ kind: "ambush" as const, monster: value }];
   else events = [{ kind: "empty" as const }];
-  hero.flags.set(flag(c));
+  hero.flags.set(lootFlag(c));
   return [opened, ...events];
 }

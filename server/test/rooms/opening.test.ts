@@ -78,14 +78,14 @@ else {
       const first = skip("before", "intro");
       expect(first.reason).toBeUndefined();
       expect(skip("before", "intro")).toEqual(first);
-      const fight = required(open().fight);
+      const fight = required(open().fights[0]);
       expect(fight.battle.party.members.map((m) => [m.id, m.npc])).toEqual([
         [0, 0],
         [1, 1],
       ]);
       expect(fightView(fight, 0).members).toEqual([0]);
       for (let i = 0; i < 100; i++) {
-        const f = open().fight;
+        const f = open().fights[0];
         if (!f) break;
         const view = fightView(f, 0);
         const base = { id: String(i), revision, prompt: f.prompt };

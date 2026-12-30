@@ -2,12 +2,16 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ArtReader } from "@dqix/wire/art";
-import type { BattlePrompt } from "@dqix/wire/battle";
+import type { BattlePrompt, BattleUpdate } from "@dqix/wire/battle";
 import { validDialogue } from "@dqix/wire/facts";
 import { validField } from "@dqix/wire/field";
 import type { MenuRequest, MenuState } from "@dqix/wire/menu";
 import type { ActionReply, CreateHero } from "@dqix/wire/messages";
+import type { RoomMessage } from "@dqix/wire/room";
 import { Decoder } from "@dqix/wire/stream";
+import { encounterGroups } from "@dqix/world/field/encounters";
+import { appear } from "@dqix/world/field/monsters";
+import { startFight } from "@dqix/world/fights";
 import { Hero } from "@dqix/world/hero";
 import { required } from "@dqix/world/records";
 import type { Seat } from "@dqix/world/room";
@@ -77,7 +81,7 @@ compare(
 );
 
 compare(
-  "only current browser offers can pause the room, and a reconnect restores the open menu",
+  "only current browser offers pause the room and a new worker releases a lost menu",
   () => {
     const world = loadWorld(DQIX_ROM, DQIX_STORY_TRIAL);
     const db = openDatabase(":memory:");
@@ -131,8 +135,15 @@ compare(
       } as const;
       expect(first.send(open).reason).toBeUndefined();
       expect(first.state().open).toBe(true);
+      first.peer.receive(JSON.stringify({ type: "menus" }));
+      expect(first.state().open).toBe(true);
       first.peer.stop();
       const next = attach();
+      expect(next.state().open).toBe(false);
+      expect(sessions.rooms.open(hero)?.seats[0]?.menu).toBeUndefined();
+      expect(
+        next.send({ ...open, revision: next.state().revision, id: crypto.randomUUID() }).reason,
+      ).toBeUndefined();
       expect(next.state().open).toBe(true);
       expect(next.send({ ...open, id: crypto.randomUUID(), action: { kind: "closeMenu" } }).reason).toBe(
         "stale",
@@ -270,7 +281,7 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL || !DQIX_PARTY_SAVES || !DQIX_BASE_SA
         walk: null,
         home: null,
       };
-      const room = { seats: [seat] },
+      const room = { seats: [seat], fights: [] },
         viewer = new FieldProjection(world.places);
       let last = viewer.project(h, trip, 0, true);
       for (let tick = 0; tick < idle + up; tick += 2) {
@@ -400,6 +411,7 @@ compare(
       }
       const decoder = new Decoder(new ArtReader(world.places.rom));
       const stages: (string | undefined)[] = [];
+      let stageTick: number | undefined;
       let page: string | undefined;
       const resumed = new Browser(
         world,
@@ -407,7 +419,8 @@ compare(
         { hero, token: required(accounts.signIn(code) ?? undefined), language: 1 },
         (data) => {
           if (typeof data !== "string") {
-            const { scene } = decoder.decode(data);
+            const { scene, field } = decoder.decode(data);
+            stageTick = field?.stage?.tick;
             stages.push(scene.skip);
             page = scene.dialogue?.page.revision;
           }
@@ -418,15 +431,16 @@ compare(
       );
       sessions.connect(resumed);
       expect(stages.at(-1)).toBe("before");
+      expect(stageTick).toBe(required(held.showing?.stage).tick);
       expect(!!page).toBeTrue();
       for (let i = 0; i < 8 && page; i++)
         resumed.receive(JSON.stringify({ type: "advance", revision: page, id: `${page}_${i}` }));
       expect(page).toBeUndefined();
       resumed.receive(JSON.stringify({ type: "skip", stage: "after" }));
-      expect(rooms.open(hero)?.fight).toBeUndefined();
+      expect(rooms.open(hero)?.fights[0]).toBeUndefined();
       resumed.receive(JSON.stringify({ type: "skip", stage: "before" }));
       expect(stages.at(-1)).toBeUndefined();
-      expect(!!rooms.open(hero)?.fight).toBe(true);
+      expect(!!rooms.open(hero)?.fights[0]).toBe(true);
       resumed.stop();
     } finally {
       sessions.stop();
@@ -476,7 +490,7 @@ compare(
         const rooms = new Rooms(db, world.room);
         expect(create(world, rooms, hero, 1, { ...input, revision: hero }).reason).toBeUndefined();
         let room = required(rooms.open(hero));
-        for (let i = 0; i < 12000 && !room.fight; i++) {
+        for (let i = 0; i < 12000 && !room.fights[0]; i++) {
           const showing = room.seats[0]?.showing;
           const action = skip
             ? ({ kind: "skip", stage: "before" } as const)
@@ -517,4 +531,193 @@ compare(
     expect(matches).toEqual([true, true]);
   },
   60000,
+);
+
+compare(
+  "each Visit browser shows only its own map, roster and pending fight",
+  () => {
+    const world = loadWorld(DQIX_ROM, DQIX_STORY_TRIAL);
+    using t = harness(world.room, readFileSync(join(DQIX_PARTY_SAVES, "f0.sav")));
+    const host = t.player("a"),
+      guest = t.player("b"),
+      other = t.player("c", importCard(readFileSync(join(DQIX_PARTY_SAVES, "1.sav"))).hero.map);
+    t.sessions.join(host.id, guest.id);
+    t.sessions.join(host.id, other.id);
+    const room = host.open();
+    const a = required(room.seats[0]),
+      b = required(room.seats[1]),
+      c = required(room.seats[2]);
+    c.trip = required(c.home?.trip ?? undefined);
+    c.map = c.trip.place.id;
+    expect(c.map).not.toBe(a.map);
+    function viewer(s: Seat) {
+      const decoder = new Decoder(new ArtReader(world.places.rom));
+      const updates: BattleUpdate[] = [];
+      const frames: ReturnType<Decoder["decode"]>[] = [];
+      const viewer = new Browser(
+        world,
+        t.sessions,
+        { hero: s.hero, token: "", language: 1 },
+        (data) => {
+          if (typeof data !== "string") frames.push(decoder.decode(data));
+          else {
+            const m = JSON.parse(data);
+            if (m.type === "battlePrompt") updates.push(m);
+          }
+        },
+        () => {
+          throw Error("unexpected close");
+        },
+      );
+      return {
+        updates,
+        show() {
+          viewer.present(room, s);
+          return required(frames.at(-1)?.field);
+        },
+        [Symbol.dispose]() {
+          viewer.stop();
+        },
+      };
+    }
+    using first = viewer(a),
+      second = viewer(b),
+      third = viewer(c);
+    const trip = required(a.trip ?? undefined);
+    const group = required(
+      encounterGroups(world.places.encounters, a.map, Hero.read(a.slot).story).find((g) =>
+        g.monsters.some((m) => !m.extra && world.places.species.has(m.id)),
+      ),
+    );
+    const m = required(group.monsters.find((m) => !m.extra && world.places.species.has(m.id)));
+    const foe = appear({
+      point: trip.leader,
+      yaw: 0,
+      node: trip.node,
+      group: group.id,
+      monster: m.id,
+      scale: m.scale,
+    });
+    trip.monsters = [{ ...foe, state: 1, alpha: 31, slot: 0, wall: null }];
+    expect(second.show().facts.actors.some((actor) => actor.id === "monster/0")).toBeTrue();
+    expect(third.show().facts.place.id).toBe(c.map);
+    expect(third.show().facts.actors.some((actor) => actor.id === "monster/0")).toBeFalse();
+    function begin(s: Seat) {
+      s.challenge = { monster: m.id };
+      const f = startFight(
+        [s],
+        s,
+        required(world.room.field.combat ?? undefined),
+        1n,
+        room.fights.length + 1,
+      );
+      room.fights.push(f);
+      return f;
+    }
+    const f = begin(a);
+    expect(first.show().locked).toBeTrue();
+    expect(first.updates[0]?.prompt?.order).toEqual([0]);
+    const held = first.updates[0]?.prompt?.revision;
+    expect(second.show().locked).toBeFalse();
+    expect(second.updates).toHaveLength(0);
+    begin(b);
+    expect(second.show().locked).toBeTrue();
+    expect(second.updates[0]?.prompt?.order).toEqual([required(b.home?.party)]);
+    expect(first.show().map).toBeFalse();
+    expect(first.updates.at(-1)?.prompt?.revision).toBe(held);
+    expect(first.updates.at(-1)?.facts).toEqual([]);
+    expect(third.show().map).toBeTrue();
+    expect(third.updates).toHaveLength(0);
+    room.fights.splice(room.fights.indexOf(f), 1);
+    trip.pending = null;
+    expect(first.show().map).toBeTrue();
+    expect(first.updates.at(-1)?.facts).toBeNull();
+    expect(second.show().map).toBeFalse();
+    expect(second.updates.at(-1)?.prompt?.order).toEqual([required(b.home?.party)]);
+  },
+  30000,
+);
+
+compare(
+  "a nearby Hero becomes one Visit body and blocking hides the body and card",
+  () => {
+    const world = loadWorld(DQIX_ROM, DQIX_STORY_TRIAL);
+    using t = harness(world.room, readFileSync(join(DQIX_PARTY_SAVES, "f0.sav")));
+    function browser() {
+      const account = t.player(crypto.randomUUID());
+      t.sessions.disconnect(account.peer);
+      const decoder = new Decoder(new ArtReader(world.places.rom));
+      let picture: ReturnType<Decoder["decode"]> | undefined;
+      const events: RoomMessage[] = [];
+      const peer = new Browser(
+        world,
+        t.sessions,
+        { ...account.peer, language: 1 },
+        (data) => {
+          if (typeof data === "string") events.push(JSON.parse(data));
+          else picture = decoder.decode(data);
+        },
+        account.peer.close,
+      );
+      t.sessions.connect(peer);
+      peer.receive(JSON.stringify({ type: "online" }));
+      return {
+        peer,
+        show() {
+          const room = account.open();
+          peer.present(room, required(room.seats.find((s) => s.hero === peer.hero)));
+          const { field, scene } = required(picture);
+          const facts = required(field).facts;
+          return {
+            scene,
+            facts,
+            people: facts.actors.filter((a) => a.body.kind === "ghost" || a.body.kind === "guest"),
+          };
+        },
+        inspect(id: string) {
+          peer.receive(JSON.stringify({ type: "inspect", id }));
+          return required(events.at(-1));
+        },
+        [Symbol.dispose]() {
+          peer.stop();
+        },
+      };
+    }
+    using host = browser(),
+      guest = browser();
+    const seen = host.show();
+    expect(seen.people.length).toBe(1);
+    const ghost = required(seen.people[0]);
+    expect(ghost.body.kind).toBe("ghost");
+    expect(Object.keys(ghost).sort()).toEqual(["activity", "body", "height", "id", "x", "y", "yaw", "z"]);
+    expect(Object.keys(ghost.body).sort()).toEqual(["kind", "look", "steering"]);
+    expect(guest.peer.figure("elsewhere")).toBeUndefined();
+    const own = host.inspect(host.peer.hero);
+    expect(own.type === "card" && Array.isArray(own.collection?.maps)).toBeTrue();
+    const card = host.inspect(guest.peer.hero);
+    expect(card.type === "card" && card.collection && Object.keys(card.collection.maps).sort()).toEqual([
+      "cleared",
+      "held",
+    ]);
+    t.sessions.join(host.peer.hero, guest.peer.hero);
+    for (const [viewer, visitor] of [
+      [host, guest],
+      [guest, host],
+    ] as const) {
+      const { people, scene, facts } = viewer.show();
+      expect(people.length).toBe(1);
+      expect(people[0]?.body.kind).toBe("guest");
+      expect(people[0]?.id).not.toBe(facts.leader);
+      expect(scene.visitors?.[Number(people[0]?.id.slice(6))] === visitor.peer.hero).toBeTrue();
+      expect(scene.vitals?.members.map((m) => m.hero)).toEqual([true, false]);
+    }
+    t.sessions.leave(guest.peer.hero);
+    expect(host.show().people[0]?.body.kind).toBe("ghost");
+    host.peer.receive(JSON.stringify({ type: "protect", mode: "block", id: guest.peer.hero }));
+    expect(host.show().people.length).toBe(0);
+    expect(guest.show().people.length).toBe(0);
+    const refused = host.inspect(guest.peer.hero);
+    expect(refused.type === "notice" && refused.inspection === guest.peer.hero).toBeTrue();
+  },
+  30000,
 );

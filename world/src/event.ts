@@ -65,7 +65,6 @@ export type EventState = Machine &
     changingZone: boolean;
     eventResult?: number;
     soundHandles: boolean[];
-    sounds?: Cue[];
     jingle?: number;
     jingleTicks?: number;
     loadRemaining?: number;
@@ -84,7 +83,7 @@ export type EventState = Machine &
     zoneEffect?: number;
     zoneMode?: number;
     grottoActive?: boolean;
-    doors: Record<string, { open: boolean; flags: number }>;
+    doors: Record<string, { open: boolean; flags: number; silent?: true }>;
     released: number[];
     saveVisibility: boolean;
     task?: number[];
@@ -231,6 +230,7 @@ function command(
       const previous = s.doors[key]?.flags ?? 0;
       s.doors[key] = {
         open,
+        ...(open && args[2]?.bits === 0 && { silent: true as const }),
         flags: open ? previous | 0x200 | (id === 540 ? 0 : (id - 583) << 7) : previous & ~0x200,
       };
       break;
@@ -655,9 +655,6 @@ export function updateEvent(
   function finish() {
     resources?.measure?.();
     advanceActors(s, resources?.height);
-    const sounds = cues.filter(({ command }) => command >= 710 && command <= 738);
-    if (sounds.length) s.sounds = sounds;
-    else delete s.sounds;
     return { tick, pcs, calls, effects, cues };
   }
   for (let budget = 10000; budget > 0; budget--) {

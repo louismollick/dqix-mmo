@@ -150,6 +150,18 @@ export function bookRoom(h: Hero, cycle: Cycle, pricePerGuest: number, until: Re
   };
 }
 type Stay = Extract<ReturnType<typeof bookRoom>, { kind: "sleep" }>;
+
+// UpdateInnSleep shuts the windows and starts a 60-tick blackout. The next
+// polling update plays the jingle. The 180-tick wait precedes the lock.
+// A local reload reaches zone music after queueing and nine loader updates.
+// That reload cuts off the jingle before its natural end.
+export const innFade = 60 + 2;
+export const innReload = 2 + 9 * 2;
+export const innReturn = 3 * 2 + 60 + 2 * 2;
+export type Sleeping = Stay & { fade: number; reload: number; returning: number };
+export function checkIn(stay: Stay): Sleeping {
+  return { ...stay, fade: innFade, reload: innReload, returning: innReturn };
+}
 export function advanceStay(stay: Stay, ticks: number) {
   if (!Number.isSafeInteger(ticks) || ticks < 0) throw RangeError("Invalid inn ticks");
   stay.ticks = Math.max(0, stay.ticks - ticks);

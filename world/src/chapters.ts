@@ -1,5 +1,6 @@
 import { latin1, type Rom, view } from "@dqix/rom/rom";
 import { namedArchive, unfold } from "@dqix/rom/unfold";
+import { foldStage, type SceneStage } from "@dqix/wire/stage";
 import type { Controls, Cursor } from "./dialogue.ts";
 import { type EventState, startEvent, updateEvent } from "./event.ts";
 import type { Trip } from "./field/trip.ts";
@@ -11,6 +12,7 @@ import type { HeroRules } from "./stats.ts";
 import { eventPage } from "./story.ts";
 import { localized } from "./tables.ts";
 export type Showing = {
+  stage?: SceneStage;
   state: EventState;
   dismiss?: true;
   page?: Cursor & { index: number };
@@ -168,7 +170,7 @@ export function chapters(rom: Rom, language: number, controls: Controls) {
       }
     }
     const message = state.message;
-    updateEvent(file, state, input, h, 33 * 33514, rules, {
+    const { tick, cues } = updateEvent(file, state, input, h, 33 * 33514, rules, {
       ...(height && { height }),
       measure: () => lengths(file, state),
       jingle: (song, queued) => jingle(song, queued, playing),
@@ -182,7 +184,13 @@ export function chapters(rom: Rom, language: number, controls: Controls) {
     if (state.message === null || state.closing) page = undefined;
     else if (!page || message !== state.message)
       page = { ...eventPage(h, table, controls, state.message), index: 0 };
-    return { state, shared: party === "host", ...(page && { page }) };
+    // Publish only presentation commands, never the following rule calls.
+    const stage = foldStage(
+      previous?.stage,
+      tick,
+      cues.filter((c) => c.command >= 100 && c.command <= 738),
+    );
+    return { state, stage, shared: party === "host", ...(page && { page }) };
   }
   return { play, map: (id: number) => index.get(id)?.map, eventList: (id: number) => index.get(id)?.list };
 }

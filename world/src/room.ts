@@ -4,8 +4,19 @@ import type { Showing } from "./chapters.ts";
 import type { ServiceWait } from "./counters.ts";
 import type { Challenge, Journey } from "./expedition.ts";
 import { boundary, quickSave } from "./field/trip.ts";
-import { active, type Field, position, ready, running } from "./fields.ts";
-import { decideFight, type Fight, type Skip, startFight } from "./fights.ts";
+import { type Field, position, ready, running } from "./fields.ts";
+import {
+  decideFight,
+  enterFight,
+  type Fight,
+  fightFor,
+  joinFight,
+  nearby,
+  releaseMonster,
+  type Skip,
+  startFight,
+  watching,
+} from "./fights.ts";
 import { Hero } from "./hero.ts";
 import { dismiss, inInn } from "./inn.ts";
 import type { Items } from "./items.ts";
@@ -22,7 +33,8 @@ export type Seat = Place & {
   choice?: number;
   departing?: boolean;
   touching?: number;
-  contactBy?: string;
+  contact?: true;
+  spent?: number[];
   challenge?: Challenge;
   pendingMap?: number[];
   examine?: boolean;
@@ -31,13 +43,14 @@ export type Seat = Place & {
   serviceWait?: ServiceWait;
   music?: Music;
   showing?: Showing;
+  audience?: string[];
   // Fractions of play time survive changes of map and party.
   frames?: number;
   visiting?: number;
   home: (Place & { party: number; companions: Companion[]; leader: number; world: string }) | null;
   walk: { direction: number; left: number; due: number } | null;
 };
-export type Room = { seats: Seat[]; fight?: Fight };
+export type Room = { seats: Seat[]; fights: Fight[] };
 export type Choice = { hero: string } & (
   | { kind: "field"; action: FieldAction }
   | { kind: "save" | "confirmMix"; previous: Uint8Array; items: Items }
@@ -60,6 +73,7 @@ export type RoomEvent = { hero: string } & (
 export function alone(hero: string, slot: Uint8Array, trip: Journey | null = null): Room {
   const h = Hero.read(slot);
   return {
+    fights: [],
     seats: [
       { hero, slot, trip, map: h.map, x: trip?.leader.x ?? h.position?.x ?? 0, home: null, walk: null },
     ],
@@ -79,6 +93,7 @@ export function join(room: Room, guest: Room, bothHaveLogs: boolean, items: Item
     visitor = guest.seats[0];
   if (
     !host ||
+    host.home ||
     !visitor ||
     guest.seats.length !== 1 ||
     visitor.home ||
@@ -124,7 +139,7 @@ export function join(room: Room, guest: Room, bothHaveLogs: boolean, items: Item
     guestSeat.slot = b.seal();
     guestSeat.x = guestSeat.trip.leader.x;
   }
-  return { seats: [...room.seats, guestSeat] };
+  return { fights: [], seats: [...room.seats, guestSeat] };
 }
 
 export function returnHome(guest: Seat, items: Items): Seat {
@@ -163,13 +178,66 @@ export function returnHome(guest: Seat, items: Items): Seat {
   delete seat.menu;
   delete seat.departing;
   delete seat.touching;
+  delete seat.contact;
+  delete seat.challenge;
   return seat;
+}
+
+// Keep the live slots on the map if its first free seat transfers, leaves
+// or starts fighting. The new owner keeps its own field and spawn clocks.
+function rosters(room: Room) {
+  const maps = new Map<number, { owner: string; monsters: Journey["monsters"] }>();
+  for (const s of room.seats)
+    if (s.trip && !maps.has(s.map) && !fightFor(room, s.hero))
+      maps.set(s.map, { owner: s.hero, monsters: s.trip.monsters });
+  return (next: Room) => {
+    for (const [map, { owner, monsters }] of maps) {
+      const actor = next.seats.find((s) => s.map === map && !fightFor(next, s.hero));
+      if (actor?.trip && actor.hero !== owner) actor.trip.monsters = structuredClone(monsters);
+    }
+  };
 }
 
 export function leave(room: Room, hero: string, items: Items): [Room, Room] {
   const guest = room.seats.find((s) => s.hero === hero);
   if (!guest?.home) throw Error("Not a guest");
-  return [{ seats: room.seats.filter((s) => s !== guest) }, { seats: [returnHome(guest, items)] }];
+  if (fightFor(room, hero)) throw Error("Still in battle");
+  const seats = room.seats.filter((s) => s !== guest);
+  const host = seats[0];
+  if (host?.audience) {
+    host.audience = host.audience.filter((id) => id !== hero);
+    const f = fightFor(room, host.hero);
+    if (f?.arriving && !host.audience.length) delete f.arriving;
+  }
+  const remaining = { fights: room.fights, seats };
+  rosters(room)(remaining);
+  return [remaining, { fights: [], seats: [returnHome(guest, items)] }];
+}
+
+// A room made entirely of visitors lasts only for the pending fight.
+// Finished participants keep their results and resume their own world.
+export function endVisit(room: Room, items: Items): Room[] {
+  const groups: Room[] = [];
+  for (const seat of room.seats) {
+    const fight = fightFor(room, seat.hero);
+    if (fight) {
+      if (!seat.home) throw Error("Host still in battle");
+      let group = groups.find((r) => r.fights[0] === fight);
+      if (!group) {
+        group = { seats: [], fights: [fight] };
+        groups.push(group);
+      }
+      group.seats.push(seat);
+    } else {
+      const home = seat.home ? returnHome(seat, items) : seat;
+      if (!seat.home) for (const f of room.fights) releaseMonster(home, f);
+      delete home.audience;
+      delete home.touching;
+      delete home.departing;
+      groups.push({ seats: [home], fights: [] });
+    }
+  }
+  return groups;
 }
 
 // A portable card and the live room have different purposes. Keep the
@@ -209,28 +277,26 @@ export function step(
 ) {
   const seats = room.seats.map((s) => ({ ...s }));
   const events: RoomEvent[] = [];
+  const doors: { seat: Seat; sound: number; travel: boolean }[] = [];
   const saves = new Map<string, Uint8Array>();
-  const next: Room = { seats, ...(room.fight && { fight: room.fight }) };
+  const next: Room = { seats, fights: room.fights.slice() };
+  const transfer =
+    seats.length > 1 && (frame || actions.some((a) => a.kind === "field" && a.action.kind === "examine"))
+      ? rosters(room)
+      : undefined;
   for (const action of actions) {
     const { hero } = action;
     const seat = seats.find((s) => s.hero === hero);
     if (!seat) throw Error("No seat");
-    if (room.fight || action.kind === "fight") {
+    if (fightFor(next, hero) || action.kind === "fight") {
       const ok =
         action.kind === "fight" &&
         field.combat &&
-        decideFight(
-          next,
-          field.combat,
-          seats.indexOf(seat),
-          action.request,
-          cursor + events.length + 1,
-          tick,
-        );
+        decideFight(next, field.combat, hero, action.request, cursor + events.length + 1, tick);
       events.push({ kind: ok ? "answered" : "refused", hero });
       continue;
     }
-    if (seats[0]?.showing?.shared && seat !== seats[0]) {
+    if (watching(next, hero)) {
       events.push({ kind: "refused", hero });
       continue;
     }
@@ -257,6 +323,15 @@ export function step(
       if (partyChoice(action.action)) {
         const reason = field.desks ? field.desks.apply(seat, action.action, seats.length > 1) : "closed";
         events.push(reason ? { kind: "refused", hero, reason } : { kind: "answered", hero });
+        continue;
+      }
+      if (
+        action.action.kind === "examine" &&
+        field.combat &&
+        ready(seat) &&
+        joinFight(next, seat, field.combat.rules, cursor + events.length + 1)
+      ) {
+        events.push({ kind: "answered", hero });
         continue;
       }
       const stop = action.action.kind === "stop";
@@ -319,7 +394,7 @@ export function step(
       events.push({ kind: "purchase", hero, result });
     }
   }
-  if (!room.fight && frame && (seats.some(active) || seats.some((s) => s.walk && s.walk.due <= tick))) {
+  if (frame && seats.some((s) => !fightFor(next, s.hero) && (s.trip || (s.walk && s.walk.due <= tick)))) {
     const previous = seats.map((s) => ({
       scene: s.trip?.scene,
       map: s.map,
@@ -330,8 +405,9 @@ export function step(
       closing: !!s.showing?.state.closing,
       task: s.trip?.pending?.kind,
     }));
-    field.advance({ seats }, tick);
+    field.advance(next, tick, (seat, sound, travel) => doors.push({ seat, sound, travel }));
     for (const [i, seat] of seats.entries()) {
+      if (fightFor(next, seat.hero)) continue;
       const walk = seat.walk;
       if (!seat.trip && (!walk || walk.due > tick)) continue;
       seat.walk =
@@ -357,10 +433,53 @@ export function step(
       });
     }
   }
-  if (!room.fight && seats[0]?.contactBy) {
+  const host = seats[0];
+  const shared = host && fightFor(next, host.hero);
+  if (frame && shared?.arriving && --shared.arriving === 0) {
     if (!field.combat) throw Error("Missing battle rules");
-    next.fight = startFight(next, field.combat, BigInt(tick) * 33514n, cursor + events.length);
+    delete shared.arriving;
+    for (const s of seats) {
+      if (!host?.audience?.includes(s.hero) || s.map !== host.map || fightFor(next, s.hero)) continue;
+      enterFight(next, shared, s, field.combat.rules, cursor + events.length);
+      const event = events.find((e) => e.hero === s.hero && e.kind === "moved");
+      if (event?.kind === "moved") event.changed = true;
+    }
   }
+  for (const seat of seats) {
+    if (!seat.contact || fightFor(next, seat.hero)) continue;
+    if (!field.combat) throw Error("Missing battle rules");
+    const trip = seat.trip;
+    if (!trip) throw Error("Missing contact");
+    const pending = trip.pending;
+    const origin =
+      (pending?.kind === "contact" ? trip.monsters.find((m) => m.slot === pending.slot)?.point : null) ??
+      trip.leader;
+    const group = seats.filter((s) => {
+      if (s === seat) return true;
+      if (s.map !== seat.map || fightFor(next, s.hero) || s.contact || !s.trip || s.departing) return false;
+      if (trip.scene.type === "battle" && seat.audience) return seat.audience.includes(s.hero);
+      if (!ready(s)) return false;
+      if (trip.grotto || trip.scene.type === "battle") return true;
+      return !s.trip.cooldown && !s.trip.ladder.active && nearby(s.trip.leader, origin);
+    });
+    // Shared chapters launch the local party first. The other consoles
+    // enter after the 18-tick transition, before command selection.
+    const audience = trip.scene.type === "battle" && seat.audience && group.length > 1;
+    const f = startFight(
+      audience ? [seat] : group,
+      seat,
+      field.combat,
+      BigInt(tick) * 33514n,
+      cursor + events.length,
+    );
+    if (audience) f.arriving = 9;
+    next.fights.push(f);
+    for (const s of group) {
+      const event = events.find((e) => e.hero === s.hero && e.kind === "moved");
+      if (event?.kind === "moved") event.changed = true;
+    }
+  }
+  transfer?.(next);
   for (const event of events) {
     // Cursor advances for every movement. A prompt instead survives
     // unrelated ticks and other seats' choices, until its own page changes.
@@ -381,10 +500,15 @@ export function step(
           field.combat.data,
           seat,
           seats.length > 1,
-          !!next.fight,
+          !!fightFor(next, seat.hero),
           tick,
           frame,
-          next.seats[0]?.showing?.shared ? next.seats[0] : seat,
+          host?.showing?.shared && watching(next, seat.hero) ? host : seat,
         );
+  for (const { seat, sound, travel } of doors)
+    if (seat.music && sound > 0) {
+      seat.music.effects ??= [];
+      seat.music.effects.push({ door: sound, travel });
+    }
   return { room: next, events, saves };
 }

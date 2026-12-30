@@ -79,6 +79,22 @@ export class FieldPlayback {
       this.picture?.install(memory);
     }
     const display = memory.main.registers.words[0] ?? 0;
+    // A cold join on an input tick still shows the preceding draw. Prime
+    // the same two pictures we would have with an uninterrupted stream.
+    const displayed = facts.place.displayed;
+    if (!this.picture && step && displayed) {
+      this.displayed = {
+        ...facts,
+        tick: facts.tick - 1,
+        place: { ...facts.place, focus: displayed.focus, elapsed: displayed.elapsed },
+        actors: facts.actors.map((a) => {
+          const prior = displayed.party.find((p) => p.id === a.id);
+          return prior ? { ...prior, body: a.body } : a;
+        }),
+      };
+      this.picture = this.view.render(this.displayed);
+      this.picture.install(memory);
+    }
     // Drop a departed or hidden Hero immediately. Rebuilding the whole
     // scene on this receipt would advance the viewer's pose a frame early.
     if (step && this.picture?.ghosts.length) {

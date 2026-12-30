@@ -110,8 +110,9 @@ function play(
           let action: FightRequest;
           if (v.phase === "recap") action = { ...base, type: "recap" };
           else if (v.phase === "rewards") {
-            rewards = fights.previewRewards(room, required(loaded.field.combat ?? undefined)).result;
-            driver.settle(required(room.fight).battle, rewards);
+            const fight = required(fights.fightFor(room, hero));
+            rewards = fights.previewRewards(room, required(loaded.field.combat ?? undefined), fight).result;
+            driver.settle(fight.battle, rewards);
             action = { ...base, type: "reward", action: { kind: "defer" } };
           } else
             action = {
@@ -124,7 +125,7 @@ function play(
               })),
             };
           act(action);
-          if (!room.fight) driver.landed(trip());
+          if (!fights.fightFor(room, hero)) driver.landed(trip());
           continue;
         }
         if (body(current).controlled) return;

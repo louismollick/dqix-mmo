@@ -1,7 +1,8 @@
 import type { BattlePrompt } from "@dqix/wire/battle";
 import type { PartyVitals } from "@dqix/wire/vitals";
+import { setupOptions } from "@dqix/world/battle/battle";
 import { jointMoves, options } from "@dqix/world/battle/options";
-import { fightView } from "@dqix/world/fights";
+import { fightFor, fightView, participants } from "@dqix/world/fights";
 import { Hero } from "@dqix/world/hero";
 import { required } from "@dqix/world/records";
 import type { Room, Seat } from "@dqix/world/room";
@@ -11,20 +12,23 @@ import type { World } from "./load.ts";
 // Project the viewer's command order. Remote members have public vitals
 // but never disclose their hands, spells or choices.
 export function orders(world: World, room: Room, viewer: Seat, language: number, revision: string) {
-  const fight = required(room.fight),
+  const fight = required(fightFor(room, viewer.hero)),
+    seats = participants(room, fight),
     { party, round } = fight.battle;
-  const view = fightView(fight, room.seats.indexOf(viewer));
+  const seat = seats.indexOf(viewer);
+  const view = fightView(fight, seat);
   const colours: number[] = [];
   const members = party.members.map((actor, i) => {
-    const h = Hero.read(required(room.seats[actor.seat]).slot);
-    const index = actor.seat === 0 ? h.order.indexOf(actor.id) : h.order.indexOf(0);
+    const h = Hero.read(required(seats[actor.seat]).slot);
+    const index = h.order.indexOf(h.order.includes(actor.id) ? actor.id : 0);
     const v = required(vitals(h)[index]);
     colours.push(h.party(index).colour);
-    const { hp, mp, maxHp: hpMax, maxMp: mpMax } = required(round.actors[i]);
+    const before = fight.phase === "recap" ? fight.battle.before?.[i] : undefined;
+    const { hp, mp, maxHp: hpMax, maxMp: mpMax } = before ?? required(round.actors[i]);
     return {
       ...v,
       id: actor.id,
-      hero: actor.seat === room.seats.indexOf(viewer) && v.hero,
+      hero: actor.seat === seat && v.hero,
       hp,
       mp,
       hpMax,
@@ -45,6 +49,7 @@ export function orders(world: World, room: Room, viewer: Seat, language: number,
       y: 80,
     };
   });
+  const hero = Hero.read(viewer.slot);
   const prompt: BattlePrompt = {
     revision,
     language,
@@ -65,9 +70,15 @@ export function orders(world: World, room: Room, viewer: Seat, language: number,
         level,
         mp,
         colour: required(colours[i]),
+        ...(!vote &&
+          actor.seat === seat &&
+          !actor.npc &&
+          !fight.battle.suspended.includes(id) && {
+            setup: setupOptions(world.battle, fight.battle, seat, hero, id),
+          }),
         control: manual
           ? "manual"
-          : actor.seat !== room.seats.indexOf(viewer)
+          : actor.seat !== seat
             ? "remote"
             : members[i]?.hp && !(required(round.actors[i]).status & 0x80019)
               ? "ai"

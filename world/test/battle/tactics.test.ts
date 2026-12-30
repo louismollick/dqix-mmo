@@ -21,7 +21,7 @@ import { Hero } from "../../src/hero.ts";
 import { storage } from "../../src/items.ts";
 import { deep } from "../restore.ts";
 import { coupOrder, recorded } from "./panel.ts";
-import { probe } from "./probe.ts";
+import { probe, recordedEvents } from "./probe.ts";
 
 type Fight = {
   hero: string;
@@ -39,7 +39,7 @@ type Fight = {
   menu?: Parameters<typeof configure>[2][][];
 };
 type Turn = {
-  events: Battle["events"];
+  events: ReturnType<typeof recordedEvents>;
   stats: [number, string][];
   held: [number, number[]][];
   bag?: Battle["weapons"][number];
@@ -101,7 +101,7 @@ else {
       });
       const { outcome, experience, gold } = b.round;
       turns.push({
-        events: b.events,
+        events: recordedEvents(b.events, p.mem),
         ...(input.weapons ? { bag: required(b.weapons[0]) } : {}),
         ...(input.menu
           ? {
