@@ -7,7 +7,17 @@ import { canvass, guestNumber, guests, inInn } from "@dqix/world/inn";
 import type { Items } from "@dqix/world/items";
 import type { startGame } from "@dqix/world/opening";
 import { releaseVisit } from "@dqix/world/party";
-import { alone, type Choice, join, leave, type Room, type Seat, step, VisitRefusal } from "@dqix/world/room";
+import {
+  alone,
+  type Choice,
+  endVisit,
+  join,
+  leave,
+  type Room,
+  type Seat,
+  step,
+  VisitRefusal,
+} from "@dqix/world/room";
 import { importCard, scriptCard } from "@dqix/world/save";
 import type { Shop } from "@dqix/world/shop";
 import { personalDetails } from "../disclosure.ts";
@@ -79,8 +89,8 @@ function restore(row: StoredRow, index: number): Seat {
     !Number.isSafeInteger(map) ||
     !Number.isSafeInteger(x) ||
     (trip !== null && (trip.place.id !== map || trip.leader.x !== x || !Number.isSafeInteger(trip.tick))) ||
-    (index === 0
-      ? home !== null
+    (home === null
+      ? index !== 0
       : !Number.isSafeInteger(home?.map) ||
         !Number.isSafeInteger(home?.x) ||
         !home ||
@@ -179,13 +189,14 @@ export class Rooms {
 
   #new(room: Room): SavedRoom {
     const revision = crypto.randomUUID(),
+      cursor = Math.max(0, ...room.fights.map((f) => f.prompt)),
       due = room.seats[0]?.trip ? Infinity : deadline(room);
     this.db
-      .query("INSERT INTO rooms VALUES (?,?,0,?,?,NULL)")
-      .run(revision, version, Number.isFinite(due) ? due : null, JSON.stringify(room.fights));
+      .query("INSERT INTO rooms VALUES (?,?,?,?,?,NULL)")
+      .run(revision, version, cursor, Number.isFinite(due) ? due : null, JSON.stringify(room.fights));
     const insert = this.db.query("INSERT INTO room_seats VALUES (?,?,?,?,?)");
     for (const [i, s] of room.seats.entries()) insert.run(s.hero, revision, i, s.slot, place(s));
-    return { ...room, revision, cursor: 0 };
+    return { ...room, revision, cursor };
   }
 
   #checkpoint(room: Room) {
@@ -237,6 +248,8 @@ export class Rooms {
             occupied.add(hero);
           }
         }
+        if (seats[0]?.home && (fights.length !== 1 || seats.some((s) => !occupied.has(s.hero))))
+          throw Error("Invalid guest fight");
         if (seats.some((s) => s.trip?.pending?.kind === "battle" && !occupied.has(s.hero)))
           throw Error("Missing fight");
         let room: Room = { seats, fights };
@@ -371,6 +384,11 @@ export class Rooms {
     });
   }
 
+  #end(revision: string, room: Room) {
+    this.db.query("DELETE FROM rooms WHERE revision=?").run(revision);
+    return endVisit(room, this.rules.items).map((group) => this.#new(group));
+  }
+
   leave(hero: string, request?: ExitVisit) {
     return this.write(() => {
       const before = this.#find(hero);
@@ -387,26 +405,18 @@ export class Rooms {
           .query("INSERT INTO room_receipts VALUES (?,?,?)")
           .run(hero, request.id, JSON.stringify(reply));
       }
+      if (before.seats[0]?.home) return [];
       if (before.seats.length < 2) throw Error("No Visit");
       // Only a fight needs all participants present through settlement.
       // Every other wait belongs to the seat that created it.
-      if (fightFor(before, hero) || (before.seats[0]?.hero === hero && before.fights.length)) {
+      if (fightFor(before, hero)) {
         const seat = before.seats.find((s) => s.hero === hero);
         if (!seat) throw Error("Missing seat");
         seat.departing = true;
         this.db.query("UPDATE room_seats SET place=? WHERE hero=?").run(place(seat), hero);
         return [];
       }
-      if (before.seats[0]?.hero === hero) {
-        const host = before.seats[0];
-        delete host.departing;
-        delete host.touching;
-        const rooms = before.seats.map((s) =>
-          s.home ? leave(before, s.hero, this.rules.items)[1] : { seats: [s], fights: [] },
-        );
-        this.db.query("DELETE FROM rooms WHERE revision=?").run(before.revision);
-        return rooms.map((room) => this.#new(room));
-      }
+      if (before.seats[0]?.hero === hero) return this.#end(before.revision, before);
       const [host, guest] = leave(before, hero, this.rules.items);
       this.db.query("DELETE FROM rooms WHERE revision=?").run(before.revision);
       return [this.#new(host), this.#new(guest)];
@@ -568,6 +578,13 @@ export class Rooms {
       }
       for (const [hero, reply] of fresh)
         this.db.query("INSERT INTO room_receipts VALUES (?,?,?)").run(hero, reply.id, JSON.stringify(reply));
+      // The final answer, its receipt, the returning Heroes and any
+      // remaining fight must become visible in the same transaction.
+      if (room.seats[0]?.home && room.seats.some((s) => !fightFor(room, s.hero))) {
+        const [first, ...others] = this.#end(revision, room);
+        if (!first) throw Error("Empty settlement");
+        return { room: first, others, events, replies };
+      }
       if (events.length) {
         const due = room.seats[0]?.trip ? Infinity : deadline(room);
         // A field frame is deterministic given the last checkpoint,

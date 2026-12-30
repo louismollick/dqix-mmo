@@ -543,14 +543,7 @@ export class Sessions {
 
   #finishExits(room: SavedRoom) {
     for (const seat of room.seats)
-      if (
-        seat.departing &&
-        !fightFor(room, seat.hero) &&
-        (seat.home || !room.fights.length) &&
-        this.leave(seat.hero) &&
-        !seat.home
-      )
-        break;
+      if (seat.departing && !fightFor(room, seat.hero) && this.leave(seat.hero) && !seat.home) break;
   }
 
   receive(peer: Peer, text: string | Buffer) {
@@ -626,6 +619,16 @@ export class Sessions {
     }
 
     const { room, events, replies } = change;
+    if (change.others) {
+      this.#schedule(revision, Infinity);
+      for (const group of [room, ...change.others]) this.changed(group);
+      for (const [hero, reply] of replies) {
+        const c = this.#connections.get(hero);
+        if (c) send(c.peer, reply);
+      }
+      this.#social.refresh();
+      return;
+    }
     this.#wake(room);
     if (events.some((event) => event.kind === "dismissed")) this.#social.scheduleInn();
     if (

@@ -92,6 +92,7 @@ export function join(room: Room, guest: Room, bothHaveLogs: boolean, items: Item
     visitor = guest.seats[0];
   if (
     !host ||
+    host.home ||
     !visitor ||
     guest.seats.length !== 1 ||
     visitor.home ||
@@ -210,6 +211,31 @@ export function leave(room: Room, hero: string, items: Items): [Room, Room] {
   const remaining = { fights: room.fights, seats };
   rosters(room)(remaining);
   return [remaining, { fights: [], seats: [returnHome(guest, items)] }];
+}
+
+// A room made entirely of visitors lasts only for the pending fight.
+// Finished participants keep their results and resume their own world.
+export function endVisit(room: Room, items: Items): Room[] {
+  const groups: Room[] = [];
+  for (const seat of room.seats) {
+    const fight = fightFor(room, seat.hero);
+    if (fight) {
+      if (!seat.home) throw Error("Host still in battle");
+      let group = groups.find((r) => r.fights[0] === fight);
+      if (!group) {
+        group = { seats: [], fights: [fight] };
+        groups.push(group);
+      }
+      group.seats.push(seat);
+    } else {
+      const home = seat.home ? returnHome(seat, items) : seat;
+      delete home.audience;
+      delete home.touching;
+      delete home.departing;
+      groups.push({ seats: [home], fights: [] });
+    }
+  }
+  return groups;
 }
 
 // A portable card and the live room have different purposes. Keep the

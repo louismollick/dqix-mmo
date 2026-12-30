@@ -217,7 +217,7 @@ export function settle(
     }
     const guest = seat !== 0 || !b.party.local.includes(0);
     const local = guest ? [0] : b.party.local;
-    const player = b.party.members.findIndex((m) => m.seat === seat && (seat !== 0 || m.id === 0));
+    const player = b.party.members.findIndex((m) => m.seat === seat && (guest || m.id === 0));
     restoreWeapons(rules, b, seat, hero);
     hero.gold = required(b.party.wallets[seat]);
     const records = hero.records.subarray(60);
@@ -344,7 +344,7 @@ export function settle(
         }
       // UpdateBattleEndQuestPhase handles quest theft above the wireless
       // guest check. Only the host then runs scripts on the shared generator.
-      const quest = seat
+      const quest = guest
         ? []
         : credit(
             hero,
