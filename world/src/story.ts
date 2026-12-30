@@ -124,24 +124,39 @@ function stamp(c: Calendar) {
 // Script messages use a direct message id instead of the field's NPC line selector.
 // A timed window can also close before the quest question appears.
 export type EventQuestion = { prompt: "yesNo" } | { prompt: "accept"; quest: number };
-export function eventQuestion(
+export function eventPage(
   hero: Hero,
   file: DataView,
   controls: Controls,
   message: number,
-): EventQuestion | undefined {
-  const row = required(Array.from(records(file)).find((r) => r.args[0] === message));
+  previous?: Cursor,
+): Cursor {
   const male = (index: number) => !(required(hero.party(index).appearance[20]) & 1);
-  let at = file.getUint32(4, true) + required(row.args[1]);
-  let quest: number | undefined;
-  while (at < file.byteLength) {
-    const cursor = page(file, controls, at, male(0), male(hero.order.indexOf(0)));
-    quest = cursor.quest ?? quest;
-    if (cursor.prompt === "yesNo") return { prompt: "yesNo" };
-    if (cursor.prompt === "accept") return { prompt: "accept", quest: required(quest) };
-    if (cursor.prompt !== "page" && cursor.prompt !== "time") return;
-    at = cursor.next;
+  const at =
+    previous?.next ??
+    file.getUint32(4, true) + required(Array.from(records(file)).find((r) => r.args[0] === message)?.args[1]);
+  const cursor = page(file, controls, at, male(0), male(hero.order.indexOf(0)));
+  if (previous?.quest !== undefined && cursor.quest === undefined) cursor.quest = previous.quest;
+  // A pad wait immediately after a timer keeps the text on screen. If only
+  // closing tags follow, that same button closes the window.
+  if (previous?.prompt === "time" && cursor.prompt === "page" && cursor.start === cursor.end) {
+    cursor.start = previous.start;
+    cursor.end = previous.end;
+    const tail = page(file, controls, cursor.next, male(0), male(hero.order.indexOf(0)));
+    if (
+      tail.prompt === "close" &&
+      new TextDecoder()
+        .decode(new Uint8Array(file.buffer, file.byteOffset + tail.start, tail.end - tail.start))
+        .replace(/<\/[^>]+>/g, "")
+        .trim() === ""
+    )
+      cursor.prompt = "close";
   }
+  return cursor;
+}
+export function eventQuestion(cursor: Cursor): EventQuestion | undefined {
+  if (cursor.prompt === "yesNo") return { prompt: "yesNo" };
+  if (cursor.prompt === "accept") return { prompt: "accept", quest: required(cursor.quest) };
 }
 export function answerEventQuestion(
   hero: Hero,

@@ -1,42 +1,21 @@
 import { latin1, type Rom, view } from "@dqix/rom/rom";
 import { namedArchive, unfold } from "@dqix/rom/unfold";
-import { SoundClock } from "@dqix/sound/clock";
-import { Loader } from "@dqix/sound/load";
-import type { Controls } from "./dialogue.ts";
+import type { Controls, Cursor } from "./dialogue.ts";
 import { type EventState, startEvent, updateEvent } from "./event.ts";
 import type { Trip } from "./field/trip.ts";
 import type { Hero } from "./hero.ts";
+import { jingleClock } from "./jingles.ts";
 import { records, required } from "./records.ts";
 import { animationTicks } from "./stage.ts";
 import type { HeroRules } from "./stats.ts";
-import { type EventQuestion, eventQuestion } from "./story.ts";
+import { eventPage } from "./story.ts";
 import { localized } from "./tables.ts";
-
-// Measure the sequence on the same silent driver as the original. Only the
-// remaining time belongs to a suspended event. One script tick spans two frames.
-export function jingleClock(rom: Rom) {
-  const loader = new Loader(rom, false);
-  const lengths = new Map<number, number>();
-  return (id: number, queued: boolean) => {
-    let ticks = lengths.get(id);
-    if (ticks === undefined) {
-      const clock = new SoundClock(loader);
-      clock.receive({ type: "start", archive: "bgm", ...loader.archive("bgm").song(id) });
-      ticks = 0;
-      while (clock.playing) {
-        if (++ticks > 12000) throw Error("Event jingle never ended");
-        clock.frame();
-        clock.frame();
-      }
-      lengths.set(id, ticks);
-    }
-    // QueueJingle starts on the next manager pass. UpdateJingle holds its
-    // busy flag for another 500 ms after the last sound driver update.
-    return queued ? ticks + 2 + Math.ceil(500 / 33) : ticks;
-  };
-}
-
-export type Showing = { state: EventState; dismiss?: true; question?: EventQuestion; shared: boolean };
+export type Showing = {
+  state: EventState;
+  dismiss?: true;
+  page?: Cursor & { index: number };
+  shared: boolean;
+};
 
 function name(file: DataView, offset: number) {
   const bytes = new Uint8Array(file.buffer, file.byteOffset, file.byteLength);
@@ -157,6 +136,7 @@ export function chapters(rom: Rom, language: number, controls: Controls) {
     rules: HeroRules,
     party: "solo" | "host" | "guest",
     trip: Trip,
+    playing: boolean,
   ) {
     let script = scripts.get(id);
     if (!script) {
@@ -175,23 +155,32 @@ export function chapters(rom: Rom, language: number, controls: Controls) {
         continuations,
         ...(party !== "solo" && { wireless: party }),
       });
-    updateEvent(
-      file,
-      state,
-      state.task ? "resume" : previous?.dismiss ? (previous.question ? "closed" : "dismiss") : "tick",
-      h,
-      33 * 33514,
-      rules,
-      { measure: () => lengths(file, state), jingle, messages },
-    );
+    let page = previous?.page;
+    let input: Parameters<typeof updateEvent>[2] = state.task ? "resume" : "tick";
+    if (page && state.message !== null && (previous?.dismiss || page.prompt === "time")) {
+      if (page.prompt === "time" && page.ticks > 2) page = { ...page, ticks: page.ticks - 2 };
+      else if ((page.prompt === "time" || page.prompt === "page") && table.getUint8(page.next)) {
+        page = { ...eventPage(h, table, controls, state.message, page), index: page.index + 1 };
+      } else {
+        input = page.prompt === "close" || page.prompt === "page" ? "dismiss" : "closed";
+        page = undefined;
+      }
+    }
+    const message = state.message;
+    updateEvent(file, state, input, h, 33 * 33514, rules, {
+      measure: () => lengths(file, state),
+      jingle: (song, queued) => jingle(song, queued, playing),
+      messages,
+    });
     if (state.dayRunning !== undefined) trip.clockRunning = state.dayRunning;
     if (!state.frames.length) {
       const flag = required(index.get(id)).done;
       if (flag !== undefined) h.flags.set(flag);
     }
-    const question =
-      state.message === null || state.closing ? undefined : eventQuestion(h, table, controls, state.message);
-    return { state, shared: party === "host", ...(question && { question }) };
+    if (state.message === null || state.closing) page = undefined;
+    else if (!page || message !== state.message)
+      page = { ...eventPage(h, table, controls, state.message), index: 0 };
+    return { state, shared: party === "host", ...(page && { page }) };
   }
   return { play, map: (id: number) => index.get(id)?.map, eventList: (id: number) => index.get(id)?.list };
 }
