@@ -414,12 +414,16 @@ class Game {
     this.#rate.saver = enabled;
   }
 
+  #pen(point: { x: number; y: number }) {
+    return this.#encounter.active ? this.#encounter.pen(point) : this.#renderer.pen(point);
+  }
+
   input(buttons: number, point?: { x: number; y: number }, angle?: number) {
     ({ buttons, point } = this.#menu.buttons.change(buttons, point, angle));
     if (this.#socket.readyState !== WebSocket.OPEN) return this.#menu.buttons.connecting();
     if (this.#creator) return this.#creator.input(buttons, point && this.#renderer.pen(point));
     const now = performance.now();
-    const touch = point && this.#renderer.pen(point);
+    const touch = point && this.#pen(point);
     // A local summary can already be read while the game is still loading
     // the menu. Forward one early dismissal when that page accepts input.
     if (!point && (buttons === 1 || buttons === 2 || buttons === 2048)) {
@@ -473,7 +477,7 @@ class Game {
 
   #submit(buttons: number, point?: { x: number; y: number }) {
     if (this.#socket.readyState !== WebSocket.OPEN) return;
-    const touch = point && this.#renderer.pen(point);
+    const touch = point && this.#pen(point);
     const previous = this.#menu.buttons.sent;
     const input = this.#menu.buttons.submit(buttons, touch);
     this.#unanswered.set(input.number, {

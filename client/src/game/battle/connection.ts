@@ -23,6 +23,9 @@ export class BattleConnection {
   get active() {
     return !!this.#player.state || !!this.#queue.length;
   }
+  pen(point: { x: number; y: number }) {
+    if (this.#player.state) return this.#view?.pen(point);
+  }
   receive(facts: BattleFact[] | null, now: number) {
     if (!facts || facts[0]?.kind === "begin") {
       this.#player = new BattlePlayer();
