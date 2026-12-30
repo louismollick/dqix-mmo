@@ -41,7 +41,7 @@ export class Browser implements Peer {
   #seat?: Seat;
   #held?: Press;
   #walking = false;
-  #turn: string | undefined;
+  #turn: { choices: string; revision: string } | undefined;
   #saving: ReturnType<typeof setTimeout> | undefined;
   #dirty = false;
   #saveId: string | undefined;
@@ -157,11 +157,21 @@ export class Browser implements Peer {
         });
       }, 1000);
     }
-    const battle = room.fight
-      ? orders(this.world, room, seat, this.language, crypto.randomUUID())
-      : undefined;
+    const battle = room.fight ? orders(this.world, room, seat, this.language, "") : undefined;
     if (battle || returning) {
-      this.#turn = battle?.prompt?.revision;
+      // A room update may only change another player's orders. Compare this
+      // viewer's choices within the turn, independent of the shared prompt.
+      const prompt = battle?.prompt;
+      if (prompt && room.fight) {
+        const choices = JSON.stringify([
+          room.revision,
+          room.fight.phase,
+          room.fight.battle.round.turns,
+          prompt,
+        ]);
+        if (this.#turn?.choices !== choices) this.#turn = { choices, revision: crypto.randomUUID() };
+        prompt.revision = this.#turn.revision;
+      } else this.#turn = undefined;
       const facts = this.#encounter.update(room, room.seats.indexOf(seat));
       this.write(
         JSON.stringify({
@@ -322,7 +332,10 @@ export class Browser implements Peer {
       case "submitTurn":
       case "flee": {
         const room = this.#room;
-        if (!room?.fight || m.revision !== this.#turn) return this.reply(m.id, "stale");
+        if (!this.sessions.owner(this)) return;
+        const old = this.sessions.rooms.receipt(this.hero, m.id);
+        if (old) return this.reply(m.id, old.reason);
+        if (!room?.fight || m.revision !== this.#turn?.revision) return this.reply(m.id, "stale");
         return this.request({ ...m, revision: room.revision, prompt: room.fight.prompt });
       }
       case "skip": {

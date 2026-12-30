@@ -24,6 +24,9 @@ export class BattleConnection {
   get active() {
     return !!this.#player.state || !!this.#queue.length;
   }
+  pen(point: { x: number; y: number }) {
+    if (this.#player.state) return this.#view?.pen(point);
+  }
   receive(facts: BattleFact[] | null, now: number) {
     if (!facts || facts[0]?.kind === "begin") {
       this.#player = new BattlePlayer();
@@ -54,7 +57,7 @@ export class BattleConnection {
     if (!state) return party;
     const members = party.members.map((m) => {
       const a = state.actors.find((a) => a.slot === m.id);
-      return a ? { ...m, hp: a.hp, mp: a.mp, hpMax: a.maxHp, mpMax: a.maxMp } : m;
+      return a && a.alive === undefined ? { ...m, hp: a.hp, mp: a.mp, hpMax: a.maxHp, mpMax: a.maxMp } : m;
     });
     return { ...party, members };
   }

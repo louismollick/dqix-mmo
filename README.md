@@ -153,7 +153,7 @@ The interpreter formats an empty save chip before movie playback. It retains the
 
 ### Story baseline
 
-Keep `$DQIX_STORY_SAVES/../ground-4/story.json` private. It records the reference commit, SHA-256 hashes of the debug build and test fixtures, and the expected results for every Quick Save and the lounge. The lounge uses `1.sav` and `2.sav` from `DQIX_PARTY_SAVES`.
+Keep `$DQIX_STORY_SAVES/../ground-5/story.json` private. It records the reference commit, SHA-256 hashes of the debug build and test fixtures, and the expected results for every Quick Save and the lounge. The lounge uses `1.sav` and `2.sav` from `DQIX_PARTY_SAVES`.
 
 Run `bun run story:check` with the deploy fixtures. To split the run, pass a part such as `0/4` through `3/4`. To replay against the checked build, keep the pinned debug build in place and run `DQIX_BUILD="$PWD/game/build/checked" bun run story:check`.
 

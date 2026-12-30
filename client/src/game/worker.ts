@@ -434,12 +434,16 @@ class Game {
     this.#rate.saver = enabled;
   }
 
+  #pen(point: { x: number; y: number }) {
+    return this.#encounter.active ? this.#encounter.pen(point) : this.#renderer.pen(point);
+  }
+
   input(buttons: number, point?: { x: number; y: number }, angle?: number) {
     ({ buttons, point } = this.#menu.buttons.change(buttons, point, angle));
     if (this.#socket.readyState !== WebSocket.OPEN) return this.#menu.buttons.connecting();
     if (this.#creator) return this.#creator.input(buttons, point && this.#renderer.pen(point));
     const now = performance.now();
-    const touch = point && this.#renderer.pen(point);
+    const touch = point && this.#pen(point);
     // A local summary can already be read while the game is still loading
     // the menu. Forward one early dismissal when that page accepts input.
     if (!point && (buttons === 1 || buttons === 2 || buttons === 2048)) {
@@ -493,7 +497,7 @@ class Game {
 
   #submit(buttons: number, point?: { x: number; y: number }) {
     if (this.#socket.readyState !== WebSocket.OPEN) return;
-    const touch = point && this.#renderer.pen(point);
+    const touch = point && this.#pen(point);
     const previous = this.#menu.buttons.sent;
     const input = this.#menu.buttons.submit(buttons, touch);
     this.#unanswered.set(input.number, {
@@ -549,7 +553,12 @@ class Game {
   }
 
   #present(mode: true | "force" | "capture" = true) {
-    if (this.#encounter.active) return this.#encounter.draw(performance.now(), this.#battle.windows);
+    if (this.#encounter.active) {
+      this.#renderer.resizeCanvas();
+      if (this.#canvas.width && this.#canvas.height)
+        this.#encounter.draw(performance.now(), this.#battle.windows);
+      return;
+    }
     this.#renderer.draw(
       mode,
       this.#menu.picture,
@@ -594,8 +603,12 @@ class Game {
       if (latest?.frame && this.#renderer.plan?.keepsWorld && !this.#menu.picture) this.#renderer.draw(false);
       this.#waiting.shift();
       if (update.battle) {
-        this.#battle.show(update.battle.prompt);
-        if (update.battle.facts !== undefined) this.#encounter.receive(update.battle.facts, now);
+        const { prompt, facts } = update.battle;
+        if (facts === undefined) this.#battle.show(prompt);
+        else {
+          this.#battle.refresh(prompt);
+          this.#encounter.receive(facts, now);
+        }
       }
       if ("hold" in update) {
         this.#play(this.#dialogue.sound(update.sound));
