@@ -75,7 +75,14 @@ function apply(before: Menu | undefined, f: MenuFact): MenuState | null {
   if (shop === null) delete next.shop;
   else if (shop !== undefined) next.shop = shop;
   if (!validMenu(next)) throw Error("Invalid menu");
-  return { revision, language, open, menu: next };
+  return {
+    revision,
+    language,
+    open,
+    menu: next,
+    ...(f.canRead && { canRead: true }),
+    ...(f.pages && { pages: f.pages }),
+  };
 }
 
 // Apply the receipt and its committed changes together. BrowserMenu can
@@ -92,6 +99,17 @@ export class MenuStream {
     )
       throw Error("Missing menu revision");
     const state = apply(this.#state?.menu, f);
+    if (state?.pages && state.menu.maps && !state.pages.maps) {
+      const maps = this.#state?.pages?.maps;
+      if (!maps) throw Error("Missing map book");
+      state.pages = { ...state.pages, maps };
+    }
+    const book = state?.pages?.records;
+    if (state?.pages && book && !book.index) {
+      const index = this.#state?.pages?.records?.index;
+      if (!index) throw Error("Missing record index");
+      state.pages = { ...state.pages, records: { ...book, index } };
+    }
     this.#sequence = f.sequence;
     this.#state = state;
     if (f.reply) return { ...f.reply, state };

@@ -1,25 +1,48 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { readProgram } from "@dqix/rom/program";
 import { latin1, Rom, view } from "@dqix/rom/rom";
 import { namedArchive, unfold } from "@dqix/rom/unfold";
 import { ArtIndex } from "@dqix/wire/art";
 import { rules } from "@dqix/world/battle/tables";
+import { readControls } from "@dqix/world/dialogue";
 import { readField } from "@dqix/world/field";
 import { commands } from "@dqix/world/field/archive";
 import { reduce } from "@dqix/world/field/map";
 import { fields } from "@dqix/world/fields";
 import { innEquipment } from "@dqix/world/inn";
+import { itemFile } from "@dqix/world/items";
 import { readOpening } from "@dqix/world/opening";
 import { readVocations } from "@dqix/world/progression";
 import { required } from "@dqix/world/records";
 import { readStarters } from "@dqix/world/starting";
 import { localized, rows } from "@dqix/world/tables";
+import { readTricks } from "@dqix/world/tricks";
 import { readAbbey } from "@dqix/world/vocations";
 import { germanNouns } from "./battle-lines.ts";
 import { battleDirectory } from "./encounter.ts";
 import type { RoomRules } from "./store.ts";
 import { messageFont } from "./talk.ts";
+
+// Read the manuals once. Holding one changes the skill lists without
+// permanently granting a skill to the character.
+function menuTables(rom: Rom, main: { bytes: Uint8Array; base: number }) {
+  const file = itemFile(rom),
+    manuals = new Map<number, number>();
+  for (let i = 0; i < file.getUint16(0, true); i++) {
+    const row = 12 + 32 * i,
+      id = file.getUint16(row + 24, true);
+    if (id >= 0x56f9 && id <= 0x5712) manuals.set(file.getUint16(row + 20, true), id);
+  }
+  const palette = view(rom.file("data/bin/percol.bin"));
+  return {
+    manuals,
+    colour: (id: number) => palette.getUint16(36 + 76 * id + 15 * 4, true),
+    zone: (i: number) => view(main.bytes).getInt8(0x020e6ddc - main.base + i),
+    trick: view(main.bytes).getInt16(0x020e87c0 - main.base + 46, true),
+  };
+}
 
 // Only the action clock is needed. The worker already owns the icon art.
 function promptDurations(rom: Rom) {
@@ -57,7 +80,7 @@ function promptDurations(rom: Rom) {
     return ticks;
   };
 }
-export function loadWorld(path: string, story: string) {
+export function loadWorld(path: string, story?: string) {
   const bytes = readFileSync(path);
   const rom = new Rom((start, length) => bytes.subarray(start, start + length));
   const modules = readProgram(rom);
@@ -100,10 +123,20 @@ export function loadWorld(path: string, story: string) {
     new WebAssembly.Module(readFileSync(new URL("rules.wasm", build))),
     JSON.parse(readFileSync(new URL("rules.json", build), "utf8")),
   );
-  const field = fields(places, battle, {
-    quests: view(readFileSync(join(story, "orders.bin"))),
-    controls: JSON.parse(readFileSync(join(story, "controls.json"), "utf8")),
-  });
+  const orders = rom.file("data/scenario/questorder3.bin");
+  const controls = readControls(main);
+  // Only comparison runs supply the independent recordings.
+  if (
+    story &&
+    (Buffer.compare(orders, readFileSync(join(story, "orders.bin"))) ||
+      !isDeepStrictEqual(controls, JSON.parse(readFileSync(join(story, "controls.json"), "utf8"))))
+  )
+    throw Error("Story tables differ from the recording");
+  const field = fields(places, battle, { quests: view(orders), controls });
+  const outline = required(modules.find((m) => m.name === "ov004"));
+  const storyFlags = Array.from({ length: 7 }, (_, i) =>
+    view(outline.bytes).getInt32(0x02170138 - outline.base + 4 * i, true),
+  );
   const font = messageFont(rom);
   const letters = font.glyphs.map((g) => g.code);
   const room: RoomRules = {
@@ -133,6 +166,9 @@ export function loadWorld(path: string, story: string) {
     font,
     places,
     battle,
+    menu: menuTables(rom, main),
+    storyFlags,
+    trickOrder: readTricks(rom, modules),
     actions: readField(rom, battle.hero),
     trees: readVocations(rom, modules),
     skillIcons: skillIcons.slice(

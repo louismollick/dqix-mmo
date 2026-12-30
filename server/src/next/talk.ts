@@ -11,7 +11,7 @@ import { required } from "@dqix/world/records";
 import type { Seat } from "@dqix/world/room";
 import { eventPage, type StoryData } from "@dqix/world/story";
 import { localized } from "@dqix/world/tables";
-import { counter, type Next, type Window } from "./counter.ts";
+import { counter, type Next, type Receipt, type Window } from "./counter.ts";
 import type { World } from "./load.ts";
 import { personalPrompt } from "./prompt.ts";
 
@@ -91,15 +91,31 @@ export function format(story: StoryData, h: Hero, font: Font, raw: string) {
         visible.push(!(tag === "male" ? leader : hero).sex);
         continue;
       }
-      if (name === "IF_SOLO") {
+      if (name === "IF_FEMALE_PARTY") {
+        visible.push(Array.from(h.order).every((_, i) => h.party(i).sex === 1));
+        continue;
+      }
+      if (name === "IF_SOLO" || name === "IF_ALONE") {
         visible.push(h.order.length === 1);
         continue;
       }
-      if (tag === "female" || tag === "heroFemale" || name === "ELSE_NOT_SOLO") {
+      if (
+        tag === "female" ||
+        tag === "heroFemale" ||
+        name === "ELSE_NOT_SOLO" ||
+        name === "ELSE_NOT_ALONE" ||
+        name === "ELSE_NOT_FEMALE_PARTY"
+      ) {
         if (visible.length) visible[visible.length - 1] = !visible.at(-1);
         continue;
       }
-      if (tag === "endIf" || tag === "heroEndIf" || name === "ENDIF_SOLO") {
+      if (
+        tag === "endIf" ||
+        tag === "heroEndIf" ||
+        name === "ENDIF_SOLO" ||
+        name === "ENDIF_ALONE" ||
+        name === "ENDIF_FEMALE_PARTY"
+      ) {
         visible.pop();
         continue;
       }
@@ -186,7 +202,7 @@ export class Talk {
   #offer: Dialogue | undefined;
   #answers = new Map<string, Next>();
   #next: Window | undefined;
-  #saved = false;
+  #receipt: Receipt | undefined;
   #attached = false;
   constructor(
     private world: World,
@@ -203,7 +219,7 @@ export class Talk {
     return "page" as const;
   }
   settled(action: FieldAction, success: boolean) {
-    if (action.kind === "save" && success) this.#saved = true;
+    this.#receipt = success ? action : undefined;
     this.#key = "";
   }
   private destinations(h: Hero): Window {
@@ -248,7 +264,7 @@ export class Talk {
       this.#offer = undefined;
       this.#answers.clear();
       this.#next = undefined;
-      this.#saved = false;
+      this.#receipt = undefined;
       return;
     }
     const key = JSON.stringify([
@@ -257,7 +273,7 @@ export class Talk {
       scene.type === "dialogue"
         ? [scene.npc, scene.cursor.start, scene.cursor.end, scene.cursor.prompt]
         : scene,
-      !!seat.serviceWait,
+      seat.serviceWait && "mix" in seat.serviceWait ? seat.serviceWait.mix.phase : !!seat.serviceWait,
       message,
       travel,
       prompt?.kind === "event" && prompt.page,
@@ -325,7 +341,16 @@ export class Talk {
       } else if (kind !== "time") window.advance = { kind: "reply", choice: "continue" };
     }
     if (!window && scene.type === "service") {
-      window = counter(this.world, h, scene, seat.serviceWait, this.language, this.#label, this.#saved);
+      window = counter(this.world, h, scene, seat.serviceWait, this.language, this.#label, this.#receipt);
+      // A new connection can join midway through a paid stay or blessing.
+      // Remember the completion message even if this peer never sent the choice.
+      const wait = seat.serviceWait;
+      if (wait && "mix" in wait && wait.mix.phase !== "confirm")
+        this.#receipt = { kind: "mixed", mix: wait.mix };
+      if (wait && "request" in wait) this.#receipt = wait.request;
+      if (wait && "until" in wait) this.#receipt = { kind: "stay", until: wait.until };
+      if (wait && "treatment" in wait)
+        this.#receipt = { kind: "prayer", member: wait.treatment.member, treatment: wait.treatment.kind };
     }
     const current = required(window);
     const pages = format(story, h, this.world.font, current.text);

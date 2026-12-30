@@ -79,6 +79,12 @@ const actions = {
   organise: { kind: "organise", member: "all" },
   equip: { kind: "equip", member: 0, slot: "head", item: 1 },
   unequip: { kind: "unequip", member: 0, slot: "head" },
+  allocate: { kind: "allocate", member: 0, choices: [{ tree: 1, points: 1 }] },
+  setColour: { kind: "setColour", member: 0, colour: 2 },
+  mapChoice: { kind: "mapChoice", index: 0, sort: 1, choice: "follow" },
+  setProfile: { kind: "setProfile", changes: { style: 1 } },
+  setVolume: { kind: "setVolume", music: 3, effects: 2 },
+  assignTrick: { kind: "assignTrick", slot: 0, trick: 1 },
   setTactics: { kind: "setTactics", member: 0, tactic: 0 },
   setLineup: { kind: "setLineup", member: 0, row: "back" },
 } satisfies { [A in MenuRequest["action"] as A["kind"]]: A };

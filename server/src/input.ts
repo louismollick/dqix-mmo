@@ -1,6 +1,13 @@
 import type { BattleRequest } from "@dqix/wire/battle";
 import { lineupRows, type MenuRequest, nativePages, slots, tactics } from "@dqix/wire/menu";
-import { type ClientMessage, type CreateHero, choices, stickButtons } from "@dqix/wire/messages";
+import {
+  type Character,
+  type ClientMessage,
+  type CreateHero,
+  choices,
+  stickButtons,
+} from "@dqix/wire/messages";
+import { validEdit } from "@dqix/wire/profile";
 import { audiences, reasons, type Target } from "@dqix/wire/social";
 import type { Input } from "./console.ts";
 
@@ -25,19 +32,26 @@ function validRequest(id: unknown, revision: unknown) {
   );
 }
 
-export function validCreation(value: unknown, stored = false): value is CreateHero {
-  if (!value || typeof value !== "object") return false;
+export function validCharacter(value: object): value is Character {
   const fields: Record<string, unknown> = { ...value };
-  const { name, revision, id } = fields;
+  const { name } = fields;
   return (
-    fields.type === "createHero" &&
-    validRequest(id, revision) &&
-    (stored || Object.keys(fields).length === Object.keys(choices).length + 4) &&
     Object.entries(choices).every(([key, count]) => integer(fields[key], count)) &&
     Array.isArray(name) &&
     name.length > 0 &&
     name.length <= 8 &&
     name.every((glyph) => integer(glyph, 256))
+  );
+}
+export function validCreation(value: unknown, stored = false): value is CreateHero {
+  if (!value || typeof value !== "object") return false;
+  const fields: Record<string, unknown> = { ...value };
+  const { revision, id } = fields;
+  return (
+    fields.type === "createHero" &&
+    validRequest(id, revision) &&
+    (stored || Object.keys(fields).length === Object.keys(choices).length + 4) &&
+    validCharacter(value)
   );
 }
 
@@ -93,6 +107,15 @@ function validMenu(value: object): value is MenuRequest {
     tactic,
     row,
     target,
+    colour,
+    music,
+    effects,
+    trick,
+    choice,
+    sort,
+    index,
+    changes,
+    choices: spend,
     action: spell,
   }: Record<string, unknown> = { ...action };
   const fields = Object.keys(action).length;
@@ -136,6 +159,36 @@ function validMenu(value: object): value is MenuRequest {
       );
     case "itemCategory":
       return fields === 2 && (page === "everyday" || page === "important");
+    case "allocate":
+      return (
+        fields === 3 &&
+        integer(member, 4) &&
+        Array.isArray(spend) &&
+        spend.length <= 5 &&
+        spend.every(
+          (c) =>
+            c &&
+            typeof c === "object" &&
+            Object.keys(c).length === 2 &&
+            integer(c.tree, 256) &&
+            integer(c.points, 101),
+        )
+      );
+    case "mapChoice":
+      return (
+        fields === 4 &&
+        integer(sort, 3) &&
+        integer(index, 99) &&
+        (choice === "keep" || choice === "discard" || choice === "follow")
+      );
+    case "setColour":
+      return fields === 3 && integer(member, 4) && integer(colour, 16);
+    case "setProfile":
+      return fields === 2 && validEdit(changes) && Object.keys(changes).length > 0;
+    case "setVolume":
+      return fields === 3 && integer(music, 6) && music > 0 && integer(effects, 6) && effects > 0;
+    case "assignTrick":
+      return fields === 3 && integer(slot, 7) && integer(trick, 32);
     case "nativePage":
       return fields === 2 && nativePages.some((p) => p === page);
     case "nativeColour":

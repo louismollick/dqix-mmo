@@ -6,6 +6,7 @@ import type {
   MenuRequest,
   MenuState,
   NativeChoice,
+  PageAction,
   Piece,
   Source,
 } from "@dqix/wire/menu";
@@ -14,8 +15,11 @@ import type { DisplayGhost } from "@dqix/wire/stream";
 import type { PartyVitals } from "@dqix/wire/vitals";
 import { type FlatPicture, WIDTH } from "../render/flat.ts";
 import type { GameFont } from "../render/fonts.ts";
+import { MenuWindows } from "../render/menu-windows.ts";
 import { type ListLabel, Panel } from "../render/panel.ts";
-import { HeldButtons } from "./dialogue.ts";
+import { previewStory, storyCanvas } from "../render/story.ts";
+import { worldChart } from "../render/world-chart.ts";
+import { HeldButtons, SpeechFont } from "./dialogue.ts";
 import { MenuRepeat, predict, stepRow, wrap } from "./menu-choice.ts";
 import { type MenuData, menuData } from "./menu-data.ts";
 import { attributes, description, pageCount, slots, vitals } from "./menu-details.ts";
@@ -23,8 +27,10 @@ import { Equipment } from "./menu-equipment.ts";
 import { MenuLooks } from "./menu-look.ts";
 import type { MenuUpdate } from "./menu-stream.ts";
 import { Shop } from "./merchant.ts";
+import { Settings } from "./settings.ts";
 
 export type Page =
+  | "summary"
   | "merchant"
   | "root"
   | "items"
@@ -56,6 +62,15 @@ export type Page =
   | "tactic";
 export type Point = { x: number; y: number };
 type Choice = MenuRequest["action"];
+const pageChanges = {
+  mapChoice: true,
+  allocate: true,
+  setVolume: true,
+  setColour: true,
+  setProfile: true,
+  assignTrick: true,
+} satisfies Record<PageAction["kind"], true>;
+const changesPage = (action: Choice) => action.kind in pageChanges;
 
 const back = 2,
   xButton = 1024,
@@ -81,6 +96,13 @@ export class BrowserMenu {
   readonly buttons = new HeldButtons();
   #category = 0;
   #shop: Shop | undefined;
+  #settings: Settings | undefined;
+  #summary:
+    | { page: FlatPicture; draw: ReturnType<typeof worldChart>; weight: number; start: number }
+    | undefined;
+  get window() {
+    return this.#settings?.page;
+  }
   get hideMessage() {
     return !!this.#shop && !this.#shop.greeting;
   }
@@ -103,7 +125,7 @@ export class BrowserMenu {
 
   constructor(
     private rom: Rom,
-    font: GameFont,
+    private font: GameFont,
     private send: (m: MenuRequest) => void,
     private sound: (offset: number) => void,
     private speech: GameFont = font,
@@ -219,7 +241,9 @@ export class BrowserMenu {
         action.kind === "nativeSpell"
       ) {
         this.#queue = [];
-        this.#native = true;
+        // Only the classic server takes over drawing after native actions.
+        this.#native = !old?.pages;
+        if (!this.#native) this.#nativeKeys.length = 0;
       }
     }
     if (this.page === "important" && state && old) {
@@ -230,6 +254,14 @@ export class BrowserMenu {
         if (next >= 0) this.#rows.important = next;
       }
     }
+    if (
+      !state?.open ||
+      !state.pages ||
+      state.language !== old?.language ||
+      event.type === "menuState" ||
+      (this.window && "maps" in this.window && state.pages.maps !== old?.pages?.maps)
+    )
+      this.#settings = undefined;
     this.#state = state;
     if (state && old?.language !== state.language) this.#data = menuData(this.rom, state.language);
     if (state?.menu.shop && this.#data) {
@@ -306,13 +338,13 @@ export class BrowserMenu {
   get ownsInput() {
     return !this.#native && (this.active || !!this.#pending || this.#waitingForShop);
   }
-  #open(retry = false) {
+  #open(retry = false, summary = false) {
     this.#retryOpen = retry;
     this.buttons.beginMenu();
     this.#rows = {};
     this.#bagSort = 0;
     this.#equipment = new Equipment();
-    this.#push("root");
+    this.#push(summary ? "summary" : "root");
     this.#submit({ kind: "openMenu" });
   }
   frame(now: number, native: boolean) {
@@ -324,6 +356,16 @@ export class BrowserMenu {
       if (native && !this.#state) return keys;
     }
     if (!this.active) return;
+    if (this.#summary) {
+      const step = Math.floor((now - this.#summary.start) / 43) % 32;
+      const weight = Math.min(16, 5 + Math.floor(Math.abs(16 - step) * 0.75));
+      if (weight !== this.#summary.weight) {
+        this.#summary.weight = weight;
+        this.info = this.#summary.draw(weight);
+        this.dirty = true;
+      }
+    }
+    if (this.#settings?.animate(now)) this.#render();
     const held = this.buttons.held;
     if (this.actor && this.looks.turn(now, held & 768)) this.dirty = true;
     const key = held & direction;
@@ -335,6 +377,9 @@ export class BrowserMenu {
     return this.#edge(this.buttons.edges, this.buttons.tapped ? point : undefined);
   }
   #edge(pressed: number, tapped?: Point) {
+    // Settings copy the room's values on open. Don't create a second draft
+    // from old facts while the first change is queued or awaiting a reply.
+    if ((this.#pending && changesPage(this.#pending.action)) || this.#queue.some(changesPage)) return true;
     if (
       this.#native ||
       this.#pending?.action.kind.startsWith("native") ||
@@ -356,12 +401,15 @@ export class BrowserMenu {
         return true;
       }
       if (pressed & back) this.#deferred = 0;
-      if (!this.#state || !(pressed & xButton || (tapped && tapped.x >= 210 && tapped.y <= 42)))
+      const summary = !!(pressed & 2048 && this.#state?.canRead);
+      if (!this.#state || !(summary || pressed & xButton || (tapped && tapped.x >= 210 && tapped.y <= 42)))
         return !!this.#pending;
-      this.#open();
+      this.#open(false, summary);
+    } else if (this.page === "summary") {
+      if (pressed & (2048 | back | accept) || tapped) this.#pop();
     } else if (!pressed && !tapped) return true;
     else if (this.#message) this.#message = "";
-    else if (pressed & back && !this.#shop) {
+    else if (pressed & back && !this.#shop && !this.window) {
       if (this.page === "grid") this.sound(624);
       this.#pop();
     } else this.#press(pressed, tapped);
@@ -377,7 +425,29 @@ export class BrowserMenu {
     this.party = null;
     const state = this.#state,
       d = this.#data;
+    if (this.page !== "summary") this.#summary = undefined;
     if (!this.active || !state || !d) return;
+    if (this.page === "summary") {
+      const chart = state.pages?.chart,
+        leader = state.menu.members[0];
+      if (!state.open) return;
+      if (chart && leader) {
+        if (!this.#summary) {
+          const face = new SpeechFont(this.rom.file("data/pack_lv5/fi_me.bin"), this.speech);
+          const canvas = storyCanvas(this.rom, face, this.speech, chart.story);
+          this.#summary = {
+            draw: worldChart(this.rom, chart, leader),
+            page: previewStory(canvas, [this.font, this.speech], false),
+            start: performance.now(),
+            weight: 16,
+          };
+        }
+        this.picture = this.#summary.page;
+        this.info = this.#summary.draw(this.#summary.weight);
+        return;
+      }
+      this.#stack = ["root"];
+    }
     if (this.#shop && state.menu.shop) {
       this.#main.clear();
       this.info = this.#shop.draw(state.menu, state.menu.shop, this.#main, this.#other);
@@ -407,6 +477,13 @@ export class BrowserMenu {
     this.#press = () => {};
     this.canSort = this.page === "grid";
     this.#draw(menu, d, p);
+    const settings = this.#settings,
+      pages = state.pages;
+    if (settings?.page && pages) {
+      this.canSort = "maps" in settings.page;
+      this.info = settings.draw(p, menu, pages);
+      this.#press = (key, point) => settings.press(menu, pages, key, point);
+    }
     if (this.#message) {
       this.canSort = false;
       p.window(8, 136, 240, 48);
@@ -434,7 +511,20 @@ export class BrowserMenu {
         ? row(name)
         : 0,
     ) => this.#push(name, index);
-    const native = (choice: NativeChoice) => this.#submit(choice);
+    const native = (choice: NativeChoice) => {
+      const state = this.#state;
+      if (state?.pages && (choice.kind === "nativePage" || choice.kind === "nativeColour")) {
+        this.#settings ??= new Settings(
+          new MenuWindows(this.rom, this.font, state.language),
+          state.language,
+          d,
+          this.#other,
+          (a) => this.#submit(a),
+        );
+        if (this.#settings.open(choice, menu, state.pages)) return;
+      }
+      this.#submit(choice);
+    };
     const pick = (
       name: Page,
       n: number,

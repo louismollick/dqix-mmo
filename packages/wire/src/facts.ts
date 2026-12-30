@@ -5,13 +5,16 @@ import {
   lineupRows,
   type Member,
   type Menu,
+  type MenuPages,
   type MenuRefusal,
   menuRefusals,
+  type RecordIndex,
   type Slot,
   slots,
   tactics,
 } from "./menu.ts";
 import type { ActionReply } from "./messages.ts";
+import { validProfile } from "./profile.ts";
 
 type WindowSelection = {
   touched?: number;
@@ -146,7 +149,17 @@ export type MenuFact = {
   reply?: ActionReply;
   // Only later presses belong to the browser on return from a native page.
   afterInput?: number;
-} & ({ revision: null } | { revision: string; open: boolean; language: number; changes: MenuChanges });
+} & (
+  | { revision: null }
+  | {
+      revision: string;
+      open: boolean;
+      language: number;
+      canRead?: true;
+      pages?: MenuPages;
+      changes: MenuChanges;
+    }
+);
 
 export type Hold = { hold: true; frame: number; input: number; sound: SoundMessage[] };
 
@@ -485,6 +498,137 @@ export function validMenu(m: Partial<Menu>): m is Menu {
   );
 }
 
+function validIndex(v: RecordIndex) {
+  const id = (n: number) => int(n) && n >= 0 && n <= 65535;
+  return (
+    !!v &&
+    [v.wardrobe, v.inventory, v.titles].every(
+      (ids) => Array.isArray(ids) && ids.length <= 2048 && ids.every(id),
+    ) &&
+    Array.isArray(v.monsters) &&
+    v.monsters.length <= 308 &&
+    v.monsters.every((m) => Array.isArray(m) && m.length === 3 && id(m[0]) && id(m[1]) && bool(m[2])) &&
+    Array.isArray(v.recipes) &&
+    v.recipes.length <= 471 &&
+    v.recipes.every(
+      (r) =>
+        !!r &&
+        id(r.result) &&
+        Array.isArray(r.ingredients) &&
+        r.ingredients.length <= 3 &&
+        r.ingredients.every((i) => i && id(i.item) && id(i.count)),
+    ) &&
+    Array.isArray(v.quests) &&
+    v.quests.length <= 204 &&
+    v.quests.every((q) => Array.isArray(q) && q.length === 2 && id(q[0]) && id(q[1])) &&
+    Array.isArray(v.pals) &&
+    v.pals.length <= 16 &&
+    v.pals.every(
+      (p) =>
+        Array.isArray(p) &&
+        p.length === 2 &&
+        typeof p[0] === "string" &&
+        p[0].length <= 12 &&
+        int(p[1]) &&
+        p[1] >= 0 &&
+        p[1] < 1000000,
+    ) &&
+    (v.clear === undefined || validRecordStats(v.clear))
+  );
+}
+function validPages(p: MenuPages, language: number) {
+  return (
+    !!p &&
+    (p.chart === undefined ||
+      (!!p.chart &&
+        validStory(p.chart.story) &&
+        p.chart.story.language === language &&
+        Array.isArray(p.chart.visited) &&
+        p.chart.visited.length <= 100 &&
+        p.chart.visited.every((n) => int(n) && n >= 0 && n < 100) &&
+        [p.chart.leader, p.chart.ship].every(
+          (pos) =>
+            pos === undefined ||
+            (!!pos && int(pos.x) && int(pos.y) && pos.x >= 0 && pos.x <= 255 && pos.y >= 0 && pos.y <= 191),
+        ))) &&
+    (p.profile === undefined || validProfile(p.profile)) &&
+    (p.records === undefined ||
+      (!!p.records &&
+        validRecordStats(p.records.stats) &&
+        (p.records.index === undefined || validIndex(p.records.index)) &&
+        p.records.stats.language === language &&
+        Array.isArray(p.records.entries) &&
+        p.records.entries.length >= 3 &&
+        p.records.entries.length <= 8 &&
+        p.records.entries.every((x) => int(x) && x >= 0 && x < 8))) &&
+    (p.maps === undefined ||
+      (!!p.maps &&
+        typeof p.maps.unknown === "string" &&
+        p.maps.unknown.length <= 16 &&
+        typeof p.maps.hiddenRate === "string" &&
+        p.maps.hiddenRate.length < 8 &&
+        Array.isArray(p.maps.rows) &&
+        p.maps.rows.length > 0 &&
+        p.maps.rows.length <= 99 &&
+        p.maps.rows.every(
+          (m) =>
+            m &&
+            typeof m.name === "string" &&
+            m.name.length <= 64 &&
+            typeof m.level === "string" &&
+            m.level.length <= 8 &&
+            int(m.state) &&
+            m.state >= 1 &&
+            m.state <= 3 &&
+            bool(m.following) &&
+            typeof m.image === "string" &&
+            m.image.length <= 16 &&
+            [m.discovered, m.cleared].every((s) => s === null || (typeof s === "string" && s.length < 48)) &&
+            (m.turns === undefined || (int(m.turns) && m.turns > 0 && m.turns <= 999)) &&
+            Array.isArray(m.treasure) &&
+            m.treasure.length === 3 &&
+            m.treasure.every(
+              (t) =>
+                t === null ||
+                (!!t &&
+                  int(t.item) &&
+                  t.item >= 0 &&
+                  t.item <= 65535 &&
+                  int(t.rate) &&
+                  t.rate >= 0 &&
+                  t.rate <= 100),
+            ),
+        ) &&
+        Array.isArray(p.maps.orders) &&
+        p.maps.orders.length === 3 &&
+        p.maps.orders.every(
+          (o) =>
+            Array.isArray(o) &&
+            o.length === p.maps?.rows.length &&
+            new Set(o).size === o.length &&
+            o.every((i) => int(i) && i >= 0 && i < o.length),
+        ))) &&
+    validFieldWindow({ language, music: p.music, effects: p.effects }) &&
+    validFieldWindow({ language, tricks: p.tricks }) &&
+    Array.isArray(p.available) &&
+    p.available.length === 32 &&
+    p.available.every((t) => int(t) && t >= -1 && t <= 31) &&
+    Array.isArray(p.allocations) &&
+    p.allocations.length <= 4 &&
+    p.allocations.every(
+      (a) =>
+        a &&
+        int(a.member) &&
+        a.member >= 0 &&
+        a.member < 4 &&
+        validFieldWindow(a.allocation) &&
+        "skills" in a.allocation &&
+        Array.isArray(a.icons) &&
+        a.icons.length === a.allocation.skills.length &&
+        a.icons.every((id) => int(id) && id >= -1 && id < 256),
+    )
+  );
+}
 export function validEnvelope(f: MenuFact) {
   return (
     int(f.sequence) &&
@@ -495,6 +639,8 @@ export function validEnvelope(f: MenuFact) {
         f.revision.length === 36 &&
         bool(f.open) &&
         int(f.language) &&
+        (f.canRead === undefined || f.canRead === true) &&
+        (f.pages === undefined || validPages(f.pages, f.language)) &&
         typeof f.changes === "object" &&
         !!f.changes &&
         !Array.isArray(f.changes))) &&

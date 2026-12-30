@@ -4,9 +4,9 @@ import { treasureTables } from "@dqix/rom/treasure";
 import { type ActionReply, FRAME_MS, HOLD_MS, STALE_CLIENT } from "@dqix/wire/messages";
 import { Encoder } from "@dqix/wire/stream";
 import type { ServerWebSocket } from "bun";
-import { Accounts, externalDatabase, openDatabase, SESSION_SECONDS } from "./accounts.ts";
+import { Accounts, externalDatabase, openDatabase } from "./accounts.ts";
 import { Receipts } from "./actions.ts";
-import { Clerk } from "./clerk.ts";
+import type { Clerk } from "./clerk.ts";
 import { announcement, type MapFirst, readCollection, registry } from "./collection.ts";
 import { type Language, loadProgram, type Program } from "./console.ts";
 import { prepareCreation } from "./creation.ts";
@@ -29,7 +29,7 @@ import {
 } from "./player.ts";
 import { summarize } from "./save.ts";
 import { restock, shopDay } from "./shop.ts";
-import { identityProvider, type SignIn, sessionCookie } from "./signin.ts";
+import { authenticate, identityProvider, type SignIn } from "./signin.ts";
 import type { Visit } from "./visit.ts";
 
 type Connection = Player & {
@@ -59,14 +59,6 @@ export type Socket = ServerWebSocket<Connection>;
 
 const error = (status: number, message: string) => new Response(message, { status });
 const json = (value: unknown) => Response.json(value, { headers: { "Cache-Control": "no-store" } });
-const cookie = (token: string, maxAge: number, secure: boolean) =>
-  new Response(null, {
-    status: 204,
-    headers: {
-      "Set-Cookie": sessionCookie(token, maxAge, secure),
-    },
-  });
-
 /** Vite changes the entry filename whenever the bundled client changes. */
 export function clientEntry(html: string) {
   return /<script\b[^>]*\bsrc="(\/assets\/index-[\w-]+\.js)"/.exec(html)?.[1];
@@ -166,33 +158,17 @@ export function start(
             return error(503, "Storage unavailable");
           }
         }
-        if (path === "/api/auth") return json({ provider: login?.provider ?? null });
-        if (login instanceof Clerk) {
-          if (path === "/api/sign-in") return login.page();
-          if (path === "/api/sign-out" && request.headers.get("sec-fetch-site") === "same-origin")
-            return login.page();
-        } else if (login && (path === "/api/sign-in" || path === "/api/callback"))
-          return login.respond(url, new Bun.CookieMap(request.headers.get("cookie") ?? ""), accounts);
         if (path === "/api/online") return json({ count: sockets.size });
       }
-      if ((request.method !== "GET" || path === "/game") && request.headers.get("origin") !== origin)
-        return error(403, "Wrong origin");
-      const secure = origin.startsWith("https:");
-      if (login instanceof Clerk && path === "/api/callback" && request.method === "POST") {
-        const identity = await login.subject(request.headers.get("authorization") ?? "");
-        if (!identity) return error(401, "Sign-in failed");
-        return cookie(accounts.identify(identity.issuer, identity.subject), SESSION_SECONDS, secure);
-      }
-      const token =
-        new Bun.CookieMap(request.headers.get("cookie") ?? "").get(secure ? "__Host-session" : "session") ??
-        "";
-      if (path === "/api/session" && request.method === "POST") {
-        if (login) return error(403, "Preview codes are disabled");
-        const key = accounts.signIn((await request.text()).trim());
-        return key ? cookie(key, SESSION_SECONDS, secure) : error(401, "Invalid sign-in code");
-      }
-      const account = accounts.authenticate(token);
-      if (!account) return error(401, "Sign in to play");
+      const session = await authenticate(request, url, origin, accounts, login, (token) => {
+        for (const socket of sockets.values())
+          if (socket.data.token === token) {
+            detach(socket);
+            socket.close(4001, "Signed out");
+          }
+      });
+      if (session instanceof Response) return session;
+      const { token, account } = session;
       // Only public dictionary releases staged by the operator. A lookup
       // itself never leaves the browser.
       const dictionary = /^\/api\/dictionaries\/([0-3])$/.exec(path);
@@ -202,17 +178,6 @@ export function start(
         return new Response(file, {
           headers: { "Content-Type": "application/zip", "X-Content-Type-Options": "nosniff" },
         });
-      }
-      if (path === "/api/session" && request.method === "DELETE") {
-        accounts.signOut(token);
-        for (const socket of sockets.values())
-          if (socket.data.token === token) {
-            detach(socket);
-            socket.close(4001, "Signed out");
-          }
-        const response = cookie("", 0, secure);
-        if (login instanceof Clerk) response.headers.set("X-Clerk-Sign-Out", "1");
-        return response;
       }
       if (path === "/api/registry" && request.method === "GET") return json(registry(accounts.db));
       if (path === "/api/heroes") {

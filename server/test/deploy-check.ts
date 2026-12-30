@@ -35,7 +35,11 @@ async function part(index: number) {
     throw Error(`Deploy requires zero failures and skips. See ${report}`);
 }
 
-const results = await Promise.allSettled([run("run", "static"), part(0), part(1), part(2)]);
+// Use the same three assignments and reports on memory-limited build hosts.
+const checks = [() => run("run", "static"), () => part(0), () => part(1), () => part(2)];
+const batches = process.env.DQIX_DEPLOY_SERIAL === "1" ? checks.map((check) => [check]) : [checks];
+const results = [];
+for (const batch of batches) results.push(...(await Promise.allSettled(batch.map((check) => check()))));
 for (const result of results) {
   if (result.status === "rejected") console.error(result.reason);
   if (result.status === "rejected" || result.value) process.exitCode = 1;

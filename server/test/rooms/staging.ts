@@ -18,7 +18,7 @@ import { checkGreeting } from "./dialogue-cues.ts";
 // Stage a fresh solo room before its first connection. Only the harness
 // writes a checkpoint directly. The browser resumes through Rooms.open.
 function stage(db: Database, hero: string) {
-  const world = loadWorld(required(process.env.DQIX_ROM), required(process.env.DQIX_STORY_TRIAL));
+  const world = loadWorld(required(process.env.DQIX_ROM), process.env.DQIX_STORY_TRIAL);
   const rooms = new Rooms(db, world.room);
   const initial = required(rooms.open(hero));
   if (initial.cursor || initial.seats.length !== 1) throw Error("Expected an unused solo room");
@@ -97,7 +97,7 @@ export function stageDialogue(db: Database, hero: string, scene: "travel" | "hea
     if (scene === "healer") throw Error("Unexpected greeting");
     before = { room: structuredClone(room), text: d.page.text };
     const action = talk.answer(d.page.revision, d.prompt?.options[0]?.id ?? "advance");
-    if (!action || action === "page") throw Error("Missing room reply");
+    if (!action || action === "page" || action.kind === "creator") throw Error("Missing room reply");
     answer(action);
   }
   throw Error("Dialogue never reached its last page");

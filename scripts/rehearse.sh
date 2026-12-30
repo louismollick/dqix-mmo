@@ -5,7 +5,12 @@ set -eu
 : "${DQIX_ROM:?Set DQIX_ROM to an absolute path on this host}"
 cd "$(dirname "$0")"
 test -f "$DQIX_ROM"
-test -f game/build/game.wasm
+if [ -f world/build/rules.wasm ]; then
+  set -- bun /app/server/tools/rehearse-rooms.ts
+else
+  test -f game/build/game.wasm
+  set -- sh -es
+fi
 exec docker run --rm --init --network none --read-only --cap-drop ALL \
   --user "$(id -u):$(id -g)" --security-opt no-new-privileges \
   --cpus 1 --memory 2400m --memory-swap 2400m --pids-limit 100 \
@@ -14,7 +19,7 @@ exec docker run --rm --init --network none --read-only --cap-drop ALL \
   --mount "type=bind,src=$DQIX_ROM,dst=/private/game.nds,readonly" \
   -e DQIX_ROM=/private/game.nds -e DQIX_SITE=/app/client/dist \
   -e DQIX_DB=/tmp/play.sqlite -e DQIX_SEATS=4 -e DQIX_METRICS=1 \
-  -i -w /tmp oven/bun:1.4.5-slim sh -es <<'PROBE'
+  -i -w /tmp oven/bun:1.4.5-slim "$@" <<'PROBE'
 start() {
   bun /app/server/src/main.ts &
   pid=$!

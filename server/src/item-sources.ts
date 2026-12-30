@@ -34,30 +34,48 @@ function load(rom: Rom) {
 const tables = new WeakMap<Rom, ReturnType<typeof load>>();
 const zones = new Map(Object.entries({ C: 0, M: 1000, X: 4000, D: 7000, T: 9000, S: 5000, H: 15000 }));
 export function discoveries(c: Console) {
-  const rom = c.models.program.rom;
+  const state = 0x020f33d8;
+  const flag = (id: number) => !!(c.view.getUint8(0x02108844 + 0x8c + (id >> 3)) & (1 << (id & 7)));
+  return itemSources(c.models.program.rom, {
+    flag,
+    chapter: c.view.getUint32(state + 0x5cb0, true),
+    recipe: (i) => c.view.getUint16(state + 0x7ac4 + i * 2, true),
+    monster: (i) => c.view.getUint32(state + 0x75f0 + i * 4, true),
+    zone: (i) => c.view.getInt8(0x020e6ddc + i),
+    trick: c.view.getInt16(0x020e87c0 + 46, true),
+  });
+}
+
+type Discoveries = {
+  flag: (id: number) => boolean;
+  chapter: number;
+  recipe: (i: number) => number;
+  monster: (i: number) => number;
+  zone: (i: number) => number;
+  trick: number;
+};
+
+export function itemSources(rom: Rom, { flag, chapter, recipe, monster, zone, trick }: Discoveries) {
   let table = tables.get(rom);
   if (!table) {
     table = load(rom);
     tables.set(rom, table);
   }
   const { monsters, places } = table;
-  const state = 0x020f33d8;
-  const flag = (id: number) => !!(c.view.getUint8(0x02108844 + 0x8c + (id >> 3)) & (1 << (id & 7)));
   const made = new Set<number>();
   if (flag(0x1198))
     for (let i = 0; i < 471; i++) {
-      const entry = c.view.getUint16(state + 0x7ac4 + i * 2, true);
+      const entry = recipe(i);
       if (!entry) break;
       if (entry & 2) made.add(entry >>> 2);
     }
-  const field = (id: number) => (id >= 60 && id <= 63 ? c.view.getInt8(0x020e6ddc + id - 60) : id);
+  const field = (id: number) => (id >= 60 && id <= 63 ? zone(id - 60) : id);
   const visited = (id: number) => id >= 0 && id < 60 && flag(0xa5a + id);
   function place(code: string) {
     const prefix = code.charAt(0),
       n = Number(code.slice(1));
     if (prefix === "a") return made.has(n) ? { id: -1, rank: 1 } : null;
-    if (prefix === "b")
-      return flag(0xc02 + c.view.getInt16(0x020e87c0 + 46, true) - 17) ? { id: -2, rank: 3 } : null;
+    if (prefix === "b") return flag(0xc02 + trick - 17) ? { id: -2, rank: 3 } : null;
     if (prefix === "f")
       return visited(field(Number(code.slice(2, 4)))) ? { id: Number(code.slice(5)), rank: 2 } : null;
     const base = zones.get(prefix);
@@ -75,11 +93,11 @@ export function discoveries(c: Console) {
       const number = Number(code),
         id = number % 10000;
       if (!(id >= 1 && id <= 308)) continue;
-      const record = c.view.getUint32(state + 0x75f0 + 4 * (id - 1), true);
+      const record = monster(id - 1);
       if ((record >>> (number >= 10000 ? 18 : 11)) & 127) drops.push(id);
       if (drops.length === 3) break;
     }
-    if (c.view.getUint32(state + 0x5cb0, true) !== 1)
+    if (chapter !== 1)
       for (const code of places.get(item) ?? []) {
         const entry = place(code);
         if (entry) found.push(entry);

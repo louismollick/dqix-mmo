@@ -1,4 +1,6 @@
+import { choices as appearance } from "@dqix/wire/messages";
 import type { FieldAction } from "@dqix/wire/room";
+import { validCharacter } from "../input.ts";
 
 function numberIn(x: unknown, max: number): x is number {
   return typeof x === "number" && Number.isInteger(x) && x >= 0 && x < max;
@@ -20,6 +22,19 @@ export function fieldAction(value: object): FieldAction | undefined {
     ...value,
   };
   const n = Object.keys(value).length;
+  if (
+    n === 3 &&
+    kind === "recruit" &&
+    "job" in value &&
+    numberIn(value.job, 7) &&
+    value.job > 0 &&
+    "candidate" in value &&
+    value.candidate &&
+    typeof value.candidate === "object" &&
+    Object.keys(value.candidate).length === Object.keys(appearance).length + 1 &&
+    validCharacter(value.candidate)
+  )
+    return { kind, job: value.job, candidate: value.candidate };
   if (
     n === 2 &&
     kind === "skip" &&

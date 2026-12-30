@@ -158,10 +158,15 @@ export class Member {
   get preset() {
     return this.view.getUint8(0x13f) & 7;
   }
+  set colour(value: number) {
+    this.view.setUint8(1, packed(this.view.getUint8(1), 0, 15, value));
+  }
   get colour() {
     return this.view.getUint8(1) & 15;
   }
 }
+
+export const revocationFlag = (job: number) => 0x118b + job;
 
 // World state left behind when travelling. Active quests stay at home.
 // Their first-completion bits (questState + 0x84) and dates travel back.
@@ -282,6 +287,14 @@ export class Hero {
   get importantBag() {
     return this.inventory(0x2b9c, 0x2c58, 94);
   }
+  get volume() {
+    const level = (value: number) => (value >= 1 && value <= 5 ? value : 3);
+    return { music: level(this.view.getUint8(0x2ce0)), effects: level(this.view.getUint8(0x2ce1)) };
+  }
+  set volume(v: { music: number; effects: number }) {
+    this.view.setUint8(0x2ce0, v.music);
+    this.view.setUint8(0x2ce1, v.effects);
+  }
   get tricks() {
     return new Int8Array(this.slot.buffer, this.slot.byteOffset + 0x2ccc, 7);
   }
@@ -318,6 +331,8 @@ export class Hero {
   }
   resumeWorld(home: string) {
     const bytes = Buffer.from(home, "base64");
+    // Keep the existing suspended-world layout for Visits already in progress.
+    const volume = this.slot.slice(0x2ce0, 0x2ce2);
     const discoveries = this.flags.bytes.slice();
     let at = 0;
     for (const [start, end] of homeRanges) {
@@ -325,10 +340,12 @@ export class Hero {
       at += end - start;
     }
     if (at !== bytes.length) throw Error("Incomplete home world");
-    // Only the discovered-item range of the shared flag table transfers.
+    this.slot.set(volume, 0x2ce0);
+    // Item discoveries and one-time vocation rewards belong to the traveller.
     const flags = this.flags,
       found = new Bits(discoveries);
     for (let i = 0xc77; i <= 0x110e; i++) if (found.has(i)) flags.set(i);
+    for (let job = 1; job <= 12; job++) if (found.has(revocationFlag(job))) flags.set(revocationFlag(job));
   }
   get story() {
     return {
@@ -445,6 +462,9 @@ export class Hero {
   }
   get alchemy() {
     return this.slot.subarray(0x3aa8, 0x3e5c);
+  }
+  get pals() {
+    return this.slot.subarray(0x6a00, 0x6cc0);
   }
   get onlineShop() {
     return new DataView(this.slot.buffer, this.slot.byteOffset + 0x6cc0, 0x110);

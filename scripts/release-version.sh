@@ -8,5 +8,5 @@ git rev-parse HEAD^{tree}
 if [ "${1:-}" = --tree ]; then exit 0; fi
 shasum -a 256 game/build/game.wasm game/build/game.json
 if [ "${1:-}" = --rules ]; then
-  shasum -a 256 world/build/rules.wasm
+  shasum -a 256 world/build/rules.wasm world/build/rules.json
 fi

@@ -8,7 +8,7 @@ import type { Rooms } from "./store.ts";
 
 // An empty slot has one stable revision. A dropped connection can retry the
 // choice on that slot, including when its reply was lost after commit.
-export function creation(world: World, revision: string, language: number): CreationScreen {
+export function creation(world: World, revision: string, language: number, job = 0): CreationScreen {
   const { creator } = world.opening(language);
   const defaults = Array.from({ length: choices.gender }, (_, gender) => {
     const initial = {
@@ -21,12 +21,12 @@ export function creation(world: World, revision: string, language: number): Crea
       hairColour: gender ? 3 : 0,
     };
     const bodies = Array.from({ length: choices.body }, (_, body) => {
-      const { width, height } = look(required(creator.look({ ...initial, body }, 0)));
+      const { width, height } = look(required(creator.look({ ...initial, body }, job)));
       return { width, height };
     });
     return { initial, bodies };
   });
-  const { arms, worn } = look(required(creator.look(required(defaults[0]).initial, 0)));
+  const { arms, worn } = look(required(creator.look(required(defaults[0]).initial, job)));
   const { torso, legs, feet } = worn;
   return {
     type: "creation",

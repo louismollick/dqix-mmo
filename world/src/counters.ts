@@ -4,6 +4,7 @@ import type { Effect } from "@dqix/wire/stream";
 import { alchemy, type Pot, readRecipes } from "./alchemy.ts";
 import type { Rules } from "./battle/tables.ts";
 import { chapters } from "./chapters.ts";
+import { createCompanion, readCreator } from "./creation.ts";
 import { leaveEvent } from "./event.ts";
 import { readFacilities } from "./facilities.ts";
 import { snap } from "./field/collision.ts";
@@ -86,10 +87,11 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
     heroRules: rules.hero,
     trickOrder: Int16Array.from(readTricks(data.rom, modules)),
   };
+  let creator: ReturnType<typeof readCreator> | undefined;
   const recipes = readRecipes(data.rom);
   const abbey = readAbbey(data.rom, modules);
   const scripts = new Map<number, StoryData>();
-  const { shops, apply } = menus(data, rules.hero, tables.language ?? 1);
+  const { shops, apply, mapBook } = menus(data, rules.hero, tables.language ?? 1, rules.code);
   function script(a: Area, s: Seat, group: Group, from?: Trip) {
     let story = from ? undefined : scripts.get(a.id);
     if (!story) {
@@ -169,7 +171,17 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
       return true;
     }
     const h = Hero.read(s.slot);
-    if (action.kind === "recipe" || action.kind === "manual") {
+    if (action.kind === "recruit") {
+      if (scene.type !== "service" || scene.name !== "party" || group.visiting || s.home) return false;
+      creator ??= readCreator(data.rom, modules);
+      const random = { ...t.field };
+      const result = createCompanion(h, creator, rules.hero, random, {
+        ...action.candidate,
+        job: action.job,
+      });
+      if (result.kind === "refused") return false;
+      s.trip = { ...t, field: random };
+    } else if (action.kind === "recipe" || action.kind === "manual") {
       if (scene.type !== "service" || scene.name !== "alchemy") return false;
       const pot: Pot = { random: { ...t.field }, pending: null };
       alchemy(h, data.items, recipes, pot, action);
@@ -322,6 +334,8 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
   }
   return {
     shops,
+    mapBook,
+    recipes,
     apply,
     script,
     respond,

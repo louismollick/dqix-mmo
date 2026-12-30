@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { chmodSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { applicationId, ROOM_DATABASE } from "../src/accounts.ts";
 import { readSnapshot } from "../src/checkpoint.ts";
 
 function verify(db: Database) {
@@ -48,6 +49,16 @@ export async function backup(source: string, directory: string) {
       const db = new Database(file, { strict: true });
       try {
         verify(db);
+        if (applicationId(db) === ROOM_DATABASE) {
+          const rom = process.env.DQIX_ROM;
+          if (!rom) throw Error("Set DQIX_ROM to verify room checkpoints");
+          for (const table of ["rooms", "room_seats", "room_receipts"])
+            if (!db.query("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?").get(table))
+              throw Error("Missing room storage");
+          const { loadWorld } = await import("../src/next/load.ts");
+          const { Rooms } = await import("../src/next/store.ts");
+          new Rooms(db, loadWorld(rom).room).verify();
+        }
         db.exec("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode=DELETE");
       } finally {
         db.close();

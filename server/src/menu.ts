@@ -396,6 +396,15 @@ function apply(c: Console, action: MenuAction): MenuRefusal | null | undefined {
     action.kind === "discardGear"
   )
     return arrange(c, menu, action);
+  if (
+    action.kind === "allocate" ||
+    action.kind === "mapChoice" ||
+    action.kind === "setColour" ||
+    action.kind === "setProfile" ||
+    action.kind === "setVolume" ||
+    action.kind === "assignTrick"
+  )
+    return "native";
   const member = menu.members.find((m) => m.id === action.member);
   if (!member?.selectable) return "member";
   switch (action.kind) {

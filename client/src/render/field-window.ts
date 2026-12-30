@@ -71,7 +71,7 @@ function recordsMenu(v: RecordsMenu, movingTo?: number): LocalCanvas {
 
 // NCER cell entries give sprite shapes, palette banks and tile offsets.
 // Their offsets are relative to the end of the cell table.
-function cellParts(data: DataView, id: number) {
+export function cellParts(data: DataView, id: number) {
   const cell = 128 + id * 8;
   const start = 128 + 8 * data.getUint16(104, true) + data.getUint32(cell + 4, true);
   return Array.from({ length: data.getUint16(cell, true) }, (_, i) => {
@@ -381,7 +381,7 @@ export class FieldWindowArt {
     centred(read(4401 + v.colour), 146);
     return { background: undefined, sprites, popup };
   }
-  private rows(v: Exclude<FieldWindow, RecordsMenu>) {
+  rows(v: Exclude<FieldWindow, RecordsMenu>) {
     if ("tricks" in v) {
       const read = this.messages(v.language);
       if (v.choices)

@@ -312,7 +312,8 @@ class Game {
         lastPicture = undefined;
         const font = fonts[0];
         if (!font) throw Error("Missing character font");
-        this.#play([{ type: "start", player: 0, archive: "bgm", sequence: 1, offset: 0, bank: 65 }]);
+        if (!event.counter)
+          this.#play([{ type: "start", player: 0, archive: "bgm", sequence: 1, offset: 0, bank: 65 }]);
         this.#creator = new Creator(
           event,
           rom,
@@ -325,7 +326,15 @@ class Game {
             page.postMessage({ type: "pending", action });
             this.send(action);
           },
-          () => page.postMessage({ type: "leaveCreation" }),
+          () => {
+            if (!event.counter) return page.postMessage({ type: "leaveCreation" });
+            this.send({
+              type: "choose",
+              option: "cancel",
+              id: `${event.counter}_${crypto.randomUUID()}`,
+              revision: event.counter,
+            });
+          },
         );
         if (pending?.revision === event.revision) this.#creator.retry(pending);
         else if (pending) {

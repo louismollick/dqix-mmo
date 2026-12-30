@@ -26,6 +26,7 @@ import { type Connection, Social } from "./social.ts";
 import { type Decision, deadline, type Rooms, type SavedRoom } from "./store.ts";
 
 export type Peer = {
+  language?: number;
   hero: string;
   token: string;
   // Server-side adapter only. Build this viewer's facts from committed
@@ -648,7 +649,7 @@ export class Sessions {
       }
       return;
     }
-    this.decide(c.revision, [{ hero, request }]);
+    this.decide(c.revision, [{ hero, request, language: peer.language }]);
   }
 
   // Preserve order if a second request or a disconnect beats the next tick.

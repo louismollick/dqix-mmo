@@ -1,3 +1,4 @@
+import { itemWords } from "@dqix/rom/item-words";
 import { type Rom, view } from "@dqix/rom/rom";
 import { actionNames, labels, member, string, strings } from "@dqix/rom/strings";
 
@@ -19,57 +20,7 @@ export function menuData(rom: Rom, language: number) {
   const area = strings(read(info, [2, 1, 0, 4, 1]));
   const monster = strings(read(info, [0, 0, 3, 0, 4]));
   const summary = strings(read("bin/menu/str_sli", [4, 3, 0, 2, 1]));
-  const articles = strings(read("prm/article", [2, 3, 1, 4, 0]));
-  const nouns = read("prm/itemname", [1, 0, 3, 2, 4]),
-    grammar = view(nouns);
-  const nounCount = grammar.getUint16(0, true) & 4095;
-  const nounIndex = new Map<number, number>();
-  for (let i = 0; i < nounCount; i++) nounIndex.set(grammar.getUint16(16 + i * 16, true), 4 + i * 16);
-  function shopNoun(id: number, plural: boolean, article: "def" | "indef" | undefined, form: string) {
-    const at = nounIndex.get(id);
-    if (!at) return { word: item(id), gender: 0, plural: false };
-    const flags = grammar.getUint32(at + 8, true);
-    const offset = grammar.getUint32(at + (plural ? 4 : 0), true);
-    const noun = string(nouns, 4 + 16 * nounCount + offset).replace(/\[[a-z]+\]/g, "");
-    const shift = (article === "def" ? 12 : 0) + (plural ? 6 : 0);
-    const articleId = (article === "def" ? 0 : 100) + (plural ? 200 : 0) + ((flags >>> shift) & 63);
-    const prefix = article
-      ? articles(articleId)
-          .replace(/\[(indef|def)(m|f|n|plr)\]/g, (_, kind, g) => {
-            const dat = form === "DAT";
-            if (kind === "def")
-              return dat
-                ? g === "f"
-                  ? "der "
-                  : g === "plr"
-                    ? "den "
-                    : "dem "
-                : g === "m"
-                  ? form === "ACC"
-                    ? "den "
-                    : "der "
-                  : g === "n"
-                    ? "das "
-                    : "die ";
-            return dat
-              ? g === "f"
-                ? "einer "
-                : "einem "
-              : g === "f"
-                ? "eine "
-                : g === "m" && form === "ACC"
-                  ? "einen "
-                  : "ein ";
-          })
-          .replace(/\[[a-z]+\]/g, "")
-          .trim()
-      : "";
-    return {
-      word: prefix + (!prefix || prefix.endsWith("<1>") ? "" : " ") + noun,
-      gender: (flags >>> 24) & 3,
-      plural: !!(flags & (1 << 26)),
-    };
-  }
+  const { nounIndex, shopNoun } = itemWords(rom, language, (id) => item(id));
   function prompt(template: string, id: number) {
     if (!nounIndex.has(id)) return template;
     const { word: name, plural, gender } = shopNoun(id, false, "def", "ACC");

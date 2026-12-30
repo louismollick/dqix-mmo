@@ -23,8 +23,12 @@ import { dismiss, inInn } from "./inn.ts";
 import type { Items } from "./items.ts";
 import { type Music, music } from "./music.ts";
 import { type Seat as Companion, releaseVisit, reserveVisit, visitWings } from "./party.ts";
+import { required } from "./records.ts";
 import { exportCard } from "./save.ts";
+import { applyTreatment } from "./services.ts";
 import { type Buy, roomPurchase, type Shop } from "./shop.ts";
+import type { HeroRules } from "./stats.ts";
+import { finishAbbeyChange } from "./vocations.ts";
 
 export const walkMs = 33;
 type Place = { map: number; x: number; trip: Journey | null };
@@ -55,7 +59,7 @@ export type Room = { seats: Seat[]; fights: Fight[] };
 export type Choice = { hero: string } & (
   | { kind: "field"; action: FieldAction }
   | { kind: "save" | "confirmMix"; previous: Uint8Array; items: Items }
-  | { kind: "menu"; action: MenuRequest["action"] }
+  | { kind: "menu"; action: MenuRequest["action"]; language?: number | undefined }
   | { kind: "fight"; request: FightRequest | Skip }
   | { kind: "buy"; shop: Shop; order: Buy }
   | { kind: "dismissGuest"; number: number; equipment: Uint8Array }
@@ -144,10 +148,16 @@ export function join(room: Room, guest: Room, bothHaveLogs: boolean, items: Item
   return { fights: [], seats: [...room.seats, guestSeat] };
 }
 
-export function returnHome(guest: Seat, items: Items): Seat {
+export function returnHome(guest: Seat, items: Items, rules?: HeroRules): Seat {
   const { home } = guest;
   if (!home) throw Error("Not a guest");
   const h = Hero.read(guest.slot);
+  // The church collected payment at confirmation. Finish the treatment before
+  // the travelling roster is replaced and the remaining animation discarded.
+  if (guest.serviceWait && "treatment" in guest.serviceWait)
+    applyTreatment(h, required(rules), guest.serviceWait.treatment);
+  if (guest.serviceWait && "request" in guest.serviceWait)
+    finishAbbeyChange(h, required(rules), guest.serviceWait);
   h.resumeWorld(home.world);
   visitWings(h, items, "leave");
   if (home.companions.length) {
@@ -200,7 +210,7 @@ function rosters(room: Room) {
   };
 }
 
-export function leave(room: Room, hero: string, items: Items): [Room, Room] {
+export function leave(room: Room, hero: string, items: Items, rules?: HeroRules): [Room, Room] {
   const guest = room.seats.find((s) => s.hero === hero);
   if (!guest?.home) throw Error("Not a guest");
   if (fightFor(room, hero)) throw Error("Still in battle");
@@ -213,12 +223,12 @@ export function leave(room: Room, hero: string, items: Items): [Room, Room] {
   }
   const remaining = { fights: room.fights, seats };
   rosters(room)(remaining);
-  return [remaining, { fights: [], seats: [returnHome(guest, items)] }];
+  return [remaining, { fights: [], seats: [returnHome(guest, items, rules)] }];
 }
 
 // A room made entirely of visitors lasts only for the pending fight.
 // Finished participants keep their results and resume their own world.
-export function endVisit(room: Room, items: Items): Room[] {
+export function endVisit(room: Room, items: Items, rules?: HeroRules): Room[] {
   const groups: Room[] = [];
   for (const seat of room.seats) {
     const fight = fightFor(room, seat.hero);
@@ -231,7 +241,7 @@ export function endVisit(room: Room, items: Items): Room[] {
       }
       group.seats.push(seat);
     } else {
-      const home = seat.home ? returnHome(seat, items) : seat;
+      const home = seat.home ? returnHome(seat, items, rules) : seat;
       if (!seat.home) for (const f of room.fights) releaseMonster(home, f);
       delete home.audience;
       delete home.touching;
@@ -365,7 +375,8 @@ export function step(
           !field.act?.(next, seat, { kind: "close" }, tick)
         )
           reason = "closed";
-      } else reason = field.desks ? field.desks.apply(seat, a, seats.length > 1) : "closed";
+      } else
+        reason = field.desks ? field.desks.apply(seat, a, seats.length > 1, action.language, tick) : "closed";
       events.push(reason ? { kind: "refused", hero, reason } : { kind: "answered", hero });
       continue;
     }
