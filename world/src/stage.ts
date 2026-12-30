@@ -110,7 +110,7 @@ function advance(a: Actor, key: Channel) {
     m.delta ??= m.target.map((v, i) => {
       let d = direction * (v - required(a[key][i]));
       if (key === "rotation" && d < 0) d += 0x6487;
-      return direction * 2 * Math.round(d / (2 * m.remaining));
+      return (direction * 2 * Math.round(d / (2 * m.remaining))) | 0;
     });
     // 021592bc and 021594cc calculate the step on the first update.
     // The following updates move, then start the next queued command at the endpoint.
@@ -194,7 +194,7 @@ export function stageCommand(s: Stage & Machine, call: Call, party?: Uint8Array)
   const n = (i: number) => required(args[i]).bits;
   const first = args[0]?.bits ?? 0;
   const track = () => required(s.actors[first]);
-  const point = () => args.slice(1, 4).map((v) => Math.trunc(numberOf(v) * 4096));
+  const point = () => args.slice(1, 4).map((v) => (numberOf(v) * 4096) | 0);
   switch (id) {
     case 200:
     case 233:

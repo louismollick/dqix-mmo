@@ -72,8 +72,8 @@ export class BattleAccolades {
     private readonly rom: Rom,
     font: GameFont,
   ) {
-    this.#upper = new Panel(rom, font, 1);
-    this.#lower = new Panel(rom, font, 1);
+    this.#upper = new Panel(rom, font, 1, "battle");
+    this.#lower = new Panel(rom, font, 1, "battle");
   }
   draw(state: BattlePlayback, awards: Awards, tick: number, fade: number) {
     const { language } = state;

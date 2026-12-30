@@ -1,4 +1,4 @@
-import { mul, Q } from "@dqix/rom/contact";
+import { mul, type Point, Q } from "@dqix/rom/contact";
 import { view } from "@dqix/rom/rom";
 import type { Pose } from "@dqix/rom/walk";
 import type { Look } from "@dqix/wire/appearance";
@@ -64,7 +64,7 @@ function placements(data: Places, room: Area) {
         const prop = {
           group: group.id,
           entry: row.number(0),
-          ...row.point(2),
+          ...coordinates(row.point(2)),
           yaw: n > 7 ? row.fixed(n > 10 ? 11 : 8) : 0,
           scale: n > 10 ? row.point(7) : { x: Q, y: Q, z: Q },
         };
@@ -74,6 +74,10 @@ function placements(data: Places, room: Area) {
     }
   }
   return result;
+}
+
+function coordinates({ x, y, z }: Point) {
+  return { x, y, z };
 }
 
 function party(h: Hero, t: Trip) {
@@ -212,7 +216,7 @@ export class FieldProjection {
       const walking = !!actor.target;
       actors.push({
         id: `npc/${i}`,
-        ...actor.point,
+        ...coordinates(actor.point),
         yaw: actor.yaw,
         height: 0x1800 + placement.range,
         ...(actor.flags & 0x60 && { floating: true }),
@@ -235,7 +239,7 @@ export class FieldProjection {
       if (!species || !m.alpha || !m.state) continue;
       actors.push({
         id: `monster/${m.slot}`,
-        ...m.point,
+        ...coordinates(m.point),
         yaw: m.facing,
         height: species.body.height,
         ...(m.alpha !== 31 && { opacity: m.alpha }),
@@ -253,17 +257,21 @@ export class FieldProjection {
     this.#prompt = menu ? this.prompt(t, actors, leader) : undefined;
     const spots =
       h.spotSet < 8
-        ? markers(h, this.data.spots(h.spotSet), t.place.map).map(({ point }, order) => ({ ...point, order }))
+        ? markers(h, this.data.spots(h.spotSet), t.place.map).map(({ point }, order) => ({
+            ...coordinates(point),
+            order,
+          }))
         : [];
     const containers: NonNullable<Field["place"]["containers"]> = [],
       chests: Field["place"]["chests"] = [];
     for (const c of t.loot) {
       if (c.kind === "pot" || c.kind === "barrel") {
-        if (!t.broken.includes(c.id)) containers.push({ ...c.point, barrel: c.kind === "barrel" });
+        if (!t.broken.includes(c.id))
+          containers.push({ ...coordinates(c.point), barrel: c.kind === "barrel" });
       } else if (c.kind !== "cupboard") {
         const closed = lidClosed(h, c, t.lids);
         chests.push({
-          ...c.point,
+          ...coordinates(c.point),
           id: c.id,
           yaw: c.orientation,
           blue: c.kind === "blue",
@@ -295,7 +303,13 @@ export class FieldProjection {
       contacts: {
         followers,
         pose: walkingPose(t.leader),
-        blockers: blockers(h, t).map((b) => ("pot" in b ? { x: b.x, y: b.y, z: b.z, pot: b.pot } : b)),
+        blockers: blockers(h, t).map((b) => {
+          const point = coordinates(b);
+          if ("pot" in b) return { ...point, pot: b.pot };
+          if ("chest" in b) return { ...point, chest: b.chest, closed: b.closed };
+          if ("boss" in b) return { ...point, boss: b.boss };
+          return { ...point, radius: b.radius };
+        }),
         pieces: parts,
         accepted,
         step: true,

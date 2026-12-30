@@ -61,8 +61,7 @@ export function battleDirectory(rom: Rom) {
 export function formation(world: World, room: Room, language: number, fight: Fight) {
   const seats = participants(room, fight);
   const { party, round, encounter } = fight.battle;
-  const host = required(seats[0]),
-    trip = required(seats.find((s) => s.trip)?.trip ?? undefined);
+  const host = required(seats[0]);
   const script =
     encounter.script === null ? undefined : world.places.encounters.scripts.get(encounter.script);
   const leader = seats[encounter.owner ?? 0]?.trip?.leader;
@@ -73,8 +72,7 @@ export function formation(world: World, room: Room, language: number, fight: Fig
   const foes = round.actors.filter((a) => a.enemy);
   for (const [i, a] of round.actors.entries()) {
     const m = party.members[i];
-    const { hp, mp, maxHp, maxMp, status } = a;
-    const vitals = { hp, mp, maxHp, maxMp, status };
+    const status = a.status & 0x3b; // Visible poison and confusion markers.
     if (m) {
       const h = Hero.read(required(seats[m.seat]).slot);
       const person = h.party(h.order.indexOf(h.order.includes(m.id) ? m.id : 0));
@@ -82,7 +80,11 @@ export function formation(world: World, room: Room, language: number, fight: Fig
       cells.push({ id: m.id, cell });
       const { x, z } = cellPosition(cell);
       actors.push({
-        ...vitals,
+        hp: a.hp,
+        mp: a.mp,
+        maxHp: a.maxHp,
+        maxMp: a.maxMp,
+        status,
         id: m.id,
         slot: m.id,
         group: 0,
@@ -100,9 +102,12 @@ export function formation(world: World, room: Room, language: number, fight: Fig
       cells.push({ id: slot, cell });
       const { x, z } = cellPosition(cell),
         { monster, group } = a.enemy;
+      const { name, rig } = world.enemies(language, monster, a.letter);
       actors.push({
-        ...vitals,
-        ...world.enemies(language, monster, a.letter),
+        alive: a.hp > 0,
+        status,
+        name,
+        rig,
         id: slot,
         slot,
         group,
@@ -119,7 +124,8 @@ export function formation(world: World, room: Room, language: number, fight: Fig
     map,
     period: phases[period(Hero.read(host.slot), world.places.cycle)],
     language,
-    seed: trip.random.seed,
+    // Camera and idle animation randomness must be independent of rule rolls.
+    seed: required(crypto.getRandomValues(new Uint32Array(1))[0]),
     spawnMs: 33,
   };
   return { begin, cells };
@@ -176,7 +182,7 @@ export class Encounter {
     if (duplicate) return flush();
     const { begin, cells } = formation(this.world, room, this.language, fight);
     const { round, events } = fight.battle;
-    const enemies = begin.actors.filter((a) => a.slot >= 192 && a.hp).map((a) => a.id);
+    const enemies = begin.actors.filter((a) => a.slot >= 192 && a.alive).map((a) => a.id);
     if (!this.#next) {
       this.#actors = begin.actors;
       emit(begin);
@@ -218,14 +224,25 @@ export class Encounter {
             ...result.extra,
             ...("counter" in result ? result.counter : []),
           ].entries()) {
-            const { messages: _, ...hit } = value;
-            emit({ kind: "hit", source, intended: target, target, index, impact: index, ...hit });
-            if (hit.amount)
+            const { hp, mp, maxHp, maxMp, amount, flags, status } = value;
+            emit({
+              kind: "hit",
+              source,
+              intended: target,
+              target,
+              index,
+              impact: index,
+              flags: flags & (2 | 8 | 16 | (1 << 21)),
+              status: status & 0x3b,
+              amount,
+              ...(target >= 192 ? { alive: hp > 0 } : { hp, mp, maxHp, maxMp }),
+            });
+            if (amount)
               emit({
                 kind: "popup",
                 target,
-                value: Math.abs(hit.amount),
-                style: hit.amount < 0 ? 2 : 0,
+                value: Math.abs(amount),
+                style: amount < 0 ? 2 : 0,
                 index,
               });
             tick += 6;

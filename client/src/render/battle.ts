@@ -34,6 +34,7 @@ import { Fonts } from "./letters.ts";
 import { Memory } from "./memory.ts";
 import { Panel } from "./panel.ts";
 import { Presenter } from "./present.ts";
+import { stylus } from "./screens.ts";
 import { Sprites } from "./sprite.ts";
 import { World } from "./world.ts";
 
@@ -208,6 +209,10 @@ type Canvas = OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
 
 /** Standalone battle surface. It only receives local assets and playback state. */
 export class BattleView {
+  #displayed?: { width: number; height: number; pieces: Piece[] };
+  pen(point: { x: number; y: number }) {
+    if (this.#displayed) return stylus(this.#displayed, this.#canvas.width, this.#canvas.height, true, point);
+  }
   readonly #canvas;
   readonly #gl;
   readonly #presenter;
@@ -253,10 +258,10 @@ export class BattleView {
     this.#commands = new Composer(gl, new LetterDrawer(gl, ink));
     this.#presenter = new Presenter(gl);
     this.#composer = new Composer(gl, new LetterDrawer(gl, ink));
-    this.#rewards = new Panel(rom, font, 1);
+    this.#rewards = new Panel(rom, font, 1, "battle");
     const small = fonts[0];
     if (!small) throw Error("Missing battle menu font");
-    this.#notice = new Panel(rom, small);
+    this.#notice = new Panel(rom, small, 0, "battle");
     this.#picture.front.fill((HOW.WORLD << 24) | 0x3e3e3e);
     this.#scene = new BattleScene(rom);
     const memory = this.#memory;
@@ -408,7 +413,8 @@ export class BattleView {
       layers.push(...commandWindows({ width: columns, side }, menu, now));
       second = this.#commands.compose(menu.picture, null, { scale, side: 0, isNarrow: false });
     }
-    this.#presenter.present({ width: columns, height: 192, pieces: layers }, ({ from }) =>
+    this.#displayed = { width: columns, height: 192, pieces: layers };
+    this.#presenter.present(this.#displayed, ({ from }) =>
       from === "second" && second
         ? { texture: second.texture, layers: this.#commands.layers, side: 0, scale }
         : from === "main" && upper && this.#rewardPage

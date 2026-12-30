@@ -74,6 +74,7 @@ export type FieldView = {
   monsters: { slot: number; monster: number; x: number; y: number; z: number; yaw: number; alpha: number }[];
 };
 export type RoomView = {
+  skip?: Opening;
   choice?: number;
   revision: string;
   cursor: number;
@@ -93,7 +94,14 @@ export type RoomView = {
         mix?: "confirm" | "mix" | "reveal";
       }
     | { kind: "dialogue"; npc: number; key: number; start: number; end: number; prompt: string }
-    | { kind: "event"; id: number; message?: number; prompt?: "yesNo" | "accept"; watching?: true }
+    | {
+        kind: "event";
+        id: number;
+        message?: number;
+        page?: number;
+        prompt?: "yesNo" | "accept" | "time" | "page";
+        watching?: true;
+      }
     | { kind: "item" };
   grotto?: { floor: number; boss?: number; boxes: number };
   fight?: FightView;

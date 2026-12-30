@@ -452,9 +452,11 @@ extern "C" ARM int DisplayActionResult_ov025_021d8c30(unsigned char* battleScene
         var19 = effectId;
     }
 
-    BattleView::Result(entryKind == 2 ? BattleView::Redirect : BattleView::Hit, result,
-                       actorCombatantIndex, target ? target->unknown_e_[0] : combatantIndex,
-                       combatantIndex, resultIndex, effectId);
+    if (BattleView::Enabled()) {
+        BattleView::Result(entryKind == 2 ? BattleView::Redirect : BattleView::Hit, result,
+                           actorCombatantIndex, target ? target->unknown_e_[0] : combatantIndex,
+                           combatantIndex, resultIndex, effectId);
+    }
     if (entryKind == 0) {
         QueueResultMessages_ov025_021eaf48(battleScene + Enum_ov025_021d8c30_680, entryIndex, listOrder, returnedResult);
     } else if (entryKind == 1) {

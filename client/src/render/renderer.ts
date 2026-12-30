@@ -211,6 +211,18 @@ export class Renderer {
     this.bareSince = 0;
   }
 
+  // Both renderers share the canvas. Apply a pending resize immediately
+  // before drawing so it never clears a picture between frames.
+  resizeCanvas(reduced = false) {
+    if (!this.viewport) return;
+    const { width, height, density } = this.viewport;
+    const ratio = reduced ? Math.min(1, 2 / density) : 1;
+    const w = Math.round(width * ratio),
+      h = Math.round(height * ratio);
+    if (this.canvas.width !== w) this.canvas.width = w;
+    if (this.canvas.height !== h) this.canvas.height = h;
+  }
+
   nameplates(labels: Scene["ghosts"], visitors?: Scene["visitors"]) {
     const plan = this.displayed;
     const { width, height } = this.size;
@@ -545,14 +557,7 @@ export class Renderer {
     if (!bareField || present === "capture") this.bareSince = 0;
     else if (!this.bareSince) this.bareSince = performance.now();
     const reduced = this.options.smallField && !!this.bareSince && performance.now() - this.bareSince >= 500;
-    if (present && this.viewport) {
-      const { width, height, density } = this.viewport;
-      const ratio = reduced ? Math.min(1, 2 / density) : 1;
-      const w = Math.round(width * ratio),
-        h = Math.round(height * ratio);
-      if (canvas.width !== w) canvas.width = w;
-      if (canvas.height !== h) canvas.height = h;
-    }
+    if (present) this.resizeCanvas(!!reduced);
     const small = !!reduced && this.scale > 3;
     const scale = small ? 3 : this.scale;
     const previous = this.fieldOnScreen;

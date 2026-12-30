@@ -23,7 +23,7 @@ import {
   wake,
 } from "./services.ts";
 import { openingCompanion } from "./starting.ts";
-import { answerEventQuestion, type StoryData } from "./story.ts";
+import { answerEventQuestion, eventQuestion, type StoryData } from "./story.ts";
 import { readTricks } from "./tricks.ts";
 import { abbeyOffer, advanceAbbey, confirmAbbey, readAbbey } from "./vocations.ts";
 
@@ -49,7 +49,13 @@ export function scheduled(s: Seat) {
   const t = s.trip;
   if (!t) return false;
   if (t.scene.type === "event")
-    return !s.showing || s.showing.state.message === null || !!s.showing.state.closing || !!s.showing.dismiss;
+    return (
+      !s.showing ||
+      s.showing.page?.prompt === "time" ||
+      s.showing.state.message === null ||
+      !!s.showing.state.closing ||
+      !!s.showing.dismiss
+    );
   if (t.scene.type === "battle") return true;
   const task = t.pending?.kind;
   return (
@@ -130,13 +136,15 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
         action.kind !== "reply" ||
         !s.showing ||
         s.showing.dismiss ||
+        s.showing.page?.prompt === "time" ||
         s.showing.state.message === null ||
         s.showing.state.closing
       )
         return false;
-      if (s.showing.question) {
+      const question = s.showing.page && eventQuestion(s.showing.page);
+      if (question) {
         const h = Hero.read(s.slot);
-        const { choice } = answerEventQuestion(h, s.showing.question, action.choice, calendar(tick));
+        const { choice } = answerEventQuestion(h, question, action.choice, calendar(tick));
         s.slot = h.seal();
         s.showing = { ...s.showing, state: { ...s.showing.state, choice }, dismiss: true };
       } else {
@@ -229,6 +237,7 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
         rules.hero,
         s.home ? "guest" : group.visiting ? "host" : "solo",
         t,
+        !!s.music && playing(s.music),
       );
       if (showing.state.frames.length) s.showing = showing;
       else {

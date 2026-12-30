@@ -376,6 +376,7 @@ export function step(
       map: s.map,
       wait: !!s.serviceWait,
       line: s.showing?.state.message,
+      page: s.showing?.page?.index,
       save: s.showing?.state.saveRemaining,
       closing: !!s.showing?.state.closing,
       task: s.trip?.pending?.kind,
@@ -395,6 +396,7 @@ export function step(
         was?.map !== seat.map ||
         was?.wait !== !!seat.serviceWait ||
         was?.line !== seat.showing?.state.message ||
+        was?.page !== seat.showing?.page?.index ||
         was?.save !== seat.showing?.state.saveRemaining ||
         was?.closing !== !!seat.showing?.state.closing ||
         was?.task !== seat.trip?.pending?.kind;
@@ -467,7 +469,7 @@ export function step(
       if (seat?.trip) seat.choice = (seat.choice ?? 0) + 1;
     }
   }
-  if (field.combat && events.some((event) => event.kind === "moved" || event.kind === "answered"))
+  if (field.combat && events.some((e) => e.kind === "moved" || e.kind === "answered"))
     for (const seat of seats)
       if (seat.trip)
         seat.music = music(

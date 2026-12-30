@@ -10,7 +10,7 @@ export function backgroundCrop(side: number, heldSide: number): Rect {
 
 /** Invert the layout, including letterboxing and cropped battle commands. */
 export function stylus(
-  plan: Plan,
+  plan: Pick<Plan, "width" | "height" | "pieces">,
   width: number,
   height: number,
   mainOnTop: boolean,

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { battleViewport } from "../game/battle/targets.ts";
 import { readerLines, type TextBox } from "../game/reader-text";
 import { BRUSH, FlatPicture } from "./flat.ts";
 import { Polygons } from "./geometry.ts";
@@ -199,6 +200,32 @@ test("command windows crop the panels but keep target arrows at world scale", ()
   expect(pieces[0]?.to).toEqual({ x: 147, y: 32, w: 16, h: 16 });
   expect(pieces[1]?.to).toEqual({ x: 151, y: 37, w: 16, h: 16 });
   expect(pieces[2]?.to).toEqual({ x: 120, y: 148, w: 102, h: 42 });
+});
+
+test("battle taps follow the displayed command crop across rotation and letterboxing", () => {
+  const bounds = { x: 72, y: 8, w: 136, h: 56 };
+  for (const [width, height] of [
+    [1366, 768],
+    [390, 844],
+    [844, 390],
+  ] as const) {
+    const { columns, side, zoom, x, y } = battleViewport(width, height);
+    const pieces = commandWindows(
+      { width: columns, side },
+      { picture: new FlatPicture(), mode: "command", bounds, arrows: [] },
+      0,
+    );
+    const plan = { width: columns, height: 192, pieces };
+    const rect = pieces[0]?.to;
+    if (!rect) throw Error("Missing command");
+    const touch = (u: number, v: number) =>
+      stylus(plan, width, height, true, {
+        x: (x + (rect.x + u * rect.w) * zoom) / width,
+        y: (y + (rect.y + v * rect.h) * zoom) / height,
+      });
+    expect(touch(0.502, 0.502)).toEqual({ x: 140, y: 36 });
+    expect(touch(-0.02, 0.5)).toBeUndefined();
+  }
 });
 
 test("number sprites select one image, share a palette and scale around fractional offsets", () => {

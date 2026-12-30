@@ -2,10 +2,10 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-export const storyFile = "ground-4/story.json";
+export const storyFile = "ground-5/story.json";
 
 const pins = {
-  "opening-route-2": "d7af191206c93bab812cb249cc26da00c7ef9ad8a0a7ef98d70e7aacb545da29",
+  "opening-route-2": "2073c94f3c68c8d5e6a772ca919940912dc72b8cf17d1dd009f6853543ba4fb0",
   "quest-starts-1": "dfba8ab12e58b806e00dfb292dba1c9a7937650c45d1025eaf02d9495fd825ec",
   "battle-order-1": "df57cdfb02db7adcf8a145ab73f8c6e1fc4e24ad0a642b812f26800f7dde276a",
   "quest-hunt-continuous-1": "72c96ee0db3007570edef7b263fc43d43b0da863ffb948746a820484ed6efa4a",
@@ -71,7 +71,7 @@ const pins = {
   DQIX_REVIEW_TRIAL: "fe5d2164949b80a0ebb6acb14c935aeeed77bc8ae6a3a8e2b4885558b73decbe",
   DQIX_GROTTO: "0ee1bf2d89d2f333befaefe3bd6453ab66620e29b6051c5d203ddb554e31e869",
   "second-movie/selected": "f4f8be1441bf771274304306b0a620eb3d9a318d69d7ce81b15c8c6b6caf3de7",
-  [storyFile]: "0f1363952d083672d9e05e4299f31a9496d6c4d84d6cf379bf88913adb847bb8",
+  [storyFile]: "c24b079fbadb0d9c4e41c5a02c633f57067ab0cbb7e1f522d8a1c7f8a8a11591",
 };
 
 function sha256(file: string) {
