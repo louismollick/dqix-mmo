@@ -253,10 +253,10 @@ export class BattleView {
     this.#commands = new Composer(gl, new LetterDrawer(gl, ink));
     this.#presenter = new Presenter(gl);
     this.#composer = new Composer(gl, new LetterDrawer(gl, ink));
-    this.#rewards = new Panel(rom, font, 1);
+    this.#rewards = new Panel(rom, font, 1, "battle");
     const small = fonts[0];
     if (!small) throw Error("Missing battle menu font");
-    this.#notice = new Panel(rom, small);
+    this.#notice = new Panel(rom, small, 0, "battle");
     this.#picture.front.fill((HOW.WORLD << 24) | 0x3e3e3e);
     this.#scene = new BattleScene(rom);
     const memory = this.#memory;

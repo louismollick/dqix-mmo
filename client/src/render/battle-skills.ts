@@ -37,7 +37,7 @@ export class BattleSkills {
     const face = fonts[0];
     if (!face) throw Error("Missing allocation font");
     if (!fonts[1]) throw Error("Missing message font");
-    this.#question = new Panel(rom, fonts[1], 1);
+    this.#question = new Panel(rom, fonts[1], 1, "battle");
     this.#art = new FieldWindowArt(rom, face, true);
     const memory = this.#memory;
     const { main, second, palettes } = memory;

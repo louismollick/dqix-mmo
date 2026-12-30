@@ -5,6 +5,7 @@ import type { BattlePrompt, BattleRequest } from "@dqix/wire/battle";
 import { BattleMenu } from "../src/game/battle-menu.ts";
 import { HeldButtons } from "../src/game/dialogue.ts";
 import { readGlyphs } from "../src/render/fonts.ts";
+import { Panel } from "../src/render/panel.ts";
 
 const { DQIX_ROM = "" } = process.env;
 const a = 1,
@@ -94,3 +95,23 @@ test.skipIf(!DQIX_ROM)(
     expect(keys.capture(ui.ownsInput)).toBe(left);
   },
 );
+
+test.skipIf(!DQIX_ROM)("partial battle corners retain their side tiles only in BattleView", () => {
+  const bytes = readFileSync(DQIX_ROM);
+  const rom = new Rom((at, length) => bytes.subarray(at, at + length));
+  const font = { family: "Test", weight: 600, glyphs: [] };
+  const standard = new Panel(rom, font);
+  const battle = new Panel(rom, font, 0, "battle");
+  for (const [width, height] of [
+    [121, 18],
+    [128, 26],
+    [252, 74],
+  ] as const) {
+    for (const panel of [standard, battle]) {
+      panel.clear(false);
+      panel.window(0, 0, width, height);
+    }
+    const extra = battle.picture.brushes.filter((v, i) => v && !standard.picture.brushes[i]);
+    expect(extra).toHaveLength(2);
+  }
+});
