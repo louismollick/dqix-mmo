@@ -268,6 +268,10 @@ export class Sessions {
     for (const { revision, due } of rooms.waiting()) this.#schedule(revision, due);
   }
 
+  now() {
+    return this.time.now();
+  }
+
   #schedule(revision: string, due: number) {
     if (this.#fields.delete(revision) && !this.#fields.size) {
       this.#cancelFrame?.();

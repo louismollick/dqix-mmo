@@ -136,6 +136,43 @@ type FieldPacket = {
   audio?: AudioCue[];
 };
 
+function validScore(score: Score) {
+  if (!score || typeof score !== "object" || (!score.song && !score.effects)) return false;
+  const uint = (n: number, max = 65535) => Number.isSafeInteger(n) && n >= 0 && n <= max;
+  const s = score.song;
+  if (
+    s !== undefined &&
+    (!s ||
+      !["field", "battle", "jingle", "inn"].includes(s.kind) ||
+      !uint(s.id) ||
+      !uint(s.tick, Number.MAX_SAFE_INTEGER) ||
+      !uint(s.from, s.tick) ||
+      !uint(s.level, 127) ||
+      !uint(s.effects, 127) ||
+      (s.prepared !== undefined && s.prepared !== true) ||
+      (s.delay !== undefined && !uint(s.delay)) ||
+      (s.backing !== undefined &&
+        (!s.backing || !uint(s.backing.id) || !uint(s.backing.from, s.from) || !uint(s.backing.level, 127))))
+  )
+    return false;
+  const effects = score.effects;
+  return (
+    effects === undefined ||
+    (Array.isArray(effects) &&
+      effects.every((e) => {
+        if (!e || typeof e !== "object") return false;
+        if ("group" in e) return uint(e.group) && uint(e.id) && (e.handle === undefined || uint(e.handle));
+        if ("door" in e) return uint(e.door) && typeof e.travel === "boolean";
+        if ("release" in e) return uint(e.release);
+        if ("stream" in e) return uint(e.stream) && uint(e.elapsed, Number.MAX_SAFE_INTEGER);
+        if (!uint(e.fade)) return false;
+        if ("stop" in e) return e.stop === -1 || uint(e.stop);
+        if ("volume" in e) return uint(e.volume, 127);
+        return e.endStream === true;
+      }))
+  );
+}
+
 function checkFieldScene(scene: Scene, facts: Field) {
   if (
     !scene ||
@@ -581,6 +618,7 @@ export class Decoder {
         language < 1 ||
         language > 5 ||
         Math.abs(fade) > 16 ||
+        (score !== undefined && !validScore(score)) ||
         (audio !== undefined && !Array.isArray(audio))
       )
         throw Error("Invalid field frame");

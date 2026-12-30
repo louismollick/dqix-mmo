@@ -309,13 +309,14 @@ else {
     const { price } = inn(h, data.cycle, readInn(data.rom, required(scene.args[0])).pricePerGuest);
     send(p, "sleep", { kind: "stay", until: "day" });
     expect(p.seat().serviceWait).toBeTruthy();
-    for (let i = 0; i < 89; i++) t.advance();
+    for (let i = 0; i < 31 + 90; i++) t.advance();
     t.sessions.disconnect(p.peer);
     t.sessions.connect(p.peer);
     expect(Hero.read(p.seat().slot).gold).toBe(h.gold);
     t.advance();
-    expect(p.seat().serviceWait).toBeUndefined();
     expect(Hero.read(p.seat().slot).gold).toBe(h.gold - price);
+    for (let i = 0; i < 45; i++) t.advance();
+    expect(p.seat().serviceWait).toBeUndefined();
     send(p, "sleep", { kind: "stay", until: "day" });
     expect(p.seat().serviceWait).toBeUndefined();
   });

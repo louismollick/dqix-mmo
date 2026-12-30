@@ -15,7 +15,7 @@ import {
 } from "@dqix/rom/walk";
 import { day, period, readDay } from "../clock.ts";
 import { readSpeakerTurn } from "../dialogue.ts";
-import type { Hero } from "../hero.ts";
+import { Hero } from "../hero.ts";
 import { readItems } from "../items.ts";
 import type { FieldRandom } from "../random.ts";
 import { records, required } from "../records.ts";
@@ -60,6 +60,16 @@ export function readPlaces(rom: Rom, modules = readProgram(rom)) {
     ids = view(main.bytes);
   for (let i = 0x20e6ea8 - main.base; ids.getUint16(i, true); i += 2) exteriors.add(ids.getUint16(i, true));
   const list = mapList(rom);
+  const overrides = new Map<number, number[]>();
+  const music = required(unfold(rom.file("data/bin/mapbgm.bin"))[0]?.()[0]);
+  for (const { op, args } of records(view(music))) {
+    if (op !== 2) continue;
+    const value = required(args[0]);
+    const map = value & 0xffff;
+    const entries = overrides.get(map) ?? [];
+    entries.push(value);
+    overrides.set(map, entries);
+  }
   const resume = new Set<number>();
   for (let at = 0x020e8ebc - main.base; ids.getInt8(at) >= 0; at++) resume.add(ids.getInt8(at));
   const port = view(main.bytes.subarray(0x20e909c - main.base));
@@ -116,7 +126,11 @@ export function readPlaces(rom: Rom, modules = readProgram(rom)) {
     },
     rom,
     list,
-    song(map: number, night: boolean, visiting: boolean) {
+    song(map: number, night: boolean, visiting: boolean, slot: Uint8Array) {
+      // The first active story override wins, including night-only entries.
+      for (const value of overrides.get(map) ?? [])
+        if ((night || !(value >>> 31)) && Hero.flags(slot).has((value >>> 22) & 511))
+          return (value >>> 16) & 63;
       const base = list.music.get(map);
       if (base === undefined || base >= 47) return 0;
       const id = ids.getInt8(0x020e8ed8 - main.base + base);

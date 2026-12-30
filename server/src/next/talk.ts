@@ -22,6 +22,15 @@ export function messageFont(rom: Rom) {
 
 type Font = ReturnType<typeof messageFont>;
 
+// The message decoder maps SE tags to the same effect. A party status
+// entry always spends one tick, but only a positive kind makes a sound.
+function inlineEffect(tag: string) {
+  if (/^<SE_\d+>$/.test(tag)) return 14;
+  const status = /^<ST=-?\d+,(-?\d+)>$/.exec(tag);
+  if (status) return Number(status[1]) > 0 ? 101 : 0;
+  if (tag.startsWith("<ALL_RECOVER=")) return 0;
+}
+
 // Keep named signs as single glyphs. Width, wrapping, and the reveal limit
 // need the same unit as the browser's SpeechFont.
 function lines(font: Font, text: string) {
@@ -56,7 +65,7 @@ function lines(font: Font, text: string) {
       }
       width += step + 1;
       previous = id;
-    } else if (char !== "\t") continue;
+    } else if (char !== "\t" && inlineEffect(char) === undefined) continue;
     row.push(char);
   }
   return out;
@@ -100,7 +109,7 @@ function format(story: StoryData, h: Hero, font: Font, raw: string) {
       if (name === "HERO" || name === "LEADER")
         chunk = readName((name === "HERO" ? hero : leader).nameGlyphs) ?? "";
       else if (name === "PAGE" || name === "PAD_WAIT") chunk = "\f";
-      else if (!font.ids.has(token)) continue;
+      else if (!font.ids.has(token) && inlineEffect(token) === undefined) continue;
     }
     if (!chunk || visible.includes(false)) continue;
     if (cap) chunk = chunk.charAt(0).toUpperCase() + chunk.slice(1);
@@ -116,8 +125,30 @@ function format(story: StoryData, h: Hero, font: Font, raw: string) {
     const rows = lines(font, value.slice(heading?.[0].length ?? 0));
     for (let i = 0; i < rows.length; i += 3) {
       const part = rows.slice(i, i + 3);
+      // Inline effects take one silent reveal tick. Keep the unexpanded
+      // spelling for later pages until wrapping has fixed their offsets.
+      const source = part.map((r) => r.join("")).join("\n");
+      const sounds: NonNullable<Page["sounds"]> = [];
+      let position = 0;
+      const text = part
+        .map((row) => {
+          const rendered = row
+            .map((char) => {
+              const at = position++;
+              const id = inlineEffect(char);
+              if (id === undefined) return char;
+              if (id) sounds.push({ position: at, id });
+              return "\t";
+            })
+            .join("");
+          position++;
+          return rendered;
+        })
+        .join("\n");
       pages.push({
-        text: part.map((r) => r.join("")).join("\n"),
+        text,
+        source,
+        ...(sounds.length && { sounds }),
         ...(speaker && { speaker }),
         limit: part.reduce((n, r) => n + r.length, part.length - 1),
       });
@@ -226,7 +257,7 @@ export class Talk {
     }
     const current = required(window);
     const pages = format(story, h, this.world.font, current.text);
-    const { limit, ...content } = required(pages[0]);
+    const { limit, source: _source, ...content } = required(pages[0]);
     const options = current.options;
     this.#answers.clear();
     let end: Page["end"] = "timer";
@@ -234,7 +265,7 @@ export class Talk {
       // A local page break never consumes a second story action.
       const tail = pages
         .slice(1)
-        .map((p) => p.text)
+        .map((p) => p.source)
         .join("<PAGE>");
       const rest = { ...current, text: (content.speaker ? `//${content.speaker}// ` : "") + tail };
       this.#answers.set("advance", () => rest);
