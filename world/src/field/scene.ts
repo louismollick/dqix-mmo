@@ -82,25 +82,14 @@ function context(hero: Hero, data: Places, room: number, entry: number, story: S
   };
 }
 
-// ReloadFieldObjects re-evaluates the roster, including each new patrol delay.
-// Only the event allocator saves and restores the old poses (0203e0a0/0203e2c4).
-export function reloadPeople(hero: Hero, data: Places, room: Area, trip: Trip, keep: boolean) {
-  const prior = trip.people;
+// The event allocator saves residents, then InitNPCManager (0203cf58)
+// clears the saved zone. ReloadFieldObjects starts each patrol at its
+// authored position and rolls a fresh delay, even on the same map.
+export function reloadPeople(hero: Hero, data: Places, room: Area, trip: Trip) {
   trip.people = townspeople(hero, data, room, trip.random);
-  if (!trip.people.length) return;
-  const geom = room.meshes.length ? ground(hero, data, room, trip) : undefined;
-  for (const local of trip.people) {
-    const actor = local.actor;
-    const saved = keep && prior.find((p) => p.npc === local.npc)?.actor;
-    if (saved) {
-      const { x, y, z } = saved.point;
-      actor.point = { x: x & ~15, y: y & ~15, z: z & ~15 };
-      actor.facing = actor.yaw = personYaw(local, saved.yaw);
-      actor.flags |= saved.flags & 0x8000;
-      if (local.placement.path[saved.waypoint]) actor.waypoint = saved.waypoint;
-    }
-    if (geom) actor.point.y = snapNpc(geom, actor.point, actor.flags);
-  }
+  if (!trip.people.length || !room.meshes.length) return;
+  const geom = ground(hero, data, room, trip);
+  for (const { actor } of trip.people) actor.point.y = snapNpc(geom, actor.point, actor.flags);
 }
 
 function applyScene(
@@ -127,9 +116,8 @@ function applyScene(
       point = local.actor.point;
     leader.target = leader.yaw = facing(point.x - leader.x, point.z - leader.z);
     // The message window turns the speaker unless the line opts out.
-    // Keep the patrol target for when field updates resume.
     if (message && data.speakerTurns(story.talk(message.npc, hero.story.chapter), message.offset))
-      local.actor.yaw = personYaw(local, facing(leader.x - point.x, leader.z - point.z));
+      local.actor.facing = local.actor.yaw = personYaw(local, facing(leader.x - point.x, leader.z - point.z));
     leader.speed = 0;
     leader.moving = false;
     if (hero.quick) hero.setPosition({ ...leader, facing: leader.yaw });
@@ -148,7 +136,7 @@ function applyScene(
       trip.visibility[group] ??= {};
       trip.visibility[group][e.id] = e.on;
     }
-    if (e.type === "reloadField") reloadPeople(hero, data, room, trip, false);
+    if (e.type === "reloadField") reloadPeople(hero, data, room, trip);
     if (e.type === "triggerArea") trip.areas.push(triggerArea(e));
     if (e.type === "lockFeature") trip.disabled[e.id] = e.locked;
     if (e.type === "door") {

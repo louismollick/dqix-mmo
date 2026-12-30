@@ -1,4 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
+import { join } from "node:path";
 import * as events from "@dqix/world/event";
 import * as field from "@dqix/world/field/fight";
 import { draw } from "@dqix/world/field/loot";
@@ -8,7 +9,8 @@ import { required } from "@dqix/world/records";
 import * as room from "@dqix/world/room";
 import * as story from "@dqix/world/story";
 import * as session from "../../src/next/session.ts";
-import type { Inputs } from "./opening-proof.ts";
+import { mutations } from "./opening-mutants.ts";
+import type { Inputs, Observed } from "./opening-proof.ts";
 
 // Plant faults at the same boundaries the driver uses. A refusal or crash
 // somewhere else is not evidence that the comparison detected this fault.
@@ -96,6 +98,8 @@ export function controls(clean: Inputs, run: (input: Inputs) => void) {
         return result;
       }),
     );
+  // Bypass the caller spy to check the final state independently.
+  const lateDraw = draw;
   for (const generator of ["loot", "public"])
     check(
       `a late ${generator} draw`,
@@ -105,7 +109,7 @@ export function controls(clean: Inputs, run: (input: Inputs) => void) {
           const result = step(r, actions, ...rest);
           if (actions.some((a) => a.kind === "menu" && a.action.kind === "closeMenu")) {
             const t = required(result.room.seats[0]?.trip ?? undefined);
-            if (generator === "loot") draw(t.random);
+            if (generator === "loot") lateDraw(t.random);
             else next(t.field);
           }
           return result;
@@ -137,4 +141,30 @@ export function controls(clean: Inputs, run: (input: Inputs) => void) {
   check("a constant battle timestamp", /battle timestamp/, () =>
     spyOn(room, "step").mockImplementation((r, actions, _, ...args) => step(r, actions, 1, ...args)),
   );
+}
+
+export function mutationTests(observed: Observed) {
+  const before = required(observed.after.at(-3))[0];
+  for (const [i, mutation] of mutations.entries()) {
+    test(`opening rejects ${mutation.name}`, () => {
+      const scheduler = "scheduler" in mutation;
+      const result = Bun.spawnSync(
+        [
+          process.execPath,
+          "test",
+          "--preload",
+          join(import.meta.dir, "opening-mutants.ts"),
+          join(import.meta.dir, scheduler ? "opening.test.ts" : "opening-route.test.ts"),
+          "-t",
+          scheduler ? "held script page" : "equal opening, watch",
+        ],
+        {
+          env: { ...process.env, DQIX_OPENING_MUTATION: String(i), DQIX_LAST_PAIR: String(before) },
+          timeout: 45000,
+        },
+      );
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr.toString()).toContain(`error: ${mutation.caught}`);
+    }, 60000);
+  }
 }

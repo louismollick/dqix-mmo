@@ -176,6 +176,16 @@ export function chapters(rom: Rom, language: number, controls: Controls) {
       jingle: (song, queued) => jingle(song, queued, playing),
       messages,
     });
+    // 02163dec changes the collision parent as well as the drawn model.
+    // The field reload samples the floor beneath each newly placed NPC.
+    for (const cue of cues)
+      if (cue.command === 574) {
+        const [group, entry, on] = cue.args;
+        if (typeof group !== "number" || typeof entry !== "number" || typeof on !== "number")
+          throw Error("Invalid placement visibility");
+        trip.visibility[group] ??= {};
+        trip.visibility[group][entry] = !!on;
+      }
     if (state.dayRunning !== undefined) trip.clockRunning = state.dayRunning;
     if (!state.frames.length) {
       const flag = required(index.get(id)).done;

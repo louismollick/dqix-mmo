@@ -257,7 +257,7 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
         delete s.showing;
         const queued = state.nextEvent ?? state.queuedEvent;
         // 021bc77c restores the field heap before running finish triggers.
-        if (state.reloadPeople && (!(state.flags00 & 0x1000) || !queued)) reloadPeople(h, data, a, t, true);
+        if (state.reloadPeople && (!(state.flags00 & 0x1000) || !queued)) reloadPeople(h, data, a, t);
         if (queued !== undefined) t.scene.nextEvent = queued;
         sceneStep(
           h,
