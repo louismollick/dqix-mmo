@@ -22,8 +22,10 @@ import {
 } from "./field/trip.ts";
 import { combat } from "./fights.ts";
 import { Hero } from "./hero.ts";
+import { music } from "./music.ts";
 import { required } from "./records.ts";
 import type { Room, Seat } from "./room.ts";
+import { eventQuestion } from "./story.ts";
 
 export type Seeds = { seed: number; hi: number; lo: number };
 export type Field = {
@@ -41,7 +43,7 @@ export function openingStage(s: Seat) {
   const scene = s.trip?.scene;
   if (s.home || scene?.type !== "event") return;
   const { chapter, step, subStep } = Hero.read(s.slot).story;
-  if (chapter !== 1 || s.showing?.question) return;
+  if (chapter !== 1 || (s.showing?.page && eventQuestion(s.showing.page))) return;
   if (step === 1 && subStep === 2 && scene.id === 0x5406 && s.map === 4104) return "offering";
   if (step === 2 && subStep === 1 && (scene.id === 0x5457 || scene.id === 0x5458)) return "descent";
   if (step !== 1 || subStep !== 1) return;
@@ -142,10 +144,17 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
             if (t.scene.type === "event") {
               if (openingStage(copy) !== action.stage) return false;
               const showing = copy.showing;
-              if (showing?.question) return false;
-              if (showing && showing.state.message !== null && !showing.state.closing) showing.dismiss = true;
+              if (showing?.page && eventQuestion(showing.page)) return false;
+              if (
+                showing &&
+                showing.page?.prompt !== "time" &&
+                showing.state.message !== null &&
+                !showing.state.closing
+              )
+                showing.dismiss = true;
             } else if (t.scene.type !== "battle" && t.scene.type !== "travel") return false;
             this.advance({ seats: [copy] }, tick);
+            copy.music = music(data, copy, false, false, tick, true);
             if (copy.contactBy || running(copy)) {
               if (action.stage === "before") {
                 if (!copy.contactBy) return false;

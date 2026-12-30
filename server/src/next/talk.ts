@@ -8,10 +8,11 @@ import type { Area } from "@dqix/world/field/trip";
 import { type Hero, readName } from "@dqix/world/hero";
 import { required } from "@dqix/world/records";
 import type { Seat } from "@dqix/world/room";
-import type { StoryData } from "@dqix/world/story";
-import { localized, rows } from "@dqix/world/tables";
+import { eventPage, type StoryData } from "@dqix/world/story";
+import { localized } from "@dqix/world/tables";
 import { counter, type Next, type Window } from "./counter.ts";
 import type { World } from "./load.ts";
+import { personalPrompt } from "./prompt.ts";
 
 export function messageFont(rom: Rom) {
   const table = rom.file("data/pack_lv5/fi_me.bin");
@@ -128,14 +129,21 @@ function format(story: StoryData, h: Hero, font: Font, raw: string) {
 
 // Only the line held by the chapter is public. Read its localized text
 // separately for each viewer, even when the host owns the event clock.
-function chapterLine(rom: Rom, language: number, event: number, message: number) {
-  const data = localized(rom, chapterPath(rom, event), language);
-  for (const { arg } of rows(data)) {
-    if (arg(0) !== message) continue;
-    const start = view(data).getUint32(4, true) + arg(1);
-    return latin1(data.subarray(start, data.indexOf(0, start)));
-  }
-  throw Error("Missing chapter line");
+function chapterLine(
+  rom: Rom,
+  language: number,
+  event: number,
+  message: number,
+  index: number,
+  h: Hero,
+  story: StoryData,
+) {
+  const data = localized(rom, chapterPath(rom, event), language),
+    file = view(data);
+  let page = eventPage(h, file, story.controls, message);
+  for (let i = 0; i < index && file.getUint8(page.next); i++)
+    page = eventPage(h, file, story.controls, message, page);
+  return latin1(data.subarray(page.start, page.end));
 }
 
 export class Talk {
@@ -167,11 +175,8 @@ export class Talk {
   }
   show(h: Hero, seat: Seat, area: Area, size: number, frame: number, watching = false): Dialogue | undefined {
     const scene = seat.trip?.scene;
-    const showing = seat.showing;
-    const message =
-      scene?.type === "event" && showing && !showing.state.closing && !showing.dismiss
-        ? showing.state.message
-        : null;
+    const prompt = personalPrompt(seat, watching);
+    const message = prompt?.kind === "event" ? (prompt.message ?? null) : null;
     if (
       !scene ||
       (message === null && scene.type !== "dialogue" && !(scene.type === "service" && scene.name !== "shop"))
@@ -191,6 +196,7 @@ export class Talk {
         : scene,
       !!seat.serviceWait,
       message,
+      prompt?.kind === "event" && prompt.page,
       watching,
     ]);
     if (key === this.#key) return this.#offer;
@@ -201,25 +207,38 @@ export class Talk {
     });
     let window = this.#next;
     this.#next = undefined;
-    if (!window && scene.type === "event" && message !== null) {
-      window = { text: chapterLine(this.world.places.rom, this.language, scene.id, message) };
-      if (!watching) window.advance = { kind: "reply", choice: "continue" };
-    }
-    if (!window && scene.type === "dialogue") {
-      const { start, end, prompt } = scene.cursor;
-      const file = story.talk(scene.npc, h.story.chapter);
-      if (start < 0 || end > file.byteLength || end < start) throw Error("Invalid page span");
-      const text = latin1(new Uint8Array(file.buffer, file.byteOffset + start, end - start));
-      window = { text };
-      if (prompt === "yesNo" || prompt === "accept") {
-        const yes = prompt === "accept" ? "accept" : "yes",
-          no = prompt === "accept" ? "decline" : "no";
+    if (
+      !window &&
+      (prompt?.kind === "dialogue" || (prompt?.kind === "event" && prompt.message !== undefined))
+    ) {
+      if (prompt.kind === "event") {
+        window = {
+          text: chapterLine(
+            this.world.places.rom,
+            this.language,
+            prompt.id,
+            required(prompt.message),
+            prompt.page ?? 0,
+            h,
+            story,
+          ),
+        };
+      } else {
+        const { start, end } = prompt;
+        const file = story.talk(prompt.npc, h.story.chapter);
+        if (start < 0 || end > file.byteLength || end < start) throw Error("Invalid page span");
+        window = { text: latin1(new Uint8Array(file.buffer, file.byteOffset + start, end - start)) };
+      }
+      const kind = watching ? "time" : prompt.prompt;
+      if (kind === "yesNo" || kind === "accept") {
+        const yes = kind === "accept" ? "accept" : "yes",
+          no = kind === "accept" ? "decline" : "no";
         window.options = [
           { id: yes, label: this.#label(27), next: { kind: "reply", choice: yes } },
           { id: no, label: this.#label(28), next: { kind: "reply", choice: no } },
         ];
         window.cancel = { kind: "reply", choice: no };
-      } else if (prompt !== "time") window.advance = { kind: "reply", choice: "continue" };
+      } else if (kind !== "time") window.advance = { kind: "reply", choice: "continue" };
     }
     if (!window && scene.type === "service") {
       window = counter(this.world, h, scene, seat.serviceWait, this.language, this.#label, this.#saved);
@@ -246,7 +265,8 @@ export class Talk {
     } else if (current.advance) {
       this.#answers.set("advance", current.advance);
       end =
-        typeof current.advance === "function" || (scene.type === "dialogue" && scene.cursor.prompt === "page")
+        typeof current.advance === "function" ||
+        ((prompt?.kind === "dialogue" || prompt?.kind === "event") && prompt.prompt === "page")
           ? "next"
           : "close";
     }

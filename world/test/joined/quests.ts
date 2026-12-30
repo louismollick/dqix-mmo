@@ -3,7 +3,6 @@ import { readProgram } from "@dqix/rom/program";
 import { type Rom, view } from "@dqix/rom/rom";
 import { buttonYaw } from "@dqix/rom/walk";
 import { credit, type QuestBattle, type QuestEvent } from "../../src/battle/quests.ts";
-import { jingleClock } from "../../src/chapters.ts";
 import { addPlayTime, day, period } from "../../src/clock.ts";
 import type { Choice } from "../../src/dialogue.ts";
 import { leaveEvent, startEvent, updateEvent } from "../../src/event.ts";
@@ -28,6 +27,7 @@ import type { Generation } from "../../src/grotto/generate.ts";
 import { awardQuestMap } from "../../src/grotto/maps.ts";
 import { Hero } from "../../src/hero.ts";
 import { inventory } from "../../src/inventory.ts";
+import { jingleClock } from "../../src/jingles.ts";
 import { enterMap } from "../../src/progress.ts";
 import { required } from "../../src/records.ts";
 import { reward } from "../../src/rewards.ts";
@@ -39,6 +39,7 @@ import {
   type Action,
   type act,
   answerEventQuestion,
+  eventPage,
   eventQuestion,
   type Scene,
   type StoryData,
@@ -274,7 +275,12 @@ export function questPlayer(
               ? "dismiss"
               : "tick";
           if (input === "closed" && answer && state.message !== null) {
-            const question = eventQuestion(hero, view(decode(required(event.talk))), controls, state.message);
+            // The original trace supplies the close time of the entire window.
+            const table = view(decode(required(event.talk)));
+            let cursor = eventPage(hero, table, controls, state.message);
+            while (cursor.prompt === "page" || cursor.prompt === "time")
+              cursor = eventPage(hero, table, controls, state.message, cursor);
+            const question = eventQuestion(cursor);
             if (question) {
               const result = answerEventQuestion(hero, question, answer, now);
               if (result.offer) emitted.push(result.offer);
