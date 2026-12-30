@@ -15,14 +15,20 @@ import {
   scriptRoll,
   writeRef,
 } from "./script.ts";
-import { advanceActors, type Stage, type StageEffect, stage, stageCommand } from "./stage.ts";
+import {
+  advanceActors,
+  type GroundHeight,
+  type Stage,
+  type StageEffect,
+  stage,
+  stageCommand,
+} from "./stage.ts";
 import { type HeroRules, refreshStats } from "./stats.ts";
 
 type Destination = { map: number; position: number[]; facing: number; entry: number };
 export type EventContext = {
   animationLengths?: Record<number, number>;
   continuations?: number[];
-  floor?: number;
   buttons?: number;
   touchReleasedAfter?: number;
   dayThresholds?: number[];
@@ -125,6 +131,7 @@ function random(s: EventState, min: number, max: number) {
   return min + roll.value;
 }
 type EventResources = {
+  height?: GroundHeight;
   measure?: () => void;
   jingle?: (id: number, queued: boolean) => number;
   messages?: ReadonlySet<number>;
@@ -645,7 +652,7 @@ export function updateEvent(
   const tick = s.tick++;
   function finish() {
     resources?.measure?.();
-    advanceActors(s);
+    advanceActors(s, resources?.height);
     const sounds = cues.filter(({ command }) => command >= 710 && command <= 738);
     if (sounds.length) s.sounds = sounds;
     else delete s.sounds;

@@ -1,9 +1,17 @@
+import type { Point } from "@dqix/rom/contact";
 import { follow, type Path } from "./motion.ts";
 import { records, required } from "./records.ts";
 import { type Call, discarded, float, integer, type Machine, numberOf, writeRef } from "./script.ts";
 
 type Channel = "position" | "rotation" | "scale" | "alpha" | "radius";
-type Motion = { target: number[]; remaining: number; reverse: boolean; delta?: number[]; path?: Path };
+type Motion = {
+  target: number[];
+  remaining: number;
+  reverse: boolean;
+  delta?: number[];
+  path?: Path;
+  grounded?: true;
+};
 export type Participant = { kind: number; object: number; npc: number | null };
 type Actor = Participant &
   Record<Channel, number[]> & {
@@ -31,7 +39,6 @@ export type Stage = {
   setup: Call[];
   sprites: Record<number, number>;
   animationLengths?: Record<number, number>;
-  floor?: number;
   leader?: number;
   partyChoice?: number;
   companion?: { object: number; kind: number };
@@ -83,7 +90,8 @@ function move(a: Actor, key: Channel, target: number[], remaining: number, rever
   if (!remaining && !queue.length && key !== "position" && key !== "rotation") a[key] = target;
   else queue.push({ target, remaining, reverse });
 }
-function advance(a: Actor, key: Channel) {
+export type GroundHeight = (p: Point) => number;
+function advance(a: Actor, key: Channel, height?: GroundHeight) {
   const queue = a.queues[key];
   if (!queue) return;
   while (queue.length) {
@@ -101,6 +109,7 @@ function advance(a: Actor, key: Channel) {
       break;
     }
     if (m.remaining <= 0) {
+      if (m.grounded) m.target[1] = required(a.position[1]);
       a[key] = m.target;
       queue.shift();
       continue;
@@ -117,15 +126,22 @@ function advance(a: Actor, key: Channel) {
     const transform = key === "position" || key === "rotation";
     if (initial && transform) break;
     if (--m.remaining === 0) {
+      if (m.grounded) m.target[1] = required(a.position[1]);
       a[key] = m.target;
       queue.shift();
       if (transform) continue;
-    } else
+    } else {
       a[key] = a[key].map((n, i) => {
         const v = n + required(m.delta?.[i]);
         if (key !== "rotation") return v;
         return v <= 0 ? v + 0x6487 : v > 0x6487 ? v - 0x6487 : v;
       });
+      // 021592bc samples the terrain only between the start and end frames.
+      if (m.grounded) {
+        const [x, y, z] = a.position;
+        a.position[1] = required(height)({ x: required(x), y: required(y), z: required(z) });
+      }
+    }
     break;
   }
 }
@@ -176,13 +192,13 @@ function animate(s: Stage, a: Actor) {
     a.animations.shift();
   }
 }
-export function advanceActors(s: Stage) {
+export function advanceActors(s: Stage, height?: GroundHeight) {
   s.pending = false;
   for (const a of Object.values(s.actors)) {
     animate(s, a);
     // Sprites read back their facing with the low byte cleared, even during a turn.
     if (a.npc !== null) a.rotation = [0, required(a.rotation[1]) & ~255, 0];
-    for (const key of ["position", "rotation", "scale", "alpha", "radius"] as const) advance(a, key);
+    for (const key of ["position", "rotation", "scale", "alpha", "radius"] as const) advance(a, key, height);
   }
 }
 export type StageEffect =
@@ -263,10 +279,11 @@ export function stageCommand(s: Stage & Machine, call: Call, party?: Uint8Array)
       break;
     }
     case 232: {
-      if (s.floor === undefined) throw Error("Event command 232 requires ground height");
-      const x = numberOf(required(args[1])),
-        z = numberOf(required(args[2]));
-      move(track(), "position", [Math.trunc(x * 4096), s.floor, Math.trunc(z * 4096)], n(3));
+      const a = track();
+      const x = (numberOf(required(args[1])) * 4096) | 0,
+        z = (numberOf(required(args[2])) * 4096) | 0;
+      a.queues.position ??= [];
+      a.queues.position.push({ target: [x, 0xa000, z], remaining: n(3), reverse: false, grounded: true });
       break;
     }
     case 234: {

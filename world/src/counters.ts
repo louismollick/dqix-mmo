@@ -5,8 +5,9 @@ import type { Rules } from "./battle/tables.ts";
 import { chapters } from "./chapters.ts";
 import { leaveEvent } from "./event.ts";
 import { readFacilities } from "./facilities.ts";
+import { snap } from "./field/collision.ts";
 import { fieldStory, landScene, type SceneAction, sceneStep } from "./field/scene.ts";
-import { type Area, boundary, type Places, type Trip } from "./field/trip.ts";
+import { type Area, boundary, ground, type Places, type Trip } from "./field/trip.ts";
 import { Hero } from "./hero.ts";
 import { menus } from "./menus.ts";
 import { playing } from "./music.ts";
@@ -238,6 +239,7 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
         s.home ? "guest" : group.visiting ? "host" : "solo",
         t,
         !!s.music && playing(s.music),
+        (point) => snap(ground(h, data, a, t), point),
       );
       if (showing.state.frames.length) s.showing = showing;
       else {
