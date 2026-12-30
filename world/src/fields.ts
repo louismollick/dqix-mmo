@@ -16,6 +16,7 @@ import {
   arrive,
   boundary,
   ground,
+  idlePeople,
   type Places,
   resumeField,
   type Trip,
@@ -61,7 +62,8 @@ export function running(s: Seat) {
 }
 
 export function active(s: Seat) {
-  return running(s) || scheduled(s);
+  // The room clock follows connections. A prompt blocks its own task only.
+  return !!s.trip;
 }
 
 export function ready(s: Seat) {
@@ -227,7 +229,7 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
       const multi = seats.length > 1;
       const players = seats.map((s) => ({ s, h: Hero.read(s.slot), t: required(s.trip ?? undefined) }));
       const { h } = required(players[0]);
-      const ms = trip.tick % 3 === 2 ? 34 : 33;
+      const ms = (host.frames ?? 0) % 3 === 2 ? 34 : 33;
       const frame = { ticks: 2, ms, trueMs: ms, stamp: trip.tick * 17500 };
       advanceTime(h, data, trip, frame.ticks, ms, true, seats.length - 1);
       if (trip.grotto) {
@@ -255,7 +257,11 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
         play(s, h, multi);
         const examine = s.examine;
         delete s.examine;
-        if (host.contactBy || !active(s) || t.scene.type === "battle") continue;
+        if (host.contactBy || t.scene.type === "battle") continue;
+        if (!running(s) && !scheduled(s)) {
+          if (!s.showing?.state.reloadPeople) idlePeople(t, ms, frame.ticks, owned);
+          continue;
+        }
         if (i && shared) {
           s.walk = null;
           continue;

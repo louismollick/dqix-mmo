@@ -6,8 +6,8 @@ import { chapters } from "./chapters.ts";
 import { leaveEvent } from "./event.ts";
 import { readFacilities } from "./facilities.ts";
 import { snap } from "./field/collision.ts";
-import { fieldStory, landScene, type SceneAction, sceneStep } from "./field/scene.ts";
-import { type Area, boundary, ground, type Places, type Trip } from "./field/trip.ts";
+import { fieldStory, landScene, reloadPeople, type SceneAction, sceneStep } from "./field/scene.ts";
+import { type Area, boundary, ground, idlePeople, type Places, type Trip } from "./field/trip.ts";
 import { Hero } from "./hero.ts";
 import { menus } from "./menus.ts";
 import { playing } from "./music.ts";
@@ -223,6 +223,7 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
     s.slot = h.seal();
     return true;
   }
+  const owned = new Set<number>();
   function progress(s: Seat, h: Hero, t: Trip, a: Area, tick: number, group: Group) {
     if (t.scene.type === "event") {
       const id = t.scene.id;
@@ -241,6 +242,9 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
         !!s.music && playing(s.music),
         (point) => snap(ground(h, data, a, t), point),
       );
+      // Task 4 blocks new destinations, but the patrol timer keeps running.
+      // Events which take the field heap have no residents until restoration.
+      if (!showing.state.reloadPeople) idlePeople(t, s.frames && s.frames % 3 ? 33 : 34, 2, owned);
       if (showing.state.frames.length) s.showing = showing;
       else {
         const { state } = showing;
@@ -250,6 +254,8 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
         }
         delete s.showing;
         const queued = state.nextEvent ?? state.queuedEvent;
+        // 021bc77c restores the field heap before running finish triggers.
+        if (state.reloadPeople && (!(state.flags00 & 0x1000) || !queued)) reloadPeople(h, data, a, t, true);
         if (queued !== undefined) t.scene.nextEvent = queued;
         sceneStep(
           h,

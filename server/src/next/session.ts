@@ -76,7 +76,7 @@ export function snapshot(
     revision: room.revision,
     cursor: room.cursor,
     you: seat.hero,
-    ...(seat.trip && { choice: seat.choice ?? 0 }),
+    ...(seat.trip && { choice: seat.choice ?? 0, controlled: !room.fight && !!running(seat) }),
     inventory: inventory(seat),
     ...(field && { field }),
     ...(grotto && { grotto }),

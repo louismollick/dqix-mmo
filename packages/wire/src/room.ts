@@ -74,6 +74,7 @@ export type FieldView = {
   monsters: { slot: number; monster: number; x: number; y: number; z: number; yaw: number; alpha: number }[];
 };
 export type RoomView = {
+  controlled?: boolean;
   skip?: Opening;
   choice?: number;
   revision: string;

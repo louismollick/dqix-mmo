@@ -53,6 +53,7 @@ export type EventState = Machine &
   Stage &
   EventContext & {
     entries: number[];
+    reloadPeople?: true;
     message: number | null;
     closing: number;
     choice?: number;
@@ -104,6 +105,7 @@ export function startEvent(
   const state: EventState = {
     frames: [],
     globals: [],
+    ...((row.args[21] ?? 0) & 5 && { reloadPeople: true as const }),
     entries: [required(row.args[10]), required(row.args[9]), required(row.args[11])],
     ...stage(),
     ...context,
