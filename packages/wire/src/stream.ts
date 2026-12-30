@@ -19,6 +19,7 @@ import type { Blocker, Piece } from "@dqix/rom/walk";
 import { type AudioCue, Playback } from "@dqix/sound/cues";
 import type { SoundMessage } from "@dqix/sound/messages";
 import type { Score } from "@dqix/sound/score";
+import { applyStage, type SceneStage, type StageChange, stageChange } from "./stage.ts";
 
 export type { Effect } from "@dqix/sound/score";
 
@@ -118,6 +119,7 @@ export type Cover = { at: number; size: number; objects?: true };
 // A movement update precedes its visible pose by one display frame.
 // Keep the surface boundary explicit, including a resume after a menu.
 export type FieldFrame = {
+  stage?: SceneStage;
   score?: Score;
   overlay?: true;
   facts: Field;
@@ -130,6 +132,7 @@ export type FieldFrame = {
   locked: boolean;
 };
 type FieldPacket = {
+  stage?: StageChange;
   score?: Score;
   change?: FieldChange;
   scene?: Scene;
@@ -231,6 +234,7 @@ export class Encoder {
   #held = false;
   #overlay = false;
   #field: Field | undefined;
+  #stage: SceneStage | undefined;
 
   constructor(
     art: ArtIndex,
@@ -267,6 +271,8 @@ export class Encoder {
       const { facts, step, hud, map, locked, language, fade, accepted } = shown.field;
       checkFieldScene(scene, facts);
       const packet: FieldPacket = {};
+      const stage = stageChange(shown.field.stage, this.#stage);
+      if (stage !== undefined) packet.stage = stage;
       if (shown.field.score) packet.score = shown.field.score;
       const delta = facts !== this.#field ? fieldChange(facts, this.#field) : undefined;
       const clock = Array.isArray(delta) && delta.every((n) => n >>> 0 === n) ? delta : undefined;
@@ -301,14 +307,17 @@ export class Encoder {
         this.#writeMemory(shown);
       }
       this.#overlay = !!shown.field.overlay;
-      if (packet.change || packet.scene || packet.audio) out.text(JSON.stringify(packet));
+      if (packet.change || packet.scene || packet.audio || packet.score || packet.stage !== undefined)
+        out.text(JSON.stringify(packet));
       this.#extras = key;
+      this.#stage = shown.field.stage;
       this.#field = facts;
       return out.bytes;
     }
     if (this.#field) {
       // Native chips were cleared for the local world. Rebuild them even
       // when the game returns to the very same page and drawing number.
+      this.#stage = undefined;
       this.#field = undefined;
       this.#overlay = false;
       this.#video = undefined;
@@ -527,6 +536,7 @@ export class Decoder {
   #startsAfresh = false;
   #held = false;
   #field: Field | undefined;
+  #stage: SceneStage | undefined;
 
   constructor(art: ArtReader) {
     this.#art = art;
@@ -570,7 +580,7 @@ export class Decoder {
       const memory: Update["memory"] = [];
       if (overlay) this.#readMemory(from, from.number(), memory, true);
       const packet: FieldPacket = from.isDone ? {} : JSON.parse(from.text());
-      const { change, scene, audio, score, ...extra } = packet;
+      const { change, scene, audio, score, stage, ...extra } = packet;
       if (
         !from.isDone ||
         !frame ||
@@ -590,6 +600,7 @@ export class Decoder {
       const current = scene ?? this.#scene;
       checkFieldScene(current, facts);
       const sound = this.#playback.read(audio ?? [], frame);
+      this.#stage = applyStage(this.#stage, stage);
       this.#field = facts;
       this.#scene = current;
       return {
@@ -602,6 +613,7 @@ export class Decoder {
           map,
           accepted,
           locked,
+          ...(this.#stage && { stage: this.#stage }),
           ...(score && { score }),
           ...(overlay && { overlay: true }),
         },
@@ -619,6 +631,7 @@ export class Decoder {
       };
     }
     if (this.#field) {
+      this.#stage = undefined;
       this.#field = undefined;
       this.#startsAfresh = true;
       this.#models = new Map();
