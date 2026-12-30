@@ -448,19 +448,33 @@ else {
   // chapter, counter and grotto tests exercise the complete held records.
   for (const [label, overlay, scene, pending] of [
     ["menu", { menu: true }],
+    ["examining", { examine: true }],
     ["reward map", { pendingMap: Array(28).fill(0) }],
     ["service", {}, { type: "service", name: "bank", args: [] }],
     ["service timer", { serviceWait: { kind: "sleep" } }, { type: "service", name: "inn", args: [] }],
     ["mix", { serviceWait: { mix: { phase: "confirm" } } }, { type: "service", name: "alchemy", args: [] }],
     ["dialogue", {}, { type: "dialogue", npc: 0, key: 0, cursor: { prompt: "yesNo", start: 0, end: 1 } }],
+    [
+      "timed dialogue",
+      {},
+      { type: "dialogue", npc: 0, key: 0, cursor: { prompt: "time", ticks: 4, next: 1 } },
+    ],
     ["item", {}, { type: "item" }],
     ["chapter", { showing: { shared: true, state: { message: 1 } } }, { type: "event", id: 1 }],
     ["queued battle", {}, { type: "battle", script: 1 }],
     ["map change", {}, { type: "travel", map: 1, entry: 0, mode: 0 }],
+    ["pending travel", {}, undefined, { kind: "travel", arrival: { map: 1, entry: 0 } }],
+    ["Zoom", {}, undefined, { kind: "zoom", choice: { kind: "nativeSpell", member: 0, action: 1 } }],
     ["door", {}, undefined, { kind: "door", targets: [1] }],
+    ["breaking", {}, undefined, { kind: "breaking", index: 0 }],
     ["opening", {}, undefined, { kind: "opening", index: 0, ticks: 0, delay: 1, lockedMs: 0 }],
+    ["release", {}, undefined, { kind: "release", frames: 2 }],
+    ["summon", {}, undefined, { kind: "summon", monster: 1, delay: 3 }],
     ["book", {}, undefined, { kind: "reading", frames: 1 }],
     ["transport", {}, undefined, { kind: "cabin" }],
+    ["boarding", {}, undefined, { kind: "board", index: 0 }],
+    ["shore", {}, undefined, { kind: "shore", map: 1 }],
+    ["flight", {}, undefined, { kind: "flight", choice: "land", map: 1 }],
   ] as const)
     test(`every seat can disconnect and every guest can leave during ${label}`, () => {
       for (const exit of ["a", "b", "c", "d", "leave-b", "leave-c", "leave-d"]) {
