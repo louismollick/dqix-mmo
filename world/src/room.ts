@@ -372,6 +372,15 @@ export function step(
   }
   if (field.combat && events.length)
     for (const seat of seats)
-      if (seat.trip) seat.music = music(field.combat.data, seat, seats.length > 1, !!next.fight, tick, frame);
+      if (seat.trip)
+        seat.music = music(
+          field.combat.data,
+          seat,
+          seats.length > 1,
+          !!next.fight,
+          tick,
+          frame,
+          next.seats[0]?.showing?.shared ? next.seats[0] : seat,
+        );
   return { room: next, events, saves };
 }

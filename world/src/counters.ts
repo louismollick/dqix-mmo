@@ -9,6 +9,7 @@ import { fieldStory, landScene, type SceneAction, sceneStep } from "./field/scen
 import { type Area, boundary, type Places, type Trip } from "./field/trip.ts";
 import { Hero } from "./hero.ts";
 import { menus } from "./menus.ts";
+import { playing } from "./music.ts";
 import { required } from "./records.ts";
 import type { Seat } from "./room.ts";
 import {
@@ -184,7 +185,7 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
       if (scene.type !== "service" || scene.name !== "church") return false;
       const offer = churchOffer(h, action.treatment, action.member).request;
       if (!offer) return false;
-      const { wait } = confirmPrayer(h, offer, true);
+      const { wait } = confirmPrayer(h, offer, true, s.music ? playing(s.music) : true);
       if (!wait) return false;
       s.serviceWait = wait;
     } else {
