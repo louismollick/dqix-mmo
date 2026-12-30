@@ -236,16 +236,20 @@ test("save and return to the field after a reload and a crash with a menu open",
   const save = () => server.accounts.hero(id, hero)?.save;
   const initial = save();
   if (!initial) throw new Error("Missing initial save");
+  let opening = "";
+  page.on("websocket", (socket) =>
+    socket.on("framesent", ({ payload }) => {
+      if (typeof payload !== "string") return;
+      const m = JSON.parse(payload);
+      if (m.type === "menu" && m.action.kind === "openMenu") opening = m.id;
+    }),
+  );
   await p.signIn(server.url, code);
   await p.play();
   await page.waitForTimeout(1400);
   const start = await p.place();
   await p.hold(500, "left");
-  await p.until(
-    "automatic Quick Save",
-    async () => !!server.db.query("SELECT 1 FROM portable WHERE hero=?").get(hero),
-    100,
-  );
+  await p.until("automatic Quick Save", async () => !!server.saveReceipt(hero), 100);
   const spot = await p.place();
   expect(spot !== start).toBe(true);
   const saved = save();
@@ -260,16 +264,13 @@ test("save and return to the field after a reload and a crash with a menu open",
   const menu = page.locator("[data-menu]");
   const field = page.locator(".game:not([data-menu])");
   const openMenu = async () => {
+    opening = "";
     await p.press("x");
     await menu.waitFor();
-    await p.until(
-      "committed open",
-      async () =>
-        !!server.db.query("SELECT 1 FROM receipts WHERE hero=? AND portable=0 AND reason IS NULL").get(hero),
-      10,
-    );
+    await p.until("committed open", async () => !!opening && server.committedMenu(hero, opening), 10);
   };
   await openMenu();
+  const receipt = server.saveReceipt(hero, true);
   await page.reload();
   const pick = page.locator("input[type=file]");
   await field.or(pick).waitFor({ state: "attached" });
@@ -277,11 +278,7 @@ test("save and return to the field after a reload and a crash with a menu open",
   await field.waitFor();
   await p.until("restored position", async () => (await p.inField()) && (await p.place()) === spot, 15);
   await p.shot("reload");
-  await p.until(
-    "saved after closing",
-    async () => !!server.db.query("SELECT 1 FROM receipts WHERE hero=? AND portable=1").get(hero),
-    10,
-  );
+  await p.until("saved after closing", async () => server.saveReceipt(hero, true) > receipt, 10);
   await openMenu();
   await server.crash();
   const offline = page.getByText("Reconnecting…");

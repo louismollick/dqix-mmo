@@ -66,6 +66,24 @@ export class Preview {
     return !!this.db.query(query).get();
   }
 
+  // The live journal marks receipts portable. Room saves commit their
+  // receipt and the Hero's card together. Require a fresh save on resume.
+  saveReceipt(hero: string, resumed = false) {
+    const query = next
+      ? "SELECT max(rowid) AS id FROM room_receipts WHERE hero=? AND id LIKE 'save-%' AND json_extract(reply,'$.reason') IS NULL"
+      : resumed
+        ? "SELECT max(rowid) AS id FROM receipts WHERE hero=? AND portable=1"
+        : "SELECT max(rowid) AS id FROM portable WHERE hero=?";
+    return this.db.query<{ id: number | null }, [string]>(query).get(hero)?.id ?? 0;
+  }
+
+  committedMenu(hero: string, request: string) {
+    const query = next
+      ? "SELECT 1 FROM room_receipts WHERE hero=? AND id=? AND json_extract(reply,'$.reason') IS NULL"
+      : "SELECT 1 FROM receipts WHERE hero=? AND id=? AND portable=0 AND reason IS NULL";
+    return !!this.db.query(query).get(hero, request);
+  }
+
   async start(site = join(ROOT, "client/dist")) {
     // Keep the port across restarts, since the open pages reconnect to it.
     if (!this.#port) {
