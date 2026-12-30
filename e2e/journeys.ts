@@ -725,30 +725,37 @@ test.skipIf(!quests)(
   },
 );
 
-function watchLine({ page }: Player, y = 334, x = 182) {
+function watchLine({ page }: Player, y = 334, x = 182, wordWidth?: number) {
   return page.evaluateHandle(
-    ([x, y]: [number, number]) => {
+    ({ x, y, wordWidth }) => {
+      const width = wordWidth ?? 250,
+        height = wordWidth ? 20 : 28;
       const canvas = document.querySelector<HTMLCanvasElement>(".game canvas");
       const strip = document.createElement("canvas");
-      strip.width = 250;
-      strip.height = 28;
+      strip.width = width;
+      strip.height = height;
       const ctx = strip.getContext("2d", { willReadFrequently: true });
       if (!canvas || !ctx) throw Error("Missing game canvas");
       const changes: boolean[] = [];
       const frame = () => {
         ctx.drawImage(canvas, 0, 0, canvas.width, canvas.height, -x, -y, innerWidth, 390);
-        const data = ctx.getImageData(0, 0, 250, 28).data;
+        const data = ctx.getImageData(0, 0, width, height).data;
         let letters = 0;
-        for (let i = 0; i < data.length; i += 4)
-          if ((data[i] ?? 0) > 185 && (data[i + 1] ?? 0) > 185 && (data[i + 2] ?? 0) > 185) letters++;
-        const visible = letters > 150;
+        const columns = new Set<number>();
+        for (let i = 0; i < data.length; i += 4) {
+          if ((data[i] ?? 0) > 185 && (data[i + 1] ?? 0) > 185 && (data[i + 2] ?? 0) > 185) {
+            letters++;
+            if (wordWidth) columns.add((i / 4) % width);
+          }
+        }
+        const visible = letters > 150 && (!wordWidth || columns.size >= width * 0.6);
         if (changes.at(-1) !== visible) changes.push(visible);
         requestAnimationFrame(frame);
       };
       frame();
       return changes;
     },
-    [x, y] as [number, number],
+    { x, y, wordWidth },
   );
 }
 
@@ -872,10 +879,11 @@ test.skipIf(!quests || !process.env.DQIX_BASE_SAVE)(
     await p.vitals().waitFor();
     // biome-ignore lint/performance/useDomNodeTextContent: read only rendered values.
     const bars = async () => (await p.vitals().innerText()).match(/(?:HP|MP) \d+/g)?.slice(0, 3);
-    // Only the two damage messages reach the right end of this strip.
-    const hits = await watchLine(p, 315, 585);
+    // Only damage messages reach this last word. A flash during healing
+    // can light as many pixels, but doesn't span the width of the word.
+    const hits = await watchLine(p, 323, 585, 52);
     const message = await watchLine(p, 315, 282);
-    const healed = await watchLine(p, 315, 510);
+    const healed = await watchLine(p, 323, 510, 75);
     await page.waitForFunction((changes) => changes.at(-1), message);
     expect(await bars()).toEqual([`HP ${caster.hp}`, `MP ${caster.mp}`, `HP ${target.hp}`]);
     await page.waitForFunction((changes) => changes.at(-1), healed);
