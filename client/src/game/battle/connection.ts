@@ -42,7 +42,11 @@ export class BattleConnection {
       // change. An actor cost, miss or healing result is not a blow.
       if (fact.kind === "hit" && fact.source !== fact.target && fact.amount > 0) {
         const target = this.#player.state?.actors.find((a) => a.id === fact.target);
-        if (target && fact.hp < target.hp) this.impact?.(target.slot < 4 ? 31 : 30);
+        if (
+          target &&
+          (target.alive || (target.hp !== undefined && fact.hp !== undefined && fact.hp < target.hp))
+        )
+          this.impact?.(target.slot < 4 ? 31 : 30);
       }
       this.#player.accept(fact);
       this.#queue.shift();

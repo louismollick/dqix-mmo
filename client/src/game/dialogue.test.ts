@@ -29,7 +29,7 @@ const first: Dialogue = {
   waiting: false,
   limit: 6,
 };
-function setup(voice?: (typing: boolean) => void) {
+function setup(voice?: (typing: boolean) => void, effect?: (id: number) => void) {
   const actions: MenuAnswer[] = [],
     queue: MenuAnswer[] = [];
   const player = new DialoguePlayer(
@@ -44,6 +44,7 @@ function setup(voice?: (typing: boolean) => void) {
     (a) => actions.push(a),
     () => {},
     voice,
+    effect,
   );
   const tap = (buttons = 1, point?: { x: number; y: number }) => {
     expect(player.input(buttons, point, 40)).toBeTrue();
@@ -429,4 +430,40 @@ test("speech pulses every four local ticks without repeating missed syllables or
     for (const i of [4, 4, 5, 6, 8, 21, 26, 27]) player.tick((i + 0.1) * FRAME_MS);
     expect(pulses).toEqual(muted ? [] : [true, true, true, false]);
   }
+});
+
+test("inline effects fire once at their glyph, including a skip but excluding a restored prefix", () => {
+  const page = {
+    ...first.page,
+    text: "A\t\tAA\t",
+    sounds: [
+      { position: 1, id: 101 },
+      { position: 2, id: 14 },
+      { position: 5, id: 14 },
+    ],
+  };
+  const d = { ...first, page };
+  expect(validDialogue(d)).toBeTrue();
+  expect(validDialogue({ ...d, page: { ...page, sounds: page.sounds.toReversed() } })).toBeFalse();
+  const heard: number[] = [];
+  const attach = (position: number) => {
+    const { player } = setup(undefined, (id) => heard.push(id));
+    player.show({ ...d, position }, d.frame, 0);
+    player.tick(0);
+    return player;
+  };
+  const firstView = attach(0);
+  firstView.tick(FRAME_MS * 1.1);
+  expect(heard).toEqual([]);
+  firstView.tick(FRAME_MS * 2.1);
+  expect(heard).toEqual([101]);
+  firstView.tick(FRAME_MS * 3.1);
+  firstView.show({ ...d, position: 3 }, d.frame, FRAME_MS * 3.1);
+  firstView.tick(FRAME_MS * 3.1);
+  const resumed = attach(3);
+  expect(heard).toEqual([101, 14]);
+  resumed.input(1, undefined, 10);
+  resumed.tick(11);
+  resumed.tick(12);
+  expect(heard).toEqual([101, 14, 14]);
 });

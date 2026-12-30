@@ -245,6 +245,7 @@ export class DialoguePlayer {
   private limit = 0;
   private visible = -1;
   private pulse = 0;
+  private heard = 0;
   private cursor = 0;
   private repeat: MenuRepeat | undefined;
   private touched = -1;
@@ -263,12 +264,14 @@ export class DialoguePlayer {
     private send: (a: MenuAnswer) => void,
     private play: (messages: SoundMessage[]) => void,
     private voice?: (typing: boolean) => void,
+    private effect?: (id: number) => void,
   ) {
     this.typeface = new SpeechFont(table, font);
   }
   private offer(page: Page, now: number, position: number, limit?: number) {
     if (this.pulse) this.voice?.(false);
     this.pulse = Math.floor(position / 4);
+    this.heard = Math.max(0, position);
     this.page = page;
     this.start = now - position * FRAME_MS;
     this.visible = -1;
@@ -378,6 +381,11 @@ export class DialoguePlayer {
     // Close. Keep its text until the window goes away, or it flashes back.
     const count = Math.max(0, Math.min(this.limit, Math.floor((now - this.start) / FRAME_MS)));
     if (count === this.visible) return false;
+    // A redraw or a late snapshot must not repeat a processed command.
+    if (!this.source?.muted && this.page.sounds)
+      for (const marker of this.page.sounds)
+        if (marker.position >= this.heard && marker.position < count) this.effect?.(marker.id);
+    this.heard = Math.max(this.heard, count);
     // Speech follows the local reveal. Skipping a page or catching up after
     // reconnect must never play a backlog of syllables.
     if (count === this.limit) {

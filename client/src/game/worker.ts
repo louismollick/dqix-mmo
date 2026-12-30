@@ -244,6 +244,9 @@ class Game {
       (typing) => {
         if (this.#score.active) this.#play(this.#score.voice(typing));
       },
+      (id) => {
+        if (this.#score.active) this.#play(this.#score.effect(id));
+      },
     );
     this.#socket = new WebSocket(address);
     this.#socket.binaryType = "arraybuffer";
