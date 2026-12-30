@@ -58,7 +58,7 @@ test("action, actor and target keep their own ordered lists, including extra and
   const a0 = actions(mem, 0)[0];
   expect(a0).toMatchObject({ action: 17, item: -1, flags: 9 });
   expect(a0?.actors).toEqual([
-    { id: 3, drained: -2, results: required(effects[0]), extra: required(effects[1]) },
+    { id: 3, mp: 0, drained: -2, results: required(effects[0]), extra: required(effects[1]) },
   ]);
   expect(a0?.targets).toEqual([
     {

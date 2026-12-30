@@ -1,10 +1,13 @@
 import type { Database } from "bun:sqlite";
+import type { Command } from "@dqix/wire/battle";
 import type { Dialogue } from "@dqix/wire/facts";
 import type { FieldAction } from "@dqix/wire/room";
+import { start } from "@dqix/world/battle/battle";
 import { Hero } from "@dqix/world/hero";
 import { required } from "@dqix/world/records";
 import { type Room, step } from "@dqix/world/room";
-import { BUTTONS } from "../../src/console.ts";
+import { battlePrompt } from "../../src/battle.ts";
+import { BUTTONS, type Console } from "../../src/console.ts";
 import { fieldDirection } from "../../src/next/browser.ts";
 import { FieldProjection } from "../../src/next/field.ts";
 import { loadWorld } from "../../src/next/load.ts";
@@ -33,7 +36,7 @@ function stage(db: Database, hero: string) {
     if (restored.cursor !== cursor || restored.revision !== initial.revision)
       throw Error("Missing checkpoint");
   }
-  return { world, initial, save };
+  return { world, initial, save, rooms };
 }
 
 export function stageDialogue(db: Database, hero: string, scene: "travel" | "healer", reference: Dialogue) {
@@ -98,4 +101,60 @@ export function stageDialogue(db: Database, hero: string, scene: "travel" | "hea
     answer(action);
   }
   throw Error("Dialogue never reached its last page");
+}
+
+// Start at the same idle command prompt. The walk to contact and the
+// formation camera have already consumed their rolls in the reference.
+// Only inputs to the turn cross over, never its results or messages.
+export function stageTurn(db: Database, hero: string, c: Console, commands: readonly Command[]) {
+  const { world, initial, save, rooms } = stage(db, hero);
+  const seat = required(initial.seats[0]);
+  const trip = required(seat.trip ?? undefined);
+  const word = (at: number) => c.view.getUint32(at, true);
+  const object = (id: number) => word(0x020f33e0 + 4 * id);
+  const scene = word(word(word(0x020f33d8) + 0x3718) + 0x6ac);
+  // The field's surface encodes the three parts of the battle background.
+  const zone = c.view.getUint16(word(scene + 0x2a0) + 2, true) - 30000;
+  trip.leader.surface = [
+    Math.floor(zone / 100) | ((Math.floor(zone / 10) % 10) << 5) | ((zone % 10) << 10),
+    0,
+  ];
+  const seed = (at: number) => c.view.getBigUint64(at, true).toString(16);
+  const seeds = { public: seed(0x02108ddc), battle: seed(word(scene + 0x29c)), field: word(0x020eef30) };
+  const groups = new Map<number, { monster: number; count: number }>();
+  for (const enemy of required(battlePrompt(c)).enemies) {
+    const monster = c.view.getUint16(word(object(enemy.id) + 0x144) + 8, true) & 0x7fff;
+    const group = groups.get(enemy.group);
+    if (group) group.count++;
+    else groups.set(enemy.group, { monster, count: 1 });
+  }
+  const foes = [...groups.values()];
+  const battle = start(world.battle, [Hero.read(seat.slot)], {
+    lead: required(foes[0]).monster,
+    groups: foes,
+    script: null,
+    surprise: 0,
+    seeds,
+  });
+  battle.round.publicSeed = seeds.public;
+  battle.round.battleSeed = seeds.battle;
+  for (const [i, actor] of battle.round.actors.entries()) {
+    const id = battle.party.members[i]?.id ?? 192 + i - battle.party.members.length;
+    const stats = word(object(id) + 0x138);
+    actor.hp = c.view.getUint16(stats, true);
+    actor.mp = c.view.getUint16(stats + 2, true);
+    actor.maxHp = c.view.getUint16(stats + 4, true);
+    actor.maxMp = c.view.getUint16(stats + 6, true);
+    actor.status = word(stats + 20);
+    actor.actionFlags = word(stats + 56);
+  }
+  seat.contactBy = hero;
+  trip.pending = { kind: "battle", slot: null };
+  initial.fight = { battle, phase: "command", prompt: 1, answers: [] };
+  save(initial, 1);
+  const { revision } = initial;
+  const request = { type: "submitTurn" as const, id: crypto.randomUUID(), revision, prompt: 1, commands };
+  const committed = rooms.commit(revision, [{ hero, request }], Date.now());
+  if (committed?.room.fight?.phase !== "recap") throw Error("Staged turn did not commit");
+  return { world, rooms };
 }

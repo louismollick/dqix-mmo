@@ -10,7 +10,7 @@ import { clientEntry } from "../server/src/main.ts";
 import { complete, hasQuickSave, SLOT, summarize } from "../server/src/save.ts";
 import { readVitals } from "../server/src/vitals.ts";
 import { encounter, field, hold } from "../server/test/encounter.ts";
-import { stageDialogue } from "../server/test/rooms/staging.ts";
+import { stageDialogue, stageTurn } from "../server/test/rooms/staging.ts";
 import { DQIX_PARTY_SAVES, DQIX_ROM, E2E_BROWSER, launch, Player, Preview } from "./harness.ts";
 import { chat, meet, visit } from "./social.ts";
 
@@ -757,13 +757,13 @@ async function resume(
   program: ReturnType<typeof loadProgram>,
   save: Buffer,
   state: Uint8Array,
-  stage?: (hero: string) => void,
+  stage: (hero: string) => void,
   width = 844,
 ) {
   const account = server.accounts.provision(save);
   const hero = server.accounts.list(account.id)[0]?.id;
   if (!hero) throw Error("Missing Hero");
-  if (server.next && stage) stage(hero);
+  if (server.next) stage(hero);
   else (await Game.open(server.db, program, hero, save)).checkpoint(state);
   const p = await Player.open(browser, name, {
     hasTouch: true,
@@ -849,16 +849,24 @@ test.skipIf(!quests || !process.env.DQIX_BASE_SAVE)(
     const prompt = battlePrompt(c);
     const spell = prompt?.members[0]?.spells[0];
     if (!prompt || !spell) throw Error("Missing spell");
-    const turn = submitTurn(c, prompt, {
-      commands: prompt.order.map((member) =>
-        member === 0 ? { member, kind: "spell", id: spell.id, target: 3 } : { member, kind: "defend" },
-      ),
-    });
+    const commands = prompt.order.map((member) =>
+      member === 0
+        ? { member, kind: "spell" as const, id: spell.id, target: 3 }
+        : { member, kind: "defend" as const },
+    );
+    const turn = submitTurn(c, prompt, { commands });
     if (!("input" in turn)) throw Error(turn.reason);
     const [caster, target] = readVitals(c)?.members ?? [];
     if (!caster || !target) throw Error("Missing party");
-    c.frame(turn.input);
-    const p = await resume("blows", program, save, c.state(), undefined, 1044);
+    if (!server.next) c.frame(turn.input);
+    const p = await resume(
+      "blows",
+      program,
+      save,
+      c.state(),
+      (hero) => stageTurn(server.db, hero, c, commands),
+      1044,
+    );
     const { page } = p;
     await page.getByRole("button", { name: "Play", exact: true }).tap();
     await p.vitals().waitFor();

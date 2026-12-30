@@ -39,6 +39,9 @@ export function readTurn(mem: Buffer, base = B, address = base) {
         if (r.messages.includes(0x172)) coins.set(id, (coins.get(id) ?? 0) + r.amount);
       return {
         id,
+        // The action actor has already paid for this move. Never retain
+        // an enemy's exact MP for the party display.
+        mp: id < 4 ? short(p + 36) : null,
         drained: mem.readInt16LE(p + 28),
         results: results(p + 16),
         extra: results(p + 20),

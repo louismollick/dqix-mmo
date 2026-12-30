@@ -22,6 +22,8 @@ export type Battle = {
   fleeResult: "split" | "failed" | "escaped" | null;
   suspended: number[];
   choices: Choice[];
+  // A reconnect during the recap must start before the first hit.
+  before?: Pick<Round["actors"][number], "hp" | "mp" | "maxHp" | "maxMp" | "status">[];
   events: BattleAction[];
   cursor: number;
   result: BattleResult | null;
@@ -357,6 +359,7 @@ function run(b: Battle, z: ReturnType<typeof arena>, flee: boolean): Battle {
       steals: [...b.party.steals, ...z.steals],
     },
     alive,
+    before: b.round.actors.map(({ hp, mp, maxHp, maxMp, status }) => ({ hp, mp, maxHp, maxMp, status })),
     round,
     suspended: [],
     choices: [],

@@ -20,7 +20,8 @@ export function orders(world: World, room: Room, viewer: Seat, language: number,
     const index = actor.seat === 0 ? h.order.indexOf(actor.id) : h.order.indexOf(0);
     const v = required(vitals(h)[index]);
     colours.push(h.party(index).colour);
-    const { hp, mp, maxHp: hpMax, maxMp: mpMax } = required(round.actors[i]);
+    const before = fight.phase === "recap" ? fight.battle.before?.[i] : undefined;
+    const { hp, mp, maxHp: hpMax, maxMp: mpMax } = before ?? required(round.actors[i]);
     return {
       ...v,
       id: actor.id,

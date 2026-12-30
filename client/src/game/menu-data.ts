@@ -1,5 +1,5 @@
 import { type Rom, view } from "@dqix/rom/rom";
-import { labels, member, string, strings } from "@dqix/rom/strings";
+import { actionNames, labels, member, string, strings } from "@dqix/rom/strings";
 
 export { member, strings };
 
@@ -87,15 +87,7 @@ export function menuData(rom: Rom, language: number) {
       .replaceAll("<?>", "?")
       .replaceAll("\n", " ");
   }
-  const skills = new Map<number, string>();
-  for (const bytes of [read("prm/actdt_a", [3, 2, 4, 1, 5]), read("prm/actdt_b", [5, 4, 1, 3, 2])]) {
-    const v = view(bytes),
-      n = v.getUint32(0, true) & 4095;
-    for (let i = 0; i < n; i++) {
-      const at = 4 + 60 * i;
-      skills.set(v.getUint16(at + 4, true) & 4095, string(bytes, 4 + n * 60 + v.getUint32(at, true)));
-    }
-  }
+  const skills = actionNames(rom, language);
   const bytes = read("prm/itemdt", [0, 1, 4, 2, 3]),
     v = view(bytes);
   const count = v.getUint16(0, true),

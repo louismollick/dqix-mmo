@@ -3,11 +3,18 @@ import type { BattleAction } from "../../src/battle/events.ts";
 import { initializedData, instrument, observe } from "../kit/instrument.ts";
 
 // The recordings have the intended slot and every result, but predate
-// recipient IDs. Check each recipient against the compiled target chain
+// recipient IDs and caster MP. Check both against the compiled action lists
 // separately, then compare every field present in the original recordings.
 export function recordedEvents(events: BattleAction[], mem: Buffer) {
   return events.map((event, i) => {
-    let at = mem.readUInt32LE(B + 0x821c + 40 * i + 20);
+    const action = B + 0x821c + 40 * i;
+    let at = mem.readUInt32LE(action + 16);
+    const actors = event.actors.map(({ mp, ...actor }) => {
+      if (mp !== (actor.id < 4 ? mem.readUInt16LE(at + 36) : null)) throw Error("Wrong action MP");
+      at = mem.readUInt32LE(at + 48);
+      return actor;
+    });
+    at = mem.readUInt32LE(action + 20);
     const targets = event.targets.map(({ recipient, ...target }) => {
       const slots = [14, 16, 18].map((offset) => mem.readUInt16LE(at + offset));
       const last = slots.slice(0, mem.readUInt8(at + 23)).at(-1) ?? slots[0];
@@ -15,7 +22,7 @@ export function recordedEvents(events: BattleAction[], mem: Buffer) {
       at = mem.readUInt32LE(at + 32);
       return target;
     });
-    return { ...event, targets };
+    return { ...event, actors, targets };
   });
 }
 
