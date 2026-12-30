@@ -4,16 +4,15 @@ import { join as path } from "node:path";
 import type { Point } from "@dqix/rom/contact";
 import { buttonYaw } from "@dqix/rom/walk";
 import { calendar } from "@dqix/world/counters";
-import { closed, looted } from "@dqix/world/field/loot";
+import { closed, looted, lootFlag } from "@dqix/world/field/loot";
 import { reduce } from "@dqix/world/field/map";
 import { enterScene } from "@dqix/world/field/scene";
-import { area, blockers, ground, walk } from "@dqix/world/field/trip";
+import { area, arrive, blockers, ground, walk } from "@dqix/world/field/trip";
 import type { Seeds } from "@dqix/world/fields";
 import { fightFor, fightView } from "@dqix/world/fights";
 import { Hero } from "@dqix/world/hero";
-import { itemCount } from "@dqix/world/items";
 import { required } from "@dqix/world/records";
-import { alone, type Choice, join, step } from "@dqix/world/room";
+import { alone, type Choice, join, leave, returnHome, step } from "@dqix/world/room";
 import { importCard } from "@dqix/world/save";
 import { restore } from "../../../world/test/restore.ts";
 import { harness } from "./harness.ts";
@@ -55,6 +54,115 @@ else {
   const { data, loaded } = loadRules(rom);
   const { field } = loaded;
   const runs = path(dir, "../split-visits-1");
+  const linked = path(dir, "../split-join-1");
+  const flags: { host: string; guest: string }[] = JSON.parse(
+    readFileSync(path(linked, "flag-inputs.json"), "utf8"),
+  );
+  const observed: { joined: string; home: string }[] = JSON.parse(
+    readFileSync(path(linked, "flag-observed.json"), "utf8"),
+  );
+  const pot: { id: number; amount: number; cases: string[] } = JSON.parse(
+    readFileSync(path(linked, "pot-inputs.json"), "utf8"),
+  );
+  const payouts: { i: number; was: boolean; paid: number; spent: boolean[] }[][] = JSON.parse(
+    readFileSync(path(linked, "pot-observed.json"), "utf8"),
+  );
+  const cards: Run = JSON.parse(readFileSync(path(runs, "pot-host.inputs.json"), "utf8"));
+  function solo(i: number, bits?: string) {
+    const h = importCard(Buffer.from(required(cards.cards[i]), "base64")).hero;
+    if (bits) h.flags.bytes.set(Buffer.from(bits, "base64"));
+    const trip = bits ? null : field.open(h, { seed: 173, hi: 73, lo: 19 });
+    return alone(String(i), h.seal(), trip);
+  }
+  // Opposite starting values on the two machines expose both copying and clearing.
+  for (const [from, to] of [
+    [0, 0x388],
+    [0x388, 0x38e],
+    [0x38e, 0x776],
+    [0x776, 0x79e],
+    [0x79e, 0xa5a],
+    [0xa5a, 0x11a0],
+  ] as const)
+    test(`two consoles, Visit flags ${from} to ${to - 1} on arrival and return`, () => {
+      expect(flags).toHaveLength(2);
+      for (const [i, row] of flags.entries()) {
+        const host = solo(0, row.host),
+          visitor = solo(1, row.guest);
+        // The native join probe fires just before the Wings discovery.
+        const arrival = Hero.read(required(visitor.seats[0]).slot);
+        arrival.visitWorld(Hero.read(required(host.seats[0]).slot));
+        const guest = required(join(host, visitor, true, data.items, field).seats[1]);
+        const recorded = required(observed[i]);
+        for (const [h, ref] of [
+          [arrival, recorded.joined],
+          [Hero.read(returnHome(guest, data.items).slot), recorded.home],
+        ] as const) {
+          const bits = h.flags,
+            expected = Buffer.from(ref, "base64");
+          for (let n = from; n < to; n++)
+            expect(bits.has(n), `flag ${n}`).toBe(!!(required(expected[n >> 3]) & (1 << (n % 8))));
+        }
+      }
+    });
+  for (const [index, mode] of pot.cases.entries())
+    test(`two consoles, spent pot ${mode}`, () => {
+      let room = solo(0);
+      let guest = solo(1);
+      const add = () => {
+        room = join(room, guest, true, data.items, field);
+      };
+      const seat = (i: number) => required(room.seats[i]);
+      const trip = (i: number) => required(seat(i).trip ?? undefined);
+      const hero = (i: number) => Hero.read(seat(i).slot);
+      const map = seat(0).map,
+        away = required(guest.seats[0]).map;
+      expect(away).not.toBe(map);
+      function enter(i: number, destination: number) {
+        const h = hero(i);
+        h.map = seat(i).map = destination;
+        seat(i).trip = arrive(h, data, area(data, destination), trip(i));
+        seat(i).slot = h.seal();
+      }
+      const result: (typeof payouts)[number] = [];
+      function use(i: number) {
+        const t = trip(i),
+          at = t.loot.findIndex((c) => c.id === pot.id && c.kind === "pot");
+        const c = required(t.loot[at]);
+        c.loot = { type: 1, value: pot.amount };
+        const before = hero(i).gold,
+          was = hero(i).flags.has(lootFlag(c));
+        if (!t.broken.includes(c.id)) t.pending = { kind: "breaking", index: at };
+        room = step(structuredClone(room), [], 100, field).room;
+        result.push({
+          i,
+          was,
+          paid: hero(i).gold - before,
+          spent: room.seats.map((s) => looted(Hero.read(s.slot), c)),
+        });
+        room = step(structuredClone(room), [], 133, field).room;
+        expect(hero(i).gold - before).toBe(result.at(-1)?.paid);
+      }
+      if (mode === "first" || mode === "again") {
+        if (mode === "first") use(0);
+        else {
+          add();
+          use(1);
+          [room, guest] = leave(room, "1", data.items);
+        }
+        add();
+        use(1);
+        for (const destination of [away, map]) for (const i of [0, 1]) enter(i, destination);
+        use(1);
+      } else {
+        add();
+        const i = mode === "awayHost" ? 0 : 1;
+        enter(1 - i, away);
+        use(i);
+        enter(1 - i, map);
+        use(1 - i);
+      }
+      expect(result).toEqual(required(payouts[index]));
+    });
   function trial(name: string) {
     const run: Run = JSON.parse(readFileSync(path(runs, `${name}.inputs.json`), "utf8"));
     const random: (Seeds & { entries: number[] })[] = JSON.parse(
@@ -254,13 +362,24 @@ else {
     const ref: Observations = JSON.parse(readFileSync(path(runs, `${name}.observed.json`), "utf8"));
     return (mark: string) => required(ref.samples.find((s) => s.mark === mark)).seats;
   }
+  // The link capture reads the ordinary bag, every equipment stack and
+  // the local Hero's held slots. Include unexpected IDs and duplicate stacks.
+  function inventory(h: Hero) {
+    const result: Record<number, number> = {};
+    function add(id: number, count: number) {
+      if (id > 0 && count) result[id] = (result[id] ?? 0) + count;
+    }
+    for (const { ids, counts } of [h.bag, h.equipmentBag])
+      for (const [i, id] of ids.entries()) add(id, required(counts[i]));
+    for (const id of h.held(0)) add(id, 1);
+    return result;
+  }
   for (const kind of ["blue", "pot", "barrel"])
     for (const owner of ["host", "guest"]) {
       const name = `${kind}-${owner}`;
       test(`two consoles, ${name}, simultaneous exits and re-entry`, () => {
         const { run, trip, hero, replay } = trial(name);
         const sample = expected(name);
-        const before = [hero(0), hero(1)];
         for (const mark of replay()) {
           if (
             mark === "away" ||
@@ -272,18 +391,10 @@ else {
             for (const [i, s] of sample(mark).entries()) {
               const at = `${mark} player ${i}`;
               const h = hero(i),
-                t = trip(i),
-                initial = required(sample("start")[i]);
+                t = trip(i);
               expect(t.place.id, `${at} map`).toBe(s.map);
               expect(h.gold, `${at} gold`).toBe(s.gold);
-              for (const id of new Set([...Object.keys(initial.items), ...Object.keys(s.items)])) {
-                const item = data.items.get(Number(id));
-                if (!item) continue;
-                expect(
-                  itemCount(h, item, true) - itemCount(required(before[i]), item, true),
-                  `${at} inventory`,
-                ).toBe((s.items[id] ?? 0) - (initial.items[id] ?? 0));
-              }
+              expect(inventory(h), `${at} inventory`).toEqual(s.items);
               if (mark === "away") continue;
               const c = required(t.loot.find((c) => c.id === run.loot?.id && c.kind === kind));
               expect(looted(h, c), `${at} spent`).toBe(required(s.flag));

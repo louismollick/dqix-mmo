@@ -130,6 +130,7 @@ export function join(room: Room, guest: Room, bothHaveLogs: boolean, items: Item
     companions,
     leader,
   };
+  b.visitWorld(a);
   const guestSeat = { ...visitor, slot: b.seal(), home, map: host.map, x: host.x, walk: null };
   if (host.trip) {
     if (!field || !visitor.trip) throw Error("Missing field");

@@ -234,6 +234,9 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
         },
         { point, yaw, entry: host.place.entry },
       );
+      // A late join sees the current room's broken objects. Their
+      // physical state expires on transfer, unlike a witnessed break.
+      guest.broken = [...host.broken];
       h.dayTimer = time;
       return guest;
     },
@@ -331,10 +334,11 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
           const c = required(t.loot[taskBefore.index]);
           if (c.kind === "blue" && s.home && host.map === s.map && !trip.lids.includes(c.id))
             trip.lids.push(c.id);
-          if (c.kind === "pot" || c.kind === "barrel") {
+          if (c.kind === "pot" || c.kind === "barrel" || c.kind === "chest") {
             for (const other of seats) {
-              if (other === s || other.map !== s.map || !other.trip) continue;
-              if (!other.trip.broken.includes(c.id)) other.trip.broken.push(c.id);
+              if (other === s || !other.trip) continue;
+              if (c.kind !== "chest" && other.map === s.map && !other.trip.broken.includes(c.id))
+                other.trip.broken.push(c.id);
               // A battle checks its input card at settlement. Defer the flag
               // until then, even if the other seat breaks the same pot now.
               const actor = players.find((p) => p.s === other);

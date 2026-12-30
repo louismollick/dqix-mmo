@@ -117,7 +117,9 @@ else {
       if (!i) expect(host.trip().pending?.kind).toBe("opening");
       for (let n = 0; n < 55 && host.trip().pending; n++) t.advance();
       expect(Hero.read(host.seat().slot).flags.has(chest.id + 0x212)).toBeTrue();
+      expect(Hero.read(guest.seat().slot).flags.has(chest.id + 0x212)).toBeTrue();
       expect(t.sessions.leave("b")).toBeTrue();
+      expect(Hero.read(guest.seat().slot).flags.has(chest.id + 0x212)).toBeFalse();
       expect(Hero.read(guest.seat().slot).gold).toBe(wallet);
     }
   });
@@ -386,10 +388,16 @@ else {
     const host = t.player("a"),
       guest = t.player("b", town);
     const home = Hero.read(guest.seat().slot);
+    const local = Hero.read(host.seat().slot);
+    local.story = { ...local.story, step: home.story.step + 1 };
+    local.spots[0] = 123;
+    t.db.query("UPDATE room_seats SET slot=? WHERE hero=?").run(local.seal(), host.id);
     const flag = Array.from({ length: 1176 }, (_, i) => 0xc77 + i).find((i) => !home.flags.has(i));
     t.sessions.join(host.id, guest.id);
     const h = Hero.read(guest.seat().slot);
     expect(h.map).toBe(host.seat().map);
+    expect(h.story).toEqual(local.story);
+    expect(h.spots[0]).toBe(123);
     h.gold += 41;
     h.story = { ...h.story, step: h.story.step + 1 };
     h.setQuestStage(5, (home.questStage(5) + 1) % 4);
@@ -865,6 +873,75 @@ else {
     expect(before.fights.map((f) => f.heroes)).toEqual([pair ? ["b", "c"] : ["b"]]);
     return { host, one, two, idle, before };
   }
+  test("a break during a separate encounter is still spent after the fighter settles", () => {
+    using t = harness(loaded, original, true);
+    const { host, one } = guestFight(t, false);
+    const room = host.open(),
+      f = required(room.fights[0]);
+    const flag = 0x79e + 12;
+    expect(Hero.read(one.seat().slot).flags.has(flag)).toBeFalse();
+    host.edit((trip) => {
+      trip.loot = [
+        { kind: "pot", id: 12, lock: 0, orientation: 0, point: trip.leader, loot: { type: 1, value: 31 } },
+      ];
+      trip.pending = { kind: "breaking", index: 0 };
+    });
+    t.advance();
+    expect(one.seat().spent).toContain(flag);
+    expect(Hero.read(one.seat().slot).flags.has(flag)).toBeFalse();
+    f.battle.result = { turns: 1, outcome: "escaped", script: null, lead: f.battle.encounter.lead };
+    f.phase = "recap";
+    t.db.query("UPDATE rooms SET fight=? WHERE revision=?").run(JSON.stringify([f]), room.revision);
+    submit(one, "recap", "done");
+    expect(one.seat().spent).toBeUndefined();
+    expect(Hero.read(one.seat().slot).flags.has(flag)).toBeTrue();
+  });
+  test("two simultaneous breaks and a reload pay exactly once", () => {
+    using t = harness(loaded, original, true);
+    const a = t.player("a", town),
+      b = t.player("b", town);
+    t.sessions.join(a.id, b.id);
+    const gold = () => [a, b].reduce((n, p) => n + Hero.read(p.seat().slot).gold, 0);
+    const before = gold();
+    for (const p of [a, b])
+      p.edit((t) => {
+        t.loot = [
+          { kind: "pot", id: 12, lock: 0, orientation: 0, point: t.leader, loot: { type: 1, value: 31 } },
+        ];
+        t.pending = { kind: "breaking", index: 0 };
+      });
+    t.advance();
+    expect(gold()).toBe(before + 31);
+    for (const p of [a, b]) {
+      expect(p.trip().broken).toEqual([12]);
+      expect(Hero.read(p.seat().slot).flags.has(0x79e + 12)).toBeTrue();
+      p.edit((t) => {
+        t.pending = { kind: "breaking", index: 0 };
+      });
+    }
+    t.advance();
+    expect(gold()).toBe(before + 31);
+  });
+  test("a late host leaves both guests' previous participation and the first submitted vote intact", () => {
+    using t = setup();
+    const { host, one, two } = guestFight(t, true);
+    for (const p of [one, two]) submit(p, "defend", "one");
+    for (const p of [one, two]) submit(p, "recap", "seen");
+    submit(one, "defend", "held");
+    const previous = required(one.open().fights[0]);
+    expect(previous.battle.alive[0]).toBeGreaterThan(0);
+    const { x, y, z } = required(previous.monster).point;
+    host.edit((t) => Object.assign(t.leader, { x, y, z: z - 4096 }));
+    host.send({ type: "field", id: "join", revision: one.open().revision, action: { kind: "examine" } });
+    const joined = required(host.open().fights[0]);
+    expect(joined.heroes).toEqual(["a", "b", "c"]);
+    expect(joined.battle.alive).toEqual([0, ...previous.battle.alive]);
+    expect(joined.answers).toEqual([{ ...required(previous.answers[0]), seat: 1 }]);
+    expect(joined.battle.choices).toEqual(previous.battle.choices);
+    submit(host, "defend", "new");
+    submit(two, "defend", "new");
+    expect(one.open().fights[0]?.battle.round.turns).toBe(2);
+  });
   test("a host cannot queue an exit during a fight, even when the last guest leaves", () => {
     using t = setup();
     const host = t.player("a"),
@@ -961,7 +1038,9 @@ else {
     t.sessions.connect(two.peer);
     const outside = host.open();
     f.battle.result = { outcome: "victory", lead: f.battle.encounter.lead, turns: 1, script: null };
+    const starting = [one, two].map((p) => Hero.read(p.seat().slot).gold);
     f.battle.round.gold = 120;
+    f.battle.round.goldMultiplier = 1;
     t.db.query("UPDATE rooms SET fight=? WHERE revision=?").run(JSON.stringify([f]), after.revision);
     for (const p of [one, two]) submit(p, "recap", "accept");
     const round = one.open();
@@ -979,6 +1058,7 @@ else {
       expect(p.seat().home).toBeNull();
       expect(Bun.deepEquals(p.trip(), homes[i])).toBeTrue();
       expect(Hero.read(p.seat().slot).gold).toBe(required(expected[i]).hero.gold);
+      expect(Hero.read(p.seat().slot).gold).toBe(required(starting[i]) + 120);
       p.send(reward);
       expect(Bun.deepEquals(p.open(), result)).toBeTrue();
       expect(Bun.deepEquals(host.open(), outside)).toBeTrue();
@@ -1049,6 +1129,14 @@ else {
     expect(Bun.deepEquals(guest.open().fights[1], second)).toBeTrue();
     submit(guest, "defend", "two");
     expect(guest.open().fights[1]?.phase).toBe("recap");
+    const both = guest.open(),
+      later = required(both.fights[1]);
+    later.battle.result = { turns: 1, outcome: "escaped", script: null, lead: later.battle.encounter.lead };
+    t.db.query("UPDATE rooms SET fight=? WHERE revision=?").run(JSON.stringify(both.fights), both.revision);
+    submit(guest, "recap", "finish");
+    expect(guest.open().fights).toEqual([required(both.fights[0])]);
+    expect(guest.trip().pending).toBeNull();
+    expect(host.trip().pending?.kind).toBe("battle");
   });
   for (const reused of [false, true])
     test(`return only clears the contacted monster generation (reused ${reused})`, () => {

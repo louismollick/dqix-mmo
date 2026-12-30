@@ -300,6 +300,19 @@ export class Hero {
   set bank(value: number) {
     this.view.setUint32(0x2cbc, value, true);
   }
+  // The host sends the story records and 0x71 bytes of flags. The two
+  // clear ranges are bit-aligned, not byte-aligned (021b0bc0).
+  visitWorld(host: Hero) {
+    this.storyIndex = host.storyIndex;
+    this.story = host.story;
+    this.storyRecords.set(host.storyRecords);
+    const flags = this.flags;
+    flags.bytes.set(host.flags.bytes.subarray(0, 0x71));
+    for (let i = 0x38e; i < 0x776; i++) flags.set(i, false);
+    for (let i = 0x79e; i < 0xa5a; i++) flags.set(i, false);
+    this.spotSet = host.spotSet;
+    this.spots.set(host.spots);
+  }
   suspendWorld() {
     return Buffer.concat(homeRanges.map(([start, end]) => this.slot.subarray(start, end))).toString("base64");
   }
