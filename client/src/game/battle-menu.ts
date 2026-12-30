@@ -71,8 +71,11 @@ export class BattleMenu {
   waitingLabel(language: number) {
     return this.load(language).battle(30030);
   }
+  // Room updates can repeat a prompt while another player makes a choice.
+  refresh(prompt: BattlePrompt | null) {
+    if (!prompt || prompt.revision !== this.plan?.prompt.revision) this.show(prompt);
+  }
   show(prompt: BattlePrompt | null) {
-    if (prompt && prompt.revision === this.plan?.prompt.revision) return;
     this.plan = prompt ? new BattlePlan(prompt) : undefined;
     this.windows = undefined;
     this.dirty = true;

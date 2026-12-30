@@ -575,8 +575,12 @@ class Game {
       if (latest?.frame && this.#renderer.plan?.keepsWorld && !this.#menu.picture) this.#renderer.draw(false);
       this.#waiting.shift();
       if (update.battle) {
-        this.#battle.show(update.battle.prompt);
-        if (update.battle.facts !== undefined) this.#encounter.receive(update.battle.facts, now);
+        const { prompt, facts } = update.battle;
+        if (facts === undefined) this.#battle.show(prompt);
+        else {
+          this.#battle.refresh(prompt);
+          this.#encounter.receive(facts, now);
+        }
       }
       if ("hold" in update) {
         this.#play(this.#dialogue.sound(update.sound));

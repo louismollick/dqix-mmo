@@ -68,7 +68,7 @@ test.skipIf(!DQIX_ROM)(
     ui.show(offer);
     tap(a);
     expect(ui.member).toBe(0);
-    ui.show(structuredClone(offer));
+    ui.refresh(structuredClone(offer));
     expect(ui.member).toBe(0);
     input(0, { x: 20, y: 150 });
     input(0);
