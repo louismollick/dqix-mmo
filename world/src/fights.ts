@@ -151,7 +151,10 @@ export function startFight(
     trip.pending = { kind: "battle", slot: null };
     delete initiator.challenge;
   } else {
-    const { hit, seeds } = beginFight(caller, data, trip, cycles);
+    // A visitor’s save keeps home time. Solo scripts can update the
+    // Hero’s daylight independently of the last rendered field frame.
+    const source = initiator.home ? { story: caller.story, dayTimer: trip.place.time } : caller;
+    const { hit, seeds } = beginFight(source, data, trip, cycles);
     formation = encounter(rules, rules.party([caller]), hit, seeds);
   }
   // 02163db4 supplies a temporary ally only when object 1 is free.
