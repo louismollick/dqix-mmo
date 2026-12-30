@@ -19,7 +19,7 @@ import { Accounts, openDatabase } from "../../src/accounts.ts";
 import { fieldAction } from "../../src/next/field-input.ts";
 import { snapshot } from "../../src/next/session.ts";
 import { type RoomRules, Rooms } from "../../src/next/store.ts";
-import { controls } from "./opening-faults.ts";
+import { controls, mutationTests } from "./opening-faults.ts";
 import { type Inputs, type Observed, observeOpening } from "./opening-proof.ts";
 import { loadRules } from "./strides.ts";
 
@@ -150,7 +150,13 @@ function play(
             expect([body(current).map, prompt.npc, prompt.key], "dialogue identity").toEqual(
               original.slice(0, 3),
             );
-            if (timing) wait(timing.dialogue[dialogue.length - 1]?.[page++] ?? 0);
+            if (timing) {
+              wait(timing.dialogue[dialogue.length - 1]?.[page++] ?? 0);
+              const speaker = required(trip().people.find((p) => p.npc === prompt.npc)).actor;
+              expect([speaker.yaw, speaker.facing], "speaker faces reader").toEqual(
+                required(expected.facing[dialogue.length - 1]),
+              );
+            }
           } else if (timing) wait(timing.replies[`${prompt.id}/${prompt.message}`] ?? 0);
           reload();
           const no =
@@ -229,7 +235,7 @@ else {
   const { loaded, data } = loadRules(path);
   const creation = readOpening(data.rom);
   const p = probe(readFileSync(new URL("../../../world/build/rules.wasm", import.meta.url)));
-  const read = (name: string) => readFileSync(join(root, "../opening-route-3", name));
+  const read = (name: string) => readFileSync(join(root, "../opening-route-4", name));
   const production: Move[] = JSON.parse(read("production.json").toString());
   const moves: Move[] = JSON.parse(read("route.json").toString());
   test("script save checkpoints the log before mirroring it on the next poll", () => {
@@ -368,7 +374,8 @@ else {
       expect(machine).toBe(skip ? 2 : 73);
       expect(waits - machine).toBe(skip ? 37 : 77);
     }, 60000);
-    if (skip)
+    if (!skip) mutationTests(expected);
+    else
       controls(JSON.parse(read("skip.inputs.json").toString()), (input) => {
         const { choice, stamp, ticks, mac, ...rest } = input.init;
         run(startGame(creation, choice, { ...rest, id: playerId(stamp, ticks, mac) }), input);

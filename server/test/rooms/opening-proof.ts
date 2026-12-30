@@ -39,6 +39,8 @@ export type Observed = {
   positions: Record<number, [number, number, number]>;
   dialogue: [number, number, number, number][];
   after: Draw[];
+  facing: [number, number][];
+  restored: number[][][];
   draws: Draw[];
   rolls: number[];
   external: Draw[];
@@ -130,10 +132,14 @@ export function observeOpening(loaded: RoomRules, p: ReturnType<typeof probe>, i
         // task for the measured glyph polls before automatic dismissal.
         const polls = input.replies[`${scene.id}/${state.message}`] ?? 0;
         delete s.showing.dismiss;
-        for (let i = 0; i < polls; i++) advance.call(field, r, at, opened);
+        for (let i = 0; i < polls; i++) {
+          patrol.frame(s.frames);
+          advance.call(field, r, at, opened);
+        }
         s.showing.dismiss = true;
         waiting += polls;
       }
+      patrol.frame(s.frames);
       advance.call(field, r, at, opened);
       if (replay) return;
       const changed = transfers[checkpoint];
@@ -235,10 +241,6 @@ export function observeOpening(loaded: RoomRules, p: ReturnType<typeof probe>, i
       if (input) battleEnd = camera(battleEnd, input.tail);
     },
     landed(t: trips.Trip) {
-      for (const local of t.people) {
-        lootEnd = advanceLoot(lootEnd);
-        if (local.type !== 2 && local.type !== 5) lootEnd = advanceLoot(lootEnd);
-      }
       expect(t.random.seed, "loot after settlement").toBe(lootEnd);
       expect(publicSeed(t), "field after settlement").toBe(publicEnd);
       patrol.landed(lootEnd);

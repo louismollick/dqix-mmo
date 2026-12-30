@@ -397,6 +397,10 @@ export function ground(hero: Hero, data: Places, room: Area, trip: Trip) {
     if (visible && mesh.mask & (1 << phase)) piece[6] &= ~4;
     if (isOpen(trip.doors, mesh)) piece[6] |= 1;
   }
+  // A cutscene can hide its last floor before travelling away. No
+  // surface can move an actor from its scripted height in that case.
+  if (trip.scene.type === "event" && parts.every((piece) => piece[6] & 4))
+    return { blocks: [], prompts: [], exits: [], ledges: data.offsets };
   // The browser stops prediction on an exit. Here we resolve the actual destination.
   const geom = terrain(data.rom, room.layout.map, parts);
   if (trip.doors.opened.length || trip.doors.locks) {
