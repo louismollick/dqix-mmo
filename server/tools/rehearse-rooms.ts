@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ArtReader } from "@dqix/wire/art";
 import type { BattlePrompt, BattleUpdate } from "@dqix/wire/battle";
-import type { ActionReply, ClientMessage } from "@dqix/wire/messages";
+import { commandTick } from "@dqix/wire/battle-events";
+import { type ActionReply, type ClientMessage, FRAME_MS } from "@dqix/wire/messages";
 import { Decoder } from "@dqix/wire/stream";
 import { required } from "@dqix/world/records";
 import { generateKeyPair, SignJWT } from "jose";
@@ -122,6 +123,7 @@ async function checkPrompt(socket: WebSocket, battle: boolean, resume: boolean) 
   let id: string | undefined;
   socket.binaryType = "arraybuffer";
   let prompt: BattlePrompt | null = null;
+  let readyAt = 0;
   await new Promise<void>((resolve, reject) => {
     const timeout = setTimeout(
       () => reject(Error(`No ${battle ? "battle" : "story"} prompt or reply`)),
@@ -135,11 +137,18 @@ async function checkPrompt(socket: WebSocket, battle: boolean, resume: boolean) 
       else resolve();
     }
     socket.onclose = () => done(Error("Game closed"));
-    socket.onmessage = ({ data }) => {
+    socket.onmessage = async ({ data }) => {
       try {
         if (typeof data === "string") {
           const message: BattleUpdate | ActionReply = JSON.parse(data);
-          if (message.type === "battlePrompt") prompt = message.prompt;
+          if (!id && message.type === "battlePrompt") {
+            prompt = message.prompt;
+            if (message.facts?.length) {
+              const tick = commandTick(message.facts);
+              assert(tick > 0);
+              readyAt = performance.now() + tick * FRAME_MS;
+            }
+          }
           if (message.type === "actionReply" && id && message.id === id) {
             assert(resume);
             assert.equal(message.reason, undefined);
@@ -169,8 +178,14 @@ async function checkPrompt(socket: WebSocket, battle: boolean, resume: boolean) 
           action = { type: "advance", id: `${page.revision}_0`, revision: page.revision };
         }
         id = action.id;
-        if (resume) socket.send(JSON.stringify(action));
-        else done();
+        if (!resume) return done();
+        // The restored opening replays the announcement before accepting commands.
+        if (battle) {
+          assert(readyAt > 0);
+          const wait = readyAt - performance.now();
+          if (wait > 0) await Bun.sleep(Math.ceil(wait));
+        }
+        socket.send(JSON.stringify(action));
       } catch (error) {
         done(error);
       }
