@@ -7,10 +7,10 @@ import { localized } from "@dqix/world/tables";
 import type { World } from "./load.ts";
 
 // The German noun templates carry separate tags for articles and endings.
-// Battle messages use the definite forms in the nominative or genitive.
+// Enemies take a definite article and dropped items an indefinite accusative.
 export function germanNouns({ bytes, base }: Module) {
   const view = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length);
-  const forms = [0, 1].map((form) => {
+  function tagsFor(form: number, indefinite = false) {
     const tags = new Map<string, string>();
     for (let at = 0x020eea50 - base; view.readUInt8(at + 8); at += 12) {
       const tag = string(bytes, view.readUInt32LE(at + 4) - base);
@@ -19,13 +19,15 @@ export function germanNouns({ bytes, base }: Module) {
     }
     for (let i = 0; view.readUInt8(0x020f2d2c - base + 11 * i); i++) {
       const tag = string(bytes, 0x020f2d2c - base + 11 * i);
-      const ending = 0x020ee9d8 - base + 3 * view.readUInt8(0x020eeab0 - base + 8 * i + 2 * form);
+      const ending =
+        0x020ee9d8 - base + 3 * view.readUInt8(0x020eeab0 - base + 8 * i + 2 * form + Number(indefinite));
       tags.set(`[${tag}`, string(bytes, ending));
     }
     return tags;
-  });
-  return (noun: string, genitive = false) =>
-    noun.replace(/\[[^\]]+\]/g, (t) => forms[Number(genitive)]?.get(t) ?? "");
+  }
+  const forms = { nominative: tagsFor(0), genitive: tagsFor(1), accusative: tagsFor(3, true) };
+  return (noun: string, form: keyof typeof forms = "nominative") =>
+    noun.replace(/\[[^\]]+\]/g, (t) => forms[form].get(t) ?? "");
 }
 
 function resources(rom: Rom, language: number) {
@@ -78,7 +80,7 @@ export function examinationLines(world: World, language: number, result: Examina
       .replaceAll("<TARGET>", () => target ?? "")
       .replaceAll("<SGL_M_NAME>", () => name)
       .replace(/<DEF_ART_SGL_(GEN_)?M_NAME>/g, (_, genitive: string | undefined) =>
-        language === 3 ? world.germanNoun(noun, !!genitive) : noun,
+        language === 3 ? world.germanNoun(noun, genitive ? "genitive" : "nominative") : noun,
       )
       .replace(/<Cap>(.)/g, (_, letter: string) => letter.toUpperCase())
       .replace(/<[^<>]+>/g, (t) => (world.font.ids.has(t) ? t : ""));

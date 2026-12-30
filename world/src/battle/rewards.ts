@@ -26,6 +26,16 @@ function total(base: number, multiplier: number) {
   return Math.trunc(Math.fround(Math.fround(base) * multiplier));
 }
 
+// 021f44d0 divides the turn counts before multiplying. A positive
+// fraction below one still earns a coin, but zero earns nothing.
+function goldShare(b: Battle, seat: number) {
+  const turns = required(b.localTurns[seat]);
+  if (!turns) return 0;
+  const amount = total(b.round.gold, b.round.goldMultiplier);
+  const share = total(amount, Math.fround(turns / b.round.turns));
+  return amount ? Math.max(1, share) : 0;
+}
+
 // CalculateExperienceShare_ov023_021f4098 rounds after each single-precision operation.
 export function experience(rules: Rules, b: Battle, base = b.round.experience) {
   const f = Math.fround;
@@ -42,6 +52,7 @@ export function experience(rules: Rules, b: Battle, base = b.round.experience) {
 }
 
 export type Drop = { monster: number; item: number; slot: 0 | 1 | 2; thief: number | null };
+export type DeliveredDrop = Drop & { recipient: number | "bag" };
 export function loot(rules: Rules, b: Battle, seed: number) {
   const drops: Drop[] = [];
   const boss = b.encounter.boss && rules.boss(b.encounter.boss);
@@ -210,6 +221,10 @@ export function settle(
   const participants = heroes.map((source, seat) => {
     const hero = Hero.read(source.seal()),
       events: Reward[] = [];
+    // The result pages announce the gross award, independent of wallet
+    // limits and battle costs. Drop messages are personal too. They must
+    // not include a stolen item, a quest delivery or another seat's loot.
+    const payout = { gold: 0, items: [] as DeliveredDrop[] };
     function titles(script: DataView, completedGrotto?: 1 | 2) {
       const context = completedGrotto ? { ...spending, completedGrotto } : spending;
       const ids = selectAccolades(hero, rules.hero, context, script, vm, { frames: [], globals: [] });
@@ -335,12 +350,16 @@ export function settle(
       } else events.push(...giveItem(hero, item, 1));
     }
     if (victory) {
-      hero.gold = Math.min(9999999, hero.gold + total(b.round.gold, b.round.goldMultiplier));
+      payout.gold = goldShare(b, seat);
+      hero.gold = Math.min(9999999, hero.gold + payout.gold);
       if (!seat && b.round.stealQuest && b.round.stolenItem)
         events.push(...giveItem(hero, required(rules.hero.items.get(b.round.stolenItem)), 1));
       if (eligibleForDrops(b, seat))
         for (const d of drops) {
-          events.push(...receive(hero, required(rules.hero.items.get(d.item)), d.thief, local));
+          const delivery = receive(hero, required(rules.hero.items.get(d.item)), d.thief, local);
+          events.push(...delivery);
+          for (const e of delivery)
+            if (e.kind === "received") payout.items.push({ ...d, recipient: e.recipient });
         }
       // UpdateBattleEndQuestPhase handles quest theft above the wireless
       // guest check. Only the host then runs scripts on the shared generator.
@@ -363,7 +382,7 @@ export function settle(
     // Give the field its destination without changing the saved church or reusing quick-save coordinates.
     const override = b.encounter.script !== null && b.encounter.defeatMap;
     const returnMap = defeat ? override || hero.returnMap : null;
-    return { hero, events, gold: hero.gold - source.gold, returnMap };
+    return { hero, events, payout, gold: hero.gold - source.gold, returnMap };
   });
   if (spending && spent !== spending.choices.length) throw Error("Unclaimed skill allocation");
   return { result: b.result, participants, ...treasure };

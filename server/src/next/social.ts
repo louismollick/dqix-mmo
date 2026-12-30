@@ -167,6 +167,7 @@ export class Social {
         you,
         nearby,
         visit,
+        ...(c.visit.length && { visitRevision: c.revision }),
         host: host && this.#friends.visible(you, host) ? host : null,
         continueTurn: c.turn,
         code: c.player.name ? this.#friends.card(c.player) : "",
@@ -317,7 +318,9 @@ export class Social {
       return;
     }
     if (!this.#allowed(c, other, action.kind)) return notice(c, "That Visit is unavailable.");
-    if (c.revision === other.revision) return notice(c, "You’re already in the same Visit.");
+    if (c.visit.some((member) => member.id === other.peer.hero))
+      return notice(c, "You’re already in the same Visit.");
+    if (c.fighting || other.fighting) return notice(c, "Wait until the battle is over.");
     for (const ask of this.#asks.values())
       if (ask.from === c && ask.to === other) return notice(c, "Invitation already sent.");
     const id = crypto.randomUUID(),

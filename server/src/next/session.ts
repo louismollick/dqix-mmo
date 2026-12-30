@@ -141,7 +141,7 @@ function parse(text: string | Buffer): RoomInput | undefined {
 
 function parseBare(text: string): RoomInput | undefined {
   const message = parseMessage(text);
-  if (message?.type === "menu") return message;
+  if (message?.type === "menu" || (message?.type === "leave" && "id" in message)) return message;
   switch (message?.type) {
     case "continue":
     case "online":
@@ -176,7 +176,6 @@ function parseBare(text: string): RoomInput | undefined {
     )
       return;
     const keys = Object.keys(value).length;
-    if (type === "leave" && keys === 3) return { type, id, revision };
     if (
       type === "field" &&
       keys === 4 &&
@@ -405,7 +404,9 @@ export class Sessions {
     c.fighting = !!fight;
     if (fight) c.body = null;
     c.visit =
-      room.seats.length > 1 ? room.seats.map((s) => ({ id: s.hero, name: profile(s)?.name || "Hero" })) : [];
+      room.seats.length > 1 && !room.seats[0]?.home
+        ? room.seats.map((s) => ({ id: s.hero, name: profile(s)?.name || "Hero" }))
+        : [];
     c.peer.present?.(room, seat);
     send(c.peer, snapshot(room, seat, this.rooms.grotto(room)));
   }
@@ -454,7 +455,8 @@ export class Sessions {
     if (![...this.#connections.values()].some((other) => other.revision === c.revision))
       this.#schedule(c.revision, Infinity);
     this.#social.forget(c);
-    if (c.visit.length) {
+    // A detached fight can outlive its Visit and still need a continue offer.
+    if (c.visit.length || c.fighting) {
       const room = this.rooms.open(peer.hero);
       if (room) {
         this.#wake(room);

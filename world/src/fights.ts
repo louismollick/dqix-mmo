@@ -232,6 +232,7 @@ export function enterFight(room: Room, f: Fight, s: Seat, rules: Rules, next: nu
           ? required(b.guests[old - 1])
           : { records: b.round.records, monsters: b.party.monsters };
       expanded.party.wallets[seat] = required(b.party.wallets[old]);
+      expanded.localTurns[seat] = required(b.localTurns[old]);
       expanded.guestFleeAttempts[seat] = required(b.guestFleeAttempts[old]);
       const weapons = b.weapons[old];
       if (weapons) expanded.weapons[seat] = weapons;
@@ -444,6 +445,12 @@ function finish(
   const outside = room.seats.filter((s) => s.map === f.map && !fightFor(room, s.hero));
   for (const seat of outside) releaseMonster(seat, f);
   const live = outside[0]?.trip;
+  // Snapshot occupied maps before any return, as with simultaneous travel.
+  // A guest returning locally never vacated the map, even if an ally leaves.
+  const broken =
+    result.result.outcome === "defeat" && (room.seats.length > 1 || room.seats[0]?.home)
+      ? new Map(room.seats.map((s) => [s.map, s.trip?.broken]))
+      : undefined;
   for (const [i, { hero, returnMap }] of result.participants.entries()) {
     if (f.returned?.[i] || (only !== undefined && i !== only)) continue;
     const s = required(seats[i]);
@@ -494,6 +501,8 @@ function finish(
     if (destination) {
       if (hero.quick) hero.map = destination.id;
       s.trip = arrive(hero, data, destination, t);
+      const objects = broken?.get(destination.id);
+      if (objects) s.trip.broken = [...objects];
       s.map = destination.id;
       s.x = s.trip.leader.x;
     }

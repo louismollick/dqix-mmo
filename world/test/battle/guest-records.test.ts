@@ -6,6 +6,7 @@ import { settle } from "../../src/battle/rewards.ts";
 import { rules as loadRules } from "../../src/battle/tables.ts";
 import { required } from "../../src/battle/types.ts";
 import { Hero } from "../../src/hero.ts";
+import { importCard } from "../../src/save.ts";
 import { probe } from "./probe.ts";
 
 // The original linked consoles were stopped at ProcessCombatTurn. Stage
@@ -51,6 +52,82 @@ else {
   const { cards, lead, spans, totals, rows } = input;
   const checked = (bytes: ArrayLike<number>, fields = spans) =>
     fields.map(([a, n]) => Buffer.from(bytes).toString("hex", a, a + n));
+  // Test the accounting boundary independently of encounter and attack RNG.
+  // Both controllers defend until the last turn, except that a downed guest
+  // stops submitting orders. The final turn ends a staged 20-coin fight.
+  for (const name of ["frail-340-2", "weak-340-2", "weak-340-3"])
+    test(`linked gold before and after reload ${name}`, () => {
+      const file = `${dir}/../split-gold-1/${name}`;
+      const {
+        cards,
+        controls,
+      }: {
+        cards: string[];
+        controls: { inputs: { turn?: { generation: number } }[] }[];
+      } = JSON.parse(read(`${file}.inputs.json`, "utf8"));
+      const heroes = cards.map((card) => importCard(Buffer.from(card, "base64")).hero);
+      const orders = heroes.map((_, i) =>
+        controls.flatMap(({ inputs }) => inputs[i]?.turn?.generation ?? []),
+      );
+      const last = Math.max(...orders.flat());
+      const initial = start(lib, heroes, {
+        lead,
+        groups: [{ monster: lead, count: 1 }],
+        script: null,
+        surprise: 0,
+        fixedStats: true,
+        seeds: { battle: "1", public: "1", field: 1 },
+      });
+      const {
+        outcomes,
+      }: {
+        outcomes: {
+          rounds: { local: number }[];
+          gold: {
+            before: number;
+            after: number;
+            total: number;
+            local: number;
+            scaled: number;
+            message: number;
+          }[];
+          display: { value: number }[];
+        }[];
+      } = JSON.parse(read(`${file}.observed.json`, "utf8"));
+      expect(outcomes).toHaveLength(2);
+      for (const reload of [false, true]) {
+        let b = structuredClone(initial);
+        for (let turn = 1; turn <= last + 1; turn++) {
+          b.choices = [];
+          for (const [i, submitted] of orders.entries()) {
+            const actor = required(b.round.actors[i]);
+            const active = submitted.includes(Math.min(last, turn));
+            actor.status = active ? 0 : 1;
+            actor.hp = active ? actor.maxHp : 0;
+            if (active) b.choices.push({ member: i, kind: "defend" });
+          }
+          if (reload) b = JSON.parse(JSON.stringify(b));
+          b = resolve(lib, b);
+          while (wait(b).kind === "action") b = advance(b);
+          expect(b.localTurns).toEqual(outcomes.map((o) => required(o.rounds[turn - 1]).local));
+        }
+        b.round.gold = 20;
+        b.result = { outcome: "victory", lead, script: null, turns: b.round.turns };
+        const result = settle(lib, reload ? JSON.parse(JSON.stringify(b)) : b, heroes, () => {});
+        for (const [seat, { hero, gold }] of result.participants.entries()) {
+          const ref = required(outcomes[seat]);
+          expect(ref.gold).toHaveLength(1);
+          const pay = required(ref.gold[0]);
+          expect(b.localTurns[seat]).toBe(pay.local);
+          expect(b.round.turns).toBe(pay.total);
+          expect(b.round.gold).toBe(pay.scaled);
+          expect(b.party.wallets[seat]).toBe(pay.before);
+          expect(hero.gold).toBe(pay.after);
+          expect(gold).toBe(pay.message);
+          expect(ref.display.map((d) => d.value)).toEqual([gold]);
+        }
+      }
+    });
   test("all paired record trials are present", () => {
     expect(rows).toHaveLength(22);
     expect(totals).toHaveLength(8);

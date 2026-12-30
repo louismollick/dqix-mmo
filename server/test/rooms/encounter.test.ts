@@ -4,7 +4,7 @@ import type { BattleUpdate } from "@dqix/wire/battle";
 import type { BattleFact } from "@dqix/wire/battle-events";
 import { type ActionReply, FRAME_MS } from "@dqix/wire/messages";
 import { Decoder } from "@dqix/wire/stream";
-import { fightView } from "@dqix/world/fights";
+import { fightView, previewRewards } from "@dqix/world/fights";
 import { Hero } from "@dqix/world/hero";
 import { required } from "@dqix/world/records";
 import { BattlePlayer } from "../../../client/src/game/battle/player.ts";
@@ -19,6 +19,7 @@ import { Browser } from "../../src/next/browser.ts";
 import { create, creation } from "../../src/next/create.ts";
 import { Encounter } from "../../src/next/encounter.ts";
 import { loadWorld } from "../../src/next/load.ts";
+import { rewardMessages } from "../../src/next/reward-messages.ts";
 import { Sessions } from "../../src/next/session.ts";
 import { Rooms } from "../../src/next/store.ts";
 import { opening } from "../../src/scene.ts";
@@ -278,20 +279,57 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
       expect(fight.battle.result?.outcome).toBe("victory");
       // Give a genuine victory a level award without relying on a particular save.
       fight.battle.round.experience = 10000;
+      fight.battle.round.gold = 67;
+      fight.battle.party.wallets[0] = 9999998;
+      const defeated = required(fight.battle.round.defeated[0]);
+      fight.battle.round.defeated = [{ ...defeated, unrewarded: 0, commonGuaranteed: true }];
       db.query("UPDATE rooms SET fight=? WHERE revision=?").run(JSON.stringify([fight]), revision);
       rooms.commit(
         revision,
         [{ hero, request: { id: "see", revision, prompt: fight.prompt, type: "recap" } }],
         456,
       );
+      const pending = open();
+      const f = required(pending.fights[0]);
+      const { payout } = required(
+        previewRewards(pending, required(world.room.field.combat ?? undefined), f).result.participants[0],
+      );
+      expect(payout.items).toHaveLength(1);
+      const drop = required(payout.items[0]);
+      for (let language = 1; language <= 5; language++) {
+        const words = rewardMessages(world, language, pending, f, 0);
+        const held = words.item({ ...drop, recipient: 0 });
+        const bag = words.item({ ...drop, recipient: "bag" });
+        const extra = words.item({ ...drop, thief: 0 });
+        expect(held).toHaveLength(2);
+        expect(bag).toHaveLength(2);
+        expect(extra).toHaveLength(1);
+        expect(held[1]?.text === bag[1]?.text).toBeFalse();
+        expect(words.gold(67).text.includes("67")).toBeTrue();
+        for (const { text } of [words.gold(1), words.gold(67), ...held, ...bag, ...extra]) {
+          expect(text.length > 3 && !/<[A-Z_]{2,}|<val_|<Cap>|\[[a-z]+\]/.test(text)).toBeTrue();
+        }
+      }
+      const noXp = open();
+      required(noXp.fights[0]).battle.round.experience = 0;
+      const reconnect = new Encounter(world, 1);
+      const firstPage = required(reconnect.update(noXp) ?? undefined);
+      expect(firstPage.some((f) => f.kind === "award" && f.reward === "gold")).toBeTrue();
+      expect(firstPage.at(-1)?.kind).toBe("awaitAdvance");
+      expect(reconnect.update(noXp)).toEqual([]);
       const facts: BattleFact[] = [];
       function attach() {
+        const decoder = new Decoder(new ArtReader(world.places.rom));
         const peer = new Browser(
           world,
           sessions,
           { hero, token, language: 1 },
           (data) => {
-            if (typeof data !== "string") return;
+            if (typeof data !== "string") {
+              // Check every paired display packet, just as the connected worker does.
+              decoder.decode(data);
+              return;
+            }
             const msg = JSON.parse(data);
             if (msg.type === "battlePrompt" && msg.facts) facts.push(...msg.facts);
           },
@@ -302,8 +340,10 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
         sessions.connect(peer);
         return peer;
       }
+      // Press and release numbers can overtake the display frame while
+      // the previous turn plays out, or immediately after a reconnect.
       let peer = attach(),
-        number = 0;
+        number = 44;
       const press = (buttons: number) => {
         const packet = JSON.stringify({ type: "input", number: ++number, buttons });
         peer.receive(packet);
@@ -331,7 +371,25 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL)(
       await Bun.sleep(100);
       press(1);
       expect(facts.some((f) => f.kind === "skillStart")).toBeFalse();
+      const gold = required(facts.find((f) => f.kind === "award" && f.reward === "gold"));
+      expect(gold).toMatchObject({ amount: 67, recipient: -1 });
+      for (let page = 0; page < 3; page++) {
+        const line = required(facts.findLast((f) => f.kind === "message"));
+        const wait = required(facts.findLast((f) => f.kind === "awaitAdvance"));
+        expect(wait.tick).toBeGreaterThan(line.tick);
+        expect(facts.filter((f) => f.kind === "message")).toHaveLength(page + 1);
+        const count = facts.length;
+        press(1);
+        expect(facts).toHaveLength(count);
+        expect(open().fights[0]?.rewards?.choices).toHaveLength(1);
+        await Bun.sleep((wait.tick - line.tick + 3) * FRAME_MS);
+        press(1);
+      }
+      expect(facts.filter((f) => f.kind === "award" && f.reward === "item")).toMatchObject([
+        { amount: 1, item: drop.item, monster: drop.monster, recipient: -1 },
+      ]);
       const room = open();
+      expect(Hero.read(required(room.seats[0]).slot).gold).toBe(9999999);
       expect(room.fights[0]).toBeUndefined();
       const member = Hero.read(required(room.seats[0]).slot).party(0);
       expect(member.skillPoints[skill.id]).toBe(skill.points + 1);

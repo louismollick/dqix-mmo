@@ -237,7 +237,7 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
         { point, yaw, entry: host.place.entry },
       );
       // A late join sees the current room's broken objects. Their
-      // physical state expires on transfer, unlike a witnessed break.
+      // physical state expires when the last player leaves the map.
       guest.broken = [...host.broken];
       h.dayTimer = time;
       return guest;
@@ -342,7 +342,9 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
         if (
           multi &&
           (taskBefore?.kind === "breaking" || taskBefore?.kind === "opening") &&
-          effects.some((e) => e.kind === "opened")
+          effects.some(
+            (e) => e.kind === "opened" || (taskBefore.kind === "breaking" && e.kind === "searched"),
+          )
         ) {
           const c = required(t.loot[taskBefore.index]);
           if (c.kind === "blue" && s.home && host.map === s.map && !trip.lids.includes(c.id))
@@ -398,9 +400,13 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
 
       if (multi && free.includes(host) && trip.scene.type === "event")
         host.audience ??= free.filter((s) => s.home && s.map === host.map && ready(s)).map((s) => s.hero);
+      // Take one snapshot after this tick's breaks, before anyone changes
+      // maps. Two players can exchange maps without unloading either one.
+      let broken: Map<number, number[]> | undefined;
       for (const { s, h, t } of players) {
         if (t.scene.type === "battle") s.contact = true;
         if (!travelling(t) || s.contact || watching(s)) continue;
+        if (multi) broken ??= new Map(seats.map((p) => [p.map, p.trip?.broken ?? []]));
         const landing = t.pending?.kind === "travel" ? t.pending.arrival : undefined;
         const scene = t.scene.type === "travel" ? t.scene : undefined;
         const next = layout(required(scene?.map ?? landing?.map));
@@ -412,6 +418,9 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
         }
         const followers = s === host ? players.filter((p) => watching(p.s)) : [];
         changeArea(h, data, next, t, desks.script(next, s, group, t), calendar(tick));
+        // A broken object doesn't imply this visitor's personal spent flag.
+        const objects = broken?.get(next.id);
+        if (objects) t.broken = [...objects];
         if (s.home) h.dayTimer = homeTime;
         s.map = next.id;
         s.walk = null;
@@ -425,6 +434,7 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
             yaw: t.leader.yaw,
             entry: t.place.entry,
           });
+          p.s.trip.broken = [...t.broken];
           p.h.dayTimer = time;
           p.s.map = next.id;
           p.s.walk = null;

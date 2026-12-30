@@ -38,6 +38,9 @@ export class Browser implements Peer {
   #encounter: Encounter;
   #sound: Soundtrack;
   #frame = 0;
+  // The sequence acknowledges the packet. Walk prediction needs the
+  // display frame that first acknowledged it, even on a heartbeat redraw.
+  #accepted = 0;
   #shown?: Shown;
   #room?: SavedRoom;
   #seat?: Seat;
@@ -169,7 +172,7 @@ export class Browser implements Peer {
     this.#seat = seat;
     if (!seat.trip) return this.close(4003);
     const h = Hero.read(seat.slot),
-      accepted = this.#held?.number ?? 0;
+      accepted = this.#accepted;
     const free = !!running(seat) && !seat.examine && !fight && !watching(room, seat.hero);
     this.#free = free;
     if (returning) this.#dirty = true;
@@ -287,6 +290,13 @@ export class Browser implements Peer {
     this.#shown.frame = ++this.#frame;
     const field = this.#shown.field;
     if (field && this.#room && this.#seat) {
+      // A redraw can be the first picture after a press. Keep the last
+      // encoded contacts immutable so the encoder sees this change.
+      if (field.accepted !== this.#accepted) {
+        field.accepted = this.#accepted;
+        const { contacts } = field.facts;
+        if (contacts) field.facts = { ...field.facts, contacts: { ...contacts, accepted: this.#accepted } };
+      }
       const score = this.#sound.update(
         this.#seat,
         this.#field.layout(this.#seat.map),
@@ -312,6 +322,7 @@ export class Browser implements Peer {
     const fight = fightFor(room, seat.hero);
     const before = this.#held;
     if (!renew && before && press.number <= before.number) return;
+    if (!renew) this.#accepted = this.#frame + 1;
     this.#held = press;
     const edge = press.buttons & ~(before?.buttons ?? 0);
     const base = { id: `key-${crypto.randomUUID()}`, revision: room.revision };
@@ -463,8 +474,7 @@ export class Browser implements Peer {
         });
       }
       case "leave":
-        if (this.#room && this.sessions.owner(this))
-          this.request({ type: "leave", id: crypto.randomUUID(), revision: this.#room.revision });
+        if ("id" in m && this.#room && this.sessions.owner(this)) this.request(m);
         return;
       case "listen":
         if (this.sessions.owner(this)) this.draw(true);

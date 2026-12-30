@@ -18,6 +18,9 @@ export type Battle = {
   weapons: Record<number, { ids: number[]; counts: number[] }>;
   round: Round;
   alive: number[];
+  // The gold counter advances once per console with a living member,
+  // even when different companions keep the same party alive each turn.
+  localTurns: number[];
   owner: number;
   guestFleeAttempts: number[];
   guests: { records: number[]; monsters: number[] }[];
@@ -75,6 +78,7 @@ export function start(
     weapons: {},
     round: snapshot(z, party.members.length),
     alive: party.members.map(() => 0),
+    localTurns: heroes.map(() => 0),
     owner,
     guestFleeAttempts: heroes.map(() => 0),
     fleeResult: null,
@@ -131,7 +135,16 @@ export function configure(
 ): Battle {
   const m = menuMember(b, seat, action.member);
   if (action.kind === "setTactics") {
-    if (seat || !m.id || !tactics.includes(action.tactic)) throw Error("Invalid tactic");
+    // A guest who starts the fight owns seat zero, but keeps their Visit
+    // slot as their protagonist id. Only the host has companions.
+    if (
+      seat ||
+      !m.id ||
+      !b.party.local.includes(0) ||
+      !b.party.local.includes(m.id) ||
+      !tactics.includes(action.tactic)
+    )
+      throw Error("Invalid tactic");
   } else if (action.row !== "front" && action.row !== "back") throw Error("Invalid row");
   const change =
     action.kind === "setTactics" ? { tactic: action.tactic } : { backRow: action.row === "back" };
@@ -158,7 +171,9 @@ export function setupOptions(rules: Rules, b: Battle, seat: number, source: Hero
   const weapon = rules.hero.items.get(required(m.equipment[7]).item);
   const bag = b.weapons[seat] ?? storage(source, required(rules.hero.wardrobe[0]));
   const weapons: number[] = [];
-  if (!weapon || !(weapon.flags & (1 << 18))) {
+  const at = weapon ? bag.ids.indexOf(weapon.id) : -1;
+  const fits = at < 0 ? bag.ids.some((id) => id < 0) : required(bag.counts[at]) < 99;
+  if (!weapon || (fits && !(weapon.flags & (1 << 18)))) {
     if (weapon) weapons.push(weapon.id);
     for (const [i, item] of bag.ids.entries()) {
       if (item <= 0 || !bag.counts[i] || item === weapon?.id) continue;
@@ -204,7 +219,7 @@ export function changeWeapon(
     (next !== old && (!itemCount(hero, next) || restrictions(person, local, next)))
   )
     throw Error("Unavailable weapon");
-  if (old) addStack(hero, old, 1);
+  if (old && addStack(hero, old, 1) !== 1) throw Error("No room for the worn weapon");
   if (next !== old) removeStack(hero, next, 1);
   person.equipment[7] = next === old ? -1 : item;
   refreshStats(person, rules.hero);
@@ -412,6 +427,9 @@ function run(rules: Rules, b: Battle, z: ReturnType<typeof arena>, flee: boolean
     },
     guests,
     alive,
+    localTurns: b.localTurns.map((n, seat) =>
+      b.party.members.some((m, i) => m.seat === seat && b.round.actors[i]?.hp) ? n + 1 : n,
+    ),
     before: b.round.actors.map(vitals),
     round,
     suspended: [],

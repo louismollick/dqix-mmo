@@ -754,7 +754,10 @@ else {
     expect(() => settle(dropRules, b, heroes.slice(1), noQuests)).toThrow();
     const { participants, drops } = settle(dropRules, b, heroes, noQuests);
     expect(participants.map((x) => x.hero.gold)).toEqual([600, 700, 800, 9999999]);
-    for (const [i, { hero, events }] of participants.entries()) {
+    for (const [i, { hero, events, payout }] of participants.entries()) {
+      // Neither a full wallet nor a previous in-turn theft changes the drop list.
+      expect(payout.gold).toBe(500);
+      expect(payout.items).toEqual(i === 2 ? [] : drops.map((d) => ({ ...d, recipient: "bag" })));
       const home = required(heroes[i]);
       expect(required(participants[i]).gold).toBe(hero.gold - home.gold);
       expect(Buffer.from(hero.records).readUInt16LE(60 + 0x7a)).toBe(
@@ -791,6 +794,32 @@ else {
     expect(guest.skills.has(3)).toBe(changed.learned.includes(3));
     expect(guest.status.has(1)).toBeTrue();
     expect(guest.stat("mp")).toBe(17);
+  });
+  test("gold counts a party once per surviving turn, including alternating survivors", () => {
+    let { b, heroes } = begin("fin2");
+    for (const survivor of [0, 1]) {
+      b.choices = [{ kind: "defend", member: required(b.party.members[survivor]).id }];
+      for (const [i] of b.party.members.entries()) {
+        const a = required(b.round.actors[i]);
+        a.hp = i === survivor ? a.maxHp : 0;
+        a.status = i === survivor ? 0 : 1;
+      }
+      b = drain(resolve(lib, JSON.parse(JSON.stringify(b))));
+    }
+    expect(b.alive).toEqual([1, 1, 0, 0]);
+    expect(b.localTurns).toEqual([2]);
+    b.round.gold = 13;
+    b.result = { outcome: "victory", turns: 2, lead: b.encounter.lead, script: null };
+    expect(settle(lib, b, heroes, noQuests).participants[0]?.gold).toBe(13);
+  });
+  test("gold rounds a positive fraction up to one but awards nothing for zero surviving turns", () => {
+    const { b, heroes } = begin("guest");
+    b.round.turns = 5;
+    b.localTurns = [0, 1, 2, 5];
+    b.round.gold = 2;
+    b.round.goldMultiplier = 1.5;
+    b.result = { outcome: "victory", turns: 5, lead: b.encounter.lead, script: null };
+    expect(settle(lib, b, heroes, noQuests).participants.map((p) => p.gold)).toEqual([0, 1, 1, 3]);
   });
   test("reward multipliers persist until victory and truncate before division", () => {
     const { b, heroes } = begin("guard");
@@ -1058,7 +1087,12 @@ else {
     required(r.round.actors[2]).hp = 0;
     const out = settle({ ...lib, drops }, r, heroes, noQuests);
     expect(out.drops.map((d) => d.thief)).toEqual([null, 1]);
-    for (const [i, { hero, events }] of out.participants.entries()) {
+    for (const [i, { hero, events, payout }] of out.participants.entries()) {
+      expect(payout.items.map((d) => d.thief)).toEqual([null, 1]);
+      expect(payout.items.map((d) => d.recipient)).toEqual([
+        i === 2 ? "bag" : required(hero.order[0]),
+        required(hero.order[0]),
+      ]);
       expect(events.filter((e) => e.kind === "received").map((e) => e.recipient)).toEqual([
         i === 2 ? "bag" : required(hero.order[0]),
         required(hero.order[0]),
