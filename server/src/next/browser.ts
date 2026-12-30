@@ -182,20 +182,20 @@ export class Browser implements Peer {
     }
     this.offer(seat);
     const facts = this.#field.project(h, seat.trip, accepted, free, fieldRoster(room, seat));
-    const showing = speaker(room, seat);
+    const source = speaker(room, seat);
     const dialogue =
-      showing &&
+      source &&
       this.#talk.show(
-        showing === seat ? h : Hero.read(showing.slot),
-        showing,
-        this.#field.layout(showing.map),
+        source === seat ? h : Hero.read(source.slot),
+        source,
+        this.#field.layout(source.map),
         room.seats.length,
         this.#frame + 1,
-        showing !== seat,
+        source !== seat,
       );
     // A held NPC page has already reached its input wait when we attach.
     // Time-driven chapter messages still reveal from the beginning.
-    const scene = showing?.trip?.scene;
+    const scene = source?.trip?.scene;
     if (!this.#frame && dialogue && scene?.type === "dialogue" && scene.cursor.prompt !== "time")
       dialogue.waiting = true;
     const skip = room.seats.length === 1 && !fight ? openingStage(seat) : undefined;
@@ -212,7 +212,7 @@ export class Browser implements Peer {
         vitals: dialogue ? null : (battle?.panels ?? { members: vitals(h), battle: !!fight, active: -1 }),
       },
       field: {
-        ...(speaker.showing?.stage && { stage: speaker.showing.stage }),
+        ...(source?.showing?.stage && { stage: source.showing.stage }),
         facts,
         step: false,
         language: this.language,

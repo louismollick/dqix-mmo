@@ -410,6 +410,7 @@ compare(
       }
       const decoder = new Decoder(new ArtReader(world.places.rom));
       const stages: (string | undefined)[] = [];
+      let stageTick: number | undefined;
       let page: string | undefined;
       const resumed = new Browser(
         world,
@@ -417,7 +418,8 @@ compare(
         { hero, token: required(accounts.signIn(code) ?? undefined), language: 1 },
         (data) => {
           if (typeof data !== "string") {
-            const { scene } = decoder.decode(data);
+            const { scene, field } = decoder.decode(data);
+            stageTick = field?.stage?.tick;
             stages.push(scene.skip);
             page = scene.dialogue?.page.revision;
           }
@@ -428,6 +430,7 @@ compare(
       );
       sessions.connect(resumed);
       expect(stages.at(-1)).toBe("before");
+      expect(stageTick).toBe(required(held.showing?.stage).tick);
       expect(!!page).toBeTrue();
       for (let i = 0; i < 8 && page; i++)
         resumed.receive(JSON.stringify({ type: "advance", revision: page, id: `${page}_${i}` }));
