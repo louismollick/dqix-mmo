@@ -226,7 +226,7 @@ export class BattleView {
   #numbers?: ReturnType<typeof numberSprites>;
   #chain?: ReturnType<typeof chainSprites>;
   readonly #face;
-  readonly #scene;
+  readonly scene;
   readonly #models: GhostModel[] = [];
   readonly #empty = new Polygons();
   readonly #memory = new Memory();
@@ -263,7 +263,7 @@ export class BattleView {
     if (!small) throw Error("Missing battle menu font");
     this.#notice = new Panel(rom, small, 0, "battle");
     this.#picture.front.fill((HOW.WORLD << 24) | 0x3e3e3e);
-    this.#scene = new BattleScene(rom);
+    this.scene = new BattleScene(rom);
     const memory = this.#memory;
     memory.tables.halves[0x24 >> 1] = 0x7fff;
     this.#world = new World(gl, memory);
@@ -303,7 +303,7 @@ export class BattleView {
       this.#backdrop = tick;
     const start = accolade ? state.accolades?.tick : state.skills?.start;
     const held = start !== undefined && transition?.pages ? (this.#backdrop ?? start - 1) : tick;
-    const pieces = this.#scene.frame(state, held);
+    const pieces = this.scene.frame(state, held);
     const models = pieces.map(({ drawing, actor }, i) => {
       this.#models[i] ??= new GhostModel(this.#gl);
       const model = this.#models[i];
@@ -314,7 +314,7 @@ export class BattleView {
       }
       return model;
     });
-    const light = this.#scene.lighting;
+    const light = this.scene.lighting;
     if (!light) throw Error("Missing stage lighting");
     const { fog } = light;
     const { main, tables } = this.#memory;
@@ -376,7 +376,7 @@ export class BattleView {
       ? transition.pages
         ? 0
         : transition.fade
-      : this.#scene.flash || openingFade(state, tick);
+      : this.scene.flash || openingFade(state, tick);
     const { texture } = this.#composer.compose(picture, this.#world.texture, {
       scale,
       side,

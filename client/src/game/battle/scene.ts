@@ -1,5 +1,6 @@
 import { cellPosition } from "@dqix/rom/battle-placement";
 import { type Rom, view } from "@dqix/rom/rom";
+import type { BattleHit } from "@dqix/wire/battle-events";
 import { MODEL_CONFIG } from "@dqix/wire/commands";
 import { MODEL } from "@dqix/wire/model";
 import type { ModelDraw } from "@dqix/wire/model/drawing";
@@ -262,6 +263,39 @@ export class BattleScene {
     this.#party = partyLineup(rom);
     this.#tracking = trackingCamera(rom);
     this.#walk = battleWalk(rom);
+  }
+
+  impact(state: BattlePlayback, hit: BattleHit) {
+    const party = state.actors.find((a) => a.id === hit.target)?.slot;
+    if (party === undefined) return;
+    if (hit.amount < 0) return { id: 101 };
+    if (hit.source === hit.target) return;
+    let id: number;
+    if (hit.flags & 64) id = 57;
+    else if (hit.flags & (16 | 32) && !(hit.flags & (1 << 13))) id = party < 4 ? 54 : 55;
+    else if (hit.amount > 0) id = party < 4 ? 31 : 30;
+    else return;
+    const source = state.actors.find((a) => a.id === hit.source);
+    if (!source || state.action?.action !== 1) return { id };
+    // A normal strike can layer a weapon or creature sound over the
+    // target's response. Follow the same double-strike branch as the pose.
+    const action = this.#assets.action(this.#assets.actor(source.rig), 1);
+    const jump = source.doubleStrike && action.find((c) => c.op === 9 && c.args[1] === 23);
+    const start = jump ? action.findIndex((c) => c.op === 10 && c.args[0] === jump.args[0]) + 1 : 0;
+    let group: number | undefined, extra: number | undefined;
+    for (const { op, args } of action.slice(start)) {
+      if (op === 69) {
+        if (group !== undefined) break;
+        group = Number(args[1]);
+      }
+      if (op === 70) extra = Number(args[0]);
+      if (op === 71) {
+        extra = Number(args[0]);
+        break;
+      }
+      if (op === 61 && source.slot < 4) break;
+    }
+    return group !== undefined && extra !== undefined ? { id, extra: { group, id: extra } } : { id };
   }
 
   #recovery(actor: Fighter, step: number) {

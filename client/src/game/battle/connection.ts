@@ -1,4 +1,5 @@
 import type { Rom } from "@dqix/rom/rom";
+import type { Impact } from "@dqix/sound/score";
 import type { BattleFact } from "@dqix/wire/battle-events";
 import { FRAME_MS } from "@dqix/wire/messages";
 import type { PartyVitals } from "@dqix/wire/vitals";
@@ -19,7 +20,7 @@ export class BattleConnection {
     private fonts: readonly GameFont[],
     private mostScale: number,
     private gl: WebGL2RenderingContext,
-    private impact?: (effect: number) => void,
+    private impact?: (effect: Impact) => void,
   ) {}
   get active() {
     return !!this.#player.state || !!this.#queue.length;
@@ -38,15 +39,11 @@ export class BattleConnection {
   draw(now: number, menu?: BattleWindows) {
     const tick = Math.max(0, Math.floor((now - this.#origin) / FRAME_MS));
     for (let fact = this.#queue[0]; fact && fact.tick <= tick; fact = this.#queue[0]) {
-      // Deliver ordinary hit sounds at the same tick as the visible HP
-      // change. An actor cost, miss or healing result is not a blow.
-      if (fact.kind === "hit" && fact.source !== fact.target && fact.amount > 0) {
-        const target = this.#player.state?.actors.find((a) => a.id === fact.target);
-        if (
-          target &&
-          (target.alive || (target.hp !== undefined && fact.hp !== undefined && fact.hp < target.hp))
-        )
-          this.impact?.(target.slot < 4 ? 31 : 30);
+      const state = this.#player.state;
+      if (state && fact.kind === "hit" && this.impact) {
+        this.#view ??= new BattleView(this.rom, this.fonts, this.mostScale, this.gl);
+        const sound = this.#view.scene.impact(state, fact);
+        if (sound) this.impact(sound);
       }
       this.#player.accept(fact);
       this.#queue.shift();

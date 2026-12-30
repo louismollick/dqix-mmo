@@ -14,7 +14,7 @@ export type Music = {
     stopped?: boolean;
   };
   effects?: Effect[];
-  battle?: { at: number; resume: boolean };
+  battle?: { at: number; resume: boolean; victory?: number };
   jingle?: { id: number; from: number; queued: boolean; inn?: true };
 };
 
@@ -36,6 +36,7 @@ export function music(
   ms: number,
   frame: boolean,
   speaker = seat,
+  victory?: number,
 ) {
   const prior = seat.music;
   const tick = (prior?.tick ?? 0) + (frame && !prior?.battle ? 2 : 0);
@@ -43,8 +44,10 @@ export function music(
   const song = data.song(seat.map, (t?.place.time ?? 0) < data.cycle.morning, visiting, seat.slot);
   const next: Music = { tick, song, from: prior?.from ?? 0 };
   if (prior && prior.song !== song) next.from = tick;
-  if (fight) next.battle = prior?.battle ?? { at: ms, resume: data.resumeAfterBattle(song) };
-  else if (prior?.battle && !prior.battle.resume) next.from = tick;
+  if (fight) {
+    const battle = prior?.battle ?? { at: ms, resume: data.resumeAfterBattle(song) };
+    next.battle = victory === undefined ? battle : { ...battle, victory };
+  } else if (prior?.battle && !prior.battle.resume) next.from = tick;
   const wait = seat.serviceWait;
   if (wait && !("mix" in wait) && (!("cue" in wait) || wait.reload)) {
     const queued = "jingle" in wait;

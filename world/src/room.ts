@@ -386,6 +386,7 @@ export function step(
           tick,
           frame,
           next.seats[0]?.showing?.shared ? next.seats[0] : seat,
+          next.fight?.rewards?.tick,
         );
   for (const { seat, sound, travel } of doors)
     if (seat.music && sound > 0) {

@@ -147,7 +147,7 @@ function validScore(score: Score) {
   if (
     s !== undefined &&
     (!s ||
-      !["field", "battle", "jingle", "inn"].includes(s.kind) ||
+      !["field", "battle", "victory", "jingle", "inn"].includes(s.kind) ||
       !uint(s.id) ||
       !uint(s.tick, Number.MAX_SAFE_INTEGER) ||
       !uint(s.from, s.tick) ||

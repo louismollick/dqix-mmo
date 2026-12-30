@@ -225,7 +225,7 @@ class Game {
       labels,
     });
     this.#encounter = new BattleConnection(rom, fonts, isPhone ? 4 : 12, this.#renderer.gl, (effect) => {
-      if (this.#score.active) this.#play(this.#score.effect(effect, true));
+      if (this.#score.active) this.#play(this.#score.impact(effect));
     });
     if (perf) this.#renderer.measure(perf);
     const art = new ArtReader(rom);

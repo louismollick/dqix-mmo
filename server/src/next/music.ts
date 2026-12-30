@@ -25,12 +25,13 @@ export class Soundtrack {
     const { battle, jingle, tick, scene } = state;
     const level = setting(seat.slot[0x2ce0]);
     const fieldLevel = Math.trunc((127 * (level - 1)) / 4);
+    const victory = battle?.victory !== undefined;
     const song: Song = {
-      id: battle ? 23 : (jingle?.id ?? state.song),
-      kind: battle ? "battle" : jingle?.inn ? "inn" : jingle ? "jingle" : "field",
-      tick: battle ? tick + Math.max(0, Math.floor((now - battle.at) / FRAME_MS)) : tick,
+      id: victory ? 54 : battle ? 23 : (jingle?.id ?? state.song),
+      kind: victory ? "victory" : battle ? "battle" : jingle?.inn ? "inn" : jingle ? "jingle" : "field",
+      tick: battle ? tick + Math.max(0, Math.floor((now - (battle.victory ?? battle.at)) / FRAME_MS)) : tick,
       from: battle ? tick : (jingle?.from ?? state.from),
-      level: jingle ? this.data.volume(level, false) : fieldLevel,
+      level: jingle || victory ? this.data.volume(level, false) : fieldLevel,
       ...(!battle && !jingle && scene?.prepared && { prepared: true }),
       effects: this.data.volume(setting(seat.slot[0x2ce1]), true),
       ...(jingle?.inn && { delay: innFade }),
