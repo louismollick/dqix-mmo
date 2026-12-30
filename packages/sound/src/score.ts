@@ -305,3 +305,5 @@ export class ScorePlayer {
     queue(release, { type: "pause", player: 0, paused: true }, ...unload(backing.id, true), ...messages);
   }
 }
+
+export { foldSound, type SceneSound } from "./scene.ts";
