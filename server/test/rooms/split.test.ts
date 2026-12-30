@@ -7,12 +7,12 @@ import { calendar } from "@dqix/world/counters";
 import { closed, looted, lootFlag } from "@dqix/world/field/loot";
 import { reduce } from "@dqix/world/field/map";
 import { enterScene } from "@dqix/world/field/scene";
-import { area, arrive, blockers, ground, walk } from "@dqix/world/field/trip";
+import { area, blockers, ground, walk } from "@dqix/world/field/trip";
 import type { Seeds } from "@dqix/world/fields";
 import { fightFor, fightView } from "@dqix/world/fights";
-import { Hero } from "@dqix/world/hero";
+import { Bits, Hero } from "@dqix/world/hero";
 import { required } from "@dqix/world/records";
-import { alone, type Choice, join, leave, returnHome, step } from "@dqix/world/room";
+import { alone, type Choice, join, returnHome, step } from "@dqix/world/room";
 import { importCard } from "@dqix/world/save";
 import { restore } from "../../../world/test/restore.ts";
 import { harness } from "./harness.ts";
@@ -55,25 +55,27 @@ else {
   const { data, loaded } = loadRules(rom);
   const { field } = loaded;
   const runs = path(dir, "../split-visits-1");
-  const linked = path(dir, "../split-join-1");
+  const linked = path(dir, "../split-join-3");
   const flags: { host: string; guest: string }[] = JSON.parse(
     readFileSync(path(linked, "flag-inputs.json"), "utf8"),
   );
   const observed: { joined: string; home: string }[] = JSON.parse(
     readFileSync(path(linked, "flag-observed.json"), "utf8"),
   );
-  const pot: { id: number; amount: number; cases: string[] } = JSON.parse(
-    readFileSync(path(linked, "pot-inputs.json"), "utf8"),
-  );
+  const pot: {
+    id: number;
+    amount: number;
+    away: number;
+    cases: { name: string; steps: ("join" | "leave" | number | number[])[] }[];
+  } = JSON.parse(readFileSync(path(linked, "pot-inputs.json"), "utf8"));
   const payouts: { i: number; was: boolean; paid: number; spent: boolean[] }[][] = JSON.parse(
     readFileSync(path(linked, "pot-observed.json"), "utf8"),
   );
   const cards: Run = JSON.parse(readFileSync(path(runs, "pot-host.inputs.json"), "utf8"));
-  function solo(i: number, bits?: string) {
+  function solo(i: number, bits: string) {
     const h = importCard(Buffer.from(required(cards.cards[i]), "base64")).hero;
-    if (bits) h.flags.bytes.set(Buffer.from(bits, "base64"));
-    const trip = bits ? null : field.open(h, { seed: 173, hi: 73, lo: 19 });
-    return alone(String(i), h.seal(), trip);
+    h.flags.bytes.set(Buffer.from(bits, "base64"));
+    return alone(String(i), h.seal());
   }
   // Opposite starting values on the two machines expose both copying and clearing.
   for (const [from, to] of [
@@ -89,81 +91,105 @@ else {
       for (const [i, row] of flags.entries()) {
         const host = solo(0, row.host),
           visitor = solo(1, row.guest);
-        // The native join probe fires just before the Wings discovery.
-        const arrival = Hero.read(required(visitor.seats[0]).slot);
-        arrival.visitWorld(Hero.read(required(host.seats[0]).slot));
+        // The probe runs before discovering the Wings. Check the real
+        // joined card, including that one additional discovery bit.
+        const wings = 0xc76 + required(data.items.get(0x5612)).obtained;
         const guest = required(join(host, visitor, true, data.items, field).seats[1]);
         const recorded = required(observed[i]);
-        for (const [h, ref] of [
-          [arrival, recorded.joined],
-          [Hero.read(returnHome(guest, data.items).slot), recorded.home],
+        const joined = new Bits(Buffer.from(recorded.joined, "base64"));
+        joined.set(wings);
+        for (const [h, expected] of [
+          [Hero.read(guest.slot), joined],
+          [Hero.read(returnHome(guest, data.items).slot), new Bits(Buffer.from(recorded.home, "base64"))],
         ] as const) {
-          const bits = h.flags,
-            expected = Buffer.from(ref, "base64");
-          for (let n = from; n < to; n++)
-            expect(bits.has(n), `flag ${n}`).toBe(!!(required(expected[n >> 3]) & (1 << (n % 8))));
+          const bits = h.flags;
+          for (let n = from; n < to; n++) expect(bits.has(n), `flag ${n}`).toBe(expected.has(n));
         }
       }
     });
-  for (const [index, mode] of pot.cases.entries())
-    test(`two consoles, spent pot ${mode}`, () => {
-      let room = solo(0);
-      let guest = solo(1);
-      const add = () => {
-        room = join(room, guest, true, data.items, field);
-      };
-      const seat = (i: number) => required(room.seats[i]);
-      const trip = (i: number) => required(seat(i).trip ?? undefined);
-      const hero = (i: number) => Hero.read(seat(i).slot);
-      const map = seat(0).map,
-        away = required(guest.seats[0]).map;
-      expect(away).not.toBe(map);
-      function enter(i: number, destination: number) {
-        const h = hero(i);
-        h.map = seat(i).map = destination;
-        seat(i).trip = arrive(h, data, area(data, destination), trip(i));
-        seat(i).slot = h.seal();
+  function playPot(route: (typeof pot.cases)[number], reconnect: boolean, follow = false) {
+    const card = (i: number) => Buffer.from(required(cards.cards[i]), "base64");
+    using t = harness(loaded, card(0), reconnect);
+    const host = t.player("0"),
+      guest = t.player("1", undefined, card(1));
+    const follower = follow ? t.player("2", undefined, card(1)) : undefined;
+    const home = host.seat().map;
+    const player = (i: number) => required([host, guest][i]);
+    const result: (typeof payouts)[number] = [];
+    for (const action of route.steps) {
+      if (action === "leave") {
+        expect(t.sessions.leave(guest.id)).toBeTrue();
+        continue;
       }
-      const result: (typeof payouts)[number] = [];
-      function use(i: number) {
-        const t = trip(i),
-          at = t.loot.findIndex((c) => c.id === pot.id && c.kind === "pot");
-        const c = required(t.loot[at]);
-        c.loot = { type: 1, value: pot.amount };
-        const before = hero(i).gold,
-          was = hero(i).flags.has(lootFlag(c));
-        if (!t.broken.includes(c.id)) t.pending = { kind: "breaking", index: at };
-        room = step(structuredClone(room), [], 100, field).room;
-        result.push({
-          i,
-          was,
-          paid: hero(i).gold - before,
-          spent: room.seats.map((s) => looted(Hero.read(s.slot), c)),
-        });
-        room = step(structuredClone(room), [], 133, field).room;
-        expect(hero(i).gold - before).toBe(required(result.at(-1)).paid);
+      if (action === "join") {
+        t.sessions.join(host.id, guest.id);
+        if (follower) t.sessions.join(host.id, follower.id);
+        continue;
       }
-      if (mode === "first" || mode === "again") {
-        if (mode === "first") use(0);
-        else {
-          add();
-          use(1);
-          [room, guest] = leave(room, "1", data.items);
+      if (Array.isArray(action)) {
+        // A single batch crosses both doors in the same field update.
+        const maps = action.map((i) => (player(i).seat().map === home ? pot.away : home));
+        for (const [j, i] of action.entries()) {
+          const map = required(maps[j]);
+          const { point, yaw } = area(data, map).layout.start;
+          player(i).edit((trip) => {
+            trip.pending = {
+              kind: "travel",
+              arrival: { map, entry: 0, option: 0, point, yaw, companions: [point] },
+            };
+          });
         }
-        add();
-        use(1);
-        for (const destination of [away, map]) for (const i of [0, 1]) enter(i, destination);
-        use(1);
-      } else {
-        add();
-        const i = mode === "awayHost" ? 0 : 1;
-        enter(1 - i, away);
-        use(i);
-        enter(1 - i, map);
-        use(1 - i);
+        if (follower && action.includes(0)) {
+          const { hero, slot, ...seat } = host.seat();
+          seat.audience = [follower.id];
+          t.db.query("UPDATE room_seats SET place=? WHERE hero=?").run(JSON.stringify(seat), hero);
+        }
+        if (reconnect) t.sessions.disconnect(guest.peer);
+        t.advance();
+        if (reconnect) t.sessions.connect(guest.peer);
+        for (const [j, i] of action.entries()) expect(player(i).seat().map).toBe(required(maps[j]));
+        if (follower) {
+          expect(follower.seat().map).toBe(host.seat().map);
+          expect(follower.trip().broken).toEqual(host.trip().broken);
+        }
+        if (action.length === 2 && maps.includes(home) && maps.includes(pot.away))
+          expect(player(required(action[maps.indexOf(home)])).trip().broken).toContain(pot.id);
+        if (host.seat().map === guest.seat().map) expect(guest.trip().broken).toEqual(host.trip().broken);
+        continue;
       }
-      expect(result).toEqual(required(payouts[index]));
+      const actor = player(action);
+      const before = Hero.read(actor.seat().slot);
+      const at = actor.trip().loot.findIndex((c) => c.id === pot.id && c.kind === "pot");
+      const c = required(actor.trip().loot[at]);
+      actor.edit((trip) => {
+        required(trip.loot[at]).loot = { type: 1, value: pot.amount };
+        if (!trip.broken.includes(c.id)) trip.pending = { kind: "breaking", index: at };
+      });
+      t.advance();
+      result.push({
+        i: action,
+        was: before.flags.has(lootFlag(c)),
+        paid: Hero.read(actor.seat().slot).gold - before.gold,
+        spent: host
+          .open()
+          .seats.slice(0, 2)
+          .map((s) => looted(Hero.read(s.slot), c)),
+      });
+      t.advance();
+      expect(Hero.read(actor.seat().slot).gold - before.gold).toBe(required(result.at(-1)).paid);
+    }
+    return result;
+  }
+  for (const [index, route] of pot.cases.entries()) {
+    test(`two consoles, spent pot ${route.name}`, () => {
+      for (const reconnect of [false, true])
+        expect(playPot(route, reconnect)).toEqual(required(payouts[index]));
     });
+    if (route.name.includes("-"))
+      test(`a scene follower crosses with the host during ${route.name}`, () => {
+        expect(playPot(route, true, true)).toEqual(required(payouts[index]));
+      });
+  }
   function recorded(name: string): (Trace & { important: Record<string, Record<string, number>> })[] {
     return JSON.parse(readFileSync(path(runs, "../split-random-4", `${name}.observed.json`), "utf8"));
   }

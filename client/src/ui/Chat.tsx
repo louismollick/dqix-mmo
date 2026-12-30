@@ -504,7 +504,11 @@ export function Chat({ hero, send, subscribe, compact, hidden, asking, hud, over
           className="text-gold"
           onClick={(e) => {
             e.currentTarget.blur();
-            send({ type: "leave" });
+            send(
+              roster?.visitRevision
+                ? { type: "leave", id: crypto.randomUUID(), revision: roster.visitRevision }
+                : { type: "leave" },
+            );
           }}
         >
           {hosting ? "End visit" : "Leave visit"}

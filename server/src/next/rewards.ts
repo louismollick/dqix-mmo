@@ -6,6 +6,7 @@ import { required } from "@dqix/world/records";
 import type { Room, Seat } from "@dqix/world/room";
 import { baseStats } from "@dqix/world/stats";
 import type { World } from "./load.ts";
+import { rewardMessages } from "./reward-messages.ts";
 import { SkillSelection } from "./skills.ts";
 
 const attributes = [
@@ -36,7 +37,7 @@ export class Rewards {
     const fight = required(fightFor(room, viewer.hero)),
       seat = fight.heroes.indexOf(viewer.hero),
       previous = Hero.read(viewer.slot);
-    const { hero, events, gold } = required(
+    const { hero, events, payout } = required(
       previewRewards(room, required(world.room.field.combat ?? undefined), fight).result.participants[seat],
     );
     const recipient = (id: number) =>
@@ -63,7 +64,24 @@ export class Rewards {
       this.#pages.push(page);
       if (pending.includes(e.member)) this.#pages.push(new SkillSelection(world, person, e.member, language));
     }
-    if (gold) this.emit({ kind: "award", recipient: recipient(0), reward: "gold", amount: gold });
+    if (!payout.gold && !payout.items.length) return;
+    const messages = rewardMessages(world, language, room, fight, seat);
+    if (payout.gold) {
+      this.#pages.push([
+        { kind: "award", recipient: -1, reward: "gold", amount: payout.gold },
+        messages.gold(payout.gold),
+      ]);
+    }
+    for (const drop of payout.items) {
+      const [first, ...later] = messages.item(drop);
+      this.#pages.push([
+        { kind: "award", recipient: -1, reward: "item", amount: 1, item: drop.item, monster: drop.monster },
+        required(first),
+      ]);
+      for (const page of later) this.#pages.push([page]);
+    }
+    // The client omits the XP panel when all amounts are zero.
+    if (!events.some((e) => e.kind === "experience" && e.xp)) this.show(required(this.#pages.shift()));
   }
 
   private emit(event: BattleEvent, after = 0) {
@@ -78,6 +96,10 @@ export class Rewards {
     if (!(edge & 0x603)) return;
     const page = this.#pages.shift();
     if (!page) return { kind: "defer" };
+    this.show(page);
+  }
+
+  private show(page: Page) {
     this.emit({ kind: "resultsClosed" });
     if (page instanceof SkillSelection) {
       this.#skills = page;
@@ -86,7 +108,14 @@ export class Rewards {
       this.emit(page.menu("icon"), 4);
       this.emit(page.menu(), 28);
     } else {
-      for (const [i, event] of page.entries()) this.emit(event, i ? 0 : 1);
+      for (const [i, event] of page.entries()) {
+        this.emit(event, i ? 0 : 1);
+        if (event.kind === "message") {
+          // The reward panel types two glyphs per two ticks after opening.
+          const glyphs = event.text.replace(/.\xff/gs, "").match(/<[^<>]+>|./g)?.length ?? 0;
+          this.emit({ kind: "awaitAdvance" }, 6 + 2 * Math.ceil(glyphs / 2));
+        }
+      }
     }
   }
 

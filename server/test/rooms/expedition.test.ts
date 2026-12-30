@@ -167,6 +167,7 @@ else {
         Object.assign(required(b.round.actors[i]), stats);
         return alive;
       });
+      b.localTurns = b.alive.slice(); // One member per console in this recording.
       b.result = { turns: b.round.turns, outcome: "victory", script: 1, lead: a.monster };
       fight.phase = "recap";
       t.db.query("UPDATE rooms SET fight=? WHERE revision=?").run(JSON.stringify([fight]), revision);

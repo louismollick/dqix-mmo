@@ -58,7 +58,9 @@ function messageText(face: SpeechFont, text: string, countWrap = false) {
 // The reward message lives on the 2D layer. Changing the page clears
 // its lettering one update before the new glyphs start appearing.
 function rewardPage(panel: Panel, face: SpeechFont, state: BattlePlayback, tick: number) {
-  const resume = state.release?.resume;
+  // Reattaching to a result starts with the awards. The closing combat
+  // animation (and its release tick) belongs to the previous attachment.
+  const resume = state.release?.resume ?? state.results?.closed;
   if (resume === undefined || tick < resume + 2 || !state.line) return;
   const line = state.heldLine && tick <= state.heldLine.tick + 2 ? state.heldLine.line : state.line;
   const opening = !line.continued;

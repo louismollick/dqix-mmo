@@ -272,7 +272,21 @@ export function parseMessage(
     value.turn.length === 36
   )
     return { type: value.type, turn: value.turn };
-  if (value.type === "online" || value.type === "leave") return { type: value.type };
+  if (value.type === "online") return { type: value.type };
+  if (value.type === "leave") {
+    if (Object.keys(value).length === 1) return { type: "leave" };
+    if (
+      Object.keys(value).length === 3 &&
+      "id" in value &&
+      typeof value.id === "string" &&
+      actionId.test(value.id) &&
+      "revision" in value &&
+      typeof value.revision === "string" &&
+      value.revision.length === 36
+    )
+      return { type: "leave", id: value.id, revision: value.revision };
+    return;
+  }
   if (
     value.type === "ask" &&
     "kind" in value &&

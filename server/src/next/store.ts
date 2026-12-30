@@ -24,7 +24,7 @@ import { personalDetails } from "../disclosure.ts";
 import { Friends } from "../friends.ts";
 import { storable, validRosters } from "../save.ts";
 
-const version = 6;
+const version = 7;
 export type SavedRoom = Room & { revision: string; cursor: number };
 export type Decision = { hero: string; request: RoomRequest | (Skip & { id: string; revision: string }) };
 type Header = {
@@ -371,6 +371,9 @@ export class Rooms {
     return this.write(() => {
       const a = this.#find(host),
         b = this.#find(guest);
+      // An invitation can outlive a Visit or arrive as a queued step starts a fight.
+      if ((a && fightFor(a, host)) || (b && fightFor(b, guest)))
+        throw new VisitRefusal("Both Heroes must finish their battles first.");
       if (!a || !b || a.seats[0]?.hero !== host) throw new VisitRefusal("Finish the current Visit first.");
       const room = join(
         a,

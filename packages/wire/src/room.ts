@@ -1,7 +1,7 @@
 import type { BattleRequest, GroupTactic } from "./battle.ts";
 import type { MenuAction, MenuRefusal, MenuRequest } from "./menu.ts";
 import type { Opening } from "./messages.ts";
-import type { SocialAction, SocialEvent } from "./social.ts";
+import type { ExitVisit, SocialAction, SocialEvent } from "./social.ts";
 
 export type RewardAction =
   | Extract<PartyChoice, { kind: "allocate" }>
@@ -152,6 +152,6 @@ export type RoomMessage =
   | Extract<SocialEvent, { type: "line" | "card" | "notice" | "ask" | "dismiss" | "roster" }>;
 
 // Social messages belong to the connection. Only RoomRequests are retried.
-export type ExitVisit = { type: "leave"; id: string; revision: string };
+export type { ExitVisit };
 export type RoomSocial = Exclude<SocialAction, { type: "leave" }> | ExitVisit;
 export type RoomInput = RoomRequest | RoomSocial;

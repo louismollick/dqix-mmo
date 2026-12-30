@@ -19,7 +19,9 @@ export type SettingsAction =
   | { type: "protect"; id: string; mode: Protection["mode"] | "allow" }
   | { type: "report"; id: string; reason: (typeof reasons)[number] };
 
+export type ExitVisit = { type: "leave"; id: string; revision: string };
 export type SocialAction =
+  | ExitVisit
   | SettingsAction
   | { type: "online" }
   | { type: "inspect"; id: string }
@@ -52,6 +54,7 @@ export type SocialEvent =
       you: string;
       nearby: (Player & { level: number; title: TitleId | null })[];
       host: string | null;
+      visitRevision?: string;
       continueTurn: string | null;
       audience: Audience;
       code: string;

@@ -86,6 +86,9 @@ else {
       b.round.defeated = [{ ...required(input.round.defeated[0]), monster }];
       b.round.experience = input.round.experience;
     }
+    // Each recorded party had a survivor on every turn before this snapshot.
+    expect(b.alive).toContain(b.round.turns);
+    b.localTurns.fill(b.round.turns);
     b.result = { turns: b.round.turns, outcome: "victory", script: 1, lead: monster };
     return b;
   }

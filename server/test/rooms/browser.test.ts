@@ -42,6 +42,64 @@ import { harness } from "./harness.ts";
 const { DQIX_ROM = "", DQIX_STORY_TRIAL = "", DQIX_PARTY_SAVES = "", DQIX_BASE_SAVE = "" } = process.env;
 const compare = test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL || !DQIX_PARTY_SAVES || !DQIX_BASE_SAVE);
 
+compare("walking and braking use the first display frame acknowledging a burst of inputs", () => {
+  const world = loadWorld(DQIX_ROM, DQIX_STORY_TRIAL);
+  using t = harness(world.room, readFileSync(join(DQIX_PARTY_SAVES, "f0.sav")));
+  const player = t.player("a");
+  t.sessions.disconnect(player.peer);
+  const decoder = new Decoder(new ArtReader(world.places.rom));
+  const frames: ReturnType<Decoder["decode"]>[] = [];
+  const peer = new Browser(
+    world,
+    t.sessions,
+    { hero: player.id, token: player.peer.token, language: 1 },
+    (data) => {
+      if (typeof data !== "string") frames.push(decoder.decode(data));
+    },
+    () => {
+      throw Error("unexpected close");
+    },
+  );
+  try {
+    t.sessions.connect(peer);
+    const send = (m: object) => peer.receive(JSON.stringify(m));
+    const input = (number: number, buttons: number) => send({ type: "input", number, buttons });
+    const last = () => required(frames.at(-1));
+    const check = (number: number, frame: number) => {
+      expect(last().input).toBe(number);
+      expect(last().field?.accepted).toBe(frame);
+      expect(last().field?.facts.contacts?.accepted).toBe(frame);
+      expect(frame).toBeLessThanOrEqual(last().frame);
+    };
+    check(0, 0);
+    for (let i = 1; i <= 20; i++) input(i, i % 2 ? 2 : 0);
+    const first = last().frame + 1;
+    send({ type: "heartbeat" });
+    check(20, first);
+    send({ type: "heartbeat" });
+    check(20, first);
+    input(20, 16);
+    input(19, 16);
+    const walking = last().frame + 1;
+    input(21, 16);
+    t.advance();
+    check(21, walking);
+    send({ type: "heartbeat", held: true });
+    t.advance();
+    check(21, walking);
+    expect(last().field?.facts.contacts?.pose.moving).toBeTrue();
+    const braking = last().frame + 1;
+    input(22, 0);
+    for (let i = 0; i < 8; i++) t.advance();
+    check(22, braking);
+    expect(last().field?.facts.contacts?.pose.moving).toBeFalse();
+    send({ type: "heartbeat" });
+    check(22, braking);
+  } finally {
+    peer.stop();
+  }
+});
+
 compare(
   "the browser receives the same initial party, map and visible scenery from a saved room",
   () => {
@@ -620,6 +678,7 @@ compare(
       );
       return {
         updates,
+        frames,
         show() {
           viewer.present(room, s);
           return required(frames.at(-1)?.field);
@@ -707,6 +766,12 @@ compare(
       expect(peer.show().locked).toBeTrue();
       const prompt = required(peer.updates.at(-1)?.prompt ?? undefined);
       expect(prompt.order).toEqual([local]);
+      expect(
+        peer.frames
+          .at(-1)
+          ?.scene.vitals?.members.filter((m) => m.hero)
+          .map((m) => m.id),
+      ).toEqual([local]);
       const actor = required(prompt.members.find((x) => x.id === remote));
       expect(actor.control).toBe("remote");
       expect(actor.attack).toBeUndefined();
