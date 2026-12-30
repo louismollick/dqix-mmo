@@ -3,6 +3,7 @@ import { strings } from "@dqix/rom/strings";
 import { day, period, type readDay } from "./clock.ts";
 import type { Hero, Member } from "./hero.ts";
 import { addStack } from "./items.ts";
+import { jingleDelay } from "./music.ts";
 import { exportCard } from "./save.ts";
 import { type HeroRules, levelEntry, refreshStats } from "./stats.ts";
 import { localized } from "./tables.ts";
@@ -260,6 +261,7 @@ export function confirmPrayer(
   h: Hero,
   request: Treatment & { fee: number },
   yes: boolean,
+  playing = true,
 ): { messages: number[]; wait: Blessing | null } {
   if (!yes) return { messages: [1062, 1070], wait: null };
   const { kind, member, fee } = request;
@@ -270,7 +272,10 @@ export function confirmPrayer(
     if (event.reason !== "gold") throw Error("Stale prayer");
     return { messages: [1063, 1070], wait: null };
   }
-  return { messages: [prayers[kind] + 1], wait: { treatment: { kind, member }, jingle: 59, remaining: 222 } };
+  return {
+    messages: [prayers[kind] + 1],
+    wait: { treatment: { kind, member }, jingle: 59, remaining: 198 + jingleDelay(playing) },
+  };
 }
 // One update per church frame after the jingle is queued. The original
 // waits through the fade, playback and trailing delay before treating.

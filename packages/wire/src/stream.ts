@@ -19,6 +19,9 @@ import type { Blocker, Piece } from "@dqix/rom/walk";
 import { type AudioCue, Playback } from "@dqix/sound/cues";
 import type { SoundMessage } from "@dqix/sound/messages";
 import type { Score } from "@dqix/sound/score";
+
+export type { Effect } from "@dqix/sound/score";
+
 import {
   type ArtIndex,
   type ArtReader,

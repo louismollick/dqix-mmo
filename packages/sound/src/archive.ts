@@ -180,6 +180,10 @@ export class Archive {
     };
   }
 
+  streamVolume(id: number) {
+    return this.#info.getUint8(this.#record(STREAMS, id) + 4);
+  }
+
   /** The file of a stream, by the number the game knows it by. */
   streamFile(id: number): number {
     return this.#info.getUint32(this.#record(STREAMS, id), true);
