@@ -60,6 +60,9 @@ export function poses(
       Object.assign(patch, { kind: actor.kind, object: actor.object, npc: actor.npc });
     }
     const initial = patch.object !== undefined;
+    // The script has already resolved explicit slots and missing targets.
+    // Send the object number, with a JSON-safe clear on detachment.
+    if (actor.attached !== (initial ? undefined : old?.attached)) patch.attached = actor.attached ?? null;
     for (const channel of ["position", "rotation", "scale"] as const) {
       const vector = actor[channel];
       if (initial || vector.some((n, i) => n !== old?.[channel][i])) patch[channel] = vector.slice();

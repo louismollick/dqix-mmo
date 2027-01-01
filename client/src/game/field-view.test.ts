@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { Rom } from "@dqix/rom/rom";
 import type { Field, FieldActor } from "@dqix/wire/facts";
+import type { SceneActor } from "@dqix/wire/scene-actor";
 import { mapDirectory } from "./field-map.ts";
 import { FieldView } from "./field-view.ts";
 
@@ -168,4 +169,62 @@ test.skipIf(!path)("scene textures follow the current cast without changing prev
   expect(() => render(view, crowded, 1)).toThrow("Field texture memory exhausted");
   expect(isDeepStrictEqual(picture(render(view, [1])), cold([1]))).toBeTrue();
   expect(isDeepStrictEqual(picture(first), cold([1]))).toBeTrue();
+});
+
+test.skipIf(!path)("an event sprite carries its model in the NPC pass until detached", () => {
+  const rom = cartridge();
+  const field = exampleField(rom);
+  const file = [...rom.paths.keys()].find((name) => /^data\/ani\/n\w{4}\.spr$/.test(name));
+  if (!file) throw Error("Missing NPC sprite");
+  const actor = {
+    kind: 2,
+    object: 160,
+    npc: null,
+    radius: 0,
+    alpha: 31,
+    position: [0, 0, 0],
+    rotation: [0, 0, 0],
+    scale: [4096, 4096, 4096],
+  };
+  const sprite = {
+    ...actor,
+    noShadow: true,
+    kind: 3,
+    object: 0,
+    sprite: file.slice(9),
+    attached: 160,
+    position: [900, 0, -900],
+  };
+  const view = new FieldView(rom);
+  const render = (role: SceneActor, model: SceneActor = actor, yaw = 0) =>
+    view.render(field, undefined, undefined, {
+      tick: 1,
+      hideZone: true,
+      hideResidents: true,
+      camera: { target: { x: 0, y: 4096, z: 0 }, orbit: { x: yaw, y: 0, z: 40960 } },
+      models: { 160: { path: "chara_sub/s203.chr" } },
+      actors: { 7: role, 8: model },
+    });
+  const origin = (picture: ReturnType<typeof render>) => {
+    const at = picture.models.keys().next().value;
+    if (at === undefined) throw Error("Missing model");
+    return [...picture.drawing.slice(at - 9, at - 6)].map((n) => n | 0);
+  };
+  const visible = render(sprite);
+  expect(visible.textures.some((t) => t.name === file)).toBeTrue();
+  expect(visible.models.size).toBe(1);
+  expect(origin(visible)).toEqual([870, 4096, -870]);
+  const pixels = (picture: ReturnType<typeof render>) =>
+    picture.textures.find((t) => t.name.startsWith(`${file}/`))?.bytes;
+  const turned = { ...sprite, rotation: [0, 0x3200, 0] };
+  expect(pixels(render(turned))).not.toBe(pixels(visible));
+  expect(pixels(render(turned, actor, 0x3200))).toBe(pixels(visible));
+  expect(render({ ...sprite, alpha: 0 }).models.size).toBe(0);
+  expect(render(sprite, { ...actor, alpha: 0 }).models.size).toBe(0);
+  expect(render({ ...sprite, hidden: true }).models.size).toBe(0);
+  expect(render(sprite, { ...actor, hidden: true }).models.size).toBe(0);
+  const detached: SceneActor = { ...sprite };
+  delete detached.attached;
+  expect(origin(render(detached))).toEqual(actor.position);
+  expect(view.render(field).textures.some((t) => t.name === file)).toBeFalse();
 });

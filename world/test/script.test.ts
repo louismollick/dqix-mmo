@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
+import { applyStage, foldStage, stageChange } from "@dqix/wire/stage";
 import { updateEvent } from "../src/event.ts";
 import { Hero, Member, slotSize } from "../src/hero.ts";
+import { poses } from "../src/scene-actors.ts";
 import { discarded, float, instruction, integer, type Machine, numberOf, type Value } from "../src/script.ts";
 import { call, script } from "./kit/script.ts";
 import { restore } from "./restore.ts";
@@ -182,6 +184,36 @@ test("an explicit object slot supplies the attachment even when another model us
   expect(send(240, 6)).toBeUndefined();
   expect(s.unbound?.[6]).toBeUndefined();
   expect(() => send(239, 1)).toThrow("Missing script operand");
+});
+
+test("sprite resources stay in their own slots and attachment changes survive stage deltas", () => {
+  const { file, state } = script();
+  const send = (id: number, ...args: number[]) => stageCommand(state, { id, args: args.map(integer) });
+  send(566, 3, 10, 7);
+  send(566, 3, 11, 6);
+  send(566, 2, 20, 8);
+  send(202, 8, -4, 1);
+  send(239, 7, 8);
+  const loaded = foldStage(
+    undefined,
+    0,
+    [
+      { command: 566, args: [3, "one.spr", 7], participants: [] },
+      { command: 566, args: [3, "two.spr", 6], participants: [] },
+    ],
+    poses(file, state, undefined, 0),
+  );
+  const resumed = applyStage(undefined, restore(loaded));
+  expect(resumed?.actors?.[7]).toMatchObject({ sprite: "one.spr", attached: 163 });
+  expect(resumed?.actors?.[6]?.sprite).toBe("two.spr");
+  expect(resumed?.models).toBeUndefined();
+  expect(poses(file, state, resumed?.actors, 1)).toEqual([]);
+  send(240, 7);
+  const detached = foldStage(loaded, 1, [], poses(file, state, loaded.actors, 1));
+  const next = applyStage(resumed, restore(stageChange(detached, loaded)));
+  expect(next?.actors?.[7]?.attached).toBeUndefined();
+  expect(next?.actors?.[7]?.sprite).toBe("one.spr");
+  expect(loaded.actors?.[7]?.attached).toBe(163);
 });
 
 test("a missing event line doesn't open a window or replace the current one", () => {
