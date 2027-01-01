@@ -622,6 +622,72 @@ export function throughSixth(
   };
 }
 
+export type CrossingBoundary = {
+  saves: ReturnBoundary["saves"];
+  lodging: Movie["moviePayments"][number];
+};
+
+// A single stay until night reaches the roof encounter. The movie
+// records the shop payment before the equipment changes hands.
+export function throughCrossing(
+  ref: Omit<Movie, "boundary"> & {
+    boundary: { progress78: number; inn: number; selectTwelve: number; progress89: number };
+  },
+  phases: WalkingRoute["phases"],
+  saves: CrossingBoundary["saves"],
+): WalkingRoute["reference"] {
+  const { progress78: start, inn, selectTwelve, progress89 } = ref.boundary;
+  const [end, destination] = required(ref.effects.find(([at]) => at > progress89));
+  expect(destination).toBe(8301);
+  const included = ([at]: [number, ...unknown[]]) => at > start && at <= end;
+  expect(phases[0]?.[4]).toBe(start);
+  expect(phases.at(-1)?.[4]).toBe(end);
+  expect(saves).toHaveLength(10);
+  checkScenes(phases, ref.movieScenes.filter(included));
+  for (const rows of [ref.movieColdRecordChanges, ref.movieHeld, ref.storyItems, ref.movieQuests])
+    expect(rows.filter(included)).toHaveLength(0);
+  for (const rows of [ref.bosses, ref.movieFieldBattles])
+    expect(rows.filter((b) => b.start > start && b.start <= end)).toHaveLength(0);
+  const payments = ref.moviePayments.filter(included);
+  expect(payments).toHaveLength(1);
+  const lodging = required(payments[0]);
+  expect(lodging[0]).toBe(inn);
+  const transitions = ref.transitions.filter(included);
+  const effects = ref.effects.filter(included);
+  expect(transitions).toHaveLength(4);
+  expect(effects).toHaveLength(8);
+  const [at, map, set, clear, writes, , index] = required(effects[0]);
+  expect([at, map, set, clear, writes, index]).toEqual([selectTwelve, 2100, [], [], [], 4]);
+  const movieTrades = ref.movieTrades.filter(included);
+  const movieEquipment = ref.movieEquipment.filter(included);
+  const fixedPickups = ref.fixedPickups.filter((p) => p.frame > start && p.opened <= end);
+  expect(movieTrades).toHaveLength(1);
+  expect(movieEquipment).toHaveLength(1);
+  expect(fixedPickups).toHaveLength(1);
+  const [paid, delivered, , item, count] = required(movieTrades[0]);
+  const chest = required(fixedPickups[0]);
+  expect(paid).toBeLessThan(delivered);
+  expect(movieEquipment[0]?.[0]).toBe(delivered);
+  expect(ref.movieStock.filter(included)).toEqual([
+    [delivered, item, count],
+    [chest.frame, required(chest.item ?? undefined), 1],
+  ]);
+  return {
+    boundary: { saves, lodging },
+    checkpoints: ref.checkpoints.filter((c) => c.frame >= start && c.frame <= end),
+    transitions,
+    effects,
+    movieTrades,
+    movieEquipment,
+    fixedPickups,
+    storyItems: [],
+    movieFieldBattles: [],
+    movieColdRecordChanges: [],
+    movieHeld: [],
+    bosses: [],
+  };
+}
+
 // An ordinary encounter rolls its own formation. Price the defeated
 // monsters from their battle rows, independently of the payout screen.
 export function seaAward(world: World, expected: Hero, b: Battle) {

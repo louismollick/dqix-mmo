@@ -66,6 +66,7 @@ import { controls, mutationTests } from "./opening-faults.ts";
 import { type Inputs, type Observed, observeOpening } from "./opening-proof.ts";
 import {
   checkSeaRecords,
+  throughCrossing,
   throughFour,
   throughPort,
   throughReturn,
@@ -263,6 +264,7 @@ type PartyRoute = {
   twoOrders: Record<number, VictoryOrders>;
   sixthItem: WalkingRoute;
   sixthOrders: Record<number, VictoryOrders>;
+  crossing: WalkingRoute;
   seaOrders: Record<number, { defend: number; targets: number[] }>;
 };
 type Supplies = { herb: number; spell: number; bossRoom: number };
@@ -903,7 +905,8 @@ function play(
             offer = field({ kind: "reply", choice: "accept" });
             continue;
           }
-          if (journey?.three && prompt.kind === "dialogue" && prompt.prompt === "yesNo") declineOffer("no");
+          if ((journey?.three || journey?.lodging) && prompt.kind === "dialogue" && prompt.prompt === "yesNo")
+            declineOffer("no");
           const no =
             prompt.prompt === "yesNo" &&
             ((prompt.kind === "event" && negative) || (body(current).map === 4105 && !refused));
@@ -1132,6 +1135,8 @@ function play(
           ...continuation.party.two.moves,
           "sixthItem" as const,
           ...continuation.party.sixthItem.moves,
+          "crossing" as const,
+          ...continuation.party.crossing.moves,
         ];
         while (moves.length) {
           const move = required(moves.shift());
@@ -1256,6 +1261,7 @@ function play(
             case "three":
             case "victory":
             case "sixthItem":
+            case "crossing":
             case "two":
             case "four":
             case "abbey":
@@ -1270,6 +1276,8 @@ function play(
               } else if (move === "sixthItem") {
                 expect(chapters).toHaveLength(247);
                 victoryOrders = required(continuation.party.sixthOrders[inputs.seed]);
+              } else if (move === "crossing") {
+                expect(chapters).toHaveLength(257);
               }
               journey = partyJourney(continuation.world, live(), continuation.party[move], herb);
               journey.observe(seat(), body().controlled, false);
@@ -1872,7 +1880,7 @@ else {
     );
     compareState(end, after, job, xp);
     expect(inventory(end.bag), "second chapter items").toEqual(inventory(after.bag));
-    expect(result.chapters).toHaveLength(third ? 257 : 2);
+    expect(result.chapters).toHaveLength(third ? 267 : 2);
     for (const card of [result.card, ...result.chapters])
       walkFromCard(card, initial.hero, result.cold.get(card));
   };
@@ -1920,11 +1928,11 @@ else {
   );
   const walkingRoute = (
     part: string,
-    through?: typeof throughReturn | typeof throughTwo | typeof throughSixth,
+    through?: typeof throughReturn | typeof throughTwo | typeof throughSixth | typeof throughCrossing,
   ): WalkingRoute => {
     const name = `../opening-${part}`;
     const source =
-      through === throughTwo || through === throughSixth
+      through === throughTwo || through === throughSixth || through === throughCrossing
         ? "../opening-from-1061"
         : through
           ? "../opening-from-1011"
@@ -1968,6 +1976,7 @@ else {
   const victory = walkingRoute("victory", throughVictory);
   const two = walkingRoute("two", throughTwo);
   const sixthItem = walkingRoute("sixth", throughSixth);
+  const crossing = walkingRoute("cross", throughCrossing);
   const readOrders = (part: string): Record<number, VictoryOrders> =>
     JSON.parse(readFileSync(join(root, `../opening-${part}-route-1/orders.json`), "utf8"));
   const victoryOrders = readOrders("victory");
@@ -2001,6 +2010,7 @@ else {
           twoOrders,
           sixthItem,
           sixthOrders,
+          crossing,
           seaOrders,
         }),
       120000,
