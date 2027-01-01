@@ -18,7 +18,9 @@ type Binding = Participant & { sprite?: number };
 type Actor = Binding &
   Record<Channel, number[]> & {
     queues: Partial<Record<Channel, Motion[]>>;
-    animations: Call[];
+    // A clip may exist on just one of the actors using the same script name.
+    // null means a confirmed miss, undefined means timing is unknown.
+    animations: (Call & { ticks?: number | null })[];
     playing?: number;
     started?: boolean;
     delay?: number;
@@ -174,7 +176,7 @@ export function animate(s: Stage, a: Pick<Actor, "animations" | "playing" | "sta
   let finishing = a.playing === 1;
   if (a.playing !== undefined && a.playing > 0) a.playing--;
   while (a.animations.length) {
-    const { id, args } = required(a.animations[0]);
+    const { id, args, ticks } = required(a.animations[0]);
     if (id === 218) {
       a.delay ??= required(args[1]).bits;
       if (a.delay > 0) {
@@ -185,14 +187,20 @@ export function animate(s: Stage, a: Pick<Actor, "animations" | "playing" | "sta
     } else if (id === 222) {
       a.playing = 0;
       finishing = false;
-    } else if (a.started) delete a.started;
+    } else if (a.started !== undefined) delete a.started;
     else {
       if (id === 213 || id === 224) {
         if (a.playing === -1) throw Error(`Event command ${id} requires animation timing`);
         if (a.playing || (id === 224 && finishing)) return;
       }
       if (id !== 213) {
-        const frames = s.animationLengths?.[required(args[1]).bits];
+        // The setter still takes one update on a miss, but neither restarts
+        // the current motion nor publishes a new pose.
+        if (ticks === null) {
+          a.started = false;
+          return;
+        }
+        const frames = ticks ?? s.animationLengths?.[required(args[1]).bits];
         // The native queues a speed but the model setter receives only the name and flags.
         const flags = args[2]?.bits ?? 0;
         const duration = frames === undefined ? -1 : frames + (flags & 16 ? blendTicks : 0);

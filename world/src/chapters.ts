@@ -110,13 +110,16 @@ export function chapters(
   const configs = new Map<string, DataView[]>();
   let monsters: ReturnType<typeof namedArchive> | undefined;
   const gestures = "mp0200ne.chr";
+  const locomotion = "mp0200n.chr";
+  let outfit: ReturnType<typeof namedArchive> | undefined;
   function motion(path: string) {
     const cached = configs.get(path);
     if (cached) return cached;
     let bytes: Uint8Array | undefined;
     if (rom.paths.has(path)) bytes = rom.file(path);
-    else if (path === gestures) {
-      bytes = namedArchive(rom.file("data/pack_lv5/chara_mp.gp2"))(path);
+    else if (path === gestures || path === locomotion) {
+      outfit ??= namedArchive(rom.file("data/pack_lv5/chara_mp.gp2"));
+      bytes = outfit(path);
     } else if (path.startsWith("data/enemy/") && path.endsWith(".mon")) {
       monsters ??= namedArchive(rom.file("data/pack_lv5/enemy.gp2"));
       bytes = monsters(path.slice(11));
@@ -131,14 +134,13 @@ export function chapters(
     return parts;
   }
   function lengths(file: DataView, s: EventState, trip: Trip) {
-    s.animationLengths ??= {};
-    const frames = s.animationLengths;
-    for (const actor of Object.values(s.actors)) {
-      for (const { id, args } of actor.animations) {
-        if (id !== 210 && id !== 224) continue;
-        const key = required(args[1]).bits;
-        if (frames[key] !== undefined) continue;
-        const clip = name(file, key);
+    for (const [slot, actor] of Object.entries(s.actors)) {
+      for (const animation of actor.animations) {
+        const { id, args } = animation;
+        if ((id !== 210 && id !== 224) || typeof animation.ticks === "number") continue;
+        // A queued clip can gain an archive while waiting for the current motion.
+        delete animation.ticks;
+        const clip = name(file, required(args[1]).bits);
         // Actors sharing a model also share its additional motion archives.
         const model = s.models[actor.object];
         const refs = [model, ...(s.archives[actor.object] ?? [])];
@@ -147,9 +149,16 @@ export function chapters(
             refs.push(...(s.archives[Number(object)] ?? []));
         }
         const paths = refs.flatMap((ref) => (ref === undefined ? [] : [`data/${name(file, ref)}`]));
-        // Party actors may have no scene model. All weapon variants share
-        // the secondary field rig's timing table for one-shot gestures.
-        if (model === undefined && (args[2]?.bits ?? 0) & 1) {
+        // A later track binding can change the kind without replacing the
+        // party member's outfit. Check both field rigs as well as added clips.
+        const member = s.cast[Number(slot)];
+        let complete =
+          model === undefined &&
+          paths.length > 0 &&
+          member?.object === actor.object &&
+          [0, 1, 9, 11, 12, 13].includes(member.kind);
+        if (complete) paths.push(gestures, locomotion);
+        else if (model === undefined && (args[2]?.bits ?? 0) & 1) {
           if ([1, 9, 11, 12, 13].includes(actor.kind)) paths.push(gestures);
           if (actor.kind === 4) {
             const resource = trip.people.find((p) => p.npc === actor.residentNpc)?.resource;
@@ -157,16 +166,19 @@ export function chapters(
           }
         }
         for (const path of paths) {
-          for (const config of motion(path)) {
+          const parts = motion(path);
+          if (!parts.length) complete = false;
+          for (const config of parts) {
             try {
-              frames[key] = animationTicks(config, clip, 33);
+              animation.ticks = animationTicks(config, clip, 33);
               break;
             } catch (error) {
               if (!(error instanceof Error && error.message === "Missing animation clip")) throw error;
             }
           }
-          if (frames[key] !== undefined) break;
+          if (animation.ticks !== undefined) break;
         }
+        if (complete && animation.ticks === undefined) animation.ticks = null;
       }
     }
   }
