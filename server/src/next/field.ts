@@ -1,5 +1,6 @@
 import { mul, type Point, Q } from "@dqix/rom/contact";
 import { view } from "@dqix/rom/rom";
+import { unfold } from "@dqix/rom/unfold";
 import type { Pose } from "@dqix/rom/walk";
 import type { Look } from "@dqix/wire/appearance";
 import type { Field, FieldActor, Placement } from "@dqix/wire/facts";
@@ -138,10 +139,32 @@ export class FieldProjection {
   #minimap = "";
   #props: ReturnType<typeof placements> = [];
   #previous: FieldActor[] = [];
+  #motions = new Map<string, string[]>();
   #origin = 0;
   #prompt: Field["prompt"];
   #clocks = new Map<number, { start: number; phase: number }>();
   constructor(private data: World["places"]) {}
+  // Some props are residents. Their placement names a clip in the
+  // model's own BCFG action list instead of giving its numeric index.
+  private modelMotion(resource: string, placement: Trip["people"][number]["placement"]) {
+    const [extra, name] = placement.model;
+    if (extra || !name) return { motion: placement.animation };
+    let names = this.#motions.get(resource);
+    if (!names) {
+      names = [];
+      const path = `data/chara_sub/${resource}.chr`;
+      const { rom } = this.data;
+      if (rom.paths.has(path)) {
+        for (const file of unfold(rom.file(path)).flatMap((open) => open())) {
+          if (file.length < 20 || view(file).getUint16(16, true) !== 100) continue;
+          for (const row of commands(file)) if (row.op === 102) names.push(row.text(0));
+        }
+      }
+      this.#motions.set(resource, names);
+    }
+    const motion = names.indexOf(name);
+    return motion < 0 ? { motion: placement.animation } : { motion, named: true };
+  }
   private prompt(t: Trip, actors: FieldActor[], leader: string): Field["prompt"] {
     const p = t.pending?.kind === "board" ? { kind: "travel" as const } : t.prompt;
     if (!p || t.gesture || t.ladder.active) return;
@@ -256,7 +279,9 @@ export class FieldProjection {
           kind: walking ? "walk" : "idle",
           start: 0,
           speed: 0,
-          ...(model ? { motion: placement.animation } : { rate: walking ? placement.speed / 122.88 : 1 }),
+          ...(model
+            ? this.modelMotion(resource, placement)
+            : { rate: walking ? placement.speed / 122.88 : 1 }),
         },
       });
     }

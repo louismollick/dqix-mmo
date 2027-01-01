@@ -599,7 +599,8 @@ function command(
       const effect = stageCommand(s, call, id === 566 ? hero?.order : undefined);
       if (effect?.type === "stage" && s.fieldNpcs) {
         const actor = required(s.actors[effect.actor]);
-        const local = actor.npc === null ? undefined : s.fieldNpcs[actor.npc];
+        const npc = actor.npc ?? actor.residentNpc;
+        const local = npc === undefined ? undefined : s.fieldNpcs[npc];
         if (local) {
           const { x, y, z } = local.point;
           actor.position = [x, y, z];
