@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { terrain } from "@dqix/rom/walk";
+import { updateEvent } from "../../src/event.ts";
 import { snap } from "../../src/field/collision.ts";
 import { area, readPlaces } from "../../src/field/trip.ts";
 import { required } from "../../src/records.ts";
@@ -8,6 +9,7 @@ import { float, integer } from "../../src/script.ts";
 import { advanceActors, stage, stageCommand } from "../../src/stage.ts";
 import { field } from "../kit/items.ts";
 import { state } from "../kit/reference.ts";
+import { call, script } from "../kit/script.ts";
 import { reference } from "./terrain.ts";
 
 test.skipIf(!process.env.DQIX_ROM || !process.env.DQIX_CARTRIDGE)(
@@ -37,7 +39,7 @@ test.skipIf(!process.env.DQIX_ROM || !process.env.DQIX_CARTRIDGE)(
       at.set(start);
       c.view.setInt32(actor + 0x70, -1, true);
       new Int32Array(c.memory.buffer, command, 6).set([2, 0, 0xa000, to * 4096, 100, 1]);
-      stageCommand(s, { id: 203, args: [integer(0)] });
+      stageCommand(s, { id: 566, args: [integer(0), integer(0)] });
       required(s.actors[0]).position = start;
       stageCommand(s, { id: 232, args: [integer(0), float(0), float(to), integer(100)] });
       for (let i = 0; i <= 100; i++) {
@@ -101,3 +103,78 @@ test("the incoming one-shot cannot release 224 while its first frame blends in",
   }
   expect(starts).toEqual([0, 12]);
 });
+
+test.skipIf(!process.env.DQIX_ROM || !process.env.DQIX_CARTRIDGE)(
+  "a position queued before actor binding stays pending until the native bind resets it",
+  () => {
+    const { c } = field();
+    const g = c.game as typeof c.game & {
+      data_ov001_02165880: WebAssembly.Global;
+      GetEventActorState_ov001_0215ab20(index: number): number;
+      func_ov001_02159d44(track: number, commands: number, count: number): void;
+      func_ov001_0215bfd4(args: number): number;
+      func_ov001_0215a094(track: number): number;
+      UpdateEventActor_ov001_0215a134(track: number): void;
+      BindEventActor_ov001_0215ab54(kind: number, object: number, index: number): void;
+    };
+    const base = Number(g.data_ov001_02165880.value);
+    const tracks = 0x700000,
+      commands = 0x710000,
+      slots = 0x720000,
+      args = 0x730000;
+    c.view.setUint32(base + 0x1c, tracks, true);
+    c.view.setUint32(base + 4, slots, true);
+    expect(g.GetEventActorState_ov001_0215ab20(-1)).toBe(0);
+    expect(g.GetEventActorState_ov001_0215ab20(23)).toBe(tracks + 23 * 0x588);
+    expect(g.GetEventActorState_ov001_0215ab20(24)).toBe(0);
+    const at = g.GetEventActorState_ov001_0215ab20(2);
+    g.func_ov001_02159d44(at, commands, 28);
+    new Int32Array(c.memory.buffer, args, 8).set([0, 2, 0, 1, 0, 2, 0, 3]);
+    const s = { ...stage(), frames: [], globals: [] };
+    expect(g.func_ov001_0215bfd4(args)).toBe(1);
+    expect(stageCommand(s, { id: 206, args: [2, 1, 2, 3].map(integer) })).toBeUndefined();
+    g.UpdateEventActor_ov001_0215a134(at);
+    advanceActors(s);
+    expect(g.func_ov001_0215a094(at)).toBe(0);
+    const pending = required(s.unbound?.[2]);
+    expect(pending.position).toEqual(Array.from(new Int32Array(c.memory.buffer, at + 0x74, 3)));
+    expect(pending.queues.position?.[0]?.target).toEqual(
+      Array.from(new Int32Array(c.memory.buffer, commands + 4, 3)),
+    );
+    expect(s.actors[2]).toBeUndefined();
+    g.BindEventActor_ov001_0215ab54(3, 0, 2);
+    stageCommand(s, { id: 566, args: [3, 0, 2].map(integer) });
+    expect(g.func_ov001_0215a094(at)).toBe(1);
+    expect(s.unbound?.[2]).toBeUndefined();
+    expect(s.actors[2]?.queues).toEqual({});
+  },
+);
+
+test.skipIf(!process.env.DQIX_ROM || !process.env.DQIX_CARTRIDGE)(
+  "command 807 sets a follow-up event on the destination without changing the entrance",
+  () => {
+    const { c } = field();
+    const g = c.game as typeof c.game & {
+      GetZoneEntry_0200fd0c(state: number): number;
+      func_ov001_02161f80(args: number, count: number): number;
+    };
+    const entry = g.GetZoneEntry_0200fd0c(state);
+    const args = 0x710000;
+    for (const extra of [[123], [], [-1], [0]]) {
+      const values = [12, 1, 2, -3, 4, ...extra];
+      new Int32Array(c.memory.buffer, args, values.length * 2).set(values.flatMap((v) => [0, v]));
+      expect(g.func_ov001_02161f80(args, values.length)).toBe(1);
+      const event = c.view.getInt32(entry + 0x20, true);
+      expect(event).toBe(extra[0] ?? -1);
+      const run = script(call(807, ...values.flatMap((v) => [3, 1, v])));
+      updateEvent(run.file, run.state, "tick");
+      expect(run.state.destination).toEqual({
+        map: c.view.getUint16(entry, true),
+        position: Array.from(new Int32Array(c.memory.buffer, entry + 0x10, 3)),
+        facing: c.view.getInt16(entry + 0x1c, true),
+        entry: c.view.getInt16(entry + 0x1e, true),
+        ...(event > 0 && { event }),
+      });
+    }
+  },
+);

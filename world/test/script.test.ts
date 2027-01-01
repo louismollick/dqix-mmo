@@ -36,7 +36,7 @@ import { advanceActors, stage, stageCommand } from "../src/stage.ts";
 
 test("the next queued move starts when the preceding move lands", () => {
   let state = { ...stage(), frames: [], globals: [] };
-  stageCommand(state, { id: 203, args: [integer(0)] });
+  stageCommand(state, { id: 566, args: [integer(0), integer(0)] });
   for (const x of [4, 8])
     stageCommand(state, { id: 207, args: [integer(0), float(x), float(0), float(0), integer(2)] });
   for (const x of [0, 2, 4, 6, 8]) {
@@ -50,7 +50,7 @@ test("the next queued move starts when the preceding move lands", () => {
 test("actor paths and animation delays survive a restored queue", () => {
   let state = { ...stage(), frames: [], globals: [] };
   const command = (id: number, ...args: Value[]) => stageCommand(state, { id, args: [integer(0), ...args] });
-  command(203);
+  command(566, integer(0));
   command(214);
   command(215, integer(10));
   for (const x of [0, 5, 10]) command(216, float(x), float(0), float(0));
@@ -101,7 +101,7 @@ test("stage getters write only the requested components and preserve slot types"
   const frame = { pc: 0, locals: [integer(0)], stack: [x, float(2)] };
   const s = { ...stage(), frames: [frame], globals: [float(3)] };
   const send = (id: number, ...args: Value[]) => stageCommand(s, { id, args: [integer(0), ...args] });
-  send(203);
+  send(566, integer(0));
   send(206, float(1), float(-1), float(0));
   send(543, x);
   expect(frame.locals).toEqual([integer(0)]);
@@ -184,4 +184,32 @@ test("staff roll keeps elapsed timer ticks through waits and writes whole millis
   expect(restored.frames[0]?.locals).toEqual([integer(2357)]);
   updateEvent(file, restored, "tick", undefined, 1);
   expect(restored.staffRollTicks).toBeUndefined();
+});
+
+test("unbound track commands stay off stage and survive a reload until a reset", () => {
+  let s = { ...stage(), frames: [], globals: [] };
+  const send = (id: number, ...args: number[]) => stageCommand(s, { id, args: args.map(integer) });
+  expect(send(206, 23, 1, 2, 3)).toBeUndefined();
+  expect(send(210, 23, 10, 1)).toBeUndefined();
+  expect(send(211, 23, 2, 2, 2)).toBeUndefined();
+  s = JSON.parse(JSON.stringify(s));
+  advanceActors(s);
+  expect(s.actors).toEqual({});
+  expect(s.unbound?.[23]?.position).toEqual([0, 0, 0]);
+  expect(s.unbound?.[23]?.scale).toEqual([4096, 4096, 4096]);
+  expect(s.unbound?.[23]?.animations).toHaveLength(1);
+  send(203, 23);
+  expect(s.unbound?.[23]).toBeUndefined();
+  send(202, 5, 11, 2);
+  send(206, 23, 4, 5, 6);
+  send(205, 23, 5);
+  advanceActors(s);
+  expect(s.actors[23]?.position).toEqual([4 * 4096, 5 * 4096, 6 * 4096]);
+  expect(s.actors[23]?.animations).toEqual([]);
+  expect(s.unbound?.[23]).toBeUndefined();
+  for (const index of [-1, 24]) {
+    expect(() => send(210, index, 1)).toThrow("Invalid actor index");
+    expect(send(206, index, 1, 2, 3)).toBeUndefined();
+    expect(s.unbound?.[index]).toBeUndefined();
+  }
 });

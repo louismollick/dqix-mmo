@@ -300,7 +300,9 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
           };
         // A locked display survives a direct script handoff, even across a map load.
         const { main, second } = showing.stage?.display ?? {};
-        if (t.scene.type === "event" && (main?.locked || second?.locked))
+        const handoff =
+          t.scene.type === "event" || (t.scene.type === "travel" && t.scene.event !== undefined);
+        if (handoff && (main?.locked || second?.locked))
           t.lockedDisplay = { ...(main?.locked && { main }), ...(second?.locked && { second }) };
       }
       return true;
