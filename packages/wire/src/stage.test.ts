@@ -251,6 +251,61 @@ test("the zone visibility bit survives a cold join and clears independently of c
   expect(applyStage(joined, stageChange(shown, next))).toEqual(shown);
 });
 
+test("direct party bindings use the resolved object and motion track, excluding models and NPCs", () => {
+  function bind(slot: number, object: number, kind: number, npc: number | null = null) {
+    const link = cue(205, slot, 8);
+    link.participants.push({ slot, object, kind, npc });
+    return link;
+  }
+  const actor = {
+    kind: 5,
+    object: 3,
+    npc: null,
+    position: [0, 0, 0],
+    rotation: [0, 0, 0],
+    scale: [1, 1, 1],
+    alpha: 31,
+    radius: 1,
+  };
+  const start = foldStage(
+    undefined,
+    0,
+    [cue(568, 4), bind(7, 3, 5), bind(0, 0, 2, 0), bind(1, 161, 1)],
+    [
+      [7, actor],
+      [0, { ...actor, kind: 2, object: 0, npc: 0 }],
+      [1, { ...actor, kind: 1, object: 161 }],
+    ],
+  );
+  expect(start.partySlots).toEqual({ 3: 7 });
+  const resident = cue(566, 5, 1, 2);
+  resident.participants.push({ slot: 2, object: 0, kind: 5, npc: 1 });
+  const next = foldStage(
+    start,
+    1,
+    [resident, bind(4, 161, 5), bind(5, 3, 5)],
+    [
+      [2, { ...actor, object: 0, npc: 1 }],
+      [4, { ...actor, object: 161 }],
+      [5, actor],
+    ],
+  );
+  expect(next.partySlots).toEqual({ 3: 5 });
+  const reused = foldStage(
+    next,
+    2,
+    [bind(5, 2, 5), bind(5, 1, 5)],
+    [
+      [5, null],
+      [5, { ...actor, object: 1 }],
+    ],
+  );
+  expect(reused.partySlots).toEqual({ 1: 5 });
+  expect(foldStage(reused, 3, [cue(203, 5)], [[5, null]]).partySlots?.[1]).toBeUndefined();
+  expect(start.partySlots).toEqual({ 3: 7 });
+  expect(applyStage(JSON.parse(JSON.stringify(start)), stageChange(next, start))).toEqual(next);
+});
+
 test("the scene accumulates resident and non-cast visibility flags until exit", () => {
   const bind = cue(566, 1, 7);
   bind.participants.push({ kind: 1, slot: 7, object: 2, npc: null });

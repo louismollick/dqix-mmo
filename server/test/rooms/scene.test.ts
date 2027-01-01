@@ -432,15 +432,26 @@ else {
     expect(seat.showing?.state.tick).toBe(script + 1);
   });
 
-  test("the arrival camera moves and rejoins the same shot from a cold stage", () => {
-    const { hero, trip, step, seat } = turnScene(0xffff, 4200);
+  test.each([
+    [4200, 0],
+    [1800, 3],
+  ])("arrival on %i moves the camera and leader %i across a cold join", (map, leader) => {
+    const { hero, trip, step, seat } = turnScene(0xffff, map);
+    hero.setRoster(0, Uint8Array.of(leader));
     const { rom } = world.places;
     const facts = new FieldProjection(world.places).project(hero, trip, 0, "stage");
-    const matrix = (view: FieldView, stage: SceneStage) => {
-      const { drawing } = view.render(facts, undefined, undefined, stage);
+    const sample = (view: FieldView, stage: SceneStage) => {
+      const { drawing, roots, hero } = view.render(facts, undefined, undefined, stage);
       const offset = drawing.indexOf(MODEL_CONFIG);
       expect(offset).toBeGreaterThanOrEqual(0);
-      return drawing.slice(offset + 17, offset + 29);
+      const root = required(roots.get(facts.leader));
+      const matrix = drawing.indexOf(0xc19, root);
+      expect(matrix).toBeGreaterThanOrEqual(root);
+      expect(matrix).toBeLessThan(hero[1]);
+      return {
+        camera: drawing.slice(offset + 17, offset + 29),
+        position: drawing.slice(matrix + 10, matrix + 13),
+      };
     };
     const live = new FieldView(rom);
     let decoded: SceneStage | undefined;
@@ -454,13 +465,19 @@ else {
       const object = required(decoded.camera?.bones).slot;
       expect(Object.values(decoded.actors ?? {}).some((a) => a.object === object && a.hidden)).toBeTrue();
       expect(decoded.models?.[object]?.path).toBeDefined();
-      const current = matrix(live, decoded);
+      const current = sample(live, decoded);
       samples.push(current);
       seat.showing = JSON.parse(JSON.stringify(seat.showing));
       const cold = required(seat.showing?.stage);
-      expect(matrix(new FieldView(rom), cold)).toEqual(current);
+      expect(sample(new FieldView(rom), cold)).toEqual(current);
+      const slot = required(cold.partySlots?.[leader]);
+      const role = required(cold.actors?.[slot]);
+      role.hidden = true;
+      expect(live.render(facts, undefined, undefined, cold).roots.has(facts.leader)).toBeFalse();
+      delete role.hidden;
     }
-    expect(samples[0]).not.toEqual(samples[1]);
+    expect(samples[0]?.camera).not.toEqual(samples[1]?.camera);
+    expect(samples[0]?.position).not.toEqual(samples[1]?.position);
   });
 
   test("the opening camera follows the same joints after attaching in a running clip", () => {
