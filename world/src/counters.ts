@@ -256,7 +256,7 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
     finish?: (e: Effect) => void,
   ) {
     if (t.scene.type === "event") {
-      const { id, arrival } = t.scene;
+      const { id, arrival, landing } = t.scene;
       const map = !s.showing && chapter.transfer(id, a.id, h);
       if (map) {
         t.scene = { type: "travel", map, mode: 0, entry: 0, event: id };
@@ -295,7 +295,7 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
         // 021bc77c restores the field heap before running finish triggers.
         if (state.reloadPeople && (!(state.flags00 & 0x1000) || !queued)) reloadPeople(h, data, a, t);
         if (queued !== undefined) t.scene.nextEvent = queued;
-        sceneStep(
+        const result = sceneStep(
           h,
           data,
           a,
@@ -304,16 +304,22 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
           { type: "finish", event: id, result: state.eventResult ?? 0 },
           calendar(tick),
         );
-        if (state.destination)
+        if (state.destination) {
           t.scene = {
             type: "travel",
             mode: 0,
             ...state.destination,
             ...(queued !== undefined && { event: queued }),
           };
-        // Limit this to placement on arrival. Replacing an existing trail
-        // changes which monster spawn points are within range of the party.
-        if (arrival && !s.home) regroupAfterEvent(data.rom, id, t);
+        } else if ((arrival || landing) && !s.home && result.scene.type === "field") {
+          // Limit placement to arrivals. Replacing an existing trail changes
+          // which monster spawn points are within range of the party.
+          if (landing) {
+            h.setPosition(landing);
+            landScene(h, data, a, t);
+          }
+          regroupAfterEvent(data.rom, id, t);
+        }
         // A locked display survives a direct script handoff, even across a map load.
         const { main, second } = showing.stage?.display ?? {};
         const handoff =

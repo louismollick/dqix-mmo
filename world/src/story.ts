@@ -89,7 +89,7 @@ export type Scene = (
       held?: true;
     }
   | { type: "item" }
-  | { type: "event"; id: number; nextEvent?: number; arrival?: true }
+  | { type: "event"; id: number; nextEvent?: number; arrival?: true; landing?: NonNullable<Hero["position"]> }
 ) & { offerIds?: number[] };
 export type Effect =
   | Service
@@ -206,10 +206,17 @@ function pick(hero: Hero, item: Item) {
   };
 }
 
+// 02071208 reads the return point and facing as four fixed-point values.
+function eventPosition(args: number[]) {
+  const fixed = (i: number) => Math.trunc(numberOf({ tag: 1, bits: required(args[i]) }) * 4096);
+  return { x: fixed(12), y: fixed(13), z: fixed(14), facing: fixed(15) };
+}
+
 // Solo trial. Fail on unimplemented predicates and effects rather than guessing a branch.
 export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, now: Calendar) {
   const effects: Effect[] = [];
   const trace: (readonly [string, ...number[]])[] = [];
+  const origin = hero.map;
   let next: Scene = { type: "field" };
   const recordsBytes = hero.questState,
     done = new Bits(recordsBytes.subarray(0x84));
@@ -229,7 +236,7 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
     npc,
     target: action.type === "battleResult" ? (action.result.script ?? 0) : 0,
     event: action.type === "finish" ? action.event : 0,
-    map: hero.map,
+    map: origin,
     message: scene.type === "dialogue" ? scene.key : talkKey,
     choice: scene.type === "dialogue" && (scene.answer === "decline" || scene.answer === "no") ? 1 : 0,
     item: selected?.id ?? 0,
@@ -834,16 +841,20 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
         case 119:
         case 155: {
           const list = data.eventList?.(v) ?? data.events;
-          const event =
-            list &&
-            Array.from(records(list)).find(
-              (row) => row.op === 102 && row.args[5] === v && row.args[22] === hero.map,
-            );
+          const entries =
+            list && Array.from(records(list)).filter((row) => row.op === 102 && row.args[5] === v);
+          const event = entries?.find(({ args }) => args[22] === hero.map);
           if (event && event.args[4] !== hero.map) {
             travel = { type: "travel", map: required(event.args[4]), mode: code, entry: 0, event: v };
             break;
           }
           next = { type: "event", id: v };
+          // An entry trigger can start the event after the listed crossing.
+          // Keep the landing with that event until it returns control to the field.
+          if (action.type === "arrive" && origin !== hero.map) {
+            const entry = entries?.find(({ args }) => args[22] === origin && args[4] === hero.map);
+            if (entry?.args[16]) next.landing = eventPosition(entry.args);
+          }
           effects.push({ type: "start", id: v });
           break;
         }
@@ -1017,10 +1028,7 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
       // Battle and travel take over before the party regroups in the field.
       if (data.events && next.type === "field") {
         const row = Array.from(records(data.events)).find((r) => r.op === 102 && r.args[5] === action.event);
-        if (row?.args[16]) {
-          const fixed = (i: number) => Math.trunc(numberOf({ tag: 1, bits: required(row.args[i]) }) * 4096);
-          hero.setPosition({ x: fixed(12), y: fixed(13), z: fixed(14), facing: fixed(15) });
-        }
+        if (row?.args[16]) hero.setPosition(eventPosition(row.args));
       }
       break;
   }
