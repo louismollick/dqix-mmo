@@ -60,8 +60,9 @@ export function alchemyCounter(
   }
   function list(text: string, options: ReturnType<typeof row>[], cancel: () => Window, start = 0): Window {
     const page = options.slice(start, start + 4);
-    if (start) page.push(row("previous", "<", () => list(text, options, cancel, start - 4)));
-    if (start + 4 < options.length) page.push(row("next", ">", () => list(text, options, cancel, start + 4)));
+    if (start) page.push(row("previous", "<l_arrow>", () => list(text, options, cancel, start - 4)));
+    if (start + 4 < options.length)
+      page.push(row("next", "<r_arrow>", () => list(text, options, cancel, start + 4)));
     if (!page.length) return { text: line(2), advance: cancel };
     if (page.length === 1) page.push(row("back", label(3), cancel));
     return { text, options: page, cancel };
@@ -146,7 +147,7 @@ export function alchemyCounter(
           return list(label(9), rows, again);
         }),
       );
-    if (parts.length) options.push(row("undo", "<", undo));
+    if (parts.length) options.push(row("undo", "<l_arrow>", undo));
     options.push(back);
     return { text: parts.length ? describe(parts) : line(36), options, cancel: parts.length ? undo : home };
   }

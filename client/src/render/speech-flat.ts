@@ -93,7 +93,7 @@ export class SpeechCanvas {
     // Native service sprites are a fixed two-row panel. Field offers use
     // the same variable-height text plane as scripted questions instead.
     const service = p?.service && !tiledChoice;
-    const question = p && face.question(p);
+    const question = p && face.question(p, d.page.speaker);
     const glyph = (canvas: Canvas, x: number, y: number, g: number, colour: number) => {
       const shape = font.glyphs[g];
       if (shape?.width) canvas.brush(x, y, letter(1, g, colour), shape.width, 16);
@@ -133,13 +133,13 @@ export class SpeechCanvas {
       if (question && !service && d.questionPhase !== "opening") {
         // The mask starts two pixels into a tile. Keep the labels and
         // cursor at their input coordinates even for unaligned service rows.
-        const { x, y } = question;
+        const { x, y, height } = question;
         const left = (x & ~7) + 2;
-        const rect = { x: left, y, width: 254 - left, height: 116 - y };
+        const rect = { x: left, y, width: 254 - left, height };
         if (d.questionPhase !== "frame") labels(canvas, x, y);
         canvas.frame(rect);
         // Only a tiled message shares its top edge with the choice mask.
-        mask(bg, rect, 14, d.layer === "background" ? 19 : 11);
+        mask(bg, rect, 14, d.layer === "background" && y + height === 116 ? 19 : 11);
       }
       if (d.layer === "background" && d.more && !turning) {
         for (let i = 0; i < 4; i++) {

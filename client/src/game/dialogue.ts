@@ -214,14 +214,19 @@ export class SpeechFont {
     });
     return { width: width + padding, letters };
   }
-  question(p: Prompt) {
+  question(p: Prompt, speaker?: string) {
     const lines = p.options.map((o) => this.line(o.label, 0, 0));
     const max = Math.max(...lines.map((l) => l.width));
     const width = p.service ? max + 23 : ((max + 31) & ~7) - 4;
     const step = 16,
       x = 254 - width,
-      y = 116 - 12 - step * lines.length;
-    return { x, y, width, step, lines };
+      height = 12 + step * lines.length;
+    // Lift short service menus three tiles clear of the nameplate when
+    // they would overlap. Leave room at the top for the field controls.
+    const left = Math.min((x & ~7) + 2, x - 4);
+    const lift = p.service && speaker && 92 - height >= 24 && left < 2 + this.heading(speaker).width;
+    const y = (lift ? 92 : 116) - height;
+    return { x, y, width, height, step, lines };
   }
 }
 export type Speech = {
@@ -327,7 +332,7 @@ export class DialoguePlayer {
       if (d.waiting) this.start = now - (this.limit + 1) * FRAME_MS;
       if (d.prompt && (!previous?.prompt || previous.page.revision !== id)) {
         this.cursor = d.prompt.cursor;
-        this.question = this.typeface.question(d.prompt);
+        this.question = this.typeface.question(d.prompt, d.page.speaker);
         this.repeat = undefined;
         this.visible = -1;
       }
