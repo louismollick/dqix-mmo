@@ -1329,8 +1329,8 @@ else {
   };
   const sixth: SixthRoute = {
     reference: JSON.parse(readFileSync(join(root, "../opening-chapter-6-v1/reference.json"), "utf8")),
-    inputs: JSON.parse(readFileSync(join(root, "../opening-chapter-6-route-1/route.json"), "utf8")),
-    phases: JSON.parse(readFileSync(join(root, "../opening-chapter-6-route-1/phases.json"), "utf8")),
+    inputs: JSON.parse(readFileSync(join(root, "../opening-chapter-6-route-2/route.json"), "utf8")),
+    phases: JSON.parse(readFileSync(join(root, "../opening-chapter-6-route-2/phases.json"), "utf8")),
   };
   for (const seed of [inputs.seed, 1, 2])
     test(
