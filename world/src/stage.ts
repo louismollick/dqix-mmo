@@ -23,6 +23,7 @@ type Actor = Participant &
     delay?: number;
     path?: Path;
     weapon?: boolean;
+    residentNpc?: number;
     attached?: number;
     parent?: { object: number; joint: number | null };
   };
@@ -475,6 +476,7 @@ export function stageCommand(s: Stage & Machine, call: Call, party?: Uint8Array)
       // BindEventActor (0215ab54) resets even a previously queued track.
       delete s.unbound?.[index];
       s.actors[index] = actor(member);
+      if (first === 4) s.actors[index].residentNpc = n(1);
       s.setup.push(call);
       return { type: "stage", actor: index, npc };
     }

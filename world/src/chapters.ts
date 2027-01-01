@@ -97,12 +97,15 @@ export function chapters(rom: Rom, language: number, controls: Controls, cycle: 
   const scripts = new Map<number, ReturnType<typeof load>>();
   const configs = new Map<string, DataView[]>();
   let monsters: ReturnType<typeof namedArchive> | undefined;
+  const gestures = "mp0200ne.chr";
   function motion(path: string) {
     const cached = configs.get(path);
     if (cached) return cached;
     let bytes: Uint8Array | undefined;
     if (rom.paths.has(path)) bytes = rom.file(path);
-    else if (path.startsWith("data/enemy/") && path.endsWith(".mon")) {
+    else if (path === gestures) {
+      bytes = namedArchive(rom.file("data/pack_lv5/chara_mp.gp2"))(path);
+    } else if (path.startsWith("data/enemy/") && path.endsWith(".mon")) {
       monsters ??= namedArchive(rom.file("data/pack_lv5/enemy.gp2"));
       bytes = monsters(path.slice(11));
     }
@@ -115,7 +118,7 @@ export function chapters(rom: Rom, language: number, controls: Controls, cycle: 
     configs.set(path, parts);
     return parts;
   }
-  function lengths(file: DataView, s: EventState) {
+  function lengths(file: DataView, s: EventState, trip: Trip) {
     s.animationLengths ??= {};
     const frames = s.animationLengths;
     for (const actor of Object.values(s.actors)) {
@@ -131,9 +134,17 @@ export function chapters(rom: Rom, language: number, controls: Controls, cycle: 
           if (Number(object) !== actor.object && other === model)
             refs.push(...(s.archives[Number(object)] ?? []));
         }
-        for (const ref of refs) {
-          if (ref === undefined) continue;
-          const path = `data/${name(file, ref)}`;
+        const paths = refs.flatMap((ref) => (ref === undefined ? [] : [`data/${name(file, ref)}`]));
+        // Party actors may have no scene model. All weapon variants share
+        // the secondary field rig's timing table for one-shot gestures.
+        if (model === undefined && (args[2]?.bits ?? 0) & 1) {
+          if ([1, 9, 11, 12, 13].includes(actor.kind)) paths.push(gestures);
+          if (actor.kind === 4) {
+            const resource = trip.people.find((p) => p.npc === actor.residentNpc)?.resource;
+            if (resource) paths.push(`data/chara_sub/${resource}.chr`);
+          }
+        }
+        for (const path of paths) {
           for (const config of motion(path)) {
             try {
               frames[key] = animationTicks(config, clip, 33);
@@ -207,7 +218,7 @@ export function chapters(rom: Rom, language: number, controls: Controls, cycle: 
     const { tick, cues } = updateEvent(file, state, input, h, 33 * 33514, rules, {
       ...(height && { height }),
       measure: () => {
-        lengths(file, state);
+        lengths(file, state, trip);
         if (before) readClips = advanceClips(state, previous?.cursors, before);
       },
       jingle: (song, queued) => jingle(song, queued, state.musicSlot),
