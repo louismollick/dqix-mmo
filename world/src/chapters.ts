@@ -276,6 +276,13 @@ export function chapters(
     const presentation = cues.filter(
       (c) => (c.command >= 100 && c.command <= 738) || c.command === 804 || c.command === 809,
     );
+    // 551 loads the introduction's model before the camera binds to it.
+    // Send the same resolved path and object as an ordinary model load.
+    for (const [i, cue] of presentation.entries()) {
+      if (cue.command !== 551) continue;
+      const { model } = required(introductions?.get(h.map));
+      presentation[i] = { command: 200, args: [`map/${model}.chr`, required(cue.args[0])], participants: [] };
+    }
     // The script machine consumes 512 as a flag write. Publish only the
     // resulting change in zone visibility, after all writes for this tick.
     const hideZone = !!(state.flags04 & 2);

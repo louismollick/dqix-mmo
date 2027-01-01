@@ -85,7 +85,7 @@ export function readPlaces(rom: Rom, modules = readProgram(rom)) {
   const list = mapList(rom);
   const introductions = new Map<
     number,
-    { flag: number; index: number; angle: number; point: Point; facing: number }
+    { flag: number; model: string; index: number; angle: number; point: Point; facing: number }
   >();
   for (const row of commands(required(unfold(rom.file("data/map/ineventdata3.bin"))[0]?.()[0]))) {
     // Same-zone introductions use one shared script. The separate staging
@@ -93,6 +93,7 @@ export function readPlaces(rom: Rom, modules = readProgram(rom)) {
     if (row.op !== 102 || row.number(1) !== row.number(2)) continue;
     introductions.set(row.number(1), {
       flag: 0xbea + row.number(0),
+      model: row.text(3),
       index: row.number(4),
       angle: row.number(5),
       point: row.point(6),
