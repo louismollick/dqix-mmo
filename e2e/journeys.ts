@@ -13,6 +13,7 @@ import { complete, hasQuickSave, SLOT, summarize } from "../server/src/save.ts";
 import { readVitals } from "../server/src/vitals.ts";
 import { encounter, field, hold } from "../server/test/encounter.ts";
 import { stageDialogue, stageTurn } from "../server/test/rooms/staging.ts";
+import { importCard } from "../world/src/save.ts";
 import { DQIX_PARTY_SAVES, DQIX_ROM, E2E_BROWSER, launch, Player, Preview } from "./harness.ts";
 import { chat, meet, visit } from "./social.ts";
 
@@ -553,13 +554,19 @@ test("use phone controls and rotate with a menu open", async () => {
       }
     };
   });
-  await p.signIn(server.url, server.account("f0").code);
+  const { id, code } = server.account("f0");
+  const hero = server.accounts.list(id)[0]?.id;
+  if (!hero) throw new Error("Missing Hero");
+  await p.signIn(server.url, code);
   let right = false;
+  let released = false;
   page.on("websocket", (socket) =>
     socket.on("framesent", ({ payload }) => {
       if (typeof payload !== "string") return;
       const m = JSON.parse(payload);
-      if (m.type === "input" && m.buttons & 16) right = true;
+      if (m.type !== "input") return;
+      if (m.buttons & 16) right = true;
+      if (right) released = m.buttons === 0;
     }),
   );
   await page.getByRole("button", { name: "Play", exact: true }).tap();
@@ -618,6 +625,20 @@ test("use phone controls and rotate with a menu open", async () => {
   await page.mouse.up();
   await p.until("movement from the stick", async () => (await p.place()) !== start, 5);
   expect(right).toBe(false);
+  // Opening the menu pauses braking. The room resumes that motion on reconnect.
+  // Wait for each gesture's own automatic Quick Save so the first release
+  // can't satisfy the wait for the flick.
+  let receipt = 0;
+  const savedPosition = async () => {
+    if (!server.next) return;
+    await p.until("fresh Quick Save", async () => server.saveReceipt(hero) > receipt, 10);
+    receipt = server.saveReceipt(hero);
+    const save = server.accounts.hero(id, hero)?.save;
+    const quick = save && importCard(save).quick;
+    if (!quick?.position) throw new Error("Missing Quick Save position");
+    return { map: quick.map, ...quick.position };
+  };
+  await savedPosition();
   // A short flick can move and release between two animation frames.
   await page.mouse.move(105, 300);
   await page.mouse.down();
@@ -632,7 +653,8 @@ test("use phone controls and rotate with a menu open", async () => {
   });
   await page.mouse.move(145, 300);
   await page.mouse.up();
-  await p.until("short stick flick", async () => right, 2);
+  await p.until("short stick flick", async () => right && released, 2);
+  const position = await savedPosition();
   await p.shot("field");
   const boxes = () =>
     page
@@ -708,6 +730,8 @@ test("use phone controls and rotate with a menu open", async () => {
   await page.waitForFunction(() => document.querySelector(".game:not([data-menu])"));
   await p.until("field after rotation", () => p.inField(), 10);
   expect((await p.place()) === spot).toBe(true);
+  // One step can fit inside a minimap pixel.
+  if (position) expect(await savedPosition()).toEqual(position);
   console.log(
     JSON.stringify({ mobileReconnect: { menuMs: Math.round(menuMs), fieldMs: Math.round(fieldMs) } }),
   );
