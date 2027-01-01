@@ -200,7 +200,7 @@ export function sceneModels(
       const spec = stage.models?.[actor.object];
       const body =
         actor.resident === undefined ? undefined : actors.find((a) => a.id === `npc/${actor.resident}`)?.body;
-      const path = body?.kind === "npc" ? `chara_sub/${body.style}.chr` : spec?.path;
+      const path = body?.kind === "npc" ? models.npcPath(body.style) : spec?.path;
       if (!path) return [];
       const model = models.scene({ ...spec, path }, undefined, actor.tint);
       if (!model) return [];

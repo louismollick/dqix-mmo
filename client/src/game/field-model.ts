@@ -169,6 +169,12 @@ export class FieldModels {
     this.models.set(key, model);
     return model;
   }
+  // A borrowed resident uses the same lookup as npc(), with the scene's
+  // extra motion archives layered over its regular (not roaming) model.
+  npcPath(name: string) {
+    const path = `chara_sub/${name}.chr`;
+    return this.rom.paths.has(`data/${path}`) ? path : `enemy/${name}.mon`;
+  }
   npc(name: string, tint = 0, motionSet?: string) {
     const base = this.object(name, tint) ?? this.enemyModel(name);
     if (!motionSet || !base) return base;

@@ -4,8 +4,10 @@ import { isDeepStrictEqual } from "node:util";
 import { Rom } from "@dqix/rom/rom";
 import type { Field, FieldActor } from "@dqix/wire/facts";
 import type { SceneActor } from "@dqix/wire/scene-actor";
-import { mapDirectory } from "./field-map.ts";
+import { FieldTextures, mapDirectory } from "./field-map.ts";
+import { FieldModels } from "./field-model.ts";
 import { FieldView } from "./field-view.ts";
+import { sceneModels } from "./scene-model.ts";
 
 const path = process.env.DQIX_ROM;
 
@@ -121,6 +123,43 @@ test.skipIf(!path)("only the walking follower's own hidden role removes it from 
   expect(render(hidden, reconnected).has("follower")).toBeFalse();
   expect(render(undefined, reconnected).has("follower")).toBeTrue();
 });
+
+test.skipIf(!path)(
+  "a scene borrows the resident's regular model even when it lives in the enemy archive",
+  () => {
+    const rom = cartridge();
+    const field = new FieldTextures(0, 0);
+    new FieldModels(rom, field).monster(1);
+    const enemy = field.models.keys().next().value?.replace(/_f$/, "");
+    if (!enemy) throw Error("Missing monster");
+    const actor = {
+      kind: 4,
+      object: 163,
+      resident: 2,
+      npc: null,
+      radius: 0,
+      alpha: 31,
+      position: [1, 2, 3],
+      rotation: [0, 0, 0],
+      scale: [4096, 4096, 4096],
+    };
+    const borrow = (style: string, hidden = false) => {
+      const models = new FieldModels(rom, new FieldTextures(0, 0));
+      return sceneModels({ tick: 3, actors: { 7: { ...actor, hidden } } }, models, [
+        { ...leader, id: "npc/2", body: { kind: "npc", style, scale: 266 } },
+      ]);
+    };
+    for (const style of [enemy, "s203"]) {
+      const resident = new FieldModels(rom, new FieldTextures(0, 0)).npc(style);
+      expect(resident).toBeDefined();
+      const cast = borrow(style);
+      expect(cast).toHaveLength(1);
+      expect(cast[0]?.model.body).toEqual(resident?.body);
+      expect(borrow(style, true)).toHaveLength(0);
+    }
+    expect(borrow("missing")).toHaveLength(0);
+  },
+);
 
 test.skipIf(!path)("scene textures follow the current cast without changing previous pictures", () => {
   const rom = cartridge();

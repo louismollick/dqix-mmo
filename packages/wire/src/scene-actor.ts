@@ -200,7 +200,7 @@ export function models(previous: SceneModels | undefined, cast: SceneCast | unde
         break;
       case 566: {
         const member = cast?.[Number(args[2])];
-        if (a === 2 && member && typeof b === "string") models[member.object] = { path: b };
+        if ((a === 2 || a === 6) && member && typeof b === "string") models[member.object] = { path: b };
         break;
       }
       case 212:
