@@ -7,7 +7,7 @@ import { changeArea, enterScene, sceneStep } from "../../src/field/scene.ts";
 import { area, arrive, quickSave, readPlaces, resumeField } from "../../src/field/trip.ts";
 import { Hero } from "../../src/hero.ts";
 import { enterMap } from "../../src/progress.ts";
-import { type Command, required } from "../../src/records.ts";
+import { type Command, records, required } from "../../src/records.ts";
 import { alone } from "../../src/room.ts";
 import { importCard } from "../../src/save.ts";
 import { act } from "../../src/story.ts";
@@ -120,6 +120,30 @@ else {
     });
     // The other vehicle queues the same task in a different mode.
     expect(depart("host", 4, 221).trip.pending).toBeNull();
+  });
+
+  test("an entry trigger lands at its listed return point after a reopen", () => {
+    const { hero, room, story, group, enter } = setup(2000, 8, 1, 77);
+    hero.map = 2002;
+    hero.story = { ...hero.story, chapter: 10 };
+    hero.flags.set(15, false);
+    const id = 0x7079;
+    const trip = restore(enter(hero));
+    expect(trip.scene).toMatchObject({ type: "event", id });
+    const seat = required(alone("a", hero.seal(), trip).seats[0]);
+    for (let frame = 1; frame <= 600 && trip.scene.type === "event"; frame++) {
+      desks.progress(seat, hero, trip, room, frame * 33, group);
+      if (seat.showing?.page)
+        desks.respond(seat, room, { kind: "reply", choice: "continue" }, frame * 33, group);
+    }
+    expect(trip.scene.type).toBe("field");
+    const list = required(story.eventList?.(id));
+    const args = required(Array.from(records(list)).find((r) => r.op === 102 && r.args[5] === id)).args;
+    const values = new Float32Array(Int32Array.from(args.slice(12, 16)).buffer);
+    const fixed = (i: number) => Math.trunc(required(values[i]) * 4096);
+    const [x, y, z, facing] = [fixed(0), fixed(1), fixed(2), fixed(3)] as const;
+    expect(trip.leader).toMatchObject({ x, y, z, yaw: facing, target: facing });
+    expect(Hero.read(hero.seal()).position).toEqual({ x, y, z, facing });
   });
 
   test("the first voyage places the party on the ship before control and an immediate quick save", () => {

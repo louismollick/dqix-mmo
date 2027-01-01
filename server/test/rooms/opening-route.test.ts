@@ -69,7 +69,9 @@ import {
   throughFour,
   throughPort,
   throughReturn,
+  throughSixth,
   throughThree,
+  throughTwo,
   throughVictory,
 } from "./sea.ts";
 import type { VictoryOrders } from "./victory.ts";
@@ -257,6 +259,10 @@ type PartyRoute = {
   three: WalkingRoute;
   victory: WalkingRoute;
   victoryOrders: Record<number, VictoryOrders>;
+  two: WalkingRoute;
+  twoOrders: Record<number, VictoryOrders>;
+  sixthItem: WalkingRoute;
+  sixthOrders: Record<number, VictoryOrders>;
   seaOrders: Record<number, { defend: number; targets: number[] }>;
 };
 type Supplies = { herb: number; spell: number; bossRoom: number };
@@ -425,6 +431,13 @@ function play(
         }
         arrivals.shift();
       }
+      if (
+        journey?.recovery &&
+        trip().scene.type === "event" &&
+        next.trip?.scene.type === "field" &&
+        Hero.read(next.slot).story.progress === 77
+      )
+        expectedMp = player(Hero.read(seat().slot)).stat("maxMp");
       if (!opening && !ledger && next.trip?.scene.type === "field" && !fights.fightFor(result.room, hero))
         expect(player(Hero.read(next.slot)).stat("mp"), "field MP between battles").toBe(expectedMp);
       travel?.observe(result.room, room, tick);
@@ -1115,6 +1128,10 @@ function play(
           ...continuation.party.three.moves,
           "victory" as const,
           ...continuation.party.victory.moves,
+          "two" as const,
+          ...continuation.party.two.moves,
+          "sixthItem" as const,
+          ...continuation.party.sixthItem.moves,
         ];
         while (moves.length) {
           const move = required(moves.shift());
@@ -1132,7 +1149,7 @@ function play(
               menu({ kind: "openMenu" });
               for (const action of move.prepare) {
                 if (action.kind === "use" || action.kind === "cast") j.restore(trip(), action);
-                else if (j.three && action.kind === "equip") j.three.equip(action.member, action.item);
+                else if (j.gear && action.kind === "equip") j.gear.equip(action.member, action.item);
                 else required(j.changes).prepare(action);
                 menu(action);
               }
@@ -1198,8 +1215,17 @@ function play(
               menu({ kind: "nativeSpell", member: 0, action: six.inputs.zoom });
               expect(view().prompt?.kind).toBe("zoom");
               field({ kind: "zoom", id: move.zoom });
-              wait(5);
-              settle();
+              if ("atControl" in move && move.atControl) {
+                // Stop at first control. Exact recovery has already switched
+                // records, but the portable card still belongs to the village.
+                settle();
+                reload(true);
+                expect(body().controlled).toBeTrue();
+                expect(accounts.hero(account.id, hero)?.save).toEqual(required(chapters.at(-1)));
+              } else {
+                wait(5);
+                settle();
+              }
             } else follow([move]);
             continue;
           }
@@ -1229,6 +1255,8 @@ function play(
             case "home":
             case "three":
             case "victory":
+            case "sixthItem":
+            case "two":
             case "four":
             case "abbey":
               required(journey).finish();
@@ -1236,6 +1264,12 @@ function play(
                 expect(chapters).toHaveLength(229);
                 victoryOrders = required(continuation.party.victoryOrders[inputs.seed]);
                 priorCard = required(chapters.at(-1));
+              } else if (move === "two") {
+                expect(chapters).toHaveLength(237);
+                victoryOrders = required(continuation.party.twoOrders[inputs.seed]);
+              } else if (move === "sixthItem") {
+                expect(chapters).toHaveLength(247);
+                victoryOrders = required(continuation.party.sixthOrders[inputs.seed]);
               }
               journey = partyJourney(continuation.world, live(), continuation.party[move], herb);
               journey.observe(seat(), body().controlled, false);
@@ -1246,6 +1280,9 @@ function play(
               fifth = undefined;
               journey = partyJourney(continuation.world, live(), six, herb);
               journey.observe(seat(), body().controlled, false);
+              break;
+            case "approach":
+              wait(required(victoryOrders).wait);
               break;
             case "wait":
               wait(required(six.inputs.strategies[inputs.seed]).wait);
@@ -1445,6 +1482,13 @@ function play(
               else ledger.check(live(), body().map);
               break;
             case "save": {
+              if (journey?.recovery && live().story.progress === 78) {
+                // At the landing the room is back outside, while the
+                // previous portable save is still inside the inn.
+                reload(true);
+                expect(body().controlled).toBeTrue();
+                expect(accounts.hero(account.id, hero)?.save).toEqual(required(chapters.at(-1)));
+              }
               const card = save();
               const saved = required(importCard(card).quick ?? undefined);
               if (journey) cold.set(card, journey.save(saved));
@@ -1828,7 +1872,7 @@ else {
     );
     compareState(end, after, job, xp);
     expect(inventory(end.bag), "second chapter items").toEqual(inventory(after.bag));
-    expect(result.chapters).toHaveLength(third ? 237 : 2);
+    expect(result.chapters).toHaveLength(third ? 257 : 2);
     for (const card of [result.card, ...result.chapters])
       walkFromCard(card, initial.hero, result.cold.get(card));
   };
@@ -1874,9 +1918,17 @@ else {
   const positions: LandingPositions = JSON.parse(
     readFileSync(join(root, "../opening-landing-route-1/positions.json"), "utf8"),
   );
-  const walkingRoute = (part: string, through?: typeof throughReturn): WalkingRoute => {
+  const walkingRoute = (
+    part: string,
+    through?: typeof throughReturn | typeof throughTwo | typeof throughSixth,
+  ): WalkingRoute => {
     const name = `../opening-${part}`;
-    const source = through ? "../opening-from-1011" : name;
+    const source =
+      through === throughTwo || through === throughSixth
+        ? "../opening-from-1061"
+        : through
+          ? "../opening-from-1011"
+          : name;
     const reference = JSON.parse(readFileSync(join(root, `${source}-v1/reference.json`), "utf8"));
     const parts = part === "from-912" ? [name, "../opening-vocations"] : [name];
     const readPart = <T>(file: string) =>
@@ -1914,9 +1966,13 @@ else {
   const four = walkingRoute("four", throughFour);
   const three = walkingRoute("three", throughThree);
   const victory = walkingRoute("victory", throughVictory);
-  const victoryOrders: PartyRoute["victoryOrders"] = JSON.parse(
-    readFileSync(join(root, "../opening-victory-route-1/orders.json"), "utf8"),
-  );
+  const two = walkingRoute("two", throughTwo);
+  const sixthItem = walkingRoute("sixth", throughSixth);
+  const readOrders = (part: string): Record<number, VictoryOrders> =>
+    JSON.parse(readFileSync(join(root, `../opening-${part}-route-1/orders.json`), "utf8"));
+  const victoryOrders = readOrders("victory");
+  const twoOrders = readOrders("two");
+  const sixthOrders = readOrders("sixth");
   const seaOrders: PartyRoute["seaOrders"] = JSON.parse(
     readFileSync(join(root, "../opening-from-1011-route-1/orders.json"), "utf8"),
   );
@@ -1941,6 +1997,10 @@ else {
           three,
           victory,
           victoryOrders,
+          two,
+          twoOrders,
+          sixthItem,
+          sixthOrders,
           seaOrders,
         }),
       120000,

@@ -2,9 +2,10 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Point } from "@dqix/rom/contact";
-import { buttonYaw } from "@dqix/rom/walk";
+import { buttonYaw, step as stride } from "@dqix/rom/walk";
 import { addPlayTime } from "../../src/clock.ts";
 import { triggerArea } from "../../src/field/areas.ts";
+import { placeLeader } from "../../src/field/collision.ts";
 import { doorPrompt } from "../../src/field/doors.ts";
 import { beginFight, leaveFight } from "../../src/field/fight.ts";
 import type { Person } from "../../src/field/idle.ts";
@@ -283,6 +284,36 @@ else {
         { story: s.story, now },
       );
       expect(s.trip.pending?.kind).not.toBe(index === 2 ? "door" : "container");
+    });
+  for (const side of [-1, 1])
+    test(`a double door under a shared map root opens from side ${side} and stays passable`, () => {
+      const { hero, card, story: base } = start(required(inputs[2]));
+      hero.map = 2100;
+      const room = area(data, hero.map);
+      const door = required(room.layout.features.find((f) => f.data.type === "door" && !f.data.destination));
+      const point = { ...door.center, z: door.center.z + side * door.size.z };
+      const buttons = side > 0 ? 64 : 128;
+      const trip = arrive(hero, data, room, timing(), { point, yaw: reduce(buttonYaw(buttons)), entry: 0 });
+      const s = { hero, card, room, trip, story: fieldStory(data, room, base) };
+      const closed = ground(hero, data, room, trip);
+      Object.assign(trip.leader, required(placeLeader(closed, point, trip.leader.yaw)));
+      let blocked = trip.leader;
+      for (let i = 0; i < 32; i++) blocked = stride(blocked, buttons, closed, []);
+      expect(side * (blocked.z - door.center.z)).toBeGreaterThan(0);
+
+      for (let i = 0; i < 32 && !trip.doors.opened.length; i++) step(s, buttons, i);
+      expect(trip.doors.opened).toHaveLength(2);
+      expect(ground(hero, data, room, trip).blocks).toHaveLength(closed.blocks.length - 2);
+      const save = quickSave(card, hero, trip, "solo");
+      if (save.kind !== "saved") throw Error("Door could not be saved");
+      const cold = importCard(save.card).hero;
+      for (const resumed of [
+        { ...s, trip: restore(trip) },
+        { ...s, hero: cold, trip: resumeField(cold, data, room, timing()) },
+      ]) {
+        for (let i = 0; i < 32; i++) step(resumed, buttons, i);
+        expect(side * (resumed.trip.leader.z - door.center.z)).toBeLessThan(-door.half.z);
+      }
     });
   test("a locked double door replaces the queued talk before selecting text", () => {
     const { hero, story: base } = start(required(inputs[2]));

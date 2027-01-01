@@ -126,16 +126,17 @@ export type WalkingRoute = {
     | "save"
     | "evac"
     | "gather"
+    | "approach"
     | { agility: number }
     | { escapeItem: number }
     | "land"
     | "leave"
     | "close"
     | { member: number; job: number }
-    | { zoom: number }
+    | { zoom: number; atControl?: boolean }
     | { buy: number; count: number; recipient?: number }
     | { sell: { member: "bag" | "wardrobe"; item: number }; count: number }
-    | { prepare: Extract<MenuAction, { kind: "equip" }>[] }
+    | { prepare: (Extract<MenuAction, { kind: "equip" }> | Remedy)[] }
     | { gesture: number }
     | "stay"
   )[];
@@ -441,7 +442,8 @@ export function partyJourney(
   const four = "reward" in boundary ? boundary : undefined;
   const three = returning && "bossMenuReady" in returning ? returning : undefined;
   const win = "victory" in boundary ? victoryLedger(world, expected, boundary) : undefined;
-  const gear = three ? gearLedger(world, expected, ref) : undefined;
+  const recovery = "victory" in boundary ? boundary.recovery : undefined;
+  const gear = three || (win && ref.movieEquipment.length) ? gearLedger(world, expected, ref) : undefined;
   const sea = "clear2788" in boundary ? boundary : undefined;
   const abbey = "abbeySceneEnd" in boundary;
   const changes = "changes" in ref && ref.changes ? abbeyChanges(world, expected, ref.changes) : undefined;
@@ -453,7 +455,7 @@ export function partyJourney(
   // Port gear can be owned already. On the detour and in record three,
   // check discovery flags against the recorded deliveries.
   const effects = ref.effects.filter(
-    ([frame]) => detour || three || !ref.movieTrades.some(([, at]) => at === frame),
+    ([frame]) => detour || three || recovery || !ref.movieTrades.some(([, at]) => at === frame),
   );
   const escapes: number[] = [];
   let inBattle = false;
@@ -626,9 +628,9 @@ export function partyJourney(
         if (win && gifts[0]?.[0] === at) {
           const [, where, id, count] = required(gifts.shift());
           expect(where).toBe(place);
-          expect(itemCount(expected, item(id))).toBe(3);
+          expect(itemCount(expected, item(id))).toBe(win.previousItems);
           receive(id, count, "bag");
-          expect(itemCount(expected, item(id))).toBe(4);
+          expect(itemCount(expected, item(id))).toBe(win.previousItems + 1);
         }
         const { ids, counts } = expected.importantBag;
         expect(Array.from(ids, (id, i) => [id, counts[i]]).filter(([, count]) => count)).toEqual(bag);
@@ -688,7 +690,9 @@ export function partyJourney(
     home,
     returning,
     win,
-    three: gear,
+    recovery,
+    three,
+    gear,
     gesture() {
       if (!three) return;
       // The gesture counts once when the first clip starts. Only the
@@ -720,8 +724,8 @@ export function partyJourney(
       expect(removeStack(expected, item(id), 1)).toBe(1);
     },
     buy(map: number, id: number, count: number, price: number, recipient: number | "bag") {
-      if (abbey && point.frame === boundary.complete25) {
-        expect([map, id, price, recipient]).toEqual([4202, herb, 8, "bag"]);
+      if ((abbey && point.frame === boundary.complete25) || (win && id === herb)) {
+        expect([map, id, price, recipient]).toEqual([win ? first.map : 4202, herb, 8, "bag"]);
         expected.gold -= price * count;
         receive(id, count, "bag");
         return;
@@ -816,10 +820,10 @@ export function partyJourney(
         if (sea) expect(fighting).toBe(frame === sea.waterStart);
         if (win) expect(fighting).toBe(frame === win.victory.start);
         const stay = seat.serviceWait;
-        if (three && stay && "finished" in stay && stay.finished) {
+        if ((three || recovery) && stay && "finished" in stay && stay.finished) {
           expect(rested).toBeFalse();
           rested = true;
-          expect(stay.pricePerGuest).toBe(10);
+          expect(stay.pricePerGuest).toBe(three ? 10 : 6);
           for (const i of expected.order.keys()) {
             const m = expected.party(i);
             expect(m.stat("hp")).toBeGreaterThan(0);
@@ -828,7 +832,19 @@ export function partyJourney(
             m.setStat("mp", m.stat("maxMp"));
           }
         }
-        if (port && "recovery" in boundary && frame !== point.frame) {
+        // Healing, progress and delivery are separate movie writes
+        // inside a single commit when control returns at the inn.
+        if (recovery && frame === recovery.sixthItem && frame !== point.frame) {
+          expect(wins).toBe(1);
+          for (const [i, [, id, hp, mp]] of recovery.refill.entries()) {
+            const m = expected.party(i);
+            expect([expected.order[i], m.stat("maxHp"), m.stat("maxMp")]).toEqual([id, hp, mp]);
+            m.setStat("hp", hp);
+            m.setStat("mp", mp);
+          }
+          advance(map, recovery.progress77);
+        }
+        if (port && "preBattleCard" in boundary && frame !== point.frame) {
           if (frame === boundary.inn) port.restore("inn");
           // The first return from the beach also cures carried poison.
           if (frame === 449546) port.restore("story");
@@ -867,7 +883,7 @@ export function partyJourney(
       const offer = prepareUse(expected, world.actions, action);
       if (typeof offer === "string") throw Error(offer);
       const m = expected.party(expected.order.indexOf(action.target));
-      if (this.crossing) {
+      if (this.crossing && !win) {
         expect(offer.a.effect).toBe(7);
         expect(m.status.has(1)).toBeTrue();
         m.status.set(1, false);
@@ -883,6 +899,12 @@ export function partyJourney(
       } else {
         const stat = offer.a.effect === 26 ? "mp" : "hp";
         const gain = restoreAmount(offer.a, offer.caster, { ...trip.field });
+        if (win) {
+          expect(action.kind === "use" && action.from.item).toBe(herb);
+          const uses = required(expected.records[0x55]);
+          expect(uses >> 1).toBeLessThan(100);
+          expected.records[0x55] = uses + 2;
+        }
         m.setStat(stat, Math.min(m.stat(stat) + gain, m.stat(stat === "mp" ? "maxMp" : "maxHp")));
       }
       if (action.kind === "cast") offer.caster.setStat("mp", offer.caster.stat("mp") - offer.cost);
@@ -1077,9 +1099,9 @@ export function partyJourney(
     },
     finish() {
       gear?.finish();
-      if (three) {
+      if (three || recovery) {
         expect(rested).toBeTrue();
-        expect(point.frame).toBe(three.bossMenuReady);
+        if (three) expect(point.frame).toBe(three.bossMenuReady);
         for (const i of expected.order.keys()) {
           const m = expected.party(i);
           expect(m.stat("hp")).toBe(m.stat("maxHp"));

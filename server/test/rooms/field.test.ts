@@ -6,6 +6,7 @@ import { ArtReader } from "@dqix/wire/art";
 import type { BattleUpdate } from "@dqix/wire/battle";
 import { commandTick } from "@dqix/wire/battle-events";
 import { validField } from "@dqix/wire/field";
+import type { MenuRequest } from "@dqix/wire/menu";
 import { type ActionReply, FRAME_MS } from "@dqix/wire/messages";
 import type { FieldAction, FightRequest, RoomMessage } from "@dqix/wire/room";
 import { Decoder } from "@dqix/wire/stream";
@@ -1410,14 +1411,148 @@ else {
       peer.send({ type: "leave" });
       expect(host.open().revision).toBe(fresh.revision);
     });
+  function portable(t: ReturnType<typeof setup>, p: Player) {
+    return required(
+      t.db
+        .query<{ save: Uint8Array; backup: Uint8Array | null }, [string]>(
+          "SELECT save,backup FROM heroes WHERE id=?",
+        )
+        .get(p.id) ?? undefined,
+    );
+  }
+  function attempts(t: ReturnType<typeof setup>) {
+    return t.db.query("SELECT id FROM room_receipts WHERE id LIKE 'save-%'").all().length;
+  }
+  test("an uninterrupted field return saves the new map and story once without walking", async () => {
+    using t = setup();
+    const p = t.player("a");
+    using _peer = browser(t, p);
+    const before = portable(t, p).save;
+    const { point, yaw } = area(data, town).layout.start;
+    expect(p.seat().map).not.toBe(town);
+    p.edit((trip) => {
+      trip.pending = {
+        kind: "travel",
+        arrival: { map: town, entry: 0, option: 0, point, yaw, companions: [point] },
+      };
+    });
+    t.sessions.changed(p.open());
+    t.advance();
+    expect(p.seat().map).toBe(town);
+    await Bun.sleep(1100);
+    expect(attempts(t)).toBe(1);
+    const first = portable(t, p);
+    expect(importCard(first.save).quick?.map).toBe(town);
+    expect(Bun.deepEquals(first.backup, before)).toBeTrue();
+    p.edit((trip) => {
+      trip.scene = { type: "event", id: 1 };
+    });
+    t.sessions.changed(p.open());
+    const h = Hero.read(p.seat().slot);
+    h.story = { ...h.story, progress: h.story.progress + 1 };
+    t.db.query("UPDATE room_seats SET slot=? WHERE hero=?").run(h.seal(), p.id);
+    p.edit((trip) => {
+      trip.scene = { type: "field" };
+    });
+    t.advance();
+    await Bun.sleep(1100);
+    expect(attempts(t)).toBe(2);
+    expect(importCard(portable(t, p).save).quick?.story).toEqual(h.story);
+  });
+  test("equipment waits for menu close, survives interruption and ignores unchanged retries", async () => {
+    using t = setup();
+    const p = t.player("a", town);
+    const { revision } = p.open();
+    const h = Hero.read(p.seat().slot);
+    const weapon = required(data.items.get(required(h.party(0).equipment[7])));
+    const unequip = { kind: "unequip", member: required(h.order[0]), slot: "weapon" } as const;
+    function menu(id: string, action: MenuRequest["action"]) {
+      const choice = p.seat().choice ?? 0;
+      t.sessions.decide(revision, [{ hero: p.id, request: { type: "menu", id, revision, choice, action } }]);
+      return required(t.rooms.receipt(p.id, id)).reason;
+    }
+    {
+      using _peer = browser(t, p);
+      expect(menu("open", { kind: "openMenu" })).toBeUndefined();
+      expect(menu("change", unequip)).toBeUndefined();
+      expect(menu("change", unequip)).toBeUndefined();
+      await Bun.sleep(1100);
+      expect(attempts(t)).toBe(0);
+      expect(menu("close", { kind: "closeMenu" })).toBeUndefined();
+      await Bun.sleep(1100);
+      expect(attempts(t)).toBe(1);
+      const saved = importCard(portable(t, p).save).hero;
+      expect(itemCount(saved, weapon)).toBe(itemCount(h, weapon) + 1);
+      expect(menu("again", { kind: "openMenu" })).toBeUndefined();
+      expect(menu("empty", unequip)).toBeDefined();
+      expect(menu("done", { kind: "closeMenu" })).toBeUndefined();
+      await Bun.sleep(1100);
+      expect(attempts(t)).toBe(1);
+      expect(menu("wear", { kind: "openMenu" })).toBeUndefined();
+      expect(menu("equip", { ...unequip, kind: "equip", item: weapon.id })).toBeUndefined();
+      expect(menu("exit", { kind: "closeMenu" })).toBeUndefined();
+    }
+    using _resume = browser(t, p);
+    await Bun.sleep(1100);
+    expect(attempts(t)).toBe(2);
+    expect(importCard(portable(t, p).save).hero.party(0).equipment[7]).toBe(weapon.id);
+  }, 10000);
+  test("releasing an interrupted menu saves the field once, even after movement alone", async () => {
+    using t = setup();
+    const p = t.player("a");
+    const { revision } = p.open();
+    const start = p.trip().leader;
+    p.send({ type: "walk", id: "move", revision, direction: 6434, steps: 4 });
+    for (let i = 0; i < 12; i++) t.advance();
+    const { x, y, z, yaw } = p.trip().leader;
+    expect(x !== start.x || z !== start.z).toBeTrue();
+
+    // The second interruption happens at the already saved spot. Both
+    // releases need their own receipt, unlike a clean login in the field.
+    for (const n of [1, 2]) {
+      p.send({ type: "menu", id: `pause-${n}`, revision, action: { kind: "openMenu" } });
+      expect(p.seat().menu).toBeTrue();
+      using peer = browser(t, p);
+      peer.send({ type: "menus" });
+      peer.send({ type: "menus" });
+      expect(p.seat().menu).toBeUndefined();
+      expect(attempts(t)).toBe(n - 1);
+      await Bun.sleep(1100);
+      expect(attempts(t)).toBe(n);
+      expect(importCard(portable(t, p).save).quick?.position).toEqual({ x, y, z, facing: yaw });
+    }
+    using clean = browser(t, p);
+    clean.send({ type: "menus" });
+    t.advance();
+    await Bun.sleep(1100);
+    expect(attempts(t)).toBe(2);
+  }, 10000);
+  test("a newer quick save wins during the idle second and a refusal is not polled", async () => {
+    using t = setup();
+    const p = t.player("a", town);
+    const h = Hero.read(p.seat().slot);
+    h.gold += 17;
+    t.db.query("UPDATE room_seats SET slot=? WHERE hero=?").run(h.seal(), p.id);
+    using _peer = browser(t, p);
+    const before = portable(t, p);
+    h.playTime += 60;
+    h.gold += 23;
+    const newer = quickSave(before.save, h, p.trip(), "solo");
+    if (newer.kind !== "saved") throw Error(newer.reason);
+    t.db.query("UPDATE heroes SET save=? WHERE id=?").run(newer.card, p.id);
+    await Bun.sleep(1100);
+    expect(attempts(t)).toBe(1);
+    t.advance();
+    await Bun.sleep(1100);
+    expect(attempts(t)).toBe(1);
+    const after = portable(t, p);
+    expect(Buffer.compare(after.save, newer.card)).toBe(0);
+    expect(after.backup).toEqual(before.backup);
+  });
   test("a browser restored mid-scene saves the payout once at first idle without walking", async () => {
     using t = setup();
     const p = t.player("a", town);
-    const card = () =>
-      required(
-        t.db.query<{ save: Uint8Array }, []>("SELECT save FROM heroes WHERE id='a'").get() ?? undefined,
-      ).save;
-    const attempts = () => t.db.query("SELECT id FROM room_receipts WHERE id LIKE 'save-%'").all().length;
+    const card = () => portable(t, p).save;
     const before = card();
     const h = Hero.read(p.seat().slot);
     h.gold += 17;
@@ -1428,25 +1563,25 @@ else {
     {
       using _peer = browser(t, p);
       await Bun.sleep(1100);
-      expect(attempts()).toBe(0);
+      expect(attempts(t)).toBe(0);
       expect(Buffer.compare(card(), before)).toBe(0);
       p.edit((trip) => {
         trip.scene = { type: "field" };
       });
       t.advance();
-      expect(attempts()).toBe(0);
+      expect(attempts(t)).toBe(0);
       await Bun.sleep(1100);
-      expect(attempts()).toBe(1);
+      expect(attempts(t)).toBe(1);
       expect(importCard(card()).quick?.gold).toBe(h.gold);
       expect(Buffer.compare(card().subarray(0, slotSize), before.subarray(0, slotSize))).toBe(0);
       t.advance();
       await Bun.sleep(1100);
-      expect(attempts()).toBe(1);
+      expect(attempts(t)).toBe(1);
     }
     using _reconnect = browser(t, p);
     t.advance();
     await Bun.sleep(1100);
-    expect(attempts()).toBe(1);
+    expect(attempts(t)).toBe(1);
   }, 10000);
   test("only the returning solo Hero saves after closing the menu", async () => {
     using t = setup();
