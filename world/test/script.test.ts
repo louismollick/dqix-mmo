@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { updateEvent } from "../src/event.ts";
+import { Hero, Member, slotSize } from "../src/hero.ts";
 import { discarded, float, instruction, integer, type Machine, numberOf, type Value } from "../src/script.ts";
 import { call, script } from "./kit/script.ts";
 import { restore } from "./restore.ts";
@@ -173,6 +174,25 @@ test("a restored script continues the random sequence after a wait", () => {
   expect(updateEvent(file, saved, "tick")).toEqual(updateEvent(file, state, "tick"));
   expect(saved).toEqual(state);
   expect(saved.frames[0]?.locals).toEqual([integer(2)]);
+});
+
+test("command 837 retains the death flag for object zero from setup across a change and reload", () => {
+  const members = [1, 0].map((id) => ({
+    id,
+    member: new Member(new Uint8Array(572)),
+    held: new Int16Array(8),
+  }));
+  const hero = Hero.create(new Uint8Array(slotSize), [], members);
+  for (const dead of [true, false]) {
+    hero.party(0).status.set(0, !dead);
+    hero.party(1).status.set(0, dead);
+    const { file, state } = script([23, 0, 0], call(837, 2, 0, 1));
+    updateEvent(file, state, "tick", hero);
+    hero.party(1).status.set(0, !dead);
+    const saved = restore(state);
+    updateEvent(file, saved, "tick", hero);
+    expect(saved.frames[0]?.locals).toEqual([integer(Number(dead))]);
+  }
 });
 
 test("staff roll keeps elapsed timer ticks through waits and writes whole milliseconds", () => {

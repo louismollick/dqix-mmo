@@ -40,7 +40,6 @@ export type EventContext = {
   companion?: { object: number; kind: number };
   grottoExit?: Destination;
   signal?: number;
-  mode?: number;
   seed?: string;
   argument?: number;
   protagonist?: number;
@@ -53,6 +52,7 @@ export type EventState = Machine &
   Stage &
   EventContext & {
     entries: number[];
+    protagonistDead?: boolean;
     reloadPeople?: true;
     message: number | null;
     closing: number;
@@ -488,7 +488,7 @@ function command(
       s.signal = 0;
       return;
     case 837:
-      write(0, required(s.mode));
+      write(0, required(s.protagonistDead));
       return;
     case 838:
       // Staff roll reads the hardware timer (one tick per 64 cycles) in milliseconds.
@@ -629,6 +629,11 @@ export function updateEvent(
   rules?: HeroRules,
   resources?: EventResources,
 ) {
+  // 021552a8 snapshots object 0's status before the setup script runs.
+  if (!s.tick && hero) {
+    const slot = hero.order.indexOf(0);
+    s.protagonistDead = slot >= 0 && hero.party(slot).status.has(0);
+  }
   if (s.staffRollTicks !== undefined) {
     if (elapsedTimerTicks === undefined || !Number.isSafeInteger(elapsedTimerTicks) || elapsedTimerTicks < 0)
       throw Error("Staff roll requires elapsed timer ticks");
