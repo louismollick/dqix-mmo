@@ -43,6 +43,7 @@ type Travel = {
   mode: number;
   position?: number[];
   event?: number;
+  nextEvent?: number;
   facing?: number;
 };
 type Item = { owner: "bag" | number; slot: number };
@@ -955,6 +956,7 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
       if (scene.event !== undefined) {
         context.event = scene.event;
         next = { type: "event", id: scene.event };
+        if (scene.nextEvent !== undefined) next.nextEvent = scene.nextEvent;
         effects.push({ type: "start", id: scene.event });
         trigger(10);
       } else {
