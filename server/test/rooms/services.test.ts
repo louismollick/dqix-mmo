@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync as read } from "node:fs";
 import { join } from "node:path";
+import { strings } from "@dqix/rom/strings";
 import { validDialogue } from "@dqix/wire/facts";
 import { learnRecipe, recipeState } from "@dqix/world/alchemy";
 import { Hero, slotSize } from "@dqix/world/hero";
@@ -8,6 +9,7 @@ import { addStack, itemCount } from "@dqix/world/items";
 import { required } from "@dqix/world/records";
 import { importCard } from "@dqix/world/save";
 import { readInn } from "@dqix/world/services";
+import { localized } from "@dqix/world/tables";
 import { loadWorld } from "../../src/next/load.ts";
 import { book } from "./page-peer.ts";
 
@@ -42,13 +44,11 @@ function visit(t: ReturnType<typeof book>) {
     return { ...page(), text };
   }
   function choose(id: string) {
-    const d = more();
-    expect(
-      d.prompt?.options.some((o) => o.id === id),
-      id,
-    ).toBeTrue();
+    const row = more().prompt?.options.find((o) => o.id === id);
+    expect(row, id).toBeDefined();
     expect(p.answer("unknown").reason).toBe("stale");
     expect(p.answer(id).reason, id).toBeUndefined();
+    return row?.label;
   }
   function reconnect() {
     const old = page().page.revision;
@@ -431,15 +431,20 @@ compare(
       using t = book(world, card, language);
       t.service("abbey");
       const v = visit(t);
+      const bank = strings(localized(world.places.rom, "data/bin/menu/str_bank", language, "nat"));
+      expect(v.more().prompt?.options.at(-1)).toEqual({ id: "leave", label: bank(2) });
       const host = () => v.hero().party(h.order.indexOf(0));
       function select(kind: "change" | "revocate") {
         v.choose(kind);
         if (h.order.length > 1) v.choose("member-0");
       }
       select("change");
+      expect(v.choose("next")).toBe("<r_arrow>");
+      expect(v.choose("previous")).toBe("<l_arrow>");
       v.choose(`job-${job}`);
       const preview = v.peer.dialogue.page.text;
       expect(preview.includes("99")).toBeTrue();
+      expect(preview.match(/\d+ <r_arrow> \d+/g)).toHaveLength(2);
       expect(host().vocation).toBe(m.vocation);
       v.reconnect();
       select("change");
@@ -514,8 +519,8 @@ compare(
         expect(stock()).toBe(initial);
         open();
         if (!spell) {
-          v.choose("next");
-          v.choose("previous");
+          expect(v.choose("next")).toBe("<r_arrow>");
+          expect(v.choose("previous")).toBe("<l_arrow>");
           v.choose("next");
         }
         const dest = required(unlocked.at(-1)),
