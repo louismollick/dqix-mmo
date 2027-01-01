@@ -138,6 +138,24 @@ function applyScene(
     trip.detachedWeapons = 0;
   }
   for (const e of result.effects) {
+    if (e.type === "recover") {
+      // RecoverFieldParty runs after the trigger's deferred rewards and before travel.
+      // The first formation slot leads even when the protagonist is elsewhere.
+      const count = e.party ? hero.order.length : 1;
+      for (let i = 0; i < count; i++) {
+        const m = hero.party(i);
+        const dead = m.status.has(0);
+        if (dead && !e.revive) continue;
+        if (dead) m.setStat("hp", Math.min(1, m.stat("maxHp")));
+        // Revival also cures ailments. Both leave cursed equipment in effect.
+        if (dead || e.cure) m.status.bytes[0] = m.status.has(2) ? 4 : 0;
+        if (e.amount) {
+          m.setStat("hp", Math.min(m.stat("maxHp"), m.stat("hp") + e.amount));
+          m.setStat("mp", Math.min(m.stat("maxMp"), m.stat("mp") + e.amount));
+        }
+      }
+      for (const c of trip.companions) c.newest = c.next = c.trail.length = 0;
+    }
     if (e.type === "wings") {
       // Only a change of appearance queues a model reload (021bdc34).
       if ((trip.wornWings ?? trip.wings) !== e.mode) trip.detachedWeapons = (trip.detachedWeapons ?? 0) & ~1;

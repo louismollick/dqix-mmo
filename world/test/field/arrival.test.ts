@@ -94,6 +94,65 @@ else {
     return { hero, finish };
   }
 
+  test("story recovery resolves once at event finish before travel, including after a reload", () => {
+    const { hero, room, story, state } = setup(4507, 7, 1, 38);
+    hero.map = room.id;
+    hero.setRoster(1, Uint8Array.of(3, 0, 2, 1));
+    hero.standby(0).setStat("hp", 9);
+    hero.standby(0).setStat("maxHp", 30);
+    for (const [i, id] of hero.order.entries()) {
+      const m = hero.party(i);
+      m.setStat("hp", id === 1 ? 0 : 11);
+      m.setStat("mp", 4);
+      m.setStat("maxHp", 15 + id);
+      m.setStat("maxMp", 7 + id);
+      m.status.bytes[0] = id === 1 ? 7 : 6;
+    }
+    const trip = arrive(hero, data, room, state);
+    trip.scene = { type: "event", id: 1 };
+    const tail = required(trip.companions[0]);
+    tail.trail.push({ x: 1, z: 2 }, { x: 3, z: 4 });
+    tail.newest = 1;
+    const before = hero.seal();
+    function finish(value: number, cureAndAmount: number, target: number) {
+      const h = Hero.read(before);
+      const actions = [
+        { code: 213, value, extra: [cureAndAmount, target] },
+        { code: 121, value: 1, extra: [] },
+      ];
+      const row = { row: 1, map: room.id, min: 0, max: 99999, kind: 11, conditions: [], actions };
+      const saved = restore(trip);
+      sceneStep(h, data, room, saved, { ...story, rows: [row] }, { type: "finish", event: 1 }, now);
+      expect(saved.scene.type).toBe("travel");
+      expect(saved.companions[0]).toMatchObject({ newest: 0, next: 0, trail: [] });
+      expect(h.order).toEqual(hero.order);
+      expect(h.standby(0).record).toEqual(hero.standby(0).record);
+      const resumed = Hero.read(h.seal());
+      return Array.from(resumed.order, (id, i) => {
+        const m = resumed.party(i);
+        return [id, m.stat("hp"), m.stat("mp"), m.status.bytes[0]];
+      });
+    }
+    expect(finish(0, 5, 0)).toEqual([
+      [3, 16, 9, 4],
+      [0, 15, 7, 4],
+      [2, 16, 9, 4],
+      [1, 6, 8, 4],
+    ]);
+    expect(finish(1, 999, 0)).toEqual([
+      [3, 18, 10, 4],
+      [0, 15, 7, 4],
+      [2, 17, 9, 4],
+      [1, 0, 4, 7],
+    ]);
+    expect(finish(0, 0x10002, 1)).toEqual([
+      [3, 13, 6, 6],
+      [0, 11, 4, 6],
+      [2, 11, 4, 6],
+      [1, 0, 4, 7],
+    ]);
+  });
+
   test("a repeated story action keeps flags until the selected step or chapter changes", () => {
     const { hero, finish } = storyActions();
     hero.storyRecords.fill(0x5a, 3, 28);
