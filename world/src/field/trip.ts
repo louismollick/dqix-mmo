@@ -37,6 +37,7 @@ import {
   walkCompanion,
 } from "./follow.ts";
 import { type GatherClock, gather, gathering, initSpots, tickSpots } from "./gather.ts";
+import type { Performance } from "./gesture.ts";
 import { idle, person } from "./idle.ts";
 import {
   beginClimb,
@@ -227,7 +228,7 @@ type Pending =
   | Prompt
   | { kind: "menu"; menu: "field"; cursor: number; misc: number; saved: boolean }
   | { kind: "menu"; menu: "story" }
-  | { kind: "gesture"; slot: number; sequence: number[] }
+  | { kind: "gesture"; slot: number; sequence: number[]; performance?: Performance }
   | { kind: "breaking"; index: number }
   | { kind: "opening"; index: number; ticks: number; delay: number; lockedMs: number }
   | { kind: "release"; frames: number; cooldown?: number }
@@ -282,6 +283,7 @@ export type Trip = SpawnState & {
   detachedWeapons?: number;
   lockedDisplay?: SceneStage["display"];
   gesture: number;
+  closeup?: { approach: boolean; start: number; from: number };
   releasing: boolean;
   promptDelay: number;
   prompt: Prompt | null;
@@ -730,7 +732,7 @@ export function walk(
   if (trip.follower) walkCompanion(trip.follower, ahead, geom, false);
   if (slot !== undefined) {
     const sequence = Array.from(hero.tricks.subarray(slot, slot === 3 ? 7 : slot + 1)).filter(
-      (id) => id >= 0,
+      (id) => id > 0 && id < 32,
     );
     if (sequence.length) trip.pending = { kind: "gesture", slot, sequence };
   } else if (menu)

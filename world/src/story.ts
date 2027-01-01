@@ -782,7 +782,11 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
     function receive(id: number, count: number) {
       effects.push({ type: "inventory", id, delta: reward(hero, required(data.items?.get(id)), count) });
     }
-    for (const { code, value: v, extra } of queue) {
+    // RunDeferredTriggerActions (0206f81c) resets the same talk task for
+    // each request. Only its final speaker and key reach text selection.
+    const talk = queue.findLast((cmd) => cmd.code === 118);
+    for (const cmd of queue) {
+      const { code, value: v, extra } = cmd;
       trace.push(["drain", code]);
       switch (code) {
         case 114:
@@ -809,6 +813,7 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
           break;
         }
         case 118:
+          if (cmd !== talk) break;
           message(v, required(extra[0]) >>> 16);
           break;
         case 119:

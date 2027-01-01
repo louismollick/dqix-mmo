@@ -8,6 +8,7 @@ import { createCompanion, readCreator } from "./creation.ts";
 import { leaveEvent } from "./event.ts";
 import { readFacilities } from "./facilities.ts";
 import { snap } from "./field/collision.ts";
+import { finishDoors } from "./field/doors.ts";
 import { fieldStory, landScene, reloadPeople, type SceneAction, sceneStep } from "./field/scene.ts";
 import { type Area, boundary, ground, idlePeople, type Places, type Trip } from "./field/trip.ts";
 import { Hero } from "./hero.ts";
@@ -68,6 +69,7 @@ export function scheduled(s: Seat) {
     (t.scene.type === "dialogue" && t.scene.cursor.prompt === "time") ||
     t.scene.type === "travel" ||
     task === "travel" ||
+    task === "gesture" ||
     task === "breaking" ||
     task === "reading" ||
     task === "opening" ||
@@ -277,6 +279,7 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
       if (showing.state.frames.length) s.showing = showing;
       else {
         const { state } = showing;
+        finishDoors(a.layout, t.doors, state.doors);
         if (h.position && Object.values(state.actors).some((a) => a.object === 0 && a.npc === null)) {
           leaveEvent(h, state, t.people);
           if (a.meshes.length) landScene(h, data, a, t);

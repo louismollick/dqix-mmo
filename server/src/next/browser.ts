@@ -269,7 +269,7 @@ export class Browser implements Peer {
           continue;
         const id = other.home?.party ?? 0;
         const hero = Hero.read(other.slot);
-        const actor = party(hero, other.trip, id).find((a) => a.id === `party/${id}`);
+        const actor = party(hero, other.trip, id, seat.trip.tick).find((a) => a.id === `party/${id}`);
         const member = vitals(hero).find((m) => m.hero);
         if (!actor || !member || !("look" in actor.body)) continue;
         others.push({ ...actor, body: { kind: "guest", look: actor.body.look } });
@@ -376,6 +376,11 @@ export class Browser implements Peer {
         else this.present(room, seat);
       } else if (fight.phase === "recap" && edge & 0x403)
         this.request({ ...base, type: "recap", prompt: fight.prompt });
+      return;
+    }
+    if (seat.trip?.pending?.kind === "gesture") {
+      if (edge & 0xc03 && seat.trip.pending.performance?.clips[0]?.loop)
+        this.request({ ...base, type: "field", action: { kind: "examine" } });
       return;
     }
     if (seat.gesture === null) {

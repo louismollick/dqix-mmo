@@ -211,7 +211,8 @@ export class BattleAssets {
     const file = this.#skills.get(entry)?.()[0];
     if (file) return instructions(file);
     if (entry === 1 && kit.actions[0]?.op === 16) {
-      const end = kit.actions.findIndex((i) => i.op === 2);
+      // The default attack ends at 17. Waiting for 2 includes the next skill's camera cues.
+      const end = kit.actions.findIndex((i) => i.op === 17);
       return kit.actions.slice(1, end < 0 ? undefined : end);
     }
     return section(this.#defaults, entry) ?? [];

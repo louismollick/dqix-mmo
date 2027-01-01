@@ -158,7 +158,13 @@ export class Appearances {
     this.#motions = field ? namedArchive(rom.file("data/pack_lv5/chara_mp.gp2")) : undefined;
     this.#colours = characterColours(rom);
   }
-  resolve(look: Look, action: string | number | Uint8Array = "stand", imageBase = 0, paletteBase = 0) {
+  resolve(
+    look: Look,
+    action: string | number | Uint8Array = "stand",
+    imageBase = 0,
+    paletteBase = 0,
+    motionIndex = 0,
+  ) {
     const prefix = this.#motions ? "p" : "d";
     const { worn, gender, skin, eyes, hairColour } = look;
     const item = (id: number) => this.#item(id, gender);
@@ -265,7 +271,7 @@ export class Appearances {
           ? typeof action === "number"
             ? unfold(this.#rom.file(`data/chara/sg${digits(action, 2)}${genderCode}.chr`))
                 .flatMap((entry) => entry())
-                .find((bytes) => view(bytes).getUint32(0, true) === 0x30414342)
+                .filter((bytes) => view(bytes).getUint32(0, true) === 0x30414342)[motionIndex]
             : field?.bytes
           : this.#archive(`md${digits(body.motion, 2)}${variant}${genderCode}.nsbca`);
     if (!motion) throw Error("Missing outfit motion");

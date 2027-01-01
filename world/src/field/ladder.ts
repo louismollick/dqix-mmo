@@ -1,9 +1,9 @@
 import { add, atan2, div, mul, normalize, type Point, Q, scale, sub } from "@dqix/rom/contact";
 import { readProgram } from "@dqix/rom/program";
-import { latin1, type Rom, view } from "@dqix/rom/rom";
+import { latin1, type Rom } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
 import { type Pose, STEP, signed } from "@dqix/rom/walk";
-import { commands } from "./archive.ts";
+import { jointClip } from "./archive.ts";
 import { contains, type Feature, reduce, rotate, type Zone } from "./map.ts";
 
 const unit = (yaw: number) => {
@@ -135,22 +135,9 @@ export function ladderClips(rom: Rom, modules = readProgram(rom)) {
   const clip = (address: number): Clip => {
     const at = address - main.base;
     const name = latin1(main.bytes.subarray(at, main.bytes.indexOf(0, at)));
-    // Animation3D takes the rate from BCFG, but the duration from
-    // the joint clip. The configured interval can include an extra frame.
-    for (const part of parts) {
-      if (latin1(part.subarray(0, 4)) !== "BCA0") continue;
-      const v = view(part),
-        block = v.getUint32(16, true),
-        dict = block + 8;
-      const entry = dict + v.getUint16(dict + 6, true);
-      const key = entry + v.getUint16(entry + 2, true);
-      if (latin1(part.subarray(key, part.indexOf(0, key))) !== name) continue;
-      const anim = block + v.getUint32(entry + 4, true);
-      for (const row of commands(config))
-        if (row.op === 102 && row.text(0) === name)
-          return { duration: (v.getUint16(anim + 4, true) - 1) * Q, rate: row.fixed(3) };
-    }
-    throw Error("Missing ladder animation");
+    const found = jointClip(parts, config, name);
+    if (!found) throw Error("Missing ladder animation");
+    return { duration: found.duration, rate: found.rate };
   };
   return { mount: clip(0x20efb44), over: clip(0x20efb5a) };
 }
