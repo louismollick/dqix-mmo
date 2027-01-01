@@ -5,18 +5,20 @@ import { monster, setMonster } from "@dqix/world/collection";
 import { prepareUse, restoreAmount } from "@dqix/world/field";
 import type { previewRewards } from "@dqix/world/fights";
 import { Hero } from "@dqix/world/hero";
-import { giveItem, removeHeld } from "@dqix/world/items";
+import { giveItem, itemCount, removeHeld } from "@dqix/world/items";
 import { gainExperience } from "@dqix/world/progression";
 import { required } from "@dqix/world/records";
 import type { Seat } from "@dqix/world/room";
 import type { Scene } from "@dqix/world/story";
 import type { World } from "../../src/next/load.ts";
 import type { FifthReference, FourthReference, Spells } from "./chapter-four.ts";
+import { portLedger, type SeventhRoute } from "./chapter-seven.ts";
 import type { partyCommand, Walk } from "./chapter-three.ts";
 
 type SixthReference = FifthReference &
   Pick<FourthReference, "storyItems" | "fixedPickups" | "bosses"> & {
     movieColdRecordChanges: [number, [number, number][]][];
+    movieEquipment: [number, number, number, number, number][];
     movieTrades: [number, number, number, number, number, number][];
     boundary: { towerControl: number; fieldControl: number; nextLibraryCard: number };
   };
@@ -85,12 +87,12 @@ export function towerCommand(
   return { kind: "attack", member, target: enemy };
 }
 
-// The recording shops twice. Keep our own equipment and discoveries instead.
-// The two fixed chests and the story gift are common to both routes.
-export function sixthJourney(
+// Carry the actual party, purchases and battle rolls through each chapter.
+// Only story effects and the common pickups follow the original recording.
+export function partyJourney(
   world: World,
   entry: Hero,
-  { reference: ref, phases }: SixthRoute,
+  { reference: ref, phases }: SixthRoute | SeventhRoute,
   herb: number,
 ) {
   const expected = Hero.read(entry.seal());
@@ -101,17 +103,21 @@ export function sixthJourney(
   const transitions = ref.transitions.slice();
   const pickups = ref.fixedPickups.slice();
   const gifts = ref.storyItems.slice();
-  const { towerControl, fieldControl, nextLibraryCard } = ref.boundary;
-  const saves = [
-    required(ref.movieColdRecordChanges[0])[0],
-    410362,
-    towerControl,
-    fieldControl,
-    nextLibraryCard,
-  ];
+  const port = "preBattleCard" in ref.boundary ? portLedger(world, expected, ref) : undefined;
+  const boundary = ref.boundary;
+  const saves =
+    "preBattleCard" in boundary
+      ? [441953, 449546, 454951, boundary.preBattleCard, boundary.nextLibraryCard]
+      : [
+          required(ref.movieColdRecordChanges[0])[0],
+          410362,
+          boundary.towerControl,
+          boundary.fieldControl,
+          boundary.nextLibraryCard,
+        ];
   let index = 0,
-    wins = 0,
-    herbs = 0;
+    wins = 0;
+  const herbs: number[] = [];
   let point = first;
   let prior = "";
   const poison: number[] = [];
@@ -141,20 +147,23 @@ export function sixthJourney(
     while (gifts.length && required(gifts[0])[0] <= frame) {
       const [, place, id, count, flag] = required(gifts.shift());
       expect(map).toBe(place);
+      expect(itemCount(expected, item(id))).toBe(port ? 1 : 0);
       receive(id, count, "bag");
-      expect(expected.flags.has(required(flag ?? undefined))).toBeTrue();
-    }
-    while (effects.length && required(effects[0])[0] <= frame) {
-      const [, , set, clear] = required(effects.shift());
-      for (const id of set) expected.flags.set(id);
-      for (const id of clear) expected.flags.set(id, false);
+      if (port) expect(itemCount(expected, item(id))).toBe(2);
+      else expect(expected.flags.has(required(flag ?? undefined))).toBeTrue();
     }
     const pickup = pickups[0];
     if (pickup && point.set.includes(pickup.flag)) {
       expect(map).toBe(pickup.map);
       expected.gold += pickup.gold;
-      if (pickup.item !== null) receive(pickup.item, 1, 0);
+      if (pickup.item !== null) receive(pickup.item, 1, port ? "bag" : 0);
+      if (pickup.discovery !== null) expect(expected.flags.has(pickup.discovery)).toBeTrue();
       pickups.shift();
+    }
+    while (effects.length && required(effects[0])[0] <= frame) {
+      const [, , set, clear] = required(effects.shift());
+      for (const id of set) expected.flags.set(id);
+      for (const id of clear) expected.flags.set(id, false);
     }
   }
 
@@ -186,6 +195,11 @@ export function sixthJourney(
     }
   }
   return {
+    port,
+    buy(map: number, id: number, count: number, price: number) {
+      required(port).purchase(map, id, count, price);
+      receive(id, count, "bag");
+    },
     observe(seat: Seat, controlled: boolean, fighting: boolean) {
       const h = Hero.read(seat.slot),
         trip = required(seat.trip ?? undefined),
@@ -193,12 +207,29 @@ export function sixthJourney(
       const target = scene.type === "event" ? scene.id : scene.type === "dialogue" ? scene.npc : 0;
       const projection = [seat.map, scene.type, target, controlled];
       // Ordinary encounters suspend the field without changing its story scene.
-      const key = [...projection, ...ref.fixedPickups.map((p) => h.flags.has(p.flag))].join();
+      const key = [
+        ...projection,
+        port && scene.type === "service" ? h.gold : 0,
+        ...ref.fixedPickups.map((p) => h.flags.has(p.flag)),
+      ].join();
       const change = key !== prior && !(fighting && scene.type === "field");
       if (fighting) expect(controlled).toBeFalse();
       if (change) {
         const [map, kind, id, control, frame] = required(phases[index]);
-        expect(projection, `chapter six phase ${index}`).toEqual([map, kind, id, control]);
+        expect(projection, `story phase ${index}`).toEqual([map, kind, id, control]);
+        if (port && "recovery" in boundary && frame !== point.frame) {
+          if (frame === boundary.inn) port.restore("inn");
+          // The first return from the beach also cures carried poison.
+          if (frame === 449546) port.restore("story");
+          // One commit advances progress, grants the gift, heals the
+          // party and transfers it. Both transitions belong to the boss map.
+          if (point.frame < boundary.recovery && frame >= boundary.recovery) {
+            expect(wins).toBe(1);
+            advance(boss.map, boundary.progress54);
+            advance(boss.map, boundary.chapterNineAdvance);
+            port.restore("story");
+          }
+        }
         advance(map, frame);
         index++;
         prior = key;
@@ -239,8 +270,8 @@ export function sixthJourney(
       const m = expected.party(0);
       m.setStat("mp", m.stat("mp") - cost);
     },
-    consume() {
-      herbs++;
+    consume(id: number) {
+      herbs.push(id);
     },
     award(result: Award, map: number, b: Battle) {
       const { round } = b;
@@ -269,8 +300,8 @@ export function sixthJourney(
         setMonster(expected, d.listEntry, record);
       }
       expected.gold += round.gold;
-      const held = expected.held(0);
-      for (; herbs > 0; herbs--) {
+      for (const id of herbs.splice(0)) {
+        const held = expected.held(expected.order.indexOf(id));
         expect(held.indexOf(herb)).toBeGreaterThanOrEqual(0);
         removeHeld(held, held.indexOf(herb));
       }
@@ -306,9 +337,11 @@ export function sixthJourney(
       expect(saved.map).toBe(point.map);
       check(saved, saved.seal());
       const changes = ref.movieColdRecordChanges.find(([frame]) => frame === point.frame);
-      return { writes: changes?.[1] ?? [], snap: point.frame === nextLibraryCard };
+      return { writes: changes?.[1] ?? [], snap: !port && point.frame === boundary.nextLibraryCard };
     },
     finish() {
+      port?.finish();
+      expect(herbs).toHaveLength(0);
       expect(index).toBe(phases.length);
       expect(wins).toBe(1);
       for (const pending of [effects, transitions, pickups, gifts, saves]) expect(pending).toHaveLength(0);
