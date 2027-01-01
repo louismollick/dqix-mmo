@@ -5,6 +5,9 @@ import { join } from "node:path";
 export const storyFile = "ground-5/story.json";
 
 const pins = {
+  "opening-return-route-1": "9a30e58cddf7af773f1f6afb34a70b98777e8a893754973b47ceac2ef4419aa0",
+  "opening-from-1011-route-1": "1ec1944a226c5b28e92236e67c5934f8915f9494bd71a9a8fd95fdf33030c8ad",
+  "opening-from-1011-v1": "76a408a896a016a89291e2fab4159265a94c8c287107049224997896c4be30da",
   "opening-landing-route-1": "81bbb2382c9cd477970245ac38379f9bbe7f49a4c7b3d4d8c4b6d2449884c117",
   "opening-cave-route-1": "615d350621bba328d3f97863ccf5dd51e1f3fb9f3405213fbdbcad4d388024a7",
   "opening-quest25-route-1": "0a93670c5216f4832b8cb9f72457a601390894b7cbd95a8f4d15fb07a4697fe2",
@@ -125,6 +128,11 @@ export function checkInputs(env = process.env) {
     ...env,
     "opening-chapter-3-route-1":
       env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../opening-chapter-3-route-1"),
+    "opening-return-route-1":
+      env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../opening-return-route-1"),
+    "opening-from-1011-route-1":
+      env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../opening-from-1011-route-1"),
+    "opening-from-1011-v1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../opening-from-1011-v1"),
     "opening-landing-route-1":
       env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../opening-landing-route-1"),
     "opening-cave-route-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../opening-cave-route-1"),

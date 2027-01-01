@@ -3,8 +3,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { land, stickYaw } from "@dqix/rom/walk";
 import { stickButtons } from "@dqix/wire/messages";
+import { regroupAfterEvent } from "../../src/chapters.ts";
 import { period } from "../../src/clock.ts";
+import { calendar } from "../../src/counters.ts";
 import { reduce, zone } from "../../src/field/map.ts";
+import { enterScene, fieldStory } from "../../src/field/scene.ts";
 import { stepEffects } from "../../src/field/steps.ts";
 import {
   area,
@@ -20,11 +23,89 @@ import {
 } from "../../src/field/trip.ts";
 import { Hero, slotSize } from "../../src/hero.ts";
 import { canSave, importCard } from "../../src/save.ts";
-import { member, program, ready, state } from "../kit/reference.ts";
+import { counterStory, member, program, ready, state } from "../kit/reference.ts";
 import { deep, restore } from "../restore.ts";
 import { reference } from "./terrain.ts";
 
 const directory = process.env.DQIX_PARTY_SAVES;
+test.skipIf(!directory || !process.env.DQIX_ROM || !process.env.DQIX_STORY_TRIAL)(
+  "a transfer into an event keeps party placement pending through a reopen",
+  () => {
+    if (!directory) throw Error("Missing field saves");
+    const p = program();
+    const hero = importCard(readFileSync(join(directory, "p1.sav"))).hero;
+    const data = readPlaces(p.rom, p.modules);
+    const room = area(data, 2007);
+    const story = fieldStory(data, room, counterStory(p, "M03D0"));
+    const { trip } = enterScene(
+      hero,
+      data,
+      room,
+      {
+        random: { seed: 1 },
+        field: { hi: 2, lo: 3 },
+        clock: { index: 1, seconds: 37 },
+        tick: 23,
+        cooldown: 1,
+        repel: null,
+      },
+      story,
+      { type: "travel", map: room.id, entry: 0, mode: 0, event: 0x2788 },
+      calendar(0),
+    );
+    expect(restore(trip).scene).toMatchObject({ type: "event", id: 0x2788, arrival: true });
+  },
+);
+
+test.skipIf(!directory || !process.env.DQIX_ROM)(
+  "regrouped companions stay hidden across reloads until each starts walking",
+  () => {
+    if (!directory) throw Error("Missing field saves");
+    const p = program();
+    const hero = importCard(readFileSync(join(directory, "p1.sav"))).hero;
+    const data = readPlaces(p.rom, p.modules);
+    const room = area(data, hero.map);
+    let trip = resumeField(hero, data, room, {
+      random: { seed: 1 },
+      field: { hi: 2, lo: 3 },
+      clock: { index: 1, seconds: 37 },
+      tick: 23,
+      cooldown: 1,
+      repel: null,
+    });
+    const geom = ground(hero, data, room, trip);
+    const stride = (yaw: number | null) => walk(hero, trip, room, geom, [], { yaw });
+    for (let i = 0; i < 20; i++) stride(i < 11 ? 0 : null);
+    const line = restore(trip.companions);
+    expect(line.some((c) => c.trail.length)).toBeTrue();
+    regroupAfterEvent(p.rom, 0x7077, trip);
+    expect(trip.companions).toEqual(line);
+
+    const before = hero.seal().slice();
+    regroupAfterEvent(p.rom, 0x2788, trip);
+    expect(trip.companions).toHaveLength(3);
+    for (const c of trip.companions) {
+      const { x, y, z, yaw } = trip.leader;
+      expect(c).toMatchObject({ pose: { x, y, z, yaw, target: yaw, speed: 0 }, alpha: 0, trail: [] });
+    }
+    trip = restore(trip);
+    for (let i = 0; i < 10; i++) stride(null);
+    expect(trip.companions.map((c) => c.alpha)).toEqual([0, 0, 0]);
+    for (let i = 0; i < 40; i++) {
+      const prior = trip.companions;
+      trip = restore(trip);
+      stride(0);
+      for (const [j, c] of prior.entries()) {
+        const next = trip.companions[j];
+        if (!c.alpha && c.pose.speed <= 0) expect(next?.alpha).toBe(0);
+        else expect(next?.alpha).toBe(Math.min(31, c.alpha + 10));
+      }
+    }
+    expect(trip.companions.map((c) => c.alpha)).toEqual([31, 31, 31]);
+    expect(hero.seal()).toEqual(before);
+  },
+);
+
 test.skipIf(!directory || !process.env.DQIX_ROM)(
   "a cold field entry and a full turn with the entire party survive a restore on every stride",
   () => {

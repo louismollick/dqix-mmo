@@ -64,6 +64,7 @@ import {
 } from "./chapter-three.ts";
 import { controls, mutationTests } from "./opening-faults.ts";
 import { type Inputs, type Observed, observeOpening } from "./opening-proof.ts";
+import { checkSeaRecords, throughPort, throughReturn } from "./sea.ts";
 
 function display(world: ReturnType<typeof loadWorld>, rooms: Rooms, hero: string) {
   const decoder = new Decoder(new ArtReader(world.places.rom));
@@ -242,6 +243,9 @@ type PartyRoute = {
   afterEight: WalkingRoute;
   abbey: WalkingRoute;
   landing: LandingInputs;
+  port: WalkingRoute;
+  home: WalkingRoute;
+  seaOrders: Record<number, { defend: number; targets: number[] }>;
 };
 type Supplies = { herb: number; spell: number; bossRoom: number };
 type Rewards = ReturnType<typeof fights.previewRewards>["result"];
@@ -409,7 +413,7 @@ function play(
           if (
             trip().scene.type !== "field" ||
             (journey.changes?.hunting && view().fight) ||
-            (journey.crossing && !body().controlled)
+            (journey.crossing && !body().controlled && !(journey.home && seat().menu))
           )
             checkLocked(db, loaded, room, account.id, hero, tick, view().choice ?? 0);
         }
@@ -599,6 +603,18 @@ function play(
             else outcomes.push(reward);
             driver?.settle(fight.battle, result);
             action = { ...base, type: "reward", action: { kind: "defer" } };
+          } else if (journey?.sea) {
+            const party = required(continuation?.party);
+            const plan = party.seaOrders[party.third.inputs.seed];
+            const target = plan?.targets.find((id) => v.enemies.includes(id)) ?? required(v.enemies[0]);
+            action = {
+              ...base,
+              type: "submitTurn",
+              commands: v.members.map(
+                (member): Command =>
+                  member === plan?.defend ? { kind: "defend", member } : { kind: "attack", target, member },
+              ),
+            };
           } else if (journey?.changes?.hunting) {
             const panel = orders(required(continuation).world, room, seat(), 1, room.revision);
             const { hunt } = journey.changes;
@@ -757,6 +773,10 @@ function play(
           control?.turns.push(action);
           const before = seat();
           act(action);
+          if (journey?.sea) {
+            reload(true);
+            retry(action);
+          }
           if (!opening && v.phase === "rewards") {
             if (journey?.changes?.hunting) {
               retry(action);
@@ -1037,6 +1057,10 @@ function play(
           ...required(cave.routes[inputs.seed]),
           "antidotes" as const,
           ...landing.moves,
+          "port" as const,
+          ...continuation.party.port.moves,
+          "home" as const,
+          ...continuation.party.home.moves,
         ];
         while (moves.length) {
           const move = required(moves.shift());
@@ -1099,6 +1123,11 @@ function play(
               field({ kind: "gesture", slot: move.gesture });
               act();
               settle();
+            } else if ("agility" in move) {
+              menu({ kind: "openMenu" });
+              required(journey?.home).agility(move.agility);
+              menu({ kind: "use", from: { member: "bag", item: move.agility }, target: 0 });
+              menu({ kind: "closeMenu" });
             } else if ("escapeItem" in move) {
               menu({ kind: "openMenu" });
               required(journey).escapeItem(move.escapeItem);
@@ -1137,6 +1166,8 @@ function play(
             case "ninth":
             case "eighth":
             case "afterEight":
+            case "port":
+            case "home":
             case "abbey":
               required(journey).finish();
               journey = partyJourney(continuation.world, live(), continuation.party[move], herb);
@@ -1317,6 +1348,12 @@ function play(
               // The lid releases its item on the 43rd update after examine.
               wait(42);
               required(journey?.changes).chest(six.inputs.water);
+              act();
+              settle();
+              break;
+            case "gather":
+              field({ kind: "examine" });
+              required(journey?.home).gather(live());
               act();
               settle();
               break;
@@ -1536,10 +1573,18 @@ else {
             position.facing,
           ),
         );
-        expect(floor.x).toBe(position.x);
-        expect(floor.z).toBe(position.z + Number(exception.snap === "wall"));
+        if (exception.snap === "return") {
+          // A wall at the chest and one by the door can nudge a
+          // returning party one unit along either horizontal axis.
+          expect([0, 1]).toContain(floor.x - position.x);
+          expect([0, 1]).toContain(floor.z - position.z);
+        } else {
+          expect(floor.x).toBe(position.x);
+          expect(floor.z).toBe(position.z + Number(exception.snap === "wall"));
+        }
         saved.setPosition({ ...position, ...floor });
       }
+      if (exception?.snap === "return") checkSeaRecords(cold, saved);
       expect(cold.wardrobeCount).toBe(saved.wardrobeCount);
       expect(cold.itemCount).toBe(saved.itemCount);
       expect(cold.tricks).toEqual(saved.tricks);
@@ -1564,6 +1609,7 @@ else {
       expect(cold.gold).toBe(saved.gold);
       expect(cold.position).toEqual(saved.position);
       expect(cold.ship).toEqual(saved.ship);
+      expect(cold.seaSteps).toBe(saved.seaSteps);
       if (saved.ship.atSea) {
         expect(seat.trip?.leader).toMatchObject(saved.ship.point);
         expect(seat.trip?.ship?.pose).toMatchObject(saved.ship.point);
@@ -1573,7 +1619,8 @@ else {
       const tick = Date.now();
       // Walk east past the quest giver and away from the coastal wall at sea.
       const east = saved.map === 4202 || saved.ship.atSea;
-      const north = saved.map === 1900 && saved.flags.has(4155);
+      const north =
+        (saved.map === 1900 && saved.flags.has(4155)) || (saved.map === 5602 && saved.position?.z === 24576);
       const request: RoomRequest = {
         type: "walk",
         id: "first",
@@ -1700,7 +1747,7 @@ else {
     );
     compareState(end, after, job, xp);
     expect(inventory(end.bag), "second chapter items").toEqual(inventory(after.bag));
-    expect(result.chapters).toHaveLength(third ? 124 : 2);
+    expect(result.chapters).toHaveLength(third ? 171 : 2);
     for (const card of [result.card, ...result.chapters])
       walkFromCard(card, initial.hero, result.cold.get(card));
   };
@@ -1748,7 +1795,8 @@ else {
   );
   const walkingRoute = (part: string): WalkingRoute => {
     const name = `../opening-${part}`;
-    const reference = JSON.parse(readFileSync(join(root, `${name}-v1/reference.json`), "utf8"));
+    const source = part === "return" ? "../opening-from-1011" : name;
+    const reference = JSON.parse(readFileSync(join(root, `${source}-v1/reference.json`), "utf8"));
     const parts = part === "from-912" ? [name, "../opening-vocations"] : [name];
     const readPart = <T>(file: string) =>
       parts.flatMap((p): T[] => JSON.parse(readFileSync(join(root, `${p}-route-1/${file}.json`), "utf8")));
@@ -1761,6 +1809,14 @@ else {
         "opening-landing-route-1",
       ])
         phases.push(...JSON.parse(readFileSync(join(root, `../${folder}/phases.json`), "utf8")));
+    if (part === "return") {
+      const saves = JSON.parse(readFileSync(join(root, `${name}-route-1/saves.json`), "utf8"));
+      return { reference: throughReturn(reference, phases, saves), moves: readPart("route"), phases };
+    }
+    if (part === "from-1011") {
+      const positions = JSON.parse(readFileSync(join(root, `${name}-route-1/positions.json`), "utf8"));
+      return { reference: throughPort(reference, phases, positions), moves: readPart("route"), phases };
+    }
     return {
       reference:
         part === "from-912" ? throughAbbey(reference, phases, hunt, training, cave, positions) : reference,
@@ -1772,9 +1828,14 @@ else {
   const eighth = walkingRoute("chapter-8");
   const afterEight = walkingRoute("after-8");
   const abbey = walkingRoute("from-912");
+  const port = walkingRoute("from-1011");
+  const home = walkingRoute("return");
+  const seaOrders: PartyRoute["seaOrders"] = JSON.parse(
+    readFileSync(join(root, "../opening-from-1011-route-1/orders.json"), "utf8"),
+  );
   for (const seed of [inputs.seed, 1, 2])
     test(
-      `one new Hero changes vocations and turns in both abbey quests and sails to the first landing with a full party, seed ${seed}`,
+      `one new Hero changes vocations and turns in both abbey quests and returns the relic after a sea battle with a full party, seed ${seed}`,
       () =>
         journey({
           third: { inputs: { ...inputs, seed }, reference },
@@ -1787,6 +1848,9 @@ else {
           afterEight,
           abbey,
           landing,
+          port,
+          home,
+          seaOrders,
         }),
       120000,
     );
