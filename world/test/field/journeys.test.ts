@@ -5,6 +5,7 @@ import type { Point } from "@dqix/rom/contact";
 import { buttonYaw } from "@dqix/rom/walk";
 import { addPlayTime } from "../../src/clock.ts";
 import { triggerArea } from "../../src/field/areas.ts";
+import { doorPrompt } from "../../src/field/doors.ts";
 import { beginFight, leaveFight } from "../../src/field/fight.ts";
 import type { Person } from "../../src/field/idle.ts";
 import { reduce } from "../../src/field/map.ts";
@@ -283,6 +284,33 @@ else {
       );
       expect(s.trip.pending?.kind).not.toBe(index === 2 ? "door" : "container");
     });
+  test("a locked double door replaces the queued talk before selecting text", () => {
+    const { hero, story: base } = start(required(inputs[2]));
+    hero.map = 9000;
+    hero.story = { ...hero.story, chapter: 6, step: 4, subStep: 1 };
+    hero.flags.set(52, false);
+    const room = area(data, hero.map),
+      story = fieldStory(data, room, base),
+      door = required(room.layout.features.find((f) => f.data.type === "door"));
+    const trip = arrive(hero, data, room, timing(), {
+      point: door.center,
+      yaw: reduce(door.facing + 12868),
+      entry: 0,
+    });
+    trip.doors.pushes = 3;
+    const { targets, open } = doorPrompt(room.layout, trip.doors, trip.leader, trip.leader.yaw);
+    expect(open).toBe(true);
+    expect(targets).toHaveLength(2);
+    trip.pending = { kind: "door", targets };
+    const saved = restore(trip);
+    const result = sceneStep(hero, data, room, saved, story, { type: "interact" }, now);
+    expect(result.events.map((e) => e.kind)).toEqual(["lockedDoor", "lockedDoor"]);
+    expect(result.effects.filter((e) => e.type === "message")).toHaveLength(2);
+    expect(restore(saved).scene.type).toBe("dialogue");
+    expect(saved.doors.opened).toHaveLength(0);
+    expect(saved.doors.pushes).toBe(0);
+    expect(hero.flags.has(52)).toBe(false);
+  });
   for (const path of ["arrival", "area", "battle", "service"])
     test(`turn toward the speaker on ${path} dialogue`, () => {
       const input = required(inputs[6]);
