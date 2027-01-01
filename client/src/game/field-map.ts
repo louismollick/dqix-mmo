@@ -294,18 +294,112 @@ function cameraRegions(file: Uint8Array) {
   return regions;
 }
 
-export class FieldMap {
-  readonly regions: ReturnType<typeof cameraRegions> = [];
+// Models and pattern clips contain absolute image and palette addresses.
+// Keep their texture ranges with the decoded body, even across pictures.
+const bindings = new WeakMap<
+  Uint8Array,
+  {
+    key: string;
+    image: number;
+    palette: number;
+    endImage: number;
+    endPalette: number;
+    textures: Textures;
+    tex: Uint8Array | undefined;
+  }
+>();
+
+export class FieldTextures {
   readonly textures: Textures[number][] = [];
   readonly models = new Map<string, Uint8Array>();
+  constructor(
+    public image: number,
+    public palette: number,
+  ) {}
+
+  textureFor(body: Uint8Array) {
+    return bindings.get(body)?.tex;
+  }
+
+  reuse(body: Uint8Array) {
+    const binding = bindings.get(body);
+    if (!binding) return false;
+    const used = this.models.get(binding.key);
+    if (used) return used === body;
+    if (binding.image !== this.image || binding.palette !== this.palette) return false;
+    this.models.set(binding.key, body);
+    this.textures.push(...binding.textures);
+    this.image = binding.endImage;
+    this.palette = binding.endPalette;
+    return true;
+  }
+
+  embedded(key: string, file: Uint8Array, tint = 0) {
+    const cached = this.models.get(key);
+    if (cached) return cached;
+    const start = this.textures.length,
+      { image, palette } = this;
+    const entry = firstEntry(file);
+    const model = Uint8Array.from(entry.subarray(0, view(entry).getUint32(0, true)));
+    // Ground silhouettes use only the polygon colour and have no TEX0.
+    const set = file[14] === 1 ? undefined : this.texture(key, file, 20);
+    if (set && tint) {
+      // The texture is a private copy. Its palette range also backs
+      // the texture list used by the renderer.
+      const d = view(set.tex);
+      const start = d.getUint32(56, true);
+      const inks = set.tex.subarray(start, start + 8 * d.getUint16(48, true));
+      inks.set(tinted(inks, tint, false));
+    }
+    if (set) bindMaterials(model, set.tex, image, palette);
+    bindings.set(model, {
+      key,
+      image,
+      palette,
+      endImage: this.image,
+      endPalette: this.palette,
+      textures: this.textures.slice(start),
+      tex: set?.tex,
+    });
+    this.models.set(key, model);
+    return model;
+  }
+  protected texture(key: string, data: Uint8Array, offset: number, paletteOnly = false) {
+    const tex = Uint8Array.from(data.subarray(view(data).getUint32(offset, true))),
+      d = view(tex);
+    const { image, palette } = this;
+    d.setUint16(8, image >> 3, true);
+    d.setUint16(44, palette >> 3, true);
+    const add = (start: number, pos: number, size: number) => {
+      if (!size) return;
+      this.textures.push({
+        start,
+        end: start + size,
+        bytes: tex.subarray(pos, pos + size),
+        offset: 0,
+        size,
+        name: `${key}/${pos}`,
+        glyphs: [],
+      });
+    };
+    const pixels = paletteOnly ? 0 : 8 * d.getUint16(12, true),
+      inks = 8 * d.getUint16(48, true);
+    add(image, d.getUint32(20, true), pixels);
+    add(palette + PALETTES, d.getUint32(56, true), inks);
+    this.image += pixels;
+    // A 256-colour lookup can start at the last 16-byte slot, even
+    // when the palette set itself ends on a 512-byte boundary.
+    if (inks) this.palette += ((inks + 15) & ~15) + 512 - 16;
+    return { image, palette, tex };
+  }
+}
+
+export class FieldMap extends FieldTextures {
+  readonly regions: ReturnType<typeof cameraRegions> = [];
   readonly groupOrder: number[];
   readonly hinges = new Map<string, number>();
-  readonly embeddedTextures = new WeakMap<Uint8Array, Uint8Array>();
   readonly objects = new WeakSet<Uint8Array>();
   readonly clips = new Map<Uint8Array, FieldClip[]>();
-  // Reserve the fixed field HUD texture and palette banks for messages.
-  image = 0x17800;
-  palette = 0x3b00;
   readonly light;
   readonly sceneLight;
   constructor(
@@ -316,6 +410,8 @@ export class FieldMap {
     prior?: { environment: string; time: number },
     sceneLight?: number,
   ) {
+    // Reserve the fixed field HUD texture and palette banks for messages.
+    super(0x17800, 0x3b00);
     this.light = lighting(rom, environment, time);
     this.sceneLight = sceneLight === undefined ? undefined : lighting(rom, environment, time, sceneLight);
     const tint = (this.sceneLight ?? this.light)?.tint;
@@ -429,30 +525,6 @@ export class FieldMap {
       });
     }
   }
-  embedded(key: string, file: Uint8Array, tint = 0) {
-    const cached = this.models.get(key);
-    if (cached) return cached;
-    const entry = firstEntry(file);
-    const model = Uint8Array.from(entry.subarray(0, view(entry).getUint32(0, true)));
-    // Ground silhouettes use only the polygon colour and have no TEX0.
-    if (file[14] === 1) {
-      this.models.set(key, model);
-      return model;
-    }
-    const set = this.texture(key, file, 20);
-    if (tint) {
-      // The texture is a private copy. Its palette range also backs
-      // the texture list used by the renderer.
-      const d = view(set.tex);
-      const start = d.getUint32(56, true);
-      const inks = set.tex.subarray(start, start + 8 * d.getUint16(48, true));
-      inks.set(tinted(inks, tint, false));
-    }
-    bindMaterials(model, set.tex, set.image, set.palette);
-    this.embeddedTextures.set(model, set.tex);
-    this.models.set(key, model);
-    return model;
-  }
   chest(index: number, file: Uint8Array, blue: Uint8Array) {
     // DrawChests swaps only the palette. The other archive's model
     // has different UVs and is discarded after loading its colours.
@@ -460,7 +532,7 @@ export class FieldMap {
     const palette = this.palette;
     this.texture(`chest${index + 2}`, blue, 20, true);
     const model = this.embedded(`chest${index}`, file);
-    const tex = this.embeddedTextures.get(model);
+    const tex = this.textureFor(model);
     if (!tex) throw Error("Missing chest texture");
     const alternate = model.slice();
     bindMaterials(alternate, tex, image, palette);
@@ -468,33 +540,5 @@ export class FieldMap {
   }
   shadow(file: Uint8Array) {
     return this.embedded("shadow", file);
-  }
-  private texture(key: string, data: Uint8Array, offset: number, paletteOnly = false) {
-    const tex = Uint8Array.from(data.subarray(view(data).getUint32(offset, true))),
-      d = view(tex);
-    const { image, palette } = this;
-    d.setUint16(8, image >> 3, true);
-    d.setUint16(44, palette >> 3, true);
-    const add = (start: number, pos: number, size: number) => {
-      if (!size) return;
-      this.textures.push({
-        start,
-        end: start + size,
-        bytes: tex.subarray(pos, pos + size),
-        offset: 0,
-        size,
-        name: `${key}/${pos}`,
-        glyphs: [],
-      });
-    };
-    const pixels = paletteOnly ? 0 : 8 * d.getUint16(12, true),
-      inks = 8 * d.getUint16(48, true);
-    add(image, d.getUint32(20, true), pixels);
-    add(palette + PALETTES, d.getUint32(56, true), inks);
-    this.image += pixels;
-    // A 256-colour lookup can start at the last 16-byte slot, even
-    // when the palette set itself ends on a 512-byte boundary.
-    if (inks) this.palette += ((inks + 15) & ~15) + 512 - 16;
-    return { image, palette, tex };
   }
 }

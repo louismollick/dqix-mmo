@@ -6,7 +6,7 @@ import type { SceneModel } from "@dqix/wire/scene-actor";
 import { attachments, firstEntry } from "./appearance.ts";
 import { commands } from "./bcfg.ts";
 import { type FieldClip, fieldClip } from "./field-clips.ts";
-import type { FieldMap } from "./field-map.ts";
+import type { FieldTextures } from "./field-map.ts";
 
 // Field and battle models can differ. The local monster directory supplies
 // the resource stem for a species, independent of the language of its name.
@@ -26,7 +26,13 @@ function speciesNames(rom: Rom) {
   return names;
 }
 
-function readModel(map: FieldMap, key: string, file: Uint8Array | Uint8Array[], tint = 0, base?: Uint8Array) {
+function readModel(
+  map: FieldTextures,
+  key: string,
+  file: Uint8Array | Uint8Array[],
+  tint = 0,
+  base?: Uint8Array,
+) {
   let body = base;
   const actions: { name: string; start: number; end: number; rate: number }[] = [];
   let root = "waist";
@@ -67,26 +73,41 @@ function readModel(map: FieldMap, key: string, file: Uint8Array | Uint8Array[], 
   const clips = new Map<string, FieldClip[]>();
   for (const { name, bytes } of materials) {
     const group = clips.get(name) ?? [];
-    group.push(fieldClip(body, bytes, map.embeddedTextures.get(body)));
+    group.push(fieldClip(body, bytes, map.textureFor(body)));
     clips.set(name, group);
   }
-  return { body, motions, actions, clips, slot: attachments(body).get(root) };
+  return { body, motions, actions, clips, slot: attachments(body).get(root), base };
 }
 
 export class FieldModels {
   private models = new Map<string, ReturnType<typeof readModel>>();
+  private previous = this.models;
   private monsters?: ReturnType<typeof speciesNames>;
   private enemy?: ReturnType<typeof namedArchive>;
   constructor(
     private rom: Rom,
-    private map: FieldMap,
+    private map: FieldTextures,
   ) {}
-  private glint?: ReturnType<typeof readModel>;
-  gathering(icons: ReturnType<typeof unfold>) {
-    this.glint ??= readModel(this.map, "glint", icons[11]?.() ?? []);
-    return this.glint;
+  // Repack only the models requested for this picture. Keep the decoded body
+  // and pattern clips together while their absolute addresses still match.
+  begin(map: FieldTextures) {
+    this.previous = this.models;
+    this.models = new Map();
+    this.map = map;
   }
-  private waves?: ReturnType<typeof readModel>[];
+  private cached(key: string, base?: Uint8Array) {
+    const model = this.models.get(key) ?? this.previous.get(key);
+    if (!model || model.base !== base) return;
+    if (!base && !this.map.reuse(model.body)) return;
+    this.models.set(key, model);
+    return model;
+  }
+  gathering(icons: ReturnType<typeof unfold>) {
+    const model = this.cached("glint") ?? readModel(this.map, "glint", icons[11]?.() ?? []);
+    this.models.set("glint", model);
+    return model;
+  }
+  private waves?: Uint8Array[][];
   wake() {
     if (!this.waves) {
       // The GP1 contains the attached water and the detached trail.
@@ -98,9 +119,14 @@ export class FieldModels {
           groups.at(-1)?.push(data);
         }
       }
-      this.waves = groups.map((group, i) => readModel(this.map, `wave/${i}`, group));
+      this.waves = groups;
     }
-    return this.waves;
+    return this.waves.map((group, i) => {
+      const key = `wave/${i}`;
+      const model = this.cached(key) ?? readModel(this.map, key, group);
+      this.models.set(key, model);
+      return model;
+    });
   }
   monster(id: number) {
     this.monsters ??= speciesNames(this.rom);
@@ -113,7 +139,7 @@ export class FieldModels {
   enemyModel(name: string, field = false) {
     // NPCs use the regular archive even when the roaming version exists.
     const key = field ? `${name}_f` : name;
-    const cached = this.models.get(key);
+    const cached = this.cached(key);
     if (cached) return cached;
     this.enemy ??= namedArchive(this.rom.file("data/pack_lv5/enemy.gp2"));
     const file = this.enemy(`${key}.mon`) ?? this.enemy(`${name}.mon`);
@@ -126,8 +152,8 @@ export class FieldModels {
     if (!path && !base) return;
     const files = [...(path ? [path] : []), ...(archives ?? [])];
     const key = `scene/${tint}/${files.join("/")}`;
-    const cached = this.models.get(key);
-    if (cached && (!base || base === cached.body)) return cached;
+    const cached = this.cached(key, base);
+    if (cached) return cached;
     const parts: Uint8Array[] = [];
     for (const file of files) {
       const name = `data/${file}`;
@@ -147,7 +173,7 @@ export class FieldModels {
     const base = this.object(name, tint) ?? this.enemyModel(name);
     if (!motionSet || !base) return base;
     const key = `${name}/${tint}/${motionSet}`;
-    const cached = this.models.get(key);
+    const cached = this.cached(key, base.body);
     if (cached) return cached;
     const file = this.rom.file(`data/event_lv5/${motionSet}.chr`);
     const model = readModel(this.map, key, file, tint, base.body);
@@ -156,7 +182,7 @@ export class FieldModels {
   }
   object(name: string, tint = 0) {
     const key = tint ? `${name}/${tint}` : name;
-    const cached = this.models.get(key);
+    const cached = this.cached(key);
     if (cached) return cached;
     const path = `data/chara_sub/${name}.chr`;
     if (!this.rom.paths.has(path)) return;

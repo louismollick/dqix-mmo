@@ -1,36 +1,44 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { isDeepStrictEqual } from "node:util";
 import { Rom } from "@dqix/rom/rom";
-import type { FieldActor } from "@dqix/wire/facts";
+import type { Field, FieldActor } from "@dqix/wire/facts";
 import { mapDirectory } from "./field-map.ts";
 import { FieldView } from "./field-view.ts";
 
 const path = process.env.DQIX_ROM;
 
-test.skipIf(!path)("a field accepts the archive and table spellings of its own map", () => {
+function cartridge() {
   if (!path) throw Error("Missing ROM");
   const bytes = readFileSync(path);
-  const rom = new Rom((at, length) => bytes.subarray(at, at + length));
+  return new Rom((at, length) => bytes.subarray(at, at + length));
+}
+
+function location(id: number, map: string): Field {
+  return {
+    tick: 0,
+    steering: 0,
+    menu: false,
+    place: {
+      id,
+      map,
+      minimap: map.slice(0, 3),
+      sky: false,
+      shadowAlpha: 0,
+      time: 0,
+      elapsed: 0,
+      props: [],
+      chests: [],
+    },
+    leader: "leader",
+    actors: [leader],
+  };
+}
+
+test.skipIf(!path)("a field accepts the archive and table spellings of its own map", () => {
+  const rom = cartridge();
   const view = new FieldView(rom);
-  const render = (id: number, map: string) =>
-    view.render({
-      tick: 0,
-      steering: 0,
-      menu: false,
-      place: {
-        id,
-        map,
-        minimap: map.slice(0, 3),
-        sky: false,
-        shadowAlpha: 0,
-        time: 0,
-        elapsed: 0,
-        props: [],
-        chests: [],
-      },
-      leader: "leader",
-      actors: [leader],
-    });
+  const render = (id: number, map: string) => view.render(location(id, map));
 
   const places = [...mapDirectory(rom)];
   let checked = 0;
@@ -66,3 +74,57 @@ const leader: FieldActor = {
   activity: { kind: "idle", start: 0, speed: 0 },
   body: { kind: "object", model: 0 },
 };
+
+test.skipIf(!path)("scene textures follow the current cast without changing previous pictures", () => {
+  const rom = cartridge();
+  const place = [...mapDirectory(rom)].find(
+    ([, zone]) =>
+      rom.paths.has(`data/map/${zone.source}.amdj`) && rom.paths.has(`data/map/${zone.source}.ambl`),
+  );
+  if (!place) throw Error("Missing field archive");
+  const field = location(place[0], place[1].map);
+  const render = (view: FieldView, cast: number[], tint = 0) =>
+    view.render(field, undefined, undefined, {
+      tick: 1,
+      hideZone: true,
+      models: { 1: { path: "chara_sub/s203.chr" }, 2: { path: "chara_sub/s204.chr" } },
+      actors: cast.map((object, i) => ({
+        object,
+        tint: i * tint,
+        kind: 1,
+        npc: null,
+        radius: 0,
+        alpha: 31,
+        position: [4096 * i, 0, 0],
+        rotation: [0, 0, 0],
+        scale: [4096, 4096, 4096],
+      })),
+    });
+  const view = new FieldView(rom);
+  const picture = ({ drawing, textures, models }: ReturnType<typeof render>) => ({
+    drawing,
+    textures,
+    models,
+  });
+  const cold = (cast: number[]) => picture(render(new FieldView(rom), cast));
+  const first = render(view, [1]);
+  expect(first.models.size).toBe(1);
+  const same = render(view, [1, 1]);
+  expect(same.textures).toBe(first.textures);
+  expect(same.models.size).toBe(2);
+  expect(same.models.values().next().value?.resources.get(1)).toBe(
+    first.models.values().next().value?.resources.get(1),
+  );
+  for (const cast of [[1, 2], [2], [2, 1], [], [1]]) {
+    const current = render(view, cast);
+    expect(current.models.size).toBe(cast.length);
+    expect(isDeepStrictEqual(picture(current), cold(cast))).toBeTrue();
+  }
+
+  // Distinct palettes require distinct bindings even when the mesh is shared.
+  expect(render(view, [1, 1], 1).textures.length).toBeGreaterThan(same.textures.length);
+  const crowded = Array.from({ length: 256 }, () => 1);
+  expect(() => render(view, crowded, 1)).toThrow("Field texture memory exhausted");
+  expect(isDeepStrictEqual(picture(render(view, [1])), cold([1]))).toBeTrue();
+  expect(isDeepStrictEqual(picture(first), cold([1]))).toBeTrue();
+});
