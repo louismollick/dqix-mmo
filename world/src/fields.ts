@@ -471,6 +471,7 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
           (task === "gesture" && !performing(h, data.rom, t)) ||
           task === "talk" ||
           task === "door" ||
+          task === "board" ||
           task === "gather" ||
           task === "container" ||
           task === "cupboard" ||

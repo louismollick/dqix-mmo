@@ -129,6 +129,44 @@ test("the two display fades can be interrupted, locked and resumed independently
   expect(stage.display?.second?.value).toBe(0);
 });
 
+test("setup binds an enemy archive to its actor object across updates and reconnect", () => {
+  const actor = {
+    kind: 6,
+    object: 163,
+    npc: null,
+    radius: 0,
+    alpha: 31,
+    position: [1, 2, 3],
+    rotation: [0, 0, 0],
+    scale: [4096, 4096, 4096],
+  };
+  const stage = foldStage(
+    undefined,
+    0,
+    [
+      cue(566, 6, "enemy/example.mon", 7),
+      cue(567, "extra.chr", 7),
+      cue(566, 2, "other.chr", 3),
+      cue(566, 3, "sprite.spr", 5),
+      cue(566, 6, "unbound.mon", 9),
+    ],
+    [
+      [7, actor],
+      [3, { ...actor, kind: 2, object: 161 }],
+      [5, { ...actor, kind: 3, object: 0 }],
+    ],
+  );
+  expect(stage.models).toEqual({
+    163: { path: "enemy/example.mon", archives: ["extra.chr"] },
+    161: { path: "other.chr" },
+  });
+  expect(applyStage(undefined, stageChange(stage, undefined))).toEqual(stage);
+  const next = foldStage(stage, 1, [cue(230, 163)]);
+  const joined = applyStage(undefined, JSON.parse(JSON.stringify(stageChange(next, undefined))));
+  expect(joined?.models?.[163]).toEqual({ path: "enemy/example.mon" });
+  expect(foldStage(next, 2, [cue(212, 163)]).models).toEqual({ 161: { path: "other.chr" } });
+});
+
 test("moving actors keep only their current pose, clip and live model bindings", () => {
   const actor = {
     kind: 1,

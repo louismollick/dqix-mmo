@@ -1,7 +1,7 @@
 import { mul, type Point, Q } from "@dqix/rom/contact";
 import { view } from "@dqix/rom/rom";
 import { unfold } from "@dqix/rom/unfold";
-import type { Pose } from "@dqix/rom/walk";
+import { type Pose, signed } from "@dqix/rom/walk";
 import type { Look } from "@dqix/wire/appearance";
 import type { Field, FieldActor, Placement } from "@dqix/wire/facts";
 import { slots } from "@dqix/wire/menu";
@@ -13,6 +13,8 @@ import { pieces } from "@dqix/world/field/collision";
 import { isOpen } from "@dqix/world/field/doors";
 import { markers } from "@dqix/world/field/gather";
 import { closed as lidClosed } from "@dqix/world/field/loot";
+import { reduce } from "@dqix/world/field/map";
+import { wrapChart } from "@dqix/world/field/ship";
 import {
   type Area,
   area,
@@ -147,6 +149,23 @@ function walkingPose({ x, y, z, yaw, target, speed, moving, paused, stopped, fal
   };
 }
 
+// The second character in the ship effect archive is the detached trail.
+// Use the same 33 ms animation step as FieldView.
+function trailDuration({ rom }: Places) {
+  let index = 0;
+  for (const open of unfold(rom.file("data/effect/ev99_ship.gp1"))) {
+    for (const file of open()) {
+      if (file.length < 20 || view(file).getUint16(16, true) !== 100) continue;
+      if (++index !== 2) continue;
+      for (const row of commands(file))
+        if (row.op === 102) return Math.ceil((row.fixed(2) - row.fixed(1)) / mul(7951, row.fixed(3)));
+    }
+  }
+  throw Error("Missing ship trail");
+}
+
+type Ship = NonNullable<Field["ship"]>;
+
 export class FieldProjection {
   #layout?: Area;
   #minimap = "";
@@ -156,7 +175,53 @@ export class FieldProjection {
   #origin = 0;
   #prompt: Field["prompt"];
   #clocks = new Map<number, { start: number; phase: number }>();
+  #trailDuration?: number;
+  #wake: Required<Ship["wake"][number]>[] = [];
+  #wakeTick = -1;
+  #strokes = 0;
   constructor(private data: World["places"]) {}
+
+  private ship(h: Hero, t: Trip, room: Area): Ship | undefined {
+    // UpdateShip advances the hull twice per field tick. Its corrected pose
+    // can differ from both the party and the next saved sailing position.
+    const sway = (t.tick * 2 * 364) & 0xffff;
+    if (!t.ship) {
+      const berth = h.ship;
+      // Boarding sets atSea before the last picture of the shore.
+      if (berth.map !== room.id || (berth.atSea && t.pending?.kind !== "travel")) return;
+      const port = room.layout.features.find((f) => f.data.type === "mooring" && f.data.id === berth.feature);
+      if (!port) return;
+      return { ...port.center, yaw: reduce(port.facing), scale: 0x180, sway, aboard: false, wake: [] };
+    }
+
+    const { pose } = t.ship;
+    const hull = { ...coordinates(pose), yaw: pose.yaw };
+    this.#trailDuration ??= trailDuration(this.data);
+    const duration = this.#trailDuration;
+    if (t.tick !== this.#wakeTick) {
+      // 020da31c emits a separate effect every third moving or turning
+      // update. Repeated pictures of the same tick must not emit again.
+      if ((pose.speed > 0x3d || signed(pose.yaw - pose.target) !== 0) && ++this.#strokes === 3) {
+        // Effects reuse the first free slot and draw in slot order.
+        const slot = this.#wake.findIndex((w) => t.tick - w.start >= duration);
+        this.#wake[slot < 0 ? this.#wake.length : slot] = { start: t.tick, at: hull };
+        this.#strokes = 0;
+      }
+      this.#wakeTick = t.tick;
+    }
+    const wake: Ship["wake"] = [{ start: 0 }];
+    for (const { start, at } of this.#wake) {
+      if (t.tick - start >= duration) continue;
+      const offset = { x: at.x - pose.x, y: 0, z: at.z - pose.z };
+      wake.push(
+        wrapChart(offset)
+          ? { start, at: { ...at, x: pose.x + offset.x, z: pose.z + offset.z } }
+          : { start, at },
+      );
+    }
+    return { ...hull, scale: 0xa0, sway, aboard: true, wake };
+  }
+
   // Some props are residents. Their placement names a clip in the
   // model's own BCFG action list instead of giving its numeric index.
   private modelMotion(resource: string, placement: Trip["people"][number]["placement"]) {
@@ -179,7 +244,7 @@ export class FieldProjection {
     return motion < 0 ? { motion: placement.animation } : { motion, named: true };
   }
   private prompt(t: Trip, actors: FieldActor[], leader: string): Field["prompt"] {
-    const p = t.pending?.kind === "board" ? { kind: "travel" as const } : t.prompt;
+    const p = t.pending?.kind === "board" ? t.pending : t.prompt;
     if (!p || t.gesture || t.ladder.active) return;
     let target = leader,
       kind: number,
@@ -201,6 +266,9 @@ export class FieldProjection {
       }
       case "door":
         kind = 4;
+        break;
+      case "board":
+        kind = 11;
         break;
       case "travel":
         kind = 8;
@@ -225,6 +293,9 @@ export class FieldProjection {
       this.#previous = [];
       this.#prompt = undefined;
       this.#clocks.clear();
+      this.#wake = [];
+      this.#wakeTick = -1;
+      this.#strokes = 0;
       this.#props = placements(this.data, this.#layout);
       // Some interiors have a floor of their own. Others share the
       // surrounding town map and use its entrance marker.
@@ -269,6 +340,7 @@ export class FieldProjection {
     const room = this.layout(id),
       map = t.place.map.slice(0, 6);
     const phase = phases[period(slot ? { dayTimer: time } : h, this.data.cycle)];
+    const ship = this.ship(h, t, room);
     const parts = pieces(room.meshes, phase);
     for (const [i, mesh] of room.meshes.entries()) {
       const part = required(parts[i]);
@@ -375,6 +447,7 @@ export class FieldProjection {
       tick: t.tick,
       actors,
       leader,
+      ...(ship && { ship }),
       steering: this.data.steering.get(id) ?? 0,
       ...(t.closeup && !this.data.list.fixedZoom.has(id) && { closeup: t.closeup }),
       ...(gestureReady(t) && { tricks: Array.from(h.tricks, (id) => Math.max(0, id)) }),
@@ -388,6 +461,7 @@ export class FieldProjection {
         time,
         sky: this.data.exteriors.has(id),
         shadowAlpha: 21,
+        ...(id >= 0x170c && id <= 0x170f && { swayTicks: t.tick * 2 }),
         elapsed: (t.tick - this.#origin) * 2 * Q,
         props,
         chests,
@@ -406,7 +480,7 @@ export class FieldProjection {
         pieces: parts,
         accepted,
         step: true,
-        paused: !menu,
+        paused: !menu || !!t.ship,
       },
     };
   }

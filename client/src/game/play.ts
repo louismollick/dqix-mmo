@@ -97,6 +97,7 @@ export function play(
         port1.onmessage = ({ data }: MessageEvent<Blob | null>) => finish(data);
         tell({ type: "capture", report, reply: port2 }, [port2]);
       }),
+    shipTap: (point: { x: number; y: number }) => tell({ type: "shipTap", point }),
     skip: (stage: Opening) => tell({ type: "skip", stage }),
     social: (action: SocialAction) => tell({ type: "social", action }),
     flush(now: number, frame?: number) {

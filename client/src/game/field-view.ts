@@ -329,6 +329,7 @@ export class FieldView {
     stage?: SceneStage,
   ): DisplayGhost & {
     backdropSide: number;
+    ship: ReturnType<typeof promptPosition>;
     install: (memory: Memory) => void;
     roots: Map<string, number>;
     visitors: Map<number, number>;
@@ -1415,6 +1416,7 @@ export class FieldView {
     return {
       drawing: Uint32Array.from(words),
       backdropSide: side,
+      ship: field.ship?.aboard && field.menu ? promptPosition(config, field.ship, 0) : undefined,
       install,
       models,
       textures: this.#textures,

@@ -65,6 +65,7 @@ export type FromPage =
   | { type: "saver"; enabled: boolean }
   | { type: "size"; width: number; height: number; density: number }
   | { type: "input"; buttons: number; angle?: number | undefined; touch?: { x: number; y: number } }
+  | { type: "shipTap"; point: { x: number; y: number } }
   | { type: "social"; action: SocialAction }
   | { type: "skip"; stage: Opening }
   | { type: "capture"; report: boolean; reply: MessagePort }
@@ -91,6 +92,7 @@ export type ToPage =
       creating?: boolean;
       sort?: boolean;
       dialogue?: boolean;
+      sailing?: boolean;
       partyCommand?: BattleMenu["partyCommand"];
       guestCard: boolean;
       skip: Opening | undefined;
@@ -140,6 +142,7 @@ page.onmessage = async ({ data }: MessageEvent<FromPage>) => {
   } else if (data.type === "size") started?.resize(data.width, data.height, data.density);
   else if (data.type === "saver") started?.setSaver(data.enabled);
   else if (data.type === "input") started?.input(data.buttons, data.touch, data.angle);
+  else if (data.type === "shipTap") started?.shipTap(data.point);
   else if (data.type === "social") started?.send(data.action);
   else started?.send(data);
 };
@@ -428,6 +431,22 @@ class Game {
 
   setSaver(enabled: boolean) {
     this.#rate.saver = enabled;
+  }
+
+  private get shipTarget() {
+    if (this.#dialogue.ownsInput || this.#menu.ownsInput || this.#encounter.active) return undefined;
+    return this.#renderer.field.ship;
+  }
+
+  shipTap(point: { x: number; y: number }) {
+    const ship = this.shipTarget;
+    const pen = this.#renderer.pen(point);
+    if (!ship || !pen) return;
+    // UpdateShip tests the release against the hull in DS screen pixels.
+    if (Math.abs(pen.x - ship.x) >= 16 || pen.y <= ship.y - 20 || pen.y >= ship.y + 8) return;
+    const { buttons } = this.#menu.buttons.sent;
+    this.#submit(buttons | 2);
+    this.#submit(buttons);
   }
 
   #pen(point: { x: number; y: number }) {
@@ -733,6 +752,7 @@ class Game {
         sort: menu ? this.#menu.canSort : this.#nativeSort,
         guestCard,
         dialogue: !!this.#dialogue.speech,
+        sailing: !!this.shipTarget,
         partyCommand: this.#battle.partyCommand,
         skip: this.#skip,
         party,
