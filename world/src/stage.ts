@@ -322,11 +322,20 @@ export function stageCommand(s: Stage & Machine, call: Call, party?: Uint8Array)
       return;
     }
     case 239:
-      track().attached = required(s.slots[n(1)]).object;
+    case 240: {
+      // 566 binds directly to the event slots that 202 can later replace.
+      // 0215d08c links the NPC to the object without changing either track.
+      const sprite = s.slots[n(0)] ?? s.actors[first];
+      const target = id === 239 ? n(1) : undefined;
+      if (!sprite || (sprite.npc === null && sprite.kind !== 3)) return;
+      if (target === undefined) delete track().attached;
+      else {
+        const model = s.slots[target] ?? s.actors[target];
+        if (!model) return;
+        track().attached = model.object;
+      }
       break;
-    case 240:
-      delete track().attached;
-      break;
+    }
     case 521: {
       let slot = 0;
       while (slot < 32 && s.sprites[slot] !== undefined) slot++;

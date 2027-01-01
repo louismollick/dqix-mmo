@@ -151,6 +151,39 @@ test("setup keeps the cast separate from object slots and omits absent party mem
   expect(s.cast[12]?.object).toBe(3);
 });
 
+test("a setup sprite attaches the current model across a reload and detaches without moving either actor", () => {
+  let s = { ...stage(), frames: [], globals: [] };
+  const send = (id: number, ...args: number[]) => stageCommand(s, { id, args: args.map(integer) });
+  send(566, 3, 10, 7);
+  send(566, 2, 20, 8);
+  send(566, 2, 21, 8);
+  send(206, 7, 1, 2, 3);
+  advanceActors(s);
+  const before = restore(s.actors);
+  expect(send(239, 7, 8)?.type).toBe("presentation");
+  s = restore(s);
+  expect(s.actors[7]?.attached).toBe(161);
+  expect(send(239, 7, 9)).toBeUndefined();
+  expect(s.actors[7]?.attached).toBe(161);
+  expect(send(240, 7)?.type).toBe("presentation");
+  expect(s.actors).toEqual(before);
+});
+
+test("an explicit object slot supplies the attachment even when another model uses that motion track", () => {
+  const s = { ...stage(), frames: [], globals: [] };
+  const send = (id: number, ...args: number[]) => stageCommand(s, { id, args: args.map(integer) });
+  send(202, 1, 5, 2);
+  send(205, 1, 1);
+  send(566, 2, 20, 3);
+  send(202, 3, -4, 1);
+  send(239, 1, 3);
+  expect(s.actors[1]?.attached).toBe(163);
+  expect(send(239, 6, 3)).toBeUndefined();
+  expect(send(240, 6)).toBeUndefined();
+  expect(s.unbound?.[6]).toBeUndefined();
+  expect(() => send(239, 1)).toThrow("Missing script operand");
+});
+
 test("a missing event line doesn't open a window or replace the current one", () => {
   const { file, state } = script(...[1, 2, 1].map((id) => call(400, 3, 1, id)));
   const tick = () =>
