@@ -302,6 +302,8 @@ export class Hero {
   set followerKind(kind: number) {
     this.view.setUint8(0x2ce2, kind);
   }
+  // A field performance already counted the choice on an earlier update.
+  gestureCounted?: true;
   get tricks() {
     return new Int8Array(this.slot.buffer, this.slot.byteOffset + 0x2ccc, 7);
   }

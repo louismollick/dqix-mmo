@@ -7,6 +7,7 @@ import { calendar, counters, type ScriptTables, scheduled } from "./counters.ts"
 import type { Journey } from "./expedition.ts";
 import { crossings } from "./field/areas.ts";
 import { battleZone } from "./field/encounters.ts";
+import { gestureZoom, performing } from "./field/gesture.ts";
 import { lootFlag } from "./field/loot.ts";
 import { bias, engage, touching } from "./field/monsters.ts";
 import { fieldStep } from "./field/roam.ts";
@@ -107,7 +108,13 @@ function play(s: Seat, h: Hero, multi: boolean) {
 function contacts(room: Room, data: Places, players: Seat[]) {
   for (const s of players) {
     const t = s.trip;
-    if (!t || (!ready(s) && s.gesture === undefined) || t.cooldown || t.leader.fall || t.ladder.active)
+    if (
+      !t ||
+      (!ready(s) && s.gesture === undefined && t.pending?.kind !== "gesture") ||
+      t.cooldown ||
+      t.leader.fall ||
+      t.ladder.active
+    )
       continue;
     const roster = players.find((p) => p.map === s.map)?.trip?.monsters ?? [];
     for (const m of roster) {
@@ -128,6 +135,7 @@ function contacts(room: Room, data: Places, players: Seat[]) {
         continue;
       engage(m);
       delete s.gesture;
+      if (t.pending?.kind === "gesture") gestureZoom(t, false);
       t.gesture = 0;
       if (t.monsters !== roster) t.monsters = structuredClone(roster);
       t.pending = {
@@ -174,6 +182,14 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
     desks,
     act(room, seat, action, tick) {
       try {
+        const pending = seat.trip?.pending;
+        if (pending?.kind === "gesture") {
+          const clip = pending.performance?.clips[0];
+          if (action.kind !== "examine" || !clip?.loop) return false;
+          clip.loop = false;
+          clip.ticks = 0;
+          return true;
+        }
         if (action.kind === "gesture") {
           const t = seat.trip;
           if (action.slot === null) {
@@ -374,6 +390,9 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
         const yaw = s.walk?.direction ?? null;
         const climb = yaw === null ? "hold" : yaw < 6434 || yaw > 19302 ? "down" : "up";
         const taskBefore = t.pending;
+        // A trick owns the pad, but residents, collisions and encounters
+        // still run on the ordinary field clock. Contact can interrupt it.
+        if (taskBefore?.kind === "gesture") t.pending = null;
         const effects = fieldStep(
           h,
           data,
@@ -443,9 +462,13 @@ export function fields(data: Places, rules: Rules, tables: ScriptTables): Field 
           delete s.gesture;
           t.gesture = 0;
         }
+        if (taskBefore?.kind === "gesture") {
+          if (!t.pending && t.scene.type === "field") t.pending = taskBefore;
+          else gestureZoom(t, false);
+        }
         const task = t.pending?.kind;
         if (
-          task === "gesture" ||
+          (task === "gesture" && !performing(h, data.rom, t)) ||
           task === "talk" ||
           task === "door" ||
           task === "gather" ||

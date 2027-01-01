@@ -68,6 +68,7 @@ export function scheduled(s: Seat) {
     (t.scene.type === "dialogue" && t.scene.cursor.prompt === "time") ||
     t.scene.type === "travel" ||
     task === "travel" ||
+    task === "gesture" ||
     task === "breaking" ||
     task === "reading" ||
     task === "opening" ||

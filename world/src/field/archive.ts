@@ -71,3 +71,23 @@ export function* commands(bytes: Uint8Array) {
   }
 }
 export type Command = ReturnType<typeof commands> extends Generator<infer T> ? T : never;
+
+// Animation3D takes the rate from BCFG, but the duration from the joint
+// clip. The configured interval can include an extra frame.
+export function jointClip(parts: Uint8Array[], config: Uint8Array, name: string) {
+  let motion = -1;
+  for (const part of parts) {
+    if (latin1(part.subarray(0, 4)) !== "BCA0") continue;
+    motion++;
+    const v = view(part),
+      block = v.getUint32(16, true),
+      dict = block + 8;
+    const entry = dict + v.getUint16(dict + 6, true);
+    const key = entry + v.getUint16(entry + 2, true);
+    if (latin1(part.subarray(key, part.indexOf(0, key))) !== name) continue;
+    const anim = block + v.getUint32(entry + 4, true);
+    for (const row of commands(config))
+      if (row.op === 102 && row.text(0) === name)
+        return { motion, duration: (v.getUint16(anim + 4, true) - 1) * Q, rate: row.fixed(3) };
+  }
+}

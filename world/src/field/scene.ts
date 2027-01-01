@@ -263,6 +263,7 @@ export function changeArea(
     for (const c of fieldFollowers(result.trip)) c.pose.y = leader.y;
     if (hero.quick) hero.setPosition({ ...leader, facing: leader.yaw });
   }
+  delete trip.closeup;
   Object.assign(trip, result.trip);
   return { ...result, trip };
 }
@@ -463,6 +464,7 @@ export function sceneStep(
   if (input.type === "interact" && pending?.kind === "gesture") {
     const feature = room.layout.features[trip.occupied]?.data;
     const area = feature?.type === "trigger" ? feature.id : trip.currentArea;
+    if (pending.performance) hero.gestureCounted = true;
     action = { type: "gesture", sequence: pending.sequence, area };
     trip.pending = null;
   } else if (input.type === "interact") {

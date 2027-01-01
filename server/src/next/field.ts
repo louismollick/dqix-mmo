@@ -90,7 +90,8 @@ function coordinates({ x, y, z }: Point) {
   return { x, y, z };
 }
 
-export function party(h: Hero, t: Trip, slot = 0) {
+export function party(h: Hero, t: Trip, slot = 0, tick = t.tick) {
+  const performance = t.pending?.kind === "gesture" ? t.pending.performance : undefined;
   const actors: FieldActor[] = [];
   for (const [i, id] of h.order.entries()) {
     const follower = i ? t.companions[i - 1] : undefined;
@@ -98,6 +99,7 @@ export function party(h: Hero, t: Trip, slot = 0) {
     if (!pose || follower?.alpha === 0) continue;
     const { x, y, z, yaw, speed, moving } = pose;
     const appearance = look(h.party(i));
+    const clip = !i && performance && t.tick >= performance.start - 1 ? performance.clips[0] : undefined;
     if ((t.detachedWeapons ?? 0) & (1 << id)) delete appearance.worn.weapon;
     const wings = t.wornWings ?? t.wings;
     actors.push({
@@ -110,7 +112,18 @@ export function party(h: Hero, t: Trip, slot = 0) {
       ...(id === 0 && wings && { halo: true as const, wings: { flying: wings === 2, start: 0 } }),
       ...(follower && follower.alpha !== 31 && { opacity: follower.alpha }),
       body: { kind: i ? "companion" : "hero", look: appearance },
-      activity: { kind: moving ? "run" : "idle", speed, start: 0 },
+      activity:
+        clip && performance
+          ? {
+              kind: "gesture",
+              gesture: clip.gesture,
+              motion: clip.motion,
+              rate: clip.rate,
+              speed,
+              start: tick + (performance.start - t.tick),
+              ...(!clip.loop && { once: true }),
+            }
+          : { kind: moving ? "run" : "idle", speed, start: 0 },
     });
   }
   return actors;
@@ -326,6 +339,7 @@ export class FieldProjection {
     for (const a of actors) {
       const prior = this.#previous.find((p) => p.id === a.id)?.activity;
       const clip = a.activity;
+      if (clip.kind === "gesture") continue;
       clip.start = prior && prior.kind === clip.kind && prior.motion === clip.motion ? prior.start : t.tick;
     }
     this.#previous = actors;
@@ -360,6 +374,7 @@ export class FieldProjection {
       actors,
       leader,
       steering: this.data.steering.get(id) ?? 0,
+      ...(t.closeup && !this.data.list.fixedZoom.has(id) && { closeup: t.closeup }),
       ...(gestureReady(t) && { tricks: Array.from(h.tricks, (id) => Math.max(0, id)) }),
       ...(this.#prompt && { prompt: this.#prompt }),
       menu,

@@ -1119,10 +1119,11 @@ export class FieldView {
       const imageBase = ghost ? bank.image : image;
       const paletteBase = ghost ? bank.palette : palette;
       const resolve = (action: string | number) => {
-        const key = JSON.stringify([look, action, imageBase, paletteBase, role?.tint]);
+        const index = typeof action === "number" ? a.activity.motion : undefined;
+        const key = JSON.stringify([look, action, index, imageBase, paletteBase, role?.tint]);
         let rig = this.#rigs.get(key);
         if (!rig) {
-          rig = this.#looks.resolve(look, action, imageBase, paletteBase);
+          rig = this.#looks.resolve(look, action, imageBase, paletteBase, index);
           if (role?.tint)
             for (const texture of rig.textures) {
               if (texture.start < PALETTES) continue;

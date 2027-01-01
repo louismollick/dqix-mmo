@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ArtReader } from "@dqix/wire/art";
+import type { Field } from "@dqix/wire/facts";
 import { Decoder } from "@dqix/wire/stream";
 import { Hero } from "@dqix/world/hero";
 import { required } from "@dqix/world/records";
@@ -36,14 +37,15 @@ else {
     const p = t.player("a");
     t.sessions.disconnect(p.peer);
     const decoder = new Decoder(new ArtReader(world.places.rom));
-    let tricks: number[] | undefined;
+    let field: Field | undefined;
+    const leader = () => required(field?.actors.find((a) => a.id === field?.leader)).activity;
     const replies: string[] = [];
     const browser = new Browser(
       world,
       t.sessions,
       { hero: p.hero, token: p.peer.token, language: 1 },
       (data) => {
-        if (typeof data !== "string") tricks = decoder.decode(data).field?.facts.tricks;
+        if (typeof data !== "string") field = decoder.decode(data).field?.facts;
         else if (JSON.parse(data).type === "actionReply") replies.push(data);
       },
       () => {
@@ -63,9 +65,9 @@ else {
       pad(66);
       t.advance();
       t.advance();
-      expect(tricks).toBeUndefined();
+      expect(field?.tricks).toBeUndefined();
       t.advance();
-      expect(tricks).toEqual(Array.from(Hero.read(p.seat().slot).tricks, (id) => Math.max(0, id)));
+      expect(field?.tricks).toEqual(Array.from(Hero.read(p.seat().slot).tricks, (id) => Math.max(0, id)));
       held();
       pad(66);
       t.advance();
@@ -74,7 +76,7 @@ else {
       pad(66);
       expect(count()).toBe(0);
       t.advance();
-      expect(tricks).toBeUndefined();
+      expect(field?.tricks).toBeUndefined();
       expect(count()).toBe(1);
       held();
       pad(66);
@@ -82,7 +84,30 @@ else {
       expect(count()).toBe(1);
       expect(p.trip().leader.x).toBe(initial.x);
       expect(p.trip().leader.z).toBe(initial.z);
+      const activity = leader();
+      expect(activity).toMatchObject({
+        kind: "gesture",
+        gesture: Hero.read(p.seat().slot).tricks[0],
+        once: true,
+      });
+      expect(activity.rate).toBeGreaterThan(0);
       pad(0);
+      pad(128);
+      t.advance();
+      expect(p.trip().leader.moving).toBeFalse();
+      pad(0);
+      // A replacement connection must resume the same clip and clock.
+      t.sessions.disconnect(browser);
+      t.sessions.connect(browser);
+      expect(leader()).toEqual(activity);
+      for (let i = 0; i < 200 && leader().kind === "gesture"; i++) {
+        expect(leader()).toEqual(activity);
+        t.advance();
+      }
+      expect(leader().kind).toBe("idle");
+      expect(p.trip().leader.x).toBe(initial.x);
+      expect(p.trip().leader.z).toBe(initial.z);
+      expect(count()).toBe(1);
       pad(128);
       t.advance();
       expect(p.trip().leader.moving).toBeTrue();
@@ -97,11 +122,11 @@ else {
       expect(count()).toBe(1);
       pad(2);
       for (let i = 0; i < 4; i++) t.advance();
-      expect(tricks).toBeDefined();
+      expect(field?.tricks).toBeDefined();
       t.sessions.disconnect(browser);
       t.sessions.connect(browser);
       t.advance();
-      expect(tricks).toBeUndefined();
+      expect(field?.tricks).toBeUndefined();
       expect(replies).toEqual([]);
     } finally {
       browser.stop();
