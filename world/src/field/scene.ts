@@ -211,6 +211,13 @@ export function enterScene(
   start?: Parameters<typeof arrive>[4],
 ) {
   if (travel.map !== room.id) throw Error("Wrong destination");
+  // PlaceShipOnZoneEntry starts a voyage even when a story transfer bypasses
+  // the mooring. The passenger liner and visiting players keep their own ship state.
+  if (room.id === 10000 && travel.event !== 0x25f1 && story.field?.party !== "guest") {
+    hero.atSea = true;
+    const { point, yaw } = hero.ship;
+    start = { point, yaw, entry: travel.entry };
+  }
   const destination = travel.position;
   const point = destination
     ? { x: required(destination[0]), y: required(destination[1]), z: required(destination[2]) }
@@ -269,11 +276,7 @@ export function changeArea(
         ? disembark(hero, data, room)
         : null;
   const aboard =
-    room.id === 10100 && trip.train
-      ? { point: trip.train, yaw: trip.train.yaw, entry: travel.entry }
-      : room.id === 10000 && hero.ship.atSea
-        ? { point: hero.ship.point, yaw: hero.ship.yaw, entry: travel.entry }
-        : null;
+    room.id === 10100 && trip.train ? { point: trip.train, yaw: trip.train.yaw, entry: travel.entry } : null;
   const result = enterScene(hero, data, room, trip, story, travel, now, docked ?? aboard ?? landing);
   if (docked && room.id !== 0x76c && room.meshes.length) {
     const { leader } = result.trip;

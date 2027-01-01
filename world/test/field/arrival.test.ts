@@ -4,7 +4,7 @@ import { rules } from "../../src/battle/tables.ts";
 import { calendar, counters } from "../../src/counters.ts";
 import { doorPrompt } from "../../src/field/doors.ts";
 import { changeArea, enterScene, sceneStep } from "../../src/field/scene.ts";
-import { area, arrive, readPlaces } from "../../src/field/trip.ts";
+import { area, arrive, quickSave, readPlaces, resumeField } from "../../src/field/trip.ts";
 import { Hero } from "../../src/hero.ts";
 import { enterMap } from "../../src/progress.ts";
 import { type Command, required } from "../../src/records.ts";
@@ -82,6 +82,50 @@ else {
     expect(seat.showing).toBeDefined();
     expect(resumed.story).toEqual(expected);
     expect(resumed.storyRecords).toEqual(before);
+  });
+
+  test("the first voyage places the party on the ship before control and an immediate quick save", () => {
+    const { hero, room, group, state } = setup(1900, 4, 2, 68);
+    hero.story = { ...hero.story, chapter: 9 };
+    hero.map = room.id;
+    hero.atSea = false;
+    const ship = { ...hero.ship, atSea: true };
+    const trip = arrive(hero, data, room, state);
+    trip.scene = { type: "event", id: 0x7017 };
+    const seat = required(alone("a", hero.seal(), trip).seats[0]);
+    desks.progress(seat, hero, trip, room, 33, group);
+    const sea = area(data, 10000);
+    changeArea(hero, data, sea, trip, desks.script(sea, seat, group, trip), now);
+    expect(trip.scene).toMatchObject({ type: "event", id: 0x7017 });
+    expect(hero.ship).toEqual(ship);
+    expect(hero.position).toMatchObject(ship.point);
+    for (const member of trip.companions) expect(member.pose).toMatchObject(ship.point);
+    for (let frame = 2; frame <= 600 && trip.scene.type === "event"; frame++) {
+      desks.progress(seat, hero, trip, sea, frame * 33, group);
+      if (seat.showing?.page)
+        desks.respond(seat, sea, { kind: "reply", choice: "continue" }, frame * 33, group);
+    }
+    expect(trip.scene).toMatchObject({ type: "field" });
+    expect(trip.leader).toMatchObject(ship.point);
+    const save = quickSave(base, hero, restore(trip), "solo");
+    if (save.kind !== "saved") throw Error(save.reason);
+    const saved = required(importCard(save.card).quick ?? undefined);
+    expect(saved.position).toMatchObject(ship.point);
+    expect(saved.ship).toEqual(ship);
+    const cold = resumeField(saved, data, sea, state);
+    expect(cold.leader).toMatchObject(ship.point);
+    expect(cold.ship?.pose).toMatchObject(ship.point);
+  });
+
+  test("the passenger liner and guests leave the player's ship moored", () => {
+    const { hero, room, story, state } = setup(10000, 4, 2, 68);
+    hero.atSea = false;
+    const before = hero.ship;
+    const travel = { type: "travel" as const, map: room.id, entry: 0, mode: 0 };
+    enterScene(hero, data, room, state, story, { ...travel, event: 0x25f1 }, now);
+    expect(hero.ship).toEqual(before);
+    enterScene(hero, data, room, state, { ...story, field: { party: "guest" } }, travel, now);
+    expect(hero.ship).toEqual(before);
   });
 
   function storyActions() {
