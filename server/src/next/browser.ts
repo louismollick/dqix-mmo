@@ -446,6 +446,9 @@ export class Browser implements Peer {
         // A new worker has lost its local menu stack. Release the old pause
         // before sending the first offer. A held shop is a separate scene.
         if (this.#room && this.#seat?.menu) {
+          // A lost menu can interrupt the idle save after a walk. Give its
+          // release a fresh receipt once the field has settled again.
+          this.#dirty = true;
           return this.request({
             type: "menu",
             id: `key-${crypto.randomUUID()}`,

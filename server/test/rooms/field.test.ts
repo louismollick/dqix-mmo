@@ -1497,6 +1497,36 @@ else {
     expect(attempts(t)).toBe(2);
     expect(importCard(portable(t, p).save).hero.party(0).equipment[7]).toBe(weapon.id);
   }, 10000);
+  test("releasing an interrupted menu saves the field once, even after movement alone", async () => {
+    using t = setup();
+    const p = t.player("a");
+    const { revision } = p.open();
+    const start = p.trip().leader;
+    p.send({ type: "walk", id: "move", revision, direction: 6434, steps: 4 });
+    for (let i = 0; i < 12; i++) t.advance();
+    const { x, y, z, yaw } = p.trip().leader;
+    expect(x !== start.x || z !== start.z).toBeTrue();
+
+    // The second interruption happens at the already saved spot. Both
+    // releases need their own receipt, unlike a clean login in the field.
+    for (const n of [1, 2]) {
+      p.send({ type: "menu", id: `pause-${n}`, revision, action: { kind: "openMenu" } });
+      expect(p.seat().menu).toBeTrue();
+      using peer = browser(t, p);
+      peer.send({ type: "menus" });
+      peer.send({ type: "menus" });
+      expect(p.seat().menu).toBeUndefined();
+      expect(attempts(t)).toBe(n - 1);
+      await Bun.sleep(1100);
+      expect(attempts(t)).toBe(n);
+      expect(importCard(portable(t, p).save).quick?.position).toEqual({ x, y, z, facing: yaw });
+    }
+    using clean = browser(t, p);
+    clean.send({ type: "menus" });
+    t.advance();
+    await Bun.sleep(1100);
+    expect(attempts(t)).toBe(2);
+  }, 10000);
   test("a newer quick save wins during the idle second and a refusal is not polled", async () => {
     using t = setup();
     const p = t.player("a", town);
