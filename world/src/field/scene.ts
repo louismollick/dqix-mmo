@@ -10,7 +10,7 @@ import { triggerArea } from "./areas.ts";
 import { snap, snapNpc } from "./collision.ts";
 import { isOpen, openDoor, recordDoor } from "./doors.ts";
 import { flightReply, station, touchDown } from "./flight.ts";
-import { companion } from "./follow.ts";
+import { companion, fieldFollowers, follower } from "./follow.ts";
 import { personYaw } from "./idle.ts";
 import { keyLevel } from "./loot.ts";
 import { reduce } from "./map.ts";
@@ -101,6 +101,7 @@ function applyScene(
   trip: Trip,
   story: StoryData,
   result: ReturnType<typeof act>,
+  opening?: number,
 ) {
   // A new conversation faces the live speaker, even from a trigger or
   // service. Page advances don't restart the talk task.
@@ -123,6 +124,12 @@ function applyScene(
     leader.speed = 0;
     leader.moving = false;
     if (hero.quick) hero.setPosition({ ...leader, facing: leader.yaw });
+  }
+  if (!hero.followerKind) trip.follower = null;
+  else if (!trip.follower) {
+    // Rebuilding the line after a join resets trails for every member (02190884).
+    trip.companions = trip.companions.map(() => companion(trip.leader));
+    trip.follower = follower(trip.leader);
   }
   trip.scene = scene;
   trip.place.time = hero.dayTimer;
@@ -160,8 +167,11 @@ function applyScene(
           isOpen(doors, d)
         )
           continue;
-        if (e.operation === "open" || e.operation === "force") recordDoor(room.layout, doors, i);
-        else {
+        // The current push still owns the transfer. Recording its hinge
+        // here would make openDoor treat this first crossing as a repeat.
+        if (e.operation === "open" || e.operation === "force") {
+          if (opening !== i) recordDoor(room.layout, doors, i);
+        } else {
           doors.locks ??= {};
           doors.locks[i] = e.operation === "lock";
         }
@@ -200,6 +210,13 @@ export function enterScene(
     now,
   );
   data.markVisited(hero, room.id);
+  // 0219e384 runs the zone trigger first. Another queued event takes
+  // precedence, but still consumes this visit's introduction.
+  const intro = data.introductions.get(room.id);
+  if (intro && travel.event === undefined && story.field?.party !== "guest" && !hero.flags.has(intro.flag)) {
+    if (result.scene.type === "event") hero.flags.set(intro.flag);
+    else if (result.scene.type === "field") result.scene = { ...result.scene, type: "event", id: 0xffff };
+  }
   const trip = arrive(hero, data, room, state, landing, {
     beforePlacement: (trip) => applyScene(hero, data, room, trip, story, result),
   });
@@ -243,7 +260,7 @@ export function changeArea(
   if (docked && room.id !== 0x76c && room.meshes.length) {
     const { leader } = result.trip;
     leader.y = snap(ground(hero, data, room, result.trip), leader);
-    for (const c of result.trip.companions) c.pose.y = leader.y;
+    for (const c of fieldFollowers(result.trip)) c.pose.y = leader.y;
     if (hero.quick) hero.setPosition({ ...leader, facing: leader.yaw });
   }
   Object.assign(trip, result.trip);
@@ -355,7 +372,7 @@ export function sceneStep(
       trace.push(...result.trace);
       // Each leaf receives trigger 17, even if the first opened a message.
       const held = trip.scene;
-      applyScene(hero, data, room, trip, story, result);
+      applyScene(hero, data, room, trip, story, result, i);
       if (result.scene.type === "field") trip.scene = held;
       const locked = !!trip.doors.locks?.[i];
       // A lock set on this attempt is consumed even if the script opens a message.

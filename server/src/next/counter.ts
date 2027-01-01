@@ -1,8 +1,10 @@
-import { labels, strings } from "@dqix/rom/strings";
+import { view } from "@dqix/rom/rom";
+import { labels, string, strings } from "@dqix/rom/strings";
+import { namedArchive } from "@dqix/rom/unfold";
 import type { FieldAction } from "@dqix/wire/room";
 import type { Pot } from "@dqix/world/alchemy";
 import { Hero, readName } from "@dqix/world/hero";
-import { required } from "@dqix/world/records";
+import { records, required } from "@dqix/world/records";
 import type { Seat } from "@dqix/world/room";
 import { bookRoom, churchOffer, divination, readInn, teller } from "@dqix/world/services";
 import type { Scene } from "@dqix/world/story";
@@ -24,6 +26,38 @@ export type Window = {
 };
 const leave: FieldAction = { kind: "close" };
 const row = (id: string, label: string, next: Next) => ({ id, label, next });
+
+// The inn appends its generic greeting after the NPC's question. The menu
+// opens at the first <ADD>, before the generic line can be shown.
+function innQuestion(
+  { places }: World,
+  h: Hero,
+  { npc, key, offset }: NonNullable<Extract<Scene, { type: "service" }>["counter"]>,
+  language: number,
+) {
+  const name = required(places.list.maps.get(h.map)).toUpperCase();
+  const file = namedArchive(places.rom.file(places.dialogue(name, h.story.chapter)));
+  const stem = String(npc).padStart(3, "0");
+  const code = required(["en", "fr", "de", "it", "es"][language - 1]);
+  const bytes = required(file(`${stem}_${code}.bin`));
+  if (language !== 1) {
+    // The scene saves an English byte offset. Translations share record
+    // order, but their string pools have different offsets.
+    const source = view(required(file(`${stem}_en.bin`)));
+    // Different talk groups can share an English string but translate it differently.
+    const { row } = required(
+      Array.from(records(source)).find(
+        ({ args }) =>
+          source.getUint32(4, true) + required(args.at(-1)) === offset &&
+          Math.trunc(required(args.at(-2)) / 80) === Math.trunc(key / 80),
+      ),
+    );
+    const target = view(bytes);
+    const translated = required(Array.from(records(target))[row - 1]);
+    offset = target.getUint32(4, true) + required(translated.args.at(-1));
+  }
+  return required(string(bytes, offset).split("<INN=")[0]);
+}
 
 export function counter(
   world: World,
@@ -135,6 +169,12 @@ export function counter(
     if (wait && "until" in wait) return { text: text(1010) };
     if (receipt?.kind === "stay") return { text: text(1011), advance: leave };
     const { greeting } = bookRoom(h, world.places.cycle, pricePerGuest, "leave");
+    const question =
+      scene.name === "inn" && scene.counter
+        ? innQuestion(world, h, scene.counter, language)
+        : text(greeting.key);
+    // Some standalone daytime prompts have just one number, always the cost.
+    const priceOnly = !scene.counter && greeting.key === 1000 && !question.includes("<val_2>");
     const exit = () => ({ text: text(1090), advance: leave });
     const stay = (until: "day" | "night"): Next => {
       const offer = bookRoom(h, world.places.cycle, pricePerGuest, until);
@@ -145,8 +185,12 @@ export function counter(
     if (greeting.key === 1000) options.push(row("night", text(1), stay("night")));
     options.push(row("leave", text(2), exit));
     return {
-      text: text(greeting.key)
-        .replaceAll("<val_1>", String(greeting.guests))
+      text: question
+        .replace(
+          /<IF_SING val_1>(.*?)<ELSE_NOT_SING>(.*?)<ENDIF_SING>/gs,
+          greeting.guests === 1 ? "$1" : "$2",
+        )
+        .replaceAll("<val_1>", String(priceOnly ? greeting.price : greeting.guests))
         .replaceAll("<val_2>", String(greeting.price)),
       options,
       cancel: exit,

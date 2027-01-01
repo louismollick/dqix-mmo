@@ -10,6 +10,16 @@ export function companion(pose: Pose) {
 }
 export type Companion = ReturnType<typeof companion>;
 
+// The separate field object keeps its own facing across transfers (02037d88).
+export function follower(leader: Pose, yaw = 0) {
+  const { x, y, z } = leader;
+  return companion({ x, y, z, yaw, target: yaw, moving: false, speed: 0 });
+}
+
+export function fieldFollowers(trip: { companions: Companion[]; follower: Companion | null }) {
+  return trip.follower ? [...trip.companions, trip.follower] : trip.companions;
+}
+
 // Each party member follows the one immediately ahead, recording a new
 // footprint only when far enough away. The next stride uses this target.
 export function follow(member: Companion, ahead: Pose, deadPair: boolean, busy = false, falling = false) {

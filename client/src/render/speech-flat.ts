@@ -80,9 +80,19 @@ export type LocalCanvas = {
 export class SpeechCanvas {
   readonly sprites: Sprite[] = [];
   readonly background: Region | undefined;
-  constructor(rom: Rom, face: SpeechFont, font: GameFont, d: Dialogue, turning: boolean) {
+  constructor(
+    rom: Rom,
+    face: SpeechFont,
+    font: GameFont,
+    d: Dialogue,
+    turning: boolean,
+    tiledChoice: boolean,
+  ) {
     const tiles = new Tiles(rom);
     const p = d.prompt ?? d.leaving;
+    // Native service sprites are a fixed two-row panel. Field offers use
+    // the same variable-height text plane as scripted questions instead.
+    const service = p?.service && !tiledChoice;
     const question = p && face.question(p);
     const glyph = (canvas: Canvas, x: number, y: number, g: number, colour: number) => {
       const shape = font.glyphs[g];
@@ -97,32 +107,41 @@ export class SpeechCanvas {
               x + 12 + l.x - (font.glyphs[l.glyph]?.left ?? 0),
               y + 8 + 16 * i,
               l.glyph,
-              p?.service ? (i === p.cursor ? 9 : 11) : 15,
+              service ? (i === p.cursor ? 9 : 11) : 15,
             );
       });
     };
-    if (d.layer === "background") {
+    if (d.layer === "background" || tiledChoice) {
       const bg = new Region(0x10000);
       this.background = bg;
-      for (let i = 256; i < 768; i++) bg.halves[0x7c00 + i] = i;
+      // The usual map starts 64 pixels down. Longer lists reach above it.
+      const first = question ? Math.min(256, (question.y >> 3) * 32) : 256;
+      for (let i = first; i < 768; i++) bg.halves[0x7c00 + i] = i;
       const canvas = new Canvas(tiles, bg, (x, y) => 0x8000 + y * 128 + x * 4);
-      const body = { x: 2, y: 116, width: 252, height: 74 };
-      canvas.frame(body);
-      mask(bg, body, 6, 11);
-      if (d.page.speaker) {
-        const { width, letters } = face.heading(d.page.speaker);
-        const name = { x: 2, y: 97, width, height: 22 };
-        for (const letter of letters) glyph(canvas, letter.x, 102, letter.glyph, 15);
-        canvas.frame(name);
-        mask(bg, name, 6, 17);
+      if (d.layer === "background") {
+        const body = { x: 2, y: 116, width: 252, height: 74 };
+        canvas.frame(body);
+        mask(bg, body, 6, 11);
+        if (d.page.speaker) {
+          const { width, letters } = face.heading(d.page.speaker);
+          const name = { x: 2, y: 97, width, height: 22 };
+          for (const letter of letters) glyph(canvas, letter.x, 102, letter.glyph, 15);
+          canvas.frame(name);
+          mask(bg, name, 6, 17);
+        }
       }
-      if (question && !p?.service && d.questionPhase !== "opening") {
-        const rect = { ...question, height: 116 - question.y };
-        if (d.questionPhase !== "frame") labels(canvas, rect.x, rect.y);
+      if (question && !service && d.questionPhase !== "opening") {
+        // The mask starts two pixels into a tile. Keep the labels and
+        // cursor at their input coordinates even for unaligned service rows.
+        const { x, y } = question;
+        const left = (x & ~7) + 2;
+        const rect = { x: left, y, width: 254 - left, height: 116 - y };
+        if (d.questionPhase !== "frame") labels(canvas, x, y);
         canvas.frame(rect);
-        mask(bg, rect, 14, 19);
+        // Only a tiled message shares its top edge with the choice mask.
+        mask(bg, rect, 14, d.layer === "background" ? 19 : 11);
       }
-      if (d.more && !turning) {
+      if (d.layer === "background" && d.more && !turning) {
         for (let i = 0; i < 4; i++) {
           const y = 182 + i;
           for (const x of [120, 128]) {
@@ -137,10 +156,11 @@ export class SpeechCanvas {
     }
     if (!p || !question) return;
     const { x, y, width } = question;
-    if (d.cursorPhase !== undefined) {
-      this.sprites.push({ list: Uint16Array.of(y + 6 + 16 * p.cursor, 0x4000 + x - 4, d.cursorPhase * 4) });
+    const phase = d.cursorPhase ?? (tiledChoice && !d.questionPhase ? 0 : undefined);
+    if (phase !== undefined) {
+      this.sprites.push({ list: Uint16Array.of(y + 6 + 16 * p.cursor, 0x4000 + x - 4, phase * 4) });
     }
-    if (p.service && d.questionPhase !== "opening") {
+    if (service && d.questionPhase !== "opening") {
       const sheet = new Region(52 * 32);
       const canvas = new Canvas(tiles, sheet, (x, y) => {
         const col = x >> 3,

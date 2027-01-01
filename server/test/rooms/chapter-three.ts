@@ -127,7 +127,7 @@ export function chapterLedger(world: World, entry: Hero, herb: number, ref: Chap
   ]);
   // The movie creates recruits, uses another service in town and crosses
   // a day boundary. We call the waiting members and sleep before training.
-  for (const flag of [1918, 3064, 0x1140]) skipped.add(flag);
+  for (const flag of [1918, 0x1140]) skipped.add(flag);
   const checks = [171589, 206914, 216077, 254481, 255678, 260232, 264406];
   // The first row is the movie's starting pose inside the inn. The
   // chapter two card is already outside. Compare every subsequent change.
@@ -224,7 +224,7 @@ export function chapterLedger(world: World, entry: Hero, herb: number, ref: Chap
       const flags = Hero.read(expected.seal()).flags;
       for (const flag of c.set) {
         if (skipped.has(flag) || (flag >= 0xc77 && flag <= 0x110e)) continue;
-        if (frame <= 216077 && [513, 2653, 2722].includes(flag)) continue;
+        if (frame <= 216077 && [513, 2653, 2722, 3064].includes(flag)) continue;
         flags.set(flag);
       }
       for (const flag of c.clear) flags.set(flag, false);

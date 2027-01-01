@@ -40,7 +40,6 @@ export type EventContext = {
   companion?: { object: number; kind: number };
   grottoExit?: Destination;
   signal?: number;
-  mode?: number;
   seed?: string;
   argument?: number;
   protagonist?: number;
@@ -53,6 +52,7 @@ export type EventState = Machine &
   Stage &
   EventContext & {
     entries: number[];
+    protagonistDead?: boolean;
     reloadPeople?: true;
     message: number | null;
     closing: number;
@@ -98,17 +98,19 @@ type Output =
   | { type: "task"; kind: number; args: number[] };
 export function startEvent(
   id: number,
-  list: DataView,
+  list: DataView | undefined,
   file: DataView,
   context: EventContext = {},
 ): EventState {
-  const row = Array.from(records(list)).find((r) => r.op === 102 && r.args[5] === id);
-  if (!row || file.getUint32(0, true) !== 0x324253) throw Error("Missing event");
+  const row = list && Array.from(records(list)).find((r) => r.op === 102 && r.args[5] === id);
+  if ((!row && (id !== 0xffff || !context.entry)) || file.getUint32(0, true) !== 0x324253)
+    throw Error("Missing event");
   const state: EventState = {
     frames: [],
     globals: [],
-    ...((row.args[21] ?? 0) & 5 && { reloadPeople: true as const }),
-    entries: [required(row.args[10]), required(row.args[9]), required(row.args[11])],
+    ...((row?.args[21] ?? 0) & 5 && { reloadPeople: true as const }),
+    // 021bba08 supplies these three labels for the shared arrival program.
+    entries: row ? [required(row.args[10]), required(row.args[9]), required(row.args[11])] : [200, 100, 300],
     ...stage(),
     ...context,
     flags00: 0,
@@ -241,7 +243,7 @@ function command(
     case 553:
       if (s.entry && s.entry.index >= 0) {
         write(0, s.entry.index);
-        writeRef(s, required(args[1]), float(s.entry.angle));
+        if (args[1]) writeRef(s, args[1], float(s.entry.angle));
       }
       return;
     case 557:
@@ -283,6 +285,7 @@ function command(
         if (!npc) return;
         write(1, kind);
         if (args.length > 2) write(2, actor.object === 0xce ? 0 : 2);
+        if (actor.object === 0xce && args.length > 3) write(3, -1);
         return;
       }
       const member = h.party(slot);
@@ -486,7 +489,7 @@ function command(
       s.signal = 0;
       return;
     case 837:
-      write(0, required(s.mode));
+      write(0, required(s.protagonistDead));
       return;
     case 838:
       // Staff roll reads the hardware timer (one tick per 64 cycles) in milliseconds.
@@ -627,6 +630,11 @@ export function updateEvent(
   rules?: HeroRules,
   resources?: EventResources,
 ) {
+  // 021552a8 snapshots object 0's status before the setup script runs.
+  if (!s.tick && hero) {
+    const slot = hero.order.indexOf(0);
+    s.protagonistDead = slot >= 0 && hero.party(slot).status.has(0);
+  }
   if (s.staffRollTicks !== undefined) {
     if (elapsedTimerTicks === undefined || !Number.isSafeInteger(elapsedTimerTicks) || elapsedTimerTicks < 0)
       throw Error("Staff roll requires elapsed timer ticks");
@@ -667,11 +675,7 @@ export function updateEvent(
     cues: Cue[] = [],
     effects: Output[] = [];
   const tick = s.tick++;
-  function finish() {
-    resources?.measure?.();
-    advanceActors(s, resources?.height);
-    return { tick, pcs, calls, effects, cues };
-  }
+  const result = { tick, pcs, calls, effects, cues };
   for (let budget = 10000; budget > 0; budget--) {
     const f = required(s.frames.at(-1));
     pcs.push(f.pc);
@@ -686,11 +690,15 @@ export function updateEvent(
           Object.values(s.cast).some((actor) => [2, 3, 6, 7, 8].includes(actor.kind));
         if (s.entries.length && !s.flags && !loading) continue;
       }
-      return finish();
+      return result;
     }
     if (step === "wait") {
+      // 02153948 and 02153994 advance tracks only when the script yields.
+      // Returning from main and cleanup must not extend an unfinished walk.
+      resources?.measure?.();
+      advanceActors(s, resources?.height);
       effects.push({ type: "wait", ticks: 1 });
-      return finish();
+      return result;
     }
     if (step) {
       calls.push(step);
@@ -710,8 +718,9 @@ export function leaveEvent(hero: Hero, state: EventState, people: Trip["people"]
   const leader = Object.values(state.actors).find((actor) => actor.npc === null && actor.object === 0);
   if (!leader || !hero.position) throw Error("Missing leader");
   for (const actor of Object.values(state.actors)) {
-    if (actor.npc === null) continue;
-    const person = people.find((p) => p.npc === actor.npc);
+    const npc = actor.npc ?? actor.residentNpc;
+    if (npc === undefined) continue;
+    const person = people.find((p) => p.npc === npc);
     if (!person) continue;
     const [x, y, z] = actor.position;
     person.actor.point = { x: required(x), y: required(y), z: required(z) };

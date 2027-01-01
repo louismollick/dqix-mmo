@@ -15,7 +15,7 @@ import { recordGesture } from "./tricks.ts";
 export { triggers } from "./records.ts";
 export type StoryData = {
   field?: FieldContext;
-  companion?: (index: number) => Member | undefined;
+  companion?: (index: number) => Member | { follower: number } | undefined;
   items?: Items;
   heroRules?: HeroRules;
   dayThresholds?: Float32Array;
@@ -56,8 +56,7 @@ type Service = {
     | "cancelQuest"
     | "treasureMap"
     | "board"
-    | "partyPreset"
-    | "loadCompanion";
+    | "partyPreset";
   args: number[];
   counter?: { npc: number; key: number; offset: number; tags: Facility[] };
   farewell?: { npc: number; key: number };
@@ -319,7 +318,11 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
     // before even the first flag change. Non-party followers need no slot.
     const join = row.actions.find((cmd) => cmd.code === 205);
     const companion = join && data.companion?.(join.value);
-    if (companion && (hero.order.includes(3) || hero.standbyCount + hero.order.length >= 13))
+    if (
+      companion &&
+      !("follower" in companion) &&
+      (hero.order.includes(3) || hero.standbyCount + hero.order.length >= 13)
+    )
       throw Error("No room for story companion");
     function visible(id: number, on: boolean) {
       effects.push({ type: "zoneObject", id, on });
@@ -578,14 +581,16 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
           }
           break;
         case 204: {
+          hero.followerKind = 0;
           const { waiting, active } = roster(hero);
           const remaining = active.filter(({ member }) => !member.npcKind);
           if (remaining.length !== active.length) hero.replaceRoster(waiting, remaining);
           break;
         }
         case 205: {
-          if (!companion) {
-            service("loadCompanion", v);
+          if (!companion) break;
+          if ("follower" in companion) {
+            if (context.party !== "guest") hero.followerKind = companion.follower;
             break;
           }
           // 021c1e6c reserves object 3 for a temporary party member.
@@ -969,6 +974,13 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
         if (choice === "accept" && quest !== null) hero.questRecords[quest] = stamp(now);
       } else if (cursor.prompt === "yesNo") {
         if (choice !== "yes" && choice !== "no") throw Error("Missing response");
+        // Some switches end at the question. Their answer belongs to
+        // the closing trigger and there is no inline branch to display.
+        if (!data.talk(npc, hero.story.chapter).getUint8(cursor.next)) {
+          context.choice = choice === "no" ? 1 : 0;
+          trigger(1);
+          break;
+        }
       } else if (choice !== "continue") throw Error("No question");
       if (cursor.prompt === "close") trigger(1);
       else show(npc, key, quest, cursor.next, choice, choice === "continue" ? scene.answer : choice);

@@ -1,9 +1,9 @@
 import { type Opening, STALE_CLIENT, stickButtons } from "@dqix/wire/messages";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { openingKeys, stick, trackKeys } from "../game/input.ts";
 import { play } from "../game/play.ts";
 import { reconnect } from "../game/reconnect.ts";
-import { touchPad } from "../game/touch.ts";
+import { controlsBelow, touchPad } from "../game/touch.ts";
 import type { ChatEvent, ToPage } from "../game/worker.ts";
 import type { Language } from "../language";
 import { preference, remember } from "../preferences";
@@ -15,7 +15,12 @@ import { hudButton } from "./kit";
 import { type MapFeed, Minimap } from "./Minimap.tsx";
 import { SkipAsk } from "./Skip.tsx";
 import { TouchControls } from "./TouchControls.tsx";
-import { gamePoint, gameRect } from "./turn";
+import { gamePoint, gameRect, turned } from "./turn";
+
+function onResize(update: () => void) {
+  window.addEventListener("resize", update);
+  return () => window.removeEventListener("resize", update);
+}
 
 type Props = {
   rom: Blob;
@@ -309,10 +314,16 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
   useEffect(() => {
     current.current?.setSaver(saver);
   }, [saver, attempt, rom, hero, bootLanguage]);
+  // Measure the full game, not the canvas that shrinks when the controls move.
+  const below = useSyncExternalStore(onResize, () =>
+    turned() ? controlsBelow(hud, innerHeight, innerWidth) : controlsBelow(hud, innerWidth, innerHeight),
+  );
   const menu = hud?.layout === "menu" || (hud?.layout === "pages" && !hud.creating && !hud.skip);
-  // The field can return while the merchant’s final windows are still visible.
+  // A tall list can reach the toolbar. The field can also return while
+  // the merchant’s final windows are still visible.
+  const tall = hud?.dialogue && hud.windows.some((r) => r.y < 46);
   const covered =
-    menu || (hud?.layout === "field" && !!hud.party && !hud.party.battle && hud.windows.length > 0);
+    menu || tall || (hud?.layout === "field" && !!hud.party && !hud.party.battle && hud.windows.length > 0);
   const toolbar =
     hud?.guestCard || (hud?.layout === "field" && !hud.party && !hud.skip)
       ? "left-1/2 -translate-x-1/2 top-1"
@@ -324,6 +335,7 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
       className="game relative h-full overflow-hidden [--map-size:min(clamp(112px,11vw,210px),22vmin)]"
       data-menu={menu || undefined}
       data-skills={hud?.layout === "skills" || undefined}
+      data-controls-below={below || undefined}
       data-party-command={hud?.partyCommand}
     >
       <canvas
@@ -358,7 +370,7 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
         </pre>
       )}
       <div
-        className={`absolute z-20 flex items-start gap-4 max-[760px]:gap-2 text-sm max-[760px]:text-xs font-bold text-white *:[text-shadow:0_1px_2px_#000,0_0_4px_#000,0_0_1px_#000] ${covered ? "right-2 top-1" : toolbar}`}
+        className={`absolute z-20 flex items-start gap-4 max-[760px]:gap-2 text-sm max-[760px]:text-xs font-bold text-white *:[text-shadow:0_1px_2px_#000,0_0_4px_#000,0_0_1px_#000] ${tall ? "left-2 top-1" : covered ? "right-2 top-1" : toolbar}`}
       >
         {!covered && (
           <>

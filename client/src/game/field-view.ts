@@ -18,7 +18,7 @@ import { Appearances, attachments, type Rig } from "./appearance.ts";
 import { direction, lookAt, orbitPosition, perspective, type Vector, type View } from "./battle/lineup.ts";
 import { animateFieldClips, type FieldClip } from "./field-clips.ts";
 import { gestureMenu } from "./field-gestures.ts";
-import { daylight, FieldMap, mapDirectory, materials, placeNames, turn } from "./field-map.ts";
+import { daylight, FieldMap, FieldTextures, mapDirectory, materials, placeNames, turn } from "./field-map.ts";
 import { FieldModels, gatheringTimes } from "./field-model.ts";
 import { fieldNotices, messageBank } from "./field-notice.ts";
 import { fieldShadows } from "./field-shadow.ts";
@@ -277,7 +277,7 @@ export class FieldView {
   #notices?: ReturnType<typeof fieldNotices>;
   #weather: ReturnType<typeof weatherLayers> | undefined;
   #map?: FieldMap;
-  #models?: FieldModels;
+  #models: FieldModels | undefined;
   #name = "";
   constructor(
     private rom: Rom,
@@ -315,7 +315,9 @@ export class FieldView {
     const leader = actors.find((a) => a.id === field.leader);
     if (!leader) throw Error("Missing field leader");
     const zone = this.#places.get(place.id);
-    if (!zone || zone.map.slice(0, 6) !== place.map) throw Error("Unknown field location");
+    // The server can send the archive spelling. An environment alias still has its own map ID.
+    if (!zone || zone.map.slice(0, 6).toLowerCase() !== place.map.toLowerCase())
+      throw Error("Unknown field location");
     const { floor } = place;
     const source = floor ? `Z0${floor.environment}M01` : zone.source;
     // Zone3D selects a new lighting script every four grotto floors,
@@ -340,7 +342,7 @@ export class FieldView {
         prior && place.daylight ? { environment: prior.environment, time: place.daylight.time } : undefined,
         stage?.light,
       );
-      this.#models = new FieldModels(this.rom, this.#map);
+      this.#models = undefined;
       this.#weather = place.weather && weatherLayers(this.rom, this.#map, place.weather.name);
       this.#name = mapKey;
       this.#rigs.clear();
@@ -348,6 +350,18 @@ export class FieldView {
       this.#camera = undefined;
     }
     const map = this.#map;
+    const icon = (i: number) => {
+      const file = this.#icons[i]?.()[0];
+      if (!file) throw Error("Missing field icon");
+      return file;
+    };
+    const shadow = map.models.get("shadow") ?? map.shadow(icon(23));
+    if (place.chests.length && !map.models.has("chest27")) {
+      for (const i of [27, 28]) map.chest(i, icon(i), icon(i + 2));
+    }
+    const bank = new FieldTextures(map.image, map.palette);
+    if (this.#models) this.#models.begin(bank);
+    else this.#models = new FieldModels(this.rom, bank);
     // The follow camera samples the leader before the step that moved
     // the party. Never carry the previous view through a warp or a gap.
     const last =
@@ -441,15 +455,6 @@ export class FieldView {
     const roots = new Map<string, number>();
     const visitors = new Map<number, number>();
     const ghosts: (DisplayGhost & { id: string })[] = [];
-    const icon = (i: number) => {
-      const file = this.#icons[i]?.()[0];
-      if (!file) throw Error("Missing field icon");
-      return file;
-    };
-    const shadow = map.models.get("shadow") ?? map.shadow(icon(23));
-    if (place.chests.length && !map.models.has("chest27")) {
-      for (const i of [27, 28]) map.chest(i, icon(i), icon(i + 2));
-    }
     const train =
       field.flight && ["s203", "s204", "s203s", "s204s"].map((key) => this.#models?.object(key)?.body);
     const ship = field.ship && this.#models?.object("s201");
@@ -471,14 +476,15 @@ export class FieldView {
     );
     this.#messages ??= messageBank(this.rom, icon);
     const cast = sceneModels(stage, this.#models, actors);
-    const residents = new Map<string, SceneActor>(
-      Object.values(stage?.actors ?? {}).flatMap((a) =>
-        a.resident === undefined ? [] : [[`npc/${a.resident}`, a] as const],
-      ),
-    );
-    const textures = map.textures.concat(this.#messages);
-    let image = map.image,
-      palette = map.palette;
+    const residents = new Map<string, SceneActor>();
+    for (const actor of Object.values(stage?.actors ?? {})) {
+      if (actor.resident !== undefined) residents.set(`npc/${actor.resident}`, actor);
+      // Role 10 can also bind a party member. Only object 0xce walks separately.
+      else if (actor.kind === 10 && actor.object === 0xce) residents.set("follower", actor);
+    }
+    const textures = map.textures.concat(bank.textures, this.#messages);
+    let image = bank.image,
+      palette = bank.palette;
     const visible = fieldVisibility(config),
       { rotation: inverseView, sourcePoint: shadowSource } = fieldShadows(config);
     function transform(p: Point, yaw: number, tilt = 0) {
@@ -1003,7 +1009,7 @@ export class FieldView {
     // A public Hero has an independent set of textures and polygons.
     // The renderer uses it for depth sorting, interpolation and labels.
     const shared = actors.some((a) => a.body.kind === "ghost")
-      ? map.textures.filter((t) => /^(shadow|s069|s023n2)\//.test(t.name))
+      ? textures.filter((t) => /^(shadow|s069|s023n2)\//.test(t.name))
       : [];
     const dressOrder = actors.toSorted(
       (a, b) => Number(a.id.startsWith("party/")) - Number(b.id.startsWith("party/")),
@@ -1030,8 +1036,8 @@ export class FieldView {
       if (!("look" in a.body) || vehicle) continue;
       const { look } = a.body;
       const ghost = a.body.kind === "ghost";
-      const imageBase = ghost ? map.image : image;
-      const paletteBase = ghost ? map.palette : palette;
+      const imageBase = ghost ? bank.image : image;
+      const paletteBase = ghost ? bank.palette : palette;
       const resolve = (action: string | number) => {
         const key = JSON.stringify([look, action, imageBase, paletteBase, role?.tint]);
         let rig = this.#rigs.get(key);

@@ -5,7 +5,7 @@ import { step, terrain } from "@dqix/rom/walk";
 import type { FieldAction } from "@dqix/wire/room";
 import type { Boss } from "./battle/grotto.ts";
 import { collision, pieces, snap } from "./field/collision.ts";
-import { companion } from "./field/follow.ts";
+import { companion, follower } from "./field/follow.ts";
 import { type Place, zone } from "./field/map.ts";
 import { stepEffects, walking } from "./field/steps.ts";
 import { area, arrive, type Places, type Trip } from "./field/trip.ts";
@@ -37,6 +37,7 @@ function land(h: Hero, state: Start, place: Place, point: Point, yaw: number, vi
     ship: null,
     train: null,
     companions: Array.from(h.order.slice(1), () => companion(leader)),
+    follower: h.followerKind ? follower(leader, state.follower?.pose.yaw) : null,
     doors: { opened: [], pushes: 0 },
     ladder: { active: null, pushes: 0 },
     loot: [],

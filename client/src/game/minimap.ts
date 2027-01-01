@@ -269,7 +269,8 @@ export class Minimap {
     return { pixels, width: 256, height: 256, scale: 2 * Q, left: -8, top: -8 };
   }
   private map(place: Field["place"]): Surface | undefined {
-    const file = this.#open(`${place.minimap}.bmmp`);
+    // A district key can inherit the map archive's casing instead of the minimap's.
+    const file = this.#open(`${place.minimap}.bmmp`) ?? this.#open(`${place.minimap.toUpperCase()}.bmmp`);
     if (!file) return;
     let left = 0,
       top = 0,

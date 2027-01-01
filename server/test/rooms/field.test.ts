@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { ArtReader } from "@dqix/wire/art";
 import type { BattleUpdate } from "@dqix/wire/battle";
 import { commandTick } from "@dqix/wire/battle-events";
+import { validField } from "@dqix/wire/field";
 import { type ActionReply, FRAME_MS } from "@dqix/wire/messages";
 import type { FieldAction, FightRequest, RoomMessage } from "@dqix/wire/room";
 import { Decoder } from "@dqix/wire/stream";
@@ -12,20 +13,24 @@ import { panelItems } from "@dqix/world/battle/arena";
 import { advance, joint, resolve, wait } from "@dqix/world/battle/battle";
 import { options as battleOptions, jointMoves } from "@dqix/world/battle/options";
 import { settle } from "@dqix/world/battle/rewards";
+import { calendar } from "@dqix/world/counters";
 import { encounterGroups } from "@dqix/world/field/encounters";
 import type { Container } from "@dqix/world/field/loot";
 import { zone } from "@dqix/world/field/map";
 import { appear } from "@dqix/world/field/monsters";
 import { fieldStep } from "@dqix/world/field/roam";
+import { changeArea, sceneStep } from "@dqix/world/field/scene";
 import * as spawning from "@dqix/world/field/spawn";
-import { advanceTime, area, arrive, ground, quickSave, resumeField } from "@dqix/world/field/trip";
+import { advanceTime, area, arrive, ground, quickSave, resumeField, walk } from "@dqix/world/field/trip";
 import { previewRewards } from "@dqix/world/fights";
 import { Hero, slotSize } from "@dqix/world/hero";
 import { giveItem, itemCount } from "@dqix/world/items";
 import { records, required } from "@dqix/world/records";
 import { step } from "@dqix/world/room";
 import { importCard } from "@dqix/world/save";
+import { FieldView } from "../../../client/src/game/field-view.ts";
 import { program, ready } from "../../../world/test/kit/reference.ts";
+import { restore } from "../../../world/test/restore.ts";
 import { Accounts, openDatabase } from "../../src/accounts.ts";
 import { Browser } from "../../src/next/browser.ts";
 import { FieldProjection } from "../../src/next/field.ts";
@@ -46,6 +51,99 @@ else {
   let browserWorld: ReturnType<typeof loadWorld> | undefined;
   const browserRules = () =>
     (browserWorld ??= loadWorld(required(path), required(process.env.DQIX_STORY_TRIAL)));
+  test("a story follower trails four members and survives both kinds of return until dismissed", () => {
+    const card = readFileSync(join(dir, "p1.sav"));
+    const { hero } = importCard(card);
+    const desks = required(loaded.field.desks);
+    const group = { visiting: false, size: hero.order.length };
+    const seeds = { seed: 37, hi: 2, lo: 9 };
+    const projection = new FieldProjection(browserRules().places);
+    const room = projection.layout(1300);
+    hero.quick = true;
+    hero.map = room.id;
+    hero.story = { chapter: 4, step: 5, subStep: 1, progress: 35 };
+    hero.setPosition({ ...room.layout.start.point, facing: room.layout.start.yaw });
+    const trip = required(loaded.field.open(hero, seeds) ?? undefined);
+    const script = (map: number) => desks.script(projection.layout(map), { home: null, trip: null }, group);
+    const before = hero.seal().slice(136, 0x2ccc); // Members, held items, bags and money.
+    const now = calendar(0);
+    trip.scene = { type: "event", id: 4080 };
+    sceneStep(hero, data, room, trip, script(room.id), { type: "finish", event: 4080 }, now);
+    expect(trip.scene).toMatchObject({ type: "field" });
+    expect(hero.followerKind).toBe(3);
+    expect(hero.order.length).toBe(4);
+    expect(trip.companions).toHaveLength(3);
+    const extra = required(trip.follower ?? undefined);
+    expect(extra.pose).toMatchObject({ x: trip.leader.x, z: trip.leader.z, yaw: 0 });
+    const terrain = ground(hero, data, room, trip);
+    for (let i = 0; i < 50; i++) walk(hero, trip, room, terrain, [], { yaw: 12868 });
+    expect(extra.trail.length).toBeGreaterThan(0);
+    expect(extra.pose.z).toBeGreaterThan(required(trip.companions.at(-1)).pose.z);
+    expect(
+      projection.project(hero, trip, 0, true).actors.find((a) => a.id === "follower")?.activity.motion,
+    ).toBe(1);
+    const copy = restore(trip);
+    expect(copy.follower).toEqual(extra);
+    copy.scene = { type: "travel", map: 1308, mode: 0, entry: 0 };
+    changeArea(hero, data, projection.layout(1308), copy, script(1308), now);
+    expect(copy.follower?.trail).toEqual([]);
+    expect(copy.follower?.pose).toMatchObject({ x: copy.leader.x, z: copy.leader.z, yaw: extra.pose.yaw });
+    const saved = quickSave(card, hero, copy, "solo");
+    if (saved.kind !== "saved") throw Error(saved.reason);
+    const restored = required(importCard(saved.card).quick ?? undefined);
+    expect(saved.card[slotSize + 0x2ce2]).toBe(3);
+    const cold = required(loaded.field.open(restored, seeds) ?? undefined);
+    const facts = projection.project(restored, cold, 0, true);
+    expect(validField(facts)).toBeTrue();
+    expect(facts.contacts?.followers).toHaveLength(3);
+    expect(facts.actors.find((a) => a.id === "follower")).toMatchObject({
+      body: { kind: "npc", scale: 266 },
+      activity: { motion: 0 },
+      yaw: 0,
+    });
+    expect(new FieldView(data.rom).render(facts).roots.has("follower")).toBeTrue();
+
+    // The upstairs map asset and its district archive use different casing.
+    const upstairs = projection.layout(1305);
+    restored.dayTimer = data.cycle.night;
+    cold.scene = { type: "travel", map: upstairs.id, mode: 0, entry: 0 };
+    changeArea(restored, data, upstairs, cold, script(upstairs.id), now);
+    expect(cold.people.map((p) => p.npc)).toEqual([16]);
+    const speaker = required(cold.people[0]).actor.point;
+    Object.assign(cold.leader, speaker, { z: speaker.z - 4096, yaw: 0 });
+    const upstairsSave = quickSave(saved.card, restored, cold, "solo");
+    if (upstairsSave.kind !== "saved") throw Error(upstairsSave.reason);
+    const reopened = required(importCard(upstairsSave.card).quick ?? undefined);
+    const visit = required(loaded.field.open(reopened, seeds) ?? undefined);
+    expect(visit.people.map((p) => p.npc)).toEqual([16]);
+    const upstairsFacts = projection.project(reopened, visit, 0, true);
+    expect(upstairsFacts.actors.map((a) => a.id)).toEqual(expect.arrayContaining(["npc/0", "follower"]));
+    expect(upstairsFacts.contacts?.followers).toHaveLength(3);
+    expect(reopened.stepFlags.has(9)).toBeFalse();
+    walk(reopened, visit, upstairs, ground(reopened, data, upstairs, visit), [], {
+      yaw: null,
+      examine: true,
+    });
+    expect(visit.pending).toMatchObject({ kind: "talk", npc: 16 });
+    sceneStep(reopened, data, upstairs, visit, script(upstairs.id), { type: "interact" }, now);
+    expect(visit.scene).toMatchObject({ type: "event", id: 4140 });
+    expect(reopened.stepFlags.has(9)).toBeTrue();
+    expect(reopened.followerKind).toBe(3);
+    expect(visit.follower).not.toBeNull();
+    expect(visit.companions).toHaveLength(3);
+    expect(Bun.deepEquals(reopened.seal().slice(136, 0x2ccc), before)).toBeTrue();
+
+    restored.stepFlags.set(14);
+    cold.scene = { type: "travel", map: 1312, mode: 0, entry: 0 };
+    changeArea(restored, data, projection.layout(1312), cold, script(1312), now);
+    expect(restored.followerKind).toBe(0);
+    expect(cold.follower).toBeNull();
+    expect(
+      projection.project(restored, cold, 0, "stage").actors.some((a) => a.id === "follower"),
+    ).toBeFalse();
+    expect(Bun.deepEquals(restored.seal().slice(136, 0x2ccc), before)).toBeTrue();
+  });
+
   test("regular and quick starts use the field startup path; guests arrive in the host's field", () => {
     const card = readFileSync(join(dir, "1.sav"));
     const regular = required(importCard(card).log ?? undefined);

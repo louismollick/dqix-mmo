@@ -4,7 +4,21 @@ import type { SoundMessage } from "@dqix/sound/messages";
 import { type Dialogue, validDialogue } from "@dqix/wire/facts";
 import { FRAME_MS, type MenuAnswer } from "@dqix/wire/messages";
 import { DialoguePlayer, HeldButtons, SpeechFont } from "./dialogue.ts";
-import { touchPad } from "./touch.ts";
+import { controlsBelow, touchPad } from "./touch.ts";
+
+test("touch controls leave both pages and narrow dialogue clear, then return to the field", () => {
+  const field = { layout: "field", skip: undefined } as const;
+  const pages = { layout: "pages", skip: undefined } as const;
+  for (const width of [667, 844]) {
+    expect(controlsBelow(field, width, 390)).toBeFalse();
+    expect(controlsBelow({ ...field, dialogue: true }, width, 390)).toBe(width === 667);
+    expect(controlsBelow(pages, width, 390)).toBeTrue();
+    expect(controlsBelow({ ...pages, layout: "skills" }, width, 390)).toBeTrue();
+    expect(controlsBelow({ ...pages, creating: true }, width, 390)).toBeFalse();
+    expect(controlsBelow({ ...pages, skip: "before" }, width, 390)).toBeFalse();
+    expect(controlsBelow({ ...field, layout: "menu" }, width, 390)).toBeFalse();
+  }
+});
 
 test("a glyph texture includes its left bearing, with the same advance as ink", () => {
   const face = new SpeechFont(new Uint8Array(16), {

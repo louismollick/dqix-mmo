@@ -27,7 +27,7 @@ import {
   type Sleeping,
   wake,
 } from "./services.ts";
-import { temporaryMember } from "./starting.ts";
+import { readCompanions } from "./starting.ts";
 import { answerEventQuestion, eventQuestion, type StoryData } from "./story.ts";
 import { readTricks } from "./tricks.ts";
 import { abbeyOffer, advanceAbbey, confirmAbbey, readAbbey } from "./vocations.ts";
@@ -78,10 +78,14 @@ export function scheduled(s: Seat) {
 
 export function counters(data: Places, rules: Rules, tables: ScriptTables) {
   const modules = readProgram(data.rom);
-  const chapter = chapters(data.rom, tables.language ?? 1, tables.controls, data.cycle);
+  const chapter = chapters(data.rom, tables.language ?? 1, tables.controls, data.cycle, data.introductions);
+  const companions =
+    tables.language && tables.language !== 1
+      ? readCompanions(data.rom, tables.language, modules)
+      : data.storyCompanions;
   const base = {
     eventList: chapter.eventList,
-    companion: (index: number) => temporaryMember(data.rom, tables.language ?? 1, modules, index),
+    companion: companions.lookup,
     ...tables,
     facilities: readFacilities(modules),
     items: data.items,
@@ -251,8 +255,8 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
   ) {
     if (t.scene.type === "event") {
       const id = t.scene.id;
-      const map = chapter.map(id);
-      if (map && map !== a.id) {
+      const map = !s.showing && chapter.transfer(id, a.id, h);
+      if (map) {
         t.scene = { type: "travel", map, mode: 0, entry: 0, event: id };
         return true;
       }
@@ -276,6 +280,12 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
         if (h.position && Object.values(state.actors).some((a) => a.object === 0 && a.npc === null)) {
           leaveEvent(h, state, t.people);
           if (a.meshes.length) landScene(h, data, a, t);
+        }
+        if (state.entry) {
+          const intro = required(data.introductions.get(a.id));
+          h.flags.set(intro.flag);
+          h.setPosition({ ...intro.point, facing: intro.facing });
+          landScene(h, data, a, t);
         }
         delete s.showing;
         const queued = state.nextEvent ?? state.queuedEvent;
@@ -349,6 +359,6 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
     progress,
     confirmMix,
     hold: chapter.hold,
-    openingCompanion: () => required(temporaryMember(data.rom, tables.language ?? 1, modules)),
+    openingCompanion: companions.opening,
   };
 }

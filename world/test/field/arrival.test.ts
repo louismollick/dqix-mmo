@@ -1,0 +1,201 @@
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { rules } from "../../src/battle/tables.ts";
+import { calendar, counters } from "../../src/counters.ts";
+import { doorPrompt } from "../../src/field/doors.ts";
+import { changeArea, enterScene, sceneStep } from "../../src/field/scene.ts";
+import { area, arrive, readPlaces } from "../../src/field/trip.ts";
+import { Hero } from "../../src/hero.ts";
+import { enterMap } from "../../src/progress.ts";
+import { type Command, required } from "../../src/records.ts";
+import { alone } from "../../src/room.ts";
+import { importCard } from "../../src/save.ts";
+import { act } from "../../src/story.ts";
+import { counterStory, program } from "../kit/reference.ts";
+import { restore } from "../restore.ts";
+
+const save = process.env.DQIX_BASE_SAVE;
+if (!save || !process.env.DQIX_ROM || !process.env.DQIX_STORY_TRIAL)
+  test.skip("chapter four field triggers", () => {});
+else {
+  const p = program(),
+    data = readPlaces(p.rom, p.modules);
+  const lib = rules(
+    p.rom,
+    new WebAssembly.Module(readFileSync(new URL("../../build/rules.wasm", import.meta.url))),
+    JSON.parse(readFileSync(new URL("../../build/rules.json", import.meta.url), "utf8")),
+  );
+  const desks = counters(data, lib, counterStory(p, "M03D0"));
+  const base = readFileSync(save);
+  const now = calendar(0);
+  function setup(map: number, step: number, subStep: number, progress: number) {
+    const { hero } = importCard(base);
+    hero.quick = true;
+    hero.story = { chapter: 4, step, subStep, progress };
+    const room = area(data, map);
+    const group = { size: hero.order.length, visiting: false };
+    const story = desks.script(room, { home: null, trip: null }, group);
+    const state = {
+      random: { seed: 15 },
+      field: { hi: 68, lo: 73 },
+      clock: { index: 1, seconds: 37 },
+      tick: 23,
+      cooldown: 1,
+      repel: null,
+    };
+    const enter = (h: Hero) =>
+      enterScene(h, data, room, state, story, { type: "travel", map, entry: 0, mode: 0 }, now).trip;
+    return { hero, room, group, story, state, enter };
+  }
+
+  test("an event enters its map before changing the selected story and restarting there", () => {
+    const { hero, room, group, state } = setup(5102, 7, 3, 38);
+    const id = 25500;
+    hero.flags.set(1496, false);
+    hero.map = room.id;
+    hero.storyRecords.fill(0x5a, 3, 28);
+    const before = hero.storyRecords.slice();
+    const trip = arrive(hero, data, room, state);
+    trip.scene = { type: "event", id };
+    const seat = required(alone("a", hero.seal(), trip).seats[0]);
+    const destination = area(data, 4510);
+    const story = desks.script(destination, seat, group, trip);
+    desks.progress(seat, hero, trip, room, 33, group);
+    expect(trip.scene).toMatchObject({ type: "travel", map: destination.id, event: id });
+    expect(hero.storyRecords).toEqual(before);
+    changeArea(hero, data, destination, trip, story, now);
+    expect(trip.scene).toMatchObject({ type: "event", id });
+    expect(hero.storyRecords).toEqual(before);
+
+    desks.progress(seat, hero, trip, destination, 66, group);
+    expect(trip.scene).toMatchObject({ type: "travel", map: destination.id, event: id });
+    expect(seat.showing).toBeUndefined();
+    const expected = { chapter: 5, step: 1, subStep: 3, progress: 38 };
+    expect(hero.story).toEqual(expected);
+    before.set([expected.chapter, expected.step]);
+    expect(hero.storyRecords).toEqual(before);
+    const resumed = Hero.read(hero.seal());
+    const next = restore(trip);
+    changeArea(resumed, data, destination, next, desks.script(destination, seat, group, next), now);
+    desks.progress(seat, resumed, next, destination, 99, group);
+    expect(next.scene).toMatchObject({ type: "event", id });
+    expect(seat.showing).toBeDefined();
+    expect(resumed.story).toEqual(expected);
+    expect(resumed.storyRecords).toEqual(before);
+  });
+
+  function storyActions() {
+    const { hero, room, story } = setup(4507, 7, 1, 38);
+    hero.map = room.id;
+    function finish(actions: Command[]) {
+      const row = { row: 1, map: room.id, min: 0, max: 99999, kind: 11, conditions: [], actions };
+      act(hero, { ...story, rows: [row] }, { type: "event", id: 1 }, { type: "finish", event: 1 }, now);
+    }
+    return { hero, finish };
+  }
+
+  test("a repeated story action keeps flags until the selected step or chapter changes", () => {
+    const { hero, finish } = storyActions();
+    hero.storyRecords.fill(0x5a, 3, 28);
+    hero.story = { ...hero.story, chapter: 5, step: 1 };
+    const before = hero.storyRecords.slice();
+    const run = (...extra: number[]) => finish([{ code: 132, value: 0, extra }]);
+    run(5, 1, 1);
+    expect(hero.storyRecords).toEqual(before);
+    run(5, 2, 1);
+    before[1] = 2;
+    before.fill(0, 16, 28);
+    expect(hero.storyRecords).toEqual(before);
+    run(6, 1, 1);
+    before.set([6, 1, 1]);
+    before.fill(0, 3, 7);
+    before.fill(0, 8, 16);
+    expect(hero.storyRecords).toEqual(before);
+  });
+
+  test("each zone selects its own record after parallel story advances", () => {
+    const { hero, finish } = storyActions();
+    hero.storyRecords.fill(1, 28);
+    const maps = [hero.map, 4200, 1700, 200, 2100];
+    finish([{ code: 148, value: 0, extra: [6, 2, 3] }]);
+    finish(maps.slice(0, 4).map((_, value) => ({ code: 214, value, extra: [10 - value, 2, 3] })));
+    const before = hero.storyRecords.slice();
+    expect(hero.storyIndex).toBe(0);
+    expect(hero.story.chapter).toBe(10);
+    for (const [index, map] of maps.entries()) {
+      enterMap(hero, map);
+      expect(hero.storyIndex).toBe(index);
+      expect(hero.story).toEqual({ chapter: 10 - index, step: 2, subStep: 3, progress: 38 });
+      expect(hero.storyRecords).toEqual(before);
+    }
+  });
+
+  test("the first visit lands after a reload and skips the introduction on return", () => {
+    const { hero, room, group, enter } = setup(1300, 1, 1, 27);
+    const intro = required(data.introductions.get(room.id));
+    hero.flags.set(3051, false);
+    const trip = enter(hero);
+    expect(trip.scene).toMatchObject({ type: "event", id: 0xffff });
+    const seat = required(alone("a", hero.seal(), trip).seats[0]);
+    desks.progress(seat, hero, trip, room, 33, group);
+    expect(hero.flags.has(3051)).toBeFalse();
+    seat.showing = restore(required(seat.showing));
+    const resumed = Hero.read(hero.seal());
+    seat.trip = restore(trip);
+    for (let frame = 2; frame <= 600 && seat.trip.scene.type === "event"; frame++)
+      desks.progress(seat, resumed, seat.trip, room, frame * 33, group);
+    expect(seat.trip.scene.type).toBe("field");
+    expect(seat.trip.leader).toMatchObject({ ...intro.point, yaw: intro.facing });
+    const saved = Hero.read(resumed.seal());
+    expect(saved.position).toEqual({ ...intro.point, facing: intro.facing });
+    expect(saved.flags.has(3051)).toBeTrue();
+    const repeat = enter(saved);
+    expect(repeat.scene.type).toBe("field");
+    expect(repeat.leader).toMatchObject(room.layout.start.point);
+  });
+
+  test("a zone trigger takes precedence and consumes the introduction", () => {
+    const { hero, enter } = setup(1300, 7, 1, 37);
+    hero.flags.set(3051, false);
+    hero.stepFlags.set(9, false);
+    expect(enter(hero).scene).toMatchObject({ type: "event", id: 4190 });
+    expect(hero.flags.has(3051)).toBeTrue();
+  });
+
+  test("a door opened by its own trigger transfers on the first interaction", () => {
+    const { hero, room, state, story } = setup(7400, 3, 1, 31);
+    hero.map = room.id;
+    hero.flags.set(98);
+    const door = required(
+      room.layout.features.find((f) => f.data.type === "door" && f.data.destination?.map === 7401),
+    );
+    const trip = arrive(hero, data, room, state, {
+      point: door.center,
+      yaw: room.layout.start.yaw,
+      entry: 0,
+    });
+    const { targets } = doorPrompt(room.layout, trip.doors, trip.leader, null);
+    trip.pending = { kind: "door", targets };
+    const result = sceneStep(hero, data, room, trip, story, { type: "interact" }, now);
+    expect(result.effects).toContainEqual(expect.objectContaining({ type: "door", operation: "open" }));
+    expect(result.events.map((e) => e.kind)).toEqual(["openDoor", "travel"]);
+    expect(trip.doors.opened).toHaveLength(1);
+    expect(restore(trip).pending).toMatchObject({ kind: "travel", arrival: { map: 7401 } });
+  });
+
+  for (const choice of ["no", "yes"] as const)
+    test(`the switch ends on its question and applies ${choice} immediately`, () => {
+      const { hero, room, story } = setup(7402, 3, 2, 31);
+      hero.map = room.id;
+      for (const flag of [91, 901, 902]) hero.flags.set(flag, false);
+      const first = act(hero, story, { type: "field" }, { type: "talk", npc: 107 }, now);
+      const { scene } = act(hero, story, first.scene, { type: "reply", choice: "continue" }, now);
+      expect(scene).toMatchObject({ type: "dialogue", cursor: { prompt: "yesNo" } });
+      expect(hero.flags.has(901)).toBeFalse();
+      const result = act(hero, story, restore(scene), { type: "reply", choice }, now);
+      expect(result.scene.type).toBe("field");
+      expect(hero.flags.has(901)).toBe(choice === "yes");
+      expect(hero.flags.has(902)).toBeFalse();
+      expect(hero.flags.has(91)).toBeFalse();
+    });
+}

@@ -221,6 +221,27 @@ export class FieldProjection {
     }
     return this.#layout;
   }
+  storyFollower(h: Hero, t: Trip): FieldActor | undefined {
+    // The party prediction list only contains playable bodies. Object 0xce
+    // uses the ordinary animated NPC model and its own authoritative pose.
+    const style = this.data.storyCompanions.models.get(h.followerKind);
+    if (!style || !t.follower?.alpha) return;
+    const { pose, alpha } = t.follower;
+    return {
+      id: "follower",
+      ...coordinates(pose),
+      yaw: pose.yaw,
+      height: 0x1800,
+      ...(alpha !== 31 && { opacity: alpha }),
+      body: { kind: "npc", style, scale: 266 },
+      activity: {
+        kind: pose.moving ? "run" : "idle",
+        motion: Number(pose.moving),
+        speed: pose.speed,
+        start: 0,
+      },
+    };
+  }
   project(
     h: Hero,
     t: Trip,
@@ -259,6 +280,8 @@ export class FieldProjection {
     const leader = required(actors[0]).id;
     const followers = actors.slice(1).map((a) => a.id);
     actors.sort((a, b) => Number(a.id.slice(6)) - Number(b.id.slice(6)));
+    const follower = this.storyFollower(h, t);
+    if (follower) actors.push(follower);
     for (const [i, { actor, type, resource, placement }] of t.people.entries()) {
       if (!resource || type === 1 || type === 4 || actor.flags & 0x8000) continue;
       const model = type === 2 || type === 5;

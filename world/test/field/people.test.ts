@@ -55,20 +55,24 @@ test.skipIf(!save || !process.env.DQIX_ROM)(
     let signs = 0,
       rooms = 0,
       total = 0;
-    for (const [map, id] of mapList(p.rom).authored) {
-      const files = peopleFiles(p.rom, map)
-        .filter((f) => f.name.endsWith("place.bin"))
-        .map((f) => f.read());
+    const { names, authored } = mapList(p.rom);
+    const shortNames = new Map(Array.from(names, ([name, id]) => [id, name]));
+    for (const [map, id] of authored) {
+      // The reference uses the map table's short name, even when the asset
+      // on disk has different casing. Don't skip a missing district silently.
+      const shortName = shortNames.get(id);
+      if (!shortName) throw Error(`Missing map ${id}`);
+      const district = peopleFiles(p.rom, shortName);
+      const files = district.filter((f) => f.name.endsWith("place.bin")).map((f) => f.read());
       if (!files.length) continue;
       const rows = readPeople(p.rom, map),
         locals = residents(p.rom, map),
-        defs = peopleFiles(p.rom, map)
-          .filter((f) => f.name.endsWith("npc.bin"))
-          .map((f) => f.read());
+        defs = district.filter((f) => f.name.endsWith("npc.bin")).map((f) => f.read());
       c.view.setUint16(g.GetZone3D_02012fe4(), id, true);
       for (const [stage, chapter, step, subStep] of [
         [0, 1, 1, 1],
         [1, 3, 6, 3],
+        [0, 4, 6, 1],
         [2, 12, 1, 1],
         [3, 19, 1, 1],
       ] as const)

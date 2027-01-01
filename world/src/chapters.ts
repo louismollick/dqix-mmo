@@ -33,6 +33,8 @@ type ChapterEntry = {
   list: DataView;
   path: string;
   map: number;
+  chapter: number;
+  step: number;
   done: number | undefined;
   sceneProps: boolean;
 };
@@ -54,7 +56,9 @@ function chapterIndex(rom: Rom) {
       const done = required(args[17]) < 0 ? undefined : 0x38e + base + row;
       // 021552a8 can leave the ordinary field visibility masks in place.
       const sceneProps = !((args[21] ?? 0) & 0x400);
-      index.set(id, { list, path, map: required(args[4]), done, sceneProps });
+      const chapter = required(args[0]) & 255;
+      const step = required(args[1]) & 255;
+      index.set(id, { list, path, map: required(args[4]), chapter, step, done, sceneProps });
       row++;
     }
   }
@@ -67,16 +71,24 @@ export function usesSceneProps(rom: Rom, id: number) {
 }
 
 export function chapterPath(rom: Rom, id: number) {
+  if (id === 0xffff) return "data/event_lv5/inevent";
   return required(chapterIndex(rom).get(id)).path;
 }
 
 // Only immutable program inputs are cached. The suspended machine, including the
 // current message and its closing delay, travels in the owner's seat.
-export function chapters(rom: Rom, language: number, controls: Controls, cycle: Places["cycle"]) {
+export function chapters(
+  rom: Rom,
+  language: number,
+  controls: Controls,
+  cycle: Places["cycle"],
+  introductions?: Places["introductions"],
+) {
   const index = chapterIndex(rom);
   const jingle = jingleClock(rom);
   function load(id: number) {
-    const { list, path } = required(index.get(id));
+    const path = chapterPath(rom, id);
+    const list = index.get(id)?.list;
     const stem = path.slice(path.lastIndexOf("/") + 1);
     const file = view(required(namedArchive(rom.file(`${path}.gp2`))(`${stem}.stb`)));
     const lines = localized(rom, path, language);
@@ -183,13 +195,17 @@ export function chapters(rom: Rom, language: number, controls: Controls, cycle: 
     const state =
       previous?.state ??
       startEvent(id, list, file, {
+        ...(id === 0xffff && { entry: required(introductions?.get(h.map)) }),
         modelLoadTicks: 5,
         leader: required(h.order[0]),
         lighting: phases[period(h, cycle)],
         dayThresholds: [cycle.night, cycle.morning, cycle.day, cycle.evening],
-        ...(follower >= 0 && {
-          companion: { object: required(h.order[follower]), kind: h.party(follower).npcKind },
-        }),
+        // Role 10 checks the field-only companion before the party (02160da8).
+        ...(trip.follower
+          ? { companion: { object: 0xce, kind: h.followerKind } }
+          : follower >= 0 && {
+              companion: { object: required(h.order[follower]), kind: h.party(follower).npcKind },
+            }),
         fieldNpcs: Object.fromEntries(
           trip.people.map(({ npc, actor }) => [npc, { point: actor.point, yaw: actor.yaw }]),
         ),
@@ -247,7 +263,7 @@ export function chapters(rom: Rom, language: number, controls: Controls, cycle: 
       }
     if (state.dayRunning !== undefined) trip.clockRunning = state.dayRunning;
     if (!state.frames.length) {
-      const flag = required(index.get(id)).done;
+      const flag = index.get(id)?.done;
       if (flag !== undefined) h.flags.set(flag);
     }
     // This text has no reply. Only the script can replace or close it.
@@ -299,7 +315,21 @@ export function chapters(rom: Rom, language: number, controls: Controls, cycle: 
   return {
     play,
     hold,
-    map: (id: number) => index.get(id)?.map,
+    // 021bbfc4 checks the event header only after reaching its zone. The
+    // chapter and step setters preserve substep and flags, then the zone
+    // reloads with this same event queued before its script starts.
+    transfer(id: number, map: number, hero: Hero) {
+      const entry = index.get(id);
+      if (!entry) return;
+      if (entry.map && entry.map !== map) return entry.map;
+      if (entry.done !== undefined && hero.flags.has(entry.done)) return;
+      const { chapter, step } = entry;
+      if (id >= 0x9c40 || !chapter || chapter > 19 || !step) return;
+      const current = hero.story;
+      if (chapter * 1000 + step <= current.chapter * 1000 + current.step) return;
+      hero.story = { ...current, chapter, step };
+      return map;
+    },
     eventList: (id: number) => index.get(id)?.list,
   };
 }

@@ -2,16 +2,19 @@ import { expect, test } from "bun:test";
 import { readFileSync as read } from "node:fs";
 import { join } from "node:path";
 import { angle } from "@dqix/rom/contact";
+import { string } from "@dqix/rom/strings";
 import type { FieldAction } from "@dqix/wire/room";
 import { learnRecipe, readRecipes, recipeState } from "@dqix/world/alchemy";
+import { area } from "@dqix/world/field/trip";
 import { Hero, slotSize } from "@dqix/world/hero";
 import { addStack, itemCount } from "@dqix/world/items";
 import { required } from "@dqix/world/records";
 import { importCard } from "@dqix/world/save";
-import { inn, readInn } from "@dqix/world/services";
+import { readInn } from "@dqix/world/services";
+import { counter } from "../../src/next/counter.ts";
+import { loadWorld } from "../../src/next/load.ts";
 import { harness } from "./harness.ts";
 import { draws } from "./simulate.ts";
-import { loadRules } from "./strides.ts";
 
 type Player = ReturnType<ReturnType<typeof harness>["player"]>;
 function send(p: Player, id: string, action: FieldAction) {
@@ -29,7 +32,8 @@ function approach(p: Player, index: number) {
 const { DQIX_CARTRIDGE: dir, DQIX_ROM: path, DQIX_PARTY_SAVES: saves } = process.env;
 if (!dir || !path || !saves || !process.env.DQIX_STORY_TRIAL) test.skip("service desks", () => {});
 else {
-  const { loaded, data } = loadRules(path);
+  const world = loadWorld(path, process.env.DQIX_STORY_TRIAL);
+  const { room: loaded, places: data } = world;
   const card = read(join(saves, "1.sav"));
   function character(id: number) {
     const copy = new Uint8Array(card);
@@ -303,14 +307,31 @@ else {
     expect(p.trip().scene.type).toBe("field");
   });
   test("a booked stay survives disconnect and charges only when the wait ends", () => {
-    using t = harness(loaded, read(join(dir, "field/inn/input.sav")));
+    const save = new Uint8Array(read(join(dir, "field/inn/input.sav")));
+    const { hero } = importCard(save);
+    for (let i = 2; i < hero.order.length; i++) hero.party(i).setStat("hp", 0);
+    save.set(hero.seal(), hero.quick ? slotSize : 0);
+    using t = harness(loaded, save);
     const p = t.player("a");
     approach(p, 2);
     t.advance();
     const scene = p.trip().scene;
     if (scene.type !== "service" || scene.name !== "inn") throw Error("Expected inn counter");
     const h = Hero.read(p.seat().slot);
-    const { price } = inn(h, data.cycle, readInn(data.rom, required(scene.args[0])).pricePerGuest);
+    const { npc, offset } = required(scene.counter);
+    const story = required(loaded.field.desks).script(area(data, h.map), p.seat(), {
+      size: h.order.length,
+      visiting: false,
+    });
+    const file = story.talk(npc, h.story.chapter);
+    const line = string(new Uint8Array(file.buffer, file.byteOffset, file.byteLength), offset);
+    const price = 2 * readInn(data.rom, required(scene.args[0])).pricePerGuest;
+    for (const language of [1, 2, 3, 4, 5]) {
+      const offer = counter(world, h, scene, undefined, language, String, undefined);
+      if (language === 1)
+        expect(offer.text).toBe(required(line.split("<INN=")[0]).replace("<val_2>", String(price)));
+      expect(offer.text.replace(/<[^>]+>/g, "").match(/\d+/g)).toEqual([String(price)]);
+    }
     send(p, "sleep", { kind: "stay", until: "day" });
     expect(p.seat().serviceWait).toBeTruthy();
     for (let i = 0; i < 31 + 90; i++) t.advance();
