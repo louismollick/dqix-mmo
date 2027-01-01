@@ -984,9 +984,12 @@ export class FieldView {
           draw(halo.body, 0, 0);
         }
       }
-      if (a.body.kind !== "npc" || stage?.hideResidents) continue;
+      if (a.body.kind !== "npc") continue;
       const resident = residents.get(a.id);
-      if (resident?.hidden) continue;
+      if (resident?.hidden || resident?.sprite) continue;
+      // SetupEventActors exempts bound sprites (5) and borrowed models (4)
+      // from the crowd mask. Explicit sprites draw in the next pass.
+      if (stage?.hideResidents && resident?.kind !== (a.body.scale === undefined ? 5 : 4)) continue;
       const [x = a.x, y = a.y, z = a.z] = resident?.position ?? [];
       const point = { x, y, z };
       if (resident?.kind === 4) {

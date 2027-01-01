@@ -5,7 +5,7 @@ import { angle } from "@dqix/rom/contact";
 import { string } from "@dqix/rom/strings";
 import type { FieldAction } from "@dqix/wire/room";
 import { learnRecipe, readRecipes, recipeState } from "@dqix/world/alchemy";
-import { area } from "@dqix/world/field/trip";
+import { area, quickSave } from "@dqix/world/field/trip";
 import { Hero, slotSize } from "@dqix/world/hero";
 import { addStack, itemCount } from "@dqix/world/items";
 import { required } from "@dqix/world/records";
@@ -158,6 +158,69 @@ else {
     expect(owner().stat("mp")).toBe(owner().stat("maxMp"));
     send(p, "end", { kind: "close" });
     expect(p.trip().scene.type).toBe("field");
+  });
+  test("a scripted pickup can only be taken once and other residents still talk", () => {
+    const input = character(3);
+    const h = importCard(input).hero;
+    h.quick = true;
+    h.map = 204;
+    h.story = { ...h.story, chapter: 11, step: 5, subStep: 1 };
+    h.flags.set(324, false);
+    const { point, yaw } = area(data, h.map).layout.start;
+    h.setPosition({ ...point, facing: yaw });
+    input.set(h.seal(), slotSize);
+    using t = harness(loaded, input);
+    const p = t.player("a");
+    const item = required(data.items.get(13608));
+    const count = (player: Player) => itemCount(Hero.read(player.seat().slot), item);
+    const before = count(p);
+    const index = p.trip().people.findIndex((a) => a.npc === 231);
+    approach(p, index);
+    t.advance();
+    expect(p.trip().scene).toMatchObject({ type: "event", id: 0xcf1c });
+    const flags = required(p.trip().people[index]).actor.flags;
+    expect(flags & 0x8000).toBe(0);
+    for (let i = 0; i < 90 && !p.seat().showing?.page; i++) t.advance();
+    expect(count(p)).toBe(before);
+    send(p, "continue", { kind: "reply", choice: "continue" });
+    for (let i = 0; i < 90 && p.trip().scene.type === "event"; i++) t.advance();
+    expect(p.trip().scene.type).toBe("field");
+    expect(p.trip().prompt).toBeNull();
+    expect(required(p.trip().people[index]).actor.flags).toBe(flags | 0x8000);
+    expect(Hero.read(p.seat().slot).flags.has(324)).toBeTrue();
+    expect(count(p)).toBe(before + 1);
+    function repeat(player: Player, id: string) {
+      send(player, id, { kind: "examine" });
+      t.advance();
+      expect(required(t.rooms.receipt(player.id, id)).reason).toBeUndefined();
+      expect(player.trip().scene.type).toBe("field");
+      expect(player.trip().prompt).toBeNull();
+      expect(count(player)).toBe(before + 1);
+    }
+    repeat(p, "immediate");
+    for (let i = 0; i < 60; i++) t.advance();
+    repeat(p, "delayed");
+    const taken = p.open();
+    t.sessions.disconnect(p.peer);
+    t.sessions.connect(p.peer);
+    expect(p.open()).toEqual(taken);
+    repeat(p, "reconnected");
+
+    const saved = quickSave(input, Hero.read(p.seat().slot), p.trip(), "solo");
+    if (saved.kind !== "saved") throw Error(saved.reason);
+    const nearest = importCard(saved.card).hero.nearestNpcId;
+    expect(p.trip().people.some((a) => a.npc === nearest && !(a.actor.flags & 0x8000))).toBeTrue();
+    const cold = t.player("b", h.map, saved.card);
+    expect(cold.trip().people.some((a) => a.npc === 231)).toBeFalse();
+    repeat(cold, "cold");
+
+    p.edit((trip) => {
+      const { actor } = required(trip.people.find((a) => a.npc === 118));
+      Object.assign(trip.leader, actor.point, { z: actor.point.z - 5120, yaw: 0, target: 0 });
+    });
+    send(p, "talk", { kind: "examine" });
+    t.advance();
+    expect(p.trip().scene).toMatchObject({ type: "dialogue", npc: 118 });
   });
   test("a quick save stores the latest position, preserves the log and advances the backup once", () => {
     using t = harness(loaded, character(3));

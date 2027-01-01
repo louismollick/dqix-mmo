@@ -84,7 +84,7 @@ export function portCommand(
   return { kind: "attack", member, target: enemy };
 }
 
-export function portLedger(
+export function gearLedger(
   world: World,
   expected: Hero,
   ref: Pick<SeventhRoute["reference"], "movieEquipment">,
@@ -92,8 +92,6 @@ export function portLedger(
   // Some pieces from the movie are already worn on these histories.
   const worn = (id: number) => expected.party(expected.order.indexOf(id));
   const changes = ref.movieEquipment.filter(([, id, slot, , item]) => worn(id).equipment[slot] !== item);
-  let stays = 0,
-    recoveries = 0;
   return {
     equip(member: number, item: number) {
       const [, id, slot, , next] = required(changes.shift());
@@ -111,11 +109,27 @@ export function portLedger(
         if (old) expect(addStack(expected, old, 1)).toBe(1);
       }
       m.equipment[slot] = item;
-      // This torso has a matching base model in the appearance record.
+      // These torsos have a matching base model in the appearance record.
       if (slot === 0)
         new DataView(m.appearance.buffer, m.appearance.byteOffset).setInt16(22, 14000 + (item % 1000), true);
       refreshStats(m, world.battle.hero);
     },
+    finish() {
+      expect(changes).toHaveLength(0);
+    },
+  };
+}
+
+export function portLedger(
+  world: World,
+  expected: Hero,
+  ref: Pick<SeventhRoute["reference"], "movieEquipment">,
+) {
+  const gear = gearLedger(world, expected, ref);
+  let stays = 0,
+    recoveries = 0;
+  return {
+    equip: gear.equip,
     restore(source: "inn" | "story") {
       if (source === "inn") {
         expect(++stays).toBe(1);
@@ -129,7 +143,7 @@ export function portLedger(
       }
     },
     finish() {
-      expect(changes).toHaveLength(0);
+      gear.finish();
       expect([stays, recoveries]).toEqual([1, 2]);
     },
   };
