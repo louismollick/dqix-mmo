@@ -136,7 +136,8 @@ export class Browser implements Peer {
         }
         if (event.id === this.#saveId) {
           this.#saveId = undefined;
-          if (!event.reason) this.#dirty = false;
+          // A refused save needs another action, not another timer every second.
+          this.#dirty = event.reason === "stale";
           return;
         }
         if (event.id.startsWith("key-")) return;
@@ -175,20 +176,19 @@ export class Browser implements Peer {
     const fight = fightFor(room, seat.hero);
     const returning = this.#fighting && !fight;
     this.#fighting = !!fight;
-    const connecting = !this.#seat;
     this.#room = room;
     this.#seat = seat;
     if (!seat.trip) return this.close(4003);
     const h = Hero.read(seat.slot),
       accepted = this.#accepted;
     const free = !!running(seat) && !seat.examine && !fight && !watching(room, seat.hero);
-    this.#free = free;
     const solo = !seat.home && room.seats.length === 1;
-    // A reconnect can miss the fight ending. Resume the pending quick save
-    // both during the next scene and in the idle second after it.
-    if (connecting && solo && !fight)
-      this.#dirty = seat.trip.scene.type === "event" || this.sessions.rooms.storyChanged(this.hero, h);
+    // Check once when control returns, including the first frame after a
+    // reconnect. An examine, menu or trip can finish without a single step.
     if (returning) this.#dirty = true;
+    if (solo && free && !this.#free && !this.#dirty)
+      this.#dirty = this.sessions.rooms.progressChanged(seat, h);
+    this.#free = free;
     if (!free || !solo || seat.walk || seat.trip.leader.moving || (this.#dirty && !ready(seat))) {
       clearTimeout(this.#saving);
       this.#saving = undefined;
@@ -446,7 +446,6 @@ export class Browser implements Peer {
         // A new worker has lost its local menu stack. Release the old pause
         // before sending the first offer. A held shop is a separate scene.
         if (this.#room && this.#seat?.menu) {
-          this.#dirty = true;
           return this.request({
             type: "menu",
             id: `key-${crypto.randomUUID()}`,

@@ -191,10 +191,18 @@ export class Rooms {
     }
   }
 
-  storyChanged(hero: string, current: Hero) {
-    const saved = this.#source(hero)?.hero;
+  progressChanged(seat: Seat, current: Hero) {
+    const saved = this.#source(seat.hero)?.hero;
+    if (!saved || saved.playTime > current.playTime) return false;
     // The full slot changes even at rest as clocks and gathering timers advance.
-    return !!saved && !Bun.deepEquals(current.story, saved.story);
+    return (
+      seat.map !== saved.map ||
+      current.gold !== saved.gold ||
+      !Bun.deepEquals(current.story, saved.story) ||
+      !Bun.deepEquals(current.bag, saved.bag) ||
+      !Bun.deepEquals(current.equipmentBag, saved.equipmentBag) ||
+      !Bun.deepEquals(current.importantBag, saved.importantBag)
+    );
   }
 
   #new(room: Room): SavedRoom {
@@ -555,9 +563,13 @@ export class Rooms {
           request.type === "field" &&
           (request.action.kind === "save" || request.action.kind === "confirmMix")
         ) {
-          const previous = this.#source(hero)?.save;
-          if (!previous) throw Error("Missing card");
-          actions.push({ hero, kind: request.action.kind, previous, items: this.rules.items });
+          const source = this.#source(hero);
+          if (!source) throw Error("Missing card");
+          // A newer quick save can arrive while the idle timer is pending.
+          if (seat.trip?.scene.type === "field" && source.hero.playTime > Hero.read(seat.slot).playTime)
+            reply.reason = "choice";
+          else
+            actions.push({ hero, kind: request.action.kind, previous: source.save, items: this.rules.items });
         } else
           actions.push(
             request.type === "field"
