@@ -6,7 +6,7 @@ import type { Look } from "@dqix/wire/appearance";
 import type { Field, FieldActor, Placement } from "@dqix/wire/facts";
 import { slots } from "@dqix/wire/menu";
 import type { MemberVitals } from "@dqix/wire/vitals";
-import { usesSceneProps } from "@dqix/world/chapters";
+import { sceneLayout } from "@dqix/world/chapters";
 import { period } from "@dqix/world/clock";
 import { archive, commands } from "@dqix/world/field/archive";
 import { pieces } from "@dqix/world/field/collision";
@@ -279,14 +279,14 @@ export class FieldProjection {
     }
     // 02019568 reveals event backdrops and hides field-only pieces.
     // Later visibility commands take precedence over this setup.
-    const sceneProps =
-      mode === "stage" && t.scene.type === "event" && usesSceneProps(this.data.rom, t.scene.id);
+    const scene =
+      mode === "stage" && t.scene.type === "event" ? sceneLayout(this.data.rom, t.scene.id) : undefined;
     const props: Placement[] = [];
     for (const { prop, mask, parent } of this.#props) {
       if (!(mask & (1 << phase))) continue;
       if (t.doors.faded?.[`${prop.group}/${prop.entry}`]) continue;
       const visible = t.visibility[prop.group]?.[parent < 0 ? prop.entry : parent];
-      if (!(visible ?? !(mask & (sceneProps ? 0x40 : 0x10))) || isOpen(t.doors, prop)) continue;
+      if (!(visible ?? !(mask & (scene?.sceneProps ? 0x40 : 0x10))) || isOpen(t.doors, prop)) continue;
       props.push(prop);
     }
     if (!this.#previous.length) this.#origin = t.tick;
@@ -296,7 +296,8 @@ export class FieldProjection {
     actors.sort((a, b) => Number(a.id.slice(6)) - Number(b.id.slice(6)));
     const follower = this.storyFollower(h, t);
     if (follower) actors.push(follower);
-    for (const [i, { actor, type, resource, placement }] of t.people.entries()) {
+    const residents = scene?.reloadPeople ? [] : t.people;
+    for (const [i, { actor, type, resource, placement }] of residents.entries()) {
       if (!resource || type === 1 || type === 4 || actor.flags & 0x8000) continue;
       const model = type === 2 || type === 5;
       const walking = !!actor.target;

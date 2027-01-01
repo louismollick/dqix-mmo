@@ -96,6 +96,13 @@ type Output =
   | { type: "wait"; ticks: number }
   | { type: "message"; id: number }
   | { type: "task"; kind: number; args: number[] };
+
+// 02154f24 clears the NPC manager when the event takes the field heap.
+// 021552a8 can independently keep the ordinary field visibility masks.
+export function eventLayout(flags: number) {
+  return { reloadPeople: !!(flags & 5), sceneProps: !(flags & 0x400) };
+}
+
 export function startEvent(
   id: number,
   list: DataView | undefined,
@@ -108,7 +115,7 @@ export function startEvent(
   const state: EventState = {
     frames: [],
     globals: [],
-    ...((row?.args[21] ?? 0) & 5 && { reloadPeople: true as const }),
+    ...(eventLayout(row?.args[21] ?? 0).reloadPeople && { reloadPeople: true as const }),
     // 021bba08 supplies these three labels for the shared arrival program.
     entries: row ? [required(row.args[10]), required(row.args[9]), required(row.args[11])] : [200, 100, 300],
     ...stage(),

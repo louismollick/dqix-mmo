@@ -138,20 +138,14 @@ export function eventPage(
     file.getUint32(4, true) + required(Array.from(records(file)).find((r) => r.args[0] === message)?.args[1]);
   const cursor = required(page(file, controls, at, male(0), male(hero.order.indexOf(0))));
   if (previous?.quest !== undefined && cursor.quest === undefined) cursor.quest = previous.quest;
-  // A pad wait immediately after a timer keeps the text on screen. If only
-  // closing tags follow, that same button closes the window.
-  if (previous?.prompt === "time" && cursor.prompt === "page" && cursor.start === cursor.end) {
+  // A wait immediately after a timer keeps the text on screen until dismissed.
+  if (
+    previous?.prompt === "time" &&
+    (cursor.prompt === "page" || cursor.prompt === "close") &&
+    cursor.start === cursor.end
+  ) {
     cursor.start = previous.start;
     cursor.end = previous.end;
-    const tail = required(page(file, controls, cursor.next, male(0), male(hero.order.indexOf(0))));
-    if (
-      tail.prompt === "close" &&
-      new TextDecoder()
-        .decode(new Uint8Array(file.buffer, file.byteOffset + tail.start, tail.end - tail.start))
-        .replace(/<\/[^>]+>/g, "")
-        .trim() === ""
-    )
-      cursor.prompt = "close";
   }
   return cursor;
 }

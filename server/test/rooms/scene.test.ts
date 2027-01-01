@@ -157,6 +157,53 @@ else {
     expect([resident.point.x, resident.point.y, resident.point.z]).toEqual(required(last));
   });
 
+  test("the town lends residents to one scene, unloads for the next and returns on exit", () => {
+    const projection = new FieldProjection(world.places);
+    const desks = required(world.room.field.desks);
+    const group = { size: 1, visiting: false };
+    const { hero, trip, seat } = turnScene(9120, 1904, { chapter: 9, step: 1, subStep: 2, progress: 55 });
+    const room = projection.layout(seat.map);
+    const residents = () =>
+      projection
+        .project(hero, trip, 0, seat.showing ? "stage" : false)
+        .actors.filter((a) => a.id.startsWith("npc/"))
+        .map((a) => a.id);
+    const town = residents();
+    for (const id of [9120, 9130]) {
+      trip.scene = { type: "event", id };
+      const seen = new Set<number>();
+      for (let tick = 0; tick < 1000 && trip.scene.type === "event"; tick++) {
+        desks.progress(seat, hero, trip, room, tick, group);
+        const showing = seat.showing;
+        if (!showing?.page || showing.state.message === null) continue;
+        const message = showing.state.message;
+        seen.add(message);
+        const cast = Object.values(showing.stage?.actors ?? {});
+        const question = id === 9130 && message === 105;
+        if (id === 9120) {
+          expect(residents()).toEqual(town);
+          const borrowed = cast.filter((a) => a.resident !== undefined);
+          expect(borrowed.length).toBeGreaterThan(0);
+          expect(borrowed.length).toBeLessThan(town.length);
+        } else {
+          expect(residents()).toEqual([]);
+          expect(cast.some((a) => a.sprite && !a.hidden)).toBeTrue();
+          if (question) {
+            seat.showing = JSON.parse(JSON.stringify(showing));
+            expect(residents()).toEqual([]);
+          }
+        }
+        const choice = question ? "yes" : "continue";
+        expect(desks.respond(seat, room, { kind: "reply", choice }, tick, group)).toBeTrue();
+      }
+      expect(seen.has(100)).toBeTrue();
+      if (id === 9130) expect(seen.has(105) && seen.has(117)).toBeTrue();
+      expect(seat.trip?.scene.type).toBe("field");
+      expect(seat.showing).toBeUndefined();
+      expect(residents().length).toBeGreaterThan(0);
+    }
+  });
+
   test("the vault scene borrows the chest in place and the field keeps its open pose", () => {
     const { seat, trip, step } = turnScene(53140, 121);
     const hero = Hero.read(seat.slot);

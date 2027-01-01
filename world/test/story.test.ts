@@ -139,7 +139,7 @@ function compareCard(before: Buffer, hero: Hero, name: string, field: "quest" | 
 }
 const now = { year: 2009, month: 1, day: 1, hour: 0, minute: 0 };
 
-describe("yes/no replies", () => {
+describe("dialogue replies", () => {
   function question(tail: string) {
     const hero = Hero.create(
       new Uint8Array(slotSize),
@@ -158,7 +158,18 @@ describe("yes/no replies", () => {
         actions: [{ code: 100, value, extra: [] }],
       })),
       quests: new DataView(new Int32Array([0, 16, 0, 0]).buffer),
-      controls: { ask: "yesNo", y: "yes", n: "no", wait: "page", delay: "time", end: "close" },
+      controls: {
+        ask: "yesNo",
+        y: "yes",
+        n: "no",
+        wait: "page",
+        delay: "time",
+        end: "close",
+        quest: "quest",
+        offer: "accept",
+        take: "take",
+        PAD_WAIT_NOCUR: "page",
+      },
       facilities: [],
       talk: () => file,
     };
@@ -196,6 +207,32 @@ describe("yes/no replies", () => {
     expect(hero.flags.has(1)).toBeFalse();
     expect(reply("continue")).toEqual({ type: "field" });
     expect(hero.flags.has(1)).toBeTrue();
+  });
+
+  test("the no-cursor wait dismisses the visible reply and runs the trigger on that press", () => {
+    const { hero, reply } = question("<y><quest=1>join?<offer><take>done<PAD_WAIT_NOCUR></quest><end>");
+    expect(reply("yes")).toMatchObject({ quest: 1, cursor: { prompt: "accept" } });
+    expect(hero.questRecords[1]).toBe(0);
+    expect(reply("accept")).toMatchObject({
+      answer: "accept",
+      cursor: { prompt: "close", start: 36, end: 40 },
+    });
+    const date = hero.questRecords[1];
+    expect(date).toBeGreaterThan(0);
+    expect(hero.flags.has(0)).toBeFalse();
+    expect(reply("continue")).toEqual({ type: "field" });
+    expect(hero.flags.has(0)).toBeTrue();
+    expect(hero.questRecords[1]).toBe(date);
+    expect(() => reply("continue")).toThrow("No dialogue");
+  });
+
+  test("an ordinary page break before an empty final wait still takes two presses", () => {
+    const { hero, reply } = question("<y>done<wait></quest><end>");
+    expect(reply("yes")).toMatchObject({ cursor: { prompt: "page" } });
+    expect(reply("continue")).toMatchObject({ cursor: { prompt: "close" } });
+    expect(hero.flags.has(0)).toBeFalse();
+    expect(reply("continue")).toEqual({ type: "field" });
+    expect(hero.flags.has(0)).toBeTrue();
   });
 
   test("a matching branch can start with an explicit wait or another question", () => {

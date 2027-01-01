@@ -232,9 +232,9 @@ export class Talk {
       const options: NonNullable<Window["options"]> = destinations
         .slice(start, start + 4)
         .map(({ id, name }) => ({ id: `zoom-${id}`, label: name, next: { kind: "zoom", id } }));
-      if (start) options.push({ id: "previous", label: "<", next: () => list(start - 4) });
+      if (start) options.push({ id: "previous", label: "<l_arrow>", next: () => list(start - 4) });
       if (start + 4 < destinations.length)
-        options.push({ id: "next", label: ">", next: () => list(start + 4) });
+        options.push({ id: "next", label: "<r_arrow>", next: () => list(start + 4) });
       if (options.length === 1) options.push({ id: "back", label: this.#label(28), next: cancel });
       return { text, options, cancel };
     };

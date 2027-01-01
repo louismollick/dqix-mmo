@@ -300,8 +300,8 @@ export function counter(
           const level = table("bin/menu/str_eq")(600);
           const preview = [
             `${name}  ${options(next - 1)}  ${level} ${after.levels[next]}`,
-            `${stats(4350)} ${m.stat("maxHp")} > ${after.stat("maxHp")}`,
-            `${stats(4351)} ${m.stat("maxMp")} > ${after.stat("maxMp")}`,
+            `${stats(4350)} ${m.stat("maxHp")} <r_arrow> ${after.stat("maxHp")}`,
+            `${stats(4351)} ${m.stat("maxMp")} <r_arrow> ${after.stat("maxMp")}`,
           ].join("\n");
           const prompt = speech(required(messages.at(-1)), id, next);
           return confirm(`${preview}<PAGE>${prompt}`, selection, () => ({
@@ -313,8 +313,8 @@ export function counter(
           const entries = jobs
             .slice(start, start + 4)
             .map((n) => row(`job-${n}`, `${options(n - 1)}  ${m.levels[n]}`, () => offer(n)));
-          if (start) entries.push(row("previous", "<", () => list(start - 4)));
-          if (start + 4 < jobs.length) entries.push(row("next", ">", () => list(start + 4)));
+          if (start) entries.push(row("previous", "<l_arrow>", () => list(start - 4)));
+          if (start + 4 < jobs.length) entries.push(row("next", "<r_arrow>", () => list(start + 4)));
           return { text: speech(9, id, job), options: entries, cancel: home };
         }
         return kind === "change" ? list(0) : offer(job);
@@ -324,7 +324,8 @@ export function counter(
       const exit = () => ({ text: text(required(farewell)), advance: leave });
       const entries = [row("change", options(14), () => choose("change"))];
       if (revocationUnlocked(h)) entries.push(row("revocate", options(15), () => choose("revocate")));
-      entries.push(row("leave", options(16), exit));
+      // The abbey labels only include a level prefix here. Reuse the bank’s exit.
+      entries.push(row("leave", table("bin/menu/str_bank")(2), exit));
       return { text: text(required(opening)), options: entries, cancel: exit };
     }
     return home();

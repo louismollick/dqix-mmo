@@ -11,6 +11,7 @@ import { required } from "@dqix/world/records";
 import type { Seat } from "@dqix/world/room";
 import type { Scene } from "@dqix/world/story";
 import type { World } from "../../src/next/load.ts";
+import { type AbbeyChanges, abbeyChanges } from "./abbey.ts";
 import type { FifthReference, FourthReference, Spells } from "./chapter-four.ts";
 import { portLedger, type SeventhRoute } from "./chapter-seven.ts";
 import type { partyCommand, Walk } from "./chapter-three.ts";
@@ -48,16 +49,91 @@ export type SixthRoute = {
   phases: Phase[];
   reference: SixthReference;
 };
+type AbbeyBoundary = {
+  progress61: number;
+  progress62: number;
+  progress64: number;
+  selectSix: number;
+  abbeyEvent: number;
+  abbeySceneEnd: number;
+  abbeyCard: number;
+  accept27: number;
+  accept25: number;
+  returnNine: number;
+};
 export type WalkingRoute = {
-  moves: (Walk | "save" | "evac" | "leave" | { buy: number; count: number; recipient: number })[];
+  moves: (
+    | Walk
+    | "save"
+    | "evac"
+    | "leave"
+    | "close"
+    | { member: number; job: number }
+    | { zoom: number }
+    | { buy: number; count: number; recipient: number }
+  )[];
   phases: Phase[];
   reference: Omit<SixthReference, "boundary"> & {
+    changes?: AbbeyChanges;
     boundary:
+      | AbbeyBoundary
       | { arrivalControl: number; chapterEightSelection: number; nextLibraryCard: number }
       | { arrivalEnd: number; firstCard: number; nextLibraryCard: number }
       | { townLibraryCard: number; chapterNineSelection: number; nextLibraryCard: number };
   };
 };
+
+// Stop on reselection of the first record, before re-equipping or fighting.
+export function throughAbbey(
+  ref: Omit<SixthReference, "boundary" | "bosses" | "fixedPickups" | "movieFieldBattles"> &
+    AbbeyChanges & {
+      boundary: AbbeyBoundary;
+      movieScenes: [number, number, number, number][];
+      fixedPickups: { frame: number }[];
+      movieFieldBattles: { start: number }[];
+      bosses: { start: number }[];
+    },
+  phases: Phase[],
+): WalkingRoute["reference"] {
+  const end = ref.boundary.returnNine;
+  const included = ([frame]: [number, ...unknown[]]) => frame <= end;
+  const changes = {
+    movieVocations: ref.movieVocations.filter(included),
+    movieVitals: ref.movieVitals.filter(([frame]) => frame > ref.boundary.abbeySceneEnd && frame <= end),
+    movieQuests: ref.movieQuests.filter(included),
+  };
+  expect(changes.movieVocations).toHaveLength(4);
+  expect(changes.movieVitals).toHaveLength(4);
+  expect(changes.movieQuests).toHaveLength(4);
+  const transfers = phases.filter(([, , , , at]) => at >= ref.boundary.abbeySceneEnd).map(([map]) => map);
+  expect(transfers.filter((map, i) => map !== transfers[i - 1])).toEqual(
+    ref.movieScenes.filter(([at]) => at >= ref.boundary.abbeySceneEnd && at <= end).map(([, map]) => map),
+  );
+  for (const [frame] of [...changes.movieVocations, ...changes.movieQuests])
+    expect(frame).toBeGreaterThan(ref.boundary.abbeySceneEnd);
+  expect(ref.fixedPickups.some(({ frame }) => frame <= end)).toBeFalse();
+  expect([...ref.movieFieldBattles, ...ref.bosses].some(({ start }) => start <= end)).toBeFalse();
+  // Chained transfers can omit an idle frame but must resume every event.
+  expect(phases.filter(([, kind]) => kind === "event").map(([map, , id]) => [map, id])).toEqual(
+    ref.movieScenes.filter(([at, , id]) => at <= end && id).map(([, map, id]) => [map, id]),
+  );
+  return {
+    changes,
+    boundary: ref.boundary,
+    checkpoints: ref.checkpoints.filter(({ frame }) => frame <= end),
+    transitions: ref.transitions.filter(included),
+    effects: ref.effects.filter(included),
+    bosses: [],
+    fixedPickups: [],
+    movieFieldBattles: [],
+    movieColdRecordChanges: ref.movieColdRecordChanges.filter(included),
+    movieEquipment: ref.movieEquipment.filter(included),
+    movieHeld: ref.movieHeld.filter(included),
+    movieTrades: ref.movieTrades.filter(included),
+    storyItems: ref.storyItems.filter(included),
+  };
+}
+
 type Award = ReturnType<typeof previewRewards>["result"]["participants"][number];
 
 // The priest covers the most injured ally. Reserve some of the Hero's MP
@@ -101,6 +177,23 @@ export function towerCommand(
 
 function saveFrames(ref: SixthReference | SeventhRoute["reference"] | WalkingRoute["reference"]) {
   const b = ref.boundary;
+  if ("abbeySceneEnd" in b)
+    return [
+      b.progress61,
+      b.progress62,
+      537198,
+      b.progress64,
+      b.selectSix,
+      b.abbeyEvent,
+      b.abbeySceneEnd,
+      b.abbeyCard,
+      b.abbeyCard,
+      b.accept27,
+      b.accept27,
+      b.accept25,
+      b.accept25,
+      b.returnNine,
+    ];
   if ("firstCard" in b) return [b.arrivalEnd, b.firstCard, b.nextLibraryCard];
   if ("townLibraryCard" in b) return [b.townLibraryCard, b.nextLibraryCard];
   if ("chapterEightSelection" in b) return [492931, b.arrivalControl, 497948, b.nextLibraryCard];
@@ -133,7 +226,9 @@ export function partyJourney(
     expect(entry.questStage(id)).toBe(0);
     expect(entry.acceptedQuests.has(id)).toBeFalse();
   }
-  const peaceful = voyage || "townLibraryCard" in boundary;
+  const abbey = "abbeySceneEnd" in boundary;
+  const changes = "changes" in ref && ref.changes ? abbeyChanges(world, expected, ref.changes) : undefined;
+  const peaceful = abbey || voyage || "townLibraryCard" in boundary;
   expect(ref.bosses).toHaveLength(peaceful || detour ? 0 : 1);
   // The tower route skips the recording's optional shopping.
   const trades = "towerControl" in boundary ? [] : ref.movieTrades.slice();
@@ -143,6 +238,14 @@ export function partyJourney(
   const escapes: number[] = [];
   let inBattle = false;
   const transitions = ref.transitions.slice();
+  if (abbey) {
+    expect(transitions.filter(([at]) => at <= boundary.abbeySceneEnd)).toHaveLength(9);
+    expect(effects.filter(([at]) => at <= boundary.abbeySceneEnd)).toHaveLength(16);
+    expect(transitions).toHaveLength(10);
+    expect(effects).toHaveLength(19);
+    const available = Array.from({ length: 204 }, (_, id) => id).filter((id) => entry.questStage(id) === 1);
+    expect(available).toEqual(first.available);
+  }
   const pickups = ref.fixedPickups.slice();
   const gifts = ref.storyItems.slice();
   const port = "preBattleCard" in boundary ? portLedger(world, expected, ref) : undefined;
@@ -166,15 +269,23 @@ export function partyJourney(
   function advance(map: number, frame: number) {
     const next = required(ref.checkpoints.find((c) => c.frame === frame));
     if (!index || !Bun.deepEquals(point.story, next.story)) {
-      const [at, place, , ...story] = required(transitions.shift());
+      const [at, place, event, ...story] = required(transitions.shift());
+      if (abbey) {
+        const previous = phases[index - 1];
+        expect(previous?.[1] === "event" ? previous[2] : 0).toBe(event);
+      }
       expect([map, ...next.story], `story at ${at}`).toEqual([place, ...story]);
     }
+    // Selection keeps every record byte and the old progress. Only the
+    // subsequent event advances the selected record and lowers progress.
+    const records = abbey ? expected.storyRecords.slice() : undefined;
     point = next;
     expected.storyRecords.fill(0);
     for (const [offset, value] of point.record) expected.storyRecords[offset] = value;
     for (const [offset, value] of point.otherRecords) expected.storyRecords[28 + offset] = value;
     for (const id of point.available) if (!first.available.includes(id)) expected.setQuestStage(id, 1);
-    stages = quests(expected.seal());
+    if (changes) changes.advance(frame, stages);
+    else stages = quests(expected.seal());
     // Receive the gift before applying its discovery bit. An item first
     // discovered here must also increment this party's collection count.
     while (gifts.length && required(gifts[0])[0] <= frame) {
@@ -194,13 +305,20 @@ export function partyJourney(
       pickups.shift();
     }
     while (effects.length && required(effects[0])[0] <= frame) {
-      const [, , set, clear] = required(effects.shift());
+      const [, place, set, clear, writes, bag, selected] = required(effects.shift());
+      if (records) {
+        expect([map, point.index]).toEqual([place, selected]);
+        for (const [offset, value] of writes) records[offset] = value;
+        const { ids, counts } = expected.importantBag;
+        expect(Array.from(ids, (id, i) => [id, counts[i]]).filter(([, count]) => count)).toEqual(bag);
+      }
       for (const id of set) {
-        if (detour) expect(expected.flags.has(id)).toBeFalse();
+        if (detour || abbey) expect(expected.flags.has(id)).toBeFalse();
         expected.flags.set(id);
       }
       for (const id of clear) expected.flags.set(id, false);
     }
+    if (records) expect(expected.storyRecords).toEqual(records);
   }
 
   function check(h: Hero, slot: Uint8Array) {
@@ -209,9 +327,10 @@ export function partyJourney(
     expect(h.storyRecords, `records at ${point.frame}`).toEqual(expected.storyRecords);
     expect(h.storyCounters).toEqual(entry.storyCounters);
     expect(h.flags.bytes, `flags at ${point.frame}`).toEqual(expected.flags.bytes);
-    expect(h.acceptedQuests.bytes).toEqual(entry.acceptedQuests.bytes);
-    expect(h.questRecords).toEqual(entry.questRecords);
-    expect(h.questState).toEqual(entry.questState);
+    expect(h.acceptedQuests.bytes).toEqual(expected.acceptedQuests.bytes);
+    expect(h.questRecords).toEqual(expected.questRecords);
+    expect(h.questState).toEqual(expected.questState);
+    changes?.check(h);
     expect(quests(slot)).toEqual(stages);
     expect(h.tricks).toEqual(expected.tricks);
     expect(h.order).toEqual(entry.order);
@@ -233,6 +352,7 @@ export function partyJourney(
   return {
     port,
     detour,
+    changes,
     buy(map: number, id: number, count: number, price: number, recipient: number | "bag") {
       const [, frame, place, goods, quantity, delta] = required(trades.shift());
       expect([map, id, count, -price * count]).toEqual([place, goods, quantity, delta]);
@@ -265,6 +385,7 @@ export function partyJourney(
       // Ordinary encounters suspend the field without changing its story scene.
       const key = [
         ...projection,
+        abbey && scene.type === "dialogue" && scene.answer === "accept",
         scene.type === "service" ? h.gold : 0,
         detour ? h.party(0).stat("mp") : 0,
         ...ref.fixedPickups.map((p) => h.flags.has(p.flag)),
@@ -411,16 +532,25 @@ export function partyJourney(
     },
     save(saved: Hero): ColdBoot {
       expect(point.frame).toBe(required(saves.shift()));
-      expect(saved.map).toBe(point.map);
+      // The walk between offers and the exit share their preceding story
+      // checkpoint. Use the recorded transfer order for those saves.
+      expect(saved.map).toBe(
+        abbey && (point.frame === boundary.accept27 || point.frame === boundary.accept25)
+          ? required(phases[index - 1])[0]
+          : point.map,
+      );
       check(saved, saved.seal());
       const changes = ref.movieColdRecordChanges.find(([frame]) => frame === point.frame);
       return {
         writes: changes?.[1] ?? [],
-        snap: "towerControl" in boundary && point.frame === boundary.nextLibraryCard,
+        snap:
+          ("towerControl" in boundary && point.frame === boundary.nextLibraryCard) ||
+          (abbey && point.frame === boundary.accept25 && saved.map !== point.map),
       };
     },
     finish() {
       port?.finish();
+      changes?.finish();
       if (detour) expect(escapes).toContain(required(ref.movieFieldBattles[0]).map);
       expect(herbs).toHaveLength(0);
       expect(index).toBe(phases.length);

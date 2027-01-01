@@ -44,8 +44,8 @@ export function partyCounter(rom: Rom, language: number, h: Hero): Window {
           : confirm(name, action, page),
       );
     });
-    if (start) options.push(row("previous", "<", () => list(kind, start - 4)));
-    if (start + 4 < people.length) options.push(row("next", ">", () => list(kind, start + 4)));
+    if (start) options.push(row("previous", "<l_arrow>", () => list(kind, start - 4)));
+    if (start + 4 < people.length) options.push(row("next", "<r_arrow>", () => list(kind, start + 4)));
     if (options.length === 1) options.push(back);
     return { text: text(kind === "call" ? 76 : 24), options, cancel: home };
   }

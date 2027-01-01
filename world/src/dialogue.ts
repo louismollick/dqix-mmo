@@ -218,7 +218,10 @@ export function page(
     ) {
       const ticks = tag === "time" ? Number(value) : 0;
       if (!Number.isInteger(ticks) || ticks < 0) throw Error("Invalid dialogue wait");
-      return { start, end, next: at, prompt: tag, ticks, ...(quest === undefined ? {} : { quest }) };
+      // 020440cc handles the no-cursor wait (ff1f) by closing on that press.
+      // The trailing quest controls do not start another page.
+      const prompt = tag === "page" && key === "PAD_WAIT_NOCUR" ? "close" : tag;
+      return { start, end, next: at, prompt, ticks, ...(quest === undefined ? {} : { quest }) };
     }
   }
   // 0206b2c8 closes the window if the selected response has no marker.

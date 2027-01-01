@@ -48,6 +48,7 @@ import {
   type ColdBoot,
   partyJourney,
   type SixthRoute,
+  throughAbbey,
   towerCommand,
   type WalkingRoute,
 } from "./chapter-six.ts";
@@ -236,6 +237,7 @@ type PartyRoute = {
   ninth: WalkingRoute;
   eighth: WalkingRoute;
   afterEight: WalkingRoute;
+  abbey: WalkingRoute;
 };
 type Supplies = { herb: number; spell: number; bossRoom: number };
 type Rewards = ReturnType<typeof fights.previewRewards>["result"];
@@ -414,12 +416,52 @@ function play(
       return { id: String(++n), revision: room.revision };
     }
     function field(action: FieldAction) {
-      act({ ...request(), type: "field", action: required(fieldAction(action)), choice: view().choice ?? 0 });
+      const input: RoomRequest = {
+        ...request(),
+        type: "field",
+        action: required(fieldAction(action)),
+        choice: view().choice ?? 0,
+      };
+      act(input);
+      return input;
     }
     function menu(action: MenuRequest["action"]) {
       act({ ...request(), type: "menu", action, choice: view().choice ?? 0 });
     }
+    function declineOffer() {
+      const copy = Database.deserialize(db.serialize());
+      try {
+        const branch = new Rooms(copy, loaded);
+        let other = required(branch.open(hero));
+        const before = seat().slot;
+        for (let i = 0; i < 20; i++) {
+          const s = required(other.seats[0]);
+          const current = snapshot(other, s);
+          // All party, inventory, story, flag, quest and date bytes.
+          expect(s.slot.subarray(0x88, 0x3444)).toEqual(before.subarray(0x88, 0x3444));
+          if (current.controlled) {
+            expect(Bun.deepEquals(new Rooms(copy, loaded).open(hero), other)).toBeTrue();
+            return;
+          }
+          expect(current.prompt?.kind).toBe("dialogue");
+          const request: RoomRequest = {
+            type: "field",
+            id: `decline-${i}`,
+            revision: other.revision,
+            choice: current.choice ?? 0,
+            action: { kind: "reply", choice: i ? "continue" : "decline" },
+          };
+          const result = required(branch.commit(other.revision, [{ hero, request }], tick));
+          expect(required(result.replies.get(hero)).reason).toBeUndefined();
+          other = result.room;
+        }
+        throw Error("Declined offer did not return to the field");
+      } finally {
+        copy.close();
+      }
+    }
     function settle() {
+      let offer: RoomRequest | undefined;
       for (let i = 0; i < 20000; i++) {
         const current = view();
         const { fight: v, prompt, skip: stage } = current;
@@ -628,6 +670,14 @@ function play(
             wait(timing.replies[`${prompt.id}/${prompt.message}`] ?? 0);
           }
           reload();
+          if (prompt.kind === "dialogue" && prompt.prompt === "accept") {
+            declineOffer();
+            const scene = trip().scene;
+            if (scene.type !== "dialogue" || scene.quest === null) throw Error("Missing quest offer");
+            required(journey?.changes).accept(scene.quest, tick);
+            offer = field({ kind: "reply", choice: "accept" });
+            continue;
+          }
           const no =
             prompt.prompt === "yesNo" &&
             ((prompt.kind === "event" && negative) || (body(current).map === 4105 && !refused));
@@ -635,7 +685,19 @@ function play(
           if (no && prompt.kind === "dialogue") refused = true;
           if (choice !== "continue") answers.push(choice);
           if (prompt.kind === "event") messages.push([prompt.id, required(prompt.message)]);
-          field({ kind: "reply", choice });
+          const reply = field({ kind: "reply", choice });
+          if (offer && body().controlled) {
+            // Retry both the dated answer and the closing trigger after a
+            // reopen. Neither may change the room or award a second slot.
+            for (const request of [offer, reply]) {
+              const original = required(rooms.receipt(hero, request.id));
+              const retry = required(rooms.commit(room.revision, [{ hero, request }], tick));
+              expect(required(retry.replies.get(hero))).toEqual(original);
+              expect(retry.events).toHaveLength(0);
+              expect(Bun.deepEquals(retry.room, room)).toBeTrue();
+            }
+            return;
+          }
           continue;
         }
         const state = timing && seat().showing?.state;
@@ -807,12 +869,31 @@ function play(
           ...eight.moves,
           "afterEight" as const,
           ...continuation.party.afterEight.moves,
+          "abbey" as const,
+          ...continuation.party.abbey.moves,
         ];
         while (moves.length) {
           const move = required(moves.shift());
           if (typeof move !== "string") {
             if ("walks" in move) {
               follow(required(move.walks[inputs.seed]));
+            } else if ("job" in move) {
+              const changes = required(journey?.changes);
+              expect(view().prompt).toMatchObject({ kind: "service", name: "abbey", busy: false });
+              field({ kind: "change", ...move });
+              // The outfit changes on update 71, the gauges on 187.
+              wait(70);
+              changes.change(move.member, move.job);
+              act();
+              reload(true);
+              expect(view().prompt).toMatchObject({ kind: "service", name: "abbey", busy: true });
+              checkLocked(db, loaded, room, account.id, hero, tick, view().choice ?? 0);
+              wait(115);
+              const mp = changes.refill(move.member);
+              act();
+              reload(true);
+              expect(view().prompt).toMatchObject({ kind: "service", name: "abbey", busy: false });
+              if (move.member === 0) expectedMp = mp;
             } else if ("buy" in move) {
               const stock = required(readMenu(continuation.world, live(), seat()).shop).stock;
               const { price } = required(stock.find((s) => s.item === move.buy));
@@ -869,6 +950,7 @@ function play(
             case "ninth":
             case "eighth":
             case "afterEight":
+            case "abbey":
               required(journey).finish();
               journey = partyJourney(continuation.world, live(), continuation.party[move], herb);
               journey.observe(seat(), body().controlled, false);
@@ -1240,7 +1322,7 @@ else {
         expect(saved.storyRecords[offset]).not.toBe(value);
         saved.storyRecords[offset] = value;
       }
-      // Entering town snaps the saved height to its walking surface.
+      // Booting at a transfer point snaps the saved height to its walking surface.
       if (exception?.snap) {
         const position = required(saved.position ?? undefined);
         const floor = required(
@@ -1278,11 +1360,13 @@ else {
       expect(snapshot(room, seat).controlled).toBeTrue();
 
       const tick = Date.now();
+      // The quest giver blocks the southward step at the second offer.
+      const east = saved.map === 4202;
       const request: RoomRequest = {
         type: "walk",
         id: "first",
         revision: room.revision,
-        direction: 0,
+        direction: east ? buttonYaw(16) : 0,
         steps: 5,
       };
       const result = required(rooms.commit(room.revision, [{ hero, request }], tick));
@@ -1294,7 +1378,8 @@ else {
       checkRoster(Hero.read(moved.slot), roster);
       const after = snapshot(room, moved);
       expect(after.controlled).toBeTrue();
-      expect(required(after.seats[0]?.z)).toBeGreaterThan(required(saved.position ?? undefined).z);
+      const axis = east ? "x" : "z";
+      expect(required(after.seats[0]?.[axis])).toBeGreaterThan(required(saved.position ?? undefined)[axis]);
       expect(Bun.deepEquals(new Rooms(db, loaded).open(hero), room)).toBeTrue();
     } finally {
       db.close();
@@ -1402,7 +1487,7 @@ else {
     );
     compareState(end, after, job, xp);
     expect(inventory(end.bag), "second chapter items").toEqual(inventory(after.bag));
-    expect(result.chapters).toHaveLength(third ? 40 : 2);
+    expect(result.chapters).toHaveLength(third ? 54 : 2);
     for (const card of [result.card, ...result.chapters])
       walkFromCard(card, initial.hero, result.cold.get(card));
   };
@@ -1439,18 +1524,24 @@ else {
   };
   const walkingRoute = (part: string): WalkingRoute => {
     const name = `../opening-${part}`;
+    const reference = JSON.parse(readFileSync(join(root, `${name}-v1/reference.json`), "utf8"));
+    const parts = part === "from-912" ? [name, "../opening-vocations"] : [name];
+    const readPart = <T>(file: string) =>
+      parts.flatMap((p): T[] => JSON.parse(readFileSync(join(root, `${p}-route-1/${file}.json`), "utf8")));
+    const phases = readPart<WalkingRoute["phases"][number]>("phases");
     return {
-      reference: JSON.parse(readFileSync(join(root, `${name}-v1/reference.json`), "utf8")),
-      moves: JSON.parse(readFileSync(join(root, `${name}-route-1/route.json`), "utf8")),
-      phases: JSON.parse(readFileSync(join(root, `${name}-route-1/phases.json`), "utf8")),
+      reference: part === "from-912" ? throughAbbey(reference, phases) : reference,
+      moves: readPart("route"),
+      phases,
     };
   };
   const ninth = walkingRoute("chapter-9");
   const eighth = walkingRoute("chapter-8");
   const afterEight = walkingRoute("after-8");
+  const abbey = walkingRoute("from-912");
   for (const seed of [inputs.seed, 1, 2])
     test(
-      `one new Hero clears the dungeon detour and advances chapter nine with a full party, seed ${seed}`,
+      `one new Hero changes vocations and accepts both abbey quests with a full party, seed ${seed}`,
       () =>
         journey({
           third: { inputs: { ...inputs, seed }, reference },
@@ -1461,6 +1552,7 @@ else {
           ninth,
           eighth,
           afterEight,
+          abbey,
         }),
       120000,
     );
