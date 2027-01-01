@@ -1,12 +1,14 @@
 import { expect, spyOn, test } from "bun:test";
 import { chapters, type Showing } from "@dqix/world/chapters";
 import { scheduled } from "@dqix/world/counters";
+import { page } from "@dqix/world/dialogue";
 import * as events from "@dqix/world/event";
 import { area, arrive } from "@dqix/world/field/trip";
 import { music, playing } from "@dqix/world/music";
 import { startGame } from "@dqix/world/opening";
 import { required } from "@dqix/world/records";
 import { alone } from "@dqix/world/room";
+import { act } from "@dqix/world/story";
 
 import { call, script } from "../../../world/test/kit/script.ts";
 import { loadWorld } from "../../src/next/load.ts";
@@ -29,6 +31,54 @@ else {
     const place = area(world.places, seat.map);
     return { ...initial, seat, place };
   }
+
+  test("NPC countdown ticks keep one reveal, then offer a fresh reply on the fully shown line", () => {
+    const { hero, trip, seat, place } = opening();
+    const file = new DataView(new TextEncoder().encode("A<SE_1>B<TIME=6><PAD_WAIT_NOCUR>\0").buffer);
+    const data = { ...desks.script(place, seat, group), talk: () => file };
+    const hook = spyOn(desks, "script").mockReturnValue(data);
+    try {
+      const talk = new Talk(world, 1);
+      expect(talk.show(hero, seat, place, 1, 0)).toBeUndefined();
+      trip.scene = {
+        type: "dialogue",
+        npc: 1,
+        key: 0,
+        quest: null,
+        cursor: required(page(file, data.controls, 0, true, true)),
+      };
+      const show = (frame: number) => required(talk.show(hero, seat, place, 1, frame));
+      seat.choice = 1;
+      const first = show(1);
+      expect(first.page.end).toBe("timer");
+      expect(first.position).toBe(0);
+      expect(first.page.sounds).toHaveLength(1);
+      const restored = required(new Talk(world, 1).show(hero, structuredClone(seat), place, 1, 0));
+      expect(restored.page.text).toBe(first.page.text);
+      expect(restored.position).toBe(first.limit);
+      expect(restored.page.end).toBe("timer");
+      const now = { year: 2009, month: 1, day: 1, hour: 0, minute: 0 };
+      for (let i = 1; i <= 3; i++) {
+        seat.choice = i;
+        expect(show(i)).toBe(first);
+        expect(talk.answer(first.page.revision, "advance")).toBeUndefined();
+        trip.scene = act(hero, data, structuredClone(trip.scene), { type: "wait", ticks: 2 }, now).scene;
+      }
+      seat.choice = 4;
+      const held = show(4);
+      expect(held.page.text).toBe(first.page.text);
+      expect(held.page.end).toBe("close");
+      expect(held.position).toBe(first.limit);
+      expect(held.waiting).toBeTrue();
+      expect(talk.answer(first.page.revision, "advance")).toBeUndefined();
+      expect(talk.answer(held.page.revision, "advance")).toEqual({ kind: "reply", choice: "continue" });
+      seat.choice++;
+      expect(show(5).page.revision).not.toBe(held.page.revision);
+      expect(talk.answer(held.page.revision, "advance")).toBeUndefined();
+    } finally {
+      hook.mockRestore();
+    }
+  });
 
   test("a timed quest page survives a restart and holds its text until the pad wait", () => {
     const { hero, trip, seat, place } = opening();
