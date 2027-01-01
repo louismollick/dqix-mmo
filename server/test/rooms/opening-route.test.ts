@@ -34,7 +34,7 @@ import { loadWorld, type World } from "../../src/next/load.ts";
 import { menu as readMenu } from "../../src/next/menu.ts";
 import { Sessions, snapshot } from "../../src/next/session.ts";
 import { type RoomRules, Rooms, type SavedRoom } from "../../src/next/store.ts";
-import type { Hunt } from "./abbey.ts";
+import type { Hunt, Training } from "./abbey.ts";
 import { type FifthPhases, fifthJourney } from "./chapter-five.ts";
 import {
   departureScene,
@@ -427,7 +427,9 @@ function play(
       return input;
     }
     function menu(action: MenuRequest["action"]) {
-      act({ ...request(), type: "menu", action, choice: view().choice ?? 0 });
+      const input: RoomRequest = { ...request(), type: "menu", action, choice: view().choice ?? 0 };
+      act(input);
+      if (action.kind === "buy" && journey?.changes) retry(input);
     }
     function retry(request: RoomRequest) {
       const original = required(rooms.receipt(hero, request.id));
@@ -468,9 +470,15 @@ function play(
         copy.close();
       }
     }
-    // Repeat a credited battle on a copy, changing only Ward to Defend.
+    // Repeat the kill without the required protection, move or tension.
     // The same member must still land the finishing blow and earn the gold.
-    function withoutWard(copy: Uint8Array, requests: FightRequest[], hunt: Hunt, gold: number) {
+    function withoutCredit(
+      copy: Uint8Array,
+      requests: FightRequest[],
+      hunt: Hunt,
+      training: Training,
+      gold: number,
+    ) {
       const other = Database.deserialize(copy);
       try {
         const branch = new Rooms(other, loaded);
@@ -478,29 +486,52 @@ function play(
         const read = () => Hero.read(required(replay.seats[0]).slot);
         const before = read();
         const first = required(requests[0]);
-        if (first.type !== "submitTurn") throw Error("Missing Ward turn");
-        const commands = first.commands.map(
-          (c): Command => (c.member === 1 ? { kind: "defend", member: 1 } : c),
-        );
-        for (const request of [{ ...first, commands }, ...requests.slice(1)]) {
+        if (first.type !== "submitTurn") throw Error("Missing turn");
+        const slime = required(replay.seats[0]).map === 20001;
+        const ordinary = before.questState[14] === 0;
+        const commands = first.commands.map((c): Command => {
+          if (!slime) return c.member === 1 ? { kind: "defend", member: 1 } : c;
+          if (c.member !== 3) return c;
+          const target = required(snapshot(replay, required(replay.seats[0])).fight?.enemies[0]);
+          return ordinary
+            ? { kind: "attack", member: 3, target }
+            : { kind: "ability", member: 3, id: training.slash, target };
+        });
+        let paid = false;
+        for (const turn of [{ ...first, commands }, ...requests.slice(1)]) {
+          const prompt = required(snapshot(replay, required(replay.seats[0])).fight).prompt;
+          const request = { ...turn, prompt, revision: replay.revision };
           if (request.type === "reward") {
             const kills = required(fights.fightFor(replay, hero)).battle.round.kills;
             expect(kills).toHaveLength(1);
-            expect(kills[0]).toMatchObject({
-              monster: hunt.monster,
-              attacker: 1,
-              action: hunt.slash,
-              attackerStatus: 0,
-            });
+            if (slime) {
+              const k = required(kills[0]);
+              expect([k.monster, k.attacker, k.action, k.attackerStanceAndTension >>> 4]).toEqual([
+                training.slime,
+                3,
+                ordinary ? 1 : training.slash,
+                ordinary ? 4 : 3,
+              ]);
+            } else
+              expect(kills[0]).toMatchObject({
+                monster: hunt.monster,
+                attacker: 1,
+                action: hunt.slash,
+                attackerStatus: 0,
+              });
+            paid = true;
           }
           const result = required(branch.commit(replay.revision, [{ hero, request }], tick));
           expect(required(result.replies.get(hero)).reason).toBeUndefined();
           replay = result.room;
         }
         const after = read();
+        expect(paid).toBeTrue();
         expect(after.gold).toBe(gold);
         expect(after.questState).toEqual(before.questState);
-        expect(after.party(3).stat("mp")).toBe(before.party(3).stat("mp"));
+        expect(after.acceptedQuests.bytes).toEqual(before.acceptedQuests.bytes);
+        expect(after.questRecords).toEqual(before.questRecords);
+        if (!slime) expect(after.party(3).stat("mp")).toBe(before.party(3).stat("mp"));
       } finally {
         other.close();
       }
@@ -556,14 +587,29 @@ function play(
           } else if (journey?.changes?.hunting) {
             const panel = orders(required(continuation).world, room, seat(), 1, room.revision);
             const { hunt } = journey.changes;
-            const commands = journey.changes.commands(
-              required(panel.prompt ?? undefined),
-              v.members,
-              v.round,
-            );
-            action = commands ? { ...base, type: "submitTurn", commands } : { ...base, type: "flee" };
-            if (commands?.some((c) => c.kind === "ability" && c.id === hunt.ward)) {
-              control = { copy: db.serialize(), turns: [] };
+            const prompt = required(panel.prompt ?? undefined);
+            const h = Hero.read(seat().slot);
+            if (h.questStage(27) === 3) {
+              const battle = required(fights.fightFor(room, hero)).battle;
+              const turn = journey.changes.trainingTurn(
+                prompt,
+                battle,
+                v.members,
+                v.round,
+                body(current).map,
+              );
+              action = turn ? { ...base, ...turn } : { ...base, type: "flee" };
+              if (body(current).map === 20001 && turn?.type === "submitTurn") {
+                const charge = required(battle.round.actors[h.order.indexOf(3)]).tension;
+                if (charge === (h.questState[14] === 0 ? 4 : 3))
+                  control = { copy: db.serialize(), turns: [] };
+              }
+            } else {
+              const commands = journey.changes.commands(prompt, v.members, v.round);
+              action = commands ? { ...base, type: "submitTurn", commands } : { ...base, type: "flee" };
+              if (commands?.some((c) => c.kind === "ability" && c.id === hunt.ward)) {
+                control = { copy: db.serialize(), turns: [] };
+              }
             }
           } else if (
             journey?.detour ||
@@ -694,9 +740,19 @@ function play(
             if (journey?.changes?.hunting) {
               retry(action);
               const after = Hero.read(seat().slot);
-              if (after.questState[30] !== Hero.read(before.slot).questState[30]) {
+              const prior = Hero.read(before.slot);
+              if (
+                after.questState[30] !== prior.questState[30] ||
+                after.questState[14] !== prior.questState[14]
+              ) {
                 const { copy, turns } = required(control);
-                withoutWard(copy, turns, journey.changes.hunt, after.gold);
+                const { hunt, training } = journey.changes;
+                // At tension three, strike now instead of charging again.
+                const branch =
+                  after.questState[14] !== prior.questState[14]
+                    ? [required(turns[0]), ...turns.slice(-2)]
+                    : turns;
+                withoutCredit(copy, branch, hunt, training, after.gold);
               }
             }
             if (!journey && ledger && "checkParty" in ledger) ledger.checkParty(Hero.read(seat().slot));
@@ -917,7 +973,23 @@ function play(
         travel = lockedTravel(continuation.world, rooms, hero, () =>
           required(new Rooms(db, loaded).open(hero)),
         );
-        const { hunt } = required(continuation.party.abbey.reference.changes);
+        const { hunt, training } = required(continuation.party.abbey.reference.changes);
+        const evacuate = (member: number) => {
+          const action = inputs.evac;
+          const offer = prepareUse(
+            live(),
+            continuation.world.actions,
+            { kind: "cast", member, action },
+            [84],
+          );
+          if (typeof offer === "string") throw Error(offer);
+          menu({ kind: "openMenu" });
+          journey?.evacuate(offer.cost, member);
+          menu({ kind: "nativeSpell", member, action });
+          settle();
+          if (!member) expectedMp -= offer.cost;
+          expect(player(live()).stat("mp")).toBe(expectedMp);
+        };
         const moves = [
           ...inputs.moves,
           "fourth" as const,
@@ -938,6 +1010,7 @@ function play(
           ...continuation.party.abbey.moves,
           ...required(hunt.routes[inputs.seed]),
           ...hunt.back,
+          ...required(training.routes[inputs.seed]),
         ];
         while (moves.length) {
           const move = required(moves.shift());
@@ -946,6 +1019,10 @@ function play(
               follow(required(move.walks[inputs.seed]));
             } else if ("tactic" in move) {
               required(journey?.changes).choose(move.tactic);
+            } else if ("defend" in move) {
+              required(journey?.changes).defend(move.defend);
+            } else if ("evacuate" in move) {
+              evacuate(move.evacuate);
             } else if ("prepare" in move) {
               const j = required(journey);
               menu({ kind: "openMenu" });
@@ -1178,23 +1255,9 @@ function play(
                 menu({ kind: "closeMenu" });
               }
               break;
-            case "evac": {
-              const action = inputs.evac;
-              const offer = prepareUse(
-                live(),
-                continuation.world.actions,
-                { kind: "cast", member: 0, action },
-                [84],
-              );
-              if (typeof offer === "string") throw Error(offer);
-              menu({ kind: "openMenu" });
-              journey?.evacuate(offer.cost);
-              menu({ kind: "nativeSpell", member: 0, action });
-              settle();
-              expectedMp -= offer.cost;
-              expect(player(live()).stat("mp")).toBe(expectedMp);
+            case "evac":
+              evacuate(0);
               break;
-            }
             case "chest":
               field({ kind: "examine" });
               // The lid releases its item on the 43rd update after examine.
@@ -1408,7 +1471,8 @@ else {
         expect(saved.storyRecords[offset]).not.toBe(value);
         saved.storyRecords[offset] = value;
       }
-      // Booting at a transfer point snaps the saved height to its walking surface.
+      // A portable boot resolves the leader against the walking surface.
+      // Beside the cave NPC the wall also pushes the leader one unit south.
       if (exception?.snap) {
         const position = required(saved.position ?? undefined);
         const floor = required(
@@ -1418,7 +1482,9 @@ else {
             position.facing,
           ),
         );
-        saved.setPosition({ ...position, y: floor.y });
+        expect(floor.x).toBe(position.x);
+        expect(floor.z).toBe(position.z + Number(saved.map === 7902 && saved.flags.has(213)));
+        saved.setPosition({ ...position, ...floor });
       }
       expect(cold.wardrobeCount).toBe(saved.wardrobeCount);
       expect(cold.itemCount).toBe(saved.itemCount);
@@ -1448,11 +1514,12 @@ else {
       const tick = Date.now();
       // The quest giver blocks the southward step at the second offer.
       const east = saved.map === 4202;
+      const north = saved.map === 1900 && saved.flags.has(4155);
       const request: RoomRequest = {
         type: "walk",
         id: "first",
         revision: room.revision,
-        direction: east ? buttonYaw(16) : 0,
+        direction: east ? buttonYaw(16) : north ? buttonYaw(64) : 0,
         steps: 5,
       };
       const result = required(rooms.commit(room.revision, [{ hero, request }], tick));
@@ -1465,7 +1532,8 @@ else {
       const after = snapshot(room, moved);
       expect(after.controlled).toBeTrue();
       const axis = east ? "x" : "z";
-      expect(required(after.seats[0]?.[axis])).toBeGreaterThan(required(saved.position ?? undefined)[axis]);
+      const delta = required(after.seats[0]?.[axis]) - required(saved.position ?? undefined)[axis];
+      expect(north ? -delta : delta).toBeGreaterThan(0);
       expect(Bun.deepEquals(new Rooms(db, loaded).open(hero), room)).toBeTrue();
     } finally {
       db.close();
@@ -1573,7 +1641,7 @@ else {
     );
     compareState(end, after, job, xp);
     expect(inventory(end.bag), "second chapter items").toEqual(inventory(after.bag));
-    expect(result.chapters).toHaveLength(third ? 63 : 2);
+    expect(result.chapters).toHaveLength(third ? 84 : 2);
     for (const card of [result.card, ...result.chapters])
       walkFromCard(card, initial.hero, result.cold.get(card));
   };
@@ -1609,6 +1677,9 @@ else {
     phases: JSON.parse(readFileSync(join(root, "../opening-chapter-7-route-1/phases.json"), "utf8")),
   };
   const hunt: Hunt = JSON.parse(readFileSync(join(root, "../opening-quest27-route-1/route.json"), "utf8"));
+  const training: Training = JSON.parse(
+    readFileSync(join(root, "../opening-quest25-route-1/route.json"), "utf8"),
+  );
   const walkingRoute = (part: string): WalkingRoute => {
     const name = `../opening-${part}`;
     const reference = JSON.parse(readFileSync(join(root, `${name}-v1/reference.json`), "utf8"));
@@ -1617,9 +1688,10 @@ else {
       parts.flatMap((p): T[] => JSON.parse(readFileSync(join(root, `${p}-route-1/${file}.json`), "utf8")));
     const phases = readPart<WalkingRoute["phases"][number]>("phases");
     if (part === "from-912")
-      phases.push(...JSON.parse(readFileSync(join(root, "../opening-quest27-route-1/phases.json"), "utf8")));
+      for (const folder of ["opening-quest27-route-1", "opening-quest25-route-1"])
+        phases.push(...JSON.parse(readFileSync(join(root, `../${folder}/phases.json`), "utf8")));
     return {
-      reference: part === "from-912" ? throughAbbey(reference, phases, hunt) : reference,
+      reference: part === "from-912" ? throughAbbey(reference, phases, hunt, training) : reference,
       moves: readPart("route"),
       phases,
     };
@@ -1630,7 +1702,7 @@ else {
   const abbey = walkingRoute("from-912");
   for (const seed of [inputs.seed, 1, 2])
     test(
-      `one new Hero changes vocations and turns in the first abbey quest with a full party, seed ${seed}`,
+      `one new Hero changes vocations and turns in both abbey quests with a full party, seed ${seed}`,
       () =>
         journey({
           third: { inputs: { ...inputs, seed }, reference },
