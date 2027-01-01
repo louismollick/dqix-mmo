@@ -1030,7 +1030,7 @@ else {
         );
         t.sessions.connect(peer);
         expect(frame().field?.locked).toBeTrue();
-        if (wait === "board") expect(frame().field?.facts.prompt?.kind).toBe(8);
+        if (wait === "board") expect(frame().field?.facts.prompt?.kind).toBe(11);
         if (wait === "timed dialogue") expect(frame().scene.dialogue?.page.end).toBe("timer");
       }
       function answer(option: string, action: FieldAction) {

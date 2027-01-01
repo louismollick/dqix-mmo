@@ -394,7 +394,10 @@ export class Browser implements Peer {
     }
     if (!this.#free && !(seat.trip?.pending?.kind === "board" && edge & 1 && !watching(room, seat.hero)))
       return;
-    if (edge & 1) return this.request({ ...base, type: "field", action: { kind: "examine" } });
+    // UpdateShip reads B for the cabin. On foot A examines or boards,
+    // and B still opens gestures. Dialogue owns its own accept and cancel.
+    if (edge & (seat.trip?.ship ? 2 : 1))
+      return this.request({ ...base, type: "field", action: { kind: "examine" } });
     if (edge & 2 && canGesture(seat)) {
       this.#walking = false;
       return this.request({ ...base, type: "field", action: { kind: "gesture", slot: null } });

@@ -1,4 +1,4 @@
-import { type Opening, STALE_CLIENT, stickButtons } from "@dqix/wire/messages";
+import { FRAME_MS, type Opening, STALE_CLIENT, stickButtons } from "@dqix/wire/messages";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { openingKeys, stick, trackKeys } from "../game/input.ts";
 import { play } from "../game/play.ts";
@@ -145,6 +145,8 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
     }
     let closed = false;
     let opening: Opening | undefined;
+    let sailing = false;
+    let tap: PointerEvent | undefined;
     const skipKeys = openingKeys();
     const translation = typeof bootLanguage === "string" ? bootLanguage.slice(5) : null;
     let refreshes = 0;
@@ -170,6 +172,8 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
         failures.current = 0;
         badStart.current = false;
         opening = m.skip;
+        sailing = !!m.sailing;
+        if (!sailing) tap = undefined;
         setAsking((stage) => (stage === m.skip ? stage : undefined));
         setMessage("");
         const dpr = devicePixelRatio;
@@ -233,7 +237,13 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
       const p = gamePoint(e.clientX, e.clientY);
       return { x: (p.x - rect.x) / rect.w, y: (p.y - rect.y) / rect.h };
     };
+    canvas.onpointerup = (e) => {
+      if (tap?.pointerId !== e.pointerId) return;
+      if (e.timeStamp - tap.timeStamp < 10 * FRAME_MS) game.shipTap(position(e));
+      tap = undefined;
+    };
     canvas.onpointerdown = (e) => {
+      if (sailing && e.isPrimary && e.button === 0) tap = e;
       if (e.pointerType !== "mouse" || e.button !== 0) return;
       canvas.setPointerCapture(e.pointerId);
       pointer = position(e);
@@ -297,7 +307,7 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
     return () => {
       if (!closed) game.stop();
       closed = true;
-      canvas.onpointerdown = canvas.onpointermove = canvas.onlostpointercapture = null;
+      canvas.onpointerup = canvas.onpointerdown = canvas.onpointermove = canvas.onlostpointercapture = null;
       stopRetry?.();
       current.current = null;
       touchPad.clear();

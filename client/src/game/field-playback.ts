@@ -173,6 +173,10 @@ export class FieldPlayback {
     }
   }
 
+  get ship() {
+    return this.picture?.ship;
+  }
+
   get backdropSide() {
     return this.picture?.backdropSide;
   }
