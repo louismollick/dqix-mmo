@@ -67,16 +67,24 @@ export function usesSceneProps(rom: Rom, id: number) {
 }
 
 export function chapterPath(rom: Rom, id: number) {
+  if (id === 0xffff) return "data/event_lv5/inevent";
   return required(chapterIndex(rom).get(id)).path;
 }
 
 // Only immutable program inputs are cached. The suspended machine, including the
 // current message and its closing delay, travels in the owner's seat.
-export function chapters(rom: Rom, language: number, controls: Controls, cycle: Places["cycle"]) {
+export function chapters(
+  rom: Rom,
+  language: number,
+  controls: Controls,
+  cycle: Places["cycle"],
+  introductions?: Places["introductions"],
+) {
   const index = chapterIndex(rom);
   const jingle = jingleClock(rom);
   function load(id: number) {
-    const { list, path } = required(index.get(id));
+    const path = chapterPath(rom, id);
+    const list = index.get(id)?.list;
     const stem = path.slice(path.lastIndexOf("/") + 1);
     const file = view(required(namedArchive(rom.file(`${path}.gp2`))(`${stem}.stb`)));
     const lines = localized(rom, path, language);
@@ -183,6 +191,7 @@ export function chapters(rom: Rom, language: number, controls: Controls, cycle: 
     const state =
       previous?.state ??
       startEvent(id, list, file, {
+        ...(id === 0xffff && { entry: required(introductions?.get(h.map)) }),
         modelLoadTicks: 5,
         leader: required(h.order[0]),
         lighting: phases[period(h, cycle)],
@@ -247,7 +256,7 @@ export function chapters(rom: Rom, language: number, controls: Controls, cycle: 
       }
     if (state.dayRunning !== undefined) trip.clockRunning = state.dayRunning;
     if (!state.frames.length) {
-      const flag = required(index.get(id)).done;
+      const flag = index.get(id)?.done;
       if (flag !== undefined) h.flags.set(flag);
     }
     // This text has no reply. Only the script can replace or close it.

@@ -5,6 +5,7 @@ import { join } from "node:path";
 export const storyFile = "ground-5/story.json";
 
 const pins = {
+  "opening-chapter-4-v1": "2ae32d1180f0bd54cf9f633bf6c9111665f18068d852b398c259d7fbf4f0d83a",
   "opening-chapter-3-route-1": "c73b7a899bdf02374530ca78b938f1ac2898cdbdccccc28b157e17eb73038d43",
   "opening-chapter-3-v1": "1b2495a44a5df057f260bcebcc4b51f53e77e50cadf4db9cc2147efa29701070",
   "opening-chapter-2-v2": "0184f06d2d087d3718cde029cb2a93eba9f3d4bed6dd056971d38d8bb182fec4",
@@ -103,6 +104,7 @@ export function checkInputs(env = process.env) {
     ...env,
     "opening-chapter-3-route-1":
       env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../opening-chapter-3-route-1"),
+    "opening-chapter-4-v1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../opening-chapter-4-v1"),
     "opening-chapter-3-v1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../opening-chapter-3-v1"),
     "opening-chapter-2-v2": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../opening-chapter-2-v2"),
     "player-saves/quest5-before.sav":

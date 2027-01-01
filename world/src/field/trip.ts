@@ -21,6 +21,7 @@ import { readItems } from "../items.ts";
 import type { FieldRandom } from "../random.ts";
 import { records, required } from "../records.ts";
 import { exportCard, type SaveState } from "../save.ts";
+import { commands } from "./archive.ts";
 import type { triggerArea } from "./areas.ts";
 import { readBooks } from "./books.ts";
 import { collision, ledges, pieces, placeLeader, snapNpc } from "./collision.ts";
@@ -74,6 +75,22 @@ export function readPlaces(rom: Rom, modules = readProgram(rom)) {
   const locations = view(overlay.bytes);
   for (let i = 0; i < 18; i++) zoom.set(locations.getUint16(0x21d6638 - overlay.base + 2 * i, true), i);
   const list = mapList(rom);
+  const introductions = new Map<
+    number,
+    { flag: number; index: number; angle: number; point: Point; facing: number }
+  >();
+  for (const row of commands(required(unfold(rom.file("data/map/ineventdata3.bin"))[0]?.()[0]))) {
+    // Same-zone introductions use one shared script. The separate staging
+    // map used by other entries needs its own outward and return travel.
+    if (row.op !== 102 || row.number(1) !== row.number(2)) continue;
+    introductions.set(row.number(1), {
+      flag: 0xbea + row.number(0),
+      index: row.number(4),
+      angle: row.number(5),
+      point: row.point(6),
+      facing: row.fixed(9),
+    });
+  }
   const overrides = new Map<number, number[]>();
   const music = required(unfold(rom.file("data/bin/mapbgm.bin"))[0]?.()[0]);
   for (const { op, args } of records(view(music))) {
@@ -96,6 +113,7 @@ export function readPlaces(rom: Rom, modules = readProgram(rom)) {
   }
   const spots = new Map<number, ReturnType<typeof gathering>>();
   return {
+    introductions,
     exteriors,
     // Both creation and cold import grant missing download bits before
     // choosing residents. Keep quest progress and cancellation intact.

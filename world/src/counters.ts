@@ -78,7 +78,7 @@ export function scheduled(s: Seat) {
 
 export function counters(data: Places, rules: Rules, tables: ScriptTables) {
   const modules = readProgram(data.rom);
-  const chapter = chapters(data.rom, tables.language ?? 1, tables.controls, data.cycle);
+  const chapter = chapters(data.rom, tables.language ?? 1, tables.controls, data.cycle, data.introductions);
   const base = {
     eventList: chapter.eventList,
     companion: (index: number) => temporaryMember(data.rom, tables.language ?? 1, modules, index),
@@ -276,6 +276,12 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
         if (h.position && Object.values(state.actors).some((a) => a.object === 0 && a.npc === null)) {
           leaveEvent(h, state, t.people);
           if (a.meshes.length) landScene(h, data, a, t);
+        }
+        if (state.entry) {
+          const intro = required(data.introductions.get(a.id));
+          h.flags.set(intro.flag);
+          h.setPosition({ ...intro.point, facing: intro.facing });
+          landScene(h, data, a, t);
         }
         delete s.showing;
         const queued = state.nextEvent ?? state.queuedEvent;

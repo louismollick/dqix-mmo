@@ -98,17 +98,19 @@ type Output =
   | { type: "task"; kind: number; args: number[] };
 export function startEvent(
   id: number,
-  list: DataView,
+  list: DataView | undefined,
   file: DataView,
   context: EventContext = {},
 ): EventState {
-  const row = Array.from(records(list)).find((r) => r.op === 102 && r.args[5] === id);
-  if (!row || file.getUint32(0, true) !== 0x324253) throw Error("Missing event");
+  const row = list && Array.from(records(list)).find((r) => r.op === 102 && r.args[5] === id);
+  if ((!row && (id !== 0xffff || !context.entry)) || file.getUint32(0, true) !== 0x324253)
+    throw Error("Missing event");
   const state: EventState = {
     frames: [],
     globals: [],
-    ...((row.args[21] ?? 0) & 5 && { reloadPeople: true as const }),
-    entries: [required(row.args[10]), required(row.args[9]), required(row.args[11])],
+    ...((row?.args[21] ?? 0) & 5 && { reloadPeople: true as const }),
+    // 021bba08 supplies these three labels for the shared arrival program.
+    entries: row ? [required(row.args[10]), required(row.args[9]), required(row.args[11])] : [200, 100, 300],
     ...stage(),
     ...context,
     flags00: 0,
@@ -241,7 +243,7 @@ function command(
     case 553:
       if (s.entry && s.entry.index >= 0) {
         write(0, s.entry.index);
-        writeRef(s, required(args[1]), float(s.entry.angle));
+        if (args[1]) writeRef(s, args[1], float(s.entry.angle));
       }
       return;
     case 557:

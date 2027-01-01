@@ -101,6 +101,7 @@ function applyScene(
   trip: Trip,
   story: StoryData,
   result: ReturnType<typeof act>,
+  opening?: number,
 ) {
   // A new conversation faces the live speaker, even from a trigger or
   // service. Page advances don't restart the talk task.
@@ -160,8 +161,11 @@ function applyScene(
           isOpen(doors, d)
         )
           continue;
-        if (e.operation === "open" || e.operation === "force") recordDoor(room.layout, doors, i);
-        else {
+        // The current push still owns the transfer. Recording its hinge
+        // here would make openDoor treat this first crossing as a repeat.
+        if (e.operation === "open" || e.operation === "force") {
+          if (opening !== i) recordDoor(room.layout, doors, i);
+        } else {
           doors.locks ??= {};
           doors.locks[i] = e.operation === "lock";
         }
@@ -200,6 +204,13 @@ export function enterScene(
     now,
   );
   data.markVisited(hero, room.id);
+  // 0219e384 runs the zone trigger first. Another queued event takes
+  // precedence, but still consumes this visit's introduction.
+  const intro = data.introductions.get(room.id);
+  if (intro && travel.event === undefined && story.field?.party !== "guest" && !hero.flags.has(intro.flag)) {
+    if (result.scene.type === "event") hero.flags.set(intro.flag);
+    else if (result.scene.type === "field") result.scene = { ...result.scene, type: "event", id: 0xffff };
+  }
   const trip = arrive(hero, data, room, state, landing, {
     beforePlacement: (trip) => applyScene(hero, data, room, trip, story, result),
   });
@@ -355,7 +366,7 @@ export function sceneStep(
       trace.push(...result.trace);
       // Each leaf receives trigger 17, even if the first opened a message.
       const held = trip.scene;
-      applyScene(hero, data, room, trip, story, result);
+      applyScene(hero, data, room, trip, story, result, i);
       if (result.scene.type === "field") trip.scene = held;
       const locked = !!trip.doors.locks?.[i];
       // A lock set on this attempt is consumed even if the script opens a message.

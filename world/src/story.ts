@@ -969,6 +969,13 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
         if (choice === "accept" && quest !== null) hero.questRecords[quest] = stamp(now);
       } else if (cursor.prompt === "yesNo") {
         if (choice !== "yes" && choice !== "no") throw Error("Missing response");
+        // Some switches end at the question. Their answer belongs to
+        // the closing trigger and there is no inline branch to display.
+        if (!data.talk(npc, hero.story.chapter).getUint8(cursor.next)) {
+          context.choice = choice === "no" ? 1 : 0;
+          trigger(1);
+          break;
+        }
       } else if (choice !== "continue") throw Error("No question");
       if (cursor.prompt === "close") trigger(1);
       else show(npc, key, quest, cursor.next, choice, choice === "continue" ? scene.answer : choice);
