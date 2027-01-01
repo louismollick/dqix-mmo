@@ -33,14 +33,28 @@ type Movie = Pick<
   | "storyItems"
 > & {
   bosses: { start: number }[];
-  fixedPickups: { frame: number }[];
+  fixedPickups: (WalkingRoute["reference"]["fixedPickups"][number] & { frame: number; opened: number })[];
   moviePayments: [number, number, number][];
   movieStock: [number, number, number][];
-  boundary: Boundary;
+  boundary: Boundary & {
+    firstPickup: number;
+    lastPickup: number;
+    receive22164: number;
+    remove22164: number;
+    progress74: number;
+  };
   movieScenes: [number, number, number, number][];
   movieQuests: AbbeyChanges["movieQuests"];
   movieFieldBattles: HuntWin[];
 };
+
+function checkScenes(phases: WalkingRoute["phases"], scenes: Movie["movieScenes"]) {
+  const transfers = (maps: number[]) => maps.filter((map, i) => map !== maps[i - 1]);
+  expect(transfers(phases.map(([map]) => map))).toEqual(transfers(scenes.map(([, map]) => map)));
+  expect(phases.filter(([, kind]) => kind === "event").map(([map, , id]) => [map, id])).toEqual(
+    scenes.filter(([, , id]) => id).map(([, map, id]) => [map, id]),
+  );
+}
 
 // The two introductions batch the approach, arrival and selection. The
 // transfer in the last event keeps the scene open across both maps.
@@ -56,11 +70,7 @@ export function throughPort(
   expect(ref.bosses.some((b) => b.start <= end)).toBeFalse();
   expect(ref.fixedPickups.some((p) => p.frame <= end)).toBeFalse();
   const scenes = ref.movieScenes.filter(included);
-  const transfers = (maps: number[]) => maps.filter((map, i) => map !== maps[i - 1]);
-  expect(transfers(phases.map(([map]) => map))).toEqual(transfers(scenes.map(([, map]) => map)));
-  expect(phases.filter(([, kind]) => kind === "event").map(([map, , id]) => [map, id])).toEqual(
-    scenes.filter(([, , id]) => id).map(([, map, id]) => [map, id]),
-  );
+  checkScenes(phases, scenes);
   const fights = ref.movieFieldBattles.filter((f) => f.start <= end);
   expect(fights).toHaveLength(1);
   const { start, end: exit, map: water } = required(fights[0]);
@@ -95,6 +105,77 @@ export function throughPort(
     movieTrades: [],
     storyItems: [],
     fixedPickups: [],
+    bosses: [],
+  };
+}
+
+export type ReturnBoundary = Pick<Movie["boundary"], "firstPickup" | "lastPickup"> & {
+  stock: Movie["movieStock"];
+  saves: [number, Point | null][];
+};
+
+// The final story write precedes field control. The library card is later,
+// after the party has started walking again.
+export function throughReturn(
+  ref: Movie,
+  phases: WalkingRoute["phases"],
+  saves: ReturnBoundary["saves"],
+): WalkingRoute["reference"] {
+  const { clear2788: start, firstPickup, lastPickup, receive22164, remove22164, progress74 } = ref.boundary;
+  const end = required(ref.movieScenes.find(([frame]) => frame > progress74))[0];
+  expect(end).toBe(743685);
+  const included = ([at]: [number, ...unknown[]]) => at > start && at <= end;
+  expect(phases[0]?.[4]).toBe(start);
+  expect(phases.at(-1)?.[4]).toBe(progress74);
+  checkScenes(
+    phases,
+    ref.movieScenes.filter(([at]) => at >= start && at <= end),
+  );
+  for (const rows of [
+    ref.movieColdRecordChanges,
+    ref.movieEquipment,
+    ref.movieTrades,
+    ref.moviePayments,
+    ref.movieQuests,
+  ])
+    expect(rows.filter(included)).toHaveLength(0);
+  for (const rows of [ref.bosses, ref.movieFieldBattles])
+    expect(rows.filter((b) => b.start > start && b.start <= end)).toHaveLength(0);
+  const transitions = ref.transitions.filter(included),
+    effects = ref.effects.filter(included);
+  expect(transitions).toHaveLength(8);
+  expect(effects).toHaveLength(23);
+  const stock = ref.movieStock.filter(included);
+  expect(stock).toHaveLength(9);
+  const fixedPickups = ref.fixedPickups.filter((p) => p.frame > start && p.opened <= end);
+  expect(fixedPickups).toHaveLength(2);
+  const blue = required(fixedPickups[0]);
+  expect(blue.flag).toBe(2156);
+  expect(ref.movieHeld.filter(included)).toEqual([[blue.frame, 0, 6, -1, required(blue.item ?? undefined)]]);
+  const storyItems = ref.storyItems.filter(included);
+  expect(storyItems).toEqual([
+    [receive22164, 8208, 22164, 1, null],
+    [remove22164, 5602, 22164, -1, null],
+  ]);
+  const checkpoints = ref.checkpoints.filter((c) => c.frame >= start && c.frame <= end);
+  for (const c of checkpoints) {
+    expect(c.index).toBe(0);
+    expect(c.available).toEqual(required(checkpoints[0]).available);
+    expect(c.available).not.toContain(122);
+  }
+  expect(saves).toHaveLength(38);
+  return {
+    boundary: { firstPickup, lastPickup, stock, saves },
+    checkpoints,
+    transitions,
+    effects,
+    storyItems,
+    fixedPickups,
+    movieFieldBattles: [],
+    movieColdRecordChanges: [],
+    movieEquipment: [],
+    movieHeld: [],
+    movieTrades: [],
     bosses: [],
   };
 }

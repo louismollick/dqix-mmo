@@ -24,7 +24,8 @@ import {
 import type { FifthReference, FourthReference, Spells } from "./chapter-four.ts";
 import { portLedger, type SeventhRoute } from "./chapter-seven.ts";
 import type { partyCommand, Walk } from "./chapter-three.ts";
-import { checkSeaRecords, type SeaBoundary, seaAward } from "./sea.ts";
+import { returnLedger } from "./return.ts";
+import { checkSeaRecords, type ReturnBoundary, type SeaBoundary, seaAward } from "./sea.ts";
 
 type SixthReference = FifthReference &
   Pick<FourthReference, "storyItems" | "fixedPickups" | "bosses"> & {
@@ -36,7 +37,7 @@ type SixthReference = FifthReference &
     boundary: { towerControl: number; fieldControl: number; nextLibraryCard: number };
   };
 type Phase = [map: number, kind: Scene["type"], target: number, controlled: boolean, frame: number];
-export type ColdBoot = { writes: [number, number][]; snap: boolean | "wall" };
+export type ColdBoot = { writes: [number, number][]; snap: boolean | "wall" | "return" };
 type Strategy = { wait: number; healBelow: number; attackMp: number; barrier: boolean };
 export type SixthRoute = {
   inputs: {
@@ -109,6 +110,9 @@ export type WalkingRoute = {
     | Walk
     | "save"
     | "evac"
+    | "gather"
+    | { agility: number }
+    | { escapeItem: number }
     | "land"
     | "leave"
     | "close"
@@ -121,6 +125,7 @@ export type WalkingRoute = {
     changes?: AbbeyChanges;
     landing?: Landing;
     boundary:
+      | ReturnBoundary
       | SeaBoundary
       | AbbeyBoundary
       | { arrivalControl: number; chapterEightSelection: number; nextLibraryCard: number }
@@ -312,6 +317,7 @@ function saveFrames(
   landing: Landing | undefined,
 ) {
   const b = ref.boundary;
+  if ("stock" in b) return b.saves.map(([at]) => at);
   if ("clear2788" in b)
     return [694928, b.returnTen, b.returnTen, b.waterEnd, 700312, 701825, 701825, 707050, b.clear2788];
   if ("abbeySceneEnd" in b)
@@ -408,11 +414,13 @@ export function partyJourney(
     expect(entry.questStage(id)).toBe(0);
     expect(entry.acceptedQuests.has(id)).toBeFalse();
   }
+  const returning = "stock" in boundary ? boundary : undefined;
+  const home = returning && returnLedger(world, expected, returning);
   const sea = "clear2788" in boundary ? boundary : undefined;
   const abbey = "abbeySceneEnd" in boundary;
   const changes = "changes" in ref && ref.changes ? abbeyChanges(world, expected, ref.changes) : undefined;
   const landing = "landing" in ref ? ref.landing : undefined;
-  const peaceful = abbey || voyage || "townLibraryCard" in boundary;
+  const peaceful = !!home || abbey || voyage || "townLibraryCard" in boundary;
   expect(ref.bosses).toHaveLength(peaceful || detour || sea ? 0 : 1);
   // The tower route skips the recording's optional shopping.
   const trades = "towerControl" in boundary ? [] : ref.movieTrades.slice();
@@ -469,9 +477,9 @@ export function partyJourney(
   }
   function advance(map: number, frame: number, tick = 0) {
     const next = required(ref.checkpoints.find((c) => c.frame === frame));
-    if (!index || !Bun.deepEquals(point.story, next.story)) {
+    if ((!index && !home) || !Bun.deepEquals(point.story, next.story)) {
       const [at, place, event, ...story] = required(transitions.shift());
-      if (abbey || sea) {
+      if (abbey || sea || home) {
         const previous = phases[index - 1];
         expect(previous?.[1] === "event" ? previous[2] : 0).toBe(event);
       }
@@ -479,7 +487,7 @@ export function partyJourney(
     }
     // Selection keeps every record byte and the old progress. Only the
     // subsequent event advances the selected record and lowers progress.
-    const records = abbey || sea ? expected.storyRecords.slice() : undefined;
+    const records = abbey || sea || home ? expected.storyRecords.slice() : undefined;
     if (
       abbey &&
       point.frame !== frame &&
@@ -502,6 +510,12 @@ export function partyJourney(
       expect(wins).toBe(1);
       // Advancing progress clears only the chapter statistics.
       expected.records.fill(0, 0xa4, 0xcc);
+    }
+    // Extra quests were unlocked at creation. The movie has no unlock
+    // for 122, so only these parties gain its offer on entering town.
+    if (home && map === 5600 && point.map === 2007) {
+      expect(expected.questStage(122)).toBe(0);
+      expected.setQuestStage(122, 1);
     }
     point = next;
     expected.storyRecords.fill(0);
@@ -527,7 +541,7 @@ export function partyJourney(
     else if (!sea) stages = quests(expected.seal());
     // Receive the gift before applying its discovery bit. An item first
     // discovered here must also increment this party's collection count.
-    while (gifts.length && required(gifts[0])[0] <= frame) {
+    while (!home && gifts.length && required(gifts[0])[0] <= frame) {
       const [, place, id, count, flag] = required(gifts.shift());
       expect(map).toBe(place);
       const previous = abbey && frame >= boundary.thirdItem ? 2 : port ? 1 : 0;
@@ -540,7 +554,8 @@ export function partyJourney(
     if (pickup && point.set.includes(pickup.flag)) {
       expect(map).toBe(pickup.map);
       expected.gold += pickup.gold;
-      if (pickup.item !== null) receive(pickup.item, 1, port ? "bag" : 0);
+      if (home) home.chest(pickup.flag, required(pickup.item ?? undefined));
+      else if (pickup.item !== null) receive(pickup.item, 1, port ? "bag" : 0);
       if (pickup.discovery !== null) expect(expected.flags.has(pickup.discovery)).toBeTrue();
       pickups.shift();
     }
@@ -555,6 +570,13 @@ export function partyJourney(
           expect([map, phases[index - 1]?.[0]]).toContain(place);
         } else expect([map, point.index]).toEqual([place, selected]);
         for (const [offset, value] of writes) records[offset] = value;
+        // Progress and delivery share one commit but the movie checks
+        // the important bag between them. Apply each at its own row.
+        if (home && gifts[0]?.[0] === at) {
+          const [, where, id, count] = required(gifts.shift());
+          expect(where).toBe(map);
+          home.story(at, id, count);
+        }
         const { ids, counts } = expected.importantBag;
         expect(Array.from(ids, (id, i) => [id, counts[i]]).filter(([, count]) => count)).toEqual(bag);
       }
@@ -581,8 +603,8 @@ export function partyJourney(
     expect(h.questRecords).toEqual(expected.questRecords);
     expect(h.questState).toEqual(expected.questState);
     changes?.check(h);
+    if (home || sea) checkSeaRecords(h, expected);
     if (sea) {
-      checkSeaRecords(h, expected);
       expect(h.seaSteps).toBe(seaSteps);
       expect(h.questStage(49)).toBe(Number(point.frame >= sea.quest49));
     }
@@ -606,13 +628,15 @@ export function partyJourney(
   }
   return {
     port,
+    home,
     detour,
     changes,
     sea,
     get crossing() {
-      return !!sea || (abbey && point.frame >= boundary.afterBossControl);
+      return !!home || !!sea || (abbey && point.frame >= boundary.afterBossControl);
     },
     escapeItem(id: number) {
+      if (home) return home.escape(id);
       expect(id).toBe(required(landing).escapeItem);
       expect(itemCount(expected, item(id))).toBe(7);
       expect(removeStack(expected, item(id), 1)).toBe(1);
@@ -664,6 +688,7 @@ export function partyJourney(
         scene.type === "service" ? h.gold : 0,
         this.crossing && !!seat.serviceWait,
         detour ? h.party(0).stat("mp") : 0,
+        home?.gathering,
         ...ref.fixedPickups.map((p) => h.flags.has(p.flag)),
       ].join();
       // Reopen on both edges even when an extra encounter has no movie row.
@@ -739,6 +764,7 @@ export function partyJourney(
           m.setStat("hp", Math.max(1, m.stat("hp") - 1));
         poison[id] = elapsed;
       }
+      home?.observe(h, trip, seat.map);
       check(h, seat.slot);
       return change || battleChange;
     },
@@ -884,11 +910,16 @@ export function partyJourney(
       for (const drop of result.payout.items) receive(drop.item, 1, drop.recipient);
     },
     save(saved: Hero): ColdBoot {
+      if (returning) {
+        const [, position] = required(returning.saves[returning.saves.length - saves.length]);
+        if (position) expect(saved.position).toMatchObject(position);
+      }
       expect(point.frame).toBe(required(saves.shift()));
       // The walk between offers and the exit share their preceding story
       // checkpoint. Use the recorded transfer order for those saves.
       expect(saved.map).toBe(
-        sea ||
+        home ||
+          sea ||
           (abbey &&
             (point.frame === boundary.accept27 || point.frame === boundary.accept25 || changes?.hunting))
           ? required(phases[index - 1])[0]
@@ -919,8 +950,9 @@ export function partyJourney(
       const coldChanges = ref.movieColdRecordChanges.find(([frame]) => frame === point.frame);
       return {
         writes: coldChanges?.[1] ?? [],
-        snap:
-          saved.map === 7902 && !caveReturn && saved.flags.has(213)
+        snap: home
+          ? "return"
+          : saved.map === 7902 && !caveReturn && saved.flags.has(213)
             ? "wall"
             : (this.crossing && [1900, 1904, 1905, 1906].includes(saved.map)) ||
               (caveReturn && [4200, 7901, 7902, 7904, 7905, 7906].includes(saved.map)) ||
@@ -934,6 +966,7 @@ export function partyJourney(
       };
     },
     finish() {
+      home?.finish();
       port?.finish();
       changes?.finish();
       if (detour) expect(escapes).toContain(required(ref.movieFieldBattles[0]).map);
