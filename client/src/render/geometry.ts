@@ -14,7 +14,16 @@ import {
 import { MODEL } from "@dqix/wire/model";
 import type { Drawing, ModelDraw } from "@dqix/wire/model/drawing";
 import { ModelPlayer } from "@dqix/wire/model/player";
-import { JOINT_WORDS, type Mesh, type MeshDraw, meshOf, NO_CORNER, signed, tenth } from "./mesh.ts";
+import {
+  JOINT_WORDS,
+  type Mesh,
+  type MeshDraw,
+  meshBounds,
+  meshOf,
+  NO_CORNER,
+  signed,
+  tenth,
+} from "./mesh.ts";
 
 export { NO_CORNER } from "./mesh.ts";
 
@@ -97,6 +106,23 @@ export class Polygons {
     this.palettes = grown(this.palettes);
     this.places = grown(this.places);
   }
+}
+
+// Recognize an uninterrupted backdrop only when every mesh across the top
+// spans the native picture. Its layers can end at different columns. Crop
+// only if the wider picture would expose an edge on both sides.
+export function backdropSide({ meshes }: Polygons) {
+  let left = Infinity,
+    right = Infinity;
+  for (const mesh of meshes) {
+    if (!mesh) continue;
+    const box = meshBounds([mesh], true);
+    if (!box || box.top > 0 || box.bottom <= 0) continue;
+    if (box.left > 0 || box.right < 256) return Infinity;
+    left = Math.min(left, -box.left);
+    right = Math.min(right, box.right - 256);
+  }
+  return Math.max(left, right);
 }
 
 type Point = [x: number, y: number, z: number, colour: number, u?: number, v?: number];

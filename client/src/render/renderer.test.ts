@@ -1,11 +1,10 @@
 import { expect, test } from "bun:test";
 import { meshModel } from "../../test/mesh-model.ts";
 import { FlatPicture, HOW } from "./flat.ts";
-import { Geometry, Polygons } from "./geometry.ts";
+import { backdropSide, Geometry, Polygons } from "./geometry.ts";
 import { Layout, type Shown } from "./layout.ts";
 import { fieldPlan, menuPlan } from "./renderer.ts";
 import { stylus } from "./screens.ts";
-import { backdropSide } from "./wide.ts";
 import { meshClip } from "./world.ts";
 
 test("the pot's room is clipped to its inset, but the field can fill widescreen", () => {

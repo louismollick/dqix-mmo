@@ -13,9 +13,8 @@ import type { SceneActor } from "@dqix/wire/scene-actor";
 import { followPoint, sceneView } from "@dqix/wire/scene-camera";
 import type { SceneStage } from "@dqix/wire/stage";
 import type { DisplayGhost, Walk } from "@dqix/wire/stream";
-import { Geometry } from "../render/geometry.ts";
+import { backdropSide, Geometry } from "../render/geometry.ts";
 import type { Memory } from "../render/memory.ts";
-import { backdropSide } from "../render/wide.ts";
 import { Appearances, attachments, type Rig } from "./appearance.ts";
 import {
   direction,
