@@ -52,6 +52,9 @@ export function follow(member: Companion, ahead: Pose, deadPair: boolean, busy =
 
 export function walkCompanion(member: Companion, ahead: Pose, ground: Terrain, deadPair: boolean) {
   const before = member.pose;
+  // 02037d88 waits for this member's own speed before the 100 ms fade.
+  // Truncating each 33/34 ms update advances the inherited alpha by ten.
+  if (member.alpha < 31 && (member.alpha || before.speed > 0)) member.alpha = Math.min(31, member.alpha + 10);
   member.pose = advance(before, member.limit, 204, 3216);
   follow(member, ahead, deadPair, false, !!before.fall);
   member.pose = land(before, member.pose, ground, [], false);

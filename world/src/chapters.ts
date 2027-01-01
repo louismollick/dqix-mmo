@@ -5,6 +5,7 @@ import type { Effect } from "@dqix/wire/stream";
 import { period } from "./clock.ts";
 import type { Controls, Cursor } from "./dialogue.ts";
 import { type EventState, eventLayout, startEvent, updateEvent } from "./event.ts";
+import { follower } from "./field/follow.ts";
 import { type Places, phases, type Trip } from "./field/trip.ts";
 import type { Hero } from "./hero.ts";
 import { jingleClock } from "./jingles.ts";
@@ -67,6 +68,13 @@ function chapterIndex(rom: Rom) {
 
 export function sceneLayout(rom: Rom, id: number) {
   return chapterIndex(rom).get(id)?.layout;
+}
+
+// 021bd704 starts a fresh line at the landed leader. A queued battle,
+// transfer or chained event takes over before this placement.
+export function regroupAfterEvent(rom: Rom, id: number, trip: Trip) {
+  if (trip.scene.type !== "field" || !sceneLayout(rom, id)?.regroup) return;
+  trip.companions = trip.companions.map(() => ({ ...follower(trip.leader, trip.leader.yaw), alpha: 0 }));
 }
 
 export function chapterPath(rom: Rom, id: number) {

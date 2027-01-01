@@ -3,7 +3,7 @@ import type { FieldAction } from "@dqix/wire/room";
 import type { Effect } from "@dqix/wire/stream";
 import { alchemy, type Pot, readRecipes } from "./alchemy.ts";
 import type { Rules } from "./battle/tables.ts";
-import { chapters } from "./chapters.ts";
+import { chapters, regroupAfterEvent } from "./chapters.ts";
 import { createCompanion, readCreator } from "./creation.ts";
 import { leaveEvent } from "./event.ts";
 import { readFacilities } from "./facilities.ts";
@@ -256,7 +256,7 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
     finish?: (e: Effect) => void,
   ) {
     if (t.scene.type === "event") {
-      const id = t.scene.id;
+      const { id, arrival } = t.scene;
       const map = !s.showing && chapter.transfer(id, a.id, h);
       if (map) {
         t.scene = { type: "travel", map, mode: 0, entry: 0, event: id };
@@ -311,6 +311,9 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
             ...state.destination,
             ...(queued !== undefined && { event: queued }),
           };
+        // Limit this to placement on arrival. Replacing an existing trail
+        // changes which monster spawn points are within range of the party.
+        if (arrival && !s.home) regroupAfterEvent(data.rom, id, t);
         // A locked display survives a direct script handoff, even across a map load.
         const { main, second } = showing.stage?.display ?? {};
         const handoff =

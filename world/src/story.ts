@@ -89,7 +89,7 @@ export type Scene = (
       held?: true;
     }
   | { type: "item" }
-  | { type: "event"; id: number; nextEvent?: number }
+  | { type: "event"; id: number; nextEvent?: number; arrival?: true }
 ) & { offerIds?: number[] };
 export type Effect =
   | Service

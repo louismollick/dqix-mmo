@@ -100,7 +100,7 @@ type Output =
 // 02154f24 clears the NPC manager when the event takes the field heap.
 // 021552a8 can independently keep the ordinary field visibility masks.
 export function eventLayout(flags: number) {
-  return { reloadPeople: !!(flags & 5), sceneProps: !(flags & 0x400) };
+  return { reloadPeople: !!(flags & 5), regroup: !!(flags & 0x40), sceneProps: !(flags & 0x400) };
 }
 
 export function startEvent(

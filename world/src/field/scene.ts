@@ -255,6 +255,10 @@ export function enterScene(
   const trip = arrive(hero, data, room, state, landing, {
     beforePlacement: (trip) => applyScene(hero, data, room, trip, story, result),
   });
+  // When a transfer leads straight into a scene, the initial party placement
+  // has to wait for the scripted landing, including across a room reopen.
+  if (travel.event !== undefined && trip.scene.type === "event" && trip.companions.length)
+    trip.scene.arrival = true;
   return { ...result, trip };
 }
 
