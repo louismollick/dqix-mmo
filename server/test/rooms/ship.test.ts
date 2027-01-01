@@ -37,7 +37,8 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL || !DQIX_STORY_SAVES)(
       if (!trip) throw Error("Missing field");
       return { hero, trip };
     };
-    const dock = open(readFileSync(save));
+    const start = readFileSync(save);
+    const dock = open(start);
     const moored = projection.project(dock.hero, dock.trip, 0, true);
     const berth = required(readField(c, 0, 0)?.ship);
     expect(moored.ship).toEqual({ ...berth, sway: 0 });
@@ -74,6 +75,41 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL || !DQIX_STORY_SAVES)(
     }
     const card = required(program.writeQuickSave(c.memory) ?? undefined);
     const { hero, trip } = open(card.slice());
+    // A normal examine discovers the mooring on the field tick. A restored
+    // board task already owns its target when the same request arrives.
+    for (const pending of [false, true]) {
+      using session = harness(world.room, start);
+      const sailor = session.player("a");
+      sailor.edit((t) => Object.assign(t.leader, { x: berth.x, y: berth.y, z: berth.z }));
+      session.advance();
+      expect(sailor.trip().prompt?.kind).toBe("board");
+      expect(sailor.trip().pending).toBeNull();
+      if (pending) {
+        sailor.edit((t) => {
+          t.pending = t.prompt;
+        });
+        session.sessions.disconnect(sailor.peer);
+        session.sessions.connect(sailor.peer);
+        expect(sailor.trip().pending?.kind).toBe("board");
+      }
+      sailor.send({
+        type: "field",
+        revision: sailor.open().revision,
+        id: "board",
+        action: { kind: "examine" },
+      });
+      session.advance();
+      const arrival = sailor.trip();
+      expect(arrival.place.id).toBe(trip.place.id);
+      expect(arrival.ship?.previous).toEqual(hero.ship.point);
+      expect(arrival.pending).toBeNull();
+      expect(sailor.seat().examine).toBeUndefined();
+      session.advance();
+      expect(sailor.seat().map).toBe(trip.place.id);
+      expect(sailor.trip().tick).toBe(arrival.tick + 1);
+      expect(sailor.trip().pending).toBeNull();
+    }
+
     const terrain = ground(hero, world.places, projection.layout(trip.place.id), trip);
     const view = new FieldView(world.places.rom);
     // The portable save starts its own display clock. Compare sway increments
