@@ -8,7 +8,7 @@ import { award, chooseTitle, earned, readAccolades } from "../src/collection.ts"
 import type { Choice } from "../src/dialogue.ts";
 import { leaveEvent, startEvent, updateEvent } from "../src/event.ts";
 import { readFacilities } from "../src/facilities.ts";
-import { Hero, slotSize } from "../src/hero.ts";
+import { Hero, Member, slotSize } from "../src/hero.ts";
 import { inventory } from "../src/inventory.ts";
 import { giveItem, readItems } from "../src/items.ts";
 import { advance, offers } from "../src/progress.ts";
@@ -138,6 +138,42 @@ function compareCard(before: Buffer, hero: Hero, name: string, field: "quest" | 
   expect(diffs).toEqual([]);
 }
 const now = { year: 2009, month: 1, day: 1, hour: 0, minute: 0 };
+
+test("story travel rounds signed coordinates and keeps zero facing through a reopen", () => {
+  const hero = Hero.create(
+    new Uint8Array(slotSize),
+    [],
+    [{ id: 0, member: new Member(new Uint8Array(572)), held: new Int16Array(8) }],
+  );
+  const empty = new DataView(new Int32Array([0, 16, 0, 0]).buffer);
+  const position = [-1.5, -0.25, 1.5].map((n) => vm.float(n / 4096).bits);
+  for (const [facing, expected] of [
+    [0, 0],
+    [-0, 0],
+    [-0.25, 0],
+    [-1.5, -2],
+    [0.5 - 2 ** -25, 1], // Adding half rounds up to 1 in binary32 before truncation.
+  ] as const) {
+    const actions = [
+      { code: 121, value: 1, extra: [] },
+      { code: 122, value: 0, extra: position },
+      { code: 123, value: 0, extra: [vm.float(facing / 4096).bits] },
+    ];
+    const story: StoryData = {
+      rows: [{ row: 1, map: hero.map, min: 0, max: 1, kind: 2, conditions: [], actions }],
+      quests: empty,
+      controls: {},
+      facilities: [],
+      talk: () => empty,
+    };
+    const { scene } = act(hero, story, { type: "field" }, { type: "fieldTrigger", kind: 2 }, now);
+    if (scene.type !== "travel") throw Error("Expected travel");
+    expect(scene.facing).toBe(expected);
+    expect(scene.position).toEqual([-2, 0, 2]);
+    expect(Bun.deepEquals(scene, restore(scene))).toBeTrue();
+  }
+});
+
 describe.skipIf(!dir)("story trial", () => {
   const review = process.env.DQIX_REVIEW_TRIAL;
   if (!review) test.skip("story review recordings", () => {});
