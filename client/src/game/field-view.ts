@@ -315,7 +315,9 @@ export class FieldView {
     const leader = actors.find((a) => a.id === field.leader);
     if (!leader) throw Error("Missing field leader");
     const zone = this.#places.get(place.id);
-    if (!zone || zone.map.slice(0, 6) !== place.map) throw Error("Unknown field location");
+    // The server can send the archive spelling. An environment alias still has its own map ID.
+    if (!zone || zone.map.slice(0, 6).toLowerCase() !== place.map.toLowerCase())
+      throw Error("Unknown field location");
     const { floor } = place;
     const source = floor ? `Z0${floor.environment}M01` : zone.source;
     // Zone3D selects a new lighting script every four grotto floors,
