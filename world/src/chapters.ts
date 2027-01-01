@@ -33,6 +33,8 @@ type ChapterEntry = {
   list: DataView;
   path: string;
   map: number;
+  chapter: number;
+  step: number;
   done: number | undefined;
   sceneProps: boolean;
 };
@@ -54,7 +56,9 @@ function chapterIndex(rom: Rom) {
       const done = required(args[17]) < 0 ? undefined : 0x38e + base + row;
       // 021552a8 can leave the ordinary field visibility masks in place.
       const sceneProps = !((args[21] ?? 0) & 0x400);
-      index.set(id, { list, path, map: required(args[4]), done, sceneProps });
+      const chapter = required(args[0]) & 255;
+      const step = required(args[1]) & 255;
+      index.set(id, { list, path, map: required(args[4]), chapter, step, done, sceneProps });
       row++;
     }
   }
@@ -311,7 +315,21 @@ export function chapters(
   return {
     play,
     hold,
-    map: (id: number) => index.get(id)?.map,
+    // 021bbfc4 checks the event header only after reaching its zone. The
+    // chapter and step setters preserve substep and flags, then the zone
+    // reloads with this same event queued before its script starts.
+    transfer(id: number, map: number, hero: Hero) {
+      const entry = index.get(id);
+      if (!entry) return;
+      if (entry.map && entry.map !== map) return entry.map;
+      if (entry.done !== undefined && hero.flags.has(entry.done)) return;
+      const { chapter, step } = entry;
+      if (id >= 0x9c40 || !chapter || chapter > 19 || !step) return;
+      const current = hero.story;
+      if (chapter * 1000 + step <= current.chapter * 1000 + current.step) return;
+      hero.story = { ...current, chapter, step };
+      return map;
+    },
     eventList: (id: number) => index.get(id)?.list,
   };
 }

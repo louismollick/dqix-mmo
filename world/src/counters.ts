@@ -255,8 +255,8 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
   ) {
     if (t.scene.type === "event") {
       const id = t.scene.id;
-      const map = chapter.map(id);
-      if (map && map !== a.id) {
+      const map = !s.showing && chapter.transfer(id, a.id, h);
+      if (map) {
         t.scene = { type: "travel", map, mode: 0, entry: 0, event: id };
         return true;
       }
