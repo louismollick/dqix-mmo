@@ -5,6 +5,18 @@
  * Home World and a Visit both get them.
  */
 
+import type { ToPage } from "./worker.ts";
+
+type Display = Pick<Extract<ToPage, { type: "layout" }>, "layout" | "creating" | "skip" | "dialogue">;
+
+// A single message fills the middle 4:3 of the field. The button group
+// needs 162px beside it. Two-page menus use both margins themselves.
+export function controlsBelow(hud: Display | undefined, width: number, height: number) {
+  if (hud?.layout === "skills") return true;
+  if (hud?.layout === "pages") return !hud.creating && !hud.skip;
+  return !!hud?.dialogue && width < (height * 4) / 3 + 2 * 162;
+}
+
 const state = { held: 0, pressed: 0, lx: 0, ly: 0 };
 
 /** The touch controls' DS buttons (bits of the engine's key word, input.ts) and stick (-32767..32767). */

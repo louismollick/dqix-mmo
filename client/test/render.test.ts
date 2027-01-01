@@ -1,13 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { Rom } from "@dqix/rom/rom";
+import type { Dialogue } from "@dqix/wire/facts";
 import { letter, stamp } from "@dqix/wire/tiles";
-import { FlatChip, HOW, WIDTH } from "../src/render/flat.ts";
+import { DialoguePlayer } from "../src/game/dialogue.ts";
+import { FieldPlayback } from "../src/game/field-playback.ts";
+import { FlatChip, HOW, ON_TOP, WIDTH } from "../src/render/flat.ts";
 import { type GameFont, type Glyph, ROWS, readGlyphs } from "../src/render/fonts.ts";
 import { Geometry } from "../src/render/geometry.ts";
 import { Fonts, placeStamp } from "../src/render/letters.ts";
 import { Memory } from "../src/render/memory.ts";
 import { DIAMETER, sameDisc } from "../src/render/minimap.ts";
+import { SpeechArt } from "../src/render/speech.ts";
 
 const halves = (...values: number[]) => new Uint8Array(Uint16Array.from(values).buffer);
 const words = (...values: number[]) => new Uint8Array(Int32Array.from(values).buffer);
@@ -184,6 +188,83 @@ describe("letters", () => {
 
 const path = process.env.DQIX_ROM;
 describe.skipIf(!path)("the game's fonts (DQIX_ROM=<path>)", () => {
+  test("field choices show every label once and move one visible arrow with local input", () => {
+    if (!path) throw Error("Missing ROM");
+    const bytes = readFileSync(path);
+    const rom = new Rom((at, length) => bytes.subarray(at, at + length));
+    const table = rom.file("data/pack_lv5/fi_me.bin");
+    const face = { glyphs: readGlyphs(table, rom.file("data/pack_lv5/fd_me.bin")), family: "", weight: 400 };
+    const field = new FieldPlayback(rom);
+    const art = new SpeechArt(rom, face);
+    const memory = new Memory();
+    memory.write(0x04000304, halves(2));
+    const chip = new FlatChip(memory, memory.main, new Fonts([face, face]));
+    const player = new DialoguePlayer(
+      table,
+      face,
+      [],
+      () => {},
+      () => {},
+      () => {},
+    );
+    const line: Dialogue = {
+      page: { revision: "start", text: "Q", end: "choice" },
+      ahead: [],
+      muted: false,
+      layer: "world",
+      frame: 1,
+      position: 1,
+      limit: 1,
+      waiting: true,
+    };
+    const draw = (d: Dialogue) => {
+      field.messagePlanes(memory, d);
+      chip.speech = art.flat(d, false, undefined, field.localPlanes);
+      chip.cursor = player.speech?.cursor;
+      const picture = chip.draw();
+      chip.prepareLetters();
+      return picture;
+    };
+    for (const { revision, layer, service, labels } of [
+      { revision: "field", layer: "world", service: false, labels: ["A", "B"] },
+      { revision: "counter", layer: "world", service: true, labels: ["Alpha", "Beta", "C", "D", "E", "F"] },
+      { revision: "party", layer: "world", service: true, labels: ["A", "B", "C", "D"] },
+      { revision: "price", layer: "world", service: true, labels: ["A", "B"] },
+      { revision: "event", layer: "background", service: false, labels: ["A", "B"] },
+    ] as const) {
+      const offer: Dialogue = {
+        ...line,
+        layer,
+        page: { ...line.page, revision },
+        prompt: {
+          cursor: 0,
+          wrap: true,
+          cancel: true,
+          options: labels.map((label) => ({ id: label, label })),
+          ...(service && { service: true as const }),
+        },
+      };
+      player.show(offer, 1, 0);
+      for (let row = 0; row < labels.length; row++) {
+        if (row) player.input(128, undefined, row);
+        player.tick(row);
+        const picture = draw(offer);
+        expect(picture.letters.map((l) => face.glyphs[l.glyph]?.text).join("")).toBe(labels.join(""));
+        if (layer === "world")
+          expect(picture.front.subarray(116 * WIDTH).every((p) => p >>> 24 === HOW.WORLD)).toBeTrue();
+        const top = 110 - 16 * (labels.length - row);
+        const sprite = (layer: number) => (layer & 15) === ON_TOP.SPRITE;
+        const first = picture.layers.findIndex(sprite);
+        const last = picture.layers.findLastIndex(sprite);
+        expect(first).toBeGreaterThanOrEqual(top * WIDTH);
+        expect(last).toBeLessThan((top + 16) * WIDTH);
+      }
+    }
+    const closed = draw(line);
+    expect(closed.letters).toHaveLength(0);
+    expect(closed.front.every((pixel) => pixel >>> 24 === HOW.WORLD)).toBeTrue();
+  });
+
   test("text of both is read back", () => {
     const bytes = path ? readFileSync(path) : new Uint8Array();
     const rom = new Rom((at, length) => bytes.subarray(at, at + length));

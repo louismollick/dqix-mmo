@@ -1,5 +1,5 @@
 import type { Rom } from "@dqix/rom/rom";
-import type { Field } from "@dqix/wire/facts";
+import type { Dialogue, Field } from "@dqix/wire/facts";
 import { brightness } from "@dqix/wire/scene-fade";
 import type { SceneStage } from "@dqix/wire/stage";
 import type { Update } from "@dqix/wire/stream";
@@ -26,9 +26,14 @@ export class FieldPlayback {
 
   constructor(private rom: Rom) {}
 
-  // Field dialogue can use either a world window or two tiled layers.
-  // SpeechCanvas draws the latter over the field's own mask and palette.
-  private messagePlanes(memory: Memory, active: boolean) {
+  // The field can draw its own message in 3D and still need the tiled
+  // layers for a choice list. Native overlays supply their own sprites.
+  get localPlanes() {
+    return this.background;
+  }
+
+  messagePlanes(memory: Memory, line: Dialogue | undefined) {
+    const active = line?.layer === "background" || !!line?.prompt;
     const { words, halves } = memory.main.registers;
     if (active && !this.background) {
       memory.write(0x06000020, this.rom.file(WINDOW_TILES).subarray(16 + 20 * 32, 16 + 40 * 32));
@@ -136,7 +141,7 @@ export class FieldPlayback {
     else
       this.messagePlanes(
         memory,
-        !frame.stage?.caption && (update.scene.dialogue ?? update.scene.caption)?.layer === "background",
+        frame.stage?.caption ? undefined : (update.scene.dialogue ?? update.scene.caption),
       );
     const screen = frame.stage?.display;
     memory.main.registers.halves[0x36] = brightness(screen?.main?.shown ?? fade);

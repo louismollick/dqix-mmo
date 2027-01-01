@@ -87,12 +87,14 @@ export class SpeechArt {
       turning: false,
     };
   }
-  flat(d: Dialogue | undefined, turning: boolean, story?: StorySummary) {
+  flat(d: Dialogue | undefined, turning: boolean, story?: StorySummary, localPlanes = false) {
+    const tiledChoice = localPlanes && !!d?.prompt;
     const key = story
       ? JSON.stringify(story)
-      : d && (d.layer === "background" || d.prompt?.service || d.leaving?.service)
+      : d && (d.layer === "background" || tiledChoice || d.prompt?.service || d.leaving?.service)
         ? JSON.stringify([
             d.layer,
+            tiledChoice,
             d.page.speaker,
             d.more && !turning,
             d.prompt,
@@ -106,7 +108,7 @@ export class SpeechArt {
       this.local = story
         ? storyCanvas(this.rom, this.face, this.font, story)
         : d && key
-          ? new SpeechCanvas(this.rom, this.face, this.font, d, turning)
+          ? new SpeechCanvas(this.rom, this.face, this.font, d, turning, tiledChoice)
           : undefined;
     }
     return this.local;

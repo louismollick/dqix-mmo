@@ -187,7 +187,7 @@ export class Renderer {
     const menu = this.settings && this.windowArt()?.show(this.settings, this.listCursor?.to);
     if (menu && this.art?.choiceArrow) return { ...menu, sprites: [...menu.sprites, this.art.choiceArrow] };
     if (menu && this.settings && !("records" in this.settings)) return menu;
-    const speech = this.art?.flat(this.dialogue, turning, this.story);
+    const speech = this.art?.flat(this.dialogue, turning, this.story, this.field.localPlanes);
     if (menu && speech) return { ...speech, sprites: [...speech.sprites, ...menu.sprites] };
     return menu ?? speech;
   }
