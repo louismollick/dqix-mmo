@@ -64,7 +64,15 @@ import {
 } from "./chapter-three.ts";
 import { controls, mutationTests } from "./opening-faults.ts";
 import { type Inputs, type Observed, observeOpening } from "./opening-proof.ts";
-import { checkSeaRecords, throughFour, throughPort, throughReturn, throughThree } from "./sea.ts";
+import {
+  checkSeaRecords,
+  throughFour,
+  throughPort,
+  throughReturn,
+  throughThree,
+  throughVictory,
+} from "./sea.ts";
+import type { VictoryOrders } from "./victory.ts";
 
 function display(world: ReturnType<typeof loadWorld>, rooms: Rooms, hero: string) {
   const decoder = new Decoder(new ArtReader(world.places.rom));
@@ -247,6 +255,8 @@ type PartyRoute = {
   home: WalkingRoute;
   four: WalkingRoute;
   three: WalkingRoute;
+  victory: WalkingRoute;
+  victoryOrders: Record<number, VictoryOrders>;
   seaOrders: Record<number, { defend: number; targets: number[] }>;
 };
 type Supplies = { herb: number; spell: number; bossRoom: number };
@@ -346,6 +356,8 @@ function play(
     let fifth: ReturnType<typeof fifthJourney> | undefined;
     let journey: ReturnType<typeof partyJourney> | undefined;
     const cold = new Map<Uint8Array, ColdBoot>();
+    let victoryOrders: VictoryOrders | undefined;
+    let priorCard: Uint8Array | undefined;
     let engaging = false;
     let guardAsked = false;
     let travel: ReturnType<typeof lockedTravel> | undefined;
@@ -362,6 +374,15 @@ function play(
     function save() {
       const { map, x, y, z, yaw } = body();
       const live = Hero.read(seat().slot);
+      if (priorCard) {
+        // At first control the exact room has the win, while the last
+        // portable save is still the approach. Reopen before saving it.
+        reload(true);
+        expect(accounts.hero(account.id, hero)?.save).toEqual(priorCard);
+        expect(live.storyIndex).toBe(3);
+        expect(live.story.progress).toBe(84);
+        priorCard = undefined;
+      }
       field({ kind: "save" });
       const card = required(accounts.hero(account.id, hero)?.save ?? undefined);
       const saved = required(importCard(card).quick ?? undefined);
@@ -587,6 +608,18 @@ function play(
               fight,
             ).result;
             const reward = required(result.participants[0]);
+            if (journey?.win) {
+              journey.win.preview(fight.battle, result);
+              if (v.skillMember !== undefined) {
+                const spend = required(victoryOrders?.skills.find((s) => s.member === v.skillMember));
+                journey.win.spend(spend, v.skillMember);
+                const input = { ...base, type: "reward" as const, action: spend };
+                act(input);
+                reload(true);
+                retry(input);
+                continue;
+              }
+            }
             if (
               journey?.changes &&
               Hero.read(seat().slot).questStage(25) === 3 &&
@@ -608,6 +641,11 @@ function play(
             else outcomes.push(reward);
             driver?.settle(fight.battle, result);
             action = { ...base, type: "reward", action: { kind: "defer" } };
+          } else if (journey?.win) {
+            const panel = orders(required(continuation).world, room, seat(), 1, room.revision);
+            const commands = required(victoryOrders?.turns[v.round]);
+            journey.win.command(required(panel.prompt ?? undefined), commands);
+            action = { ...base, type: "submitTurn", commands };
           } else if (journey?.sea) {
             const party = required(continuation?.party);
             const plan = party.seaOrders[party.third.inputs.seed];
@@ -748,22 +786,24 @@ function play(
             // balance before a cast (drain) or after it (recovery).
             let mp = expectedMp;
             expect(required(b.before?.[0]).mp, "starting MP").toBe(mp);
-            for (const event of b.events) {
-              for (const a of event.actors) {
-                if (a.id !== 0) continue;
-                if (journey && event.action === fourth?.spells.strong) {
-                  mp -= required(attackPrice);
-                  expect(a.mp, "executed attack spell cost").toBe(mp);
+            if (journey?.win) mp = journey.win.recap(b);
+            else
+              for (const event of b.events) {
+                for (const a of event.actors) {
+                  if (a.id !== 0) continue;
+                  if (journey && event.action === fourth?.spells.strong) {
+                    mp -= required(attackPrice);
+                    expect(a.mp, "executed attack spell cost").toBe(mp);
+                  }
+                  if (event.action === continuation?.supplies.spell) {
+                    mp -= required(spellPrice);
+                    expect(a.mp, "executed spell cost").toBe(mp);
+                  }
+                  for (const r of [...a.results, ...a.extra]) mp = r.mp;
                 }
-                if (event.action === continuation?.supplies.spell) {
-                  mp -= required(spellPrice);
-                  expect(a.mp, "executed spell cost").toBe(mp);
-                }
-                for (const r of [...a.results, ...a.extra]) mp = r.mp;
+                for (const t of event.targets)
+                  if (t.recipient === 0) for (const r of [...t.results, ...t.extra, ...t.counter]) mp = r.mp;
               }
-              for (const t of event.targets)
-                if (t.recipient === 0) for (const r of [...t.results, ...t.extra, ...t.counter]) mp = r.mp;
-            }
             expect(required(b.round.actors[0]).mp, "turn MP").toBe(mp);
             expectedMp = mp;
             // Count the executed item command, not the turn it was selected.
@@ -778,7 +818,7 @@ function play(
           control?.turns.push(action);
           const before = seat();
           act(action);
-          if (journey?.sea) {
+          if (journey?.sea || journey?.win) {
             reload(true);
             retry(action);
           }
@@ -1073,6 +1113,8 @@ function play(
           ...continuation.party.four.moves,
           "three" as const,
           ...continuation.party.three.moves,
+          "victory" as const,
+          ...continuation.party.victory.moves,
         ];
         while (moves.length) {
           const move = required(moves.shift());
@@ -1186,11 +1228,18 @@ function play(
             case "port":
             case "home":
             case "three":
+            case "victory":
             case "four":
             case "abbey":
               required(journey).finish();
+              if (move === "victory") {
+                expect(chapters).toHaveLength(229);
+                victoryOrders = required(continuation.party.victoryOrders[inputs.seed]);
+                priorCard = required(chapters.at(-1));
+              }
               journey = partyJourney(continuation.world, live(), continuation.party[move], herb);
               journey.observe(seat(), body().controlled, false);
+              if (move === "victory") wait(required(victoryOrders).wait);
               break;
             case "sixth":
               required(fifth).finish();
@@ -1779,7 +1828,7 @@ else {
     );
     compareState(end, after, job, xp);
     expect(inventory(end.bag), "second chapter items").toEqual(inventory(after.bag));
-    expect(result.chapters).toHaveLength(third ? 229 : 2);
+    expect(result.chapters).toHaveLength(third ? 237 : 2);
     for (const card of [result.card, ...result.chapters])
       walkFromCard(card, initial.hero, result.cold.get(card));
   };
@@ -1864,12 +1913,16 @@ else {
   const home = walkingRoute("return", throughReturn);
   const four = walkingRoute("four", throughFour);
   const three = walkingRoute("three", throughThree);
+  const victory = walkingRoute("victory", throughVictory);
+  const victoryOrders: PartyRoute["victoryOrders"] = JSON.parse(
+    readFileSync(join(root, "../opening-victory-route-1/orders.json"), "utf8"),
+  );
   const seaOrders: PartyRoute["seaOrders"] = JSON.parse(
     readFileSync(join(root, "../opening-from-1011-route-1/orders.json"), "utf8"),
   );
   for (const seed of [inputs.seed, 1, 2])
     test(
-      `one new Hero changes vocations and turns in both abbey quests and returns the relic after a sea battle with a full party, seed ${seed}`,
+      `one new Hero changes vocations and turns in both abbey quests and returns the relic after a sea battle and defeats the next boss with a full party, seed ${seed}`,
       () =>
         journey({
           third: { inputs: { ...inputs, seed }, reference },
@@ -1886,6 +1939,8 @@ else {
           home,
           four,
           three,
+          victory,
+          victoryOrders,
           seaOrders,
         }),
       120000,
