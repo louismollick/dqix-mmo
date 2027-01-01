@@ -5,7 +5,7 @@ import { Rom, view } from "@dqix/rom/rom";
 import { credit, type QuestBattle } from "../src/battle/quests.ts";
 import type { Round } from "../src/battle/record.ts";
 import { award, chooseTitle, earned, readAccolades } from "../src/collection.ts";
-import type { Choice } from "../src/dialogue.ts";
+import { type Choice, page } from "../src/dialogue.ts";
 import { leaveEvent, startEvent, updateEvent } from "../src/event.ts";
 import { readFacilities } from "../src/facilities.ts";
 import { Hero, Member, slotSize } from "../src/hero.ts";
@@ -138,6 +138,79 @@ function compareCard(before: Buffer, hero: Hero, name: string, field: "quest" | 
   expect(diffs).toEqual([]);
 }
 const now = { year: 2009, month: 1, day: 1, hour: 0, minute: 0 };
+
+describe("yes/no replies", () => {
+  function question(tail: string) {
+    const hero = Hero.create(
+      new Uint8Array(slotSize),
+      [],
+      [{ id: 0, member: new Member(new Uint8Array(572)), held: new Int16Array(8) }],
+    );
+    const file = view(new TextEncoder().encode(`?<ask>${tail}\0`));
+    const story: StoryData = {
+      rows: [0, 1].map((value) => ({
+        row: value + 1,
+        map: hero.map,
+        min: 0,
+        max: 1,
+        kind: 1,
+        conditions: [{ code: 16, value, extra: [] }],
+        actions: [{ code: 100, value, extra: [] }],
+      })),
+      quests: new DataView(new Int32Array([0, 16, 0, 0]).buffer),
+      controls: { ask: "yesNo", y: "yes", n: "no", wait: "page", delay: "time", end: "close" },
+      facilities: [],
+      talk: () => file,
+    };
+    let scene: Scene = {
+      type: "dialogue",
+      npc: 1,
+      key: 0,
+      quest: null,
+      cursor: required(page(file, story.controls, 0, true, true)),
+    };
+    function reply(choice: Choice) {
+      scene = act(hero, story, restore(scene), { type: "reply", choice }, now).scene;
+      return scene;
+    }
+    return { hero, reply };
+  }
+
+  test("a missing branch runs the closing trigger with the chosen answer immediately", () => {
+    for (const [choice, tail, flag] of [
+      ["yes", "<n>stop<end>", 0],
+      ["no", "<y>go<end>", 1],
+    ] as const) {
+      const { hero, reply } = question(tail);
+      expect(reply(choice)).toEqual({ type: "field" });
+      expect(hero.flags.has(flag)).toBeTrue();
+      expect(hero.flags.has(1 - flag)).toBeFalse();
+      expect(() => reply("continue")).toThrow("No dialogue");
+    }
+  });
+
+  test("a refusal remains open until dismissed and keeps the answer across a reopen", () => {
+    const { hero, reply } = question("<n>stop<end>");
+    expect(() => reply("continue")).toThrow("Missing response");
+    expect(reply("no")).toMatchObject({ answer: "no", cursor: { prompt: "close", start: 9, end: 13 } });
+    expect(hero.flags.has(1)).toBeFalse();
+    expect(reply("continue")).toEqual({ type: "field" });
+    expect(hero.flags.has(1)).toBeTrue();
+  });
+
+  test("a matching branch can start with an explicit wait or another question", () => {
+    for (const [tag, prompt] of [
+      ["wait", "page"],
+      ["delay=4", "time"],
+      ["ask", "yesNo"],
+      ["end", "close"],
+    ]) {
+      const { hero, reply } = question(`<n>stop<end><y><${tag}>`);
+      expect(reply("yes")).toMatchObject({ answer: "yes", cursor: { prompt } });
+      expect(hero.flags.has(0)).toBeFalse();
+    }
+  });
+});
 
 test("story travel rounds signed coordinates and keeps zero facing through a reopen", () => {
   const hero = Hero.create(

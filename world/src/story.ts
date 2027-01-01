@@ -136,14 +136,14 @@ export function eventPage(
   const at =
     previous?.next ??
     file.getUint32(4, true) + required(Array.from(records(file)).find((r) => r.args[0] === message)?.args[1]);
-  const cursor = page(file, controls, at, male(0), male(hero.order.indexOf(0)));
+  const cursor = required(page(file, controls, at, male(0), male(hero.order.indexOf(0))));
   if (previous?.quest !== undefined && cursor.quest === undefined) cursor.quest = previous.quest;
   // A pad wait immediately after a timer keeps the text on screen. If only
   // closing tags follow, that same button closes the window.
   if (previous?.prompt === "time" && cursor.prompt === "page" && cursor.start === cursor.end) {
     cursor.start = previous.start;
     cursor.end = previous.end;
-    const tail = page(file, controls, cursor.next, male(0), male(hero.order.indexOf(0)));
+    const tail = required(page(file, controls, cursor.next, male(0), male(hero.order.indexOf(0))));
     if (
       tail.prompt === "close" &&
       new TextDecoder()
@@ -262,6 +262,11 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
       male(hero.order.indexOf(0)),
       choice,
     );
+    if (!cursor) {
+      context.choice = choice === "no" ? 1 : 0;
+      trigger(1);
+      return;
+    }
     quest = cursor.quest ?? quest;
     if (cursor.prompt === "accept") {
       if (quest === null) throw Error("Offer without quest");
@@ -981,13 +986,6 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
         if (choice === "accept" && quest !== null) hero.questRecords[quest] = stamp(now);
       } else if (cursor.prompt === "yesNo") {
         if (choice !== "yes" && choice !== "no") throw Error("Missing response");
-        // Some switches end at the question. Their answer belongs to
-        // the closing trigger and there is no inline branch to display.
-        if (!data.talk(npc, hero.story.chapter).getUint8(cursor.next)) {
-          context.choice = choice === "no" ? 1 : 0;
-          trigger(1);
-          break;
-        }
       } else if (choice !== "continue") throw Error("No question");
       if (cursor.prompt === "close") trigger(1);
       else show(npc, key, quest, cursor.next, choice, choice === "continue" ? scene.answer : choice);

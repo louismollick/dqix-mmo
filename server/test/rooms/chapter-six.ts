@@ -46,6 +46,13 @@ export type SixthRoute = {
   phases: Phase[];
   reference: SixthReference;
 };
+export type NinthRoute = {
+  moves: (Walk | "save")[];
+  phases: Phase[];
+  reference: Omit<SixthReference, "boundary"> & {
+    boundary: { arrivalControl: number; chapterEightSelection: number; nextLibraryCard: number };
+  };
+};
 type Award = ReturnType<typeof previewRewards>["result"]["participants"][number];
 
 // The priest covers the most injured ally. Reserve some of the Hero's MP
@@ -92,21 +99,29 @@ export function towerCommand(
 export function partyJourney(
   world: World,
   entry: Hero,
-  { reference: ref, phases }: SixthRoute | SeventhRoute,
+  { reference: ref, phases }: SixthRoute | SeventhRoute | NinthRoute,
   herb: number,
 ) {
   const expected = Hero.read(entry.seal());
   const first = required(ref.checkpoints[0]);
-  const boss = required(ref.bosses[0]);
+  const boundary = ref.boundary;
+  // The town transfer selects the existing record and offers the quest
+  // in one commit. Compare cumulative effects at the public scene boundary.
+  const voyage = "chapterEightSelection" in boundary;
+  if (voyage) {
+    expect(entry.questStage(38)).toBe(0);
+    expect(entry.acceptedQuests.has(38)).toBeFalse();
+  }
+  expect(ref.bosses).toHaveLength(voyage ? 0 : 1);
   const trades = new Set(ref.movieTrades.map(([, frame]) => frame));
   const effects = ref.effects.filter(([frame]) => !trades.has(frame));
   const transitions = ref.transitions.slice();
   const pickups = ref.fixedPickups.slice();
   const gifts = ref.storyItems.slice();
-  const port = "preBattleCard" in ref.boundary ? portLedger(world, expected, ref) : undefined;
-  const boundary = ref.boundary;
-  const saves =
-    "preBattleCard" in boundary
+  const port = "preBattleCard" in boundary ? portLedger(world, expected, ref) : undefined;
+  const saves = voyage
+    ? [492931, boundary.arrivalControl, 497948, boundary.nextLibraryCard]
+    : "preBattleCard" in boundary
       ? [441953, 449546, 454951, boundary.preBattleCard, boundary.nextLibraryCard]
       : [
           required(ref.movieColdRecordChanges[0])[0],
@@ -213,6 +228,7 @@ export function partyJourney(
         ...ref.fixedPickups.map((p) => h.flags.has(p.flag)),
       ].join();
       const change = key !== prior && !(fighting && scene.type === "field");
+      if (voyage) expect(fighting).toBeFalse();
       if (fighting) expect(controlled).toBeFalse();
       if (change) {
         const [map, kind, id, control, frame] = required(phases[index]);
@@ -225,6 +241,7 @@ export function partyJourney(
           // party and transfers it. Both transitions belong to the boss map.
           if (point.frame < boundary.recovery && frame >= boundary.recovery) {
             expect(wins).toBe(1);
+            const boss = required(ref.bosses[0]);
             advance(boss.map, boundary.progress54);
             advance(boss.map, boundary.chapterNineAdvance);
             port.restore("story");
@@ -277,6 +294,7 @@ export function partyJourney(
       const { round } = b;
       expect(b.result?.outcome).toBe("victory");
       expect(result.payout.gold).toBe(round.gold);
+      const boss = required(ref.bosses[0]);
       if (map === boss.map) {
         expect(++wins).toBe(1);
         expect(round.experience).toBe(boss.baseXp);
@@ -337,13 +355,16 @@ export function partyJourney(
       expect(saved.map).toBe(point.map);
       check(saved, saved.seal());
       const changes = ref.movieColdRecordChanges.find(([frame]) => frame === point.frame);
-      return { writes: changes?.[1] ?? [], snap: !port && point.frame === boundary.nextLibraryCard };
+      return {
+        writes: changes?.[1] ?? [],
+        snap: "towerControl" in boundary && point.frame === boundary.nextLibraryCard,
+      };
     },
     finish() {
       port?.finish();
       expect(herbs).toHaveLength(0);
       expect(index).toBe(phases.length);
-      expect(wins).toBe(1);
+      expect(wins).toBe(voyage ? 0 : 1);
       for (const pending of [effects, transitions, pickups, gifts, saves]) expect(pending).toHaveLength(0);
     },
   };

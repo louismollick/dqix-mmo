@@ -168,7 +168,7 @@ export function page(
   leaderMale: boolean,
   heroMale: boolean,
   branch?: Choice,
-): Cursor {
+): Cursor | undefined {
   const decoder = new TextDecoder();
   let start = at,
     skip = 0;
@@ -182,8 +182,7 @@ export function page(
           : branch === "no"
             ? "no"
             : null;
-  let seeking = !!find,
-    negativeOnly = false;
+  let seeking = !!find;
   let quest: number | undefined;
   while (file.getUint8(at)) {
     if (file.getUint8(at++) !== 60) continue;
@@ -198,9 +197,6 @@ export function page(
     at++;
     const tag = controls[required(key)];
     if (seeking) {
-      // At the pot only a refusal has inline text. Accepting returns
-      // directly to the field trigger that opens the menu.
-      if (find === "yes" && tag === "no") negativeOnly = true;
       if (tag === find) {
         seeking = false;
         start = at;
@@ -225,7 +221,9 @@ export function page(
       return { start, end, next: at, prompt: tag, ticks, ...(quest === undefined ? {} : { quest }) };
     }
   }
-  if (seeking && negativeOnly) return { start: at, end: at, next: at, prompt: "close", ticks: 0 };
+  // 0206b2c8 closes the window if the selected response has no marker.
+  // A marker followed by an explicit wait still produces a page above.
+  if (seeking && (find === "yes" || find === "no")) return undefined;
   if (seeking) throw Error(`Missing dialogue branch ${branch}`);
   return { start, end: at, next: at, prompt: "close", ticks: 0 };
 }

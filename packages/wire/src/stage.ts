@@ -96,6 +96,19 @@ export function foldStage(
   const cast = actors(previous?.actors, poses, cues, tick);
   if (cast) stage.actors = cast;
   else delete stage.actors;
+  // Direct bindings (202 then 205) use kind 5 for an indexed object.
+  // Setup residents also use kind 5, with an NPC number. Use the final
+  // pose because a track can be rebound several times in one tick.
+  for (const [slot, pose] of poses) {
+    if (pose && pose.kind === undefined) continue;
+    const actor = pose ? cast?.[slot] : previous?.actors?.[slot];
+    if (actor?.kind !== 5 || actor.npc !== null || actor.object < 0 || actor.object >= 4) continue;
+    if (pose) stage.partySlots = { ...stage.partySlots, [actor.object]: slot };
+    else if (stage.partySlots?.[actor.object] === slot) {
+      stage.partySlots = { ...stage.partySlots };
+      delete stage.partySlots[actor.object];
+    }
+  }
   const resources = models(previous?.models, cast, cues);
   if (resources) stage.models = resources;
   else delete stage.models;
