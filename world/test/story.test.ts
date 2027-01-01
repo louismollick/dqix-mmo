@@ -204,6 +204,21 @@ describe("dialogue replies", () => {
     }
   });
 
+  test("answer markers alone before the end close on the chosen answer", () => {
+    for (const [choice, tail] of [
+      ["yes", "<y><n><end>"],
+      ["no", "<y><n><end>"],
+      ["yes", "<n>stop<end><y><end>"],
+      ["no", "<n><y><end>"],
+    ] as const) {
+      const { hero, reply } = question(tail);
+      expect(reply(choice)).toEqual({ type: "field" });
+      expect(hero.flags.has(0)).toBe(choice === "yes");
+      expect(hero.flags.has(1)).toBe(choice === "no");
+      expect(() => reply("continue")).toThrow("No dialogue");
+    }
+  });
+
   test("a refusal remains open until dismissed and keeps the answer across a reopen", () => {
     const { hero, reply } = question("<n>stop<end>");
     expect(() => reply("continue")).toThrow("Missing response");
@@ -264,7 +279,7 @@ describe("dialogue replies", () => {
       ["wait", "page"],
       ["delay=4", "time"],
       ["ask", "yesNo"],
-      ["end", "close"],
+      ["PAD_WAIT_NOCUR", "close"],
     ]) {
       const { hero, reply } = question(`<n>stop<end><y><${tag}>`);
       expect(reply("yes")).toMatchObject({ answer: "yes", cursor: { prompt } });

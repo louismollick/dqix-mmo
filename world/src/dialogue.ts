@@ -183,6 +183,7 @@ export function page(
             ? "no"
             : null;
   let seeking = !!find;
+  let markersEnd = -1;
   let quest: number | undefined;
   while (file.getUint8(at)) {
     if (file.getUint8(at++) !== 60) continue;
@@ -200,8 +201,15 @@ export function page(
       if (tag === find) {
         seeking = false;
         start = at;
+        if (find === "yes" || find === "no") markersEnd = at;
       }
       continue;
+    }
+    // CopyMessagePage (0206aa28) closes before drawing if only answer
+    // markers precede the terminator. Keep explicit waits and questions.
+    if (end === markersEnd) {
+      if (tag === "close") return undefined;
+      if (tag === "yes" || tag === "no") markersEnd = at;
     }
     if (!skip && tag === "quest") {
       quest = Number(value);
