@@ -14,7 +14,7 @@ import { advance, joint, resolve, wait } from "@dqix/world/battle/battle";
 import { options as battleOptions, jointMoves } from "@dqix/world/battle/options";
 import { settle } from "@dqix/world/battle/rewards";
 import { calendar } from "@dqix/world/counters";
-import { encounterGroups } from "@dqix/world/field/encounters";
+import { battleZone, encounterGroups } from "@dqix/world/field/encounters";
 import type { Container } from "@dqix/world/field/loot";
 import { zone } from "@dqix/world/field/map";
 import { appear } from "@dqix/world/field/monsters";
@@ -33,6 +33,7 @@ import { program, ready } from "../../../world/test/kit/reference.ts";
 import { restore } from "../../../world/test/restore.ts";
 import { Accounts, openDatabase } from "../../src/accounts.ts";
 import { Browser } from "../../src/next/browser.ts";
+import { formation } from "../../src/next/encounter.ts";
 import { FieldProjection } from "../../src/next/field.ts";
 import { start } from "../../src/next/index.ts";
 import { loadWorld } from "../../src/next/load.ts";
@@ -207,6 +208,34 @@ else {
     expect(guest.trip().pending?.kind).toBe("battle");
     expect(guest.open().fights[0]?.battle.owner).toBe(1);
     expect(Bun.deepEquals(host.open().fights[0], guest.open().fights[0])).toBeTrue();
+
+    const room = host.open();
+    const fight = required(room.fights[0]);
+    const trip = required(room.seats[1]?.trip ?? undefined);
+    const ship = required(trip.ship ?? undefined);
+    const surface = required(ship.pose.surface);
+    const maps = data.list.maps;
+    const sea = required(maps.get(battleZone(surface[0])));
+    const fallback = required(maps.get(0x75a4));
+    const backdrop = () => formation(browserRules(), room, 1, fight).begin.map;
+    // Distinguish the initiating guest's hull from the host's on restore.
+    required(room.seats[0]?.trip?.ship?.pose).surface = undefined;
+    expect(sea).not.toBe(fallback);
+    expect(backdrop()).toBe(sea);
+
+    trip.leader.surface = surface;
+    ship.pose.surface = undefined;
+    expect(backdrop()).toBe(fallback);
+    trip.ship = null;
+    expect(backdrop()).toBe(sea);
+
+    const [id, script] = required(
+      [...data.encounters.scripts].find(
+        ([, s]) => s.zone > 30000 && maps.has(s.zone) && maps.get(s.zone) !== sea,
+      ),
+    );
+    fight.battle.encounter.script = id;
+    expect(backdrop()).toBe(required(maps.get(script.zone)));
   });
 
   test("red chests belong to the host, including simultaneous use and later Visits", () => {

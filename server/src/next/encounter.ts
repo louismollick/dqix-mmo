@@ -23,8 +23,9 @@ export function formation(world: World, room: Room, language: number, fight: Fig
     encounter.script === null ? undefined : world.places.encounters.scripts.get(encounter.script);
   const owner = required(seats[encounter.owner ?? 0]);
   const trip = owner.trip;
-  const leader = trip?.leader;
-  const zone = script?.zone || battleZone(leader?.surface?.[0] ?? 0);
+  // Sailing resolves ground contact on the hull, not the party riding it.
+  const pose = encounter.script === null && trip?.ship ? trip.ship.pose : trip?.leader;
+  const zone = script?.zone || battleZone(pose?.surface?.[0] ?? 0);
   // LoadBattleZone uses the default field when the terrain has no battle map.
   const maps = world.places.list.maps;
   const map = required(maps.get(zone === 30000 || !maps.has(zone) ? 0x75a4 : zone));
