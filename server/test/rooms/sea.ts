@@ -42,6 +42,11 @@ type Movie = Pick<
     receive22164: number;
     remove22164: number;
     progress74: number;
+    after28e6: number;
+    goldOn2100: number;
+    receive13009: number;
+    quest50: number;
+    returnFromTwelve: number;
   };
   movieScenes: [number, number, number, number][];
   movieQuests: AbbeyChanges["movieQuests"];
@@ -171,6 +176,70 @@ export function throughReturn(
     effects,
     storyItems,
     fixedPickups,
+    movieFieldBattles: [],
+    movieColdRecordChanges: [],
+    movieEquipment: [],
+    movieHeld: [],
+    movieTrades: [],
+    bosses: [],
+  };
+}
+
+export type FourBoundary = {
+  saves: ReturnBoundary["saves"];
+  payment: Movie["moviePayments"][number];
+  reward: Movie["movieStock"][number];
+  quest: Movie["movieQuests"][number];
+};
+
+// The last field save follows the switch back to record zero. The first
+// sale on the next visit to town belongs to a different record.
+export function throughFour(
+  ref: Movie,
+  phases: WalkingRoute["phases"],
+  saves: FourBoundary["saves"],
+): WalkingRoute["reference"] {
+  const { after28e6, goldOn2100, receive13009, quest50, returnFromTwelve } = ref.boundary;
+  const start = required(ref.movieScenes.find(([at]) => at > ref.boundary.progress74))[0];
+  const end = 764234;
+  const included = ([at]: [number, ...unknown[]]) => at > start && at <= end;
+  expect(phases[0]?.[4]).toBe(after28e6);
+  expect(phases.at(-1)?.[4]).toBe(returnFromTwelve);
+  checkScenes(
+    phases,
+    ref.movieScenes.filter(([at]) => at >= start && at <= end),
+  );
+  for (const rows of [
+    ref.movieColdRecordChanges,
+    ref.movieEquipment,
+    ref.movieHeld,
+    ref.movieTrades,
+    ref.storyItems,
+  ])
+    expect(rows.filter(included)).toHaveLength(0);
+  for (const rows of [ref.bosses, ref.movieFieldBattles])
+    expect(rows.filter((b) => b.start > start && b.start <= end)).toHaveLength(0);
+  expect(ref.fixedPickups.filter((p) => p.frame > start && p.frame <= end)).toHaveLength(0);
+  const payments = ref.moviePayments.filter(included);
+  const rewards = ref.movieStock.filter(included);
+  const quests = ref.movieQuests.filter(included);
+  expect(payments).toEqual([[goldOn2100, 2100, -2000]]);
+  expect(rewards).toEqual([[receive13009, 13009, 1]]);
+  expect(quests).toHaveLength(1);
+  const quest = required(quests[0]);
+  expect(quest[0]).toBe(quest50);
+  const transitions = ref.transitions.filter(included);
+  const effects = ref.effects.filter(included);
+  expect(transitions).toHaveLength(7);
+  expect(effects).toHaveLength(16);
+  expect(saves).toHaveLength(19);
+  return {
+    boundary: { saves, payment: required(payments[0]), reward: required(rewards[0]), quest },
+    checkpoints: ref.checkpoints.filter((c) => c.frame > start && c.frame <= end),
+    transitions,
+    effects,
+    storyItems: [],
+    fixedPickups: [],
     movieFieldBattles: [],
     movieColdRecordChanges: [],
     movieEquipment: [],

@@ -64,7 +64,7 @@ import {
 } from "./chapter-three.ts";
 import { controls, mutationTests } from "./opening-faults.ts";
 import { type Inputs, type Observed, observeOpening } from "./opening-proof.ts";
-import { checkSeaRecords, throughPort, throughReturn } from "./sea.ts";
+import { checkSeaRecords, throughFour, throughPort, throughReturn } from "./sea.ts";
 
 function display(world: ReturnType<typeof loadWorld>, rooms: Rooms, hero: string) {
   const decoder = new Decoder(new ArtReader(world.places.rom));
@@ -245,6 +245,7 @@ type PartyRoute = {
   landing: LandingInputs;
   port: WalkingRoute;
   home: WalkingRoute;
+  four: WalkingRoute;
   seaOrders: Record<number, { defend: number; targets: number[] }>;
 };
 type Supplies = { herb: number; spell: number; bossRoom: number };
@@ -413,7 +414,7 @@ function play(
           if (
             trip().scene.type !== "field" ||
             (journey.changes?.hunting && view().fight) ||
-            (journey.crossing && !body().controlled && !(journey.home && seat().menu))
+            (journey.crossing && !body().controlled && !(journey.returning && seat().menu))
           )
             checkLocked(db, loaded, room, account.id, hero, tick, view().choice ?? 0);
         }
@@ -1061,6 +1062,8 @@ function play(
           ...continuation.party.port.moves,
           "home" as const,
           ...continuation.party.home.moves,
+          "four" as const,
+          ...continuation.party.four.moves,
         ];
         while (moves.length) {
           const move = required(moves.shift());
@@ -1168,6 +1171,7 @@ function play(
             case "afterEight":
             case "port":
             case "home":
+            case "four":
             case "abbey":
               required(journey).finish();
               journey = partyJourney(continuation.world, live(), continuation.party[move], herb);
@@ -1573,7 +1577,10 @@ else {
             position.facing,
           ),
         );
-        if (exception.snap === "return") {
+        if (saved.map === 2108 && saved.story.subStep === 2) {
+          // The upstairs entrance puts the leader against the stair wall.
+          expect([floor.x - position.x, floor.z - position.z]).toEqual([-11, 9]);
+        } else if (exception.snap === "return") {
           // A wall at the chest and one by the door can nudge a
           // returning party one unit along either horizontal axis.
           expect([0, 1]).toContain(floor.x - position.x);
@@ -1620,7 +1627,9 @@ else {
       // Walk east past the quest giver and away from the coastal wall at sea.
       const east = saved.map === 4202 || saved.ship.atSea;
       const north =
-        (saved.map === 1900 && saved.flags.has(4155)) || (saved.map === 5602 && saved.position?.z === 24576);
+        (saved.map === 2108 && saved.story.subStep === 3) ||
+        (saved.map === 1900 && saved.flags.has(4155)) ||
+        (saved.map === 5602 && saved.position?.z === 24576);
       const request: RoomRequest = {
         type: "walk",
         id: "first",
@@ -1747,7 +1756,7 @@ else {
     );
     compareState(end, after, job, xp);
     expect(inventory(end.bag), "second chapter items").toEqual(inventory(after.bag));
-    expect(result.chapters).toHaveLength(third ? 171 : 2);
+    expect(result.chapters).toHaveLength(third ? 190 : 2);
     for (const card of [result.card, ...result.chapters])
       walkFromCard(card, initial.hero, result.cold.get(card));
   };
@@ -1795,7 +1804,7 @@ else {
   );
   const walkingRoute = (part: string): WalkingRoute => {
     const name = `../opening-${part}`;
-    const source = part === "return" ? "../opening-from-1011" : name;
+    const source = part === "return" || part === "four" ? "../opening-from-1011" : name;
     const reference = JSON.parse(readFileSync(join(root, `${source}-v1/reference.json`), "utf8"));
     const parts = part === "from-912" ? [name, "../opening-vocations"] : [name];
     const readPart = <T>(file: string) =>
@@ -1809,9 +1818,10 @@ else {
         "opening-landing-route-1",
       ])
         phases.push(...JSON.parse(readFileSync(join(root, `../${folder}/phases.json`), "utf8")));
-    if (part === "return") {
+    if (part === "return" || part === "four") {
       const saves = JSON.parse(readFileSync(join(root, `${name}-route-1/saves.json`), "utf8"));
-      return { reference: throughReturn(reference, phases, saves), moves: readPart("route"), phases };
+      const through = part === "return" ? throughReturn : throughFour;
+      return { reference: through(reference, phases, saves), moves: readPart("route"), phases };
     }
     if (part === "from-1011") {
       const positions = JSON.parse(readFileSync(join(root, `${name}-route-1/positions.json`), "utf8"));
@@ -1830,6 +1840,7 @@ else {
   const abbey = walkingRoute("from-912");
   const port = walkingRoute("from-1011");
   const home = walkingRoute("return");
+  const four = walkingRoute("four");
   const seaOrders: PartyRoute["seaOrders"] = JSON.parse(
     readFileSync(join(root, "../opening-from-1011-route-1/orders.json"), "utf8"),
   );
@@ -1850,6 +1861,7 @@ else {
           landing,
           port,
           home,
+          four,
           seaOrders,
         }),
       120000,
