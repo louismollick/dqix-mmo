@@ -39,7 +39,7 @@ export type FieldHistory = {
     weather: number;
     time: number;
     last?: Point;
-    focus?: Point | undefined;
+    focus?: Point;
     displayed?: Field["place"]["displayed"];
     leader?: number;
   };
@@ -286,7 +286,9 @@ export function observeField(c: Console) {
     const hero = v.getUint32(state + 8 + 4 * heroSlot(v), true);
     if (!valid(hero, 80)) return;
     if (clock.leader !== hero) delete clock.displayed;
-    clock.focus = clock.leader === hero ? clock.last : undefined;
+    // JSON drops undefined keys, which would change focus's position after a restore.
+    if (clock.leader === hero && clock.last) clock.focus = clock.last;
+    else delete clock.focus;
     clock.leader = hero;
     clock.last = {
       x: v.getInt32(hero + 68, true),

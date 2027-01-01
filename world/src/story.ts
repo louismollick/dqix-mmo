@@ -768,7 +768,9 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
     let position: number[] | undefined, facing: number | undefined;
     function coordinate(bits: number) {
       const f = required(new Float32Array(new Int32Array([bits]).buffer)[0]);
-      return Math.trunc(Math.fround(f * 4096 + (f > 0 ? 0.5 : -0.5)));
+      const rounded = Math.trunc(Math.fround(f * 4096 + (f > 0 ? 0.5 : -0.5)));
+      // Fixed-point integers have one zero. Truncating a negative fraction can leave -0 until reload.
+      return rounded === 0 ? 0 : rounded;
     }
     function remove(id: number, count: number) {
       effects.push({

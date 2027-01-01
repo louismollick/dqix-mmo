@@ -32,6 +32,7 @@ import { loadWorld, type World } from "../../src/next/load.ts";
 import { menu as readMenu } from "../../src/next/menu.ts";
 import { Sessions, snapshot } from "../../src/next/session.ts";
 import { type RoomRules, Rooms, type SavedRoom } from "../../src/next/store.ts";
+import { type FifthPhases, fifthJourney } from "./chapter-five.ts";
 import {
   departureScene,
   type FifthReference,
@@ -215,9 +216,9 @@ type PartyRoute = {
   fourth: {
     inputs: FourthInputs;
     reference: FourthReference;
-    fifth: FifthReference;
     phases: ChapterReference["transitions"];
   };
+  fifth: { moves: (Walk | "save")[]; reference: FifthReference; phases: FifthPhases };
 };
 type Supplies = { herb: number; spell: number; bossRoom: number };
 type Rewards = ReturnType<typeof fights.previewRewards>["result"];
@@ -313,6 +314,7 @@ function play(
     let ledger: ReturnType<typeof chapterLedger | typeof fourthLedger> | undefined;
     let fourth: FourthInputs | undefined;
     let departure: ReturnType<typeof departureScene> | undefined;
+    let fifth: ReturnType<typeof fifthJourney> | undefined;
     let engaging = false;
     let guardAsked = false;
     let travel: ReturnType<typeof lockedTravel> | undefined;
@@ -351,8 +353,8 @@ function play(
       travel?.observe(result.room, room, tick);
       room = result.room;
       inspect?.(++row, room);
-      ledger?.observe(seat().slot, seat().map, seat().trip);
-      if (departure?.observe(seat(), body().controlled)) {
+      if (!fifth) ledger?.observe(seat().slot, seat().map, seat().trip);
+      if ((departure ?? fifth)?.observe(seat(), body().controlled)) {
         reload(true);
         if (!body().controlled) checkLocked(db, loaded, room, account.id, hero, tick, view().choice ?? 0);
       }
@@ -501,7 +503,7 @@ function play(
           continue;
         }
         if (body(current).controlled) return;
-        if (stage && skip && !departure) {
+        if (stage && skip && !departure && !fifth) {
           reload();
           driver?.skip(true);
           field({ kind: "skip", stage });
@@ -680,6 +682,7 @@ function play(
         const {
           third: { inputs, reference },
           fourth: route,
+          fifth: last,
         } = continuation.party;
         const { herb, spell } = continuation.supplies;
         const live = () => Hero.read(seat().slot);
@@ -687,7 +690,13 @@ function play(
         travel = lockedTravel(continuation.world, rooms, hero, () =>
           required(new Rooms(db, loaded).open(hero)),
         );
-        const moves = [...inputs.moves, "fourth" as const, ...route.inputs.moves];
+        const moves = [
+          ...inputs.moves,
+          "fourth" as const,
+          ...route.inputs.moves,
+          "fifth" as const,
+          ...last.moves,
+        ];
         while (moves.length) {
           const move = required(moves.shift());
           if (typeof move !== "string") {
@@ -700,7 +709,13 @@ function play(
               required(travel).finish();
               travel = undefined;
               fourth = route.inputs;
-              ledger = fourthLedger(continuation.world, live(), herb, route.reference, route.fifth);
+              ledger = fourthLedger(continuation.world, live(), herb, route.reference, last.reference);
+              break;
+            case "fifth":
+              ledger.finish();
+              if (!("checkParty" in ledger)) throw Error("Missing fourth chapter");
+              fifth = fifthJourney(live(), last.reference, last.phases, ledger.checkParty);
+              fifth.observe(seat(), body().controlled);
               break;
             case "church":
               if (vitals(live()).some((m) => !m.hp)) moves.unshift(...route.inputs.church);
@@ -835,7 +850,7 @@ function play(
               // Examine queues the interaction. The next field tick starts it.
               const before = live();
               field({ kind: "examine" });
-              departure = departureScene(before, route.reference, route.fifth, route.phases);
+              departure = departureScene(before, route.reference, last.reference, route.phases);
               walk();
               settle();
               departure.finish();
@@ -849,14 +864,15 @@ function play(
             case "save": {
               const card = save();
               const saved = required(importCard(card).quick ?? undefined);
-              ledger.check(saved, body().map);
+              if (fifth) fifth.check(saved);
+              else ledger.check(saved, body().map);
               chapters.push(card);
               reload(true);
               break;
             }
           }
         }
-        ledger.finish();
+        required(fifth).finish();
       }
     }
     if (inspect) expect(row).toBeGreaterThanOrEqual(skip ? 7017 : 15304);
@@ -1167,7 +1183,7 @@ else {
     );
     compareState(end, after, job, xp);
     expect(inventory(end.bag), "second chapter items").toEqual(inventory(after.bag));
-    expect(result.chapters).toHaveLength(third ? 15 : 2);
+    expect(result.chapters).toHaveLength(third ? 21 : 2);
     for (const card of [result.card, ...result.chapters]) walkFromCard(card, initial.hero);
   };
   test(
@@ -1184,13 +1200,17 @@ else {
   const fourth: PartyRoute["fourth"] = {
     inputs: JSON.parse(readFileSync(join(root, "../opening-chapter-4-route-2/route.json"), "utf8")),
     reference: JSON.parse(readFileSync(join(root, "../opening-chapter-4-v1/reference.json"), "utf8")),
-    fifth: JSON.parse(readFileSync(join(root, "../opening-chapter-5-v1/reference.json"), "utf8")),
     phases: JSON.parse(readFileSync(join(root, "../opening-chapter-4-route-2/departure.json"), "utf8")),
+  };
+  const fifth: PartyRoute["fifth"] = {
+    reference: JSON.parse(readFileSync(join(root, "../opening-chapter-5-v1/reference.json"), "utf8")),
+    moves: JSON.parse(readFileSync(join(root, "../opening-chapter-5-route-1/route.json"), "utf8")),
+    phases: JSON.parse(readFileSync(join(root, "../opening-chapter-5-route-1/phases.json"), "utf8")),
   };
   for (const seed of [inputs.seed, 1, 2])
     test(
-      `one new Hero reaches first control in chapter five with a full party, seed ${seed}`,
-      () => journey({ third: { inputs: { ...inputs, seed }, reference }, fourth }),
+      `one new Hero reaches chapter seven then selects chapter six with a full party, seed ${seed}`,
+      () => journey({ third: { inputs: { ...inputs, seed }, reference }, fourth, fifth }),
       120000,
     );
   for (const mode of ["skip", "watch"]) {

@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
+import { meshModel } from "../../test/mesh-model.ts";
 import { FlatPicture, HOW } from "./flat.ts";
-import { Polygons } from "./geometry.ts";
+import { backdropSide, Geometry, Polygons } from "./geometry.ts";
 import { Layout, type Shown } from "./layout.ts";
 import { fieldPlan, menuPlan } from "./renderer.ts";
 import { stylus } from "./screens.ts";
@@ -29,6 +30,43 @@ function field(): Shown {
     scene: { screen: "field", place: 1, map: "" },
   };
 }
+
+test("only exposed cinematic backdrops get black sides, without moving the field or stylus", () => {
+  const layout = new Layout();
+  const shown = field();
+  const plan = (side: number) => fieldPlan(layout, shown, side);
+  // A pair of overlapping sky layers. Each ends sooner on a different side.
+  function layer(left: number, right: number) {
+    const vertex = (x: number, y: number) => ((x / 2) & 1023) | (y << 10);
+    const model = meshModel(
+      Uint32Array.of(
+        0x24242440,
+        1,
+        vertex(left, 80),
+        vertex(right, 80),
+        vertex(right, 0),
+        0x4124,
+        vertex(left, 0),
+      ),
+    );
+    return new Geometry().run(model.picture(...model.part())).meshes[0];
+  }
+  const { meshes } = shown.polygons;
+  meshes.push(layer(-160, 192), layer(-192, 160));
+  shown.backdropSide = backdropSide(shown.polygons);
+  expect(shown.backdropSide).toBe(32);
+  expect(plan(32).isNarrow).toBeFalse();
+  for (const side of [43, 80]) {
+    const shot = plan(side);
+    expect(shot.isNarrow).toBeTrue();
+    expect(shot.width).toBe(256 + 2 * side);
+    expect(stylus(shot, shot.width, 192, false, { x: 0.5, y: 0.5 })).toEqual({ x: 128, y: 96 });
+  }
+  delete shown.backdropSide;
+  expect(plan(80).isNarrow).toBeFalse();
+  meshes.push(layer(-64, 64));
+  expect(backdropSide(shown.polygons)).toBe(Infinity);
+});
 
 test("X hides the wing in the held walk even if the server drew more actors", () => {
   function withWing(extra: number) {

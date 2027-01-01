@@ -203,6 +203,25 @@ function outfit(pic: DisplayGhost, [from, to]: [number, number]) {
   return { parts, meshes: meshes({ ...body, textures: pic.textures }) };
 }
 
+test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE)(
+  "a checkpoint after the first field step replays byte for byte",
+  () => {
+    const c = new Console(loadProgram(DQIX_ROM), { bootTime, save: readFileSync(DQIX_BASE_SAVE) });
+    for (let i = 0; i < 2400 && !c.fieldHistory.zone?.last; i++)
+      c.frame({ buttons: i % 24 < 4 ? BUTTONS.a : 0 });
+    const first = c.fieldHistory.zone?.last;
+    expect(first).toBeDefined();
+    expect(c.fieldHistory.zone?.focus).toBeUndefined();
+    const restored = c.copy();
+    for (let i = 0; i < 60 && !c.fieldHistory.zone?.focus; i++) {
+      c.frame({ buttons: 0 });
+      restored.frame({ buttons: 0 });
+    }
+    expect(c.fieldHistory.zone?.focus).toEqual(first);
+    expect(Buffer.compare(restored.state(), c.state())).toBe(0);
+  },
+);
+
 test.skipIf(!DQIX_ROM || !DQIX_BASE_SAVE || !DQIX_PARTY_SAVES)(
   "local field camera, lights, clothing and action match the next displayed step",
   () => {

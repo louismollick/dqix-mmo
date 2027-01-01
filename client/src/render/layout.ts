@@ -60,6 +60,7 @@ export type Shown = {
   isMainOnTop: boolean;
   polygons: Polygons;
   scene: Scene;
+  backdropSide?: number | undefined;
 };
 
 /** Maps made only for the DS's width: the starry sky, the way up to the Observatory. */
@@ -88,7 +89,7 @@ export class Layout {
     this.findBattle(shown);
     const screen = shown.scene.screen;
     const isWorld = screen !== "pages" && screen !== "upper" && screen !== "lower" && screen !== "stacked";
-    const isNarrow = NARROW_MAPS.includes(shown.scene.map);
+    const isNarrow = NARROW_MAPS.includes(shown.scene.map) || side > (shown.backdropSide ?? Infinity);
     const plan: Plan = {
       width: 256 + 2 * side,
       height: HEIGHT,

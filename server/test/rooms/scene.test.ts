@@ -125,7 +125,7 @@ else {
     trip.scene = { type: "event", id };
     const desks = required(world.room.field.desks);
     const { controls } = desks.script(place, seat, { size: 1, visiting: false });
-    const chapter = chapters(world.places.rom, 1, controls, world.places.cycle);
+    const chapter = chapters(world.places.rom, 1, controls, world.places.cycle, world.places.introductions);
     const step = () => {
       seat.showing = chapter.play(id, seat.showing, hero, world.battle.hero, "solo", trip, false);
       return required(seat.showing.stage);
@@ -397,6 +397,37 @@ else {
     field.advance(room, now + 33);
     expect(seat.showing?.stage?.tick).toBe(start.tick + 6);
     expect(seat.showing?.state.tick).toBe(script + 1);
+  });
+
+  test("the arrival camera moves and rejoins the same shot from a cold stage", () => {
+    const { hero, trip, step, seat } = turnScene(0xffff, 4200);
+    const { rom } = world.places;
+    const facts = new FieldProjection(world.places).project(hero, trip, 0, "stage");
+    const matrix = (view: FieldView, stage: SceneStage) => {
+      const { drawing } = view.render(facts, undefined, undefined, stage);
+      const offset = drawing.indexOf(MODEL_CONFIG);
+      expect(offset).toBeGreaterThanOrEqual(0);
+      return drawing.slice(offset + 17, offset + 29);
+    };
+    const live = new FieldView(rom);
+    let decoded: SceneStage | undefined;
+    const samples = [];
+    for (let tick = 0; tick <= 47; tick++) {
+      const stage = step();
+      const delta = stageChange(stage, decoded);
+      decoded = required(applyStage(decoded, JSON.parse(JSON.stringify(delta))));
+      expect(decoded).toEqual(stage);
+      if (tick !== 28 && tick !== 47) continue;
+      const object = required(decoded.camera?.bones).slot;
+      expect(Object.values(decoded.actors ?? {}).some((a) => a.object === object && a.hidden)).toBeTrue();
+      expect(decoded.models?.[object]?.path).toBeDefined();
+      const current = matrix(live, decoded);
+      samples.push(current);
+      seat.showing = JSON.parse(JSON.stringify(seat.showing));
+      const cold = required(seat.showing?.stage);
+      expect(matrix(new FieldView(rom), cold)).toEqual(current);
+    }
+    expect(samples[0]).not.toEqual(samples[1]);
   });
 
   test("the opening camera follows the same joints after attaching in a running clip", () => {

@@ -8,6 +8,8 @@ export type SceneActor = {
   object: number;
   npc: number | null;
   resident?: number;
+  sprite?: string | null;
+  attached?: number | null;
   walk?: { start: number; rate: number };
   position: number[];
   rotation: number[];
@@ -52,6 +54,8 @@ export function actors(
     const before = cast[slot];
     if (before) {
       const current = { ...before, ...update };
+      if (update.sprite === null) delete current.sprite;
+      if (update.attached === null) delete current.attached;
       if (update.clip) {
         delete current.from;
         if (update.clip.blend && before.clip) {
@@ -80,6 +84,13 @@ export function actors(
   }
   for (const { command, args } of cues) {
     const [id, value, joint] = args;
+    // Event sprites share object zero with the leader. Their files belong
+    // to the script slots, never to the numbered model archive.
+    if (command === 566 && id === 3 && typeof joint === "number" && typeof value === "string") {
+      const sprite = cast[joint];
+      if (sprite?.kind === 3) cast[joint] = { ...sprite, sprite: value };
+      continue;
+    }
     // 552 names the model object directly. 572 addresses a script slot.
     const slot =
       command === 552

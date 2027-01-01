@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
+import { applyStage, foldStage, stageChange } from "@dqix/wire/stage";
 import { updateEvent } from "../src/event.ts";
 import { Hero, Member, slotSize } from "../src/hero.ts";
+import { poses } from "../src/scene-actors.ts";
 import { discarded, float, instruction, integer, type Machine, numberOf, type Value } from "../src/script.ts";
 import { call, script } from "./kit/script.ts";
 import { restore } from "./restore.ts";
@@ -149,6 +151,145 @@ test("setup keeps the cast separate from object slots and omits absent party mem
   send(566, 2, 1234, 3);
   expect(s.models[160]).toBe(1234);
   expect(s.cast[12]?.object).toBe(3);
+});
+
+test("a setup sprite attaches the current model across a reload and detaches without moving either actor", () => {
+  let s = { ...stage(), frames: [], globals: [] };
+  const send = (id: number, ...args: number[]) => stageCommand(s, { id, args: args.map(integer) });
+  send(566, 3, 10, 7);
+  send(566, 2, 20, 8);
+  send(566, 2, 21, 8);
+  send(206, 7, 1, 2, 3);
+  advanceActors(s);
+  const before = restore(s.actors);
+  expect(send(239, 7, 8)?.type).toBe("presentation");
+  s = restore(s);
+  expect(s.actors[7]?.attached).toBe(161);
+  expect(send(239, 7, 9)).toBeUndefined();
+  expect(s.actors[7]?.attached).toBe(161);
+  expect(send(240, 7)?.type).toBe("presentation");
+  expect(s.actors).toEqual(before);
+});
+
+test("an explicit object slot supplies the attachment even when another model uses that motion track", () => {
+  const s = { ...stage(), frames: [], globals: [] };
+  const send = (id: number, ...args: number[]) => stageCommand(s, { id, args: args.map(integer) });
+  send(202, 1, 5, 2);
+  send(205, 1, 1);
+  send(566, 2, 20, 3);
+  send(202, 3, -4, 1);
+  send(239, 1, 3);
+  expect(s.actors[1]?.attached).toBe(163);
+  expect(send(239, 6, 3)).toBeUndefined();
+  expect(send(240, 6)).toBeUndefined();
+  expect(s.unbound?.[6]).toBeUndefined();
+  expect(() => send(239, 1)).toThrow("Missing script operand");
+});
+
+test("a sprite turns to face its target in the integer part of a floating duration", () => {
+  const s = { ...stage(), frames: [], globals: [] };
+  const send = (id: number, ...args: number[]) => stageCommand(s, { id, args: args.map(integer) });
+  send(202, 1, 0, 2);
+  send(205, 1, 1);
+  send(566, 0, 2);
+  send(206, 2, 1, 0, 0);
+  advanceActors(s);
+  stageCommand(s, { id: 221, args: [integer(1), integer(2), float(2.75)] });
+  advanceActors(s);
+  advanceActors(s);
+  expect(s.actors[1]?.queues.rotation).toHaveLength(1);
+  advanceActors(s);
+  expect(s.actors[1]?.rotation[1]).toBe(6434);
+  expect(s.actors[1]?.queues.rotation).toHaveLength(0);
+});
+
+test("explicit sprites follow their bindings through release, reuse and track changes", () => {
+  const { state } = script();
+  const file = new DataView(new ArrayBuffer(48));
+  file.setInt32(8, 24, true);
+  new Uint8Array(file.buffer, 24).set(new TextEncoder().encode("one.spr\0two.spr\0"));
+  const send = (id: number, ...args: number[]) => stageCommand(state, { id, args: args.map(integer) });
+  const bind = (slot: number, kind: number) => {
+    send(202, slot, 0, kind);
+    send(205, slot, slot);
+  };
+  bind(1, 2);
+  send(521, 0, -1);
+  send(566, 5, 0, 2);
+  bind(3, 2);
+  send(205, 4, 3);
+  send(202, 5, -4, 1);
+  send(239, 3, 5);
+  send(239, 4, 5);
+  send(202, 6, 0, 6);
+  send(239, 6, 5);
+  const loaded = foldStage(undefined, 0, [], poses(file, restore(state), undefined, 0));
+  const resumed = applyStage(undefined, restore(loaded));
+  expect(resumed?.actors?.[1]?.sprite).toBeUndefined();
+  expect(resumed?.actors?.[2]?.sprite).toBeUndefined();
+  expect(resumed?.actors?.[3]).toMatchObject({ sprite: "one.spr", attached: 163 });
+  expect(resumed?.actors?.[4]?.sprite).toBe("one.spr");
+  expect(poses(file, state, resumed?.actors, 1)).toEqual([]);
+
+  send(522, 0);
+  send(521, 8, -1);
+  send(205, 6, 6);
+  bind(3, 2);
+  const replaced = foldStage(loaded, 1, [], poses(file, state, loaded.actors, 1));
+  const next = applyStage(resumed, restore(stageChange(replaced, loaded)));
+  expect(next?.actors).toEqual(replaced.actors);
+  expect(next?.actors?.[3]?.sprite).toBe("two.spr");
+  expect(next?.actors?.[3]?.attached).toBeUndefined();
+  expect(next?.actors?.[4]?.sprite).toBeUndefined();
+  expect(next?.actors?.[4]?.attached).toBeUndefined();
+  expect(next?.actors?.[6]?.sprite).toBeUndefined();
+  expect(next?.actors?.[6]?.attached).toBeUndefined();
+  expect(resumed?.actors?.[3]?.sprite).toBe("one.spr");
+
+  send(205, 4, 3);
+  send(239, 4, 5);
+  send(205, 4, 1);
+  const rebound = foldStage(replaced, 2, [], poses(file, state, replaced.actors, 2));
+  expect(rebound.actors?.[4]?.sprite).toBeUndefined();
+  expect(rebound.actors?.[4]?.attached).toBeUndefined();
+  send(205, 4, 3);
+  send(573, 1);
+  expect(poses(file, state, rebound.actors, 3)).toContainEqual([4, { sprite: "two.spr" }]);
+  send(573, 3);
+  const removed = foldStage(rebound, 3, [], poses(file, state, rebound.actors, 3));
+  expect(removed.actors?.[3]).toBeUndefined();
+  expect(removed.actors?.[4]?.sprite).toBeUndefined();
+  expect(state.sprites).toEqual({});
+});
+
+test("sprite resources stay in their own slots and attachment changes survive stage deltas", () => {
+  const { file, state } = script();
+  const send = (id: number, ...args: number[]) => stageCommand(state, { id, args: args.map(integer) });
+  send(566, 3, 10, 7);
+  send(566, 3, 11, 6);
+  send(566, 2, 20, 8);
+  send(202, 8, -4, 1);
+  send(239, 7, 8);
+  const loaded = foldStage(
+    undefined,
+    0,
+    [
+      { command: 566, args: [3, "one.spr", 7], participants: [] },
+      { command: 566, args: [3, "two.spr", 6], participants: [] },
+    ],
+    poses(file, state, undefined, 0),
+  );
+  const resumed = applyStage(undefined, restore(loaded));
+  expect(resumed?.actors?.[7]).toMatchObject({ sprite: "one.spr", attached: 163 });
+  expect(resumed?.actors?.[6]?.sprite).toBe("two.spr");
+  expect(resumed?.models).toBeUndefined();
+  expect(poses(file, state, resumed?.actors, 1)).toEqual([]);
+  send(240, 7);
+  const detached = foldStage(loaded, 1, [], poses(file, state, loaded.actors, 1));
+  const next = applyStage(resumed, restore(stageChange(detached, loaded)));
+  expect(next?.actors?.[7]?.attached).toBeUndefined();
+  expect(next?.actors?.[7]?.sprite).toBe("one.spr");
+  expect(loaded.actors?.[7]?.attached).toBe(163);
 });
 
 test("a missing event line doesn't open a window or replace the current one", () => {

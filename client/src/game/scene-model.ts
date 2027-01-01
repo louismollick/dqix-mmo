@@ -1,10 +1,17 @@
-import { atan2, mul, Q } from "@dqix/rom/contact";
+import { atan2, mul, type Point, Q } from "@dqix/rom/contact";
 import { view } from "@dqix/rom/rom";
 import type { FieldActor } from "@dqix/wire/facts";
 import { blendTicks, type SceneActor, type SceneClip } from "@dqix/wire/scene-actor";
 import type { SceneStage } from "@dqix/wire/stage";
 import { attachments } from "./appearance.ts";
-import { lookAt, orbitEye, type Vector, type View } from "./battle/lineup.ts";
+import {
+  direction,
+  lookAt,
+  orbitParameters,
+  orbitPosition,
+  type Vector,
+  type View,
+} from "./battle/lineup.ts";
 import { bones } from "./battle/opening.ts";
 import type { FieldModels } from "./field-model.ts";
 
@@ -87,10 +94,17 @@ export function scenePose(
 type Follower = { object: number; x: number; y: number; z: number; yaw: number };
 
 // Tracking reads joints after the view transform and inverts that transform
-// again. Its fixed-point rounding feeds into the next camera sample. Only the
-// last view is cached. An attachment can replay the current clip from its start.
+// again. Its fixed-point rounding feeds into the next camera sample. Retain the
+// opening view so a mid-shot join gets the same framing as continuous playback.
 export class TrackingCamera {
-  private last?: { key: string; tick: number; matrix: View; follower: Follower | undefined };
+  private last?: {
+    key: string;
+    tick: number;
+    matrix: View;
+    opening: View;
+    follower: Follower | undefined;
+    orbit?: { target: Point; yaw: number; distance: number };
+  };
   sample(stage: SceneStage, models: FieldModels, initial: View) {
     const camera = stage.camera,
       b = camera?.bones;
@@ -124,7 +138,9 @@ export class TrackingCamera {
     ]);
     const prior = this.last?.key === key && this.last.tick <= stage.tick ? this.last : undefined;
     let matrix = prior?.matrix ?? initial;
+    let opening = prior?.opening;
     let follower = prior?.follower;
+    let orbit = prior?.orbit;
     for (let i = prior ? prior.tick + 1 : start; i <= stage.tick; i++) {
       const seed = i < actor.clip.start ? b.seed : undefined;
       const { motion, time } = seed
@@ -149,9 +165,23 @@ export class TrackingCamera {
         follower = { object: followed.object, x, y, z, yaw };
       }
       const centre = point(target);
-      matrix = lookAt(orbitEye(point(eye), centre), centre, seed ? seed.roll : camera.roll);
+      const { yaw, desired, rise } = orbitParameters(point(eye), centre);
+      orbit = { target: { x: centre[0], y: centre[1], z: centre[2] }, yaw, distance: desired };
+      matrix = lookAt(
+        orbitPosition(centre, direction(yaw), desired, rise),
+        centre,
+        seed ? seed.roll : camera.roll,
+      );
+      opening ??= matrix;
     }
-    this.last = { key, tick: stage.tick, matrix, follower };
+    this.last = {
+      key,
+      tick: stage.tick,
+      matrix,
+      opening: opening ?? matrix,
+      follower,
+      ...(orbit && { orbit }),
+    };
     return this.last;
   }
 }
@@ -165,7 +195,7 @@ export function sceneModels(
   const camera = stage.camera?.bones;
   return Object.entries(stage.actors)
     .flatMap(([slot, actor]) => {
-      if (actor.hidden || actor.alpha <= 0 || actor.npc !== null || !actor.kind) return [];
+      if (actor.hidden || actor.alpha <= 0 || actor.npc !== null || actor.sprite || !actor.kind) return [];
       if (camera && (camera.origin ? actor.object : Number(slot)) === camera.slot) return [];
       const spec = stage.models?.[actor.object];
       const body =
