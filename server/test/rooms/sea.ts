@@ -346,7 +346,8 @@ export type VictoryBoundary = Pick<ThreeBoundary, "saves"> & {
   victory: Victory;
   levels: [number, number, number, number][];
   skills: [number, number, number[]][];
-  points: number;
+  allocations: number[];
+  seventh?: { pot: number; progress93: number; payment: Movie["moviePayments"][number] };
   previousItems: number;
   recovery?: { progress77: number; sixthItem: number; refill: AbbeyChanges["movieVitals"] };
 };
@@ -418,7 +419,7 @@ export function throughVictory(
     expect(points[2 * i + 1]?.[1]).toEqual([0, 0, 0, 0]);
   }
   return {
-    boundary: { saves, victory, levels, skills, points: 4, previousItems: 3 },
+    boundary: { saves, victory, levels, skills, allocations: levels.map(([, id]) => id), previousItems: 3 },
     checkpoints: ref.checkpoints.filter((c) => c.frame >= start),
     transitions,
     effects,
@@ -498,7 +499,7 @@ export function throughTwo(
   const [, , , old] = required(movieEquipment[0]);
   expect(movieEquipment.splice(2, 1)[0]?.[4]).toBe(old);
   return {
-    boundary: { saves, victory, levels, skills: [], points: 0, previousItems: 4 },
+    boundary: { saves, victory, levels, skills: [], allocations: [], previousItems: 4 },
     checkpoints: ref.checkpoints.filter((c) => c.frame <= returnTen),
     transitions,
     effects,
@@ -604,7 +605,7 @@ export function throughSixth(
       victory,
       levels,
       skills: [],
-      points: 0,
+      allocations: [],
       previousItems: 5,
       recovery: { progress77, sixthItem, refill },
     },
@@ -614,6 +615,124 @@ export function throughSixth(
     storyItems,
     movieTrades,
     movieEquipment,
+    fixedPickups: [],
+    movieFieldBattles: [],
+    movieColdRecordChanges: [],
+    movieHeld: [],
+    bosses: [],
+  };
+}
+
+// The pot rolls on entry. The movie gets a held item and later changes
+// equipment in battle. These parties open an empty pot and keep their gear.
+export function throughSeventh(
+  ref: Omit<Movie, "boundary"> & {
+    boundary: {
+      progress89: number;
+      receive22000: number;
+      resume745f: number;
+      start8303: number;
+      reward8303: number;
+      end8303: number;
+      progress93: number;
+      advanceOn2103: number;
+      seventhItem: number;
+    };
+  },
+  phases: WalkingRoute["phases"],
+  saves: VictoryBoundary["saves"],
+): WalkingRoute["reference"] {
+  const {
+    progress89,
+    receive22000,
+    resume745f,
+    start8303,
+    reward8303,
+    end8303,
+    progress93,
+    advanceOn2103,
+    seventhItem: end,
+  } = ref.boundary;
+  const [start] = required(ref.effects.find(([at]) => at > progress89));
+  const included = ([at]: [number, ...unknown[]]) => at > start && at <= end;
+  expect(phases[0]?.[4]).toBe(start);
+  expect(phases.at(-1)?.[4]).toBe(end);
+  expect(saves).toHaveLength(6);
+  checkScenes(phases, [
+    required(ref.movieScenes.findLast(([at]) => at <= start)),
+    ...ref.movieScenes.filter((r) => included(r) && r[0] !== resume745f),
+  ]);
+  const victory = required(ref.bosses[2]);
+  expect([victory.start, victory.frame, victory.end]).toEqual([start8303, reward8303, end8303]);
+  for (const rows of [ref.movieColdRecordChanges, ref.movieQuests, ref.movieSkillBits, ref.movieTrades])
+    expect(rows.filter(included)).toHaveLength(0);
+  expect(ref.fixedPickups.filter((p) => p.frame > start && p.frame <= end)).toHaveLength(0);
+  const transitions = ref.transitions.filter(included);
+  const effects = ref.effects.filter(included);
+  const storyItems = ref.storyItems.filter(included);
+  const levels = ref.movieLevels.filter(included);
+  expect(transitions).toHaveLength(4);
+  expect(effects).toHaveLength(9);
+  expect(storyItems).toHaveLength(1);
+  expect(levels).toHaveLength(3);
+  const points = ref.movieSkillPoints.filter(included);
+  expect(points).toHaveLength(2);
+  const [gain, spent] = points;
+  const [at, member] = required(levels[1]);
+  expect(gain).toEqual([at, [0, 0, 0, 4]]);
+  expect(member).toBe(1);
+  expect(spent?.[1]).toEqual([0, 0, 0, 0]);
+  const [opened, place, flags] = required(effects[0]);
+  expect([opened, place, flags.length]).toEqual([receive22000 + 2, 8302, 1]);
+  const pot = required(flags[0]);
+  const drop = required(victory.drops[0]);
+  const held = ref.movieHeld.filter(included);
+  const found = required(held[0])[4];
+  expect(held).toEqual([
+    [receive22000, 0, 7, -1, found],
+    [drop.frame, 3, 4, -1, drop.item],
+  ]);
+  const gear = ref.movieEquipment.filter(included);
+  expect(gear).toHaveLength(1);
+  const [swap, , , old] = required(gear[0]);
+  expect(swap).toBeGreaterThan(start8303);
+  expect(swap).toBeLessThan(reward8303);
+  const [delivery, map, gift, count] = required(storyItems[0]);
+  expect([delivery, map, count]).toEqual([end, 2103, 1]);
+  expect(ref.movieStock.filter(included)).toEqual([
+    [receive22000, found, 1],
+    [swap - 1, old, 1],
+    [swap, old, -1],
+    [drop.frame, drop.item, drop.count],
+    [end, gift, 1],
+  ]);
+  const payments = ref.moviePayments.filter(included);
+  expect(payments).toHaveLength(1);
+  const payment = required(payments[0]);
+  expect([payment[0], payment[1]]).toEqual([advanceOn2103, map]);
+  expect(payment[2]).toBeLessThan(0);
+  expect(advanceOn2103).toBeLessThan(end);
+  const checkpoints = ref.checkpoints.filter((c) => c.frame >= start && c.frame <= end);
+  for (const point of checkpoints) {
+    expect(point.index).toBe(4);
+    expect(point.available).not.toContain(59);
+  }
+  return {
+    boundary: {
+      saves,
+      victory,
+      levels,
+      skills: [],
+      allocations: [member],
+      previousItems: 6,
+      seventh: { pot, progress93, payment },
+    },
+    checkpoints,
+    transitions,
+    effects,
+    storyItems,
+    movieTrades: [],
+    movieEquipment: [],
     fixedPickups: [],
     movieFieldBattles: [],
     movieColdRecordChanges: [],

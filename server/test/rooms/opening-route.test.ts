@@ -70,6 +70,7 @@ import {
   throughFour,
   throughPort,
   throughReturn,
+  throughSeventh,
   throughSixth,
   throughThree,
   throughTwo,
@@ -265,6 +266,8 @@ type PartyRoute = {
   sixthItem: WalkingRoute;
   sixthOrders: Record<number, VictoryOrders>;
   crossing: WalkingRoute;
+  seventhItem: WalkingRoute;
+  seventhOrders: Record<number, VictoryOrders>;
   seaOrders: Record<number, { defend: number; targets: number[] }>;
 };
 type Supplies = { herb: number; spell: number; bossRoom: number };
@@ -1137,6 +1140,8 @@ function play(
           ...continuation.party.sixthItem.moves,
           "crossing" as const,
           ...continuation.party.crossing.moves,
+          "seventhItem" as const,
+          ...continuation.party.seventhItem.moves,
         ];
         while (moves.length) {
           const move = required(moves.shift());
@@ -1262,6 +1267,7 @@ function play(
             case "victory":
             case "sixthItem":
             case "crossing":
+            case "seventhItem":
             case "two":
             case "four":
             case "abbey":
@@ -1278,6 +1284,9 @@ function play(
                 victoryOrders = required(continuation.party.sixthOrders[inputs.seed]);
               } else if (move === "crossing") {
                 expect(chapters).toHaveLength(257);
+              } else if (move === "seventhItem") {
+                expect(chapters).toHaveLength(267);
+                victoryOrders = required(continuation.party.seventhOrders[inputs.seed]);
               }
               journey = partyJourney(continuation.world, live(), continuation.party[move], herb);
               journey.observe(seat(), body().controlled, false);
@@ -1644,7 +1653,7 @@ else {
     return Array.from(ids, (id, i) => [id, counts[i]] as const).sort(([a], [b]) => a - b);
   }
 
-  function compareState(saved: Hero, reference: Hero, job: number, xp: number) {
+  function compareState(saved: Hero, reference: Hero, job: number, xp: number, coldOffer = false) {
     expect(saved.order, "party after chapter").toEqual(reference.order);
     expect(saved.party(0).xp[job]).toBe(xp);
     expect(saved.map).toBe(reference.map);
@@ -1656,8 +1665,12 @@ else {
     expect(saved.acceptedQuests.bytes).toEqual(reference.acceptedQuests.bytes);
     expect(saved.questState).toEqual(reference.questState);
     expect(saved.questRecords).toEqual(reference.questRecords);
-    for (const id of reference.questRecords.keys())
-      expect(saved.quest(id), `chapter quest ${id}`).toEqual(reference.quest(id));
+    for (const id of reference.questRecords.keys()) {
+      const quest = reference.quest(id);
+      expect(saved.quest(id), `chapter quest ${id}`).toEqual(
+        coldOffer && id === 59 ? { ...quest, stage: 1 } : quest,
+      );
+    }
     expect(saved.importantBag).toEqual(reference.importantBag);
     expect(saved.equipmentBag).toEqual(reference.equipmentBag);
     expect(saved.held(0)).toEqual(reference.held(0));
@@ -1677,6 +1690,12 @@ else {
       const seat = required(room.seats[0]);
       const saved = required(importCard(card).quick ?? undefined);
       const cold = Hero.read(seat.slot);
+      // Known discrepancy on 2103. Only a fresh account offers this quest.
+      // The exact room and the portable save still match both movies.
+      if (exception?.coldOffer) {
+        expect(saved.questStage(59)).toBe(0);
+        expect(cold.questStage(59)).toBe(1);
+      }
       // The port restores one local story byte on a portable boot only.
       for (const [offset, value] of exception?.writes ?? []) {
         expect(saved.storyRecords[offset]).not.toBe(value);
@@ -1724,6 +1743,7 @@ else {
         saved,
         saved.party(0).vocation,
         required(saved.party(0).xp[saved.party(0).vocation]),
+        exception?.coldOffer,
       );
       checkIdentity(cold, original);
       const roster = saved.order.length === 1 ? original : saved;
@@ -1880,7 +1900,7 @@ else {
     );
     compareState(end, after, job, xp);
     expect(inventory(end.bag), "second chapter items").toEqual(inventory(after.bag));
-    expect(result.chapters).toHaveLength(third ? 267 : 2);
+    expect(result.chapters).toHaveLength(third ? 273 : 2);
     for (const card of [result.card, ...result.chapters])
       walkFromCard(card, initial.hero, result.cold.get(card));
   };
@@ -1928,11 +1948,19 @@ else {
   );
   const walkingRoute = (
     part: string,
-    through?: typeof throughReturn | typeof throughTwo | typeof throughSixth | typeof throughCrossing,
+    through?:
+      | typeof throughReturn
+      | typeof throughTwo
+      | typeof throughSixth
+      | typeof throughCrossing
+      | typeof throughSeventh,
   ): WalkingRoute => {
     const name = `../opening-${part}`;
     const source =
-      through === throughTwo || through === throughSixth || through === throughCrossing
+      through === throughTwo ||
+      through === throughSixth ||
+      through === throughCrossing ||
+      through === throughSeventh
         ? "../opening-from-1061"
         : through
           ? "../opening-from-1011"
@@ -1977,11 +2005,13 @@ else {
   const two = walkingRoute("two", throughTwo);
   const sixthItem = walkingRoute("sixth", throughSixth);
   const crossing = walkingRoute("cross", throughCrossing);
+  const seventhItem = walkingRoute("seven", throughSeventh);
   const readOrders = (part: string): Record<number, VictoryOrders> =>
     JSON.parse(readFileSync(join(root, `../opening-${part}-route-1/orders.json`), "utf8"));
   const victoryOrders = readOrders("victory");
   const twoOrders = readOrders("two");
   const sixthOrders = readOrders("sixth");
+  const seventhOrders = readOrders("seven");
   const seaOrders: PartyRoute["seaOrders"] = JSON.parse(
     readFileSync(join(root, "../opening-from-1011-route-1/orders.json"), "utf8"),
   );
@@ -2011,6 +2041,8 @@ else {
           sixthItem,
           sixthOrders,
           crossing,
+          seventhItem,
+          seventhOrders,
           seaOrders,
         }),
       120000,
