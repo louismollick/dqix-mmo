@@ -326,7 +326,7 @@ describe.skipIf(!dir)("story comparison", () => {
       talk: () => {
         throw Error("Unexpected conversation");
       },
-      companion: (index) => (index === 1 ? companion : undefined),
+      companion: (index) => (index === 1 ? companion : { follower: index + 1 }),
     };
     function finish(...commands: [number, number][]) {
       story.rows = [
@@ -364,7 +364,10 @@ describe.skipIf(!dir)("story comparison", () => {
       expect(hero.seal()).toEqual(before);
       expect(finish([204, 0])).toEqual({ type: "field" });
       expect(hero.seal()).toEqual(before);
-      expect(finish([205, 2])).toEqual({ type: "service", name: "loadCompanion", args: [2] });
+      expect(finish([205, 2])).toEqual({ type: "field" });
+      expect(Hero.read(hero.seal()).followerKind).toBe(3);
+      expect(finish([204, 0])).toEqual({ type: "field" });
+      expect(hero.seal()).toEqual(before);
     }
     const before = party(9, 2, 0, 1);
     expect(finish([205, 1])).toEqual({ type: "field" });

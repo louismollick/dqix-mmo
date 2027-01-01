@@ -10,7 +10,7 @@ import { triggerArea } from "./areas.ts";
 import { snap, snapNpc } from "./collision.ts";
 import { isOpen, openDoor, recordDoor } from "./doors.ts";
 import { flightReply, station, touchDown } from "./flight.ts";
-import { companion } from "./follow.ts";
+import { companion, fieldFollowers, follower } from "./follow.ts";
 import { personYaw } from "./idle.ts";
 import { keyLevel } from "./loot.ts";
 import { reduce } from "./map.ts";
@@ -124,6 +124,12 @@ function applyScene(
     leader.speed = 0;
     leader.moving = false;
     if (hero.quick) hero.setPosition({ ...leader, facing: leader.yaw });
+  }
+  if (!hero.followerKind) trip.follower = null;
+  else if (!trip.follower) {
+    // Rebuilding the line after a join resets trails for every member (02190884).
+    trip.companions = trip.companions.map(() => companion(trip.leader));
+    trip.follower = follower(trip.leader);
   }
   trip.scene = scene;
   trip.place.time = hero.dayTimer;
@@ -254,7 +260,7 @@ export function changeArea(
   if (docked && room.id !== 0x76c && room.meshes.length) {
     const { leader } = result.trip;
     leader.y = snap(ground(hero, data, room, result.trip), leader);
-    for (const c of result.trip.companions) c.pose.y = leader.y;
+    for (const c of fieldFollowers(result.trip)) c.pose.y = leader.y;
     if (hero.quick) hero.setPosition({ ...leader, facing: leader.yaw });
   }
   Object.assign(trip, result.trip);

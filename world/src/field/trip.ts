@@ -21,13 +21,21 @@ import { readItems } from "../items.ts";
 import type { FieldRandom } from "../random.ts";
 import { records, required } from "../records.ts";
 import { exportCard, type SaveState } from "../save.ts";
+import { readCompanions } from "../starting.ts";
 import { commands } from "./archive.ts";
 import type { triggerArea } from "./areas.ts";
 import { readBooks } from "./books.ts";
 import { collision, ledges, pieces, placeLeader, snapNpc } from "./collision.ts";
 import { type Doors, doorPrompt, isOpen, restoreDoors } from "./doors.ts";
 import { readEncounters } from "./encounters.ts";
-import { approachLadder, type Companion, companion, walkCompanion } from "./follow.ts";
+import {
+  approachLadder,
+  type Companion,
+  companion,
+  fieldFollowers,
+  follower,
+  walkCompanion,
+} from "./follow.ts";
 import { type GatherClock, gather, gathering, initSpots, tickSpots } from "./gather.ts";
 import { idle, person } from "./idle.ts";
 import {
@@ -114,6 +122,7 @@ export function readPlaces(rom: Rom, modules = readProgram(rom)) {
   const spots = new Map<number, ReturnType<typeof gathering>>();
   return {
     introductions,
+    storyCompanions: readCompanions(rom, 1, modules),
     exteriors,
     // Both creation and cold import grant missing download bits before
     // choosing residents. Keep quest progress and cancellation intact.
@@ -249,6 +258,7 @@ export type Trip = SpawnState & {
   train: Pose | null;
   leader: Pose;
   companions: Companion[];
+  follower: Companion | null;
   doors: Doors;
   ladder: { pushes: number; active: Climbing | null };
   loot: Container[];
@@ -288,6 +298,7 @@ export function arrive(
   room: Area,
   state: Pick<Trip, "random" | "field" | "clock" | "tick" | "repel" | "cooldown"> & {
     enteredFrom?: number;
+    follower?: Companion | null;
     wings?: number;
     wornWings?: number;
     detachedWeapons?: number;
@@ -320,6 +331,7 @@ export function arrive(
     place: { id: room.id, map: room.layout.map, entry: start?.entry ?? 0, time: hero.dayTimer },
     leader,
     companions: Array.from(hero.order.slice(1), () => companion(leader)),
+    follower: hero.followerKind ? follower(leader, state.follower?.pose.yaw) : null,
     doors: { opened: [], pushes: 0 },
     ladder: { pushes: 0, active },
     loot: containers(data.treasure, room.name, random),
@@ -423,7 +435,7 @@ export function resumeField(
     if (floor) {
       const { x, y, z } = floor;
       Object.assign(leader, { x, y, z });
-      for (const member of trip.companions) Object.assign(member.pose, { x, y, z });
+      for (const member of fieldFollowers(trip)) Object.assign(member.pose, { x, y, z });
       if (hero.quick) hero.setPosition({ x, y, z, facing: leader.yaw });
     }
   }
@@ -632,7 +644,7 @@ export function walk(
       frame.ms,
       frame.ticks,
     );
-    for (const member of trip.companions)
+    for (const member of fieldFollowers(trip))
       approachLadder(member, leader, trip.ladder.active.step.phase, frame.ticks, geom);
     if (result) {
       trip.ladder.active = null;
@@ -656,7 +668,8 @@ export function walk(
     // The mount starts after the last stride, bypassing normal wall pushes.
     trip.leader = advance(leader, STEP / 2, SPEED_CHANGE, 804 * frame.ticks, frame.ticks);
     trip.ladder.active = beginClimb(route, trip.leader, trip.blend ? 0 : 200);
-    for (const member of trip.companions) approachLadder(member, trip.leader, "mount", frame.ticks, geom);
+    for (const member of fieldFollowers(trip))
+      approachLadder(member, trip.leader, "mount", frame.ticks, geom);
     trip.prompt = talkPrompt(trip.people, trip.place.id, talk) ?? null;
     const target = input.examine && trip.prompt;
     if (target) {
@@ -713,6 +726,7 @@ export function walk(
     walkCompanion(member, ahead, geom, hero.party(i).status.has(0) && hero.party(i + 1).status.has(0));
     ahead = member.pose;
   }
+  if (trip.follower) walkCompanion(trip.follower, ahead, geom, false);
   if (slot !== undefined) {
     const sequence = Array.from(hero.tricks.subarray(slot, slot === 3 ? 7 : slot + 1)).filter(
       (id) => id >= 0,

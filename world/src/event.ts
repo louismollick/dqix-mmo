@@ -285,6 +285,7 @@ function command(
         if (!npc) return;
         write(1, kind);
         if (args.length > 2) write(2, actor.object === 0xce ? 0 : 2);
+        if (actor.object === 0xce && args.length > 3) write(3, -1);
         return;
       }
       const member = h.party(slot);

@@ -27,7 +27,7 @@ import {
   type Sleeping,
   wake,
 } from "./services.ts";
-import { temporaryMember } from "./starting.ts";
+import { readCompanions } from "./starting.ts";
 import { answerEventQuestion, eventQuestion, type StoryData } from "./story.ts";
 import { readTricks } from "./tricks.ts";
 import { abbeyOffer, advanceAbbey, confirmAbbey, readAbbey } from "./vocations.ts";
@@ -79,9 +79,13 @@ export function scheduled(s: Seat) {
 export function counters(data: Places, rules: Rules, tables: ScriptTables) {
   const modules = readProgram(data.rom);
   const chapter = chapters(data.rom, tables.language ?? 1, tables.controls, data.cycle, data.introductions);
+  const companions =
+    tables.language && tables.language !== 1
+      ? readCompanions(data.rom, tables.language, modules)
+      : data.storyCompanions;
   const base = {
     eventList: chapter.eventList,
-    companion: (index: number) => temporaryMember(data.rom, tables.language ?? 1, modules, index),
+    companion: companions.lookup,
     ...tables,
     facilities: readFacilities(modules),
     items: data.items,
@@ -355,6 +359,6 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
     progress,
     confirmMix,
     hold: chapter.hold,
-    openingCompanion: () => required(temporaryMember(data.rom, tables.language ?? 1, modules)),
+    openingCompanion: companions.opening,
   };
 }

@@ -1,5 +1,5 @@
 import { readFont } from "@dqix/rom/glyph";
-import { readProgram } from "@dqix/rom/program";
+import { type Module, readProgram } from "@dqix/rom/program";
 import { latin1, type Rom, view } from "@dqix/rom/rom";
 import { Member } from "./hero.ts";
 import { type FieldRandom, next } from "./random.ts";
@@ -130,19 +130,35 @@ function encode(saved: ReturnType<typeof readFont>, name: string) {
 
 // The opening battle requests kind 1 directly (02166e5c). Trigger 205
 // instead indexes the table, then uses the kind stored in that row.
-export function temporaryMember(
-  rom: Rom,
-  language: number,
-  modules: ReturnType<typeof readProgram>,
-  index?: number,
-) {
+export function readCompanions(rom: Rom, language: number, modules: ReturnType<typeof readProgram>) {
   const main = required(modules.find((m) => m.name === "main"));
   const at = 0x020f22e0 - main.base;
   const path = latin1(main.bytes.subarray(at, main.bytes.indexOf(0, at)));
   const bytes = localized(rom, path.slice(0, -4), language);
   const table = [...rows(bytes)].filter((row) => row.args.length === 19);
-  const { arg } = required(index === undefined ? table.find((row) => row.arg(0) === 1) : table[index]);
-  if (!arg(3)) return; // A follower without a party slot.
+  const models = new Map<number, string>();
+  for (const { arg } of table) {
+    if (!arg(3)) models.set(arg(0), `s${String(arg(1)).padStart(3, "0")}n`);
+  }
+  return {
+    models,
+    opening: () =>
+      temporaryMember(rom, main, bytes, required(table.find((row) => row.arg(0) === 1)).arg, true),
+    lookup(index: number) {
+      const row = table[index];
+      if (!row) return;
+      return row.arg(3) ? temporaryMember(rom, main, bytes, row.arg, false) : { follower: row.arg(0) };
+    },
+  };
+}
+
+function temporaryMember(
+  rom: Rom,
+  main: Module,
+  bytes: Uint8Array,
+  arg: (index: number) => number,
+  opening: boolean,
+) {
   const m = new Member(new Uint8Array(572));
   m.record[1] = 11;
   m.npcKind = arg(0);
@@ -170,7 +186,7 @@ export function temporaryMember(
   m.setStat("mp", m.stat("maxMp"));
   m.setStat("attack", m.stat("strength"));
   m.setStat("defense", m.stat("resilience"));
-  if (index !== undefined) {
+  if (!opening) {
     // 02191508 applies the NPC stats to a fresh field member. The card
     // keeps the default appearance even though the NPC has its own model.
     m.levels.fill(1, 1);

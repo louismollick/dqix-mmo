@@ -273,6 +273,8 @@ export class Browser implements Peer {
         const member = vitals(hero).find((m) => m.hero);
         if (!actor || !member || !("look" in actor.body)) continue;
         others.push({ ...actor, body: { kind: "guest", look: actor.body.look } });
+        const follower = this.#field.storyFollower(hero, other.trip);
+        if (follower) others.push(follower);
         visitors[id] = other.hero;
         members.push({ ...member, id, hero: false });
       }

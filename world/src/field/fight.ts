@@ -5,7 +5,7 @@ import { period } from "../clock.ts";
 import type { Hero } from "../hero.ts";
 import { snapNpc } from "./collision.ts";
 import { battleGroup, battleRows, battleZone, contact, encounterGroups, pickGroup } from "./encounters.ts";
-import { companion } from "./follow.ts";
+import { companion, follower } from "./follow.ts";
 import { person } from "./idle.ts";
 import type { Places, Trip } from "./trip.ts";
 
@@ -111,6 +111,7 @@ export function leaveFight(trip: Trip, publicSeed: string, field: FieldReturn) {
   const { x, y, z, yaw } = trip.leader;
   trip.leader = { x, y, z, yaw, target: yaw, moving: false, speed: 0 };
   trip.companions = trip.companions.map(() => companion(trip.leader));
+  if (trip.follower) trip.follower = follower(trip.leader, trip.follower.pose.yaw);
   for (const local of trip.people) {
     const actor = person(local, trip.random);
     actor.point.y = snapNpc(field.geom, actor.point, actor.flags);

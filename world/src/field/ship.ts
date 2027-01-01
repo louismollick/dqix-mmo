@@ -2,6 +2,7 @@ import { normalize, type Point, Q, sub } from "@dqix/rom/contact";
 import { advance, type Pose, resolve, type Terrain } from "@dqix/rom/walk";
 import type { Hero } from "../hero.ts";
 import { type FieldRandom, next } from "../random.ts";
+import { fieldFollowers } from "./follow.ts";
 import { type Feature, reduce, rotate } from "./map.ts";
 import type { Area, Places, Trip, Walk } from "./trip.ts";
 
@@ -87,7 +88,7 @@ export function sail(hero: Hero, trip: Trip, geom: Terrain, input: Walk, ticks: 
   trip.tick++;
   steer(hero, ship, yaw, ticks);
   const pose = ship.pose;
-  for (const member of [trip.leader, ...trip.companions.map((c) => c.pose)])
+  for (const member of [trip.leader, ...fieldFollowers(trip).map((c) => c.pose)])
     Object.assign(member, { x: pose.x, y: pose.y, z: pose.z });
   const hit = resolve(geom, pose, [], null, pose.yaw, undefined);
   let wall: { normal: Point; surface: number } | undefined;

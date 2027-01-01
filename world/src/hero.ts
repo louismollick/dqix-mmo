@@ -295,6 +295,13 @@ export class Hero {
     this.view.setUint8(0x2ce0, v.music);
     this.view.setUint8(0x2ce1, v.effects);
   }
+  // Object 0xce is saved beside the volume settings, outside the roster.
+  get followerKind() {
+    return this.view.getUint8(0x2ce2);
+  }
+  set followerKind(kind: number) {
+    this.view.setUint8(0x2ce2, kind);
+  }
   get tricks() {
     return new Int8Array(this.slot.buffer, this.slot.byteOffset + 0x2ccc, 7);
   }
@@ -316,6 +323,7 @@ export class Hero {
   // The host sends the story records and 0x71 bytes of flags. The two
   // clear ranges are bit-aligned, not byte-aligned (021b0bc0).
   visitWorld(host: Hero) {
+    this.followerKind = 0;
     this.storyIndex = host.storyIndex;
     this.story = host.story;
     this.storyRecords.set(host.storyRecords);

@@ -196,9 +196,12 @@ export function chapters(
         leader: required(h.order[0]),
         lighting: phases[period(h, cycle)],
         dayThresholds: [cycle.night, cycle.morning, cycle.day, cycle.evening],
-        ...(follower >= 0 && {
-          companion: { object: required(h.order[follower]), kind: h.party(follower).npcKind },
-        }),
+        // Role 10 checks the field-only companion before the party (02160da8).
+        ...(trip.follower
+          ? { companion: { object: 0xce, kind: h.followerKind } }
+          : follower >= 0 && {
+              companion: { object: required(h.order[follower]), kind: h.party(follower).npcKind },
+            }),
         fieldNpcs: Object.fromEntries(
           trip.people.map(({ npc, actor }) => [npc, { point: actor.point, yaw: actor.yaw }]),
         ),
