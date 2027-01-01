@@ -4,7 +4,7 @@ import { captionCue, foldStage, type SceneStage } from "@dqix/wire/stage";
 import type { Effect } from "@dqix/wire/stream";
 import { period } from "./clock.ts";
 import type { Controls, Cursor } from "./dialogue.ts";
-import { type EventState, startEvent, updateEvent } from "./event.ts";
+import { type EventState, eventLayout, startEvent, updateEvent } from "./event.ts";
 import { type Places, phases, type Trip } from "./field/trip.ts";
 import type { Hero } from "./hero.ts";
 import { jingleClock } from "./jingles.ts";
@@ -36,7 +36,7 @@ type ChapterEntry = {
   chapter: number;
   step: number;
   done: number | undefined;
-  sceneProps: boolean;
+  layout: ReturnType<typeof eventLayout>;
 };
 const lists = new WeakMap<Rom, Map<number, ChapterEntry>>();
 function chapterIndex(rom: Rom) {
@@ -54,11 +54,10 @@ function chapterIndex(rom: Rom) {
       // supplies a different completion number. A negative value opts out.
       const base = id < 0x5208 ? 0 : id < 0x9c40 ? 0x21c : 0x302;
       const done = required(args[17]) < 0 ? undefined : 0x38e + base + row;
-      // 021552a8 can leave the ordinary field visibility masks in place.
-      const sceneProps = !((args[21] ?? 0) & 0x400);
+      const layout = eventLayout(args[21] ?? 0);
       const chapter = required(args[0]) & 255;
       const step = required(args[1]) & 255;
-      index.set(id, { list, path, map: required(args[4]), chapter, step, done, sceneProps });
+      index.set(id, { list, path, map: required(args[4]), chapter, step, done, layout });
       row++;
     }
   }
@@ -66,8 +65,8 @@ function chapterIndex(rom: Rom) {
   return index;
 }
 
-export function usesSceneProps(rom: Rom, id: number) {
-  return chapterIndex(rom).get(id)?.sceneProps ?? false;
+export function sceneLayout(rom: Rom, id: number) {
+  return chapterIndex(rom).get(id)?.layout;
 }
 
 export function chapterPath(rom: Rom, id: number) {
