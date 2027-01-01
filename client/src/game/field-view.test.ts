@@ -128,9 +128,9 @@ test.skipIf(!path)(
   "a scene borrows the resident's regular model even when it lives in the enemy archive",
   () => {
     const rom = cartridge();
-    const field = new FieldTextures(0, 0);
-    new FieldModels(rom, field).monster(1);
-    const enemy = field.models.keys().next().value?.replace(/_f$/, "");
+    const textures = new FieldTextures(0, 0);
+    new FieldModels(rom, textures).monster(1);
+    const enemy = textures.models.keys().next().value?.replace(/_f$/, "");
     if (!enemy) throw Error("Missing monster");
     const actor = {
       kind: 4,
@@ -158,6 +158,21 @@ test.skipIf(!path)(
       expect(borrow(style, true)).toHaveLength(0);
     }
     expect(borrow("missing")).toHaveLength(0);
+
+    // The borrowed model draws once, with its resident contact shadow.
+    const field = exampleField(rom);
+    field.actors.push({ ...leader, id: "npc/2", body: { kind: "npc", style: enemy, scale: 266 } });
+    const view = new FieldView(rom);
+    const masked = (role: SceneActor) =>
+      view.render(field, undefined, undefined, {
+        tick: 3,
+        hideZone: true,
+        hideResidents: true,
+        actors: { 7: role },
+      });
+    expect(masked(actor).models.size).toBe(2);
+    expect(masked({ ...actor, hidden: true }).models.size).toBe(0);
+    expect(masked({ ...actor, kind: 5, npc: 7 }).models.size).toBe(0);
   },
 );
 
@@ -210,11 +225,58 @@ test.skipIf(!path)("scene textures follow the current cast without changing prev
   expect(isDeepStrictEqual(picture(first), cold([1]))).toBeTrue();
 });
 
+function exampleSprite(rom: Rom) {
+  const file = [...rom.paths.keys()].find((name) => /^data\/ani\/n\w{4}\.spr$/.test(name));
+  if (!file) throw Error("Missing NPC sprite");
+  return file;
+}
+
+test.skipIf(!path)("a scene can hide the crowd while directing a resident sprite", () => {
+  const rom = cartridge();
+  const field = exampleField(rom);
+  const file = exampleSprite(rom);
+  const body = { kind: "npc", style: file.slice(9, -4) } as const;
+  field.actors.push({ ...leader, id: "npc/0", body }, { ...leader, id: "npc/1", body });
+  const view = new FieldView(rom);
+  const role = {
+    kind: 5,
+    object: 0,
+    npc: 7,
+    resident: 0,
+    radius: 0,
+    alpha: 31,
+    position: [900, 0, -900],
+    rotation: [0, 0, 0],
+    scale: [4096, 4096, 4096],
+  };
+  const render = (actor: SceneActor, hideResidents = true) =>
+    view.render(field, undefined, undefined, {
+      tick: 1,
+      hideZone: true,
+      ...(hideResidents && { hideResidents: true }),
+      camera: { target: { x: 0, y: 4096, z: 0 }, orbit: { x: 0, y: 0, z: 40960 } },
+      actors: { 3: actor },
+    });
+  const count = (picture: ReturnType<typeof render>) =>
+    picture.textures.filter((t) => t.name === file).length;
+  const during = render(role);
+  expect(during.roots.has("npc/0")).toBeTrue();
+  expect(during.roots.has("npc/1")).toBeFalse();
+  expect(count(during)).toBe(1);
+  expect(count(render({ ...role, hidden: true }))).toBe(0);
+  expect(count(render({ ...role, kind: 2 }))).toBe(0);
+  const explicit = render({ ...role, sprite: file.slice(9) });
+  expect(explicit.roots.has("npc/0")).toBeFalse();
+  expect(count(explicit)).toBe(1);
+  expect(count(render({ ...role, position: [409600, 0, 0] }))).toBe(0);
+  expect(count(render(role, false))).toBe(2);
+  expect(count(view.render(field))).toBe(2);
+});
+
 test.skipIf(!path)("an event sprite carries its model in the NPC pass until detached", () => {
   const rom = cartridge();
   const field = exampleField(rom);
-  const file = [...rom.paths.keys()].find((name) => /^data\/ani\/n\w{4}\.spr$/.test(name));
-  if (!file) throw Error("Missing NPC sprite");
+  const file = exampleSprite(rom);
   const actor = {
     kind: 2,
     object: 160,
