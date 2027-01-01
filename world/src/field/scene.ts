@@ -23,6 +23,7 @@ import {
   ground,
   type Places,
   phases,
+  removeNpc,
   restoreGate,
   searchPlace,
   type Trip,
@@ -180,13 +181,7 @@ function applyScene(
       trip.visibility[group] ??= {};
       trip.visibility[group][e.id] = e.on;
     }
-    if (e.type === "removeNpc") {
-      // Deferred action 124 (0206f81c) disables the resident in its existing slot.
-      const resident = trip.people.find((p, i) => i < 32 && p.npc === e.id && !(p.actor.flags & 0x8000));
-      if (!resident) continue;
-      resident.actor.flags |= 0x8000;
-      if (trip.prompt?.kind === "talk" && trip.prompt.npc === e.id) trip.prompt = null;
-    }
+    if (e.type === "removeNpc") removeNpc(trip, e.id);
     if (e.type === "reloadField") reloadPeople(hero, data, room, trip);
     if (e.type === "triggerArea") trip.areas.push(triggerArea(e));
     if (e.type === "lockFeature") trip.disabled[e.id] = e.locked;

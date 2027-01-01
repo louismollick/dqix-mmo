@@ -9,7 +9,6 @@ type Placement = { id: number; resource: number; parent: number; point: Point; y
 export type Collision = {
   group: number;
   entry: number;
-  hinge: number;
   point: Point;
   yaw: number;
   member: number;
@@ -56,7 +55,6 @@ export function collision(rom: Rom, zone: Zone) {
         let point = e.point,
           yaw = e.yaw,
           mask = e.mask,
-          entry = e.id,
           parent = e.parent;
         for (let i = 0; parent >= 0; i++) {
           if (i >= entries.length) throw Error("Circular map placement");
@@ -65,13 +63,12 @@ export function collision(rom: Rom, zone: Zone) {
           point = add(p.point, rotate(point, p.yaw));
           yaw += p.yaw;
           mask = (mask & p.mask & 15) | ((mask | p.mask) & 16);
-          entry = p.id;
           parent = p.parent;
         }
-        // Visibility follows the root, but a door moves just the collision
-        // attached to its own placement. Both leaves can share a root.
-        const hinge = e.parent < 0 ? e.id : e.parent;
-        pieces.push({ entry, hinge, member, point, yaw: reduce(yaw), mask, file });
+        // A door or scripted prop controls its own collision, even when
+        // several of them inherit the same map transform and phase mask.
+        const entry = e.parent < 0 ? e.id : e.parent;
+        pieces.push({ entry, member, point, yaw: reduce(yaw), mask, file });
       }
       for (const group of zone.groups)
         if (f.name.includes(group.name)) groups.unshift(pieces.map((p) => ({ ...p, group: group.id })));

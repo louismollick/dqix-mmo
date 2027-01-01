@@ -153,6 +153,23 @@ test("setup keeps the cast separate from object slots and omits absent party mem
   expect(s.cast[12]?.object).toBe(3);
 });
 
+test("removing a setup resident uses its field ID and leaves the other actors bound", () => {
+  const { file, state } = script(call(573, 3, 1, 7), call(573, 3, 1, 7), call(573, 3, 1, 8));
+  for (const [kind, npc, slot] of [
+    [5, 42, 7],
+    [4, 17, 8],
+    [5, 7, 9],
+  ] as const)
+    stageCommand(state, { id: 566, args: [kind, npc, slot].map(integer) });
+  const resumed = restore(state);
+  expect(updateEvent(file, resumed, "tick").effects).toContainEqual({ type: "removeNpc", id: 42 });
+  expect(resumed.actors[7]).toBeUndefined();
+  expect(updateEvent(file, resumed, "tick").effects).toEqual([{ type: "wait", ticks: 1 }]);
+  expect(updateEvent(file, resumed, "tick").effects).toContainEqual({ type: "removeNpc", id: 17 });
+  expect(resumed.actors[8]).toBeUndefined();
+  expect(resumed.actors[9]).toEqual(state.actors[9]);
+});
+
 test("a setup sprite attaches the current model across a reload and detaches without moving either actor", () => {
   let s = { ...stage(), frames: [], globals: [] };
   const send = (id: number, ...args: number[]) => stageCommand(s, { id, args: args.map(integer) });

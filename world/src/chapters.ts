@@ -6,7 +6,7 @@ import { period } from "./clock.ts";
 import type { Controls, Cursor } from "./dialogue.ts";
 import { type EventState, eventLayout, startEvent, updateEvent } from "./event.ts";
 import { follower } from "./field/follow.ts";
-import { type Places, phases, type Trip } from "./field/trip.ts";
+import { type Places, phases, removeNpc, type Trip } from "./field/trip.ts";
 import type { Hero } from "./hero.ts";
 import { jingleClock } from "./jingles.ts";
 import { records, required } from "./records.ts";
@@ -250,7 +250,7 @@ export function chapters(
     const message = state.message;
     const before = previous?.cursors && { ...state.actors };
     let readClips: ReturnType<typeof advanceClips> | undefined;
-    const { tick, cues } = updateEvent(file, state, input, h, 33 * 33514, rules, {
+    const { tick, cues, effects } = updateEvent(file, state, input, h, 33 * 33514, rules, {
       ...(height && { height }),
       measure: () => {
         lengths(file, state, trip);
@@ -259,6 +259,7 @@ export function chapters(
       jingle: (song, queued) => jingle(song, queued, state.musicSlot),
       messages,
     });
+    for (const effect of effects) if (effect.type === "removeNpc") removeNpc(trip, effect.id);
     const cursors = readClips?.();
     // Detaching a parent also releases the stowed weapon. This can be
     // the final command before another event takes over the same model.
