@@ -7,7 +7,7 @@ import { Hero, slotSize } from "@dqix/world/hero";
 import { addStack, itemCount } from "@dqix/world/items";
 import { required } from "@dqix/world/records";
 import { importCard } from "@dqix/world/save";
-import { bookRoom, readInn } from "@dqix/world/services";
+import { readInn } from "@dqix/world/services";
 import { loadWorld } from "../../src/next/load.ts";
 import { book } from "./page-peer.ts";
 
@@ -39,7 +39,7 @@ function visit(t: ReturnType<typeof book>) {
       text += page().page.text;
     }
     if (contains !== undefined) expect(text.includes(String(contains))).toBeTrue();
-    return page();
+    return { ...page(), text };
   }
   function choose(id: string) {
     const d = more();
@@ -185,20 +185,30 @@ compare(
   () => {
     const world = loadWorld(DQIX_ROM, DQIX_STORY_TRIAL);
     for (const language of [1, 2, 3, 4, 5]) {
-      using t = book(world, prepare(), language);
-      t.service("inn", [3]);
-      const { hero, choose, wait, leave, more } = visit(t);
-      const price = readInn(world.places.rom, 3, language).pricePerGuest;
-      const quote = bookRoom(hero(), world.places.cycle, price, "day").greeting;
-      more(quote.price);
-      choose("day");
-      expect(hero().gold).toBe(12345);
-      wait();
-      expect(more().page.end).toBe("close");
-      const h = hero();
-      expect(h.gold).toBe(12345 - quote.price);
-      expect(h.party(h.order.indexOf(0)).stat("hp")).toBeGreaterThan(1);
-      leave();
+      for (const tag of [3, 5, "reception", 15] as const) {
+        const card = prepare();
+        const h = importCard(card).hero;
+        h.dayTimer = tag === 3 ? world.places.cycle.night : world.places.cycle.day;
+        card.set(h.seal(), h.quick ? slotSize : 0);
+        using t = book(world, card, language);
+        if (tag === "reception") t.service(tag);
+        else t.service("inn", [tag]);
+        const { hero, choose, wait, leave, more } = visit(t);
+        const price = readInn(world.places.rom, tag, language).pricePerGuest * h.order.length;
+        const numbers =
+          more()
+            .text.replace(/<[^>]+>/g, "")
+            .match(/\d+/g) ?? [];
+        expect(numbers.at(-1)).toBe(price ? String(price) : undefined);
+        choose("day");
+        expect(hero().gold).toBe(h.gold);
+        wait();
+        expect(more().page.end).toBe("close");
+        const rested = hero();
+        expect(h.gold - rested.gold).toBe(price);
+        expect(rested.party(rested.order.indexOf(0)).stat("hp")).toBeGreaterThan(1);
+        leave();
+      }
     }
   },
   30000,
