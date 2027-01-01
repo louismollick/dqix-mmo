@@ -6,7 +6,10 @@ import { archive, type Command, commands } from "./archive.ts";
 import { rotate } from "./map.ts";
 
 export function peopleFiles(rom: Rom, map: string) {
-  const path = `data/scenario/${map.slice(0, map.startsWith("F") ? 1 : 3)}.npc`;
+  // 021a2c14 takes the district from the map table, whose prefixes are
+  // uppercase even when the map asset on disk uses a different spelling.
+  const district = map.slice(0, 3).toUpperCase();
+  const path = `data/scenario/${district.startsWith("F") ? "F" : district}.npc`;
   return rom.paths.has(path) ? archive(rom, path) : [];
 }
 export function readPeople(rom: Rom, map: string) {

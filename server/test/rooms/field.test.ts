@@ -102,6 +102,37 @@ else {
       yaw: 0,
     });
     expect(new FieldView(data.rom).render(facts).roots.has("follower")).toBeTrue();
+
+    // The upstairs map asset and its district archive use different casing.
+    const upstairs = projection.layout(1305);
+    restored.dayTimer = data.cycle.night;
+    cold.scene = { type: "travel", map: upstairs.id, mode: 0, entry: 0 };
+    changeArea(restored, data, upstairs, cold, script(upstairs.id), now);
+    expect(cold.people.map((p) => p.npc)).toEqual([16]);
+    const speaker = required(cold.people[0]).actor.point;
+    Object.assign(cold.leader, speaker, { z: speaker.z - 4096, yaw: 0 });
+    const upstairsSave = quickSave(saved.card, restored, cold, "solo");
+    if (upstairsSave.kind !== "saved") throw Error(upstairsSave.reason);
+    const reopened = required(importCard(upstairsSave.card).quick ?? undefined);
+    const visit = required(loaded.field.open(reopened, seeds) ?? undefined);
+    expect(visit.people.map((p) => p.npc)).toEqual([16]);
+    const upstairsFacts = projection.project(reopened, visit, 0, true);
+    expect(upstairsFacts.actors.map((a) => a.id)).toEqual(expect.arrayContaining(["npc/0", "follower"]));
+    expect(upstairsFacts.contacts?.followers).toHaveLength(3);
+    expect(reopened.stepFlags.has(9)).toBeFalse();
+    walk(reopened, visit, upstairs, ground(reopened, data, upstairs, visit), [], {
+      yaw: null,
+      examine: true,
+    });
+    expect(visit.pending).toMatchObject({ kind: "talk", npc: 16 });
+    sceneStep(reopened, data, upstairs, visit, script(upstairs.id), { type: "interact" }, now);
+    expect(visit.scene).toMatchObject({ type: "event", id: 4140 });
+    expect(reopened.stepFlags.has(9)).toBeTrue();
+    expect(reopened.followerKind).toBe(3);
+    expect(visit.follower).not.toBeNull();
+    expect(visit.companions).toHaveLength(3);
+    expect(Bun.deepEquals(reopened.seal().slice(136, 0x2ccc), before)).toBeTrue();
+
     restored.stepFlags.set(14);
     cold.scene = { type: "travel", map: 1312, mode: 0, entry: 0 };
     changeArea(restored, data, projection.layout(1312), cold, script(1312), now);
