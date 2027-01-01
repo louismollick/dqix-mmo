@@ -5,7 +5,7 @@ import type { ActionReply, ClientMessage, CreateHero, CreationScreen } from "@dq
 import type { Examination, ExitVisit, FieldAction, RoomMessage, RoomRequest } from "@dqix/wire/room";
 import { Encoder, type Shown } from "@dqix/wire/stream";
 import { fieldButtons, gestureReady } from "@dqix/world/field/trip";
-import { canGesture, openingStage, running } from "@dqix/world/fields";
+import { canGesture, openingStage, ready, running } from "@dqix/world/fields";
 import { fightFor, fightView, watching } from "@dqix/world/fights";
 import { Hero } from "@dqix/world/hero";
 import type { Seat } from "@dqix/world/room";
@@ -175,6 +175,7 @@ export class Browser implements Peer {
     const fight = fightFor(room, seat.hero);
     const returning = this.#fighting && !fight;
     this.#fighting = !!fight;
+    const connecting = !this.#seat;
     this.#room = room;
     this.#seat = seat;
     if (!seat.trip) return this.close(4003);
@@ -182,18 +183,19 @@ export class Browser implements Peer {
       accepted = this.#accepted;
     const free = !!running(seat) && !seat.examine && !fight && !watching(room, seat.hero);
     this.#free = free;
+    const solo = !seat.home && room.seats.length === 1;
+    // A reconnect can miss the fight ending. Resume the pending quick save
+    // both during the next scene and in the idle second after it.
+    if (connecting && solo && !fight)
+      this.#dirty = seat.trip.scene.type === "event" || this.sessions.rooms.storyChanged(this.hero, h);
     if (returning) this.#dirty = true;
-    if (free && !this.#saveId && this.#dirty && !seat.walk && !seat.trip.leader.moving && !this.#saving) {
+    if (!free || !solo || seat.walk || seat.trip.leader.moving || (this.#dirty && !ready(seat))) {
+      clearTimeout(this.#saving);
+      this.#saving = undefined;
+    } else if (this.#dirty && !this.#saveId && !this.#saving) {
       this.#saving = setTimeout(() => {
         this.#saving = undefined;
-        if (
-          !this.#dirty ||
-          !this.#seat ||
-          !this.#free ||
-          this.#seat.walk ||
-          this.#room?.revision !== room.revision
-        )
-          return;
+        if (!this.#dirty || this.#room?.revision !== room.revision) return;
         this.#saveId = `save-${crypto.randomUUID()}`;
         this.request({
           type: "field",

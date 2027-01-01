@@ -191,6 +191,12 @@ export class Rooms {
     }
   }
 
+  storyChanged(hero: string, current: Hero) {
+    const saved = this.#source(hero)?.hero;
+    // The full slot changes even at rest as clocks and gathering timers advance.
+    return !!saved && !Bun.deepEquals(current.story, saved.story);
+  }
+
   #new(room: Room): SavedRoom {
     const revision = crypto.randomUUID(),
       cursor = Math.max(0, ...room.fights.map((f) => f.prompt)),

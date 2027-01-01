@@ -1410,6 +1410,78 @@ else {
       peer.send({ type: "leave" });
       expect(host.open().revision).toBe(fresh.revision);
     });
+  test("a browser restored mid-scene saves the payout once at first idle without walking", async () => {
+    using t = setup();
+    const p = t.player("a", town);
+    const card = () =>
+      required(
+        t.db.query<{ save: Uint8Array }, []>("SELECT save FROM heroes WHERE id='a'").get() ?? undefined,
+      ).save;
+    const attempts = () => t.db.query("SELECT id FROM room_receipts WHERE id LIKE 'save-%'").all().length;
+    const before = card();
+    const h = Hero.read(p.seat().slot);
+    h.gold += 17;
+    t.db.query("UPDATE room_seats SET slot=? WHERE hero=?").run(h.seal(), p.id);
+    p.edit((trip) => {
+      trip.scene = { type: "event", id: 1 };
+    });
+    {
+      using _peer = browser(t, p);
+      await Bun.sleep(1100);
+      expect(attempts()).toBe(0);
+      expect(Buffer.compare(card(), before)).toBe(0);
+      p.edit((trip) => {
+        trip.scene = { type: "field" };
+      });
+      t.advance();
+      expect(attempts()).toBe(0);
+      await Bun.sleep(1100);
+      expect(attempts()).toBe(1);
+      expect(importCard(card()).quick?.gold).toBe(h.gold);
+      expect(Buffer.compare(card().subarray(0, slotSize), before.subarray(0, slotSize))).toBe(0);
+      t.advance();
+      await Bun.sleep(1100);
+      expect(attempts()).toBe(1);
+    }
+    using _reconnect = browser(t, p);
+    t.advance();
+    await Bun.sleep(1100);
+    expect(attempts()).toBe(1);
+  }, 10000);
+  test("only the returning solo Hero saves after closing the menu", async () => {
+    using t = setup();
+    const p = t.player("a", town);
+    const clean = t.player("b", town);
+    const h = Hero.read(p.seat().slot);
+    h.story = { ...h.story, progress: h.story.progress + 1 };
+    t.db.query("UPDATE room_seats SET slot=? WHERE hero=?").run(h.seal(), p.id);
+    const host = t.player("c");
+    const guest = t.player("d", town);
+    t.sessions.join(host.id, guest.id);
+    using visiting = browser(t, guest);
+    visiting.send({ type: "input", number: 1, buttons: 16 });
+    visiting.send({ type: "input", number: 2, buttons: 0 });
+    for (let i = 0; i < 12; i++) t.advance();
+    expect(guest.trip().leader.moving).toBeFalsy();
+    using _clean = browser(t, clean);
+    using _peer = browser(t, p);
+    const { revision } = p.open();
+    function menu(kind: "openMenu" | "closeMenu") {
+      const choice = p.seat().choice ?? 0;
+      t.sessions.decide(revision, [
+        { hero: p.id, request: { type: "menu", id: kind, revision, choice, action: { kind } } },
+      ]);
+      expect(required(t.rooms.receipt(p.id, kind)).reason).toBeUndefined();
+    }
+    menu("openMenu");
+    await Bun.sleep(1100);
+    expect(t.db.query("SELECT hero FROM room_receipts WHERE id LIKE 'save-%'").all()).toEqual([]);
+    menu("closeMenu");
+    await Bun.sleep(1100);
+    expect(t.db.query("SELECT hero FROM room_receipts WHERE id LIKE 'save-%'").all()).toEqual([
+      { hero: p.id },
+    ]);
+  });
   test("a browser autosave timer cannot cross Visit revisions", async () => {
     using t = setup();
     const host = t.player("a"),
