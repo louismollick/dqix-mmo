@@ -13,7 +13,9 @@ import type { SceneActor } from "@dqix/wire/scene-actor";
 import { followPoint, sceneView } from "@dqix/wire/scene-camera";
 import type { SceneStage } from "@dqix/wire/stage";
 import type { DisplayGhost, Walk } from "@dqix/wire/stream";
+import { Geometry } from "../render/geometry.ts";
 import type { Memory } from "../render/memory.ts";
+import { backdropSide } from "../render/wide.ts";
 import { Appearances, attachments, type Rig } from "./appearance.ts";
 import {
   direction,
@@ -294,6 +296,7 @@ export class FieldView {
   >();
   readonly #firstDraw = new WeakMap<Uint8Array, { tick: number; index: number }>();
   #tracking = new TrackingCamera();
+  #backdrop?: { opening: View; side: number };
   #camera: { tick: number; config: number[]; prompt: number[] } | undefined;
   #gestures?: ReturnType<typeof gestureMenu>;
   #messages?: ReturnType<typeof messageBank>;
@@ -326,6 +329,7 @@ export class FieldView {
     previous?: Field,
     stage?: SceneStage,
   ): DisplayGhost & {
+    backdropSide: number;
     install: (memory: Memory) => void;
     roots: Map<string, number>;
     visitors: Map<number, number>;
@@ -784,6 +788,23 @@ export class FieldView {
         }
       }
       scenery(map.models.get(key), transform(entry?.position ?? prop, yaw), prop.scale, alpha);
+    }
+    // An arrival can open on a painted sky that ends just outside the original
+    // picture. Measure the scenery once at that opening pose, even on a reload.
+    let side = Infinity;
+    if (tracked && mounted?.origin && zone.sky && !stage?.hideZone) {
+      const { opening } = tracked;
+      if (this.#backdrop?.opening !== opening) {
+        const drawing = Uint32Array.from(words);
+        for (let i = 0; i < drawing.length; ) {
+          const op = drawing[i] ?? 0;
+          if (op === MODEL_CONFIG) drawing.set(opening, i + 17);
+          i += 1 + (op >>> 8);
+        }
+        const scenery = new Geometry().run({ drawing, models });
+        this.#backdrop = { opening, side: backdropSide(scenery) };
+      }
+      side = this.#backdrop.side;
     }
     function drawCreature(a: FieldActor) {
       const creature = creatures.get(a);
@@ -1393,6 +1414,7 @@ export class FieldView {
     }
     return {
       drawing: Uint32Array.from(words),
+      backdropSide: side,
       install,
       models,
       textures: this.#textures,

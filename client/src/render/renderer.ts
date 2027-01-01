@@ -439,6 +439,7 @@ export class Renderer {
         ...this.shown,
         isMainOnTop,
         polygons: this.geometry.polygons,
+        backdropSide: field && this.field.backdropSide,
         scene,
       },
       this.options.side ?? extraWidth(this.size.width, this.size.height),

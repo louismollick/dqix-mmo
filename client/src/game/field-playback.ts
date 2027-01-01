@@ -173,6 +173,10 @@ export class FieldPlayback {
     }
   }
 
+  get backdropSide() {
+    return this.picture?.backdropSide;
+  }
+
   get map() {
     // The upper display scrolls on input receipt, ahead of the world.
     return this.showMap ? (this.next?.picture ?? this.picture)?.minimap : undefined;

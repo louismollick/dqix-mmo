@@ -3,7 +3,25 @@
  * the game made to fill its screen (a sky, a fade, the sepia of a memory) have to be made wider.
  */
 import { NO_CORNER, type Polygons } from "./geometry.ts";
+import { meshBounds } from "./mesh.ts";
 import { formatOf } from "./textures.ts";
+
+// Recognize an uninterrupted backdrop only when every mesh across the top
+// spans the native picture. Its layers can end at different columns. Crop
+// only if the wider picture would expose an edge on both sides.
+export function backdropSide({ meshes }: Polygons) {
+  let left = Infinity,
+    right = Infinity;
+  for (const mesh of meshes) {
+    if (!mesh) continue;
+    const box = meshBounds([mesh], true);
+    if (!box || box.top > 0 || box.bottom <= 0) continue;
+    if (box.left > 0 || box.right < 256) return Infinity;
+    left = Math.min(left, -box.left);
+    right = Math.min(right, box.right - 256);
+  }
+  return Math.max(left, right);
+}
 
 export enum Reach {
   /** Goes where it is. */

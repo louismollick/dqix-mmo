@@ -94,13 +94,14 @@ export function scenePose(
 type Follower = { object: number; x: number; y: number; z: number; yaw: number };
 
 // Tracking reads joints after the view transform and inverts that transform
-// again. Its fixed-point rounding feeds into the next camera sample. Only the
-// last view is cached. An attachment can replay the current clip from its start.
+// again. Its fixed-point rounding feeds into the next camera sample. Retain the
+// opening view so a mid-shot join gets the same framing as continuous playback.
 export class TrackingCamera {
   private last?: {
     key: string;
     tick: number;
     matrix: View;
+    opening: View;
     follower: Follower | undefined;
     orbit?: { target: Point; yaw: number; distance: number };
   };
@@ -137,6 +138,7 @@ export class TrackingCamera {
     ]);
     const prior = this.last?.key === key && this.last.tick <= stage.tick ? this.last : undefined;
     let matrix = prior?.matrix ?? initial;
+    let opening = prior?.opening;
     let follower = prior?.follower;
     let orbit = prior?.orbit;
     for (let i = prior ? prior.tick + 1 : start; i <= stage.tick; i++) {
@@ -170,8 +172,16 @@ export class TrackingCamera {
         centre,
         seed ? seed.roll : camera.roll,
       );
+      opening ??= matrix;
     }
-    this.last = { key, tick: stage.tick, matrix, follower, ...(orbit && { orbit }) };
+    this.last = {
+      key,
+      tick: stage.tick,
+      matrix,
+      opening: opening ?? matrix,
+      follower,
+      ...(orbit && { orbit }),
+    };
     return this.last;
   }
 }
