@@ -222,6 +222,7 @@ export function advanceActors(s: Stage, height?: GroundHeight) {
   }
 }
 export type StageEffect =
+  | { type: "removeNpc"; id: number }
   | { type: "place" | "move" | "turn"; actor: number; target: number[]; duration: number }
   | { type: "stage"; actor: number; npc: number | null }
   | { type: "presentation"; command: Call };
@@ -390,7 +391,15 @@ export function stageCommand(s: Stage & Machine, call: Call, party?: Uint8Array)
       track().weapon = !!n(1);
       break;
     case 573: {
+      // 02161754 removes the NPC bound to the script slot. Setup residents
+      // use their field ID, separate from the numbered sprite allocations.
       const slot = s.slots[first];
+      const actor = s.actors[first];
+      const npc = actor?.residentNpc ?? (actor?.kind === 5 ? actor.npc : null);
+      if (!slot && npc !== null) {
+        delete s.actors[first];
+        return { type: "removeNpc", id: npc };
+      }
       if (slot?.kind !== 2 && slot?.kind !== 6) return;
       if (slot.sprite !== undefined) releaseSprite(slot.object);
       delete s.slots[first];

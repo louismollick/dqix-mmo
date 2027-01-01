@@ -88,7 +88,7 @@ test("ordinary stock, funds and recipient checks are atomic, overflow fills free
     script: 0,
     kind: 0,
     percent: 100,
-    items: new Map([[10, item]]),
+    rules: { items: new Map([[10, item]]), levels: [], skills: [], spells: [], wardrobe: [], menuOrder: [] },
     stock: new Map([[10, { price: 3, item, obtained: item.obtained }]]),
   };
   const action = { item: 10, count: 1, recipient: "bag" } as const;

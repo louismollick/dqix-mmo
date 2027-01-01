@@ -1,14 +1,16 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { slots } from "@dqix/wire/menu";
 import { alchemy, learnRecipe, type Pot, readRecipes } from "../src/alchemy.ts";
 import { day, readDay } from "../src/clock.ts";
 import { Hero } from "../src/hero.ts";
-import { addStack, readItems } from "../src/items.ts";
+import { inventory } from "../src/inventory.ts";
+import { addStack, itemCount, readItems } from "../src/items.ts";
 import { required } from "../src/records.ts";
 import { exportCard, importCard } from "../src/save.ts";
 import { advanceStay, bookRoom, church, readInn, teller, wake } from "../src/services.ts";
-import { buy, readShops } from "../src/shop.ts";
-import { readHeroRules } from "../src/stats.ts";
+import { buy, readShops, wearChoice } from "../src/shop.ts";
+import { derivedStats, readHeroRules, type Stats } from "../src/stats.ts";
 import { abbeyOffer, readAbbey, revocationUnlocked } from "../src/vocations.ts";
 import { atCounter, program } from "./kit/reference.ts";
 import { deep, restore } from "./restore.ts";
@@ -73,7 +75,7 @@ else {
       action((hero) => teller(hero, choice));
     expect(live.bank).toBe(11000);
     let paid = 0;
-    for (const shop of readShops(rom, items).values()) {
+    for (const shop of readShops(rom, rules).values()) {
       for (const item of shop.stock.keys()) {
         const events = action((hero) => buy(hero, shop, { item, count: 1, recipient: "bag" }));
         if (events[0]?.kind === "paid") paid++;
@@ -95,6 +97,52 @@ else {
       }),
     );
     expect(events[0]?.kind).toBe("saved");
+  });
+  test("equipping a purchase saves the same stats as equipping it from the bag", () => {
+    const h = fresh(),
+      member = required(h.order[0]),
+      m = h.party(0);
+    const { shop, item, price } = required(
+      [...readShops(rom, rules).values()]
+        .flatMap((shop) => [...shop.stock.values()].map((row) => ({ ...row, shop })))
+        .find(({ item, price }) => {
+          if (!item.gear || !price || 2 * price > h.gold || wearChoice(h, items, item, member).refusal)
+            return false;
+          const previous = m.equipment[item.gear.slot];
+          return previous !== undefined && previous > 0 && previous !== item.id && !itemCount(h, item);
+        }),
+    );
+    const slot = required(slots[item.category]),
+      at = required(item.gear).slot,
+      previous = required(items.get(required(m.equipment[at]))),
+      order = { item: item.id, count: 2, recipient: "bag" } as const;
+    const before = h.seal();
+    expect(buy(h, shop, { ...order, equip: [member, -1] })).toEqual([{ kind: "refused", reason: "member" }]);
+    expect(h.seal()).toEqual(before);
+    const manual = Hero.read(before);
+    expect(buy(manual, shop, order)[0]?.kind).toBe("paid");
+    expect(manual.party(0).equipment).toEqual(m.equipment);
+    const keys = Object.keys(derivedStats(m, rules)) as (keyof Stats)[];
+    const stats = (hero: Hero) => keys.map((key) => hero.party(0).stat(key));
+    expect(stats(manual)).toEqual(stats(h));
+    expect(inventory(manual, rules, { kind: "equip", member, slot, item: item.id })[0]?.kind).toBe(
+      "equipped",
+    );
+    const balance = h.gold - 2 * price,
+      returned = itemCount(h, previous) + 1;
+    expect(buy(h, shop, { ...order, equip: [member, member] })).toEqual([
+      { kind: "paid", gold: balance },
+      { kind: "equipped", member, slot, item: item.id, previous: previous.id },
+      { kind: "received", item: item.id, count: 1, recipient: "bag" },
+    ]);
+    const saved = Hero.read(h.seal());
+    expect(saved.gold).toBe(balance);
+    expect(itemCount(saved, previous)).toBe(returned);
+    expect(itemCount(saved, item)).toBe(1);
+    expect(saved.wardrobeCount).toBe(manual.wardrobeCount);
+    expect(saved.party(0).equipment).toEqual(manual.party(0).equipment);
+    expect(stats(saved)).toEqual(stats(manual));
+    expect(stats(saved)).not.toEqual(stats(Hero.read(before)));
   });
   test("sleep timers survive each tick, payment and recovery cannot repeat", () => {
     for (const until of ["day", "night"] as const) {

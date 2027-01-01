@@ -32,7 +32,7 @@ export function menus(data: Places, rules: HeroRules, language: number, code: We
   }
   const tricks = readTricks(data.rom);
   const trees = readVocations(data.rom);
-  const shops = readShops(data.rom, data.items);
+  const shops = readShops(data.rom, rules);
 
   function apply(
     s: Seat,

@@ -12,7 +12,7 @@ import type { Person } from "../../src/field/idle.ts";
 import { reduce } from "../../src/field/map.ts";
 import { appear } from "../../src/field/monsters.ts";
 import { fieldStep } from "../../src/field/roam.ts";
-import { changeArea, fieldStory, sceneStep, walkTrigger } from "../../src/field/scene.ts";
+import { changeArea, enterScene, fieldStory, sceneStep, walkTrigger } from "../../src/field/scene.ts";
 import {
   advanceTime,
   area,
@@ -285,6 +285,16 @@ else {
       );
       expect(s.trip.pending?.kind).not.toBe(index === 2 ? "door" : "container");
     });
+  test("hiding a nested placement removes only its collision under the shared map root", () => {
+    const { hero, story } = start(required(inputs[2]));
+    const room = area(data, 2100);
+    const hide = { row: 1, min: 0, max: 999999, map: room.id, kind: 20, ...commands([149 << 16, 5 << 16]) };
+    const travel = { type: "travel" as const, map: room.id, entry: 0, mode: 0 };
+    const before = ground(hero, data, room, arrive(hero, data, room, timing()));
+    const { trip } = enterScene(hero, data, room, timing(), { ...story, rows: [hide] }, travel, now);
+    expect(ground(hero, data, room, restore(trip)).blocks).toHaveLength(before.blocks.length - 1);
+    expect(trip.doors.opened).toHaveLength(0);
+  });
   for (const side of [-1, 1])
     test(`a double door under a shared map root opens from side ${side} and stays passable`, () => {
       const { hero, card, story: base } = start(required(inputs[2]));

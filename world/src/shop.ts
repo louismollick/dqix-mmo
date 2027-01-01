@@ -9,12 +9,12 @@ import {
   type Item,
   type Items,
   itemCount,
-  readItems,
   recordObtained,
   removeHeld,
   removeStack,
   restrictions,
 } from "./items.ts";
+import { type HeroRules, readHeroRules, refreshStats } from "./stats.ts";
 import { rows } from "./tables.ts";
 
 type Offer = { item: Item; price: number };
@@ -28,7 +28,7 @@ export type Merchant = {
   script: number;
   kind: number;
   percent: number;
-  items: Items;
+  rules: HeroRules;
   stock: ReadonlyMap<number, Offer & { obtained: number }>;
 };
 export type Buy = Omit<Extract<Trade, { kind: "buy" }>, "kind" | "equip"> & { equip?: readonly number[] };
@@ -44,7 +44,7 @@ export type SaleEvent =
 
 // The shop script's row opcode (02072398) has 18 item arguments followed
 // by optional price and kind. Price rounding happens before multiplication.
-export function readShops(rom: Rom, items = readItems(rom)) {
+export function readShops(rom: Rom, rules = readHeroRules(rom)) {
   const shops = new Map<number, Merchant>();
   for (const { op, args, arg } of rows(rom.file("data/bin/menu/shopdata1.bin"))) {
     if (op !== 103) continue;
@@ -53,11 +53,11 @@ export function readShops(rom: Rom, items = readItems(rom)) {
     const stock = new Map<number, Offer & { obtained: number }>();
     for (const key of args.slice(2, 20)) {
       if (key <= 0) continue;
-      const item = items.get(key);
+      const item = rules.items.get(key);
       if (!item || item.category > 8) throw Error("Invalid shop stock");
       stock.set(key, { item, obtained: item.obtained, price: Math.floor((item.price * percent) / 100) });
     }
-    shops.set(id, { id, script: arg(1) - 1, kind: args[21] ?? 0, percent, stock, items });
+    shops.set(id, { id, script: arg(1) - 1, kind: args[21] ?? 0, percent, stock, rules });
   }
   return shops;
 }
@@ -150,10 +150,21 @@ export function roomPurchase(h: Hero, shop: Shop, action: Buy) {
     ...giveItem(h, item, action.count, action.recipient, true),
   ];
 }
-export function buy(h: Hero, shop: Merchant, action: Buy): PurchaseEvent[] {
+// The host's shop_buy ends after delivery, before the menu updates stats.
+export function buyAtCounter(h: Hero, shop: Merchant, action: Buy): PurchaseEvent[] {
   if (!action.equip?.length) return roomPurchase(h, shop, action);
   const offer = shop.stock.get(action.item);
-  return offer ? purchase(h, shop.items, offer, action) : [{ kind: "refused", reason: "choice" }];
+  return offer ? purchase(h, shop.rules.items, offer, action) : [{ kind: "refused", reason: "choice" }];
+}
+// Settle the whole choice before saving, including any forced removals.
+// Only the new piece produces a non-null equip event for its wearer.
+function finishPurchase(h: Hero, rules: HeroRules, events: PurchaseEvent[]) {
+  for (const e of events)
+    if (e.kind === "equipped" && e.item !== null) refreshStats(h.party(h.order.indexOf(e.member)), rules);
+  return events;
+}
+export function buy(h: Hero, shop: Merchant, action: Buy) {
+  return finishPurchase(h, shop.rules, buyAtCounter(h, shop, action));
 }
 function purchase(h: Hero, items: Items, { item, price }: Offer, action: Buy): PurchaseEvent[] {
   const reason = check(h, item, price, action);
@@ -181,7 +192,7 @@ export function sell(
   { from, count }: Extract<Trade, { kind: "sell" }>,
 ): SaleEvent[] {
   if (!Number.isInteger(count) || count <= 0) return [{ kind: "refused", reason: "choice" }];
-  const item = shop.items.get(from.item),
+  const item = shop.rules.items.get(from.item),
     quote = item && sale(item);
   if (
     !item ||
@@ -265,7 +276,7 @@ export function onlineMenu(h: Hero, openedAt: number) {
 }
 export function buyOnline(
   h: Hero,
-  items: Items,
+  rules: HeroRules,
   menu: ReturnType<typeof onlineMenu>,
   action: Buy,
 ): (PurchaseEvent | { kind: "stock"; item: number; remaining: number; message: number })[] {
@@ -273,12 +284,12 @@ export function buyOnline(
     rows = onlineStock(h),
     i = rows.findIndex((r) => r.item === action.item),
     row = rows[i],
-    item = items.get(action.item);
+    item = rules.items.get(action.item);
   if (!Number.isFinite(menu.openedAt) || menu.openedAt >= menu.until || menu.until !== expiry(v))
     return [{ kind: "refused", reason: "closed" }];
   if (!item || item.category > 8 || !row || action.count > row.count)
     return [{ kind: "refused", reason: "choice" }];
-  const events = purchase(h, items, { item, price: row.price }, action);
+  const events = finishPurchase(h, rules, purchase(h, rules.items, { item, price: row.price }, action));
   if (events[0]?.kind !== "paid") return events;
   const remaining = row.count - action.count;
   v.setUint32(8 + 40 * i, (row.price << 7) | remaining, true);

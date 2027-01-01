@@ -100,7 +100,7 @@ function driver() {
       code,
       JSON.parse(readFileSync(new URL("../../build/rules.json", import.meta.url), "utf8")),
     );
-  const shops = readShops(p.rom, data.items);
+  const shops = readShops(p.rom, battle.hero);
   const owned = new Set<number>();
   function open(hero: Hero) {
     // Only consult the generated map here. A live controller snapshot

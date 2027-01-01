@@ -458,6 +458,15 @@ export function townspeople(hero: Hero, data: Places, room: Area, random: LootRa
   return roster(present, room.locals, room.id).map((local) => ({ ...local, actor: person(local, random) }));
 }
 
+// Keep the manager slot stable for the other actors and their patrols.
+// Both deferred action 124 and event command 573 remove a field resident.
+export function removeNpc(trip: Trip, id: number) {
+  const resident = trip.people.find((p, i) => i < 32 && p.npc === id && !(p.actor.flags & 0x8000));
+  if (!resident) return;
+  resident.actor.flags |= 0x8000;
+  if (trip.prompt?.kind === "talk" && trip.prompt.npc === id) trip.prompt = null;
+}
+
 // Scripts take ownership by NPC id. An actor resumes its own patrol on release.
 export function idlePeople(
   trip: Trip,

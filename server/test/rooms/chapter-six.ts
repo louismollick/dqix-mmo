@@ -2,6 +2,7 @@ import { expect } from "bun:test";
 import type { Command } from "@dqix/wire/battle";
 import type { MenuAction } from "@dqix/wire/menu";
 import type { Battle } from "@dqix/world/battle/battle";
+import { period } from "@dqix/world/clock";
 import { monster, setMonster } from "@dqix/world/collection";
 import { prepareUse, restoreAmount } from "@dqix/world/field";
 import type { previewRewards } from "@dqix/world/fights";
@@ -27,6 +28,7 @@ import { gearLedger, portLedger, type SeventhRoute } from "./chapter-seven.ts";
 import type { partyCommand, Walk } from "./chapter-three.ts";
 import { returnLedger } from "./return.ts";
 import {
+  type CrossingBoundary,
   checkSeaRecords,
   type FourBoundary,
   type ReturnBoundary,
@@ -139,12 +141,14 @@ export type WalkingRoute = {
     | { prepare: (Extract<MenuAction, { kind: "equip" }> | Remedy)[] }
     | { gesture: number }
     | "stay"
+    | "night"
   )[];
   phases: Phase[];
   reference: Omit<SixthReference, "boundary"> & {
     changes?: AbbeyChanges;
     landing?: Landing;
     boundary:
+      | CrossingBoundary
       | FourBoundary
       | ThreeBoundary
       | VictoryBoundary
@@ -443,7 +447,13 @@ export function partyJourney(
   const three = returning && "bossMenuReady" in returning ? returning : undefined;
   const win = "victory" in boundary ? victoryLedger(world, expected, boundary) : undefined;
   const recovery = "victory" in boundary ? boundary.recovery : undefined;
-  const gear = three || (win && ref.movieEquipment.length) ? gearLedger(world, expected, ref) : undefined;
+  const lodging = "lodging" in boundary ? boundary.lodging : undefined;
+  const gear =
+    three || lodging || (win && ref.movieEquipment.length) ? gearLedger(world, expected, ref) : undefined;
+  if (lodging) {
+    const [, id, slot, previous] = required(ref.movieEquipment[0]);
+    expect(entry.party(entry.order.indexOf(id)).equipment[slot]).toBe(previous);
+  }
   const sea = "clear2788" in boundary ? boundary : undefined;
   const abbey = "abbeySceneEnd" in boundary;
   const changes = "changes" in ref && ref.changes ? abbeyChanges(world, expected, ref.changes) : undefined;
@@ -452,10 +462,10 @@ export function partyJourney(
   expect(ref.bosses).toHaveLength(peaceful || detour || sea ? 0 : 1);
   // The tower route skips the recording's optional shopping.
   const trades = "towerControl" in boundary ? [] : ref.movieTrades.slice();
-  // Port gear can be owned already. On the detour and in record three,
-  // check discovery flags against the recorded deliveries.
+  // Port gear can be owned already. On later visits compare discovery
+  // flags with the recorded deliveries.
   const effects = ref.effects.filter(
-    ([frame]) => detour || three || recovery || !ref.movieTrades.some(([, at]) => at === frame),
+    ([frame]) => detour || three || recovery || lodging || !ref.movieTrades.some(([, at]) => at === frame),
   );
   const escapes: number[] = [];
   let inBattle = false;
@@ -540,7 +550,7 @@ export function partyJourney(
     }
     if (
       (sea && frame !== point.frame && frame === sea.progress70) ||
-      ((three || win) && point.story[3] !== next.story[3])
+      ((three || win || lodging) && point.story[3] !== next.story[3])
     ) {
       if (sea) expect(wins).toBe(1);
       // Advancing progress clears only the chapter statistics.
@@ -603,7 +613,7 @@ export function partyJourney(
       expect(map).toBe(pickup.map);
       expected.gold += pickup.gold;
       if (home) home.chest(pickup.flag, required(pickup.item ?? undefined));
-      else if (pickup.item !== null) receive(pickup.item, 1, port || three || win ? "bag" : 0);
+      else if (pickup.item !== null) receive(pickup.item, 1, port || three || win || lodging ? "bag" : 0);
       if (pickup.discovery !== null) expect(expected.flags.has(pickup.discovery)).toBeTrue();
       pickups.shift();
     }
@@ -641,7 +651,7 @@ export function partyJourney(
         expected.flags.set(id);
       }
       for (const id of clear) {
-        if (sea || three) expect(expected.flags.has(id)).toBeTrue();
+        if (sea || three || lodging) expect(expected.flags.has(id)).toBeTrue();
         expected.flags.set(id, false);
       }
     }
@@ -691,6 +701,7 @@ export function partyJourney(
     returning,
     win,
     recovery,
+    lodging,
     three,
     gear,
     gesture() {
@@ -820,10 +831,14 @@ export function partyJourney(
         if (sea) expect(fighting).toBe(frame === sea.waterStart);
         if (win) expect(fighting).toBe(frame === win.victory.start);
         const stay = seat.serviceWait;
-        if ((three || recovery) && stay && "finished" in stay && stay.finished) {
+        if ((three || recovery || lodging) && stay && "finished" in stay && stay.finished) {
           expect(rested).toBeFalse();
           rested = true;
           expect(stay.pricePerGuest).toBe(three ? 10 : 6);
+          if (lodging) {
+            expect([frame, map, stay.pricePerGuest * expected.order.length]).toEqual(lodging);
+            expect(stay.until).toBe("night");
+          }
           for (const i of expected.order.keys()) {
             const m = expected.party(i);
             expect(m.stat("hp")).toBeGreaterThan(0);
@@ -832,6 +847,7 @@ export function partyJourney(
             m.setStat("mp", m.stat("maxMp"));
           }
         }
+        if (lodging && rested) expect(period(h, world.places.cycle)).toBe("night");
         // Healing, progress and delivery are separate movie writes
         // inside a single commit when control returns at the inn.
         if (recovery && frame === recovery.sixthItem && frame !== point.frame) {
@@ -1099,7 +1115,7 @@ export function partyJourney(
     },
     finish() {
       gear?.finish();
-      if (three || recovery) {
+      if (three || recovery || lodging) {
         expect(rested).toBeTrue();
         if (three) expect(point.frame).toBe(three.bossMenuReady);
         for (const i of expected.order.keys()) {

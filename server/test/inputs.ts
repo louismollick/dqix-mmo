@@ -5,6 +5,7 @@ import { join } from "node:path";
 export const storyFile = "ground-5/story.json";
 
 const pins = {
+  "opening-cross-route-1": "55cdc1c01886c4b9eea349fe2545e5788cdc0cdea600f206b37b5f15eac5493a",
   "opening-sixth-route-1": "cfb57927d94dca34612ccde0db74b7cff57302cc83f4224abba89601f37b0518",
   "opening-two-route-1": "c341f48e52ec1542261747d042a66ae0f8a2d041cc5117b0f23a9cd89e754de6",
   "opening-from-1061-v1": "efd4726e5a5a999b4b7733d28644e8cbb3f4786c3f4adba7df47ebe9a58ed221",
@@ -132,6 +133,7 @@ function digest(path: string) {
 export function checkInputs(env = process.env) {
   const paths: Record<string, string | undefined> = {
     ...env,
+    "opening-cross-route-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../opening-cross-route-1"),
     "opening-sixth-route-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../opening-sixth-route-1"),
     "opening-two-route-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../opening-two-route-1"),
     "opening-from-1061-v1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../opening-from-1061-v1"),

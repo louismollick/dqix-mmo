@@ -17,15 +17,15 @@ import {
   sell,
   wearChoice,
 } from "../../src/shop.ts";
-import { readHeroRules } from "../../src/stats.ts";
+import { readHeroRules, refreshStats } from "../../src/stats.ts";
 import { rows } from "../../src/tables.ts";
 import { field } from "./items.ts";
 import { atCounter } from "./reference.ts";
 
 const { p, c, items } = field();
 const catalog = [...items.values()],
-  shops = readShops(p.rom, items),
-  rules = readHeroRules(p.rom, items);
+  rules = readHeroRules(p.rom, items),
+  shops = readShops(p.rom, rules);
 const now = Date.UTC(2026, 1, 7, 9),
   player = new Uint8Array(16);
 const sales = [
@@ -47,11 +47,11 @@ assert.equal(onlineStock(customer).length, 6);
 for (const { item } of onlineStock(customer)) {
   const a = { item, count: 1, recipient: "bag" } as const;
   customer.gold = 149;
-  assert.deepEqual(buyOnline(customer, items, onlineMenu(customer, now), a), [
+  assert.deepEqual(buyOnline(customer, rules, onlineMenu(customer, now), a), [
     { kind: "refused", reason: "gold" },
   ]);
   customer.gold++;
-  assert.equal(buyOnline(customer, items, onlineMenu(customer, now), a)[0]?.kind, "stock");
+  assert.equal(buyOnline(customer, rules, onlineMenu(customer, now), a)[0]?.kind, "stock");
   assert.equal(customer.gold, 0);
 }
 let offers = 0,
@@ -162,6 +162,9 @@ for (const item of catalog) {
   assert.equal(events.at(-1)?.kind, "equipped");
   assert.equal(m.equipment[item.gear.slot], -1);
   assert.equal(itemCount(hero, item), Math.min(99, before + 1));
+  const settled = hero.seal();
+  refreshStats(m, rules);
+  assert.equal(Buffer.compare(hero.seal(), settled), 0);
 }
 const cycle = readDay(p.rom, p.modules);
 assert.throws(() => inn(hero, cycle, 0x20000000), RangeError);
