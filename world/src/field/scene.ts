@@ -15,6 +15,7 @@ import { personYaw } from "./idle.ts";
 import { keyLevel } from "./loot.ts";
 import { reduce } from "./map.ts";
 import { disembark } from "./ship.ts";
+import { temple } from "./travel.ts";
 import {
   type Area,
   arrive,
@@ -162,6 +163,15 @@ function applyScene(
       trip.wings = trip.wornWings = e.mode;
     }
     if (e.type === "stop") hero.setTrainStop(e.destination, hero.flying);
+    if (e.type === "sceneTask" && e.task === 164 && e.mode === 0 && trip.scene.type === "field") {
+      // The helm checks the guest before the realm redirect (021c1af0).
+      if (story.field?.party === "guest") trip.pending = { kind: "guestHelm" };
+      else {
+        const { point, yaw } = hero.ship;
+        const landing = temple(hero) ?? { map: 10000, point, yaw };
+        trip.pending = { kind: "travel", arrival: { ...landing, entry: -1, option: 0, companions: [] } };
+      }
+    }
     if (e.type === "destinations" && trip.scene.type === "field") {
       trip.scene = result.scene = { type: "service", name: "starflight", args: [e.mode, ...e.stops] };
     }
@@ -348,6 +358,10 @@ export function sceneStep(
           ? [{ type: "start", id: trip.scene.id }]
           : [];
     return { scene: trip.scene, effects, events: trip.pending ? [trip.pending] : [], trace: [] };
+  }
+  if (pending?.kind === "guestHelm" && input.type === "reply" && input.choice === "continue") {
+    trip.pending = null;
+    return { scene, effects: [], events: [], trace: [] };
   }
   if (input.type === "shipReply") {
     if (scene.type !== "field" || (pending?.kind !== "shore" && pending?.kind !== "cabin") || !trip.ship)

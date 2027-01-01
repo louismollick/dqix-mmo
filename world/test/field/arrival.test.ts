@@ -84,6 +84,44 @@ else {
     expect(resumed.storyRecords).toEqual(before);
   });
 
+  test("the helm checks the guest before redirecting the host from the realm", () => {
+    const { hero, room, story, state } = setup(5900, 4, 2, 68);
+    hero.map = room.id;
+    hero.sailTo({ x: 12345, y: 0, z: -98765 }, 4321);
+    const ship = hero.ship;
+    const before = hero.seal();
+    function depart(party: "host" | "guest", realm: number, code = 164) {
+      const h = Hero.read(before);
+      h.realm = realm;
+      const trip = arrive(h, data, room, restore(state));
+      trip.scene = { type: "event", id: 1 };
+      const actions = [{ code, value: 0, extra: [] }];
+      const row = { row: 1, map: room.id, min: 0, max: 99999, kind: 11, conditions: [], actions };
+      const script = { ...story, rows: [row], field: { ...story.field, party, partySize: 2 } };
+      sceneStep(h, data, room, trip, script, { type: "finish", event: 1 }, now);
+      expect(h.ship).toEqual(ship);
+      expect(trip.scene).toMatchObject({ type: "field" });
+      return { h, trip, script };
+    }
+    const { h, trip, script } = depart("guest", 5);
+    expect(h.realm).toBe(5);
+    expect(trip.pending).toEqual({ kind: "guestHelm" });
+    sceneStep(h, data, room, trip, script, { type: "reply", choice: "continue" }, now);
+    expect(trip.pending).toBeNull();
+
+    const redirect = depart("host", 5);
+    expect(redirect.h.realm).toBe(7);
+    expect(redirect.trip.pending).toMatchObject({ kind: "travel", arrival: { map: 0x10d0 } });
+    const sail = depart("host", 4);
+    expect(sail.h.realm).toBe(4);
+    expect(sail.trip.pending).toMatchObject({
+      kind: "travel",
+      arrival: { map: 10000, point: ship.point, yaw: ship.yaw },
+    });
+    // The other vehicle queues the same task in a different mode.
+    expect(depart("host", 4, 221).trip.pending).toBeNull();
+  });
+
   test("the first voyage places the party on the ship before control and an immediate quick save", () => {
     const { hero, room, group, state } = setup(1900, 4, 2, 68);
     hero.story = { ...hero.story, chapter: 9 };

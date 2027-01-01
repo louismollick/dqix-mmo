@@ -9,7 +9,8 @@ import { calendar } from "@dqix/world/counters";
 import { focus } from "@dqix/world/field/prompts";
 import { sceneStep } from "@dqix/world/field/scene";
 import { sail } from "@dqix/world/field/ship";
-import { ground } from "@dqix/world/field/trip";
+import { ground, quickSave } from "@dqix/world/field/trip";
+import { Hero } from "@dqix/world/hero";
 import { required } from "@dqix/world/records";
 import { importCard } from "@dqix/world/save";
 import { FieldView } from "../../../client/src/game/field-view.ts";
@@ -18,7 +19,8 @@ import { readField } from "../../src/field-view.ts";
 import { Browser, fieldDirection } from "../../src/next/browser.ts";
 import { FieldProjection } from "../../src/next/field.ts";
 import { loadWorld } from "../../src/next/load.ts";
-import { boarding, startTravel } from "../travel.ts";
+import { snapshot } from "../../src/next/session.ts";
+import { boarding, hold, startTravel } from "../travel.ts";
 import { harness } from "./harness.ts";
 
 const { DQIX_ROM = "", DQIX_STORY_TRIAL = "", DQIX_STORY_SAVES = "" } = process.env;
@@ -179,6 +181,82 @@ test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL || !DQIX_STORY_SAVES)(
       expect(frame?.field?.facts.ship?.aboard).toBeTrue();
     } finally {
       peer.stop();
+    }
+  },
+  30000,
+);
+
+test.skipIf(!DQIX_ROM || !DQIX_STORY_TRIAL || !DQIX_STORY_SAVES)(
+  "one examine at the helm resumes the saved voyage, including after a cabin quick save",
+  () => {
+    const world = loadWorld(DQIX_ROM, DQIX_STORY_TRIAL);
+    const program = loadProgram(DQIX_ROM);
+    const { c, advance } = startTravel(
+      program,
+      join(DQIX_STORY_SAVES, `${boarding.save}.sav`),
+      boarding.seed,
+    );
+    const { a, b } = BUTTONS;
+    for (const input of [...hold(24, 0), ...boarding.route, ...hold(221, 0)]) advance(input);
+    const card = required(program.writeQuickSave(c.memory) ?? undefined).slice();
+    for (const input of [...hold(4, b), ...hold(140, 0), ...hold(4, a), ...hold(260, 0)]) advance(input);
+    const cabin = required(readField(c, 0, 0)).place.id;
+    for (const input of [...hold(4, a), ...hold(140, 0)]) advance(input);
+    const sea = required(readField(c, 0, 0));
+    const { x, y, z, yaw } = required(sea.ship);
+    expect(sea.ship?.aboard).toBeTrue();
+
+    using t = harness(world.room, card);
+    const sailor = t.player("a");
+    sailor.send({
+      type: "field",
+      revision: sailor.open().revision,
+      id: "cabin",
+      action: { kind: "examine" },
+    });
+    t.advance();
+    expect(sailor.trip().pending?.kind).toBe("cabin");
+    sailor.send({
+      type: "field",
+      revision: sailor.open().revision,
+      id: "enter",
+      action: { kind: "reply", choice: "yes" },
+    });
+    t.advance();
+    t.advance();
+    expect(sailor.seat().map).toBe(cabin);
+    const saved = quickSave(card, Hero.read(sailor.seat().slot), sailor.trip(), "solo");
+    if (saved.kind !== "saved") throw Error(saved.reason);
+    const cold = t.player("b", cabin, saved.card);
+    t.advance();
+    const voyages = [sailor, cold].map((player) => {
+      expect(player.trip().prompt?.kind).toBe("talk");
+      const request = {
+        type: "field",
+        revision: player.open().revision,
+        id: "helm",
+        action: { kind: "examine" },
+      };
+      player.send(request);
+      return { player, request };
+    });
+    t.advance();
+    for (const { player, request } of voyages) {
+      const seat = player.seat();
+      expect(seat.map).toBe(sea.place.id);
+      expect(seat.examine).toBeUndefined();
+      expect(seat.trip?.pending).toBeNull();
+      expect(seat.trip?.ship?.pose).toMatchObject({ x, y, z, yaw });
+      expect(seat.trip?.leader).toMatchObject({ x, y, z, yaw });
+      expect(Hero.read(seat.slot).ship).toMatchObject({ atSea: true, point: { x, y, z }, yaw });
+      expect(snapshot(player.open(), seat).controlled).toBeTrue();
+      // A retry after control returns must not become a new cabin request.
+      player.send(request);
+    }
+    t.advance();
+    for (const { player } of voyages) {
+      expect(player.trip().ship).toBeTruthy();
+      expect(player.trip().pending).toBeNull();
     }
   },
   30000,

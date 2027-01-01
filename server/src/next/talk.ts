@@ -251,6 +251,7 @@ export class Talk {
     const travel =
       prompt?.kind === "shore" ||
       prompt?.kind === "cabin" ||
+      prompt?.kind === "guestHelm" ||
       prompt?.kind === "flight" ||
       prompt?.kind === "zoom"
         ? prompt
@@ -296,6 +297,8 @@ export class Talk {
     this.#next = undefined;
     if (!window && travel) {
       if (travel.kind === "zoom") window = this.destinations(h);
+      else if (travel.kind === "guestHelm")
+        window = { text: this.#label(0x3c), advance: { kind: "reply", choice: "continue" } };
       else {
         const text =
           travel.kind === "flight"

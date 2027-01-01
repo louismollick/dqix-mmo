@@ -246,6 +246,7 @@ type Pending =
   | { kind: "seaContact"; group: number }
   | { kind: "shore"; map: number }
   | { kind: "cabin" }
+  | { kind: "guestHelm" }
   | { kind: "flight"; choice: "land" | "carriage" | "return"; blocked?: true; map: number | null }
   | { kind: "contact"; slot: number; bias: 0 | 1 | 2; zone: number };
 export type Trip = SpawnState & {
