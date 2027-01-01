@@ -17,7 +17,7 @@ import { addStack, giveItem, itemCount, removeHeld, removeStack } from "@dqix/wo
 import { playerId, startGame } from "@dqix/world/opening";
 import { required } from "@dqix/world/records";
 import { importCard, scriptCard } from "@dqix/world/save";
-import { readInn } from "@dqix/world/services";
+import { churchFee, readInn } from "@dqix/world/services";
 import { FieldPlayback } from "../../../client/src/game/field-playback.ts";
 import { Memory } from "../../../client/src/render/memory.ts";
 import { probe } from "../../../world/test/battle/probe.ts";
@@ -28,8 +28,10 @@ import { FieldProjection, vitals } from "../../src/next/field.ts";
 import { fieldAction } from "../../src/next/field-input.ts";
 import { orders } from "../../src/next/fight.ts";
 import { loadWorld, type World } from "../../src/next/load.ts";
+import { menu as readMenu } from "../../src/next/menu.ts";
 import { Sessions, snapshot } from "../../src/next/session.ts";
 import { type RoomRules, Rooms, type SavedRoom } from "../../src/next/store.ts";
+import { type FourthReference, fourthCommand, fourthLedger, type Spells } from "./chapter-four.ts";
 import {
   type ChapterInputs,
   type ChapterReference,
@@ -152,6 +154,22 @@ function lockedTravel(world: World, rooms: Rooms, hero: string, reopen: () => Sa
 }
 
 type Move = Walk | { menu: MenuRequest["action"] } | { field: FieldAction } | "partner" | "recover";
+type PartyMove =
+  | Exclude<Move, string>
+  | "stay"
+  | "close"
+  | "cure"
+  | "herbs"
+  | "pickup"
+  | "save"
+  | "revive"
+  | "church"
+  | "boss";
+type FourthInputs = { moves: PartyMove[]; church: PartyMove[]; fleeMap: number; spells: Spells };
+type PartyRoute = {
+  third: { inputs: ChapterInputs; reference: ChapterReference };
+  fourth: { inputs: FourthInputs; reference: FourthReference };
+};
 type Supplies = { herb: number; spell: number; bossRoom: number };
 type Rewards = ReturnType<typeof fights.previewRewards>["result"];
 type Outcome = Rewards["participants"][number] | "herb" | "weapon";
@@ -168,7 +186,7 @@ type Route = {
     projection: FieldProjection;
     chapters: Move[][];
     supplies: Supplies;
-    third?: { inputs: ChapterInputs; reference: ChapterReference };
+    party?: PartyRoute;
   };
 };
 function player(h: Hero) {
@@ -203,7 +221,7 @@ function play(
     let rooms = new Rooms(db, loaded),
       room = rooms.start(hero, initial),
       n = 0,
-      tick = continuation?.third?.inputs.start ?? Date.now(),
+      tick = continuation?.party?.third?.inputs.start ?? Date.now(),
       refused = false,
       waits = 0;
     const seat = () => required(room.seats[0]),
@@ -243,7 +261,9 @@ function play(
     let rewards: Rewards | undefined;
     const outcomes: Outcome[] = [];
     const bosses: Rewards["participants"][number][] = [];
-    let ledger: ReturnType<typeof chapterLedger> | undefined;
+    let ledger: ReturnType<typeof chapterLedger | typeof fourthLedger> | undefined;
+    let fourth: FourthInputs | undefined;
+    let engaging = false;
     let guardAsked = false;
     let travel: ReturnType<typeof lockedTravel> | undefined;
     // Overnight stays restore MP. Spells cost MP only when executed.
@@ -330,12 +350,15 @@ function play(
                 required(result.participants[0]),
                 body(current).map,
                 fight.battle.round.experience,
+                Hero.read(seat().slot),
               );
             else if (body(current).map === continuation?.supplies.bossRoom)
               bosses.push(required(result.participants[0]));
             else outcomes.push(required(result.participants[0]));
             driver?.settle(fight.battle, result);
             action = { ...base, type: "reward", action: { kind: "defer" } };
+          } else if (fourth && body(current).map === fourth.fleeMap && !engaging) {
+            action = { ...base, type: "flee" };
           } else {
             const panel =
               !opening && continuation
@@ -348,17 +371,21 @@ function play(
                 if (panel && continuation) {
                   const { bossRoom, spell, herb } = continuation.supplies;
                   if (ledger) {
-                    const { inputs, reference } = required(continuation.third);
+                    const { inputs, reference } = required(continuation.party).third;
                     if (member === 0)
                       spellPrice = panel.prompt?.members
                         .find((m) => m.id === member)
                         ?.spells.find((s) => s.id === spell)?.mp;
+                    const enemy = required(v.enemies[0]);
+                    const choices = { herb, spell, attack: inputs.attack };
+                    if (fourth)
+                      return fourthCommand(panel, member, enemy, engaging, choices, v.round, fourth.spells);
                     return partyCommand(
                       panel,
                       member,
-                      required(v.enemies[0]),
+                      enemy,
                       reference.bosses.some((b) => b.map === body(current).map),
-                      { herb, spell, attack: inputs.attack },
+                      choices,
                     );
                   }
                   const m = required(panel.panels.members[0]),
@@ -379,9 +406,16 @@ function play(
           }
           if (!opening && v.phase === "recap") {
             expect(v.outcome, `chapter battle at ${body(current).map}`).not.toBe("defeat");
+            const b = required(fights.fightFor(room, hero)).battle;
+            // A successful escape has no new turn. Its recap can still
+            // contain the actions from the preceding failed attempt.
+            if (v.outcome === "escaped") {
+              expect(required(b.round.actors[0]).mp, "escape MP").toBe(expectedMp);
+              act(action);
+              continue;
+            }
             // Only executed spells cost MP. A target result can change the
             // balance before a cast (drain) or after it (recovery).
-            const b = required(fights.fightFor(room, hero)).battle;
             let mp = expectedMp;
             expect(required(b.before?.[0]).mp, "starting MP").toBe(mp);
             for (const event of b.events) {
@@ -491,6 +525,16 @@ function play(
           continue;
         }
         if ("menu" in move) {
+          if (move.menu.kind === "buy" && ledger && "purchase" in ledger) {
+            const before = Hero.read(seat().slot);
+            const { item, equip } = move.menu;
+            const stock = required(readMenu(required(continuation).world, before, seat()).shop).stock;
+            const { price } = required(stock.find((s) => s.item === item));
+            ledger.purchase(item, required(equip?.[0]), price);
+            menu(move.menu);
+            expect(Hero.read(seat().slot).gold).toBe(before.gold - price);
+            continue;
+          }
           menu(move.menu);
           if (move.menu.kind === "equip" && move.menu.slot === "weapon") outcomes.push("weapon");
           if (move.menu.kind === "leaveShop") settle();
@@ -498,7 +542,7 @@ function play(
         }
         if ("field" in move) {
           field(move.field);
-          settle();
+          if (move.field.kind !== "allocate") settle();
           continue;
         }
         if ("until" in move) {
@@ -577,20 +621,57 @@ function play(
         reload(true);
         chapters.push(saved);
       }
-      if (continuation.third) {
-        const { inputs, reference } = continuation.third;
+      if (continuation.party) {
+        const {
+          third: { inputs, reference },
+          fourth: route,
+        } = continuation.party;
         const { herb, spell } = continuation.supplies;
         const live = () => Hero.read(seat().slot);
         ledger = chapterLedger(continuation.world, live(), herb, reference);
         travel = lockedTravel(continuation.world, rooms, hero, () =>
           required(new Rooms(db, loaded).open(hero)),
         );
-        for (const move of inputs.moves) {
+        const moves = [...inputs.moves, "fourth" as const, ...route.inputs.moves];
+        while (moves.length) {
+          const move = required(moves.shift());
           if (typeof move !== "string") {
             follow([move]);
             continue;
           }
           switch (move) {
+            case "fourth":
+              ledger.finish();
+              required(travel).finish();
+              travel = undefined;
+              fourth = route.inputs;
+              ledger = fourthLedger(continuation.world, live(), herb, route.reference);
+              break;
+            case "church":
+              if (vitals(live()).some((m) => !m.hp)) moves.unshift(...route.inputs.church);
+              break;
+            case "revive":
+              expect(view().prompt).toMatchObject({ kind: "service", name: "church" });
+              for (const { id, hp } of vitals(live())) {
+                if (hp) continue;
+                const before = live();
+                const index = before.order.indexOf(id);
+                const cost = required(churchFee(before.party(index), "resurrect") ?? undefined);
+                field({ kind: "prayer", treatment: "resurrect", member: id });
+                for (let i = 0; i < 800 && seat().serviceWait; i++) act();
+                expect(seat().serviceWait).toBeFalsy();
+                expect(live().party(index).stat("hp")).toBeGreaterThan(0);
+                expect(live().gold).toBe(before.gold - cost);
+                ledger.spend(cost);
+              }
+              break;
+            case "boss":
+              engaging = true;
+              follow([[1, 1]]);
+              engaging = false;
+              expect(body().controlled).toBeTrue();
+              for (const m of vitals(live())) expect(m.hp).toBeGreaterThan(0);
+              break;
             case "exit":
               follow([[128, 340]]);
               // A passer-by can push us beside the south gate. Back up,
@@ -614,10 +695,15 @@ function play(
               expect(Object.values(live().story)).toEqual([3, 1, 2, 15]);
               break;
             case "stay": {
-              expect(view().prompt).toMatchObject({ kind: "service", name: "reception", busy: false });
+              const prompt = view().prompt;
+              if (prompt?.kind !== "service" || (prompt.name !== "reception" && prompt.name !== "inn"))
+                throw Error("No inn offer");
+              if (!fourth) expect(prompt.name).toBe("reception");
+              expect(prompt.busy).toBeFalse();
+              const inn = prompt.name === "inn" ? required(prompt.args[0]) : "reception";
               const before = live();
               const guests = Array.from(before.order.keys()).filter((i) => before.party(i).stat("hp") > 0);
-              const cost = guests.length * readInn(continuation.world.places.rom, "reception").pricePerGuest;
+              const cost = guests.length * readInn(continuation.world.places.rom, inn).pricePerGuest;
               field({ kind: "stay", until: "day" });
               for (let i = 0; i < 800 && seat().serviceWait; i++) act();
               expect(seat().serviceWait).toBeFalsy();
@@ -665,6 +751,7 @@ function play(
                   menu(cast);
                   expect(live().party(index).stat("mp")).toBe(h.party(index).stat("mp") - offer.cost);
                 }
+                expect(live().party(h.order.indexOf(target)).stat("hp")).toBeGreaterThan(m.stat("hp"));
                 menu({ kind: "closeMenu" });
               }
               break;
@@ -702,7 +789,6 @@ function play(
           }
         }
         ledger.finish();
-        travel.finish();
       }
     }
     if (inspect) expect(row).toBeGreaterThanOrEqual(skip ? 7017 : 15304);
@@ -913,7 +999,8 @@ else {
     }
   }
 
-  const journey = (third?: { inputs: ChapterInputs; reference: ChapterReference }) => {
+  const journey = (party?: PartyRoute) => {
+    const third = party?.third;
     const second = (name: string) => readFileSync(join(root, "../opening-chapter-2-v2", name));
     const route: Supplies & { moves: Move[]; recordedGold: number; recordedDrop: number; bossDrop: number } =
       JSON.parse(second("route.json").toString());
@@ -943,7 +1030,7 @@ else {
       moves: production,
       expected: JSON.parse(read("skip.observed.json").toString()),
       continuation: {
-        ...(third && { third }),
+        ...(party && { party }),
         projection: new FieldProjection(data),
         world,
         supplies: { herb, spell, bossRoom },
@@ -1010,7 +1097,7 @@ else {
     );
     compareState(end, after, job, xp);
     expect(inventory(end.bag), "second chapter items").toEqual(inventory(after.bag));
-    expect(result.chapters).toHaveLength(third ? 6 : 2);
+    expect(result.chapters).toHaveLength(third ? 11 : 2);
     for (const card of [result.card, ...result.chapters]) walkFromCard(card, initial.hero);
   };
   test(
@@ -1024,10 +1111,14 @@ else {
   const reference: ChapterReference = JSON.parse(
     readFileSync(join(root, "../opening-chapter-3-v1/reference.json"), "utf8"),
   );
+  const fourth: PartyRoute["fourth"] = {
+    inputs: JSON.parse(readFileSync(join(root, "../opening-chapter-4-route-1/route.json"), "utf8")),
+    reference: JSON.parse(readFileSync(join(root, "../opening-chapter-4-v1/reference.json"), "utf8")),
+  };
   for (const seed of [inputs.seed, 1, 2])
     test(
-      `one new Hero reaches chapter four with a full party, seed ${seed}`,
-      () => journey({ inputs: { ...inputs, seed }, reference }),
+      `one new Hero defeats the chapter four boss with a full party, seed ${seed}`,
+      () => journey({ third: { inputs: { ...inputs, seed }, reference }, fourth }),
       120000,
     );
   for (const mode of ["skip", "watch"]) {
