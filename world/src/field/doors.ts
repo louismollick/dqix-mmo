@@ -1,6 +1,7 @@
 import { normalize, type Point, Q } from "@dqix/rom/contact";
 import type { Pose } from "@dqix/rom/walk";
 import type { EventState } from "../event.ts";
+import type { Collision } from "./collision.ts";
 import { type Arrival, contains, rotate, type Zone } from "./map.ts";
 
 export type Door = { group: number; entry: number };
@@ -11,8 +12,9 @@ export type Doors = {
   locks?: Record<number, boolean>;
   faded?: Record<string, true>;
 };
-export function isOpen(doors: Doors, door: Door) {
-  return doors.opened.some((d) => d.group === door.group && d.entry === door.entry);
+export function isOpen(doors: Doors, door: Door | Collision) {
+  const entry = "hinge" in door ? door.hinge : door.entry;
+  return doors.opened.some((d) => d.group === door.group && d.entry === entry);
 }
 function direction(yaw: number) {
   const { x, z } = rotate({ x: 0, y: 0, z: Q }, yaw);

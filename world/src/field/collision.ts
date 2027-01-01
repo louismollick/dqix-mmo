@@ -9,6 +9,7 @@ type Placement = { id: number; resource: number; parent: number; point: Point; y
 export type Collision = {
   group: number;
   entry: number;
+  hinge: number;
   point: Point;
   yaw: number;
   member: number;
@@ -67,7 +68,10 @@ export function collision(rom: Rom, zone: Zone) {
           entry = p.id;
           parent = p.parent;
         }
-        pieces.push({ entry, member, point, yaw: reduce(yaw), mask, file });
+        // Visibility follows the root, but a door moves just the collision
+        // attached to its own placement. Both leaves can share a root.
+        const hinge = e.parent < 0 ? e.id : e.parent;
+        pieces.push({ entry, hinge, member, point, yaw: reduce(yaw), mask, file });
       }
       for (const group of zone.groups)
         if (f.name.includes(group.name)) groups.unshift(pieces.map((p) => ({ ...p, group: group.id })));
