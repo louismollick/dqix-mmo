@@ -72,6 +72,34 @@ test("resuming a page cannot transfer its gesture cursor to a replacement actor"
   expect(s.actors[0]?.started).toBeTrue();
 });
 
+test("a missing animation leaves the active loop and its queued wait intact across reload", () => {
+  const s = { ...stage(), frames: [], globals: [] };
+  stageCommand(s, { id: 566, args: [integer(0), integer(0)] });
+  const actor = required(s.actors[0]);
+  actor.playing = -2;
+  actor.animations.push({ id: 210, args: [integer(0), integer(1), integer(1)], ticks: null });
+  stageCommand(s, { id: 224, args: [integer(0), integer(2)] });
+  const cursor = advanceClips(s, undefined)();
+  expect(cursor?.[0]?.started).toBeFalse();
+  expect(advanceClips(s, JSON.parse(JSON.stringify(cursor)))()?.[0]?.skip).toBe(1);
+  advanceActors(s);
+  expect(actor.playing).toBe(-2);
+  expect(actor.started).toBeFalse();
+  const restored: typeof s = JSON.parse(JSON.stringify(s));
+  advanceActors(restored);
+  expect(restored.actors[0]?.animations.map((c) => c.id)).toEqual([224]);
+  expect(restored.actors[0]?.playing).toBe(-2);
+});
+
+test("an unmeasured one-shot still blocks a queued animation with a timing error", () => {
+  const s = { ...stage(), frames: [], globals: [] };
+  stageCommand(s, { id: 566, args: [integer(0), integer(0)] });
+  stageCommand(s, { id: 210, args: [integer(0), integer(1), integer(1)] });
+  stageCommand(s, { id: 224, args: [integer(0), integer(2)] });
+  advanceActors(s);
+  expect(() => advanceActors(s)).toThrow("Event command 224 requires animation timing");
+});
+
 test("224 keeps the one-shot's last frame before starting the queued clip", () => {
   let s = { ...stage(), animationLengths: { 1: 172 }, frames: [], globals: [] };
   stageCommand(s, { id: 566, args: [integer(0), integer(0)] });

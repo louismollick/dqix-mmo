@@ -33,7 +33,7 @@ export function advanceClips(state: Stage, previous: Cursors | undefined, before
       next[slot] = {
         skip,
         ...(playing !== undefined && { playing }),
-        ...(started && { started }),
+        ...(started !== undefined && { started }),
         ...(delay !== undefined && { delay }),
       };
     }
