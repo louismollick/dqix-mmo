@@ -1,0 +1,317 @@
+import { expect } from "bun:test";
+import type { Command } from "@dqix/wire/battle";
+import type { Battle } from "@dqix/world/battle/battle";
+import { monster, setMonster } from "@dqix/world/collection";
+import { prepareUse, restoreAmount } from "@dqix/world/field";
+import type { previewRewards } from "@dqix/world/fights";
+import { Hero } from "@dqix/world/hero";
+import { giveItem, removeHeld } from "@dqix/world/items";
+import { gainExperience } from "@dqix/world/progression";
+import { required } from "@dqix/world/records";
+import type { Seat } from "@dqix/world/room";
+import type { Scene } from "@dqix/world/story";
+import type { World } from "../../src/next/load.ts";
+import type { FifthReference, FourthReference, Spells } from "./chapter-four.ts";
+import type { partyCommand, Walk } from "./chapter-three.ts";
+
+type SixthReference = FifthReference &
+  Pick<FourthReference, "storyItems" | "fixedPickups" | "bosses"> & {
+    movieColdRecordChanges: [number, [number, number][]][];
+    movieTrades: [number, number, number, number, number, number][];
+    boundary: { towerControl: number; fieldControl: number; nextLibraryCard: number };
+  };
+type Phase = [map: number, kind: Scene["type"], target: number, controlled: boolean, frame: number];
+export type ColdBoot = { writes: [number, number][]; snap: boolean };
+type Strategy = { wait: number; healBelow: number; attackMp: number; barrier: boolean };
+export type SixthRoute = {
+  inputs: {
+    strategies: Record<number, Strategy>;
+    moves: (
+      | Walk
+      | "wait"
+      | "save"
+      | "heal"
+      | "water"
+      | "evac"
+      | "boss"
+      | { assign: [number, number][] }
+      | { gesture: number }
+      | { zoom: number }
+    )[];
+    zoom: number;
+    water: number;
+  };
+  phases: Phase[];
+  reference: SixthReference;
+};
+type Award = ReturnType<typeof previewRewards>["result"]["participants"][number];
+
+// The priest covers the most injured ally. Reserve some of the Hero's MP
+// for a second heal when the supply of held herbs runs out.
+export function towerCommand(
+  panel: Parameters<typeof partyCommand>[0],
+  member: number,
+  enemy: number,
+  { spell, herb }: Parameters<typeof partyCommand>[4],
+  turn: number,
+  { strong, weak, weaken, barrier }: Spells,
+  strategy: Strategy,
+): Command {
+  const members = panel.panels.members;
+  const own = required(members.find((m) => m.id === member)),
+    options = required(panel.prompt?.members.find((m) => m.id === member));
+  const can = (id: number) => options.spells.some((s) => s.id === id && !s.disabled);
+  const hurt = members.filter((m) => m.hp > 0 && m.hp <= m.hpMax - 18).sort((a, b) => a.hp - b.hp);
+  const cast = (id: number, target = enemy): Command => ({ kind: "spell", id, member, target });
+  const item = options.items.find((i) => i.id === herb && !i.disabled);
+  const low = hurt[0];
+  if (member === 2 && low && options.coup && !options.coup.disabled) return { kind: "coup", member };
+  if (member === 2 && low && can(spell)) return cast(spell, low.id);
+  if (member === 0) {
+    const who = hurt[members.find((m) => m.id === 2)?.hp ? 1 : 0];
+    if (who && who.hp <= strategy.healBelow) {
+      if (item) return { kind: "item", member, slot: item.slot, id: herb, target: who.id };
+      if (can(spell)) return cast(spell, who.id);
+    }
+    if (own.mp >= strategy.attackMp && can(strong)) return cast(strong);
+  }
+  if (member === 1) {
+    if (strategy.barrier && turn === 0 && can(barrier)) return { kind: "spell", member, id: barrier };
+    if (turn === 1 && can(weaken)) return cast(weaken);
+    if (can(strong)) return cast(strong);
+    if (can(weak)) return cast(weak);
+  }
+  if (member === 3 && options.coup && !options.coup.disabled) return { kind: "coup", member, target: enemy };
+  return { kind: "attack", member, target: enemy };
+}
+
+// The recording shops twice. Keep our own equipment and discoveries instead.
+// The two fixed chests and the story gift are common to both routes.
+export function sixthJourney(
+  world: World,
+  entry: Hero,
+  { reference: ref, phases }: SixthRoute,
+  herb: number,
+) {
+  const expected = Hero.read(entry.seal());
+  const first = required(ref.checkpoints[0]);
+  const boss = required(ref.bosses[0]);
+  const trades = new Set(ref.movieTrades.map(([, frame]) => frame));
+  const effects = ref.effects.filter(([frame]) => !trades.has(frame));
+  const transitions = ref.transitions.slice();
+  const pickups = ref.fixedPickups.slice();
+  const gifts = ref.storyItems.slice();
+  const { towerControl, fieldControl, nextLibraryCard } = ref.boundary;
+  const saves = [
+    required(ref.movieColdRecordChanges[0])[0],
+    410362,
+    towerControl,
+    fieldControl,
+    nextLibraryCard,
+  ];
+  let index = 0,
+    wins = 0,
+    herbs = 0;
+  let point = first;
+  let prior = "";
+  const poison: number[] = [];
+  // Compare all 204 packed stage, cancellation and unlock nibbles on every commit.
+  const quests = (slot: Uint8Array) => slot.subarray(0x300c, 0x3072);
+  let stages = quests(entry.seal());
+  const item = (id: number) => required(world.room.items.get(id));
+  function receive(id: number, count: number, recipient: number | "bag") {
+    expect(giveItem(expected, item(id), count, recipient)).toEqual([
+      { kind: "received", item: id, count, recipient },
+    ]);
+  }
+  function advance(map: number, frame: number) {
+    const next = required(ref.checkpoints.find((c) => c.frame === frame));
+    if (!index || !Bun.deepEquals(point.story, next.story)) {
+      const [at, place, , ...story] = required(transitions.shift());
+      expect([map, ...next.story], `story at ${at}`).toEqual([place, ...story]);
+    }
+    point = next;
+    expected.storyRecords.fill(0);
+    for (const [offset, value] of point.record) expected.storyRecords[offset] = value;
+    for (const [offset, value] of point.otherRecords) expected.storyRecords[28 + offset] = value;
+    for (const id of point.available) if (!first.available.includes(id)) expected.setQuestStage(id, 1);
+    stages = quests(expected.seal());
+    // Receive the gift before applying its discovery bit. An item first
+    // discovered here must also increment this party's collection count.
+    while (gifts.length && required(gifts[0])[0] <= frame) {
+      const [, place, id, count, flag] = required(gifts.shift());
+      expect(map).toBe(place);
+      receive(id, count, "bag");
+      expect(expected.flags.has(required(flag ?? undefined))).toBeTrue();
+    }
+    while (effects.length && required(effects[0])[0] <= frame) {
+      const [, , set, clear] = required(effects.shift());
+      for (const id of set) expected.flags.set(id);
+      for (const id of clear) expected.flags.set(id, false);
+    }
+    const pickup = pickups[0];
+    if (pickup && point.set.includes(pickup.flag)) {
+      expect(map).toBe(pickup.map);
+      expected.gold += pickup.gold;
+      if (pickup.item !== null) receive(pickup.item, 1, 0);
+      pickups.shift();
+    }
+  }
+
+  function check(h: Hero, slot: Uint8Array) {
+    expect(Object.values(h.story)).toEqual(point.story);
+    expect(h.storyIndex).toBe(point.index);
+    expect(h.storyRecords, `records at ${point.frame}`).toEqual(expected.storyRecords);
+    expect(h.storyCounters).toEqual(entry.storyCounters);
+    expect(h.flags.bytes, `flags at ${point.frame}`).toEqual(expected.flags.bytes);
+    expect(h.acceptedQuests.bytes).toEqual(entry.acceptedQuests.bytes);
+    expect(h.questRecords).toEqual(entry.questRecords);
+    expect(h.questState).toEqual(entry.questState);
+    expect(quests(slot)).toEqual(stages);
+    expect(h.tricks).toEqual(expected.tricks);
+    expect(h.order).toEqual(entry.order);
+    expect(h.followerKind).toBe(0);
+    expect(h.standbyCount).toBe(0);
+    expect(h.gold).toBe(expected.gold);
+    expect(h.wardrobeCount).toBe(expected.wardrobeCount);
+    expect(h.itemCount, `count at ${point.frame}`).toBe(expected.itemCount);
+    expect(h.importantBag).toEqual(expected.importantBag);
+    expect(h.bag).toEqual(expected.bag);
+    expect(h.equipmentBag).toEqual(expected.equipmentBag);
+    expect(h.monsters).toEqual(expected.monsters);
+    for (const i of entry.order.keys()) {
+      expect(h.held(i)).toEqual(expected.held(i));
+      // Includes all vitals, status, XP, levels, learned spells and equipment.
+      expect(h.party(i).record, `party record ${i} at ${point.frame}`).toEqual(expected.party(i).record);
+    }
+  }
+  return {
+    observe(seat: Seat, controlled: boolean, fighting: boolean) {
+      const h = Hero.read(seat.slot),
+        trip = required(seat.trip ?? undefined),
+        scene = trip.scene;
+      const target = scene.type === "event" ? scene.id : scene.type === "dialogue" ? scene.npc : 0;
+      const projection = [seat.map, scene.type, target, controlled];
+      // Ordinary encounters suspend the field without changing its story scene.
+      const key = [...projection, ...ref.fixedPickups.map((p) => h.flags.has(p.flag))].join();
+      const change = key !== prior && !(fighting && scene.type === "field");
+      if (fighting) expect(controlled).toBeFalse();
+      if (change) {
+        const [map, kind, id, control, frame] = required(phases[index]);
+        expect(projection, `chapter six phase ${index}`).toEqual([map, kind, id, control]);
+        advance(map, frame);
+        index++;
+        prior = key;
+      }
+      // Poison carries over from the previous chapter. A step at the
+      // threshold resets that member's counter and takes one HP, down to one.
+      const counters = required(trip.steps.hazards[0]).counters;
+      for (const [i, id] of entry.order.entries()) {
+        const m = expected.party(i);
+        const elapsed = required(counters[id]).elapsed;
+        if (m.status.has(1) && (poison[id] ?? 0) >= 80 && elapsed === 0)
+          m.setStat("hp", Math.max(1, m.stat("hp") - 1));
+        poison[id] = elapsed;
+      }
+      check(h, seat.slot);
+      return change;
+    },
+    assign(slot: number, trick: number) {
+      expected.tricks[slot] = trick;
+    },
+    restore(
+      trip: NonNullable<Seat["trip"]>,
+      action:
+        | { kind: "cast"; member: number; action: number; target: number }
+        | { kind: "use"; from: { member: number; item: number; index: number }; target: number },
+    ) {
+      const offer = prepareUse(expected, world.actions, action);
+      if (typeof offer === "string") throw Error(offer);
+      const m = expected.party(expected.order.indexOf(action.target));
+      const stat = action.kind === "use" ? "mp" : "hp";
+      const gain = restoreAmount(offer.a, offer.caster, { ...trip.field });
+      m.setStat(stat, Math.min(m.stat(stat) + gain, m.stat(stat === "mp" ? "maxMp" : "maxHp")));
+      if (action.kind === "use") removeHeld(expected.held(0), action.from.index);
+      else offer.caster.setStat("mp", offer.caster.stat("mp") - offer.cost);
+    },
+    evacuate(cost: number) {
+      expect(cost).toBe(3);
+      const m = expected.party(0);
+      m.setStat("mp", m.stat("mp") - cost);
+    },
+    consume() {
+      herbs++;
+    },
+    award(result: Award, map: number, b: Battle) {
+      const { round } = b;
+      expect(b.result?.outcome).toBe("victory");
+      expect(result.payout.gold).toBe(round.gold);
+      if (map === boss.map) {
+        expect(++wins).toBe(1);
+        expect(round.experience).toBe(boss.baseXp);
+        expect(round.gold).toBe(boss.gold);
+        expect(result.payout.items).toEqual(
+          boss.drops.map(({ item, monster, slot }) => ({
+            item,
+            monster,
+            slot,
+            thief: null,
+            recipient: "bag",
+          })),
+        );
+        expect(round.defeated.map((d) => [d.listEntry - 1, d.count])).toEqual(boss.bestiary);
+      }
+      for (const d of round.defeated) {
+        const record = monster(expected, d.listEntry);
+        record.defeats += d.count;
+        for (const drop of result.payout.items)
+          if (drop.monster === d.monster && drop.slot) record[drop.slot === 1 ? "first" : "second"]++;
+        setMonster(expected, d.listEntry, record);
+      }
+      expected.gold += round.gold;
+      const held = expected.held(0);
+      for (; herbs > 0; herbs--) {
+        expect(held.indexOf(herb)).toBeGreaterThanOrEqual(0);
+        removeHeld(held, held.indexOf(herb));
+      }
+      // One local party, no XP gear. Split by level and turns alive, using
+      // this battle's totals, not the movie party's levels or award shares.
+      const weights = Array.from(entry.order.keys(), (i) => {
+        const m = expected.party(i);
+        return (
+          (required(m.levels[m.vocation]) + world.battle.adjustment(round.experience)) * required(b.alive[i])
+        );
+      });
+      const total = weights.reduce((sum, w) => sum + w, 0);
+      const gains = result.events.filter((e) => e.kind === "experience");
+      expect(gains).toHaveLength(entry.order.length);
+      for (const [i, id] of entry.order.entries()) {
+        const a = required(round.actors[i]),
+          m = expected.party(i);
+        expect(a.held).toEqual(Array.from(expected.held(i)));
+        m.setStat("hp", a.hp);
+        m.setStat("mp", a.mp);
+        m.status.bytes[0] = (required(m.status.bytes[0]) & ~7) | (a.status & 7);
+        const xp = Math.ceil(Math.fround(round.experience * Math.fround(required(weights[i]) / total)));
+        expect(required(gains.find((e) => e.member === id)).xp).toBe(xp);
+        gainExperience(expected, world.battle.hero, id, xp);
+      }
+      expect(result.events.filter((e) => e.kind === "received")).toEqual(
+        result.payout.items.map(({ item, recipient }) => ({ kind: "received", item, count: 1, recipient })),
+      );
+      for (const drop of result.payout.items) receive(drop.item, 1, drop.recipient);
+    },
+    save(saved: Hero): ColdBoot {
+      expect(point.frame).toBe(required(saves.shift()));
+      expect(saved.map).toBe(point.map);
+      check(saved, saved.seal());
+      const changes = ref.movieColdRecordChanges.find(([frame]) => frame === point.frame);
+      return { writes: changes?.[1] ?? [], snap: point.frame === nextLibraryCard };
+    },
+    finish() {
+      expect(index).toBe(phases.length);
+      expect(wins).toBe(1);
+      for (const pending of [effects, transitions, pickups, gifts, saves]) expect(pending).toHaveLength(0);
+    },
+  };
+}

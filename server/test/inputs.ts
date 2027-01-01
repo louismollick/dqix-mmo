@@ -5,6 +5,8 @@ import { join } from "node:path";
 export const storyFile = "ground-5/story.json";
 
 const pins = {
+  "opening-chapter-6-route-1": "ec7b2d83d35d08632e9b4971fa438cafba8c8c789b47ee75844f3f5988637537",
+  "opening-chapter-6-v1": "0a6b0503eee6a45b177f1cf836649b7748db4e64cc4e6e0cee54c35f810b474d",
   "opening-chapter-5-route-1": "41335279b7db1064ce2a734143ecd02d2d0dbb078a38da31f1b03f30190c190e",
   "opening-chapter-5-v1": "ad3e7aa8407c4181635cae5329254d02bd051a4b1d8dd5214f1f63b327179bfa",
   "opening-chapter-4-route-2": "7ced401eb322413e5b91284405f06a75c9df6c11877b6d9c15bcb1c1a487c369",
@@ -108,6 +110,9 @@ export function checkInputs(env = process.env) {
     ...env,
     "opening-chapter-3-route-1":
       env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../opening-chapter-3-route-1"),
+    "opening-chapter-6-route-1":
+      env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../opening-chapter-6-route-1"),
+    "opening-chapter-6-v1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../opening-chapter-6-v1"),
     "opening-chapter-5-route-1":
       env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../opening-chapter-5-route-1"),
     "opening-chapter-5-v1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../opening-chapter-5-v1"),
