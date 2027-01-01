@@ -25,7 +25,7 @@ import {
 } from "./stage.ts";
 import { type HeroRules, refreshStats } from "./stats.ts";
 
-type Destination = { map: number; position: number[]; facing: number; entry: number };
+type Destination = { map: number; position: number[]; facing: number; entry: number; event?: number };
 export type EventContext = {
   animationLengths?: Record<number, number>;
   continuations?: number[];
@@ -393,11 +393,14 @@ function command(
       return;
     case 807: {
       const fixed = args.slice(1, 5).map((v) => Math.trunc(numberOf(v) * 4096));
+      // 02161f80 writes the optional event ID at +0x20. The entrance at +0x1e stays unset.
+      const event = args[5]?.bits ?? -1;
       s.destination = {
         map: first,
         position: fixed.slice(0, 3),
         facing: required(fixed[3]),
-        entry: args[5]?.bits ?? -1,
+        entry: -1,
+        ...(event > 0 && { event }),
       };
       break;
     }
@@ -596,7 +599,8 @@ function command(
       const effect = stageCommand(s, call, id === 566 ? hero?.order : undefined);
       if (effect?.type === "stage" && s.fieldNpcs) {
         const actor = required(s.actors[effect.actor]);
-        const local = actor.npc === null ? undefined : s.fieldNpcs[actor.npc];
+        const npc = actor.npc ?? actor.residentNpc;
+        const local = npc === undefined ? undefined : s.fieldNpcs[npc];
         if (local) {
           const { x, y, z } = local.point;
           actor.position = [x, y, z];

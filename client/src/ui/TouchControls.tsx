@@ -67,7 +67,7 @@ export function TouchControls({ sort }: { sort: boolean }) {
       <Button b="l" className="bottom-[164px] left-4 h-[30px] w-11 rounded-[9px] text-[13px]">
         L
       </Button>
-      <div className="pointer-events-none absolute right-0 bottom-0 h-[194px] w-[162px]">
+      <div className="touch-buttons pointer-events-none absolute right-0 bottom-0 h-[194px] w-[162px]">
         {sort && (
           <Button b="select" className="right-[158px] bottom-[164px] h-[30px] w-11 rounded-[9px] text-[13px]">
             Sort

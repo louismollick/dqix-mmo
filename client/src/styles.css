@@ -226,6 +226,45 @@
   }
 }
 
+/* Let the canvas resize between the toolbar and the controls so both
+ * skill pages, including the bottom-right question, stay unobstructed. */
+.game[data-skills] {
+  padding-block: 46px;
+}
+.game[data-skills]:has(.touch-controls) {
+  --pad-height: 92px;
+  padding-bottom: var(--pad-height);
+}
+[data-skills] .stick-area {
+  height: var(--pad-height);
+  overflow: hidden;
+}
+[data-skills] .stick-rest {
+  left: 16px;
+  bottom: 4px;
+  transform-origin: bottom left;
+  scale: 0.75;
+}
+[data-skills] [data-button="l"] {
+  bottom: 31px;
+  left: 116px;
+}
+[data-skills] .touch-buttons {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 12px;
+  right: 16px;
+  width: auto;
+  height: var(--pad-height);
+}
+[data-skills] .touch-buttons [data-button] {
+  position: static;
+}
+[data-skills] [data-button="r"] {
+  order: 1;
+}
+
 /* The map keeps settling to the last field position under the menu. */
 [data-menu] :is(.minimap, .place, .reader-book) {
   visibility: hidden;

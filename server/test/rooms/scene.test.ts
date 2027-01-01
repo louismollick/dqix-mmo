@@ -5,6 +5,7 @@ import { validDialogue } from "@dqix/wire/facts";
 import { applyStage, type SceneStage, stageChange } from "@dqix/wire/stage";
 import { Decoder } from "@dqix/wire/stream";
 import { chapters } from "@dqix/world/chapters";
+import { reloadPeople } from "@dqix/world/field/scene";
 import { area, arrive } from "@dqix/world/field/trip";
 import { Hero } from "@dqix/world/hero";
 import { startGame } from "@dqix/world/opening";
@@ -128,6 +129,29 @@ else {
     };
     return { room: { ...room, cursor: 0, revision: "r" }, seat, trip, step };
   }
+
+  test("the vault scene borrows the chest in place and the field keeps its open pose", () => {
+    const { seat, trip, step } = turnScene(53140, 121);
+    const hero = Hero.read(seat.slot);
+    const projection = new FieldProjection(world.places);
+    const pose = () => required(projection.project(hero, trip, 0, true).actors.find((a) => a.id === "npc/0"));
+    const closed = pose();
+    expect(closed.activity.motion).toBe(0);
+    const resident = () => Object.values(step().actors ?? {}).find((a) => a.resident === 0);
+    let borrowed = resident();
+    for (let i = 1; i < 100 && !borrowed; i++) borrowed = resident();
+    expect(required(borrowed).position).toEqual([closed.x, closed.y, closed.z]);
+    expect(required(borrowed).rotation[1]).toBe(closed.yaw);
+
+    // The interaction sets the flag before entering the scene. The new
+    // placement becomes visible when the field reloads its residents.
+    hero.flags.set(304);
+    trip.scene = { type: "field" };
+    reloadPeople(hero, world.places, projection.layout(seat.map), trip);
+    const opened = pose();
+    expect(opened.activity.named).toBeTrue();
+    expect(opened.activity.motion).toBe(2);
+  });
 
   test("a map backdrop is visible only during the event and still obeys explicit hides", () => {
     const { trip, seat } = turnScene(21596, 4105);

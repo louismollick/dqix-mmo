@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test";
 import { battleViewport } from "../game/battle/targets.ts";
 import { readerLines, type TextBox } from "../game/reader-text";
+import { skillTransition } from "./battle-skills.ts";
 import { BRUSH, FlatPicture } from "./flat.ts";
 import { Polygons } from "./geometry.ts";
 import { commandWindows, Layout, type Shown } from "./layout.ts";
 import { nameplate, portraitBox } from "./portrait.ts";
-import { backgroundCrop, stylus } from "./screens.ts";
+import { backgroundCrop, pageLayout, stylus } from "./screens.ts";
 import { Sprites, spriteParts } from "./sprite.ts";
 import { extraWidth } from "./viewport.ts";
 
@@ -26,6 +27,19 @@ function award(screen: "battle" | "field", panels = false) {
     scene: { screen, place: 1, map: "", vitals: { battle: true, active: -1, members: [] } },
   });
 }
+
+test("skill pages replace the battle HUD only while the two screens are visible", () => {
+  const menu = { info: undefined, picture: undefined };
+  const battle = { screen: "battle", showHud: true } as const;
+  const session = { start: 10, selectionTicks: 0, ready: 40, end: 100 };
+  const at = (tick: number) => pageLayout(battle, menu, !!skillTransition(session, tick)?.pages);
+  const normal = { layout: "field", hud: true } as const;
+  expect(pageLayout(battle, menu, false)).toEqual(normal);
+  expect(at(40)).toEqual({ layout: "skills", hud: false });
+  expect(at(109)).toEqual({ layout: "skills", hud: false });
+  expect(at(110)).toEqual(normal);
+  expect(pageLayout({ screen: "field", showHud: true }, menu, false)).toEqual(normal);
+});
 
 test("a fresh display sees battle rewards without seeing a command first", () => {
   expect(award("battle").pieces.some((p) => p.solid === 0.7)).toBe(true);

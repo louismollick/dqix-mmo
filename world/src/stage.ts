@@ -23,6 +23,7 @@ type Actor = Participant &
     delay?: number;
     path?: Path;
     weapon?: boolean;
+    residentNpc?: number;
     attached?: number;
     parent?: { object: number; joint: number | null };
   };
@@ -31,6 +32,8 @@ export type Stage = {
   cast: Record<number, Participant>;
   nextObject: number;
   actors: Record<number, Actor>;
+  // Native tracks exist before binding. Only bound actors advance or appear in the scene.
+  unbound?: Record<number, Actor>;
   slots: Record<number, Participant>;
   models: Record<number, number>;
   archives: Record<number, number[]>;
@@ -88,7 +91,8 @@ function object(index: number) {
 function move(a: Actor, key: Channel, target: number[], remaining: number, reverse = false) {
   a.queues[key] ??= [];
   const queue = a.queues[key];
-  if (!remaining && !queue.length && key !== "position" && key !== "rotation") a[key] = target;
+  if (a.kind !== -1 && !remaining && !queue.length && key !== "position" && key !== "rotation")
+    a[key] = target;
   else queue.push({ target, remaining, reverse });
 }
 export type GroundHeight = (p: Point) => number;
@@ -216,7 +220,19 @@ export function stageCommand(s: Stage & Machine, call: Call, party?: Uint8Array)
   const { id, args } = call;
   const n = (i: number) => required(args[i]).bits;
   const first = args[0]?.bits ?? 0;
-  const track = () => required(s.actors[first]);
+  function checkIndex(index: number) {
+    if (!Number.isInteger(index) || index < 0 || index >= 24) throw RangeError("Invalid actor index");
+  }
+  let pending = false;
+  function track() {
+    checkIndex(first);
+    const bound = s.actors[first];
+    if (bound) return bound;
+    pending = true;
+    s.unbound ??= {};
+    s.unbound[first] ??= actor({ kind: -1, object: -1, npc: null });
+    return s.unbound[first];
+  }
   const point = () => args.slice(1, 4).map((v) => (numberOf(v) * 4096) | 0);
   switch (id) {
     case 200:
@@ -230,10 +246,15 @@ export function stageCommand(s: Stage & Machine, call: Call, party?: Uint8Array)
       break;
     }
     case 203:
-      s.actors[first] = actor({ kind: -1, object: -1, npc: null });
+      checkIndex(first);
+      delete s.actors[first];
+      delete s.unbound?.[first];
       break;
     case 205:
-      Object.assign(track(), required(s.slots[n(1)]));
+      // 0215bf94 changes the object index without resetting the queue.
+      s.actors[first] = Object.assign(track(), required(s.slots[n(1)]));
+      delete s.unbound?.[first];
+      pending = false;
       break;
     case 204: {
       const a = track();
@@ -253,6 +274,7 @@ export function stageCommand(s: Stage & Machine, call: Call, party?: Uint8Array)
       const target = point(),
         duration = args[4]?.bits ?? 0;
       move(track(), id < 208 ? "position" : "rotation", target, duration, id === 209 && !!args[5]?.bits);
+      if (pending) return;
       return { type: id === 206 ? "place" : id === 207 ? "move" : "turn", actor: first, target, duration };
     }
     case 214:
@@ -431,6 +453,7 @@ export function stageCommand(s: Stage & Machine, call: Call, party?: Uint8Array)
     }
     case 566: {
       const index = n(first >= 2 && first <= 7 ? 2 : 1);
+      checkIndex(index);
       const npc = first === 5 ? n(1) : null;
       if (s.nextObject > 191) return;
       let object = 0;
@@ -450,7 +473,10 @@ export function stageCommand(s: Stage & Machine, call: Call, party?: Uint8Array)
       if (first === 2) s.models[object] = n(1);
       const member = { kind: first, object, npc };
       s.cast[index] ??= member;
+      // BindEventActor (0215ab54) resets even a previously queued track.
+      delete s.unbound?.[index];
       s.actors[index] = actor(member);
+      if (first === 4) s.actors[index].residentNpc = n(1);
       s.setup.push(call);
       return { type: "stage", actor: index, npc };
     }
@@ -460,5 +486,5 @@ export function stageCommand(s: Stage & Machine, call: Call, party?: Uint8Array)
     default:
       throw Error(`Unsupported event command ${id}`);
   }
-  return { type: "presentation", command: call };
+  if (!pending) return { type: "presentation", command: call };
 }

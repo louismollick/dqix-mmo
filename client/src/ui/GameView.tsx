@@ -323,6 +323,7 @@ export function GameView({ rom, hero, files, language, setLanguage, exit }: Prop
     <div
       className="game relative h-full overflow-hidden [--map-size:min(clamp(112px,11vw,210px),22vmin)]"
       data-menu={menu || undefined}
+      data-skills={hud?.layout === "skills" || undefined}
       data-party-command={hud?.partyCommand}
     >
       <canvas

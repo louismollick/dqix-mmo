@@ -26,6 +26,7 @@ import type { Rect } from "../render/layout.ts";
 import type { MapImage } from "../render/minimap.ts";
 import { portrait } from "../render/portrait.ts";
 import { Renderer } from "../render/renderer.ts";
+import { pageLayout } from "../render/screens.ts";
 import { loadFonts } from "../render/typefaces.ts";
 import { BattleConnection } from "./battle/connection.ts";
 import { BattleTimeline } from "./battle/timeline.ts";
@@ -86,7 +87,7 @@ export type ToPage =
   | { type: "social"; event: ChatEvent }
   | {
       type: "layout";
-      layout: "field" | "menu" | "pages";
+      layout: ReturnType<typeof pageLayout>["layout"];
       creating?: boolean;
       sort?: boolean;
       dialogue?: boolean;
@@ -710,14 +711,11 @@ class Game {
           })
           .catch(() => {});
       }
-      const { screen } = this.#renderer;
-      const layout =
-        this.#menu.info || screen === "pages"
-          ? "pages"
-          : menu || screen === "menu" || screen === "shop"
-            ? "menu"
-            : "field";
-      const hud = this.#renderer.showHud && layout !== "pages";
+      const { layout, hud } = pageLayout(
+        this.#renderer,
+        this.#menu,
+        this.#encounter.active && this.#battleView().showingSkills,
+      );
       let party = hud ? (this.#menu.party ?? this.#party) : null;
       if (party?.battle) party = this.#encounter.vitals(party);
       const member = this.#battle.member;
