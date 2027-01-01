@@ -1,6 +1,6 @@
 import { expect } from "bun:test";
 import type { BattlePrompt, Command } from "@dqix/wire/battle";
-import type { MenuRequest } from "@dqix/wire/menu";
+import type { MenuRequest, Use } from "@dqix/wire/menu";
 import type { Battle } from "@dqix/world/battle/battle";
 import type { Hero } from "@dqix/world/hero";
 import { addStack, removeStack } from "@dqix/world/items";
@@ -12,10 +12,8 @@ import type { World } from "../../src/next/load.ts";
 import type { Walk } from "./chapter-three.ts";
 
 type Tactic = "train" | "guard" | "ward" | "pair" | "avoid";
-type Prepare =
-  | Extract<MenuRequest["action"], { kind: "equip" | "allocate" }>
-  | { kind: "cast"; member: number; action: number; target: number }
-  | { kind: "use"; from: { member: number; item: number; index: number }; target: number };
+export type Remedy = Exclude<Use, { kind: "healAll" }> & { target: number };
+type Prepare = Extract<MenuRequest["action"], { kind: "equip" | "allocate" }> | Remedy;
 export type Hunt = {
   routes: Record<number, (Walk | "chest" | "save" | { prepare: Prepare[] } | { tactic: Tactic })[]>;
   back: (Walk | "evac" | "save" | "close" | { zoom: number } | { member: number; job: number })[];
@@ -46,6 +44,14 @@ export type Training = {
   focus: number;
   slash: number;
 };
+export type Cave = {
+  routes: Training["routes"];
+  skills: Record<number, [tree: number, limit: number][]>;
+  doubleUp: number;
+  clap: number;
+  gale: number;
+  champion: number;
+};
 export type HuntWin = {
   start: number;
   end: number;
@@ -58,6 +64,8 @@ export type HuntWin = {
 export type AbbeyChanges = {
   hunt: Hunt;
   training: Training;
+  cave: Cave;
+  boss: HuntWin & { drops: { item: number; count: number }[] };
   wins: HuntWin[];
   movieVocations: [frame: number, member: number, from: number, to: number][];
   movieVitals: [frame: number, member: number, hp: number, mp: number][];
@@ -73,7 +81,10 @@ export function abbeyChanges(world: World, expected: Hero, ref: AbbeyChanges) {
     return [view.getUint32(0x64, true) >>> 22, view.getUint32(0xc0, true) & 1023];
   };
   const counts = counters(expected);
-  const { hunt, training } = ref;
+  const { hunt, training, cave, boss } = ref;
+  const costs = new Map<number, number>();
+  const pending: Extract<Prepare, { kind: "allocate" }>[] = [];
+  let champion: number | undefined;
   const wins = ref.wins.slice();
   let tactic: Tactic = "avoid",
     credited = 0,
@@ -117,12 +128,71 @@ export function abbeyChanges(world: World, expected: Hero, ref: AbbeyChanges) {
   return {
     hunt,
     training,
+    cave,
+    boss,
+    // Pick from each member's current menu. Missed turns, low MP and
+    // incapacitated members can change which orders are possible.
+    bossTurn(p: BattlePrompt, members: readonly number[], round: number, battle: Battle) {
+      costs.clear();
+      expect(p.enemies).toHaveLength(1);
+      const target = required(p.enemies[0]).id;
+      return members.map((member): Command => {
+        const m = required(p.members.find((v) => v.id === member));
+        const can = (id: number) => {
+          const a = m.abilities.find((a) => a.id === id && !a.disabled);
+          if (!a) return false;
+          if (id === cave.champion) champion = member;
+          costs.set(id, a.mp ?? 0);
+          return true;
+        };
+        if (member === 3) {
+          const tension = required(battle.round.actors[expected.order.indexOf(member)]).tension;
+          if (round < 4 && tension < 4 && can(training.focus))
+            return { kind: "ability", member, id: training.focus };
+          if (round === 4 && tension === 4 && can(cave.doubleUp))
+            return { kind: "ability", member, id: cave.doubleUp };
+          if (can(cave.clap)) return { kind: "ability", member, id: cave.clap, target };
+        }
+        if (member === 2 && (round === 2 || round === 4) && can(cave.gale))
+          return { kind: "ability", member, id: cave.gale, target: round === 2 ? 3 : 1 };
+        if ((member === 1 && round === 0) || (member === 0 && round >= 4))
+          return can(cave.champion)
+            ? { kind: "ability", member, id: cave.champion }
+            : { kind: "defend", member };
+        if (member === 2 && round === 6) return { kind: "defend", member };
+        return { kind: "attack", member, target };
+      });
+    },
+    spend(h: Hero, member: number) {
+      const m = h.party(h.order.indexOf(member));
+      let left = m.remainingSkillPoints;
+      const spent = m.skillPoints.slice();
+      const choices = [];
+      for (const [tree, limit] of required(cave.skills[member])) {
+        const old = required(spent[tree]),
+          points = Math.min(left, limit - old);
+        if (points <= 0) continue;
+        choices.push({ tree, points });
+        spent[tree] = old + points;
+        left -= points;
+      }
+      expect(left).toBe(0);
+      const action = { kind: "allocate" as const, member, choices };
+      pending.push(action);
+      return action;
+    },
+    // Apply just the submitted choices after the XP award, once each.
+    confirmSpending() {
+      for (const action of pending.splice(0)) this.prepare(action);
+      if (!quests.length)
+        for (const i of expected.order.keys()) expect(expected.party(i).remainingSkillPoints).toBe(0);
+    },
     defend(members: number[]) {
       guards = members;
     },
     trainingTurn(p: BattlePrompt, b: Battle, members: readonly number[], round: number, map: number) {
       const field = map === 20001;
-      if (!field && map !== 7904) return;
+      if (!field && map !== 7904 && map !== 7905) return;
       const name = world.enemies(p.language, field ? training.slime : training.medley, 0).name;
       const enemy = p.enemies.find((e) => e.name === name || e.name.startsWith(`${name} `));
       if (!enemy) return;
@@ -188,10 +258,22 @@ export function abbeyChanges(world: World, expected: Hero, ref: AbbeyChanges) {
       const party = turn ?? gauges();
       if (b.result?.outcome !== "escaped") {
         for (const [i, g] of party.entries()) expect(b.before?.[i]).toMatchObject(g);
+        // This defence charges at the start of the round, even if a
+        // later interruption or the winning blow hides its recap.
+        if (champion !== undefined) {
+          required(party[expected.order.indexOf(champion)]).mp -= required(costs.get(cave.champion));
+          champion = undefined;
+        }
         for (const event of b.events) {
           for (const actor of event.actors) {
             if (event.action === hunt.ward && actor.id === 1)
               required(party[expected.order.indexOf(actor.id)]).mp -= 5;
+            const cost = costs.get(event.action);
+            if (cost && event.action !== cave.champion && actor.id < 4) {
+              const g = required(party[expected.order.indexOf(actor.id)]);
+              g.mp -= cost;
+              expect(actor.mp).toBe(g.mp);
+            }
           }
           for (const target of event.targets) {
             const g = party[expected.order.indexOf(target.recipient)];
@@ -246,7 +328,7 @@ export function abbeyChanges(world: World, expected: Hero, ref: AbbeyChanges) {
         expect([r.experience, r.defeated]).toEqual([0, []]);
         return;
       }
-      const win = required(wins.shift());
+      const win = map === boss.map ? boss : required(wins.shift());
       // The third movie group also has a second species. For a lone
       // slime compare the award against the movie's first lone slime.
       const extra = map === 20001 && slimes === 2;
@@ -261,7 +343,13 @@ export function abbeyChanges(world: World, expected: Hero, ref: AbbeyChanges) {
         reward.xp,
         reward.bestiary,
       ]);
-      if (map === 7904) {
+      if (win === boss) {
+        expect(medleys).toBe(6);
+        expect(r.kills).toHaveLength(1);
+        expect(r.actors.slice(0, 4).every((a) => a.hp > 0)).toBeTrue();
+        return;
+      }
+      if (map === 7904 || map === 7905) {
         guards = [];
         const kills = r.kills.filter((k) => k.attacker < 4);
         expect(kills).toHaveLength(1);
@@ -323,9 +411,10 @@ export function abbeyChanges(world: World, expected: Hero, ref: AbbeyChanges) {
     change(member: number, job: number) {
       // This party still needs to learn the tension skill. Revisit
       // the previous job and restore the remembered outfit from stock.
-      if (handedIn27) expect([member, job]).toEqual([3, required(trainingJobs.shift())]);
+      if (handedIn27 && quests.length) expect([member, job]).toEqual([3, required(trainingJobs.shift())]);
       else {
-        const [, id, , to] = required(jobs.shift());
+        const [, id, from, to] = required(jobs.shift());
+        if (!quests.length) expect(expected.party(expected.order.indexOf(id)).vocation).toBe(from);
         expect([member, job]).toEqual([id, to]);
       }
       const m = expected.party(expected.order.indexOf(member));
@@ -363,11 +452,11 @@ export function abbeyChanges(world: World, expected: Hero, ref: AbbeyChanges) {
       refreshStats(m, world.battle.hero);
       const hp = m.stat("maxHp"),
         mp = m.stat("maxMp");
-      if (handedIn27) expect([hp, mp]).toEqual(required(previousCaps.get(m.vocation)));
+      if (handedIn27 && quests.length) expect([hp, mp]).toEqual(required(previousCaps.get(m.vocation)));
       else {
         const [vital, ...row] = required(vitals.shift());
         expect([member, hp, mp]).toEqual(row);
-        if (this.hunting && member === 0) {
+        if (this.hunting && quests.length && member === 0) {
           expect(quests[0]?.[0]).toBe(vital);
           write();
         }
@@ -418,10 +507,11 @@ export function abbeyChanges(world: World, expected: Hero, ref: AbbeyChanges) {
     },
     finish() {
       expect(credited).toBe(2);
-      expect([slimes, medleys, weaponChange]).toEqual([3, 2, false]);
+      expect([slimes, medleys, weaponChange]).toEqual([3, 6, false]);
 
       expect(turn).toBeUndefined();
-      for (const pending of [jobs, vitals, quests, wins, trainingJobs]) expect(pending).toHaveLength(0);
+      for (const remaining of [jobs, vitals, quests, wins, trainingJobs, pending])
+        expect(remaining).toHaveLength(0);
     },
   };
 }

@@ -34,7 +34,7 @@ import { loadWorld, type World } from "../../src/next/load.ts";
 import { menu as readMenu } from "../../src/next/menu.ts";
 import { Sessions, snapshot } from "../../src/next/session.ts";
 import { type RoomRules, Rooms, type SavedRoom } from "../../src/next/store.ts";
-import type { Hunt, Training } from "./abbey.ts";
+import type { Cave, Hunt, Training } from "./abbey.ts";
 import { type FifthPhases, fifthJourney } from "./chapter-five.ts";
 import {
   departureScene,
@@ -569,19 +569,26 @@ function play(
               required(loaded.field.combat ?? undefined),
               fight,
             ).result;
+            const reward = required(result.participants[0]);
+            if (
+              journey?.changes &&
+              Hero.read(seat().slot).questStage(25) === 3 &&
+              v.skillMember !== undefined
+            ) {
+              // Allocations are pending until the final confirmation. No
+              // award (including the drop) should be visible before then.
+              const spend = journey.changes.spend(reward.hero, v.skillMember);
+              const input = { ...base, type: "reward" as const, action: spend };
+              act(input);
+              retry(input);
+              continue;
+            }
             if (opening) rewards = result;
-            else if (journey)
-              journey.award(required(result.participants[0]), body(current).map, fight.battle);
+            else if (journey) journey.award(reward, body(current).map, fight.battle);
             else if (ledger)
-              ledger.award(
-                required(result.participants[0]),
-                body(current).map,
-                fight.battle.round.experience,
-                Hero.read(seat().slot),
-              );
-            else if (body(current).map === continuation?.supplies.bossRoom)
-              bosses.push(required(result.participants[0]));
-            else outcomes.push(required(result.participants[0]));
+              ledger.award(reward, body(current).map, fight.battle.round.experience, Hero.read(seat().slot));
+            else if (body(current).map === continuation?.supplies.bossRoom) bosses.push(reward);
+            else outcomes.push(reward);
             driver?.settle(fight.battle, result);
             action = { ...base, type: "reward", action: { kind: "defer" } };
           } else if (journey?.changes?.hunting) {
@@ -589,8 +596,14 @@ function play(
             const { hunt } = journey.changes;
             const prompt = required(panel.prompt ?? undefined);
             const h = Hero.read(seat().slot);
-            if (h.questStage(27) === 3) {
-              const battle = required(fights.fightFor(room, hero)).battle;
+            const battle = required(fights.fightFor(room, hero)).battle;
+            if (body(current).map === journey.changes.boss.map) {
+              action = {
+                ...base,
+                type: "submitTurn",
+                commands: journey.changes.bossTurn(prompt, v.members, v.round, battle),
+              };
+            } else if (h.questStage(27) === 3) {
               const turn = journey.changes.trainingTurn(
                 prompt,
                 battle,
@@ -973,7 +986,7 @@ function play(
         travel = lockedTravel(continuation.world, rooms, hero, () =>
           required(new Rooms(db, loaded).open(hero)),
         );
-        const { hunt, training } = required(continuation.party.abbey.reference.changes);
+        const { hunt, training, cave } = required(continuation.party.abbey.reference.changes);
         const evacuate = (member: number) => {
           const action = inputs.evac;
           const offer = prepareUse(
@@ -1011,6 +1024,7 @@ function play(
           ...required(hunt.routes[inputs.seed]),
           ...hunt.back,
           ...required(training.routes[inputs.seed]),
+          ...required(cave.routes[inputs.seed]),
         ];
         while (moves.length) {
           const move = required(moves.shift());
@@ -1483,7 +1497,7 @@ else {
           ),
         );
         expect(floor.x).toBe(position.x);
-        expect(floor.z).toBe(position.z + Number(saved.map === 7902 && saved.flags.has(213)));
+        expect(floor.z).toBe(position.z + Number(exception.snap === "wall"));
         saved.setPosition({ ...position, ...floor });
       }
       expect(cold.wardrobeCount).toBe(saved.wardrobeCount);
@@ -1641,7 +1655,7 @@ else {
     );
     compareState(end, after, job, xp);
     expect(inventory(end.bag), "second chapter items").toEqual(inventory(after.bag));
-    expect(result.chapters).toHaveLength(third ? 84 : 2);
+    expect(result.chapters).toHaveLength(third ? 106 : 2);
     for (const card of [result.card, ...result.chapters])
       walkFromCard(card, initial.hero, result.cold.get(card));
   };
@@ -1680,6 +1694,7 @@ else {
   const training: Training = JSON.parse(
     readFileSync(join(root, "../opening-quest25-route-1/route.json"), "utf8"),
   );
+  const cave: Cave = JSON.parse(readFileSync(join(root, "../opening-cave-route-1/route.json"), "utf8"));
   const walkingRoute = (part: string): WalkingRoute => {
     const name = `../opening-${part}`;
     const reference = JSON.parse(readFileSync(join(root, `${name}-v1/reference.json`), "utf8"));
@@ -1688,10 +1703,10 @@ else {
       parts.flatMap((p): T[] => JSON.parse(readFileSync(join(root, `${p}-route-1/${file}.json`), "utf8")));
     const phases = readPart<WalkingRoute["phases"][number]>("phases");
     if (part === "from-912")
-      for (const folder of ["opening-quest27-route-1", "opening-quest25-route-1"])
+      for (const folder of ["opening-quest27-route-1", "opening-quest25-route-1", "opening-cave-route-1"])
         phases.push(...JSON.parse(readFileSync(join(root, `../${folder}/phases.json`), "utf8")));
     return {
-      reference: part === "from-912" ? throughAbbey(reference, phases, hunt, training) : reference,
+      reference: part === "from-912" ? throughAbbey(reference, phases, hunt, training, cave) : reference,
       moves: readPart("route"),
       phases,
     };
@@ -1702,7 +1717,7 @@ else {
   const abbey = walkingRoute("from-912");
   for (const seed of [inputs.seed, 1, 2])
     test(
-      `one new Hero changes vocations and turns in both abbey quests with a full party, seed ${seed}`,
+      `one new Hero changes vocations and turns in both abbey quests and clears the cave with a full party, seed ${seed}`,
       () =>
         journey({
           third: { inputs: { ...inputs, seed }, reference },
