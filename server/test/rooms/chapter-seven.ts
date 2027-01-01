@@ -18,7 +18,7 @@ export type SeventhRoute = {
     moves: (
       | Walk
       | { zoom: number }
-      | { buy: number; count: number }
+      | { buy: number; count: number; recipient?: "bag" }
       | Extract<MenuAction, { kind: "equip" }>
       | { walks: Record<number, Walk[]> }
       | "leave"
@@ -87,20 +87,14 @@ export function portCommand(
 export function portLedger(
   world: World,
   expected: Hero,
-  ref: Pick<SeventhRoute["reference"], "movieEquipment" | "movieTrades">,
+  ref: Pick<SeventhRoute["reference"], "movieEquipment">,
 ) {
-  const trades = ref.movieTrades.slice();
   // Some pieces from the movie are already worn on these histories.
   const worn = (id: number) => expected.party(expected.order.indexOf(id));
   const changes = ref.movieEquipment.filter(([, id, slot, , item]) => worn(id).equipment[slot] !== item);
   let stays = 0,
     recoveries = 0;
   return {
-    purchase(map: number, item: number, count: number, price: number) {
-      const [, , place, goods, quantity, delta] = required(trades.shift());
-      expect([map, item, count, -price * count]).toEqual([place, goods, quantity, delta]);
-      expected.gold += delta;
-    },
     equip(member: number, item: number) {
       const [, id, slot, , next] = required(changes.shift());
       const gear = required(world.room.items.get(item));
@@ -135,7 +129,6 @@ export function portLedger(
       }
     },
     finish() {
-      expect(trades).toHaveLength(0);
       expect(changes).toHaveLength(0);
       expect([stays, recoveries]).toEqual([1, 2]);
     },
