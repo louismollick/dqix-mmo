@@ -126,16 +126,17 @@ export type WalkingRoute = {
     | "save"
     | "evac"
     | "gather"
+    | "approach"
     | { agility: number }
     | { escapeItem: number }
     | "land"
     | "leave"
     | "close"
     | { member: number; job: number }
-    | { zoom: number }
+    | { zoom: number; atControl?: boolean }
     | { buy: number; count: number; recipient?: number }
     | { sell: { member: "bag" | "wardrobe"; item: number }; count: number }
-    | { prepare: Extract<MenuAction, { kind: "equip" }>[] }
+    | { prepare: (Extract<MenuAction, { kind: "equip" }> | Remedy)[] }
     | { gesture: number }
     | "stay"
   )[];
@@ -441,7 +442,7 @@ export function partyJourney(
   const four = "reward" in boundary ? boundary : undefined;
   const three = returning && "bossMenuReady" in returning ? returning : undefined;
   const win = "victory" in boundary ? victoryLedger(world, expected, boundary) : undefined;
-  const gear = three ? gearLedger(world, expected, ref) : undefined;
+  const gear = three || (win && ref.movieEquipment.length) ? gearLedger(world, expected, ref) : undefined;
   const sea = "clear2788" in boundary ? boundary : undefined;
   const abbey = "abbeySceneEnd" in boundary;
   const changes = "changes" in ref && ref.changes ? abbeyChanges(world, expected, ref.changes) : undefined;
@@ -626,9 +627,9 @@ export function partyJourney(
         if (win && gifts[0]?.[0] === at) {
           const [, where, id, count] = required(gifts.shift());
           expect(where).toBe(place);
-          expect(itemCount(expected, item(id))).toBe(3);
+          expect(itemCount(expected, item(id))).toBe(win.previousItems);
           receive(id, count, "bag");
-          expect(itemCount(expected, item(id))).toBe(4);
+          expect(itemCount(expected, item(id))).toBe(win.previousItems + 1);
         }
         const { ids, counts } = expected.importantBag;
         expect(Array.from(ids, (id, i) => [id, counts[i]]).filter(([, count]) => count)).toEqual(bag);
@@ -688,7 +689,8 @@ export function partyJourney(
     home,
     returning,
     win,
-    three: gear,
+    three,
+    gear,
     gesture() {
       if (!three) return;
       // The gesture counts once when the first clip starts. Only the
@@ -720,8 +722,8 @@ export function partyJourney(
       expect(removeStack(expected, item(id), 1)).toBe(1);
     },
     buy(map: number, id: number, count: number, price: number, recipient: number | "bag") {
-      if (abbey && point.frame === boundary.complete25) {
-        expect([map, id, price, recipient]).toEqual([4202, herb, 8, "bag"]);
+      if ((abbey && point.frame === boundary.complete25) || (win && id === herb)) {
+        expect([map, id, price, recipient]).toEqual([win ? first.map : 4202, herb, 8, "bag"]);
         expected.gold -= price * count;
         receive(id, count, "bag");
         return;
@@ -867,7 +869,7 @@ export function partyJourney(
       const offer = prepareUse(expected, world.actions, action);
       if (typeof offer === "string") throw Error(offer);
       const m = expected.party(expected.order.indexOf(action.target));
-      if (this.crossing) {
+      if (this.crossing && !win) {
         expect(offer.a.effect).toBe(7);
         expect(m.status.has(1)).toBeTrue();
         m.status.set(1, false);
@@ -883,6 +885,12 @@ export function partyJourney(
       } else {
         const stat = offer.a.effect === 26 ? "mp" : "hp";
         const gain = restoreAmount(offer.a, offer.caster, { ...trip.field });
+        if (win) {
+          expect(action.kind === "use" && action.from.item).toBe(herb);
+          const uses = required(expected.records[0x55]);
+          expect(uses >> 1).toBeLessThan(100);
+          expected.records[0x55] = uses + 2;
+        }
         m.setStat(stat, Math.min(m.stat(stat) + gain, m.stat(stat === "mp" ? "maxMp" : "maxHp")));
       }
       if (action.kind === "cast") offer.caster.setStat("mp", offer.caster.stat("mp") - offer.cost);
