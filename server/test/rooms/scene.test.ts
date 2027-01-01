@@ -1,10 +1,12 @@
 import { expect, test } from "bun:test";
+import { radius } from "@dqix/rom/contact";
 import { ArtReader } from "@dqix/wire/art";
 import { MODEL_CONFIG } from "@dqix/wire/commands";
 import { validDialogue } from "@dqix/wire/facts";
 import { applyStage, type SceneStage, stageChange } from "@dqix/wire/stage";
 import { Decoder } from "@dqix/wire/stream";
 import { chapters } from "@dqix/world/chapters";
+import { leaveEvent } from "@dqix/world/event";
 import { reloadPeople } from "@dqix/world/field/scene";
 import { area, arrive } from "@dqix/world/field/trip";
 import { Hero } from "@dqix/world/hero";
@@ -110,10 +112,11 @@ else {
     expect(count).toBe(5);
   });
 
-  function turnScene(id = 1170, map = 4101) {
+  function turnScene(id = 1170, map = 4101, story?: Hero["story"]) {
     const { initial, room, seat } = open();
     const { hero } = initial;
     hero.map = map;
+    if (story) hero.story = story;
     const place = area(world.places, hero.map);
     const trip = arrive(hero, world.places, place, initial.trip);
     seat.trip = trip;
@@ -127,8 +130,31 @@ else {
       seat.showing = chapter.play(id, seat.showing, hero, world.battle.hero, "solo", trip, false);
       return required(seat.showing.stage);
     };
-    return { room: { ...room, cursor: 0, revision: "r" }, seat, trip, step };
+    return { room: { ...room, cursor: 0, revision: "r" }, seat, trip, step, hero };
   }
+
+  test("the resident clears the doorway and stops walking when the scene ends", () => {
+    const { hero, seat, trip, step } = turnScene(4010, 1300, {
+      chapter: 4,
+      step: 1,
+      subStep: 3,
+      progress: 28,
+    });
+    const resident = required(trip.people.find((p) => p.npc === 26)).actor;
+    const start = resident.point;
+    let last: number[] | undefined;
+    for (let i = 0; i < 500; i++) {
+      step();
+      const showing = required(seat.showing);
+      if (showing.page) showing.dismiss = true;
+      const { state } = showing;
+      if (state.entries.length) last = state.actors[1]?.position.slice();
+      if (!state.frames.length) break;
+    }
+    leaveEvent(hero, required(seat.showing).state, trip.people);
+    expect(resident.point.z).toBeLessThan(start.z - 2 * radius);
+    expect([resident.point.x, resident.point.y, resident.point.z]).toEqual(required(last));
+  });
 
   test("the vault scene borrows the chest in place and the field keeps its open pose", () => {
     const { seat, trip, step } = turnScene(53140, 121);

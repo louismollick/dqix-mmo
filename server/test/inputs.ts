@@ -9,6 +9,7 @@ const pins = {
   "opening-chapter-3-route-1": "c73b7a899bdf02374530ca78b938f1ac2898cdbdccccc28b157e17eb73038d43",
   "opening-chapter-3-v1": "1b2495a44a5df057f260bcebcc4b51f53e77e50cadf4db9cc2147efa29701070",
   "opening-chapter-2-v2": "0184f06d2d087d3718cde029cb2a93eba9f3d4bed6dd056971d38d8bb182fec4",
+  "opening-chapter-1-route-2": "7796d7267090f4ed0dc8f6b14981243689d7b447e2cef2cc88b66c94cd7404b6",
   "opening-chapter-1": "bea3b7cb1ccf345c8e3c78514e5dab1ef1348fb3aaab2c913b315d9b33b16ba7",
   "opening-route-4": "bf691b33f13548a0847e3b03b250b6b54082950056cabd32727f74155e1f4f5a",
   "quest-starts-1": "dfba8ab12e58b806e00dfb292dba1c9a7937650c45d1025eaf02d9495fd825ec",
@@ -109,6 +110,8 @@ export function checkInputs(env = process.env) {
     "opening-chapter-2-v2": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../opening-chapter-2-v2"),
     "player-saves/quest5-before.sav":
       env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../player-saves/quest5-before.sav"),
+    "opening-chapter-1-route-2":
+      env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../opening-chapter-1-route-2"),
     "opening-chapter-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../opening-chapter-1"),
     "opening-route-4": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../opening-route-4"),
     "quest-starts-1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../quest-starts-1"),

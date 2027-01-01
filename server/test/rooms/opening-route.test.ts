@@ -919,6 +919,8 @@ else {
       JSON.parse(second("route.json").toString());
     const { herb, spell, bossRoom } = route;
     const chapter = (name: string) => readFileSync(join(root, "../opening-chapter-1", name));
+    // Turn east earlier to clear the resident who moved during the scene.
+    const firstRoute = readFileSync(join(root, "../opening-chapter-1-route-2/route.json"), "utf8");
     const before = required(importCard(chapter("before.card")).quick ?? undefined);
     const reference = required(importCard(chapter("after.card")).quick ?? undefined);
     // The movie predates enabling the extra quests on first field entry.
@@ -945,7 +947,7 @@ else {
         projection: new FieldProjection(data),
         world,
         supplies: { herb, spell, bossRoom },
-        chapters: [JSON.parse(chapter("route.json").toString()), route.moves],
+        chapters: [JSON.parse(firstRoute), route.moves],
       },
     });
     const first = required(importCard(result.card).quick ?? undefined);

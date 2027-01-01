@@ -669,11 +669,7 @@ export function updateEvent(
     cues: Cue[] = [],
     effects: Output[] = [];
   const tick = s.tick++;
-  function finish() {
-    resources?.measure?.();
-    advanceActors(s, resources?.height);
-    return { tick, pcs, calls, effects, cues };
-  }
+  const result = { tick, pcs, calls, effects, cues };
   for (let budget = 10000; budget > 0; budget--) {
     const f = required(s.frames.at(-1));
     pcs.push(f.pc);
@@ -688,11 +684,15 @@ export function updateEvent(
           Object.values(s.cast).some((actor) => [2, 3, 6, 7, 8].includes(actor.kind));
         if (s.entries.length && !s.flags && !loading) continue;
       }
-      return finish();
+      return result;
     }
     if (step === "wait") {
+      // 02153948 and 02153994 advance tracks only when the script yields.
+      // Returning from main and cleanup must not extend an unfinished walk.
+      resources?.measure?.();
+      advanceActors(s, resources?.height);
       effects.push({ type: "wait", ticks: 1 });
-      return finish();
+      return result;
     }
     if (step) {
       calls.push(step);
@@ -712,8 +712,9 @@ export function leaveEvent(hero: Hero, state: EventState, people: Trip["people"]
   const leader = Object.values(state.actors).find((actor) => actor.npc === null && actor.object === 0);
   if (!leader || !hero.position) throw Error("Missing leader");
   for (const actor of Object.values(state.actors)) {
-    if (actor.npc === null) continue;
-    const person = people.find((p) => p.npc === actor.npc);
+    const npc = actor.npc ?? actor.residentNpc;
+    if (npc === undefined) continue;
+    const person = people.find((p) => p.npc === npc);
     if (!person) continue;
     const [x, y, z] = actor.position;
     person.actor.point = { x: required(x), y: required(y), z: required(z) };
