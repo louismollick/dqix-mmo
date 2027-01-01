@@ -17,13 +17,7 @@ export function cue(file: DataView, s: Stage & Machine, call: Call): Cue {
       value = required(ref < 0 ? s.globals[-ref - 1] : s.frames.at(-1)?.locals[ref]);
     }
     if (value.tag !== 2) return numberOf(value);
-    let name = "";
-    for (let at = file.getInt32(8, true) + value.bits; at < file.byteLength; at++) {
-      const byte = file.getUint8(at);
-      if (!byte) return name;
-      name += String.fromCharCode(byte);
-    }
-    throw Error(`Invalid string in event command ${id}`);
+    return eventString(file, value.bits);
   }
   const participants: Cue["participants"] = [];
   function participant(index: number) {
@@ -40,4 +34,14 @@ export function cue(file: DataView, s: Stage & Machine, call: Call): Cue {
     if (id === 221 || id === 235 || id === 239) participant(1);
   }
   return { command: id, participants, args: args.map(resolve) };
+}
+
+export function eventString(file: DataView, offset: number) {
+  let name = "";
+  for (let at = file.getInt32(8, true) + offset; at < file.byteLength; at++) {
+    const byte = file.getUint8(at);
+    if (!byte) return name;
+    name += String.fromCharCode(byte);
+  }
+  throw Error("Invalid event string");
 }

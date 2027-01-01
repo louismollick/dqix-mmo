@@ -210,6 +210,13 @@ test.skipIf(!path)("an event sprite carries its model in the NPC pass until deta
     if (at === undefined) throw Error("Missing model");
     return [...picture.drawing.slice(at - 9, at - 6)].map((n) => n | 0);
   };
+  const explicit = { ...sprite, kind: 2, npc: 0 };
+  const carried = render(explicit);
+  expect(carried.textures.some((t) => t.name === file)).toBeTrue();
+  expect(carried.models.size).toBe(1);
+  expect(origin(carried)).toEqual([870, 4096, -870]);
+  const outside = render({ ...explicit, position: [409600, 0, 0] });
+  expect(outside.textures.some((t) => t.name === file)).toBeFalse();
   const visible = render(sprite);
   expect(visible.textures.some((t) => t.name === file)).toBeTrue();
   expect(visible.models.size).toBe(1);

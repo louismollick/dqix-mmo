@@ -8,7 +8,7 @@ export type SceneActor = {
   object: number;
   npc: number | null;
   resident?: number;
-  sprite?: string;
+  sprite?: string | null;
   attached?: number | null;
   walk?: { start: number; rate: number };
   position: number[];
@@ -54,6 +54,7 @@ export function actors(
     const before = cast[slot];
     if (before) {
       const current = { ...before, ...update };
+      if (update.sprite === null) delete current.sprite;
       if (update.attached === null) delete current.attached;
       if (update.clip) {
         delete current.from;

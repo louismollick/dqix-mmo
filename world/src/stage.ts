@@ -14,7 +14,8 @@ type Motion = {
   grounded?: true;
 };
 export type Participant = { kind: number; object: number; npc: number | null };
-type Actor = Participant &
+type Binding = Participant & { sprite?: number };
+type Actor = Binding &
   Record<Channel, number[]> & {
     queues: Partial<Record<Channel, Motion[]>>;
     animations: Call[];
@@ -34,7 +35,7 @@ export type Stage = {
   actors: Record<number, Actor>;
   // Native tracks exist before binding. Only bound actors advance or appear in the scene.
   unbound?: Record<number, Actor>;
-  slots: Record<number, Participant>;
+  slots: Record<number, Binding>;
   models: Record<number, number>;
   archives: Record<number, number[]>;
   loads: number[];
@@ -223,6 +224,19 @@ export function stageCommand(s: Stage & Machine, call: Call, party?: Uint8Array)
   function checkIndex(index: number) {
     if (!Number.isInteger(index) || index < 0 || index >= 24) throw RangeError("Invalid actor index");
   }
+  function releaseSprite(index: number) {
+    delete s.sprites[index];
+    for (const [key, slot] of Object.entries(s.slots)) {
+      if (slot.npc !== index || slot.sprite === undefined) continue;
+      delete slot.sprite;
+      delete s.unbound?.[Number(key)]?.attached;
+    }
+    for (const actor of Object.values(s.actors)) {
+      if (actor.npc !== index || actor.sprite === undefined) continue;
+      delete actor.sprite;
+      delete actor.attached;
+    }
+  }
   let pending = false;
   function track() {
     checkIndex(first);
@@ -242,7 +256,14 @@ export function stageCommand(s: Stage & Machine, call: Call, party?: Uint8Array)
     case 202: {
       const kind = n(2),
         index = object(n(1));
-      s.slots[first] = { kind, object: index, npc: kind === 2 || kind === 6 ? index : null };
+      // Capture the current allocation. A later 521 can reuse this NPC
+      // number without changing existing residents or motion tracks.
+      const npc = kind === 2 || kind === 6 ? index : null;
+      const slot: Binding = { kind, object: index, npc };
+      if (npc !== null && s.sprites[npc] !== undefined) slot.sprite = s.sprites[npc];
+      // A link made before 205 belongs to the old slot.
+      delete s.unbound?.[first]?.attached;
+      s.slots[first] = slot;
       break;
     }
     case 203:
@@ -250,12 +271,19 @@ export function stageCommand(s: Stage & Machine, call: Call, party?: Uint8Array)
       delete s.actors[first];
       delete s.unbound?.[first];
       break;
-    case 205:
+    case 205: {
       // 0215bf94 changes the object index without resetting the queue.
-      s.actors[first] = Object.assign(track(), required(s.slots[n(1)]));
+      const a = track();
+      const index = n(1);
+      const slot = required(s.slots[index]);
+      if (pending ? first !== index : a.npc !== slot.npc || a.kind !== slot.kind || a.sprite !== slot.sprite)
+        delete a.attached;
+      delete a.sprite;
+      s.actors[first] = Object.assign(a, slot);
       delete s.unbound?.[first];
       pending = false;
       break;
+    }
     case 204: {
       const a = track();
 
@@ -345,7 +373,7 @@ export function stageCommand(s: Stage & Machine, call: Call, party?: Uint8Array)
       break;
     }
     case 522:
-      delete s.sprites[first];
+      releaseSprite(first);
       break;
     case 551:
       s.models[object(first)] = object(first);
@@ -353,12 +381,14 @@ export function stageCommand(s: Stage & Machine, call: Call, party?: Uint8Array)
     case 556:
       track().weapon = !!n(1);
       break;
-    case 573:
-      if (s.slots[first]?.kind !== 2 && s.slots[first]?.kind !== 6) return;
-      delete s.sprites[required(s.slots[first]).object];
+    case 573: {
+      const slot = s.slots[first];
+      if (slot?.kind !== 2 && slot?.kind !== 6) return;
+      if (slot.sprite !== undefined) releaseSprite(slot.object);
       delete s.slots[first];
       delete s.actors[first];
       break;
+    }
     case 210:
     case 213:
     case 218:
@@ -393,7 +423,7 @@ export function stageCommand(s: Stage & Machine, call: Call, party?: Uint8Array)
         a,
         "rotation",
         target,
-        n(2),
+        Math.trunc(numberOf(required(args[2]))),
         args.length >= 4 ? !!n(3) : Math.abs(diff) > 12868 ? diff < 0 : diff >= 0,
       );
       break;

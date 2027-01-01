@@ -1,5 +1,5 @@
 import type { PoseChange, SceneActor, SceneCast } from "@dqix/wire/scene-actor";
-import { cue } from "./cue.ts";
+import { cue, eventString } from "./cue.ts";
 import type { EventState } from "./event.ts";
 import { required } from "./records.ts";
 import { animate, type Stage } from "./stage.ts";
@@ -60,6 +60,11 @@ export function poses(
       Object.assign(patch, { kind: actor.kind, object: actor.object, npc: actor.npc });
     }
     const initial = patch.object !== undefined;
+    // Setup sprites (kind 3) get their name from the 566 cue.
+    if (actor.npc !== null) {
+      const sprite = actor.sprite === undefined ? undefined : eventString(file, actor.sprite);
+      if (sprite !== (initial ? undefined : old?.sprite)) patch.sprite = sprite ?? null;
+    }
     // The script has already resolved explicit slots and missing targets.
     // Send the object number, with a JSON-safe clear on detachment.
     if (actor.attached !== (initial ? undefined : old?.attached)) patch.attached = actor.attached ?? null;
