@@ -168,6 +168,7 @@ type Canvas = OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
 
 /** Standalone battle surface. It only receives local assets and playback state. */
 export class BattleView {
+  showingSkills = false;
   #displayed?: { width: number; height: number; pieces: Piece[] };
   pen(point: { x: number; y: number }) {
     if (this.#displayed) return stylus(this.#displayed, this.#canvas.width, this.#canvas.height, true, point);
@@ -248,6 +249,7 @@ export class BattleView {
     const targets: Target[] = [];
     const accolade = state.accolades && accoladeTransition(state.accolades, tick);
     const transition = accolade ?? (state.skills && skillTransition(state.skills, tick));
+    this.showingSkills = !accolade && !!transition?.pages;
     // Use the last bare picture retained by the same cadence as Layout.
     this.#pictures++;
     const rewards = rewardPage(this.#rewards, this.#face, state, tick);

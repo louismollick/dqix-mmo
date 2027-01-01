@@ -1,5 +1,19 @@
+import type { BrowserMenu } from "../game/field-menu.ts";
 import type { Plan, Rect } from "./layout.ts";
+import type { Renderer } from "./renderer.ts";
 import { fit } from "./viewport.ts";
+
+/** The battle renderer can cover the field with two pages of its own. */
+export function pageLayout(
+  { screen, showHud }: Pick<Renderer, "screen" | "showHud">,
+  { info, picture }: Pick<BrowserMenu, "info" | "picture">,
+  skills: boolean,
+) {
+  if (skills) return { layout: "skills", hud: false } as const;
+  if (info || screen === "pages") return { layout: "pages", hud: false } as const;
+  const menu = picture || screen === "menu" || screen === "shop";
+  return { layout: menu ? "menu" : "field", hud: showHud } as const;
+}
 
 /** A menu can stay open through rotation. Centre-crop the held background
  * to fit the new view without stretching it or sampling outside its edges. */
