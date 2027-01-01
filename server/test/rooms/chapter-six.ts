@@ -19,6 +19,8 @@ type SixthReference = FifthReference &
   Pick<FourthReference, "storyItems" | "fixedPickups" | "bosses"> & {
     movieColdRecordChanges: [number, [number, number][]][];
     movieEquipment: [number, number, number, number, number][];
+    movieFieldBattles: { map: number }[];
+    movieHeld: [number, number, number, number, number][];
     movieTrades: [number, number, number, number, number, number][];
     boundary: { towerControl: number; fieldControl: number; nextLibraryCard: number };
   };
@@ -47,11 +49,12 @@ export type SixthRoute = {
   reference: SixthReference;
 };
 export type WalkingRoute = {
-  moves: (Walk | "save")[];
+  moves: (Walk | "save" | "evac" | "leave" | { buy: number; count: number; recipient: number })[];
   phases: Phase[];
   reference: Omit<SixthReference, "boundary"> & {
     boundary:
       | { arrivalControl: number; chapterEightSelection: number; nextLibraryCard: number }
+      | { arrivalEnd: number; firstCard: number; nextLibraryCard: number }
       | { townLibraryCard: number; chapterNineSelection: number; nextLibraryCard: number };
   };
 };
@@ -98,6 +101,7 @@ export function towerCommand(
 
 function saveFrames(ref: SixthReference | SeventhRoute["reference"] | WalkingRoute["reference"]) {
   const b = ref.boundary;
+  if ("firstCard" in b) return [b.arrivalEnd, b.firstCard, b.nextLibraryCard];
   if ("townLibraryCard" in b) return [b.townLibraryCard, b.nextLibraryCard];
   if ("chapterEightSelection" in b) return [492931, b.arrivalControl, 497948, b.nextLibraryCard];
   if ("preBattleCard" in b) return [441953, 449546, 454951, b.preBattleCard, b.nextLibraryCard];
@@ -124,14 +128,20 @@ export function partyJourney(
   // The town transfer selects the existing record and offers the quest
   // in one commit. Compare cumulative effects at the public scene boundary.
   const voyage = "chapterEightSelection" in boundary;
-  if (voyage) {
-    expect(entry.questStage(38)).toBe(0);
-    expect(entry.acceptedQuests.has(38)).toBeFalse();
+  const detour = "firstCard" in boundary;
+  for (const id of voyage ? [38] : detour ? [28, 40] : []) {
+    expect(entry.questStage(id)).toBe(0);
+    expect(entry.acceptedQuests.has(id)).toBeFalse();
   }
   const peaceful = voyage || "townLibraryCard" in boundary;
-  expect(ref.bosses).toHaveLength(peaceful ? 0 : 1);
-  const trades = new Set(ref.movieTrades.map(([, frame]) => frame));
-  const effects = ref.effects.filter(([frame]) => !trades.has(frame));
+  expect(ref.bosses).toHaveLength(peaceful || detour ? 0 : 1);
+  // The tower route skips the recording's optional shopping.
+  const trades = "towerControl" in boundary ? [] : ref.movieTrades.slice();
+  // Port gear can be owned already. On the detour the first purchase is
+  // a new discovery, so check that flag against the recorded delivery.
+  const effects = ref.effects.filter(([frame]) => detour || !ref.movieTrades.some(([, at]) => at === frame));
+  const escapes: number[] = [];
+  let inBattle = false;
   const transitions = ref.transitions.slice();
   const pickups = ref.fixedPickups.slice();
   const gifts = ref.storyItems.slice();
@@ -185,7 +195,10 @@ export function partyJourney(
     }
     while (effects.length && required(effects[0])[0] <= frame) {
       const [, , set, clear] = required(effects.shift());
-      for (const id of set) expected.flags.set(id);
+      for (const id of set) {
+        if (detour) expect(expected.flags.has(id)).toBeFalse();
+        expected.flags.set(id);
+      }
       for (const id of clear) expected.flags.set(id, false);
     }
   }
@@ -219,9 +232,29 @@ export function partyJourney(
   }
   return {
     port,
-    buy(map: number, id: number, count: number, price: number) {
-      required(port).purchase(map, id, count, price);
-      receive(id, count, "bag");
+    detour,
+    buy(map: number, id: number, count: number, price: number, recipient: number | "bag") {
+      const [, frame, place, goods, quantity, delta] = required(trades.shift());
+      expect([map, id, count, -price * count]).toEqual([place, goods, quantity, delta]);
+      expected.gold += delta;
+      if (!detour) {
+        expect(recipient).toBe("bag");
+        receive(id, count, "bag");
+      } else {
+        if (recipient === "bag") throw Error("Missing member for delivery");
+        // Match the movie's recipient by member ID. This party has its own free slots.
+        const delivery = ref.movieHeld.filter(([at]) => at === frame);
+        expect(delivery).toHaveLength(count);
+        const held = expected.held(expected.order.indexOf(recipient));
+        for (const [, member, , , goods] of delivery) {
+          expect([member, goods]).toEqual([recipient, id]);
+          const slot = held.indexOf(-1);
+          expect(slot).toBeGreaterThanOrEqual(0);
+          held[slot] = id;
+        }
+        // The first delivery also discovers the item.
+        if (ref.effects.some(([at, , set]) => at === frame && set.length)) expected.itemCount++;
+      }
     },
     observe(seat: Seat, controlled: boolean, fighting: boolean) {
       const h = Hero.read(seat.slot),
@@ -232,9 +265,13 @@ export function partyJourney(
       // Ordinary encounters suspend the field without changing its story scene.
       const key = [
         ...projection,
-        port && scene.type === "service" ? h.gold : 0,
+        scene.type === "service" ? h.gold : 0,
+        detour ? h.party(0).stat("mp") : 0,
         ...ref.fixedPickups.map((p) => h.flags.has(p.flag)),
       ].join();
+      // Reopen on both edges even when an extra encounter has no movie row.
+      const battleChange = detour && inBattle !== fighting;
+      inBattle = fighting;
       const change = key !== prior && !(fighting && scene.type === "field");
       if (peaceful) expect(fighting).toBeFalse();
       if (fighting) expect(controlled).toBeFalse();
@@ -270,7 +307,7 @@ export function partyJourney(
         poison[id] = elapsed;
       }
       check(h, seat.slot);
-      return change;
+      return change || battleChange;
     },
     assign(slot: number, trick: number) {
       expected.tricks[slot] = trick;
@@ -297,6 +334,20 @@ export function partyJourney(
     },
     consume(id: number) {
       herbs.push(id);
+    },
+    escape(b: Battle, map: number) {
+      expect(b.result?.outcome).toBe("escaped");
+      escapes.push(map);
+      // Failed attempts can cost HP and MP. No awards or inventory changes.
+      for (const i of entry.order.keys()) {
+        const a = required(b.round.actors[i]);
+        const m = expected.party(i);
+        expect(a.held).toEqual(Array.from(expected.held(i)));
+        expect(a.hp).toBeLessThanOrEqual(m.stat("hp"));
+        expect(a.mp).toBeLessThanOrEqual(m.stat("mp"));
+        m.setStat("hp", a.hp);
+        m.setStat("mp", a.mp);
+      }
     },
     award(result: Award, map: number, b: Battle) {
       const { round } = b;
@@ -370,10 +421,12 @@ export function partyJourney(
     },
     finish() {
       port?.finish();
+      if (detour) expect(escapes).toContain(required(ref.movieFieldBattles[0]).map);
       expect(herbs).toHaveLength(0);
       expect(index).toBe(phases.length);
       expect(wins).toBe(ref.bosses.length);
-      for (const pending of [effects, transitions, pickups, gifts, saves]) expect(pending).toHaveLength(0);
+      for (const pending of [effects, transitions, pickups, gifts, saves, trades])
+        expect(pending).toHaveLength(0);
     },
   };
 }

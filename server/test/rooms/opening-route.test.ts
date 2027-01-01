@@ -235,6 +235,7 @@ type PartyRoute = {
   seventh: SeventhRoute;
   ninth: WalkingRoute;
   eighth: WalkingRoute;
+  afterEight: WalkingRoute;
 };
 type Supplies = { herb: number; spell: number; bossRoom: number };
 type Rewards = ReturnType<typeof fights.previewRewards>["result"];
@@ -464,7 +465,10 @@ function play(
             else outcomes.push(required(result.participants[0]));
             driver?.settle(fight.battle, result);
             action = { ...base, type: "reward", action: { kind: "defer" } };
-          } else if (!journey && fourth && body(current).map === fourth.fleeMap && !engaging) {
+          } else if (
+            journey?.detour ||
+            (!journey && fourth && body(current).map === fourth.fleeMap && !engaging)
+          ) {
             action = { ...base, type: "flee" };
           } else {
             const panel =
@@ -547,6 +551,7 @@ function play(
             // contain the actions from the preceding failed attempt.
             if (v.outcome === "escaped") {
               expect(required(b.round.actors[0]).mp, "escape MP").toBe(expectedMp);
+              journey?.escape(b, body(current).map);
               act(action);
               continue;
             }
@@ -731,8 +736,12 @@ function play(
             const steps = Math.min(10, left);
             if (button)
               act({ ...request(), type: "walk", direction: (buttonYaw(button) + 25736) % 25736, steps });
-            for (let i = 0; i < steps && walking(); i++) walk();
-            left -= steps;
+            for (let i = 0; i < steps && walking(); i++) {
+              walk();
+              left--;
+            }
+            // An encounter interrupts a stride. Resume the remaining steps after escaping.
+            if (journey?.detour && view().fight) settle();
           }
         }
         settle();
@@ -796,6 +805,8 @@ function play(
           ...nine.moves,
           "eighth" as const,
           ...eight.moves,
+          "afterEight" as const,
+          ...continuation.party.afterEight.moves,
         ];
         while (moves.length) {
           const move = required(moves.shift());
@@ -805,8 +816,9 @@ function play(
             } else if ("buy" in move) {
               const stock = required(readMenu(continuation.world, live(), seat()).shop).stock;
               const { price } = required(stock.find((s) => s.item === move.buy));
-              required(journey).buy(body().map, move.buy, move.count, price);
-              menu({ kind: "buy", item: move.buy, count: move.count, recipient: "bag", equip: [] });
+              const recipient = move.recipient ?? "bag";
+              required(journey).buy(body().map, move.buy, move.count, price, recipient);
+              menu({ kind: "buy", item: move.buy, count: move.count, recipient, equip: [] });
             } else if ("kind" in move) {
               menu({ kind: "openMenu" });
               required(journey?.port).equip(move.member, move.item);
@@ -856,6 +868,7 @@ function play(
             case "seventh":
             case "ninth":
             case "eighth":
+            case "afterEight":
               required(journey).finish();
               journey = partyJourney(continuation.world, live(), continuation.party[move], herb);
               journey.observe(seat(), body().controlled, false);
@@ -1389,7 +1402,7 @@ else {
     );
     compareState(end, after, job, xp);
     expect(inventory(end.bag), "second chapter items").toEqual(inventory(after.bag));
-    expect(result.chapters).toHaveLength(third ? 37 : 2);
+    expect(result.chapters).toHaveLength(third ? 40 : 2);
     for (const card of [result.card, ...result.chapters])
       walkFromCard(card, initial.hero, result.cold.get(card));
   };
@@ -1424,19 +1437,20 @@ else {
     inputs: JSON.parse(readFileSync(join(root, "../opening-chapter-7-route-1/route.json"), "utf8")),
     phases: JSON.parse(readFileSync(join(root, "../opening-chapter-7-route-1/phases.json"), "utf8")),
   };
-  const walkingRoute = (chapter: 8 | 9): WalkingRoute => {
-    const name = `../opening-chapter-${chapter}`;
+  const walkingRoute = (part: string): WalkingRoute => {
+    const name = `../opening-${part}`;
     return {
       reference: JSON.parse(readFileSync(join(root, `${name}-v1/reference.json`), "utf8")),
       moves: JSON.parse(readFileSync(join(root, `${name}-route-1/route.json`), "utf8")),
       phases: JSON.parse(readFileSync(join(root, `${name}-route-1/phases.json`), "utf8")),
     };
   };
-  const ninth = walkingRoute(9);
-  const eighth = walkingRoute(8);
+  const ninth = walkingRoute("chapter-9");
+  const eighth = walkingRoute("chapter-8");
+  const afterEight = walkingRoute("after-8");
   for (const seed of [inputs.seed, 1, 2])
     test(
-      `one new Hero sails to chapter eight and returns to chapter nine with a full party, seed ${seed}`,
+      `one new Hero clears the dungeon detour and advances chapter nine with a full party, seed ${seed}`,
       () =>
         journey({
           third: { inputs: { ...inputs, seed }, reference },
@@ -1446,6 +1460,7 @@ else {
           seventh,
           ninth,
           eighth,
+          afterEight,
         }),
       120000,
     );
