@@ -48,6 +48,7 @@ import {
   type ColdBoot,
   partyJourney,
   type SixthRoute,
+  throughAbbey,
   towerCommand,
   type WalkingRoute,
 } from "./chapter-six.ts";
@@ -236,6 +237,7 @@ type PartyRoute = {
   ninth: WalkingRoute;
   eighth: WalkingRoute;
   afterEight: WalkingRoute;
+  abbey: WalkingRoute;
 };
 type Supplies = { herb: number; spell: number; bossRoom: number };
 type Rewards = ReturnType<typeof fights.previewRewards>["result"];
@@ -807,6 +809,8 @@ function play(
           ...eight.moves,
           "afterEight" as const,
           ...continuation.party.afterEight.moves,
+          "abbey" as const,
+          ...continuation.party.abbey.moves,
         ];
         while (moves.length) {
           const move = required(moves.shift());
@@ -869,6 +873,7 @@ function play(
             case "ninth":
             case "eighth":
             case "afterEight":
+            case "abbey":
               required(journey).finish();
               journey = partyJourney(continuation.world, live(), continuation.party[move], herb);
               journey.observe(seat(), body().controlled, false);
@@ -1402,7 +1407,7 @@ else {
     );
     compareState(end, after, job, xp);
     expect(inventory(end.bag), "second chapter items").toEqual(inventory(after.bag));
-    expect(result.chapters).toHaveLength(third ? 40 : 2);
+    expect(result.chapters).toHaveLength(third ? 47 : 2);
     for (const card of [result.card, ...result.chapters])
       walkFromCard(card, initial.hero, result.cold.get(card));
   };
@@ -1439,18 +1444,23 @@ else {
   };
   const walkingRoute = (part: string): WalkingRoute => {
     const name = `../opening-${part}`;
+    const reference = JSON.parse(readFileSync(join(root, `${name}-v1/reference.json`), "utf8"));
+    const phases: WalkingRoute["phases"] = JSON.parse(
+      readFileSync(join(root, `${name}-route-1/phases.json`), "utf8"),
+    );
     return {
-      reference: JSON.parse(readFileSync(join(root, `${name}-v1/reference.json`), "utf8")),
+      reference: part === "from-912" ? throughAbbey(reference, phases) : reference,
       moves: JSON.parse(readFileSync(join(root, `${name}-route-1/route.json`), "utf8")),
-      phases: JSON.parse(readFileSync(join(root, `${name}-route-1/phases.json`), "utf8")),
+      phases,
     };
   };
   const ninth = walkingRoute("chapter-9");
   const eighth = walkingRoute("chapter-8");
   const afterEight = walkingRoute("after-8");
+  const abbey = walkingRoute("from-912");
   for (const seed of [inputs.seed, 1, 2])
     test(
-      `one new Hero clears the dungeon detour and advances chapter nine with a full party, seed ${seed}`,
+      `one new Hero returns to the abbey and advances chapter seven with a full party, seed ${seed}`,
       () =>
         journey({
           third: { inputs: { ...inputs, seed }, reference },
@@ -1461,6 +1471,7 @@ else {
           ninth,
           eighth,
           afterEight,
+          abbey,
         }),
       120000,
     );
