@@ -1,9 +1,16 @@
 import { normalize, type Point, Q } from "@dqix/rom/contact";
 import type { Pose } from "@dqix/rom/walk";
+import type { EventState } from "../event.ts";
 import { type Arrival, contains, rotate, type Zone } from "./map.ts";
 
 export type Door = { group: number; entry: number };
-export type Doors = { opened: Door[]; mask?: number; pushes: number; locks?: Record<number, boolean> };
+export type Doors = {
+  opened: Door[];
+  mask?: number;
+  pushes: number;
+  locks?: Record<number, boolean>;
+  faded?: Record<string, true>;
+};
 export function isOpen(doors: Doors, door: Door) {
   return doors.opened.some((d) => d.group === door.group && d.entry === door.entry);
 }
@@ -76,11 +83,40 @@ export function recordDoor(zone: Zone, doors: Doors, index: number) {
   const ordinal = zone.features.slice(0, index).filter((f) => f.data.type === "door").length;
   if (ordinal < 16 && !(d.flags & 0x208)) doors.mask = (doors.mask ?? 0) | (1 << ordinal);
 }
+
+// 021561e0 records scripted doors only when the event ends. A faded
+// travel door still accepts a push, unlike an ordinary opened hinge.
+export function finishDoors(zone: Zone, doors: Doors, changes: EventState["doors"]) {
+  if (!Object.keys(changes).length) return;
+  let ordinal = 0;
+  for (const { data: d } of zone.features) {
+    if (d.type !== "door") continue;
+    const bit = ordinal < 16 ? 1 << ordinal : 0;
+    ordinal++;
+    const key = `${d.group}/${d.entry}`;
+    const change = changes[key];
+    if (!change) continue;
+    if (change.open) {
+      if (bit) doors.mask = (doors.mask ?? 0) | bit;
+      // Bits 7 and 8 select the alternate opening motions without a fade.
+      if (!(change.flags & 0x180)) {
+        doors.faded ??= {};
+        doors.faded[key] = true;
+      }
+    } else {
+      if (doors.faded) delete doors.faded[key];
+      if (doors.mask) doors.mask &= ~bit;
+    }
+  }
+}
+
 export function restoreDoors(zone: Zone, doors: Doors, mask: number) {
   let bit = 1;
   for (const f of zone.features) {
     const d = f.data;
     if (d.type !== "door") continue;
+    // 02018c74 cannot reopen a transfer door from a quick save.
+    if (d.flags & 8) mask &= ~bit;
     if (mask & bit && !isOpen(doors, d)) doors.opened.push({ group: d.group, entry: d.entry });
     bit <<= 1;
   }

@@ -7,6 +7,7 @@ import { applyStage, type SceneStage, stageChange } from "@dqix/wire/stage";
 import { Decoder } from "@dqix/wire/stream";
 import { chapters } from "@dqix/world/chapters";
 import { leaveEvent } from "@dqix/world/event";
+import { restoreDoors } from "@dqix/world/field/doors";
 import { reloadPeople } from "@dqix/world/field/scene";
 import { area, arrive } from "@dqix/world/field/trip";
 import { Hero } from "@dqix/world/hero";
@@ -177,6 +178,38 @@ else {
     const opened = pose();
     expect(opened.activity.named).toBeTrue();
     expect(opened.activity.motion).toBe(2);
+  });
+
+  test("faded doors stay hidden until the party leaves the map", () => {
+    const { hero, seat, trip } = turnScene(6400, 9000, { chapter: 6, step: 4, subStep: 1, progress: 49 });
+    const desks = required(world.room.field.desks);
+    const projection = new FieldProjection(world.places);
+    const room = projection.layout(seat.map);
+    const leaves = (current = trip) =>
+      projection
+        .project(hero, current, 0, current.scene.type === "event" ? "stage" : false)
+        .place.props.filter((p) =>
+          room.layout.features.some(
+            ({ data: d }) => d.type === "door" && d.group === p.group && d.entry === p.entry,
+          ),
+        );
+    expect(leaves()).toHaveLength(2);
+    for (let i = 0; i < 100 && trip.scene.type === "event"; i++) {
+      desks.progress(seat, hero, trip, room, i, { size: 1, visiting: false });
+      if (seat.showing?.page) {
+        expect(leaves()).toHaveLength(2);
+        seat.showing.dismiss = true;
+      }
+    }
+    expect(trip.scene.type).toBe("field");
+    expect(trip.doors.mask).toBe(3);
+    expect(leaves()).toHaveLength(0);
+    expect(trip.doors.opened).toEqual([]);
+    const back = arrive(hero, world.places, room, trip);
+    expect(leaves(back)).toHaveLength(2);
+    restoreDoors(room.layout, back.doors, required(trip.doors.mask));
+    expect(leaves(back)).toHaveLength(2);
+    expect(back.doors.mask).toBe(0);
   });
 
   test("a map backdrop is visible only during the event and still obeys explicit hides", () => {

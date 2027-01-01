@@ -284,6 +284,7 @@ export class FieldProjection {
     const props: Placement[] = [];
     for (const { prop, mask, parent } of this.#props) {
       if (!(mask & (1 << phase))) continue;
+      if (t.doors.faded?.[`${prop.group}/${prop.entry}`]) continue;
       const visible = t.visibility[prop.group]?.[parent < 0 ? prop.entry : parent];
       if (!(visible ?? !(mask & (sceneProps ? 0x40 : 0x10))) || isOpen(t.doors, prop)) continue;
       props.push(prop);
