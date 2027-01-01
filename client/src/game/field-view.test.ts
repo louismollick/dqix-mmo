@@ -75,14 +75,55 @@ const leader: FieldActor = {
   body: { kind: "object", model: 0 },
 };
 
-test.skipIf(!path)("scene textures follow the current cast without changing previous pictures", () => {
-  const rom = cartridge();
+function exampleField(rom: Rom) {
   const place = [...mapDirectory(rom)].find(
     ([, zone]) =>
       rom.paths.has(`data/map/${zone.source}.amdj`) && rom.paths.has(`data/map/${zone.source}.ambl`),
   );
   if (!place) throw Error("Missing field archive");
-  const field = location(place[0], place[1].map);
+  return location(place[0], place[1].map);
+}
+
+test.skipIf(!path)("only the walking follower's own hidden role removes it from the field", () => {
+  const rom = cartridge();
+  const field = exampleField(rom);
+  const view = new FieldView(rom);
+  const body = { kind: "npc", style: "s203", scale: 266 } as const;
+  field.actors.push({ ...leader, id: "follower", body }, { ...leader, id: "npc/0", body });
+  const scene = (kind: number, object: number, hidden: boolean) => ({
+    tick: 1,
+    actors: {
+      7: {
+        kind,
+        object,
+        hidden,
+        npc: null,
+        radius: 0,
+        alpha: 31,
+        position: [0, 0, 0],
+        rotation: [0, 0, 0],
+        scale: [4096, 4096, 4096],
+      },
+    },
+  });
+  const render = (stage?: ReturnType<typeof scene>, renderer = view) =>
+    renderer.render(field, undefined, undefined, stage).roots;
+  const hidden = scene(10, 0xce, true);
+  expect(render(scene(10, 0xce, false)).has("follower")).toBeTrue();
+  expect(render(scene(10, 1, true)).has("follower")).toBeTrue();
+  expect(render(scene(2, 0xce, true)).has("follower")).toBeTrue();
+  const during = render(hidden);
+  expect(during.has("npc/0")).toBeTrue();
+  expect(during.has("follower")).toBeFalse();
+  expect(render().has("follower")).toBeTrue();
+  const reconnected = new FieldView(rom);
+  expect(render(hidden, reconnected).has("follower")).toBeFalse();
+  expect(render(undefined, reconnected).has("follower")).toBeTrue();
+});
+
+test.skipIf(!path)("scene textures follow the current cast without changing previous pictures", () => {
+  const rom = cartridge();
+  const field = exampleField(rom);
   const render = (view: FieldView, cast: number[], tint = 0) =>
     view.render(field, undefined, undefined, {
       tick: 1,

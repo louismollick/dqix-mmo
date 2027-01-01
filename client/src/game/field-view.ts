@@ -476,11 +476,12 @@ export class FieldView {
     );
     this.#messages ??= messageBank(this.rom, icon);
     const cast = sceneModels(stage, this.#models, actors);
-    const residents = new Map<string, SceneActor>(
-      Object.values(stage?.actors ?? {}).flatMap((a) =>
-        a.resident === undefined ? [] : [[`npc/${a.resident}`, a] as const],
-      ),
-    );
+    const residents = new Map<string, SceneActor>();
+    for (const actor of Object.values(stage?.actors ?? {})) {
+      if (actor.resident !== undefined) residents.set(`npc/${actor.resident}`, actor);
+      // Role 10 can also bind a party member. Only object 0xce walks separately.
+      else if (actor.kind === 10 && actor.object === 0xce) residents.set("follower", actor);
+    }
     const textures = map.textures.concat(bank.textures, this.#messages);
     let image = bank.image,
       palette = bank.palette;
