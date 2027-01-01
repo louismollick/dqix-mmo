@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { type Sales, shopDay, stock } from "../../../server/src/shop.ts";
 import { buyOnline, onlineMenu, onlineStock, restock } from "../../src/shop.ts";
+import { readHeroRules } from "../../src/stats.ts";
 import { field } from "./items.ts";
 
-const { h, items } = field();
+const { h, items, p } = field();
+const rules = readHeroRules(p.rom, items);
 const catalog = Array.from(items.values()).filter((i) => i.category <= 8);
 const sales: Sales = Array.from({ length: 52 }, (_, i) =>
   catalog.slice(10 * i, 10 * i + 37).map(({ id }, j) => [id, 1 + (j % 5), j % 2 ? 50000 : 49999]),
@@ -36,12 +38,12 @@ for (const player of [Uint8Array.of(1, 2), new Uint8Array(16)]) {
       [now + 86400000, a.count, "closed"],
       [now, a.count + 1, "choice"],
     ] as const) {
-      assert.deepEqual(buyOnline(h, items, onlineMenu(h, time), { ...a, count }), [
+      assert.deepEqual(buyOnline(h, rules, onlineMenu(h, time), { ...a, count }), [
         { kind: "refused", reason },
       ]);
       assert.equal(Buffer.compare(h.seal(), before), 0);
     }
-    const result = buyOnline(h, items, onlineMenu(h, now), a);
+    const result = buyOnline(h, rules, onlineMenu(h, now), a);
     assert.deepEqual(result[0], {
       kind: "stock",
       item: a.item,
@@ -50,7 +52,7 @@ for (const player of [Uint8Array.of(1, 2), new Uint8Array(16)]) {
     });
     assert.equal(h.gold, 0);
     ref.setUint32(8, ref.getUint32(8, true) & ~127, true);
-    assert.deepEqual(buyOnline(h, items, onlineMenu(h, now), a), [{ kind: "refused", reason: "choice" }]);
+    assert.deepEqual(buyOnline(h, rules, onlineMenu(h, now), a), [{ kind: "refused", reason: "choice" }]);
     assert.deepEqual(restock(h, sales, now, player), []);
     match();
     trades++;

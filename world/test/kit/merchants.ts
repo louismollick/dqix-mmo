@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Hero, slotSize } from "../../src/hero.ts";
 import { readItems } from "../../src/items.ts";
-import { buy, capacity, readShops, sale, sell, wearChoice } from "../../src/shop.ts";
+import { buyAtCounter, capacity, readShops, sale, sell, wearChoice } from "../../src/shop.ts";
+import { readHeroRules } from "../../src/stats.ts";
 import { party, play, program, ready } from "./reference.ts";
 
 const folder = process.env.DQIX_CARTRIDGE;
@@ -26,7 +27,7 @@ play(c, controls, () => !!g.shop_root());
 const root = g.shop_root();
 assert(root);
 const items = readItems(p.rom, p.modules),
-  shops = readShops(p.rom, items);
+  shops = readShops(p.rom, readHeroRules(p.rom, items));
 assert.equal(shops.size, 37);
 const base = c.state();
 function card() {
@@ -77,13 +78,13 @@ for (const shop of shops.values()) {
       if (gold < 0 || !price) continue;
       h.gold = gold;
       const before = h.seal();
-      assert.deepEqual(buy(h, shop, action), [{ kind: "refused", reason: "gold" }]);
+      assert.deepEqual(buyAtCounter(h, shop, action), [{ kind: "refused", reason: "gold" }]);
       assert.equal(Buffer.compare(h.seal(), before), 0);
       refusals++;
     }
     h.gold = price * action.count;
     c.view.setUint32(party + 0xf6c, h.gold, true);
-    const events = buy(h, shop, action);
+    const events = buyAtCounter(h, shop, action);
     assert.deepEqual(events[0], { kind: "paid", gold: 0 });
     if (shop.percent === 100) {
       assert.equal(g.shop_buy(id, 3, -1, equip.length ? (actor + 1) * 17 : 0), 1);

@@ -7,6 +7,7 @@ import { addPlayTime } from "../../src/clock.ts";
 import { Hero, slotSize } from "../../src/hero.ts";
 import { readItems } from "../../src/items.ts";
 import { buyOnline, onlineMenu, onlineStock, restock } from "../../src/shop.ts";
+import { readHeroRules } from "../../src/stats.ts";
 import { act } from "../../src/story.ts";
 import { observe } from "./instrument.ts";
 import { menuTrace } from "./menu-script.ts";
@@ -17,7 +18,8 @@ const source = probe(
   /QueueDQVC|^func_ov017_021ba810|^AppendText_02042058|^StartScriptEntry_|^ResumeScript_|^CallScriptNative_|^QueueMenuScriptEntry_|^OpenDQVCScreen_|^CloseDQVCScreen_/,
 );
 const p = source.p,
-  items = readItems(p.rom, p.modules);
+  items = readItems(p.rom, p.modules),
+  rules = readHeroRules(p.rom, items);
 const catalog = [...items.values()].filter((i) => i.category === 8 && i.id > 0);
 const sales = Array.from({ length: 52 }, (_, i) =>
   catalog.slice(i, i + 6).map(({ id }): [number, number, number] => [id, 5, 10]),
@@ -108,7 +110,7 @@ function visit(save: Uint8Array, boot: number, previous?: ReturnType<typeof onli
   const action = { item: row.item, count: 1, recipient: "bag" } as const;
   if (purchase) {
     assert(opened < friday && paid >= friday);
-    const result = buyOnline(h, items, structuredClone(menu), action);
+    const result = buyOnline(h, rules, structuredClone(menu), action);
     const change = result[0];
     assert(change?.kind === "stock");
     assert.deepEqual(result, [
@@ -130,7 +132,7 @@ function visit(save: Uint8Array, boot: number, previous?: ReturnType<typeof onli
   } else {
     assert(opened >= friday);
     assert.deepEqual(entries, [2, 0x2486 + menu.members.length, 0x387, 0x384]);
-    assert.deepEqual(buyOnline(h, items, previous, action), [{ kind: "refused", reason: "closed" }]);
+    assert.deepEqual(buyOnline(h, rules, previous, action), [{ kind: "refused", reason: "closed" }]);
   }
   const returned = act(
     h,

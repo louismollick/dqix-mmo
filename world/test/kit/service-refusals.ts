@@ -29,7 +29,7 @@ const card = p.writeQuickSave(c.memory);
 assert(card);
 const start = card.subarray(slotSize);
 const h = Hero.read(start);
-const shop = readShops(p.rom, items).values().next().value;
+const shop = readShops(p.rom, rules).values().next().value;
 assert(shop);
 assert.equal(readShop(p.rom, shop.id).id, shop.id);
 assert.throws(() => readShop(p.rom, -1), /Unknown shop/);
@@ -80,9 +80,9 @@ const now = Date.UTC(2026, 1, 7, 9),
   player = new Uint8Array(16);
 for (const schedule of [[], [[]]]) assert.throws(() => restock(h, schedule, now, player), /Missing sale/);
 restock(h, [[...items.values()].slice(0, 6).map((i) => [i.id, 1, 1] as const)], now, player);
-refused(() => buyOnline(h, items, onlineMenu(h, NaN), a), "closed");
+refused(() => buyOnline(h, rules, onlineMenu(h, NaN), a), "closed");
 for (const id of [-1, item])
-  refused(() => buyOnline(h, items, onlineMenu(h, now), { ...a, item: id }), "choice");
+  refused(() => buyOnline(h, rules, onlineMenu(h, now), { ...a, item: id }), "choice");
 refused(() => bank(h, { kind: "deposit", amount: Infinity }), "choice");
 for (const rate of [-1, 0.5]) assert.throws(() => inn(h, cycle, rate), RangeError);
 assert.equal(inn(h, cycle, 0x1fffffff).price, 0x1fffffff);

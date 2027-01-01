@@ -142,8 +142,8 @@ export function questPlayer(
   const facilities = readFacilities(readProgram(rom)),
     places = readPlaces(rom),
     items = places.items,
-    shops = readShops(rom, items),
-    rules = readHeroRules(rom, items);
+    rules = readHeroRules(rom, items),
+    shops = readShops(rom, rules);
   const jingle = jingleClock(rom);
   const program = battleQuests((n) => view(rom.file(`data/scenario/quest_btl_${n}.stb`)));
   return function play(route: Route, reload = true) {
