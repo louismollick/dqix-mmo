@@ -5,6 +5,7 @@ import { join } from "node:path";
 export const storyFile = "ground-5/story.json";
 
 const pins = {
+  "opening-chapter-5-route-1": "41335279b7db1064ce2a734143ecd02d2d0dbb078a38da31f1b03f30190c190e",
   "opening-chapter-5-v1": "ad3e7aa8407c4181635cae5329254d02bd051a4b1d8dd5214f1f63b327179bfa",
   "opening-chapter-4-route-2": "7ced401eb322413e5b91284405f06a75c9df6c11877b6d9c15bcb1c1a487c369",
   "opening-chapter-4-v1": "2ae32d1180f0bd54cf9f633bf6c9111665f18068d852b398c259d7fbf4f0d83a",
@@ -107,6 +108,8 @@ export function checkInputs(env = process.env) {
     ...env,
     "opening-chapter-3-route-1":
       env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../opening-chapter-3-route-1"),
+    "opening-chapter-5-route-1":
+      env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../opening-chapter-5-route-1"),
     "opening-chapter-5-v1": env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../opening-chapter-5-v1"),
     "opening-chapter-4-route-2":
       env.DQIX_JOINED_TRIAL && join(env.DQIX_JOINED_TRIAL, "../opening-chapter-4-route-2"),
