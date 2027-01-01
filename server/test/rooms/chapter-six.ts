@@ -442,6 +442,7 @@ export function partyJourney(
   const four = "reward" in boundary ? boundary : undefined;
   const three = returning && "bossMenuReady" in returning ? returning : undefined;
   const win = "victory" in boundary ? victoryLedger(world, expected, boundary) : undefined;
+  const recovery = "victory" in boundary ? boundary.recovery : undefined;
   const gear = three || (win && ref.movieEquipment.length) ? gearLedger(world, expected, ref) : undefined;
   const sea = "clear2788" in boundary ? boundary : undefined;
   const abbey = "abbeySceneEnd" in boundary;
@@ -454,7 +455,7 @@ export function partyJourney(
   // Port gear can be owned already. On the detour and in record three,
   // check discovery flags against the recorded deliveries.
   const effects = ref.effects.filter(
-    ([frame]) => detour || three || !ref.movieTrades.some(([, at]) => at === frame),
+    ([frame]) => detour || three || recovery || !ref.movieTrades.some(([, at]) => at === frame),
   );
   const escapes: number[] = [];
   let inBattle = false;
@@ -689,6 +690,7 @@ export function partyJourney(
     home,
     returning,
     win,
+    recovery,
     three,
     gear,
     gesture() {
@@ -818,10 +820,10 @@ export function partyJourney(
         if (sea) expect(fighting).toBe(frame === sea.waterStart);
         if (win) expect(fighting).toBe(frame === win.victory.start);
         const stay = seat.serviceWait;
-        if (three && stay && "finished" in stay && stay.finished) {
+        if ((three || recovery) && stay && "finished" in stay && stay.finished) {
           expect(rested).toBeFalse();
           rested = true;
-          expect(stay.pricePerGuest).toBe(10);
+          expect(stay.pricePerGuest).toBe(three ? 10 : 6);
           for (const i of expected.order.keys()) {
             const m = expected.party(i);
             expect(m.stat("hp")).toBeGreaterThan(0);
@@ -830,7 +832,19 @@ export function partyJourney(
             m.setStat("mp", m.stat("maxMp"));
           }
         }
-        if (port && "recovery" in boundary && frame !== point.frame) {
+        // Healing, progress and delivery are separate movie writes
+        // inside a single commit when control returns at the inn.
+        if (recovery && frame === recovery.sixthItem && frame !== point.frame) {
+          expect(wins).toBe(1);
+          for (const [i, [, id, hp, mp]] of recovery.refill.entries()) {
+            const m = expected.party(i);
+            expect([expected.order[i], m.stat("maxHp"), m.stat("maxMp")]).toEqual([id, hp, mp]);
+            m.setStat("hp", hp);
+            m.setStat("mp", mp);
+          }
+          advance(map, recovery.progress77);
+        }
+        if (port && "preBattleCard" in boundary && frame !== point.frame) {
           if (frame === boundary.inn) port.restore("inn");
           // The first return from the beach also cures carried poison.
           if (frame === 449546) port.restore("story");
@@ -1085,9 +1099,9 @@ export function partyJourney(
     },
     finish() {
       gear?.finish();
-      if (three) {
+      if (three || recovery) {
         expect(rested).toBeTrue();
-        expect(point.frame).toBe(three.bossMenuReady);
+        if (three) expect(point.frame).toBe(three.bossMenuReady);
         for (const i of expected.order.keys()) {
           const m = expected.party(i);
           expect(m.stat("hp")).toBe(m.stat("maxHp"));

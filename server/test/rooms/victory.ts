@@ -27,12 +27,13 @@ export function victoryLedger(
     return bits.filter((skill) => !prior.has(skill)).map((skill) => ({ member: id, skill }));
   });
   const pending: Allocation[] = [];
-  const mp = Array.from(expected.order.keys(), (i) => expected.party(i).stat("mp"));
+  const mp: number[] = [];
   const prices = new Map<number, number>();
   return {
     victory,
     previousItems,
     command(prompt: BattlePrompt, commands: Command[]) {
+      if (!mp.length) for (const i of expected.order.keys()) mp.push(expected.party(i).stat("mp"));
       prices.clear();
       for (const c of commands) {
         if (c.kind !== "spell" && c.kind !== "ability") continue;
@@ -44,11 +45,20 @@ export function victoryLedger(
     },
     recap(b: Battle) {
       // An earlier hit may end the round before a selected move executes.
-      for (const e of b.events)
+      for (const e of b.events) {
         for (const actor of e.actors) {
           const i = expected.order.indexOf(actor.id);
           if (i >= 0) mp[i] = required(mp[i]) - (prices.get(e.action) ?? 0);
         }
+        // An MP drain follows the hit. A defending ally can take it
+        // in place of the intended target.
+        for (const target of e.targets) {
+          const i = expected.order.indexOf(target.recipient);
+          if (i < 0) continue;
+          for (const extra of target.extra)
+            if (extra.effect === 0x800) mp[i] = required(mp[i]) - extra.amount;
+        }
+      }
       expect(b.round.actors.slice(0, 4).map((a) => a.mp)).toEqual(mp);
       return required(mp[0]);
     },

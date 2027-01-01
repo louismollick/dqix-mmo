@@ -348,6 +348,7 @@ export type VictoryBoundary = Pick<ThreeBoundary, "saves"> & {
   skills: [number, number, number[]][];
   points: number;
   previousItems: number;
+  recovery?: { progress77: number; sixthItem: number; refill: AbbeyChanges["movieVitals"] };
 };
 
 // The movie briefly clears and resumes the same scene before combat.
@@ -505,6 +506,115 @@ export function throughTwo(
     fixedPickups,
     movieTrades,
     movieEquipment,
+    movieFieldBattles: [],
+    movieColdRecordChanges: [],
+    movieHeld: [],
+    bosses: [],
+  };
+}
+
+// The parties rest before the fight. The recording visits the same
+// inn only after the sixth item, outside this interval.
+export function throughSixth(
+  ref: Omit<Movie, "boundary"> & {
+    boundary: Pick<Boundary, "returnTen"> & {
+      resume701c: number;
+      start2000: number;
+      reward2000: number;
+      end2000: number;
+      resume7078: number;
+      progress77: number;
+      sixthItem: number;
+      progress78: number;
+    };
+    movieVitals: AbbeyChanges["movieVitals"];
+  },
+  phases: WalkingRoute["phases"],
+  saves: VictoryBoundary["saves"],
+): WalkingRoute["reference"] {
+  const {
+    returnTen: start,
+    resume701c,
+    start2000,
+    reward2000,
+    end2000,
+    resume7078,
+    progress77,
+    sixthItem,
+    progress78: end,
+  } = ref.boundary;
+  const included = ([at]: [number, ...unknown[]]) => at > start && at <= end;
+  expect(phases[0]?.[4]).toBe(start);
+  expect(phases.at(-1)?.[4]).toBe(end);
+  expect(saves).toHaveLength(10);
+  const inn = phases.filter(([map, , , , at]) => map === 2002 && at < start2000);
+  expect(inn.map(([, kind]) => kind)).toEqual(["field", "service", "service", "service", "service", "field"]);
+  checkScenes(
+    phases.filter((p) => !inn.includes(p)),
+    [
+      required(ref.movieScenes.findLast(([at]) => at <= start)),
+      ...ref.movieScenes.filter((r) => included(r) && r[0] !== resume701c),
+    ],
+  );
+  const victory = required(ref.bosses[1]);
+  expect([victory.start, victory.frame, victory.end]).toEqual([start2000, reward2000, end2000]);
+  for (const rows of [
+    ref.movieColdRecordChanges,
+    ref.moviePayments,
+    ref.movieQuests,
+    ref.movieSkillBits,
+    ref.movieSkillPoints,
+  ])
+    expect(rows.filter(included)).toHaveLength(0);
+  expect(ref.fixedPickups.filter((p) => p.frame > start && p.frame <= end)).toHaveLength(0);
+  const transitions = ref.transitions.filter(included);
+  const effects = ref.effects.filter(included);
+  const storyItems = ref.storyItems.filter(included);
+  const movieTrades = ref.movieTrades.filter(included);
+  const movieEquipment = ref.movieEquipment.filter(included);
+  const levels = ref.movieLevels.filter(included);
+  const refill = ref.movieVitals.filter(([at]) => at >= resume7078 && at < progress77);
+  expect(transitions).toHaveLength(4);
+  expect(effects).toHaveLength(11);
+  expect(storyItems).toHaveLength(1);
+  expect(movieTrades).toHaveLength(2);
+  expect(movieEquipment).toHaveLength(1);
+  expect(levels).toHaveLength(1);
+  expect(refill).toHaveLength(4);
+  const [delivery, , gift, count] = required(storyItems[0]);
+  expect([delivery, count]).toEqual([sixthItem, 1]);
+  const drop = required(victory.drops[0]);
+  // The movie consumes a held item and shifts the next stack up.
+  // These parties have their own supplies and use none in battle.
+  const held = ref.movieHeld.filter(included);
+  expect(held).toHaveLength(2);
+  const [use, member, , spent, next] = required(held[0]);
+  expect(use).toBeGreaterThan(start2000);
+  expect(use).toBeLessThan(reward2000);
+  expect(held[1]).toEqual([use, member, 7, next, -1]);
+  expect(ref.movieStock.filter(included)).toEqual([
+    ...movieTrades.map(([, at, , item, quantity]): [number, number, number] => [at, item, quantity]),
+    [use, spent, -1],
+    [drop.frame, drop.item, drop.count],
+    [delivery, gift, count],
+  ]);
+  return {
+    boundary: {
+      saves,
+      victory,
+      levels,
+      skills: [],
+      points: 0,
+      previousItems: 5,
+      recovery: { progress77, sixthItem, refill },
+    },
+    checkpoints: ref.checkpoints.filter((c) => c.frame >= start && c.frame <= end),
+    transitions,
+    effects,
+    storyItems,
+    movieTrades,
+    movieEquipment,
+    fixedPickups: [],
     movieFieldBattles: [],
     movieColdRecordChanges: [],
     movieHeld: [],
