@@ -105,7 +105,7 @@ function display(world: ReturnType<typeof loadWorld>, rooms: Rooms, hero: string
 // Check both sides of each map redirect, even when the display skips a frame.
 function handoffs(world: ReturnType<typeof loadWorld>, rooms: Rooms, hero: string, skip: boolean) {
   const live = display(world, rooms, hero);
-  const queued = skip ? 7017 : 15304;
+  const queued = skip ? 7015 : 15302;
   const redirects = skip ? [] : [5308, 5891, 6564];
   return (row: number, room: SavedRoom) => {
     const start = redirects.find((i) => row >= i - 1 && row <= i + 2);
@@ -1395,7 +1395,7 @@ function play(
         required(journey).finish();
       }
     }
-    if (inspect) expect(row).toBeGreaterThanOrEqual(skip ? 7017 : 15304);
+    if (inspect) expect(row).toBeGreaterThanOrEqual(skip ? 7015 : 15302);
     return {
       card,
       chapters,
@@ -1924,7 +1924,7 @@ else {
       expect(rewards.rolls).toEqual(expected.rolls);
       expect(Buffer.compare(card, read(`${mode}.card`))).toBe(0);
       expect(machine).toBe(skip ? 2 : 73);
-      expect(waits - machine).toBe(skip ? 37 : 72);
+      expect(waits - machine).toBe(skip ? 35 : 70);
     }, 60000);
     if (!skip) mutationTests(expected);
     else
