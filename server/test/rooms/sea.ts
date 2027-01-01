@@ -47,6 +47,9 @@ type Movie = Pick<
     receive13009: number;
     quest50: number;
     returnFromTwelve: number;
+    quest26: number;
+    bossMenuReady: number;
+    bossScene: number;
   };
   movieScenes: [number, number, number, number][];
   movieQuests: AbbeyChanges["movieQuests"];
@@ -245,6 +248,76 @@ export function throughFour(
     movieEquipment: [],
     movieHeld: [],
     movieTrades: [],
+    bosses: [],
+  };
+}
+
+export type ThreeBoundary = Pick<FourBoundary, "saves" | "quest"> & { bossMenuReady: number };
+
+export function throughThree(
+  ref: Movie,
+  phases: WalkingRoute["phases"],
+  saves: ThreeBoundary["saves"],
+): WalkingRoute["reference"] {
+  const { returnFromTwelve: start, quest26, bossMenuReady, bossScene } = ref.boundary;
+  const end = 792429;
+  const included = ([at]: [number, ...unknown[]]) => at > start && at <= end;
+  expect(phases[0]?.[4]).toBe(start);
+  expect(phases.at(-1)?.[4]).toBe(bossMenuReady);
+  expect(bossScene).toBe(end + 2);
+  // The movie starts the successor on the old map and resumes it on
+  // arrival. The public commit already has the destination scene.
+  const scenes = [
+    required(ref.movieScenes.findLast(([at]) => at <= start)),
+    ...ref.movieScenes.filter(included),
+  ];
+  const transfer = scenes.findIndex(([, map, id]) => map === 201 && id === 0x2c38);
+  expect(transfer).toBeGreaterThan(0);
+  expect(scenes[transfer + 3]?.slice(1)).toEqual([205, 0x2c38, 0]);
+  scenes.splice(transfer, 1);
+  // These parties visit the inn after shopping. The movie stays in town.
+  const inn = phases.filter(([map]) => map === 211);
+  expect(inn.map(([, kind]) => kind)).toEqual(["field", "service", "service", "service", "service", "field"]);
+  checkScenes(
+    phases.filter(([map]) => map !== 211),
+    scenes,
+  );
+  for (const rows of [ref.movieColdRecordChanges, ref.movieHeld, ref.moviePayments])
+    expect(rows.filter(included)).toHaveLength(0);
+  for (const rows of [ref.bosses, ref.movieFieldBattles])
+    expect(rows.filter((b) => b.start > start && b.start <= end)).toHaveLength(0);
+  const quests = ref.movieQuests.filter(included);
+  expect(quests).toHaveLength(1);
+  const quest = required(quests[0]);
+  expect(quest[0]).toBe(quest26);
+  const transitions = ref.transitions.filter(included);
+  const effects = ref.effects.filter(included);
+  const movieTrades = ref.movieTrades.filter(included);
+  const movieEquipment = ref.movieEquipment.filter(included);
+  const fixedPickups = ref.fixedPickups.filter((p) => p.frame > start && p.opened <= end);
+  expect(transitions).toHaveLength(7);
+  expect(effects).toHaveLength(20);
+  expect(movieTrades).toHaveLength(6);
+  expect(movieEquipment).toHaveLength(9);
+  expect(fixedPickups).toHaveLength(2);
+  // The first chest is also listed as a story item. Count it once.
+  const first = required(fixedPickups[0]);
+  expect(ref.storyItems.filter(included)).toEqual([
+    [first.frame, first.map, required(first.item ?? undefined), 1, null],
+  ]);
+  expect(saves).toHaveLength(39);
+  return {
+    boundary: { saves, quest, bossMenuReady },
+    checkpoints: ref.checkpoints.filter((c) => c.frame >= start && c.frame <= end),
+    transitions,
+    effects,
+    movieTrades,
+    movieEquipment,
+    fixedPickups,
+    storyItems: [],
+    movieFieldBattles: [],
+    movieColdRecordChanges: [],
+    movieHeld: [],
     bosses: [],
   };
 }
