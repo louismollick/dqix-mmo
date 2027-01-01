@@ -184,7 +184,11 @@ describe("dialogue replies", () => {
       scene = act(hero, story, restore(scene), { type: "reply", choice }, now).scene;
       return scene;
     }
-    return { hero, reply };
+    function wait(ticks: number) {
+      scene = act(hero, story, restore(scene), { type: "wait", ticks }, now).scene;
+      return scene;
+    }
+    return { hero, reply, wait };
   }
 
   test("a missing branch runs the closing trigger with the chosen answer immediately", () => {
@@ -224,6 +228,26 @@ describe("dialogue replies", () => {
     expect(hero.flags.has(0)).toBeTrue();
     expect(hero.questRecords[1]).toBe(date);
     expect(() => reply("continue")).toThrow("No dialogue");
+  });
+
+  test("a timed reply holds its text for the next wait and closes only on confirmation", () => {
+    const { hero, reply, wait } = question("<n>done<delay=4><PAD_WAIT_NOCUR></quest><end>");
+    expect(reply("no")).toMatchObject({ cursor: { prompt: "time", ticks: 4, start: 9, end: 13 } });
+    expect(wait(2)).toMatchObject({ cursor: { prompt: "time", ticks: 2 } });
+    expect(() => reply("continue")).toThrow("Dialogue timer running");
+    expect(wait(2)).toMatchObject({ answer: "no", cursor: { prompt: "close", start: 9, end: 13 } });
+    expect(hero.flags.has(1)).toBeFalse();
+    expect(reply("continue")).toEqual({ type: "field" });
+    expect(hero.flags.has(1)).toBeTrue();
+    expect(() => reply("continue")).toThrow("No dialogue");
+  });
+
+  test("only an adjacent wait inherits timed text, and keeps its own continuation", () => {
+    const { reply, wait } = question("<y>one<delay=4><wait>two<delay=4>three<end>");
+    reply("yes");
+    expect(wait(4)).toMatchObject({ cursor: { prompt: "page", start: 9, end: 12 } });
+    expect(reply("continue")).toMatchObject({ cursor: { prompt: "time", ticks: 4, start: 27, end: 30 } });
+    expect(wait(4)).toMatchObject({ cursor: { prompt: "close", start: 39, end: 44 } });
   });
 
   test("an ordinary page break before an empty final wait still takes two presses", () => {

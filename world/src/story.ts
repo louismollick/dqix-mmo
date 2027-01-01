@@ -79,7 +79,15 @@ export type Scene = (
   | { type: "battle"; script: number }
   | Travel
   | { type: "field" }
-  | { type: "dialogue"; npc: number; key: number; quest: number | null; cursor: Cursor; answer?: Choice }
+  | {
+      type: "dialogue";
+      npc: number;
+      key: number;
+      quest: number | null;
+      cursor: Cursor;
+      answer?: Choice;
+      held?: true;
+    }
   | { type: "item" }
   | { type: "event"; id: number; nextEvent?: number }
 ) & { offerIds?: number[] };
@@ -138,16 +146,23 @@ export function eventPage(
     file.getUint32(4, true) + required(Array.from(records(file)).find((r) => r.args[0] === message)?.args[1]);
   const cursor = required(page(file, controls, at, male(0), male(hero.order.indexOf(0))));
   if (previous?.quest !== undefined && cursor.quest === undefined) cursor.quest = previous.quest;
-  // A wait immediately after a timer keeps the text on screen until dismissed.
+  holdTimedText(previous, cursor);
+  return cursor;
+}
+
+// Adjacent controls share the displayed text, but the wait owns the next offset.
+function holdTimedText(previous: Cursor | undefined, cursor: Cursor) {
   if (
     previous?.prompt === "time" &&
     (cursor.prompt === "page" || cursor.prompt === "close") &&
+    previous.next === cursor.start &&
     cursor.start === cursor.end
   ) {
     cursor.start = previous.start;
     cursor.end = previous.end;
+    return true;
   }
-  return cursor;
+  return false;
 }
 export function eventQuestion(cursor: Cursor): EventQuestion | undefined {
   if (cursor.prompt === "yesNo") return { prompt: "yesNo" };
@@ -267,6 +282,7 @@ export function act(hero: Hero, data: StoryData, scene: Scene, action: Action, n
       effects.push({ type: "question", quest });
     }
     const dialogue: Scene = { type: "dialogue", npc, key, quest, cursor };
+    if (scene.type === "dialogue" && holdTimedText(scene.cursor, cursor)) dialogue.held = true;
     if (answer) dialogue.answer = answer;
     next = dialogue;
   }

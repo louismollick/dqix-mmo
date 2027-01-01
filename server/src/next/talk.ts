@@ -199,6 +199,7 @@ export class Talk {
   #owner = crypto.randomUUID().slice(0, 12).replaceAll("-", "");
   #page = 0;
   #key = "";
+  #choice: number | undefined;
   #offer: Dialogue | undefined;
   #answers = new Map<string, Next>();
   #next: Window | undefined;
@@ -269,10 +270,9 @@ export class Talk {
       return;
     }
     const key = JSON.stringify([
-      seat.choice,
       area.id,
       scene.type === "dialogue"
-        ? [scene.npc, scene.cursor.start, scene.cursor.end, scene.cursor.prompt]
+        ? [scene.npc, scene.key, scene.cursor.start, scene.cursor.end, scene.cursor.prompt]
         : scene,
       seat.serviceWait && "mix" in seat.serviceWait ? seat.serviceWait.mix.phase : !!seat.serviceWait,
       message,
@@ -281,7 +281,12 @@ export class Talk {
       prompt?.kind === "event" && prompt.page,
       watching,
     ]);
-    if (key === this.#key) return this.#offer;
+    // A countdown replaces the scene each tick. Only a non-interactive timer
+    // can keep its revision when the room advances the choice token.
+    const counting =
+      scene.type === "dialogue" && scene.cursor.prompt === "time" && this.#offer?.page.end === "timer";
+    if (key === this.#key && (counting || seat.choice === this.#choice)) return this.#offer;
+    this.#choice = seat.choice;
     this.#key = key;
     const story = required(this.world.room.field.desks).script(area, seat, {
       size: h.order.length + size - 1,
@@ -381,9 +386,10 @@ export class Talk {
     const revision = `${this.#owner}-${++this.#page}`;
     // A held page is already at its input wait on attachment. A chapter
     // can still be revealing text, even when nobody was watching it.
+    const held = scene.type === "dialogue" && scene.held;
     const since = seat.showing?.page?.prompt === "time" ? seat.showing.page.since : undefined;
     const position =
-      !attach && !caption
+      !attach && !caption && !held
         ? 0
         : since === undefined
           ? limit
@@ -396,7 +402,7 @@ export class Talk {
       frame,
       position,
       limit,
-      waiting: !!caption || (attach && position === limit),
+      waiting: !!caption || !!held || (attach && position === limit),
       ...(options &&
         pages.length === 1 && {
           prompt: {

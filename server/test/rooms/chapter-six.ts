@@ -11,7 +11,7 @@ import { required } from "@dqix/world/records";
 import type { Seat } from "@dqix/world/room";
 import type { Scene } from "@dqix/world/story";
 import type { World } from "../../src/next/load.ts";
-import { type AbbeyChanges, abbeyChanges } from "./abbey.ts";
+import { type AbbeyChanges, abbeyChanges, type Hunt, type HuntWin, type Training } from "./abbey.ts";
 import type { FifthReference, FourthReference, Spells } from "./chapter-four.ts";
 import { portLedger, type SeventhRoute } from "./chapter-seven.ts";
 import type { partyCommand, Walk } from "./chapter-three.ts";
@@ -60,6 +60,13 @@ type AbbeyBoundary = {
   accept27: number;
   accept25: number;
   returnNine: number;
+  selectSeven: number;
+  complete27: number;
+  backToNine: number;
+  delivery: number;
+  progress65: number;
+  returnSeven: number;
+  complete25: number;
 };
 export type WalkingRoute = {
   moves: (
@@ -83,36 +90,60 @@ export type WalkingRoute = {
   };
 };
 
-// Stop on reselection of the first record, before re-equipping or fighting.
+// Follow the second recording through both hand-ins.
 export function throughAbbey(
   ref: Omit<SixthReference, "boundary" | "bosses" | "fixedPickups" | "movieFieldBattles"> &
-    AbbeyChanges & {
+    Omit<AbbeyChanges, "hunt" | "training" | "wins"> & {
       boundary: AbbeyBoundary;
       movieScenes: [number, number, number, number][];
       fixedPickups: { frame: number }[];
-      movieFieldBattles: { start: number }[];
+      movieFieldBattles: HuntWin[];
       bosses: { start: number }[];
     },
   phases: Phase[],
+  hunt: Hunt,
+  training: Training,
 ): WalkingRoute["reference"] {
-  const end = ref.boundary.returnNine;
+  const { returnNine, selectSeven, complete27, complete25: end } = ref.boundary;
   const included = ([frame]: [number, ...unknown[]]) => frame <= end;
   const changes = {
+    hunt,
+    training,
+    wins: ref.movieFieldBattles.filter((b) => b.start > returnNine && b.end <= end),
     movieVocations: ref.movieVocations.filter(included),
-    movieVitals: ref.movieVitals.filter(([frame]) => frame > ref.boundary.abbeySceneEnd && frame <= end),
+    movieVitals: ref.movieVitals.filter(
+      ([frame]) =>
+        frame > ref.boundary.abbeySceneEnd &&
+        (frame <= returnNine || (frame > selectSeven && frame <= complete27)),
+    ),
     movieQuests: ref.movieQuests.filter(included),
   };
-  expect(changes.movieVocations).toHaveLength(4);
-  expect(changes.movieVitals).toHaveLength(4);
-  expect(changes.movieQuests).toHaveLength(4);
+  expect(changes.wins.filter((w) => w.end <= complete27)).toHaveLength(3);
+  expect(changes.wins).toHaveLength(8);
+  const firstSlime = required(changes.wins[3]);
+  expect(
+    ref.movieEquipment
+      .filter(([at]) => at >= firstSlime.start && at < firstSlime.end)
+      .map(([, ...row]) => row),
+  ).toEqual([[3, 7, -1, training.weapon]]);
+  for (const rows of [changes.movieVocations, changes.movieVitals, changes.movieQuests])
+    expect(rows.filter(([at]) => at <= returnNine)).toHaveLength(4);
+  expect(changes.movieVocations).toHaveLength(8);
+  expect(changes.movieVitals).toHaveLength(8);
+  expect(changes.movieQuests.filter(([at]) => at <= complete27)).toHaveLength(9);
+  expect(changes.movieQuests).toHaveLength(14);
   const transfers = phases.filter(([, , , , at]) => at >= ref.boundary.abbeySceneEnd).map(([map]) => map);
   expect(transfers.filter((map, i) => map !== transfers[i - 1])).toEqual(
-    ref.movieScenes.filter(([at]) => at >= ref.boundary.abbeySceneEnd && at <= end).map(([, map]) => map),
+    ref.movieScenes
+      .filter(([at]) => at >= ref.boundary.abbeySceneEnd && at <= end)
+      .map(([, map]) => map)
+      .filter((map, i, all) => map !== all[i - 1]),
   );
   for (const [frame] of [...changes.movieVocations, ...changes.movieQuests])
     expect(frame).toBeGreaterThan(ref.boundary.abbeySceneEnd);
   expect(ref.fixedPickups.some(({ frame }) => frame <= end)).toBeFalse();
-  expect([...ref.movieFieldBattles, ...ref.bosses].some(({ start }) => start <= end)).toBeFalse();
+  expect(ref.movieFieldBattles.some(({ start }) => start <= returnNine)).toBeFalse();
+  expect(ref.bosses.some(({ start }) => start <= end)).toBeFalse();
   // Chained transfers can omit an idle frame but must resume every event.
   expect(phases.filter(([, kind]) => kind === "event").map(([map, , id]) => [map, id])).toEqual(
     ref.movieScenes.filter(([at, , id]) => at <= end && id).map(([, map, id]) => [map, id]),
@@ -193,6 +224,36 @@ function saveFrames(ref: SixthReference | SeventhRoute["reference"] | WalkingRou
       b.accept25,
       b.accept25,
       b.returnNine,
+      b.returnNine,
+      b.returnNine,
+      b.returnNine,
+      b.returnNine,
+      b.selectSeven,
+      b.selectSeven,
+      580225,
+      580225,
+      b.complete27,
+      b.complete27,
+      b.backToNine,
+      591229,
+      594652,
+      598933,
+      598933,
+      b.delivery,
+      b.delivery,
+      602795,
+      602795,
+      604918,
+      b.progress65,
+      b.progress65,
+      609241,
+      609241,
+      609241,
+      609241,
+      609241,
+      b.returnSeven,
+      b.returnSeven,
+      b.complete25,
     ];
   if ("firstCard" in b) return [b.arrivalEnd, b.firstCard, b.nextLibraryCard];
   if ("townLibraryCard" in b) return [b.townLibraryCard, b.nextLibraryCard];
@@ -241,8 +302,18 @@ export function partyJourney(
   if (abbey) {
     expect(transitions.filter(([at]) => at <= boundary.abbeySceneEnd)).toHaveLength(9);
     expect(effects.filter(([at]) => at <= boundary.abbeySceneEnd)).toHaveLength(16);
-    expect(transitions).toHaveLength(10);
-    expect(effects).toHaveLength(19);
+    expect(transitions.filter(([at]) => at <= boundary.returnNine)).toHaveLength(10);
+    expect(effects.filter(([at]) => at <= boundary.returnNine)).toHaveLength(19);
+    expect(transitions.filter(([at]) => at <= boundary.complete27)).toHaveLength(11);
+    expect(effects.filter(([at]) => at <= boundary.complete27)).toHaveLength(21);
+    expect(transitions).toHaveLength(14);
+    expect(effects).toHaveLength(30);
+    // The movie discovers a cave drop that all three parties already own.
+    const discovery = effects.findIndex(([at]) => at === 618074);
+    expect(discovery).toBeGreaterThanOrEqual(0);
+    const [, place, set, clear, writes] = required(effects.splice(discovery, 1)[0]);
+    expect([place, set, clear, writes]).toEqual([7904, [4212], [], []]);
+    expect(entry.flags.has(4212)).toBeTrue();
     const available = Array.from({ length: 204 }, (_, id) => id).filter((id) => entry.questStage(id) === 1);
     expect(available).toEqual(first.available);
   }
@@ -266,7 +337,7 @@ export function partyJourney(
       { kind: "received", item: id, count, recipient },
     ]);
   }
-  function advance(map: number, frame: number) {
+  function advance(map: number, frame: number, tick = 0) {
     const next = required(ref.checkpoints.find((c) => c.frame === frame));
     if (!index || !Bun.deepEquals(point.story, next.story)) {
       const [at, place, event, ...story] = required(transitions.shift());
@@ -279,12 +350,13 @@ export function partyJourney(
     // Selection keeps every record byte and the old progress. Only the
     // subsequent event advances the selected record and lowers progress.
     const records = abbey ? expected.storyRecords.slice() : undefined;
+    if (abbey && point.frame !== frame && frame === boundary.progress65) changes?.progress();
     point = next;
     expected.storyRecords.fill(0);
     for (const [offset, value] of point.record) expected.storyRecords[offset] = value;
     for (const [offset, value] of point.otherRecords) expected.storyRecords[28 + offset] = value;
     for (const id of point.available) if (!first.available.includes(id)) expected.setQuestStage(id, 1);
-    if (changes) changes.advance(frame, stages);
+    if (changes) changes.advance(frame, stages, tick);
     else stages = quests(expected.seal());
     // Receive the gift before applying its discovery bit. An item first
     // discovered here must also increment this party's collection count.
@@ -358,8 +430,13 @@ export function partyJourney(
       expect([map, id, count, -price * count]).toEqual([place, goods, quantity, delta]);
       expected.gold += delta;
       if (!detour) {
+        if (abbey) {
+          expect(frame).toBe(boundary.delivery);
+          expect(expected.flags.has(4155)).toBeFalse();
+        }
         expect(recipient).toBe("bag");
         receive(id, count, "bag");
+        if (abbey) expect(expected.flags.has(4155)).toBeTrue();
       } else {
         if (recipient === "bag") throw Error("Missing member for delivery");
         // Match the movie's recipient by member ID. This party has its own free slots.
@@ -376,7 +453,7 @@ export function partyJourney(
         if (ref.effects.some(([at, , set]) => at === frame && set.length)) expected.itemCount++;
       }
     },
-    observe(seat: Seat, controlled: boolean, fighting: boolean) {
+    observe(seat: Seat, controlled: boolean, fighting: boolean, tick = 0) {
       const h = Hero.read(seat.slot),
         trip = required(seat.trip ?? undefined),
         scene = trip.scene;
@@ -391,10 +468,11 @@ export function partyJourney(
         ...ref.fixedPickups.map((p) => h.flags.has(p.flag)),
       ].join();
       // Reopen on both edges even when an extra encounter has no movie row.
-      const battleChange = detour && inBattle !== fighting;
+      const battleChange = (detour || changes?.hunting === true) && inBattle !== fighting;
       inBattle = fighting;
-      const change = key !== prior && !(fighting && scene.type === "field");
-      if (peaceful) expect(fighting).toBeFalse();
+      const change =
+        key !== prior && !(scene.type === "field" && (fighting || (changes?.hunting && !controlled)));
+      if (peaceful && !changes?.hunting) expect(fighting).toBeFalse();
       if (fighting) expect(controlled).toBeFalse();
       if (change) {
         const [map, kind, id, control, frame] = required(phases[index]);
@@ -413,7 +491,7 @@ export function partyJourney(
             port.restore("story");
           }
         }
-        advance(map, frame);
+        advance(map, frame, tick);
         index++;
         prior = key;
       }
@@ -442,15 +520,16 @@ export function partyJourney(
       const offer = prepareUse(expected, world.actions, action);
       if (typeof offer === "string") throw Error(offer);
       const m = expected.party(expected.order.indexOf(action.target));
-      const stat = action.kind === "use" ? "mp" : "hp";
+      const stat = offer.a.effect === 26 ? "mp" : "hp";
       const gain = restoreAmount(offer.a, offer.caster, { ...trip.field });
       m.setStat(stat, Math.min(m.stat(stat) + gain, m.stat(stat === "mp" ? "maxMp" : "maxHp")));
-      if (action.kind === "use") removeHeld(expected.held(0), action.from.index);
+      if (action.kind === "use")
+        removeHeld(expected.held(expected.order.indexOf(action.from.member)), action.from.index);
       else offer.caster.setStat("mp", offer.caster.stat("mp") - offer.cost);
     },
-    evacuate(cost: number) {
+    evacuate(cost: number, member = 0) {
       expect(cost).toBe(3);
-      const m = expected.party(0);
+      const m = expected.party(expected.order.indexOf(member));
       m.setStat("mp", m.stat("mp") - cost);
     },
     consume(id: number) {
@@ -474,8 +553,25 @@ export function partyJourney(
       const { round } = b;
       expect(b.result?.outcome).toBe("victory");
       expect(result.payout.gold).toBe(round.gold);
-      const boss = required(ref.bosses[0]);
-      if (map === boss.map) {
+      const boss = changes ? undefined : required(ref.bosses[0]);
+      if (changes) {
+        // A random drop can land on a different victory than in the recording.
+        // Match its source, slot and recipient before applying the delivery.
+        for (const drop of result.payout.items) {
+          expect(round.defeated.map((d) => d.monster)).toContain(drop.monster);
+          expect([drop.recipient, drop.thief]).toEqual([0, null]);
+          expect(
+            world.battle.drops(drop.monster, b.encounter.overrides).find((d) => d.slot === drop.slot)?.item,
+          ).toBe(drop.item);
+        }
+        const gains = result.events.filter((e) => e.kind === "experience");
+        const frame = changes.award(
+          map,
+          b,
+          Array.from(entry.order, (id) => required(gains.find((e) => e.member === id)).xp),
+        );
+        if (frame !== undefined) advance(map, frame);
+      } else if (boss && map === boss.map) {
         expect(++wins).toBe(1);
         expect(round.experience).toBe(boss.baseXp);
         expect(round.gold).toBe(boss.gold);
@@ -535,17 +631,27 @@ export function partyJourney(
       // The walk between offers and the exit share their preceding story
       // checkpoint. Use the recorded transfer order for those saves.
       expect(saved.map).toBe(
-        abbey && (point.frame === boundary.accept27 || point.frame === boundary.accept25)
+        abbey && (point.frame === boundary.accept27 || point.frame === boundary.accept25 || changes?.hunting)
           ? required(phases[index - 1])[0]
           : point.map,
       );
       check(saved, saved.seal());
-      const changes = ref.movieColdRecordChanges.find(([frame]) => frame === point.frame);
+      if (abbey && point.frame >= boundary.complete27) changes?.checkJobs(saved);
+      if (abbey && changes && point.frame === boundary.returnNine && !changes.hunting) {
+        expect(saved.map).toBe(point.map);
+        changes.hunting = true;
+      }
+      const coldChanges = ref.movieColdRecordChanges.find(([frame]) => frame === point.frame);
       return {
-        writes: changes?.[1] ?? [],
+        writes: coldChanges?.[1] ?? [],
         snap:
           ("towerControl" in boundary && point.frame === boundary.nextLibraryCard) ||
-          (abbey && point.frame === boundary.accept25 && saved.map !== point.map),
+          (abbey && point.frame === boundary.accept25 && saved.map !== point.map) ||
+          (changes?.hunting === true &&
+            (saved.map === 7401 ||
+              (saved.map === 7901 && point.frame === 602795) ||
+              saved.map === 7902 ||
+              (saved.map === 7904 && saved.party(0).levels[1] === 1))),
       };
     },
     finish() {
