@@ -19,7 +19,7 @@ type Rewards = ReturnType<typeof previewRewards>["result"];
 export function victoryLedger(
   world: World,
   expected: Hero,
-  { victory, levels, skills, points, previousItems }: VictoryBoundary,
+  { victory, levels, skills, allocations, previousItems, seventh }: VictoryBoundary,
 ) {
   // Two of the creation histories learned the movie's new skill earlier.
   const additions = skills.flatMap(([, id, bits]) => {
@@ -81,7 +81,7 @@ export function victoryLedger(
       expect([result.seed, result.rolls, result.publicRolls]).toEqual([seed, [seed], []]);
       expect(victory.drops.map((drop) => [drop.item, drop.count])).toEqual([[item, 1]]);
       expect(required(result.participants[0]).payout.items).toEqual([
-        { item, monster: d.monster, slot, recipient: "bag", thief: null },
+        { item, monster: d.monster, slot, recipient: seventh ? 0 : "bag", thief: null },
       ]);
     },
     confirm({ events }: Rewards["participants"][number]) {
@@ -94,9 +94,11 @@ export function victoryLedger(
             e.level,
             e.points,
           ]),
-      ).toEqual(levels.map(([, id, vocation, level]) => [id, vocation, level, points]));
+      ).toEqual(
+        levels.map(([, id, vocation, level]) => [id, vocation, level, allocations.includes(id) ? 4 : 0]),
+      );
       expect(events.filter((e) => e.kind === "learnedSpell")).toHaveLength(0);
-      expect(pending.map((a) => a.member)).toEqual(points ? levels.map(([, id]) => id) : []);
+      expect(pending.map((a) => a.member)).toEqual(allocations);
       const learned = [];
       for (const { member, choices } of pending.splice(0)) {
         const m = expected.party(expected.order.indexOf(member));

@@ -256,10 +256,11 @@ export function counters(data: Places, rules: Rules, tables: ScriptTables) {
     finish?: (e: Effect) => void,
   ) {
     if (t.scene.type === "event") {
-      const { id, arrival, landing } = t.scene;
+      const { id, arrival, landing, nextEvent } = t.scene;
       const map = !s.showing && chapter.transfer(id, a.id, h);
       if (map) {
         t.scene = { type: "travel", map, mode: 0, entry: 0, event: id };
+        if (nextEvent !== undefined) t.scene.nextEvent = nextEvent;
         return true;
       }
       const showing = chapter.play(

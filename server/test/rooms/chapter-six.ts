@@ -52,6 +52,7 @@ type SixthReference = FifthReference &
 type Phase = [map: number, kind: Scene["type"], target: number, controlled: boolean, frame: number];
 export type ColdBoot = {
   clearGesture?: boolean;
+  coldOffer?: boolean;
   writes: [number, number][];
   snap: boolean | "wall" | "return";
 };
@@ -447,6 +448,7 @@ export function partyJourney(
   const three = returning && "bossMenuReady" in returning ? returning : undefined;
   const win = "victory" in boundary ? victoryLedger(world, expected, boundary) : undefined;
   const recovery = "victory" in boundary ? boundary.recovery : undefined;
+  const seventh = "victory" in boundary ? boundary.seventh : undefined;
   const lodging = "lodging" in boundary ? boundary.lodging : undefined;
   const gear =
     three || lodging || (win && ref.movieEquipment.length) ? gearLedger(world, expected, ref) : undefined;
@@ -508,6 +510,7 @@ export function partyJourney(
   let point = first;
   let prior = "";
   const poison: number[] = [];
+  const floor: number[] = [];
   // Compare all 204 packed stage, cancellation and unlock nibbles on every commit.
   const quests = (slot: Uint8Array) => slot.subarray(0x300c, 0x3072);
   let stages = quests(entry.seal());
@@ -572,6 +575,10 @@ export function partyJourney(
       expected.gold -= cost;
       receive(id, count, "bag");
       expect(itemCount(expected, item(id))).toBe(1);
+    }
+    if (seventh && point.frame < seventh.payment[0] && frame >= seventh.payment[0]) {
+      expect(map).toBe(seventh.payment[1]);
+      expected.gold -= seventh.payment[2];
     }
     point = next;
     expected.storyRecords.fill(0);
@@ -667,6 +674,7 @@ export function partyJourney(
     expect(h.acceptedQuests.bytes).toEqual(expected.acceptedQuests.bytes);
     expect(h.questRecords).toEqual(expected.questRecords);
     expect(h.questState).toEqual(expected.questState);
+    if (seventh) expect(h.questStage(59)).toBe(0);
     changes?.check(h);
     if (returning || sea) checkSeaRecords(h, expected);
     if (three || four) {
@@ -782,6 +790,7 @@ export function partyJourney(
         this.crossing && !!seat.serviceWait,
         detour ? h.party(0).stat("mp") : 0,
         home?.gathering,
+        seventh && h.flags.has(seventh.pot),
         ...ref.fixedPickups.map((p) => h.flags.has(p.flag)),
       ].join();
       // Reopen on both edges even when an extra encounter has no movie row.
@@ -828,6 +837,12 @@ export function partyJourney(
       if (change) {
         const [map, kind, id, control, frame] = required(phases[index]);
         expect(projection, `story phase ${index}`).toEqual([map, kind, id, control]);
+        if (seventh && trip.pending?.kind === "breaking") {
+          const pot = required(trip.loot[trip.pending.index]);
+          expect(pot.kind).toBe("pot");
+          expect(pot.loot).toEqual({ type: 0, value: 0 });
+          expect(h.flags.has(seventh.pot)).toBeFalse();
+        }
         if (sea) expect(fighting).toBe(frame === sea.waterStart);
         if (win) expect(fighting).toBe(frame === win.victory.start);
         const stay = seat.serviceWait;
@@ -874,6 +889,9 @@ export function partyJourney(
             port.restore("story");
           }
         }
+        // The last scene on the boss map advances progress before the transfer.
+        if (seventh && point.frame < seventh.progress93 && frame >= seventh.progress93)
+          advance(required(win).victory.map, seventh.progress93);
         advance(map, frame, tick);
         index++;
         prior = key;
@@ -887,6 +905,12 @@ export function partyJourney(
         if (m.status.has(1) && (poison[id] ?? 0) >= 80 && elapsed === 0)
           m.setStat("hp", Math.max(1, m.stat("hp") - 1));
         poison[id] = elapsed;
+        if (seventh && seat.map === 8302) {
+          // Followers reach the damaging surface on different steps.
+          const current = required(required(trip.steps.hazards[1]).counters[id]).elapsed;
+          if ((floor[id] ?? 0) >= 20 && current === 0) m.setStat("hp", m.stat("hp") - 1);
+          floor[id] = current;
+        }
       }
       home?.observe(h, trip, seat.map);
       check(h, seat.slot);
@@ -1096,6 +1120,7 @@ export function partyJourney(
       const caveReturn = abbey && point.frame >= boundary.complete25;
       const coldChanges = ref.movieColdRecordChanges.find(([frame]) => frame === point.frame);
       return {
+        coldOffer: !!seventh && saved.map === 2103,
         clearGesture: !!three && point.frame === 772260,
         writes: coldChanges?.[1] ?? [],
         snap: returning

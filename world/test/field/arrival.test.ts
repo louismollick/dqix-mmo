@@ -84,6 +84,31 @@ else {
     expect(resumed.storyRecords).toEqual(before);
   });
 
+  test("a station departure keeps its queued event through transfer and starts it once", () => {
+    const { hero, room, group, state, story } = setup(6401, 8, 1, 93);
+    hero.map = room.id;
+    hero.story = { ...hero.story, chapter: 10 };
+    for (let flag = 4; flag <= 10; flag++) hero.flags.set(flag);
+    hero.setTrainStop(2, false);
+    const trip = arrive(hero, data, room, state);
+    trip.scene = { type: "service", name: "starflight", args: [0, 1, 2] };
+    const departure = sceneStep(hero, data, room, trip, story, { type: "station", stop: 1 }, now).scene;
+    if (departure.type !== "event" || !departure.nextEvent) throw Error("Missing queued event");
+    const seat = required(alone("a", hero.seal(), trip).seats[0]);
+    desks.progress(seat, hero, trip, room, 33, group);
+    const next = restore(trip);
+    const travel = next.scene;
+    if (travel.type !== "travel") throw Error("Missing departure transfer");
+    const destination = area(data, travel.map);
+    changeArea(hero, data, destination, next, desks.script(destination, seat, group, next), now);
+    expect(next.scene).toMatchObject(departure);
+    for (let frame = 2; frame <= 600; frame++) {
+      desks.progress(seat, hero, next, destination, frame * 33, group);
+      if (!seat.showing) break;
+    }
+    expect(next.scene).toEqual({ type: "event", id: departure.nextEvent });
+  });
+
   test("the helm checks the guest before redirecting the host from the realm", () => {
     const { hero, room, story, state } = setup(5900, 4, 2, 68);
     hero.map = room.id;
