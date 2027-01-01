@@ -46,11 +46,13 @@ export type SixthRoute = {
   phases: Phase[];
   reference: SixthReference;
 };
-export type NinthRoute = {
+export type WalkingRoute = {
   moves: (Walk | "save")[];
   phases: Phase[];
   reference: Omit<SixthReference, "boundary"> & {
-    boundary: { arrivalControl: number; chapterEightSelection: number; nextLibraryCard: number };
+    boundary:
+      | { arrivalControl: number; chapterEightSelection: number; nextLibraryCard: number }
+      | { townLibraryCard: number; chapterNineSelection: number; nextLibraryCard: number };
   };
 };
 type Award = ReturnType<typeof previewRewards>["result"]["participants"][number];
@@ -94,12 +96,26 @@ export function towerCommand(
   return { kind: "attack", member, target: enemy };
 }
 
+function saveFrames(ref: SixthReference | SeventhRoute["reference"] | WalkingRoute["reference"]) {
+  const b = ref.boundary;
+  if ("townLibraryCard" in b) return [b.townLibraryCard, b.nextLibraryCard];
+  if ("chapterEightSelection" in b) return [492931, b.arrivalControl, 497948, b.nextLibraryCard];
+  if ("preBattleCard" in b) return [441953, 449546, 454951, b.preBattleCard, b.nextLibraryCard];
+  return [
+    required(ref.movieColdRecordChanges[0])[0],
+    410362,
+    b.towerControl,
+    b.fieldControl,
+    b.nextLibraryCard,
+  ];
+}
+
 // Carry the actual party, purchases and battle rolls through each chapter.
 // Only story effects and the common pickups follow the original recording.
 export function partyJourney(
   world: World,
   entry: Hero,
-  { reference: ref, phases }: SixthRoute | SeventhRoute | NinthRoute,
+  { reference: ref, phases }: SixthRoute | SeventhRoute | WalkingRoute,
   herb: number,
 ) {
   const expected = Hero.read(entry.seal());
@@ -112,24 +128,16 @@ export function partyJourney(
     expect(entry.questStage(38)).toBe(0);
     expect(entry.acceptedQuests.has(38)).toBeFalse();
   }
-  expect(ref.bosses).toHaveLength(voyage ? 0 : 1);
+  const peaceful = voyage || "townLibraryCard" in boundary;
+  expect(ref.bosses).toHaveLength(peaceful ? 0 : 1);
   const trades = new Set(ref.movieTrades.map(([, frame]) => frame));
   const effects = ref.effects.filter(([frame]) => !trades.has(frame));
   const transitions = ref.transitions.slice();
   const pickups = ref.fixedPickups.slice();
   const gifts = ref.storyItems.slice();
   const port = "preBattleCard" in boundary ? portLedger(world, expected, ref) : undefined;
-  const saves = voyage
-    ? [492931, boundary.arrivalControl, 497948, boundary.nextLibraryCard]
-    : "preBattleCard" in boundary
-      ? [441953, 449546, 454951, boundary.preBattleCard, boundary.nextLibraryCard]
-      : [
-          required(ref.movieColdRecordChanges[0])[0],
-          410362,
-          boundary.towerControl,
-          boundary.fieldControl,
-          boundary.nextLibraryCard,
-        ];
+  const saves = saveFrames(ref);
+
   let index = 0,
     wins = 0;
   const herbs: number[] = [];
@@ -228,7 +236,7 @@ export function partyJourney(
         ...ref.fixedPickups.map((p) => h.flags.has(p.flag)),
       ].join();
       const change = key !== prior && !(fighting && scene.type === "field");
-      if (voyage) expect(fighting).toBeFalse();
+      if (peaceful) expect(fighting).toBeFalse();
       if (fighting) expect(controlled).toBeFalse();
       if (change) {
         const [map, kind, id, control, frame] = required(phases[index]);
@@ -364,7 +372,7 @@ export function partyJourney(
       port?.finish();
       expect(herbs).toHaveLength(0);
       expect(index).toBe(phases.length);
-      expect(wins).toBe(voyage ? 0 : 1);
+      expect(wins).toBe(ref.bosses.length);
       for (const pending of [effects, transitions, pickups, gifts, saves]) expect(pending).toHaveLength(0);
     },
   };

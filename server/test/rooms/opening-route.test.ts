@@ -46,10 +46,10 @@ import {
 import { portCommand, type SeventhRoute } from "./chapter-seven.ts";
 import {
   type ColdBoot,
-  type NinthRoute,
   partyJourney,
   type SixthRoute,
   towerCommand,
+  type WalkingRoute,
 } from "./chapter-six.ts";
 import {
   type ChapterInputs,
@@ -233,7 +233,8 @@ type PartyRoute = {
   fifth: { moves: (Walk | "save")[]; reference: FifthReference; phases: FifthPhases };
   sixth: SixthRoute;
   seventh: SeventhRoute;
-  ninth: NinthRoute;
+  ninth: WalkingRoute;
+  eighth: WalkingRoute;
 };
 type Supplies = { herb: number; spell: number; bossRoom: number };
 type Rewards = ReturnType<typeof fights.previewRewards>["result"];
@@ -773,6 +774,7 @@ function play(
           sixth: six,
           seventh: seven,
           ninth: nine,
+          eighth: eight,
         } = continuation.party;
         const { herb, spell } = continuation.supplies;
         const live = () => Hero.read(seat().slot);
@@ -792,6 +794,8 @@ function play(
           ...seven.inputs.moves,
           "ninth" as const,
           ...nine.moves,
+          "eighth" as const,
+          ...eight.moves,
         ];
         while (moves.length) {
           const move = required(moves.shift());
@@ -851,6 +855,7 @@ function play(
               break;
             case "seventh":
             case "ninth":
+            case "eighth":
               required(journey).finish();
               journey = partyJourney(continuation.world, live(), continuation.party[move], herb);
               journey.observe(seat(), body().controlled, false);
@@ -1384,7 +1389,7 @@ else {
     );
     compareState(end, after, job, xp);
     expect(inventory(end.bag), "second chapter items").toEqual(inventory(after.bag));
-    expect(result.chapters).toHaveLength(third ? 35 : 2);
+    expect(result.chapters).toHaveLength(third ? 37 : 2);
     for (const card of [result.card, ...result.chapters])
       walkFromCard(card, initial.hero, result.cold.get(card));
   };
@@ -1419,16 +1424,29 @@ else {
     inputs: JSON.parse(readFileSync(join(root, "../opening-chapter-7-route-1/route.json"), "utf8")),
     phases: JSON.parse(readFileSync(join(root, "../opening-chapter-7-route-1/phases.json"), "utf8")),
   };
-  const ninth: NinthRoute = {
-    reference: JSON.parse(readFileSync(join(root, "../opening-chapter-9-v1/reference.json"), "utf8")),
-    moves: JSON.parse(readFileSync(join(root, "../opening-chapter-9-route-1/route.json"), "utf8")),
-    phases: JSON.parse(readFileSync(join(root, "../opening-chapter-9-route-1/phases.json"), "utf8")),
+  const walkingRoute = (chapter: 8 | 9): WalkingRoute => {
+    const name = `../opening-chapter-${chapter}`;
+    return {
+      reference: JSON.parse(readFileSync(join(root, `${name}-v1/reference.json`), "utf8")),
+      moves: JSON.parse(readFileSync(join(root, `${name}-route-1/route.json`), "utf8")),
+      phases: JSON.parse(readFileSync(join(root, `${name}-route-1/phases.json`), "utf8")),
+    };
   };
+  const ninth = walkingRoute(9);
+  const eighth = walkingRoute(8);
   for (const seed of [inputs.seed, 1, 2])
     test(
-      `one new Hero sails through chapter nine and reaches chapter eight with a full party, seed ${seed}`,
+      `one new Hero sails to chapter eight and returns to chapter nine with a full party, seed ${seed}`,
       () =>
-        journey({ third: { inputs: { ...inputs, seed }, reference }, fourth, fifth, sixth, seventh, ninth }),
+        journey({
+          third: { inputs: { ...inputs, seed }, reference },
+          fourth,
+          fifth,
+          sixth,
+          seventh,
+          ninth,
+          eighth,
+        }),
       120000,
     );
   for (const mode of ["skip", "watch"]) {
