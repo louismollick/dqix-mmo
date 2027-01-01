@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -31,7 +32,14 @@ import { loadWorld, type World } from "../../src/next/load.ts";
 import { menu as readMenu } from "../../src/next/menu.ts";
 import { Sessions, snapshot } from "../../src/next/session.ts";
 import { type RoomRules, Rooms, type SavedRoom } from "../../src/next/store.ts";
-import { type FourthReference, fourthCommand, fourthLedger, type Spells } from "./chapter-four.ts";
+import {
+  departureScene,
+  type FifthReference,
+  type FourthReference,
+  fourthCommand,
+  fourthLedger,
+  type Spells,
+} from "./chapter-four.ts";
 import {
   type ChapterInputs,
   type ChapterReference,
@@ -153,10 +161,46 @@ function lockedTravel(world: World, rooms: Rooms, hero: string, reopen: () => Sa
   };
 }
 
+// Rejected probes run on independent copies. The journey itself sends
+// only page replies and neutral ticks until the field really returns.
+function checkLocked(
+  db: Database,
+  loaded: RoomRules,
+  room: SavedRoom,
+  account: string,
+  hero: string,
+  tick: number,
+  choice: number,
+) {
+  const card = required(new Accounts(db).hero(account, hero)?.save ?? undefined);
+  const base = { id: "probe", revision: room.revision, choice };
+  const requests: RoomRequest[] = [
+    { ...base, type: "field", action: { kind: "save" } },
+    { ...base, type: "menu", action: { kind: "openMenu" } },
+  ];
+  for (const request of requests) {
+    const copy = Database.deserialize(db.serialize());
+    try {
+      const branch = new Rooms(copy, loaded);
+      expect(Bun.deepEquals(branch.open(hero), room)).toBeTrue();
+      const result = required(branch.commit(room.revision, [{ hero, request }], tick));
+      expect(required(result.replies.get(hero)).reason).toBe(request.type === "field" ? "choice" : "busy");
+      expect(required(result.room.seats[0]).menu).toBeFalsy();
+      expect(new Accounts(copy).hero(account, hero)?.save).toEqual(card);
+    } finally {
+      copy.close();
+    }
+  }
+}
+
 type Move = Walk | { menu: MenuRequest["action"] } | { field: FieldAction } | "partner" | "recover";
 type PartyMove =
   | Exclude<Move, string>
   | "stay"
+  | "night"
+  | "evac"
+  | "check"
+  | "depart"
   | "close"
   | "cure"
   | "herbs"
@@ -168,7 +212,12 @@ type PartyMove =
 type FourthInputs = { moves: PartyMove[]; church: PartyMove[]; fleeMap: number; spells: Spells };
 type PartyRoute = {
   third: { inputs: ChapterInputs; reference: ChapterReference };
-  fourth: { inputs: FourthInputs; reference: FourthReference };
+  fourth: {
+    inputs: FourthInputs;
+    reference: FourthReference;
+    fifth: FifthReference;
+    phases: ChapterReference["transitions"];
+  };
 };
 type Supplies = { herb: number; spell: number; bossRoom: number };
 type Rewards = ReturnType<typeof fights.previewRewards>["result"];
@@ -263,6 +312,7 @@ function play(
     const bosses: Rewards["participants"][number][] = [];
     let ledger: ReturnType<typeof chapterLedger | typeof fourthLedger> | undefined;
     let fourth: FourthInputs | undefined;
+    let departure: ReturnType<typeof departureScene> | undefined;
     let engaging = false;
     let guardAsked = false;
     let travel: ReturnType<typeof lockedTravel> | undefined;
@@ -301,7 +351,11 @@ function play(
       travel?.observe(result.room, room, tick);
       room = result.room;
       inspect?.(++row, room);
-      ledger?.observe(seat().slot, seat().map);
+      ledger?.observe(seat().slot, seat().map, seat().trip);
+      if (departure?.observe(seat(), body().controlled)) {
+        reload(true);
+        if (!body().controlled) checkLocked(db, loaded, room, account.id, hero, tick, view().choice ?? 0);
+      }
       if (action) expect(required(result.replies.get(hero)).reason, "public reply").toBeUndefined();
     }
     function request() {
@@ -440,13 +494,14 @@ function play(
           }
           act(action);
           if (!opening && v.phase === "rewards") {
+            if (ledger && "checkParty" in ledger) ledger.checkParty(Hero.read(seat().slot));
             expect(player(Hero.read(seat().slot)).stat("mp"), "settled MP").toBe(expectedMp);
           }
           if (!fights.fightFor(room, hero)) driver?.landed(trip());
           continue;
         }
         if (body(current).controlled) return;
-        if (stage && skip) {
+        if (stage && skip && !departure) {
           reload();
           driver?.skip(true);
           field({ kind: "skip", stage });
@@ -645,7 +700,7 @@ function play(
               required(travel).finish();
               travel = undefined;
               fourth = route.inputs;
-              ledger = fourthLedger(continuation.world, live(), herb, route.reference);
+              ledger = fourthLedger(continuation.world, live(), herb, route.reference, route.fifth);
               break;
             case "church":
               if (vitals(live()).some((m) => !m.hp)) moves.unshift(...route.inputs.church);
@@ -694,6 +749,7 @@ function play(
               expect(guardAsked, "guard offered passage").toBeTrue();
               expect(Object.values(live().story)).toEqual([3, 1, 2, 15]);
               break;
+            case "night":
             case "stay": {
               const prompt = view().prompt;
               if (prompt?.kind !== "service" || (prompt.name !== "reception" && prompt.name !== "inn"))
@@ -704,7 +760,7 @@ function play(
               const before = live();
               const guests = Array.from(before.order.keys()).filter((i) => before.party(i).stat("hp") > 0);
               const cost = guests.length * readInn(continuation.world.places.rom, inn).pricePerGuest;
-              field({ kind: "stay", until: "day" });
+              field({ kind: "stay", until: move === "night" ? "night" : "day" });
               for (let i = 0; i < 800 && seat().serviceWait; i++) act();
               expect(seat().serviceWait).toBeFalsy();
               const after = live();
@@ -775,8 +831,20 @@ function play(
               ledger.pickup(body().map);
               follow([[1, 1]]);
               break;
+            case "depart": {
+              // Examine queues the interaction. The next field tick starts it.
+              const before = live();
+              field({ kind: "examine" });
+              departure = departureScene(before, route.reference, route.fifth, route.phases);
+              walk();
+              settle();
+              departure.finish();
+              departure = undefined;
+              break;
+            }
             case "check":
-              ledger.check(live(), body().map);
+              if ("stop" in ledger) ledger.stop(live(), body().map);
+              else ledger.check(live(), body().map);
               break;
             case "save": {
               const card = save();
@@ -970,6 +1038,8 @@ else {
         expect(cold.held(i)).toEqual(saved.held(i));
       }
       expect(player(cold).stat("mp")).toBe(player(saved).stat("mp"));
+      expect(cold.followerKind).toBe(saved.followerKind);
+      expect(!!seat.trip?.follower).toBe(!!saved.followerKind);
       expect(cold.bag).toEqual(saved.bag);
       expect(cold.gold).toBe(saved.gold);
       expect(cold.position).toEqual(saved.position);
@@ -1097,7 +1167,7 @@ else {
     );
     compareState(end, after, job, xp);
     expect(inventory(end.bag), "second chapter items").toEqual(inventory(after.bag));
-    expect(result.chapters).toHaveLength(third ? 11 : 2);
+    expect(result.chapters).toHaveLength(third ? 15 : 2);
     for (const card of [result.card, ...result.chapters]) walkFromCard(card, initial.hero);
   };
   test(
@@ -1112,12 +1182,14 @@ else {
     readFileSync(join(root, "../opening-chapter-3-v1/reference.json"), "utf8"),
   );
   const fourth: PartyRoute["fourth"] = {
-    inputs: JSON.parse(readFileSync(join(root, "../opening-chapter-4-route-1/route.json"), "utf8")),
+    inputs: JSON.parse(readFileSync(join(root, "../opening-chapter-4-route-2/route.json"), "utf8")),
     reference: JSON.parse(readFileSync(join(root, "../opening-chapter-4-v1/reference.json"), "utf8")),
+    fifth: JSON.parse(readFileSync(join(root, "../opening-chapter-5-v1/reference.json"), "utf8")),
+    phases: JSON.parse(readFileSync(join(root, "../opening-chapter-4-route-2/departure.json"), "utf8")),
   };
   for (const seed of [inputs.seed, 1, 2])
     test(
-      `one new Hero defeats the chapter four boss with a full party, seed ${seed}`,
+      `one new Hero reaches first control in chapter five with a full party, seed ${seed}`,
       () => journey({ third: { inputs: { ...inputs, seed }, reference }, fourth }),
       120000,
     );

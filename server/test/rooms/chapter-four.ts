@@ -4,12 +4,18 @@ import type { previewRewards } from "@dqix/world/fights";
 import { Hero } from "@dqix/world/hero";
 import { addStack, giveItem, recordObtained, removeHeld, removeStack } from "@dqix/world/items";
 import { required } from "@dqix/world/records";
+import type { Seat } from "@dqix/world/room";
 import type { World } from "../../src/next/load.ts";
 import type { ChapterReference, partyCommand } from "./chapter-three.ts";
 
 export type FourthReference = ChapterReference & {
   storyItems: [frame: number, map: number, item: number, count: number, discovery: number | null][];
   effects: [number, number, number[], number[], [number, number][], [number, number][]][];
+};
+type Checkpoint = ChapterReference["checkpoints"][number];
+export type FifthReference = Pick<ChapterReference, "transitions"> & {
+  checkpoints: (Checkpoint & { index: number; otherRecords: [number, number][] })[];
+  effects: [...FourthReference["effects"][number], number][];
 };
 export type Spells = { barrier: number; weaken: number; strong: number; weak: number; protect: number };
 
@@ -82,9 +88,28 @@ type Award = ReturnType<typeof previewRewards>["result"]["participants"][number]
 
 // The movie takes a random chest and has different purchases and encounters.
 // Apply only its story changes to the verified party that actually arrived.
-export function fourthLedger(world: World, entry: Hero, herb: number, ref: FourthReference) {
-  const end = 325464;
-  const transitions = ref.transitions.filter(([frame]) => frame <= end);
+export function fourthLedger(
+  world: World,
+  entry: Hero,
+  herb: number,
+  ref: FourthReference,
+  fifth: FifthReference,
+) {
+  // The event finish commits both the progress and step changes together.
+  // The movie shows progress alone for one frame at 337153.
+  const transitions = ref.transitions.filter(([frame]) => frame !== 337153);
+  transitions.push(required(fifth.transitions.find(([frame]) => frame === 370005)));
+  const stops = [350020, 354873, 356824];
+  const boundary = required(ref.checkpoints.at(-1));
+  const arrival = required(fifth.checkpoints.find((c) => c.frame === 370019));
+  const start = required(fifth.checkpoints[0]);
+  expect([start.frame, start.map, start.story, start.record, start.otherRecords]).toEqual([
+    boundary.frame,
+    boundary.map,
+    boundary.story,
+    boundary.record,
+    ref.otherRecords,
+  ]);
   const pickups = [...ref.fixedPickups];
   const boss = required(ref.bosses[0]);
   const expected = Hero.read(entry.seal());
@@ -97,8 +122,8 @@ export function fourthLedger(world: World, entry: Hero, herb: number, ref: Fourt
   // The two switches are cleared before the next story checkpoint. Check
   // their intermediate states as well as the final flag bytes.
   const switches = [901, 902];
-  const changes = ref.effects.filter(
-    ([frame, , set, clear]) => frame <= end && switches.some((id) => set.includes(id) || clear.includes(id)),
+  const changes = ref.effects.filter(([, , set, clear]) =>
+    switches.some((id) => set.includes(id) || clear.includes(id)),
   );
   let previous = switches.map((id) => entry.flags.has(id));
 
@@ -108,14 +133,15 @@ export function fourthLedger(world: World, entry: Hero, herb: number, ref: Fourt
     ]);
   }
 
-  function check(saved: Hero, map: number) {
-    const { frame, record, set, clear, available } = checkpoint;
-    expect(map).toBe(checkpoint.map);
+  function check(saved: Hero) {
+    const { frame, record, available } = checkpoint;
+    expect(saved.followerKind).toBe(frame === 337154 ? 3 : 0);
     expect(Object.values(saved.story)).toEqual(checkpoint.story);
-    expect(saved.storyIndex).toBe(0);
+    const next = checkpoint === arrival ? arrival : undefined;
+    expect(saved.storyIndex).toBe(next?.index ?? 0);
     const records = new Uint8Array(140);
     for (const [offset, value] of record) records[offset] = value;
-    for (const [offset, value] of ref.otherRecords) records[28 + offset] = value;
+    for (const [offset, value] of next?.otherRecords ?? ref.otherRecords) records[28 + offset] = value;
     expect(saved.storyRecords, `records at ${frame}`).toEqual(records);
     expect(saved.storyCounters).toEqual(new Int16Array(6));
     for (const id of entry.questRecords.keys())
@@ -129,16 +155,23 @@ export function fourthLedger(world: World, entry: Hero, herb: number, ref: Fourt
     expect(saved.questState).toEqual(entry.questState);
 
     const flags = Hero.read(expected.seal()).flags;
-    for (const id of set) {
-      if (id === ref.movieRandomPickup.flag) continue;
-      if (id >= 0xc77 && id <= 0x110e) expect(flags.has(id), `discovery ${id}`).toBeTrue();
-      else flags.set(id);
+    // Each movie reports cumulative changes from its own entry.
+    for (const { set, clear } of next ? [boundary, next] : [checkpoint]) {
+      for (const id of set) {
+        if (id === ref.movieRandomPickup.flag) continue;
+        if (id >= 0xc77 && id <= 0x110e) expect(flags.has(id), `discovery ${id}`).toBeTrue();
+        else flags.set(id);
+      }
+      for (const id of clear) flags.set(id, false);
     }
-    for (const id of clear) flags.set(id, false);
     expect(saved.flags.bytes, `flags at ${frame}`).toEqual(flags.bytes);
     const book = new DataView(saved.monsters.buffer, saved.monsters.byteOffset);
     for (const [index, count] of boss.bestiary)
       expect(book.getUint32(index * 4, true)).toBe(wins ? 0x800 | count : 0);
+    checkParty(saved);
+  }
+
+  function checkParty(saved: Hero) {
     expect(saved.order).toEqual(entry.order);
     expect(saved.standbyCount).toBe(0);
     expect(saved.gold, "purchases, services and awards").toBe(expected.gold);
@@ -166,7 +199,14 @@ export function fourthLedger(world: World, entry: Hero, herb: number, ref: Fourt
     expect([map, ...Object.values(story)], `story change at ${frame}`).toEqual([place, ...progress]);
     // The movie delivers the important item three frames after the progress
     // change. Rooms commits both effects in a single request.
-    checkpoint = required(ref.checkpoints.find((c) => Bun.deepEquals(c.story, progress)));
+    const point =
+      frame === 370005 ? arrival : required(ref.checkpoints.find((c) => Bun.deepEquals(c.story, progress)));
+    visit(h, map, point);
+  }
+
+  function visit(h: Hero, map: number, point: Checkpoint) {
+    checkpoint = point;
+    expect(map).toBe(point.map);
     for (const [at, location, id, count, discovery] of ref.storyItems) {
       if (at !== checkpoint.frame) continue;
       expect(map).toBe(location);
@@ -174,12 +214,22 @@ export function fourthLedger(world: World, entry: Hero, herb: number, ref: Fourt
       else expect(removeStack(expected, item(id), -count)).toBe(-count);
       if (discovery !== null) expect(h.flags.has(discovery)).toBeTrue();
     }
-    check(h, map);
+    check(h);
   }
   transition(entry, entry.map);
   return {
-    check,
-    observe(slot: Uint8Array, map: number) {
+    check(saved: Hero, map: number) {
+      // Two extra cards after a transfer but before the next conversation.
+      const { frame } = checkpoint;
+      expect(map).toBe(frame === 337154 ? 1308 : frame === 348281 ? 1310 : checkpoint.map);
+      check(saved);
+    },
+    checkParty,
+    stop(h: Hero, map: number) {
+      const frame = required(stops.shift());
+      visit(h, map, required(ref.checkpoints.find((c) => c.frame === frame)));
+    },
+    observe(slot: Uint8Array, map: number, trip: Seat["trip"]) {
       const h = Hero.read(slot);
       if (map !== place) {
         place = map;
@@ -204,6 +254,14 @@ export function fourthLedger(world: World, entry: Hero, herb: number, ref: Fourt
         previous = current;
       }
       if (!Bun.deepEquals(story, h.story)) transition(h, map);
+      // The visitor joins after the event, travels separately from the
+      // four active members, then leaves on entry to the next scene.
+      if (h.story.progress >= 35 && h.story.progress <= 37) {
+        const following = h.story.progress === 36;
+        expect(h.followerKind).toBe(following ? 3 : 0);
+        expect(!!trip?.follower).toBe(following);
+        expect(trip?.companions).toHaveLength(3);
+      }
     },
     pickup(map: number) {
       const p = required(pickups.shift());
@@ -274,11 +332,61 @@ export function fourthLedger(world: World, entry: Hero, herb: number, ref: Fourt
       }
     },
     finish() {
-      expect(checkpoint.frame).toBe(end);
+      expect(checkpoint.frame).toBe(arrival.frame);
+      expect(stops).toHaveLength(0);
       expect(transitions).toHaveLength(0);
       expect(changes).toHaveLength(0);
       expect(pickups).toHaveLength(0);
       expect(wins).toBe(1);
+    },
+  };
+}
+
+// A transfer and an event restart both have a tick with no showing.
+// Neither gap gives the player control. Inspect the queued scene on each
+// side, applying only the original changes to our own departure card.
+export function departureScene(
+  entry: Hero,
+  fourth: FourthReference,
+  fifth: FifthReference,
+  phases: ChapterReference["transitions"],
+) {
+  const expected = Hero.read(entry.seal());
+  const effects = [...fourth.effects, ...fifth.effects].filter(
+    ([frame]) => frame > 356824 && frame <= 370005,
+  );
+  let previous = "";
+  let index = 0;
+  return {
+    observe(seat: Seat, controlled: boolean) {
+      const current = Hero.read(seat.slot);
+      const scene = seat.trip?.scene;
+      const event = scene?.type === "event" ? scene.id : 0;
+      const projection = [seat.map, event, ...Object.values(current.story)];
+      const key = projection.join();
+      const changed = key !== previous;
+      if (changed) {
+        const [frame, map, id, ...story] = required(phases[index++]);
+        expect(projection, `departure at ${frame}`).toEqual([map, id, ...story]);
+        expect(seat.showing).toBeUndefined();
+        while (effects.length && required(effects[0])[0] <= frame) {
+          const [, , set, clear, writes] = required(effects.shift());
+          for (const flag of set) expected.flags.set(flag);
+          for (const flag of clear) expected.flags.set(flag, false);
+          for (const [offset, byte] of writes) expected.storyRecords[offset] = byte;
+        }
+        previous = key;
+      }
+      expect(controlled).toBe(index === phases.length);
+      expect(current.storyIndex).toBe(0);
+      expect(current.storyCounters).toEqual(entry.storyCounters);
+      expect(current.storyRecords).toEqual(expected.storyRecords);
+      expect(current.flags.bytes).toEqual(expected.flags.bytes);
+      return changed;
+    },
+    finish() {
+      expect(index).toBe(phases.length);
+      expect(effects).toHaveLength(0);
     },
   };
 }
